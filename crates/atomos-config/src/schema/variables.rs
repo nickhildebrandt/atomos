@@ -42,7 +42,7 @@
 //!
 //! **Any value YAML can hold** (Q-069): text, a number, true or false, a list
 //! to loop over, a table, and tables inside lists. The file is rendered with
-//! `MiniJinja`'s full expressiveness — loops, conditions, arithmetic, filters —
+//! Jinja's full expressiveness — loops, conditions, arithmetic, filters —
 //! and none of that costs determinism, because all of it happens once, in the
 //! resolution phase, before anything is built (§14b).
 

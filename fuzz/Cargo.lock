@@ -129,6 +129,7 @@ dependencies = [
  "atomos-engine",
  "atomos-image",
  "atomos-init",
+ "atomos-jinja",
  "atomos-modulekit",
  "atomos-oci",
  "atomos-settings",
@@ -149,6 +150,10 @@ version = "0.1.0"
 dependencies = [
  "libc",
 ]
+
+[[package]]
+name = "atomos-jinja"
+version = "0.1.0"
 
 [[package]]
 name = "atomos-modulekit"
@@ -186,8 +191,8 @@ dependencies = [
 name = "atomos-template"
 version = "0.1.0"
 dependencies = [
+ "atomos-jinja",
  "granit-parser",
- "minijinja",
  "thiserror",
 ]
 
@@ -631,20 +636,6 @@ name = "memchr"
 version = "2.8.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "cf8baf1c55e62ffcace7a9f06f4bd9cd3f0c4beb022d3b367256b91b87513d98"
-
-[[package]]
-name = "memo-map"
-version = "0.3.4"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "5449c8c750f1a07ea702bbd212bd999fceece9b3d1508b17023b3e174583124b"
-
-[[package]]
-name = "minijinja"
-version = "2.24.0"
-dependencies = [
- "memo-map",
- "serde",
-]
 
 [[package]]
 name = "miniz_oxide"

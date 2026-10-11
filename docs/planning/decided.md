@@ -130,21 +130,3 @@ memory (decision 0001) — is deliberate: a memory-hard derivation against tryin
 passphrases. The gibibyte is held for that one second and then free again. The
 summary names the memory, so that a very small VM (under about 1.5 GiB) does not
 fail on it unawares.
-
-## The template engine becomes atomos's own
-
-**Answered 2026-10-11, without a question number.** The patched MiniJinja copy
-under `third_party/` (Q-104: MiniJinja 2.24.0 plus the patch for repeating a
-sequence and for printing one past the output's bound) becomes **a crate of
-atomos's own** — atomos's Jinja engine, in `crates/`, no longer under
-`third_party/`. Taken over whole, and then:
-
-- gone through **completely**, and optimised as far as it will go;
-- brought **fully to atomos's standards** — CONTRIBUTING, the shape of a crate,
-  errors, style;
-- made **testable**, with a **very large test coverage**;
-- **faster and sturdier**, every fault that can be reached removed.
-
-The patch is part of it then, and the matter is closed — no waiting for a
-MiniJinja release and no carrying the copy forward. To be done **carefully, well
-and sensibly**.

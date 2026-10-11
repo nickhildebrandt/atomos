@@ -55,7 +55,7 @@ write two sentences.
 | [0006](0006-zstd-encoder.md) | *(superseded by 0008)* The compressor is zstd, written in Rust, under measured bounds |
 | [0012](0012-the-vault-format.md) | The vault is one text file with two keys and the entry names in the clear *(its version and last line superseded by 0019)* |
 | [0013](0013-generated-key-material.md) | A build delivers an image *and* the operator's key material, reusing what it is given |
-| [0014](0014-minijinja-for-templates.md) | MiniJinja renders templates, in a crate that can reach no process and no file |
+| [0014](0014-minijinja-for-templates.md) | MiniJinja renders templates, in a crate that can reach no process and no file *(the engine superseded by 0030)* |
 | [0015](0015-coarse-driver-categories.md) | Five coarse driver categories, opt-in, all from official Debian, nouveau for NVIDIA |
 | [0016](0016-the-resolution-phase.md) | Variables are a block of the central schema, resolved once before anything is parsed *(the name-only tag superseded by 0017)* |
 | [0017](0017-the-whole-template-language.md) | The configuration is rendered with the whole template language; a variable holds any YAML value; output is text unless it prints as a number *(the errors bullet superseded by 0018)* |
@@ -71,3 +71,4 @@ write two sentences.
 | [0027](0027-every-disk-from-one-layout.md) | Every disk format — qcow2, vmdk, vhd, raw — written from one layout by writers of our own, each on a thread of its own, named after one stem |
 | [0028](0028-one-way-of-speaking.md) | Every tool shows its route, one line per step with a check mark when done, and a framed summary through `atomos-output`; asks through `atomos-tui`; one `--verbose`, one `--yes` |
 | [0029](0029-a-btrfs-writer-of-our-own.md) | A virtual machine's pools are written by a btrfs writer of our own: the state `mkfs.btrfs --rootdir` leaves, held to it line for line and byte for byte but for what the configuration decides |
+| [0030](0030-the-template-engine-is-ours.md) | The template engine is atomos's own, `atomos-jinja`: MiniJinja 2.24.0 taken over, cut to what atomos renders with, every fault a template reaches mended, held to Jinja2 by 11,317 recorded cases |

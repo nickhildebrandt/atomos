@@ -1,0 +1,168 @@
+// SPDX-License-Identifier: Apache-2.0
+//
+// From MiniJinja 2.24.0 by Armin Ronacher, under the Apache License 2.0, and
+// changed for atomos as docs/decisions/0030-the-template-engine-is-ours.md
+// records.
+
+use std::collections::BTreeSet;
+use std::fmt;
+use std::sync::Arc;
+
+use crate::value::ops::LenIterWrap;
+use crate::value::{Enumerator, Object, ObjectRepr, Value, ValueKind};
+
+/// Dictionary merging behavior - create custom object with lookup capability
+#[derive(Debug)]
+pub(crate) struct MergeDict {
+    values: Box<[Value]>,
+}
+
+impl MergeDict {
+    /// Tables merged, a merge among them taken apart: a merge of merges
+    /// chained in a loop would otherwise nest as deep as the loop ran.
+    pub(crate) fn new(values: Vec<Value>) -> Self {
+        let mut flat = Vec::with_capacity(values.len());
+        for value in values {
+            match value.downcast_object_ref::<Self>() {
+                Some(merged) => flat.extend(merged.values.iter().cloned()),
+                None => flat.push(value),
+            }
+        }
+        Self {
+            values: flat.into_boxed_slice(),
+        }
+    }
+}
+
+impl Object for MergeDict {
+    fn get_value(self: &Arc<Self>, key: &Value) -> Option<Value> {
+        // Look up key in reverse order (last matching dict wins)
+        for value in self.values.iter().rev() {
+            if let Ok(v) = value.get_item(key)
+                && !v.is_undefined()
+            {
+                return Some(v);
+            }
+        }
+        None
+    }
+
+    fn enumerate(self: &Arc<Self>) -> Enumerator {
+        // Collect all keys from all dictionaries (only include maps)
+        let keys: BTreeSet<Value> = self
+            .values
+            .iter()
+            .filter(|x| x.kind() == ValueKind::Map)
+            .filter_map(|v| v.try_iter().ok())
+            .flatten()
+            .collect();
+        Enumerator::Iter(Box::new(keys.into_iter()))
+    }
+}
+
+/// List merging behavior - calculate total length for size hint
+pub(crate) struct MergeSeq {
+    values: Box<[Value]>,
+    total_len: Option<usize>,
+    repr: ObjectRepr,
+    depth: usize,
+}
+
+impl fmt::Debug for MergeSeq {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("<iterator>").finish()
+    }
+}
+
+impl MergeSeq {
+    pub(crate) const MAX_DEPTH: usize = 32;
+
+    pub(crate) fn new(values: Vec<Value>) -> Self {
+        Self::with_repr(values, ObjectRepr::Seq)
+    }
+
+    pub(crate) fn new_iterable(values: Vec<Value>) -> Self {
+        Self::with_repr(values, ObjectRepr::Iterable)
+    }
+
+    fn with_repr(mut values: Vec<Value>, repr: ObjectRepr) -> Self {
+        let mut depth = Self::depth_for_values(&values);
+        if depth > Self::MAX_DEPTH {
+            let mut flattened = Vec::new();
+            for value in &values {
+                Self::push_flattened_value(value, &mut flattened);
+            }
+            values = flattened;
+            depth = Self::depth_for_values(&values);
+        }
+
+        Self {
+            total_len: values.iter().map(super::Value::len).sum(),
+            values: values.into_boxed_slice(),
+            repr,
+            depth,
+        }
+    }
+
+    pub(crate) fn depth_for_values(values: &[Value]) -> usize {
+        values
+            .iter()
+            .filter_map(|value| value.downcast_object_ref::<Self>())
+            .map(|seq| seq.depth)
+            .max()
+            .unwrap_or(0)
+            .saturating_add(1)
+    }
+
+    fn push_flattened_value(value: &Value, values: &mut Vec<Value>) {
+        let mut pending = vec![value.clone()];
+        while let Some(value) = pending.pop() {
+            if let Some(seq) = value.downcast_object_ref::<Self>() {
+                pending.extend(seq.values.iter().rev().cloned());
+            } else {
+                values.push(value);
+            }
+        }
+    }
+}
+
+impl Object for MergeSeq {
+    fn repr(self: &Arc<Self>) -> ObjectRepr {
+        self.repr
+    }
+
+    fn get_value(self: &Arc<Self>, key: &Value) -> Option<Value> {
+        if self.repr != ObjectRepr::Seq {
+            return None;
+        }
+
+        if let Some(idx) = key.as_usize() {
+            let mut current_idx = 0;
+            for value in &self.values {
+                let len = value.len().unwrap_or(0);
+                if idx < current_idx + len {
+                    return value.get_item(&Value::from(idx - current_idx)).ok();
+                }
+                current_idx += len;
+            }
+        }
+        None
+    }
+
+    fn enumerate(self: &Arc<Self>) -> Enumerator {
+        // Walked lazily through a handle of its own: a sequence repeated a
+        // billion times is a few characters to write.
+        let this = Arc::clone(self);
+        let total_len = this.total_len;
+        let iter =
+            (0..this.values.len()).flat_map(move |index| match this.values[index].try_iter() {
+                Ok(iter) => Box::new(iter) as Box<dyn Iterator<Item = Value> + Send + Sync>,
+                Err(err) => Box::new(Some(Value::from(err)).into_iter())
+                    as Box<dyn Iterator<Item = Value> + Send + Sync>,
+            });
+        match total_len {
+            Some(total_len) => Enumerator::Iter(Box::new(LenIterWrap(total_len, iter))),
+            None => Enumerator::Iter(Box::new(iter)),
+        }
+    }
+}

@@ -1,0 +1,778 @@
+// SPDX-License-Identifier: Apache-2.0
+//
+// From MiniJinja 2.24.0 by Armin Ronacher, under the Apache License 2.0, and
+// changed for atomos as docs/decisions/0030-the-template-engine-is-ours.md
+// records.
+
+use std::borrow::Cow;
+
+use crate::compiler::instructions::{
+    CompareOp, Instruction, Instructions, LOOP_FLAG_ADJACENT, LOOP_FLAG_RECURSIVE,
+    LOOP_FLAG_WITH_LOOP_VAR, MAX_LOCALS,
+};
+use crate::environment::Environment;
+use crate::error::{Error, ErrorKind};
+use crate::output::Output;
+use crate::utils::{
+    AutoEscape, MAX_TEXT, assert_defined, is_true, too_long, undefined_lookup, untrusted_size_hint,
+};
+use crate::value::namespace_object::Namespace;
+use crate::value::{Kwargs, ObjectRepr, Value, ValueMap, ops, python_order};
+use crate::vm::context::{Frame, Stack};
+use crate::vm::loop_object::{Loop, LoopState};
+
+pub(crate) use crate::vm::context::Context;
+pub use crate::vm::state::State;
+
+mod context;
+mod fuel;
+mod loop_object;
+mod state;
+
+/// Helps to evaluate something.
+pub(crate) struct Vm<'env> {
+    env: &'env Environment<'env>,
+}
+
+fn get_or_lookup_local<'a, F>(vec: &mut [Option<&'a Value>], idx: u8, f: F) -> Option<&'a Value>
+where
+    F: FnOnce() -> Option<&'a Value>,
+{
+    if idx == !0 {
+        f()
+    } else if let Some(Some(rv)) = vec.get(idx as usize) {
+        Some(*rv)
+    } else {
+        let val = some!(f());
+        vec[idx as usize] = Some(val);
+        Some(val)
+    }
+}
+
+/// Pays for what an operator, a filter, a function or a literal made: text
+/// by its length, a list or a table by every object in it -- work no
+/// instruction count sees -- and refuses it past the bounds on text and on
+/// how deep a value nests.
+fn pay_for(state: &State, made: &Value) -> Result<(), Error> {
+    // By its bytes: their count is the text's length, and short text checks
+    // them for being text each time it is read as text.
+    match made.text_bytes() {
+        Some(text) if text.len() > MAX_TEXT => Err(too_long()),
+        Some(text) => state.spend_text(text.len()),
+        None if made.as_object().is_some() => {
+            let walked = ok!(crate::value::assert_shallow(made, None));
+            state.spend(walked + made.len().unwrap_or(0))
+        }
+        None => Ok(()),
+    }
+}
+
+/// `left ~ right`: both as text, bounded, and paid for.
+fn concat(state: &State, left: &Value, right: &Value) -> Result<Value, Error> {
+    ok!(assert_defined(left));
+    ok!(assert_defined(right));
+    let (left, right) = (ok!(state.text_of(left)), ok!(state.text_of(right)));
+    if left.len() + right.len() > MAX_TEXT {
+        return Err(too_long());
+    }
+    let text = [left, right].concat();
+    ok!(state.spend_text(text.len()));
+    Ok(Value::from(text))
+}
+
+fn normalize_filter_test_name(name: &str) -> Cow<'_, str> {
+    if name.as_bytes().iter().any(u8::is_ascii_whitespace) {
+        let mut normalized = String::with_capacity(name.len());
+        normalized.extend(name.chars().filter(|c| !c.is_ascii_whitespace()));
+        Cow::Owned(normalized)
+    } else {
+        Cow::Borrowed(name)
+    }
+}
+
+impl<'env> Vm<'env> {
+    /// Creates a new VM.
+    pub(crate) fn new(env: &'env Environment<'env>) -> Vm<'env> {
+        Vm { env }
+    }
+
+    /// Evaluates the given inputs.
+    ///
+    /// It returns both the last value left on the stack as well as the state
+    /// at the end of the evaluation.
+    pub(crate) fn eval<'template>(
+        &self,
+        instructions: &'template Instructions<'env>,
+        root: Value,
+        out: &mut Output,
+    ) -> Result<(Option<Value>, State<'template, 'env>), Error> {
+        let mut state = State::new(
+            Context::new_with_frame(self.env, ok!(Frame::new_checked(root))),
+            instructions,
+        );
+        self.eval_state(&mut state, out).map(|x| (x, state))
+    }
+
+    /// This is the actual evaluation loop that works with a specific context.
+    #[inline]
+    fn eval_state(
+        &self,
+        state: &mut State<'_, 'env>,
+        out: &mut Output,
+    ) -> Result<Option<Value>, Error> {
+        self.eval_impl(state, out, Stack::default(), 0)
+    }
+
+    #[inline]
+    #[allow(clippy::too_many_lines)] // the interpreter's dispatch: one arm per instruction in one loop, each reaching the loop's stack and counter without a call
+    fn eval_impl(
+        &self,
+        state: &mut State<'_, 'env>,
+        out: &mut Output,
+        mut stack: Stack,
+        mut pc: u32,
+    ) -> Result<Option<Value>, Error> {
+        let mut auto_escape_stack = vec![];
+        let mut next_loop_recursion_jump = None;
+        let mut loaded_filters = [None; MAX_LOCALS];
+        let mut loaded_tests = [None; MAX_LOCALS];
+
+        // If we are extending we are holding the instructions of the target parent
+        // template here.  This is used to detect multiple extends and the evaluation
+        // uses these instructions when it makes it to the end of the instructions.
+
+        macro_rules! recurse_loop {
+            ($capture:expr, $loop_object:expr) => {{
+                let Some(jump_target) = $loop_object.recurse_jump_target else {
+                    bail!(Error::new(
+                        ErrorKind::InvalidOperation,
+                        "cannot recurse outside of recursive loop",
+                    ))
+                };
+                // the way this works is that we remember the next instruction
+                // as loop exit jump target.  Whenever a loop is pushed, it
+                // memorizes the value in `next_loop_iteration_jump` to jump
+                // to.
+                next_loop_recursion_jump = Some((pc + 1, $capture));
+                if $capture {
+                    out.begin_capture();
+                }
+                pc = jump_target;
+                continue;
+            }};
+        }
+
+        while let Some(instr) = state.instructions.get(pc) {
+            // if we only have two arguments that we pull from the stack, we
+            // can assign them to a and b.  This slightly reduces the amount of
+            // code bloat generated here.  Same with the error.
+            let a;
+            let b;
+            let mut err;
+
+            macro_rules! func_binop {
+                ($method:ident) => {{
+                    b = stack.pop();
+                    a = stack.pop();
+                    let made = ctx_ok!(ops::$method(&a, &b));
+                    ctx_ok!(pay_for(state, &made));
+                    stack.push(made);
+                }};
+            }
+
+            macro_rules! op_binop {
+                ($op:tt) => {{
+                    b = stack.pop();
+                    a = stack.pop();
+                    ctx_ok!(assert_defined(&a));
+                    ctx_ok!(assert_defined(&b));
+                    stack.push(Value::from(a $op b));
+                }};
+            }
+
+            macro_rules! order_binop {
+                ($op:literal) => {{
+                    b = stack.pop();
+                    a = stack.pop();
+                    ctx_ok!(assert_defined(&a));
+                    ctx_ok!(assert_defined(&b));
+                    stack.push(Value::from(ctx_ok!(python_order($op, &a, &b))));
+                }};
+            }
+
+            macro_rules! bail {
+                ($err:expr) => {{
+                    err = $err;
+                    process_err(&mut err, pc, state);
+                    return Err(err);
+                }};
+            }
+
+            macro_rules! ctx_ok {
+                ($expr:expr) => {
+                    match $expr {
+                        Ok(rv) => rv,
+                        Err(err) => bail!(err),
+                    }
+                };
+            }
+
+            macro_rules! assert_valid {
+                ($expr:expr) => {{
+                    let val = $expr;
+                    match val.validate() {
+                        Ok(val) => val,
+                        Err(err) => bail!(err),
+                    }
+                }};
+            }
+
+            // Every instruction is metered.
+            ctx_ok!(state.fuel_tracker.track(instr));
+
+            match instr {
+                Instruction::Swap => {
+                    a = stack.pop();
+                    b = stack.pop();
+                    stack.push(a);
+                    stack.push(b);
+                }
+                Instruction::EmitRaw(val) => {
+                    ctx_ok!(out.write_str(val).map_err(|_| out.failure()));
+                    ctx_ok!(state.spend_text(out.take_unpaid()));
+                }
+                Instruction::Emit => {
+                    let value = stack.pop();
+                    ctx_ok!(
+                        self.env
+                            .format(&value, state, out)
+                            .map_err(|error| out.explain(error))
+                    );
+                    ctx_ok!(state.spend_text(out.take_unpaid()));
+                }
+                Instruction::StoreLocal(name) => {
+                    state.ctx.store(name, stack.pop());
+                }
+                Instruction::Lookup(name) => {
+                    stack.push(assert_valid!(
+                        state.lookup(name).unwrap_or(Value::UNDEFINED)
+                    ));
+                }
+                Instruction::GetAttr(name) => {
+                    a = stack.pop();
+                    // This is a common enough operation that it's interesting to consider a fast
+                    // path here.  This is slightly faster than the regular attr lookup because we
+                    // do not need to pass down the error object for the more common success case.
+                    // Only when we cannot look up something, we start to consider the undefined
+                    // special case.
+                    stack.push(match a.get_attr_fast(name) {
+                        Some(value) => assert_valid!(value),
+                        None => ctx_ok!(undefined_lookup(a.is_undefined())),
+                    });
+                }
+                Instruction::SetAttr(name) => {
+                    b = stack.pop();
+                    a = stack.pop();
+                    if let Some(ns) = b.downcast_object_ref::<Namespace>() {
+                        let walked = ctx_ok!(crate::value::assert_shallow(&a, b.as_object()));
+                        ctx_ok!(state.spend(walked));
+                        ns.set_value(name, a);
+                    } else {
+                        bail!(Error::new(
+                            ErrorKind::InvalidOperation,
+                            format!("can only assign to namespaces, not {}", b.kind())
+                        ));
+                    }
+                }
+                Instruction::GetItem => {
+                    a = stack.pop();
+                    b = stack.pop();
+                    stack.push(match b.get_item_opt(&a) {
+                        Some(value) => assert_valid!(value),
+                        None => ctx_ok!(undefined_lookup(b.is_undefined())),
+                    });
+                }
+                Instruction::Slice => {
+                    let step = stack.pop();
+                    let end = stack.pop();
+                    b = stack.pop();
+                    a = stack.pop();
+                    if a.is_undefined() {
+                        bail!(Error::from(ErrorKind::UndefinedError));
+                    }
+                    stack.push(ctx_ok!(ops::slice(a, b, end, step)));
+                }
+                Instruction::LoadConst(value) => {
+                    stack.push(value.clone());
+                }
+                Instruction::BuildMap(pair_count) => {
+                    let mut map = ValueMap::new();
+                    stack.reverse_top(*pair_count * 2);
+                    for _ in 0..*pair_count {
+                        let key = stack.pop();
+                        let value = stack.pop();
+                        ctx_ok!(crate::value::assert_hashable(&key));
+                        map.insert(key, value);
+                    }
+                    let made = Value::from_object(map);
+                    ctx_ok!(pay_for(state, &made));
+                    stack.push(made);
+                }
+                Instruction::BuildKwargs(pair_count) => {
+                    let mut map = ValueMap::new();
+                    stack.reverse_top(*pair_count * 2);
+                    for _ in 0..*pair_count {
+                        let key = stack.pop();
+                        let value = stack.pop();
+                        map.insert(key, value);
+                    }
+                    stack.push(Kwargs::wrap(map));
+                }
+                Instruction::MergeKwargs(count) => {
+                    let mut kwargs_sources = Vec::from_iter((0..*count).map(|_| stack.pop()));
+                    kwargs_sources.reverse();
+                    stack.push(ctx_ok!(Self::merge_kwargs(kwargs_sources)));
+                }
+                Instruction::BuildList(n) => {
+                    let count = n.unwrap_or_else(|| {
+                        usize::try_from(stack.pop()).unwrap_or_else(|_| {
+                            unreachable!("what unpacks lists pushes how many it unpacked")
+                        })
+                    });
+                    let mut v = Vec::with_capacity(untrusted_size_hint(count));
+                    for _ in 0..count {
+                        v.push(stack.pop());
+                    }
+                    v.reverse();
+                    let made = Value::from_object(v);
+                    ctx_ok!(pay_for(state, &made));
+                    stack.push(made);
+                }
+                Instruction::UnpackList(count) => {
+                    ctx_ok!(Self::unpack_list(&mut stack, *count));
+                }
+                Instruction::UnpackLists(count) => {
+                    let lists = Vec::from_iter((0..*count).map(|_| stack.pop()));
+                    let mut len = 0;
+                    for list in lists.into_iter().rev() {
+                        for item in ctx_ok!(list.try_iter()) {
+                            stack.push(item);
+                            len += 1;
+                        }
+                    }
+                    stack.push(Value::from(len));
+                }
+                Instruction::Add => func_binop!(add),
+                Instruction::Sub => func_binop!(sub),
+                Instruction::Mul => func_binop!(mul),
+                Instruction::Div => func_binop!(div),
+                Instruction::IntDiv => func_binop!(int_div),
+                Instruction::Rem => func_binop!(rem),
+                Instruction::Pow => func_binop!(pow),
+                Instruction::Eq => op_binop!(==),
+                Instruction::Ne => op_binop!(!=),
+                Instruction::Gt => order_binop!(">"),
+                Instruction::Gte => order_binop!(">="),
+                Instruction::Lt => order_binop!("<"),
+                Instruction::Lte => order_binop!("<="),
+                Instruction::Not => {
+                    a = stack.pop();
+                    stack.push(Value::from(!ctx_ok!(is_true(&a))));
+                }
+                Instruction::StringConcat => {
+                    a = stack.pop();
+                    b = stack.pop();
+                    stack.push(ctx_ok!(concat(state, &b, &a)));
+                }
+                Instruction::In => {
+                    a = stack.pop();
+                    b = stack.pop();
+                    // the in-operator can fail if either side is undefined and
+                    // we are in strict mode.
+                    ctx_ok!(crate::utils::assert_defined(&a));
+                    ctx_ok!(crate::utils::assert_defined(&b));
+                    stack.push(ctx_ok!(ops::contains(&a, &b)));
+                }
+                Instruction::CompareAndPreserve(op) => {
+                    b = stack.pop();
+                    a = stack.pop();
+                    let result = match op {
+                        CompareOp::Eq => {
+                            ctx_ok!(assert_defined(&a));
+                            ctx_ok!(assert_defined(&b));
+                            a == b
+                        }
+                        CompareOp::Ne => {
+                            ctx_ok!(assert_defined(&a));
+                            ctx_ok!(assert_defined(&b));
+                            a != b
+                        }
+                        CompareOp::Lt => {
+                            ctx_ok!(assert_defined(&a));
+                            ctx_ok!(assert_defined(&b));
+                            ctx_ok!(python_order("<", &a, &b))
+                        }
+                        CompareOp::Lte => {
+                            ctx_ok!(assert_defined(&a));
+                            ctx_ok!(assert_defined(&b));
+                            ctx_ok!(python_order("<=", &a, &b))
+                        }
+                        CompareOp::Gt => {
+                            ctx_ok!(assert_defined(&a));
+                            ctx_ok!(assert_defined(&b));
+                            ctx_ok!(python_order(">", &a, &b))
+                        }
+                        CompareOp::Gte => {
+                            ctx_ok!(assert_defined(&a));
+                            ctx_ok!(assert_defined(&b));
+                            ctx_ok!(python_order(">=", &a, &b))
+                        }
+                        CompareOp::In | CompareOp::NotIn => {
+                            ctx_ok!(assert_defined(&b));
+                            ctx_ok!(assert_defined(&a));
+                            let contains = ctx_ok!(ops::contains(&b, &a)).is_true();
+                            if matches!(op, CompareOp::NotIn) {
+                                !contains
+                            } else {
+                                contains
+                            }
+                        }
+                    };
+                    stack.push(b);
+                    stack.push(Value::from(result));
+                }
+                Instruction::Neg => {
+                    a = stack.pop();
+                    ctx_ok!(assert_defined(&a));
+                    stack.push(ctx_ok!(ops::neg(&a)));
+                }
+                Instruction::Pos => {
+                    a = stack.pop();
+                    ctx_ok!(assert_defined(&a));
+                    stack.push(ctx_ok!(ops::pos(&a)));
+                }
+                Instruction::PushWith => {
+                    ctx_ok!(state.ctx.push_frame(Frame::default()));
+                }
+                Instruction::PopFrame => {
+                    state.ctx.pop_frame();
+                }
+                Instruction::PopLoopFrame => {
+                    let Some(mut l) = state.ctx.pop_frame().current_loop else {
+                        unreachable!("a loop's frame is popped by the loop that pushed it")
+                    };
+                    if let Some((target, end_capture)) = l.current_recursion_jump.take() {
+                        pc = target;
+                        if end_capture {
+                            stack.push(out.end_capture(state.auto_escape.get()));
+                        }
+                        continue;
+                    }
+                }
+                Instruction::PushLoop(flags) => {
+                    a = stack.pop();
+                    ctx_ok!(Self::push_loop(
+                        state,
+                        &a,
+                        *flags,
+                        pc,
+                        next_loop_recursion_jump.take()
+                    ));
+                }
+                Instruction::Iterate(jump_target) => {
+                    if let Some(item) = state.ctx.next_loop_item() {
+                        stack.push(assert_valid!(item));
+                    } else {
+                        pc = *jump_target;
+                        continue;
+                    }
+                }
+                Instruction::PushDidNotIterate => {
+                    let Some(current) = state.ctx.current_loop() else {
+                        unreachable!("an else of a loop is compiled inside the loop")
+                    };
+                    stack.push(Value::from(current.did_not_iterate()));
+                }
+                Instruction::Jump(jump_target) => {
+                    pc = *jump_target;
+                    continue;
+                }
+                Instruction::JumpIfFalse(jump_target) => {
+                    a = stack.pop();
+                    if !ctx_ok!(is_true(&a)) {
+                        pc = *jump_target;
+                        continue;
+                    }
+                }
+                Instruction::JumpIfFalseOrPop(jump_target) => {
+                    if !ctx_ok!(is_true(stack.peek())) {
+                        pc = *jump_target;
+                        continue;
+                    }
+                    stack.pop();
+                }
+                Instruction::JumpIfTrueOrPop(jump_target) => {
+                    if ctx_ok!(is_true(stack.peek())) {
+                        pc = *jump_target;
+                        continue;
+                    }
+                    stack.pop();
+                }
+                Instruction::PushAutoEscape => {
+                    a = stack.pop();
+                    auto_escape_stack.push(state.auto_escape.get());
+                    // Jinja2's: escaped where the value is true, which any
+                    // text is, `'none'` too.
+                    state.auto_escape.set(if ctx_ok!(is_true(&a)) {
+                        AutoEscape::Html
+                    } else {
+                        AutoEscape::None
+                    });
+                }
+                Instruction::PopAutoEscape => {
+                    let Some(outer) = auto_escape_stack.pop() else {
+                        unreachable!("an autoescape block ends only after it began")
+                    };
+                    state.auto_escape.set(outer);
+                }
+                Instruction::BeginCapture => {
+                    out.begin_capture();
+                }
+                Instruction::EndCapture => {
+                    stack.push(out.end_capture(state.auto_escape.get()));
+                }
+                Instruction::ApplyFilter(name, arg_count, local_id) => {
+                    let normalized_name = normalize_filter_test_name(name);
+                    let filter = ctx_ok!(
+                        get_or_lookup_local(&mut loaded_filters, *local_id, || {
+                            state.env().get_filter(normalized_name.as_ref())
+                        })
+                        .ok_or_else(|| {
+                            Error::new(
+                                ErrorKind::UnknownFilter,
+                                format!("filter {} is unknown", normalized_name.as_ref()),
+                            )
+                        })
+                    );
+                    let args = stack.get_call_args(*arg_count);
+                    let arg_count = args.len();
+                    a = ctx_ok!(filter.call(state, args));
+                    ctx_ok!(pay_for(state, &a));
+                    stack.drop_top(arg_count);
+                    stack.push(a);
+                }
+                Instruction::PerformTest(name, arg_count, local_id) => {
+                    let normalized_name = normalize_filter_test_name(name);
+                    let test = ctx_ok!(
+                        get_or_lookup_local(&mut loaded_tests, *local_id, || {
+                            state.env().get_test(normalized_name.as_ref())
+                        })
+                        .ok_or_else(|| {
+                            Error::new(
+                                ErrorKind::UnknownTest,
+                                format!("test {} is unknown", normalized_name.as_ref()),
+                            )
+                        })
+                    );
+                    let args = stack.get_call_args(*arg_count);
+                    let arg_count = args.len();
+                    a = ctx_ok!(test.call(state, args));
+                    stack.drop_top(arg_count);
+                    stack.push(Value::from(a.is_true()));
+                }
+                Instruction::CallFunction(name, arg_count) => {
+                    let args = stack.get_call_args(*arg_count);
+                    let rv = if let Some(func) = state.lookup(name) {
+                        // calling loops is a special operation that starts the recursion process.
+                        // this bypasses the actual `call` implementation which would just fail
+                        // with an error.
+                        if let Some(loop_object) = func.downcast_object_ref::<Loop>() {
+                            if args.len() != 1 {
+                                bail!(Error::new(
+                                    ErrorKind::InvalidOperation,
+                                    "loop() takes one argument"
+                                ));
+                            }
+                            recurse_loop!(true, loop_object);
+                        }
+                        let made = ctx_ok!(func.call(state, args));
+                        ctx_ok!(pay_for(state, &made));
+                        made
+                    } else {
+                        bail!(Error::new(
+                            ErrorKind::UnknownFunction,
+                            format!("{name} is unknown"),
+                        ));
+                    };
+                    let arg_count = args.len();
+                    stack.drop_top(arg_count);
+                    stack.push(rv);
+                }
+                Instruction::CallMethod(name, arg_count) => {
+                    let args = stack.get_call_args(*arg_count);
+                    let arg_count = args.len();
+                    a = ctx_ok!(args[0].call_method(state, name, &args[1..]));
+                    stack.drop_top(arg_count);
+                    stack.push(a);
+                }
+                Instruction::CallObject(arg_count) => {
+                    let args = stack.get_call_args(*arg_count);
+                    let arg_count = args.len();
+                    a = ctx_ok!(args[0].call(state, &args[1..]));
+                    stack.drop_top(arg_count);
+                    stack.push(a);
+                }
+                Instruction::DupTop => {
+                    stack.push(stack.peek().clone());
+                }
+                Instruction::DiscardTop => {
+                    stack.pop();
+                }
+                Instruction::FastRecurse => {
+                    if let Some(l) = state.ctx.current_loop() {
+                        recurse_loop!(false, &l.object)
+                    }
+                    bail!(Error::new(ErrorKind::UnknownFunction, "loop is unknown"))
+                }
+            }
+            pc += 1;
+        }
+
+        Ok(stack.try_pop())
+    }
+
+    fn merge_kwargs(values: Vec<Value>) -> Result<Value, Error> {
+        let mut rv = ValueMap::new();
+        for value in values {
+            ok!(crate::utils::assert_defined(&value));
+            let iter = ok!(value
+                .as_object()
+                .filter(|x| x.repr() == ObjectRepr::Map)
+                .and_then(crate::value::DynObject::try_iter_pairs)
+                .ok_or_else(|| {
+                    Error::new(
+                        ErrorKind::InvalidOperation,
+                        format!(
+                            "attempted to apply keyword arguments from non map (got {})",
+                            value.kind()
+                        ),
+                    )
+                }));
+            for (key, value) in iter {
+                // Names, as Python has keyword arguments.
+                if key.as_str().is_none() {
+                    return Err(Error::new(
+                        ErrorKind::InvalidOperation,
+                        "keywords must be strings",
+                    ));
+                }
+                rv.insert(key, value);
+            }
+        }
+        Ok(Kwargs::wrap(rv))
+    }
+
+    fn push_loop(
+        state: &mut State<'_, 'env>,
+        iterable: &Value,
+        flags: u8,
+        pc: u32,
+        current_recursion_jump: Option<(u32, bool)>,
+    ) -> Result<(), Error> {
+        let iter = ok!(crate::utils::try_iter(iterable).map_err(|mut err| {
+            if let Some((jump_instr, _)) = current_recursion_jump {
+                // When a recursion error happens, we need to process the error at both the
+                // recursion call site and the loop definition.  This is because the error
+                // happens at the recursion call site, but the loop definition is where the
+                // recursion is defined.  This helps provide a more helpful error message.
+                // For better reporting we basically turn this around.  jump_pc - 1 is the
+                // location of FastRecurse or CallFunction.
+                process_err(&mut err, pc, state);
+                let mut call_err = Error::new(
+                    ErrorKind::InvalidOperation,
+                    "cannot recurse because of non-iterable value",
+                );
+                process_err(&mut call_err, jump_instr - 1, state);
+                call_err.with_source(err)
+            } else {
+                err
+            }
+        }));
+        // A loop knows how long it is, as Jinja2's does: what does not say is
+        // gone through first, into a list.
+        // Most say it as they start; text says it when counted.
+        let exact = match iter.size_hint() {
+            (lower, Some(upper)) if lower == upper => Some(lower),
+            _ => iterable.len(),
+        };
+        let (iter, len) = if let Some(len) = exact {
+            (iter, len)
+        } else {
+            let items = ok!(crate::utils::collect_bounded(iter));
+            let len = items.len();
+            (ok!(Value::from(items).try_iter()), len)
+        };
+        let depth = state
+            .ctx
+            .current_loop()
+            .filter(|x| x.object.recurse_jump_target.is_some())
+            .map_or(0, |x| x.object.depth + 1);
+        state.ctx.push_frame(Frame {
+            current_loop: Some(LoopState::new(
+                iter,
+                len,
+                depth,
+                flags & LOOP_FLAG_WITH_LOOP_VAR != 0,
+                flags & LOOP_FLAG_ADJACENT != 0,
+                (flags & LOOP_FLAG_RECURSIVE != 0).then_some(pc),
+                current_recursion_jump,
+            )),
+            ..Frame::default()
+        })
+    }
+
+    /// Unpacks what is on top of the stack into `count` values, as Python
+    /// unpacks: anything that can be gone through, text among it, holding
+    /// exactly that many -- and no more of it taken than tells which.
+    fn unpack_list(stack: &mut Stack, count: usize) -> Result<(), Error> {
+        let top = stack.pop();
+        let iter = ok!(top.try_iter().map_err(|_| Error::new(
+            ErrorKind::CannotUnpack,
+            format!("cannot unpack {}", top.kind())
+        )));
+
+        let mut n = 0;
+        for item in iter.take(count.saturating_add(1)) {
+            stack.push(item);
+            n += 1;
+        }
+
+        if n == count {
+            stack.reverse_top(n);
+            Ok(())
+        } else {
+            stack.drop_top(n);
+            Err(Error::new(
+                ErrorKind::CannotUnpack,
+                if n > count {
+                    format!("too many values to unpack (expected {count})")
+                } else {
+                    format!("not enough values to unpack (expected {count}, got {n})")
+                },
+            ))
+        }
+    }
+}
+
+#[inline(never)]
+#[cold]
+fn process_err(err: &mut Error, pc: u32, state: &State) {
+    // only attach line information if the error does not have line info yet.
+    if err.line().is_none() {
+        if let Some(span) = state.instructions.get_span(pc) {
+            err.set_filename_and_span(state.instructions.name(), span);
+        } else if let Some(lineno) = state.instructions.get_line(pc) {
+            err.set_filename_and_line(state.instructions.name(), lineno);
+        }
+    }
+}

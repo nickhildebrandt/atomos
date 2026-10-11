@@ -39,7 +39,7 @@
 //!
 //! ## The whole template language, and no less
 //!
-//! The configuration is rendered with `MiniJinja`'s full expressiveness (Q-069):
+//! The configuration is rendered with Jinja's full expressiveness (Q-069):
 //! loops over lists, conditions, nested tables, arithmetic, and the filters that
 //! take a command's output apart — `split`, `lines`, `trim`, `int`, `replace`.
 //! None of it costs determinism, because all of it happens here, once, before

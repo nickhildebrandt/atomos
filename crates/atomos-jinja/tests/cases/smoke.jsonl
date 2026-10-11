@@ -1,0 +1,7 @@
+{"t": "{{ 1 + 2 }}", "out": "3"}
+{"t": "{{ 5 // -3 }}", "out": "-2"}
+{"t": "{{ [1, 'a'] }}", "out": "[1, \"a\"]", "j2": "[1, 'a']", "why": "table-order"}
+{"t": "{{ (1, 2) }}", "out": "[1, 2]", "j2": "(1, 2)", "why": "tuple-is-list"}
+{"t": "{{ 'x'|upper }}", "out": "X"}
+{"t": "{% for i in range(3) %}{{ i }}{% endfor %}", "out": "012"}
+{"t": "{{ undefined_name }}", "err": "undefined value (in case:1)"}

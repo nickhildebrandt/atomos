@@ -14,6 +14,7 @@ parser boundary):
 | `apply_layer` | A step's result as the cache keeps it | A disk |
 | `render_config` | A configuration's variables, rendered into it, and the result parsed | The person writing it, and the files and commands it reads |
 | `read_cmdline` | The kernel command line, read by PID 1 | The bootloader, or the person at it |
+| `render_template` | A template, compiled and rendered against a value of every kind | Whoever writes one: a configuration, a module, a file it ships |
 
 The vault's file is not among them: a vault whose header parses goes on to
 derive a key with a gigabyte of memory, which no fuzzer can do millions of times
@@ -37,6 +38,10 @@ AFL_SKIP_CPUFREQ=1 cargo afl fuzz -i fuzz/corpus/parse_config \
 
 The instrumented build goes into a target directory of its own: the same
 binary built two ways in one place has the two builds overwriting each other.
+
+A template is words before it is anything else, and AFL finds Jinja's slowly
+byte by byte: a campaign on `render_template` gives it them, with
+`-x fuzz/dict/render_template.dict`.
 
 `AFL_SKIP_CPUFREQ` because AFL otherwise refuses to start on any machine whose
 governor is on demand, which is every laptop. It costs throughput, and for a

@@ -99,7 +99,7 @@ the number meaningful, because code comments and documents refer to them.
 | Q-107 | Overflow is checked in the release profile too: an overflow stops the build and says where. Measured at no cost — `overflow-checks` in the workspace's `[profile.release]` |
 | Q-108 | A template error says file, line and column, the engine's words, and for a name nobody set the names that are set — never a value, never the file's text, the same in every build — [decision 0018](decisions/0018-what-a-template-error-says.md), §6 |
 | Q-096 | A `wlan` block on a machine whose `drivers` does not name `wifi` is refused, pointing at the block and saying to add it; the hardware a machine has is something the configuration says. The installer will check that the card works and say so if it does not — [the installer](planning/the-installer.md) |
-| Q-104 | Not reported upstream — the owner's decision, confirmed 2026-10-07: the fix is carried — MiniJinja 2.24.0 plus a patch for repeating a sequence (checked length, an empty one at once) and for printing one past the output's bound — until a release has it; the merge tier says when a newer release is out — [third_party](../third_party/README.md), §4 |
+| Q-104 | Not reported upstream — the owner's decision, confirmed 2026-10-07. The fix was carried as MiniJinja 2.24.0 plus a patch until the engine became atomos's own, `atomos-jinja` (2026-10-11), which mends those three faults and every other found since; nothing is carried any more — [decision 0030](decisions/0030-the-template-engine-is-ours.md) |
 | Q-105 | `validate` notes a timezone that is in neither tzdata's `zone.tab` nor its other zones and links, copied beside it and held to the machine's tzdata by an oracle; never a refusal — the image's zoneinfo decides — [the timezone module](modules/timezone.md) |
 | Q-097 | Every ESP, in every output, is one size: room for the largest UKI FAT32 can hold (4 GiB less a byte, decision 0002) and 64 MiB for the filesystem — its upper bound is its lower bound; a UKI that does not fit is refused when it is made. Supersedes Q-075's 1 GiB — CONTRIBUTING §14a |
 | Q-103 | apt's download directories are always bound — to the shared cache, or to an empty directory of the build's own — and the mount points the sandbox makes are taken away again, so a cached and a fresh build give the same image by construction; the apt test checks the base image's directories — [the sandbox](build/sandbox.md) |
@@ -141,3 +141,80 @@ the number meaningful, because code comments and documents refer to them.
 | Q-125 | An account's id is derived from its name — a digest into its range, the next free one on the rare collision in the order of the names, said loudly at build time; an optional `uid` may come beside it later. Built — [the account module](modules/account.md) |
 
 ---
+
+## Q-126 — How a list or table prints, and what `| raw` writes
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-10-11 |
+| **Area** | `atomos-jinja` (how a value prints), `atomos-template` (`\| raw`), [decision 0021](decisions/0021-a-value-is-one-value.md) |
+| **Status** | open — found while holding the engine to Jinja2; it prints as MiniJinja did until this is answered |
+
+Jinja2 prints a list or a table as Python writes it: `['a', 1, None, True]`,
+`{'k': 'v'}` — text in single quotes, in double ones where it holds a single
+quote, and a character Python does not print as `\x1b`. The engine prints them
+as MiniJinja did: `["a", 1, None, True]`, text always in double quotes, and
+such a character in Rust's form, `\u{1b}`. The recorded cases name the
+difference `collection-quotes` (35 of them).
+
+Where it matters is `| raw`, which prints a value as the engine writes it and
+means it as YAML (decision 0021). For text that is the text. For a list it is
+the engine's form, which YAML reads wrongly in two places: `None` is the text
+`None`, not null, and `\u{1b}` is an escape YAML does not have, so the file
+does not parse. Without `| raw` a list already prints as YAML — `[1, null,
+true]` — written by atomos-template's own printer.
+
+a. **The engine prints as Jinja2; `| raw` writes YAML itself.** A list or table
+   prints as Python writes it, and the engine is Jinja2 there too, as 0014
+   asks. `| raw` of text stays the text; of anything else it is written by the
+   printer every value without `| raw` already goes through, so a raw list is
+   YAML whatever the engine prints. A tuple stays a list (`tuple-is-list`):
+   YAML has none.
+b. **The engine's form stays; `| raw` is mended as in a.** `{{ list }}` inside
+   a `{% set %}` block or joined to text keeps printing `["a"]`.
+c. **As it is.** `| raw` of a list that holds none or such a character stays
+   wrong.
+
+A table walks in the order of its keys, where Jinja2's walks in the order it
+was written (`table-order`, 396 cases): `{'b': 1, 'a': 2}` walks `a` first
+here. A configuration's tables reach the engine already in key order —
+atomos-template holds them that way — so only a table written inside a
+template differs, and either order is the same in every build. Changing it
+would need a table that keeps its order, in the engine and before it.
+
+**My recommendation: a**, and the order of keys kept — one engine that is
+Jinja2 wherever it prints, and a `| raw` that is YAML because atomos writes it,
+not because the engine happens to print close to it.
+
+## Q-127 — Jinja2's built-ins the engine does not have
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-10-11 |
+| **Area** | `atomos-jinja`, the schema's documentation of the template language |
+| **Status** | open — found while holding the engine to Jinja2; a template that uses one is refused as an unknown filter, test or function until this is answered |
+
+The engine has 41 of Jinja2's 54 filters, every one of its tests but
+`callable`, and of its functions `range`, `dict` and `namespace`. Missing: the
+filters `center`, `filesizeformat`, `forceescape`, `pprint`, `random`,
+`striptags`, `tojson`, `truncate`, `urlencode`, `urlize`, `wordcount`,
+`wordwrap` and `xmlattr`; the test `callable`; the functions `cycler`,
+`joiner` and `lipsum`. Of these, MiniJinja as atomos built it had only
+`pprint`, which printed Rust's debugging form rather than Python's and was
+taken out with the engine's other parts that were not Jinja2. The recorded
+cases name the difference `builtin-not-here` (77 of them).
+
+a. **Every one a configuration file can use**: `tojson`, `truncate`, `center`,
+   `wordwrap`, `wordcount`, `urlencode`, `filesizeformat`, `striptags`,
+   `xmlattr`, `forceescape`, `callable`, `cycler` and `joiner`, each held to
+   Jinja2 by recorded cases like the rest. Not `random` and `lipsum`, which
+   answer by chance — a configuration rendered twice must be the same file
+   (§13) — nor `pprint` and `urlize`, Python's pretty printer and a finder of
+   links for web pages, whose rules are long and whose use here is none.
+b. **Only `tojson`**, the one a configuration file is likeliest to want — a
+   JSON file with values from the YAML.
+c. **None**, until a configuration needs one.
+
+**My recommendation: a** — the language is then all of Jinja2's that is the
+same twice and has a use outside a web page; each is small, and the oracle
+holds each to Jinja2 as it holds the rest.

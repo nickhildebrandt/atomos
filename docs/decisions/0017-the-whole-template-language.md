@@ -4,7 +4,9 @@
 **Status:** accepted — supersedes the part of
 [0016](0016-the-resolution-phase.md) that restricted a tag to a name; its
 bullet on errors is superseded by [0018](0018-what-a-template-error-says.md),
-and how a value is printed is [0021](0021-a-value-is-one-value.md)
+and how a value is printed is [0021](0021-a-value-is-one-value.md); the
+engine is atomos's own since [0030](0030-the-template-engine-is-ours.md), and
+what is said here of MiniJinja's behaviour holds for it
 
 ## Context
 

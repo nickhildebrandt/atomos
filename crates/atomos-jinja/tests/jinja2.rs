@@ -1,0 +1,402 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! Templates rendered as Jinja2 renders them.
+//!
+//! Every case in `cases/` was rendered by Jinja2 3.1.6 and by this engine, and
+//! records what the engine answers: its output, or its error as it prints. A
+//! case Jinja2 answers the same way says nothing more. A case it answers
+//! otherwise also records Jinja2's answer and names the difference, which is
+//! one of [`DIFFERENCES`] -- the engine's own choices, which
+//! [decision 0030](../../../docs/decisions/0030-the-template-engine-is-ours.md)
+//! gives the reasons for. That the recorded answers are still Jinja2's is the
+//! oracle's to say ([`jinja2_still_answers_as_recorded`]).
+//!
+//! The cases come from corpora written for the purpose: the language's
+//! constructs one by one (`syntax`), the corners of each (`corners`),
+//! undefined in every place it can be (`undefined`), every filter and test
+//! against a spread of values (`matrix`), tables (`tables`), line breaks
+//! (`newlines`), the paths coverage found the others leave out (`edges`), and
+//! samples of the printf and float corpora (`printf`, `printf-floats`,
+//! `floats`).
+//!
+//! A case is a JSON object on a line of its own: `t`, the template; `out` or
+//! `err`, the engine's answer; and where Jinja2 answers otherwise, `j2` or
+//! `j2err` with its answer and `why` with the difference's name. Every
+//! character past ASCII is written as JSON's `\u` escape, as every file in
+//! this repository has its letters in ASCII (CONTRIBUTING §1).
+
+use std::io::Write as _;
+use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::process::{Command, Stdio};
+
+use atomos_jinja::{Environment, Value};
+
+/// The ways the engine answers otherwise than Jinja2 on purpose, by the name
+/// a case gives them.
+const DIFFERENCES: &[(&str, &str)] = &[
+    (
+        "table-order",
+        "a table is in the order of its keys, not the order it was written in",
+    ),
+    ("tuple-is-list", "a tuple is a list, and prints as one"),
+    (
+        "collection-quotes",
+        "text inside a list or table prints in double quotes",
+    ),
+    (
+        "list-not-generator",
+        "a filter gives a list where Jinja2 gives a generator",
+    ),
+    ("range-is-list", "range() is the list of its numbers"),
+    (
+        "python-objects",
+        "Python's methods and objects are not here, and print otherwise",
+    ),
+    (
+        "one-template",
+        "a template stands alone: no macros, blocks, includes or imports",
+    ),
+    (
+        "builtin-not-here",
+        "a Jinja2 filter or test this engine does not have",
+    ),
+    (
+        "extra-here",
+        "a filter or test this engine has and Jinja2 does not",
+    ),
+    (
+        "refused-not-iterated",
+        "refused at once where Jinja2 refuses once it is iterated",
+    ),
+    ("integers-128-bits", "an integer ends at 128 bits"),
+    (
+        "no-complex-numbers",
+        "a power that would be a complex number is refused",
+    ),
+    (
+        "no-unicode-tables",
+        "what needs Unicode's names or printable set is refused",
+    ),
+    (
+        "bounded",
+        "refused past a bound: 100,000 items, 16 MiB of text, a printf width of 65,535",
+    ),
+    (
+        "refused-strictly",
+        "refused where Jinja2 lets an undefined value or a mistake through",
+    ),
+    (
+        "jinja2-mistake",
+        "Jinja2 answers wrongly: `(-1) ** e` is `-(1 ** e)` in the code it writes",
+    ),
+];
+
+/// The recorded files, by name.
+const CASES: &[(&str, &str)] = &[
+    ("syntax", include_str!("cases/syntax.jsonl")),
+    ("corners", include_str!("cases/corners.jsonl")),
+    ("undefined", include_str!("cases/undefined.jsonl")),
+    ("matrix", include_str!("cases/matrix.jsonl")),
+    ("tables", include_str!("cases/tables.jsonl")),
+    ("edges", include_str!("cases/edges.jsonl")),
+    ("newlines", include_str!("cases/newlines.jsonl")),
+    ("smoke", include_str!("cases/smoke.jsonl")),
+    ("printf", include_str!("cases/printf.jsonl")),
+    ("printf-floats", include_str!("cases/printf-floats.jsonl")),
+    ("floats", include_str!("cases/floats.jsonl")),
+];
+
+/// One recorded case.
+struct Case {
+    /// Where it is, for a failure to say.
+    at: String,
+    template: String,
+    /// The output, or the error as it prints.
+    answer: Result<String, String>,
+    /// Jinja2's answer where it differs: its output, or the name of the
+    /// exception it raises.
+    jinja2: Option<Result<String, String>>,
+    why: Option<String>,
+}
+
+fn text(case: &serde_json::Value, key: &str) -> Option<String> {
+    case.get(key)
+        .and_then(serde_json::Value::as_str)
+        .map(str::to_owned)
+}
+
+fn cases(name: &str, lines: &str) -> Vec<Case> {
+    lines
+        .lines()
+        .enumerate()
+        .map(|(index, line)| {
+            let at = format!("cases/{name}.jsonl:{}", index + 1);
+            let case: serde_json::Value =
+                serde_json::from_str(line).unwrap_or_else(|error| panic!("{at}: {error}"));
+            let template = text(&case, "t").unwrap_or_else(|| panic!("{at}: no template"));
+            let answer = match (text(&case, "out"), text(&case, "err")) {
+                (Some(output), None) => Ok(output),
+                (None, Some(error)) => Err(error),
+                _ => panic!("{at}: neither an output nor an error, or both"),
+            };
+            let jinja2 = match (text(&case, "j2"), text(&case, "j2err")) {
+                (None, None) => None,
+                (Some(output), None) => Some(Ok(output)),
+                (None, Some(error)) => Some(Err(error)),
+                _ => panic!("{at}: Jinja2 both rendered and refused"),
+            };
+            let why = text(&case, "why");
+            Case {
+                at,
+                template,
+                answer,
+                jinja2,
+                why,
+            }
+        })
+        .collect()
+}
+
+/// How every case is rendered: as atomos renders, with the work bounded
+/// lower, so that a case that runs away says so quickly.
+fn render(template: &str) -> Result<String, String> {
+    let mut environment = Environment::new();
+    environment.set_fuel(1_000_000);
+    let template = environment
+        .template_from_named_str("case", template)
+        .map_err(|error| error.to_string())?;
+    let mut out = Vec::new();
+    template
+        .render_to_write(Value::from(()), &mut out)
+        .map_err(|error| error.to_string())?;
+    String::from_utf8(out).map_err(|error| format!("not UTF-8: {error}"))
+}
+
+/// Renders every case of `name` and says which answer otherwise than
+/// recorded -- a panic is an answer too, and the worst one.
+fn check(name: &str) {
+    let lines = CASES
+        .iter()
+        .find_map(|(file, lines)| (*file == name).then_some(*lines))
+        .unwrap_or_else(|| panic!("no cases named {name}"));
+    let cases = cases(name, lines);
+    let mut failures = Vec::new();
+    for case in &cases {
+        let answer = catch_unwind(AssertUnwindSafe(|| render(&case.template)))
+            .unwrap_or_else(|_| Err("panicked".to_owned()));
+        if answer != case.answer {
+            failures.push(format!(
+                "{}: {:?}\n    recorded {:?}\n    answered {:?}",
+                case.at, case.template, case.answer, answer
+            ));
+        }
+        match (&case.jinja2, &case.why) {
+            (None, None) => {}
+            (Some(_), Some(why)) => assert!(
+                DIFFERENCES.iter().any(|(name, _)| name == why),
+                "{}: {why:?} is no difference this engine makes",
+                case.at
+            ),
+            _ => panic!(
+                "{}: a difference without its reason, or a reason without one",
+                case.at
+            ),
+        }
+    }
+    assert!(
+        failures.is_empty(),
+        "{} of {} cases answer otherwise than recorded:\n{}",
+        failures.len(),
+        cases.len(),
+        failures
+            .iter()
+            .take(25)
+            .cloned()
+            .collect::<Vec<_>>()
+            .join("\n")
+    );
+}
+
+#[test]
+fn syntax() {
+    check("syntax");
+}
+
+#[test]
+fn corners() {
+    check("corners");
+}
+
+#[test]
+fn undefined() {
+    check("undefined");
+}
+
+#[test]
+fn matrix() {
+    check("matrix");
+}
+
+#[test]
+fn tables() {
+    check("tables");
+}
+
+#[test]
+fn edges() {
+    check("edges");
+}
+
+#[test]
+fn newlines() {
+    check("newlines");
+}
+
+#[test]
+fn smoke() {
+    check("smoke");
+}
+
+#[test]
+fn printf() {
+    check("printf");
+}
+
+#[test]
+fn printf_floats() {
+    check("printf-floats");
+}
+
+#[test]
+fn floats() {
+    check("floats");
+}
+
+/// Every difference is one some case shows: a name nobody uses is a claim
+/// nothing holds the engine to.
+#[test]
+fn every_difference_is_shown() {
+    let all: Vec<Case> = CASES
+        .iter()
+        .flat_map(|(name, lines)| cases(name, lines))
+        .collect();
+    for (difference, _) in DIFFERENCES {
+        assert!(
+            all.iter()
+                .any(|case| case.why.as_deref() == Some(difference)),
+            "no case shows {difference:?}"
+        );
+    }
+}
+
+/// Jinja2 renders every case: as recorded where nothing is said, and as its
+/// recorded answer where a difference is. An object's address, which Jinja2
+/// prints for a generator, is left out of the comparison.
+///
+/// The oracle: Python 3 with Jinja2 (`python3-jinja2`), which renders with
+/// `StrictUndefined`, nothing escaped, the final line break kept and the `do`
+/// statement, as atomos's templates are rendered.
+#[test]
+#[ignore = "oracle: needs python3 with Jinja2"]
+fn jinja2_still_answers_as_recorded() {
+    let all: Vec<Case> = CASES
+        .iter()
+        .flat_map(|(name, lines)| cases(name, lines))
+        .collect();
+    let answers = jinja2(all.iter().map(|case| case.template.as_str()));
+    let mut failures = Vec::new();
+    for (case, theirs) in all.iter().zip(&answers) {
+        let agrees = match (&case.jinja2, &case.answer, theirs) {
+            (None, Ok(ours), Ok(theirs)) => ours == theirs,
+            (None, Err(_), Err(_)) => true,
+            (Some(Ok(recorded)), _, Ok(theirs)) => *recorded == without_addresses(theirs),
+            (Some(Err(recorded)), _, Err(theirs)) => recorded == theirs,
+            _ => false,
+        };
+        if !agrees {
+            failures.push(format!(
+                "{}: {:?}: Jinja2 answered {theirs:?}",
+                case.at, case.template
+            ));
+        }
+    }
+    assert!(
+        failures.is_empty(),
+        "{} of {} cases Jinja2 answers otherwise than recorded:\n{}",
+        failures.len(),
+        all.len(),
+        failures
+            .iter()
+            .take(25)
+            .cloned()
+            .collect::<Vec<_>>()
+            .join("\n")
+    );
+}
+
+/// What Jinja2 answers for each template: its output, or the name of the
+/// exception it raises.
+fn jinja2<'a>(templates: impl Iterator<Item = &'a str>) -> Vec<Result<String, String>> {
+    const PROGRAM: &str = r"
+import json, sys
+import jinja2
+env = jinja2.Environment(undefined=jinja2.StrictUndefined, autoescape=False,
+                         keep_trailing_newline=True, extensions=['jinja2.ext.do'])
+for line in sys.stdin:
+    try:
+        answer = {'ok': env.from_string(json.loads(line)).render()}
+    except Exception as error:
+        answer = {'error': type(error).__name__}
+    print(json.dumps(answer))
+";
+    let mut python = Command::new("python3")
+        .args(["-W", "ignore::SyntaxWarning", "-c", PROGRAM])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap_or_else(|error| panic!("python3: {error}"));
+    let mut input = String::new();
+    for template in templates {
+        input.push_str(&serde_json::Value::from(template).to_string());
+        input.push('\n');
+    }
+    let mut stdin = python
+        .stdin
+        .take()
+        .unwrap_or_else(|| panic!("python3's input"));
+    let writer = std::thread::spawn(move || stdin.write_all(input.as_bytes()));
+    let output = python
+        .wait_with_output()
+        .unwrap_or_else(|error| panic!("python3: {error}"));
+    writer
+        .join()
+        .unwrap_or_else(|_| panic!("writing to python3"))
+        .unwrap_or_else(|error| panic!("writing to python3: {error}"));
+    assert!(
+        output.status.success(),
+        "python3 with Jinja2 failed: is python3-jinja2 installed?"
+    );
+    String::from_utf8_lossy(&output.stdout)
+        .lines()
+        .map(|line| {
+            let answer: serde_json::Value =
+                serde_json::from_str(line).unwrap_or_else(|error| panic!("{line}: {error}"));
+            match (text(&answer, "ok"), text(&answer, "error")) {
+                (Some(output), _) => Ok(output),
+                (None, Some(error)) => Err(error),
+                (None, None) => panic!("{line}: no answer"),
+            }
+        })
+        .collect()
+}
+
+fn without_addresses(text: &str) -> String {
+    let mut rv = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(at) = rest.find(" at 0x") {
+        rv.push_str(&rest[..at + " at 0x".len()]);
+        rest = rest[at + " at 0x".len()..].trim_start_matches(|c: char| c.is_ascii_hexdigit());
+    }
+    rv.push_str(rest);
+    rv
+}

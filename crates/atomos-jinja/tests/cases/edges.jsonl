@@ -1,0 +1,882 @@
+{"t": "{{ 1 < 2 < 3 }}", "out": "True"}
+{"t": "{{ 1 < 3 < 2 }}", "out": "False"}
+{"t": "{{ 1 == 1 == 1 }}", "out": "True"}
+{"t": "{{ 1 == 1 != 2 }}", "out": "True"}
+{"t": "{{ 3 > 2 > 1 }}", "out": "True"}
+{"t": "{{ 1 <= 1 >= 0 }}", "out": "True"}
+{"t": "{{ 1 < 2 > 1 }}", "out": "True"}
+{"t": "{{ 'a' in 'abc' in ['abc'] }}", "out": "True"}
+{"t": "{{ 1 not in [2] not in [[1]] }}", "out": "True"}
+{"t": "{% set a = 2 %}{{ 1 < a < 3 }}{{ 1 < a < 2 }}{{ a > 1 > 0 }}", "out": "TrueFalseTrue"}
+{"t": "{{ 1 < x < 3 }}", "err": "undefined value (in case:1)"}
+{"t": "{{ 1 < 'a' < 3 }}", "err": "invalid operation: tried to use < operator on unsupported types number and string (in case:1)"}
+{"t": "{{ 1 < 2 < 'a' }}", "err": "invalid operation: tried to use < operator on unsupported types number and string (in case:1)"}
+{"t": "{{ 3 < 2 < 'a' }}", "out": "False"}
+{"t": "{{ 1 != 2 }}", "out": "True"}
+{"t": "{{ 1 < 2 }}", "out": "True"}
+{"t": "{{ 1 <= 2 }}", "out": "True"}
+{"t": "{{ 1 > 2 }}", "out": "False"}
+{"t": "{{ 1 >= 2 }}", "out": "False"}
+{"t": "{{ 'a' in 'abc' }}", "out": "True"}
+{"t": "{{ 'a' not in 'abc' }}", "out": "False"}
+{"t": "{{ 1 < 'a' }}", "err": "invalid operation: tried to use < operator on unsupported types number and string (in case:1)"}
+{"t": "{{ 1 in 'abc' }}", "err": "invalid operation: 'in <string>' requires string as left operand, not number (in case:1)"}
+{"t": "{{ [1] < [2] }}", "out": "True"}
+{"t": "{{ [1, 2] < [1] }}", "out": "False"}
+{"t": "{{ (1, 'a') < (1, 'b') }}", "out": "True"}
+{"t": "{{ none < 1 }}", "err": "invalid operation: tried to use < operator on unsupported types none and number (in case:1)"}
+{"t": "{{ none == none }}", "out": "True"}
+{"t": "{{ 1 == 1.0 == true }}", "out": "True"}
+{"t": "{{ 'a' in ('a' if false) }}", "out": "False"}
+{"t": "{{ 'a' not in ('a' if false) }}", "out": "True"}
+{"t": "{% if 1 < 2 < 3 %}y{% endif %}", "out": "y"}
+{"t": "{{ (1 < 2) < 3 }}", "out": "True"}
+{"t": "{{ 1 < (2 < 3) }}", "out": "False"}
+{"t": "{{ not 1 < 2 < 3 }}", "out": "False"}
+{"t": "{{ range(*[1, 4]) }}", "out": "[1, 2, 3]", "j2": "range(1, 4)", "why": "range-is-list"}
+{"t": "{{ range(*[1], *[4]) }}", "err": "syntax error: invalid syntax for function call expression (in case:1)"}
+{"t": "{{ range(1, *[3]) }}", "out": "[1, 2]", "j2": "range(1, 3)", "why": "range-is-list"}
+{"t": "{{ dict(**{'a': 1}) }}", "out": "{\"a\": 1}", "j2": "{'a': 1}", "why": "table-order"}
+{"t": "{{ dict(a=1, **{'b': 2}) }}", "out": "{\"a\": 1, \"b\": 2}", "j2": "{'a': 1, 'b': 2}", "why": "table-order"}
+{"t": "{{ dict(**{'a': 1}, b=2) }}", "err": "syntax error: invalid syntax for function call expression (in case:1)"}
+{"t": "{{ dict(**{'a': 1}, **{'b': 2}) }}", "err": "syntax error: invalid syntax for function call expression (in case:1)"}
+{"t": "{{ '%s-%s'|format(*[1, 2]) }}", "out": "1-2"}
+{"t": "{{ range(*5) }}", "err": "invalid operation: number is not iterable (in case:1)"}
+{"t": "{{ dict(**none) }}", "err": "invalid operation: attempted to apply keyword arguments from non map (got none) (in case:1)"}
+{"t": "{{ dict(**[1]) }}", "err": "invalid operation: attempted to apply keyword arguments from non map (got sequence) (in case:1)"}
+{"t": "{{ dict(**x) }}", "err": "undefined value (in case:1)"}
+{"t": "{{ range(*x) }}", "err": "missing argument (in case:1)"}
+{"t": "{{ dict(a=1, 2) }}", "err": "syntax error: invalid syntax for function call expression (in case:1)"}
+{"t": "{{ range(*[1, 2], 3) }}", "err": "syntax error: invalid syntax for function call expression (in case:1)"}
+{"t": "{{ [1, 2]|join(*['-']) }}", "out": "1-2"}
+{"t": "{{ 'a'|replace(**{'old': 'a', 'new': 'b'}) }}", "out": "b"}
+{"t": "{{ dict(**{1: 2}) }}", "err": "invalid operation: keywords must be strings (in case:1)"}
+{"t": "{{ range(**{'a': 1}) }}", "err": "invalid operation: cannot convert map to i128 (in case:1)"}
+{"t": "{{ dict(*[1]) }}", "err": "invalid operation: cannot make a table of number (in case:1)"}
+{"t": "{{ namespace(**{'a': 1}).a }}", "out": "1"}
+{"t": "{{ [1, 2].1 }}", "out": "2"}
+{"t": "{{ [[1]].0.0 }}", "out": "1"}
+{"t": "{{ [1].99999999999999999999 }}", "err": "undefined value (in case:1)"}
+{"t": "{{ [1].5 }}", "err": "undefined value (in case:1)"}
+{"t": "{{ [1][] }}", "err": "syntax error: unexpected `]` (in case:1)"}
+{"t": "{{ [1][0:] }}", "out": "[1]"}
+{"t": "{{ [1, 2, 3][::2] }}", "out": "[1, 3]"}
+{"t": "{{ [1, 2, 3][::0] }}", "err": "invalid operation: cannot slice by step size of 0 (in case:1)"}
+{"t": "{{ 'abc'[::-1] }}", "out": "cba"}
+{"t": "{{ 'abc'[1:2:1] }}", "out": "b"}
+{"t": "{{ [1, 2, 3][-2:] }}", "out": "[2, 3]"}
+{"t": "{{ [1, 2, 3][:-1] }}", "out": "[1, 2]"}
+{"t": "{{ [1, 2, 3]['a':] }}", "err": "invalid operation: cannot convert string to i64 (in case:1)"}
+{"t": "{{ [1, 2, 3][1.5:] }}", "err": "invalid operation: cannot convert number to i64 (in case:1)"}
+{"t": "{{ [1, 2, 3][none:none:none] }}", "out": "[1, 2, 3]"}
+{"t": "{{ 'abcdef'[5:1:-2] }}", "out": "fd"}
+{"t": "{{ [1, 2, 3][10:] }}", "out": "[]"}
+{"t": "{{ [1, 2, 3][-10:] }}", "out": "[1, 2, 3]"}
+{"t": "{{ range(5)[1:3] }}", "out": "[1, 2]", "j2": "range(1, 3)", "why": "range-is-list"}
+{"t": "{{ (range(5)|reverse)[1:3] }}", "out": "[3, 2]", "j2err": "TypeError", "why": "list-not-generator"}
+{"t": "{{ (range(5)|reverse|list)[1:3] }}", "out": "[3, 2]"}
+{"t": "{{ ([1, 2]|reverse)[0] }}", "out": "2", "j2err": "UndefinedError", "why": "list-not-generator"}
+{"t": "{{ 'abc'.0 }}", "out": "a"}
+{"t": "{{ 'abc'[1] }}", "out": "b"}
+{"t": "{{ 'abc'[-1] }}", "out": "c"}
+{"t": "{{ 'abc'[5] }}", "err": "undefined value (in case:1)"}
+{"t": "{{ [1][true] }}", "err": "undefined value (in case:1)"}
+{"t": "{{ [1, 2][1.0] }}", "err": "undefined value (in case:1)"}
+{"t": "{{ {'a': {'b': 1}}.a.b }}", "out": "1"}
+{"t": "{{ 1.a }}", "err": "undefined value (in case:1)"}
+{"t": "{{ none.a }}", "err": "undefined value (in case:1)"}
+{"t": "{{ none['a'] }}", "err": "undefined value (in case:1)"}
+{"t": "{{ (1).a }}", "err": "undefined value (in case:1)"}
+{"t": "{{ [1, 2][-3] }}", "err": "undefined value (in case:1)"}
+{"t": "{{ [1][9999999999999999999999] }}", "err": "undefined value (in case:1)"}
+{"t": "{% 1 %}", "err": "syntax error: unknown integer, expected statement (in case:1)"}
+{"t": "{% set true = 1 %}", "err": "syntax error: cannot assign to reserved variable name true (in case:1)"}
+{"t": "{% set none = 1 %}", "err": "syntax error: cannot assign to reserved variable name none (in case:1)"}
+{"t": "{% set loop = 1 %}", "err": "syntax error: cannot assign to reserved variable name loop (in case:1)", "j2": "", "why": "refused-strictly"}
+{"t": "{% set self = 1 %}", "err": "syntax error: cannot assign to reserved variable name self (in case:1)", "j2": "", "why": "refused-strictly"}
+{"t": "{% for (a, b) in [[1, 2]] %}{{ a }}{{ b }}{% endfor %}", "out": "12"}
+{"t": "{% for a, (b, c) in [[1, [2, 3]]] %}{{ c }}{% endfor %}", "out": "3"}
+{"t": "{% call foo() %}{% endcall %}", "err": "syntax error: unknown statement call (in case:1)"}
+{"t": "{{ 1 + }}", "err": "syntax error: unexpected end of variable block (in case:1)"}
+{"t": "{{ ) }}", "err": "syntax error: unexpected `)` (in case:1)"}
+{"t": "{{ ] }}", "err": "syntax error: unexpected `]` (in case:1)"}
+{"t": "{{ } }}", "err": "syntax error: unexpected `}` (in case:1)"}
+{"t": "{{ , }}", "err": "syntax error: unexpected `,` (in case:1)"}
+{"t": "{{ : }}", "err": "syntax error: unexpected `:` (in case:1)"}
+{"t": "{{ = }}", "err": "syntax error: unexpected `=` (in case:1)"}
+{"t": "{{ | }}", "err": "syntax error: unexpected `|` (in case:1)"}
+{"t": "{{ == }}", "err": "syntax error: unexpected `==` (in case:1)"}
+{"t": "{{ 1 2 }}", "err": "syntax error: unexpected integer, expected end of variable block (in case:1)"}
+{"t": "{{ 'a' 'b' }}", "out": "ab"}
+{"t": "{{ 'a' 'b' 'c' }}", "out": "abc"}
+{"t": "{{ 1.5 1 }}", "err": "syntax error: unexpected integer, expected end of variable block (in case:1)"}
+{"t": "{% if %}{% endif %}", "err": "syntax error: unexpected end of block (in case:1)"}
+{"t": "{% endif %}", "err": "syntax error: unknown statement endif (in case:1)"}
+{"t": "{% for %}", "err": "syntax error: unexpected end of block, expected in (in case:1)"}
+{"t": "{{ %}", "err": "syntax error: unexpected `%` (in case:1)"}
+{"t": "{% }}", "err": "syntax error: unknown `}`, expected statement (in case:1)"}
+{"t": "{{ a. }}", "err": "syntax error: unexpected end of variable block, expected identifier or integer (in case:1)"}
+{"t": "{{ a.' }}", "err": "syntax error: unexpected end of string (in case:1)"}
+{"t": "{{ 'abc }}", "err": "syntax error: unexpected end of string (in case:1)"}
+{"t": "{{ \"\\q\" }}", "out": "\\q"}
+{"t": "{{ '\\x4' }}", "err": "bad string escape: \\x takes 2 hex digits (in case:1)"}
+{"t": "{{ '\\x41' }}", "out": "A"}
+{"t": "{{ '\\u12' }}", "err": "bad string escape: \\u takes 4 hex digits (in case:1)"}
+{"t": "{{ '\\u0041' }}", "out": "A"}
+{"t": "{{ '\\N{DASH}' }}", "err": "bad string escape: \\N{...} names a character by Unicode's name, which this engine has no table of: write the character itself, or \\u with its number (in case:1)"}
+{"t": "{{ '\\U0001F600' }}", "out": "\ud83d\ude00"}
+{"t": "{{ '\\U00110000' }}", "err": "bad string escape: U+110000 is not a character text can hold (in case:1)"}
+{"t": "{{ '\\101' }}", "out": "A"}
+{"t": "{{ '\\0' }}", "out": "\u0000"}
+{"t": "{{ @ }}", "err": "syntax error: unexpected character (in case:1)"}
+{"t": "{{ 1e }}", "err": "syntax error: unexpected identifier, expected end of variable block (in case:1)"}
+{"t": "{{ 0x }}", "err": "syntax error: unexpected identifier, expected end of variable block (in case:1)"}
+{"t": "{{ 0b2 }}", "err": "syntax error: unexpected identifier, expected end of variable block (in case:1)"}
+{"t": "{{ 1_ }}", "err": "syntax error: unexpected identifier, expected end of variable block (in case:1)"}
+{"t": "{{ 1__0 }}", "err": "syntax error: unexpected identifier, expected end of variable block (in case:1)"}
+{"t": "{{ 0o8 }}", "err": "syntax error: unexpected identifier, expected end of variable block (in case:1)"}
+{"t": "{{ 1_000 }}", "out": "1000"}
+{"t": "{{ 0x_1f }}", "out": "31"}
+{"t": "{{ 0b_1 }}", "out": "1"}
+{"t": "{{ 1e+ }}", "err": "syntax error: unexpected identifier, expected end of variable block (in case:1)"}
+{"t": "{{ 1.e5 }}", "err": "undefined value (in case:1)"}
+{"t": "{{ .5 }}", "err": "syntax error: unexpected `.` (in case:1)"}
+{"t": "{{ 5. }}", "err": "syntax error: unexpected end of variable block, expected identifier or integer (in case:1)"}
+{"t": "{{ 1.5e-3 }}", "out": "0.0015"}
+{"t": "{{ 1E3 }}", "out": "1000.0"}
+{"t": "{{ 007 }}", "err": "syntax error: unexpected integer, expected end of variable block (in case:1)"}
+{"t": "{{ 00 }}", "out": "0"}
+{"t": "{{ 0 }}", "out": "0"}
+{"t": "{{ 0_0 }}", "out": "0"}
+{"t": "{{ 1|a.b }}", "err": "unknown filter: filter a.b is unknown (in case:1)"}
+{"t": "{{ 1|a . b }}", "err": "unknown filter: filter a.b is unknown (in case:1)"}
+{"t": "{{ 1 is a.b }}", "err": "unknown test: test a.b is unknown (in case:1)"}
+{"t": "{{ 1|a. }}", "err": "syntax error: unexpected end of variable block, expected identifier (in case:1)"}
+{"t": "{{ (1, }}", "err": "syntax error: unexpected `}` (in case:1)"}
+{"t": "{{ [1, }}", "err": "syntax error: unexpected `}` (in case:1)"}
+{"t": "{{ {1: }}", "err": "syntax error: unexpected `}` (in case:1)"}
+{"t": "{{ {1 2} }}", "err": "syntax error: unexpected integer, expected `:` (in case:1)"}
+{"t": "{{ {1: 2, } }}", "out": "{1: 2}"}
+{"t": "{{ [1, 2, ] }}", "out": "[1, 2]"}
+{"t": "{{ (1, 2, ) }}", "out": "[1, 2]", "j2": "(1, 2)", "why": "tuple-is-list"}
+{"t": "{{ f(1, ) }}", "err": "unknown function: f is unknown (in case:1)"}
+{"t": "{{ range(1,) }}", "out": "[0]", "j2": "range(0, 1)", "why": "range-is-list"}
+{"t": "{{ () }}", "out": "[]", "j2": "()", "why": "tuple-is-list"}
+{"t": "{{ (1) }}", "out": "1"}
+{"t": "{{ (,) }}", "err": "syntax error: unexpected `,` (in case:1)"}
+{"t": "{% set %}", "err": "syntax error: unexpected end of input, expected end of block (in case:1)"}
+{"t": "{% set a %}", "err": "syntax error: unexpected end of input, expected end of block (in case:1)"}
+{"t": "{% set a = %}", "err": "syntax error: unexpected end of block (in case:1)"}
+{"t": "{% set a.b = 1 %}", "err": "invalid operation: can only assign to namespaces, not undefined (in case:1)"}
+{"t": "{% set (a) = 1 %}{{ a }}", "out": "1"}
+{"t": "{% for x in %}{% endfor %}", "err": "syntax error: unexpected end of block (in case:1)"}
+{"t": "{% for in [1] %}{% endfor %}", "err": "cannot unpack: cannot unpack number (in case:1)"}
+{"t": "{% for x [1] %}{% endfor %}", "err": "syntax error: unexpected `[`, expected in (in case:1)"}
+{"t": "{% for x in [1] %}", "err": "syntax error: unexpected end of input, expected end of block (in case:1)"}
+{"t": "{% if 1 %}", "err": "syntax error: unexpected end of input, expected end of block (in case:1)"}
+{"t": "{% if 1 %}{% elif %}{% endif %}", "err": "syntax error: unexpected end of block (in case:1)"}
+{"t": "{% if 1 %}{% else %}{% else %}{% endif %}", "err": "syntax error: unknown statement else (in case:1)"}
+{"t": "{% with %}{% endwith %}", "out": ""}
+{"t": "{% with a = 1 %}{{ a }}{% endwith %}{{ a is defined }}", "out": "1False"}
+{"t": "{% with a = 1, b = a %}{{ b }}{% endwith %}", "err": "undefined value (in case:1)"}
+{"t": "{% filter %}{% endfilter %}", "err": "syntax error: expected a filter (in case:1)"}
+{"t": "{% filter upper|lower %}Ab{% endfilter %}", "out": "ab"}
+{"t": "{% filter nope %}{% endfilter %}", "err": "unknown filter: filter nope is unknown (in case:1)"}
+{"t": "{% raw %}{% endraw", "err": "syntax error: unexpected end of raw block (in case:1)"}
+{"t": "{# unclosed", "err": "syntax error: unexpected end of comment (in case:1)"}
+{"t": "{{ 1 }", "err": "syntax error: unexpected `}`, expected end of variable block (in case:1)"}
+{"t": "{% if 1 %}a{% endfor %}", "err": "syntax error: unknown statement endfor (in case:1)"}
+{"t": "{% for x in [1] %}{% endif %}", "err": "syntax error: unknown statement endif (in case:1)"}
+{"t": "{% break %}", "err": "syntax error: unknown statement break (in case:1)"}
+{"t": "{% continue %}", "err": "syntax error: unknown statement continue (in case:1)"}
+{"t": "{% for x in [1] %}{% break %}{% endfor %}y", "err": "syntax error: unknown statement break (in case:1)"}
+{"t": "{% macro m() %}{% endmacro %}", "err": "syntax error: unknown statement macro (in case:1)", "j2": "", "why": "one-template"}
+{"t": "{% include 'x' %}", "err": "syntax error: unknown statement include (in case:1)"}
+{"t": "{% extends 'x' %}", "err": "syntax error: unknown statement extends (in case:1)"}
+{"t": "{% import 'x' as y %}", "err": "syntax error: unknown statement import (in case:1)"}
+{"t": "{% from 'x' import y %}", "err": "syntax error: unknown statement from (in case:1)"}
+{"t": "{% block b %}{% endblock %}", "err": "syntax error: unknown statement block (in case:1)", "j2": "", "why": "one-template"}
+{"t": "{% do 1 %}", "out": ""}
+{"t": "{% do %}", "err": "syntax error: unexpected end of block (in case:1)"}
+{"t": "{{ x if }}", "err": "syntax error: unexpected end of variable block (in case:1)"}
+{"t": "{{ 1 if 2 else }}", "err": "syntax error: unexpected end of variable block (in case:1)"}
+{"t": "{{ 1 if 2 else 3 if 4 }}", "out": "1"}
+{"t": "{{ -}}", "err": "syntax error: unexpected end of variable block (in case:1)"}
+{"t": "{{ not }}", "err": "syntax error: unexpected end of variable block (in case:1)"}
+{"t": "{{ not not 1 }}", "out": "True"}
+{"t": "{{ --1 }}", "out": "1"}
+{"t": "{{ - - 1 }}", "out": "1"}
+{"t": "{{ +-1 }}", "out": "-1"}
+{"t": "{{ 1 ** -1 }}", "out": "1.0"}
+{"t": "{{ 2 ** 3 ** 2 }}", "out": "64"}
+{"t": "{{ -2 ** 2 }}", "out": "4"}
+{"t": "{{ (-2) ** 2 }}", "out": "4"}
+{"t": "{{ 1 + 2 * 3 - 4 / 2 // 1 % 3 }}", "out": "5.0"}
+{"t": "{{ 'a' ~ 1 + 2 }}", "err": "invalid operation: tried to use + operator on unsupported types string and number (in case:1)"}
+{"t": "{{ 1 ~ 2 ~ 3 }}", "out": "123"}
+{"t": "{{ 1 and 2 or 3 }}", "out": "2"}
+{"t": "{{ 0 or 0 and 1 }}", "out": "0"}
+{"t": "{{ not 0 and 1 }}", "out": "1"}
+{"t": "{{ 1 is defined and 2 }}", "out": "2"}
+{"t": "{{ 1 is not none }}", "out": "True"}
+{"t": "{{ 1 is not divisibleby 2 }}", "out": "True"}
+{"t": "{{ 1 is divisibleby(2) }}", "out": "False"}
+{"t": "{{ [1]|map('string')|join }}", "out": "1"}
+{"t": "{{ 1|string|length }}", "out": "1"}
+{"t": "{{ -1|abs }}", "out": "1"}
+{"t": "{{ (-1)|abs }}", "out": "1"}
+{"t": "{{ 'a'|upper ~ 'b'|upper }}", "out": "AB"}
+{"t": "{{ 1 if true }}", "out": "1"}
+{"t": "{{ 1 if false }}x", "out": "x"}
+{"t": "{{ x is defined if true }}", "err": "syntax error: unexpected identifier, expected end of variable block (in case:1)"}
+{"t": "{{ [1 if false] }}", "out": "[Undefined]"}
+{"t": "{{ ((((((((((((((((((((((((((((((((((((((((1)))))))))))))))))))))))))))))))))))))))) }}", "out": "1"}
+{"t": "{{ [[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]] }}", "out": "[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]"}
+{"t": "{{ ----------------------------------------1 }}", "out": "1"}
+{"t": "{{ not not not not not not not not not not not not not not not not not not not not not not not not not not not not not not not not not not not not not not not not not 1 }}", "out": "False"}
+{"t": "{{ 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 }}", "out": "301"}
+{"t": "{% if 1 %}{% if 1 %}{% if 1 %}{% if 1 %}{% if 1 %}{% if 1 %}{% if 1 %}{% if 1 %}{% if 1 %}{% if 1 %}{% if 1 %}{% if 1 %}{% if 1 %}{% if 1 %}{% if 1 %}{% if 1 %}{% if 1 %}{% if 1 %}{% if 1 %}{% if 1 %}{% if 1 %}{% if 1 %}{% if 1 %}{% if 1 %}{% if 1 %}{% if 1 %}{% if 1 %}{% if 1 %}{% if 1 %}{% if 1 %}x{% endif %}{% endif %}{% endif %}{% endif %}{% endif %}{% endif %}{% endif %}{% endif %}{% endif %}{% endif %}{% endif %}{% endif %}{% endif %}{% endif %}{% endif %}{% endif %}{% endif %}{% endif %}{% endif %}{% endif %}{% endif %}{% endif %}{% endif %}{% endif %}{% endif %}{% endif %}{% endif %}{% endif %}{% endif %}{% endif %}", "out": "x"}
+{"t": "{% for a in [1] %}{% for a in [1] %}{% for a in [1] %}{% for a in [1] %}{% for a in [1] %}{% for a in [1] %}{% for a in [1] %}{% for a in [1] %}{% for a in [1] %}{% for a in [1] %}{% for a in [1] %}{% for a in [1] %}{% for a in [1] %}{% for a in [1] %}{% for a in [1] %}{% for a in [1] %}{% for a in [1] %}{% for a in [1] %}{% for a in [1] %}{% for a in [1] %}{{ loop.depth }}{% endfor %}{% endfor %}{% endfor %}{% endfor %}{% endfor %}{% endfor %}{% endfor %}{% endfor %}{% endfor %}{% endfor %}{% endfor %}{% endfor %}{% endfor %}{% endfor %}{% endfor %}{% endfor %}{% endfor %}{% endfor %}{% endfor %}{% endfor %}", "out": "1"}
+{"t": "{{ '%*d'|format(5, 3) }}", "out": "    3"}
+{"t": "{{ '%-*d|'|format(5, 3) }}", "out": "3    |"}
+{"t": "{{ '%*d|'|format(-5, 3) }}", "out": "3    |"}
+{"t": "{{ '%.*f'|format(2, 3.14159) }}", "out": "3.14"}
+{"t": "{{ '%*.*f|'|format(8, 2, 3.14159) }}", "out": "    3.14|"}
+{"t": "{{ '%*d'|format('x', 1) }}", "err": "invalid operation: * wants int (in case:1)"}
+{"t": "{{ '%*d'|format(1.5, 1) }}", "err": "invalid operation: * wants int (in case:1)"}
+{"t": "{{ '%*d'|format(true, 1) }}", "out": "1"}
+{"t": "{{ '%.*f'|format(-1, 1.5) }}", "out": "2"}
+{"t": "{{ '%*d'|format(2**64, 1) }}", "err": "invalid operation: width too big: past 65535 (in case:1)"}
+{"t": "{{ '%s'|format(a=1) }}", "out": "{\"a\": 1}", "j2": "{'a': 1}", "why": "table-order"}
+{"t": "{{ '%(a)s'|format(1) }}", "err": "invalid operation: format requires a mapping (in case:1)"}
+{"t": "{{ '%(a)s'|format(b=1) }}", "err": "invalid operation: no keyword argument `a` for the format string (in case:1)"}
+{"t": "{{ '%((a))s'|format(**{'(a)': 1}) }}", "out": "1"}
+{"t": "{{ '%(a)s %s'|format(a=1) }}", "err": "invalid operation: not enough arguments for format string (in case:1)"}
+{"t": "{{ '%s %(a)s'|format(a=1) }}", "out": "{\"a\": 1} 1", "j2": "{'a': 1} 1", "why": "collection-quotes"}
+{"t": "{{ '%(a)s %(a)d'|format(a=2) }}", "out": "2 2"}
+{"t": "{{ '%(a'|format(a=1) }}", "err": "invalid operation: incomplete format key (in case:1)"}
+{"t": "{{ '%d'|format(2**64) }}", "out": "18446744073709551616"}
+{"t": "{{ '%x'|format(2**100) }}", "out": "10000000000000000000000000"}
+{"t": "{{ '%o'|format(2**64) }}", "out": "2000000000000000000000"}
+{"t": "{{ '%d'|format(-(2**100)) }}", "out": "-1267650600228229401496703205376"}
+{"t": "{{ '%e'|format(2**64) }}", "out": "1.844674e+19"}
+{"t": "{{ '%f'|format(2**70) }}", "out": "1180591620717411303424.000000"}
+{"t": "{{ '%d'|format('nan'|float) }}", "err": "invalid operation: cannot convert float NaN to integer (in case:1)"}
+{"t": "{{ '%d'|format('inf'|float) }}", "err": "invalid operation: cannot convert float infinity to integer (in case:1)"}
+{"t": "{{ '%d'|format('-inf'|float) }}", "err": "invalid operation: cannot convert float infinity to integer (in case:1)"}
+{"t": "{{ '%f'|format('nan'|float) }}", "out": "nan"}
+{"t": "{{ '%F'|format('nan'|float) }}", "out": "NAN"}
+{"t": "{{ '%f'|format('inf'|float) }}", "out": "inf"}
+{"t": "{{ '%F'|format('-inf'|float) }}", "out": "-INF"}
+{"t": "{{ '%e'|format('inf'|float) }}", "out": "inf"}
+{"t": "{{ '%E'|format('nan'|float) }}", "out": "NAN"}
+{"t": "{{ '%g'|format('inf'|float) }}", "out": "inf"}
+{"t": "{{ '%G'|format('-inf'|float) }}", "out": "-INF"}
+{"t": "{{ '%5.1f|'|format('nan'|float) }}", "out": "  nan|"}
+{"t": "{{ '%05f'|format('inf'|float) }}", "out": "00inf"}
+{"t": "{{ '%+f'|format('nan'|float) }}", "out": "+nan"}
+{"t": "{{ '%r'|format(\"a'b\") }}", "out": "\"a'b\""}
+{"t": "{{ '%r'|format('a\"b') }}", "out": "'a\"b'"}
+{"t": "{{ '%r'|format('a\\'\"b') }}", "out": "'a\\'\"b'"}
+{"t": "{{ '%r'|format('a\\\\b\\n\\r\\tc') }}", "out": "'a\\\\b\\n\\r\\tc'"}
+{"t": "{{ '%r'|format('\\x01') }}", "out": "'\\x01'"}
+{"t": "{{ '%r'|format('\\x7f') }}", "out": "'\\x7f'"}
+{"t": "{{ '%r'|format('\u00e9') }}", "err": "invalid operation: %r of text past ASCII is not supported: which characters Python keeps is Unicode's to say, and this engine has no tables of it -- use %a, which escapes them (in case:1)", "j2": "'\u00e9'", "why": "no-unicode-tables"}
+{"t": "{{ '%a'|format('\u00e9') }}", "out": "'\\xe9'"}
+{"t": "{{ '%a'|format('\\u2028') }}", "out": "'\\u2028'"}
+{"t": "{{ '%a'|format('\ud83d\ude00') }}", "out": "'\\U0001f600'"}
+{"t": "{{ '%a'|format('a\"\\'b') }}", "out": "'a\"\\'b'"}
+{"t": "{{ '%r'|format(none) }}", "out": "None"}
+{"t": "{{ '%r'|format(true) }}", "out": "True"}
+{"t": "{{ '%r'|format([1, 'a']) }}", "out": "[1, \"a\"]", "j2": "[1, 'a']", "why": "table-order"}
+{"t": "{{ '%a'|format(1.5) }}", "out": "1.5"}
+{"t": "{{ '%c'|format(65) }}", "out": "A"}
+{"t": "{{ '%c'|format('ab') }}", "err": "invalid operation: %c requires an int or a single character (in case:1)"}
+{"t": "{{ '%c'|format(1114112) }}", "err": "invalid operation: %c arg not in range(0x110000) (in case:1)"}
+{"t": "{{ '%c'|format(-1) }}", "err": "invalid operation: %c arg not in range(0x110000) (in case:1)"}
+{"t": "{{ ('%c'|safe)|format(65) }}", "err": "invalid operation: character formatting is not supported for safe format strings (in case:1)"}
+{"t": "{{ ('<%s>'|safe)|format('&') }}", "out": "<&amp;>"}
+{"t": "{{ ('<%s>'|safe)|format('&'|safe) }}", "out": "<&>"}
+{"t": "{{ ('<%d>'|safe)|format(1) }}", "out": "<1>"}
+{"t": "{{ ('%s'|safe)|format(true) }}", "out": "True"}
+{"t": "{{ ('%5s|'|safe)|format('<') }}", "out": " &lt;|"}
+{"t": "{{ ('%(a)s'|safe)|format(a='<') }}", "out": "&lt;"}
+{"t": "{{ '%s'|format(1, a=1) }}", "err": "invalid operation: can't handle positional and keyword arguments at the same time (in case:1)"}
+{"t": "{{ '%'|format() }}", "err": "invalid operation: incomplete format (in case:1)"}
+{"t": "{{ '%z'|format(1) }}", "err": "invalid operation: unsupported format character 'z' (0x7a) at index 1 (in case:1)"}
+{"t": "{{ '%5'|format(1) }}", "err": "invalid operation: incomplete format (in case:1)"}
+{"t": "{{ '%.'|format(1) }}", "err": "invalid operation: incomplete format (in case:1)"}
+{"t": "{{ '%ld'|format(1) }}", "out": "1"}
+{"t": "{{ '%hd %Ld'|format(1, 2) }}", "out": "1 2"}
+{"t": "{{ '%s %s'|format(1) }}", "err": "invalid operation: not enough arguments for format string (in case:1)"}
+{"t": "{{ '%s'|format(1, 2) }}", "err": "invalid operation: not all arguments converted during string formatting (in case:1)"}
+{"t": "{{ '%%'|format(1) }}", "err": "invalid operation: not all arguments converted during string formatting (in case:1)"}
+{"t": "{{ '%d'|format(none) }}", "err": "invalid operation: %d format: a real number is required, not NoneType (in case:1)"}
+{"t": "{{ '%d'|format([1]) }}", "err": "invalid operation: %d format: a real number is required, not list (in case:1)"}
+{"t": "{{ '%f'|format('1') }}", "err": "invalid operation: %f format: a real number is required, not str (in case:1)"}
+{"t": "{{ '%x'|format(1.5) }}", "err": "invalid operation: %x format: an integer is required, not float (in case:1)"}
+{"t": "{{ '%i'|format(true) }}", "out": "1"}
+{"t": "{{ ('%.65536f'|format(1))|length }}", "err": "invalid operation: precision too big: past 65535 (in case:1)", "j2": "65538", "why": "bounded"}
+{"t": "{{ ('%65536d'|format(1))|length }}", "err": "invalid operation: width too big: past 65535 (in case:1)", "j2": "65536", "why": "bounded"}
+{"t": "{{ '%.3s'|format('abcdef') }}", "out": "abc"}
+{"t": "{{ '%-5s|%5s'|format('a', 'b') }}", "out": "a    |    b"}
+{"t": "{{ '% d|% d'|format(1, -1) }}", "out": " 1|-1"}
+{"t": "{{ '%#o|%#x|%#X'|format(8, 255, 255) }}", "out": "0o10|0xff|0XFF"}
+{"t": "{{ '%#.0f|%#g|%#e'|format(1, 1, 1) }}", "out": "1.|1.00000|1.000000e+00"}
+{"t": "{{ '%0-5d|'|format(1) }}", "out": "1    |"}
+{"t": "{{ '%+ d'|format(1) }}", "out": "+1"}
+{"t": "{{ '%.0e'|format(12345) }}", "out": "1e+04"}
+{"t": "{{ '%.20g'|format(0.1) }}", "out": "0.10000000000000000555"}
+{"t": "{{ '%g'|format(1e-5) }}", "out": "1e-05"}
+{"t": "{{ '%g'|format(123456789) }}", "out": "1.23457e+08"}
+{"t": "{{ '%.0g'|format(0.5) }}", "out": "0.5"}
+{"t": "{{ '%g'|format(0.0) }}", "out": "0"}
+{"t": "{{ '%g'|format(-0.0) }}", "out": "-0"}
+{"t": "{{ '%e'|format(-0.0) }}", "out": "-0.000000e+00"}
+{"t": "{% autoescape true %}{{ ('a<a'|safe)|replace('a', 'b', 1) }}{% endautoescape %}", "out": "b<a"}
+{"t": "{% autoescape true %}{{ ['<', '>']|join('<br>'|safe) }}{% endautoescape %}", "out": "&lt;<br>&gt;"}
+{"t": "{% autoescape true %}{{ ['<'|safe, '>']|join('|'|safe) }}{% endautoescape %}", "out": "<|&gt;"}
+{"t": "{% autoescape true %}{{ ('<a>'|safe)|capitalize }}{{ (' <a> '|safe)|trim }}{% endautoescape %}", "out": "<a><a>"}
+{"t": "{% autoescape true %}{{ ('<a>\\n<b>'|safe)|lines }}{% endautoescape %}", "out": "[&#34;&lt;a&gt;&#34;, &#34;&lt;b&gt;&#34;]", "j2err": "TemplateAssertionError", "why": "extra-here"}
+{"t": "{% autoescape true %}{{ ('<b>'|safe)|last }}{{ ('<b>'|safe)|first }}{% endautoescape %}", "out": ">&lt;"}
+{"t": "{% autoescape true %}{{ ('<b>'|safe)|reverse }}{% endautoescape %}", "out": ">b<"}
+{"t": "{% autoescape true %}{{ ('<a>'|safe)|indent(first=true) }}{% endautoescape %}", "out": "    <a>"}
+{"t": "{{ (-9223372036854775807 - 1)|abs }}", "out": "9223372036854775808"}
+{"t": "{{ (-(2**126) * 2)|abs }}", "err": "invalid operation: overflow on abs (in case:1)", "j2": "170141183460469231731687303715884105728", "why": "integers-128-bits"}
+{"t": "{{ (-(2**126) * 2 + 1)|abs }}", "out": "170141183460469231731687303715884105727"}
+{"t": "{{ (2**64)|abs }}", "out": "18446744073709551616"}
+{"t": "{{ '1'|int(base=1) }}", "out": "1"}
+{"t": "{{ '1'|int(base=37) }}", "out": "1"}
+{"t": "{{ 'z'|int(base=36) }}", "out": "35"}
+{"t": "{{ '0x1f'|int(base=0) }}", "out": "31"}
+{"t": "{{ '0b101'|int(base=0) }}", "out": "5"}
+{"t": "{{ '0o17'|int(base=0) }}", "out": "15"}
+{"t": "{{ '017'|int(base=0) }}", "out": "17"}
+{"t": "{{ '1_000'|int }}", "out": "1000"}
+{"t": "{{ ' 12 '|int }}", "out": "12"}
+{"t": "{{ '+12'|int }}", "out": "12"}
+{"t": "{{ '1.5'|int }}", "out": "1"}
+{"t": "{{ '1e3'|int }}", "out": "1000"}
+{"t": "{{ 1e300|int }}", "err": "invalid operation: cannot convert a float outside -2**127 to 2**127-1 to an integer (in case:1)", "j2": "1000000000000000052504760255204420248704468581108159154915854115511802457988908195786371375080447864043704443832883878176942523235360430575644792184786706982848387200926575803737830233794788090059368953234970799945081119038967640880074652742780142494579258788820056842838115669472196386865459400540160", "why": "integers-128-bits"}
+{"t": "{{ '1e300'|int }}", "err": "invalid operation: cannot convert a float outside -2**127 to 2**127-1 to an integer (in case:1)", "j2": "1000000000000000052504760255204420248704468581108159154915854115511802457988908195786371375080447864043704443832883878176942523235360430575644792184786706982848387200926575803737830233794788090059368953234970799945081119038967640880074652742780142494579258788820056842838115669472196386865459400540160", "why": "integers-128-bits"}
+{"t": "{{ 1e30|int }}", "out": "1000000000000000019884624838656"}
+{"t": "{{ (2**127 - 1 + 0.0)|int }}", "err": "invalid operation: unable to calculate **: an integer is outside -2**127 to 2**127-1 (in case:1)", "j2": "170141183460469231731687303715884105728", "why": "integers-128-bits"}
+{"t": "{{ 'nan'|float|int }}", "out": "0"}
+{"t": "{{ 'nan'|int }}", "out": "0"}
+{"t": "{{ '-0'|int }}", "out": "0"}
+{"t": "{{ '-0.0'|float }}", "out": "-0.0"}
+{"t": "{{ ' 1.5 '|float }}", "out": "1.5"}
+{"t": "{{ '1_0.5'|float }}", "out": "10.5"}
+{"t": "{{ 'infinity'|float }}", "out": "inf"}
+{"t": "{{ '-Infinity'|float }}", "out": "-inf"}
+{"t": "{{ 'nan'|float }}", "out": "nan"}
+{"t": "{{ 'x'|float(1) }}", "out": "1"}
+{"t": "{{ true|float }}", "out": "1.0"}
+{"t": "{{ (2**100)|float }}", "out": "1.2676506002282294e+30"}
+{"t": "{{ '1'|int(base=16) }}", "out": "1"}
+{"t": "{{ 1|int(base=16) }}", "out": "1"}
+{"t": "{{ 1.5|int(base=16) }}", "out": "1"}
+{"t": "{{ 'a\\r\\nb'|indent }}", "out": "a\n    b"}
+{"t": "{{ 'a\\rb\\x0bc\\x0cd\\x1ce\\x1df\\x1eg\\x85h\\u2028i\\u2029j'|indent(1) }}", "out": "a\n b\n c\n d\n e\n f\n g\n h\n i\n j"}
+{"t": "{{ 'a\\n\\nb'|indent(blank=true) }}", "out": "a\n    \n    b"}
+{"t": "{{ 'a\\n'|indent(first=true) }}", "out": "    a\n"}
+{"t": "{{ ''|indent(first=true) }}", "out": "    "}
+{"t": "{{ 'a'|indent(-1) }}", "out": "a"}
+{"t": "{{ 'a\\nb'|indent(1.5) }}", "err": "invalid operation: cannot convert number to i128 (in case:1)"}
+{"t": "{{ [1]|map('upper', attribute='a') }}", "err": "too many arguments (in case:1)", "j2": "<generator object sync_do_map at 0x>", "why": "refused-not-iterated"}
+{"t": "{{ [[1, 2]]|map(attribute=1)|list }}", "out": "[2]"}
+{"t": "{{ [{}]|map(attribute='a.b', default=0)|list }}", "out": "[0]"}
+{"t": "{{ [none]|map(attribute='a', default=0)|list }}", "out": "[0]"}
+{"t": "{{ [1]|map(1) }}", "err": "invalid operation: filter name must be a string (in case:1)", "j2": "<generator object sync_do_map at 0x>", "why": "refused-not-iterated"}
+{"t": "{{ [1]|map }}", "err": "invalid operation: filter name is required (in case:1)", "j2": "<generator object sync_do_map at 0x>", "why": "refused-not-iterated"}
+{"t": "{{ [1]|map('nope') }}", "err": "unknown filter (in case:1)", "j2": "<generator object sync_do_map at 0x>", "why": "builtin-not-here"}
+{"t": "{{ [1]|map(attribute='a', x=1) }}", "err": "too many arguments: unknown keyword argument 'x' (in case:1)", "j2": "<generator object sync_do_map at 0x>", "why": "refused-not-iterated"}
+{"t": "{% for g in [{'a': 1}]|groupby('a') %}{{ g.foo }}{{ g[2] }}{{ g|length }}{{ g.1 }}{% endfor %}", "err": "undefined value (in case:1)"}
+{"t": "{% for g in [{'a': 1}]|groupby('a') %}{{ g }}{% endfor %}", "out": "[1, [{\"a\": 1}]]", "j2": "(1, [{'a': 1}])", "why": "tuple-is-list"}
+{"t": "{{ [1]|chain([2])|list }}", "out": "[1, 2]", "j2err": "TemplateAssertionError", "why": "extra-here"}
+{"t": "{{ {'a': 1}|chain({'b': 2})|list }}", "out": "[\"a\", \"b\"]", "j2err": "TemplateAssertionError", "why": "extra-here"}
+{"t": "{{ ({'a': 1}|chain({'a': 2})).a }}", "out": "2", "j2err": "TemplateAssertionError", "why": "extra-here"}
+{"t": "{{ ({'a': 1}|chain({'b': 2}))['b'] }}", "out": "2", "j2err": "TemplateAssertionError", "why": "extra-here"}
+{"t": "{{ ({'a': 1}|chain({'b': 2})).c }}", "err": "undefined value (in case:1)"}
+{"t": "{{ 'ab'|chain([1])|list }}", "out": "[\"a\", \"b\", 1]", "j2err": "TemplateAssertionError", "why": "extra-here"}
+{"t": "{{ [1]|chain(1)|list }}", "out": "[1, <invalid value: invalid operation: number is not iterable>]", "j2err": "TemplateAssertionError", "why": "extra-here"}
+{"t": "{{ [1, 2]|chain([3])|length }}", "out": "3", "j2err": "TemplateAssertionError", "why": "extra-here"}
+{"t": "{{ ([1, 2]|chain([3]))[2] }}", "out": "3", "j2err": "TemplateAssertionError", "why": "extra-here"}
+{"t": "{{ ([1, 2]|chain([3]))[5] }}", "err": "undefined value (in case:1)"}
+{"t": "{{ ([1]|chain('ab'))|list }}", "out": "[1, \"a\", \"b\"]", "j2err": "TemplateAssertionError", "why": "extra-here"}
+{"t": "{{ [1]|chain([2]) }}", "out": "[1, 2]", "j2err": "TemplateAssertionError", "why": "extra-here"}
+{"t": "{{ {'a': 1}|chain({'b': 2}) }}", "out": "{\"a\": 1, \"b\": 2}", "j2err": "TemplateAssertionError", "why": "extra-here"}
+{"t": "{{ [1]|zip(5) }}", "err": "invalid operation: zip filter argument must be iterable, got number (in case:1)"}
+{"t": "{{ [1, 2]|zip('ab')|list }}", "out": "[[1, \"a\"], [2, \"b\"]]", "j2err": "TemplateAssertionError", "why": "extra-here"}
+{"t": "{{ [1, 2]|zip([1]|reverse)|list }}", "out": "[[1, 1]]", "j2err": "TemplateAssertionError", "why": "extra-here"}
+{"t": "{{ [1]|zip|list }}", "out": "[[1]]", "j2err": "TemplateAssertionError", "why": "extra-here"}
+{"t": "{{ [1]|zip([2], [3])|list }}", "out": "[[1, 2, 3]]", "j2err": "TemplateAssertionError", "why": "extra-here"}
+{"t": "{{ range(3)|zip(range(2))|list }}", "out": "[[0, 0], [1, 1]]", "j2err": "TemplateAssertionError", "why": "extra-here"}
+{"t": "{{ 'a'|zip }}", "out": "[[\"a\"]]", "j2err": "TemplateAssertionError", "why": "extra-here"}
+{"t": "{{ {'a': 1}|zip([1])|list }}", "out": "[[\"a\", 1]]", "j2err": "TemplateAssertionError", "why": "extra-here"}
+{"t": "{{ [1, 2]|batch(3, 'x') }}", "out": "[[1, 2, \"x\"]]", "j2": "<generator object do_batch at 0x>", "why": "list-not-generator"}
+{"t": "{{ [1, 2]|batch(-1) }}", "err": "invalid operation: cannot convert number to usize (in case:1)", "j2": "<generator object do_batch at 0x>", "why": "refused-not-iterated"}
+{"t": "{{ [1, 2]|slice(0) }}", "err": "invalid operation: count cannot be 0 (in case:1)", "j2": "<generator object sync_do_slice at 0x>", "why": "refused-not-iterated"}
+{"t": "{{ [1, 2]|slice(-1) }}", "err": "invalid operation: cannot convert number to usize (in case:1)", "j2": "<generator object sync_do_slice at 0x>", "why": "refused-not-iterated"}
+{"t": "{{ [1, 2, 3]|slice(5) }}", "out": "[[1], [2], [3], [], []]", "j2": "<generator object sync_do_slice at 0x>", "why": "list-not-generator"}
+{"t": "{{ [1, 2, 3]|slice(5, 0) }}", "out": "[[1], [2], [3], [0], [0]]", "j2": "<generator object sync_do_slice at 0x>", "why": "list-not-generator"}
+{"t": "{{ 'abc'|batch(2)|list }}", "out": "[[\"a\", \"b\"], [\"c\"]]", "j2": "[['a', 'b'], ['c']]", "why": "table-order"}
+{"t": "{{ 'abc'|slice(2)|list }}", "out": "[[\"a\", \"b\"], [\"c\"]]", "j2": "[['a', 'b'], ['c']]", "why": "table-order"}
+{"t": "{{ [3, 1]|sort(attribute='x') }}", "err": "undefined value (in case:1)"}
+{"t": "{{ [3, 'a']|sort }}", "err": "invalid operation: tried to use < operator on unsupported types number and string (in case:1)"}
+{"t": "{{ [[2], [1, 2]]|sort }}", "out": "[[1, 2], [2]]"}
+{"t": "{{ [none, none]|sort }}", "out": "[None, None]"}
+{"t": "{{ [{'a': 1}, {'a': 'x'}]|sort(attribute='a') }}", "err": "invalid operation: tried to use < operator on unsupported types number and string (in case:1)"}
+{"t": "{{ [1, 2]|sum(start='a') }}", "err": "invalid operation: sum() can't sum strings, use |join instead (in case:1)"}
+{"t": "{{ ['a']|sum }}", "err": "invalid operation: tried to use + operator on unsupported types number and string (in case:1)"}
+{"t": "{{ [[1], [2]]|sum(start=[]) }}", "out": "[1, 2]"}
+{"t": "{{ [1.5, 2]|sum }}", "out": "3.5"}
+{"t": "{{ [2**126, 2**126]|sum }}", "err": "invalid operation: unable to calculate +: an integer is outside -2**127 to 2**127-1 (in case:1)", "j2": "170141183460469231731687303715884105728", "why": "integers-128-bits"}
+{"t": "{{ [true, true]|sum }}", "out": "2"}
+{"t": "{{ [1, 'a']|max }}", "err": "invalid operation: tried to use < operator on unsupported types number and string (in case:1)"}
+{"t": "{{ []|max }}", "err": "undefined value (in case:1)"}
+{"t": "{{ ['B', 'a']|max }}", "out": "B"}
+{"t": "{{ ['B', 'a']|max(case_sensitive=true) }}", "out": "a"}
+{"t": "{{ [{'a': 'B'}, {'a': 'a'}]|min(attribute='a') }}", "out": "{\"a\": \"a\"}", "j2": "{'a': 'a'}", "why": "table-order"}
+{"t": "{{ 'abc'|max }}", "out": "c"}
+{"t": "{{ 5|max }}", "err": "invalid operation: cannot convert value to list (in case:1)"}
+{"t": "{{ [1, 2]|unique(attribute='x') }}", "err": "undefined value (in case:1)", "j2": "<generator object sync_do_unique at 0x>", "why": "refused-not-iterated"}
+{"t": "{{ ['a', 'A']|unique(true)|list }}", "out": "[\"a\", \"A\"]", "j2": "['a', 'A']", "why": "table-order"}
+{"t": "{{ 'aAb'|unique|list }}", "out": "[\"a\", \"b\"]", "j2": "['a', 'b']", "why": "table-order"}
+{"t": "{{ [1, 1.0, true]|unique|list }}", "out": "[1]"}
+{"t": "{{ 'hello world'|title }}", "out": "Hello World"}
+{"t": "{{ \"they're\"|title }}", "out": "They're"}
+{"t": "{{ 'a-b(c{d[e<f'|title }}", "out": "A-B(C{D[E<F"}
+{"t": "{{ '\u01c6'|title }}", "out": "\u01c4"}
+{"t": "{{ '\u00df'|upper }}", "out": "SS"}
+{"t": "{{ '\u0130'|lower }}", "out": "i\u0307"}
+{"t": "{{ '\u01c5'|capitalize }}", "out": "\u01c5"}
+{"t": "{{ 'abc'|replace('', '-', 2) }}", "out": "-a-bc"}
+{"t": "{{ 'aaa'|replace('a', 'b', 0) }}", "out": "aaa"}
+{"t": "{{ 'aaa'|replace('a', 'b', -1) }}", "out": "bbb"}
+{"t": "{{ 'aaa'|replace('a', 'b', 'x') }}", "err": "invalid operation: cannot convert string to i64 (in case:1)"}
+{"t": "{{ 'abc'|trim('') }}", "out": "abc"}
+{"t": "{{ 'xxaxx'|trim('x') }}", "out": "a"}
+{"t": "{{ 'a b'|split(none) }}", "out": "[\"a\", \"b\"]", "j2err": "TemplateAssertionError", "why": "extra-here"}
+{"t": "{{ 'a b'|split('') }}", "out": "[\"\", \"a\", \" \", \"b\", \"\"]", "j2err": "TemplateAssertionError", "why": "extra-here"}
+{"t": "{{ 'a,b'|split(',', 0) }}", "out": "[\"a,b\"]", "j2err": "TemplateAssertionError", "why": "extra-here"}
+{"t": "{{ 'a,b'|split(',', -1) }}", "out": "[\"a\", \"b\"]", "j2err": "TemplateAssertionError", "why": "extra-here"}
+{"t": "{{ ' a  b '|split }}", "out": "[\"a\", \"b\"]", "j2err": "TemplateAssertionError", "why": "extra-here"}
+{"t": "{{ ' a  b '|split(none, 1) }}", "out": "[\"a\", \"b \"]", "j2err": "TemplateAssertionError", "why": "extra-here"}
+{"t": "{{ 'a\\nb'|lines }}", "out": "[\"a\", \"b\"]", "j2err": "TemplateAssertionError", "why": "extra-here"}
+{"t": "{{ ''|lines }}", "out": "[]", "j2err": "TemplateAssertionError", "why": "extra-here"}
+{"t": "{{ 'a\\n'|lines }}", "out": "[\"a\"]", "j2err": "TemplateAssertionError", "why": "extra-here"}
+{"t": "{{ 1|bool }}", "out": "True", "j2err": "TemplateAssertionError", "why": "extra-here"}
+{"t": "{{ []|bool }}", "out": "False", "j2err": "TemplateAssertionError", "why": "extra-here"}
+{"t": "{{ 'x'|attr('upper') }}", "err": "undefined value (in case:1)", "j2": "<built-in method upper of str object at 0x>", "why": "python-objects"}
+{"t": "{{ namespace(a=1)|attr('a') }}", "out": "1"}
+{"t": "{{ {'a': 1}|attr('a') }}", "err": "undefined value (in case:1)"}
+{"t": "{{ [1]|attr('0') }}", "err": "undefined value (in case:1)"}
+{"t": "{{ 'abc'|wordcount }}", "err": "unknown filter: filter wordcount is unknown (in case:1)", "j2": "1", "why": "builtin-not-here"}
+{"t": "{{ 1|first }}", "err": "invalid operation: cannot get first item from value (in case:1)"}
+{"t": "{{ ''|first }}", "err": "undefined value (in case:1)"}
+{"t": "{{ ''|last }}", "err": "undefined value (in case:1)"}
+{"t": "{{ []|last }}", "err": "undefined value (in case:1)"}
+{"t": "{{ 1|last }}", "err": "invalid operation: cannot get last item from value (in case:1)"}
+{"t": "{{ 1|list }}", "err": "invalid operation: cannot convert value to list (in case:1)"}
+{"t": "{{ 'ab'|list }}", "out": "[\"a\", \"b\"]", "j2": "['a', 'b']", "why": "table-order"}
+{"t": "{{ none|list }}", "err": "invalid operation: cannot convert value to list (in case:1)"}
+{"t": "{{ 1|length }}", "err": "invalid operation: cannot calculate length of value of type number (in case:1)"}
+{"t": "{{ none|length }}", "err": "invalid operation: cannot calculate length of value of type none (in case:1)"}
+{"t": "{{ 'ab'|reverse }}", "out": "ba"}
+{"t": "{{ 1|reverse }}", "err": "invalid operation: cannot reverse values of type number (in case:1)"}
+{"t": "{{ 1|string ~ 2|string }}", "out": "12"}
+{"t": "{{ [1, '<']|string }}", "out": "[1, \"<\"]", "j2": "[1, '<']", "why": "table-order"}
+{"t": "{{ 1.0|string }}", "out": "1.0"}
+{"t": "{{ none|string }}", "out": "None"}
+{"t": "{{ 'a'|default }}", "out": "a"}
+{"t": "{{ ''|default('d') }}", "out": ""}
+{"t": "{{ ''|default('d', true) }}", "out": "d"}
+{"t": "{{ none|default('d') }}", "out": "None"}
+{"t": "{{ 0|d('d', true) }}", "out": "d"}
+{"t": "{{ x|default }}", "out": ""}
+{"t": "{{ x|default(none) }}", "out": "None"}
+{"t": "{{ x|d(1)|d(2) }}", "out": "1"}
+{"t": "{{ 'ab'|count }}", "out": "2"}
+{"t": "{{ {'a': 1, 'b': 2}|dictsort(by='key', reverse=true) }}", "out": "[[\"b\", 2], [\"a\", 1]]", "j2": "[('b', 2), ('a', 1)]", "why": "tuple-is-list"}
+{"t": "{{ {'a': 1}|dictsort(by='val') }}", "err": "invalid operation: dictsort sorts by either \"key\" or \"value\" (in case:1)"}
+{"t": "{{ [1]|dictsort }}", "err": "invalid operation: cannot convert value into pair list (in case:1)"}
+{"t": "{{ {'b': 1, 'a': [2]}|dictsort(by='value') }}", "err": "invalid operation: tried to use < operator on unsupported types sequence and number (in case:1)"}
+{"t": "{{ {'a': 1}|items|length }}", "out": "1", "j2err": "TypeError", "why": "list-not-generator"}
+{"t": "{{ x|items }}", "err": "undefined value (in case:1)", "j2": "<generator object do_items at 0x>", "why": "refused-not-iterated"}
+{"t": "{{ 1|items }}", "err": "invalid operation: cannot convert value into pairs (in case:1)", "j2": "<generator object do_items at 0x>", "why": "refused-not-iterated"}
+{"t": "{{ 1|round(1, 'up') }}", "err": "invalid operation: method must be common, ceil or floor (in case:1)"}
+{"t": "{{ 'a'|round }}", "err": "invalid operation: cannot round value (string) (in case:1)"}
+{"t": "{{ 2.5|round }}", "out": "2.0"}
+{"t": "{{ 3.5|round }}", "out": "4.0"}
+{"t": "{{ -2.5|round }}", "out": "-2.0"}
+{"t": "{{ 2.675|round(2) }}", "out": "2.67"}
+{"t": "{{ 1234|round(-2) }}", "out": "1200"}
+{"t": "{{ 1250|round(-2) }}", "out": "1200"}
+{"t": "{{ 1.5|round(0, 'floor') }}", "out": "1.0"}
+{"t": "{{ -1.5|round(0, 'ceil') }}", "out": "-1.0"}
+{"t": "{{ 1e300|round(-300) }}", "out": "1e+300"}
+{"t": "{{ 1.5|round(400) }}", "out": "1.5"}
+{"t": "{{ 15|round(-1, 'floor') }}", "out": "10.0"}
+{"t": "{{ 'x'|safe|safe }}", "out": "x"}
+{"t": "{{ ('<'|e)|e }}", "out": "&lt;"}
+{"t": "{{ '<'|escape|safe }}", "out": "&lt;"}
+{"t": "{{ 1|e }}", "out": "1"}
+{"t": "{{ none|e }}", "out": "None"}
+{"t": "{{ [1]|e }}", "out": "[1]"}
+{"t": "{{ range(100001) }}", "err": "invalid operation: a list of more than 100000 items, which no template comes near (in case:1)", "j2": "range(0, 100001)", "why": "bounded"}
+{"t": "{{ range(100000)|length }}", "out": "100000"}
+{"t": "{{ range(0, 10**12, 10**7)|length }}", "out": "100000"}
+{"t": "{{ range(1, 0) }}", "out": "[]", "j2": "range(1, 0)", "why": "range-is-list"}
+{"t": "{{ range(0, 10, -1) }}", "out": "[]", "j2": "range(0, 10, -1)", "why": "range-is-list"}
+{"t": "{{ range(10, 0, -3) }}", "out": "[10, 7, 4, 1]", "j2": "range(10, 0, -3)", "why": "range-is-list"}
+{"t": "{{ range(0, 1, 0) }}", "err": "invalid operation: range() arg 3 must not be zero (in case:1)"}
+{"t": "{{ range(2**63) }}", "err": "invalid operation: a list of more than 100000 items, which no template comes near (in case:1)", "j2": "range(0, 9223372036854775808)", "why": "bounded"}
+{"t": "{{ range(-5) }}", "out": "[]", "j2": "range(0, -5)", "why": "range-is-list"}
+{"t": "{{ range('a') }}", "err": "invalid operation: cannot convert string to i128 (in case:1)"}
+{"t": "{{ range(1.5) }}", "err": "invalid operation: cannot convert number to i128 (in case:1)"}
+{"t": "{{ range(true) }}", "out": "[0]", "j2": "range(0, 1)", "why": "range-is-list"}
+{"t": "{{ range() }}", "err": "missing argument (in case:1)"}
+{"t": "{{ range(1, 2, 3, 4) }}", "err": "too many arguments (in case:1)"}
+{"t": "{{ range(stop=3) }}", "err": "invalid operation: cannot convert map to i128 (in case:1)"}
+{"t": "{{ dict(x) }}", "err": "undefined value (in case:1)"}
+{"t": "{{ dict(('a' if false)) }}", "err": "undefined value (in case:1)"}
+{"t": "{{ dict(1) }}", "err": "invalid operation: cannot make a table of number (in case:1)"}
+{"t": "{{ dict([1]) }}", "err": "invalid operation: cannot convert dictionary update sequence element #0 to a sequence (in case:1)"}
+{"t": "{{ dict([['a', 1]]) }}", "out": "{\"a\": 1}", "j2": "{'a': 1}", "why": "table-order"}
+{"t": "{{ dict({'a': 1}, b=2) }}", "out": "{\"a\": 1, \"b\": 2}", "j2": "{'a': 1, 'b': 2}", "why": "table-order"}
+{"t": "{{ dict({'a': 1}, a=2) }}", "out": "{\"a\": 2}", "j2": "{'a': 2}", "why": "table-order"}
+{"t": "{{ dict(none) }}", "err": "invalid operation: cannot make a table of none (in case:1)"}
+{"t": "{{ namespace(1) }}", "err": "invalid operation: cannot make a table of number (in case:1)"}
+{"t": "{{ namespace(x) }}", "err": "undefined value (in case:1)"}
+{"t": "{{ namespace([1]) }}", "err": "invalid operation: cannot convert dictionary update sequence element #0 to a sequence (in case:1)"}
+{"t": "{{ namespace({'a': 1}, b=2).b }}", "out": "2"}
+{"t": "{{ namespace({'a': 1}, a=2).a }}", "out": "2"}
+{"t": "{{ nope() }}", "err": "unknown function: nope is unknown (in case:1)"}
+{"t": "{{ range }}", "out": "<function range>", "j2": "<class 'range'>", "why": "python-objects"}
+{"t": "{{ dict }}", "out": "<function dict>", "j2": "<class 'dict'>", "why": "python-objects"}
+{"t": "{{ namespace }}", "out": "<function namespace>", "j2": "<class 'jinja2.utils.Namespace'>", "why": "python-objects"}
+{"t": "{{ range is defined }}", "out": "True"}
+{"t": "{{ 1() }}", "err": "invalid operation: value of type number is not callable (in case:1)"}
+{"t": "{{ 'a'() }}", "err": "invalid operation: value of type string is not callable (in case:1)"}
+{"t": "{{ none() }}", "err": "invalid operation: value of type none is not callable (in case:1)"}
+{"t": "{{ [1]() }}", "err": "invalid operation: object is not callable (in case:1)"}
+{"t": "{{ {'a': 1}() }}", "err": "invalid operation: object is not callable (in case:1)"}
+{"t": "{{ 2**64 + 1 }}", "out": "18446744073709551617"}
+{"t": "{{ 2**64 - 1 }}", "out": "18446744073709551615"}
+{"t": "{{ (2**64) / 2 }}", "out": "9.223372036854776e+18"}
+{"t": "{{ 2**100 / 3 }}", "out": "4.2255020007607644e+29"}
+{"t": "{{ 2**127 // 1 }}", "err": "invalid operation: unable to calculate **: an integer is outside -2**127 to 2**127-1 (in case:1)", "j2": "170141183460469231731687303715884105728", "why": "integers-128-bits"}
+{"t": "{{ 2**126 * 2 }}", "err": "invalid operation: unable to calculate *: an integer is outside -2**127 to 2**127-1 (in case:1)", "j2": "170141183460469231731687303715884105728", "why": "integers-128-bits"}
+{"t": "{{ 2**126 * -2 }}", "out": "-170141183460469231731687303715884105728"}
+{"t": "{{ -(2**126) * 2 }}", "out": "-170141183460469231731687303715884105728"}
+{"t": "{{ -(2**126) * 2 - 1 }}", "err": "invalid operation: unable to calculate -: an integer is outside -2**127 to 2**127-1 (in case:1)", "j2": "-170141183460469231731687303715884105729", "why": "integers-128-bits"}
+{"t": "{{ 2**126 + 2**126 }}", "err": "invalid operation: unable to calculate +: an integer is outside -2**127 to 2**127-1 (in case:1)", "j2": "170141183460469231731687303715884105728", "why": "integers-128-bits"}
+{"t": "{{ (2**64) * (2**63) }}", "err": "invalid operation: unable to calculate *: an integer is outside -2**127 to 2**127-1 (in case:1)", "j2": "170141183460469231731687303715884105728", "why": "integers-128-bits"}
+{"t": "{{ (2**64) % 7 }}", "out": "2"}
+{"t": "{{ (2**64) // -7 }}", "out": "-2635249153387078803"}
+{"t": "{{ -(2**100) % 7 }}", "out": "5"}
+{"t": "{{ (2**64) == (2**64) }}", "out": "True"}
+{"t": "{{ (2**64) == (2**64 + 0.0) }}", "out": "True"}
+{"t": "{{ 2**53 + 1 == 2**53 + 1.0 }}", "out": "False"}
+{"t": "{{ 2**64 < 2**64 + 1.0 }}", "out": "False"}
+{"t": "{{ 1e20 < 2**70 }}", "out": "True"}
+{"t": "{{ 2**70 < 1e30 }}", "out": "True"}
+{"t": "{{ 'nan'|float == 'nan'|float }}", "out": "False"}
+{"t": "{{ 'nan'|float < 1 }}", "out": "False"}
+{"t": "{{ 1 < 'nan'|float }}", "out": "False"}
+{"t": "{{ 'inf'|float > 2**100 }}", "out": "True"}
+{"t": "{{ -(2**127) }}", "err": "invalid operation: unable to calculate **: an integer is outside -2**127 to 2**127-1 (in case:1)", "j2": "-170141183460469231731687303715884105728", "why": "integers-128-bits"}
+{"t": "{{ -(2**126) - 2**126 }}", "out": "-170141183460469231731687303715884105728"}
+{"t": "{{ -(-(2**126) - 2**126) }}", "err": "invalid operation: unable to calculate -: an integer is outside -2**127 to 2**127-1 (in case:1)", "j2": "170141183460469231731687303715884105728", "why": "integers-128-bits"}
+{"t": "{{ +true }}", "out": "1"}
+{"t": "{{ -true }}", "out": "-1"}
+{"t": "{{ +'a' }}", "err": "invalid operation: tried to use + operator on unsupported type string (in case:1)"}
+{"t": "{{ -'a' }}", "err": "invalid operation: tried to use - operator on unsupported type string (in case:1)"}
+{"t": "{{ -none }}", "err": "invalid operation: tried to use - operator on unsupported type none (in case:1)"}
+{"t": "{{ +[1] }}", "err": "invalid operation: tried to use + operator on unsupported type sequence (in case:1)"}
+{"t": "{{ 10.0 ** 400 }}", "err": "invalid operation: unable to calculate **: the result is too large for a float (in case:1)"}
+{"t": "{{ 10 ** 400 }}", "err": "invalid operation: unable to calculate **: an integer is outside -2**127 to 2**127-1 (in case:1)", "j2": "10000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000", "why": "integers-128-bits"}
+{"t": "{{ 2 ** -1 }}", "out": "0.5"}
+{"t": "{{ 0 ** -1 }}", "err": "invalid operation: unable to calculate **: division by zero (in case:1)"}
+{"t": "{{ 0.0 ** -1 }}", "err": "invalid operation: unable to calculate **: division by zero (in case:1)"}
+{"t": "{{ (-1) ** 10**20 }}", "out": "1"}
+{"t": "{{ (-1) ** (10**20 + 1) }}", "out": "-1"}
+{"t": "{{ 0 ** 10**20 }}", "out": "0"}
+{"t": "{{ 1 ** 10**20 }}", "out": "1"}
+{"t": "{{ (-8) ** 0.5 }}", "err": "invalid operation: unable to calculate **: a negative number to a fractional power is not a real number (in case:1)", "j2": "(1.7319121124709868e-16+2.8284271247461903j)", "why": "no-complex-numbers"}
+{"t": "{{ 4 ** 0.5 }}", "out": "2.0"}
+{"t": "{{ 2 ** 0.5 }}", "out": "1.4142135623730951"}
+{"t": "{{ 'a' * 10**18 }}", "err": "invalid operation: the text is longer than 16 MiB, which no template comes near (in case:1)"}
+{"t": "{{ [1] * 10**18 }}", "err": "invalid operation: a list of more than 100000 items, which no template comes near (in case:1)"}
+{"t": "{{ 'ab' * 3 }}", "out": "ababab"}
+{"t": "{{ 3 * 'ab' }}", "out": "ababab"}
+{"t": "{{ [1] * -1 }}", "out": "[]"}
+{"t": "{{ 'a' * 2.0 }}", "err": "invalid operation: strings can only be multiplied with integers (in case:1)"}
+{"t": "{{ 'a' * true }}", "out": "a"}
+{"t": "{{ [1, 2] * 2 }}", "out": "[1, 2, 1, 2]"}
+{"t": "{{ 'a' + 1 }}", "err": "invalid operation: tried to use + operator on unsupported types string and number (in case:1)"}
+{"t": "{{ [1] + [2] }}", "out": "[1, 2]"}
+{"t": "{{ [1] + (2,) }}", "out": "[1, 2]", "j2err": "TypeError", "why": "tuple-is-list"}
+{"t": "{{ 'a' + 'b' }}", "out": "ab"}
+{"t": "{{ {'a': 1} + {'b': 2} }}", "err": "invalid operation: tried to use + operator on unsupported types map and map (in case:1)"}
+{"t": "{{ 1 + none }}", "err": "invalid operation: tried to use + operator on unsupported types number and none (in case:1)"}
+{"t": "{{ 5 // 0 }}", "err": "invalid operation: unable to calculate //: division by zero (in case:1)"}
+{"t": "{{ 5 % 0 }}", "err": "invalid operation: unable to calculate %: division by zero (in case:1)"}
+{"t": "{{ 5 / 0 }}", "err": "invalid operation: unable to calculate /: division by zero (in case:1)"}
+{"t": "{{ 5.0 // 0.0 }}", "err": "invalid operation: unable to calculate //: division by zero (in case:1)"}
+{"t": "{{ 5.5 % 0.0 }}", "err": "invalid operation: unable to calculate %: division by zero (in case:1)"}
+{"t": "{{ -7 // 2 }}", "out": "-4"}
+{"t": "{{ -7 % 2 }}", "out": "1"}
+{"t": "{{ 7 % -2 }}", "out": "-1"}
+{"t": "{{ -7.5 // 2 }}", "out": "-4.0"}
+{"t": "{{ -7.5 % 2 }}", "out": "0.5"}
+{"t": "{{ 7.5 % -2 }}", "out": "-0.5"}
+{"t": "{{ -0.0 % 5 }}", "out": "0.0"}
+{"t": "{{ 1e308 * 10 }}", "out": "inf"}
+{"t": "{{ -1e308 * 10 }}", "out": "-inf"}
+{"t": "{{ 1e308 + 1e308 - 1e308 }}", "out": "inf"}
+{"t": "{{ 0.1 + 0.2 }}", "out": "0.30000000000000004"}
+{"t": "{{ 1 / 3 }}", "out": "0.3333333333333333"}
+{"t": "{{ 10 / 2 }}", "out": "5.0"}
+{"t": "{{ 2**127 - 1 + 1 }}", "err": "invalid operation: unable to calculate **: an integer is outside -2**127 to 2**127-1 (in case:1)", "j2": "170141183460469231731687303715884105728", "why": "integers-128-bits"}
+{"t": "{{ -(2**127 - 1) - 2 }}", "err": "invalid operation: unable to calculate **: an integer is outside -2**127 to 2**127-1 (in case:1)", "j2": "-170141183460469231731687303715884105729", "why": "integers-128-bits"}
+{"t": "{{ 9223372036854775807 + 1 }}", "out": "9223372036854775808"}
+{"t": "{{ -9223372036854775808 - 1 }}", "out": "-9223372036854775809"}
+{"t": "{{ 18446744073709551615 + 1 }}", "out": "18446744073709551616"}
+{"t": "{{ 18446744073709551616 }}", "out": "18446744073709551616"}
+{"t": "{{ 340282366920938463463374607431768211455 }}", "out": "340282366920938463463374607431768211455"}
+{"t": "{{ 340282366920938463463374607431768211456 }}", "err": "syntax error: invalid integer (too large) (in case:1)", "j2": "340282366920938463463374607431768211456", "why": "integers-128-bits"}
+{"t": "{{ 170141183460469231731687303715884105727 }}", "out": "170141183460469231731687303715884105727"}
+{"t": "{{ -170141183460469231731687303715884105728 }}", "out": "-170141183460469231731687303715884105728"}
+{"t": "{{ 1e400 }}", "out": "inf"}
+{"t": "{{ -1e400 }}", "out": "-inf"}
+{"t": "{{ 1e-400 }}", "out": "0.0"}
+{"t": "{{ 1.7976931348623157e308 }}", "out": "1.7976931348623157e+308"}
+{"t": "{{ 5e-324 }}", "out": "5e-324"}
+{"t": "{{ 2.2250738585072014e-308 }}", "out": "2.2250738585072014e-308"}
+{"t": "{{ 0.1 * 3 }}", "out": "0.30000000000000004"}
+{"t": "{{ 1e16 }}", "out": "1e+16"}
+{"t": "{{ 1e15 }}", "out": "1000000000000000.0"}
+{"t": "{{ 123456789012345678.0 }}", "out": "1.2345678901234568e+17"}
+{"t": "{{ 1e-5 }}", "out": "1e-05"}
+{"t": "{{ 0.0001 }}", "out": "0.0001"}
+{"t": "{{ -0.0 }}", "out": "-0.0"}
+{"t": "{{ 1.0 }}", "out": "1.0"}
+{"t": "{{ 100.0 }}", "out": "100.0"}
+{"t": "{{ 1.5e300 * 1.5e10 }}", "out": "inf"}
+{"t": "{{ 7 is divisibleby 0 }}", "err": "invalid operation: unable to calculate %: division by zero (in case:1)"}
+{"t": "{{ 7.5 is divisibleby 2.5 }}", "out": "True"}
+{"t": "{{ 2**64 is odd }}", "out": "1"}
+{"t": "{{ 2**64 is even }}", "out": "2"}
+{"t": "{{ 1.0 is odd }}", "out": "True"}
+{"t": "{{ 1.5 is odd }}", "out": "False"}
+{"t": "{{ true is odd }}", "out": "True"}
+{"t": "{{ 'a' is odd }}", "err": "invalid operation: tried to use % operator on unsupported types string and number (in case:1)"}
+{"t": "{% for x in [[1]] recursive %}{{ loop(x, 1) }}{% endfor %}", "err": "invalid operation: loop() takes one argument (in case:1)"}
+{"t": "{% for x in [1] %}{{ loop([2]) }}{% endfor %}", "err": "invalid operation: cannot recurse outside of recursive loop (in case:1)"}
+{"t": "{{ loop }}", "err": "undefined value (in case:1)"}
+{"t": "{{ loop() }}", "err": "unknown function: loop is unknown (in case:1)"}
+{"t": "{% for x in [1] %}{{ loop.foo }}{% endfor %}", "err": "undefined value (in case:1)"}
+{"t": "{% for x in [1] %}{{ loop.cycle }}{% endfor %}", "err": "undefined value (in case:1)", "j2": "<bound method LoopContext.cycle of <LoopContext 1/1>>", "why": "python-objects"}
+{"t": "{% for x in [1] %}{{ loop.changed }}{% endfor %}", "err": "undefined value (in case:1)", "j2": "<bound method LoopContext.changed of <LoopContext 1/1>>", "why": "python-objects"}
+{"t": "{% for x in [1, 2] %}{{ loop|list }}{% endfor %}", "err": "invalid operation: cannot convert value to list (in case:1)", "j2": "[(2, <LoopContext 2/2>)]", "why": "refused-strictly"}
+{"t": "{% for x in [1, 2] %}{{ loop|length }}{% endfor %}", "out": "22"}
+{"t": "{% for x in [1, 2] %}{{ loop.nextitem is defined }}{% endfor %}", "out": "TrueFalse"}
+{"t": "{% for x in [1, 2]|reverse %}{{ loop }}{% endfor %}", "out": "<LoopContext 1/2><LoopContext 2/2>"}
+{"t": "{% for x in 'ab'|reverse %}{{ loop.length }}{% endfor %}", "out": "22"}
+{"t": "{% for x in [1, 2]|reverse %}{{ loop.revindex }}{{ loop.last }}{% endfor %}", "out": "2False1True"}
+{"t": "{% for x in [1, 2] %}{{ loop.index(1) }}{% endfor %}", "err": "invalid operation: value of type number is not callable (in case:1)"}
+{"t": "{% for x in [1] %}{{ loop.cycle('a', x=1) }}{% endfor %}", "err": "too many arguments: loop.cycle() takes no keyword arguments (in case:1)"}
+{"t": "{% for x in [1, 2] %}{{ loop.changed() }}{% endfor %}", "out": "TrueFalse"}
+{"t": "{% for x in [1, 2] %}{{ loop.changed(x, 1) }}{% endfor %}", "out": "TrueTrue"}
+{"t": "{% for x in [1] recursive %}{{ loop.depth }}{% if x < 3 %}{{ loop([x + 1]) }}{% endif %}{% endfor %}", "out": "123"}
+{"t": "{% for x in [1] recursive %}{{ loop(5) }}{% endfor %}", "err": "invalid operation: cannot recurse because of non-iterable value (in case:1)"}
+{"t": "{% for x in [1] recursive %}{{ loop(x) }}{% endfor %}", "err": "invalid operation: cannot recurse because of non-iterable value (in case:1)"}
+{"t": "{% for x in [1] recursive %}{{ loop() }}{% endfor %}", "err": "invalid operation: loop() takes one argument (in case:1)"}
+{"t": "{% for x in [[1, [2]]] recursive %}{% if x is sequence %}{{ loop(x) }}{% else %}{{ x }}{% endif %}{% endfor %}", "out": "12"}
+{"t": "{% for x in range(3) if x > 0 %}{{ loop.length }}{{ loop.index }}{% endfor %}", "out": "2122"}
+{"t": "{% for x in range(3) if x > 5 %}y{% else %}n{% endfor %}", "out": "n"}
+{"t": "{% for x in [1, 2] %}{% for y in [3] %}{{ loop.depth }}{% endfor %}{% endfor %}", "out": "11"}
+{"t": "{% for x in [] %}{% endfor %}{{ x is defined }}", "out": "False"}
+{"t": "{% for a, b in {'x': 1}|items %}{{ a }}{{ b }}{% endfor %}", "out": "x1"}
+{"t": "{% for a, b in ['ab'] %}{{ a }}{{ b }}{% endfor %}", "out": "ab"}
+{"t": "{% for a, b in ['abc'] %}{% endfor %}", "err": "cannot unpack: too many values to unpack (expected 2) (in case:1)"}
+{"t": "{% for a, b in [1] %}{% endfor %}", "err": "cannot unpack: cannot unpack number (in case:1)"}
+{"t": "{% for x in [1, 2, 3] %}{% if loop.first %}F{% elif loop.last %}L{% else %}M{% endif %}{% endfor %}", "out": "FML"}
+{"t": "{% for x in [1] %}{{ loop.previtem is defined }}{{ loop.nextitem is defined }}{% endfor %}", "out": "FalseFalse"}
+{"t": "{% set n = 0 %}{% for x in [1, 2] %}{% set n = n + x %}{% endfor %}{{ n }}", "out": "0"}
+{"t": "{% for x in 3 %}{% else %}e{% endfor %}", "err": "invalid operation: number is not iterable (in case:1)"}
+{"t": "{% set l = ['b', 'a'] %}{{ (l|upper) is defined }}{{ (l|lower) is defined }}{{ (l|title) is defined }}{{ (l|capitalize) is defined }}{{ (l|trim) is defined }}{{ (l|string) is defined }}{{ (l|length) is defined }}{{ (l|first) is defined }}{{ (l|last) is defined }}{{ (l|reverse) is defined }}{{ (l|list) is defined }}{{ (l|e) is defined }}{{ (l|safe) is defined }}{{ (l|count) is defined }}{{ (l|escape) is defined }}{{ (l|unique) is defined }}{{ (l|join) is defined }}{{ (l|sort) is defined }}{{ (l|min) is defined }}{{ (l|max) is defined }}{{ (l|select) is defined }}{{ (l|reject) is defined }}{{ (l|chain) is defined }}{{ (l|zip) is defined }}{{ (l|bool) is defined }}{{ (l|string) is defined }}{{ (l|batch(1)) is defined }}{{ (l|slice(1)) is defined }}{{ (l|map(\"upper\")) is defined }}{{ (l|default) is defined }}{{ (l|d) is defined }}{{ (l|string) is defined }}{{ l is defined }}{{ l is undefined }}{{ l is none }}{{ l is boolean }}{{ l is number }}{{ l is integer }}{{ l is float }}{{ l is string }}{{ l is sequence }}{{ l is iterable }}{{ l is mapping }}{{ l is lower }}{{ l is upper }}{{ l is true }}{{ l is false }}{{ l is escaped }}{{ l is filter }}{{ l is test }}{{ l is sameas l }}{{ l is eq l }}{{ l is ne l }}{{ l is in [l] }}{{ l is safe }}{{ 1 is odd }}{{ 1 is even }}{{ 1 is divisibleby 1 }}{{ 1 is lt 2 }}{{ 1 is le 2 }}{{ 1 is gt 2 }}{{ 1 is ge 2 }}{{ 1 is lessthan 2 }}{{ 1 is greaterthan 2 }}{{ 'a' is startingwith 'a' }}{{ 'a' is endingwith 'a' }}{{ 1 is equalto 1 }}{{ 1 is == 1 }}{{ 1 is != 1 }}{{ 1 is < 2 }}{{ 1 is <= 2 }}{{ 1 is > 2 }}{{ 1 is >= 2 }}{{ 1|abs }}{{ 1|int }}{{ 1|float }}{{ 1|round }}{{ 'a'|lines }}{{ 'a'|split }}{{ [1]|sum }}{{ {'a': 1}|items|list }}{{ {'a': 1}|dictsort }}{{ [{'a': 1}]|selectattr('a')|list }}{{ [{'a': 1}]|rejectattr('a')|list }}{{ [{'a': 1}]|groupby('a')|list }}{{ 'a'|indent }}{{ 'a'|replace('a', 'b') }}{{ '%s'|format(1) }}{{ {'a': 1}|attr('a') }}", "err": "syntax error: unexpected `==`, expected identifier (in case:1)"}
+{"t": "{% with a, b = [1, 2], c = 3 %}{{ a }}{{ b }}{{ c }}{% endwith %}", "out": "123"}
+{"t": "{% set a = 5 %}{% with a = 1, b = a %}{{ a }}{{ b }}{% endwith %}{{ a }}", "out": "155"}
+{"t": "{% with a = 1, a = 2 %}{{ a }}{% endwith %}", "out": "2"}
+{"t": "{% do 1 %}x", "out": "x"}
+{"t": "{% do x %}", "out": ""}
+{"t": "{% for i in range(3) %}{% do i %}{% endfor %}y", "out": "y"}
+{"t": "{{ '\u00dfa'|capitalize }}", "out": "Ssa"}
+{"t": "{{ '\u01c6a'|capitalize }}", "out": "\u01c5a"}
+{"t": "{{ '\ufb01x'|capitalize }}", "out": "Fix"}
+{"t": "{{ '\u10d0b'|capitalize }}", "out": "\u10d0b"}
+{"t": "{{ '\u03a3\u0391\u03a3'|lower }}", "out": "\u03c3\u03b1\u03c2"}
+{"t": "{{ 'a\u03a3'|capitalize }}", "out": "A\u03c2"}
+{"t": "{{ '\\a\\v\\777' }}", "out": "\u0007\u000b\u01ff"}
+{"t": "{{ '\\/' }}", "out": "\\/"}
+{"t": "{{ 'a\\\nb' }}", "out": "ab"}
+{"t": "{{ [none, 1]|sort }}", "err": "invalid operation: tried to use < operator on unsupported types none and number (in case:1)"}
+{"t": "{{ [[1, none], [1, none]]|sort }}", "out": "[[1, None], [1, None]]"}
+{"t": "{{ [none, none]|min }}", "err": "invalid operation: tried to use < operator on unsupported types none and none (in case:1)"}
+{"t": "{{ -x }}", "err": "undefined value (in case:1)"}
+{"t": "{{ +x }}", "err": "undefined value (in case:1)"}
+{"t": "{{ '1'|int(base=-1) }}", "out": "1"}
+{"t": "{{ 'z'|int(base=0) }}", "out": "0"}
+{"t": "{{ 5|int(base=16) }}", "out": "5"}
+{"t": "{{ dict([['a', 1], 'bc']) }}", "out": "{\"a\": 1, \"b\": \"c\"}", "j2": "{'a': 1, 'b': 'c'}", "why": "table-order"}
+{"t": "{{ dict('ab') }}", "err": "invalid operation: dictionary update sequence element #0 has length 1; 2 is required (in case:1)"}
+{"t": "{{ dict(['ab']) }}", "out": "{\"a\": \"b\"}", "j2": "{'a': 'b'}", "why": "table-order"}
+{"t": "{{ dict([[[1], 2]]) }}", "out": "{[1]: 2}", "j2err": "TypeError", "why": "tuple-is-list"}
+{"t": "{{ dict([[{}, 2]]) }}", "err": "invalid operation: unhashable type: 'dict' (in case:1)"}
+{"t": "{{ dict(1, 2) }}", "err": "too many arguments: dict expected at most 1 argument (in case:1)"}
+{"t": "{{ namespace(1, 2) }}", "err": "too many arguments: dict expected at most 1 argument (in case:1)"}
+{"t": "{{ range(-2**126, 2**126, 2**125)|list }}", "out": "[]"}
+{"t": "{{ range(2**126, -2**126, -2**125)|list }}", "out": "[]"}
+{"t": "{{ range(0, 2**126, 2**126)|list }}", "out": "[0]"}
+{"t": "{{ 'a'|indent(10**9) }}", "out": "a"}
+{"t": "{{ 'a'|indent(true) }}", "out": "a"}
+{"t": "{% if 1 + %}{% endif %}", "err": "syntax error: unexpected end of block (in case:1)"}
+{"t": "{{ + }}", "err": "syntax error: unexpected end of variable block (in case:1)"}
+{"t": "{% if 1 - %}{% endif %}", "err": "syntax error: unexpected end of block (in case:1)"}
+{"t": "{{ - }}", "err": "syntax error: unexpected end of variable block (in case:1)"}
+{"t": "{% if 1 * %}{% endif %}", "err": "syntax error: unexpected end of block (in case:1)"}
+{"t": "{{ * }}", "err": "syntax error: unexpected `*` (in case:1)"}
+{"t": "{% if 1 / %}{% endif %}", "err": "syntax error: unexpected end of block (in case:1)"}
+{"t": "{{ / }}", "err": "syntax error: unexpected `/` (in case:1)"}
+{"t": "{% if 1 // %}{% endif %}", "err": "syntax error: unexpected end of block (in case:1)"}
+{"t": "{{ // }}", "err": "syntax error: unexpected `//` (in case:1)"}
+{"t": "{% if 1 ** %}{% endif %}", "err": "syntax error: unexpected end of block (in case:1)"}
+{"t": "{{ ** }}", "err": "syntax error: unexpected `**` (in case:1)"}
+{"t": "{% if 1 % %}{% endif %}", "err": "syntax error: unexpected end of block (in case:1)"}
+{"t": "{{ % }}", "err": "syntax error: unexpected `%` (in case:1)"}
+{"t": "{% if 1 . %}{% endif %}", "err": "syntax error: unexpected end of block, expected identifier or integer (in case:1)"}
+{"t": "{{ . }}", "err": "syntax error: unexpected `.` (in case:1)"}
+{"t": "{% if 1 , %}{% endif %}", "err": "syntax error: unexpected `,`, expected end of block (in case:1)", "j2": "", "why": "refused-strictly"}
+{"t": "{% if 1 : %}{% endif %}", "err": "syntax error: unexpected `:`, expected end of block (in case:1)", "j2": "", "why": "refused-strictly"}
+{"t": "{% if 1 ~ %}{% endif %}", "err": "syntax error: unexpected end of block (in case:1)"}
+{"t": "{{ ~ }}", "err": "syntax error: unexpected `~` (in case:1)"}
+{"t": "{% if 1 = %}{% endif %}", "err": "syntax error: unexpected `=`, expected end of block (in case:1)"}
+{"t": "{% if 1 | %}{% endif %}", "err": "syntax error: unexpected end of block, expected identifier (in case:1)"}
+{"t": "{% if 1 == %}{% endif %}", "err": "syntax error: unexpected end of block (in case:1)"}
+{"t": "{% if 1 != %}{% endif %}", "err": "syntax error: unexpected end of block (in case:1)"}
+{"t": "{{ != }}", "err": "syntax error: unexpected `!=` (in case:1)"}
+{"t": "{% if 1 > %}{% endif %}", "err": "syntax error: unexpected end of block (in case:1)"}
+{"t": "{{ > }}", "err": "syntax error: unexpected `>` (in case:1)"}
+{"t": "{% if 1 >= %}{% endif %}", "err": "syntax error: unexpected end of block (in case:1)"}
+{"t": "{{ >= }}", "err": "syntax error: unexpected `>=` (in case:1)"}
+{"t": "{% if 1 < %}{% endif %}", "err": "syntax error: unexpected end of block (in case:1)"}
+{"t": "{{ < }}", "err": "syntax error: unexpected `<` (in case:1)"}
+{"t": "{% if 1 <= %}{% endif %}", "err": "syntax error: unexpected end of block (in case:1)"}
+{"t": "{{ <= }}", "err": "syntax error: unexpected `<=` (in case:1)"}
+{"t": "{% if 1 [ %}{% endif %}", "err": "syntax error: unexpected `%` (in case:1)"}
+{"t": "{{ [ }}", "err": "syntax error: unexpected `}` (in case:1)"}
+{"t": "{% if 1 ] %}{% endif %}", "err": "syntax error: unexpected `]`, expected end of block (in case:1)"}
+{"t": "{% if 1 ( %}{% endif %}", "err": "syntax error: unexpected `%` (in case:1)"}
+{"t": "{{ ( }}", "err": "syntax error: unexpected `}` (in case:1)"}
+{"t": "{% if 1 ) %}{% endif %}", "err": "syntax error: unexpected `)`, expected end of block (in case:1)"}
+{"t": "{% if 1 { %}{% endif %}", "err": "syntax error: unexpected `{`, expected end of block (in case:1)"}
+{"t": "{{ { }}", "err": "syntax error: unexpected `}`, expected end of variable block (in case:1)"}
+{"t": "{% if 1 } %}{% endif %}", "err": "syntax error: unexpected `}`, expected end of block (in case:1)"}
+{"t": "{% if 1 x %}{% endif %}", "err": "syntax error: unexpected identifier, expected end of block (in case:1)"}
+{"t": "{{ x }}", "err": "undefined value (in case:1)"}
+{"t": "{% if 1 's' %}{% endif %}", "err": "syntax error: unexpected string, expected end of block (in case:1)"}
+{"t": "{{ 's' }}", "out": "s"}
+{"t": "{% if 1 1 %}{% endif %}", "err": "syntax error: unexpected integer, expected end of block (in case:1)"}
+{"t": "{{ 1 }}", "out": "1"}
+{"t": "{% if 1 1.5 %}{% endif %}", "err": "syntax error: unexpected float, expected end of block (in case:1)"}
+{"t": "{{ 1.5 }}", "out": "1.5"}
+{"t": "{% if 1 170141183460469231731687303715884105727 %}{% endif %}", "err": "syntax error: unexpected integer, expected end of block (in case:1)"}
+{"t": "{% if {{ %}{% endif %}", "err": "syntax error: unexpected `%` (in case:1)"}
+{"t": "{% if 1 }}", "err": "syntax error: unexpected `}`, expected end of block (in case:1)"}
+{"t": "{{ 1 %}", "err": "syntax error: unexpected `}` (in case:1)"}
+{"t": "{% for x in [1] %}{{ x {% endfor %}", "err": "syntax error: unexpected `{`, expected end of variable block (in case:1)"}
+{"t": "{{ x.0 }}", "err": "undefined value (in case:1)"}
+{"t": "{{ x.1.2 }}", "err": "undefined value (in case:1)"}
+{"t": "{{ [[1, 2]].0.1 }}", "out": "2"}
+{"t": "{{ 'ab'.1 }}", "out": "b"}
+{"t": "{% set a = 2 %}{{ a == a == 2 }}{{ a == 2 == 3 }}{{ a != 1 != 3 }}{{ a != 2 != 3 }}", "out": "TrueFalseTrueFalse"}
+{"t": "{% set a = 2 %}{{ 1 <= a <= 2 }}{{ 3 <= a <= 2 }}{{ 3 > a > 1 }}{{ 1 > a > 0 }}", "out": "TrueFalseTrueFalse"}
+{"t": "{% set a = 2 %}{{ 2 >= a >= 2 }}{{ 1 >= a >= 0 }}{{ a in [2] in [[2], 1] }}{{ a in [3] in [[3]] }}", "out": "TrueFalseTrueFalse"}
+{"t": "{% set a = 1 %}{{ a not in [2] not in [[1]] }}{{ a not in [1] not in [[1]] }}", "out": "TrueFalse"}
+{"t": "{% set a = 2 %}{{ x < a < 3 }}", "err": "undefined value (in case:1)"}
+{"t": "{% set a = 2 %}{{ 1 < a < x }}", "err": "undefined value (in case:1)"}
+{"t": "{% set a = 2 %}{{ 1 < a < 'z' }}", "err": "invalid operation: tried to use < operator on unsupported types number and string (in case:1)"}
+{"t": "{% if false %}{{ 1|f0 }}{{ 1|f1 }}{{ 1|f2 }}{{ 1|f3 }}{{ 1|f4 }}{{ 1|f5 }}{{ 1|f6 }}{{ 1|f7 }}{{ 1|f8 }}{{ 1|f9 }}{{ 1|f10 }}{{ 1|f11 }}{{ 1|f12 }}{{ 1|f13 }}{{ 1|f14 }}{{ 1|f15 }}{{ 1|f16 }}{{ 1|f17 }}{{ 1|f18 }}{{ 1|f19 }}{{ 1|f20 }}{{ 1|f21 }}{{ 1|f22 }}{{ 1|f23 }}{{ 1|f24 }}{{ 1|f25 }}{{ 1|f26 }}{{ 1|f27 }}{{ 1|f28 }}{{ 1|f29 }}{{ 1|f30 }}{{ 1|f31 }}{{ 1|f32 }}{{ 1|f33 }}{{ 1|f34 }}{{ 1|f35 }}{{ 1|f36 }}{{ 1|f37 }}{{ 1|f38 }}{{ 1|f39 }}{{ 1|f40 }}{{ 1|f41 }}{{ 1|f42 }}{{ 1|f43 }}{{ 1|f44 }}{{ 1|f45 }}{{ 1|f46 }}{{ 1|f47 }}{{ 1|f48 }}{{ 1|f49 }}{{ 1|f50 }}{{ 1|f51 }}{{ 1|f52 }}{{ 1|f53 }}{{ 1|f54 }}{{ 1|f55 }}{{ 1|f56 }}{{ 1|f57 }}{{ 1|f58 }}{{ 1|f59 }}{% endif %}{{ 'a'|upper }}", "out": "A"}
+{"t": "{% if false %}{{ 1 is t0 }}{{ 1 is t1 }}{{ 1 is t2 }}{{ 1 is t3 }}{{ 1 is t4 }}{{ 1 is t5 }}{{ 1 is t6 }}{{ 1 is t7 }}{{ 1 is t8 }}{{ 1 is t9 }}{{ 1 is t10 }}{{ 1 is t11 }}{{ 1 is t12 }}{{ 1 is t13 }}{{ 1 is t14 }}{{ 1 is t15 }}{{ 1 is t16 }}{{ 1 is t17 }}{{ 1 is t18 }}{{ 1 is t19 }}{{ 1 is t20 }}{{ 1 is t21 }}{{ 1 is t22 }}{{ 1 is t23 }}{{ 1 is t24 }}{{ 1 is t25 }}{{ 1 is t26 }}{{ 1 is t27 }}{{ 1 is t28 }}{{ 1 is t29 }}{{ 1 is t30 }}{{ 1 is t31 }}{{ 1 is t32 }}{{ 1 is t33 }}{{ 1 is t34 }}{{ 1 is t35 }}{{ 1 is t36 }}{{ 1 is t37 }}{{ 1 is t38 }}{{ 1 is t39 }}{{ 1 is t40 }}{{ 1 is t41 }}{{ 1 is t42 }}{{ 1 is t43 }}{{ 1 is t44 }}{{ 1 is t45 }}{{ 1 is t46 }}{{ 1 is t47 }}{{ 1 is t48 }}{{ 1 is t49 }}{{ 1 is t50 }}{{ 1 is t51 }}{{ 1 is t52 }}{{ 1 is t53 }}{{ 1 is t54 }}{{ 1 is t55 }}{{ 1 is t56 }}{{ 1 is t57 }}{{ 1 is t58 }}{{ 1 is t59 }}{% endif %}{{ 1 is odd }}", "out": "True"}
+{"t": "{{ (('x' * 9000000) ~ ('x' * 9000000))|length }}", "err": "invalid operation: the text is longer than 16 MiB, which no template comes near (in case:1)", "j2": "18000000", "why": "bounded"}
+{"t": "{{ (range(60000)|list + range(60000)|list)|length }}", "err": "invalid operation: a list of more than 100000 items, which no template comes near (in case:1)", "j2": "120000", "why": "bounded"}
+{"t": "{{ 'a' * 2**100 }}", "err": "invalid operation: strings repeated that often are too large (in case:1)"}
+{"t": "{{ [1] * 2**100 }}", "err": "invalid operation: sequences and iterables repeated that often are too large (in case:1)"}
+{"t": "{{ ('ab'|chain([1])) * 2 }}", "err": "invalid operation: cannot repeat unsized iterables (in case:1)"}
+{"t": "{{ (range(2) + range(2))[0] }}", "out": "0", "j2err": "TypeError", "why": "range-is-list"}
+{"t": "{{ ('a' * 30) + ('b' * 30) }}", "out": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaabbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}
+{"t": "{{ ('x' * 100001)|list|length }}", "err": "invalid operation: a list of more than 100000 items, which no template comes near (in case:1)", "j2": "100001", "why": "bounded"}
+{"t": "{{ ((['x' * 9000000] * 2)|join)|length }}", "err": "invalid operation: the text is longer than 16 MiB, which no template comes near (in case:1)", "j2": "18000000", "why": "bounded"}
+{"t": "{{ (('%60000s' * 300)|format(*(['x'] * 300)))|length }}", "err": "invalid operation: the text is longer than 16 MiB, which no template comes near (in case:1)", "j2": "18000000", "why": "bounded"}
+{"t": "{{ (('x\\n' * 5000)|indent(5000))|length }}", "err": "invalid operation: the text is longer than 16 MiB, which no template comes near (in case:1)", "j2": "25005000", "why": "bounded"}
+{"t": "{% set e = 10**20 %}{{ 0 ** e }}{{ 1 ** e }}{{ (-1) ** e }}{{ (-1) ** (e + 1) }}", "out": "011-1", "j2": "01-1-1", "why": "jinja2-mistake"}
+{"t": "{{ ('inf'|float)|int }}", "err": "invalid operation: cannot convert an infinite float to an integer (in case:1)"}
+{"t": "{{ ('-inf'|float)|int }}", "err": "invalid operation: cannot convert an infinite float to an integer (in case:1)"}
+{"t": "{{ [{}]|map(attribute='a.b')|list }}", "err": "undefined value (in case:1)"}
+{"t": "{{ [1, 2, 3]|zip('ab'|chain([9]))|list }}", "out": "[[1, \"a\"], [2, \"b\"], [3, 9]]", "j2err": "TemplateAssertionError", "why": "extra-here"}
+{"t": "{{ ('ab'|chain([9]))|zip([1, 2, 3, 4])|list }}", "out": "[[\"a\", 1], [\"b\", 2], [9, 3]]", "j2err": "TemplateAssertionError", "why": "extra-here"}
+{"t": "{{ 170141183460469231731687303715884105727|round(-1) }}", "err": "invalid operation: the rounded integer is too large (in case:1)", "j2": "170141183460469231731687303715884105730", "why": "integers-128-bits"}
+{"t": "{{ 9.995|round(2) }}", "out": "9.99"}
+{"t": "{{ 0.5|round }}", "out": "0.0"}
+{"t": "{{ 99.5|round }}", "out": "100.0"}
+{"t": "{{ 1e-320|round(2) }}", "out": "0.0"}
+{"t": "{{ 1e300|round(2) }}", "out": "1e+300"}
+{"t": "{{ 5e-324|round(400) }}", "out": "5e-324"}
+{"t": "{{ 15|round(-1) }}", "out": "20"}
+{"t": "{{ 25|round(-1) }}", "out": "20"}
+{"t": "{{ 26|round(-1) }}", "out": "30"}
+{"t": "{{ -25|round(-1) }}", "out": "-20"}
+{"t": "{{ 0.0|round(3) }}", "out": "0.0"}
+{"t": "{{ 999.9999|round(3) }}", "out": "1000.0"}
+{"t": "{{ 0.0005|round(3) }}", "out": "0.001"}
+{"t": "{{ 0.0015|round(3) }}", "out": "0.002"}
+{"t": "{{ 1234.5|round(-5) }}", "out": "0.0"}
+{"t": "{{ '%d|%x|%e'|format(340282366920938463463374607431768211455, 340282366920938463463374607431768211455, 340282366920938463463374607431768211455) }}", "out": "340282366920938463463374607431768211455|ffffffffffffffffffffffffffffffff|3.402824e+38"}
+{"t": "{{ '%*d|'|format(340282366920938463463374607431768211455, 1) }}", "err": "invalid operation: width too big: past 65535 (in case:1)"}
+{"t": "{{ '%d'|format({}) }}", "err": "invalid operation: %d format: a real number is required, not dict (in case:1)"}
+{"t": "{{ '%c'|format(1.5) }}", "err": "invalid operation: %c requires an int or a single character (in case:1)"}
+{"t": "{{ '%d'|format(range) }}", "err": "invalid operation: %d format: a real number is required, not object (in case:1)"}
+{"t": "{{ '%d'|format(x) }}", "err": "undefined value (in case:1)"}
+{"t": "{{ '%x'|format(none) }}", "err": "invalid operation: %x format: an integer is required, not NoneType (in case:1)"}
+{"t": "{{ [true, 2**100, -(2**100), 340282366920938463463374607431768211455] }}", "out": "[True, 1267650600228229401496703205376, -1267650600228229401496703205376, 340282366920938463463374607431768211455]"}
+{"t": "{{ [1] < [1, 2] }}", "out": "True"}
+{"t": "{% if 2**100 %}a{% endif %}{% if -1 %}b{% endif %}{% if 340282366920938463463374607431768211455 %}c{% endif %}", "out": "abc"}
+{"t": "{{ 1|split }}", "err": "invalid operation: value is not a string (in case:1)"}
+{"t": "{{ 'a'|replace }}", "err": "missing argument (in case:1)"}
+{"t": "{{ 'a'|replace('a') }}", "err": "missing argument (in case:1)"}
+{"t": "{{ 1|attr }}", "err": "missing argument (in case:1)"}
+{"t": "{{ [1]|groupby }}", "err": "missing argument (in case:1)"}
+{"t": "{{ 1 is eq() }}", "err": "missing argument (in case:1)"}
+{"t": "{{ 1 is divisibleby() }}", "err": "missing argument (in case:1)"}
+{"t": "{{ 'a' is startingwith() }}", "err": "missing argument (in case:1)"}
+{"t": "{{ [1]|batch }}", "err": "missing argument (in case:1)"}
+{"t": "{{ [1]|slice }}", "err": "missing argument (in case:1)"}
+{"t": "{{ 'a'|indent(first=true, x=1) }}", "err": "too many arguments: unexpected keyword argument `x` (in case:1)"}
+{"t": "{{ [range][0](3) }}", "out": "[0, 1, 2]", "j2": "range(0, 3)", "why": "range-is-list"}
+{"t": "{% for x in [1] %}{{ [loop][0](1) }}{% endfor %}", "err": "invalid operation: loop recursion cannot be called this way (in case:1)"}
+{"t": "{{ loop([1]) }}", "err": "unknown function: loop is unknown (in case:1)"}
+{"t": "{% for x in [[1, 2]] recursive %}{% if x is sequence %}{{ loop(x)|length }}{% else %}{{ x }}{% endif %}{% endfor %}", "out": "2"}
+{"t": "{% for x in [[1, [2]]] recursive %}{% if x is sequence %}[{{ loop(x)|upper }}]{% else %}{{ x }}{% endif %}{% endfor %}", "out": "[1[2]]"}
+{"t": "{{ {'a': 1}|chain({'b': 2})|items }}", "out": "[[\"a\", 1], [\"b\", 2]]", "j2err": "TemplateAssertionError", "why": "extra-here"}
+{"t": "{{ ({'a': 1}|chain({'b': 2}))|dictsort }}", "out": "[[\"a\", 1], [\"b\", 2]]", "j2err": "TemplateAssertionError", "why": "extra-here"}
+{"t": "{{ ('ab'|chain([1]))|length }}", "err": "invalid operation: cannot calculate length of value of type iterator (in case:1)"}
+{"t": "{{ x.", "err": "syntax error: unexpected end of input, expected identifier or integer (in case:1)"}
+{"t": "{{ range(1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1) }}", "err": "syntax error: Too many arguments in function call (in case:1)"}
+{"t": "{{ 1350.0|round(-2) }}|{{ 9950.0|round(-2) }}|{{ 99999.0|round(-1) }}|{{ 1250.0|round(-2) }}|{{ -1350.5|round(-2) }}", "out": "1400.0|10000.0|100000.0|1200.0|-1400.0"}
+{"t": "{{ 50.0|round(-2) }}|{{ 60.0|round(-2) }}|{{ 150.0|round(-2) }}|{{ 0.0|round(-1) }}|{{ -0.0|round(-1) }}", "out": "0.0|100.0|200.0|0.0|-0.0"}
+{"t": "{{ ('inf'|float)|round }}|{{ ('nan'|float)|round(2) }}|{{ ('-inf'|float)|round(-1) }}", "out": "inf|nan|-inf"}
+{"t": "{{ 5|round(-40) }}|{{ 5.0|round(-400) }}", "out": "0|0.0"}
+{"t": "{{ 1.5|round(-1) }}|{{ 15.5|round(-1) }}|{{ 25.0|round(-1) }}|{{ 35.0|round(-1) }}", "out": "0.0|20.0|20.0|40.0"}

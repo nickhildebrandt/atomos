@@ -1,0 +1,11 @@
+{"t": "a\r\nb", "out": "a\nb"}
+{"t": "a\rb", "out": "a\nb"}
+{"t": "{{ \"x\r\ny\" }}", "out": "x\ny"}
+{"t": "{% raw %}a\r\nb{% endraw %}", "out": "a\nb"}
+{"t": "a\r\n", "out": "a\n"}
+{"t": "{# c\r\n #}x\r\n", "out": "x\n"}
+{"t": "{{ \"a\\r\\nb\" }}", "out": "a\r\nb"}
+{"t": "x\r\n{{ 1 }}\r\n", "out": "x\n1\n"}
+{"t": "a\r\n\r\n", "out": "a\n\n"}
+{"t": "{% if 1 %}\r\nx\r\n{% endif %}\r\n", "out": "\nx\n\n"}
+{"t": "  {%- if 1 %}\r\n  x{% endif %}", "out": "\n  x"}

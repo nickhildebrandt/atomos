@@ -1,0 +1,333 @@
+{"t": "{% for x in range(3) %}{{ loop.index }}/{{ loop.length }}{% if not loop.last %},{% endif %}{% endfor %}", "out": "1/3,2/3,3/3"}
+{"t": "{% for x in range(3) %}{{ loop.previtem }}<{{ x }}>{{ loop.nextitem }};{% endfor %}", "err": "undefined value (in case:1)"}
+{"t": "{% for x in [] %}{{ loop.index }}{% else %}{{ loop is defined }}{% endfor %}", "out": "False"}
+{"t": "{% for x in range(4) if x is odd %}{{ loop.index }}:{{ x }} {% endfor %}", "out": "1:1 2:3 "}
+{"t": "{% for x in range(4) if x is odd %}{{ loop.length }}{% endfor %}", "out": "22"}
+{"t": "{% for k in {'b': 1, 'a': 2} %}{{ k }}{% endfor %}", "out": "ab", "j2": "ba", "why": "table-order"}
+{"t": "{% for x in 'ab' %}{% for y in 'cd' %}{{ loop.index }}{{ x }}{{ y }} {% endfor %}{{ loop.index }} {% endfor %}", "out": "1ac 2ad 1 1bc 2bd 2 "}
+{"t": "{% for a, b in [(1, 2), (3, 4)] %}{{ a * b }}{% endfor %}", "out": "212"}
+{"t": "{% for a, (b, c) in [(1, (2, 3))] %}{{ a + b + c }}{% endfor %}", "out": "6"}
+{"t": "{% for x in [1, 2, 3] %}{% if x == 2 %}{% continue %}{% endif %}{{ x }}{% endfor %}", "err": "syntax error: unknown statement continue (in case:1)"}
+{"t": "{% for x in range(3) %}{{ loop.cycle('a', 'b', 'c') }}{{ loop.cycle(1, 2) }}{% endfor %}", "out": "a1b2c1"}
+{"t": "{% for x in range(1) %}{{ loop.cycle() }}{% endfor %}", "err": "invalid operation: no items for cycling given (in case:1)"}
+{"t": "{% for x in [1, 1, 2, 2, 3] %}{% if loop.changed(x) %}{{ x }}{% endif %}{% endfor %}", "out": "123"}
+{"t": "{% for x in range(3) %}{{ loop.revindex }}{{ loop.revindex0 }}{% endfor %}", "out": "322110"}
+{"t": "{% for x in range(2) %}{{ loop.depth }}{{ loop.depth0 }}{% endfor %}", "out": "1010"}
+{"t": "{% for x in [[1, [2, 3]], 4] recursive %}{% if x is sequence %}({{ loop(x) }}){% else %}{{ x }}/{{ loop.depth }} {% endif %}{% endfor %}", "out": "(1/2 (2/3 3/3 ))4/1 "}
+{"t": "{% for x in range(3) %}{% set y = x * 2 %}{{ y }}{% endfor %}{{ y is defined }}", "out": "024False"}
+{"t": "{% set x = 'outer' %}{% for x in range(2) %}{% endfor %}{{ x }}", "out": "outer"}
+{"t": "{% for i in range(2) %}{% for j in range(2) %}{{ i }}{{ j }}{% endfor %}{% endfor %}", "out": "00011011"}
+{"t": "{% for x in none %}{% endfor %}", "err": "invalid operation: none is not iterable (in case:1)"}
+{"t": "{% for x in 3 %}{% endfor %}", "err": "invalid operation: number is not iterable (in case:1)"}
+{"t": "{% for x in true %}{% endfor %}", "err": "invalid operation: bool is not iterable (in case:1)"}
+{"t": "{% for x, y in [1, 2] %}{% endfor %}", "err": "cannot unpack: cannot unpack number (in case:1)"}
+{"t": "{% for x in range(3) %}{{ loop }}{% endfor %}", "out": "<LoopContext 1/3><LoopContext 2/3><LoopContext 3/3>"}
+{"t": "{% if [] %}a{% elif {} %}b{% elif '' %}c{% elif 0.0 %}d{% else %}e{% endif %}", "out": "e"}
+{"t": "{% if none %}a{% else %}b{% endif %}", "out": "b"}
+{"t": "{% if 'x' %}a{% endif %}", "out": "a"}
+{"t": "{% if 1 is odd and 2 is even %}yes{% endif %}", "out": "yes"}
+{"t": "{% if not 1 is even %}yes{% endif %}", "out": "yes"}
+{"t": "{% if 1 is not even %}yes{% endif %}", "out": "yes"}
+{"t": "{% if 1 not in [2] %}yes{% endif %}", "out": "yes"}
+{"t": "{% if x is defined and x %}a{% else %}b{% endif %}", "out": "b"}
+{"t": "{% if x %}a{% endif %}", "err": "undefined value (in case:1)"}
+{"t": "{{ 'yes' if x is defined else 'no' }}", "out": "no"}
+{"t": "{{ x if x is defined }}", "out": ""}
+{"t": "{% set a, b = 'xy' %}{{ b }}{{ a }}", "out": "yx"}
+{"t": "{% set a, b = [1] %}", "err": "cannot unpack: not enough values to unpack (expected 2, got 1) (in case:1)"}
+{"t": "{% set a = b = 1 %}", "err": "syntax error: unexpected `=`, expected end of block (in case:1)"}
+{"t": "{% set ns = namespace(items=[]) %}{% set ns.items = ns.items + [1] %}{{ ns.items }}", "out": "[1]"}
+{"t": "{% set ns = namespace() %}{% set ns.a = 1 %}{{ ns.a }}{{ ns.b is defined }}", "out": "1False"}
+{"t": "{% set d = {'a': 1} %}{% set d.a = 2 %}", "err": "invalid operation: can only assign to namespaces, not map (in case:1)"}
+{"t": "{% with x = 1 %}{% with y = x + 1 %}{{ x }}{{ y }}{% endwith %}{% endwith %}", "out": "12"}
+{"t": "{% with x = 1 %}{% set x = 2 %}{{ x }}{% endwith %}{{ x is defined }}", "out": "2False"}
+{"t": "{% set x %}{% for i in range(3) %}{{ i }}{% endfor %}{% endset %}{{ x|length }}", "out": "3"}
+{"t": "{% set x %}a{% endset %}{{ x is string }}", "out": "True"}
+{"t": "{% filter upper %}{% for i in 'ab' %}{{ i }}{% endfor %}{% endfilter %}", "out": "AB"}
+{"t": "{% filter indent(2) %}a\nb{% endfilter %}", "out": "a\n  b"}
+{"t": "{% filter trim|upper %} x {% endfilter %}", "out": "X"}
+{"t": "{{ 1 + 2 ~ 3 }}", "err": "invalid operation: tried to use + operator on unsupported types number and string (in case:1)"}
+{"t": "{{ 'a' ~ 1 ~ none ~ true }}", "out": "a1NoneTrue"}
+{"t": "{{ [1] ~ 'a' }}", "out": "[1]a"}
+{"t": "{{ 2 * 3 ~ 4 }}", "out": "64"}
+{"t": "{{ not 1 == 2 }}", "out": "True"}
+{"t": "{{ -1 ** 2 }}", "out": "1"}
+{"t": "{{ (-1) ** 2 }}", "out": "1"}
+{"t": "{{ 2 ** -2 }}", "out": "0.25"}
+{"t": "{{ 10 % 3 ** 2 }}", "out": "1"}
+{"t": "{{ 1 if 0 else 2 if 0 else 3 }}", "out": "3"}
+{"t": "{{ [1, 2, 3][0:2][1] }}", "out": "2"}
+{"t": "{{ 'abc'[1]|upper }}", "out": "B"}
+{"t": "{{ -'abc'|length }}", "err": "invalid operation: tried to use - operator on unsupported type string (in case:1)"}
+{"t": "{{ (1 + 2)|string }}", "out": "3"}
+{"t": "{{ 1 + 2|string }}", "err": "invalid operation: tried to use + operator on unsupported types number and string (in case:1)"}
+{"t": "{{ 'x' * 2|int }}", "out": "xx"}
+{"t": "{{ [1, 2] + [3] * 2 }}", "out": "[1, 2, 3, 3]"}
+{"t": "{{ {'a': [1, {'b': 'c'}]}.a[1].b }}", "out": "c"}
+{"t": "{{ {'a': 1}['b'] is defined }}", "out": "False"}
+{"t": "{{ none.x is defined }}", "out": "False"}
+{"t": "{{ x.y is defined }}", "err": "undefined value (in case:1)"}
+{"t": "{{ x.y }}", "err": "undefined value (in case:1)"}
+{"t": "{{ 'a' < 'b' < 'c' }}", "out": "True"}
+{"t": "{{ [1, 2] < [1, 3] }}", "out": "True"}
+{"t": "{{ [1, 2] < [1] }}", "out": "False"}
+{"t": "{{ [1, 'a'] < [1, 2] }}", "err": "invalid operation: tried to use < operator on unsupported types string and number (in case:1)"}
+{"t": "{{ (1, 2) == [1, 2] }}", "out": "True", "j2": "False", "why": "tuple-is-list"}
+{"t": "{{ 1 == 1.0 == true }}", "out": "True"}
+{"t": "{{ 0.1 + 0.2 == 0.3 }}", "out": "False"}
+{"t": "{{ 1 / 3 }}", "out": "0.3333333333333333"}
+{"t": "{{ 2 / 3 }}", "out": "0.6666666666666666"}
+{"t": "{{ 10 / 4 }}", "out": "2.5"}
+{"t": "{{ 7 // 2.0 }}", "out": "3.0"}
+{"t": "{{ 7.0 // 2 }}", "out": "3.0"}
+{"t": "{{ -7 // 2.0 }}", "out": "-4.0"}
+{"t": "{{ 7 % 2.5 }}", "out": "2.0"}
+{"t": "{{ -7 % 2.5 }}", "out": "0.5"}
+{"t": "{{ 1e-7 }}", "out": "1e-07"}
+{"t": "{{ 123456789012345678 }}", "out": "123456789012345678"}
+{"t": "{{ 1234567890123456789012345678 }}", "out": "1234567890123456789012345678"}
+{"t": "{{ 1.0 * 10 ** 20 }}", "out": "1e+20"}
+{"t": "{{ 0.000001 }}", "out": "1e-06"}
+{"t": "{{ 0.0000001 }}", "out": "1e-07"}
+{"t": "{{ 100000000000000000.0 }}", "out": "1e+17"}
+{"t": "{{ 1e15 + 0.3 }}", "out": "1000000000000000.2"}
+{"t": "{{ (0.1).real }}", "err": "undefined value (in case:1)", "j2": "0.1", "why": "python-objects"}
+{"t": "{{ 3 * 0.1 }}", "out": "0.30000000000000004"}
+{"t": "{{ 2 ** 0.5 * 2 ** 0.5 }}", "out": "2.0000000000000004"}
+{"t": "{{ -0.0 == 0 }}", "out": "True"}
+{"t": "{{ -(0.0) }}", "out": "-0.0"}
+{"t": "{% set users = [{'name': 'b', 'age': 30, 'city': 'x'}, {'name': 'a', 'age': 25, 'city': 'Y'}, {'name': 'c', 'age': 30, 'city': 'x'}] %}{{ users|map(attribute='name')|join(', ') }}", "out": "b, a, c"}
+{"t": "{% set users = [{'name': 'b', 'age': 30, 'city': 'x'}, {'name': 'a', 'age': 25, 'city': 'Y'}, {'name': 'c', 'age': 30, 'city': 'x'}] %}{{ users|sort(attribute='age')|map(attribute='name')|join }}", "out": "abc"}
+{"t": "{% set users = [{'name': 'b', 'age': 30, 'city': 'x'}, {'name': 'a', 'age': 25, 'city': 'Y'}, {'name': 'c', 'age': 30, 'city': 'x'}] %}{{ users|sort(attribute='age,name')|map(attribute='name')|join }}", "out": "abc"}
+{"t": "{% set users = [{'name': 'b', 'age': 30, 'city': 'x'}, {'name': 'a', 'age': 25, 'city': 'Y'}, {'name': 'c', 'age': 30, 'city': 'x'}] %}{{ users|sort(attribute='age', reverse=true)|map(attribute='name')|join }}", "out": "bca"}
+{"t": "{% set users = [{'name': 'b', 'age': 30, 'city': 'x'}, {'name': 'a', 'age': 25, 'city': 'Y'}, {'name': 'c', 'age': 30, 'city': 'x'}] %}{{ users|sort(attribute='city')|map(attribute='name')|join }}", "out": "bca"}
+{"t": "{% set users = [{'name': 'b', 'age': 30, 'city': 'x'}, {'name': 'a', 'age': 25, 'city': 'Y'}, {'name': 'c', 'age': 30, 'city': 'x'}] %}{{ users|sort(attribute='city', case_sensitive=true)|map(attribute='name')|join }}", "out": "abc"}
+{"t": "{% set users = [{'name': 'b', 'age': 30, 'city': 'x'}, {'name': 'a', 'age': 25, 'city': 'Y'}, {'name': 'c', 'age': 30, 'city': 'x'}] %}{% for g in users|groupby('age') %}{{ g.grouper }}:{{ g.list|map(attribute='name')|join }} {% endfor %}", "out": "25:a 30:bc "}
+{"t": "{% set users = [{'name': 'b', 'age': 30, 'city': 'x'}, {'name': 'a', 'age': 25, 'city': 'Y'}, {'name': 'c', 'age': 30, 'city': 'x'}] %}{% for city, us in users|groupby('city') %}{{ city }}={{ us|length }} {% endfor %}", "out": "x=2 Y=1 "}
+{"t": "{% set users = [{'name': 'b', 'age': 30, 'city': 'x'}, {'name': 'a', 'age': 25, 'city': 'Y'}, {'name': 'c', 'age': 30, 'city': 'x'}] %}{% for city, us in users|groupby('city', case_sensitive=true) %}{{ city }}={{ us|length }} {% endfor %}", "out": "Y=1 x=2 "}
+{"t": "{% set users = [{'name': 'b', 'age': 30, 'city': 'x'}, {'name': 'a', 'age': 25, 'city': 'Y'}, {'name': 'c', 'age': 30, 'city': 'x'}] %}{{ users|selectattr('age', 'gt', 26)|map(attribute='name')|join }}", "out": "bc"}
+{"t": "{% set users = [{'name': 'b', 'age': 30, 'city': 'x'}, {'name': 'a', 'age': 25, 'city': 'Y'}, {'name': 'c', 'age': 30, 'city': 'x'}] %}{{ users|rejectattr('age', 'equalto', 30)|map(attribute='name')|join }}", "out": "a"}
+{"t": "{% set users = [{'name': 'b', 'age': 30, 'city': 'x'}, {'name': 'a', 'age': 25, 'city': 'Y'}, {'name': 'c', 'age': 30, 'city': 'x'}] %}{{ users|map(attribute='age')|sum }}", "out": "85"}
+{"t": "{% set users = [{'name': 'b', 'age': 30, 'city': 'x'}, {'name': 'a', 'age': 25, 'city': 'Y'}, {'name': 'c', 'age': 30, 'city': 'x'}] %}{{ users|sum(attribute='age') }}", "out": "85"}
+{"t": "{% set users = [{'name': 'b', 'age': 30, 'city': 'x'}, {'name': 'a', 'age': 25, 'city': 'Y'}, {'name': 'c', 'age': 30, 'city': 'x'}] %}{{ users|min(attribute='age') }}", "out": "{\"age\": 25, \"city\": \"Y\", \"name\": \"a\"}", "j2": "{'name': 'a', 'age': 25, 'city': 'Y'}", "why": "table-order"}
+{"t": "{% set users = [{'name': 'b', 'age': 30, 'city': 'x'}, {'name': 'a', 'age': 25, 'city': 'Y'}, {'name': 'c', 'age': 30, 'city': 'x'}] %}{{ (users|max(attribute='age')).name }}", "out": "b"}
+{"t": "{% set users = [{'name': 'b', 'age': 30, 'city': 'x'}, {'name': 'a', 'age': 25, 'city': 'Y'}, {'name': 'c', 'age': 30, 'city': 'x'}] %}{{ users|map(attribute='city')|unique|list }}", "out": "[\"x\", \"Y\"]", "j2": "['x', 'Y']", "why": "table-order"}
+{"t": "{% set users = [{'name': 'b', 'age': 30, 'city': 'x'}, {'name': 'a', 'age': 25, 'city': 'Y'}, {'name': 'c', 'age': 30, 'city': 'x'}] %}{{ users|unique(attribute='age')|map(attribute='name')|join }}", "out": "ba"}
+{"t": "{% set users = [{'name': 'b', 'age': 30, 'city': 'x'}, {'name': 'a', 'age': 25, 'city': 'Y'}, {'name': 'c', 'age': 30, 'city': 'x'}] %}{{ users|map(attribute='nope', default='-')|join }}", "out": "---"}
+{"t": "{% set users = [{'name': 'b', 'age': 30, 'city': 'x'}, {'name': 'a', 'age': 25, 'city': 'Y'}, {'name': 'c', 'age': 30, 'city': 'x'}] %}{{ users|join(',', attribute='name') }}", "out": "b,a,c"}
+{"t": "{% set users = [{'name': 'b', 'age': 30, 'city': 'x'}, {'name': 'a', 'age': 25, 'city': 'Y'}, {'name': 'c', 'age': 30, 'city': 'x'}] %}{{ users|first|attr('name') }}", "err": "undefined value (in case:1)"}
+{"t": "{{ [1, 2, 3]|join(d='-') }}", "out": "1-2-3"}
+{"t": "{{ 'x'|default(default_value='y') }}", "out": "x"}
+{"t": "{{ ''|default('y', boolean=true) }}", "out": "y"}
+{"t": "{{ 2.567|round(precision=2) }}", "out": "2.57"}
+{"t": "{{ 2.5|round(method='ceil') }}", "out": "3.0"}
+{"t": "{{ 2.5|round(0, method='floor') }}", "out": "2.0"}
+{"t": "{{ 1234.5678|round(-2) }}", "out": "1200.0"}
+{"t": "{{ 1250|round(-2) }}", "out": "1200"}
+{"t": "{{ 1350|round(-2) }}", "out": "1400"}
+{"t": "{{ 1250.0|round(-2) }}", "out": "1200.0"}
+{"t": "{{ 2.675|round(2) }}", "out": "2.67"}
+{"t": "{{ 0.5|round }}", "out": "0.0"}
+{"t": "{{ 1.5|round }}", "out": "2.0"}
+{"t": "{{ -2.5|round }}", "out": "-2.0"}
+{"t": "{{ 2|round(method='ceil') }}", "out": "2.0"}
+{"t": "{{ 'x'|round }}", "err": "invalid operation: cannot round value (string) (in case:1)"}
+{"t": "{{ 2.5|round(1, 'nope') }}", "err": "invalid operation: method must be common, ceil or floor (in case:1)"}
+{"t": "{{ 3.14159|round(10) }}", "out": "3.14159"}
+{"t": "{{ 1e20|round(-19) }}", "out": "1e+20"}
+{"t": "{{ '12'|int(base=8) }}", "out": "10"}
+{"t": "{{ 'z'|int(base=36) }}", "out": "35"}
+{"t": "{{ '0x1f'|int(base=16) }}", "out": "31"}
+{"t": "{{ '0x1f'|int(base=0) }}", "out": "31"}
+{"t": "{{ '012'|int(base=0) }}", "out": "12"}
+{"t": "{{ '1_000'|int }}", "out": "1000"}
+{"t": "{{ '1__000'|int }}", "out": "0"}
+{"t": "{{ '+5'|int }}", "out": "5"}
+{"t": "{{ '-5'|int }}", "out": "-5"}
+{"t": "{{ ''|int }}", "out": "0"}
+{"t": "{{ ' '|int }}", "out": "0"}
+{"t": "{{ 'nan'|int }}", "out": "0"}
+{"t": "{{ 'inf'|int }}", "out": "0"}
+{"t": "{{ '1e400'|int }}", "out": "0"}
+{"t": "{{ '1.5e3'|int }}", "out": "1500"}
+{"t": "{{ [1]|int }}", "out": "0"}
+{"t": "{{ {}|int(7) }}", "out": "7"}
+{"t": "{{ none|int(3) }}", "out": "3"}
+{"t": "{{ 'x'|int(default=none) }}", "out": "None"}
+{"t": "{{ '1_0.5'|float }}", "out": "10.5"}
+{"t": "{{ 'infinity'|float }}", "out": "inf"}
+{"t": "{{ '-NaN'|float }}", "out": "nan"}
+{"t": "{{ '1e400'|float }}", "out": "inf"}
+{"t": "{{ '.5'|float }}", "out": "0.5"}
+{"t": "{{ '5.'|float }}", "out": "5.0"}
+{"t": "{{ 'abc'|float(1.5) }}", "out": "1.5"}
+{"t": "{{ none|float }}", "out": "0.0"}
+{"t": "{{ [1]|float }}", "out": "0.0"}
+{"t": "{{ 'Hello World'|replace('o', '0', 1) }}", "out": "Hell0 World"}
+{"t": "{{ 'aaa'|replace('a', 'b', -1) }}", "out": "bbb"}
+{"t": "{{ 'aaa'|replace('a', 'b', 0) }}", "out": "aaa"}
+{"t": "{{ 'aaa'|replace(old='a', new='b') }}", "out": "bbb"}
+{"t": "{{ 'a\nb'|indent(width='--') }}", "out": "a\n--b"}
+{"t": "{{ 'a\nb'|indent(first=true) }}", "out": "    a\n    b"}
+{"t": "{{ 'a\n\nb'|indent(blank=true) }}", "out": "a\n    \n    b"}
+{"t": "{{ 'a\nb\n'|indent }}", "out": "a\n    b\n"}
+{"t": "{{ ''|indent }}", "out": ""}
+{"t": "{{ {'b': 1, 'a': 2}|dictsort(false, 'value') }}", "out": "[[\"b\", 1], [\"a\", 2]]", "j2": "[('b', 1), ('a', 2)]", "why": "tuple-is-list"}
+{"t": "{{ {'b': 1, 'a': 2}|dictsort(by='nope') }}", "err": "invalid operation: dictsort sorts by either \"key\" or \"value\" (in case:1)"}
+{"t": "{{ {'a': 1, 'b': 'x'}|dictsort(by='value') }}", "err": "invalid operation: tried to use < operator on unsupported types number and string (in case:1)"}
+{"t": "{{ [3, 1]|sort(true) }}", "out": "[3, 1]"}
+{"t": "{{ ['b', 'a']|sort(false, true) }}", "out": "[\"a\", \"b\"]", "j2": "['a', 'b']", "why": "table-order"}
+{"t": "{{ [1, 2, 3]|sum(start=10) }}", "out": "16"}
+{"t": "{{ [[1], [2]]|sum(start=[]) }}", "out": "[1, 2]"}
+{"t": "{{ ['a', 'b']|sum(start='') }}", "err": "invalid operation: sum() can't sum strings, use |join instead (in case:1)"}
+{"t": "{{ [1, 2]|batch(linecount=1) }}", "out": "[[1], [2]]", "j2": "<generator object do_batch at 0x>", "why": "list-not-generator"}
+{"t": "{{ [1, 2, 3]|slice(slices=2) }}", "out": "[[1, 2], [3]]", "j2": "<generator object sync_do_slice at 0x>", "why": "list-not-generator"}
+{"t": "{{ 'xax'|trim(chars='x') }}", "out": "a"}
+{"t": "{{ [1, 2]|join(d='-', attribute='x') }}", "err": "undefined value (in case:1)"}
+{"t": "{{ 'a'|upper(1) }}", "err": "too many arguments (in case:1)"}
+{"t": "{{ [1]|sort(nope=1) }}", "err": "too many arguments: unexpected keyword argument `nope` (in case:1)"}
+{"t": "{{ [1, 2]|sort(reverse=true, reverse=false) }}", "out": "[1, 2]"}
+{"t": "{{ [3, 1]|sort(true, reverse=false) }}", "err": "too many arguments: got multiple values for argument `reverse` (in case:1)"}
+{"t": "{{ '\u00df'|upper }}", "out": "SS"}
+{"t": "{{ '\u0130'|lower }}", "out": "i\u0307"}
+{"t": "{{ '\u01c5'|title }}", "out": "\u01c4"}
+{"t": "{{ 'hello WORLD'|capitalize }}", "out": "Hello world"}
+{"t": "{{ 'foo bar'|title }}", "out": "Foo Bar"}
+{"t": "{{ 'foo-bar baz(qux)'|title }}", "out": "Foo-Bar Baz(Qux)"}
+{"t": "{{ 'a\tb'|title }}", "out": "A\tB"}
+{"t": "{{ '  x  y  '|trim }}", "out": "x  y"}
+{"t": "{{ '\t\nx\r\n'|trim }}", "out": "x"}
+{"t": "{{ 'abc'|reverse }}", "out": "cba"}
+{"t": "{{ '\u65e5\u672c\u8a9e'|reverse }}", "out": "\u8a9e\u672c\u65e5"}
+{"t": "{{ '\u65e5\u672c\u8a9e'|length }}", "out": "3"}
+{"t": "{{ '\u65e5\u672c\u8a9e'[1] }}", "out": "\u672c"}
+{"t": "{{ '\u65e5\u672c\u8a9e'[::-1] }}", "out": "\u8a9e\u672c\u65e5"}
+{"t": "{{ 'a\u00e9'|upper }}", "out": "A\u00c9"}
+{"t": "{{ 'x' in 'xyz' }}", "out": "True"}
+{"t": "{{ '' in 'xyz' }}", "out": "True"}
+{"t": "{{ 'xyz'|list|length }}", "out": "3"}
+{"t": "{{ 'a,b'.split }}", "err": "undefined value (in case:1)", "j2": "<built-in method split of str object at 0x>", "why": "python-objects"}
+{"t": "{{ '<x>'|e }}", "out": "&lt;x&gt;"}
+{"t": "{{ '&amp;'|e }}", "out": "&amp;amp;"}
+{"t": "{{ '<x>'|safe|e }}", "out": "<x>"}
+{"t": "{{ 5|e }}", "out": "5"}
+{"t": "{{ none|e }}", "out": "None"}
+{"t": "{% autoescape true %}{{ '<a>' }}{{ '<b>'|safe }}{{ 5 }}{% endautoescape %}", "out": "&lt;a&gt;<b>5"}
+{"t": "{% autoescape true %}{{ ['<a>'] }}{% endautoescape %}", "out": "[&#34;&lt;a&gt;&#34;]", "j2": "[&#39;&lt;a&gt;&#39;]", "why": "collection-quotes"}
+{"t": "{% autoescape true %}{{ '<a>' ~ '<b>' }}{% endautoescape %}", "out": "&lt;a&gt;&lt;b&gt;"}
+{"t": "{% autoescape true %}{% set x %}<a>{% endset %}{{ x }}{% endautoescape %}", "out": "<a>"}
+{"t": "{% autoescape true %}{{ '%s'|format('<a>') }}{% endautoescape %}", "out": "&lt;a&gt;"}
+{"t": "{% autoescape true %}{{ '<a>'|replace('a', 'b') }}{% endautoescape %}", "out": "&lt;b&gt;"}
+{"t": "{% autoescape true %}{{ ['<a>', '<b>']|join('<br>') }}{% endautoescape %}", "out": "&lt;a&gt;&lt;br&gt;&lt;b&gt;"}
+{"t": "{% autoescape true %}{{ ['<a>', '<b>'|safe]|join('|') }}{% endautoescape %}", "out": "&lt;a&gt;|<b>"}
+{"t": "{% autoescape true %}{{ '<a>'|upper }}{% endautoescape %}", "out": "&lt;A&gt;"}
+{"t": "{{ '<a>' is escaped }}", "out": "False"}
+{"t": "{{ '<a>'|e is escaped }}", "out": "True"}
+{"t": "{{ 6 is divisibleby(4) }}", "out": "False"}
+{"t": "{{ 6.0 is divisibleby 3 }}", "out": "True"}
+{"t": "{{ 6 is divisibleby 0 }}", "err": "invalid operation: unable to calculate %: division by zero (in case:1)"}
+{"t": "{{ 'x' is divisibleby 2 }}", "err": "invalid operation: tried to use % operator on unsupported types string and number (in case:1)"}
+{"t": "{{ 3.0 is odd }}", "out": "True"}
+{"t": "{{ 2.5 is odd }}", "out": "False"}
+{"t": "{{ true is odd }}", "out": "True"}
+{"t": "{{ -3 is odd }}", "out": "True"}
+{"t": "{{ 1 is integer }}", "out": "True"}
+{"t": "{{ true is integer }}", "out": "False"}
+{"t": "{{ 1.0 is integer }}", "out": "False"}
+{"t": "{{ 1.0 is float }}", "out": "True"}
+{"t": "{{ 1 is float }}", "out": "False"}
+{"t": "{{ 'a' is mapping }}", "out": "False"}
+{"t": "{{ {} is mapping }}", "out": "True"}
+{"t": "{{ 'a' is iterable }}", "out": "True"}
+{"t": "{{ 1 is iterable }}", "out": "False"}
+{"t": "{{ {} is iterable }}", "out": "True"}
+{"t": "{{ 'aB' is lower }}", "out": "False"}
+{"t": "{{ 'ab1' is lower }}", "out": "True"}
+{"t": "{{ '1' is lower }}", "out": "False"}
+{"t": "{{ 'AB1' is upper }}", "out": "True"}
+{"t": "{{ 1 is sameas 1 }}", "out": "True"}
+{"t": "{{ 'a' is sameas 'a' }}", "out": "True"}
+{"t": "{{ [1] is sameas [1] }}", "out": "False"}
+{"t": "{{ true is sameas true }}", "out": "True"}
+{"t": "{{ 1 is in [1, 2] }}", "out": "True"}
+{"t": "{{ 1 is in 'abc' }}", "err": "invalid operation: 'in <string>' requires string as left operand, not number (in case:1)"}
+{"t": "{{ x is defined }}", "out": "False"}
+{"t": "{{ x is undefined }}", "out": "True"}
+{"t": "{{ x is none }}", "out": "False"}
+{"t": "{{ none is none }}", "out": "True"}
+{"t": "{{ 1 is eq(1) }}", "out": "True"}
+{"t": "{{ 1 is ne(1) }}", "out": "False"}
+{"t": "{{ 'a' is lt('b') }}", "out": "True"}
+{"t": "{{ 'a' is gt 1 }}", "err": "invalid operation: tried to use > operator on unsupported types string and number (in case:1)"}
+{"t": "{{ 1 is boolean }}", "out": "False"}
+{"t": "{{ false is boolean }}", "out": "True"}
+{"t": "{{ 1 is true }}", "out": "False"}
+{"t": "{{ true is true }}", "out": "True"}
+{"t": "{{ 'upper' is test }}", "out": "True"}
+{"t": "{{ 'odd' is filter }}", "out": "False"}
+{"t": "{{ x is string }}", "out": "False"}
+{"t": "{{ x is number }}", "out": "False"}
+{"t": "{{ x is mapping }}", "out": "False"}
+{"t": "{{ x is iterable }}", "err": "undefined value (in case:1)"}
+{"t": "{{ x is sequence }}", "out": "False"}
+{"t": "{{ x is lower }}", "err": "undefined value (in case:1)"}
+{"t": "{{ x is odd }}", "err": "invalid operation: tried to use % operator on unsupported types undefined and number (in case:1)"}
+{"t": "{{ x is divisibleby 2 }}", "err": "invalid operation: tried to use % operator on unsupported types undefined and number (in case:1)"}
+{"t": "{{ x is boolean }}", "out": "False"}
+{"t": "{{ x }}", "err": "undefined value (in case:1)"}
+{"t": "{{ x['y'] }}", "err": "undefined value (in case:1)"}
+{"t": "{{ x|default('d') }}", "out": "d"}
+{"t": "{{ x|upper }}", "err": "undefined value (in case:1)"}
+{"t": "{{ x ~ 'a' }}", "err": "undefined value (in case:1)"}
+{"t": "{{ x + 1 }}", "err": "invalid operation: tried to use + operator on unsupported types undefined and number (in case:1)"}
+{"t": "{{ x == 1 }}", "err": "undefined value (in case:1)"}
+{"t": "{% for i in x %}{{ i }}{% endfor %}", "err": "undefined value (in case:1)"}
+{"t": "{{ x|length }}", "err": "undefined value (in case:1)"}
+{"t": "{{ x|list }}", "err": "invalid operation: cannot convert value to list (in case:1)"}
+{"t": "{{ x|string }}", "err": "undefined value (in case:1)"}
+{"t": "{{ x|e }}", "err": "undefined value (in case:1)"}
+{"t": "{{ x()|default(1) }}", "err": "unknown function: x is unknown (in case:1)"}
+{"t": "{{ x|int }}", "err": "undefined value (in case:1)"}
+{"t": "{{ [x] }}", "out": "[Undefined]"}
+{"t": "{{ {'a': x} }}", "out": "{\"a\": Undefined}", "j2": "{'a': Undefined}", "why": "collection-quotes"}
+{"t": "{{ x is defined and x.y }}", "out": "False"}
+{"t": "{{ x or 'fallback' }}", "err": "undefined value (in case:1)"}
+{"t": "{{ x and 1 }}", "err": "undefined value (in case:1)"}
+{"t": "{{ not x }}", "err": "undefined value (in case:1)"}
+{"t": "{{ x in [1] }}", "err": "undefined value (in case:1)"}
+{"t": "{{ 1 in x }}", "err": "undefined value (in case:1)"}
+{"t": "{% set y = x %}{{ y is defined }}", "out": "False"}
+{"t": "{{ x|sum }}", "err": "undefined value (in case:1)"}
+{"t": "{{ '%s'|format(none) }}", "out": "None"}
+{"t": "{{ '%s'|format(true) }}", "out": "True"}
+{"t": "{{ '%d'|format(true) }}", "out": "1"}
+{"t": "{{ '%s'|format([1, 2]) }}", "out": "[1, 2]"}
+{"t": "{{ '%s %s'|format('a', 'b') }}", "out": "a b"}
+{"t": "{{ '%(x)s-%(y)s'|format(x=1, y=2) }}", "out": "1-2"}
+{"t": "{{ '%5.1f|%-5d|%05d'|format(1.25, 3, -4) }}", "out": "  1.2|3    |-0004"}
+{"t": "{{ '%e'|format(0) }}", "out": "0.000000e+00"}
+{"t": "{{ '%.3g'|format(1e-5) }}", "out": "1e-05"}
+{"t": "{{ '%x %X %o'|format(255, 255, 8) }}", "out": "ff FF 10"}
+{"t": "{{ '%#x'|format(255) }}", "out": "0xff"}
+{"t": "{{ '%c%c'|format(72, 'i') }}", "out": "Hi"}
+{"t": "{{ '%%d'|format() }}", "out": "%d"}
+{"t": "{{ '%s'|format() }}", "err": "invalid operation: not enough arguments for format string (in case:1)"}
+{"t": "{{ 'plain'|format() }}", "out": "plain"}
+{"t": "{{ 'plain'|format(1) }}", "err": "invalid operation: not all arguments converted during string formatting (in case:1)"}
+{"t": "{{ '%s'|format(1.0) }}", "out": "1.0"}
+{"t": "{{ '%s'|format(1e16) }}", "out": "1e+16"}
+{"t": "{{ '%r'|format(1.5) }}", "out": "1.5"}
+{"t": "{{ '%a'|format('\u00e9') }}", "out": "'\\xe9'"}
+{"t": "{% for x in range(2) %}\n{{ x }}\n{% endfor %}", "out": "\n0\n\n1\n"}
+{"t": "{% for x in range(2) -%}\n{{ x }}\n{%- endfor %}", "out": "01"}
+{"t": "a\n{# c #}\nb", "out": "a\n\nb"}
+{"t": "a\n{#- c -#}\nb", "out": "ab"}
+{"t": "{%- if 1 -%}  x  {%- endif -%}", "out": "x"}
+{"t": "  {{- 'x' -}}  ", "out": "x"}
+{"t": "{% raw %}  {{ x }}  {% endraw %}", "out": "  {{ x }}  "}
+{"t": "{%- raw -%}  {{ x }}  {%- endraw -%}", "out": "{{ x }}"}
+{"t": "a {%+ if 1 +%} b {%+ endif +%} c", "out": "a  b  c"}
+{"t": "\t{{ 1 }}\t", "out": "\t1\t"}
+{"t": "{{ 1 }}\n", "out": "1\n"}
+{"t": "{{ 1 }}\n\n", "out": "1\n\n"}
+{"t": "\n", "out": "\n"}

@@ -68,18 +68,18 @@ const DEEPEST: usize = 64;
 ///
 /// The reason, for a value nested past [`DEEPEST`] or one the engine cannot
 /// walk.
-pub(crate) fn printed(value: &minijinja::Value, held: &mut usize) -> Result<Printed, String> {
+pub(crate) fn printed(value: &atomos_jinja::Value, held: &mut usize) -> Result<Printed, String> {
     of(value, held, 0)
 }
 
-fn of(value: &minijinja::Value, held: &mut usize, depth: usize) -> Result<Printed, String> {
-    use minijinja::value::ValueKind;
+fn of(value: &atomos_jinja::Value, held: &mut usize, depth: usize) -> Result<Printed, String> {
+    use atomos_jinja::ValueKind;
 
     if depth > DEEPEST {
         return Err(format!("a value nested more than {DEEPEST} deep"));
     }
     *held += 1;
-    let walked = |error: minijinja::Error| format!("a value that cannot be walked: {error}");
+    let walked = |error: atomos_jinja::Error| format!("a value that cannot be walked: {error}");
     Ok(match value.kind() {
         ValueKind::Undefined | ValueKind::None => Printed::Nothing,
         ValueKind::Bool => Printed::Truth(value.is_true()),
@@ -101,7 +101,8 @@ fn of(value: &minijinja::Value, held: &mut usize, depth: usize) -> Result<Printe
             }
             Printed::Table(entries)
         }
-        // Text, and whatever else prints as text: bytes, a macro, a loop.
+        // Text, and whatever else prints as text: a function, a loop, a
+        // namespace.
         _ => {
             let text = value
                 .as_str()
@@ -597,7 +598,8 @@ fn whole(value: &Printed) -> String {
     match value {
         Printed::Text(text) => format!("\"{}\"", escaped(text)),
         Printed::Number(number) => match number.as_str() {
-            "NaN" => ".nan".to_owned(),
+            // As the engine writes them, which is as Python does.
+            "nan" => ".nan".to_owned(),
             "inf" => ".inf".to_owned(),
             "-inf" => "-.inf".to_owned(),
             _ => number.clone(),
@@ -839,7 +841,7 @@ mod tests {
                 Printed::Number("-inf".to_owned()),
                 "key: -.inf\n",
             ),
-            ("key: @\n", Printed::Number("NaN".to_owned()), "key: .nan\n"),
+            ("key: @\n", Printed::Number("nan".to_owned()), "key: .nan\n"),
             (
                 "key: @\n",
                 Printed::List(vec![text("a"), Printed::Number("1".to_owned())]),

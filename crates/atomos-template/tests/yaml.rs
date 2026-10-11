@@ -76,6 +76,19 @@ fn every_kind_of_value_is_one_value_where_a_value_goes() {
 }
 
 #[test]
+fn a_float_that_is_no_number_is_yamls_own() {
+    // The engine writes them as Python does, `nan` and `inf`, which YAML
+    // reads as text; placed, they are YAML's own.
+    assert_eq!(
+        rendered(
+            "a: {{ 'nan'|float }}\nb: {{ 'inf'|float }}\nc: {{ '-inf'|float }}\n",
+            &Context::new()
+        ),
+        "a: .nan\nb: .inf\nc: -.inf\n"
+    );
+}
+
+#[test]
 fn inside_quotes_a_value_is_part_of_the_text_around_it() {
     let context = Context::new()
         .with("release", "2.4\"1")
@@ -253,21 +266,53 @@ fn the_bounds_hold_for_a_configuration_too() {
     assert!(matches!(error, Error::Unrenderable { .. }));
     assert!(error.to_string().contains("MiB"), "{error}");
 
-    // What it renders to, before a value is placed and after.
+    // What it renders to, before a value is placed and after -- the first
+    // by the engine, which writes no more than the same 16 MiB.
     let said = refused(
         "{% for i in range(100000) %}a: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n{% endfor %}",
         &Context::new(),
     );
-    assert!(said.contains("passed 16 MiB"), "{said}");
+    assert!(said.contains("longer than 16 MiB"), "{said}");
     let said = refused("a: {{ v }}\n", &with(&"\u{1}".repeat(3 << 20)));
     assert!(
         said.contains("passed 16 MiB"),
         "escaped, it is six times as long: {said}"
     );
 
+    // `| raw` is written out as any value is, when it is printed: a list that
+    // holds another a hundred thousand times once wrote without end.
+    let said = refused(
+        "a: {{ ([[1, 2] * 50000] * 100000) | raw }}\n",
+        &Context::new(),
+    );
+    assert!(said.contains("16 MiB"), "{said}");
+
     let deep = (0..70).fold(Value::from("x"), |inner, _| Value::List(vec![inner]));
     let said = refused("a: {{ v }}\n", &Context::new().with("v", deep));
     assert!(said.contains("nested more than 64 deep"), "{said}");
+}
+
+#[test]
+fn many_small_values_are_held_to_the_bound_as_one_large_one() {
+    // The engine writes each value once, its text; the configuration's text
+    // holds a mark for it instead, and what is kept to place it. A digit
+    // printed a million times is a megabyte to the engine and a mark of seven
+    // bytes or more each here, past the bound on the text with its marks.
+    let said = refused(
+        "a: {% for i in range(1400) %}{% for j in range(1000) %}{{ 1 }}{% endfor %}{% endfor %}\n",
+        &Context::new(),
+    );
+    assert!(said.contains("what it renders to passed 16 MiB"), "{said}");
+    // Thirteen letters a million times are a mark shorter than each, and
+    // what is kept to place them passes the bound first.
+    let said = refused(
+        "a: {% for i in range(1200) %}{% for j in range(1000) %}{{ v }}{% endfor %}{% endfor %}\n",
+        &with("abcdefghijklm"),
+    );
+    assert!(
+        said.contains("the values it prints passed 16 MiB"),
+        "{said}"
+    );
 }
 
 // --- whatever a value holds ------------------------------------------------------

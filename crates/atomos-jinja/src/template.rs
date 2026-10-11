@@ -1,0 +1,91 @@
+// SPDX-License-Identifier: Apache-2.0
+//
+// From MiniJinja 2.24.0 by Armin Ronacher, under the Apache License 2.0, and
+// changed for atomos as docs/decisions/0030-the-template-engine-is-ours.md
+// records.
+
+use std::{fmt, io};
+
+use crate::compiler::codegen::CodeGenerator;
+use crate::compiler::instructions::Instructions;
+use crate::compiler::parser::parse;
+use crate::environment::Environment;
+use crate::error::{Error, ErrorKind};
+use crate::output::{Output, WriteWrapper};
+use crate::value::Value;
+use crate::vm::Vm;
+
+/// The longest template compiled: far past any written by hand, and short
+/// enough that every offset into it, and the index of every instruction it
+/// compiles to, is held in a u32.
+pub(crate) const MAX_SOURCE_LEN: usize = 16 << 20;
+
+/// A template, compiled, and the environment it renders in.
+pub struct Template<'env: 'source, 'source> {
+    env: &'env Environment<'env>,
+    compiled: CompiledTemplate<'source>,
+}
+
+impl fmt::Debug for Template<'_, '_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Template")
+            .field("name", &self.compiled.instructions.name())
+            .finish()
+    }
+}
+
+impl<'env, 'source> Template<'env, 'source> {
+    pub(crate) fn new(
+        env: &'env Environment<'env>,
+        compiled: CompiledTemplate<'source>,
+    ) -> Template<'env, 'source> {
+        Template { env, compiled }
+    }
+
+    /// Render the template with `context`, writing what it renders to `w`.
+    ///
+    /// # Errors
+    ///
+    /// What the template could not render, or what the writer refused.
+    pub fn render_to_write<W: io::Write>(&self, context: Value, w: W) -> Result<(), Error> {
+        let mut w = WriteWrapper { w, err: None };
+        Vm::new(self.env)
+            .eval(
+                &self.compiled.instructions,
+                context,
+                &mut Output::new(&mut w),
+            )
+            .map(drop)
+            .map_err(|err| w.take_err(err))
+    }
+}
+
+/// Represents a compiled template in memory.
+pub(crate) struct CompiledTemplate<'source> {
+    /// The root instructions.
+    pub(crate) instructions: Instructions<'source>,
+}
+
+impl<'source> CompiledTemplate<'source> {
+    /// Creates a compiled template from name and source using the given settings.
+    pub(crate) fn new(
+        name: &'source str,
+        source: &'source str,
+    ) -> Result<CompiledTemplate<'source>, Error> {
+        if source.len() > MAX_SOURCE_LEN {
+            return Err(Error::new(
+                ErrorKind::InvalidOperation,
+                format!(
+                    "the template is longer than {} MiB, which no template comes near",
+                    MAX_SOURCE_LEN >> 20
+                ),
+            ));
+        }
+        let ast = parse(source, name)?;
+        let mut g = CodeGenerator::new(name);
+        g.compile_stmt(&ast);
+        Ok(CompiledTemplate {
+            instructions: g.finish(),
+        })
+    }
+}

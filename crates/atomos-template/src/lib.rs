@@ -61,7 +61,6 @@
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
 
-use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
@@ -121,17 +120,17 @@ impl From<bool> for Value {
 }
 
 impl Value {
-    /// The same value as `minijinja` holds it.
-    fn engine(&self) -> minijinja::Value {
+    /// The same value as the engine holds it.
+    fn engine(&self) -> atomos_jinja::Value {
         match self {
-            Self::Text(text) => minijinja::Value::from(text.as_str()),
-            Self::Number(number) => minijinja::Value::from(*number),
-            Self::Decimal(number) => minijinja::Value::from(*number),
-            Self::Truth(truth) => minijinja::Value::from(*truth),
+            Self::Text(text) => atomos_jinja::Value::from(text.as_str()),
+            Self::Number(number) => atomos_jinja::Value::from(*number),
+            Self::Decimal(number) => atomos_jinja::Value::from(*number),
+            Self::Truth(truth) => atomos_jinja::Value::from(*truth),
             Self::List(values) => {
-                minijinja::Value::from(values.iter().map(Self::engine).collect::<Vec<_>>())
+                atomos_jinja::Value::from(values.iter().map(Self::engine).collect::<Vec<_>>())
             }
-            Self::Table(values) => minijinja::Value::from_iter(
+            Self::Table(values) => atomos_jinja::Value::from_iter(
                 values
                     .iter()
                     .map(|(name, value)| (name.clone(), value.engine())),
@@ -173,9 +172,9 @@ impl Context {
         self.values.insert(name.into(), value.into());
     }
 
-    /// The values as `minijinja` holds them.
-    fn engine(&self) -> minijinja::Value {
-        minijinja::Value::from_iter(
+    /// The values as the engine holds them.
+    fn engine(&self) -> atomos_jinja::Value {
+        atomos_jinja::Value::from_iter(
             self.values
                 .iter()
                 .map(|(name, value)| (name.clone(), value.engine())),
@@ -226,15 +225,12 @@ pub enum Error {
 pub fn render(what: &str, template: &str, context: &Context) -> Result<String, Error> {
     let environment = environment();
     let compiled = compiled(&environment, what, template)?;
-    let mut out = Capped::new(None);
-    let rendered = compiled
-        .render_captured_to(context.engine(), &mut out)
-        .map(drop);
-    if out.passed {
-        return Err(too_long(what));
-    }
-    rendered
-        .map(|()| String::from_utf8_lossy(&out.out).into_owned())
+    // The engine writes no more than 16 MiB, which is [`LARGEST`]: the write
+    // past it is refused, and its error says so.
+    let mut out = Vec::new();
+    compiled
+        .render_to_write(context.engine(), &mut out)
+        .map(|()| String::from_utf8_lossy(&out).into_owned())
         .map_err(|error| unrenderable(what, template, context, &error))
 }
 
@@ -265,8 +261,8 @@ pub fn render_yaml(what: &str, template: &str, context: &Context) -> Result<Stri
     }
     let marks = Arc::new(Mutex::new(Marks::default()));
     let mut environment = environment();
-    environment.add_filter("raw", |value: minijinja::Value| {
-        minijinja::Value::from_object(Raw(value.to_string()))
+    environment.add_filter("raw", |value: atomos_jinja::Value| {
+        atomos_jinja::Value::from_object(Raw(value))
     });
     environment.set_formatter(printing(Arc::clone(&marks)));
     // Compiled once and the values converted once, however often it renders.
@@ -295,26 +291,18 @@ pub fn render_yaml(what: &str, template: &str, context: &Context) -> Result<Stri
 }
 
 /// An engine set up the way every template here is rendered.
-fn environment<'source>() -> minijinja::Environment<'source> {
-    let mut environment = minijinja::Environment::new();
+fn environment<'source>() -> atomos_jinja::Environment<'source> {
+    // The engine refuses a name nobody set, escapes nothing and keeps the line
+    // break a file ends with, and has no way to do otherwise (decision 0030):
+    // every file this project renders is read by something that would choke
+    // on `&amp;`, and a configuration file without a final newline is one
+    // some parsers read and others do not.
+    let mut environment = atomos_jinja::Environment::new();
 
-    // Nothing is escaped: every file this project renders is read by something
-    // that would choke on `&amp;`.
-    environment.set_auto_escape_callback(|_| minijinja::AutoEscape::None);
-    // A name nobody set is a refusal rather than an empty string.
-    environment.set_undefined_behavior(minijinja::UndefinedBehavior::Strict);
     // A bound on the work, so that a template is an answer and not a wait: a
     // loop over a sequence repeated a billion times is a few characters to
     // write, and without a bound it ran for as long as anybody let it.
-    environment.set_fuel(Some(FUEL));
-    // In every build, not only a debug one, which is the engine's default: a
-    // test would otherwise prove a message the shipped program never prints.
-    // Off rather than on because what it adds is the lines around the failure
-    // and the values in scope, and [`place`] says why neither is printed.
-    environment.set_debug(false);
-    // Keep the newline a template file ends with: a configuration file without
-    // a final newline is one some parsers read and others do not.
-    environment.set_keep_trailing_newline(true);
+    environment.set_fuel(FUEL);
     environment
 }
 
@@ -325,10 +313,10 @@ fn environment<'source>() -> minijinja::Environment<'source> {
 /// Named after what it is, so that the engine's own message and the lines it
 /// quotes say which file they are about rather than `<string>`.
 fn compiled<'environment, 'source>(
-    environment: &'environment minijinja::Environment<'source>,
+    environment: &'environment atomos_jinja::Environment<'source>,
     what: &'source str,
     template: &'source str,
-) -> Result<minijinja::Template<'environment, 'source>, Error> {
+) -> Result<atomos_jinja::Template<'environment, 'source>, Error> {
     environment
         .template_from_named_str(what, template)
         .map_err(|error| Error::Unreadable {
@@ -349,7 +337,12 @@ fn too_long(what: &str) -> Error {
 }
 
 /// The error for a template the engine stopped rendering.
-fn unrenderable(what: &str, template: &str, context: &Context, error: &minijinja::Error) -> Error {
+fn unrenderable(
+    what: &str,
+    template: &str,
+    context: &Context,
+    error: &atomos_jinja::Error,
+) -> Error {
     let (at, there) = place(what, template, error);
     // The engine says "undefined value", and the place it gives is the
     // name: said as the name, beside the names there are, it is a
@@ -357,7 +350,7 @@ fn unrenderable(what: &str, template: &str, context: &Context, error: &minijinja
     // engine marks can be any expression, and an expression can hold a
     // literal -- the text of the file, which [`place`] says why no
     // error quotes.
-    let why = if error.kind() == minijinja::ErrorKind::UndefinedError {
+    let why = if error.kind() == atomos_jinja::ErrorKind::UndefinedError {
         format!(
             "{} is not set{}",
             there
@@ -381,26 +374,26 @@ const FUEL: u64 = 50_000_000;
 /// anybody wrote.
 const LARGEST: usize = 16 << 20;
 
-/// Where a template renders to, refusing past [`LARGEST`].
+/// Where a configuration renders to: its text with a mark where each value it
+/// prints goes, refused past [`LARGEST`].
 ///
-/// Printing a sequence repeated a billion times is one instruction to the
-/// engine, and the bound on the work does not see it; the bound on what comes
-/// out does.
-///
-/// For a configuration it is also where a value printed into the text becomes
-/// a mark: the one write that reaches it while the formatter is printing a
-/// value is that value, and a value written into a capture never reaches it.
+/// A value printed into the text becomes a mark here: the one write that
+/// reaches it while the formatter is printing a value is that value, and a
+/// value written into a capture never reaches it. The engine writes no more
+/// than 16 MiB, but a mark can be longer than what it stands for -- a digit
+/// printed is a mark of seven bytes or more -- so the text with its marks has
+/// a bound of its own.
 struct Capped {
     out: Vec<u8>,
     /// Whether the bound was reached, which the engine reports only as a
     /// write that failed.
     passed: bool,
-    /// What the formatter shares with the text, for a configuration.
-    marks: Option<Arc<Mutex<Marks>>>,
+    /// What the formatter shares with the text.
+    marks: Arc<Mutex<Marks>>,
 }
 
 impl Capped {
-    fn new(marks: Option<Arc<Mutex<Marks>>>) -> Self {
+    fn new(marks: Arc<Mutex<Marks>>) -> Self {
         Self {
             out: Vec::new(),
             passed: false,
@@ -413,19 +406,18 @@ impl std::io::Write for Capped {
     fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
         let mark;
         let mut written = bytes;
-        if let Some(marks) = &self.marks {
-            let mut marks = lock(marks);
-            if marks.printing {
-                marks.reached = true;
-                mark = format!("{}{}{}", yaml::OPEN, marks.printed.len(), yaml::CLOSE);
-                written = mark.as_bytes();
-            } else if std::str::from_utf8(bytes)
-                .is_ok_and(|text| text.contains([yaml::OPEN, yaml::CLOSE]))
-            {
-                marks.stopped = Some(Stop::Stray);
-                return Err(std::io::Error::other("a character values are marked with"));
-            }
+        let mut marks = lock(&self.marks);
+        if marks.printing {
+            marks.reached = true;
+            mark = format!("{}{}{}", yaml::OPEN, marks.printed.len(), yaml::CLOSE);
+            written = mark.as_bytes();
+        } else if std::str::from_utf8(bytes)
+            .is_ok_and(|text| text.contains([yaml::OPEN, yaml::CLOSE]))
+        {
+            marks.stopped = Some(Stop::Stray);
+            return Err(std::io::Error::other("a character values are marked with"));
         }
+        drop(marks);
         if self.out.len() + written.len() > LARGEST {
             self.passed = true;
             return Err(std::io::Error::other("past the bound"));
@@ -519,39 +511,38 @@ enum Marked {
 fn printing(
     marks: Arc<Mutex<Marks>>,
 ) -> impl Fn(
-    &mut minijinja::Output<'_>,
-    &minijinja::State<'_, '_>,
-    &minijinja::Value,
-) -> Result<(), minijinja::Error>
+    &mut atomos_jinja::Output<'_>,
+    &atomos_jinja::State<'_, '_>,
+    &atomos_jinja::Value,
+) -> Result<(), atomos_jinja::Error>
 + Send
 + Sync
 + 'static {
     move |out, engine, value| {
-        if let Some(Raw(text)) = value.downcast_object_ref::<Raw>() {
-            return Ok(out.write_str(text)?);
+        if let Some(Raw(raw)) = value.downcast_object_ref::<Raw>() {
+            return Ok(out.write_str(&engine.text_of(raw)?)?);
         }
         // An `if` without an `else` that was false: nothing, as Jinja prints
         // it. A name nobody set never gets here; the engine refuses it first.
         if value.is_undefined() {
             return Ok(());
         }
-        let text = value
-            .as_str()
-            .map_or_else(|| Cow::Owned(value.to_string()), Cow::Borrowed);
+        // Written out as the engine bounds it, and paid for in its fuel.
+        let text = engine.text_of(value)?;
 
         let mut state = lock(&marks);
         let asked = state.asked;
         state.asked += 1;
-        let spent = state.spent + engine.fuel_levels().map_or(0, |(spent, _)| spent);
+        let spent = state.spent + engine.fuel_levels().0;
         if spent > FUEL {
-            return Err(minijinja::Error::new(
-                minijinja::ErrorKind::InvalidOperation,
+            return Err(atomos_jinja::Error::new(
+                atomos_jinja::ErrorKind::InvalidOperation,
                 AGAIN_AND_AGAIN,
             ));
         }
         if state.stop == Some(asked) {
-            return Err(minijinja::Error::new(
-                minijinja::ErrorKind::InvalidOperation,
+            return Err(atomos_jinja::Error::new(
+                atomos_jinja::ErrorKind::InvalidOperation,
                 "the value looked for",
             ));
         }
@@ -569,19 +560,20 @@ fn printing(
                 state.stopped = Some(Stop::Again);
                 state.into_captures.insert(asked);
                 state.spent = spent;
-                return Err(minijinja::Error::new(
-                    minijinja::ErrorKind::InvalidOperation,
+                return Err(atomos_jinja::Error::new(
+                    atomos_jinja::ErrorKind::InvalidOperation,
                     "an empty value in a capture",
                 ));
             }
             return Ok(());
         }
         let mut held = state.held;
-        let printed = yaml::printed(value, &mut held)
-            .map_err(|why| minijinja::Error::new(minijinja::ErrorKind::InvalidOperation, why))?;
+        let printed = yaml::printed(value, &mut held).map_err(|why| {
+            atomos_jinja::Error::new(atomos_jinja::ErrorKind::InvalidOperation, why)
+        })?;
         if held > LARGEST {
-            return Err(minijinja::Error::new(
-                minijinja::ErrorKind::InvalidOperation,
+            return Err(atomos_jinja::Error::new(
+                atomos_jinja::ErrorKind::InvalidOperation,
                 format!(
                     "the values it prints passed {} MiB, which no configuration comes near",
                     LARGEST >> 20
@@ -595,18 +587,21 @@ fn printing(
     }
 }
 
-/// What `| raw` makes of a value: its text, printed as it is wherever it
-/// lands -- YAML, if the text is.
+/// What `| raw` makes of a value: the value, printed as the engine writes it
+/// and as it is wherever it lands -- YAML, if that text is. Written out when
+/// it is printed, not when the filter makes it, so that the engine's bound on
+/// text and its fuel hold for it as for any value: a list that holds another
+/// a hundred thousand times over writes for as long as anybody lets it.
 #[derive(Debug)]
-struct Raw(String);
+struct Raw(atomos_jinja::Value);
 
-impl minijinja::value::Object for Raw {
-    fn repr(self: &Arc<Self>) -> minijinja::value::ObjectRepr {
-        minijinja::value::ObjectRepr::Plain
+impl atomos_jinja::Object for Raw {
+    fn repr(self: &Arc<Self>) -> atomos_jinja::ObjectRepr {
+        atomos_jinja::ObjectRepr::Plain
     }
 
     fn render(self: &Arc<Self>, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        out.write_str(&self.0)
+        std::fmt::Display::fmt(&self.0, out)
     }
 }
 
@@ -619,7 +614,7 @@ const MARKING: &str = "U+E000 or U+E001, characters set aside for private use, w
 /// captures.
 const AGAIN_AND_AGAIN: &str = "finding where the empty values it prints go took the whole bound \
                                on the work: an empty value printed inside a `{% set %}` or \
-                               `{% filter %}` block or a macro is found by rendering again up to \
+                               `{% filter %}` block is found by rendering again up to \
                                it, so thousands of them are thousands of renders -- print one \
                                only when it is not empty, `{% if v %}{{ v }}{% endif %}`";
 
@@ -629,20 +624,17 @@ struct Rendering<'a, 'environment> {
     what: &'a str,
     template: &'a str,
     context: &'a Context,
-    compiled: minijinja::Template<'environment, 'a>,
+    compiled: atomos_jinja::Template<'environment, 'a>,
     /// The context as the engine holds it.
-    values: minijinja::Value,
+    values: atomos_jinja::Value,
     marks: Arc<Mutex<Marks>>,
 }
 
 impl Rendering<'_, '_> {
     /// One render, with its values as marks.
     fn marked(&self) -> Result<Marked, Error> {
-        let mut out = Capped::new(Some(Arc::clone(&self.marks)));
-        let rendered = self
-            .compiled
-            .render_captured_to(self.values.clone(), &mut out)
-            .map(drop);
+        let mut out = Capped::new(Arc::clone(&self.marks));
+        let rendered = self.compiled.render_to_write(self.values.clone(), &mut out);
         let marks = lock(&self.marks).taken();
 
         if out.passed {
@@ -699,7 +691,11 @@ impl Rendering<'_, '_> {
 /// The engine's mark is not trusted to be inside the text. Fuzzing found one
 /// that runs backwards, and its own drawing of that was a crash in the middle
 /// of saying what went wrong; such a mark gives the line alone.
-fn place<'a>(what: &str, template: &'a str, error: &minijinja::Error) -> (String, Option<&'a str>) {
+fn place<'a>(
+    what: &str,
+    template: &'a str,
+    error: &atomos_jinja::Error,
+) -> (String, Option<&'a str>) {
     let Some((before, there)) = error
         .range()
         .and_then(|range| Some((template.get(..range.start)?, template.get(range)?)))
@@ -729,7 +725,7 @@ fn at_the_end_of(what: &str, before: &str) -> String {
 
 /// The engine's words, without the place it ends them with: [`place`] says it
 /// first, the way every other error does.
-fn engine_said(error: &minijinja::Error) -> String {
+fn engine_said(error: &atomos_jinja::Error) -> String {
     match error.detail() {
         Some(detail) => format!("{}: {detail}", error.kind()),
         None => error.kind().to_string(),
@@ -800,7 +796,7 @@ mod tests {
 
     #[test]
     fn the_bound_on_what_comes_out_is_the_bound_and_not_a_byte_less() {
-        let mut out = Capped::new(None);
+        let mut out = Capped::new(std::sync::Arc::default());
         out.write_all(&vec![b'x'; LARGEST]).expect("up to it");
         out.flush().expect("nothing to flush");
         assert!(!out.passed);

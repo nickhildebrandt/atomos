@@ -336,9 +336,19 @@ fn within_half_a_minute(template: &'static str) -> Result<String, String> {
 fn a_sequence_repeated_past_what_a_length_can_hold_is_refused() {
     // Found by fuzzing (Q-104): the engine multiplied the length unchecked, a
     // panic where overflow is checked -- the release build, now -- and a wrong
-    // length where it is not. The fix is carried in third_party/minijinja.
-    let said = within_half_a_minute("{{ (1, 2) * 18446744073709551615 }}").expect_err("too long");
-    assert!(said.contains("repeated sequence is too long"), "{said}");
+    // length where it is not. Now a list the engine makes holds at most a
+    // hundred thousand items, and anything longer is refused as it is made.
+    for template in [
+        "{{ (1, 2) * 18446744073709551615 }}",
+        "{{ (1, 2) * 1000000000 }}",
+        "{{ [1] * 100001 }}",
+    ] {
+        let said = within_half_a_minute(template).expect_err("too long");
+        assert!(
+            said.contains("more than 100000 items"),
+            "{template}: {said}"
+        );
+    }
 }
 
 #[test]
@@ -355,10 +365,13 @@ fn an_empty_sequence_repeated_is_empty_at_once() {
 fn a_long_sequence_stops_where_the_output_does() {
     // Printing went on walking the sequence after the bound on the output had
     // refused the rest of it: a billion entries after the first sixteen
-    // mebibytes, or 10^19 for a longer one.
+    // mebibytes. A list may no longer be that long, but one that holds
+    // another many times over prints as long, and stops at the same bound.
     for template in [
-        "{{ (1, 2) * 1000000000 }}",
-        "{{ (1, 2) * 9223372036854775807 }}",
+        "{{ [[1, 2] * 50000] * 100000 }}",
+        "{% set a = [[1, 2] * 50000] * 100000 %}{{ a ~ '' }}",
+        "{% set a = [[1, 2] * 50000] * 100000 %}{{ a|string|length }}",
+        "{% set a = [[1, 2] * 50000] * 100000 %}{{ a|join }}",
     ] {
         let said = within_half_a_minute(template).expect_err("past the bound");
         assert!(said.contains("16 MiB"), "{template}: {said}");

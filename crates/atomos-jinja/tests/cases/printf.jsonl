@@ -1,0 +1,1429 @@
+{"t": "{{ '%d'|format(0) }}", "out": "0"}
+{"t": "{{ '%i'|format(1e300) }}", "out": "1000000000000000052504760255204420248704468581108159154915854115511802457988908195786371375080447864043704443832883878176942523235360430575644792184786706982848387200926575803737830233794788090059368953234970799945081119038967640880074652742780142494579258788820056842838115669472196386865459400540160"}
+{"t": "{{ '%u'|format(65) }}", "out": "65"}
+{"t": "{{ '%X'|format(false) }}", "out": "0"}
+{"t": "{{ '%E'|format('hello') }}", "err": "invalid operation: %E format: a real number is required, not str (in case:1)"}
+{"t": "{{ '%F'|format(1e30) }}", "out": "1000000000000000019884624838656.000000"}
+{"t": "{{ '%G'|format(123456789.125) }}", "out": "1.23457E+08"}
+{"t": "{{ '%r'|format(0.0) }}", "out": "0.0"}
+{"t": "{{ '%a'|format(1.5) }}", "out": "1.5"}
+{"t": "{{ '%.0d'|format(255) }}", "out": "255"}
+{"t": "{{ '%.0o'|format(5) }}", "out": "5"}
+{"t": "{{ '%.0u'|format((2**70)) }}", "out": "1180591620717411303424"}
+{"t": "{{ '%.0X'|format(300000) }}", "out": "493E0"}
+{"t": "{{ '%.0E'|format(none) }}", "err": "invalid operation: %E format: a real number is required, not NoneType (in case:1)"}
+{"t": "{{ '%.0F'|format(true) }}", "out": "1"}
+{"t": "{{ '%.0G'|format('x') }}", "err": "invalid operation: %G format: a real number is required, not str (in case:1)"}
+{"t": "{{ '%.0r'|format(1e-7) }}", "out": ""}
+{"t": "{{ '%.0a'|format(-0.0) }}", "out": ""}
+{"t": "{{ '%.3d'|format(-1.5) }}", "out": "-001"}
+{"t": "{{ '%.3o'|format(-255) }}", "out": "-377"}
+{"t": "{{ '%.3x'|format(-5) }}", "out": "-005"}
+{"t": "{{ '%.3e'|format(0) }}", "out": "0.000e+00"}
+{"t": "{{ '%.3E'|format(1e300) }}", "out": "1.000E+300"}
+{"t": "{{ '%.3F'|format(65) }}", "out": "65.000"}
+{"t": "{{ '%.3G'|format(false) }}", "out": "0"}
+{"t": "{{ '%.3r'|format('hello') }}", "out": "'he"}
+{"t": "{{ '%.3a'|format(1e30) }}", "out": "1e+"}
+{"t": "{{ '%.10d'|format(123456789.125) }}", "out": "0123456789"}
+{"t": "{{ '%.10o'|format(0.0) }}", "err": "invalid operation: %o format: an integer is required, not float (in case:1)"}
+{"t": "{{ '%.10x'|format(1.5) }}", "err": "invalid operation: %x format: an integer is required, not float (in case:1)"}
+{"t": "{{ '%.10e'|format(255) }}", "out": "2.5500000000e+02"}
+{"t": "{{ '%.10f'|format(5) }}", "out": "5.0000000000"}
+{"t": "{{ '%.10F'|format((2**70)) }}", "out": "1180591620717411303424.0000000000"}
+{"t": "{{ '%.10G'|format(300000) }}", "out": "300000"}
+{"t": "{{ '%.10r'|format(none) }}", "out": "None"}
+{"t": "{{ '%.10a'|format(true) }}", "out": "True"}
+{"t": "{{ '%1d'|format('x') }}", "err": "invalid operation: %d format: a real number is required, not str (in case:1)"}
+{"t": "{{ '%1o'|format(1e-7) }}", "err": "invalid operation: %o format: an integer is required, not float (in case:1)"}
+{"t": "{{ '%1x'|format(-0.0) }}", "err": "invalid operation: %x format: an integer is required, not float (in case:1)"}
+{"t": "{{ '%1e'|format(-1.5) }}", "out": "-1.500000e+00"}
+{"t": "{{ '%1f'|format(-255) }}", "out": "-255.000000"}
+{"t": "{{ '%1g'|format(-5) }}", "out": "-5"}
+{"t": "{{ '%1c'|format(0) }}", "out": "\u0000"}
+{"t": "{{ '%1r'|format(1e300) }}", "out": "1e+300"}
+{"t": "{{ '%1a'|format(65) }}", "out": "65"}
+{"t": "{{ '%1.0d'|format(false) }}", "out": "0"}
+{"t": "{{ '%1.0o'|format('hello') }}", "err": "invalid operation: %o format: an integer is required, not str (in case:1)"}
+{"t": "{{ '%1.0x'|format(1e30) }}", "err": "invalid operation: %x format: an integer is required, not float (in case:1)"}
+{"t": "{{ '%1.0e'|format(123456789.125) }}", "out": "1e+08"}
+{"t": "{{ '%1.0f'|format(0.0) }}", "out": "0"}
+{"t": "{{ '%1.0g'|format(1.5) }}", "out": "2"}
+{"t": "{{ '%1.0c'|format(255) }}", "out": "\u00ff"}
+{"t": "{{ '%1.0s'|format(5) }}", "out": " "}
+{"t": "{{ '%1.0a'|format((2**70)) }}", "out": " "}
+{"t": "{{ '%1.3d'|format(300000) }}", "out": "300000"}
+{"t": "{{ '%1.3o'|format(none) }}", "err": "invalid operation: %o format: an integer is required, not NoneType (in case:1)"}
+{"t": "{{ '%1.3x'|format(true) }}", "out": "001"}
+{"t": "{{ '%1.3e'|format('x') }}", "err": "invalid operation: %e format: a real number is required, not str (in case:1)"}
+{"t": "{{ '%1.3f'|format(1e-7) }}", "out": "0.000"}
+{"t": "{{ '%1.3g'|format(-0.0) }}", "out": "-0"}
+{"t": "{{ '%1.3c'|format(-1.5) }}", "err": "invalid operation: %c requires an int or a single character (in case:1)"}
+{"t": "{{ '%1.3s'|format(-255) }}", "out": "-25"}
+{"t": "{{ '%1.3%'|format(-5) }}", "err": "invalid operation: unsupported format character '%' (0x25) at index 4 (in case:1)"}
+{"t": "{{ '%1.10i'|format(0) }}", "out": "0000000000"}
+{"t": "{{ '%1.10o'|format(1e300) }}", "err": "invalid operation: %o format: an integer is required, not float (in case:1)"}
+{"t": "{{ '%1.10x'|format(65) }}", "out": "0000000041"}
+{"t": "{{ '%1.10e'|format(false) }}", "out": "0.0000000000e+00"}
+{"t": "{{ '%1.10f'|format('hello') }}", "err": "invalid operation: %f format: a real number is required, not str (in case:1)"}
+{"t": "{{ '%1.10g'|format(1e30) }}", "out": "1e+30"}
+{"t": "{{ '%1.10c'|format(123456789.125) }}", "err": "invalid operation: %c requires an int or a single character (in case:1)"}
+{"t": "{{ '%1.10s'|format(0.0) }}", "out": "0.0"}
+{"t": "{{ '%1.10%'|format(1.5) }}", "err": "invalid operation: unsupported format character '%' (0x25) at index 5 (in case:1)"}
+{"t": "{{ '%8i'|format(255) }}", "out": "     255"}
+{"t": "{{ '%8u'|format(5) }}", "out": "       5"}
+{"t": "{{ '%8x'|format((2**70)) }}", "out": "400000000000000000"}
+{"t": "{{ '%8e'|format(300000) }}", "out": "3.000000e+05"}
+{"t": "{{ '%8f'|format(none) }}", "err": "invalid operation: %f format: a real number is required, not NoneType (in case:1)"}
+{"t": "{{ '%8g'|format(true) }}", "out": "       1"}
+{"t": "{{ '%8c'|format('x') }}", "out": "       x"}
+{"t": "{{ '%8s'|format(1e-7) }}", "out": "   1e-07"}
+{"t": "{{ '%8%'|format(-0.0) }}", "err": "invalid operation: unsupported format character '%' (0x25) at index 2 (in case:1)"}
+{"t": "{{ '%8.0i'|format(-1.5) }}", "out": "      -1"}
+{"t": "{{ '%8.0u'|format(-255) }}", "out": "    -255"}
+{"t": "{{ '%8.0X'|format(-5) }}", "out": "      -5"}
+{"t": "{{ '%8.0E'|format(0) }}", "out": "   0E+00"}
+{"t": "{{ '%8.0f'|format(1e300) }}", "out": "1000000000000000052504760255204420248704468581108159154915854115511802457988908195786371375080447864043704443832883878176942523235360430575644792184786706982848387200926575803737830233794788090059368953234970799945081119038967640880074652742780142494579258788820056842838115669472196386865459400540160"}
+{"t": "{{ '%8.0g'|format(65) }}", "out": "   6e+01"}
+{"t": "{{ '%8.0c'|format(false) }}", "out": "       \u0000"}
+{"t": "{{ '%8.0s'|format('hello') }}", "out": "        "}
+{"t": "{{ '%8.0%'|format(1e30) }}", "err": "invalid operation: unsupported format character '%' (0x25) at index 4 (in case:1)"}
+{"t": "{{ '%8.3i'|format(123456789.125) }}", "out": "123456789"}
+{"t": "{{ '%8.3u'|format(0.0) }}", "out": "     000"}
+{"t": "{{ '%8.3X'|format(1.5) }}", "err": "invalid operation: %X format: an integer is required, not float (in case:1)"}
+{"t": "{{ '%8.3E'|format(255) }}", "out": "2.550E+02"}
+{"t": "{{ '%8.3F'|format(5) }}", "out": "   5.000"}
+{"t": "{{ '%8.3g'|format((2**70)) }}", "out": "1.18e+21"}
+{"t": "{{ '%8.3c'|format(300000) }}", "out": "       \ud8e4\udfe0"}
+{"t": "{{ '%8.3s'|format(none) }}", "out": "     Non"}
+{"t": "{{ '%8.3%'|format(true) }}", "err": "invalid operation: unsupported format character '%' (0x25) at index 4 (in case:1)"}
+{"t": "{{ '%8.10i'|format('x') }}", "err": "invalid operation: %i format: a real number is required, not str (in case:1)"}
+{"t": "{{ '%8.10u'|format(1e-7) }}", "out": "0000000000"}
+{"t": "{{ '%8.10X'|format(-0.0) }}", "err": "invalid operation: %X format: an integer is required, not float (in case:1)"}
+{"t": "{{ '%8.10E'|format(-1.5) }}", "out": "-1.5000000000E+00"}
+{"t": "{{ '%8.10F'|format(-255) }}", "out": "-255.0000000000"}
+{"t": "{{ '%8.10G'|format(-5) }}", "out": "      -5"}
+{"t": "{{ '%8.10r'|format(0) }}", "out": "       0"}
+{"t": "{{ '%8.10s'|format(1e300) }}", "out": "  1e+300"}
+{"t": "{{ '%8.10%'|format(65) }}", "err": "invalid operation: unsupported format character '%' (0x25) at index 5 (in case:1)"}
+{"t": "{{ '%12i'|format(false) }}", "out": "           0"}
+{"t": "{{ '%12u'|format('hello') }}", "err": "invalid operation: %u format: a real number is required, not str (in case:1)"}
+{"t": "{{ '%12X'|format(1e30) }}", "err": "invalid operation: %X format: an integer is required, not float (in case:1)"}
+{"t": "{{ '%12E'|format(123456789.125) }}", "out": "1.234568E+08"}
+{"t": "{{ '%12F'|format(0.0) }}", "out": "    0.000000"}
+{"t": "{{ '%12G'|format(1.5) }}", "out": "         1.5"}
+{"t": "{{ '%12r'|format(255) }}", "out": "         255"}
+{"t": "{{ '%12a'|format(5) }}", "out": "           5"}
+{"t": "{{ '%12%'|format((2**70)) }}", "err": "invalid operation: unsupported format character '%' (0x25) at index 3 (in case:1)"}
+{"t": "{{ '%12.0i'|format(300000) }}", "out": "      300000"}
+{"t": "{{ '%12.0u'|format(none) }}", "err": "invalid operation: %u format: a real number is required, not NoneType (in case:1)"}
+{"t": "{{ '%12.0X'|format(true) }}", "out": "           1"}
+{"t": "{{ '%12.0E'|format('x') }}", "err": "invalid operation: %E format: a real number is required, not str (in case:1)"}
+{"t": "{{ '%12.0F'|format(1e-7) }}", "out": "           0"}
+{"t": "{{ '%12.0G'|format(-0.0) }}", "out": "          -0"}
+{"t": "{{ '%12.0r'|format(-1.5) }}", "out": "            "}
+{"t": "{{ '%12.0a'|format(-255) }}", "out": "            "}
+{"t": "{{ '%12.3d'|format(-5) }}", "out": "        -005"}
+{"t": "{{ '%12.3o'|format(0) }}", "out": "         000"}
+{"t": "{{ '%12.3u'|format(1e300) }}", "out": "1000000000000000052504760255204420248704468581108159154915854115511802457988908195786371375080447864043704443832883878176942523235360430575644792184786706982848387200926575803737830233794788090059368953234970799945081119038967640880074652742780142494579258788820056842838115669472196386865459400540160"}
+{"t": "{{ '%12.3X'|format(65) }}", "out": "         041"}
+{"t": "{{ '%12.3E'|format(false) }}", "out": "   0.000E+00"}
+{"t": "{{ '%12.3F'|format('hello') }}", "err": "invalid operation: %F format: a real number is required, not str (in case:1)"}
+{"t": "{{ '%12.3G'|format(1e30) }}", "out": "       1E+30"}
+{"t": "{{ '%12.3r'|format(123456789.125) }}", "out": "         123"}
+{"t": "{{ '%12.3a'|format(0.0) }}", "out": "         0.0"}
+{"t": "{{ '%12.10d'|format(1.5) }}", "out": "  0000000001"}
+{"t": "{{ '%12.10o'|format(255) }}", "out": "  0000000377"}
+{"t": "{{ '%12.10x'|format(5) }}", "out": "  0000000005"}
+{"t": "{{ '%12.10X'|format((2**70)) }}", "out": "400000000000000000"}
+{"t": "{{ '%12.10E'|format(300000) }}", "out": "3.0000000000E+05"}
+{"t": "{{ '%12.10F'|format(none) }}", "err": "invalid operation: %F format: a real number is required, not NoneType (in case:1)"}
+{"t": "{{ '%12.10G'|format(true) }}", "out": "           1"}
+{"t": "{{ '%12.10r'|format('x') }}", "out": "         'x'"}
+{"t": "{{ '%12.10a'|format(1e-7) }}", "out": "       1e-07"}
+{"t": "{{ '%-d'|format(-0.0) }}", "out": "0"}
+{"t": "{{ '%-o'|format(-1.5) }}", "err": "invalid operation: %o format: an integer is required, not float (in case:1)"}
+{"t": "{{ '%-x'|format(-255) }}", "out": "-ff"}
+{"t": "{{ '%-e'|format(-5) }}", "out": "-5.000000e+00"}
+{"t": "{{ '%-f'|format(0) }}", "out": "0.000000"}
+{"t": "{{ '%-F'|format(1e300) }}", "out": "1000000000000000052504760255204420248704468581108159154915854115511802457988908195786371375080447864043704443832883878176942523235360430575644792184786706982848387200926575803737830233794788090059368953234970799945081119038967640880074652742780142494579258788820056842838115669472196386865459400540160.000000"}
+{"t": "{{ '%-G'|format(65) }}", "out": "65"}
+{"t": "{{ '%-r'|format(false) }}", "out": "False"}
+{"t": "{{ '%-a'|format('hello') }}", "out": "'hello'"}
+{"t": "{{ '%-.0d'|format(1e30) }}", "out": "1000000000000000019884624838656"}
+{"t": "{{ '%-.0o'|format(123456789.125) }}", "err": "invalid operation: %o format: an integer is required, not float (in case:1)"}
+{"t": "{{ '%-.0x'|format(0.0) }}", "err": "invalid operation: %x format: an integer is required, not float (in case:1)"}
+{"t": "{{ '%-.0e'|format(1.5) }}", "out": "2e+00"}
+{"t": "{{ '%-.0f'|format(255) }}", "out": "255"}
+{"t": "{{ '%-.0g'|format(5) }}", "out": "5"}
+{"t": "{{ '%-.0G'|format((2**70)) }}", "out": "1E+21"}
+{"t": "{{ '%-.0r'|format(300000) }}", "out": ""}
+{"t": "{{ '%-.0a'|format(none) }}", "out": ""}
+{"t": "{{ '%-.3d'|format(true) }}", "out": "001"}
+{"t": "{{ '%-.3o'|format('x') }}", "err": "invalid operation: %o format: an integer is required, not str (in case:1)"}
+{"t": "{{ '%-.3x'|format(1e-7) }}", "err": "invalid operation: %x format: an integer is required, not float (in case:1)"}
+{"t": "{{ '%-.3e'|format(-0.0) }}", "out": "-0.000e+00"}
+{"t": "{{ '%-.3f'|format(-1.5) }}", "out": "-1.500"}
+{"t": "{{ '%-.3g'|format(-255) }}", "out": "-255"}
+{"t": "{{ '%-.3c'|format(-5) }}", "err": "invalid operation: %c arg not in range(0x110000) (in case:1)"}
+{"t": "{{ '%-.3s'|format(0) }}", "out": "0"}
+{"t": "{{ '%-.3a'|format(1e300) }}", "out": "1e+"}
+{"t": "{{ '%-.10d'|format(65) }}", "out": "0000000065"}
+{"t": "{{ '%-.10o'|format(false) }}", "out": "0000000000"}
+{"t": "{{ '%-.10x'|format('hello') }}", "err": "invalid operation: %x format: an integer is required, not str (in case:1)"}
+{"t": "{{ '%-.10e'|format(1e30) }}", "out": "1.0000000000e+30"}
+{"t": "{{ '%-.10f'|format(123456789.125) }}", "out": "123456789.1250000000"}
+{"t": "{{ '%-.10g'|format(0.0) }}", "out": "0"}
+{"t": "{{ '%-.10c'|format(1.5) }}", "err": "invalid operation: %c requires an int or a single character (in case:1)"}
+{"t": "{{ '%-.10s'|format(255) }}", "out": "255"}
+{"t": "{{ '%-.10%'|format(5) }}", "err": "invalid operation: unsupported format character '%' (0x25) at index 5 (in case:1)"}
+{"t": "{{ '%-1d'|format((2**70)) }}", "out": "1180591620717411303424"}
+{"t": "{{ '%-1o'|format(300000) }}", "out": "1111740"}
+{"t": "{{ '%-1x'|format(none) }}", "err": "invalid operation: %x format: an integer is required, not NoneType (in case:1)"}
+{"t": "{{ '%-1e'|format(true) }}", "out": "1.000000e+00"}
+{"t": "{{ '%-1f'|format('x') }}", "err": "invalid operation: %f format: a real number is required, not str (in case:1)"}
+{"t": "{{ '%-1g'|format(1e-7) }}", "out": "1e-07"}
+{"t": "{{ '%-1c'|format(-0.0) }}", "err": "invalid operation: %c requires an int or a single character (in case:1)"}
+{"t": "{{ '%-1s'|format(-1.5) }}", "out": "-1.5"}
+{"t": "{{ '%-1%'|format(-255) }}", "err": "invalid operation: unsupported format character '%' (0x25) at index 3 (in case:1)"}
+{"t": "{{ '%-1.0i'|format(-5) }}", "out": "-5"}
+{"t": "{{ '%-1.0u'|format(0) }}", "out": "0"}
+{"t": "{{ '%-1.0x'|format(1e300) }}", "err": "invalid operation: %x format: an integer is required, not float (in case:1)"}
+{"t": "{{ '%-1.0e'|format(65) }}", "out": "6e+01"}
+{"t": "{{ '%-1.0f'|format(false) }}", "out": "0"}
+{"t": "{{ '%-1.0g'|format('hello') }}", "err": "invalid operation: %g format: a real number is required, not str (in case:1)"}
+{"t": "{{ '%-1.0c'|format(1e30) }}", "err": "invalid operation: %c requires an int or a single character (in case:1)"}
+{"t": "{{ '%-1.0s'|format(123456789.125) }}", "out": " "}
+{"t": "{{ '%-1.0%'|format(0.0) }}", "err": "invalid operation: unsupported format character '%' (0x25) at index 5 (in case:1)"}
+{"t": "{{ '%-1.3i'|format(1.5) }}", "out": "001"}
+{"t": "{{ '%-1.3u'|format(255) }}", "out": "255"}
+{"t": "{{ '%-1.3X'|format(5) }}", "out": "005"}
+{"t": "{{ '%-1.3e'|format((2**70)) }}", "out": "1.181e+21"}
+{"t": "{{ '%-1.3f'|format(300000) }}", "out": "300000.000"}
+{"t": "{{ '%-1.3g'|format(none) }}", "err": "invalid operation: %g format: a real number is required, not NoneType (in case:1)"}
+{"t": "{{ '%-1.3c'|format(true) }}", "out": "\u0001"}
+{"t": "{{ '%-1.3s'|format('x') }}", "out": "x"}
+{"t": "{{ '%-1.3%'|format(1e-7) }}", "err": "invalid operation: unsupported format character '%' (0x25) at index 5 (in case:1)"}
+{"t": "{{ '%-1.10i'|format(-0.0) }}", "out": "0000000000"}
+{"t": "{{ '%-1.10u'|format(-1.5) }}", "out": "-0000000001"}
+{"t": "{{ '%-1.10X'|format(-255) }}", "out": "-00000000FF"}
+{"t": "{{ '%-1.10E'|format(-5) }}", "out": "-5.0000000000E+00"}
+{"t": "{{ '%-1.10F'|format(0) }}", "out": "0.0000000000"}
+{"t": "{{ '%-1.10g'|format(1e300) }}", "out": "1e+300"}
+{"t": "{{ '%-1.10c'|format(65) }}", "out": "A"}
+{"t": "{{ '%-1.10s'|format(false) }}", "out": "False"}
+{"t": "{{ '%-1.10%'|format('hello') }}", "err": "invalid operation: unsupported format character '%' (0x25) at index 6 (in case:1)"}
+{"t": "{{ '%-8i'|format(1e30) }}", "out": "1000000000000000019884624838656"}
+{"t": "{{ '%-8u'|format(123456789.125) }}", "out": "123456789"}
+{"t": "{{ '%-8X'|format(0.0) }}", "err": "invalid operation: %X format: an integer is required, not float (in case:1)"}
+{"t": "{{ '%-8E'|format(1.5) }}", "out": "1.500000E+00"}
+{"t": "{{ '%-8F'|format(255) }}", "out": "255.000000"}
+{"t": "{{ '%-8G'|format(5) }}", "out": "5       "}
+{"t": "{{ '%-8c'|format((2**70)) }}", "err": "invalid operation: %c arg not in range(0x110000) (in case:1)"}
+{"t": "{{ '%-8s'|format(300000) }}", "out": "300000  "}
+{"t": "{{ '%-8%'|format(none) }}", "err": "invalid operation: unsupported format character '%' (0x25) at index 3 (in case:1)"}
+{"t": "{{ '%-8.0i'|format(true) }}", "out": "1       "}
+{"t": "{{ '%-8.0u'|format('x') }}", "err": "invalid operation: %u format: a real number is required, not str (in case:1)"}
+{"t": "{{ '%-8.0X'|format(1e-7) }}", "err": "invalid operation: %X format: an integer is required, not float (in case:1)"}
+{"t": "{{ '%-8.0E'|format(-0.0) }}", "out": "-0E+00  "}
+{"t": "{{ '%-8.0F'|format(-1.5) }}", "out": "-2      "}
+{"t": "{{ '%-8.0G'|format(-255) }}", "out": "-3E+02  "}
+{"t": "{{ '%-8.0r'|format(-5) }}", "out": "        "}
+{"t": "{{ '%-8.0a'|format(0) }}", "out": "        "}
+{"t": "{{ '%-8.0%'|format(1e300) }}", "err": "invalid operation: unsupported format character '%' (0x25) at index 5 (in case:1)"}
+{"t": "{{ '%-8.3i'|format(65) }}", "out": "065     "}
+{"t": "{{ '%-8.3u'|format(false) }}", "out": "000     "}
+{"t": "{{ '%-8.3X'|format('hello') }}", "err": "invalid operation: %X format: an integer is required, not str (in case:1)"}
+{"t": "{{ '%-8.3E'|format(1e30) }}", "out": "1.000E+30"}
+{"t": "{{ '%-8.3F'|format(123456789.125) }}", "out": "123456789.125"}
+{"t": "{{ '%-8.3G'|format(0.0) }}", "out": "0       "}
+{"t": "{{ '%-8.3r'|format(1.5) }}", "out": "1.5     "}
+{"t": "{{ '%-8.3a'|format(255) }}", "out": "255     "}
+{"t": "{{ '%-8.10d'|format(5) }}", "out": "0000000005"}
+{"t": "{{ '%-8.10i'|format((2**70)) }}", "out": "1180591620717411303424"}
+{"t": "{{ '%-8.10u'|format(300000) }}", "out": "0000300000"}
+{"t": "{{ '%-8.10X'|format(none) }}", "err": "invalid operation: %X format: an integer is required, not NoneType (in case:1)"}
+{"t": "{{ '%-8.10E'|format(true) }}", "out": "1.0000000000E+00"}
+{"t": "{{ '%-8.10F'|format('x') }}", "err": "invalid operation: %F format: a real number is required, not str (in case:1)"}
+{"t": "{{ '%-8.10G'|format(1e-7) }}", "out": "1E-07   "}
+{"t": "{{ '%-8.10r'|format(-0.0) }}", "out": "-0.0    "}
+{"t": "{{ '%-8.10a'|format(-1.5) }}", "out": "-1.5    "}
+{"t": "{{ '%-12d'|format(-255) }}", "out": "-255        "}
+{"t": "{{ '%-12o'|format(-5) }}", "out": "-5          "}
+{"t": "{{ '%-12x'|format(0) }}", "out": "0           "}
+{"t": "{{ '%-12X'|format(1e300) }}", "err": "invalid operation: %X format: an integer is required, not float (in case:1)"}
+{"t": "{{ '%-12E'|format(65) }}", "out": "6.500000E+01"}
+{"t": "{{ '%-12F'|format(false) }}", "out": "0.000000    "}
+{"t": "{{ '%-12G'|format('hello') }}", "err": "invalid operation: %G format: a real number is required, not str (in case:1)"}
+{"t": "{{ '%-12r'|format(1e30) }}", "out": "1e+30       "}
+{"t": "{{ '%-12a'|format(123456789.125) }}", "out": "123456789.125"}
+{"t": "{{ '%-12.0d'|format(0.0) }}", "out": "0           "}
+{"t": "{{ '%-12.0o'|format(1.5) }}", "err": "invalid operation: %o format: an integer is required, not float (in case:1)"}
+{"t": "{{ '%-12.0x'|format(255) }}", "out": "ff          "}
+{"t": "{{ '%-12.0e'|format(5) }}", "out": "5e+00       "}
+{"t": "{{ '%-12.0E'|format((2**70)) }}", "out": "1E+21       "}
+{"t": "{{ '%-12.0F'|format(300000) }}", "out": "300000      "}
+{"t": "{{ '%-12.0G'|format(none) }}", "err": "invalid operation: %G format: a real number is required, not NoneType (in case:1)"}
+{"t": "{{ '%-12.0r'|format(true) }}", "out": "            "}
+{"t": "{{ '%-12.0a'|format('x') }}", "out": "            "}
+{"t": "{{ '%-12.3d'|format(1e-7) }}", "out": "000         "}
+{"t": "{{ '%-12.3o'|format(-0.0) }}", "err": "invalid operation: %o format: an integer is required, not float (in case:1)"}
+{"t": "{{ '%-12.3x'|format(-1.5) }}", "err": "invalid operation: %x format: an integer is required, not float (in case:1)"}
+{"t": "{{ '%-12.3e'|format(-255) }}", "out": "-2.550e+02  "}
+{"t": "{{ '%-12.3f'|format(-5) }}", "out": "-5.000      "}
+{"t": "{{ '%-12.3g'|format(0) }}", "out": "0           "}
+{"t": "{{ '%-12.3G'|format(1e300) }}", "out": "1E+300      "}
+{"t": "{{ '%-12.3r'|format(65) }}", "out": "65          "}
+{"t": "{{ '%-12.3a'|format(false) }}", "out": "Fal         "}
+{"t": "{{ '%-12.10d'|format('hello') }}", "err": "invalid operation: %d format: a real number is required, not str (in case:1)"}
+{"t": "{{ '%-12.10o'|format(1e30) }}", "err": "invalid operation: %o format: an integer is required, not float (in case:1)"}
+{"t": "{{ '%-12.10x'|format(123456789.125) }}", "err": "invalid operation: %x format: an integer is required, not float (in case:1)"}
+{"t": "{{ '%-12.10e'|format(0.0) }}", "out": "0.0000000000e+00"}
+{"t": "{{ '%-12.10f'|format(1.5) }}", "out": "1.5000000000"}
+{"t": "{{ '%-12.10g'|format(255) }}", "out": "255         "}
+{"t": "{{ '%-12.10c'|format(5) }}", "out": "\u0005           "}
+{"t": "{{ '%-12.10r'|format((2**70)) }}", "out": "1180591620  "}
+{"t": "{{ '%-12.10a'|format(300000) }}", "out": "300000      "}
+{"t": "{{ '%+d'|format(none) }}", "err": "invalid operation: %d format: a real number is required, not NoneType (in case:1)"}
+{"t": "{{ '%+o'|format(true) }}", "out": "+1"}
+{"t": "{{ '%+x'|format('x') }}", "err": "invalid operation: %x format: an integer is required, not str (in case:1)"}
+{"t": "{{ '%+e'|format(1e-7) }}", "out": "+1.000000e-07"}
+{"t": "{{ '%+f'|format(-0.0) }}", "out": "-0.000000"}
+{"t": "{{ '%+g'|format(-1.5) }}", "out": "-1.5"}
+{"t": "{{ '%+c'|format(-255) }}", "err": "invalid operation: %c arg not in range(0x110000) (in case:1)"}
+{"t": "{{ '%+s'|format(-5) }}", "out": "-5"}
+{"t": "{{ '%+%'|format(0) }}", "err": "invalid operation: unsupported format character '%' (0x25) at index 2 (in case:1)"}
+{"t": "{{ '%+.0d'|format(1e300) }}", "out": "+1000000000000000052504760255204420248704468581108159154915854115511802457988908195786371375080447864043704443832883878176942523235360430575644792184786706982848387200926575803737830233794788090059368953234970799945081119038967640880074652742780142494579258788820056842838115669472196386865459400540160"}
+{"t": "{{ '%+.0o'|format(65) }}", "out": "+101"}
+{"t": "{{ '%+.0x'|format(false) }}", "out": "+0"}
+{"t": "{{ '%+.0e'|format('hello') }}", "err": "invalid operation: %e format: a real number is required, not str (in case:1)"}
+{"t": "{{ '%+.0f'|format(1e30) }}", "out": "+1000000000000000019884624838656"}
+{"t": "{{ '%+.0g'|format(123456789.125) }}", "out": "+1e+08"}
+{"t": "{{ '%+.0c'|format(0.0) }}", "err": "invalid operation: %c requires an int or a single character (in case:1)"}
+{"t": "{{ '%+.0s'|format(1.5) }}", "out": ""}
+{"t": "{{ '%+.0%'|format(255) }}", "err": "invalid operation: unsupported format character '%' (0x25) at index 4 (in case:1)"}
+{"t": "{{ '%+.3i'|format(5) }}", "out": "+005"}
+{"t": "{{ '%+.3o'|format((2**70)) }}", "out": "+200000000000000000000000"}
+{"t": "{{ '%+.3x'|format(300000) }}", "out": "+493e0"}
+{"t": "{{ '%+.3e'|format(none) }}", "err": "invalid operation: %e format: a real number is required, not NoneType (in case:1)"}
+{"t": "{{ '%+.3f'|format(true) }}", "out": "+1.000"}
+{"t": "{{ '%+.3g'|format('x') }}", "err": "invalid operation: %g format: a real number is required, not str (in case:1)"}
+{"t": "{{ '%+.3c'|format(1e-7) }}", "err": "invalid operation: %c requires an int or a single character (in case:1)"}
+{"t": "{{ '%+.3s'|format(-0.0) }}", "out": "-0."}
+{"t": "{{ '%+.3%'|format(-1.5) }}", "err": "invalid operation: unsupported format character '%' (0x25) at index 4 (in case:1)"}
+{"t": "{{ '%+.10i'|format(-255) }}", "out": "-0000000255"}
+{"t": "{{ '%+.10u'|format(-5) }}", "out": "-0000000005"}
+{"t": "{{ '%+.10X'|format(0) }}", "out": "+0000000000"}
+{"t": "{{ '%+.10e'|format(1e300) }}", "out": "+1.0000000000e+300"}
+{"t": "{{ '%+.10f'|format(65) }}", "out": "+65.0000000000"}
+{"t": "{{ '%+.10g'|format(false) }}", "out": "+0"}
+{"t": "{{ '%+.10c'|format('hello') }}", "err": "invalid operation: %c requires an int or a single character (in case:1)"}
+{"t": "{{ '%+.10s'|format(1e30) }}", "out": "1e+30"}
+{"t": "{{ '%+.10%'|format(123456789.125) }}", "err": "invalid operation: unsupported format character '%' (0x25) at index 5 (in case:1)"}
+{"t": "{{ '%+1i'|format(0.0) }}", "out": "+0"}
+{"t": "{{ '%+1u'|format(1.5) }}", "out": "+1"}
+{"t": "{{ '%+1X'|format(255) }}", "out": "+FF"}
+{"t": "{{ '%+1E'|format(5) }}", "out": "+5.000000E+00"}
+{"t": "{{ '%+1f'|format((2**70)) }}", "out": "+1180591620717411303424.000000"}
+{"t": "{{ '%+1g'|format(300000) }}", "out": "+300000"}
+{"t": "{{ '%+1c'|format(none) }}", "err": "invalid operation: %c requires an int or a single character (in case:1)"}
+{"t": "{{ '%+1s'|format(true) }}", "out": "True"}
+{"t": "{{ '%+1%'|format('x') }}", "err": "invalid operation: unsupported format character '%' (0x25) at index 3 (in case:1)"}
+{"t": "{{ '%+1.0i'|format(1e-7) }}", "out": "+0"}
+{"t": "{{ '%+1.0u'|format(-0.0) }}", "out": "+0"}
+{"t": "{{ '%+1.0X'|format(-1.5) }}", "err": "invalid operation: %X format: an integer is required, not float (in case:1)"}
+{"t": "{{ '%+1.0E'|format(-255) }}", "out": "-3E+02"}
+{"t": "{{ '%+1.0F'|format(-5) }}", "out": "-5"}
+{"t": "{{ '%+1.0G'|format(0) }}", "out": "+0"}
+{"t": "{{ '%+1.0c'|format(1e300) }}", "err": "invalid operation: %c requires an int or a single character (in case:1)"}
+{"t": "{{ '%+1.0s'|format(65) }}", "out": " "}
+{"t": "{{ '%+1.0%'|format(false) }}", "err": "invalid operation: unsupported format character '%' (0x25) at index 5 (in case:1)"}
+{"t": "{{ '%+1.3i'|format('hello') }}", "err": "invalid operation: %i format: a real number is required, not str (in case:1)"}
+{"t": "{{ '%+1.3u'|format(1e30) }}", "out": "+1000000000000000019884624838656"}
+{"t": "{{ '%+1.3X'|format(123456789.125) }}", "err": "invalid operation: %X format: an integer is required, not float (in case:1)"}
+{"t": "{{ '%+1.3E'|format(0.0) }}", "out": "+0.000E+00"}
+{"t": "{{ '%+1.3F'|format(1.5) }}", "out": "+1.500"}
+{"t": "{{ '%+1.3G'|format(255) }}", "out": "+255"}
+{"t": "{{ '%+1.3r'|format(5) }}", "out": "5"}
+{"t": "{{ '%+1.3s'|format((2**70)) }}", "out": "118"}
+{"t": "{{ '%+1.3%'|format(300000) }}", "err": "invalid operation: unsupported format character '%' (0x25) at index 5 (in case:1)"}
+{"t": "{{ '%+1.10i'|format(none) }}", "err": "invalid operation: %i format: a real number is required, not NoneType (in case:1)"}
+{"t": "{{ '%+1.10u'|format(true) }}", "out": "+0000000001"}
+{"t": "{{ '%+1.10X'|format('x') }}", "err": "invalid operation: %X format: an integer is required, not str (in case:1)"}
+{"t": "{{ '%+1.10E'|format(1e-7) }}", "out": "+1.0000000000E-07"}
+{"t": "{{ '%+1.10F'|format(-0.0) }}", "out": "-0.0000000000"}
+{"t": "{{ '%+1.10G'|format(-1.5) }}", "out": "-1.5"}
+{"t": "{{ '%+1.10r'|format(-255) }}", "out": "-255"}
+{"t": "{{ '%+1.10a'|format(-5) }}", "out": "-5"}
+{"t": "{{ '%+8d'|format(0) }}", "out": "      +0"}
+{"t": "{{ '%+8i'|format(1e300) }}", "out": "+1000000000000000052504760255204420248704468581108159154915854115511802457988908195786371375080447864043704443832883878176942523235360430575644792184786706982848387200926575803737830233794788090059368953234970799945081119038967640880074652742780142494579258788820056842838115669472196386865459400540160"}
+{"t": "{{ '%+8u'|format(65) }}", "out": "     +65"}
+{"t": "{{ '%+8X'|format(false) }}", "out": "      +0"}
+{"t": "{{ '%+8E'|format('hello') }}", "err": "invalid operation: %E format: a real number is required, not str (in case:1)"}
+{"t": "{{ '%+8F'|format(1e30) }}", "out": "+1000000000000000019884624838656.000000"}
+{"t": "{{ '%+8G'|format(123456789.125) }}", "out": "+1.23457E+08"}
+{"t": "{{ '%+8r'|format(0.0) }}", "out": "     0.0"}
+{"t": "{{ '%+8a'|format(1.5) }}", "out": "     1.5"}
+{"t": "{{ '%+8.0d'|format(255) }}", "out": "    +255"}
+{"t": "{{ '%+8.0o'|format(5) }}", "out": "      +5"}
+{"t": "{{ '%+8.0u'|format((2**70)) }}", "out": "+1180591620717411303424"}
+{"t": "{{ '%+8.0X'|format(300000) }}", "out": "  +493E0"}
+{"t": "{{ '%+8.0E'|format(none) }}", "err": "invalid operation: %E format: a real number is required, not NoneType (in case:1)"}
+{"t": "{{ '%+8.0F'|format(true) }}", "out": "      +1"}
+{"t": "{{ '%+8.0G'|format('x') }}", "err": "invalid operation: %G format: a real number is required, not str (in case:1)"}
+{"t": "{{ '%+8.0r'|format(1e-7) }}", "out": "        "}
+{"t": "{{ '%+8.0a'|format(-0.0) }}", "out": "        "}
+{"t": "{{ '%+8.3d'|format(-1.5) }}", "out": "    -001"}
+{"t": "{{ '%+8.3o'|format(-255) }}", "out": "    -377"}
+{"t": "{{ '%+8.3x'|format(-5) }}", "out": "    -005"}
+{"t": "{{ '%+8.3e'|format(0) }}", "out": "+0.000e+00"}
+{"t": "{{ '%+8.3E'|format(1e300) }}", "out": "+1.000E+300"}
+{"t": "{{ '%+8.3F'|format(65) }}", "out": " +65.000"}
+{"t": "{{ '%+8.3G'|format(false) }}", "out": "      +0"}
+{"t": "{{ '%+8.3r'|format('hello') }}", "out": "     'he"}
+{"t": "{{ '%+8.3a'|format(1e30) }}", "out": "     1e+"}
+{"t": "{{ '%+8.10d'|format(123456789.125) }}", "out": "+0123456789"}
+{"t": "{{ '%+8.10o'|format(0.0) }}", "err": "invalid operation: %o format: an integer is required, not float (in case:1)"}
+{"t": "{{ '%+8.10x'|format(1.5) }}", "err": "invalid operation: %x format: an integer is required, not float (in case:1)"}
+{"t": "{{ '%+8.10e'|format(255) }}", "out": "+2.5500000000e+02"}
+{"t": "{{ '%+8.10f'|format(5) }}", "out": "+5.0000000000"}
+{"t": "{{ '%+8.10F'|format((2**70)) }}", "out": "+1180591620717411303424.0000000000"}
+{"t": "{{ '%+8.10G'|format(300000) }}", "out": " +300000"}
+{"t": "{{ '%+8.10r'|format(none) }}", "out": "    None"}
+{"t": "{{ '%+8.10a'|format(true) }}", "out": "    True"}
+{"t": "{{ '%+12d'|format('x') }}", "err": "invalid operation: %d format: a real number is required, not str (in case:1)"}
+{"t": "{{ '%+12o'|format(1e-7) }}", "err": "invalid operation: %o format: an integer is required, not float (in case:1)"}
+{"t": "{{ '%+12x'|format(-0.0) }}", "err": "invalid operation: %x format: an integer is required, not float (in case:1)"}
+{"t": "{{ '%+12e'|format(-1.5) }}", "out": "-1.500000e+00"}
+{"t": "{{ '%+12f'|format(-255) }}", "out": " -255.000000"}
+{"t": "{{ '%+12g'|format(-5) }}", "out": "          -5"}
+{"t": "{{ '%+12c'|format(0) }}", "out": "           \u0000"}
+{"t": "{{ '%+12r'|format(1e300) }}", "out": "      1e+300"}
+{"t": "{{ '%+12a'|format(65) }}", "out": "          65"}
+{"t": "{{ '%+12.0d'|format(false) }}", "out": "          +0"}
+{"t": "{{ '%+12.0o'|format('hello') }}", "err": "invalid operation: %o format: an integer is required, not str (in case:1)"}
+{"t": "{{ '%+12.0x'|format(1e30) }}", "err": "invalid operation: %x format: an integer is required, not float (in case:1)"}
+{"t": "{{ '%+12.0e'|format(123456789.125) }}", "out": "      +1e+08"}
+{"t": "{{ '%+12.0f'|format(0.0) }}", "out": "          +0"}
+{"t": "{{ '%+12.0g'|format(1.5) }}", "out": "          +2"}
+{"t": "{{ '%+12.0c'|format(255) }}", "out": "           \u00ff"}
+{"t": "{{ '%+12.0s'|format(5) }}", "out": "            "}
+{"t": "{{ '%+12.0a'|format((2**70)) }}", "out": "            "}
+{"t": "{{ '%+12.3d'|format(300000) }}", "out": "     +300000"}
+{"t": "{{ '%+12.3o'|format(none) }}", "err": "invalid operation: %o format: an integer is required, not NoneType (in case:1)"}
+{"t": "{{ '%+12.3x'|format(true) }}", "out": "        +001"}
+{"t": "{{ '%+12.3e'|format('x') }}", "err": "invalid operation: %e format: a real number is required, not str (in case:1)"}
+{"t": "{{ '%+12.3f'|format(1e-7) }}", "out": "      +0.000"}
+{"t": "{{ '%+12.3g'|format(-0.0) }}", "out": "          -0"}
+{"t": "{{ '%+12.3c'|format(-1.5) }}", "err": "invalid operation: %c requires an int or a single character (in case:1)"}
+{"t": "{{ '%+12.3s'|format(-255) }}", "out": "         -25"}
+{"t": "{{ '%+12.3%'|format(-5) }}", "err": "invalid operation: unsupported format character '%' (0x25) at index 6 (in case:1)"}
+{"t": "{{ '%+12.10i'|format(0) }}", "out": " +0000000000"}
+{"t": "{{ '%+12.10o'|format(1e300) }}", "err": "invalid operation: %o format: an integer is required, not float (in case:1)"}
+{"t": "{{ '%+12.10x'|format(65) }}", "out": " +0000000041"}
+{"t": "{{ '%+12.10e'|format(false) }}", "out": "+0.0000000000e+00"}
+{"t": "{{ '%+12.10f'|format('hello') }}", "err": "invalid operation: %f format: a real number is required, not str (in case:1)"}
+{"t": "{{ '%+12.10g'|format(1e30) }}", "out": "      +1e+30"}
+{"t": "{{ '%+12.10c'|format(123456789.125) }}", "err": "invalid operation: %c requires an int or a single character (in case:1)"}
+{"t": "{{ '%+12.10s'|format(0.0) }}", "out": "         0.0"}
+{"t": "{{ '%+12.10%'|format(1.5) }}", "err": "invalid operation: unsupported format character '%' (0x25) at index 7 (in case:1)"}
+{"t": "{{ '% i'|format(255) }}", "out": " 255"}
+{"t": "{{ '% u'|format(5) }}", "out": " 5"}
+{"t": "{{ '% x'|format((2**70)) }}", "out": " 400000000000000000"}
+{"t": "{{ '% e'|format(300000) }}", "out": " 3.000000e+05"}
+{"t": "{{ '% f'|format(none) }}", "err": "invalid operation: %f format: a real number is required, not NoneType (in case:1)"}
+{"t": "{{ '% g'|format(true) }}", "out": " 1"}
+{"t": "{{ '% c'|format('x') }}", "out": "x"}
+{"t": "{{ '% s'|format(1e-7) }}", "out": "1e-07"}
+{"t": "{{ '% %'|format(-0.0) }}", "err": "invalid operation: unsupported format character '%' (0x25) at index 2 (in case:1)"}
+{"t": "{{ '% .0i'|format(-1.5) }}", "out": "-1"}
+{"t": "{{ '% .0u'|format(-255) }}", "out": "-255"}
+{"t": "{{ '% .0X'|format(-5) }}", "out": "-5"}
+{"t": "{{ '% .0E'|format(0) }}", "out": " 0E+00"}
+{"t": "{{ '% .0f'|format(1e300) }}", "out": " 1000000000000000052504760255204420248704468581108159154915854115511802457988908195786371375080447864043704443832883878176942523235360430575644792184786706982848387200926575803737830233794788090059368953234970799945081119038967640880074652742780142494579258788820056842838115669472196386865459400540160"}
+{"t": "{{ '% .0g'|format(65) }}", "out": " 6e+01"}
+{"t": "{{ '% .0c'|format(false) }}", "out": "\u0000"}
+{"t": "{{ '% .0s'|format('hello') }}", "out": ""}
+{"t": "{{ '% .0%'|format(1e30) }}", "err": "invalid operation: unsupported format character '%' (0x25) at index 4 (in case:1)"}
+{"t": "{{ '% .3i'|format(123456789.125) }}", "out": " 123456789"}
+{"t": "{{ '% .3u'|format(0.0) }}", "out": " 000"}
+{"t": "{{ '% .3X'|format(1.5) }}", "err": "invalid operation: %X format: an integer is required, not float (in case:1)"}
+{"t": "{{ '% .3E'|format(255) }}", "out": " 2.550E+02"}
+{"t": "{{ '% .3F'|format(5) }}", "out": " 5.000"}
+{"t": "{{ '% .3g'|format((2**70)) }}", "out": " 1.18e+21"}
+{"t": "{{ '% .3c'|format(300000) }}", "out": "\ud8e4\udfe0"}
+{"t": "{{ '% .3s'|format(none) }}", "out": "Non"}
+{"t": "{{ '% .3%'|format(true) }}", "err": "invalid operation: unsupported format character '%' (0x25) at index 4 (in case:1)"}
+{"t": "{{ '% .10i'|format('x') }}", "err": "invalid operation: %i format: a real number is required, not str (in case:1)"}
+{"t": "{{ '% .10u'|format(1e-7) }}", "out": " 0000000000"}
+{"t": "{{ '% .10X'|format(-0.0) }}", "err": "invalid operation: %X format: an integer is required, not float (in case:1)"}
+{"t": "{{ '% .10E'|format(-1.5) }}", "out": "-1.5000000000E+00"}
+{"t": "{{ '% .10F'|format(-255) }}", "out": "-255.0000000000"}
+{"t": "{{ '% .10G'|format(-5) }}", "out": "-5"}
+{"t": "{{ '% .10r'|format(0) }}", "out": "0"}
+{"t": "{{ '% .10s'|format(1e300) }}", "out": "1e+300"}
+{"t": "{{ '% .10%'|format(65) }}", "err": "invalid operation: unsupported format character '%' (0x25) at index 5 (in case:1)"}
+{"t": "{{ '% 1i'|format(false) }}", "out": " 0"}
+{"t": "{{ '% 1u'|format('hello') }}", "err": "invalid operation: %u format: a real number is required, not str (in case:1)"}
+{"t": "{{ '% 1X'|format(1e30) }}", "err": "invalid operation: %X format: an integer is required, not float (in case:1)"}
+{"t": "{{ '% 1E'|format(123456789.125) }}", "out": " 1.234568E+08"}
+{"t": "{{ '% 1F'|format(0.0) }}", "out": " 0.000000"}
+{"t": "{{ '% 1G'|format(1.5) }}", "out": " 1.5"}
+{"t": "{{ '% 1r'|format(255) }}", "out": "255"}
+{"t": "{{ '% 1a'|format(5) }}", "out": "5"}
+{"t": "{{ '% 1%'|format((2**70)) }}", "err": "invalid operation: unsupported format character '%' (0x25) at index 3 (in case:1)"}
+{"t": "{{ '% 1.0i'|format(300000) }}", "out": " 300000"}
+{"t": "{{ '% 1.0u'|format(none) }}", "err": "invalid operation: %u format: a real number is required, not NoneType (in case:1)"}
+{"t": "{{ '% 1.0X'|format(true) }}", "out": " 1"}
+{"t": "{{ '% 1.0E'|format('x') }}", "err": "invalid operation: %E format: a real number is required, not str (in case:1)"}
+{"t": "{{ '% 1.0F'|format(1e-7) }}", "out": " 0"}
+{"t": "{{ '% 1.0G'|format(-0.0) }}", "out": "-0"}
+{"t": "{{ '% 1.0r'|format(-1.5) }}", "out": " "}
+{"t": "{{ '% 1.0a'|format(-255) }}", "out": " "}
+{"t": "{{ '% 1.3d'|format(-5) }}", "out": "-005"}
+{"t": "{{ '% 1.3o'|format(0) }}", "out": " 000"}
+{"t": "{{ '% 1.3u'|format(1e300) }}", "out": " 1000000000000000052504760255204420248704468581108159154915854115511802457988908195786371375080447864043704443832883878176942523235360430575644792184786706982848387200926575803737830233794788090059368953234970799945081119038967640880074652742780142494579258788820056842838115669472196386865459400540160"}
+{"t": "{{ '% 1.3X'|format(65) }}", "out": " 041"}
+{"t": "{{ '% 1.3E'|format(false) }}", "out": " 0.000E+00"}
+{"t": "{{ '% 1.3F'|format('hello') }}", "err": "invalid operation: %F format: a real number is required, not str (in case:1)"}
+{"t": "{{ '% 1.3G'|format(1e30) }}", "out": " 1E+30"}
+{"t": "{{ '% 1.3r'|format(123456789.125) }}", "out": "123"}
+{"t": "{{ '% 1.3a'|format(0.0) }}", "out": "0.0"}
+{"t": "{{ '% 1.10d'|format(1.5) }}", "out": " 0000000001"}
+{"t": "{{ '% 1.10o'|format(255) }}", "out": " 0000000377"}
+{"t": "{{ '% 1.10x'|format(5) }}", "out": " 0000000005"}
+{"t": "{{ '% 1.10X'|format((2**70)) }}", "out": " 400000000000000000"}
+{"t": "{{ '% 1.10E'|format(300000) }}", "out": " 3.0000000000E+05"}
+{"t": "{{ '% 1.10F'|format(none) }}", "err": "invalid operation: %F format: a real number is required, not NoneType (in case:1)"}
+{"t": "{{ '% 1.10G'|format(true) }}", "out": " 1"}
+{"t": "{{ '% 1.10r'|format('x') }}", "out": "'x'"}
+{"t": "{{ '% 1.10a'|format(1e-7) }}", "out": "1e-07"}
+{"t": "{{ '% 8d'|format(-0.0) }}", "out": "       0"}
+{"t": "{{ '% 8o'|format(-1.5) }}", "err": "invalid operation: %o format: an integer is required, not float (in case:1)"}
+{"t": "{{ '% 8x'|format(-255) }}", "out": "     -ff"}
+{"t": "{{ '% 8e'|format(-5) }}", "out": "-5.000000e+00"}
+{"t": "{{ '% 8f'|format(0) }}", "out": " 0.000000"}
+{"t": "{{ '% 8F'|format(1e300) }}", "out": " 1000000000000000052504760255204420248704468581108159154915854115511802457988908195786371375080447864043704443832883878176942523235360430575644792184786706982848387200926575803737830233794788090059368953234970799945081119038967640880074652742780142494579258788820056842838115669472196386865459400540160.000000"}
+{"t": "{{ '% 8G'|format(65) }}", "out": "      65"}
+{"t": "{{ '% 8r'|format(false) }}", "out": "   False"}
+{"t": "{{ '% 8a'|format('hello') }}", "out": " 'hello'"}
+{"t": "{{ '% 8.0d'|format(1e30) }}", "out": " 1000000000000000019884624838656"}
+{"t": "{{ '% 8.0o'|format(123456789.125) }}", "err": "invalid operation: %o format: an integer is required, not float (in case:1)"}
+{"t": "{{ '% 8.0x'|format(0.0) }}", "err": "invalid operation: %x format: an integer is required, not float (in case:1)"}
+{"t": "{{ '% 8.0e'|format(1.5) }}", "out": "   2e+00"}
+{"t": "{{ '% 8.0f'|format(255) }}", "out": "     255"}
+{"t": "{{ '% 8.0g'|format(5) }}", "out": "       5"}
+{"t": "{{ '% 8.0G'|format((2**70)) }}", "out": "   1E+21"}
+{"t": "{{ '% 8.0r'|format(300000) }}", "out": "        "}
+{"t": "{{ '% 8.0a'|format(none) }}", "out": "        "}
+{"t": "{{ '% 8.3d'|format(true) }}", "out": "     001"}
+{"t": "{{ '% 8.3o'|format('x') }}", "err": "invalid operation: %o format: an integer is required, not str (in case:1)"}
+{"t": "{{ '% 8.3x'|format(1e-7) }}", "err": "invalid operation: %x format: an integer is required, not float (in case:1)"}
+{"t": "{{ '% 8.3e'|format(-0.0) }}", "out": "-0.000e+00"}
+{"t": "{{ '% 8.3f'|format(-1.5) }}", "out": "  -1.500"}
+{"t": "{{ '% 8.3g'|format(-255) }}", "out": "    -255"}
+{"t": "{{ '% 8.3c'|format(-5) }}", "err": "invalid operation: %c arg not in range(0x110000) (in case:1)"}
+{"t": "{{ '% 8.3s'|format(0) }}", "out": "       0"}
+{"t": "{{ '% 8.3a'|format(1e300) }}", "out": "     1e+"}
+{"t": "{{ '% 8.10d'|format(65) }}", "out": " 0000000065"}
+{"t": "{{ '% 8.10o'|format(false) }}", "out": " 0000000000"}
+{"t": "{{ '% 8.10x'|format('hello') }}", "err": "invalid operation: %x format: an integer is required, not str (in case:1)"}
+{"t": "{{ '% 8.10e'|format(1e30) }}", "out": " 1.0000000000e+30"}
+{"t": "{{ '% 8.10f'|format(123456789.125) }}", "out": " 123456789.1250000000"}
+{"t": "{{ '% 8.10g'|format(0.0) }}", "out": "       0"}
+{"t": "{{ '% 8.10c'|format(1.5) }}", "err": "invalid operation: %c requires an int or a single character (in case:1)"}
+{"t": "{{ '% 8.10s'|format(255) }}", "out": "     255"}
+{"t": "{{ '% 8.10%'|format(5) }}", "err": "invalid operation: unsupported format character '%' (0x25) at index 6 (in case:1)"}
+{"t": "{{ '% 12d'|format((2**70)) }}", "out": " 1180591620717411303424"}
+{"t": "{{ '% 12o'|format(300000) }}", "out": "     1111740"}
+{"t": "{{ '% 12x'|format(none) }}", "err": "invalid operation: %x format: an integer is required, not NoneType (in case:1)"}
+{"t": "{{ '% 12e'|format(true) }}", "out": " 1.000000e+00"}
+{"t": "{{ '% 12f'|format('x') }}", "err": "invalid operation: %f format: a real number is required, not str (in case:1)"}
+{"t": "{{ '% 12g'|format(1e-7) }}", "out": "       1e-07"}
+{"t": "{{ '% 12c'|format(-0.0) }}", "err": "invalid operation: %c requires an int or a single character (in case:1)"}
+{"t": "{{ '% 12s'|format(-1.5) }}", "out": "        -1.5"}
+{"t": "{{ '% 12%'|format(-255) }}", "err": "invalid operation: unsupported format character '%' (0x25) at index 4 (in case:1)"}
+{"t": "{{ '% 12.0i'|format(-5) }}", "out": "          -5"}
+{"t": "{{ '% 12.0u'|format(0) }}", "out": "           0"}
+{"t": "{{ '% 12.0x'|format(1e300) }}", "err": "invalid operation: %x format: an integer is required, not float (in case:1)"}
+{"t": "{{ '% 12.0e'|format(65) }}", "out": "       6e+01"}
+{"t": "{{ '% 12.0f'|format(false) }}", "out": "           0"}
+{"t": "{{ '% 12.0g'|format('hello') }}", "err": "invalid operation: %g format: a real number is required, not str (in case:1)"}
+{"t": "{{ '% 12.0c'|format(1e30) }}", "err": "invalid operation: %c requires an int or a single character (in case:1)"}
+{"t": "{{ '% 12.0s'|format(123456789.125) }}", "out": "            "}
+{"t": "{{ '% 12.0%'|format(0.0) }}", "err": "invalid operation: unsupported format character '%' (0x25) at index 6 (in case:1)"}
+{"t": "{{ '% 12.3i'|format(1.5) }}", "out": "         001"}
+{"t": "{{ '% 12.3u'|format(255) }}", "out": "         255"}
+{"t": "{{ '% 12.3X'|format(5) }}", "out": "         005"}
+{"t": "{{ '% 12.3e'|format((2**70)) }}", "out": "   1.181e+21"}
+{"t": "{{ '% 12.3f'|format(300000) }}", "out": "  300000.000"}
+{"t": "{{ '% 12.3g'|format(none) }}", "err": "invalid operation: %g format: a real number is required, not NoneType (in case:1)"}
+{"t": "{{ '% 12.3c'|format(true) }}", "out": "           \u0001"}
+{"t": "{{ '% 12.3s'|format('x') }}", "out": "           x"}
+{"t": "{{ '% 12.3%'|format(1e-7) }}", "err": "invalid operation: unsupported format character '%' (0x25) at index 6 (in case:1)"}
+{"t": "{{ '% 12.10i'|format(-0.0) }}", "out": "  0000000000"}
+{"t": "{{ '% 12.10u'|format(-1.5) }}", "out": " -0000000001"}
+{"t": "{{ '% 12.10X'|format(-255) }}", "out": " -00000000FF"}
+{"t": "{{ '% 12.10E'|format(-5) }}", "out": "-5.0000000000E+00"}
+{"t": "{{ '% 12.10F'|format(0) }}", "out": " 0.0000000000"}
+{"t": "{{ '% 12.10g'|format(1e300) }}", "out": "      1e+300"}
+{"t": "{{ '% 12.10c'|format(65) }}", "out": "           A"}
+{"t": "{{ '% 12.10s'|format(false) }}", "out": "       False"}
+{"t": "{{ '% 12.10%'|format('hello') }}", "err": "invalid operation: unsupported format character '%' (0x25) at index 7 (in case:1)"}
+{"t": "{{ '%#i'|format(1e30) }}", "out": "1000000000000000019884624838656"}
+{"t": "{{ '%#u'|format(123456789.125) }}", "out": "123456789"}
+{"t": "{{ '%#X'|format(0.0) }}", "err": "invalid operation: %X format: an integer is required, not float (in case:1)"}
+{"t": "{{ '%#E'|format(1.5) }}", "out": "1.500000E+00"}
+{"t": "{{ '%#F'|format(255) }}", "out": "255.000000"}
+{"t": "{{ '%#G'|format(5) }}", "out": "5.00000"}
+{"t": "{{ '%#c'|format((2**70)) }}", "err": "invalid operation: %c arg not in range(0x110000) (in case:1)"}
+{"t": "{{ '%#s'|format(300000) }}", "out": "300000"}
+{"t": "{{ '%#%'|format(none) }}", "err": "invalid operation: unsupported format character '%' (0x25) at index 2 (in case:1)"}
+{"t": "{{ '%#.0i'|format(true) }}", "out": "1"}
+{"t": "{{ '%#.0u'|format('x') }}", "err": "invalid operation: %u format: a real number is required, not str (in case:1)"}
+{"t": "{{ '%#.0X'|format(1e-7) }}", "err": "invalid operation: %X format: an integer is required, not float (in case:1)"}
+{"t": "{{ '%#.0E'|format(-0.0) }}", "out": "-0.E+00"}
+{"t": "{{ '%#.0F'|format(-1.5) }}", "out": "-2."}
+{"t": "{{ '%#.0G'|format(-255) }}", "out": "-3.E+02"}
+{"t": "{{ '%#.0r'|format(-5) }}", "out": ""}
+{"t": "{{ '%#.0a'|format(0) }}", "out": ""}
+{"t": "{{ '%#.0%'|format(1e300) }}", "err": "invalid operation: unsupported format character '%' (0x25) at index 4 (in case:1)"}
+{"t": "{{ '%#.3i'|format(65) }}", "out": "065"}
+{"t": "{{ '%#.3u'|format(false) }}", "out": "000"}
+{"t": "{{ '%#.3X'|format('hello') }}", "err": "invalid operation: %X format: an integer is required, not str (in case:1)"}
+{"t": "{{ '%#.3E'|format(1e30) }}", "out": "1.000E+30"}
+{"t": "{{ '%#.3F'|format(123456789.125) }}", "out": "123456789.125"}
+{"t": "{{ '%#.3G'|format(0.0) }}", "out": "0.00"}
+{"t": "{{ '%#.3r'|format(1.5) }}", "out": "1.5"}
+{"t": "{{ '%#.3a'|format(255) }}", "out": "255"}
+{"t": "{{ '%#.10d'|format(5) }}", "out": "0000000005"}
+{"t": "{{ '%#.10i'|format((2**70)) }}", "out": "1180591620717411303424"}
+{"t": "{{ '%#.10u'|format(300000) }}", "out": "0000300000"}
+{"t": "{{ '%#.10X'|format(none) }}", "err": "invalid operation: %X format: an integer is required, not NoneType (in case:1)"}
+{"t": "{{ '%#.10E'|format(true) }}", "out": "1.0000000000E+00"}
+{"t": "{{ '%#.10F'|format('x') }}", "err": "invalid operation: %F format: a real number is required, not str (in case:1)"}
+{"t": "{{ '%#.10G'|format(1e-7) }}", "out": "1.000000000E-07"}
+{"t": "{{ '%#.10r'|format(-0.0) }}", "out": "-0.0"}
+{"t": "{{ '%#.10a'|format(-1.5) }}", "out": "-1.5"}
+{"t": "{{ '%#1d'|format(-255) }}", "out": "-255"}
+{"t": "{{ '%#1o'|format(-5) }}", "out": "-0o5"}
+{"t": "{{ '%#1x'|format(0) }}", "out": "0x0"}
+{"t": "{{ '%#1X'|format(1e300) }}", "err": "invalid operation: %X format: an integer is required, not float (in case:1)"}
+{"t": "{{ '%#1E'|format(65) }}", "out": "6.500000E+01"}
+{"t": "{{ '%#1F'|format(false) }}", "out": "0.000000"}
+{"t": "{{ '%#1G'|format('hello') }}", "err": "invalid operation: %G format: a real number is required, not str (in case:1)"}
+{"t": "{{ '%#1r'|format(1e30) }}", "out": "1e+30"}
+{"t": "{{ '%#1a'|format(123456789.125) }}", "out": "123456789.125"}
+{"t": "{{ '%#1.0d'|format(0.0) }}", "out": "0"}
+{"t": "{{ '%#1.0o'|format(1.5) }}", "err": "invalid operation: %o format: an integer is required, not float (in case:1)"}
+{"t": "{{ '%#1.0x'|format(255) }}", "out": "0xff"}
+{"t": "{{ '%#1.0e'|format(5) }}", "out": "5.e+00"}
+{"t": "{{ '%#1.0E'|format((2**70)) }}", "out": "1.E+21"}
+{"t": "{{ '%#1.0F'|format(300000) }}", "out": "300000."}
+{"t": "{{ '%#1.0G'|format(none) }}", "err": "invalid operation: %G format: a real number is required, not NoneType (in case:1)"}
+{"t": "{{ '%#1.0r'|format(true) }}", "out": " "}
+{"t": "{{ '%#1.0a'|format('x') }}", "out": " "}
+{"t": "{{ '%#1.3d'|format(1e-7) }}", "out": "000"}
+{"t": "{{ '%#1.3o'|format(-0.0) }}", "err": "invalid operation: %o format: an integer is required, not float (in case:1)"}
+{"t": "{{ '%#1.3x'|format(-1.5) }}", "err": "invalid operation: %x format: an integer is required, not float (in case:1)"}
+{"t": "{{ '%#1.3e'|format(-255) }}", "out": "-2.550e+02"}
+{"t": "{{ '%#1.3f'|format(-5) }}", "out": "-5.000"}
+{"t": "{{ '%#1.3g'|format(0) }}", "out": "0.00"}
+{"t": "{{ '%#1.3G'|format(1e300) }}", "out": "1.00E+300"}
+{"t": "{{ '%#1.3r'|format(65) }}", "out": "65"}
+{"t": "{{ '%#1.3a'|format(false) }}", "out": "Fal"}
+{"t": "{{ '%#1.10d'|format('hello') }}", "err": "invalid operation: %d format: a real number is required, not str (in case:1)"}
+{"t": "{{ '%#1.10o'|format(1e30) }}", "err": "invalid operation: %o format: an integer is required, not float (in case:1)"}
+{"t": "{{ '%#1.10x'|format(123456789.125) }}", "err": "invalid operation: %x format: an integer is required, not float (in case:1)"}
+{"t": "{{ '%#1.10e'|format(0.0) }}", "out": "0.0000000000e+00"}
+{"t": "{{ '%#1.10f'|format(1.5) }}", "out": "1.5000000000"}
+{"t": "{{ '%#1.10g'|format(255) }}", "out": "255.0000000"}
+{"t": "{{ '%#1.10c'|format(5) }}", "out": "\u0005"}
+{"t": "{{ '%#1.10r'|format((2**70)) }}", "out": "1180591620"}
+{"t": "{{ '%#1.10a'|format(300000) }}", "out": "300000"}
+{"t": "{{ '%#8d'|format(none) }}", "err": "invalid operation: %d format: a real number is required, not NoneType (in case:1)"}
+{"t": "{{ '%#8o'|format(true) }}", "out": "     0o1"}
+{"t": "{{ '%#8x'|format('x') }}", "err": "invalid operation: %x format: an integer is required, not str (in case:1)"}
+{"t": "{{ '%#8e'|format(1e-7) }}", "out": "1.000000e-07"}
+{"t": "{{ '%#8f'|format(-0.0) }}", "out": "-0.000000"}
+{"t": "{{ '%#8g'|format(-1.5) }}", "out": "-1.50000"}
+{"t": "{{ '%#8c'|format(-255) }}", "err": "invalid operation: %c arg not in range(0x110000) (in case:1)"}
+{"t": "{{ '%#8s'|format(-5) }}", "out": "      -5"}
+{"t": "{{ '%#8%'|format(0) }}", "err": "invalid operation: unsupported format character '%' (0x25) at index 3 (in case:1)"}
+{"t": "{{ '%#8.0d'|format(1e300) }}", "out": "1000000000000000052504760255204420248704468581108159154915854115511802457988908195786371375080447864043704443832883878176942523235360430575644792184786706982848387200926575803737830233794788090059368953234970799945081119038967640880074652742780142494579258788820056842838115669472196386865459400540160"}
+{"t": "{{ '%#8.0o'|format(65) }}", "out": "   0o101"}
+{"t": "{{ '%#8.0x'|format(false) }}", "out": "     0x0"}
+{"t": "{{ '%#8.0e'|format('hello') }}", "err": "invalid operation: %e format: a real number is required, not str (in case:1)"}
+{"t": "{{ '%#8.0f'|format(1e30) }}", "out": "1000000000000000019884624838656."}
+{"t": "{{ '%#8.0g'|format(123456789.125) }}", "out": "  1.e+08"}
+{"t": "{{ '%#8.0c'|format(0.0) }}", "err": "invalid operation: %c requires an int or a single character (in case:1)"}
+{"t": "{{ '%#8.0s'|format(1.5) }}", "out": "        "}
+{"t": "{{ '%#8.0%'|format(255) }}", "err": "invalid operation: unsupported format character '%' (0x25) at index 5 (in case:1)"}
+{"t": "{{ '%#8.3i'|format(5) }}", "out": "     005"}
+{"t": "{{ '%#8.3o'|format((2**70)) }}", "out": "0o200000000000000000000000"}
+{"t": "{{ '%#8.3x'|format(300000) }}", "out": " 0x493e0"}
+{"t": "{{ '%#8.3e'|format(none) }}", "err": "invalid operation: %e format: a real number is required, not NoneType (in case:1)"}
+{"t": "{{ '%#8.3f'|format(true) }}", "out": "   1.000"}
+{"t": "{{ '%#8.3g'|format('x') }}", "err": "invalid operation: %g format: a real number is required, not str (in case:1)"}
+{"t": "{{ '%#8.3c'|format(1e-7) }}", "err": "invalid operation: %c requires an int or a single character (in case:1)"}
+{"t": "{{ '%#8.3s'|format(-0.0) }}", "out": "     -0."}
+{"t": "{{ '%#8.3%'|format(-1.5) }}", "err": "invalid operation: unsupported format character '%' (0x25) at index 5 (in case:1)"}
+{"t": "{{ '%#8.10i'|format(-255) }}", "out": "-0000000255"}
+{"t": "{{ '%#8.10u'|format(-5) }}", "out": "-0000000005"}
+{"t": "{{ '%#8.10X'|format(0) }}", "out": "0X0000000000"}
+{"t": "{{ '%#8.10e'|format(1e300) }}", "out": "1.0000000000e+300"}
+{"t": "{{ '%#8.10f'|format(65) }}", "out": "65.0000000000"}
+{"t": "{{ '%#8.10g'|format(false) }}", "out": "0.000000000"}
+{"t": "{{ '%#8.10c'|format('hello') }}", "err": "invalid operation: %c requires an int or a single character (in case:1)"}
+{"t": "{{ '%#8.10s'|format(1e30) }}", "out": "   1e+30"}
+{"t": "{{ '%#8.10%'|format(123456789.125) }}", "err": "invalid operation: unsupported format character '%' (0x25) at index 6 (in case:1)"}
+{"t": "{{ '%#12i'|format(0.0) }}", "out": "           0"}
+{"t": "{{ '%#12u'|format(1.5) }}", "out": "           1"}
+{"t": "{{ '%#12X'|format(255) }}", "out": "        0XFF"}
+{"t": "{{ '%#12E'|format(5) }}", "out": "5.000000E+00"}
+{"t": "{{ '%#12f'|format((2**70)) }}", "out": "1180591620717411303424.000000"}
+{"t": "{{ '%#12g'|format(300000) }}", "out": "     300000."}
+{"t": "{{ '%#12c'|format(none) }}", "err": "invalid operation: %c requires an int or a single character (in case:1)"}
+{"t": "{{ '%#12s'|format(true) }}", "out": "        True"}
+{"t": "{{ '%#12%'|format('x') }}", "err": "invalid operation: unsupported format character '%' (0x25) at index 4 (in case:1)"}
+{"t": "{{ '%#12.0i'|format(1e-7) }}", "out": "           0"}
+{"t": "{{ '%#12.0u'|format(-0.0) }}", "out": "           0"}
+{"t": "{{ '%#12.0X'|format(-1.5) }}", "err": "invalid operation: %X format: an integer is required, not float (in case:1)"}
+{"t": "{{ '%#12.0E'|format(-255) }}", "out": "     -3.E+02"}
+{"t": "{{ '%#12.0F'|format(-5) }}", "out": "         -5."}
+{"t": "{{ '%#12.0G'|format(0) }}", "out": "          0."}
+{"t": "{{ '%#12.0c'|format(1e300) }}", "err": "invalid operation: %c requires an int or a single character (in case:1)"}
+{"t": "{{ '%#12.0s'|format(65) }}", "out": "            "}
+{"t": "{{ '%#12.0%'|format(false) }}", "err": "invalid operation: unsupported format character '%' (0x25) at index 6 (in case:1)"}
+{"t": "{{ '%#12.3i'|format('hello') }}", "err": "invalid operation: %i format: a real number is required, not str (in case:1)"}
+{"t": "{{ '%#12.3u'|format(1e30) }}", "out": "1000000000000000019884624838656"}
+{"t": "{{ '%#12.3X'|format(123456789.125) }}", "err": "invalid operation: %X format: an integer is required, not float (in case:1)"}
+{"t": "{{ '%#12.3E'|format(0.0) }}", "out": "   0.000E+00"}
+{"t": "{{ '%#12.3F'|format(1.5) }}", "out": "       1.500"}
+{"t": "{{ '%#12.3G'|format(255) }}", "out": "        255."}
+{"t": "{{ '%#12.3r'|format(5) }}", "out": "           5"}
+{"t": "{{ '%#12.3s'|format((2**70)) }}", "out": "         118"}
+{"t": "{{ '%#12.3%'|format(300000) }}", "err": "invalid operation: unsupported format character '%' (0x25) at index 6 (in case:1)"}
+{"t": "{{ '%#12.10i'|format(none) }}", "err": "invalid operation: %i format: a real number is required, not NoneType (in case:1)"}
+{"t": "{{ '%#12.10u'|format(true) }}", "out": "  0000000001"}
+{"t": "{{ '%#12.10X'|format('x') }}", "err": "invalid operation: %X format: an integer is required, not str (in case:1)"}
+{"t": "{{ '%#12.10E'|format(1e-7) }}", "out": "1.0000000000E-07"}
+{"t": "{{ '%#12.10F'|format(-0.0) }}", "out": "-0.0000000000"}
+{"t": "{{ '%#12.10G'|format(-1.5) }}", "out": "-1.500000000"}
+{"t": "{{ '%#12.10r'|format(-255) }}", "out": "        -255"}
+{"t": "{{ '%#12.10a'|format(-5) }}", "out": "          -5"}
+{"t": "{{ '%0d'|format(0) }}", "out": "0"}
+{"t": "{{ '%0i'|format(1e300) }}", "out": "1000000000000000052504760255204420248704468581108159154915854115511802457988908195786371375080447864043704443832883878176942523235360430575644792184786706982848387200926575803737830233794788090059368953234970799945081119038967640880074652742780142494579258788820056842838115669472196386865459400540160"}
+{"t": "{{ '%0u'|format(65) }}", "out": "65"}
+{"t": "{{ '%0X'|format(false) }}", "out": "0"}
+{"t": "{{ '%0E'|format('hello') }}", "err": "invalid operation: %E format: a real number is required, not str (in case:1)"}
+{"t": "{{ '%0F'|format(1e30) }}", "out": "1000000000000000019884624838656.000000"}
+{"t": "{{ '%0G'|format(123456789.125) }}", "out": "1.23457E+08"}
+{"t": "{{ '%0r'|format(0.0) }}", "out": "0.0"}
+{"t": "{{ '%0a'|format(1.5) }}", "out": "1.5"}
+{"t": "{{ '%0.0d'|format(255) }}", "out": "255"}
+{"t": "{{ '%0.0o'|format(5) }}", "out": "5"}
+{"t": "{{ '%0.0u'|format((2**70)) }}", "out": "1180591620717411303424"}
+{"t": "{{ '%0.0X'|format(300000) }}", "out": "493E0"}
+{"t": "{{ '%0.0E'|format(none) }}", "err": "invalid operation: %E format: a real number is required, not NoneType (in case:1)"}
+{"t": "{{ '%0.0F'|format(true) }}", "out": "1"}
+{"t": "{{ '%0.0G'|format('x') }}", "err": "invalid operation: %G format: a real number is required, not str (in case:1)"}
+{"t": "{{ '%0.0r'|format(1e-7) }}", "out": ""}
+{"t": "{{ '%0.0a'|format(-0.0) }}", "out": ""}
+{"t": "{{ '%0.3d'|format(-1.5) }}", "out": "-001"}
+{"t": "{{ '%0.3o'|format(-255) }}", "out": "-377"}
+{"t": "{{ '%0.3x'|format(-5) }}", "out": "-005"}
+{"t": "{{ '%0.3e'|format(0) }}", "out": "0.000e+00"}
+{"t": "{{ '%0.3E'|format(1e300) }}", "out": "1.000E+300"}
+{"t": "{{ '%0.3F'|format(65) }}", "out": "65.000"}
+{"t": "{{ '%0.3G'|format(false) }}", "out": "0"}
+{"t": "{{ '%0.3r'|format('hello') }}", "out": "'he"}
+{"t": "{{ '%0.3a'|format(1e30) }}", "out": "1e+"}
+{"t": "{{ '%0.10d'|format(123456789.125) }}", "out": "0123456789"}
+{"t": "{{ '%0.10o'|format(0.0) }}", "err": "invalid operation: %o format: an integer is required, not float (in case:1)"}
+{"t": "{{ '%0.10x'|format(1.5) }}", "err": "invalid operation: %x format: an integer is required, not float (in case:1)"}
+{"t": "{{ '%0.10e'|format(255) }}", "out": "2.5500000000e+02"}
+{"t": "{{ '%0.10f'|format(5) }}", "out": "5.0000000000"}
+{"t": "{{ '%0.10F'|format((2**70)) }}", "out": "1180591620717411303424.0000000000"}
+{"t": "{{ '%0.10G'|format(300000) }}", "out": "300000"}
+{"t": "{{ '%0.10r'|format(none) }}", "out": "None"}
+{"t": "{{ '%0.10a'|format(true) }}", "out": "True"}
+{"t": "{{ '%01d'|format('x') }}", "err": "invalid operation: %d format: a real number is required, not str (in case:1)"}
+{"t": "{{ '%01o'|format(1e-7) }}", "err": "invalid operation: %o format: an integer is required, not float (in case:1)"}
+{"t": "{{ '%01x'|format(-0.0) }}", "err": "invalid operation: %x format: an integer is required, not float (in case:1)"}
+{"t": "{{ '%01e'|format(-1.5) }}", "out": "-1.500000e+00"}
+{"t": "{{ '%01f'|format(-255) }}", "out": "-255.000000"}
+{"t": "{{ '%01g'|format(-5) }}", "out": "-5"}
+{"t": "{{ '%01c'|format(0) }}", "out": "\u0000"}
+{"t": "{{ '%01r'|format(1e300) }}", "out": "1e+300"}
+{"t": "{{ '%01a'|format(65) }}", "out": "65"}
+{"t": "{{ '%01.0d'|format(false) }}", "out": "0"}
+{"t": "{{ '%01.0o'|format('hello') }}", "err": "invalid operation: %o format: an integer is required, not str (in case:1)"}
+{"t": "{{ '%01.0x'|format(1e30) }}", "err": "invalid operation: %x format: an integer is required, not float (in case:1)"}
+{"t": "{{ '%01.0e'|format(123456789.125) }}", "out": "1e+08"}
+{"t": "{{ '%01.0f'|format(0.0) }}", "out": "0"}
+{"t": "{{ '%01.0g'|format(1.5) }}", "out": "2"}
+{"t": "{{ '%01.0c'|format(255) }}", "out": "\u00ff"}
+{"t": "{{ '%01.0s'|format(5) }}", "out": " "}
+{"t": "{{ '%01.0a'|format((2**70)) }}", "out": " "}
+{"t": "{{ '%01.3d'|format(300000) }}", "out": "300000"}
+{"t": "{{ '%01.3o'|format(none) }}", "err": "invalid operation: %o format: an integer is required, not NoneType (in case:1)"}
+{"t": "{{ '%01.3x'|format(true) }}", "out": "001"}
+{"t": "{{ '%01.3e'|format('x') }}", "err": "invalid operation: %e format: a real number is required, not str (in case:1)"}
+{"t": "{{ '%01.3f'|format(1e-7) }}", "out": "0.000"}
+{"t": "{{ '%01.3g'|format(-0.0) }}", "out": "-0"}
+{"t": "{{ '%01.3c'|format(-1.5) }}", "err": "invalid operation: %c requires an int or a single character (in case:1)"}
+{"t": "{{ '%01.3s'|format(-255) }}", "out": "-25"}
+{"t": "{{ '%01.3%'|format(-5) }}", "err": "invalid operation: unsupported format character '%' (0x25) at index 5 (in case:1)"}
+{"t": "{{ '%01.10i'|format(0) }}", "out": "0000000000"}
+{"t": "{{ '%01.10o'|format(1e300) }}", "err": "invalid operation: %o format: an integer is required, not float (in case:1)"}
+{"t": "{{ '%01.10x'|format(65) }}", "out": "0000000041"}
+{"t": "{{ '%01.10e'|format(false) }}", "out": "0.0000000000e+00"}
+{"t": "{{ '%01.10f'|format('hello') }}", "err": "invalid operation: %f format: a real number is required, not str (in case:1)"}
+{"t": "{{ '%01.10g'|format(1e30) }}", "out": "1e+30"}
+{"t": "{{ '%01.10c'|format(123456789.125) }}", "err": "invalid operation: %c requires an int or a single character (in case:1)"}
+{"t": "{{ '%01.10s'|format(0.0) }}", "out": "0.0"}
+{"t": "{{ '%01.10%'|format(1.5) }}", "err": "invalid operation: unsupported format character '%' (0x25) at index 6 (in case:1)"}
+{"t": "{{ '%08i'|format(255) }}", "out": "00000255"}
+{"t": "{{ '%08u'|format(5) }}", "out": "00000005"}
+{"t": "{{ '%08x'|format((2**70)) }}", "out": "400000000000000000"}
+{"t": "{{ '%08e'|format(300000) }}", "out": "3.000000e+05"}
+{"t": "{{ '%08f'|format(none) }}", "err": "invalid operation: %f format: a real number is required, not NoneType (in case:1)"}
+{"t": "{{ '%08g'|format(true) }}", "out": "00000001"}
+{"t": "{{ '%08c'|format('x') }}", "out": "       x"}
+{"t": "{{ '%08s'|format(1e-7) }}", "out": "   1e-07"}
+{"t": "{{ '%08%'|format(-0.0) }}", "err": "invalid operation: unsupported format character '%' (0x25) at index 3 (in case:1)"}
+{"t": "{{ '%08.0i'|format(-1.5) }}", "out": "-0000001"}
+{"t": "{{ '%08.0u'|format(-255) }}", "out": "-0000255"}
+{"t": "{{ '%08.0X'|format(-5) }}", "out": "-0000005"}
+{"t": "{{ '%08.0E'|format(0) }}", "out": "0000E+00"}
+{"t": "{{ '%08.0f'|format(1e300) }}", "out": "1000000000000000052504760255204420248704468581108159154915854115511802457988908195786371375080447864043704443832883878176942523235360430575644792184786706982848387200926575803737830233794788090059368953234970799945081119038967640880074652742780142494579258788820056842838115669472196386865459400540160"}
+{"t": "{{ '%08.0g'|format(65) }}", "out": "0006e+01"}
+{"t": "{{ '%08.0c'|format(false) }}", "out": "       \u0000"}
+{"t": "{{ '%08.0s'|format('hello') }}", "out": "        "}
+{"t": "{{ '%08.0%'|format(1e30) }}", "err": "invalid operation: unsupported format character '%' (0x25) at index 5 (in case:1)"}
+{"t": "{{ '%08.3i'|format(123456789.125) }}", "out": "123456789"}
+{"t": "{{ '%08.3u'|format(0.0) }}", "out": "00000000"}
+{"t": "{{ '%08.3X'|format(1.5) }}", "err": "invalid operation: %X format: an integer is required, not float (in case:1)"}
+{"t": "{{ '%08.3E'|format(255) }}", "out": "2.550E+02"}
+{"t": "{{ '%08.3F'|format(5) }}", "out": "0005.000"}
+{"t": "{{ '%08.3g'|format((2**70)) }}", "out": "1.18e+21"}
+{"t": "{{ '%08.3c'|format(300000) }}", "out": "       \ud8e4\udfe0"}
+{"t": "{{ '%08.3s'|format(none) }}", "out": "     Non"}
+{"t": "{{ '%08.3%'|format(true) }}", "err": "invalid operation: unsupported format character '%' (0x25) at index 5 (in case:1)"}
+{"t": "{{ '%08.10i'|format('x') }}", "err": "invalid operation: %i format: a real number is required, not str (in case:1)"}
+{"t": "{{ '%08.10u'|format(1e-7) }}", "out": "0000000000"}
+{"t": "{{ '%08.10X'|format(-0.0) }}", "err": "invalid operation: %X format: an integer is required, not float (in case:1)"}
+{"t": "{{ '%08.10E'|format(-1.5) }}", "out": "-1.5000000000E+00"}
+{"t": "{{ '%08.10F'|format(-255) }}", "out": "-255.0000000000"}
+{"t": "{{ '%08.10G'|format(-5) }}", "out": "-0000005"}
+{"t": "{{ '%08.10r'|format(0) }}", "out": "       0"}
+{"t": "{{ '%08.10s'|format(1e300) }}", "out": "  1e+300"}
+{"t": "{{ '%08.10%'|format(65) }}", "err": "invalid operation: unsupported format character '%' (0x25) at index 6 (in case:1)"}
+{"t": "{{ '%012i'|format(false) }}", "out": "000000000000"}
+{"t": "{{ '%012u'|format('hello') }}", "err": "invalid operation: %u format: a real number is required, not str (in case:1)"}
+{"t": "{{ '%012X'|format(1e30) }}", "err": "invalid operation: %X format: an integer is required, not float (in case:1)"}
+{"t": "{{ '%012E'|format(123456789.125) }}", "out": "1.234568E+08"}
+{"t": "{{ '%012F'|format(0.0) }}", "out": "00000.000000"}
+{"t": "{{ '%012G'|format(1.5) }}", "out": "0000000001.5"}
+{"t": "{{ '%012r'|format(255) }}", "out": "         255"}
+{"t": "{{ '%012a'|format(5) }}", "out": "           5"}
+{"t": "{{ '%012%'|format((2**70)) }}", "err": "invalid operation: unsupported format character '%' (0x25) at index 4 (in case:1)"}
+{"t": "{{ '%012.0i'|format(300000) }}", "out": "000000300000"}
+{"t": "{{ '%012.0u'|format(none) }}", "err": "invalid operation: %u format: a real number is required, not NoneType (in case:1)"}
+{"t": "{{ '%012.0X'|format(true) }}", "out": "000000000001"}
+{"t": "{{ '%012.0E'|format('x') }}", "err": "invalid operation: %E format: a real number is required, not str (in case:1)"}
+{"t": "{{ '%012.0F'|format(1e-7) }}", "out": "000000000000"}
+{"t": "{{ '%012.0G'|format(-0.0) }}", "out": "-00000000000"}
+{"t": "{{ '%012.0r'|format(-1.5) }}", "out": "            "}
+{"t": "{{ '%012.0a'|format(-255) }}", "out": "            "}
+{"t": "{{ '%012.3d'|format(-5) }}", "out": "-00000000005"}
+{"t": "{{ '%012.3o'|format(0) }}", "out": "000000000000"}
+{"t": "{{ '%012.3u'|format(1e300) }}", "out": "1000000000000000052504760255204420248704468581108159154915854115511802457988908195786371375080447864043704443832883878176942523235360430575644792184786706982848387200926575803737830233794788090059368953234970799945081119038967640880074652742780142494579258788820056842838115669472196386865459400540160"}
+{"t": "{{ '%012.3X'|format(65) }}", "out": "000000000041"}
+{"t": "{{ '%012.3E'|format(false) }}", "out": "0000.000E+00"}
+{"t": "{{ '%012.3F'|format('hello') }}", "err": "invalid operation: %F format: a real number is required, not str (in case:1)"}
+{"t": "{{ '%012.3G'|format(1e30) }}", "out": "00000001E+30"}
+{"t": "{{ '%012.3r'|format(123456789.125) }}", "out": "         123"}
+{"t": "{{ '%012.3a'|format(0.0) }}", "out": "         0.0"}
+{"t": "{{ '%012.10d'|format(1.5) }}", "out": "000000000001"}
+{"t": "{{ '%012.10o'|format(255) }}", "out": "000000000377"}
+{"t": "{{ '%012.10x'|format(5) }}", "out": "000000000005"}
+{"t": "{{ '%012.10X'|format((2**70)) }}", "out": "400000000000000000"}
+{"t": "{{ '%012.10E'|format(300000) }}", "out": "3.0000000000E+05"}
+{"t": "{{ '%012.10F'|format(none) }}", "err": "invalid operation: %F format: a real number is required, not NoneType (in case:1)"}
+{"t": "{{ '%012.10G'|format(true) }}", "out": "000000000001"}
+{"t": "{{ '%012.10r'|format('x') }}", "out": "         'x'"}
+{"t": "{{ '%012.10a'|format(1e-7) }}", "out": "       1e-07"}
+{"t": "{{ '%+0d'|format(-0.0) }}", "out": "+0"}
+{"t": "{{ '%+0o'|format(-1.5) }}", "err": "invalid operation: %o format: an integer is required, not float (in case:1)"}
+{"t": "{{ '%+0x'|format(-255) }}", "out": "-ff"}
+{"t": "{{ '%+0e'|format(-5) }}", "out": "-5.000000e+00"}
+{"t": "{{ '%+0f'|format(0) }}", "out": "+0.000000"}
+{"t": "{{ '%+0F'|format(1e300) }}", "out": "+1000000000000000052504760255204420248704468581108159154915854115511802457988908195786371375080447864043704443832883878176942523235360430575644792184786706982848387200926575803737830233794788090059368953234970799945081119038967640880074652742780142494579258788820056842838115669472196386865459400540160.000000"}
+{"t": "{{ '%+0G'|format(65) }}", "out": "+65"}
+{"t": "{{ '%+0r'|format(false) }}", "out": "False"}
+{"t": "{{ '%+0a'|format('hello') }}", "out": "'hello'"}
+{"t": "{{ '%+0.0d'|format(1e30) }}", "out": "+1000000000000000019884624838656"}
+{"t": "{{ '%+0.0o'|format(123456789.125) }}", "err": "invalid operation: %o format: an integer is required, not float (in case:1)"}
+{"t": "{{ '%+0.0x'|format(0.0) }}", "err": "invalid operation: %x format: an integer is required, not float (in case:1)"}
+{"t": "{{ '%+0.0e'|format(1.5) }}", "out": "+2e+00"}
+{"t": "{{ '%+0.0f'|format(255) }}", "out": "+255"}
+{"t": "{{ '%+0.0g'|format(5) }}", "out": "+5"}
+{"t": "{{ '%+0.0G'|format((2**70)) }}", "out": "+1E+21"}
+{"t": "{{ '%+0.0r'|format(300000) }}", "out": ""}
+{"t": "{{ '%+0.0a'|format(none) }}", "out": ""}
+{"t": "{{ '%+0.3d'|format(true) }}", "out": "+001"}
+{"t": "{{ '%+0.3o'|format('x') }}", "err": "invalid operation: %o format: an integer is required, not str (in case:1)"}
+{"t": "{{ '%+0.3x'|format(1e-7) }}", "err": "invalid operation: %x format: an integer is required, not float (in case:1)"}
+{"t": "{{ '%+0.3e'|format(-0.0) }}", "out": "-0.000e+00"}
+{"t": "{{ '%+0.3f'|format(-1.5) }}", "out": "-1.500"}
+{"t": "{{ '%+0.3g'|format(-255) }}", "out": "-255"}
+{"t": "{{ '%+0.3c'|format(-5) }}", "err": "invalid operation: %c arg not in range(0x110000) (in case:1)"}
+{"t": "{{ '%+0.3s'|format(0) }}", "out": "0"}
+{"t": "{{ '%+0.3a'|format(1e300) }}", "out": "1e+"}
+{"t": "{{ '%+0.10d'|format(65) }}", "out": "+0000000065"}
+{"t": "{{ '%+0.10o'|format(false) }}", "out": "+0000000000"}
+{"t": "{{ '%+0.10x'|format('hello') }}", "err": "invalid operation: %x format: an integer is required, not str (in case:1)"}
+{"t": "{{ '%+0.10e'|format(1e30) }}", "out": "+1.0000000000e+30"}
+{"t": "{{ '%+0.10f'|format(123456789.125) }}", "out": "+123456789.1250000000"}
+{"t": "{{ '%+0.10g'|format(0.0) }}", "out": "+0"}
+{"t": "{{ '%+0.10c'|format(1.5) }}", "err": "invalid operation: %c requires an int or a single character (in case:1)"}
+{"t": "{{ '%+0.10s'|format(255) }}", "out": "255"}
+{"t": "{{ '%+0.10%'|format(5) }}", "err": "invalid operation: unsupported format character '%' (0x25) at index 6 (in case:1)"}
+{"t": "{{ '%+01d'|format((2**70)) }}", "out": "+1180591620717411303424"}
+{"t": "{{ '%+01o'|format(300000) }}", "out": "+1111740"}
+{"t": "{{ '%+01x'|format(none) }}", "err": "invalid operation: %x format: an integer is required, not NoneType (in case:1)"}
+{"t": "{{ '%+01e'|format(true) }}", "out": "+1.000000e+00"}
+{"t": "{{ '%+01f'|format('x') }}", "err": "invalid operation: %f format: a real number is required, not str (in case:1)"}
+{"t": "{{ '%+01g'|format(1e-7) }}", "out": "+1e-07"}
+{"t": "{{ '%+01c'|format(-0.0) }}", "err": "invalid operation: %c requires an int or a single character (in case:1)"}
+{"t": "{{ '%+01s'|format(-1.5) }}", "out": "-1.5"}
+{"t": "{{ '%+01%'|format(-255) }}", "err": "invalid operation: unsupported format character '%' (0x25) at index 4 (in case:1)"}
+{"t": "{{ '%+01.0i'|format(-5) }}", "out": "-5"}
+{"t": "{{ '%+01.0u'|format(0) }}", "out": "+0"}
+{"t": "{{ '%+01.0x'|format(1e300) }}", "err": "invalid operation: %x format: an integer is required, not float (in case:1)"}
+{"t": "{{ '%+01.0e'|format(65) }}", "out": "+6e+01"}
+{"t": "{{ '%+01.0f'|format(false) }}", "out": "+0"}
+{"t": "{{ '%+01.0g'|format('hello') }}", "err": "invalid operation: %g format: a real number is required, not str (in case:1)"}
+{"t": "{{ '%+01.0c'|format(1e30) }}", "err": "invalid operation: %c requires an int or a single character (in case:1)"}
+{"t": "{{ '%+01.0s'|format(123456789.125) }}", "out": " "}
+{"t": "{{ '%+01.0%'|format(0.0) }}", "err": "invalid operation: unsupported format character '%' (0x25) at index 6 (in case:1)"}
+{"t": "{{ '%+01.3i'|format(1.5) }}", "out": "+001"}
+{"t": "{{ '%+01.3u'|format(255) }}", "out": "+255"}
+{"t": "{{ '%+01.3X'|format(5) }}", "out": "+005"}
+{"t": "{{ '%+01.3e'|format((2**70)) }}", "out": "+1.181e+21"}
+{"t": "{{ '%+01.3f'|format(300000) }}", "out": "+300000.000"}
+{"t": "{{ '%+01.3g'|format(none) }}", "err": "invalid operation: %g format: a real number is required, not NoneType (in case:1)"}
+{"t": "{{ '%+01.3c'|format(true) }}", "out": "\u0001"}
+{"t": "{{ '%+01.3s'|format('x') }}", "out": "x"}
+{"t": "{{ '%+01.3%'|format(1e-7) }}", "err": "invalid operation: unsupported format character '%' (0x25) at index 6 (in case:1)"}
+{"t": "{{ '%+01.10i'|format(-0.0) }}", "out": "+0000000000"}
+{"t": "{{ '%+01.10u'|format(-1.5) }}", "out": "-0000000001"}
+{"t": "{{ '%+01.10X'|format(-255) }}", "out": "-00000000FF"}
+{"t": "{{ '%+01.10E'|format(-5) }}", "out": "-5.0000000000E+00"}
+{"t": "{{ '%+01.10F'|format(0) }}", "out": "+0.0000000000"}
+{"t": "{{ '%+01.10g'|format(1e300) }}", "out": "+1e+300"}
+{"t": "{{ '%+01.10c'|format(65) }}", "out": "A"}
+{"t": "{{ '%+01.10s'|format(false) }}", "out": "False"}
+{"t": "{{ '%+01.10%'|format('hello') }}", "err": "invalid operation: unsupported format character '%' (0x25) at index 7 (in case:1)"}
+{"t": "{{ '%+08i'|format(1e30) }}", "out": "+1000000000000000019884624838656"}
+{"t": "{{ '%+08u'|format(123456789.125) }}", "out": "+123456789"}
+{"t": "{{ '%+08X'|format(0.0) }}", "err": "invalid operation: %X format: an integer is required, not float (in case:1)"}
+{"t": "{{ '%+08E'|format(1.5) }}", "out": "+1.500000E+00"}
+{"t": "{{ '%+08F'|format(255) }}", "out": "+255.000000"}
+{"t": "{{ '%+08G'|format(5) }}", "out": "+0000005"}
+{"t": "{{ '%+08c'|format((2**70)) }}", "err": "invalid operation: %c arg not in range(0x110000) (in case:1)"}
+{"t": "{{ '%+08s'|format(300000) }}", "out": "  300000"}
+{"t": "{{ '%+08%'|format(none) }}", "err": "invalid operation: unsupported format character '%' (0x25) at index 4 (in case:1)"}
+{"t": "{{ '%+08.0i'|format(true) }}", "out": "+0000001"}
+{"t": "{{ '%+08.0u'|format('x') }}", "err": "invalid operation: %u format: a real number is required, not str (in case:1)"}
+{"t": "{{ '%+08.0X'|format(1e-7) }}", "err": "invalid operation: %X format: an integer is required, not float (in case:1)"}
+{"t": "{{ '%+08.0E'|format(-0.0) }}", "out": "-000E+00"}
+{"t": "{{ '%+08.0F'|format(-1.5) }}", "out": "-0000002"}
+{"t": "{{ '%+08.0G'|format(-255) }}", "out": "-003E+02"}
+{"t": "{{ '%+08.0r'|format(-5) }}", "out": "        "}
+{"t": "{{ '%+08.0a'|format(0) }}", "out": "        "}
+{"t": "{{ '%+08.0%'|format(1e300) }}", "err": "invalid operation: unsupported format character '%' (0x25) at index 6 (in case:1)"}
+{"t": "{{ '%+08.3i'|format(65) }}", "out": "+0000065"}
+{"t": "{{ '%+08.3u'|format(false) }}", "out": "+0000000"}
+{"t": "{{ '%+08.3X'|format('hello') }}", "err": "invalid operation: %X format: an integer is required, not str (in case:1)"}
+{"t": "{{ '%+08.3E'|format(1e30) }}", "out": "+1.000E+30"}
+{"t": "{{ '%+08.3F'|format(123456789.125) }}", "out": "+123456789.125"}
+{"t": "{{ '%+08.3G'|format(0.0) }}", "out": "+0000000"}
+{"t": "{{ '%+08.3r'|format(1.5) }}", "out": "     1.5"}
+{"t": "{{ '%+08.3a'|format(255) }}", "out": "     255"}
+{"t": "{{ '%+08.10d'|format(5) }}", "out": "+0000000005"}
+{"t": "{{ '%+08.10i'|format((2**70)) }}", "out": "+1180591620717411303424"}
+{"t": "{{ '%+08.10u'|format(300000) }}", "out": "+0000300000"}
+{"t": "{{ '%+08.10X'|format(none) }}", "err": "invalid operation: %X format: an integer is required, not NoneType (in case:1)"}
+{"t": "{{ '%+08.10E'|format(true) }}", "out": "+1.0000000000E+00"}
+{"t": "{{ '%+08.10F'|format('x') }}", "err": "invalid operation: %F format: a real number is required, not str (in case:1)"}
+{"t": "{{ '%+08.10G'|format(1e-7) }}", "out": "+001E-07"}
+{"t": "{{ '%+08.10r'|format(-0.0) }}", "out": "    -0.0"}
+{"t": "{{ '%+08.10a'|format(-1.5) }}", "out": "    -1.5"}
+{"t": "{{ '%+012d'|format(-255) }}", "out": "-00000000255"}
+{"t": "{{ '%+012o'|format(-5) }}", "out": "-00000000005"}
+{"t": "{{ '%+012x'|format(0) }}", "out": "+00000000000"}
+{"t": "{{ '%+012X'|format(1e300) }}", "err": "invalid operation: %X format: an integer is required, not float (in case:1)"}
+{"t": "{{ '%+012E'|format(65) }}", "out": "+6.500000E+01"}
+{"t": "{{ '%+012F'|format(false) }}", "out": "+0000.000000"}
+{"t": "{{ '%+012G'|format('hello') }}", "err": "invalid operation: %G format: a real number is required, not str (in case:1)"}
+{"t": "{{ '%+012r'|format(1e30) }}", "out": "       1e+30"}
+{"t": "{{ '%+012a'|format(123456789.125) }}", "out": "123456789.125"}
+{"t": "{{ '%+012.0d'|format(0.0) }}", "out": "+00000000000"}
+{"t": "{{ '%+012.0o'|format(1.5) }}", "err": "invalid operation: %o format: an integer is required, not float (in case:1)"}
+{"t": "{{ '%+012.0x'|format(255) }}", "out": "+000000000ff"}
+{"t": "{{ '%+012.0e'|format(5) }}", "out": "+0000005e+00"}
+{"t": "{{ '%+012.0E'|format((2**70)) }}", "out": "+0000001E+21"}
+{"t": "{{ '%+012.0F'|format(300000) }}", "out": "+00000300000"}
+{"t": "{{ '%+012.0G'|format(none) }}", "err": "invalid operation: %G format: a real number is required, not NoneType (in case:1)"}
+{"t": "{{ '%+012.0r'|format(true) }}", "out": "            "}
+{"t": "{{ '%+012.0a'|format('x') }}", "out": "            "}
+{"t": "{{ '%+012.3d'|format(1e-7) }}", "out": "+00000000000"}
+{"t": "{{ '%+012.3o'|format(-0.0) }}", "err": "invalid operation: %o format: an integer is required, not float (in case:1)"}
+{"t": "{{ '%+012.3x'|format(-1.5) }}", "err": "invalid operation: %x format: an integer is required, not float (in case:1)"}
+{"t": "{{ '%+012.3e'|format(-255) }}", "out": "-002.550e+02"}
+{"t": "{{ '%+012.3f'|format(-5) }}", "out": "-0000005.000"}
+{"t": "{{ '%+012.3g'|format(0) }}", "out": "+00000000000"}
+{"t": "{{ '%+012.3G'|format(1e300) }}", "out": "+000001E+300"}
+{"t": "{{ '%+012.3r'|format(65) }}", "out": "          65"}
+{"t": "{{ '%+012.3a'|format(false) }}", "out": "         Fal"}
+{"t": "{{ '%+012.10d'|format('hello') }}", "err": "invalid operation: %d format: a real number is required, not str (in case:1)"}
+{"t": "{{ '%+012.10o'|format(1e30) }}", "err": "invalid operation: %o format: an integer is required, not float (in case:1)"}
+{"t": "{{ '%+012.10x'|format(123456789.125) }}", "err": "invalid operation: %x format: an integer is required, not float (in case:1)"}
+{"t": "{{ '%+012.10e'|format(0.0) }}", "out": "+0.0000000000e+00"}
+{"t": "{{ '%+012.10f'|format(1.5) }}", "out": "+1.5000000000"}
+{"t": "{{ '%+012.10g'|format(255) }}", "out": "+00000000255"}
+{"t": "{{ '%+012.10c'|format(5) }}", "out": "           \u0005"}
+{"t": "{{ '%+012.10r'|format((2**70)) }}", "out": "  1180591620"}
+{"t": "{{ '%+012.10a'|format(300000) }}", "out": "      300000"}
+{"t": "{{ '%-#d'|format(none) }}", "err": "invalid operation: %d format: a real number is required, not NoneType (in case:1)"}
+{"t": "{{ '%-#o'|format(true) }}", "out": "0o1"}
+{"t": "{{ '%-#x'|format('x') }}", "err": "invalid operation: %x format: an integer is required, not str (in case:1)"}
+{"t": "{{ '%-#e'|format(1e-7) }}", "out": "1.000000e-07"}
+{"t": "{{ '%-#f'|format(-0.0) }}", "out": "-0.000000"}
+{"t": "{{ '%-#g'|format(-1.5) }}", "out": "-1.50000"}
+{"t": "{{ '%-#c'|format(-255) }}", "err": "invalid operation: %c arg not in range(0x110000) (in case:1)"}
+{"t": "{{ '%-#s'|format(-5) }}", "out": "-5"}
+{"t": "{{ '%-#%'|format(0) }}", "err": "invalid operation: unsupported format character '%' (0x25) at index 3 (in case:1)"}
+{"t": "{{ '%-#.0d'|format(1e300) }}", "out": "1000000000000000052504760255204420248704468581108159154915854115511802457988908195786371375080447864043704443832883878176942523235360430575644792184786706982848387200926575803737830233794788090059368953234970799945081119038967640880074652742780142494579258788820056842838115669472196386865459400540160"}
+{"t": "{{ '%-#.0o'|format(65) }}", "out": "0o101"}
+{"t": "{{ '%-#.0x'|format(false) }}", "out": "0x0"}
+{"t": "{{ '%-#.0e'|format('hello') }}", "err": "invalid operation: %e format: a real number is required, not str (in case:1)"}
+{"t": "{{ '%-#.0f'|format(1e30) }}", "out": "1000000000000000019884624838656."}
+{"t": "{{ '%-#.0g'|format(123456789.125) }}", "out": "1.e+08"}
+{"t": "{{ '%-#.0c'|format(0.0) }}", "err": "invalid operation: %c requires an int or a single character (in case:1)"}
+{"t": "{{ '%-#.0s'|format(1.5) }}", "out": ""}
+{"t": "{{ '%-#.0%'|format(255) }}", "err": "invalid operation: unsupported format character '%' (0x25) at index 5 (in case:1)"}
+{"t": "{{ '%-#.3i'|format(5) }}", "out": "005"}
+{"t": "{{ '%-#.3o'|format((2**70)) }}", "out": "0o200000000000000000000000"}
+{"t": "{{ '%-#.3x'|format(300000) }}", "out": "0x493e0"}
+{"t": "{{ '%-#.3e'|format(none) }}", "err": "invalid operation: %e format: a real number is required, not NoneType (in case:1)"}
+{"t": "{{ '%-#.3f'|format(true) }}", "out": "1.000"}
+{"t": "{{ '%-#.3g'|format('x') }}", "err": "invalid operation: %g format: a real number is required, not str (in case:1)"}
+{"t": "{{ '%-#.3c'|format(1e-7) }}", "err": "invalid operation: %c requires an int or a single character (in case:1)"}
+{"t": "{{ '%-#.3s'|format(-0.0) }}", "out": "-0."}
+{"t": "{{ '%-#.3%'|format(-1.5) }}", "err": "invalid operation: unsupported format character '%' (0x25) at index 5 (in case:1)"}
+{"t": "{{ '%-#.10i'|format(-255) }}", "out": "-0000000255"}
+{"t": "{{ '%-#.10u'|format(-5) }}", "out": "-0000000005"}
+{"t": "{{ '%-#.10X'|format(0) }}", "out": "0X0000000000"}
+{"t": "{{ '%-#.10e'|format(1e300) }}", "out": "1.0000000000e+300"}
+{"t": "{{ '%-#.10f'|format(65) }}", "out": "65.0000000000"}
+{"t": "{{ '%-#.10g'|format(false) }}", "out": "0.000000000"}
+{"t": "{{ '%-#.10c'|format('hello') }}", "err": "invalid operation: %c requires an int or a single character (in case:1)"}
+{"t": "{{ '%-#.10s'|format(1e30) }}", "out": "1e+30"}
+{"t": "{{ '%-#.10%'|format(123456789.125) }}", "err": "invalid operation: unsupported format character '%' (0x25) at index 6 (in case:1)"}
+{"t": "{{ '%-#1i'|format(0.0) }}", "out": "0"}
+{"t": "{{ '%-#1u'|format(1.5) }}", "out": "1"}
+{"t": "{{ '%-#1X'|format(255) }}", "out": "0XFF"}
+{"t": "{{ '%-#1E'|format(5) }}", "out": "5.000000E+00"}
+{"t": "{{ '%-#1f'|format((2**70)) }}", "out": "1180591620717411303424.000000"}
+{"t": "{{ '%-#1g'|format(300000) }}", "out": "300000."}
+{"t": "{{ '%-#1c'|format(none) }}", "err": "invalid operation: %c requires an int or a single character (in case:1)"}
+{"t": "{{ '%-#1s'|format(true) }}", "out": "True"}
+{"t": "{{ '%-#1%'|format('x') }}", "err": "invalid operation: unsupported format character '%' (0x25) at index 4 (in case:1)"}
+{"t": "{{ '%-#1.0i'|format(1e-7) }}", "out": "0"}
+{"t": "{{ '%-#1.0u'|format(-0.0) }}", "out": "0"}
+{"t": "{{ '%-#1.0X'|format(-1.5) }}", "err": "invalid operation: %X format: an integer is required, not float (in case:1)"}
+{"t": "{{ '%-#1.0E'|format(-255) }}", "out": "-3.E+02"}
+{"t": "{{ '%-#1.0F'|format(-5) }}", "out": "-5."}
+{"t": "{{ '%-#1.0G'|format(0) }}", "out": "0."}
+{"t": "{{ '%-#1.0c'|format(1e300) }}", "err": "invalid operation: %c requires an int or a single character (in case:1)"}
+{"t": "{{ '%-#1.0s'|format(65) }}", "out": " "}
+{"t": "{{ '%-#1.0%'|format(false) }}", "err": "invalid operation: unsupported format character '%' (0x25) at index 6 (in case:1)"}
+{"t": "{{ '%-#1.3i'|format('hello') }}", "err": "invalid operation: %i format: a real number is required, not str (in case:1)"}
+{"t": "{{ '%-#1.3u'|format(1e30) }}", "out": "1000000000000000019884624838656"}
+{"t": "{{ '%-#1.3X'|format(123456789.125) }}", "err": "invalid operation: %X format: an integer is required, not float (in case:1)"}
+{"t": "{{ '%-#1.3E'|format(0.0) }}", "out": "0.000E+00"}
+{"t": "{{ '%-#1.3F'|format(1.5) }}", "out": "1.500"}
+{"t": "{{ '%-#1.3G'|format(255) }}", "out": "255."}
+{"t": "{{ '%-#1.3r'|format(5) }}", "out": "5"}
+{"t": "{{ '%-#1.3s'|format((2**70)) }}", "out": "118"}
+{"t": "{{ '%-#1.3%'|format(300000) }}", "err": "invalid operation: unsupported format character '%' (0x25) at index 6 (in case:1)"}
+{"t": "{{ '%-#1.10i'|format(none) }}", "err": "invalid operation: %i format: a real number is required, not NoneType (in case:1)"}
+{"t": "{{ '%-#1.10u'|format(true) }}", "out": "0000000001"}
+{"t": "{{ '%-#1.10X'|format('x') }}", "err": "invalid operation: %X format: an integer is required, not str (in case:1)"}
+{"t": "{{ '%-#1.10E'|format(1e-7) }}", "out": "1.0000000000E-07"}
+{"t": "{{ '%-#1.10F'|format(-0.0) }}", "out": "-0.0000000000"}
+{"t": "{{ '%-#1.10G'|format(-1.5) }}", "out": "-1.500000000"}
+{"t": "{{ '%-#1.10r'|format(-255) }}", "out": "-255"}
+{"t": "{{ '%-#1.10a'|format(-5) }}", "out": "-5"}
+{"t": "{{ '%-#8d'|format(0) }}", "out": "0       "}
+{"t": "{{ '%-#8i'|format(1e300) }}", "out": "1000000000000000052504760255204420248704468581108159154915854115511802457988908195786371375080447864043704443832883878176942523235360430575644792184786706982848387200926575803737830233794788090059368953234970799945081119038967640880074652742780142494579258788820056842838115669472196386865459400540160"}
+{"t": "{{ '%-#8u'|format(65) }}", "out": "65      "}
+{"t": "{{ '%-#8X'|format(false) }}", "out": "0X0     "}
+{"t": "{{ '%-#8E'|format('hello') }}", "err": "invalid operation: %E format: a real number is required, not str (in case:1)"}
+{"t": "{{ '%-#8F'|format(1e30) }}", "out": "1000000000000000019884624838656.000000"}
+{"t": "{{ '%-#8G'|format(123456789.125) }}", "out": "1.23457E+08"}
+{"t": "{{ '%-#8r'|format(0.0) }}", "out": "0.0     "}
+{"t": "{{ '%-#8a'|format(1.5) }}", "out": "1.5     "}
+{"t": "{{ '%-#8.0d'|format(255) }}", "out": "255     "}
+{"t": "{{ '%-#8.0o'|format(5) }}", "out": "0o5     "}
+{"t": "{{ '%-#8.0u'|format((2**70)) }}", "out": "1180591620717411303424"}
+{"t": "{{ '%-#8.0X'|format(300000) }}", "out": "0X493E0 "}
+{"t": "{{ '%-#8.0E'|format(none) }}", "err": "invalid operation: %E format: a real number is required, not NoneType (in case:1)"}
+{"t": "{{ '%-#8.0F'|format(true) }}", "out": "1.      "}
+{"t": "{{ '%-#8.0G'|format('x') }}", "err": "invalid operation: %G format: a real number is required, not str (in case:1)"}
+{"t": "{{ '%-#8.0r'|format(1e-7) }}", "out": "        "}
+{"t": "{{ '%-#8.0a'|format(-0.0) }}", "out": "        "}
+{"t": "{{ '%-#8.3d'|format(-1.5) }}", "out": "-001    "}
+{"t": "{{ '%-#8.3o'|format(-255) }}", "out": "-0o377  "}
+{"t": "{{ '%-#8.3x'|format(-5) }}", "out": "-0x005  "}
+{"t": "{{ '%-#8.3e'|format(0) }}", "out": "0.000e+00"}
+{"t": "{{ '%-#8.3E'|format(1e300) }}", "out": "1.000E+300"}
+{"t": "{{ '%-#8.3F'|format(65) }}", "out": "65.000  "}
+{"t": "{{ '%-#8.3G'|format(false) }}", "out": "0.00    "}
+{"t": "{{ '%-#8.3r'|format('hello') }}", "out": "'he     "}
+{"t": "{{ '%-#8.3a'|format(1e30) }}", "out": "1e+     "}
+{"t": "{{ '%-#8.10d'|format(123456789.125) }}", "out": "0123456789"}
+{"t": "{{ '%-#8.10o'|format(0.0) }}", "err": "invalid operation: %o format: an integer is required, not float (in case:1)"}
+{"t": "{{ '%-#8.10x'|format(1.5) }}", "err": "invalid operation: %x format: an integer is required, not float (in case:1)"}
+{"t": "{{ '%-#8.10e'|format(255) }}", "out": "2.5500000000e+02"}
+{"t": "{{ '%-#8.10f'|format(5) }}", "out": "5.0000000000"}
+{"t": "{{ '%-#8.10F'|format((2**70)) }}", "out": "1180591620717411303424.0000000000"}
+{"t": "{{ '%-#8.10G'|format(300000) }}", "out": "300000.0000"}
+{"t": "{{ '%-#8.10r'|format(none) }}", "out": "None    "}
+{"t": "{{ '%-#8.10a'|format(true) }}", "out": "True    "}
+{"t": "{{ '%-#12d'|format('x') }}", "err": "invalid operation: %d format: a real number is required, not str (in case:1)"}
+{"t": "{{ '%-#12o'|format(1e-7) }}", "err": "invalid operation: %o format: an integer is required, not float (in case:1)"}
+{"t": "{{ '%-#12x'|format(-0.0) }}", "err": "invalid operation: %x format: an integer is required, not float (in case:1)"}
+{"t": "{{ '%-#12e'|format(-1.5) }}", "out": "-1.500000e+00"}
+{"t": "{{ '%-#12f'|format(-255) }}", "out": "-255.000000 "}
+{"t": "{{ '%-#12g'|format(-5) }}", "out": "-5.00000    "}
+{"t": "{{ '%-#12c'|format(0) }}", "out": "\u0000           "}
+{"t": "{{ '%-#12r'|format(1e300) }}", "out": "1e+300      "}
+{"t": "{{ '%-#12a'|format(65) }}", "out": "65          "}
+{"t": "{{ '%-#12.0d'|format(false) }}", "out": "0           "}
+{"t": "{{ '%-#12.0o'|format('hello') }}", "err": "invalid operation: %o format: an integer is required, not str (in case:1)"}
+{"t": "{{ '%-#12.0x'|format(1e30) }}", "err": "invalid operation: %x format: an integer is required, not float (in case:1)"}
+{"t": "{{ '%-#12.0e'|format(123456789.125) }}", "out": "1.e+08      "}
+{"t": "{{ '%-#12.0f'|format(0.0) }}", "out": "0.          "}
+{"t": "{{ '%-#12.0g'|format(1.5) }}", "out": "2.          "}
+{"t": "{{ '%-#12.0c'|format(255) }}", "out": "\u00ff           "}
+{"t": "{{ '%-#12.0s'|format(5) }}", "out": "            "}
+{"t": "{{ '%-#12.0a'|format((2**70)) }}", "out": "            "}
+{"t": "{{ '%-#12.3d'|format(300000) }}", "out": "300000      "}
+{"t": "{{ '%-#12.3o'|format(none) }}", "err": "invalid operation: %o format: an integer is required, not NoneType (in case:1)"}
+{"t": "{{ '%-#12.3x'|format(true) }}", "out": "0x001       "}
+{"t": "{{ '%-#12.3e'|format('x') }}", "err": "invalid operation: %e format: a real number is required, not str (in case:1)"}
+{"t": "{{ '%-#12.3f'|format(1e-7) }}", "out": "0.000       "}
+{"t": "{{ '%-#12.3g'|format(-0.0) }}", "out": "-0.00       "}
+{"t": "{{ '%-#12.3c'|format(-1.5) }}", "err": "invalid operation: %c requires an int or a single character (in case:1)"}
+{"t": "{{ '%-#12.3s'|format(-255) }}", "out": "-25         "}
+{"t": "{{ '%-#12.3%'|format(-5) }}", "err": "invalid operation: unsupported format character '%' (0x25) at index 7 (in case:1)"}
+{"t": "{{ '%-#12.10i'|format(0) }}", "out": "0000000000  "}
+{"t": "{{ '%-#12.10o'|format(1e300) }}", "err": "invalid operation: %o format: an integer is required, not float (in case:1)"}
+{"t": "{{ '%-#12.10x'|format(65) }}", "out": "0x0000000041"}
+{"t": "{{ '%-#12.10e'|format(false) }}", "out": "0.0000000000e+00"}
+{"t": "{{ '%-#12.10f'|format('hello') }}", "err": "invalid operation: %f format: a real number is required, not str (in case:1)"}
+{"t": "{{ '%-#12.10g'|format(1e30) }}", "out": "1.000000000e+30"}
+{"t": "{{ '%-#12.10c'|format(123456789.125) }}", "err": "invalid operation: %c requires an int or a single character (in case:1)"}
+{"t": "{{ '%-#12.10s'|format(0.0) }}", "out": "0.0         "}
+{"t": "{{ '%-#12.10%'|format(1.5) }}", "err": "invalid operation: unsupported format character '%' (0x25) at index 8 (in case:1)"}
+{"t": "{{ '%0#i'|format(255) }}", "out": "255"}
+{"t": "{{ '%0#u'|format(5) }}", "out": "5"}
+{"t": "{{ '%0#x'|format((2**70)) }}", "out": "0x400000000000000000"}
+{"t": "{{ '%0#e'|format(300000) }}", "out": "3.000000e+05"}
+{"t": "{{ '%0#f'|format(none) }}", "err": "invalid operation: %f format: a real number is required, not NoneType (in case:1)"}
+{"t": "{{ '%0#g'|format(true) }}", "out": "1.00000"}
+{"t": "{{ '%0#c'|format('x') }}", "out": "x"}
+{"t": "{{ '%0#s'|format(1e-7) }}", "out": "1e-07"}
+{"t": "{{ '%0#%'|format(-0.0) }}", "err": "invalid operation: unsupported format character '%' (0x25) at index 3 (in case:1)"}
+{"t": "{{ '%0#.0i'|format(-1.5) }}", "out": "-1"}
+{"t": "{{ '%0#.0u'|format(-255) }}", "out": "-255"}
+{"t": "{{ '%0#.0X'|format(-5) }}", "out": "-0X5"}
+{"t": "{{ '%0#.0E'|format(0) }}", "out": "0.E+00"}
+{"t": "{{ '%0#.0f'|format(1e300) }}", "out": "1000000000000000052504760255204420248704468581108159154915854115511802457988908195786371375080447864043704443832883878176942523235360430575644792184786706982848387200926575803737830233794788090059368953234970799945081119038967640880074652742780142494579258788820056842838115669472196386865459400540160."}
+{"t": "{{ '%0#.0g'|format(65) }}", "out": "6.e+01"}
+{"t": "{{ '%0#.0c'|format(false) }}", "out": "\u0000"}
+{"t": "{{ '%0#.0s'|format('hello') }}", "out": ""}
+{"t": "{{ '%0#.0%'|format(1e30) }}", "err": "invalid operation: unsupported format character '%' (0x25) at index 5 (in case:1)"}
+{"t": "{{ '%0#.3i'|format(123456789.125) }}", "out": "123456789"}
+{"t": "{{ '%0#.3u'|format(0.0) }}", "out": "000"}
+{"t": "{{ '%0#.3X'|format(1.5) }}", "err": "invalid operation: %X format: an integer is required, not float (in case:1)"}
+{"t": "{{ '%0#.3E'|format(255) }}", "out": "2.550E+02"}
+{"t": "{{ '%0#.3F'|format(5) }}", "out": "5.000"}
+{"t": "{{ '%0#.3g'|format((2**70)) }}", "out": "1.18e+21"}
+{"t": "{{ '%0#.3c'|format(300000) }}", "out": "\ud8e4\udfe0"}
+{"t": "{{ '%0#.3s'|format(none) }}", "out": "Non"}
+{"t": "{{ '%0#.3%'|format(true) }}", "err": "invalid operation: unsupported format character '%' (0x25) at index 5 (in case:1)"}
+{"t": "{{ '%0#.10i'|format('x') }}", "err": "invalid operation: %i format: a real number is required, not str (in case:1)"}
+{"t": "{{ '%0#.10u'|format(1e-7) }}", "out": "0000000000"}
+{"t": "{{ '%0#.10X'|format(-0.0) }}", "err": "invalid operation: %X format: an integer is required, not float (in case:1)"}
+{"t": "{{ '%0#.10E'|format(-1.5) }}", "out": "-1.5000000000E+00"}
+{"t": "{{ '%0#.10F'|format(-255) }}", "out": "-255.0000000000"}
+{"t": "{{ '%0#.10G'|format(-5) }}", "out": "-5.000000000"}
+{"t": "{{ '%0#.10r'|format(0) }}", "out": "0"}
+{"t": "{{ '%0#.10s'|format(1e300) }}", "out": "1e+300"}
+{"t": "{{ '%0#.10%'|format(65) }}", "err": "invalid operation: unsupported format character '%' (0x25) at index 6 (in case:1)"}
+{"t": "{{ '%0#1i'|format(false) }}", "out": "0"}
+{"t": "{{ '%0#1u'|format('hello') }}", "err": "invalid operation: %u format: a real number is required, not str (in case:1)"}
+{"t": "{{ '%0#1X'|format(1e30) }}", "err": "invalid operation: %X format: an integer is required, not float (in case:1)"}
+{"t": "{{ '%0#1E'|format(123456789.125) }}", "out": "1.234568E+08"}
+{"t": "{{ '%0#1F'|format(0.0) }}", "out": "0.000000"}
+{"t": "{{ '%0#1G'|format(1.5) }}", "out": "1.50000"}
+{"t": "{{ '%0#1r'|format(255) }}", "out": "255"}
+{"t": "{{ '%0#1a'|format(5) }}", "out": "5"}
+{"t": "{{ '%0#1%'|format((2**70)) }}", "err": "invalid operation: unsupported format character '%' (0x25) at index 4 (in case:1)"}
+{"t": "{{ '%0#1.0i'|format(300000) }}", "out": "300000"}
+{"t": "{{ '%0#1.0u'|format(none) }}", "err": "invalid operation: %u format: a real number is required, not NoneType (in case:1)"}
+{"t": "{{ '%0#1.0X'|format(true) }}", "out": "0X1"}
+{"t": "{{ '%0#1.0E'|format('x') }}", "err": "invalid operation: %E format: a real number is required, not str (in case:1)"}
+{"t": "{{ '%0#1.0F'|format(1e-7) }}", "out": "0."}
+{"t": "{{ '%0#1.0G'|format(-0.0) }}", "out": "-0."}
+{"t": "{{ '%0#1.0r'|format(-1.5) }}", "out": " "}
+{"t": "{{ '%0#1.0a'|format(-255) }}", "out": " "}
+{"t": "{{ '%0#1.3d'|format(-5) }}", "out": "-005"}
+{"t": "{{ '%0#1.3o'|format(0) }}", "out": "0o000"}
+{"t": "{{ '%0#1.3u'|format(1e300) }}", "out": "1000000000000000052504760255204420248704468581108159154915854115511802457988908195786371375080447864043704443832883878176942523235360430575644792184786706982848387200926575803737830233794788090059368953234970799945081119038967640880074652742780142494579258788820056842838115669472196386865459400540160"}
+{"t": "{{ '%0#1.3X'|format(65) }}", "out": "0X041"}
+{"t": "{{ '%0#1.3E'|format(false) }}", "out": "0.000E+00"}
+{"t": "{{ '%0#1.3F'|format('hello') }}", "err": "invalid operation: %F format: a real number is required, not str (in case:1)"}
+{"t": "{{ '%0#1.3G'|format(1e30) }}", "out": "1.00E+30"}
+{"t": "{{ '%0#1.3r'|format(123456789.125) }}", "out": "123"}
+{"t": "{{ '%0#1.3a'|format(0.0) }}", "out": "0.0"}
+{"t": "{{ '%0#1.10d'|format(1.5) }}", "out": "0000000001"}
+{"t": "{{ '%0#1.10o'|format(255) }}", "out": "0o0000000377"}
+{"t": "{{ '%0#1.10x'|format(5) }}", "out": "0x0000000005"}
+{"t": "{{ '%0#1.10X'|format((2**70)) }}", "out": "0X400000000000000000"}
+{"t": "{{ '%0#1.10E'|format(300000) }}", "out": "3.0000000000E+05"}
+{"t": "{{ '%0#1.10F'|format(none) }}", "err": "invalid operation: %F format: a real number is required, not NoneType (in case:1)"}
+{"t": "{{ '%0#1.10G'|format(true) }}", "out": "1.000000000"}
+{"t": "{{ '%0#1.10r'|format('x') }}", "out": "'x'"}
+{"t": "{{ '%0#1.10a'|format(1e-7) }}", "out": "1e-07"}
+{"t": "{{ '%0#8d'|format(-0.0) }}", "out": "00000000"}
+{"t": "{{ '%0#8o'|format(-1.5) }}", "err": "invalid operation: %o format: an integer is required, not float (in case:1)"}
+{"t": "{{ '%0#8x'|format(-255) }}", "out": "-0x000ff"}
+{"t": "{{ '%0#8e'|format(-5) }}", "out": "-5.000000e+00"}
+{"t": "{{ '%0#8f'|format(0) }}", "out": "0.000000"}
+{"t": "{{ '%0#8F'|format(1e300) }}", "out": "1000000000000000052504760255204420248704468581108159154915854115511802457988908195786371375080447864043704443832883878176942523235360430575644792184786706982848387200926575803737830233794788090059368953234970799945081119038967640880074652742780142494579258788820056842838115669472196386865459400540160.000000"}
+{"t": "{{ '%0#8G'|format(65) }}", "out": "065.0000"}
+{"t": "{{ '%0#8r'|format(false) }}", "out": "   False"}
+{"t": "{{ '%0#8a'|format('hello') }}", "out": " 'hello'"}
+{"t": "{{ '%0#8.0d'|format(1e30) }}", "out": "1000000000000000019884624838656"}
+{"t": "{{ '%0#8.0o'|format(123456789.125) }}", "err": "invalid operation: %o format: an integer is required, not float (in case:1)"}
+{"t": "{{ '%0#8.0x'|format(0.0) }}", "err": "invalid operation: %x format: an integer is required, not float (in case:1)"}
+{"t": "{{ '%0#8.0e'|format(1.5) }}", "out": "002.e+00"}
+{"t": "{{ '%0#8.0f'|format(255) }}", "out": "0000255."}
+{"t": "{{ '%0#8.0g'|format(5) }}", "out": "0000005."}
+{"t": "{{ '%0#8.0G'|format((2**70)) }}", "out": "001.E+21"}
+{"t": "{{ '%0#8.0r'|format(300000) }}", "out": "        "}
+{"t": "{{ '%0#8.0a'|format(none) }}", "out": "        "}
+{"t": "{{ '%0#8.3d'|format(true) }}", "out": "00000001"}
+{"t": "{{ '%0#8.3o'|format('x') }}", "err": "invalid operation: %o format: an integer is required, not str (in case:1)"}
+{"t": "{{ '%0#8.3x'|format(1e-7) }}", "err": "invalid operation: %x format: an integer is required, not float (in case:1)"}
+{"t": "{{ '%0#8.3e'|format(-0.0) }}", "out": "-0.000e+00"}
+{"t": "{{ '%0#8.3f'|format(-1.5) }}", "out": "-001.500"}
+{"t": "{{ '%0#8.3g'|format(-255) }}", "out": "-000255."}
+{"t": "{{ '%0#8.3c'|format(-5) }}", "err": "invalid operation: %c arg not in range(0x110000) (in case:1)"}
+{"t": "{{ '%0#8.3s'|format(0) }}", "out": "       0"}
+{"t": "{{ '%0#8.3a'|format(1e300) }}", "out": "     1e+"}
+{"t": "{{ '%0#8.10d'|format(65) }}", "out": "0000000065"}
+{"t": "{{ '%0#8.10o'|format(false) }}", "out": "0o0000000000"}
+{"t": "{{ '%0#8.10x'|format('hello') }}", "err": "invalid operation: %x format: an integer is required, not str (in case:1)"}
+{"t": "{{ '%0#8.10e'|format(1e30) }}", "out": "1.0000000000e+30"}
+{"t": "{{ '%0#8.10f'|format(123456789.125) }}", "out": "123456789.1250000000"}
+{"t": "{{ '%0#8.10g'|format(0.0) }}", "out": "0.000000000"}
+{"t": "{{ '%0#8.10c'|format(1.5) }}", "err": "invalid operation: %c requires an int or a single character (in case:1)"}
+{"t": "{{ '%0#8.10s'|format(255) }}", "out": "     255"}
+{"t": "{{ '%0#8.10%'|format(5) }}", "err": "invalid operation: unsupported format character '%' (0x25) at index 7 (in case:1)"}
+{"t": "{{ '%0#12d'|format((2**70)) }}", "out": "1180591620717411303424"}
+{"t": "{{ '%0#12o'|format(300000) }}", "out": "0o0001111740"}
+{"t": "{{ '%0#12x'|format(none) }}", "err": "invalid operation: %x format: an integer is required, not NoneType (in case:1)"}
+{"t": "{{ '%0#12e'|format(true) }}", "out": "1.000000e+00"}
+{"t": "{{ '%0#12f'|format('x') }}", "err": "invalid operation: %f format: a real number is required, not str (in case:1)"}
+{"t": "{{ '%0#12g'|format(1e-7) }}", "out": "01.00000e-07"}
+{"t": "{{ '%0#12c'|format(-0.0) }}", "err": "invalid operation: %c requires an int or a single character (in case:1)"}
+{"t": "{{ '%0#12s'|format(-1.5) }}", "out": "        -1.5"}
+{"t": "{{ '%0#12%'|format(-255) }}", "err": "invalid operation: unsupported format character '%' (0x25) at index 5 (in case:1)"}
+{"t": "{{ '%0#12.0i'|format(-5) }}", "out": "-00000000005"}
+{"t": "{{ '%0#12.0u'|format(0) }}", "out": "000000000000"}
+{"t": "{{ '%0#12.0x'|format(1e300) }}", "err": "invalid operation: %x format: an integer is required, not float (in case:1)"}
+{"t": "{{ '%0#12.0e'|format(65) }}", "out": "0000006.e+01"}
+{"t": "{{ '%0#12.0f'|format(false) }}", "out": "00000000000."}
+{"t": "{{ '%0#12.0g'|format('hello') }}", "err": "invalid operation: %g format: a real number is required, not str (in case:1)"}
+{"t": "{{ '%0#12.0c'|format(1e30) }}", "err": "invalid operation: %c requires an int or a single character (in case:1)"}
+{"t": "{{ '%0#12.0s'|format(123456789.125) }}", "out": "            "}
+{"t": "{{ '%0#12.0%'|format(0.0) }}", "err": "invalid operation: unsupported format character '%' (0x25) at index 7 (in case:1)"}
+{"t": "{{ '%0#12.3i'|format(1.5) }}", "out": "000000000001"}
+{"t": "{{ '%0#12.3u'|format(255) }}", "out": "000000000255"}
+{"t": "{{ '%0#12.3X'|format(5) }}", "out": "0X0000000005"}
+{"t": "{{ '%0#12.3e'|format((2**70)) }}", "out": "0001.181e+21"}
+{"t": "{{ '%0#12.3f'|format(300000) }}", "out": "00300000.000"}
+{"t": "{{ '%0#12.3g'|format(none) }}", "err": "invalid operation: %g format: a real number is required, not NoneType (in case:1)"}
+{"t": "{{ '%0#12.3c'|format(true) }}", "out": "           \u0001"}
+{"t": "{{ '%0#12.3s'|format('x') }}", "out": "           x"}
+{"t": "{{ '%0#12.3%'|format(1e-7) }}", "err": "invalid operation: unsupported format character '%' (0x25) at index 7 (in case:1)"}
+{"t": "{{ '%0#12.10i'|format(-0.0) }}", "out": "000000000000"}
+{"t": "{{ '%0#12.10u'|format(-1.5) }}", "out": "-00000000001"}
+{"t": "{{ '%0#12.10X'|format(-255) }}", "out": "-0X00000000FF"}
+{"t": "{{ '%0#12.10E'|format(-5) }}", "out": "-5.0000000000E+00"}
+{"t": "{{ '%0#12.10F'|format(0) }}", "out": "0.0000000000"}
+{"t": "{{ '%0#12.10g'|format(1e300) }}", "out": "1.000000000e+300"}
+{"t": "{{ '%0#12.10c'|format(65) }}", "out": "           A"}
+{"t": "{{ '%0#12.10s'|format(false) }}", "out": "       False"}
+{"t": "{{ '%0#12.10%'|format('hello') }}", "err": "invalid operation: unsupported format character '%' (0x25) at index 8 (in case:1)"}
+{"t": "{{ '% +i'|format(1e30) }}", "out": "+1000000000000000019884624838656"}
+{"t": "{{ '% +u'|format(123456789.125) }}", "out": "+123456789"}
+{"t": "{{ '% +X'|format(0.0) }}", "err": "invalid operation: %X format: an integer is required, not float (in case:1)"}
+{"t": "{{ '% +E'|format(1.5) }}", "out": "+1.500000E+00"}
+{"t": "{{ '% +F'|format(255) }}", "out": "+255.000000"}
+{"t": "{{ '% +G'|format(5) }}", "out": "+5"}
+{"t": "{{ '% +c'|format((2**70)) }}", "err": "invalid operation: %c arg not in range(0x110000) (in case:1)"}
+{"t": "{{ '% +s'|format(300000) }}", "out": "300000"}
+{"t": "{{ '% +%'|format(none) }}", "err": "invalid operation: unsupported format character '%' (0x25) at index 3 (in case:1)"}
+{"t": "{{ '% +.0i'|format(true) }}", "out": "+1"}
+{"t": "{{ '% +.0u'|format('x') }}", "err": "invalid operation: %u format: a real number is required, not str (in case:1)"}
+{"t": "{{ '% +.0X'|format(1e-7) }}", "err": "invalid operation: %X format: an integer is required, not float (in case:1)"}
+{"t": "{{ '% +.0E'|format(-0.0) }}", "out": "-0E+00"}
+{"t": "{{ '% +.0F'|format(-1.5) }}", "out": "-2"}
+{"t": "{{ '% +.0G'|format(-255) }}", "out": "-3E+02"}
+{"t": "{{ '% +.0r'|format(-5) }}", "out": ""}
+{"t": "{{ '% +.0a'|format(0) }}", "out": ""}
+{"t": "{{ '% +.0%'|format(1e300) }}", "err": "invalid operation: unsupported format character '%' (0x25) at index 5 (in case:1)"}
+{"t": "{{ '% +.3i'|format(65) }}", "out": "+065"}
+{"t": "{{ '% +.3u'|format(false) }}", "out": "+000"}
+{"t": "{{ '% +.3X'|format('hello') }}", "err": "invalid operation: %X format: an integer is required, not str (in case:1)"}
+{"t": "{{ '% +.3E'|format(1e30) }}", "out": "+1.000E+30"}
+{"t": "{{ '% +.3F'|format(123456789.125) }}", "out": "+123456789.125"}
+{"t": "{{ '% +.3G'|format(0.0) }}", "out": "+0"}
+{"t": "{{ '% +.3r'|format(1.5) }}", "out": "1.5"}
+{"t": "{{ '% +.3a'|format(255) }}", "out": "255"}
+{"t": "{{ '% +.10d'|format(5) }}", "out": "+0000000005"}
+{"t": "{{ '% +.10i'|format((2**70)) }}", "out": "+1180591620717411303424"}
+{"t": "{{ '% +.10u'|format(300000) }}", "out": "+0000300000"}
+{"t": "{{ '% +.10X'|format(none) }}", "err": "invalid operation: %X format: an integer is required, not NoneType (in case:1)"}
+{"t": "{{ '% +.10E'|format(true) }}", "out": "+1.0000000000E+00"}
+{"t": "{{ '% +.10F'|format('x') }}", "err": "invalid operation: %F format: a real number is required, not str (in case:1)"}
+{"t": "{{ '% +.10G'|format(1e-7) }}", "out": "+1E-07"}
+{"t": "{{ '% +.10r'|format(-0.0) }}", "out": "-0.0"}
+{"t": "{{ '% +.10a'|format(-1.5) }}", "out": "-1.5"}
+{"t": "{{ '% +1d'|format(-255) }}", "out": "-255"}
+{"t": "{{ '% +1o'|format(-5) }}", "out": "-5"}
+{"t": "{{ '% +1x'|format(0) }}", "out": "+0"}
+{"t": "{{ '% +1X'|format(1e300) }}", "err": "invalid operation: %X format: an integer is required, not float (in case:1)"}
+{"t": "{{ '% +1E'|format(65) }}", "out": "+6.500000E+01"}
+{"t": "{{ '% +1F'|format(false) }}", "out": "+0.000000"}
+{"t": "{{ '% +1G'|format('hello') }}", "err": "invalid operation: %G format: a real number is required, not str (in case:1)"}
+{"t": "{{ '% +1r'|format(1e30) }}", "out": "1e+30"}
+{"t": "{{ '% +1a'|format(123456789.125) }}", "out": "123456789.125"}
+{"t": "{{ '% +1.0d'|format(0.0) }}", "out": "+0"}
+{"t": "{{ '% +1.0o'|format(1.5) }}", "err": "invalid operation: %o format: an integer is required, not float (in case:1)"}
+{"t": "{{ '% +1.0x'|format(255) }}", "out": "+ff"}
+{"t": "{{ '% +1.0e'|format(5) }}", "out": "+5e+00"}
+{"t": "{{ '% +1.0E'|format((2**70)) }}", "out": "+1E+21"}
+{"t": "{{ '% +1.0F'|format(300000) }}", "out": "+300000"}
+{"t": "{{ '% +1.0G'|format(none) }}", "err": "invalid operation: %G format: a real number is required, not NoneType (in case:1)"}
+{"t": "{{ '% +1.0r'|format(true) }}", "out": " "}
+{"t": "{{ '% +1.0a'|format('x') }}", "out": " "}
+{"t": "{{ '% +1.3d'|format(1e-7) }}", "out": "+000"}
+{"t": "{{ '% +1.3o'|format(-0.0) }}", "err": "invalid operation: %o format: an integer is required, not float (in case:1)"}
+{"t": "{{ '% +1.3x'|format(-1.5) }}", "err": "invalid operation: %x format: an integer is required, not float (in case:1)"}
+{"t": "{{ '% +1.3e'|format(-255) }}", "out": "-2.550e+02"}
+{"t": "{{ '% +1.3f'|format(-5) }}", "out": "-5.000"}
+{"t": "{{ '% +1.3g'|format(0) }}", "out": "+0"}
+{"t": "{{ '% +1.3G'|format(1e300) }}", "out": "+1E+300"}
+{"t": "{{ '% +1.3r'|format(65) }}", "out": "65"}
+{"t": "{{ '% +1.3a'|format(false) }}", "out": "Fal"}
+{"t": "{{ '% +1.10d'|format('hello') }}", "err": "invalid operation: %d format: a real number is required, not str (in case:1)"}
+{"t": "{{ '% +1.10o'|format(1e30) }}", "err": "invalid operation: %o format: an integer is required, not float (in case:1)"}
+{"t": "{{ '% +1.10x'|format(123456789.125) }}", "err": "invalid operation: %x format: an integer is required, not float (in case:1)"}
+{"t": "{{ '% +1.10e'|format(0.0) }}", "out": "+0.0000000000e+00"}
+{"t": "{{ '% +1.10f'|format(1.5) }}", "out": "+1.5000000000"}
+{"t": "{{ '% +1.10g'|format(255) }}", "out": "+255"}
+{"t": "{{ '% +1.10c'|format(5) }}", "out": "\u0005"}
+{"t": "{{ '% +1.10r'|format((2**70)) }}", "out": "1180591620"}
+{"t": "{{ '% +1.10a'|format(300000) }}", "out": "300000"}
+{"t": "{{ '% +8d'|format(none) }}", "err": "invalid operation: %d format: a real number is required, not NoneType (in case:1)"}
+{"t": "{{ '% +8o'|format(true) }}", "out": "      +1"}
+{"t": "{{ '% +8x'|format('x') }}", "err": "invalid operation: %x format: an integer is required, not str (in case:1)"}
+{"t": "{{ '% +8e'|format(1e-7) }}", "out": "+1.000000e-07"}
+{"t": "{{ '% +8f'|format(-0.0) }}", "out": "-0.000000"}
+{"t": "{{ '% +8g'|format(-1.5) }}", "out": "    -1.5"}
+{"t": "{{ '% +8c'|format(-255) }}", "err": "invalid operation: %c arg not in range(0x110000) (in case:1)"}
+{"t": "{{ '% +8s'|format(-5) }}", "out": "      -5"}
+{"t": "{{ '% +8%'|format(0) }}", "err": "invalid operation: unsupported format character '%' (0x25) at index 4 (in case:1)"}
+{"t": "{{ '% +8.0d'|format(1e300) }}", "out": "+1000000000000000052504760255204420248704468581108159154915854115511802457988908195786371375080447864043704443832883878176942523235360430575644792184786706982848387200926575803737830233794788090059368953234970799945081119038967640880074652742780142494579258788820056842838115669472196386865459400540160"}
+{"t": "{{ '% +8.0o'|format(65) }}", "out": "    +101"}
+{"t": "{{ '% +8.0x'|format(false) }}", "out": "      +0"}
+{"t": "{{ '% +8.0e'|format('hello') }}", "err": "invalid operation: %e format: a real number is required, not str (in case:1)"}
+{"t": "{{ '% +8.0f'|format(1e30) }}", "out": "+1000000000000000019884624838656"}
+{"t": "{{ '% +8.0g'|format(123456789.125) }}", "out": "  +1e+08"}
+{"t": "{{ '% +8.0c'|format(0.0) }}", "err": "invalid operation: %c requires an int or a single character (in case:1)"}
+{"t": "{{ '% +8.0s'|format(1.5) }}", "out": "        "}
+{"t": "{{ '% +8.0%'|format(255) }}", "err": "invalid operation: unsupported format character '%' (0x25) at index 6 (in case:1)"}
+{"t": "{{ '% +8.3i'|format(5) }}", "out": "    +005"}
+{"t": "{{ '% +8.3o'|format((2**70)) }}", "out": "+200000000000000000000000"}
+{"t": "{{ '% +8.3x'|format(300000) }}", "out": "  +493e0"}
+{"t": "{{ '% +8.3e'|format(none) }}", "err": "invalid operation: %e format: a real number is required, not NoneType (in case:1)"}
+{"t": "{{ '% +8.3f'|format(true) }}", "out": "  +1.000"}
+{"t": "{{ '% +8.3g'|format('x') }}", "err": "invalid operation: %g format: a real number is required, not str (in case:1)"}
+{"t": "{{ '% +8.3c'|format(1e-7) }}", "err": "invalid operation: %c requires an int or a single character (in case:1)"}
+{"t": "{{ '% +8.3s'|format(-0.0) }}", "out": "     -0."}
+{"t": "{{ '% +8.3%'|format(-1.5) }}", "err": "invalid operation: unsupported format character '%' (0x25) at index 6 (in case:1)"}
+{"t": "{{ '% +8.10i'|format(-255) }}", "out": "-0000000255"}
+{"t": "{{ '% +8.10u'|format(-5) }}", "out": "-0000000005"}
+{"t": "{{ '% +8.10X'|format(0) }}", "out": "+0000000000"}
+{"t": "{{ '% +8.10e'|format(1e300) }}", "out": "+1.0000000000e+300"}
+{"t": "{{ '% +8.10f'|format(65) }}", "out": "+65.0000000000"}
+{"t": "{{ '% +8.10g'|format(false) }}", "out": "      +0"}
+{"t": "{{ '% +8.10c'|format('hello') }}", "err": "invalid operation: %c requires an int or a single character (in case:1)"}
+{"t": "{{ '% +8.10s'|format(1e30) }}", "out": "   1e+30"}
+{"t": "{{ '% +8.10%'|format(123456789.125) }}", "err": "invalid operation: unsupported format character '%' (0x25) at index 7 (in case:1)"}
+{"t": "{{ '% +12i'|format(0.0) }}", "out": "          +0"}
+{"t": "{{ '% +12u'|format(1.5) }}", "out": "          +1"}
+{"t": "{{ '% +12X'|format(255) }}", "out": "         +FF"}
+{"t": "{{ '% +12E'|format(5) }}", "out": "+5.000000E+00"}
+{"t": "{{ '% +12f'|format((2**70)) }}", "out": "+1180591620717411303424.000000"}
+{"t": "{{ '% +12g'|format(300000) }}", "out": "     +300000"}
+{"t": "{{ '% +12c'|format(none) }}", "err": "invalid operation: %c requires an int or a single character (in case:1)"}
+{"t": "{{ '% +12s'|format(true) }}", "out": "        True"}
+{"t": "{{ '% +12%'|format('x') }}", "err": "invalid operation: unsupported format character '%' (0x25) at index 5 (in case:1)"}
+{"t": "{{ '% +12.0i'|format(1e-7) }}", "out": "          +0"}
+{"t": "{{ '% +12.0u'|format(-0.0) }}", "out": "          +0"}
+{"t": "{{ '% +12.0X'|format(-1.5) }}", "err": "invalid operation: %X format: an integer is required, not float (in case:1)"}
+{"t": "{{ '% +12.0E'|format(-255) }}", "out": "      -3E+02"}
+{"t": "{{ '% +12.0F'|format(-5) }}", "out": "          -5"}
+{"t": "{{ '% +12.0G'|format(0) }}", "out": "          +0"}
+{"t": "{{ '% +12.0c'|format(1e300) }}", "err": "invalid operation: %c requires an int or a single character (in case:1)"}
+{"t": "{{ '% +12.0s'|format(65) }}", "out": "            "}
+{"t": "{{ '% +12.0%'|format(false) }}", "err": "invalid operation: unsupported format character '%' (0x25) at index 7 (in case:1)"}
+{"t": "{{ '% +12.3i'|format('hello') }}", "err": "invalid operation: %i format: a real number is required, not str (in case:1)"}
+{"t": "{{ '% +12.3u'|format(1e30) }}", "out": "+1000000000000000019884624838656"}
+{"t": "{{ '% +12.3X'|format(123456789.125) }}", "err": "invalid operation: %X format: an integer is required, not float (in case:1)"}
+{"t": "{{ '% +12.3E'|format(0.0) }}", "out": "  +0.000E+00"}
+{"t": "{{ '% +12.3F'|format(1.5) }}", "out": "      +1.500"}
+{"t": "{{ '% +12.3G'|format(255) }}", "out": "        +255"}
+{"t": "{{ '% +12.3r'|format(5) }}", "out": "           5"}
+{"t": "{{ '% +12.3s'|format((2**70)) }}", "out": "         118"}
+{"t": "{{ '% +12.3%'|format(300000) }}", "err": "invalid operation: unsupported format character '%' (0x25) at index 7 (in case:1)"}
+{"t": "{{ '% +12.10i'|format(none) }}", "err": "invalid operation: %i format: a real number is required, not NoneType (in case:1)"}
+{"t": "{{ '% +12.10u'|format(true) }}", "out": " +0000000001"}
+{"t": "{{ '% +12.10X'|format('x') }}", "err": "invalid operation: %X format: an integer is required, not str (in case:1)"}
+{"t": "{{ '% +12.10E'|format(1e-7) }}", "out": "+1.0000000000E-07"}
+{"t": "{{ '% +12.10F'|format(-0.0) }}", "out": "-0.0000000000"}
+{"t": "{{ '% +12.10G'|format(-1.5) }}", "out": "        -1.5"}
+{"t": "{{ '% +12.10r'|format(-255) }}", "out": "        -255"}
+{"t": "{{ '% +12.10a'|format(-5) }}", "out": "          -5"}
+{"t": "{{ '%(a)s-%(b)d'|format(a='x', b=3) }}", "out": "x-3"}

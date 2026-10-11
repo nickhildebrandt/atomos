@@ -1,0 +1,1131 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The engine as Rust code uses it: the environment and its settings, a
+//! template rendered with a context, the errors it says, values made from
+//! Rust, objects the engine asks, and a formatter writing into the output.
+//! What a template does is `jinja2.rs`'s to say; this is the rest.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::error::Error as _;
+use std::fmt;
+use std::io;
+use std::sync::Arc;
+
+use atomos_jinja::{
+    Enumerator, Environment, Error, ErrorKind, Object, ObjectRepr, Output, State, Value, ValueKind,
+};
+
+fn render_with(
+    environment: &Environment<'_>,
+    template: &str,
+    context: Value,
+) -> Result<String, Error> {
+    let template = environment.template_from_named_str("api", template)?;
+    let mut out = Vec::new();
+    template.render_to_write(context, &mut out)?;
+    Ok(String::from_utf8(out).unwrap_or_else(|error| panic!("{error}")))
+}
+
+fn render(template: &str, context: Value) -> Result<String, Error> {
+    render_with(&Environment::new(), template, context)
+}
+
+fn rendered(template: &str, context: Value) -> String {
+    render(template, context).unwrap_or_else(|error| panic!("{template}: {error}"))
+}
+
+fn refused(template: &str, context: Value) -> Error {
+    match render(template, context) {
+        Ok(text) => panic!("{template} rendered to {text:?}"),
+        Err(error) => error,
+    }
+}
+
+fn context(pairs: &[(&str, Value)]) -> Value {
+    pairs
+        .iter()
+        .map(|(name, value)| (Value::from(*name), value.clone()))
+        .collect()
+}
+
+// --- the environment ---------------------------------------------------------
+
+#[test]
+fn a_default_environment_is_a_new_one() {
+    let made = Environment::default();
+    assert_eq!(
+        render_with(&made, "{{ 1 + 1 }}", Value::from(())).ok(),
+        Some("2".to_owned())
+    );
+    let shown = format!("{made:?}");
+    assert!(shown.starts_with("Environment"), "{shown}");
+    assert!(shown.contains("range"), "the globals: {shown}");
+    assert!(shown.contains("upper"), "the filters: {shown}");
+}
+
+#[test]
+fn the_final_line_break_is_kept() {
+    assert_eq!(rendered("a\n", Value::from(())), "a\n");
+    // As every line break in the template's text, Jinja2's way.
+    assert_eq!(rendered("a\r\nb\r\n", Value::from(())), "a\nb\n");
+}
+
+#[test]
+fn a_filter_added_is_one_a_template_can_use() {
+    let mut environment = Environment::new();
+    environment.add_filter("twice", |value: Value| {
+        Value::from(format!("{value}{value}"))
+    });
+    let said = render_with(
+        &environment,
+        "{{ 'ab'|twice }}{{ 1|twice }}",
+        Value::from(()),
+    );
+    assert_eq!(said.ok().as_deref(), Some("abab11"));
+}
+
+#[test]
+fn the_fuel_bounds_a_render_and_says_so() {
+    let mut environment = Environment::new();
+    environment.set_fuel(100);
+    let error = render_with(
+        &environment,
+        "{% for i in range(1000) %}{{ i }}{% endfor %}",
+        Value::from(()),
+    )
+    .expect_err("out of fuel");
+    assert_eq!(error.kind(), ErrorKind::OutOfFuel);
+    // Enough fuel renders the same template.
+    environment.set_fuel(100_000);
+    assert!(
+        render_with(
+            &environment,
+            "{% for i in range(1000) %}{{ i }}{% endfor %}",
+            Value::from(())
+        )
+        .is_ok()
+    );
+}
+
+#[test]
+fn text_written_is_paid_for_in_fuel() {
+    // A few instructions, and megabytes written: the text is what costs.
+    let mut environment = Environment::new();
+    environment.set_fuel(10_000);
+    let error = render_with(&environment, "{{ 'x' * 1000000 }}", Value::from(()))
+        .expect_err("a megabyte is more than ten thousand fuel");
+    assert_eq!(error.kind(), ErrorKind::OutOfFuel);
+}
+
+#[test]
+fn a_source_past_sixteen_mebibytes_is_refused() {
+    let source = "x".repeat((16 << 20) + 1);
+    let environment = Environment::new();
+    let error = environment
+        .template_from_named_str("big", &source)
+        .expect_err("too long");
+    assert_eq!(error.kind(), ErrorKind::InvalidOperation);
+    assert!(error.to_string().contains("16 MiB"), "{error}");
+    let fits = "x".repeat(16 << 20);
+    assert!(environment.template_from_named_str("fits", &fits).is_ok());
+}
+
+#[test]
+fn a_template_shows_its_name() {
+    let environment = Environment::new();
+    let template = environment
+        .template_from_named_str("shown.j2", "x")
+        .unwrap_or_else(|error| panic!("{error}"));
+    assert!(format!("{template:?}").contains("shown.j2"));
+}
+
+// --- the formatter and the output ---------------------------------------------
+
+#[test]
+fn a_formatter_decides_how_a_printed_value_is_written() {
+    let mut environment = Environment::new();
+    environment.set_formatter(
+        |out: &mut Output<'_>, state: &State<'_, '_>, value: &Value| {
+            let text = state.text_of(value)?;
+            out.write_str("<")?;
+            out.write_str(&text)?;
+            out.write_str(">")?;
+            Ok(())
+        },
+    );
+    let said = render_with(&environment, "a{{ 1 }}b{{ [1, 'x'] }}c", Value::from(()));
+    assert_eq!(said.ok().as_deref(), Some(r#"a<1>b<[1, "x"]>c"#));
+}
+
+#[test]
+fn a_formatter_is_not_asked_about_a_name_nobody_set() {
+    let mut environment = Environment::new();
+    environment.set_formatter(|_: &mut Output<'_>, _: &State<'_, '_>, _: &Value| {
+        panic!("the formatter was asked")
+    });
+    let error = render_with(&environment, "{{ missing }}", Value::from(())).expect_err("undefined");
+    assert_eq!(error.kind(), ErrorKind::UndefinedError);
+}
+
+#[test]
+fn a_formatter_sees_the_silent_undefined_of_a_missing_else() {
+    let mut environment = Environment::new();
+    environment.set_formatter(|out: &mut Output<'_>, _: &State<'_, '_>, value: &Value| {
+        out.write_str(if value.is_undefined() {
+            "(nothing)"
+        } else {
+            "(something)"
+        })?;
+        Ok(())
+    });
+    let said = render_with(
+        &environment,
+        "{{ 1 if false }}{{ 1 if true }}",
+        Value::from(()),
+    );
+    assert_eq!(said.ok().as_deref(), Some("(nothing)(something)"));
+}
+
+#[test]
+fn a_formatter_error_ends_the_render_with_it() {
+    let mut environment = Environment::new();
+    environment.set_formatter(|_: &mut Output<'_>, _: &State<'_, '_>, _: &Value| {
+        Err(Error::new(ErrorKind::InvalidOperation, "not here"))
+    });
+    let error = render_with(&environment, "a\n{{ 1 }}", Value::from(())).expect_err("refused");
+    assert_eq!(error.kind(), ErrorKind::InvalidOperation);
+    assert_eq!(error.detail(), Some("not here"));
+    assert_eq!(error.line(), Some(2));
+}
+
+#[test]
+fn a_formatter_writing_past_sixteen_mebibytes_is_told_why() {
+    let mut environment = Environment::new();
+    environment.set_formatter(|out: &mut Output<'_>, _: &State<'_, '_>, _: &Value| {
+        let block = "x".repeat(1 << 20);
+        for _ in 0..17 {
+            out.write_str(&block)?;
+        }
+        Ok(())
+    });
+    let error = render_with(&environment, "{{ 1 }}", Value::from(())).expect_err("too long");
+    assert!(error.to_string().contains("16 MiB"), "{error}");
+}
+
+#[test]
+fn the_fuel_a_render_has_spent_is_there_to_read() {
+    let levels = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let seen = Arc::clone(&levels);
+    let mut environment = Environment::new();
+    environment.set_fuel(1000);
+    environment.set_formatter(
+        move |out: &mut Output<'_>, state: &State<'_, '_>, value: &Value| {
+            seen.lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .push(state.fuel_levels());
+            out.write_str(&state.text_of(value)?)?;
+            Ok(())
+        },
+    );
+    assert!(render_with(&environment, "{{ 1 }}{{ 2 }}", Value::from(())).is_ok());
+    let levels = levels
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .clone();
+    assert_eq!(levels.len(), 2);
+    for (spent, left) in &levels {
+        assert_eq!(spent + left, 1000);
+    }
+    assert!(levels[1].0 > levels[0].0, "{levels:?}");
+}
+
+#[test]
+fn a_writer_that_fails_is_a_write_failure_with_its_cause() {
+    struct Refusing;
+    impl io::Write for Refusing {
+        fn write(&mut self, _: &[u8]) -> io::Result<usize> {
+            Err(io::Error::other("disk full"))
+        }
+        fn flush(&mut self) -> io::Result<()> {
+            Ok(())
+        }
+    }
+    let environment = Environment::new();
+    let template = environment
+        .template_from_named_str("w", "text{{ 1 }}")
+        .unwrap_or_else(|error| panic!("{error}"));
+    let error = template
+        .render_to_write(Value::from(()), Refusing)
+        .expect_err("refused");
+    assert_eq!(error.kind(), ErrorKind::WriteFailure);
+    let cause = error.source().map(ToString::to_string);
+    assert_eq!(cause.as_deref(), Some("disk full"));
+}
+
+// --- errors -----------------------------------------------------------------
+
+#[test]
+fn every_kind_says_what_it_is() {
+    let kinds = [
+        (ErrorKind::InvalidOperation, "invalid operation"),
+        (ErrorKind::SyntaxError, "syntax error"),
+        (ErrorKind::TooManyArguments, "too many arguments"),
+        (ErrorKind::MissingArgument, "missing argument"),
+        (ErrorKind::UnknownFilter, "unknown filter"),
+        (ErrorKind::UnknownTest, "unknown test"),
+        (ErrorKind::UnknownFunction, "unknown function"),
+        (ErrorKind::UnknownMethod, "unknown method"),
+        (ErrorKind::BadEscape, "bad string escape"),
+        (ErrorKind::UndefinedError, "undefined value"),
+        (ErrorKind::CannotUnpack, "cannot unpack"),
+        (ErrorKind::WriteFailure, "failed to write output"),
+        (ErrorKind::OutOfFuel, "engine ran out of fuel"),
+    ];
+    for (kind, said) in kinds {
+        assert_eq!(kind.to_string(), said);
+        let error = Error::from(kind);
+        assert_eq!(error.to_string(), said);
+        assert_eq!(error.kind(), kind);
+        assert_eq!(error.detail(), None);
+        assert_eq!(error.line(), None);
+        assert_eq!(error.range(), None);
+    }
+    let kinds: BTreeSet<ErrorKind> = kinds.iter().map(|(kind, _)| *kind).collect();
+    assert_eq!(kinds.len(), 13);
+}
+
+#[test]
+fn an_error_made_by_hand_carries_its_words() {
+    let error = Error::new(ErrorKind::InvalidOperation, "the words");
+    assert_eq!(error.to_string(), "invalid operation: the words");
+    assert_eq!(error.detail(), Some("the words"));
+    let shown = format!("{error:?}");
+    assert!(
+        shown.contains("InvalidOperation") && shown.contains("the words"),
+        "{shown}"
+    );
+}
+
+#[test]
+fn a_syntax_error_says_where() {
+    let environment = Environment::new();
+    let error = environment
+        .template_from_named_str("place.j2", "line one\n{{ 1 + }}")
+        .expect_err("syntax");
+    assert_eq!(error.kind(), ErrorKind::SyntaxError);
+    assert_eq!(error.line(), Some(2));
+    let range = error.range().unwrap_or_else(|| panic!("no range"));
+    assert!(range.start <= range.end && range.end <= 20, "{range:?}");
+    assert!(error.to_string().ends_with("(in place.j2:2)"), "{error}");
+    let shown = format!("{error:?}");
+    assert!(
+        shown.contains("place.j2") && shown.contains("line: 2"),
+        "{shown}"
+    );
+}
+
+#[test]
+fn a_syntax_error_far_along_a_line_says_where() {
+    // A column past 65535 is held as 65535; the lexer's error there once
+    // stepped one past it, which overflowed.
+    let environment = Environment::new();
+    let source = format!("{}{{{{ ` }}}}", "x".repeat(70_000));
+    let error = environment
+        .template_from_named_str("long.j2", &source)
+        .expect_err("syntax");
+    assert_eq!(error.kind(), ErrorKind::SyntaxError);
+    assert_eq!(error.line(), Some(1));
+    let range = error.range().unwrap_or_else(|| panic!("no range"));
+    assert_eq!(source.get(range.clone()), Some("`"), "{range:?}");
+    // A character past ASCII -- e with an acute accent -- is marked whole.
+    let error = environment
+        .template_from_named_str("wide.j2", "{{ \u{e9} }}")
+        .expect_err("syntax");
+    let range = error.range().unwrap_or_else(|| panic!("no range"));
+    assert_eq!(
+        "{{ \u{e9} }}".get(range.clone()),
+        Some("\u{e9}"),
+        "{range:?}"
+    );
+}
+
+#[test]
+fn an_error_while_rendering_says_where() {
+    let error = refused("a\nb\n{{ 1 / 0 }}", Value::from(()));
+    assert_eq!(error.kind(), ErrorKind::InvalidOperation);
+    assert_eq!(error.line(), Some(3));
+    let range = error.range().unwrap_or_else(|| panic!("no range"));
+    assert_eq!(&"a\nb\n{{ 1 / 0 }}"[range], "1 / 0");
+}
+
+#[test]
+fn an_error_with_a_cause_says_it() {
+    let error = refused("{{ [1, 2]|join(1, 2, 3) }}", Value::from(()));
+    assert_eq!(error.kind(), ErrorKind::TooManyArguments);
+    let error = refused("{% for x in 5 %}{% endfor %}", Value::from(()));
+    let shown = format!("{error:?}");
+    assert!(shown.contains("kind"), "{shown}");
+}
+
+// --- values -----------------------------------------------------------------
+
+#[test]
+fn rust_values_become_the_kinds_a_template_knows() {
+    let cases: Vec<(Value, ValueKind, &str)> = vec![
+        (Value::from(()), ValueKind::None, "None"),
+        (Value::from(true), ValueKind::Bool, "True"),
+        (Value::from(false), ValueKind::Bool, "False"),
+        (Value::from(7u32), ValueKind::Number, "7"),
+        (Value::from(-7i32), ValueKind::Number, "-7"),
+        (
+            Value::from(u64::MAX),
+            ValueKind::Number,
+            "18446744073709551615",
+        ),
+        (
+            Value::from(i64::MIN),
+            ValueKind::Number,
+            "-9223372036854775808",
+        ),
+        (Value::from(7usize), ValueKind::Number, "7"),
+        (
+            Value::from(i128::MIN),
+            ValueKind::Number,
+            "-170141183460469231731687303715884105728",
+        ),
+        (
+            Value::from(u128::MAX),
+            ValueKind::Number,
+            "340282366920938463463374607431768211455",
+        ),
+        (Value::from(0.1f64), ValueKind::Number, "0.1"),
+        (Value::from(1e16), ValueKind::Number, "1e+16"),
+        (Value::from('\u{e9}'), ValueKind::String, "\u{e9}"),
+        (Value::from("text"), ValueKind::String, "text"),
+        (
+            Value::from(String::from("owned")),
+            ValueKind::String,
+            "owned",
+        ),
+        (Value::from(None::<i32>), ValueKind::None, "None"),
+        (Value::from(Some(5)), ValueKind::Number, "5"),
+        (Value::from(vec![1, 2]), ValueKind::Seq, "[1, 2]"),
+        (
+            Value::from([Value::from("a"), Value::from(1)]),
+            ValueKind::Seq,
+            r#"["a", 1]"#,
+        ),
+        (Value::from_iter([1, 2, 3]), ValueKind::Seq, "[1, 2, 3]"),
+        (
+            Value::from_iter([("b", 2), ("a", 1)]),
+            ValueKind::Map,
+            r#"{"a": 1, "b": 2}"#,
+        ),
+        (
+            Value::from(BTreeMap::from([(Value::from(1), "one")])),
+            ValueKind::Map,
+            r#"{1: "one"}"#,
+        ),
+    ];
+    for (value, kind, shown) in cases {
+        assert_eq!(value.kind(), kind, "{value:?}");
+        assert_eq!(value.to_string(), shown);
+        assert!(!value.is_undefined());
+    }
+}
+
+#[test]
+fn a_value_holding_an_error_fails_where_it_is_used() {
+    let broken = Value::from(Error::new(ErrorKind::InvalidOperation, "broken on purpose"));
+    assert_eq!(broken.kind(), ValueKind::Invalid);
+    assert!(broken.to_string().contains("broken on purpose"));
+    for template in [
+        "{{ v }}",
+        "{% if v %}{% endif %}",
+        "{{ v|upper }}",
+        "{{ [v]|first + 1 }}",
+    ] {
+        let error = refused(template, context(&[("v", broken.clone())]));
+        assert_eq!(error.detail(), Some("broken on purpose"), "{template}");
+    }
+    // Held more than once, it is copied out of the value each time.
+    let list = Value::from(vec![broken.clone(), broken]);
+    let error = refused(
+        "{% for x in v %}{{ x }}{% endfor %}",
+        context(&[("v", list)]),
+    );
+    assert_eq!(error.detail(), Some("broken on purpose"));
+}
+
+#[test]
+fn values_are_asked_as_a_template_asks_them() {
+    let list = Value::from(vec!["a", "b"]);
+    assert!(list.is_true());
+    assert!(!Value::from(Vec::<Value>::new()).is_true());
+    assert_eq!(list.get_item(&Value::from(1)).ok(), Some(Value::from("b")));
+    assert!(
+        list.get_item(&Value::from(5))
+            .is_ok_and(|item| item.is_undefined())
+    );
+    let items: Vec<Value> = list.try_iter().map(Iterator::collect).unwrap_or_default();
+    assert_eq!(items, [Value::from("a"), Value::from("b")]);
+    assert!(Value::from(5).try_iter().is_err());
+    assert_eq!(Value::from("text").as_str(), Some("text"));
+    assert_eq!(Value::from(5).as_str(), None);
+    let iter = Value::from("ab")
+        .try_iter()
+        .unwrap_or_else(|error| panic!("{error}"));
+    assert!(format!("{iter:?}").contains("ValueIter"));
+}
+
+#[test]
+fn values_order_and_hash_as_equals_should() {
+    let mut set = BTreeSet::new();
+    for value in [
+        Value::from(1),
+        Value::from(1.0),
+        Value::from(true),
+        Value::from("1"),
+        Value::from(2),
+    ] {
+        set.insert(value);
+    }
+    // One, a float one and a truth are one number, as in Python.
+    assert_eq!(set.len(), 3, "{set:?}");
+    let hashed: std::collections::HashSet<Value> =
+        [Value::from(1), Value::from(1.0), Value::from(2u64)]
+            .into_iter()
+            .collect();
+    assert_eq!(hashed.len(), 2);
+    assert!(Value::from(1) < Value::from(2));
+    assert!(Value::from("a") < Value::from("b"));
+}
+
+// --- objects ------------------------------------------------------------------
+
+/// A thing that is called, and answers a method.
+#[derive(Debug)]
+struct Greeter;
+
+impl Object for Greeter {
+    fn repr(self: &Arc<Self>) -> ObjectRepr {
+        ObjectRepr::Plain
+    }
+
+    fn get_value(self: &Arc<Self>, key: &Value) -> Option<Value> {
+        (key.as_str() == Some("name")).then(|| Value::from("greeter"))
+    }
+
+    fn call(self: &Arc<Self>, _: &State<'_, '_>, args: &[Value]) -> Result<Value, Error> {
+        Ok(Value::from(format!("hello {}", args.len())))
+    }
+
+    fn call_method(
+        self: &Arc<Self>,
+        _: &State<'_, '_>,
+        method: &str,
+        args: &[Value],
+    ) -> Result<Value, Error> {
+        match method {
+            "shout" => Ok(Value::from(format!(
+                "{}!",
+                args.first().map(ToString::to_string).unwrap_or_default()
+            ))),
+            _ => Err(Error::from(ErrorKind::UnknownMethod)),
+        }
+    }
+}
+
+/// A list the engine asks by index.
+#[derive(Debug)]
+struct Squares(usize);
+
+impl Object for Squares {
+    fn repr(self: &Arc<Self>) -> ObjectRepr {
+        ObjectRepr::Seq
+    }
+
+    fn get_value(self: &Arc<Self>, key: &Value) -> Option<Value> {
+        let index = usize::try_from(
+            key.as_str()
+                .map_or_else(|| key.to_string(), str::to_owned)
+                .parse::<u64>()
+                .ok()?,
+        )
+        .ok()?;
+        (index < self.0).then(|| Value::from(index * index))
+    }
+
+    fn enumerate(self: &Arc<Self>) -> Enumerator {
+        Enumerator::Seq(self.0)
+    }
+}
+
+/// A table that enumerates its keys.
+#[derive(Debug)]
+struct Table;
+
+impl Object for Table {
+    fn get_value(self: &Arc<Self>, key: &Value) -> Option<Value> {
+        match key.as_str()? {
+            "a" => Some(Value::from(1)),
+            "b" => Some(Value::from(2)),
+            _ => None,
+        }
+    }
+
+    fn enumerate(self: &Arc<Self>) -> Enumerator {
+        Enumerator::Values(vec![Value::from("a"), Value::from("b")])
+    }
+}
+
+/// Items one after another, with no length to ask.
+#[derive(Debug)]
+struct Stream;
+
+impl Object for Stream {
+    fn repr(self: &Arc<Self>) -> ObjectRepr {
+        ObjectRepr::Iterable
+    }
+
+    fn enumerate(self: &Arc<Self>) -> Enumerator {
+        Enumerator::Iter(Box::new((1..=3).map(Value::from)))
+    }
+}
+
+/// An object that has nothing.
+#[derive(Debug)]
+struct Nothing;
+
+impl Object for Nothing {}
+
+#[test]
+fn a_plain_object_is_called_and_asked_by_name() {
+    let greeter = Value::from_object(Greeter);
+    let vars = context(&[("g", greeter.clone())]);
+    assert_eq!(
+        rendered(
+            "{{ g.name }}|{{ g(1, 2) }}|{{ g.shout('hi') }}",
+            vars.clone()
+        ),
+        "greeter|hello 2|hi!"
+    );
+    assert_eq!(
+        refused("{{ g.whisper() }}", vars.clone()).kind(),
+        ErrorKind::UnknownMethod
+    );
+    assert_eq!(
+        refused("{{ g|list }}", vars.clone()).kind(),
+        ErrorKind::InvalidOperation
+    );
+    // Printed as its Debug form, and true.
+    assert_eq!(
+        rendered("{{ g }}|{{ g is true }}|{{ 'y' if g }}", vars),
+        "Greeter|False|y"
+    );
+    assert!(greeter.downcast_object_ref::<Greeter>().is_some());
+    assert!(greeter.downcast_object_ref::<Table>().is_none());
+    assert_eq!(greeter.kind(), ValueKind::Plain);
+}
+
+#[test]
+fn a_list_object_is_gone_through_by_index() {
+    let vars = context(&[("s", Value::from_object(Squares(4)))]);
+    assert_eq!(
+        rendered(
+            "{{ s }}|{{ s|length }}|{{ s[2] }}|{{ s|sum }}|{{ s|reverse|list }}|{{ s[1:3] }}",
+            vars.clone()
+        ),
+        "[0, 1, 4, 9]|4|4|14|[9, 4, 1, 0]|[1, 4]"
+    );
+    assert_eq!(
+        rendered("{% for x in s %}{{ loop.revindex }}{% endfor %}", vars),
+        "4321"
+    );
+    let empty = context(&[("s", Value::from_object(Squares(0)))]);
+    assert_eq!(
+        rendered("{{ s is true }}{{ 'y' if s else 'n' }}{{ s }}", empty),
+        "Falsen[]"
+    );
+}
+
+#[test]
+fn a_table_object_is_asked_by_key() {
+    let vars = context(&[("t", Value::from_object(Table))]);
+    assert_eq!(
+        rendered(
+            "{{ t }}|{{ t.a }}|{{ t['b'] }}|{{ t|length }}|{{ t|list }}|{{ 'a' in t }}|{{ t.c is defined }}",
+            vars.clone()
+        ),
+        r#"{"a": 1, "b": 2}|1|2|2|["a", "b"]|True|False"#
+    );
+    assert_eq!(
+        rendered(
+            "{% for k, v in t|items %}{{ k }}={{ v }};{% endfor %}",
+            vars.clone()
+        ),
+        "a=1;b=2;"
+    );
+    assert_eq!(
+        rendered("{{ t|dictsort(by='value', reverse=true) }}", vars),
+        r#"[["b", 2], ["a", 1]]"#
+    );
+}
+
+#[test]
+fn a_stream_is_gone_through_once_each_time() {
+    let vars = context(&[("s", Value::from_object(Stream))]);
+    assert_eq!(
+        rendered("{{ s|list }}{{ s|list }}", vars.clone()),
+        "[1, 2, 3][1, 2, 3]"
+    );
+    // Its length is known once it is gone through, as a loop needs it.
+    assert_eq!(
+        rendered(
+            "{% for x in s %}{{ loop.length }}{% endfor %}",
+            vars.clone()
+        ),
+        "333"
+    );
+    assert_eq!(rendered("{{ s|length }}", vars), "3");
+}
+
+#[test]
+fn an_object_that_has_nothing_is_an_empty_table() {
+    let nothing = Value::from_object(Nothing);
+    assert_eq!(nothing.kind(), ValueKind::Map);
+    let vars = context(&[("n", nothing)]);
+    assert_eq!(
+        rendered(
+            "{{ n }}|{{ n|length }}|{{ n.x is defined }}|{{ n is true }}",
+            vars.clone()
+        ),
+        "{}|0|False|False"
+    );
+    assert_eq!(
+        refused("{{ n() }}", vars).kind(),
+        ErrorKind::InvalidOperation
+    );
+}
+
+#[test]
+fn objects_show_themselves_for_debugging() {
+    // A value shows the object it holds as it prints: a list as one, a
+    // plain object as its own `Debug`.
+    assert_eq!(format!("{:?}", Value::from_object(Squares(2))), "[0, 1]");
+    assert_eq!(format!("{:?}", Value::from_object(Greeter)), "Greeter");
+    let shown = [
+        Enumerator::NonEnumerable,
+        Enumerator::Empty,
+        Enumerator::Seq(2),
+        Enumerator::Values(vec![Value::from(1)]),
+        Enumerator::Iter(Box::new(std::iter::empty())),
+    ]
+    .map(|enumerator| format!("{enumerator:?}"));
+    assert_eq!(
+        shown,
+        [
+            "NonEnumerable",
+            "Empty",
+            "Seq(2)",
+            "Values([1])",
+            "Iter(..)"
+        ]
+    );
+}
+
+#[test]
+fn a_loop_nested_past_five_hundred_is_refused() {
+    let deep = (0..600).fold(Value::from(vec![1]), |inner, _| Value::from(vec![inner]));
+    let error = refused(
+        "{% for x in v recursive %}{% if x is sequence %}{{ loop(x) }}{% endif %}{% endfor %}",
+        context(&[("v", deep)]),
+    );
+    assert!(error.to_string().contains("recursion limit"), "{error}");
+}
+
+/// `piece` written for each number from 0 to 19, one after another.
+fn twenty(piece: impl Fn(usize) -> String) -> String {
+    (0..20).map(piece).collect()
+}
+
+#[test]
+fn a_frame_with_many_variables_keeps_them_as_one_with_few() {
+    // A frame keeps its first sixteen variables in a list and the rest in a
+    // tree; twenty cross that, at the top and in a loop's turns. What is
+    // expected here is Jinja2's answer.
+    let sets = twenty(|n| format!("{{% set v{n} = {n} %}}"));
+    let reads = twenty(|n| format!("{{{{ v{n} }}}},"));
+    assert_eq!(
+        rendered(
+            &format!("{sets}{{% set v3 = 'again' %}}{reads}"),
+            context(&[])
+        ),
+        "0,1,2,again,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,"
+    );
+    let each_turn = twenty(|n| format!("{{% set a{n} = i * {n} %}}"));
+    assert_eq!(
+        rendered(
+            &format!(
+                "{{% for i in range(3) %}}{each_turn}{{{{ a1 }}}}/{{{{ a19 }}}} {{% endfor %}}"
+            ),
+            context(&[])
+        ),
+        "0/0 1/19 2/38 "
+    );
+    // What one turn sets, the next does not see.
+    let first_turn = twenty(|n| format!("{{% if i == 0 %}}{{% set b{n} = {n} %}}{{% endif %}}"));
+    assert_eq!(
+        rendered(
+            &format!(
+                "{{% for i in range(2) %}}{first_turn}{{{{ b0 is defined }}}}/{{{{ b19 is defined }}}} {{% endfor %}}"
+            ),
+            context(&[])
+        ),
+        "True/True False/False "
+    );
+}
+
+#[test]
+fn a_loop_keeps_the_items_around_wherever_its_body_may_ask_for_them() {
+    // A loop looks an item ahead only where its body may ask `loop` for
+    // `previtem` or `nextitem`: by name, by subscript, through another name
+    // or a filter, or from a loop nested inside. Each answer is Jinja2's.
+    let cases = [
+        (
+            "{% for x in 'abc' %}{{ loop.index }}{{ loop.last }} {% endfor %}",
+            "1False 2False 3True ",
+        ),
+        (
+            "{% for x in 'abc' %}{{ loop.previtem is defined and loop.previtem }}\
+             {{ loop.nextitem is defined and loop.nextitem }} {% endfor %}",
+            "Falseb ac bFalse ",
+        ),
+        (
+            "{% for x in 'abc' %}{{ loop['nextitem'] is defined and loop['nextitem'] }} {% endfor %}",
+            "b c False ",
+        ),
+        (
+            "{% for x in 'abc' %}{% set l = loop %}{{ l.nextitem is defined and l.nextitem }} {% endfor %}",
+            "b c False ",
+        ),
+        (
+            "{% for x in 'abc' %}{{ loop|attr('previtem') is defined and loop|attr('previtem') }} {% endfor %}",
+            "False a b ",
+        ),
+        (
+            "{% for x in 'ab' %}{% for y in 'cd' %}{{ loop.nextitem is defined and loop.nextitem }}\
+             {% endfor %}{{ loop.index }} {% endfor %}",
+            "dFalse1 dFalse2 ",
+        ),
+        (
+            "{% for x in 'abc' %}{{ loop.cycle('o', 'e') }}{{ loop.changed(x) }} {% endfor %}",
+            "oTrue eTrue oTrue ",
+        ),
+    ];
+    for (template, expected) in cases {
+        assert_eq!(rendered(template, context(&[])), expected, "{template}");
+    }
+}
+
+#[test]
+fn printing_a_value_writes_it_as_it_streams() {
+    // A list holding one list a hundred thousand times prints far past the
+    // bound on the output, which stops it rather than memory.
+    let inner = Value::from(vec![Value::from("x"); 1000]);
+    let outer = Value::from(vec![inner; 100_000]);
+    let error = refused("{{ v }}", context(&[("v", outer.clone())]));
+    assert!(error.to_string().contains("16 MiB"), "{error}");
+    let error = refused("{{ v|string }}", context(&[("v", outer)]));
+    assert!(error.to_string().contains("16 MiB"), "{error}");
+}
+
+struct Counting(usize);
+
+impl fmt::Write for Counting {
+    fn write_str(&mut self, s: &str) -> fmt::Result {
+        self.0 += s.len();
+        Ok(())
+    }
+}
+
+#[test]
+fn a_value_displays_without_a_render() {
+    let mut counted = Counting(0);
+    fmt::write(&mut counted, format_args!("{}", Value::from(vec![1, 2, 3])))
+        .unwrap_or_else(|error| panic!("{error}"));
+    assert_eq!(counted.0, "[1, 2, 3]".len());
+}
+
+#[test]
+fn every_kind_has_a_name() {
+    let names = [
+        (ValueKind::Undefined, "undefined"),
+        (ValueKind::None, "none"),
+        (ValueKind::Bool, "bool"),
+        (ValueKind::Number, "number"),
+        (ValueKind::String, "string"),
+        (ValueKind::Seq, "sequence"),
+        (ValueKind::Map, "map"),
+        (ValueKind::Iterable, "iterator"),
+        (ValueKind::Plain, "plain object"),
+        (ValueKind::Invalid, "invalid value"),
+    ];
+    for (kind, name) in names {
+        assert_eq!(kind.to_string(), name);
+    }
+}
+
+#[test]
+fn a_render_shows_itself_to_a_formatter() {
+    let shown = Arc::new(std::sync::Mutex::new(String::new()));
+    let seen = Arc::clone(&shown);
+    let mut environment = Environment::new();
+    environment.set_formatter(
+        move |out: &mut Output<'_>, state: &State<'_, '_>, _: &Value| {
+            *seen
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner) = format!("{state:?} {out:?}");
+            Ok(())
+        },
+    );
+    assert!(
+        render_with(
+            &environment,
+            "{% set x %}{{ 1 }}{% endset %}",
+            Value::from(())
+        )
+        .is_ok()
+    );
+    let shown = shown
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .clone();
+    assert!(
+        shown.contains("State") && shown.contains("Output") && shown.contains("captures: 1"),
+        "{shown}"
+    );
+}
+
+#[test]
+fn an_error_held_in_a_value_reaches_every_filter_that_reads_it() {
+    let broken = Value::from(Error::new(ErrorKind::InvalidOperation, "broken on purpose"));
+    for template in [
+        "{{ v|int }}",
+        "{{ v|float }}",
+        "{% if [v]|first %}{% endif %}",
+        "{{ [v]|first }}",
+    ] {
+        let error = refused(template, context(&[("v", broken.clone())]));
+        assert_eq!(error.detail(), Some("broken on purpose"), "{template}");
+    }
+}
+
+#[test]
+fn text_hashes_alike_however_it_is_held() {
+    // Up to 22 bytes inline, past that on the heap: the same text either way.
+    let short = Value::from("abc");
+    let long = Value::from("x".repeat(40));
+    let built = Value::from(format!("{}{}", "x".repeat(20), "x".repeat(20)));
+    assert_eq!(long, built);
+    let hashed: std::collections::HashSet<Value> =
+        [short.clone(), long, built, short].into_iter().collect();
+    assert_eq!(hashed.len(), 2);
+    // Numbers past an i128, and floats, hash as the numbers they equal.
+    let hashed: std::collections::HashSet<Value> = [
+        Value::from(u128::MAX),
+        Value::from(2f64.powi(127)),
+        Value::from(1u128 << 127),
+        Value::from(0.5),
+        Value::from(1e300),
+        Value::from(()),
+        Value::from(vec![1, 2]),
+        Value::from(vec![1.0, 2.0]),
+    ]
+    .into_iter()
+    .collect();
+    assert_eq!(hashed.len(), 6, "{hashed:?}");
+}
+
+#[test]
+fn a_large_table_is_asked_by_key_as_a_small_one() {
+    // Past twelve entries a key is looked up; below, searched; with long
+    // keys held on the heap either way.
+    for size in [3usize, 30] {
+        let table: Value = (0..size)
+            .map(|n| (Value::from(format!("key-number-{n:030}")), Value::from(n)))
+            .collect();
+        let template = format!(
+            "{{{{ t['key-number-{:030}'] }}}}|{{{{ t|length }}}}",
+            size - 1
+        );
+        assert_eq!(
+            rendered(&template, context(&[("t", table)])),
+            format!("{}|{size}", size - 1)
+        );
+    }
+}
+
+#[test]
+fn objects_reverse_as_what_they_are() {
+    let vars = context(&[
+        ("t", Value::from_object(Table)),
+        ("n", Value::from_object(Nothing)),
+        ("s", Value::from_object(Stream)),
+        ("g", Value::from_object(Greeter)),
+    ]);
+    assert_eq!(
+        rendered(
+            "{{ t|reverse|list }}|{{ n|reverse|list }}|{{ s|reverse|list }}|{{ s }}",
+            vars.clone()
+        ),
+        r#"["b", "a"]|[]|[3, 2, 1]|[1, 2, 3]"#
+    );
+    assert_eq!(
+        refused("{{ g|reverse }}", vars).kind(),
+        ErrorKind::InvalidOperation
+    );
+}
+
+// --- what no template may build ------------------------------------------------
+
+#[test]
+fn a_namespace_cannot_hold_itself() {
+    // Found by fuzzing: printing one that did took its own lock twice and
+    // never finished; and anything walking it would walk without end.
+    for template in [
+        "{% set ns = namespace(v=0) %}{% set ns.v = ns %}",
+        "{% set ns = namespace(v=0) %}{% set ns.v = [1, [ns]] %}",
+        "{% set ns = namespace(v=0) %}{% set ns.v = {'k': ns} %}",
+        "{% set a = namespace() %}{% set b = namespace(x=a) %}{% set a.y = b %}",
+        "{% set ns = namespace(v=0) %}{% for i in [1] %}{% set ns.v = ns, i %}{% endfor %}",
+    ] {
+        let error = refused(template, Value::from(()));
+        assert!(
+            error.to_string().contains("cannot hold itself"),
+            "{template}: {error}"
+        );
+    }
+    // One namespace inside another prints, both of them.
+    assert_eq!(
+        rendered(
+            "{% set a = namespace(x=1) %}{% set b = namespace(a=a) %}{{ b }}",
+            Value::from(())
+        ),
+        r#"<Namespace {"a": <Namespace {"x": 1}>}>"#
+    );
+}
+
+#[test]
+fn a_range_past_a_machine_word_is_walked_as_one_within_it() {
+    // A range whose numbers or step leave an i64 is walked in i128, the rest
+    // in i64; the two agree, and with Jinja2, whose answers these are.
+    let cases = [
+        (
+            "{% for n in range(2**63 - 2, 2**63 + 1) %}{{ n }} {% endfor %}",
+            "9223372036854775806 9223372036854775807 9223372036854775808 ",
+        ),
+        (
+            "{% for n in range(-2**63 + 1, -2**63 - 2, -1) %}{{ n }} {% endfor %}",
+            "-9223372036854775807 -9223372036854775808 -9223372036854775809 ",
+        ),
+        (
+            "{% for n in range(0, 10**30, 3 * 10**29) %}{{ n }} {% endfor %}",
+            "0 300000000000000000000000000000 600000000000000000000000000000 \
+             900000000000000000000000000000 ",
+        ),
+        ("{% for n in range(5, 6, 10**30) %}{{ n }}{% endfor %}", "5"),
+        ("{{ range(10, 0, -3)[2] }}", "4"),
+        ("{{ range(10, 0, -3)|list }}", "[10, 7, 4, 1]"),
+    ];
+    for (template, expected) in cases {
+        assert_eq!(rendered(template, context(&[])), expected, "{template}");
+    }
+}
+
+#[test]
+fn batches_and_slices_make_no_list_past_the_bound() {
+    // A batch holds the items there are: however large `count`, without
+    // filling it makes nothing more. Filled out to more than a list may hold,
+    // or sliced into that many, it is refused -- before memory, not after.
+    // The answers that are not refusals are Jinja2's.
+    let cases = [
+        ("{{ [1, 2, 3]|batch(900000)|list }}", "[[1, 2, 3]]"),
+        (
+            "{{ [1, 2, 3, 4, 5]|batch(2, 0)|list }}",
+            "[[1, 2], [3, 4], [5, 0]]",
+        ),
+        ("{{ [1, 2, 3, 4]|batch(2, 0)|list }}", "[[1, 2], [3, 4]]"),
+        ("{{ []|batch(3, 0)|list }}", "[]"),
+        ("{{ [1]|slice(100000)|list|length }}", "100000"),
+    ];
+    for (template, expected) in cases {
+        assert_eq!(rendered(template, context(&[])), expected, "{template}");
+    }
+    for template in ["{{ [1]|batch(100001, 0) }}", "{{ [1]|slice(100001) }}"] {
+        let error = refused(template, context(&[]));
+        assert!(
+            error.to_string().contains("more than 100000 items"),
+            "{template}: {error}"
+        );
+    }
+}
+
+#[test]
+fn a_value_nested_past_a_hundred_is_refused() {
+    // Printing, comparing and letting go of a value walk it a frame a
+    // level: a value built deeper ran them out of stack. Brackets written
+    // out reach the parser's own bound first; a loop and a chain do not.
+    let deepen = |times: usize| {
+        format!(
+            "{{% set ns = namespace(l=[]) %}}{{% for i in range({times}) %}}\
+             {{% set ns.l = [ns.l] %}}{{% endfor %}}{{{{ ns.l|length }}}}"
+        )
+    };
+    for template in [
+        deepen(200),
+        format!("{{{{ [1]{} }}}}", "|batch(1)".repeat(120)),
+    ] {
+        let error = refused(&template, Value::from(()));
+        assert!(
+            error.to_string().contains("nested more than 100 deep"),
+            "{template}: {error}"
+        );
+    }
+    // An empty list wrapped ninety-nine times is a hundred deep, allowed;
+    // once more is not.
+    assert_eq!(rendered(&deepen(99), Value::from(())), "1");
+    assert!(
+        refused(&deepen(100), Value::from(()))
+            .to_string()
+            .contains("100 deep")
+    );
+}
+
+#[test]
+fn a_chain_past_a_thousand_links_is_a_syntax_error() {
+    // Each link of a chain nests the expression one deeper, which what
+    // compiles and drops it walks a frame a level. A thousand compile.
+    let sum = format!("{{{{ 1{} }}}}", " + 1".repeat(990));
+    assert_eq!(rendered(&sum, Value::from(())), "991");
+    for template in [
+        format!("{{{{ 1{} }}}}", " + 1".repeat(1001)),
+        format!("{{{{ x{} }}}}", ".a".repeat(1001)),
+        format!("{{{{ 'a'{} }}}}", "|upper".repeat(1001)),
+        format!("{{{{ {}1 }}}}", "-".repeat(200)),
+        format!("{{{{ {}1 }}}}", "not ".repeat(200)),
+    ] {
+        let error = refused(&template, Value::from(()));
+        assert_eq!(error.kind(), ErrorKind::SyntaxError, "{error}");
+        assert!(error.to_string().contains("recursion limits"), "{error}");
+    }
+}
+
+#[test]
+fn a_chain_of_table_merges_stays_flat() {
+    // Merged tables are taken apart as they are merged again: a loop of
+    // merges would otherwise nest as deep as it ran.
+    let template = "{% set ns = namespace(d={'k0': 0}) %}{% for i in range(500) %}\
+         {% set ns.d = ns.d|chain({'k' ~ i: i}) %}{% endfor %}{{ ns.d|length }}|{{ ns.d.k499 }}";
+    assert_eq!(rendered(template, Value::from(())), "500|499");
+}

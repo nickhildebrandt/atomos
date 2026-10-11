@@ -144,10 +144,12 @@ four files.
 
 ### The whole template language
 
-The file is rendered with MiniJinja's full expressiveness (Q-069): loops over
+The file is rendered with Jinja's full expressiveness (Q-069): loops over
 lists, conditions, nested tables, arithmetic, and the filters that take a
 command's output apart — `split`, `lines`, `trim`, `int`, `replace` and the rest
-of MiniJinja's built-ins.
+of the engine's built-ins. The engine is atomos's own and answers as Jinja2
+does; where it does not, the difference has a name
+([decision 0030](../decisions/0030-the-template-engine-is-ours.md)).
 
 ```yaml
 variables:

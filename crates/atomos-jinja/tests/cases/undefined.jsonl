@@ -1,0 +1,399 @@
+{"t": "{{ x|abs }}", "err": "invalid operation: cannot get absolute value (in case:1)"}
+{"t": "{{ x|attr('a') }}", "err": "undefined value (in case:1)"}
+{"t": "{{ x|batch(2) }}", "err": "undefined value (in case:1)", "j2": "<generator object do_batch at 0x>", "why": "refused-not-iterated"}
+{"t": "{{ x|capitalize }}", "err": "undefined value (in case:1)"}
+{"t": "{{ x|count }}", "err": "undefined value (in case:1)"}
+{"t": "{{ x|d }}", "out": ""}
+{"t": "{{ x|default }}", "out": ""}
+{"t": "{{ x|default('x') }}", "out": "x"}
+{"t": "{{ x|default('x', true) }}", "out": "x"}
+{"t": "{{ x|dictsort }}", "err": "invalid operation: cannot convert value into pair list (in case:1)"}
+{"t": "{{ x|e }}", "err": "undefined value (in case:1)"}
+{"t": "{{ x|escape }}", "err": "undefined value (in case:1)"}
+{"t": "{{ x|first }}", "err": "invalid operation: cannot get first item from value (in case:1)"}
+{"t": "{{ x|float }}", "err": "undefined value (in case:1)"}
+{"t": "{{ x|format }}", "err": "undefined value (in case:1)"}
+{"t": "{{ x|groupby('a') }}", "err": "undefined value (in case:1)"}
+{"t": "{{ x|indent }}", "err": "undefined value (in case:1)"}
+{"t": "{{ x|int }}", "err": "undefined value (in case:1)"}
+{"t": "{{ x|items }}", "err": "undefined value (in case:1)", "j2": "<generator object do_items at 0x>", "why": "refused-not-iterated"}
+{"t": "{{ x|join }}", "err": "undefined value (in case:1)"}
+{"t": "{{ x|join(',', attribute='a') }}", "err": "undefined value (in case:1)"}
+{"t": "{{ x|last }}", "err": "invalid operation: cannot get last item from value (in case:1)"}
+{"t": "{{ x|length }}", "err": "undefined value (in case:1)"}
+{"t": "{{ x|list }}", "err": "invalid operation: cannot convert value to list (in case:1)"}
+{"t": "{{ x|lower }}", "err": "undefined value (in case:1)"}
+{"t": "{{ x|map('upper') }}", "err": "undefined value (in case:1)", "j2": "<generator object sync_do_map at 0x>", "why": "refused-not-iterated"}
+{"t": "{{ x|map(attribute='a') }}", "err": "undefined value (in case:1)", "j2": "<generator object sync_do_map at 0x>", "why": "refused-not-iterated"}
+{"t": "{{ x|max }}", "err": "invalid operation: cannot convert value to list (in case:1)"}
+{"t": "{{ x|min }}", "err": "invalid operation: cannot convert value to list (in case:1)"}
+{"t": "{{ x|reject }}", "err": "undefined value (in case:1)", "j2": "<generator object select_or_reject at 0x>", "why": "refused-not-iterated"}
+{"t": "{{ x|rejectattr('a') }}", "err": "undefined value (in case:1)", "j2": "<generator object select_or_reject at 0x>", "why": "refused-not-iterated"}
+{"t": "{{ x|replace('a', 'b') }}", "err": "undefined value (in case:1)"}
+{"t": "{{ x|reverse }}", "err": "undefined value (in case:1)"}
+{"t": "{{ x|round }}", "err": "invalid operation: cannot round value (undefined) (in case:1)"}
+{"t": "{{ x|safe }}", "err": "undefined value (in case:1)"}
+{"t": "{{ x|select }}", "err": "undefined value (in case:1)", "j2": "<generator object select_or_reject at 0x>", "why": "refused-not-iterated"}
+{"t": "{{ x|selectattr('a') }}", "err": "undefined value (in case:1)", "j2": "<generator object select_or_reject at 0x>", "why": "refused-not-iterated"}
+{"t": "{{ x|slice(2) }}", "err": "undefined value (in case:1)", "j2": "<generator object sync_do_slice at 0x>", "why": "refused-not-iterated"}
+{"t": "{{ x|sort }}", "err": "invalid operation: cannot convert value to list (in case:1)"}
+{"t": "{{ x|string }}", "err": "undefined value (in case:1)"}
+{"t": "{{ x|sum }}", "err": "undefined value (in case:1)"}
+{"t": "{{ x|title }}", "err": "undefined value (in case:1)"}
+{"t": "{{ x|trim }}", "err": "undefined value (in case:1)"}
+{"t": "{{ x|unique }}", "err": "undefined value (in case:1)", "j2": "<generator object sync_do_unique at 0x>", "why": "refused-not-iterated"}
+{"t": "{{ x|upper }}", "err": "undefined value (in case:1)"}
+{"t": "{{ x|tojson }}", "err": "unknown filter: filter tojson is unknown (in case:1)"}
+{"t": "{{ x|wordcount }}", "err": "unknown filter: filter wordcount is unknown (in case:1)"}
+{"t": "{{ x|center }}", "err": "unknown filter: filter center is unknown (in case:1)"}
+{"t": "{{ x|truncate }}", "err": "unknown filter: filter truncate is unknown (in case:1)"}
+{"t": "{{ x|striptags }}", "err": "unknown filter: filter striptags is unknown (in case:1)"}
+{"t": "{{ x is defined }}", "out": "False"}
+{"t": "{{ x is undefined }}", "out": "True"}
+{"t": "{{ x is none }}", "out": "False"}
+{"t": "{{ x is boolean }}", "out": "False"}
+{"t": "{{ x is odd }}", "err": "invalid operation: tried to use % operator on unsupported types undefined and number (in case:1)"}
+{"t": "{{ x is even }}", "err": "invalid operation: tried to use % operator on unsupported types undefined and number (in case:1)"}
+{"t": "{{ x is divisibleby 2 }}", "err": "invalid operation: tried to use % operator on unsupported types undefined and number (in case:1)"}
+{"t": "{{ x is number }}", "out": "False"}
+{"t": "{{ x is integer }}", "out": "False"}
+{"t": "{{ x is float }}", "out": "False"}
+{"t": "{{ x is string }}", "out": "False"}
+{"t": "{{ x is sequence }}", "out": "False"}
+{"t": "{{ x is iterable }}", "err": "undefined value (in case:1)"}
+{"t": "{{ x is mapping }}", "out": "False"}
+{"t": "{{ x is lower }}", "err": "undefined value (in case:1)"}
+{"t": "{{ x is upper }}", "err": "undefined value (in case:1)"}
+{"t": "{{ x is sameas none }}", "out": "False"}
+{"t": "{{ x is eq 1 }}", "err": "undefined value (in case:1)"}
+{"t": "{{ x is ne 1 }}", "err": "undefined value (in case:1)"}
+{"t": "{{ x is lt 1 }}", "err": "invalid operation: tried to use < operator on unsupported types undefined and number (in case:1)"}
+{"t": "{{ x is gt 1 }}", "err": "invalid operation: tried to use > operator on unsupported types undefined and number (in case:1)"}
+{"t": "{{ x is in [1] }}", "err": "undefined value (in case:1)"}
+{"t": "{{ x is true }}", "out": "False"}
+{"t": "{{ x is false }}", "out": "False"}
+{"t": "{{ x is callable }}", "err": "unknown test: test callable is unknown (in case:1)", "j2": "True", "why": "builtin-not-here"}
+{"t": "{{ x is escaped }}", "out": "False"}
+{"t": "{{ x is filter }}", "err": "undefined value (in case:1)"}
+{"t": "{{ x is test }}", "err": "undefined value (in case:1)"}
+{"t": "{{ x + 1 }}", "err": "invalid operation: tried to use + operator on unsupported types undefined and number (in case:1)"}
+{"t": "{{ 1 + x }}", "err": "invalid operation: tried to use + operator on unsupported types number and undefined (in case:1)"}
+{"t": "{{ x - 1 }}", "err": "invalid operation: tried to use - operator on unsupported types undefined and number (in case:1)"}
+{"t": "{{ 1 - x }}", "err": "invalid operation: tried to use - operator on unsupported types number and undefined (in case:1)"}
+{"t": "{{ x * 2 }}", "err": "invalid operation: tried to use * operator on unsupported types undefined and number (in case:1)"}
+{"t": "{{ x / 2 }}", "err": "invalid operation: tried to use / operator on unsupported types undefined and number (in case:1)"}
+{"t": "{{ x // 2 }}", "err": "invalid operation: tried to use // operator on unsupported types undefined and number (in case:1)"}
+{"t": "{{ x % 2 }}", "err": "invalid operation: tried to use % operator on unsupported types undefined and number (in case:1)"}
+{"t": "{{ x ** 2 }}", "err": "invalid operation: tried to use ** operator on unsupported types undefined and number (in case:1)"}
+{"t": "{{ x ~ 'a' }}", "err": "undefined value (in case:1)"}
+{"t": "{{ x == 1 }}", "err": "undefined value (in case:1)"}
+{"t": "{{ 1 == x }}", "err": "undefined value (in case:1)"}
+{"t": "{{ x != 1 }}", "err": "undefined value (in case:1)"}
+{"t": "{{ 1 != x }}", "err": "undefined value (in case:1)"}
+{"t": "{{ x < 1 }}", "err": "undefined value (in case:1)"}
+{"t": "{{ 1 < x }}", "err": "undefined value (in case:1)"}
+{"t": "{{ x in [1] }}", "err": "undefined value (in case:1)"}
+{"t": "{{ in [x] }}", "err": "undefined value (in case:1)"}
+{"t": "{{ x and true }}", "err": "undefined value (in case:1)"}
+{"t": "{{ x or true }}", "err": "undefined value (in case:1)"}
+{"t": "{{ x }}", "err": "undefined value (in case:1)"}
+{"t": "{{ -x }}", "err": "undefined value (in case:1)"}
+{"t": "{{ not x }}", "err": "undefined value (in case:1)"}
+{"t": "{{ x.a }}", "err": "undefined value (in case:1)"}
+{"t": "{{ x['a'] }}", "err": "undefined value (in case:1)"}
+{"t": "{{ x[0] }}", "err": "undefined value (in case:1)"}
+{"t": "{{ x[1:] }}", "err": "undefined value (in case:1)"}
+{"t": "{{ x() }}", "err": "unknown function: x is unknown (in case:1)"}
+{"t": "{% if x %}y{% else %}n{% endif %}", "err": "undefined value (in case:1)"}
+{"t": "{% for i in x %}{{ i }}{% else %}empty{% endfor %}", "err": "undefined value (in case:1)"}
+{"t": "{% set a, b = x %}", "err": "cannot unpack: not enough values to unpack (expected 2, got 0) (in case:1)"}
+{"t": "{{ [x] }}", "out": "[Undefined]"}
+{"t": "{{ {'k': x} }}", "out": "{\"k\": Undefined}", "j2": "{'k': Undefined}", "why": "collection-quotes"}
+{"t": "{{ [x]|length }}", "out": "1"}
+{"t": "{{ (x, 1)|list }}", "out": "[Undefined, 1]"}
+{"t": "{{ 'y' if x else 'n' }}", "err": "undefined value (in case:1)"}
+{"t": "{{ x if x }}", "err": "undefined value (in case:1)"}
+{"t": "{{ '%s'|format(x) }}", "err": "undefined value (in case:1)"}
+{"t": "{{ 'abc'[x] }}", "err": "undefined value (in case:1)"}
+{"t": "{{ range(x) }}", "err": "invalid operation: cannot convert undefined to i128 (in case:1)"}
+{"t": "{{ dict(a=x) }}", "out": "{\"a\": Undefined}", "j2": "{'a': Undefined}", "why": "collection-quotes"}
+{"t": "{{ [1]|join(x) }}", "err": "undefined value (in case:1)"}
+{"t": "{{ 'a'|replace('a', x) }}", "err": "undefined value (in case:1)"}
+{"t": "{{ [1, 2]|batch(2, x)|list }}", "err": "undefined value (in case:1)", "j2": "[[1, 2]]", "why": "refused-strictly"}
+{"t": "{% macro m(a) %}{{ a is defined }}{% endmacro %}{{ m(x) }}", "err": "syntax error: unknown statement macro (in case:1)", "j2": "False", "why": "one-template"}
+{"t": "{% autoescape x %}{{ '<' }}{% endautoescape %}", "err": "undefined value (in case:1)", "j2": "<", "why": "refused-strictly"}
+{"t": "{% set n = namespace(v=x) %}{{ n.v is defined }}", "out": "False"}
+{"t": "{% filter upper %}{{ x }}{% endfilter %}", "err": "undefined value (in case:1)"}
+{"t": "{{ x|default(x) }}", "err": "undefined value (in case:1)"}
+{"t": "{{ ('a' if false)|abs }}", "err": "invalid operation: cannot get absolute value (in case:1)"}
+{"t": "{{ ('a' if false)|attr('a') }}", "err": "undefined value (in case:1)"}
+{"t": "{{ ('a' if false)|batch(2) }}", "out": "[]", "j2": "<generator object do_batch at 0x>", "why": "list-not-generator"}
+{"t": "{{ ('a' if false)|capitalize }}", "out": ""}
+{"t": "{{ ('a' if false)|count }}", "out": "0"}
+{"t": "{{ ('a' if false)|d }}", "out": ""}
+{"t": "{{ ('a' if false)|default }}", "out": ""}
+{"t": "{{ ('a' if false)|default('x') }}", "out": "x"}
+{"t": "{{ ('a' if false)|default('x', true) }}", "out": "x"}
+{"t": "{{ ('a' if false)|dictsort }}", "err": "invalid operation: cannot convert value into pair list (in case:1)"}
+{"t": "{{ ('a' if false)|e }}", "out": ""}
+{"t": "{{ ('a' if false)|escape }}", "out": ""}
+{"t": "{{ ('a' if false)|first }}", "err": "invalid operation: cannot get first item from value (in case:1)"}
+{"t": "{{ ('a' if false)|float }}", "err": "undefined value (in case:1)"}
+{"t": "{{ ('a' if false)|format }}", "out": ""}
+{"t": "{{ ('a' if false)|groupby('a') }}", "out": "[]"}
+{"t": "{{ ('a' if false)|indent }}", "err": "undefined value (in case:1)"}
+{"t": "{{ ('a' if false)|int }}", "err": "undefined value (in case:1)"}
+{"t": "{{ ('a' if false)|items }}", "out": "[]", "j2": "<generator object do_items at 0x>", "why": "list-not-generator"}
+{"t": "{{ ('a' if false)|join }}", "out": ""}
+{"t": "{{ ('a' if false)|join(',', attribute='a') }}", "out": ""}
+{"t": "{{ ('a' if false)|last }}", "err": "invalid operation: cannot get last item from value (in case:1)"}
+{"t": "{{ ('a' if false)|length }}", "out": "0"}
+{"t": "{{ ('a' if false)|list }}", "out": "[]"}
+{"t": "{{ ('a' if false)|lower }}", "out": ""}
+{"t": "{{ ('a' if false)|map('upper') }}", "out": "[]", "j2": "<generator object sync_do_map at 0x>", "why": "list-not-generator"}
+{"t": "{{ ('a' if false)|map(attribute='a') }}", "out": "[]", "j2": "<generator object sync_do_map at 0x>", "why": "list-not-generator"}
+{"t": "{{ ('a' if false)|max }}", "err": "undefined value (in case:1)"}
+{"t": "{{ ('a' if false)|min }}", "err": "undefined value (in case:1)"}
+{"t": "{{ ('a' if false)|reject }}", "out": "[]", "j2": "<generator object select_or_reject at 0x>", "why": "list-not-generator"}
+{"t": "{{ ('a' if false)|rejectattr('a') }}", "out": "[]", "j2": "<generator object select_or_reject at 0x>", "why": "list-not-generator"}
+{"t": "{{ ('a' if false)|replace('a', 'b') }}", "out": ""}
+{"t": "{{ ('a' if false)|reverse }}", "out": "", "j2": "<reversed object at 0x>", "why": "list-not-generator"}
+{"t": "{{ ('a' if false)|round }}", "err": "invalid operation: cannot round value (undefined) (in case:1)"}
+{"t": "{{ ('a' if false)|safe }}", "out": ""}
+{"t": "{{ ('a' if false)|select }}", "out": "[]", "j2": "<generator object select_or_reject at 0x>", "why": "list-not-generator"}
+{"t": "{{ ('a' if false)|selectattr('a') }}", "out": "[]", "j2": "<generator object select_or_reject at 0x>", "why": "list-not-generator"}
+{"t": "{{ ('a' if false)|slice(2) }}", "out": "[[], []]", "j2": "<generator object sync_do_slice at 0x>", "why": "list-not-generator"}
+{"t": "{{ ('a' if false)|sort }}", "out": "[]"}
+{"t": "{{ ('a' if false)|string }}", "out": ""}
+{"t": "{{ ('a' if false)|sum }}", "out": "0"}
+{"t": "{{ ('a' if false)|title }}", "out": ""}
+{"t": "{{ ('a' if false)|trim }}", "out": ""}
+{"t": "{{ ('a' if false)|unique }}", "out": "[]", "j2": "<generator object sync_do_unique at 0x>", "why": "list-not-generator"}
+{"t": "{{ ('a' if false)|upper }}", "out": ""}
+{"t": "{{ ('a' if false)|tojson }}", "err": "unknown filter: filter tojson is unknown (in case:1)"}
+{"t": "{{ ('a' if false)|wordcount }}", "err": "unknown filter: filter wordcount is unknown (in case:1)", "j2": "0", "why": "builtin-not-here"}
+{"t": "{{ ('a' if false)|center }}", "err": "unknown filter: filter center is unknown (in case:1)", "j2": "                                                                                ", "why": "builtin-not-here"}
+{"t": "{{ ('a' if false)|truncate }}", "err": "unknown filter: filter truncate is unknown (in case:1)", "j2": "", "why": "builtin-not-here"}
+{"t": "{{ ('a' if false)|striptags }}", "err": "unknown filter: filter striptags is unknown (in case:1)", "j2": "", "why": "builtin-not-here"}
+{"t": "{{ ('a' if false) is defined }}", "out": "False"}
+{"t": "{{ ('a' if false) is undefined }}", "out": "True"}
+{"t": "{{ ('a' if false) is none }}", "out": "False"}
+{"t": "{{ ('a' if false) is boolean }}", "out": "False"}
+{"t": "{{ ('a' if false) is odd }}", "err": "invalid operation: tried to use % operator on unsupported types undefined and number (in case:1)"}
+{"t": "{{ ('a' if false) is even }}", "err": "invalid operation: tried to use % operator on unsupported types undefined and number (in case:1)"}
+{"t": "{{ ('a' if false) is divisibleby 2 }}", "err": "invalid operation: tried to use % operator on unsupported types undefined and number (in case:1)"}
+{"t": "{{ ('a' if false) is number }}", "out": "False"}
+{"t": "{{ ('a' if false) is integer }}", "out": "False"}
+{"t": "{{ ('a' if false) is float }}", "out": "False"}
+{"t": "{{ ('a' if false) is string }}", "out": "False"}
+{"t": "{{ ('a' if false) is sequence }}", "out": "True"}
+{"t": "{{ ('a' if false) is iterable }}", "out": "True"}
+{"t": "{{ ('a' if false) is mapping }}", "out": "False"}
+{"t": "{{ ('a' if false) is lower }}", "out": "False"}
+{"t": "{{ ('a' if false) is upper }}", "out": "False"}
+{"t": "{{ ('a' if false) is sameas none }}", "out": "False"}
+{"t": "{{ ('a' if false) is eq 1 }}", "out": "False"}
+{"t": "{{ ('a' if false) is ne 1 }}", "out": "True"}
+{"t": "{{ ('a' if false) is lt 1 }}", "err": "invalid operation: tried to use < operator on unsupported types undefined and number (in case:1)"}
+{"t": "{{ ('a' if false) is gt 1 }}", "err": "invalid operation: tried to use > operator on unsupported types undefined and number (in case:1)"}
+{"t": "{{ ('a' if false) is in [1] }}", "out": "False"}
+{"t": "{{ ('a' if false) is true }}", "out": "False"}
+{"t": "{{ ('a' if false) is false }}", "out": "False"}
+{"t": "{{ ('a' if false) is callable }}", "err": "unknown test: test callable is unknown (in case:1)", "j2": "True", "why": "builtin-not-here"}
+{"t": "{{ ('a' if false) is escaped }}", "out": "False"}
+{"t": "{{ ('a' if false) is filter }}", "out": "False"}
+{"t": "{{ ('a' if false) is test }}", "out": "False"}
+{"t": "{{ ('a' if false) + 1 }}", "err": "invalid operation: tried to use + operator on unsupported types undefined and number (in case:1)"}
+{"t": "{{ 1 + ('a' if false) }}", "err": "invalid operation: tried to use + operator on unsupported types number and undefined (in case:1)"}
+{"t": "{{ ('a' if false) - 1 }}", "err": "invalid operation: tried to use - operator on unsupported types undefined and number (in case:1)"}
+{"t": "{{ 1 - ('a' if false) }}", "err": "invalid operation: tried to use - operator on unsupported types number and undefined (in case:1)"}
+{"t": "{{ ('a' if false) * 2 }}", "err": "invalid operation: tried to use * operator on unsupported types undefined and number (in case:1)"}
+{"t": "{{ ('a' if false) / 2 }}", "err": "invalid operation: tried to use / operator on unsupported types undefined and number (in case:1)"}
+{"t": "{{ ('a' if false) // 2 }}", "err": "invalid operation: tried to use // operator on unsupported types undefined and number (in case:1)"}
+{"t": "{{ ('a' if false) % 2 }}", "err": "invalid operation: tried to use % operator on unsupported types undefined and number (in case:1)"}
+{"t": "{{ ('a' if false) ** 2 }}", "err": "invalid operation: tried to use ** operator on unsupported types undefined and number (in case:1)"}
+{"t": "{{ ('a' if false) ~ 'a' }}", "out": "a"}
+{"t": "{{ ('a' if false) == 1 }}", "out": "False"}
+{"t": "{{ 1 == ('a' if false) }}", "out": "False"}
+{"t": "{{ ('a' if false) != 1 }}", "out": "True"}
+{"t": "{{ 1 != ('a' if false) }}", "out": "True"}
+{"t": "{{ ('a' if false) < 1 }}", "err": "invalid operation: tried to use < operator on unsupported types undefined and number (in case:1)"}
+{"t": "{{ 1 < ('a' if false) }}", "err": "invalid operation: tried to use < operator on unsupported types number and undefined (in case:1)"}
+{"t": "{{ ('a' if false) in [1] }}", "out": "False"}
+{"t": "{{ in [('a' if false)] }}", "err": "undefined value (in case:1)"}
+{"t": "{{ ('a' if false) and true }}", "out": ""}
+{"t": "{{ ('a' if false) or true }}", "out": "True"}
+{"t": "{{ ('a' if false) }}", "out": ""}
+{"t": "{{ -('a' if false) }}", "err": "invalid operation: tried to use - operator on unsupported type undefined (in case:1)"}
+{"t": "{{ not ('a' if false) }}", "out": "True"}
+{"t": "{{ ('a' if false).a }}", "err": "undefined value (in case:1)"}
+{"t": "{{ ('a' if false)['a'] }}", "err": "undefined value (in case:1)"}
+{"t": "{{ ('a' if false)[0] }}", "err": "undefined value (in case:1)"}
+{"t": "{{ ('a' if false)[1:] }}", "err": "undefined value (in case:1)"}
+{"t": "{{ ('a' if false)() }}", "err": "invalid operation: value of type undefined is not callable (in case:1)"}
+{"t": "{% if ('a' if false) %}y{% else %}n{% endif %}", "out": "n"}
+{"t": "{% for i in ('a' if false) %}{{ i }}{% else %}empty{% endfor %}", "out": "empty"}
+{"t": "{% set a, b = ('a' if false) %}", "err": "cannot unpack: not enough values to unpack (expected 2, got 0) (in case:1)"}
+{"t": "{{ [('a' if false)] }}", "out": "[Undefined]"}
+{"t": "{{ {'k': ('a' if false)} }}", "out": "{\"k\": Undefined}", "j2": "{'k': Undefined}", "why": "collection-quotes"}
+{"t": "{{ [('a' if false)]|length }}", "out": "1"}
+{"t": "{{ (('a' if false), 1)|list }}", "out": "[Undefined, 1]"}
+{"t": "{{ 'y' if ('a' if false) else 'n' }}", "out": "n"}
+{"t": "{{ ('a' if false) if ('a' if false) }}", "out": ""}
+{"t": "{{ '%s'|format(('a' if false)) }}", "out": ""}
+{"t": "{{ 'abc'[('a' if false)] }}", "err": "undefined value (in case:1)"}
+{"t": "{{ range(('a' if false)) }}", "err": "invalid operation: cannot convert undefined to i128 (in case:1)"}
+{"t": "{{ dict(a=('a' if false)) }}", "out": "{\"a\": Undefined}", "j2": "{'a': Undefined}", "why": "collection-quotes"}
+{"t": "{{ [1]|join(('a' if false)) }}", "out": "1"}
+{"t": "{{ 'a'|replace('a', ('a' if false)) }}", "out": ""}
+{"t": "{{ [1, 2]|batch(2, ('a' if false))|list }}", "out": "[[1, 2]]"}
+{"t": "{% macro m(a) %}{{ a is defined }}{% endmacro %}{{ m(('a' if false)) }}", "err": "syntax error: unknown statement macro (in case:1)", "j2": "False", "why": "one-template"}
+{"t": "{% autoescape ('a' if false) %}{{ '<' }}{% endautoescape %}", "out": "<"}
+{"t": "{% set n = namespace(v=('a' if false)) %}{{ n.v is defined }}", "out": "False"}
+{"t": "{% filter upper %}{{ ('a' if false) }}{% endfilter %}", "out": ""}
+{"t": "{{ ('a' if false)|default(('a' if false)) }}", "out": ""}
+{"t": "{{ none|abs }}", "err": "invalid operation: cannot get absolute value (in case:1)"}
+{"t": "{{ none|attr('a') }}", "err": "undefined value (in case:1)"}
+{"t": "{{ none|batch(2) }}", "err": "invalid operation: none is not iterable (in case:1)", "j2": "<generator object do_batch at 0x>", "why": "refused-not-iterated"}
+{"t": "{{ none|capitalize }}", "out": "None"}
+{"t": "{{ none|count }}", "err": "invalid operation: cannot calculate length of value of type none (in case:1)"}
+{"t": "{{ none|d }}", "out": "None"}
+{"t": "{{ none|default }}", "out": "None"}
+{"t": "{{ none|default('x') }}", "out": "None"}
+{"t": "{{ none|default('x', true) }}", "out": "x"}
+{"t": "{{ none|dictsort }}", "err": "invalid operation: cannot convert value into pair list (in case:1)"}
+{"t": "{{ none|e }}", "out": "None"}
+{"t": "{{ none|escape }}", "out": "None"}
+{"t": "{{ none|first }}", "err": "invalid operation: cannot get first item from value (in case:1)"}
+{"t": "{{ none|float }}", "out": "0.0"}
+{"t": "{{ none|format }}", "out": "None"}
+{"t": "{{ none|groupby('a') }}", "err": "invalid operation: none is not iterable (in case:1)"}
+{"t": "{{ none|indent }}", "err": "invalid operation: indent takes text, not none (in case:1)"}
+{"t": "{{ none|int }}", "out": "0"}
+{"t": "{{ none|items }}", "err": "invalid operation: cannot convert value into pairs (in case:1)", "j2": "<generator object do_items at 0x>", "why": "refused-not-iterated"}
+{"t": "{{ none|join }}", "err": "invalid operation: cannot join value of type none (in case:1)"}
+{"t": "{{ none|join(',', attribute='a') }}", "err": "invalid operation: cannot join value of type none (in case:1)"}
+{"t": "{{ none|last }}", "err": "invalid operation: cannot get last item from value (in case:1)"}
+{"t": "{{ none|length }}", "err": "invalid operation: cannot calculate length of value of type none (in case:1)"}
+{"t": "{{ none|list }}", "err": "invalid operation: cannot convert value to list (in case:1)"}
+{"t": "{{ none|lower }}", "out": "none"}
+{"t": "{{ none|map('upper') }}", "out": "[]", "j2": "<generator object sync_do_map at 0x>", "why": "list-not-generator"}
+{"t": "{{ none|map(attribute='a') }}", "out": "[]", "j2": "<generator object sync_do_map at 0x>", "why": "list-not-generator"}
+{"t": "{{ none|max }}", "err": "invalid operation: cannot convert value to list (in case:1)"}
+{"t": "{{ none|min }}", "err": "invalid operation: cannot convert value to list (in case:1)"}
+{"t": "{{ none|reject }}", "out": "[]", "j2": "<generator object select_or_reject at 0x>", "why": "list-not-generator"}
+{"t": "{{ none|rejectattr('a') }}", "out": "[]", "j2": "<generator object select_or_reject at 0x>", "why": "list-not-generator"}
+{"t": "{{ none|replace('a', 'b') }}", "out": "None"}
+{"t": "{{ none|reverse }}", "err": "invalid operation: cannot reverse values of type none (in case:1)"}
+{"t": "{{ none|round }}", "err": "invalid operation: cannot round value (none) (in case:1)"}
+{"t": "{{ none|safe }}", "out": "None"}
+{"t": "{{ none|select }}", "out": "[]", "j2": "<generator object select_or_reject at 0x>", "why": "list-not-generator"}
+{"t": "{{ none|selectattr('a') }}", "out": "[]", "j2": "<generator object select_or_reject at 0x>", "why": "list-not-generator"}
+{"t": "{{ none|slice(2) }}", "err": "invalid operation: none is not iterable (in case:1)", "j2": "<generator object sync_do_slice at 0x>", "why": "refused-not-iterated"}
+{"t": "{{ none|sort }}", "err": "invalid operation: cannot convert value to list (in case:1)"}
+{"t": "{{ none|string }}", "out": "None"}
+{"t": "{{ none|sum }}", "err": "invalid operation: none is not iterable (in case:1)"}
+{"t": "{{ none|title }}", "out": "None"}
+{"t": "{{ none|trim }}", "out": "None"}
+{"t": "{{ none|unique }}", "err": "invalid operation: none is not iterable (in case:1)", "j2": "<generator object sync_do_unique at 0x>", "why": "refused-not-iterated"}
+{"t": "{{ none|upper }}", "out": "NONE"}
+{"t": "{{ none|tojson }}", "err": "unknown filter: filter tojson is unknown (in case:1)", "j2": "null", "why": "builtin-not-here"}
+{"t": "{{ none|wordcount }}", "err": "unknown filter: filter wordcount is unknown (in case:1)", "j2": "1", "why": "builtin-not-here"}
+{"t": "{{ none|center }}", "err": "unknown filter: filter center is unknown (in case:1)", "j2": "                                      None                                      ", "why": "builtin-not-here"}
+{"t": "{{ none|truncate }}", "err": "unknown filter: filter truncate is unknown (in case:1)"}
+{"t": "{{ none|striptags }}", "err": "unknown filter: filter striptags is unknown (in case:1)", "j2": "None", "why": "builtin-not-here"}
+{"t": "{{ none is defined }}", "out": "True"}
+{"t": "{{ none is undefined }}", "out": "False"}
+{"t": "{{ none is none }}", "out": "True"}
+{"t": "{{ none is boolean }}", "out": "False"}
+{"t": "{{ none is odd }}", "err": "invalid operation: tried to use % operator on unsupported types none and number (in case:1)"}
+{"t": "{{ none is even }}", "err": "invalid operation: tried to use % operator on unsupported types none and number (in case:1)"}
+{"t": "{{ none is divisibleby 2 }}", "err": "invalid operation: tried to use % operator on unsupported types none and number (in case:1)"}
+{"t": "{{ none is number }}", "out": "False"}
+{"t": "{{ none is integer }}", "out": "False"}
+{"t": "{{ none is float }}", "out": "False"}
+{"t": "{{ none is string }}", "out": "False"}
+{"t": "{{ none is sequence }}", "out": "False"}
+{"t": "{{ none is iterable }}", "out": "False"}
+{"t": "{{ none is mapping }}", "out": "False"}
+{"t": "{{ none is lower }}", "out": "False"}
+{"t": "{{ none is upper }}", "out": "False"}
+{"t": "{{ none is sameas none }}", "out": "True"}
+{"t": "{{ none is eq 1 }}", "out": "False"}
+{"t": "{{ none is ne 1 }}", "out": "True"}
+{"t": "{{ none is lt 1 }}", "err": "invalid operation: tried to use < operator on unsupported types none and number (in case:1)"}
+{"t": "{{ none is gt 1 }}", "err": "invalid operation: tried to use > operator on unsupported types none and number (in case:1)"}
+{"t": "{{ none is in [1] }}", "out": "False"}
+{"t": "{{ none is true }}", "out": "False"}
+{"t": "{{ none is false }}", "out": "False"}
+{"t": "{{ none is callable }}", "err": "unknown test: test callable is unknown (in case:1)", "j2": "False", "why": "builtin-not-here"}
+{"t": "{{ none is escaped }}", "out": "False"}
+{"t": "{{ none is filter }}", "out": "False"}
+{"t": "{{ none is test }}", "out": "False"}
+{"t": "{{ none + 1 }}", "err": "invalid operation: tried to use + operator on unsupported types none and number (in case:1)"}
+{"t": "{{ 1 + none }}", "err": "invalid operation: tried to use + operator on unsupported types number and none (in case:1)"}
+{"t": "{{ none - 1 }}", "err": "invalid operation: tried to use - operator on unsupported types none and number (in case:1)"}
+{"t": "{{ 1 - none }}", "err": "invalid operation: tried to use - operator on unsupported types number and none (in case:1)"}
+{"t": "{{ none * 2 }}", "err": "invalid operation: tried to use * operator on unsupported types none and number (in case:1)"}
+{"t": "{{ none / 2 }}", "err": "invalid operation: tried to use / operator on unsupported types none and number (in case:1)"}
+{"t": "{{ none // 2 }}", "err": "invalid operation: tried to use // operator on unsupported types none and number (in case:1)"}
+{"t": "{{ none % 2 }}", "err": "invalid operation: tried to use % operator on unsupported types none and number (in case:1)"}
+{"t": "{{ none ** 2 }}", "err": "invalid operation: tried to use ** operator on unsupported types none and number (in case:1)"}
+{"t": "{{ none ~ 'a' }}", "out": "Nonea"}
+{"t": "{{ none == 1 }}", "out": "False"}
+{"t": "{{ 1 == none }}", "out": "False"}
+{"t": "{{ none != 1 }}", "out": "True"}
+{"t": "{{ 1 != none }}", "out": "True"}
+{"t": "{{ none < 1 }}", "err": "invalid operation: tried to use < operator on unsupported types none and number (in case:1)"}
+{"t": "{{ 1 < none }}", "err": "invalid operation: tried to use < operator on unsupported types number and none (in case:1)"}
+{"t": "{{ none in [1] }}", "out": "False"}
+{"t": "{{ in [none] }}", "err": "undefined value (in case:1)"}
+{"t": "{{ none and true }}", "out": "None"}
+{"t": "{{ none or true }}", "out": "True"}
+{"t": "{{ none }}", "out": "None"}
+{"t": "{{ -none }}", "err": "invalid operation: tried to use - operator on unsupported type none (in case:1)"}
+{"t": "{{ not none }}", "out": "True"}
+{"t": "{{ none.a }}", "err": "undefined value (in case:1)"}
+{"t": "{{ none['a'] }}", "err": "undefined value (in case:1)"}
+{"t": "{{ none[0] }}", "err": "undefined value (in case:1)"}
+{"t": "{{ none[1:] }}", "err": "invalid operation: value of type none cannot be sliced (in case:1)"}
+{"t": "{{ none() }}", "err": "invalid operation: value of type none is not callable (in case:1)"}
+{"t": "{% if none %}y{% else %}n{% endif %}", "out": "n"}
+{"t": "{% for i in none %}{{ i }}{% else %}empty{% endfor %}", "err": "invalid operation: none is not iterable (in case:1)"}
+{"t": "{% set a, b = none %}", "err": "cannot unpack: cannot unpack none (in case:1)"}
+{"t": "{{ [none] }}", "out": "[None]"}
+{"t": "{{ {'k': none} }}", "out": "{\"k\": None}", "j2": "{'k': None}", "why": "table-order"}
+{"t": "{{ [none]|length }}", "out": "1"}
+{"t": "{{ (none, 1)|list }}", "out": "[None, 1]"}
+{"t": "{{ 'y' if none else 'n' }}", "out": "n"}
+{"t": "{{ none if none }}", "out": ""}
+{"t": "{{ '%s'|format(none) }}", "out": "None"}
+{"t": "{{ 'abc'[none] }}", "err": "undefined value (in case:1)"}
+{"t": "{{ range(none) }}", "err": "invalid operation: cannot convert none to i128 (in case:1)"}
+{"t": "{{ dict(a=none) }}", "out": "{\"a\": None}", "j2": "{'a': None}", "why": "table-order"}
+{"t": "{{ [1]|join(none) }}", "out": "1"}
+{"t": "{{ 'a'|replace('a', none) }}", "out": "None"}
+{"t": "{{ [1, 2]|batch(2, none)|list }}", "out": "[[1, 2]]"}
+{"t": "{% macro m(a) %}{{ a is defined }}{% endmacro %}{{ m(none) }}", "err": "syntax error: unknown statement macro (in case:1)", "j2": "True", "why": "one-template"}
+{"t": "{% autoescape none %}{{ '<' }}{% endautoescape %}", "out": "<"}
+{"t": "{% set n = namespace(v=none) %}{{ n.v is defined }}", "out": "True"}
+{"t": "{% filter upper %}{{ none }}{% endfilter %}", "out": "NONE"}
+{"t": "{{ none|default(none) }}", "out": "None"}
+{"t": "{% autoescape true %}{{ '<' }}{% endautoescape %}", "out": "&lt;"}
+{"t": "{% autoescape false %}{{ '<' }}{% endautoescape %}", "out": "<"}
+{"t": "{% autoescape 1 %}{{ '<' }}{% endautoescape %}", "out": "&lt;"}
+{"t": "{% autoescape 0 %}{{ '<' }}{% endautoescape %}", "out": "<"}
+{"t": "{% autoescape 'html' %}{{ '<' }}{% endautoescape %}", "out": "&lt;"}
+{"t": "{% autoescape 'none' %}{{ '<' }}{% endautoescape %}", "out": "&lt;"}
+{"t": "{% autoescape '' %}{{ '<' }}{% endautoescape %}", "out": "<"}
+{"t": "{% autoescape [1] %}{{ '<' }}{% endautoescape %}", "out": "&lt;"}
+{"t": "{% autoescape [] %}{{ '<' }}{% endautoescape %}", "out": "<"}
+{"t": "{% autoescape true %}{% autoescape false %}{{ '<' }}{% endautoescape %}{{ '<' }}{% endautoescape %}", "out": "<&lt;"}
+{"t": "{% autoescape true %}{{ '<'|safe }}{{ '<'|e }}{{ '<'|e|e }}{% endautoescape %}", "out": "<&lt;&lt;"}
+{"t": "{% autoescape true %}{% set x %}<{% endset %}{{ x }}{% endautoescape %}", "out": "<"}
+{"t": "{% autoescape true %}{{ '%s'|format('<') }}{{ '<'|safe ~ '<' }}{% endautoescape %}", "out": "&lt;&lt;&lt;"}
+{"t": "{% autoescape true %}{% macro m() %}<{% endmacro %}{{ m() }}{% endautoescape %}", "err": "syntax error: unknown statement macro (in case:1)", "j2": "<", "why": "one-template"}
+{"t": "{% autoescape true %}{{ ['<']|join }}{{ ['<']|join('&') }}{{ ['<'|safe]|join }}{% endautoescape %}", "out": "&lt;&lt;<"}
+{"t": "{% autoescape true %}{{ '<'|replace('<', '>') }}{{ '<'|safe|replace('<', '&') }}{% endautoescape %}", "out": "&gt;<"}
+{"t": "{% autoescape true %}{{ '<'|safe|indent }}{{ '<'|safe|upper }}{% endautoescape %}", "out": "<<"}
+{"t": "{{ '<'|e }}{{ '<'|safe }}{{ '<'|e is safe }}{{ '\"\\'&'|e }}", "out": "&lt;<True&#34;&#39;&amp;", "j2err": "TemplateAssertionError", "why": "extra-here"}

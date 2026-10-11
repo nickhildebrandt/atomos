@@ -227,14 +227,16 @@ every check this repository holds its own code to.
 
 ## §5 Workspace and dependency direction
 
-All nineteen crates are created on day one, even while empty. Cutting a grown
+All twenty crates are created on day one, even while empty. Cutting a grown
 monolith into crates afterwards does not work — by the time you try, everything
 depends on everything.
 
 The list grew from twelve to thirteen, then fourteen, then sixteen, then
-seventeen, then nineteen, each time deliberately and with the reason written
-down (`Q-015`, `Q-019`, `Q-054`, and the owner's order of 2026-10-10 that put
-showing and asking each in a crate of its own, §6b). That
+seventeen, then nineteen, then twenty, each time deliberately and with the
+reason written down (`Q-015`, `Q-019`, `Q-054`, the owner's order of
+2026-10-10 that put showing and asking each in a crate of its own, §6b, and
+that of 2026-10-11 that made the template engine atomos's own, decision 0030).
+That
 is the bar: a crate is added because a responsibility is genuinely new, not
 because something was convenient to put somewhere. `atomos-dyndns` is the
 example — it could have gone into `atomos-agent`, and did not, so that the agent
@@ -268,6 +270,7 @@ interface in the same crate as a file format is a crate nobody can test.
 | `atomos-settings` | The settings file: the machine's own bindings, with a parser and a writer |
 | `atomos-installer` | The program that assigns hardware and writes those bindings, with its terminal interface |
 | `atomos-template` | Rendering a template with a set of values: the pure half, with no process and no filesystem |
+| `atomos-jinja` | The template engine: Jinja2's language, atomos's own ([decision 0030](docs/decisions/0030-the-template-engine-is-ours.md)) |
 | `atomos-output` | How every tool shows what it does: the route, its steps, the log and the summary (§6b) |
 | `atomos-tui` | Everything a tool asks a person: a secret, a confirmation, and the installer's screens (§6b) |
 
@@ -290,11 +293,13 @@ Dependency direction is a rule the pipeline enforces, not an intention:
   runs where the hardware is.
 - `atomos-output` and `atomos-tui` depend on nothing of this project. Every
   tool shows and asks through them, and they cannot reach into what they show.
-- `atomos-template` depends on nothing of this project, and on nothing that can
-  reach a process or a file. That is the split §15.7 grants: **gathering** a
-  value by running a command is the resolution phase's work (§14b),
-  **rendering** with it is this crate's, and a library that could do both would
-  put the one dangerous half everywhere the safe half is wanted.
+- `atomos-template` depends on nothing of this project but `atomos-jinja`, and
+  on nothing that can reach a process or a file. That is the split §15.7
+  grants: **gathering** a value by running a command is the resolution phase's
+  work (§14b), **rendering** with it is this crate's, and a library that could
+  do both would put the one dangerous half everywhere the safe half is wanted.
+- `atomos-jinja` depends on nothing at all. It is a language: a template that
+  could reach anything through it would reach it through every template.
 - `atomos-testkit` is the exception that proves it, and the only one: **it
   holds the harness** — the QEMU driver and the pieces it boots — so it may
   depend on the crates it boots, `atomos-image` to build one and `atomos-init`
@@ -703,6 +708,7 @@ asking is mandatory:
 | A reference table copied into the tree (tzdata's) | The build machine's own copy — the one in the tree has not drifted |
 | The archive's signature, as our own verifier reads it (Q-083) | `sqv`, the verifier apt runs, and `gpgv`, on Debian's own release files with random edits — never more lenient than either |
 | The bill of materials | `pyspdxtools`, SPDX's own tools — not packaged by Debian; `pipx install spdx-tools` puts it on a machine |
+| A template's answer, as the engine gives it ([decision 0030](docs/decisions/0030-the-template-engine-is-ours.md)) | Jinja2 itself — Debian's `python3-jinja2` — rendering every recorded case again, each answer the same or the difference named |
 
 The same rule applies to whatever comes next: if the target tool can be asked,
 it is asked. A misplaced brace ships otherwise, and the first thing that finds

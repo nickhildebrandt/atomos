@@ -1,7 +1,9 @@
 # 0014 — MiniJinja renders templates, and renders them in a crate that can do nothing else
 
 **Date:** 2026-09-27
-**Status:** accepted
+**Status:** accepted; the engine superseded by [0030](0030-the-template-engine-is-ours.md),
+atomos's own since 2026-10-11, whose three behaviours below are now its only
+ones; the crate that can reach nothing stands
 **Paragraphs:** §3, §4, §5, §7, §13, §15.7
 
 ## Context

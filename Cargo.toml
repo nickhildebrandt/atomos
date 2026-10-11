@@ -1,4 +1,4 @@
-# The nineteen crates exist from day one, even while empty. Cutting a grown
+# The twenty crates exist from day one, even while empty. Cutting a grown
 # monolith into crates afterwards does not work: by the time you try,
 # everything depends on everything. CONTRIBUTING.md §5.
 
@@ -22,18 +22,13 @@ members = [
     "crates/atomos-settings",
     "crates/atomos-installer",
     "crates/atomos-template",
+    "crates/atomos-jinja",
     "crates/atomos-output",
     "crates/atomos-tui",
 ]
 # The fuzz targets build with AFL's instrumentation, which the rest of the tree
 # must not inherit. They are a project of their own, built by the fuzz stage.
-# third_party/ holds other people's crates, carried with a fix until a release
-# has it: built as dependencies, never held to this workspace's rules.
-exclude = ["fuzz", "third_party/minijinja"]
-
-# A fix carried for a dependency, until a release has it (third_party/README.md).
-[patch.crates-io]
-minijinja = { path = "third_party/minijinja" }
+exclude = ["fuzz"]
 
 [workspace.package]
 version = "0.1.0"
@@ -75,9 +70,10 @@ opt-level = 3
 
 # The bound on a template's work is fifty million of the engine's instructions,
 # and the tests that reach it are the bound's tests, not the engine's: with the
-# engine unoptimised the template tests took 4.2 and 8.0 seconds, optimised 1.3
-# and 3.8.
-[profile.dev.package.minijinja]
+# engine unoptimised, atomos-template's render and YAML tests took 4.6 and 3.3
+# seconds and the engine's own API tests 4.2; optimised, 1.8, 2.5 and 0.6. Its
+# overflow checks stay on, as a debug build has them.
+[profile.dev.package.atomos-jinja]
 opt-level = 3
 
 # What is compiled is what is optimised, not how long compiling takes. Fat LTO

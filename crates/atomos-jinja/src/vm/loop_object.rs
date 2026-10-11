@@ -1,0 +1,226 @@
+// SPDX-License-Identifier: Apache-2.0
+//
+// From MiniJinja 2.24.0 by Armin Ronacher, under the Apache License 2.0, and
+// changed for atomos as docs/decisions/0030-the-template-engine-is-ours.md
+// records.
+
+use std::fmt;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
+
+use crate::error::{Error, ErrorKind};
+use crate::utils::lock;
+use crate::value::{Object, ObjectRepr, Value, ValueIter};
+use crate::vm::state::State;
+
+pub(crate) struct LoopState {
+    pub(crate) with_loop_var: bool,
+
+    // if we're popping the frame, do we want to jump somewhere?  The
+    // first item is the target jump instruction, the second argument
+    // tells us if we need to end capturing.
+    pub(crate) current_recursion_jump: Option<(u32, bool)>,
+    pub(crate) object: Arc<Loop>,
+    // On the state rather than the loop object, which `loop` hands out: the
+    // state is the render's alone, so the iterator needs no lock.
+    iter: ValueIter,
+}
+
+impl LoopState {
+    /// A loop over `iter`, which holds `len` items.
+    pub(crate) fn new(
+        iter: ValueIter,
+        len: usize,
+        depth: usize,
+        with_loop_var: bool,
+        adjacent: bool,
+        recurse_jump_target: Option<u32>,
+        current_recursion_jump: Option<(u32, bool)>,
+    ) -> LoopState {
+        LoopState {
+            with_loop_var,
+            current_recursion_jump,
+            object: Arc::new(Loop {
+                idx: AtomicUsize::new(!0usize),
+                len,
+                depth,
+                recurse_jump_target,
+                last_changed_value: Mutex::default(),
+                adjacent: adjacent.then(Box::default),
+            }),
+            iter,
+        }
+    }
+
+    pub(crate) fn did_not_iterate(&self) -> bool {
+        self.object.idx.load(Ordering::Relaxed) == 0
+    }
+
+    pub(crate) fn next(&mut self) -> Option<Value> {
+        self.object.idx.fetch_add(1, Ordering::Relaxed);
+        // The items around this one, for `loop.previtem` and `loop.nextitem`
+        // -- kept only where the body may ask for them, which most loops do
+        // not: a look ahead, two copies and a lock each turn otherwise.
+        let Some(ref adjacent) = self.object.adjacent else {
+            return self.iter.next();
+        };
+        let mut adjacent = lock(adjacent);
+        // What the last turn looked ahead for is this turn's item.
+        let item = if adjacent.looked_ahead {
+            adjacent.next.take()
+        } else {
+            self.iter.next()
+        };
+        adjacent.next = if item.is_some() {
+            self.iter.next()
+        } else {
+            None
+        };
+        adjacent.looked_ahead = true;
+        adjacent.previous = adjacent.current.take();
+        adjacent.current.clone_from(&item);
+        item
+    }
+}
+
+pub(crate) struct Loop {
+    pub(crate) len: usize,
+    pub(crate) idx: AtomicUsize,
+    pub(crate) depth: usize,
+    pub(crate) last_changed_value: Mutex<Option<Vec<Value>>>,
+    pub(crate) recurse_jump_target: Option<u32>,
+    /// Kept only where the body may ask for them: boxed, so that every
+    /// other loop is that much smaller to make.
+    adjacent: Option<Box<Mutex<Adjacent>>>,
+}
+
+/// The items around the one a loop is at: what `loop.previtem` and
+/// `loop.nextitem` are.
+#[derive(Default)]
+struct Adjacent {
+    previous: Option<Value>,
+    current: Option<Value>,
+    /// The item after the current one, none at the end: the iterator's look
+    /// ahead, here rather than on the loop's state so that a loop that does
+    /// not look ahead is smaller to make.
+    next: Option<Value>,
+    /// Whether `next` was looked ahead for, which before the first turn it
+    /// was not.
+    looked_ahead: bool,
+}
+
+impl fmt::Debug for Loop {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Loop")
+            .field("len", &self.len)
+            .field("idx", &self.idx)
+            .field("depth", &self.depth)
+            .finish_non_exhaustive()
+    }
+}
+
+/// `loop`: what a loop is at, by name. Like Jinja2's, it is not a list,
+/// and its length is the loop's.
+impl Object for Loop {
+    fn repr(self: &Arc<Self>) -> ObjectRepr {
+        ObjectRepr::Plain
+    }
+
+    fn enumerator_len(self: &Arc<Self>) -> Option<usize> {
+        Some(self.len)
+    }
+
+    fn call(self: &Arc<Self>, _state: &State, _args: &[Value]) -> Result<Value, Error> {
+        // this could happen if a filter or some other code where to get hold
+        // on the loop and try to call it.  The template execution itself will
+        // not end up here as the CallFunction opcode has a special code path
+        // for loop recursion.
+        Err(Error::new(
+            ErrorKind::InvalidOperation,
+            "loop recursion cannot be called this way",
+        ))
+    }
+
+    fn call_method(
+        self: &Arc<Self>,
+        _state: &State,
+        name: &str,
+        args: &[Value],
+    ) -> Result<Value, Error> {
+        if args.last().is_some_and(Value::is_kwargs) {
+            return Err(Error::new(
+                ErrorKind::TooManyArguments,
+                format!("loop.{name}() takes no keyword arguments"),
+            ));
+        }
+        if name == "changed" {
+            let mut last_changed_value = lock(&self.last_changed_value);
+            let value = args.to_owned();
+            let changed = last_changed_value.as_ref() != Some(&value);
+            if changed {
+                *last_changed_value = Some(value);
+                Ok(Value::from(true))
+            } else {
+                Ok(Value::from(false))
+            }
+        } else if name == "cycle" {
+            // Nothing to cycle through is refused, as Jinja2 refuses it --
+            // and a division by nought it is not.
+            let Some(count) = std::num::NonZeroUsize::new(args.len()) else {
+                return Err(Error::new(
+                    ErrorKind::InvalidOperation,
+                    "no items for cycling given",
+                ));
+            };
+            let idx = self.idx.load(Ordering::Relaxed);
+            Ok(args.get(idx % count).cloned().unwrap_or(Value::UNDEFINED))
+        } else {
+            Err(Error::from(ErrorKind::UnknownMethod))
+        }
+    }
+
+    fn get_value(self: &Arc<Self>, key: &Value) -> Option<Value> {
+        self.get_value_by_str(some!(key.as_str()))
+    }
+
+    fn get_value_by_str(self: &Arc<Self>, key: &str) -> Option<Value> {
+        let idx = self.idx.load(Ordering::Relaxed) as u64;
+        // if we never iterated, then all attributes are undefined.
+        // this can happen in some rare circumstances where the engine
+        // did not manage to iterate
+        if idx == !0 {
+            return Some(Value::UNDEFINED);
+        }
+
+        if key == "index" {
+            return Some(Value::from(idx + 1));
+        }
+
+        let len = self.len as u64;
+        match key {
+            "index0" => Some(Value::from(idx)),
+            "length" => Some(Value::from(len)),
+            "revindex" => Some(Value::from(len.saturating_sub(idx))),
+            "revindex0" => Some(Value::from(len.saturating_sub(idx).saturating_sub(1))),
+            "first" => Some(Value::from(idx == 0)),
+            "last" => Some(Value::from(idx + 1 == len)),
+            // A loop that keeps no items around is one whose body cannot
+            // ask for them.
+            "previtem" => Some(self.adjacent.as_ref().map_or(Value::UNDEFINED, |adjacent| {
+                lock(adjacent).previous.clone().unwrap_or(Value::UNDEFINED)
+            })),
+            "nextitem" => Some(self.adjacent.as_ref().map_or(Value::UNDEFINED, |adjacent| {
+                lock(adjacent).next.clone().unwrap_or(Value::UNDEFINED)
+            })),
+            "depth" => Some(Value::from(self.depth + 1)),
+            "depth0" => Some(Value::from(self.depth)),
+            _ => None,
+        }
+    }
+
+    fn render(self: &Arc<Self>, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        // As Jinja2 shows its loop: the index from one, and the length.
+        let index = self.idx.load(Ordering::Relaxed).wrapping_add(1);
+        write!(f, "<LoopContext {index}/{}>", self.len)
+    }
+}

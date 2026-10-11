@@ -445,7 +445,7 @@ check_allow_comments() {
 }
 
 check_dependency_direction() {
-    # §5: the direction between the nineteen crates. The table lives here, in one
+    # §5: the direction between the twenty crates. The table lives here, in one
     # place; adding an edge is a deliberate, reviewable diff.
     local crates_seen=0 edges_seen=0
     local allowed_table=(
@@ -476,9 +476,13 @@ check_dependency_direction() {
         "atomos-settings:"
         "atomos-installer: atomos-settings atomos-output atomos-tui"
         # Rendering, with no process and no filesystem: the pure half of §15.7.
-        # It depends on nothing of this project, and the modules that render
-        # something pull it in rather than reimplementing a substitution each.
-        "atomos-template:"
+        # It depends on nothing of this project but the engine it renders
+        # with, and the modules that render something pull it in rather than
+        # reimplementing a substitution each.
+        "atomos-template: atomos-jinja"
+        # The template engine, atomos's own (decision 0030): a language, and
+        # nothing it could reach a process, a file or the network through.
+        "atomos-jinja:"
         # How every tool shows what it does, and how every tool asks (§6b):
         # leaves, so that every tool can use them and none of them can reach
         # into what it shows.
@@ -494,7 +498,7 @@ check_dependency_direction() {
             if [ "${entry%%:*}" = "$crate" ]; then allowed="${entry#*: }"; found=1; break; fi
         done
         if [ "$found" -eq 0 ]; then
-            fail "$(rel "$manifest") declares crate \"$crate\", not one of the nineteen in §5"
+            fail "$(rel "$manifest") declares crate \"$crate\", not one of the twenty in §5"
             action "either rename it or amend §5 and this table together"
             continue
         fi
@@ -1388,8 +1392,18 @@ ROW = re.compile(
 )
 rows = [ROW.match(line) for line in open(os.path.join(root, "third_party/README.md"))]
 rows = [row.groups() for row in rows if row]
-if not rows:
-    print("FAIL third_party/README.md lists no carried crate|a row per crate: name, release, checksum, patch, release checked")
+# A copy with no row is a copy nobody checks: every directory here is a crate
+# the table must name. With no directory and no row, nothing is carried.
+copies = sorted(
+    entry for entry in os.listdir(os.path.join(root, "third_party"))
+    if os.path.isdir(os.path.join(root, "third_party", entry))
+)
+for copy in copies:
+    if copy not in {row[0] for row in rows}:
+        print(f"FAIL third_party/{copy} has no row in third_party/README.md|"
+              "a row per crate: name, release, checksum, patch, release checked")
+if not rows and not copies:
+    print("OK no fix carried for a dependency")
 
 
 def archive(name, version):
@@ -1944,6 +1958,9 @@ stage_mechanism() {
         "atomos-engine:dpkg:dpkg_orders_versions_as_this_does"
         # The bill of materials, read by SPDX's own tools (Q-084).
         "atomos-engine:pyspdxtools:pyspdxtools_reads_the_sbom_as_valid_spdx"
+        # Every template the engine's cases record, rendered again by Jinja2
+        # itself: Debian's python3-jinja2 (decision 0030).
+        "atomos-jinja:python3/jinja2"
     )
     local group
     for group in "${oracle_crates[@]}"; do
@@ -1952,7 +1969,13 @@ stage_mechanism() {
         [ "$rest" != "$needs" ] && only="${rest#*:}"
         local missing=() tool
         for tool in $needs; do
-            command -v "$tool" >/dev/null 2>&1 || missing+=("$tool")
+            case "$tool" in
+                # python3/<module>: a Python module, which `command -v`
+                # cannot see, asked of python3 itself.
+                python3/*) python3 -c "import ${tool#python3/}" >/dev/null 2>&1 \
+                               || missing+=("python3's ${tool#python3/}") ;;
+                *) command -v "$tool" >/dev/null 2>&1 || missing+=("$tool") ;;
+            esac
         done
         if [ ${#missing[@]} -gt 0 ]; then
             skip "$crate oracle tests${only:+ ($only)}: ${missing[*]} not installed"

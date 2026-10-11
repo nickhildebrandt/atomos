@@ -8,7 +8,7 @@ license.workspace = true
 repository.workspace = true
 
 [dependencies]
-minijinja = { version = "2.24.0", default-features = false, features = ["builtins", "debug", "fuel", "serde"] }
+atomos-jinja = { version = "0.1.0", path = "../atomos-jinja" }
 # The parser the configuration is read with -- serde-saphyr's, at the version
 # it uses, so that one parser says where each printed value landed and reads
 # the result back (Q-101, decision 0021). A second version beside it is one

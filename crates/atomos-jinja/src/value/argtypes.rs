@@ -1,0 +1,969 @@
+// SPDX-License-Identifier: Apache-2.0
+//
+// From MiniJinja 2.24.0 by Armin Ronacher, under the Apache License 2.0, and
+// changed for atomos as docs/decisions/0030-the-template-engine-is-ours.md
+// records.
+
+use std::borrow::Cow;
+use std::cell::RefCell;
+use std::collections::HashSet;
+use std::ops::Deref;
+use std::sync::Arc;
+
+use crate::error::{Error, ErrorKind};
+use crate::numeric;
+use crate::value::{Packed, SmallStr, StringType, Value, ValueKind, ValueMap, ValueRepr};
+use crate::vm::State;
+
+use super::{Enumerator, Object};
+
+/// A utility trait that represents the return value of functions, filters and tests.
+///
+/// It's implemented for the following types:
+///
+/// * `Rv` where `Rv` implements `Into<AnyMapObject>`
+/// * `Result<Rv, Error>` where `Rv` implements `Into<Value>`
+pub(crate) trait FunctionResult {
+    #[doc(hidden)]
+    fn into_result(self) -> Result<Value, Error>;
+}
+
+impl<I: Into<Value>> FunctionResult for Result<I, Error> {
+    fn into_result(self) -> Result<Value, Error> {
+        self.map(Into::into)
+    }
+}
+
+impl<I: Into<Value>> FunctionResult for I {
+    fn into_result(self) -> Result<Value, Error> {
+        Ok(self.into())
+    }
+}
+
+/// Helper trait representing valid filter, test and function arguments.
+///
+/// Since it's more convenient to write filters and tests with concrete
+/// types instead of values, this helper trait exists to automatically
+/// perform this conversion.  It is implemented for functions up to an
+/// arity of 5 parameters.
+///
+/// For each argument the conversion is performed via the [`ArgType`]
+/// trait which is implemented for many common types.  For manual
+/// conversions the [`from_args`] utility should be used.
+pub(crate) trait FunctionArgs<'a> {
+    /// The output type of the function arguments.
+    type Output;
+
+    /// Converts to function arguments from a slice of values.
+    #[doc(hidden)]
+    fn from_values(state: Option<&'a State>, values: &'a [Value]) -> Result<Self::Output, Error>;
+}
+
+/// Utility function to convert a slice of values into arguments.
+///
+/// This performs the same conversion that [`Function`](crate::functions::Function)
+/// performs.  It exists so that you one can leverage the same functionality when
+/// implementing [`Object::call_method`](crate::value::Object::call_method).
+///
+/// Note that only value conversions are supported which means that `&State` is not
+/// a valid conversion type.
+///
+/// You can also use this function to split positional and keyword arguments ([`Kwargs`]):
+#[inline]
+pub(crate) fn from_args<'a, Args>(values: &'a [Value]) -> Result<Args, Error>
+where
+    Args: FunctionArgs<'a, Output = Args>,
+{
+    Args::from_values(None, values)
+}
+
+/// A trait implemented by all filter/test argument types.
+///
+/// This trait is used by [`FunctionArgs`].  It's implemented for many common
+/// types that are typically passed to filters, tests or functions.  It's
+/// implemented for the following types:
+///
+/// * eval state: [`&State`](crate::State) (see below for notes)
+/// * unsigned integers: [`u32`], [`u64`], [`u128`], [`usize`]
+/// * signed integers: [`i32`], [`i64`], [`i128`]
+/// * floats: [`f64`]
+/// * bool: [`bool`]
+/// * string: [`String`], [`&str`], `Cow<'_, str>`, [`StringInput`], [`char`]
+/// * values: [`Value`], `&Value`
+/// * vectors: [`Vec<T>`]
+/// * objects: [`DynObject`], [`Arc<T>`], `&T` (where `T` is an [`Object`])
+/// * keyword arguments: [`Kwargs`]
+/// * leftover arguments: [`Rest<T>`]
+///
+/// The type is also implemented for optional values (`Option<T>`) which is used
+/// to encode optional parameters to filters, functions or tests.  Additionally
+/// it's implemented for [`Rest<T>`] which is used to encode the remaining arguments
+/// of a function call.
+///
+/// ## Notes on Borrowing
+///
+/// Note on that there is an important difference between `String` and `&str`:
+/// the former will be valid for all values and an implicit conversion to string
+/// via [`ToString`] will take place, for the latter only values which are already
+/// strings will be passed.  A compromise between the two is `Cow<'_, str>` which
+/// will behave like `String` but borrows when possible.
+///
+/// There are also further restrictions imposed on borrowing in some situations.
+/// For instance you cannot implicitly borrow out of sequences which means that
+/// for instance `Vec<&str>` is not a legal argument.
+///
+/// ## Notes on State
+///
+/// When `&State` is used, it does not consume a passed parameter.  This means that
+/// a filter that takes `(&State, String)` actually only has one argument.  The
+/// state is passed implicitly.
+pub(crate) trait ArgType<'a> {
+    /// The output type of this argument.
+    type Output;
+
+    #[doc(hidden)]
+    fn from_value(value: Option<&'a Value>) -> Result<Self::Output, Error>;
+
+    #[doc(hidden)]
+    fn from_state_and_value(
+        _state: Option<&'a State>,
+        value: Option<&'a Value>,
+    ) -> Result<(Self::Output, usize), Error> {
+        Ok((ok!(Self::from_value(value)), 1))
+    }
+
+    #[doc(hidden)]
+    #[inline]
+    fn from_state_and_values(
+        state: Option<&'a State>,
+        values: &'a [Value],
+        offset: usize,
+    ) -> Result<(Self::Output, usize), Error> {
+        Self::from_state_and_value(state, values.get(offset))
+    }
+
+    #[doc(hidden)]
+    #[inline]
+    fn is_trailing() -> bool {
+        false
+    }
+}
+
+macro_rules! tuple_impls {
+    ( $( $name:ident )* * $rest_name:ident ) => {
+        impl<'a, $($name,)* $rest_name> FunctionArgs<'a> for ($($name,)* $rest_name,)
+            where $($name: ArgType<'a>,)* $rest_name: ArgType<'a>
+        {
+            type Output = ($($name::Output,)* $rest_name::Output ,);
+
+            fn from_values(state: Option<&'a State>, mut values: &'a [Value]) -> Result<Self::Output, Error> {
+                #![allow(non_snake_case, unused)] // bound under the type parameters' names; the count past the last goes unread
+                $( let $name; )*
+                let mut idx = 0;
+
+                // special case: the last type is marked trailing (eg: for Kwargs) and we have at
+                // least one value.  In that case we need to read it first before going to the rest
+                // of the arguments.  This is needed to support from_args::<(&[Value], Kwargs)>
+                // or similar.
+                let first = if $rest_name::is_trailing() && !values.is_empty() {
+                    let (val, offset) = ok!($rest_name::from_state_and_values(state, values, values.len() - 1));
+                    values = &values[..values.len() - offset];
+                    Some(val)
+                } else {
+                    None
+                };
+                $(
+                    let (val, offset) = ok!($name::from_state_and_values(state, values, idx));
+                    $name = val;
+                    idx += offset;
+                )*
+
+                let $rest_name = match first {
+                    Some(val) => val,
+                    None => {
+                        let (val, offset) = ok!($rest_name::from_state_and_values(state, values, idx));
+                        idx += offset;
+                        val
+                    }
+                };
+
+                if values.get(idx).is_some() {
+                    Err(Error::from(ErrorKind::TooManyArguments))
+                } else {
+                    Ok(($($name,)* $rest_name,))
+                }
+            }
+        }
+    };
+}
+
+impl<'a> FunctionArgs<'a> for () {
+    type Output = ();
+
+    fn from_values(_state: Option<&'a State>, values: &'a [Value]) -> Result<Self::Output, Error> {
+        if values.is_empty() {
+            Ok(())
+        } else {
+            Err(Error::from(ErrorKind::TooManyArguments))
+        }
+    }
+}
+
+tuple_impls! { *A }
+tuple_impls! { A *B }
+tuple_impls! { A B *C }
+tuple_impls! { A B C *D }
+tuple_impls! { A B C D *E }
+tuple_impls! { A B C D E *F }
+
+impl From<ValueRepr> for Value {
+    #[inline]
+    fn from(val: ValueRepr) -> Value {
+        Value(val)
+    }
+}
+
+impl<'a> From<&'a str> for Value {
+    #[inline]
+    fn from(val: &'a str) -> Self {
+        SmallStr::try_new(val).map_or_else(
+            || Value(ValueRepr::String(val.into(), StringType::Normal)),
+            |small_str| Value(ValueRepr::SmallStr(small_str)),
+        )
+    }
+}
+
+impl From<String> for Value {
+    #[inline]
+    fn from(val: String) -> Self {
+        // There is no benefit here of "reusing" the string allocation.  The reason
+        // is that From<String> for Arc<str> copies the bytes over anyways.
+        Value::from(val.as_str())
+    }
+}
+
+impl From<()> for Value {
+    #[inline]
+    fn from((): ()) -> Self {
+        ValueRepr::None.into()
+    }
+}
+
+impl<V: Into<Value>> FromIterator<V> for Value {
+    fn from_iter<T: IntoIterator<Item = V>>(iter: T) -> Self {
+        Value::from_object(iter.into_iter().map(Into::into).collect::<Vec<Value>>())
+    }
+}
+
+impl<K: Into<Value>, V: Into<Value>> FromIterator<(K, V)> for Value {
+    fn from_iter<T: IntoIterator<Item = (K, V)>>(iter: T) -> Self {
+        Value::from_object(
+            iter.into_iter()
+                .map(|(k, v)| (k.into(), v.into()))
+                .collect::<ValueMap>(),
+        )
+    }
+}
+
+macro_rules! value_from {
+    ($src:ty, $dst:ident) => {
+        impl From<$src> for Value {
+            #[inline]
+            fn from(val: $src) -> Self {
+                ValueRepr::$dst(From::from(val)).into()
+            }
+        }
+    };
+}
+
+impl From<i128> for Value {
+    #[inline]
+    fn from(val: i128) -> Self {
+        ValueRepr::I128(Packed(val)).into()
+    }
+}
+
+impl From<u128> for Value {
+    #[inline]
+    fn from(val: u128) -> Self {
+        ValueRepr::U128(Packed(val)).into()
+    }
+}
+
+impl From<char> for Value {
+    #[inline]
+    fn from(val: char) -> Self {
+        let mut buf = [0u8; 4];
+        Value::from(&*val.encode_utf8(&mut buf))
+    }
+}
+
+value_from!(bool, Bool);
+value_from!(u32, U64);
+value_from!(u64, U64);
+value_from!(i32, I64);
+value_from!(i64, I64);
+value_from!(f64, F64);
+
+fn unsupported_conversion(kind: ValueKind, target: &str) -> Error {
+    Error::new(
+        ErrorKind::InvalidOperation,
+        format!("cannot convert {kind} to {target}"),
+    )
+}
+
+/// A primitive as an argument: converted from the value it is given, which
+/// must be there.
+macro_rules! primitive_arg_type {
+    ($ty:ident) => {
+        impl<'a> ArgType<'a> for $ty {
+            type Output = Self;
+            fn from_value(value: Option<&Value>) -> Result<Self, Error> {
+                match value {
+                    Some(value) => TryFrom::try_from(value.clone()),
+                    None => Err(Error::from(ErrorKind::MissingArgument)),
+                }
+            }
+        }
+    };
+}
+
+macro_rules! primitive_try_from {
+    ($ty:ident, {
+        $($pat:pat => $expr:expr,)*
+    }) => {
+        impl TryFrom<Value> for $ty {
+            type Error = Error;
+
+            fn try_from(value: Value) -> Result<Self, Self::Error> {
+                match value.0 {
+                    $($pat => TryFrom::try_from($expr).ok(),)*
+                    _ => None
+                }.ok_or_else(|| unsupported_conversion(value.kind(), stringify!($ty)))
+            }
+        }
+
+        primitive_arg_type!($ty);
+    }
+}
+
+/// An integer type from a value: a truth or an integer it holds, as Python
+/// takes an index or a count -- never a float, not even a whole one.
+macro_rules! primitive_int_try_from {
+    ($ty:ident) => {
+        impl TryFrom<Value> for $ty {
+            type Error = Error;
+
+            fn try_from(value: Value) -> Result<Self, Self::Error> {
+                match value.0 {
+                    ValueRepr::Bool(val) => Self::try_from(u8::from(val)).ok(),
+                    ValueRepr::I64(val) => Self::try_from(val).ok(),
+                    ValueRepr::U64(val) => Self::try_from(val).ok(),
+                    ValueRepr::I128(val) => Self::try_from(val.0).ok(),
+                    ValueRepr::U128(val) => Self::try_from(val.0).ok(),
+                    _ => None,
+                }
+                .ok_or_else(|| unsupported_conversion(value.kind(), stringify!($ty)))
+            }
+        }
+
+        primitive_arg_type!($ty);
+    };
+}
+
+primitive_int_try_from!(u32);
+primitive_int_try_from!(i32);
+primitive_int_try_from!(i64);
+primitive_int_try_from!(usize);
+primitive_int_try_from!(i128);
+
+primitive_try_from!(bool, {
+    ValueRepr::Bool(val) => val,
+});
+primitive_try_from!(char, {
+    ValueRepr::String(ref val, _) => {
+        let mut char_iter = val.chars();
+        ok!(char_iter.next().filter(|_| char_iter.next().is_none()).ok_or_else(|| {
+            unsupported_conversion(ValueKind::String, "non single character string")
+        }))
+    },
+    ValueRepr::SmallStr(ref val) => {
+        let mut char_iter = val.as_str().chars();
+        ok!(char_iter.next().filter(|_| char_iter.next().is_none()).ok_or_else(|| {
+            unsupported_conversion(ValueKind::String, "non single character string")
+        }))
+    },
+});
+primitive_try_from!(f64, {
+    ValueRepr::U64(val) => numeric::float(val),
+    ValueRepr::I64(val) => numeric::float(val),
+    ValueRepr::U128(val) => numeric::float_of_u128(val.0),
+    ValueRepr::I128(val) => numeric::float(val.0),
+    ValueRepr::F64(val) => val,
+});
+
+impl<'a> ArgType<'a> for &str {
+    type Output = &'a str;
+
+    fn from_value(value: Option<&'a Value>) -> Result<Self::Output, Error> {
+        match value {
+            Some(value) => value
+                .as_str()
+                .ok_or_else(|| Error::new(ErrorKind::InvalidOperation, "value is not a string")),
+            None => Err(Error::from(ErrorKind::MissingArgument)),
+        }
+    }
+}
+
+impl TryFrom<Value> for Arc<str> {
+    type Error = Error;
+
+    fn try_from(value: Value) -> Result<Self, Self::Error> {
+        match value.0 {
+            ValueRepr::String(x, _) => Ok(x),
+            ValueRepr::SmallStr(x) => Ok(Arc::from(x.as_str())),
+            _ => Err(Error::new(
+                ErrorKind::InvalidOperation,
+                "value is not a string",
+            )),
+        }
+    }
+}
+
+impl<'a> ArgType<'a> for Arc<str> {
+    type Output = Arc<str>;
+
+    fn from_value(value: Option<&'a Value>) -> Result<Self::Output, Error> {
+        match value {
+            Some(value) => TryFrom::try_from(value.clone()),
+            None => Err(Error::from(ErrorKind::MissingArgument)),
+        }
+    }
+}
+
+impl<'a, T: ArgType<'a>> ArgType<'a> for Option<T> {
+    type Output = Option<T::Output>;
+
+    // Left out: not given, given as none, or the silent undefined of a
+    // place nobody filled. An undefined name given is refused, not taken as
+    // left out.
+    fn from_value(value: Option<&'a Value>) -> Result<Self::Output, Error> {
+        match value {
+            Some(value) => {
+                ok!(crate::utils::assert_defined(value));
+                if value.is_undefined() || value.is_none() {
+                    Ok(None)
+                } else {
+                    T::from_value(Some(value)).map(Some)
+                }
+            }
+            None => Ok(None),
+        }
+    }
+}
+
+fn value_to_string_cow(value: &Value) -> Result<Cow<'_, str>, Error> {
+    Ok(match value.0 {
+        ValueRepr::String(ref s, _) => Cow::Borrowed(s as &str),
+        ValueRepr::SmallStr(ref s) => Cow::Borrowed(s.as_str()),
+        ValueRepr::U64(v) => Cow::Owned(v.to_string()),
+        ValueRepr::I64(v) => Cow::Owned(v.to_string()),
+        ValueRepr::Bool(v) => Cow::Borrowed(if v { "True" } else { "False" }),
+        _ => {
+            if value.is_kwargs() {
+                return Err(Error::new(
+                    ErrorKind::InvalidOperation,
+                    "cannot convert kwargs to string",
+                ));
+            }
+            return crate::utils::text_of(value);
+        }
+    })
+}
+
+/// A string coerced from a value together with its safety provenance.
+///
+/// `StringInput` can be used as an argument to filters and functions when a
+/// string transformation needs to account for whether the input value was
+/// marked safe.  Unlike [`String`] and [`Cow<str>`], it retains that information
+/// during argument conversion.
+///
+/// It intentionally does not dereference to `str`, since doing so would make it
+/// easy to apply a string transformation and accidentally discard the safety
+/// provenance.
+#[derive(Debug)]
+pub(crate) struct StringInput<'a> {
+    value: Cow<'a, str>,
+    safe: bool,
+}
+
+impl<'a> StringInput<'a> {
+    fn from_value(value: &'a Value) -> Result<Self, Error> {
+        Ok(StringInput {
+            value: ok!(value_to_string_cow(value)),
+            safe: value.is_safe(),
+        })
+    }
+
+    /// Returns the coerced string.
+    pub(crate) fn as_str(&self) -> &str {
+        &self.value
+    }
+
+    /// Returns `true` if the original value was marked safe.
+    pub(crate) fn is_safe(&self) -> bool {
+        self.safe
+    }
+
+    /// Formats the string for insertion into a safe result.
+    ///
+    /// Safe inputs are returned unchanged.  Other inputs are escaped in the
+    /// same way as the [`escape`](crate::filters::escape) filter.
+    pub(crate) fn format(&self) -> Result<Cow<'_, str>, Error> {
+        if self.safe {
+            Ok(Cow::Borrowed(self.as_str()))
+        } else {
+            Ok(Cow::Owned(
+                crate::filters::escape_html(&Value::from(self.as_str()))?.to_string(),
+            ))
+        }
+    }
+
+    /// Wraps a derived string while preserving the input's safety.
+    ///
+    /// This should only be used when the output is derived entirely from this
+    /// input and does not introduce other potentially unsafe content.
+    pub(crate) fn preserve_safety(&self, value: String) -> Value {
+        if self.safe {
+            Value::from_safe_string(value)
+        } else {
+            Value::from(value)
+        }
+    }
+}
+
+impl<'a> ArgType<'a> for StringInput<'_> {
+    type Output = StringInput<'a>;
+
+    fn from_value(value: Option<&'a Value>) -> Result<Self::Output, Error> {
+        match value {
+            Some(value) => StringInput::from_value(value),
+            None => Err(Error::from(ErrorKind::MissingArgument)),
+        }
+    }
+
+    fn from_state_and_value(
+        _state: Option<&'a State>,
+        value: Option<&'a Value>,
+    ) -> Result<(Self::Output, usize), Error> {
+        let value = value.ok_or_else(|| Error::from(ErrorKind::MissingArgument))?;
+        ok!(crate::utils::assert_defined(value));
+        Ok((ok!(StringInput::from_value(value)), 1))
+    }
+}
+
+impl<'a> ArgType<'a> for Cow<'_, str> {
+    type Output = Cow<'a, str>;
+
+    #[inline]
+    fn from_value(value: Option<&'a Value>) -> Result<Cow<'a, str>, Error> {
+        match value {
+            Some(value) => value_to_string_cow(value),
+            None => Err(Error::from(ErrorKind::MissingArgument)),
+        }
+    }
+
+    fn from_state_and_value(
+        _state: Option<&'a State>,
+        value: Option<&'a Value>,
+    ) -> Result<(Self::Output, usize), Error> {
+        if let Some(value) = value {
+            ok!(crate::utils::assert_defined(value));
+        }
+        Ok((ok!(Self::from_value(value)), 1))
+    }
+}
+
+impl<'a> ArgType<'a> for &Value {
+    type Output = &'a Value;
+
+    #[inline]
+    fn from_value(value: Option<&'a Value>) -> Result<&'a Value, Error> {
+        match value {
+            Some(value) => Ok(value),
+            None => Err(Error::from(ErrorKind::MissingArgument)),
+        }
+    }
+}
+
+impl<'a> ArgType<'a> for &[Value] {
+    type Output = &'a [Value];
+
+    #[inline]
+    fn from_value(value: Option<&'a Value>) -> Result<&'a [Value], Error> {
+        match value {
+            Some(value) => Ok(std::slice::from_ref(value)),
+            None => Err(Error::from(ErrorKind::MissingArgument)),
+        }
+    }
+
+    fn from_state_and_values(
+        _state: Option<&'a State>,
+        values: &'a [Value],
+        offset: usize,
+    ) -> Result<(&'a [Value], usize), Error> {
+        let args = values.get(offset..).unwrap_or_default();
+        Ok((args, args.len()))
+    }
+}
+
+/// Utility type to capture remaining arguments.
+///
+/// In some cases you might want to have a variadic function.  In that case
+/// you can define the last argument to a [`Function`](crate::functions::Function)
+/// this way.  The `Rest<T>` type will collect all the remaining arguments
+/// here.  It's implemented for all [`ArgType`]s.  The type itself deref's
+/// into the inner vector.
+#[derive(Debug)]
+pub(crate) struct Rest<T>(pub Vec<T>);
+
+impl<T> Deref for Rest<T> {
+    type Target = Vec<T>;
+
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
+}
+
+impl<'a, T: ArgType<'a, Output = T>> ArgType<'a> for Rest<T> {
+    type Output = Self;
+
+    fn from_value(value: Option<&'a Value>) -> Result<Self, Error> {
+        Ok(Rest(ok!(value
+            .iter()
+            .map(|v| T::from_value(Some(v)))
+            .collect::<Result<_, _>>())))
+    }
+
+    fn from_state_and_values(
+        state: Option<&'a State>,
+        values: &'a [Value],
+        offset: usize,
+    ) -> Result<(Self, usize), Error> {
+        let args = values.get(offset..).unwrap_or_default();
+        Ok((
+            Rest(ok!(args
+                .iter()
+                .map(|v| T::from_state_and_value(state, Some(v)).map(|x| x.0))
+                .collect::<Result<_, _>>())),
+            args.len(),
+        ))
+    }
+}
+
+/// An argument that may be left out, where `none` is a value like any other:
+/// only one not given -- or given as the silent undefined, which is how a
+/// keyword argument's empty place arrives -- is absent, and an undefined name
+/// is kept, to be refused where it is used. `Option` reads `none` as absent
+/// too, which for `default(none)` is the wrong answer.
+#[derive(Debug)]
+pub(crate) struct Given(pub(crate) Option<Value>);
+
+impl<'a> ArgType<'a> for Given {
+    type Output = Given;
+
+    fn from_value(value: Option<&'a Value>) -> Result<Self::Output, Error> {
+        Ok(Given(
+            value.filter(|value| !value.is_silent_undefined()).cloned(),
+        ))
+    }
+}
+
+/// Utility to accept keyword arguments.
+///
+/// Keyword arguments are represented as regular values as the last argument
+/// in an argument list.  This can be quite complex to use manually so this
+/// type is added as a utility.  You can use [`get`](Self::get) to fetch a
+/// single keyword argument and then use [`assert_all_used`](Self::assert_all_used)
+/// to make sure extra arguments create an error.
+///
+/// Here an example of a function modifying values in different ways.
+///
+/// If for whatever reason you need a value again you can use [`Into`] to
+/// convert it back into a [`Value`].  This is particularly useful when performing
+/// calls into values.  To create a [`Kwargs`] object from scratch you can use
+/// [`FromIterator`]:
+///
+/// When working with [`Rest`] you can use [`from_args`] to split all arguments into
+/// positional arguments and keyword arguments:
+#[derive(Debug, Clone)]
+pub(crate) struct Kwargs {
+    pub(crate) values: Arc<KwargsValues>,
+    used: RefCell<HashSet<String>>,
+}
+
+#[repr(transparent)]
+#[derive(Default, Debug)]
+pub(crate) struct KwargsValues(ValueMap);
+
+impl Deref for KwargsValues {
+    type Target = ValueMap;
+
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
+}
+
+impl Object for KwargsValues {
+    fn get_value(self: &Arc<Self>, key: &Value) -> Option<Value> {
+        self.0.get(key).cloned()
+    }
+
+    fn enumerate(self: &Arc<Self>) -> Enumerator {
+        Enumerator::Values(self.0.keys().cloned().collect())
+    }
+
+    fn enumerator_len(self: &Arc<Self>) -> Option<usize> {
+        Some(self.0.len())
+    }
+}
+
+impl<'a> ArgType<'a> for Kwargs {
+    type Output = Self;
+
+    fn from_value(value: Option<&'a Value>) -> Result<Self, Error> {
+        match value {
+            Some(value) => {
+                Kwargs::extract(value).ok_or_else(|| Error::from(ErrorKind::MissingArgument))
+            }
+            None => Ok(Kwargs::new(Arc::default())),
+        }
+    }
+
+    fn from_state_and_values(
+        _state: Option<&'a State>,
+        values: &'a [Value],
+        offset: usize,
+    ) -> Result<(Self, usize), Error> {
+        let args = values
+            .get(offset)
+            .and_then(Kwargs::extract)
+            .map_or_else(|| (Kwargs::new(Arc::default()), 0), |kwargs| (kwargs, 1));
+
+        Ok(args)
+    }
+
+    fn is_trailing() -> bool {
+        true
+    }
+}
+
+impl Kwargs {
+    fn new(map: Arc<KwargsValues>) -> Kwargs {
+        Kwargs {
+            values: map,
+            used: RefCell::new(HashSet::new()),
+        }
+    }
+
+    /// Given a value, extracts the kwargs if there are any.
+    pub(crate) fn extract(value: &Value) -> Option<Kwargs> {
+        value
+            .as_object()
+            .and_then(super::object::DynObject::downcast::<KwargsValues>)
+            .map(Kwargs::new)
+    }
+
+    /// Wraps a value map into kwargs.
+    pub(crate) fn wrap(map: ValueMap) -> Value {
+        Value::from_object(KwargsValues(map))
+    }
+
+    /// Get a single argument from the kwargs but don't mark it as used.
+    pub(crate) fn peek<'a, T>(&'a self, key: &'a str) -> Result<T, Error>
+    where
+        T: ArgType<'a, Output = T>,
+    {
+        T::from_value(self.values.get(&Value::from(key))).map_err(|mut err| {
+            if err.kind() == ErrorKind::MissingArgument && err.detail().is_none() {
+                err.set_detail(format!("missing keyword argument '{key}'"));
+            }
+            err
+        })
+    }
+
+    /// Gets a single argument from the kwargs and marks it as used.
+    ///
+    /// This method works pretty much like [`from_args`] and marks any parameter
+    /// used internally.  For optional arguments you would typically use
+    /// `Option<T>` and for non optional ones directly `T`.
+    ///
+    /// Examples:
+    ///
+    /// If you don't want to mark it as used, us [`peek`](Self::peek) instead.
+    pub(crate) fn get<'a, T>(&'a self, key: &'a str) -> Result<T, Error>
+    where
+        T: ArgType<'a, Output = T>,
+    {
+        let rv = ok!(self.peek::<T>(key));
+        self.used.borrow_mut().insert(key.to_string());
+        Ok(rv)
+    }
+
+    /// Checks if a keyword argument exists.
+    pub(crate) fn has(&self, key: &str) -> bool {
+        self.values.contains_key(&Value::from(key))
+    }
+
+    /// Asserts that all kwargs were used.
+    pub(crate) fn assert_all_used(&self) -> Result<(), Error> {
+        // Keyword arguments are names: the parser takes no other, and `**`
+        // refuses a key that is not text.
+        let used = self.used.borrow();
+        match self
+            .values
+            .keys()
+            .filter_map(Value::as_str)
+            .find(|key| !used.contains(*key))
+        {
+            Some(key) => Err(Error::new(
+                ErrorKind::TooManyArguments,
+                format!("unknown keyword argument '{key}'"),
+            )),
+            None => Ok(()),
+        }
+    }
+}
+
+impl<'a> FromIterator<(&'a str, Value)> for Kwargs {
+    fn from_iter<T>(iter: T) -> Self
+    where
+        T: IntoIterator<Item = (&'a str, Value)>,
+    {
+        Kwargs::new(Arc::new(KwargsValues(
+            iter.into_iter().map(|(k, v)| (Value::from(k), v)).collect(),
+        )))
+    }
+}
+
+impl From<Kwargs> for Value {
+    fn from(value: Kwargs) -> Self {
+        Value::from_dyn_object(value.values)
+    }
+}
+
+impl<'a> ArgType<'a> for Value {
+    type Output = Self;
+
+    fn from_value(value: Option<&'a Value>) -> Result<Self, Error> {
+        match value {
+            Some(value) => Ok(value.clone()),
+            None => Err(Error::from(ErrorKind::MissingArgument)),
+        }
+    }
+}
+
+impl<'a> ArgType<'a> for String {
+    type Output = Self;
+
+    fn from_value(value: Option<&'a Value>) -> Result<Self, Error> {
+        match value {
+            Some(value) => {
+                if value.is_kwargs() {
+                    return Err(Error::new(
+                        ErrorKind::InvalidOperation,
+                        "cannot convert kwargs to string",
+                    ));
+                }
+                crate::utils::text_of(value).map(Cow::into_owned)
+            }
+            None => Err(Error::from(ErrorKind::MissingArgument)),
+        }
+    }
+
+    fn from_state_and_value(
+        _state: Option<&'a State>,
+        value: Option<&'a Value>,
+    ) -> Result<(Self::Output, usize), Error> {
+        if let Some(value) = value {
+            ok!(crate::utils::assert_defined(value));
+        }
+        Ok((ok!(Self::from_value(value)), 1))
+    }
+}
+
+impl From<usize> for Value {
+    fn from(val: usize) -> Self {
+        Value::from(val as u64)
+    }
+}
+
+impl<I: Into<Value>> From<Option<I>> for Value {
+    fn from(value: Option<I>) -> Self {
+        match value {
+            Some(value) => value.into(),
+            None => Value::from(()),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_as_f64() {
+        let v = Value::from(42u32);
+        let f: f64 = v.try_into().unwrap();
+        assert_eq!(f, 42.0);
+        let v = Value::from(42.5);
+        let f: f64 = v.try_into().unwrap();
+        assert_eq!(f, 42.5);
+    }
+
+    #[test]
+    fn test_split_kwargs() {
+        let args = [
+            Value::from(42),
+            Value::from(true),
+            Value::from(Kwargs::from_iter([
+                ("foo", Value::from(1)),
+                ("bar", Value::from(2)),
+            ])),
+        ];
+        let (args, kwargs) = from_args::<(&[Value], Kwargs)>(&args).unwrap();
+        assert_eq!(args, &[Value::from(42), Value::from(true)]);
+        assert_eq!(kwargs.get::<Value>("foo").unwrap(), Value::from(1));
+        assert_eq!(kwargs.get::<Value>("bar").unwrap(), Value::from(2));
+    }
+
+    #[test]
+    fn test_kwargs_fails_string_conversion() {
+        let kwargs = Kwargs::from_iter([("foo", Value::from(1)), ("bar", Value::from(2))]);
+        let args = [Value::from(kwargs)];
+
+        let result = from_args::<(String,)>(&args);
+        assert!(result.is_err());
+        assert_eq!(
+            result.unwrap_err().to_string(),
+            "invalid operation: cannot convert kwargs to string"
+        );
+
+        let result = from_args::<(Cow<str>,)>(&args);
+        assert!(result.is_err());
+        assert_eq!(
+            result.unwrap_err().to_string(),
+            "invalid operation: cannot convert kwargs to string"
+        );
+    }
+
+    #[test]
+    fn test_optional_none() {
+        let (one,) = from_args::<(Option<i32>,)>(&[Value::from(None::<i32>)]).unwrap();
+        assert!(one.is_none());
+        let (one,) = from_args::<(Option<i32>,)>(&[Value::SILENT_UNDEFINED]).unwrap();
+        assert!(one.is_none());
+        let undefined = from_args::<(Option<i32>,)>(&[Value::UNDEFINED]).unwrap_err();
+        assert_eq!(undefined.kind(), ErrorKind::UndefinedError);
+    }
+}
