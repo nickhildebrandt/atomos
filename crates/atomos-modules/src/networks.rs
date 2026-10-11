@@ -215,6 +215,14 @@ impl Module for Networks {
                     if let (Some(subdomain), Some(domain)) = (&network.subdomain, &config.domain) {
                         step = step.with("domain", format!("{}.{}", subdomain.value, domain.value));
                     }
+                    // And the machine's whole name, answered with the address
+                    // it has here as its short name is.
+                    if let Some(domain) = &config.domain {
+                        step = step.with(
+                            "full_name",
+                            format!("{}.{}", config.hostname_or_default(), domain.value),
+                        );
+                    }
                     step
                 }),
         );
@@ -222,8 +230,12 @@ impl Module for Networks {
         // Which socket each network is on, when the build is for one machine
         // whose wiring it was given (Q-052): the profiles the installer would
         // write, written now. Each one is in the step, so a changed binding
-        // is a changed key.
-        if let Some(machine) = &config.machine {
+        // is a changed key -- and with no network, there is nothing to bind.
+        if let Some(machine) = config
+            .machine
+            .as_ref()
+            .filter(|machine| !machine.profiles.is_empty())
+        {
             steps.push(
                 machine
                     .profiles
@@ -349,6 +361,7 @@ impl Module for Networks {
                     Some((first.to_owned(), last.to_owned()))
                 }),
                 domain: step.inputs.get("domain").cloned(),
+                full_name: step.inputs.get("full_name").cloned(),
                 reserved: step
                     .inputs
                     .get("reserved")

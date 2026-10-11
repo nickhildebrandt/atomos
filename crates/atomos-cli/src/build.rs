@@ -45,6 +45,9 @@ fn bound(display: &str, read: &mut Read, file: Option<&PathBuf>) -> Result<()> {
     let file = file
         .map(|path| reading::settings_read(path).map(|settings| (path, settings)))
         .transpose()?;
+    if let Some((path, settings)) = &file {
+        crate::machine::file_fits(path, &read.config, settings)?;
+    }
     let settings = crate::machine::settings_for(
         display,
         &read.config,

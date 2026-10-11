@@ -61,12 +61,6 @@ fn named_once(path: &str, config: &Config) -> Result<(), ConfigError> {
     Ok(())
 }
 
-/// A `PPPoE` connection has credentials, and credentials belong to one.
-///
-/// Both directions, because both are somebody having written half a thought:
-/// an address of `pppoe` with no block is a session that cannot log in, and a
-/// block on a network that is not `PPPoE` is two fields that nothing will ever
-/// read.
 /// The devices a `PPPoE` session runs over have names of their own -- the
 /// network's, shortened, with `_port` or `_vlan` -- and a name is one device's
 /// (Q-112): one that is another network's, or another session's device, is
@@ -115,6 +109,12 @@ fn sessions_run_over_devices_named_apart(path: &str, config: &Config) -> Result<
     Ok(())
 }
 
+/// A `PPPoE` connection has credentials, and credentials belong to one.
+///
+/// Both directions, because both are somebody having written half a thought:
+/// an address of `pppoe` with no block is a session that cannot log in, and a
+/// block on a network that is not `PPPoE` is two fields that nothing will ever
+/// read.
 fn pppoe_says_who_is_logging_in(path: &str, config: &Config) -> Result<(), ConfigError> {
     for network in &config.networks {
         let dials = network.address.value == "pppoe";

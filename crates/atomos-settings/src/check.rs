@@ -178,6 +178,13 @@ impl std::fmt::Display for Named {
 /// booted over the network, is found by its line like any other (§6).
 pub(crate) fn everything(settings: &Settings) -> Result<(), Error> {
     hostname(&settings.hostname)?;
+    bindings(settings)
+}
+
+/// Everything but the name: what holds of bindings wherever they were
+/// written -- a file, or a configuration that names its own sockets, whose
+/// name its own schema has already held to its rules.
+pub(crate) fn bindings(settings: &Settings) -> Result<(), Error> {
     bonds(settings)?;
     networks(settings)?;
     storage(settings)?;
@@ -418,7 +425,6 @@ fn networks(settings: &Settings) -> Result<(), Error> {
     Ok(())
 }
 
-/// The disks: one pool per name, one pool per disk, and no empty pools.
 /// The port rule, with the image's declarations: a port that carries no
 /// network untagged carries only `PPPoE` sessions (Q-121).
 pub(crate) fn ports(settings: &Settings, declared: &[Declared]) -> Result<(), Error> {
@@ -444,6 +450,7 @@ pub(crate) fn ports(settings: &Settings, declared: &[Declared]) -> Result<(), Er
     Ok(())
 }
 
+/// The disks: one pool per name, one pool per disk, and no empty pools.
 fn storage(settings: &Settings) -> Result<(), Error> {
     let mut pools: BTreeSet<&str> = BTreeSet::new();
     let mut disks: BTreeMap<&str, &str> = BTreeMap::new();

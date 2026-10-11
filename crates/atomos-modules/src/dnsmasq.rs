@@ -79,6 +79,10 @@ pub struct Served {
     /// This machine's name, which clients on this network resolve to the
     /// address it has here.
     pub host: String,
+    /// Its fully qualified name, when the instance has a domain: answered the
+    /// same way, or `/etc/hosts` answers it with the loopback address it has
+    /// there -- which, to a client, is the client.
+    pub full_name: Option<String>,
     /// The first and last address handed out, if this network has a pool.
     pub pool: Option<(String, String)>,
     /// The domain names on this network live under, if it has one.
@@ -278,6 +282,9 @@ pub fn serve(build: &mut Build<'_>, served: &Served) -> Result<(), Error> {
         "interface-name={},{}",
         served.host, served.network
     );
+    if let Some(full) = &served.full_name {
+        let _ = writeln!(contents, "interface-name={full},{}", served.network);
+    }
 
     if let Some((first, last)) = &served.pool {
         // Every file here is one dnsmasq configuration, so what a client is

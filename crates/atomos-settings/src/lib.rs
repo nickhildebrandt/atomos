@@ -347,6 +347,18 @@ impl Settings {
         check::ports(self, declared)
     }
 
+    /// [`Self::check_with`], but for the name: for settings a configuration
+    /// made of the sockets it names itself, whose name is the configuration's
+    /// and already held to its own schema's rules.
+    ///
+    /// # Errors
+    ///
+    /// The first [`Error`] found.
+    pub fn check_bindings_with(&self, declared: &[Declared]) -> Result<(), Error> {
+        check::bindings(self)?;
+        check::ports(self, declared)
+    }
+
     /// Whether a port names a socket -- by its hardware address or its PCI
     /// slot -- rather than a bond.
     #[must_use]

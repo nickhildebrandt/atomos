@@ -158,6 +158,13 @@ fn this_machine_s_name_is_its_address_on_the_network_that_asks() {
         )),
         "{served}"
     );
+    // And its whole name, which /etc/hosts gives the loopback address too.
+    assert!(
+        served.contains(&format!(
+            "interface-name={host}.office.example.com,private\n"
+        )),
+        "{served}"
+    );
     let itself = text(&image, "/etc/dnsmasq.d/01-the-machine-itself.conf");
     assert!(itself.contains("localise-queries"), "{itself}");
 }
@@ -533,6 +540,42 @@ fn dnsmasq_reads_every_file_this_build_writes_for_it() {
 }
 
 // --- bound to one machine ----------------------------------------------
+
+#[test]
+fn a_machine_with_no_network_is_bound_to_nothing_and_built() {
+    // `--settings` for a configuration that declares no network: there is
+    // nothing to bind, and no step that binds it.
+    use atomos_config::machine::Machine;
+    let mut config = parse("kiosk.yaml", "name: kiosk\n").expect("the fixture parses");
+    config
+        .bind(Machine {
+            hostname: "kiosk".to_owned(),
+            profiles: Vec::new(),
+            bound: Vec::new(),
+            tagged: Vec::new(),
+            bonds: Vec::new(),
+        })
+        .expect("bound");
+    let registry = atomos_modules::registry().expect("it registers");
+    let plan = plan::derive(&config, &registry, &Auxiliary::new()).expect("a plan");
+    assert!(
+        !plan
+            .steps
+            .iter()
+            .any(|planned| planned.step.summary.starts_with("Bind networks")),
+        "nothing to bind"
+    );
+    let mut image = base::image();
+    run::run(
+        &plan,
+        &registry,
+        &mut image,
+        &Sources::new("/nonexistent"),
+        &base::Nothing,
+        &Cache::none(),
+    )
+    .unwrap_or_else(|error| panic!("{error}"));
+}
 
 /// The gateway, bound to a machine whose wiring the build is given (Q-052):
 /// what the profiles say is `atomos-settings`' to test, and what this module
