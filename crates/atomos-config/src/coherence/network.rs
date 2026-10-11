@@ -25,7 +25,7 @@ pub(super) fn validate(path: &str, config: &Config) -> Result<(), ConfigError> {
     // all, and "a provider that asks somebody else for its address" is the
     // contradiction to report there rather than a missing account name.
     pppoe_says_who_is_logging_in(path, config)?;
-    provider_addresses_are_host_addresses(path, config)?;
+    providers_have_room_for_clients(path, config)?;
     networks_do_not_overlap(path, config)?;
     subdomains_belong_to_networks_we_serve(path, config)?;
     subdomains_are_unique(path, config)?;
@@ -287,30 +287,20 @@ fn providers_have_a_fixed_address(path: &str, config: &Config) -> Result<(), Con
     Ok(())
 }
 
-fn provider_addresses_are_host_addresses(path: &str, config: &Config) -> Result<(), ConfigError> {
+/// A provider hands addresses out, so its network has room for somebody
+/// besides itself. That the address is a host's at all is the schema's
+/// question, asked of every network.
+fn providers_have_room_for_clients(path: &str, config: &Config) -> Result<(), ConfigError> {
     let providers = config
         .networks
         .iter()
         .filter(|n| n.role.value == Role::Provider)
-        .filter_map(|n| parse_cidr(&n.address.value).map(|(o, p)| (n, o, p)));
+        .filter_map(|n| parse_cidr(&n.address.value).map(|(_, prefix)| (n, prefix)));
 
-    for (network, octets, prefix) in providers {
-        let problem = if prefix >= 31 {
-            Some(format!(
-                "a /{prefix} has no room for anyone to be handed an address"
-            ))
-        } else {
-            let address = u32::from_be_bytes(octets);
-            let mask = mask(prefix);
-            if address == address & mask {
-                Some("this is the network address, which no host holds".to_owned())
-            } else if address == (address & mask) | !mask {
-                Some("this is the broadcast address, which no host holds".to_owned())
-            } else {
-                None
-            }
-        };
-        let Some(problem) = problem else { continue };
+    for (network, prefix) in providers {
+        if prefix < 31 {
+            continue;
+        }
         return Err(Contradiction {
             path: path.to_owned(),
             problem: format!(
@@ -320,15 +310,15 @@ fn provider_addresses_are_host_addresses(path: &str, config: &Config) -> Result<
             primary: Anchor {
                 location: location(&network.address),
                 field: "networks.address".to_owned(),
-                note: problem,
+                note: format!("a /{prefix} has no room for anyone to be handed an address"),
             },
             related: vec![Anchor {
                 location: location(&network.role),
                 field: "networks.role".to_owned(),
                 note: "provider: this address is where clients look for us".to_owned(),
             }],
-            remedy: "give the interface a host address inside the range, conventionally the \
-                     first one"
+            remedy: "give the network room for its clients, such as a /24, and the interface \
+                     a host address inside it, conventionally the first one"
                 .to_owned(),
         }
         .at());
@@ -497,19 +487,37 @@ fn dhcp_belongs_to_networks_we_serve(path: &str, config: &Config) -> Result<(), 
     Ok(())
 }
 
+/// A range is handed out to hosts, so it holds host addresses only: inside the
+/// network, and neither its own address nor its broadcast address, which a
+/// provider's network -- never a /31 or a /32 -- always has.
 fn dhcp_ranges_sit_inside_their_network(path: &str, config: &Config) -> Result<(), ConfigError> {
     for (network, dhcp, (octets, prefix), (first, last)) in serving_networks(config) {
         let mask = mask(prefix);
         let base = u32::from_be_bytes(octets) & mask;
-        if first & mask == base && last & mask == base {
+        let (problem, remedy) = if first & mask != base || last & mask != base {
+            (
+                "is not inside it",
+                "a client handed an address outside its own network cannot reach its gateway, \
+                 and the failure looks like a cable fault",
+            )
+        } else if first == base {
+            (
+                "starts at the network's own address",
+                "a client handed the network's address is answered by nobody, or by \
+                 everybody; start the range above it",
+            )
+        } else if last == base | !mask {
+            (
+                "ends at the network's broadcast address",
+                "a client handed the broadcast address sends to every machine on the network \
+                 and is answered by none; end the range below it",
+            )
+        } else {
             continue;
-        }
+        };
         return Err(Contradiction {
             path: path.to_owned(),
-            problem: format!(
-                "the range handed out on {:?} is not inside it",
-                network.name.value
-            ),
+            problem: format!("the range handed out on {:?} {problem}", network.name.value),
             primary: Anchor {
                 location: location(&dhcp.range),
                 field: "networks.dhcp.range".to_owned(),
@@ -520,9 +528,7 @@ fn dhcp_ranges_sit_inside_their_network(path: &str, config: &Config) -> Result<(
                 field: "networks.address".to_owned(),
                 note: format!("the network is {}", network.address.value),
             }],
-            remedy: "a client handed an address outside its own network cannot reach its \
-                     gateway, and the failure looks like a cable fault"
-                .to_owned(),
+            remedy: remedy.to_owned(),
         }
         .at());
     }

@@ -262,12 +262,30 @@ fn validate_locale(path: &str, locale: &Spanned<String>) -> Result<(), ConfigErr
             "a codeset is required, and it must be UTF-8",
         ));
     };
-    if !codeset.eq_ignore_ascii_case("UTF-8") {
+    // One spelling, the one /etc/locale.gen and the C library's list of the
+    // locales it can build use. The C library reads the others as the same
+    // codeset, but `C.utf8` is not the `C.UTF-8` it carries built in, and
+    // would be a package installed to compile what was already there.
+    if codeset != "UTF-8" {
+        let utf8 = codeset
+            .chars()
+            .filter(char::is_ascii_alphanumeric)
+            .collect::<String>()
+            .eq_ignore_ascii_case("utf8");
         return Err(invalid_locale(
             path,
             locale,
-            "codeset is not UTF-8",
-            "only UTF-8 is supported; a non-UTF-8 system is a defect report waiting to happen",
+            if utf8 {
+                "the codeset is UTF-8, spelt another way"
+            } else {
+                "codeset is not UTF-8"
+            },
+            if utf8 {
+                "write it UTF-8, as /etc/locale.gen spells it; `locale -a` lists utf8, which is \
+                 the C library's own short form of the same name"
+            } else {
+                "only UTF-8 is supported; a non-UTF-8 system is a defect report waiting to happen"
+            },
         ));
     }
     let lang_ok = !lang.is_empty() && lang.chars().all(|c| c.is_ascii_alphanumeric() || c == '_');

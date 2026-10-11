@@ -47,11 +47,11 @@ field the profiles carry: read when the image is built for one machine with
 | `networks` | list | empty | no | The networks this machine is on. Empty means no backend at all | Yes |
 | `networks.name` | string, 1–15 of `a-z`, `0-9`, `_`, starting with a letter | — | yes | The logical name — `private`, never `eth0`. It becomes the interface name, the name in the ruleset and the dnsmasq file, which is why it is short; names are unique | Yes |
 | `networks.role` | `consumer` \| `provider` | — | yes | `consumer`: somebody else runs this network and we are on it. `provider`: we run it — we address it, serve DHCP, answer DNS | Yes |
-| `networks.address` | `dhcp`, `pppoe`, or IPv4 address with prefix length | — | yes | How this machine gets its address. A `provider` needs a fixed host address — not the network or broadcast address, and no `/31` or `/32` | Yes, for a `provider` |
+| `networks.address` | `dhcp`, `pppoe`, or IPv4 address with prefix length | — | yes | How this machine gets its address. A fixed one is a host's: not the network's own or broadcast address (a `/31` has neither), not loopback, multicast or reserved, and not a `/0`. A `provider` needs a fixed one with room for clients — no `/31` or `/32` | Yes, for a `provider` |
 | `networks.vlan` | integer, 1–4094 | none | for a `provider` | The VLAN id the network is carried under. It belongs to the network, not to this machine's wiring; whether this machine's port carries it tagged or untagged is the settings' question. Unique across networks | Bound |
 | `networks.public` | boolean | `false` | no | The network the public address comes from. At most one, and only a `consumer`. Every other network's profile says `never-default` | Bound |
 | `networks.subdomain` | one DNS label, `a-z`, `0-9`, `-`, at most 63 | none | no | The name this network answers under, below `domain`. Only on a `provider`, only with a `domain`, unique | Yes |
-| `networks.dhcp.range` | `first-last`, two IPv4 addresses | none | no | The addresses handed out. Only on a `provider`; inside the network; not containing this machine's own address | Yes |
+| `networks.dhcp.range` | `first-last`, two IPv4 addresses | none | no | The addresses handed out. Only on a `provider`; inside the network; not containing this machine's own address, the network's own or its broadcast address | Yes |
 | `networks.wlan.ssid` | string, 1–32 bytes, no control characters | — | with `wlan` | The wireless network to join, as it is broadcast. Only on a `consumer`: being the access point is refused | Bound |
 | `networks.wlan.passphrase` | `vault:<entry>` | — | with `wlan` | Where the passphrase comes from. A literal is refused by the field's type; the profile says an agent holds it | Bound, without the secret |
 | `networks.pppoe.username` | 1–255 printable characters, no spaces, quotes or backslashes | — | with `pppoe` | The account the provider issued. The block is required with `address: pppoe` and refused without it | Not yet |
@@ -273,7 +273,24 @@ dns:
 
 **The range has to leave room for the gateway.** A `dhcp.range` that contains
 this machine's own address is refused — some client would be handed it — and
-so is one outside the network.
+so is one outside the network, or one that starts at the network's own address
+or ends at its broadcast address, which no client can use.
+
+**An address is a host's.** A network's own address, its broadcast address,
+loopback, multicast and the reserved range are nobody's to have, on a network
+this machine joins as much as on one it runs:
+
+```yaml refused networks.address
+name: laptop
+networks:
+  - name: office
+    role: consumer
+    address: 192.168.1.255/24
+```
+
+A `/31` is the exception: two addresses, one at each end of a link, and no
+broadcast (RFC 3021) — so `100.64.0.1/31` is accepted, and the far end may be
+an upstream resolver.
 
 **The name is short.** At most fifteen characters, because it becomes an
 interface name; `private_lan_upstairs` is refused.

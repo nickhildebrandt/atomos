@@ -15,7 +15,7 @@ what that file lists.
 
 | Field | Type | Default | Required | Meaning |
 | --- | --- | --- | --- | --- |
-| `system.locale` | string | `C.UTF-8` | no | `language_TERRITORY.UTF-8` — `de_DE.UTF-8`, `en_GB.UTF-8` — or `C.UTF-8`, with an optional modifier last, as glibc writes it: `sr_RS.UTF-8@latin`. The codeset is required and must be UTF-8; the part before it is letters, digits and `_` |
+| `system.locale` | string | `C.UTF-8` | no | `language_TERRITORY.UTF-8` — `de_DE.UTF-8`, `en_GB.UTF-8` — or `C.UTF-8`, with an optional modifier last, as glibc writes it: `sr_RS.UTF-8@latin`. The codeset is required and must be UTF-8, spelt so — `utf8` is refused with its right spelling, since `C.utf8` is not the `C.UTF-8` the C library carries; the part before it is letters, digits and `_` |
 
 What it writes, for `locale: de_DE.UTF-8`:
 

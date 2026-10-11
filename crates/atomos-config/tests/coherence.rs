@@ -79,34 +79,39 @@ fn a_consumer_may_ask_for_an_address() {
 }
 
 #[test]
-fn a_provider_cannot_sit_on_the_network_or_broadcast_address() {
-    for (address, expected) in [
-        ("192.168.10.0/24", "network address"),
-        ("192.168.10.255/24", "broadcast address"),
-    ] {
-        let c = expect_contradiction(&format!(
-            "name: gw\nnetworks:\n  - name: lan\n    role: provider\n    vlan: 20\n    address: {address}\n"
-        ));
-        assert!(
-            c.primary.note.contains(expected),
-            "for {address}: {}",
-            c.primary.note
-        );
+fn no_interface_sits_on_an_address_no_host_holds() {
+    // Whatever the role: a consumer on its network's broadcast address
+    // answers every ARP query for the whole segment, and a provider there
+    // has clients looking for it at an address nobody can answer from.
+    for role in ["role: provider\n    vlan: 20", "role: consumer"] {
+        for (address, expected) in [
+            ("192.168.10.0/24", "network's own address"),
+            ("192.168.10.255/24", "broadcast address"),
+            ("127.0.0.1/8", "loopback"),
+            ("224.0.0.5/24", "multicast"),
+            ("255.255.255.255/24", "reserved"),
+            ("0.1.2.3/24", "0.0.0.0/8"),
+            // A /0 is a mask of nothing, not a shift past the width of the
+            // number: refused, and without a panic.
+            ("10.0.0.5/0", "a /0"),
+        ] {
+            let invalid = expect_invalid(&format!(
+                "name: gw\nnetworks:\n  - name: lan\n    {role}\n    address: {address}\n"
+            ));
+            assert_eq!(invalid.field, "networks.address", "for {address}");
+            assert!(
+                invalid.problem.contains(expected),
+                "for {address}: {}",
+                invalid.problem
+            );
+        }
     }
-}
-
-#[test]
-fn a_network_of_any_size_is_checked_without_a_panic() {
-    // A /0 is a mask of nothing, not a shift past the width of the number.
-    let c = expect_contradiction(
-        "name: gw\nnetworks:\n  - name: lan\n    role: provider\n    vlan: 20\n    \
-         address: 10.0.0.5/0\n  - name: wan\n    role: consumer\n    address: 10.9.0.5/0\n",
-    );
-    assert!(
-        c.problem.contains("cover the same addresses"),
-        "{}",
-        c.problem
-    );
+    // The two ends of a point-to-point link, and one address alone.
+    for address in ["100.64.0.0/31", "100.64.0.1/31", "100.64.0.7/32"] {
+        accepts(&format!(
+            "name: gw\nnetworks:\n  - name: wan\n    role: consumer\n    address: {address}\n"
+        ));
+    }
 }
 
 #[test]
@@ -129,6 +134,22 @@ fn an_upstream_resolver_cannot_be_this_machine() {
         assert_eq!(c.primary.field, "dns.upstream");
         assert_eq!(c.related[0].field, "networks.address");
     }
+}
+
+#[test]
+fn the_far_end_of_a_point_to_point_link_may_be_the_resolver() {
+    // A /31 has no broadcast address: 100.64.0.1 is the provider's router
+    // across the link from 100.64.0.0, and often its resolver too.
+    let file = |resolver: &str| {
+        format!(
+            "name: gw\nnetworks:\n  - name: lan\n    role: provider\n    vlan: 20\n    \
+             address: 192.168.10.1/24\n  - name: wan\n    role: consumer\n    \
+             address: 100.64.0.0/31\ndns:\n  upstream: [{resolver}, 9.9.9.9]\n"
+        )
+    };
+    accepts(&file("100.64.0.1"));
+    let c = expect_contradiction(&file("100.64.0.0"));
+    assert!(c.problem.contains("own address"), "{}", c.problem);
 }
 
 #[test]
@@ -641,7 +662,20 @@ fn nesting_within_one_pool_is_fine_and_across_pools_is_not() {
 
 #[test]
 fn data_cannot_be_mounted_over_a_path_the_image_owns() {
-    for mount in ["/usr", "/usr/local", "/etc", "/boot", "/"] {
+    // /var and /var/lib hold the image's own state beside room for data, and
+    // a mount at either hides dpkg's database: every package's record, and
+    // every claim about one.
+    for mount in [
+        "/usr",
+        "/usr/local",
+        "/etc",
+        "/boot",
+        "/",
+        "/var",
+        "/var/lib",
+        "/var/lib/dpkg",
+        "/var/lib/dpkg/info",
+    ] {
         let c = expect_contradiction(&pool(&format!(
             "- name: data\n  disks: 2\n  subvolumes:\n    - name: d\n      mount: {mount}\n"
         )));
@@ -1184,6 +1218,34 @@ fn a_dhcp_range_containing_the_gateway_is_refused() {
 }
 
 #[test]
+fn a_dhcp_range_holds_no_network_or_broadcast_address() {
+    // Inside the network by its mask, and still nobody's to be handed.
+    for (range, expected) in [
+        (
+            "192.168.10.0-192.168.10.200",
+            "starts at the network's own address",
+        ),
+        (
+            "192.168.10.100-192.168.10.255",
+            "ends at the network's broadcast address",
+        ),
+    ] {
+        let c = expect_contradiction(&nets(&format!(
+            "networks:\n  - name: private\n    role: provider\n    vlan: 230\n    \
+             address: 192.168.10.1/24\n    dhcp:\n      range: {range}\n\
+             dns:\n  upstream: [9.9.9.9, 149.112.112.112]\n"
+        )));
+        assert!(c.problem.contains(expected), "for {range}: {}", c.problem);
+        assert_eq!(c.primary.field, "networks.dhcp.range");
+    }
+    accepts(&nets(
+        "networks:\n  - name: private\n    role: provider\n    vlan: 230\n    \
+         address: 192.168.10.1/24\n    dhcp:\n      range: 192.168.10.2-192.168.10.254\n\
+         dns:\n  upstream: [9.9.9.9, 149.112.112.112]\n",
+    ));
+}
+
+#[test]
 fn being_a_wireless_access_point_is_refused_rather_than_ignored() {
     let c = expect_contradiction(&nets(indoc! {"
         networks:
@@ -1519,6 +1581,25 @@ fn a_client_outside_its_own_network_is_refused() {
     "}));
     assert_eq!(c.primary.field, "firewall.groups.clients.ip");
     assert!(c.remedy.contains("never matches"), "{}", c.remedy);
+}
+
+#[test]
+fn a_client_is_another_host_on_its_network() {
+    // On the network by its mask, and still not a client: this machine, or an
+    // address no host answers from.
+    for (address, expected) in [
+        ("192.168.10.1", "this machine's own address"),
+        ("192.168.10.0", "network or broadcast address"),
+        ("192.168.10.255", "network or broadcast address"),
+    ] {
+        let c = expect_contradiction(&fw(&format!(
+            "groups:\n  - name: printers\n    network: private\n    clients:\n      \
+             - ip: {address}\nroutes:\n  - from: private\n    to: external\n    \
+             only: [printers]\n"
+        )));
+        assert_eq!(c.primary.field, "firewall.groups.clients.ip");
+        assert!(c.problem.contains(expected), "for {address}: {}", c.problem);
+    }
 }
 
 /// A served network with a pool, and a group of one client on it.
@@ -1970,11 +2051,12 @@ fn state_in_memory_is_refused_with_a_subvolume_to_name() {
         c.remedy
     );
 
-    // A subvolume whose own mount covers the state directory keeps it too.
+    // A subvolume whose own mount covers the state directory keeps it too --
+    // below /var/lib, which holds dpkg's database and is not a mount point.
     accepts(&format!(
         "{}storage:\n  pools:\n    - name: data\n      disks: 1\n      \
          enforce_integrity: false\n      subvolumes:\n        - name: lib\n          \
-         mount: /var/lib\n",
+         mount: /var/lib/private\n",
         svc("    isolated: false\n    state: true\n")
     ));
     // And naming one says everything `state: true` would.
@@ -2692,7 +2774,7 @@ fn a_copy_onto_what_every_image_generates_is_refused_before_the_build() {
 
 #[test]
 fn a_mount_over_a_path_the_image_owns_is_refused() {
-    for at in ["/usr", "/etc/ssl", "/"] {
+    for at in ["/usr", "/etc/ssl", "/", "/var", "/var/lib", "/var/lib/dpkg"] {
         let refused = expect_contradiction(&format!(
             "name: gw\nmounts:\n  - path: {at}\n    label: scratch\n"
         ));
@@ -2702,7 +2784,19 @@ fn a_mount_over_a_path_the_image_owns_is_refused() {
             refused.problem
         );
     }
-    accepts("name: gw\nmounts:\n  - path: /srv/cache\n    label: scratch\n");
+    // Below /var/lib is a place for data, and so is a name that only starts
+    // like one of the image's.
+    for at in [
+        "/srv/cache",
+        "/var/lib/builds",
+        "/var/log",
+        "/usrdata",
+        "/var/lib/dpkgs",
+    ] {
+        accepts(&format!(
+            "name: gw\nmounts:\n  - path: {at}\n    label: scratch\n"
+        ));
+    }
 }
 
 #[test]

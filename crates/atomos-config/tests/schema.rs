@@ -381,10 +381,26 @@ fn a_non_utf8_locale_is_rejected() {
 }
 
 #[test]
-fn utf8_is_accepted_in_either_case() {
-    for good in ["de_DE.UTF-8", "de_DE.utf-8", "C.UTF-8"] {
+fn utf8_has_one_spelling() {
+    for good in ["de_DE.UTF-8", "C.UTF-8"] {
         let source = with_preamble(&format!("system:\n  locale: {good}\n"));
         parse("test.yaml", &source).unwrap_or_else(|e| panic!("{good} should parse: {e}"));
+    }
+    // The same codeset to the C library, and said so: `C.utf8` is not the
+    // C.UTF-8 built into it, and would install a package to compile it again.
+    for other in ["de_DE.utf8", "de_DE.utf-8", "C.utf8", "de_DE.UTF8"] {
+        let invalid = expect_invalid(&format!("system:\n  locale: {other}\n"));
+        assert_eq!(invalid.field, "system.locale");
+        assert!(
+            invalid.problem.contains("spelt another way"),
+            "for {other}: {}",
+            invalid.problem
+        );
+        assert!(
+            invalid.remedy.contains("write it UTF-8"),
+            "{}",
+            invalid.remedy
+        );
     }
 }
 
@@ -1527,6 +1543,9 @@ fn hardware_addresses_have_one_spelling() {
         "aa-bb-cc-dd-ee-ff",
         "aa:bb:cc:dd:ee",
         "a:b:c:d:e:f",
+        // Two characters, and one of them a sign that reads as a zero.
+        "+a:bb:cc:dd:ee:ff",
+        "aa:bb:cc:dd:ee:-0",
     ] {
         let source = one_group(&format!(
             "        - ip: 192.168.10.50\n          mac: {bad:?}\n"
@@ -1547,7 +1566,9 @@ fn a_lowercase_mac_is_accepted() {
 
 #[test]
 fn only_tcp_and_udp_ports_exist() {
-    for bad in ["443", "icmp/0", "tcp/0", "tcp/abc", "sctp/443"] {
+    for bad in [
+        "443", "icmp/0", "tcp/0", "tcp/abc", "sctp/443", "tcp/+443", "udp/ 53",
+    ] {
         let source = with_preamble(&format!(
             "networks:\n  - name: lan\n    role: provider\n    vlan: 40\n    address: 192.168.10.1/24\n  - name: wan\n    role: consumer\n    address: dhcp\nfirewall:\n  routes:\n    - from: lan\n      to: wan\n      ports: [{bad:?}]\n"
         ));

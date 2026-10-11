@@ -715,8 +715,11 @@ hyphens as `blkid` writes it — a long one in lower case, as udev links it; a
 label or a subvolume udev would link with escapes, and `.` or `..` as either; a
 path with a control character, a `%`, a space at either end or a backslash at
 the end, which a mount unit cannot say; a path the image owns (`/usr`, `/etc`,
-…); a path that is already a mount's or a pool's subvolume's; and a file copied
-where a mount would cover it.
+dpkg's `/var/lib/dpkg`, …) or a directory holding its files beside room for data
+— `/`, `/var`, `/var/lib` themselves, while a directory below them is a place
+for a mount; a path that is already a mount's or a pool's subvolume's; and a
+file copied where a mount would cover it. A pool's subvolume is held to the
+same paths.
 
 ## Two levels of checking, both before anything is built
 
@@ -858,6 +861,14 @@ frequently insists on a particular id, which is VLAN 7 at most German ones.
 
 Two networks on one VLAN id are refused: one id is one broadcast domain, and
 two names for it would mean a firewall between them that does not exist.
+
+**A fixed address is one a host can hold**, whatever the role: not the
+network's own address or its broadcast address, not a loopback, multicast or
+reserved one, and not a `/0`. A `/31` is the exception RFC 3021 makes — two
+addresses, the two ends of one link, and no broadcast — and a `/32` the one
+address alone; both are for networks this machine joins, since one it runs
+needs room for somebody to hand an address to. The other end of a `/31` may be
+an upstream resolver; this machine's own address may not.
 
 There is **one domain** for the whole instance, the same inside and out.
 Networks take subdomains below it, written out rather than derived from the

@@ -1066,11 +1066,14 @@ fn the_declared_disk_count_is_claimed() {
         .iter()
         .find(|e| e.id == "storage:disks/data")
         .expect("the disk-count claim");
-    let Check::CommandOutputContains { needle, .. } = &claim.check else {
-        panic!("expected a command check");
+    // At least four, as a number: the pool needs four and may be given more,
+    // and one disk is not found in "Total devices 10".
+    let Check::CommandSucceeds { argv } = &claim.check else {
+        panic!("expected a yes or no: {:?}", claim.check);
     };
-    // Followed by the next word, so one disk is not found in "Total devices 10".
-    assert_eq!(needle, "Total devices 4 FS");
+    let script = argv.last().expect("a script");
+    assert!(script.contains("btrfs filesystem show 'data'"), "{script}");
+    assert!(script.ends_with("\" -ge 4"), "{script}");
 }
 
 // --- firewall ----------------------------------------------------------

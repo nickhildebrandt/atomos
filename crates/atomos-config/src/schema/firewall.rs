@@ -181,7 +181,7 @@ pub fn parse_port(value: &str) -> Option<Port> {
         "udp" => Protocol::Udp,
         _ => return None,
     };
-    let number: u16 = number.parse().ok()?;
+    let number: u16 = super::networks::decimal(number)?;
     (number != 0).then_some(Port { protocol, number })
 }
 
@@ -399,7 +399,13 @@ pub fn parse_mac(value: &str) -> Option<[u8; 6]> {
     let mut parts = value.split(':');
     for octet in &mut octets {
         let part = parts.next()?;
-        if part.len() != 2 || part.chars().any(|c| c.is_ascii_uppercase()) {
+        // Two digits each, as written: Rust's reading takes `+a` for `0a`,
+        // and the address goes into dnsmasq's file and the ruleset verbatim.
+        if part.len() != 2
+            || !part
+                .bytes()
+                .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
+        {
             return None;
         }
         *octet = u8::from_str_radix(part, 16).ok()?;

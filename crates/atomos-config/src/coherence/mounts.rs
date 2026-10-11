@@ -7,7 +7,7 @@ use std::collections::BTreeMap;
 
 use super::{Anchor, mounted};
 use crate::error::{ConfigError, Contradiction, Location};
-use crate::schema::{Config, Mount, at as location, mounts::Found, storage::SYSTEM_PATHS};
+use crate::schema::{Config, Mount, at as location, mounts::Found, storage::hides_the_system};
 
 /// Every check about a mount by identity.
 pub(super) fn validate(path: &str, config: &Config) -> Result<(), ConfigError> {
@@ -35,9 +35,7 @@ fn what(mount: &Mount) -> String {
 fn a_mount_hides_no_system_path(path: &str, config: &Config) -> Result<(), ConfigError> {
     for mount in &config.mounts {
         let at = mount.path.value.as_str();
-        let Some(system) = SYSTEM_PATHS.iter().find(|system| {
-            **system == at || (**system != "/" && at.starts_with(&format!("{system}/")))
-        }) else {
+        let Some((system, itself)) = hides_the_system(at) else {
             continue;
         };
         return Err(Contradiction {
@@ -46,7 +44,7 @@ fn a_mount_hides_no_system_path(path: &str, config: &Config) -> Result<(), Confi
             primary: Anchor {
                 location: location(&mount.path),
                 field: "mounts.path".to_owned(),
-                note: if *system == at {
+                note: if itself {
                     format!("{at} belongs to the image")
                 } else {
                     format!("{at} is inside {system}, which belongs to the image")
@@ -54,7 +52,8 @@ fn a_mount_hides_no_system_path(path: &str, config: &Config) -> Result<(), Confi
             },
             related: Vec::new(),
             remedy: "the image owns these paths, and mounting over one hides the running \
-                     system. Data belongs under /srv, /var/lib, /home or /mnt"
+                     system. Data belongs in a directory of its own under /srv, /var/lib, /home \
+                     or /mnt"
                 .to_owned(),
         }
         .at());

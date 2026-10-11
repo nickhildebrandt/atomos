@@ -358,24 +358,64 @@ fn validate_port(
     }
 }
 
-/// `dhcp`, `pppoe`, or an address with a prefix length.
+/// `dhcp`, `pppoe`, or an address with a prefix length -- and one a host can
+/// hold, whatever the role: which addresses those are is a fact about the
+/// address alone.
 fn validate_address(path: &str, network: &Network) -> Result<(), ConfigError> {
     let value = &network.address.value;
-    if matches!(value.as_str(), "dhcp" | "pppoe") || parse_cidr(value).is_some() {
+    if matches!(value.as_str(), "dhcp" | "pppoe") {
         return Ok(());
     }
+    let (problem, remedy) = match parse_cidr(value) {
+        None => (
+            "not an address or a way of getting one".to_owned(),
+            "an address without a prefix length does not say how large the network is",
+        ),
+        Some((octets, prefix)) => match not_a_host(octets, prefix) {
+            None => return Ok(()),
+            Some(why) => (
+                format!("not an address an interface can hold: {why}"),
+                "write the address this machine has on the network, conventionally the first \
+                 one inside it, with the network's prefix length",
+            ),
+        },
+    };
     Err(crate::error::Invalid {
         path: path.to_owned(),
         location: at(&network.address),
         field: "networks.address".to_owned(),
-        problem: "not an address or a way of getting one".to_owned(),
+        problem,
         expected: "dhcp, pppoe, or an IPv4 address with a prefix length such as 192.168.10.1/24"
             .to_owned(),
         found: format!("{value:?}"),
-        remedy: "an address without a prefix length does not say how large the network is"
-            .to_owned(),
+        remedy: remedy.to_owned(),
     }
     .at())
+}
+
+/// Why an address is nobody's, or `None` for one a host may have.
+///
+/// A /31 is the exception that has no network or broadcast address: both of
+/// its addresses are the two ends of one link (RFC 3021), and a /32 is the one
+/// address alone.
+fn not_a_host(octets: [u8; 4], prefix: u8) -> Option<&'static str> {
+    let address = u32::from_be_bytes(octets);
+    let mask = mask(prefix);
+    match octets {
+        _ if prefix == 0 => Some("a /0 is every address there is, not a network to be on"),
+        [0, ..] => Some("0.0.0.0/8 means this network as a source, never an address of its own"),
+        [127, ..] => Some("127.0.0.0/8 is the loopback, which never leaves the machine"),
+        [224..=239, ..] => Some("224.0.0.0/4 is multicast: a group of listeners, not a host"),
+        [240..=255, ..] => {
+            Some("240.0.0.0/4 is reserved, and 255.255.255.255 is every network's broadcast")
+        }
+        _ if prefix > 30 => None,
+        _ if address == address & mask => Some("the network's own address, which no host holds"),
+        _ if address == address | !mask => {
+            Some("the network's broadcast address, which no host holds")
+        }
+        _ => None,
+    }
 }
 
 /// A network this machine runs says which VLAN it is.
@@ -566,7 +606,7 @@ pub fn subnet(address: &str) -> Option<String> {
 /// A number written in decimal digits and nothing else. Rust's own reading
 /// takes `+24` as 24, and what goes into the files an image is made of is the
 /// text as written, not the number it was read as.
-fn decimal<T: std::str::FromStr>(text: &str) -> Option<T> {
+pub(crate) fn decimal<T: std::str::FromStr>(text: &str) -> Option<T> {
     if text.is_empty() || !text.bytes().all(|byte| byte.is_ascii_digit()) {
         return None;
     }

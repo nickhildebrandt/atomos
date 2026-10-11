@@ -127,7 +127,10 @@ fn groups_sit_on_a_declared_network(path: &str, config: &Config) -> Result<(), C
     Ok(())
 }
 
-/// A client outside its own network is a rule that never matches.
+/// A client is another host on its own network. Outside the network, a rule
+/// about it never matches; at the network's own or broadcast address, no
+/// host answers from it; at this machine's address, it is not another one --
+/// and a reservation would hand that address out.
 fn clients_sit_inside_their_network(path: &str, config: &Config) -> Result<(), ConfigError> {
     // Groups whose network exists and has a static address. The existence is
     // guaranteed by groups_sit_on_a_declared_network above; a network without
@@ -144,7 +147,8 @@ fn clients_sit_inside_their_network(path: &str, config: &Config) -> Result<(), C
 
     for (group, network, (octets, prefix)) in scoped {
         let mask = mask(prefix);
-        let base = u32::from_be_bytes(octets) & mask;
+        let own = u32::from_be_bytes(octets);
+        let base = own & mask;
 
         // Level one accepted every address, so each one parses.
         let clients = group
@@ -153,12 +157,31 @@ fn clients_sit_inside_their_network(path: &str, config: &Config) -> Result<(), C
             .filter_map(|client| parse_octets(&client.ip.value).map(|a| (client, a)));
 
         for (client, address) in clients {
-            if u32::from_be_bytes(address) & mask == base {
+            let address = u32::from_be_bytes(address);
+            let (what, remedy) = if address & mask != base {
+                (
+                    "is not on",
+                    "a rule about an address that cannot appear on that network is a rule that \
+                     never matches, and it looks like it does",
+                )
+            } else if address == own {
+                (
+                    "is this machine's own address on",
+                    "a client is another machine; what this machine itself may do is the \
+                     firewall's own rules, and a reservation would hand its address out",
+                )
+            } else if prefix <= 30 && (address == base || address == base | !mask) {
+                (
+                    "is the network or broadcast address of",
+                    "no machine answers from either, so a rule about it never matches; give \
+                     the client the address it has",
+                )
+            } else {
                 continue;
-            }
+            };
             return Err(pair(
                 path,
-                format!("{} is not on {:?}", client.ip.value, group.network.value),
+                format!("{} {what} {:?}", client.ip.value, group.network.value),
                 (
                     location(&client.ip),
                     "firewall.groups.clients.ip",
@@ -169,8 +192,7 @@ fn clients_sit_inside_their_network(path: &str, config: &Config) -> Result<(), C
                     "networks.address",
                     format!("{:?} is {}", network.name.value, network.address.value),
                 )),
-                "a rule about an address that cannot appear on that network is a rule that \
-                 never matches, and it looks like it does",
+                remedy,
             ));
         }
     }

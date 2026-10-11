@@ -30,7 +30,7 @@ mod state;
 
 use crate::schema::{
     Artefact, Config, KeySource, Mounted, RESILIENT, Role, Target, at as location, networks,
-    storage::SYSTEM_PATHS,
+    storage::hides_the_system,
 };
 
 /// Check the configuration as a whole.
@@ -229,6 +229,9 @@ fn resolvers_are_two_different_machines(path: &str, config: &Config) -> Result<(
 /// own address on one of its networks, and that network's broadcast address,
 /// can only be seen beside the networks. Forwarding to either is the loop the
 /// loopback refusal is about: every query waits for itself and times out.
+///
+/// A /31 has no broadcast address: its other address is the one machine at
+/// the far end of the link (RFC 3021), often the very resolver to ask.
 fn a_resolver_is_not_this_machine(path: &str, config: &Config) -> Result<(), ConfigError> {
     let Some(dns) = config.dns.as_ref().map(|dns| &dns.value) else {
         return Ok(());
@@ -236,14 +239,15 @@ fn a_resolver_is_not_this_machine(path: &str, config: &Config) -> Result<(), Con
     let own = config.networks.iter().filter_map(|network| {
         let (octets, prefix) = networks::parse_cidr(&network.address.value)?;
         let address = u32::from_be_bytes(octets);
-        Some((network, address, address | !networks::mask(prefix)))
+        let broadcast = (prefix <= 30).then(|| address | !networks::mask(prefix));
+        Some((network, address, broadcast))
     });
     for (network, address, broadcast) in own {
         let found = dns.upstream.iter().find_map(|resolver| {
             let asked = u32::from_be_bytes(networks::parse_octets(&resolver.value)?);
             let what = if asked == address {
                 "this machine's own address there"
-            } else if asked == broadcast {
+            } else if Some(asked) == broadcast {
                 "that network's broadcast address"
             } else {
                 return None;
@@ -1157,17 +1161,16 @@ fn mount_points_do_not_cross_pools(path: &str, config: &Config) -> Result<(), Co
 fn mount_points_do_not_hide_the_system(path: &str, config: &Config) -> Result<(), ConfigError> {
     for one in mounted(config) {
         let mount = one.path.as_str();
-        let clash = SYSTEM_PATHS.iter().find(|system| {
-            **system == mount || (**system != "/" && mount.starts_with(&format!("{system}/")))
-        });
-        let Some(system) = clash else { continue };
+        let Some((system, itself)) = hides_the_system(mount) else {
+            continue;
+        };
         return Err(Contradiction {
             path: path.to_owned(),
             problem: format!("pool {:?} mounts data over {mount}", one.pool.name.value),
             primary: Anchor {
                 location: one.said,
                 field: one.field.to_owned(),
-                note: if *system == mount {
+                note: if itself {
                     format!("{mount} belongs to the image")
                 } else {
                     format!("{mount} is inside {system}, which belongs to the image")
@@ -1176,7 +1179,7 @@ fn mount_points_do_not_hide_the_system(path: &str, config: &Config) -> Result<()
             related: Vec::new(),
             remedy: "the root filesystem is a read-only squashfs in RAM and the image owns \
                      these paths; mounting over one hides the running system. Persistent data \
-                     belongs under /srv, /var/lib or /home"
+                     belongs in a directory of its own under /srv, /var/lib or /home"
                 .to_owned(),
         }
         .at());

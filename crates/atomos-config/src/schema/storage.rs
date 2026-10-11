@@ -155,12 +155,47 @@ fn default_enforce_integrity() -> Spanned<bool> {
     )
 }
 
-/// Paths the image owns. The root filesystem is a read-only squashfs in RAM,
-/// and mounting data over any of these hides the system that is running.
-pub(crate) const SYSTEM_PATHS: &[&str] = &[
-    "/", "/bin", "/boot", "/dev", "/etc", "/lib", "/lib32", "/lib64", "/proc", "/run", "/sbin",
-    "/sys", "/usr",
+/// Paths the image owns, with everything inside them. The root filesystem is
+/// a read-only squashfs in RAM, and mounting data over any of these hides the
+/// system that is running -- dpkg's database among it, which every package's
+/// record and every claim about one is read from.
+const SYSTEM_PATHS: &[&str] = &[
+    "/bin",
+    "/boot",
+    "/dev",
+    "/etc",
+    "/lib",
+    "/lib32",
+    "/lib64",
+    "/proc",
+    "/run",
+    "/sbin",
+    "/sys",
+    "/usr",
+    "/var/lib/dpkg",
 ];
+
+/// Directories that hold the image's own files and room for data beside
+/// them: a directory below one is a place for a mount, the directory itself
+/// is not. A mount at /var/lib hides dpkg's database as surely as one at
+/// /var/lib/dpkg.
+const SYSTEM_PARENTS: &[&str] = &["/", "/var", "/var/lib"];
+
+/// The path of the image's a mount at `mount` would hide, and whether the
+/// mount is that path itself rather than inside it; `None` for a place data
+/// may be mounted.
+pub(crate) fn hides_the_system(mount: &str) -> Option<(&'static str, bool)> {
+    if let Some(parent) = SYSTEM_PARENTS.iter().find(|parent| **parent == mount) {
+        return Some((parent, true));
+    }
+    SYSTEM_PATHS
+        .iter()
+        .find_map(|system| match mount.strip_prefix(system) {
+            Some("") => Some((*system, true)),
+            Some(rest) if rest.starts_with('/') => Some((*system, false)),
+            _ => None,
+        })
+}
 
 /// Check every pool on its own terms.
 ///

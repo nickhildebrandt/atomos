@@ -46,7 +46,7 @@ not, and cannot permit more.
 | `groups[].name` | 1–32 of a-z, 0-9 and `_`, starting with a letter | — | yes | How a route refers to it; its set in the ruleset is `group.<name>` |
 | `groups[].network` | network name | — | yes | The declared network these clients are on. A group does not span networks |
 | `groups[].clients` | list | — | yes, not empty | The clients |
-| `clients[].ip` | IPv4 address | — | yes | Inside the network's own range, when the network has a static address; outside its DHCP pool, unless the client has a `mac` |
+| `clients[].ip` | IPv4 address | — | yes | Another host's on the network, when the network has a static address: inside its range, and not this machine's address, the network's own or its broadcast address. Outside its DHCP pool, unless the client has a `mac` |
 | `clients[].mac` | six lowercase hex octets, `aa:bb:cc:dd:ee:ff` | none | no | The client must also come from this hardware — and on a network with a pool, the address is reserved for it |
 | `clients[].rate` | rate | none | no | A limit on this client alone |
 | `groups[].rate` | rate | none | no | A limit on the group's traffic taken together |

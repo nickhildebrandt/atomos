@@ -90,10 +90,19 @@ fn pool_claims(pool: &Pool, first: Option<&str>) -> Vec<Expectation> {
             id: format!("storage:disks/{name}"),
             level: Level::Three,
             origin: Origin::declared("storage.pools.disks", pool.disks.defined.line()),
-            check: Check::CommandOutputContains {
-                argv: btrfs_show(name),
-                // With what follows it, so that 1 cannot pass on 10.
-                needle: format!("Total devices {} FS", pool.disks.value),
+            // At least as many as declared: the number is what the pool
+            // needs, and an installer may give it more. Read as a number, so
+            // that 1 is not found in 10.
+            check: Check::CommandSucceeds {
+                argv: vec![
+                    "sh".to_owned(),
+                    "-c".to_owned(),
+                    format!(
+                        "test \"$(btrfs filesystem show {} | sed -n 's/.*Total devices \\([0-9]*\\) FS.*/\\1/p')\" -ge {}",
+                        quoted(name),
+                        pool.disks.value
+                    ),
+                ],
             },
         },
     ];
@@ -205,15 +214,6 @@ fn subvolume_claims(one: &Mounted<'_>) -> Vec<Expectation> {
                 ],
             },
         },
-    ]
-}
-
-fn btrfs_show(name: &str) -> Vec<String> {
-    vec![
-        "btrfs".to_owned(),
-        "filesystem".to_owned(),
-        "show".to_owned(),
-        name.to_owned(),
     ]
 }
 
