@@ -18,8 +18,25 @@
 //!   machines, so the build resolves it in the image. Written by
 //!   `data/package-accounts.py` from the archive's own files, and written
 //!   again when the release changes.
+//!
+//! And the ids the accounts a configuration declares are given (Q-125): each
+//! derived from its name, so that the same name keeps its number whatever
+//! else is added, removed or reordered -- a pool or a mounted filesystem holds
+//! owners as numbers, and keeps them across builds.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::ops::Range;
+
+use sha2::{Digest as _, Sha256};
 
 use crate::near;
+use crate::schema::User;
+
+/// Ids for people, as every Debian-derived system arranges them.
+pub const PEOPLE: Range<u32> = 1000..60_000;
+
+/// Ids for accounts that run something rather than log in.
+pub const SERVICES: Range<u32> = 100..1000;
 
 /// base-passwd's accounts, as it ships them.
 const PASSWD: &str = include_str!("../data/base-passwd/passwd.master");
@@ -120,9 +137,159 @@ pub fn release() -> &'static str {
         .unwrap_or("of unknown release")
 }
 
+/// The range a declared account's id is in.
+#[must_use]
+pub fn range_of(user: &User) -> Range<u32> {
+    if user.is_a_service() {
+        SERVICES
+    } else {
+        PEOPLE
+    }
+}
+
+/// The id a name leads to in a range (Q-125): the first eight bytes of its
+/// SHA-256, as a number, taken modulo the range's length.
+///
+/// A digest rather than a count, so that nothing about any other account goes
+/// into it; this one, because a later change of it would renumber every
+/// account on every machine.
+#[must_use]
+pub fn derived(name: &str, range: Range<u32>) -> u32 {
+    let digest = Sha256::digest(name.as_bytes());
+    let mut first = [0u8; 8];
+    first.copy_from_slice(&digest[..8]);
+    let length = u64::from(range.end - range.start);
+    // In range: a remainder is less than the length, which a u32 holds.
+    range.start + u32::try_from(u64::from_be_bytes(first) % length).unwrap_or(0)
+}
+
+/// The first id from `from` on, round to the start of `range` again, that
+/// `taken` does not hold.
+#[must_use]
+pub fn first_free(taken: &BTreeSet<u32>, range: Range<u32>, from: u32) -> Option<u32> {
+    (from..range.end)
+        .chain(range.start..from)
+        .find(|id| !taken.contains(id))
+}
+
+/// Every declared account's id, by name: the one its name leads to, or -- on
+/// the rare collision -- the next free one after it, given in the order of
+/// the names, so that which of two gets its own does not depend on which was
+/// written first. An account a package or the base image has may hold the
+/// number too; that only the build sees, and it says so.
+#[must_use]
+pub fn planned(users: &[User]) -> BTreeMap<String, u32> {
+    let mut by_name: Vec<&User> = users.iter().collect();
+    by_name.sort_by(|one, other| one.name.value.cmp(&other.name.value));
+    let mut taken = BTreeSet::new();
+    let mut planned = BTreeMap::new();
+    for user in by_name {
+        let range = range_of(user);
+        let own = derived(&user.name.value, range.clone());
+        // A range the declared accounts have filled leaves this one its own
+        // number, and making it is where that is refused, as a range full.
+        let id = first_free(&taken, range, own).unwrap_or(own);
+        taken.insert(id);
+        planned.insert(user.name.value.clone(), id);
+    }
+    planned
+}
+
+/// The declared accounts that did not get the id their name leads to, because
+/// another declared account's name led there first: the one moved, its own
+/// number, the number it has, and the account that has its own.
+#[must_use]
+pub fn displaced(users: &[User]) -> Vec<(String, u32, u32, String)> {
+    let planned = planned(users);
+    let holder: BTreeMap<u32, &str> = planned
+        .iter()
+        .map(|(name, id)| (*id, name.as_str()))
+        .collect();
+    users
+        .iter()
+        .filter_map(|user| {
+            let name = &user.name.value;
+            let own = derived(name, range_of(user));
+            let given = *planned.get(name)?;
+            (given != own).then(|| {
+                let other = holder.get(&own).copied().unwrap_or_default().to_owned();
+                (name.clone(), own, given, other)
+            })
+        })
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{Kind, Maker, maker, nearest, release};
+    use super::{
+        Kind, Maker, PEOPLE, SERVICES, derived, displaced, first_free, maker, nearest, planned,
+        release,
+    };
+
+    fn users(source: &str) -> Vec<crate::schema::User> {
+        crate::parse("u.yaml", &format!("name: gw\nusers:\n{source}"))
+            .expect("parses")
+            .users
+    }
+
+    #[test]
+    fn a_name_leads_to_the_same_id_on_every_machine_and_in_every_release() {
+        // Pinned: the digest is part of what a pool's owners mean, and a
+        // change of it would renumber every account everywhere.
+        assert_eq!(derived("alice", PEOPLE), 43_207);
+        assert_eq!(derived("bob", PEOPLE), 17_650);
+        assert_eq!(derived("metrics", SERVICES), 109);
+        assert_eq!(derived("postgres", SERVICES), 669);
+        for name in ["a", "alice", "z-very-long-name_of_an_account"] {
+            assert!(PEOPLE.contains(&derived(name, PEOPLE)), "{name}");
+            assert!(SERVICES.contains(&derived(name, SERVICES)), "{name}");
+        }
+    }
+
+    #[test]
+    fn an_account_keeps_its_id_whatever_else_comes_goes_or_moves() {
+        let both = planned(&users("  - name: alice\n  - name: bob\n"));
+        let alone = planned(&users("  - name: bob\n"));
+        let turned = planned(&users("  - name: bob\n  - name: alice\n"));
+        assert_eq!(both["bob"], 17_650);
+        assert_eq!(alone["bob"], both["bob"], "alice removed");
+        assert_eq!(turned, both, "the order of the file");
+        assert_eq!(
+            planned(&users("  - name: metrics\n    service: true\n"))["metrics"],
+            109
+        );
+    }
+
+    #[test]
+    fn of_two_names_that_lead_to_one_id_the_first_by_name_has_it() {
+        // svcaai and svcaal lead to 505 among services; whichever is written
+        // first, svcaai keeps it and svcaal is given the next free one.
+        for source in [
+            "  - name: svcaal\n    service: true\n  - name: svcaai\n    service: true\n",
+            "  - name: svcaai\n    service: true\n  - name: svcaal\n    service: true\n",
+        ] {
+            let declared = users(source);
+            let ids = planned(&declared);
+            assert_eq!((ids["svcaai"], ids["svcaal"]), (505, 506), "{source}");
+            assert_eq!(
+                displaced(&declared),
+                vec![("svcaal".to_owned(), 505, 506, "svcaai".to_owned())]
+            );
+        }
+        assert_eq!(
+            displaced(&users("  - name: alice\n  - name: bob\n")),
+            vec![]
+        );
+    }
+
+    #[test]
+    fn the_next_free_id_goes_round_to_the_start_of_the_range() {
+        let taken = [998, 999].into_iter().collect();
+        assert_eq!(first_free(&taken, SERVICES, 998), Some(100));
+        assert_eq!(first_free(&taken, SERVICES, 500), Some(500));
+        let full = SERVICES.collect();
+        assert_eq!(first_free(&full, SERVICES, 100), None);
+    }
 
     #[test]
     fn base_passwds_accounts_come_with_their_ids() {

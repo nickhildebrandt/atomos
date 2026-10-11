@@ -64,26 +64,44 @@ fn an_account_is_in_passwd_with_a_group_of_its_own() {
 }
 
 #[test]
-fn a_person_gets_the_first_id_a_person_can_have() {
-    // Deliberately 1000 and not 1001: the base image's ids are all outside the
-    // range people get, so the first person is the first id in it (§13 — the
-    // same configuration has to produce the same ids).
-    let mut rootfs = base::image();
-    assert_eq!(
-        install(&mut rootfs, &Account::person("ada")),
+fn a_person_gets_the_id_their_name_leads_to_whoever_came_first() {
+    // Not the lowest free one (Q-125): that moved everybody after an account
+    // that was removed, and a pool holds its files' owners as numbers.
+    let (ada, grace) = (
         Ids {
-            uid: 1000,
-            gid: 1000
-        }
-    );
-    assert_eq!(
-        install(&mut rootfs, &Account::person("grace")),
-        Ids {
-            uid: 1001,
-            gid: 1001
+            uid: 36_398,
+            gid: 36_398,
         },
-        "the second person is the next one, and the first one's id is not reused"
+        Ids {
+            uid: 47_091,
+            gid: 47_091,
+        },
     );
+    let mut rootfs = base::image();
+    assert_eq!(install(&mut rootfs, &Account::person("ada")), ada);
+    assert_eq!(install(&mut rootfs, &Account::person("grace")), grace);
+    let mut other_way = base::image();
+    assert_eq!(install(&mut other_way, &Account::person("grace")), grace);
+    assert_eq!(install(&mut other_way, &Account::person("ada")), ada);
+}
+
+#[test]
+fn an_id_the_image_already_gives_is_passed_for_the_next_free_one() {
+    // An account a package made may hold the number a name leads to; the
+    // account gets the next one, and the build says so from the tree.
+    let mut rootfs = base::image();
+    rootfs
+        .write(
+            "/etc/passwd",
+            b"root:x:0:0:root:/root:/bin/bash\nholder:x:36398:36398::/:/bin/sh\n",
+            0o644,
+        )
+        .expect("a passwd file");
+    let ids = install(&mut rootfs, &Account::person("ada"));
+    assert_eq!((ids.uid, ids.gid), (36_399, 36_399));
+    // And one the configuration moved is given where it was moved to.
+    let moved = install(&mut rootfs, &Account::person("grace").wanting(50_000));
+    assert_eq!(moved.uid, 50_000);
 }
 
 #[test]
@@ -436,14 +454,14 @@ fn a_group_id_that_is_taken_is_not_handed_out_twice() {
     // it already.
     let mut rootfs = base::image();
     rootfs
-        .write("/etc/group", b"root:x:0:\nexisting:x:1000:\n", 0o644)
+        .write("/etc/group", b"root:x:0:\nexisting:x:36398:\n", 0o644)
         .expect("a group file");
 
     let ids = install(&mut rootfs, &Account::person("ada"));
-    assert_eq!(ids.uid, 1000, "the user id is the first one free");
+    assert_eq!(ids.uid, 36_398, "the user id is the one the name leads to");
     assert_eq!(
-        ids.gid, 1001,
-        "and the group id is not 1000, which is taken"
+        ids.gid, 36_399,
+        "and the group id is not 36398, which is taken"
     );
 }
 

@@ -707,7 +707,8 @@ fn two_users_are_two_accounts_with_two_ids() {
         .filter(|line| line.starts_with("ada:") || line.starts_with("grace:"))
         .filter_map(|line| line.split(':').nth(2))
         .collect();
-    assert_eq!(ids, ["1000", "1001"], "in the order the file declares them");
+    // Each the one its name leads to (Q-125), whatever order they are in.
+    assert_eq!(ids, ["36398", "47091"]);
 }
 
 #[test]
@@ -715,16 +716,18 @@ fn a_user_step_without_what_it_needs_is_refused() {
     use atomos_modulekit::{Module as _, Step};
 
     let mut workspace = Workspace::new();
-    // An account's step without its name or its shell, and a keys step --
-    // one that says no kind -- without its keys.
+    // An account's step without its name, its shell or its id, and a keys
+    // step -- one that says no kind -- without its keys.
     for (missing, kind) in [
         ("name", Some("person")),
         ("shell", Some("person")),
+        ("id", Some("person")),
         ("keys", None),
     ] {
         let mut step = Step::new("users", "create the account ada")
             .with("name", "ada")
-            .with("shell", "/bin/bash");
+            .with("shell", "/bin/bash")
+            .with("id", "36398");
         if let Some(kind) = kind {
             step = step.with("kind", kind);
         }

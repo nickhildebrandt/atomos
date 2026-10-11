@@ -37,7 +37,7 @@ What each kind of account gets:
 
 | | A person (`service` absent) | A service user (`service: true`) |
 | --- | --- | --- |
-| User id | From 1000 to 59999 | From 100 to 999, the system range |
+| User id | The one its name leads to, from 1000 to 59999 (Q-125) | The one its name leads to, from 100 to 999, the system range |
 | Primary group | Its own, of the same name and, where free, the same number | The same |
 | Password | None: `!` in `/etc/shadow`, which no hash can produce | The same |
 | Shell | `/bin/bash`, or `shell` | `/usr/sbin/nologin` |

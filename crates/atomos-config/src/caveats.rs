@@ -24,6 +24,16 @@ pub fn derive(config: &Config) -> Vec<String> {
             root.defined.line()
         ));
     }
+    // Two names that lead to one id (Q-125): the second by name is given
+    // another, and keeps it only while the first is there.
+    for (name, own, given, holder) in crate::accounts::displaced(&config.users) {
+        out.push(format!(
+            "the account {name:?} has id {given} rather than {own}, the one its name leads to: \
+             {holder:?} comes before it by name and leads there too. It keeps {given} while \
+             {holder:?} is declared, and moves to {own} -- with its files on a pool now owned \
+             by a number nobody has -- if {holder:?} goes"
+        ));
+    }
     out
 }
 
@@ -47,5 +57,23 @@ mod tests {
         )
         .expect("parses");
         assert_eq!(super::derive(&account), Vec::<String>::new());
+    }
+
+    #[test]
+    fn an_account_given_another_id_than_its_own_is_said() {
+        let config = crate::parse(
+            "u.yaml",
+            "name: gw\nusers:\n  - name: svcaal\n    service: true\n  - name: svcaai\n    \
+             service: true\n",
+        )
+        .expect("parses");
+        let said = super::derive(&config);
+        assert_eq!(said.len(), 1, "{said:?}");
+        assert!(
+            said[0].starts_with("the account \"svcaal\" has id 506 rather than 505"),
+            "{}",
+            said[0]
+        );
+        assert!(said[0].contains("\"svcaai\" comes before it by name"));
     }
 }

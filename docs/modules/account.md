@@ -98,9 +98,20 @@ Decided here, and no caller can change it:
   the build. An account with no keys gets no `.ssh` at all.
 - **`/etc/skel` is not copied.** A home directory filled with files nobody wrote
   down is the opposite of a declared root filesystem.
-- **An id is never reused.** The lowest free id in the range is taken, so the
-  same configuration on the same base image gives the same ids
-  ([§13](../../CONTRIBUTING.md#13-reproducibility-and-cache)).
+- **An id comes from the name** (Q-125). The first eight bytes of the name's
+  SHA-256, taken modulo the range's length, lead to a number in the account's
+  range; that is its id, so the same name keeps its number whatever else is
+  added, removed or reordered — a pool or a mounted filesystem holds its files'
+  owners as numbers, and the lowest free id, which this was before, moved every
+  account after one that was removed. Two declared names that lead to one
+  number: the first by name keeps it, the other is given the next free one, and
+  every build says so. An account the image already has — the base image's, or
+  one a package made — holding the number: the next free one, and the build
+  says that too, from the finished tree, every time. Nothing is written down,
+  and the same configuration on the same base image still gives the same ids
+  ([§13](../../CONTRIBUTING.md#13-reproducibility-and-cache)). The accounts
+  packages make are theirs: Debian's `adduser` gives them the lowest free
+  system id, as it always has.
 - **The files keep the mode and owner the image gave them.** `/etc/shadow` is
   `0640` and `root:shadow` in a Debian image; a module that rewrote it with a
   mode of its own would be handing the password file to everybody. An account's
@@ -126,7 +137,7 @@ level one:
 | Test | What it proves |
 | --- | --- |
 | `an_account_is_in_passwd_with_a_group_of_its_own` | The passwd line, and a group of the same id with no other members |
-| `a_person_gets_the_first_id_a_person_can_have` | 1000, then 1001; nothing reused |
+| `a_person_gets_the_id_their_name_leads_to_whoever_came_first`, `an_id_the_image_already_gives_is_passed_for_the_next_free_one` | Each name's own number, in either order; the next free one past an account the image had, or where the configuration moved it |
 | `a_service_account_is_in_the_range_the_system_keeps_for_them`, `a_service_user_is_the_same_six_things_every_time` | The six properties of §12b, one by one |
 | `nothing_can_log_in_with_a_password_because_there_is_none_to_have` | `!` in `shadow` and `gshadow`, empty ageing fields |
 | `the_password_file_keeps_the_mode_and_owner_the_image_gave_it`, `what_was_in_the_files_is_still_in_them` | `0640 root:shadow` survives; the base image's accounts survive |

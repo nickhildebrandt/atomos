@@ -108,6 +108,9 @@ impl Module for Users {
         // key is what an operator changes most about an account, and on its
         // own it is a step the plan can put last, where changing it runs
         // nothing else again (Q-106).
+        // Every account's id, from its name and the names of the others
+        // (Q-125): in the step, because a different id is a different account.
+        let planned = atomos_config::accounts::planned(&config.users);
         let mut steps: Vec<Step> = in_order(&config.users)
             .into_iter()
             .map(|user| {
@@ -148,6 +151,12 @@ impl Module for Users {
                         },
                     )
                     .with("shell", user.shell_or_default())
+                    .with(
+                        "id",
+                        planned
+                            .get(&user.name.value)
+                            .map_or_else(String::new, u32::to_string),
+                    )
                     .with(
                         "groups",
                         user.groups
@@ -213,6 +222,11 @@ impl Module for Users {
         };
 
         let shell = step.inputs.get("shell").ok_or_else(|| missing("shell"))?;
+        let id: u32 = step
+            .inputs
+            .get("id")
+            .and_then(|id| id.parse().ok())
+            .ok_or_else(|| missing("id"))?;
         let groups = step
             .inputs
             .get("groups")
@@ -235,7 +249,8 @@ impl Module for Users {
                 });
             }
         }
-        .in_groups(split(groups, GROUP_SEPARATOR));
+        .in_groups(split(groups, GROUP_SEPARATOR))
+        .wanting(id);
 
         account::install(rootfs, &account).map(|_| ())
     }

@@ -237,7 +237,7 @@ fn a_copy_can_belong_to_an_account_the_configuration_declared() {
     );
     assert_eq!(
         image.entry("/srv/thing").expect("the copy").owner,
-        Owner::user(1000, 1000)
+        Owner::user(36_398, 36_398)
     );
 }
 
@@ -291,7 +291,7 @@ files:
 
     let image = shipped.build(source);
     let ssh = image.entry("/home/ada/.ssh").expect("the directory");
-    assert_eq!((ssh.mode, ssh.owner), (0o700, Owner::user(1000, 1000)));
+    assert_eq!((ssh.mode, ssh.owner), (0o700, Owner::user(36_398, 36_398)));
     assert!(image.exists("/home/ada/.ssh/config"));
     assert!(image.exists("/home/ada/.ssh/authorized_keys"));
 }

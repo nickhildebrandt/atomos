@@ -32,12 +32,17 @@
 //! - **An id is never reused and never reassigned.** An account the image
 //!   already has is refused by name rather than merged into, because the two
 //!   would be the same person only by coincidence.
+//! - **An id comes from the name** (Q-125): the one the name leads to, or the
+//!   next free one when an account the image already has holds it. Not the
+//!   lowest free one, which moved every account after one that was removed --
+//!   and a pool holds its files' owners as numbers.
 //!
 //! [§5a]: ../../../CONTRIBUTING.md
 
 use std::collections::BTreeSet;
 
 use atomos_config::Config;
+use atomos_config::accounts::{PEOPLE, SERVICES, derived, first_free};
 use atomos_modulekit::rootfs::{Content, Entry, Owner};
 use atomos_modulekit::{Build, Error, Generated, Module, Rootfs, Step};
 
@@ -74,12 +79,6 @@ const NO_HOME: &str = "/nonexistent";
 
 /// Where people's home directories go.
 const HOME: &str = "/home";
-
-/// Ids reserved for people, as every Debian-derived system arranges them.
-const PEOPLE: std::ops::Range<u32> = 1000..60_000;
-
-/// Ids reserved for accounts that run something rather than log in.
-const SERVICES: std::ops::Range<u32> = 100..1000;
 
 /// What an account is for.
 ///
@@ -131,6 +130,9 @@ pub struct Account {
     pub home: Home,
     /// Groups it joins, beyond its own. Each has to exist already.
     pub groups: Vec<String>,
+    /// The id it is to have where it is free: the one its name leads to,
+    /// unless the configuration's other accounts moved it (Q-125).
+    pub wanted: u32,
 }
 
 impl Account {
@@ -140,6 +142,7 @@ impl Account {
         let name = name.into();
         Self {
             comment: name.clone(),
+            wanted: derived(&name, PEOPLE),
             name,
             realm: Realm::Person,
             shell: Shell::Login("/bin/bash".to_owned()),
@@ -158,6 +161,7 @@ impl Account {
         let name = name.into();
         Self {
             comment: name.clone(),
+            wanted: derived(&name, SERVICES),
             name,
             realm: Realm::Service,
             shell: Shell::None,
@@ -177,6 +181,14 @@ impl Account {
     #[must_use]
     pub fn in_groups(mut self, groups: impl IntoIterator<Item = String>) -> Self {
         self.groups = groups.into_iter().collect();
+        self
+    }
+
+    /// The same account, wanting this id rather than the one its name leads
+    /// to: where the configuration's other accounts moved it (Q-125).
+    #[must_use]
+    pub fn wanting(mut self, id: u32) -> Self {
+        self.wanted = id;
         self
     }
 
@@ -283,15 +295,15 @@ pub fn install(rootfs: &mut Rootfs, account: &Account) -> Result<Ids, Error> {
         Realm::Person => PEOPLE,
         Realm::Service => SERVICES,
     };
-    let uid = free(&ids(&passwd, 2), range.clone()).ok_or_else(|| full(range.clone(), "user"))?;
+    // The id it wants, or the next free one after it where an account the
+    // image already has holds it -- which the build says once the tree is
+    // whole, every time.
+    let uid = first_free(&ids(&passwd, 2), range.clone(), account.wanted)
+        .ok_or_else(|| full(range.clone(), "user"))?;
     // The same number for the group where it is free, which is what every
     // tool that creates accounts does and what makes a listing readable.
-    let taken = ids(&group, 2);
-    let gid = if taken.contains(&uid) {
-        free(&taken, range.clone()).ok_or_else(|| full(range, "group"))?
-    } else {
-        uid
-    };
+    let gid =
+        first_free(&ids(&group, 2), range.clone(), uid).ok_or_else(|| full(range, "group"))?;
 
     // The four files in one pass, because they are four halves of one fact:
     // an account that reached `passwd` and not `shadow` is an account no tool
@@ -502,10 +514,6 @@ fn ids(file: &str, index: usize) -> BTreeSet<u32> {
 }
 
 /// The lowest id in the range that nothing has.
-fn free(taken: &BTreeSet<u32>, range: std::ops::Range<u32>) -> Option<u32> {
-    range.into_iter().find(|id| !taken.contains(id))
-}
-
 /// A range with nothing left in it.
 fn full(range: std::ops::Range<u32>, what: &str) -> Error {
     Error::Unsupported {

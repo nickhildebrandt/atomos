@@ -150,22 +150,6 @@ mended: a group's and a client's rate become named limits like a route's,
 counted by the rules of the routes narrowed to the group and by nothing else —
 one group, one bucket.
 
-## Q-125 — An account's id comes from its name
-
-**Way a.** An account's id is **derived from its name** — a digest, into the
-account's id range — and on the rare collision the next free one, in the order
-of the names; the collision is said loudly at build time.
-
-The same name keeps its number whatever else is added, removed or reordered;
-nothing is written down, and two builds of one file still agree (§13). It mends
-the trap at its root: each account took the lowest free id in declaration order
-and the database was made afresh every build, so on a pool or a mounted
-filesystem, which holds owners as numbers, removing an account moved the ids of
-those after it, and their files belonged to nobody or to the next account made.
-
-Way b — an optional `uid` per user and group — may be added **beside it later**,
-should a machine ever have to match ids it does not own.
-
 ## The template engine becomes atomos's own
 
 **Answered 2026-10-11, without a question number.** The patched MiniJinja copy

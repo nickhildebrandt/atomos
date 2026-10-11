@@ -328,7 +328,8 @@ pub fn build(
     // a warning of their own, and every package would otherwise be said to
     // be missing from indexes nobody has.
     let told = about_the_tree(&packages, &release, !assembled.catalogue.is_empty());
-    assembled.warnings.extend(told);
+    let moved = about_the_accounts(config, &assembled.rootfs);
+    assembled.warnings.extend(told.into_iter().chain(moved));
     let entries = assembled.rootfs.len();
 
     let (unfinished, root) = progress::stage(watching, at.pack, || {
@@ -366,11 +367,7 @@ pub fn build(
     )?;
     tracing::info!(
         "wrote {} in {:.1?}",
-        files
-            .iter()
-            .map(|file| format!("{} of {} bytes", file.format, file.bytes))
-            .collect::<Vec<_>>()
-            .join(", "),
+        what_was_written(&files),
         written.elapsed()
     );
 
@@ -406,6 +403,15 @@ pub fn build(
         manifest,
         outputs: files,
     })
+}
+
+/// The files a build wrote, for the log: each format and its size.
+fn what_was_written(files: &[manifest::Output]) -> String {
+    files
+        .iter()
+        .map(|file| format!("{} of {} bytes", file.format, file.bytes))
+        .collect::<Vec<_>>()
+        .join(", ")
 }
 
 /// Everything but the root filesystem, and the root filesystem packed where it
@@ -559,6 +565,49 @@ fn about_the_tree(packages: &[manifest::Package], release: &str, read: bool) -> 
 }
 
 /// The codename the image says it is, out of its own `os-release`.
+/// The declared accounts that do not have the id their names and the others'
+/// lead to, because an account the image already had -- the base image's, or
+/// one a package made -- held it (Q-125). Said from the finished tree, so that
+/// it is said by every build and not only by the one whose step ran.
+fn about_the_accounts(config: &Config, rootfs: &Rootfs) -> Vec<String> {
+    let passwd = rootfs
+        .read("/etc/passwd")
+        .map(String::from_utf8_lossy)
+        .unwrap_or_default();
+    let ids: Vec<(&str, u32)> = passwd
+        .lines()
+        .filter_map(|line| {
+            let mut fields = line.split(':');
+            let name = fields.next()?;
+            Some((name, fields.nth(1)?.parse().ok()?))
+        })
+        .collect();
+    let planned = atomos_config::accounts::planned(&config.users);
+    let mut told = Vec::new();
+    for (name, wanted) in &planned {
+        let Some(has) = ids
+            .iter()
+            .find(|(account, _)| account == name)
+            .map(|(_, id)| *id)
+        else {
+            continue;
+        };
+        if has == *wanted {
+            continue;
+        }
+        let holder = ids
+            .iter()
+            .find(|(account, id)| *id == *wanted && account != name)
+            .map_or("another account", |(account, _)| account);
+        told.push(format!(
+            "the account {name:?} has id {has} rather than {wanted}, the one its name leads to: \
+             {holder:?}, which the image already had, holds {wanted}. It keeps {has} only while \
+             that is so -- files it owns on a pool would belong to another number if it changes"
+        ));
+    }
+    told
+}
+
 fn codename(rootfs: &Rootfs) -> String {
     rootfs
         .read("/usr/lib/os-release")
@@ -966,5 +1015,41 @@ mod told {
         assert!(told[0].contains("Debian forky"), "{}", told[0]);
         assert!(told[0].contains("trixie's"), "{}", told[0]);
         assert_eq!(about_the_tree(&[], "", true), Vec::<String>::new());
+    }
+
+    #[test]
+    fn an_account_moved_by_one_the_image_had_is_said_and_one_in_place_is_not() {
+        use atomos_modulekit::Rootfs;
+        use atomos_modulekit::rootfs::Entry;
+        let config = atomos_config::parse(
+            "u.yaml",
+            "name: gw\nusers:\n  - name: ada\n  - name: grace\n",
+        )
+        .expect("parses");
+        // ada's name leads to 36398, which a package's account holds here;
+        // grace has her own.
+        let passwd = "root:x:0:0::/root:/bin/bash\nholder:x:36398:36398::/:/bin/sh\n\
+                      ada:x:36399:36399::/home/ada:/bin/bash\n\
+                      grace:x:47091:47091::/home/grace:/bin/bash\n";
+        let rootfs = Rootfs::seeded([("etc/passwd".to_owned(), Entry::file(passwd, 0o644))].into())
+            .expect("a tree");
+        let told = super::about_the_accounts(&config, &rootfs);
+        assert_eq!(told.len(), 1, "{told:?}");
+        assert!(
+            told[0].starts_with("the account \"ada\" has id 36399 rather than 36398"),
+            "{}",
+            told[0]
+        );
+        assert!(told[0].contains("\"holder\""), "{}", told[0]);
+        // Nothing declared, or nothing made yet: nothing to say.
+        let none = atomos_config::parse("u.yaml", "name: gw\n").expect("parses");
+        assert_eq!(
+            super::about_the_accounts(&none, &rootfs),
+            Vec::<String>::new()
+        );
+        assert_eq!(
+            super::about_the_accounts(&config, &Rootfs::default()),
+            Vec::<String>::new()
+        );
     }
 }

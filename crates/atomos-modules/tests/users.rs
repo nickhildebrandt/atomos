@@ -175,6 +175,29 @@ fn the_step_says_which_kind_it_is_making() {
 }
 
 #[test]
+fn an_account_keeps_its_id_when_another_goes() {
+    // Q-125: the id is in the step, and removing one account does not change
+    // the other's -- so its files on a pool stay its own.
+    let step_of = |source: &str| {
+        let config = parse("gw.yaml", source).expect("the fixture parses");
+        let registry = atomos_modules::registry().expect("it registers");
+        let plan = plan::derive(&config, &registry, &Auxiliary::new()).expect("a plan");
+        plan::steps_of(&plan, "users")
+            .into_iter()
+            .find(|step| step.step.summary == "Create user account: grace")
+            .expect("grace's step")
+            .clone()
+    };
+    let both = step_of("name: gw\nusers:\n  - name: ada\n  - name: grace\n");
+    let alone = step_of("name: gw\nusers:\n  - name: grace\n");
+    assert_eq!(
+        both.step.inputs.get("id").map(String::as_str),
+        Some("47091")
+    );
+    assert_eq!(both.step.inputs.get("id"), alone.step.inputs.get("id"));
+}
+
+#[test]
 fn a_step_for_a_kind_that_does_not_exist_is_refused() {
     // An account is a person's or a service's, and a step saying something else
     // did not come from the planner. Refused rather than treated as a person,
@@ -187,6 +210,7 @@ fn a_step_for_a_kind_that_does_not_exist_is_refused() {
             .with("name", "nobody")
             .with("kind", "cat")
             .with("shell", "/bin/bash")
+            .with("id", "1000")
             .with("groups", "")
             .with("keys", ""),
         &mut Build {
