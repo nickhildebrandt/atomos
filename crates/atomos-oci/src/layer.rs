@@ -275,6 +275,36 @@ fn within_ceiling(compressed: &[u8], ceiling: u64) -> Result<(Vec<Entry>, u64), 
     Ok((read?, ceiling.saturating_add(1) - stream.limit()))
 }
 
+/// The owner a PAX record gives an entry, where one does.
+fn pax_owner<R: Read>(entry: &mut tar::Entry<'_, R>) -> Result<(Option<u64>, Option<u64>), Error> {
+    let (mut uid, mut gid) = (None, None);
+    if let Some(records) = entry.pax_extensions()? {
+        for record in records {
+            let record = record?;
+            // Not a number is not an owner: refused, rather than the header's
+            // zero taken for one.
+            let number = || {
+                record
+                    .value()
+                    .ok()
+                    .and_then(|value| value.parse::<u64>().ok())
+                    .ok_or_else(|| {
+                        std::io::Error::new(
+                            std::io::ErrorKind::InvalidData,
+                            "a PAX owner record that is not a number",
+                        )
+                    })
+            };
+            match record.key() {
+                Ok("uid") => uid = Some(number()?),
+                Ok("gid") => gid = Some(number()?),
+                _ => {}
+            }
+        }
+    }
+    Ok((uid, gid))
+}
+
 /// The entries of a tar, as they come.
 fn entries(tar: impl Read) -> Result<Vec<Entry>, Error> {
     let mut out = Vec::new();
@@ -283,6 +313,11 @@ fn entries(tar: impl Read) -> Result<Vec<Entry>, Error> {
         let mut entry = entry?;
         let header = entry.header().clone();
         let path = normalise(&text(&entry.path()?, "name")?)?;
+        // What the entry says about itself beyond the header's fixed fields:
+        // a PAX record for an owner too large for them, as Go's archive/tar
+        // writes one -- the header then says 0, which would make the file
+        // root's.
+        let recorded = pax_owner(&mut entry)?;
 
         if let Some(entry) = whiteout(&path) {
             out.push(entry);
@@ -298,15 +333,18 @@ fn entries(tar: impl Read) -> Result<Vec<Entry>, Error> {
 
         let kind = match header.entry_type() {
             tar::EntryType::Directory => Kind::Directory,
+            // The entry's own reading of where a link points, which takes a
+            // PAX `linkpath` or a GNU long link over the header's hundred
+            // bytes: a longer target written there is cut short.
             tar::EntryType::Symlink => Kind::Symlink(
-                header
+                entry
                     .link_name()?
                     .map(|target| text(&target, "link's target"))
                     .transpose()?
                     .unwrap_or_default(),
             ),
             tar::EntryType::Link => Kind::HardLink(normalise(
-                &header
+                &entry
                     .link_name()?
                     .map(|target| text(&target, "link's target"))
                     .transpose()?
@@ -334,7 +372,10 @@ fn entries(tar: impl Read) -> Result<Vec<Entry>, Error> {
                 id,
             })
         };
-        let (uid, gid) = (owner(header.uid()?)?, owner(header.gid()?)?);
+        let (uid, gid) = (
+            owner(recorded.0.map_or_else(|| header.uid(), Ok)?)?,
+            owner(recorded.1.map_or_else(|| header.gid(), Ok)?)?,
+        );
         out.push(Entry::Present(Present {
             path,
             kind,

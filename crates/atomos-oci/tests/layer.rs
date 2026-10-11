@@ -104,6 +104,22 @@ impl Layer {
         self
     }
 
+    /// A PAX header of these records, which applies to the entry after it.
+    fn pax(mut self, records: &[&str]) -> Self {
+        let pax: String = records.iter().map(|record| pax_record(record)).collect();
+        let mut header = tar::Header::new_ustar();
+        header.set_entry_type(tar::EntryType::XHeader);
+        header.set_mode(0o644);
+        header.set_uid(0);
+        header.set_gid(0);
+        header.set_size(pax.len() as u64);
+        header.set_cksum();
+        self.0
+            .append_data(&mut header, "PaxHeaders/0", pax.as_bytes())
+            .expect("append");
+        self
+    }
+
     /// A file with an extended attribute, which tar carries in a PAX header
     /// written in front of the entry it belongs to.
     fn with_xattr(mut self, path: &str, name: &str, value: &str) -> Self {
@@ -715,4 +731,42 @@ fn the_entry_for_the_image_root_is_not_something_to_create() {
     );
     assert_eq!(entries.len(), 1, "only the file: {entries:?}");
     assert_eq!(present(&entries, "etc/hostname").mode, 0o644);
+}
+
+#[test]
+fn what_a_pax_record_says_of_a_link_or_an_owner_is_what_the_entry_is() {
+    use atomos_oci::layer::Kind;
+    // Go's archive/tar, which Docker writes layers with, puts a link target
+    // longer than a hundred bytes in a PAX `linkpath` and the first hundred
+    // in the header; an owner past the header's reach in `uid` and `gid`,
+    // and zero in the header.
+    let long = format!("/usr/lib/{}", "x".repeat(121));
+    let layer = Layer::new()
+        .file("usr/lib/target", 0o644, b"x")
+        .pax(&[&format!("linkpath={long}\n")])
+        .symlink("lib/link", &long[..100])
+        .pax(&["linkpath=usr/lib/target\n"])
+        .hard_link("lib/second", "usr/lib/targ")
+        .pax(&["uid=3000000\n", "gid=3000001\n"])
+        .file("srv/owned", 0o644, b"x")
+        .build();
+    let entries = read(&layer);
+    assert_eq!(present(&entries, "lib/link").kind, Kind::Symlink(long));
+    assert_eq!(
+        present(&entries, "lib/second").kind,
+        Kind::HardLink("usr/lib/target".to_owned())
+    );
+    let owned = present(&entries, "srv/owned");
+    assert_eq!((owned.uid, owned.gid), (3_000_000, 3_000_001));
+
+    // And an owner that is no number is refused, not taken as the header's
+    // zero -- root.
+    let unreadable = Layer::new()
+        .pax(&["uid=lots\n"])
+        .file("srv/owned", 0o644, b"x")
+        .build();
+    assert!(
+        layer::read(&unreadable, &mut Allowance::whole()).is_err(),
+        "an owner that is no number"
+    );
 }
