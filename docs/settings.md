@@ -183,7 +183,7 @@ a machine it will never see, and the tests run it with neither (Q-052, Q-060):
 | File | For | What it says |
 | --- | --- | --- |
 | `/etc/systemd/network/10-atomos-<network>.link` | Every socket, by the network that arrives on it untagged | The socket with this hardware address (`MACAddress=`), or in this PCI slot (`Path=`), is called `<network>`; `systemd-udevd` names it so at every boot, before anything looks |
-| `/etc/NetworkManager/system-connections/<network>.nmconnection`, mode 0600 | Every network | `ethernet` on the renamed socket, `bond` in its mode as the bond's device, `vlan` with its id on top of the port's untagged network, or `wifi` with its SSID; the address or DHCP; IPv6 disabled |
+| `/etc/NetworkManager/system-connections/<network>.nmconnection`, mode 0600 | Every network | `ethernet` on the renamed socket, `bond` in its mode as the bond's device, `vlan` with its id on top of the port's untagged network, or `wifi` with its SSID — as NetworkManager's own writer puts one: a leading space, a backslash and a semicolon escaped, a name that is not ASCII as the list of its bytes; the address or DHCP; IPv6 disabled |
 | `/etc/NetworkManager/system-connections/<network>-port-<socket>.nmconnection`, mode 0600 | Every socket of a bond | A port of the bond, found by its hardware address (`ethernet.mac-address`) or its slot (`match.path`), with no address and no name of its own — no `.link` file renames it, because the bond's device has the network's name |
 
 Every profile's uuid is derived from the machine's name and the network's, so

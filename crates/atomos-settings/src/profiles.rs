@@ -515,8 +515,9 @@ fn keyfile(machine: &str, network: &Declared, kind: &Kind<'_>) -> File {
         Kind::Wireless { ssid } => {
             let _ = write!(
                 contents,
-                "\n[wifi]\nmode=infrastructure\nssid={ssid}\n\n\
-                 [wifi-security]\nkey-mgmt=wpa-psk\npsk-flags=1\n"
+                "\n[wifi]\nmode=infrastructure\nssid={}\n\n\
+                 [wifi-security]\nkey-mgmt=wpa-psk\npsk-flags=1\n",
+                ssid_value(ssid)
             );
         }
     }
@@ -536,6 +537,32 @@ fn keyfile(machine: &str, network: &Declared, kind: &Kind<'_>) -> File {
         mode: 0o600,
         contents,
     }
+}
+
+/// An SSID as NetworkManager's keyfile writer puts it: printable ASCII as text
+/// -- a semicolon escaped, since `1;2;` unescaped is read as the two bytes 1
+/// and 2, then a backslash doubled and a leading space written `\s`, which the
+/// key file reader would otherwise take as an escape or drop -- and anything
+/// else as the list of its bytes.
+fn ssid_value(ssid: &str) -> String {
+    if !ssid.bytes().all(|byte| (b' '..=b'~').contains(&byte)) {
+        return ssid.bytes().fold(String::new(), |mut out, byte| {
+            let _ = write!(out, "{byte};");
+            out
+        });
+    }
+    let mut out = String::new();
+    let mut leading = true;
+    for character in ssid.chars() {
+        leading &= character == ' ';
+        match character {
+            ' ' if leading => out.push_str("\\s"),
+            '\\' => out.push_str("\\\\"),
+            ';' => out.push_str("\\\\;"),
+            other => out.push(other),
+        }
+    }
+    out
 }
 
 /// A uuid that is the same for the same thing of the same machine, and

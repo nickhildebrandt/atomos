@@ -36,6 +36,25 @@ fn declared() -> Vec<Declared> {
     ]
 }
 
+/// The same gateway, the wireless network it joins broadcast as `ssid`.
+fn joining(ssid: &str) -> Vec<Declared> {
+    let mut networks = declared();
+    networks[2].wlan = Some(ssid.to_owned());
+    networks
+}
+
+/// Names a key file would misread written as they are: a leading space it
+/// drops, a backslash it takes for an escape, semicolons it takes for a list
+/// of bytes -- and one that is not ASCII at all.
+const AWKWARD_SSIDS: [(&str, &str); 6] = [
+    (" Office", "\\sOffice"),
+    ("  two", "\\s\\stwo"),
+    ("back\\slash", "back\\\\slash"),
+    ("1;2;", "1\\\\;2\\\\;"),
+    ("trailing ", "trailing "),
+    ("Caf\u{e9}", "67;97;102;195;169;"),
+];
+
 fn settings(hostname: &str) -> Settings {
     Settings::read(&format!(
         "hostname: {hostname}\nnetworks:\n  - name: private\n    port: \
@@ -548,6 +567,22 @@ fn a_socket_named_by_its_slot_is_matched_by_its_slot() {
     assert!(!port.contains("mac-address"), "{port}");
 }
 
+#[test]
+fn an_ssid_is_written_as_networkmanager_writes_it() {
+    for (ssid, written) in AWKWARD_SSIDS {
+        let files = profiles(&joining(ssid), &settings("gw01")).expect("bound");
+        let office = &file(
+            &files,
+            "etc/NetworkManager/system-connections/office.nmconnection",
+        )
+        .contents;
+        assert!(
+            office.contains(&format!("\nssid={written}\n")),
+            "{ssid:?} in:\n{office}"
+        );
+    }
+}
+
 /// What NetworkManager makes of a keyfile: its own, as `nmcli --offline`
 /// writes it back -- every key and value of ours has to be in it, so that a
 /// value it dropped or changed is one this test does not let through.
@@ -564,6 +599,9 @@ fn nmcli_reads_every_profile_as_written() {
     files.extend(
         profiles(&uplink(Some(Authentication::Chap)), &dialled("untagged")).expect("bound"),
     );
+    for (ssid, _) in AWKWARD_SSIDS {
+        files.extend(profiles(&joining(ssid), &settings("gw01")).expect("bound"));
+    }
     for profile in files
         .iter()
         .filter(|file| file.path.ends_with(".nmconnection"))
