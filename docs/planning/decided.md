@@ -93,3 +93,93 @@ TPM seal; Q-115 stands untouched. Why: a runner VM is exactly the machine
 nobody types at and no installer seals, the hypervisor is the one thing a VM
 trusts anyway — and it is the only way the acceptance test can open a vault
 without a person.
+
+---
+
+The entries below were answered 2026-10-11.
+
+## Q-123 — The vault block, and what a VM's credential holds
+
+**Part 1 — way a.** A **`vault:` block in the configuration**:
+`vault: { unlock: passphrase | tpm | hypervisor }`. **Required as soon as the
+configuration references any `vault:` entry** — otherwise a build error naming
+the three values; no silent default.
+
+- `hypervisor` only with `target: vm`;
+- `tpm` only with `target: installation` — only the installer seals, and nobody
+  seals one for a network-booted image or a VM;
+- each refused elsewhere, naming the target.
+
+The summary says which way is chosen, and for `hypervisor` says so by name (as
+Q-120 asks). The settings file's `vault.unlock` **goes**: the image says it,
+and two places would be two answers.
+
+**Part 2 — way a.** The hypervisor credential holds the vault's **passphrase**,
+as the credential `atomos.vault` (QEMU through
+`-smbios type=11,value=io.systemd.credential:atomos.vault=…`, libvirt and
+Proxmox through their SMBIOS settings) — **not** the master key. So there is no
+second secret that opens the vault for good, and no command that prints one.
+
+The price — the key derivation at every boot, about 1.1 s and about 1 GiB of
+memory (decision 0001) — is deliberate: a memory-hard derivation against trying
+passphrases. The gibibyte is held for that one second and then free again. The
+summary names the memory, so that a very small VM (under about 1.5 GiB) does not
+fail on it unawares.
+
+## Q-124 — A rate holds each direction
+
+**Way a, with a split form on top.** A route's `rate` **counts and holds each
+direction on its own**. Until now it counted only the route's own direction and
+the replies came back through `ct state established` uncounted — a rate on the
+way out held the upload and let the download run at the line's speed, against
+what the schema promises.
+
+Two forms, both wanted:
+
+- **The plain form** `rate: 1mbyte/second` — the **same** limit each way (the
+  usual case, the way a line is sold).
+- **The split form**, e.g. `rate: { ingress: 10mbyte/second, egress:
+  1mbyte/second }` — in and out held **differently**; a direction left out is not
+  held at all.
+
+In the same change, two faults the review found, whichever form: a **group's**
+and a **client's** rate count everything the client sends from its network
+rather than only what the routes narrowed to the group carry (against Q-089),
+and a group narrowed in **two routes** gets two buckets rather than one. Both are
+mended: a group's and a client's rate become named limits like a route's,
+counted by the rules of the routes narrowed to the group and by nothing else —
+one group, one bucket.
+
+## Q-125 — An account's id comes from its name
+
+**Way a.** An account's id is **derived from its name** — a digest, into the
+account's id range — and on the rare collision the next free one, in the order
+of the names; the collision is said loudly at build time.
+
+The same name keeps its number whatever else is added, removed or reordered;
+nothing is written down, and two builds of one file still agree (§13). It mends
+the trap at its root: each account took the lowest free id in declaration order
+and the database was made afresh every build, so on a pool or a mounted
+filesystem, which holds owners as numbers, removing an account moved the ids of
+those after it, and their files belonged to nobody or to the next account made.
+
+Way b — an optional `uid` per user and group — may be added **beside it later**,
+should a machine ever have to match ids it does not own.
+
+## The template engine becomes atomos's own
+
+**Answered 2026-10-11, without a question number.** The patched MiniJinja copy
+under `third_party/` (Q-104: MiniJinja 2.24.0 plus the patch for repeating a
+sequence and for printing one past the output's bound) becomes **a crate of
+atomos's own** — atomos's Jinja engine, in `crates/`, no longer under
+`third_party/`. Taken over whole, and then:
+
+- gone through **completely**, and optimised as far as it will go;
+- brought **fully to atomos's standards** — CONTRIBUTING, the shape of a crate,
+  errors, style;
+- made **testable**, with a **very large test coverage**;
+- **faster and sturdier**, every fault that can be reached removed.
+
+The patch is part of it then, and the matter is closed — no waiting for a
+MiniJinja release and no carrying the copy forward. To be done **carefully, well
+and sensibly**.
