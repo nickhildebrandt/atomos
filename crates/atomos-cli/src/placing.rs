@@ -65,9 +65,21 @@ impl Named {
         PathBuf::from(name)
     }
 
-    /// Refuse, before anything is built, a name where a directory is: what
-    /// goes there is a file.
+    /// Refuse, before anything is built, a name that names no file -- `dist/`,
+    /// `.` -- and a name where a directory is: what goes there is a file.
     pub(crate) fn can_go(&self, config: &Config) -> Result<()> {
+        // The endings would make `dist/.efi`, `..efi`: files nobody sees,
+        // under a name nobody chose.
+        let text = self.stem.to_string_lossy();
+        let last = text.rsplit('/').next().unwrap_or_default();
+        if matches!(last, "" | "." | "..") {
+            anyhow::bail!(
+                "{text} names a directory and not the files: `--output {}/{}` puts them in it, \
+                 named after the configuration",
+                text.trim_end_matches('/'),
+                config.name.value
+            );
+        }
         for target in config
             .artefacts()
             .into_iter()
@@ -237,6 +249,30 @@ mod tests {
         let _ = std::fs::remove_dir_all(&directory);
         assert!(said.expect_err("refused").contains("is a directory"));
         assert!(other.is_ok());
+    }
+
+    #[test]
+    fn a_name_that_names_no_file_is_refused_with_the_one_that_would() {
+        let one = config("name: gw\n");
+        for (output, instead) in [
+            ("dist/", "--output dist/gw"),
+            ("dist//", "--output dist/gw"),
+            (".", "--output ./gw"),
+            ("..", "--output ../gw"),
+            ("out/.", "--output out/./gw"),
+        ] {
+            let said = Named::new(Some(Path::new(output)), &one)
+                .can_go(&one)
+                .map_err(|error| format!("{error:#}"))
+                .expect_err("refused");
+            assert!(said.contains(instead), "for {output}: {said}");
+        }
+        // A name that starts with a dot is a name somebody chose.
+        assert!(
+            Named::new(Some(Path::new("dist/.gw")), &one)
+                .can_go(&one)
+                .is_ok()
+        );
     }
 
     #[test]
