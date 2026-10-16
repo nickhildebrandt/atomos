@@ -9,7 +9,7 @@
 //! costs a fraction of a second per derivation and is the point rather than
 //! the price.
 
-use atomos_vault::{Cost, Error, Vault};
+use atomos_vault::{Cost, Error, Runtime, Vault};
 use secrecy::SecretBox;
 
 /// A passphrase, as the type that will not print itself.
@@ -365,4 +365,139 @@ fn what_the_default_cost_costs() {
         Cost::DEFAULT.t_cost,
         Cost::DEFAULT.p_cost
     );
+}
+
+// --- the runtime half (Q-128) -----------------------------------------------
+
+/// What comes out of a runtime vault, as bytes a test can look at.
+fn kept(runtime: &Runtime, name: &str) -> Vec<u8> {
+    use secrecy::ExposeSecret as _;
+    runtime
+        .get(name)
+        .unwrap_or_else(|error| panic!("{name}: {error}"))
+        .expose_secret()
+        .clone()
+}
+
+#[test]
+fn a_machine_s_runtime_vault_opens_with_the_vault_it_was_built_with() {
+    // Made on a first boot with the key the image's vault gives, and opened
+    // on every boot after with the key the same vault file gives again --
+    // a rebuild from it, opened anew.
+    let (vault, written) = two_entries();
+    let mut runtime = Runtime::create(vault.runtime_key().expect("a key")).expect("a vault");
+    runtime
+        .put("ssh_host_ed25519_key", &secret(b"the host key"))
+        .expect("a name and a secret");
+    let kept_file = runtime.written().expect("written");
+    assert!(
+        kept_file.starts_with("atomos runtime vault\n"),
+        "{kept_file}"
+    );
+
+    let rebuilt = Vault::open(&written, &phrase("a long passphrase")).expect("it opens");
+    let opened =
+        Runtime::open(&kept_file, rebuilt.runtime_key().expect("a key")).expect("it opens");
+    assert_eq!(kept(&opened, "ssh_host_ed25519_key"), b"the host key");
+    assert_eq!(opened.names().collect::<Vec<_>>(), ["ssh_host_ed25519_key"]);
+    assert!(opened.holds("ssh_host_ed25519_key") && !opened.holds("wlan_office"));
+
+    // Another vault -- another configuration's, or one made again -- does
+    // not, and says which kind of wrong that is.
+    let (other, _) = two_entries();
+    let Err(error) = Runtime::open(&kept_file, other.runtime_key().expect("a key")) else {
+        panic!("another vault's key opened it");
+    };
+    assert!(matches!(error, Error::Foreign), "{error}");
+}
+
+#[test]
+fn a_runtime_vault_is_sealed_whole_as_the_vault_is() {
+    let (vault, _) = two_entries();
+    let key = || vault.runtime_key().expect("a key");
+    let mut runtime = Runtime::create(key()).expect("a vault");
+    runtime
+        .put("ssh_host_ed25519_key", &secret(b"the first key"))
+        .expect("put");
+    let first = runtime.written().expect("written");
+    runtime
+        .put("ssh_host_ed25519_key", &secret(b"the second key"))
+        .expect("put");
+    runtime.put("another", &secret(b"x")).expect("put");
+    let second = runtime.written().expect("written");
+
+    // An entry put back from the first file into the second, a line taken
+    // away, and the seal taken away: none of them open.
+    let older = first
+        .lines()
+        .find(|line| line.starts_with("ssh_host_ed25519_key\t"))
+        .expect("the entry");
+    let put_back: String = second
+        .lines()
+        .map(|line| {
+            if line.starts_with("ssh_host_ed25519_key\t") {
+                format!("{older}\n")
+            } else {
+                format!("{line}\n")
+            }
+        })
+        .collect();
+    let without_one: String = second
+        .split_inclusive('\n')
+        .filter(|line| !line.starts_with("another\t"))
+        .collect();
+    for edited in [put_back, without_one] {
+        let Err(error) = Runtime::open(&edited, key()) else {
+            panic!("an edited runtime vault opened:\n{edited}");
+        };
+        assert!(matches!(error, Error::Unsealed), "{error}");
+    }
+    let unsealed: String = second
+        .split_inclusive('\n')
+        .filter(|line| !line.starts_with("sealed "))
+        .collect();
+    assert!(matches!(
+        Runtime::open(&unsealed, key()),
+        Err(Error::Damaged { .. })
+    ));
+    let opened = Runtime::open(&second, key()).expect("the file as written opens");
+    assert_eq!(kept(&opened, "ssh_host_ed25519_key"), b"the second key");
+}
+
+#[test]
+fn one_half_is_never_read_as_the_other() {
+    let (vault, written) = two_entries();
+    let runtime = Runtime::create(vault.runtime_key().expect("a key")).expect("a vault");
+    let kept_file = runtime.written().expect("written");
+    assert!(matches!(
+        Runtime::open(&written, vault.runtime_key().expect("a key")),
+        Err(Error::Damaged { .. })
+    ));
+    assert!(matches!(
+        Vault::names(&kept_file),
+        Err(Error::Damaged { .. })
+    ));
+    assert!(matches!(
+        Vault::open(&kept_file, &phrase("a long passphrase")),
+        Err(Error::Damaged { .. })
+    ));
+}
+
+#[test]
+fn the_runtime_key_is_the_vault_s_own_and_no_other() {
+    // One vault gives one key, however often it is asked and however it was
+    // opened; two vaults give two. Seen through what each key opens, as the
+    // key itself is never shown.
+    let (vault, written) = two_entries();
+    let runtime = Runtime::create(vault.runtime_key().expect("a key")).expect("a vault");
+    let kept_file = runtime.written().expect("written");
+    for _ in 0..2 {
+        let reopened = Vault::open(&written, &phrase("a long passphrase")).expect("it opens");
+        assert!(Runtime::open(&kept_file, reopened.runtime_key().expect("a key")).is_ok());
+    }
+    assert_eq!(
+        format!("{:?}", vault.runtime_key().expect("a key")),
+        "RuntimeKey"
+    );
+    assert_eq!(format!("{runtime:?}"), "Runtime { entries: 0, .. }");
 }

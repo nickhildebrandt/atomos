@@ -18,6 +18,23 @@ use crate::Cost;
 /// not which atomos wrote it: a vault carries no version (§13a).
 pub(crate) const MAGIC: &str = "atomos vault";
 
+/// What the first line of a machine's runtime vault says (Q-128) -- and what
+/// its master key is sealed against, as the build-time vault's is sealed
+/// against its header.
+pub(crate) const RUNTIME_MAGIC: &str = "atomos runtime vault";
+
+/// Which half of the vault a file is (decision 0012): the one a build
+/// carries, opened with a passphrase, or the one a machine keeps.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Half {
+    /// The build-time vault: its first line, then the header that says how
+    /// its key is derived from a passphrase.
+    Build,
+    /// A machine's runtime vault: its first line alone, its key derived from
+    /// the build-time vault's master key.
+    Runtime,
+}
+
 /// What the last line of a vault starts with: its seal, over every
 /// line above it. A space, which an entry line never has before its tab, so the
 /// seal can never be read as an entry -- whatever an entry is called.
@@ -105,6 +122,14 @@ pub enum Error {
          the entries again in a new one (Q-100)"
     )]
     Unsealed,
+
+    /// A runtime vault the key it was given does not open: another vault
+    /// built the image that made it (Q-128).
+    #[error(
+        "this runtime vault does not open with the vault this image was built with: its key \
+         comes from that vault's, and another vault made it. Nothing in it is used"
+    )]
+    Foreign,
 
     /// No such entry.
     #[error("the vault holds no entry called {name:?}")]
@@ -222,8 +247,9 @@ pub(crate) fn parameters(header: &str) -> Result<(Cost, Vec<u8>), Error> {
     Ok((cost, salt))
 }
 
-/// Read a vault file into its parts.
-pub(crate) fn read(written: &str) -> Result<File, Error> {
+/// Read a vault file of one half into its parts: its header is the line its
+/// master key is sealed against.
+pub(crate) fn read(written: &str, half: Half) -> Result<File, Error> {
     let damaged = |what: &str| Error::Damaged {
         what: what.to_owned(),
     };
@@ -238,15 +264,26 @@ pub(crate) fn read(written: &str) -> Result<File, Error> {
             Some((start, raw.strip_suffix('\n').unwrap_or(raw)))
         });
     let mut next = || lines.next().map(|(_, line)| line);
-    if next() != Some(MAGIC) {
-        return Err(damaged("the first line is not \"atomos vault\""));
-    }
-    let header = next()
-        .ok_or_else(|| damaged("there is no header line"))?
-        .to_owned();
-    // Read for its shape here, so that a file that cannot work says so before
-    // anybody is asked for a passphrase.
-    let _ = parameters(&header)?;
+    let header = match half {
+        Half::Build => {
+            if next() != Some(MAGIC) {
+                return Err(damaged("the first line is not \"atomos vault\""));
+            }
+            let header = next()
+                .ok_or_else(|| damaged("there is no header line"))?
+                .to_owned();
+            // Read for its shape here, so that a file that cannot work says
+            // so before anybody is asked for a passphrase.
+            let _ = parameters(&header)?;
+            header
+        }
+        Half::Runtime => {
+            if next() != Some(RUNTIME_MAGIC) {
+                return Err(damaged("the first line is not \"atomos runtime vault\""));
+            }
+            RUNTIME_MAGIC.to_owned()
+        }
+    };
 
     let wrapped = next().ok_or_else(|| damaged("there is no master key line"))?;
     let wrapped =
@@ -303,11 +340,22 @@ pub(crate) fn read(written: &str) -> Result<File, Error> {
 
 /// A vault's lines as they are written down, all but the seal: what the seal
 /// is made over, and what [`with_seal`] ends.
-pub(crate) fn write(header: &str, wrapped: &[u8], entries: &BTreeMap<String, Vec<u8>>) -> String {
+pub(crate) fn write(
+    half: Half,
+    header: &str,
+    wrapped: &[u8],
+    entries: &BTreeMap<String, Vec<u8>>,
+) -> String {
     let mut out = String::with_capacity(entries.len() * 96 + 256);
-    out.push_str(MAGIC);
-    out.push('\n');
-    out.push_str(header);
+    // The runtime vault's header is its first line, written once.
+    match half {
+        Half::Build => {
+            out.push_str(MAGIC);
+            out.push('\n');
+            out.push_str(header);
+        }
+        Half::Runtime => out.push_str(RUNTIME_MAGIC),
+    }
     out.push('\n');
     out.push_str(&Base64::encode_string(wrapped));
     out.push('\n');
@@ -363,7 +411,7 @@ pub(crate) fn usable_name(name: &str) -> Result<(), Error> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Error, MAGIC, header, parameters, read, usable_name, with_seal, write};
+    use super::{Error, Half, MAGIC, header, parameters, read, usable_name, with_seal, write};
     use crate::Cost;
     use std::collections::BTreeMap;
 
@@ -426,7 +474,7 @@ mod tests {
         entries.insert("second".to_owned(), vec![2u8; 8]);
         entries.insert("first".to_owned(), vec![1u8; 8]);
 
-        let lines = write(&a_header(), &[9u8; 8], &entries);
+        let lines = write(Half::Build, &a_header(), &[9u8; 8], &entries);
         let written = with_seal(lines.clone(), &[3u8; 40]);
         let read_lines: Vec<&str> = written.lines().collect();
         assert_eq!(read_lines[0], MAGIC);
@@ -442,7 +490,7 @@ mod tests {
         // And the seal last, over every line above it.
         assert!(read_lines[5].starts_with("sealed "), "{written}");
 
-        let back = read(&written).expect("read back");
+        let back = read(&written, Half::Build).expect("read back");
         assert_eq!(back.entries.len(), 2);
         assert_eq!(back.entries["first"], vec![1u8; 8]);
         assert_eq!(back.wrapped, vec![9u8; 8]);
@@ -451,7 +499,7 @@ mod tests {
 
         // Without its seal it is no vault: nothing is read that a seal does
         // not cover.
-        let Err(unsealed) = read(&lines) else {
+        let Err(unsealed) = read(&lines, Half::Build) else {
             panic!("a vault with no seal");
         };
         assert!(
@@ -497,7 +545,7 @@ mod tests {
                 "seal is not base64",
             ),
         ] {
-            let Err(error) = read(broken) else {
+            let Err(error) = read(broken, Half::Build) else {
                 panic!("{broken:?} is not a vault");
             };
             assert!(
@@ -540,7 +588,7 @@ mod properties {
 
     use proptest::prelude::*;
 
-    use super::{MAGIC, header, read, with_seal, write};
+    use super::{Half, MAGIC, header, read, with_seal, write};
     use crate::Cost;
 
     /// One line of something that looks like a vault, often enough that the
@@ -561,7 +609,7 @@ mod properties {
         fn any_text_is_read_or_refused_and_nothing_else(
             lines in prop::collection::vec(line(), 0..8)
         ) {
-            let _ = read(&lines.join("\n"));
+            let _ = read(&lines.join("\n"), Half::Build);
         }
 
         #[test]
@@ -574,7 +622,10 @@ mod properties {
             ),
         ) {
             let written = header(Cost::FLOOR, &[7u8; 16]);
-            let file = read(&with_seal(write(&written, &wrapped, &entries), &[5u8; 40]))
+            let file = read(
+                &with_seal(write(Half::Build, &written, &wrapped, &entries), &[5u8; 40]),
+                Half::Build,
+            )
                 .expect("it reads back");
             prop_assert_eq!(file.header, written);
             prop_assert_eq!(file.wrapped, wrapped);

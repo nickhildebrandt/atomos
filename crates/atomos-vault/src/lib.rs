@@ -38,6 +38,8 @@ mod seal;
 
 pub use format::Error;
 
+use format::Half;
+
 /// Whether a name is one a vault can hold — asked before anything is typed,
 /// so that a name that cannot be used is said before a passphrase and a
 /// secret have been, and a key derived for nothing.
@@ -131,10 +133,8 @@ pub struct Vault {
     /// is the one expensive thing a vault does, on purpose, and once a command
     /// is enough.
     opener: SecretBox<[u8; seal::KEY]>,
-    /// The key the entries are sealed with.
-    master: SecretBox<[u8; seal::KEY]>,
-    /// The entries, sealed, by name.
-    entries: BTreeMap<String, Vec<u8>>,
+    /// Its entries, and the key they are sealed with.
+    keyed: Keyed,
 }
 
 impl std::fmt::Debug for Vault {
@@ -145,7 +145,7 @@ impl std::fmt::Debug for Vault {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         formatter
             .debug_struct("Vault")
-            .field("entries", &self.entries.len())
+            .field("entries", &self.keyed.entries.len())
             .finish_non_exhaustive()
     }
 }
@@ -170,18 +170,10 @@ impl Vault {
         // that out after somebody has typed their secrets in would be finding
         // it out too late.
         let opener = seal::derive(passphrase, &header)?;
-
-        // Made in its box, as a derived key is.
-        let mut made = Ok(());
-        let master = SecretBox::init_with_mut(|key: &mut [u8; seal::KEY]| {
-            made = seal::fill(key);
-        });
-        made?;
         Ok(Self {
             header,
             opener,
-            master,
-            entries: BTreeMap::new(),
+            keyed: Keyed::new()?,
         })
     }
 
@@ -194,32 +186,14 @@ impl Vault {
     /// [`Error::Passphrase`]: everything else, [`Error::Unsealed`] included, is
     /// a file that is wrong rather than a person who typed the wrong thing.
     pub fn open(written: &str, passphrase: &SecretBox<str>) -> Result<Self, Error> {
-        let file = format::read(written)?;
+        let file = format::read(written, Half::Build)?;
         let opener = seal::derive(passphrase, &file.header)?;
-
-        let master = seal::unseal(&opener, &file.wrapped, file.header.as_bytes())
-            .map_err(|()| Error::Passphrase)?;
-        // The same care as in the derivation: copied straight into the box,
-        // never through an array on the stack.
-        if master.expose_secret().len() != seal::KEY {
-            return Err(Error::Damaged {
-                what: "the master key is not the size a key is".to_owned(),
-            });
-        }
-        let master = SecretBox::init_with_mut(|key: &mut [u8; seal::KEY]| {
-            key.copy_from_slice(master.expose_secret());
-        });
-        // The whole file, before any of it is trusted: an entry put back from
-        // an older version of the vault opens with its name as well as it ever
-        // did, and only a seal over every line says it is not this vault's
-        // (Q-100).
-        seal::unseal(&master, &file.seal.sealed, &file.seal.over).map_err(|()| Error::Unsealed)?;
-
+        let header = file.header.clone();
+        let keyed = Keyed::open(file, &opener, Error::Passphrase)?;
         Ok(Self {
-            header: file.header,
+            header,
             opener,
-            master,
-            entries: file.entries,
+            keyed,
         })
     }
 
@@ -233,7 +207,16 @@ impl Vault {
     ///
     /// [`Error::Damaged`] if this is not a vault at all.
     pub fn names(written: &str) -> Result<Vec<String>, Error> {
-        Ok(format::read(written)?.entries.into_keys().collect())
+        Ok(format::read(written, Half::Build)?
+            .entries
+            .into_keys()
+            .collect())
+    }
+
+    /// Whether this vault holds an entry by that name.
+    #[must_use]
+    pub fn holds(&self, name: &str) -> bool {
+        self.keyed.entries.contains_key(name)
     }
 
     /// Put a secret in, or replace the one that is there.
@@ -243,10 +226,7 @@ impl Vault {
     /// [`Error::Name`] for a name a vault cannot hold, [`Error::Unusable`] if
     /// the machine cannot produce a nonce.
     pub fn put(&mut self, name: &str, secret: &SecretBox<Vec<u8>>) -> Result<(), Error> {
-        format::usable_name(name)?;
-        let sealed = seal::seal(&self.master, secret.expose_secret(), name.as_bytes())?;
-        self.entries.insert(name.to_owned(), sealed);
-        Ok(())
+        self.keyed.put(name, secret)
     }
 
     /// One secret, by name.
@@ -257,17 +237,12 @@ impl Vault {
     /// there is one and it does not open — which means the file was edited,
     /// since the name it was sealed against is part of the seal.
     pub fn get(&self, name: &str) -> Result<SecretBox<Vec<u8>>, Error> {
-        let sealed = self.entries.get(name).ok_or_else(|| Error::Missing {
-            name: name.to_owned(),
-        })?;
-        seal::unseal(&self.master, sealed, name.as_bytes()).map_err(|()| Error::Damaged {
-            what: format!("the entry {name:?} does not open with this vault's key"),
-        })
+        self.keyed.get(name)
     }
 
     /// Take an entry out. Answers whether there was one.
     pub fn remove(&mut self, name: &str) -> bool {
-        self.entries.remove(name).is_some()
+        self.keyed.entries.remove(name).is_some()
     }
 
     /// The vault as it is written down.
@@ -286,14 +261,227 @@ impl Vault {
     /// key's wrapping, which is rewritten on every write so that two files with
     /// the same content are not two files with the same wrapping.
     pub fn written(&self) -> Result<String, Error> {
+        self.keyed.written(Half::Build, &self.header, &self.opener)
+    }
+
+    /// The key a machine built with this vault wraps its runtime vault's
+    /// master key with (Q-128): derived from this vault's master key with
+    /// HKDF-SHA256, under a label of its own. A rebuild from the same vault
+    /// file gives the same key, whatever its passphrase is now; another vault
+    /// gives another.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Unusable`] if the derivation refuses, which it does for no
+    /// key of this length.
+    pub fn runtime_key(&self) -> Result<RuntimeKey, Error> {
+        let derivation =
+            hkdf::Hkdf::<sha2::Sha256>::new(None, self.keyed.master.expose_secret().as_slice());
+        let mut derived = Ok(());
+        let key = SecretBox::init_with_mut(|key: &mut [u8; seal::KEY]| {
+            derived = derivation
+                .expand(RUNTIME_LABEL, key)
+                .map_err(|_| Error::Unusable {
+                    what: "the runtime vault's key could not be derived".to_owned(),
+                });
+        });
+        derived?;
+        Ok(RuntimeKey(key))
+    }
+}
+
+/// What the runtime vault's key is derived under, so that it is no other key
+/// this vault's master key could give.
+const RUNTIME_LABEL: &[u8] = b"atomos runtime vault";
+
+/// The key a machine's runtime vault is opened with, as
+/// [`Vault::runtime_key`] gives it: never printed, and wiped when it goes.
+pub struct RuntimeKey(SecretBox<[u8; seal::KEY]>);
+
+impl std::fmt::Debug for RuntimeKey {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str("RuntimeKey")
+    }
+}
+
+/// A machine's runtime vault (Q-016, Q-128): what the machine keeps itself --
+/// its SSH host keys -- in a file of its own on its first pool, with a master
+/// key of its own, wrapped by the [`RuntimeKey`] of the vault it was built
+/// with. The same format as the vault's, its first line saying which half it
+/// is, and sealed whole the same way.
+pub struct Runtime {
+    /// The key its master key is wrapped with.
+    wrapping: RuntimeKey,
+    /// Its entries, and the key they are sealed with.
+    keyed: Keyed,
+}
+
+impl std::fmt::Debug for Runtime {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("Runtime")
+            .field("entries", &self.keyed.entries.len())
+            .finish_non_exhaustive()
+    }
+}
+
+impl Runtime {
+    /// A new, empty runtime vault, with a master key nobody has seen: a
+    /// machine's first boot.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Unusable`] if the machine cannot produce randomness.
+    pub fn create(key: RuntimeKey) -> Result<Self, Error> {
+        Ok(Self {
+            wrapping: key,
+            keyed: Keyed::new()?,
+        })
+    }
+
+    /// A runtime vault that was written before, opened with `key` -- only if
+    /// every line is the one its seal was made over.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Foreign`] where `key` does not open it: another vault built
+    /// the image that made it. [`Error::Unsealed`] and [`Error::Damaged`] for
+    /// a file that is wrong.
+    pub fn open(written: &str, key: RuntimeKey) -> Result<Self, Error> {
+        let file = format::read(written, Half::Runtime)?;
+        let keyed = Keyed::open(file, &key.0, Error::Foreign)?;
+        Ok(Self {
+            wrapping: key,
+            keyed,
+        })
+    }
+
+    /// The names it holds, in order.
+    pub fn names(&self) -> impl Iterator<Item = &str> {
+        self.keyed.entries.keys().map(String::as_str)
+    }
+
+    /// Whether it holds an entry by that name.
+    #[must_use]
+    pub fn holds(&self, name: &str) -> bool {
+        self.keyed.entries.contains_key(name)
+    }
+
+    /// Put a secret in, or replace the one that is there.
+    ///
+    /// # Errors
+    ///
+    /// As [`Vault::put`].
+    pub fn put(&mut self, name: &str, secret: &SecretBox<Vec<u8>>) -> Result<(), Error> {
+        self.keyed.put(name, secret)
+    }
+
+    /// One secret, by name.
+    ///
+    /// # Errors
+    ///
+    /// As [`Vault::get`].
+    pub fn get(&self, name: &str) -> Result<SecretBox<Vec<u8>>, Error> {
+        self.keyed.get(name)
+    }
+
+    /// The runtime vault as it is written down, as [`Vault::written`] is.
+    ///
+    /// # Errors
+    ///
+    /// As [`Vault::written`].
+    pub fn written(&self) -> Result<String, Error> {
+        self.keyed
+            .written(Half::Runtime, format::RUNTIME_MAGIC, &self.wrapping.0)
+    }
+}
+
+/// Both halves' entries and the master key they are sealed with.
+struct Keyed {
+    /// The key the entries are sealed with.
+    master: SecretBox<[u8; seal::KEY]>,
+    /// The entries, sealed, by name.
+    entries: BTreeMap<String, Vec<u8>>,
+}
+
+impl Keyed {
+    /// No entries, and a master key nobody has seen.
+    fn new() -> Result<Self, Error> {
+        // Made in its box, as a derived key is.
+        let mut made = Ok(());
+        let master = SecretBox::init_with_mut(|key: &mut [u8; seal::KEY]| {
+            made = seal::fill(key);
+        });
+        made?;
+        Ok(Self {
+            master,
+            entries: BTreeMap::new(),
+        })
+    }
+
+    /// The entries of a file read, its master key unwrapped with `wrapping`
+    /// -- `wrong` where that does not -- and only if every line is the one
+    /// its seal was made over.
+    fn open(
+        file: format::File,
+        wrapping: &SecretBox<[u8; seal::KEY]>,
+        wrong: Error,
+    ) -> Result<Self, Error> {
+        let master =
+            seal::unseal(wrapping, &file.wrapped, file.header.as_bytes()).map_err(|()| wrong)?;
+        // The same care as in the derivation: copied straight into the box,
+        // never through an array on the stack.
+        if master.expose_secret().len() != seal::KEY {
+            return Err(Error::Damaged {
+                what: "the master key is not the size a key is".to_owned(),
+            });
+        }
+        let master = SecretBox::init_with_mut(|key: &mut [u8; seal::KEY]| {
+            key.copy_from_slice(master.expose_secret());
+        });
+        // The whole file, before any of it is trusted: an entry put back from
+        // an older version of the vault opens with its name as well as it ever
+        // did, and only a seal over every line says it is not this vault's
+        // (Q-100).
+        seal::unseal(&master, &file.seal.sealed, &file.seal.over).map_err(|()| Error::Unsealed)?;
+        Ok(Self {
+            master,
+            entries: file.entries,
+        })
+    }
+
+    fn put(&mut self, name: &str, secret: &SecretBox<Vec<u8>>) -> Result<(), Error> {
+        format::usable_name(name)?;
+        let sealed = seal::seal(&self.master, secret.expose_secret(), name.as_bytes())?;
+        self.entries.insert(name.to_owned(), sealed);
+        Ok(())
+    }
+
+    fn get(&self, name: &str) -> Result<SecretBox<Vec<u8>>, Error> {
+        let sealed = self.entries.get(name).ok_or_else(|| Error::Missing {
+            name: name.to_owned(),
+        })?;
+        seal::unseal(&self.master, sealed, name.as_bytes()).map_err(|()| Error::Damaged {
+            what: format!("the entry {name:?} does not open with this vault's key"),
+        })
+    }
+
+    /// The file of `half`: its master key wrapped with `wrapping`, sealed
+    /// against `header`, and every line sealed whole with the master key, so
+    /// that nobody without the key can change, add, take away or put back a
+    /// line (Q-100).
+    fn written(
+        &self,
+        half: Half,
+        header: &str,
+        wrapping: &SecretBox<[u8; seal::KEY]>,
+    ) -> Result<String, Error> {
         let wrapped = seal::seal(
-            &self.opener,
+            wrapping,
             self.master.expose_secret().as_slice(),
-            self.header.as_bytes(),
+            header.as_bytes(),
         )?;
-        let lines = format::write(&self.header, &wrapped, &self.entries);
-        // Sealed whole with the master key, so that nobody without the
-        // passphrase can change, add, take away or put back a line (Q-100).
+        let lines = format::write(half, header, &wrapped, &self.entries);
         let sealed = seal::seal(&self.master, &[], &format::covered(&lines))?;
         Ok(format::with_seal(lines, &sealed))
     }

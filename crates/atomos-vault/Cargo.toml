@@ -23,6 +23,11 @@ chacha20poly1305 = { version = "0.11.0", default-features = false, features = ["
 # nonces. Already in this workspace (decision 0011), so no second version of
 # anything comes with it.
 rustix = { version = "1.1.5", features = ["rand"] }
+# HKDF-SHA256, which derives the key a machine's runtime vault is wrapped
+# with from the build-time vault's master key (Q-128, decision 0033). Over
+# the `sha2` this workspace already has, and `hmac` with it.
+hkdf = "0.13.0"
+sha2 = "0.11.0"
 # Keys leave no copy behind when they go out of scope, and cannot be printed
 # by accident (master prompt section 20).
 secrecy = "0.10.3"
