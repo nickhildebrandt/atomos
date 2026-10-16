@@ -108,7 +108,7 @@
 {"t": "{% for i in x %}{{ i }}{% else %}empty{% endfor %}", "err": "undefined value (in case:1)"}
 {"t": "{% set a, b = x %}", "err": "cannot unpack: not enough values to unpack (expected 2, got 0) (in case:1)"}
 {"t": "{{ [x] }}", "out": "[Undefined]"}
-{"t": "{{ {'k': x} }}", "out": "{\"k\": Undefined}", "j2": "{'k': Undefined}", "why": "collection-quotes"}
+{"t": "{{ {'k': x} }}", "out": "{'k': Undefined}"}
 {"t": "{{ [x]|length }}", "out": "1"}
 {"t": "{{ (x, 1)|list }}", "out": "[Undefined, 1]"}
 {"t": "{{ 'y' if x else 'n' }}", "err": "undefined value (in case:1)"}
@@ -116,7 +116,7 @@
 {"t": "{{ '%s'|format(x) }}", "err": "undefined value (in case:1)"}
 {"t": "{{ 'abc'[x] }}", "err": "undefined value (in case:1)"}
 {"t": "{{ range(x) }}", "err": "invalid operation: cannot convert undefined to i128 (in case:1)"}
-{"t": "{{ dict(a=x) }}", "out": "{\"a\": Undefined}", "j2": "{'a': Undefined}", "why": "collection-quotes"}
+{"t": "{{ dict(a=x) }}", "out": "{'a': Undefined}"}
 {"t": "{{ [1]|join(x) }}", "err": "undefined value (in case:1)"}
 {"t": "{{ 'a'|replace('a', x) }}", "err": "undefined value (in case:1)"}
 {"t": "{{ [1, 2]|batch(2, x)|list }}", "err": "undefined value (in case:1)", "j2": "[[1, 2]]", "why": "refused-strictly"}
@@ -235,7 +235,7 @@
 {"t": "{% for i in ('a' if false) %}{{ i }}{% else %}empty{% endfor %}", "out": "empty"}
 {"t": "{% set a, b = ('a' if false) %}", "err": "cannot unpack: not enough values to unpack (expected 2, got 0) (in case:1)"}
 {"t": "{{ [('a' if false)] }}", "out": "[Undefined]"}
-{"t": "{{ {'k': ('a' if false)} }}", "out": "{\"k\": Undefined}", "j2": "{'k': Undefined}", "why": "collection-quotes"}
+{"t": "{{ {'k': ('a' if false)} }}", "out": "{'k': Undefined}"}
 {"t": "{{ [('a' if false)]|length }}", "out": "1"}
 {"t": "{{ (('a' if false), 1)|list }}", "out": "[Undefined, 1]"}
 {"t": "{{ 'y' if ('a' if false) else 'n' }}", "out": "n"}
@@ -243,7 +243,7 @@
 {"t": "{{ '%s'|format(('a' if false)) }}", "out": ""}
 {"t": "{{ 'abc'[('a' if false)] }}", "err": "undefined value (in case:1)"}
 {"t": "{{ range(('a' if false)) }}", "err": "invalid operation: cannot convert undefined to i128 (in case:1)"}
-{"t": "{{ dict(a=('a' if false)) }}", "out": "{\"a\": Undefined}", "j2": "{'a': Undefined}", "why": "collection-quotes"}
+{"t": "{{ dict(a=('a' if false)) }}", "out": "{'a': Undefined}"}
 {"t": "{{ [1]|join(('a' if false)) }}", "out": "1"}
 {"t": "{{ 'a'|replace('a', ('a' if false)) }}", "out": ""}
 {"t": "{{ [1, 2]|batch(2, ('a' if false))|list }}", "out": "[[1, 2]]"}
@@ -362,7 +362,7 @@
 {"t": "{% for i in none %}{{ i }}{% else %}empty{% endfor %}", "err": "invalid operation: none is not iterable (in case:1)"}
 {"t": "{% set a, b = none %}", "err": "cannot unpack: cannot unpack none (in case:1)"}
 {"t": "{{ [none] }}", "out": "[None]"}
-{"t": "{{ {'k': none} }}", "out": "{\"k\": None}", "j2": "{'k': None}", "why": "table-order"}
+{"t": "{{ {'k': none} }}", "out": "{'k': None}"}
 {"t": "{{ [none]|length }}", "out": "1"}
 {"t": "{{ (none, 1)|list }}", "out": "[None, 1]"}
 {"t": "{{ 'y' if none else 'n' }}", "out": "n"}
@@ -370,7 +370,7 @@
 {"t": "{{ '%s'|format(none) }}", "out": "None"}
 {"t": "{{ 'abc'[none] }}", "err": "undefined value (in case:1)"}
 {"t": "{{ range(none) }}", "err": "invalid operation: cannot convert none to i128 (in case:1)"}
-{"t": "{{ dict(a=none) }}", "out": "{\"a\": None}", "j2": "{'a': None}", "why": "table-order"}
+{"t": "{{ dict(a=none) }}", "out": "{'a': None}"}
 {"t": "{{ [1]|join(none) }}", "out": "1"}
 {"t": "{{ 'a'|replace('a', none) }}", "out": "None"}
 {"t": "{{ [1, 2]|batch(2, none)|list }}", "out": "[[1, 2]]"}

@@ -119,22 +119,6 @@ fail on it unawares.
 
 The entries below were answered 2026-10-16.
 
-## Q-126 — `| raw` goes, and a list prints as Jinja2 prints it
-
-Rather than mend `| raw`, it **goes**. It was the one way out of decision 0021
-— every value is exactly one clean YAML value — and it has little left to do:
-a list or a table atomos prints as YAML anyway, and YAML from a command comes
-in through `parse: yaml` (Q-073). What is left is the gap for broken or
-smuggled YAML.
-
-**First, a check:** is there a case in the examples or the tests that only
-`raw` solves? If none, it goes without replacement, its documentation with it.
-If one, that case becomes a new question.
-
-Otherwise way a: the engine prints a list and a table as Jinja2 does. A table
-still walks in the order of its keys, documented as a deliberate difference
-from Jinja2.
-
 ## Q-127 — The Jinja2 built-ins a configuration can use
 
 **Way a.** Added, each held to Jinja2 by recorded cases: `tojson`,

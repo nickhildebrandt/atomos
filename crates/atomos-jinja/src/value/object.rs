@@ -125,29 +125,12 @@ pub trait Object: fmt::Debug + Send + Sync {
         Self: Sized + 'static,
     {
         match self.repr() {
-            ObjectRepr::Map => {
-                let mut dbg = f.debug_map();
-                for (key, value) in self.try_iter_pairs().into_iter().flatten() {
-                    dbg.entry(&key, &value);
-                }
-                dbg.finish()
-            }
-            // for either sequences or iterables, a length is needed, otherwise we
-            // don't want to risk iteration during printing and fall back to the
-            // debug print.
-            ObjectRepr::Seq | ObjectRepr::Iterable
-                if self.enumerator_len().is_some() && f.alternate() =>
-            {
-                let mut dbg = f.debug_list();
-                for value in self.try_iter().into_iter().flatten() {
-                    dbg.entry(&value);
-                }
-                dbg.finish()
-            }
-            // The same as `debug_list`, but stopping at the first write
-            // that fails. `debug_list` keeps the error and goes on taking
-            // entries, so a sequence repeated a billion times was walked to its
-            // end long after the output had refused to take any more of it.
+            ObjectRepr::Map => table(f, self.try_iter_pairs().into_iter().flatten()),
+            // A list as Python writes one, its items as `repr()` writes them,
+            // stopping at the first write that fails: a sequence repeated a
+            // billion times is not walked to its end after the output has
+            // refused to take any more of it. Without a length it could be
+            // one that goes on, and is not walked at all.
             ObjectRepr::Seq | ObjectRepr::Iterable if self.enumerator_len().is_some() => {
                 ok!(f.write_str("["));
                 for (index, value) in self.try_iter().into_iter().flatten().enumerate() {
@@ -163,6 +146,24 @@ pub trait Object: fmt::Debug + Send + Sync {
             }
         }
     }
+}
+
+/// A table as Python writes a dict: each key and its value as `repr()` writes
+/// them, stopping at the first write that fails, as a list does.
+pub(crate) fn table(
+    f: &mut fmt::Formatter<'_>,
+    entries: impl Iterator<Item = (Value, Value)>,
+) -> fmt::Result {
+    ok!(f.write_str("{"));
+    for (index, (key, value)) in entries.enumerate() {
+        if index > 0 {
+            ok!(f.write_str(", "));
+        }
+        ok!(fmt::Debug::fmt(&key, f));
+        ok!(f.write_str(": "));
+        ok!(fmt::Debug::fmt(&value, f));
+    }
+    f.write_str("}")
 }
 
 macro_rules! impl_object_helpers {

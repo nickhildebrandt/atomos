@@ -173,21 +173,24 @@ pub(crate) enum ValueRepr {
     Object(DynObject),
 }
 
+/// A value as Python's `repr()` writes it, which is how Jinja2 prints one
+/// inside a list or a table.
 impl fmt::Debug for ValueRepr {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match *self {
-            // As Jinja2 shows an undefined inside a list or a table.
             ValueRepr::Undefined(_) => f.write_str("Undefined"),
             ValueRepr::Bool(val) => f.write_str(if val { "True" } else { "False" }),
             ValueRepr::U64(ref val) => fmt::Debug::fmt(val, f),
             ValueRepr::I64(ref val) => fmt::Debug::fmt(val, f),
-            ValueRepr::F64(ref val) => fmt::Debug::fmt(val, f),
+            ValueRepr::F64(val) => crate::printf::float_repr(val, f),
             ValueRepr::None => f.write_str("None"),
             ValueRepr::Invalid(ref val) => write!(f, "<invalid value: {val}>"),
             ValueRepr::U128(val) => fmt::Debug::fmt(&{ val.0 }, f),
             ValueRepr::I128(val) => fmt::Debug::fmt(&{ val.0 }, f),
-            ValueRepr::String(ref val, _) => fmt::Debug::fmt(val, f),
-            ValueRepr::SmallStr(ref val) => fmt::Debug::fmt(val.as_str(), f),
+            ValueRepr::String(ref val, kind) => {
+                crate::repr::text(val, matches!(kind, StringType::Safe), f)
+            }
+            ValueRepr::SmallStr(ref val) => crate::repr::text(val.as_str(), false, f),
             ValueRepr::Object(ref val) => val.render(f),
         }
     }
@@ -709,7 +712,7 @@ impl fmt::Display for Value {
             ValueRepr::Bool(val) => f.write_str(if val { "True" } else { "False" }),
             ValueRepr::U64(val) => val.fmt(f),
             ValueRepr::I64(val) => val.fmt(f),
-            ValueRepr::F64(val) => f.write_str(&crate::printf::float_repr(val)),
+            ValueRepr::F64(val) => crate::printf::float_repr(val, f),
             ValueRepr::None => f.write_str("None"),
             ValueRepr::Invalid(ref val) => write!(f, "<invalid value: {val}>"),
             // Each written by its own `Display`, which keeps what the

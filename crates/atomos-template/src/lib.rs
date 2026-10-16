@@ -45,8 +45,8 @@
 //!
 //! [`render_yaml`] is how the configuration itself is rendered, and it differs
 //! in one thing: every value it prints is **one YAML value**, in the form the
-//! place it lands in needs, unless the template says `| raw` -- so that what a
-//! file or a command gave is never structure ([decision
+//! place it lands in needs -- so that what a file or a command gave is never
+//! structure ([decision
 //! 0021](../../../docs/decisions/0021-a-value-is-one-value.md)). A truth it
 //! prints as a value is YAML's `true`, not Jinja's `True`.
 //!
@@ -241,8 +241,7 @@ pub fn render(what: &str, template: &str, context: &Context) -> Result<String, E
 /// structure: a key, a list entry, a block it brings with it. Where it is
 /// printed -- after `key: `, inside quotes, in a block scalar -- decides how,
 /// and a place where it could still be more than one value is refused with
-/// what to write instead; decision 0021 has the table. `| raw` is the one way to
-/// print a value as YAML, and says so where it is used.
+/// what to write instead; decision 0021 has the table.
 ///
 /// Inside a `{% set %}` block or a `{% filter %}` block, a value is printed as
 /// Jinja prints it: what those make is text the template goes on to use, and
@@ -261,9 +260,6 @@ pub fn render_yaml(what: &str, template: &str, context: &Context) -> Result<Stri
     }
     let marks = Arc::new(Mutex::new(Marks::default()));
     let mut environment = environment();
-    environment.add_filter("raw", |value: atomos_jinja::Value| {
-        atomos_jinja::Value::from_object(Raw(value))
-    });
     environment.set_formatter(printing(Arc::clone(&marks)));
     // Compiled once and the values converted once, however often it renders.
     let rendering = Rendering {
@@ -411,11 +407,6 @@ impl std::io::Write for Capped {
             marks.reached = true;
             mark = format!("{}{}{}", yaml::OPEN, marks.printed.len(), yaml::CLOSE);
             written = mark.as_bytes();
-        } else if std::str::from_utf8(bytes)
-            .is_ok_and(|text| text.contains([yaml::OPEN, yaml::CLOSE]))
-        {
-            marks.stopped = Some(Stop::Stray);
-            return Err(std::io::Error::other("a character values are marked with"));
         }
         drop(marks);
         if self.out.len() + written.len() > LARGEST {
@@ -447,8 +438,9 @@ struct Marks {
     /// What the values that reached the text add up to: what they hold,
     /// bounded like the text, and how many there are.
     tally: yaml::Tally,
-    /// Why this module stopped the render, if it did.
-    stopped: Option<Stop>,
+    /// Whether an empty value went into a capture, and the render is thrown
+    /// away to be done again with that known.
+    again: bool,
     /// The empty values known to go into a capture, which are written as
     /// nothing rather than looked for. Kept from one render to the next.
     into_captures: BTreeSet<usize>,
@@ -459,16 +451,6 @@ struct Marks {
     spent: u64,
     /// A value to stop at: to find where in the template a value is.
     stop: Option<usize>,
-}
-
-/// Why a render of a configuration was stopped by this module rather than by
-/// the engine.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Stop {
-    /// An empty value went into a capture, and the render is thrown away.
-    Again,
-    /// A character marks are made of was written as text.
-    Stray,
 }
 
 impl Marks {
@@ -520,9 +502,6 @@ fn printing(
 + Sync
 + 'static {
     move |out, engine, value| {
-        if let Some(Raw(raw)) = value.downcast_object_ref::<Raw>() {
-            return Ok(out.write_str(&engine.text_of(raw)?)?);
-        }
         // An `if` without an `else` that was false: nothing, as Jinja prints
         // it. A name nobody set never gets here; the engine refuses it first.
         if value.is_undefined() {
@@ -558,7 +537,7 @@ fn printing(
 
         if !state.reached {
             if looked_for {
-                state.stopped = Some(Stop::Again);
+                state.again = true;
                 state.into_captures.insert(asked);
                 state.spent = spent;
                 return Err(atomos_jinja::Error::new(
@@ -585,24 +564,6 @@ fn printing(
         state.printed.push(printed);
         state.asked_at.push(asked);
         Ok(())
-    }
-}
-
-/// What `| raw` makes of a value: the value, printed as the engine writes it
-/// and as it is wherever it lands -- YAML, if that text is. Written out when
-/// it is printed, not when the filter makes it, so that the engine's bound on
-/// text and its fuel hold for it as for any value: a list that holds another
-/// a hundred thousand times over writes for as long as anybody lets it.
-#[derive(Debug)]
-struct Raw(atomos_jinja::Value);
-
-impl atomos_jinja::Object for Raw {
-    fn repr(self: &Arc<Self>) -> atomos_jinja::ObjectRepr {
-        atomos_jinja::ObjectRepr::Plain
-    }
-
-    fn render(self: &Arc<Self>, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        std::fmt::Display::fmt(&self.0, out)
     }
 }
 
@@ -641,7 +602,7 @@ impl Rendering<'_, '_> {
         if out.passed {
             return Err(too_long(self.what));
         }
-        if marks.stopped == Some(Stop::Again) {
+        if marks.again {
             return Ok(Marked::Again);
         }
         match rendered {
@@ -649,10 +610,6 @@ impl Rendering<'_, '_> {
                 text: String::from_utf8_lossy(&out.out).into_owned(),
                 printed: marks.printed,
                 asked_at: marks.asked_at,
-            }),
-            Err(error) if marks.stopped == Some(Stop::Stray) => Err(Error::Unrenderable {
-                at: place(self.what, self.template, &error).0,
-                why: MARKING.to_owned(),
             }),
             Err(error) => Err(unrenderable(self.what, self.template, self.context, &error)),
         }

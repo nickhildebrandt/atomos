@@ -355,7 +355,7 @@ fn a_formatter_decides_how_a_printed_value_is_written() {
         },
     );
     let said = render_with(&environment, "a{{ 1 }}b{{ [1, 'x'] }}c", Value::from(()));
-    assert_eq!(said.ok().as_deref(), Some(r#"a<1>b<[1, "x"]>c"#));
+    assert_eq!(said.ok().as_deref(), Some("a<1>b<[1, 'x']>c"));
 }
 
 #[test]
@@ -614,18 +614,18 @@ fn rust_values_become_the_kinds_a_template_knows() {
         (
             Value::from([Value::from("a"), Value::from(1)]),
             ValueKind::Seq,
-            r#"["a", 1]"#,
+            "['a', 1]",
         ),
         (Value::from_iter([1, 2, 3]), ValueKind::Seq, "[1, 2, 3]"),
         (
             Value::from_iter([("b", 2), ("a", 1)]),
             ValueKind::Map,
-            r#"{"a": 1, "b": 2}"#,
+            "{'a': 1, 'b': 2}",
         ),
         (
             Value::from(BTreeMap::from([(Value::from(1), "one")])),
             ValueKind::Map,
-            r#"{1: "one"}"#,
+            "{1: 'one'}",
         ),
     ];
     for (value, kind, shown) in cases {
@@ -878,7 +878,7 @@ fn a_table_object_is_asked_by_key() {
             "{{ t }}|{{ t.a }}|{{ t['b'] }}|{{ t|length }}|{{ t|list }}|{{ 'a' in t }}|{{ t.c is defined }}",
             vars.clone()
         ),
-        r#"{"a": 1, "b": 2}|1|2|2|["a", "b"]|True|False"#
+        "{'a': 1, 'b': 2}|1|2|2|['a', 'b']|True|False"
     );
     assert_eq!(
         rendered(
@@ -889,7 +889,7 @@ fn a_table_object_is_asked_by_key() {
     );
     assert_eq!(
         rendered("{{ t|dictsort(by='value', reverse=true) }}", vars),
-        r#"[["b", 2], ["a", 1]]"#
+        "[['b', 2], ['a', 1]]"
     );
 }
 
@@ -1200,7 +1200,7 @@ fn objects_reverse_as_what_they_are() {
             "{{ t|reverse|list }}|{{ n|reverse|list }}|{{ s|reverse|list }}|{{ s }}",
             vars.clone()
         ),
-        r#"["b", "a"]|[]|[3, 2, 1]|[1, 2, 3]"#
+        "['b', 'a']|[]|[3, 2, 1]|[1, 2, 3]"
     );
     assert_eq!(
         refused("{{ g|reverse }}", vars).kind(),
@@ -1233,7 +1233,7 @@ fn a_namespace_cannot_hold_itself() {
             "{% set a = namespace(x=1) %}{% set b = namespace(a=a) %}{{ b }}",
             Value::from(())
         ),
-        r#"<Namespace {"a": <Namespace {"x": 1}>}>"#
+        "<Namespace {'a': <Namespace {'x': 1}>}>"
     );
 }
 

@@ -8,14 +8,10 @@
 //! takes, how the sign, the prefix and the padding are laid out -- and its
 //! tests hold it to Python's own answers.
 //!
-//! Two things are held tighter than Python holds them: a width or a
-//! precision past [`MAX_SIZE`] is refused rather than allocated, and `%r` of a
-//! string with characters past ASCII is refused, because Python's `repr` keeps
-//! the ones Unicode calls printable and this crate carries no Unicode tables
-//! to tell which those are (`%a` escapes them all, and is exact).
+//! One thing is held tighter than Python holds it: a width or a precision
+//! past [`MAX_SIZE`] is refused rather than allocated.
 
-use std::borrow::Cow;
-use std::fmt::Write;
+use std::fmt::{self, Write};
 
 use crate::error::{Error, ErrorKind};
 use crate::numeric;
@@ -557,40 +553,79 @@ fn split_exponent(text: &str) -> (&str, i32) {
 /// A float as Python's `repr()` writes it: the shortest digits that read
 /// back as the same float, fixed for a decimal exponent from -4 to 15 with at
 /// least one digit after the point, and in the exponent form past that.
-pub(crate) fn float_repr(x: f64) -> String {
+/// Written as it is worked out, with nothing allocated but for a tie.
+pub(crate) fn float_repr(x: f64, out: &mut impl fmt::Write) -> fmt::Result {
     if x.is_nan() {
-        return "nan".to_owned();
+        return out.write_str("nan");
     }
     if x.is_infinite() {
-        return if x < 0.0 { "-inf" } else { "inf" }.to_owned();
+        return out.write_str(if x < 0.0 { "-inf" } else { "inf" });
     }
     let (digits, exponent) = shortest_digits(x.abs());
-    let sign = if x.is_sign_negative() { "-" } else { "" };
+    let digits = digits.as_str();
+    if x.is_sign_negative() {
+        out.write_char('-')?;
+    }
     if (-4..16).contains(&exponent) {
         let point = exponent + 1;
-        let text = if point <= 0 {
-            let zeros = "0".repeat(usize::try_from(-point).unwrap_or(0));
-            format!("0.{zeros}{digits}")
+        if point <= 0 {
+            out.write_str("0.")?;
+            for _ in point..0 {
+                out.write_char('0')?;
+            }
+            out.write_str(digits)
         } else {
             let point = usize::try_from(point).unwrap_or(0);
             if digits.len() <= point {
-                format!("{digits}{}.0", "0".repeat(point - digits.len()))
+                out.write_str(digits)?;
+                for _ in digits.len()..point {
+                    out.write_char('0')?;
+                }
+                out.write_str(".0")
             } else {
-                format!("{}.{}", &digits[..point], &digits[point..])
+                out.write_str(&digits[..point])?;
+                out.write_char('.')?;
+                out.write_str(&digits[point..])
             }
-        };
-        format!("{sign}{text}")
+        }
     } else {
-        let mantissa = if digits.len() > 1 {
-            format!("{}.{}", &digits[..1], &digits[1..])
-        } else {
-            digits
-        };
-        format!(
-            "{sign}{mantissa}e{}{:02}",
+        out.write_str(&digits[..1])?;
+        if digits.len() > 1 {
+            out.write_char('.')?;
+            out.write_str(&digits[1..])?;
+        }
+        write!(
+            out,
+            "e{}{:02}",
             if exponent < 0 { '-' } else { '+' },
             exponent.unsigned_abs()
         )
+    }
+}
+
+/// A few bytes of text, kept where they are made: a float's shortest form is
+/// at most 24 of them, and its digits 17.
+#[derive(Clone, Copy, Default)]
+struct Short {
+    bytes: [u8; 32],
+    len: usize,
+}
+
+impl Short {
+    fn as_str(&self) -> &str {
+        std::str::from_utf8(&self.bytes[..self.len]).unwrap_or_default()
+    }
+}
+
+impl fmt::Write for Short {
+    fn write_str(&mut self, text: &str) -> fmt::Result {
+        let end = self.len + text.len();
+        self.bytes
+            .get_mut(self.len..end)
+            .ok_or(fmt::Error)?
+            .copy_from_slice(text.as_bytes());
+        self.len = end;
+        Ok(())
     }
 }
 
@@ -601,16 +636,22 @@ pub(crate) fn float_repr(x: f64) -> String {
 /// two are exactly as close to `x`: Python takes the even last digit, Rust
 /// the greater -- `1608882928643910.25` is `...910.2` to Python. Such a tie
 /// takes as many digits as a float has, so shorter ones are not looked at.
-fn shortest_digits(x: f64) -> (String, i32) {
-    let shortest = format!("{x:e}");
-    let (mantissa, exponent) = split_exponent(&shortest);
-    let mut digits: String = mantissa.chars().filter(char::is_ascii_digit).collect();
-    if let Some(last) = digits.bytes().last()
-        && digits.len() >= 15
+fn shortest_digits(x: f64) -> (Short, i32) {
+    let mut shortest = Short::default();
+    // At most 24 bytes, which it holds.
+    let _ = write!(shortest, "{x:e}");
+    let (mantissa, exponent) = split_exponent(shortest.as_str());
+    let mut digits = Short::default();
+    for digit in mantissa.chars().filter(char::is_ascii_digit) {
+        let _ = digits.write_char(digit);
+    }
+    if let Some(last) = digits.as_str().bytes().last()
+        && digits.len >= 15
         && (last - b'0') % 2 == 1
     {
-        let mut even = digits[..digits.len() - 1].to_owned();
-        even.push(char::from(last - 1));
+        let mut even = digits;
+        even.len -= 1;
+        let _ = even.write_char(char::from(last - 1));
         // Every float is a decimal of at most 767 digits: written out to
         // more, it is exact.
         let exact = format!("{x:.800e}");
@@ -624,7 +665,7 @@ fn shortest_digits(x: f64) -> (String, i32) {
                 .strip_prefix(even.as_str())
                 .and_then(|rest| rest.strip_prefix('5'))
                 .is_some_and(|rest| rest.bytes().all(|b| b == b'0'));
-        let reads_back = format!("0.{even}e{}", exponent + 1).parse::<f64>() == Ok(x);
+        let reads_back = format!("0.{}e{}", even.as_str(), exponent + 1).parse::<f64>() == Ok(x);
         if tie && reads_back {
             digits = even;
         }
@@ -634,50 +675,20 @@ fn shortest_digits(x: f64) -> (String, i32) {
 
 /// A value as Python's `repr()` or, `ascii`, `ascii()` writes it.
 fn repr(value: &Value, ascii: bool) -> Result<String, Error> {
-    let Some(text) = value.as_str().filter(|_| value.kind() == ValueKind::String) else {
-        return crate::utils::text_of(value).map(Cow::into_owned);
-    };
-    if !ascii && !text.is_ascii() {
-        return Err(Error::new(
-            ErrorKind::InvalidOperation,
-            "%r of text past ASCII is not supported: which characters Python \
-             keeps is Unicode's to say, and this engine has no tables of it -- \
-             use %a, which escapes them",
-        ));
-    }
-    // Single quotes, unless the text has one and no double quote.
-    let quote = if text.contains('\'') && !text.contains('"') {
-        '"'
-    } else {
-        '\''
-    };
-    let mut out = String::with_capacity(text.len() + 2);
-    out.push(quote);
-    for c in text.chars() {
-        match c {
-            '\\' => out.push_str("\\\\"),
-            '\n' => out.push_str("\\n"),
-            '\r' => out.push_str("\\r"),
-            '\t' => out.push_str("\\t"),
-            c if c == quote => {
-                out.push('\\');
-                out.push(c);
-            }
-            ' '..='~' => out.push(c),
-            c => {
-                let n = u32::from(c);
-                let _ = if n < 0x100 {
-                    write!(out, "\\x{n:02x}")
-                } else if n < 0x1_0000 {
-                    write!(out, "\\u{n:04x}")
-                } else {
-                    write!(out, "\\U{n:08x}")
-                };
-            }
+    let repr = match value.as_str().filter(|_| value.kind() == ValueKind::String) {
+        Some(text) => {
+            let mut out = String::with_capacity(text.len() + 2);
+            // Writing to a `String` does not fail.
+            let _ = crate::repr::text(text, value.is_safe(), &mut out);
+            out
         }
-    }
-    out.push(quote);
-    Ok(out)
+        None => ok!(crate::utils::text_of(value)).into_owned(),
+    };
+    Ok(if ascii {
+        crate::repr::ascii(&repr)
+    } else {
+        repr
+    })
 }
 
 /// `%c`'s character: a code point, or text of exactly one character.

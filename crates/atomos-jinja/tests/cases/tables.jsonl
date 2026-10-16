@@ -1,5 +1,5 @@
-{"t": "{{ {1: 'a', 1.0: 'b'} }}", "out": "{1: \"b\"}", "j2": "{1: 'b'}", "why": "table-order"}
-{"t": "{{ {1: 'a', true: 'b'} }}", "out": "{1: \"b\"}", "j2": "{1: 'b'}", "why": "table-order"}
+{"t": "{{ {1: 'a', 1.0: 'b'} }}", "out": "{1: 'b'}"}
+{"t": "{{ {1: 'a', true: 'b'} }}", "out": "{1: 'b'}"}
 {"t": "{{ {0: 'a', false: 'b'}|length }}", "out": "1"}
 {"t": "{{ {1: 'a'}[1.0] }}", "out": "a"}
 {"t": "{{ {1: 'a'}[true] }}", "out": "a"}
@@ -8,7 +8,7 @@
 {"t": "{{ {[1]: 2} }}", "out": "{[1]: 2}", "j2err": "TypeError", "why": "tuple-is-list"}
 {"t": "{{ {{}: 2} }}", "err": "invalid operation: unhashable type: 'dict' (in case:1)"}
 {"t": "{{ {(1, 2): 'x'}[(1, 2)] }}", "out": "x"}
-{"t": "{{ {'a': 1, 'a': 2} }}", "out": "{\"a\": 2}", "j2": "{'a': 2}", "why": "table-order"}
+{"t": "{{ {'a': 1, 'a': 2} }}", "out": "{'a': 2}"}
 {"t": "{{ {'a': 1}.a }}", "out": "1"}
 {"t": "{{ {'a': 1}['a'] }}", "out": "1"}
 {"t": "{{ {'a': 1}.b }}", "err": "undefined value (in case:1)"}
@@ -30,17 +30,17 @@
 {"t": "{{ 1 in {1.0: 1} }}", "out": "True"}
 {"t": "{{ 'x' in {'a': 'x'} }}", "out": "False"}
 {"t": "{{ {'a': 1}|length }}", "out": "1"}
-{"t": "{{ {'a': 1} ~ '' }}", "out": "{\"a\": 1}", "j2": "{'a': 1}", "why": "table-order"}
+{"t": "{{ {'a': 1} ~ '' }}", "out": "{'a': 1}"}
 {"t": "{{ dict(a=1, b=2)['b'] }}", "out": "2"}
 {"t": "{{ dict() }}", "out": "{}"}
-{"t": "{{ dict({'a': 1}) }}", "out": "{\"a\": 1}", "j2": "{'a': 1}", "why": "table-order"}
+{"t": "{{ dict({'a': 1}) }}", "out": "{'a': 1}"}
 {"t": "{{ dict(a=1)|length }}", "out": "1"}
-{"t": "{{ {'a': 1}|dictsort }}", "out": "[[\"a\", 1]]", "j2": "[('a', 1)]", "why": "tuple-is-list"}
-{"t": "{{ {'B': 1, 'a': 2}|dictsort }}", "out": "[[\"a\", 2], [\"B\", 1]]", "j2": "[('a', 2), ('B', 1)]", "why": "tuple-is-list"}
-{"t": "{{ {'B': 1, 'a': 2}|dictsort(true) }}", "out": "[[\"B\", 1], [\"a\", 2]]", "j2": "[('B', 1), ('a', 2)]", "why": "tuple-is-list"}
-{"t": "{{ {2: 'x', 1: 'y'}|dictsort }}", "out": "[[1, \"y\"], [2, \"x\"]]", "j2": "[(1, 'y'), (2, 'x')]", "why": "tuple-is-list"}
-{"t": "{{ {'a': 2, 'b': 1}|dictsort(by='value') }}", "out": "[[\"b\", 1], [\"a\", 2]]", "j2": "[('b', 1), ('a', 2)]", "why": "tuple-is-list"}
-{"t": "{{ {'a': 'B', 'b': 'a'}|dictsort(by='value') }}", "out": "[[\"b\", \"a\"], [\"a\", \"B\"]]", "j2": "[('b', 'a'), ('a', 'B')]", "why": "tuple-is-list"}
+{"t": "{{ {'a': 1}|dictsort }}", "out": "[['a', 1]]", "j2": "[('a', 1)]", "why": "tuple-is-list"}
+{"t": "{{ {'B': 1, 'a': 2}|dictsort }}", "out": "[['a', 2], ['B', 1]]", "j2": "[('a', 2), ('B', 1)]", "why": "tuple-is-list"}
+{"t": "{{ {'B': 1, 'a': 2}|dictsort(true) }}", "out": "[['B', 1], ['a', 2]]", "j2": "[('B', 1), ('a', 2)]", "why": "tuple-is-list"}
+{"t": "{{ {2: 'x', 1: 'y'}|dictsort }}", "out": "[[1, 'y'], [2, 'x']]", "j2": "[(1, 'y'), (2, 'x')]", "why": "tuple-is-list"}
+{"t": "{{ {'a': 2, 'b': 1}|dictsort(by='value') }}", "out": "[['b', 1], ['a', 2]]", "j2": "[('b', 1), ('a', 2)]", "why": "tuple-is-list"}
+{"t": "{{ {'a': 'B', 'b': 'a'}|dictsort(by='value') }}", "out": "[['b', 'a'], ['a', 'B']]", "j2": "[('b', 'a'), ('a', 'B')]", "why": "tuple-is-list"}
 {"t": "{{ {'a': 1}|dictsort(by='x') }}", "err": "invalid operation: dictsort sorts by either \"key\" or \"value\" (in case:1)"}
 {"t": "{{ {1: 'a', 'b': 2}|dictsort }}", "err": "invalid operation: tried to use < operator on unsupported types number and string (in case:1)"}
 {"t": "{{ {'a': 1, 'b': [1]}|dictsort(by='value') }}", "err": "invalid operation: tried to use < operator on unsupported types number and sequence (in case:1)"}
@@ -49,45 +49,45 @@
 {"t": "{% for k in {'a': 1, 'b': 2} %}{{ k }}{% endfor %}", "out": "ab"}
 {"t": "{% for k, v in {'a': 1} %}{{ k }}{% endfor %}", "err": "cannot unpack: not enough values to unpack (expected 2, got 1) (in case:1)"}
 {"t": "{{ {'a': 1}|first }}", "out": "a"}
-{"t": "{{ {'a': 1}|list }}", "out": "[\"a\"]", "j2": "['a']", "why": "table-order"}
+{"t": "{{ {'a': 1}|list }}", "out": "['a']"}
 {"t": "{{ {'a': 1}|join }}", "out": "a"}
 {"t": "{{ {'a': 1}|sum }}", "err": "invalid operation: tried to use + operator on unsupported types number and string (in case:1)"}
 {"t": "{{ {'a': 1}|max }}", "out": "a"}
-{"t": "{{ {'a': 1}|sort }}", "out": "[\"a\"]", "j2": "['a']", "why": "table-order"}
+{"t": "{{ {'a': 1}|sort }}", "out": "['a']"}
 {"t": "{{ {'a': 1}|count }}", "out": "1"}
-{"t": "{{ {'a': 1}|string }}", "out": "{\"a\": 1}", "j2": "{'a': 1}", "why": "table-order"}
-{"t": "{{ {'a': 1}|map('upper')|list }}", "out": "[\"A\"]", "j2": "['A']", "why": "table-order"}
-{"t": "{{ {'a': 1}|reverse|list }}", "out": "[\"a\"]", "j2": "['a']", "why": "table-order"}
-{"t": "{{ {'a': 1}|unique|list }}", "out": "[\"a\"]", "j2": "['a']", "why": "table-order"}
-{"t": "{{ {'a': 1}|groupby('x') }}", "out": "[[Undefined, [\"a\"]]]", "j2": "[(Undefined, ['a'])]", "why": "tuple-is-list"}
+{"t": "{{ {'a': 1}|string }}", "out": "{'a': 1}"}
+{"t": "{{ {'a': 1}|map('upper')|list }}", "out": "['A']"}
+{"t": "{{ {'a': 1}|reverse|list }}", "out": "['a']"}
+{"t": "{{ {'a': 1}|unique|list }}", "out": "['a']"}
+{"t": "{{ {'a': 1}|groupby('x') }}", "out": "[[Undefined, ['a']]]", "j2": "[(Undefined, ['a'])]", "why": "tuple-is-list"}
 {"t": "{{ {'a': 1}|attr('a') }}", "err": "undefined value (in case:1)"}
-{"t": "{{ {'a': 1}|items|list }}", "out": "[[\"a\", 1]]", "j2": "[('a', 1)]", "why": "tuple-is-list"}
+{"t": "{{ {'a': 1}|items|list }}", "out": "[['a', 1]]", "j2": "[('a', 1)]", "why": "tuple-is-list"}
 {"t": "{{ [{'a': 1}]|map(attribute='a')|list }}", "out": "[1]"}
 {"t": "{{ [{'a': {'b': 1}}]|map(attribute='a.b')|list }}", "out": "[1]"}
 {"t": "{{ [{'a': [5, 6]}]|map(attribute='a.1')|list }}", "out": "[6]"}
 {"t": "{{ [[5, 6]]|map(attribute='1')|list }}", "out": "[6]"}
 {"t": "{{ [{'a': 1}]|map(attribute='b', default=9)|list }}", "out": "[9]"}
 {"t": "{{ [{'a': none}]|map(attribute='a', default=9)|list }}", "out": "[None]"}
-{"t": "{{ [{'a': 2}, {'a': 1}]|sort(attribute='a') }}", "out": "[{\"a\": 1}, {\"a\": 2}]", "j2": "[{'a': 1}, {'a': 2}]", "why": "table-order"}
-{"t": "{{ [{'a': 2, 'b': 1}, {'a': 1, 'b': 2}]|sort(attribute='b,a') }}", "out": "[{\"a\": 2, \"b\": 1}, {\"a\": 1, \"b\": 2}]", "j2": "[{'a': 2, 'b': 1}, {'a': 1, 'b': 2}]", "why": "table-order"}
-{"t": "{{ [{'a': 'x'}, {'a': 'y'}]|groupby('a')|map(attribute='grouper')|list }}", "out": "[\"x\", \"y\"]", "j2": "['x', 'y']", "why": "table-order"}
+{"t": "{{ [{'a': 2}, {'a': 1}]|sort(attribute='a') }}", "out": "[{'a': 1}, {'a': 2}]"}
+{"t": "{{ [{'a': 2, 'b': 1}, {'a': 1, 'b': 2}]|sort(attribute='b,a') }}", "out": "[{'a': 2, 'b': 1}, {'a': 1, 'b': 2}]"}
+{"t": "{{ [{'a': 'x'}, {'a': 'y'}]|groupby('a')|map(attribute='grouper')|list }}", "out": "['x', 'y']"}
 {"t": "{% for g in [{'a': 1, 'n': 'x'}, {'a': 1, 'n': 'y'}]|groupby('a') %}{{ g.grouper }}:{{ g.list|map(attribute='n')|join }}{% endfor %}", "out": "1:xy"}
-{"t": "{% for k, items in [{'a': 1}]|groupby('a') %}{{ k }}{{ items }}{% endfor %}", "out": "1[{\"a\": 1}]", "j2": "1[{'a': 1}]", "why": "collection-quotes"}
-{"t": "{{ [{'a': {'b': 2}}]|groupby('a.b')|list }}", "out": "[[2, [{\"a\": {\"b\": 2}}]]]", "j2": "[(2, [{'a': {'b': 2}}])]", "why": "tuple-is-list"}
-{"t": "{{ [{'a': 1}, {}]|groupby('a', default=0)|list }}", "out": "[[0, [{}]], [1, [{\"a\": 1}]]]", "j2": "[(0, [{}]), (1, [{'a': 1}])]", "why": "tuple-is-list"}
+{"t": "{% for k, items in [{'a': 1}]|groupby('a') %}{{ k }}{{ items }}{% endfor %}", "out": "1[{'a': 1}]"}
+{"t": "{{ [{'a': {'b': 2}}]|groupby('a.b')|list }}", "out": "[[2, [{'a': {'b': 2}}]]]", "j2": "[(2, [{'a': {'b': 2}}])]", "why": "tuple-is-list"}
+{"t": "{{ [{'a': 1}, {}]|groupby('a', default=0)|list }}", "out": "[[0, [{}]], [1, [{'a': 1}]]]", "j2": "[(0, [{}]), (1, [{'a': 1}])]", "why": "tuple-is-list"}
 {"t": "{{ [{'a': 1}, {'b': 1}]|groupby('a')|list }}", "err": "invalid operation: tried to use < operator on unsupported types number and undefined (in case:1)"}
-{"t": "{{ [{'a': 'B'}, {'a': 'b'}]|groupby('a')|list }}", "out": "[[\"B\", [{\"a\": \"B\"}, {\"a\": \"b\"}]]]", "j2": "[('B', [{'a': 'B'}, {'a': 'b'}])]", "why": "tuple-is-list"}
-{"t": "{{ [{'a': 'B'}, {'a': 'b'}]|groupby('a', case_sensitive=true)|list }}", "out": "[[\"B\", [{\"a\": \"B\"}]], [\"b\", [{\"a\": \"b\"}]]]", "j2": "[('B', [{'a': 'B'}]), ('b', [{'a': 'b'}])]", "why": "tuple-is-list"}
-{"t": "{{ [{'a': 1}, {'a': 2}]|selectattr('a', 'eq', 2)|list }}", "out": "[{\"a\": 2}]", "j2": "[{'a': 2}]", "why": "table-order"}
-{"t": "{{ [{'a': 1}, {}]|selectattr('a', 'defined')|list }}", "out": "[{\"a\": 1}]", "j2": "[{'a': 1}]", "why": "table-order"}
+{"t": "{{ [{'a': 'B'}, {'a': 'b'}]|groupby('a')|list }}", "out": "[['B', [{'a': 'B'}, {'a': 'b'}]]]", "j2": "[('B', [{'a': 'B'}, {'a': 'b'}])]", "why": "tuple-is-list"}
+{"t": "{{ [{'a': 'B'}, {'a': 'b'}]|groupby('a', case_sensitive=true)|list }}", "out": "[['B', [{'a': 'B'}]], ['b', [{'a': 'b'}]]]", "j2": "[('B', [{'a': 'B'}]), ('b', [{'a': 'b'}])]", "why": "tuple-is-list"}
+{"t": "{{ [{'a': 1}, {'a': 2}]|selectattr('a', 'eq', 2)|list }}", "out": "[{'a': 2}]"}
+{"t": "{{ [{'a': 1}, {}]|selectattr('a', 'defined')|list }}", "out": "[{'a': 1}]"}
 {"t": "{{ [{'a': 1}, {}]|rejectattr('a', 'defined')|list }}", "out": "[{}]"}
-{"t": "{{ [{'a': 1}, {'a': 0}]|selectattr('a')|list }}", "out": "[{\"a\": 1}]", "j2": "[{'a': 1}]", "why": "table-order"}
+{"t": "{{ [{'a': 1}, {'a': 0}]|selectattr('a')|list }}", "out": "[{'a': 1}]"}
 {"t": "{{ [{'a': 1}, {}]|selectattr('a')|list }}", "err": "undefined value (in case:1)"}
 {"t": "{{ [{'a': 1}, {}]|map(attribute='a')|list }}", "out": "[1, Undefined]"}
 {"t": "{{ [{'a': 1}, {}]|map(attribute='a')|select('defined')|list }}", "out": "[1]"}
-{"t": "{{ [{'a': 1}, {'a': 1}]|unique(attribute='a')|list }}", "out": "[{\"a\": 1}]", "j2": "[{'a': 1}]", "why": "table-order"}
-{"t": "{{ [{'a': 'A'}, {'a': 'a'}]|unique(attribute='a')|list }}", "out": "[{\"a\": \"A\"}]", "j2": "[{'a': 'A'}]", "why": "table-order"}
-{"t": "{{ [{'a': 2}, {'a': 1}]|min(attribute='a') }}", "out": "{\"a\": 1}", "j2": "{'a': 1}", "why": "table-order"}
+{"t": "{{ [{'a': 1}, {'a': 1}]|unique(attribute='a')|list }}", "out": "[{'a': 1}]"}
+{"t": "{{ [{'a': 'A'}, {'a': 'a'}]|unique(attribute='a')|list }}", "out": "[{'a': 'A'}]"}
+{"t": "{{ [{'a': 2}, {'a': 1}]|min(attribute='a') }}", "out": "{'a': 1}"}
 {"t": "{{ [{'a': 2}, {'b': 1}]|min(attribute='a') }}", "err": "invalid operation: tried to use < operator on unsupported types number and undefined (in case:1)"}
 {"t": "{{ [{'a': 2}, {'a': 1}]|sum(attribute='a') }}", "out": "3"}
 {"t": "{{ [{'a': 2}, {}]|sum(attribute='a') }}", "err": "undefined value (in case:1)"}
@@ -95,7 +95,7 @@
 {"t": "{% set ns = namespace(a=1) %}{% set ns.a = 2 %}{{ ns.a }}", "out": "2"}
 {"t": "{% set ns = namespace() %}{{ ns.b }}", "err": "undefined value (in case:1)"}
 {"t": "{% set ns = namespace({'a': 1}) %}{{ ns.a }}", "out": "1"}
-{"t": "{% set ns = namespace(a=1) %}{{ ns }}", "out": "<Namespace {\"a\": 1}>", "j2": "<Namespace {'a': 1}>", "why": "collection-quotes"}
+{"t": "{% set ns = namespace(a=1) %}{{ ns }}", "out": "<Namespace {'a': 1}>"}
 {"t": "{% set ns = namespace(a=1) %}{{ ns.a is defined }}{{ ns.z is defined }}", "out": "TrueFalse"}
 {"t": "{% set d = {} %}{% set d.a = 1 %}{{ d }}", "err": "invalid operation: can only assign to namespaces, not map (in case:1)"}
 {"t": "{% set x = 1 %}{% set x.a = 1 %}", "err": "invalid operation: can only assign to namespaces, not number (in case:1)"}
@@ -107,7 +107,7 @@
 {"t": "{% set ns = namespace(a=1) %}{{ ns['a'] }}", "out": "1"}
 {"t": "{% set ns = namespace(a=1) %}{{ ns|attr('a') }}", "out": "1"}
 {"t": "{% set ns = namespace(a=1) %}{{ 'a' in ns }}", "err": "invalid operation: cannot perform a containment check on this value (in case:1)"}
-{"t": "{% set ns = namespace(a='x') %}{{ ns }}", "out": "<Namespace {\"a\": \"x\"}>", "j2": "<Namespace {'a': 'x'}>", "why": "collection-quotes"}
+{"t": "{% set ns = namespace(a='x') %}{{ ns }}", "out": "<Namespace {'a': 'x'}>"}
 {"t": "{% set ns = namespace() %}{{ ns }}", "out": "<Namespace {}>"}
 {"t": "{% set ns = namespace(a=1) %}{% for i in range(3) %}{% set ns.a = ns.a + i %}{% endfor %}{{ ns.a }}", "out": "4"}
 {"t": "{% set ns = namespace(a=1) %}{{ ns == ns }}", "out": "True"}

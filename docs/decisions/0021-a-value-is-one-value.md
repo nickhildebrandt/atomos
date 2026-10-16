@@ -3,7 +3,7 @@
 **Date:** 2026-10-06
 **Status:** accepted (Q-101) — amends [0017](0017-the-whole-template-language.md)
 in how a value is printed, and nothing else of it; the count of values bounded
-by Q-129 (2026-10-16)
+by Q-129, and `| raw` taken out by Q-126 (both 2026-10-16)
 **Paragraphs:** §6, §12, §14b
 
 ## Context
@@ -18,8 +18,8 @@ script, a CI artifact — need not be whoever wrote the configuration.
 
 ## Decision
 
-**Every value is printed as one YAML value, unless the template says `| raw`.**
-How depends on where it lands, read from the rendered text — so a value a loop
+**Every value is printed as one YAML value**, with no way around it. How
+depends on where it lands, read from the rendered text — so a value a loop
 prints is placed by the line the loop wrote:
 
 | Where it lands | What it becomes |
@@ -141,4 +141,9 @@ The `render_config` fuzz target runs the renderer on every input.
 
 `description: {{ release }}` now renders `description: "2.4.1"`, and
 `name: gw-{{ site }}` is an error that says to write `name: "gw-{{ site }}"`.
-A value meant as YAML says `| raw` where it is printed.
+
+Structure comes in as structure: a list or a table is printed as one, and YAML
+a command prints is read as YAML with `parse: yaml` (Q-073) before it is a
+value. `| raw` printed a value as the engine wrote it, meant as YAML, until
+Q-126 took it out (2026-10-16): no example and no test needed it for anything
+else, and it was the one way left for text to become structure.

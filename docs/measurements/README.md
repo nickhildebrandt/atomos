@@ -58,3 +58,4 @@ committed because of its size, say precisely how to regenerate it.
 | [0031](0031-the-template-engine.md) | What does atomos's own template engine cost against MiniJinja, which it came from? |
 | [0032](0032-paying-for-work-inside-values.md) | What does paying fuel for the work inside values cost a template, and what did that work cost unpaid? |
 | [0033](0033-placing-many-values.md) | What does a configuration that prints many values cost to render, at the bound of 100,000 and before it? |
+| [0034](0034-printing-as-python.md) | What does printing a list or a table as Jinja2 does — Python's quotes, escapes and floats — cost the engine? |

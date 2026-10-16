@@ -123,24 +123,6 @@ fn a_loop_writes_lines_and_each_value_is_placed_by_its_own() {
     assert_eq!(read["users"][1]["name"], "bob: admin");
 }
 
-#[test]
-fn raw_prints_a_value_as_yaml_and_says_so_where_it_is_used() {
-    let context = Context::new().with("block", "port: 22\nlisten: any");
-    let text = rendered("ssh:\n  {{ block | indent(2) | raw }}\n", &context);
-    let read: BTreeMap<String, BTreeMap<String, String>> = read(&text);
-    assert_eq!(read["ssh"]["port"], "22");
-    // Inside a list it is text again: only the value printed is raw.
-    assert_eq!(
-        rendered("a: {{ [v | raw] }}\n", &with("x: y")),
-        "a: [\"x: y\"]\n"
-    );
-    // And joined to other text it is text.
-    assert_eq!(
-        rendered("a: {{ (v | raw) ~ '!' }}\n", &with("x")),
-        "a: \"x!\"\n"
-    );
-}
-
 // --- what a block makes ------------------------------------------
 
 #[test]
@@ -231,9 +213,34 @@ fn a_marking_character_in_the_template_is_refused_at_its_place() {
     let said = refused("a: 1\nb: \"\u{e000}\"\n", &Context::new());
     assert!(said.starts_with("a.yaml:2"), "{said}");
     assert!(said.contains("U+E000"), "{said}");
-    // And in a raw value, which is printed as it is.
-    let said = refused("a: {{ v | raw }}\n", &with("\u{e001}"));
-    assert!(said.contains("U+E000 or U+E001"), "{said}");
+}
+
+#[test]
+fn a_configuration_that_prints_no_value_is_its_text_as_rendered() {
+    // Nothing to place: what the engine wrote is the configuration, loops and
+    // conditions done, whatever the text around them is.
+    let template = "a: 1\n{% for i in range(2) %}- x\n{% endfor %}{% if false %}b{% endif %}c: [\n";
+    assert_eq!(
+        rendered(template, &Context::new()),
+        "a: 1\n- x\n- x\nc: [\n"
+    );
+}
+
+#[test]
+fn a_value_may_hold_the_characters_marks_are_made_of() {
+    // What makes a mark is the formatter, not a value's text: a value that
+    // holds the characters -- here the whole of the next value's mark, beside
+    // that value -- is printed as itself.
+    let mark = "\u{e000}1\u{e001}";
+    let context = Context::new().with("v", mark).with("w", "x");
+    let text = rendered(
+        "a: \"{{ v }}{{ w }}\"\nb: [{{ v }}, {{ w }}]\n# {{ v }} {{ w }}\n",
+        &context,
+    );
+    assert_eq!(text.lines().nth(2), Some(format!("# {mark} x").as_str()));
+    let read: BTreeMap<String, serde_json::Value> = read(&text);
+    assert_eq!(read["a"], format!("{mark}x").as_str());
+    assert_eq!(read["b"], serde_json::json!([mark, "x"]));
 }
 
 #[test]
@@ -278,14 +285,6 @@ fn the_bounds_hold_for_a_configuration_too() {
         said.contains("passed 16 MiB"),
         "escaped, it is six times as long: {said}"
     );
-
-    // `| raw` is written out as any value is, when it is printed: a list that
-    // holds another a hundred thousand times once wrote without end.
-    let said = refused(
-        "a: {{ ([[1, 2] * 50000] * 100000) | raw }}\n",
-        &Context::new(),
-    );
-    assert!(said.contains("16 MiB"), "{said}");
 
     let deep = (0..70).fold(Value::from("x"), |inner, _| Value::List(vec![inner]));
     let said = refused("a: {{ v }}\n", &Context::new().with("v", deep));

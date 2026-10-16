@@ -44,8 +44,8 @@
 {"t": "{{ [1, 2, 3] }}", "out": "[1, 2, 3]"}
 {"t": "{{ [1, [2, [3]]] }}", "out": "[1, [2, [3]]]"}
 {"t": "{{ {} }}", "out": "{}"}
-{"t": "{{ {'a': 1} }}", "out": "{\"a\": 1}", "j2": "{'a': 1}", "why": "table-order"}
-{"t": "{{ {'b': 1, 'a': 2} }}", "out": "{\"a\": 2, \"b\": 1}", "j2": "{'b': 1, 'a': 2}", "why": "table-order"}
+{"t": "{{ {'a': 1} }}", "out": "{'a': 1}"}
+{"t": "{{ {'b': 1, 'a': 2} }}", "out": "{'a': 2, 'b': 1}", "j2": "{'b': 1, 'a': 2}", "why": "table-order"}
 {"t": "{{ () }}", "out": "[]", "j2": "()", "why": "tuple-is-list"}
 {"t": "{{ (1,) }}", "out": "[1]", "j2": "(1,)", "why": "tuple-is-list"}
 {"t": "{{ (1) }}", "out": "1"}
@@ -371,12 +371,12 @@
 {"t": "{{ {'a': 1}|length }}", "out": "1"}
 {"t": "{{ 'abc'|count }}", "out": "3"}
 {"t": "{{ 5|length }}", "err": "invalid operation: cannot calculate length of value of type number (in case:1)"}
-{"t": "{{ {'b': 1, 'a': 2}|dictsort }}", "out": "[[\"a\", 2], [\"b\", 1]]", "j2": "[('a', 2), ('b', 1)]", "why": "tuple-is-list"}
-{"t": "{{ {'b': 1, 'a': 2}|dictsort(by='value') }}", "out": "[[\"b\", 1], [\"a\", 2]]", "j2": "[('b', 1), ('a', 2)]", "why": "tuple-is-list"}
-{"t": "{{ {'b': 1, 'A': 2}|dictsort }}", "out": "[[\"A\", 2], [\"b\", 1]]", "j2": "[('A', 2), ('b', 1)]", "why": "tuple-is-list"}
-{"t": "{{ {'b': 1, 'A': 2}|dictsort(true) }}", "out": "[[\"A\", 2], [\"b\", 1]]", "j2": "[('A', 2), ('b', 1)]", "why": "tuple-is-list"}
-{"t": "{{ {'b': 1, 'a': 2}|dictsort(reverse=true) }}", "out": "[[\"b\", 1], [\"a\", 2]]", "j2": "[('b', 1), ('a', 2)]", "why": "tuple-is-list"}
-{"t": "{{ {'a': 1}|items|list }}", "out": "[[\"a\", 1]]", "j2": "[('a', 1)]", "why": "tuple-is-list"}
+{"t": "{{ {'b': 1, 'a': 2}|dictsort }}", "out": "[['a', 2], ['b', 1]]", "j2": "[('a', 2), ('b', 1)]", "why": "tuple-is-list"}
+{"t": "{{ {'b': 1, 'a': 2}|dictsort(by='value') }}", "out": "[['b', 1], ['a', 2]]", "j2": "[('b', 1), ('a', 2)]", "why": "tuple-is-list"}
+{"t": "{{ {'b': 1, 'A': 2}|dictsort }}", "out": "[['A', 2], ['b', 1]]", "j2": "[('A', 2), ('b', 1)]", "why": "tuple-is-list"}
+{"t": "{{ {'b': 1, 'A': 2}|dictsort(true) }}", "out": "[['A', 2], ['b', 1]]", "j2": "[('A', 2), ('b', 1)]", "why": "tuple-is-list"}
+{"t": "{{ {'b': 1, 'a': 2}|dictsort(reverse=true) }}", "out": "[['b', 1], ['a', 2]]", "j2": "[('b', 1), ('a', 2)]", "why": "tuple-is-list"}
+{"t": "{{ {'a': 1}|items|list }}", "out": "[['a', 1]]", "j2": "[('a', 1)]", "why": "tuple-is-list"}
 {"t": "{{ [1, 2, 3]|reverse|list }}", "out": "[3, 2, 1]"}
 {"t": "{{ 'abc'|reverse }}", "out": "cba"}
 {"t": "{{ '  x  '|trim }}", "out": "x"}
@@ -385,11 +385,11 @@
 {"t": "{{ [1, 2, 3]|join(', ') }}", "out": "1, 2, 3"}
 {"t": "{{ ['a', 'b']|join('-') }}", "out": "a-b"}
 {"t": "{{ [{'n': 'a'}, {'n': 'b'}]|join(',', attribute='n') }}", "out": "a,b"}
-{"t": "{{ 'a b  c'|split }}", "out": "[\"a\", \"b\", \"c\"]", "j2err": "TemplateAssertionError", "why": "extra-here"}
-{"t": "{{ 'a,b,,c'|split(',') }}", "out": "[\"a\", \"b\", \"\", \"c\"]", "j2err": "TemplateAssertionError", "why": "extra-here"}
-{"t": "{{ 'a b c'|split(none, 1) }}", "out": "[\"a\", \"b c\"]", "j2err": "TemplateAssertionError", "why": "extra-here"}
-{"t": "{{ 'a,b,c'|split(',', 1) }}", "out": "[\"a\", \"b,c\"]", "j2err": "TemplateAssertionError", "why": "extra-here"}
-{"t": "{{ 'a\\nb\\r\\nc'|lines }}", "out": "[\"a\", \"b\", \"c\"]", "j2err": "TemplateAssertionError", "why": "extra-here"}
+{"t": "{{ 'a b  c'|split }}", "out": "['a', 'b', 'c']", "j2err": "TemplateAssertionError", "why": "extra-here"}
+{"t": "{{ 'a,b,,c'|split(',') }}", "out": "['a', 'b', '', 'c']", "j2err": "TemplateAssertionError", "why": "extra-here"}
+{"t": "{{ 'a b c'|split(none, 1) }}", "out": "['a', 'b c']", "j2err": "TemplateAssertionError", "why": "extra-here"}
+{"t": "{{ 'a,b,c'|split(',', 1) }}", "out": "['a', 'b,c']", "j2err": "TemplateAssertionError", "why": "extra-here"}
+{"t": "{{ 'a\\nb\\r\\nc'|lines }}", "out": "['a', 'b', 'c']", "j2err": "TemplateAssertionError", "why": "extra-here"}
 {"t": "{{ x|default('d') }}", "out": "d"}
 {"t": "{{ ''|default('d') }}", "out": ""}
 {"t": "{{ ''|default('d', true) }}", "out": "d"}
@@ -436,25 +436,25 @@
 {"t": "{{ []|min }}", "err": "undefined value (in case:1)"}
 {"t": "{{ ['b', 'A', 'c']|min }}", "out": "A"}
 {"t": "{{ ['b', 'A', 'c']|min(case_sensitive=true) }}", "out": "A"}
-{"t": "{{ [{'a': 2}, {'a': 1}]|min(attribute='a') }}", "out": "{\"a\": 1}", "j2": "{'a': 1}", "why": "table-order"}
+{"t": "{{ [{'a': 2}, {'a': 1}]|min(attribute='a') }}", "out": "{'a': 1}"}
 {"t": "{{ [3, 1, 2]|sort }}", "out": "[1, 2, 3]"}
 {"t": "{{ [3, 1, 2]|sort(reverse=true) }}", "out": "[3, 2, 1]"}
-{"t": "{{ ['b', 'A', 'c']|sort }}", "out": "[\"A\", \"b\", \"c\"]", "j2": "['A', 'b', 'c']", "why": "table-order"}
-{"t": "{{ ['b', 'A', 'c']|sort(case_sensitive=true) }}", "out": "[\"A\", \"b\", \"c\"]", "j2": "['A', 'b', 'c']", "why": "table-order"}
-{"t": "{{ [{'a': 2}, {'a': 1}]|sort(attribute='a') }}", "out": "[{\"a\": 1}, {\"a\": 2}]", "j2": "[{'a': 1}, {'a': 2}]", "why": "table-order"}
+{"t": "{{ ['b', 'A', 'c']|sort }}", "out": "['A', 'b', 'c']"}
+{"t": "{{ ['b', 'A', 'c']|sort(case_sensitive=true) }}", "out": "['A', 'b', 'c']"}
+{"t": "{{ [{'a': 2}, {'a': 1}]|sort(attribute='a') }}", "out": "[{'a': 1}, {'a': 2}]"}
 {"t": "{{ [1, 'a']|sort }}", "err": "invalid operation: tried to use < operator on unsupported types number and string (in case:1)"}
-{"t": "{{ 'abc'|list }}", "out": "[\"a\", \"b\", \"c\"]", "j2": "['a', 'b', 'c']", "why": "table-order"}
-{"t": "{{ {'a': 1}|list }}", "out": "[\"a\"]", "j2": "['a']", "why": "table-order"}
+{"t": "{{ 'abc'|list }}", "out": "['a', 'b', 'c']"}
+{"t": "{{ {'a': 1}|list }}", "out": "['a']"}
 {"t": "{{ 5|list }}", "err": "invalid operation: cannot convert value to list (in case:1)"}
 {"t": "{{ 5|string }}", "out": "5"}
 {"t": "{{ [1]|string }}", "out": "[1]"}
 {"t": "{{ 0|bool }}", "out": "False", "j2err": "TemplateAssertionError", "why": "extra-here"}
 {"t": "{{ 'x'|bool }}", "out": "True", "j2err": "TemplateAssertionError", "why": "extra-here"}
 {"t": "{{ [1, 2, 3, 4, 5]|slice(2) }}", "out": "[[1, 2, 3], [4, 5]]", "j2": "<generator object sync_do_slice at 0x>", "why": "list-not-generator"}
-{"t": "{{ [1, 2, 3, 4, 5]|slice(2, 'x') }}", "out": "[[1, 2, 3], [4, 5, \"x\"]]", "j2": "<generator object sync_do_slice at 0x>", "why": "list-not-generator"}
+{"t": "{{ [1, 2, 3, 4, 5]|slice(2, 'x') }}", "out": "[[1, 2, 3], [4, 5, 'x']]", "j2": "<generator object sync_do_slice at 0x>", "why": "list-not-generator"}
 {"t": "{{ [1, 2, 3]|slice(5) }}", "out": "[[1], [2], [3], [], []]", "j2": "<generator object sync_do_slice at 0x>", "why": "list-not-generator"}
 {"t": "{{ [1, 2, 3, 4, 5]|batch(2) }}", "out": "[[1, 2], [3, 4], [5]]", "j2": "<generator object do_batch at 0x>", "why": "list-not-generator"}
-{"t": "{{ [1, 2, 3, 4, 5]|batch(2, 'x') }}", "out": "[[1, 2], [3, 4], [5, \"x\"]]", "j2": "<generator object do_batch at 0x>", "why": "list-not-generator"}
+{"t": "{{ [1, 2, 3, 4, 5]|batch(2, 'x') }}", "out": "[[1, 2], [3, 4], [5, 'x']]", "j2": "<generator object do_batch at 0x>", "why": "list-not-generator"}
 {"t": "{{ [1]|batch(0) }}", "err": "invalid operation: count cannot be 0 (in case:1)", "j2": "<generator object do_batch at 0x>", "why": "refused-not-iterated"}
 {"t": "{{ 'a\\nb\\n\\nc'|indent }}", "out": "a\n    b\n\n    c"}
 {"t": "{{ 'a\\nb'|indent(2, true) }}", "out": "  a\n  b"}
@@ -465,20 +465,20 @@
 {"t": "{{ [1, 0, 2]|select }}", "out": "[1, 2]", "j2": "<generator object select_or_reject at 0x>", "why": "list-not-generator"}
 {"t": "{{ [1, 2, 3]|select('>', 1) }}", "out": "[2, 3]", "j2": "<generator object select_or_reject at 0x>", "why": "list-not-generator"}
 {"t": "{{ [1, 2, 3]|select('in', [1, 2]) }}", "out": "[1, 2]", "j2": "<generator object select_or_reject at 0x>", "why": "list-not-generator"}
-{"t": "{{ [{'a': 1}, {'a': 0}]|selectattr('a') }}", "out": "[{\"a\": 1}]", "j2": "<generator object select_or_reject at 0x>", "why": "list-not-generator"}
-{"t": "{{ [{'a': 1}, {'a': 0}]|rejectattr('a') }}", "out": "[{\"a\": 0}]", "j2": "<generator object select_or_reject at 0x>", "why": "list-not-generator"}
-{"t": "{{ [{'a': 1}, {'a': 2}]|selectattr('a', 'equalto', 2) }}", "out": "[{\"a\": 2}]", "j2": "<generator object select_or_reject at 0x>", "why": "list-not-generator"}
-{"t": "{{ [1, 2]|map('string') }}", "out": "[\"1\", \"2\"]", "j2": "<generator object sync_do_map at 0x>", "why": "list-not-generator"}
+{"t": "{{ [{'a': 1}, {'a': 0}]|selectattr('a') }}", "out": "[{'a': 1}]", "j2": "<generator object select_or_reject at 0x>", "why": "list-not-generator"}
+{"t": "{{ [{'a': 1}, {'a': 0}]|rejectattr('a') }}", "out": "[{'a': 0}]", "j2": "<generator object select_or_reject at 0x>", "why": "list-not-generator"}
+{"t": "{{ [{'a': 1}, {'a': 2}]|selectattr('a', 'equalto', 2) }}", "out": "[{'a': 2}]", "j2": "<generator object select_or_reject at 0x>", "why": "list-not-generator"}
+{"t": "{{ [1, 2]|map('string') }}", "out": "['1', '2']", "j2": "<generator object sync_do_map at 0x>", "why": "list-not-generator"}
 {"t": "{{ [{'a': 1}, {'a': 2}]|map(attribute='a') }}", "out": "[1, 2]", "j2": "<generator object sync_do_map at 0x>", "why": "list-not-generator"}
 {"t": "{{ [{'a': 1}, {}]|map(attribute='a', default=0) }}", "out": "[1, 0]", "j2": "<generator object sync_do_map at 0x>", "why": "list-not-generator"}
 {"t": "{{ ['a', 'b']|map('upper')|join }}", "out": "AB"}
 {"t": "{{ [1.5, 2.5]|map('round')|list }}", "out": "[2.0, 2.0]"}
-{"t": "{{ [{'c': 'x', 'n': 1}, {'c': 'y', 'n': 2}, {'c': 'x', 'n': 3}]|groupby('c') }}", "out": "[[\"x\", [{\"c\": \"x\", \"n\": 1}, {\"c\": \"x\", \"n\": 3}]], [\"y\", [{\"c\": \"y\", \"n\": 2}]]]", "j2": "[('x', [{'c': 'x', 'n': 1}, {'c': 'x', 'n': 3}]), ('y', [{'c': 'y', 'n': 2}])]", "why": "tuple-is-list"}
+{"t": "{{ [{'c': 'x', 'n': 1}, {'c': 'y', 'n': 2}, {'c': 'x', 'n': 3}]|groupby('c') }}", "out": "[['x', [{'c': 'x', 'n': 1}, {'c': 'x', 'n': 3}]], ['y', [{'c': 'y', 'n': 2}]]]", "j2": "[('x', [{'c': 'x', 'n': 1}, {'c': 'x', 'n': 3}]), ('y', [{'c': 'y', 'n': 2}])]", "why": "tuple-is-list"}
 {"t": "{% for g, items in [{'c': 'x'}, {'c': 'y'}, {'c': 'X'}]|groupby('c') %}{{ g }}:{{ items|length }} {% endfor %}", "out": "x:2 y:1 "}
 {"t": "{% for g in [{'c': 'x'}]|groupby('c') %}{{ g.grouper }}{{ g.list|length }}{% endfor %}", "out": "x1"}
 {"t": "{{ [1, 2, 1, 3]|unique|list }}", "out": "[1, 2, 3]"}
-{"t": "{{ ['a', 'A', 'b']|unique|list }}", "out": "[\"a\", \"b\"]", "j2": "['a', 'b']", "why": "table-order"}
-{"t": "{{ ['a', 'A', 'b']|unique(case_sensitive=true)|list }}", "out": "[\"a\", \"A\", \"b\"]", "j2": "['a', 'A', 'b']", "why": "table-order"}
+{"t": "{{ ['a', 'A', 'b']|unique|list }}", "out": "['a', 'b']"}
+{"t": "{{ ['a', 'A', 'b']|unique(case_sensitive=true)|list }}", "out": "['a', 'A', 'b']"}
 {"t": "{{ [1, 2]|zip([3, 4])|list }}", "out": "[[1, 3], [2, 4]]", "j2err": "TemplateAssertionError", "why": "extra-here"}
 {"t": "{{ [1, 2]|zip([3])|list }}", "out": "[[1, 3]]", "j2err": "TemplateAssertionError", "why": "extra-here"}
 {"t": "{{ 'x'|safe }}", "out": "x"}
@@ -754,7 +754,7 @@
 {"t": "{{ range(10, 0, -3)|list }}", "out": "[10, 7, 4, 1]"}
 {"t": "{{ range(0)|list }}", "out": "[]"}
 {"t": "{{ range(1, 2, 0)|list }}", "err": "invalid operation: range() arg 3 must not be zero (in case:1)"}
-{"t": "{{ dict(a=1, b=2) }}", "out": "{\"a\": 1, \"b\": 2}", "j2": "{'a': 1, 'b': 2}", "why": "table-order"}
+{"t": "{{ dict(a=1, b=2) }}", "out": "{'a': 1, 'b': 2}"}
 {"t": "{{ dict() }}", "out": "{}"}
 {"t": "{{ namespace(a=1).a }}", "out": "1"}
 {"t": "{{ nope() }}", "err": "unknown function: nope is unknown (in case:1)"}

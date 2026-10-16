@@ -34,7 +34,11 @@ impl Object for Namespace {
         // namespace's lock, which is not one to take twice.
         let data = lock(&self.data).clone();
         f.write_str("<Namespace ")?;
-        f.debug_map().entries(data.iter()).finish()?;
+        crate::value::object::table(
+            f,
+            data.into_iter()
+                .map(|(key, value)| (Value::from(&*key), value)),
+        )?;
         f.write_str(">")
     }
 }

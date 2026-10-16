@@ -44,10 +44,6 @@ const DIFFERENCES: &[(&str, &str)] = &[
     ),
     ("tuple-is-list", "a tuple is a list, and prints as one"),
     (
-        "collection-quotes",
-        "text inside a list or table prints in double quotes",
-    ),
-    (
         "list-not-generator",
         "a filter gives a list where Jinja2 gives a generator",
     ),
@@ -79,7 +75,7 @@ const DIFFERENCES: &[(&str, &str)] = &[
     ),
     (
         "no-unicode-tables",
-        "what needs Unicode's names or printable set is refused",
+        "a character named by Unicode's name, `\\N{...}`, is refused",
     ),
     (
         "bounded",
@@ -336,6 +332,59 @@ fn jinja2_still_answers_as_recorded() {
             .collect::<Vec<_>>()
             .join("\n")
     );
+}
+
+/// Every character prints inside a list as Jinja2 prints it: as it is where
+/// Python calls it printable, as its code where not -- the engine's table of
+/// which are, held to the Python Jinja2 runs on. A character is written into
+/// the template as it is, but for the four a string literal reads otherwise.
+#[test]
+#[ignore = "oracle: needs python3 with Jinja2"]
+fn every_character_prints_in_a_list_as_jinja2_prints_it() {
+    let characters: Vec<char> = (0..=0x10_FFFF).filter_map(char::from_u32).collect();
+    let templates: Vec<String> = characters
+        .chunks(4096)
+        .map(|chunk| {
+            let items: Vec<String> = chunk
+                .iter()
+                .map(|c| match c {
+                    '\'' => "'\\''".to_owned(),
+                    '\\' => "'\\\\'".to_owned(),
+                    '\n' => "'\\n'".to_owned(),
+                    '\r' => "'\\r'".to_owned(),
+                    c => format!("'{c}'"),
+                })
+                .collect();
+            format!("{{{{ [{}] }}}}", items.join(", "))
+        })
+        .collect();
+    let answers = jinja2(templates.iter().map(String::as_str));
+    for (template, theirs) in templates.iter().zip(&answers) {
+        let ours = render(template);
+        if ours != *theirs {
+            // Where the two part, and a little of each from there.
+            let (ours, theirs) = (
+                ours.unwrap_or_else(|error| error),
+                theirs.clone().unwrap_or_else(|error| error),
+            );
+            let both = ours.len().min(theirs.len());
+            let (at_ours, at_theirs) = ours
+                .char_indices()
+                .zip(theirs.char_indices())
+                .find(|((_, ours), (_, theirs))| ours != theirs)
+                .map_or((both, both), |((at_ours, _), (at_theirs, _))| {
+                    (at_ours, at_theirs)
+                });
+            let near = |text: &str| text.chars().take(40).collect::<String>();
+            panic!(
+                "a character prints otherwise than Jinja2 prints it: {:?} where Jinja2 has \
+                 {:?} -- if Python's Unicode is newer, the table in src/unicode.rs is \
+                 generated again as it says",
+                near(&ours[at_ours..]),
+                near(&theirs[at_theirs..])
+            );
+        }
+    }
 }
 
 /// What Jinja2 answers for each template: its output, or the name of the

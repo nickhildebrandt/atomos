@@ -663,8 +663,7 @@ fn is<'e, 'a: 'e>(
 /// The refusal for a value against unquoted text.
 fn against_text() -> String {
     "a value against unquoted text, where it could be read as more than one value: put \
-     the text in quotes and the value inside them -- `name: \"gw-{{ site }}\"` -- or, if the \
-     value is meant to be YAML, say so with `| raw`"
+     the text in quotes and the value inside them -- `name: \"gw-{{ site }}\"`"
         .to_owned()
 }
 

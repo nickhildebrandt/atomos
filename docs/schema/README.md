@@ -207,11 +207,11 @@ with a comma in its name, which validation then refuses.
 | In a comment | The text, on the comment's one line |
 | Against unquoted text — `name: gw-{{ site }}` | Refused, at the line and column of the value: the text goes in quotes, the value inside them — `name: "gw-{{ site }}"` |
 
-`{{ value | raw }}` prints a value as YAML: the one way to let a value be
-structure, and it says so where it is used. Inside a `{% set %}` or a
-`{% filter %}` block a value is printed as Jinja prints it, because what such a
-block makes is text the file goes on to use — and that text is one value where
-it is printed.
+There is no way to print text as YAML: structure comes in as a list or a table,
+or as a command's YAML read with `parse: yaml`. Inside a `{% set %}` or a
+`{% filter %}` block a value is printed as Jinja prints it — a list as
+`['a', 1]`, as Python writes it — because what such a block makes is text the
+file goes on to use, and that text is one value where it is printed.
 
 ### What a variable may not do
 

@@ -109,9 +109,9 @@
 {"t": "{% set users = [{'name': 'b', 'age': 30, 'city': 'x'}, {'name': 'a', 'age': 25, 'city': 'Y'}, {'name': 'c', 'age': 30, 'city': 'x'}] %}{{ users|rejectattr('age', 'equalto', 30)|map(attribute='name')|join }}", "out": "a"}
 {"t": "{% set users = [{'name': 'b', 'age': 30, 'city': 'x'}, {'name': 'a', 'age': 25, 'city': 'Y'}, {'name': 'c', 'age': 30, 'city': 'x'}] %}{{ users|map(attribute='age')|sum }}", "out": "85"}
 {"t": "{% set users = [{'name': 'b', 'age': 30, 'city': 'x'}, {'name': 'a', 'age': 25, 'city': 'Y'}, {'name': 'c', 'age': 30, 'city': 'x'}] %}{{ users|sum(attribute='age') }}", "out": "85"}
-{"t": "{% set users = [{'name': 'b', 'age': 30, 'city': 'x'}, {'name': 'a', 'age': 25, 'city': 'Y'}, {'name': 'c', 'age': 30, 'city': 'x'}] %}{{ users|min(attribute='age') }}", "out": "{\"age\": 25, \"city\": \"Y\", \"name\": \"a\"}", "j2": "{'name': 'a', 'age': 25, 'city': 'Y'}", "why": "table-order"}
+{"t": "{% set users = [{'name': 'b', 'age': 30, 'city': 'x'}, {'name': 'a', 'age': 25, 'city': 'Y'}, {'name': 'c', 'age': 30, 'city': 'x'}] %}{{ users|min(attribute='age') }}", "out": "{'age': 25, 'city': 'Y', 'name': 'a'}", "j2": "{'name': 'a', 'age': 25, 'city': 'Y'}", "why": "table-order"}
 {"t": "{% set users = [{'name': 'b', 'age': 30, 'city': 'x'}, {'name': 'a', 'age': 25, 'city': 'Y'}, {'name': 'c', 'age': 30, 'city': 'x'}] %}{{ (users|max(attribute='age')).name }}", "out": "b"}
-{"t": "{% set users = [{'name': 'b', 'age': 30, 'city': 'x'}, {'name': 'a', 'age': 25, 'city': 'Y'}, {'name': 'c', 'age': 30, 'city': 'x'}] %}{{ users|map(attribute='city')|unique|list }}", "out": "[\"x\", \"Y\"]", "j2": "['x', 'Y']", "why": "table-order"}
+{"t": "{% set users = [{'name': 'b', 'age': 30, 'city': 'x'}, {'name': 'a', 'age': 25, 'city': 'Y'}, {'name': 'c', 'age': 30, 'city': 'x'}] %}{{ users|map(attribute='city')|unique|list }}", "out": "['x', 'Y']"}
 {"t": "{% set users = [{'name': 'b', 'age': 30, 'city': 'x'}, {'name': 'a', 'age': 25, 'city': 'Y'}, {'name': 'c', 'age': 30, 'city': 'x'}] %}{{ users|unique(attribute='age')|map(attribute='name')|join }}", "out": "ba"}
 {"t": "{% set users = [{'name': 'b', 'age': 30, 'city': 'x'}, {'name': 'a', 'age': 25, 'city': 'Y'}, {'name': 'c', 'age': 30, 'city': 'x'}] %}{{ users|map(attribute='nope', default='-')|join }}", "out": "---"}
 {"t": "{% set users = [{'name': 'b', 'age': 30, 'city': 'x'}, {'name': 'a', 'age': 25, 'city': 'Y'}, {'name': 'c', 'age': 30, 'city': 'x'}] %}{{ users|join(',', attribute='name') }}", "out": "b,a,c"}
@@ -172,11 +172,11 @@
 {"t": "{{ 'a\n\nb'|indent(blank=true) }}", "out": "a\n    \n    b"}
 {"t": "{{ 'a\nb\n'|indent }}", "out": "a\n    b\n"}
 {"t": "{{ ''|indent }}", "out": ""}
-{"t": "{{ {'b': 1, 'a': 2}|dictsort(false, 'value') }}", "out": "[[\"b\", 1], [\"a\", 2]]", "j2": "[('b', 1), ('a', 2)]", "why": "tuple-is-list"}
+{"t": "{{ {'b': 1, 'a': 2}|dictsort(false, 'value') }}", "out": "[['b', 1], ['a', 2]]", "j2": "[('b', 1), ('a', 2)]", "why": "tuple-is-list"}
 {"t": "{{ {'b': 1, 'a': 2}|dictsort(by='nope') }}", "err": "invalid operation: dictsort sorts by either \"key\" or \"value\" (in case:1)"}
 {"t": "{{ {'a': 1, 'b': 'x'}|dictsort(by='value') }}", "err": "invalid operation: tried to use < operator on unsupported types number and string (in case:1)"}
 {"t": "{{ [3, 1]|sort(true) }}", "out": "[3, 1]"}
-{"t": "{{ ['b', 'a']|sort(false, true) }}", "out": "[\"a\", \"b\"]", "j2": "['a', 'b']", "why": "table-order"}
+{"t": "{{ ['b', 'a']|sort(false, true) }}", "out": "['a', 'b']"}
 {"t": "{{ [1, 2, 3]|sum(start=10) }}", "out": "16"}
 {"t": "{{ [[1], [2]]|sum(start=[]) }}", "out": "[1, 2]"}
 {"t": "{{ ['a', 'b']|sum(start='') }}", "err": "invalid operation: sum() can't sum strings, use |join instead (in case:1)"}
@@ -213,7 +213,7 @@
 {"t": "{{ 5|e }}", "out": "5"}
 {"t": "{{ none|e }}", "out": "None"}
 {"t": "{% autoescape true %}{{ '<a>' }}{{ '<b>'|safe }}{{ 5 }}{% endautoescape %}", "out": "&lt;a&gt;<b>5"}
-{"t": "{% autoescape true %}{{ ['<a>'] }}{% endautoescape %}", "out": "[&#34;&lt;a&gt;&#34;]", "j2": "[&#39;&lt;a&gt;&#39;]", "why": "collection-quotes"}
+{"t": "{% autoescape true %}{{ ['<a>'] }}{% endautoescape %}", "out": "[&#39;&lt;a&gt;&#39;]"}
 {"t": "{% autoescape true %}{{ '<a>' ~ '<b>' }}{% endautoescape %}", "out": "&lt;a&gt;&lt;b&gt;"}
 {"t": "{% autoescape true %}{% set x %}<a>{% endset %}{{ x }}{% endautoescape %}", "out": "<a>"}
 {"t": "{% autoescape true %}{{ '%s'|format('<a>') }}{% endautoescape %}", "out": "&lt;a&gt;"}
@@ -289,7 +289,7 @@
 {"t": "{{ x()|default(1) }}", "err": "unknown function: x is unknown (in case:1)"}
 {"t": "{{ x|int }}", "err": "undefined value (in case:1)"}
 {"t": "{{ [x] }}", "out": "[Undefined]"}
-{"t": "{{ {'a': x} }}", "out": "{\"a\": Undefined}", "j2": "{'a': Undefined}", "why": "collection-quotes"}
+{"t": "{{ {'a': x} }}", "out": "{'a': Undefined}"}
 {"t": "{{ x is defined and x.y }}", "out": "False"}
 {"t": "{{ x or 'fallback' }}", "err": "undefined value (in case:1)"}
 {"t": "{{ x and 1 }}", "err": "undefined value (in case:1)"}
