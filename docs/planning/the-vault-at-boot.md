@@ -86,20 +86,26 @@ proven with a software TPM in the harness.
 ### 4. A service reaches its own entry, through the socket
 
 The table of entries and the units allowed them, the socket, and the kernel's
-word for who is on the other end (Q-115). Built with its first customer —
-`atomos-dyndns`'s credential — because a socket with no client is a protocol
+word for who is on the other end (Q-115). The way a service is given its entry
+is systemd's own (Q-128): `LoadCredential=` names the agent's socket, systemd
+asks when the unit starts, and the agent answers the unit the table allows,
+which it knows from where systemd's connection comes from. Built with its first
+customer — `sshd`'s host key — because a socket with no client is a protocol
 nobody has held to anything.
 
 ### 5. The runtime vault, and the host keys in it
 
 Writes to the vault on the machine (Q-016), and the SSH host keys made there
-([the first boot](the-first-boot.md)). A virtual machine has its pool already;
-where the runtime half lives on it, what wraps its key and how the host keys
-reach it are [Q-128](../QUESTIONS.md#q-128--the-runtime-vault-where-it-lives-what-wraps-its-key-and-the-host-keys-in-it).
-An installed machine's pool waits for the storage block.
+([the first boot](the-first-boot.md)). Decided by
+[Q-128](decided.md#q-128--the-runtime-vault-and-the-host-keys), to build: a
+subvolume of its own on the first pool, a master key wrapped by one derived
+from the build-time vault's, and the host keys — Ed25519 alone — handed to
+`sshd` as a systemd credential through the agent's socket, which makes `sshd`
+piece 4's first customer rather than `atomos-dyndns`. A virtual machine has its
+pool already; an installed machine's waits for the storage block.
 
 ## What is blocked on what
 
-Pieces 1 and 2 are built. Piece 3 needs the installer; piece 4 needs
-`atomos-dyndns`; piece 5 needs Q-128's answer for a virtual machine, and the
-storage block for an installed one.
+Pieces 1 and 2 are built. Piece 3 needs the installer. Pieces 4 and 5 are
+decided (Q-128) and buildable for a virtual machine now; an installed one's
+pool waits for the storage block.

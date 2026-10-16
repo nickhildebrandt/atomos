@@ -114,3 +114,64 @@ memory (decision 0001) — is deliberate: a memory-hard derivation against tryin
 passphrases. The gibibyte is held for that one second and then free again. The
 summary names the memory, so that a very small VM (under about 1.5 GiB) does not
 fail on it unawares.
+
+---
+
+The entries below were answered 2026-10-16.
+
+## Q-126 — `| raw` goes, and a list prints as Jinja2 prints it
+
+Rather than mend `| raw`, it **goes**. It was the one way out of decision 0021
+— every value is exactly one clean YAML value — and it has little left to do:
+a list or a table atomos prints as YAML anyway, and YAML from a command comes
+in through `parse: yaml` (Q-073). What is left is the gap for broken or
+smuggled YAML.
+
+**First, a check:** is there a case in the examples or the tests that only
+`raw` solves? If none, it goes without replacement, its documentation with it.
+If one, that case becomes a new question.
+
+Otherwise way a: the engine prints a list and a table as Jinja2 does. A table
+still walks in the order of its keys, documented as a deliberate difference
+from Jinja2.
+
+## Q-127 — The Jinja2 built-ins a configuration can use
+
+**Way a.** Added, each held to Jinja2 by recorded cases: `tojson`,
+`truncate`, `center`, `wordwrap`, `wordcount`, `urlencode`, `filesizeformat`,
+`striptags`, `xmlattr`, `forceescape`, the test `callable`, and the functions
+`cycler` and `joiner`. **Not** `random` and `lipsum` — they answer by chance,
+against §13 — nor `pprint` and `urlize`, which are for web pages and of no use
+here. Quality as high as ever.
+
+## Q-128 — The runtime vault, and the host keys
+
+1. **Where (1a):** a subvolume of its own on the first pool, made where the
+   pool is made, for the agent alone. Without a pool there is no runtime vault
+   (stateless, Q-114).
+2. **What protects its key (2a):** a key derived with HKDF, under a label of
+   its own, from the build-time vault's master key. A rebuild from the same
+   vault file opens it, a changed passphrase too.
+3. **The host keys — changed from 3a:**
+   - **Ed25519 alone.** No RSA, no ECDSA. A principle: whatever is generated
+     is as strong cryptographically as it can be.
+   - Debian's `sshd-keygen` makes them on the first boot; the agent keeps them
+     in the runtime vault.
+   - **Handed over as systemd credentials, not written back to `/etc/ssh`:**
+     `LoadCredential=` points at the agent's socket, systemd asks when the unit
+     starts, and the secret lies only in that one unit's private credential
+     directory — never on a disk, never swapped out. The agent recognises the
+     unit asking and gives out only what the Q-115 table allows. `sshd` reads
+     the key from its credential directory through a drop-in; Debian's unit
+     stays untouched.
+   - **This is the general way** the vault gives files to any service systemd
+     starts. No FUSE or proc-like file system of its own. NetworkManager stays
+     with the secret agent.
+
+The machine id goes on the pool, not in the vault. A name in both halves stays
+an error.
+
+## Q-129 — At most 100,000 values in a configuration
+
+**Way a.** The 16 MiB stay for text; and a configuration prints at most
+**100,000 values**. The error names the number.

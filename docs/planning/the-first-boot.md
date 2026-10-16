@@ -111,7 +111,8 @@ are made by the build). Steps 4 to 6 are the vault: its file format and
 cryptography are built ([decision 0012](../decisions/0012-the-vault-format.md)),
 and so is unlocking it at boot ([0031](../decisions/0031-the-vault-opened-at-boot.md));
 where the runtime half lives, what wraps its key and how the host keys reach
-it wait for [Q-128](../QUESTIONS.md#q-128--the-runtime-vault-where-it-lives-what-wraps-its-key-and-the-host-keys-in-it).
+`sshd` are decided ([Q-128](decided.md#q-128--the-runtime-vault-and-the-host-keys)),
+to build.
 Step 7 is built and waiting.
 
 Until then the image behaves as it does today: no host keys ship, Debian's unit
