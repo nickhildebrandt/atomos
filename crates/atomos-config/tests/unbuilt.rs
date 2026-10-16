@@ -56,6 +56,22 @@ fn what_is_missing_of_storage_is_said_for_the_target_it_is_missing_on() {
 }
 
 #[test]
+fn a_secret_is_missing_only_where_nothing_opens_the_vault_at_boot() {
+    // A vault opened at boot answers NetworkManager for the secrets the
+    // networks name (decision 0032); a TPM's is sealed by the installer.
+    let with = |unlock: &str| {
+        about(&format!(
+            "name: gw\nnetworks:\n  - name: external\n    role: consumer\n    address: \
+             pppoe\n    pppoe:\n      username: isp\n      password: vault:isp\n    \
+             public: true\nvault:\n  unlock: {unlock}\n"
+        ))
+    };
+    // The network is bound to no socket, which is said either way.
+    assert_eq!(with("passphrase"), ["networks"]);
+    assert_eq!(with("tpm"), ["networks", "vault: references"]);
+}
+
+#[test]
 fn an_encrypted_pool_is_claimed_from_the_line_that_says_so() {
     let source = "name: gw\nstorage:\n  pools:\n    - name: data\n      disks: 2\n      \
                   encrypted: true\n      subvolumes:\n        - name: work\n          \
