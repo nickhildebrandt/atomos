@@ -1039,30 +1039,30 @@ fn assembled(
     unkept.extend(heard.unkept);
     let (catalogue, unread) = progress::stage(progress, at.indexes, || {
         let read = catalogue(&heard.indexes, &cache, &fetch, &plan)?;
-        // apt reads the indexes this build verified rather than fetching its
-        // own (§15.5): put where the sandbox keeps them, before a step runs.
-        if let (Some(established), Some(lists)) = (&established, sandbox.kept_indexes()) {
-            established
-                .keep(&lists, &heard.indexes, &fetch)
-                .map_err(Error::Indexes)?;
+        if let Some(established) = &established {
+            given_to_apt(established, sandbox, &heard.indexes, &fetch)?;
         }
         Ok::<_, Error>(read)
     })?;
     let (rescue, no_rescue) = progress::stage(progress, at.rescue, || {
-        Ok::<_, Error>(match crate::rescue::shell(&catalogue, &cache, &fetch) {
-            Ok(shell) => (Some(shell), None),
-            Err(why) => (
-                None,
-                Some(format!(
-                    "the initramfs carries no rescue shell ({why}): `atomos.rescue` on this \
-                     image's command line would find nothing to start"
-                )),
-            ),
-        })
+        Ok::<_, Error>(rescue_shell(&catalogue, &cache, &fetch))
     })?;
     let cache = match upstream {
         Asked::Nothing => cache,
         _ => cache.beyond(upstream.state()),
+    };
+    // What the steps' programs get in place of a network (§15.5): each
+    // package a verified index names, fetched for them, as large as it is.
+    // One byte more than the file is: the client counts a body that fills its
+    // limit as one past it, and the size is held to exactly afterwards.
+    let packages = |url: &str, size: u64| {
+        archive
+            .fetch(url, size.saturating_add(1))
+            .map_err(|error| error.to_string())
+    };
+    let supplies = run::Supplies {
+        catalogue: &catalogue,
+        fetch: &packages,
     };
     let started = std::time::Instant::now();
     let mut report = run::watched(
@@ -1070,7 +1070,7 @@ fn assembled(
         registry,
         &mut rootfs,
         sources,
-        (sandbox, established.as_ref()),
+        (sandbox, Some(&supplies)),
         &cache,
         &Shifted {
             first: at.steps,
@@ -1125,6 +1125,52 @@ fn assembled(
 /// typo is refused together with every other one, before half a system is
 /// installed (Q-090). Only against indexes that were read -- without them a
 /// name is apt's to refuse, as it always was.
+/// The rescue shell the initramfs carries, or why it carries none.
+fn rescue_shell(
+    catalogue: &crate::index::Catalogue,
+    cache: &Cache,
+    fetch: upstream::Fetch<'_>,
+) -> (Option<crate::rescue::Shell>, Option<String>) {
+    match crate::rescue::shell(catalogue, cache, fetch) {
+        Ok(shell) => (Some(shell), None),
+        Err(why) => (
+            None,
+            Some(format!(
+                "the initramfs carries no rescue shell ({why}): `atomos.rescue` on this image's \
+                 command line would find nothing to start"
+            )),
+        ),
+    }
+}
+
+/// The indexes this build verified, put where the sandbox keeps what apt
+/// reads, before a step runs: apt reads them rather than fetching its own
+/// (§15.5).
+fn given_to_apt(
+    established: &upstream::Established,
+    sandbox: &dyn Sandbox,
+    indexes: &[crate::index::Index],
+    fetch: upstream::Fetch<'_>,
+) -> Result<(), Error> {
+    let Some(packages) = sandbox.kept_packages() else {
+        return Ok(());
+    };
+    let lists = packages.join("lists");
+    established
+        .keep(&lists, indexes, fetch)
+        .map_err(Error::Indexes)?;
+    // What apt will read is, as apt reads it, the state this build verified --
+    // asked of the files where they are, not assumed.
+    if established.held_by(&lists) {
+        Ok(())
+    } else {
+        Err(Error::Indexes(format!(
+            "{} does not say the state of the archive this build verified",
+            lists.display()
+        )))
+    }
+}
+
 fn catalogue(
     indexes: &[crate::index::Index],
     cache: &Cache,

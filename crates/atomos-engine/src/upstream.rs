@@ -170,8 +170,16 @@ impl Established {
     /// Why a file could not be fetched, was not the one named, or could not
     /// be written.
     pub fn keep(&self, lists: &Path, indexes: &[Index], fetch: Fetch<'_>) -> Result<(), String> {
+        std::fs::create_dir_all(lists).map_err(|error| format!("{}: {error}", lists.display()))?;
         for (url, bytes) in &self.files {
-            put(lists, &kept_as(url), bytes)?;
+            // Not written again when it is there as it is: apt keeps what it
+            // read of the indexes until a file of them changes, and a file
+            // written anew is one that changed.
+            let name = kept_as(url);
+            if std::fs::read(lists.join(&name)).is_ok_and(|kept| kept == *bytes) {
+                continue;
+            }
+            put(lists, &name, bytes)?;
         }
         for index in indexes {
             let name = kept_as(&format!("{}/{}.xz", index.dists, index.path));

@@ -16,6 +16,9 @@ tracing = { version = "0.1.44", default-features = false, features = ["std"] }
 
 [dev-dependencies]
 atomos-engine = { version = "0.1.0", path = "../atomos-engine" }
+# The network test fetches what a build gives its package steps (§15.5) the
+# way a build does: through the archive client.
+atomos-oci = { version = "0.1.0", path = "../atomos-oci" }
 serde_json = "1.0.145"
 
 [[test]]

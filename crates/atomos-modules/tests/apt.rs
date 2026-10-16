@@ -178,6 +178,55 @@ fn what_the_package_left(
     ]
 }
 
+/// What a build gives its package steps in place of a network (§15.5),
+/// found out as a build does: the archive asked about the base image's
+/// suites, its release files verified and its indexes read.
+#[cfg(feature = "network")]
+struct Archive {
+    established: atomos_engine::upstream::Established,
+    indexes: Vec<atomos_engine::index::Index>,
+    catalogue: atomos_engine::index::Catalogue,
+}
+
+#[cfg(feature = "network")]
+impl Archive {
+    fn asked(base: &atomos_modulekit::Rootfs, fetch: atomos_engine::upstream::Fetch<'_>) -> Self {
+        let registry = atomos_modules::registry().expect("it registers");
+        let cache = atomos_engine::store::Cache::none();
+        let heard = atomos_engine::upstream::ask(
+            &registry,
+            base,
+            &cache,
+            true,
+            fetch,
+            std::time::SystemTime::now(),
+        );
+        let catalogue =
+            atomos_engine::index::read(&heard.indexes, &cache, fetch).expect("the indexes");
+        Self {
+            established: heard.established.expect("the archive answered"),
+            indexes: heard.indexes,
+            catalogue,
+        }
+    }
+
+    /// Put the indexes where `sandbox` keeps what apt reads, as a build does
+    /// before its first step.
+    fn given_to(
+        &self,
+        sandbox: &dyn atomos_modulekit::Sandbox,
+        fetch: atomos_engine::upstream::Fetch<'_>,
+    ) {
+        let lists = sandbox
+            .kept_packages()
+            .expect("a sandbox that keeps packages")
+            .join("lists");
+        self.established
+            .keep(&lists, &self.indexes, fetch)
+            .expect("the indexes, where apt reads them");
+    }
+}
+
 /// One request, on a tree of its own.
 #[cfg(feature = "network")]
 fn install_of(
@@ -216,6 +265,67 @@ fn install_again(
     sandbox: &dyn atomos_modulekit::Sandbox,
 ) -> Result<atomos_modulekit::Rootfs, atomos_modulekit::Error> {
     install_of(entries, sandbox, PACKAGES)
+}
+
+/// What maintainer scripts decide, as the image keeps it: an identity they
+/// made is not kept, a user unit they enabled is.
+#[cfg(feature = "network")]
+fn what_scripts_decide(
+    for_identity: std::collections::BTreeMap<String, atomos_modulekit::rootfs::Entry>,
+    for_user_units: std::collections::BTreeMap<String, atomos_modulekit::rootfs::Entry>,
+    sandbox: &dyn atomos_modulekit::Sandbox,
+) -> Vec<(String, bool)> {
+    let mut claims = Vec::new();
+    // A package whose maintainer script gives the thing it was installed into an
+    // identity. `dbus` is the one that matters, because `network-manager` brings
+    // it: `/var/lib/dbus/machine-id` belongs to no package on a Debian machine,
+    // which means somebody's script wrote it -- and a script that ran in the
+    // build sandbox wrote it once, for every machine built from that
+    // configuration.
+    match install_of(for_identity, sandbox, &["dbus"]) {
+        Ok(tree) => {
+            let found = an_identity_in(&tree);
+            claims.push((
+                format!(
+                    "a package that makes an identity does not leave one in the image{}",
+                    found
+                        .as_deref()
+                        .map(|found| format!(": it is {found}"))
+                        .unwrap_or_default()
+                ),
+                found.is_none(),
+            ));
+        }
+        Err(error) => claims.push((format!("installing dbus: {error}"), false)),
+    }
+
+    // A package that enables a *user* unit. §12a says whether a shipped unit
+    // starts is this project's decision -- but where the decision is left to the
+    // package, it has to actually happen: `pipewire`'s maintainer script runs
+    // `deb-systemd-helper --user enable`, and the audio category's claim that a
+    // sound server starts for whoever logs in rests on that running inside a
+    // sandbox rather than on a machine. It is the cheapest package that does it.
+    match install_of(for_user_units, sandbox, &["pipewire"]) {
+        Ok(tree) => claims.push((
+            "a package that enables a user unit gets to keep that decision".to_owned(),
+            tree.entry("/etc/systemd/user/sockets.target.wants/pipewire.socket")
+                .is_some(),
+        )),
+        Err(error) => claims.push((format!("installing pipewire: {error}"), false)),
+    }
+    claims
+}
+
+/// The real base image, because the question is whether apt is content with a
+/// root filesystem this project produced.
+#[cfg(feature = "network")]
+fn the_base_image() -> atomos_modulekit::Rootfs {
+    atomos_engine::bootstrap::fetch(
+        atomos_engine::bootstrap::BASE_IMAGE,
+        &atomos_engine::store::Cache::none(),
+    )
+    .expect("the base image")
+    .rootfs
 }
 
 /// A machine identity in a tree, if there is one.
@@ -271,6 +381,11 @@ fn differ(one: &atomos_modulekit::Rootfs, other: &atomos_modulekit::Rootfs) -> O
 fn through_the_cache(
     entries: std::collections::BTreeMap<String, atomos_modulekit::rootfs::Entry>,
     work: &std::path::Path,
+    (archive, supplies, fetch): (
+        &Archive,
+        &atomos_engine::run::Supplies<'_>,
+        atomos_engine::upstream::Fetch<'_>,
+    ),
 ) -> Vec<(String, bool)> {
     let packages = std::env::temp_dir().join(format!("atomos-packages-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&packages);
@@ -283,6 +398,11 @@ fn through_the_cache(
     )
     .expect("a sandbox of its own")
     .with_packages(&packages);
+    archive.given_to(&cached, fetch);
+    let cached = atomos_engine::run::Supplied {
+        sandbox: &cached,
+        supplies: Some(supplies),
+    };
 
     let first = install_of(entries.clone(), &cached, PACKAGES);
     let fetched = find_deb(&packages, "tcpdump");
@@ -295,6 +415,11 @@ fn through_the_cache(
         SENTINEL,
     )
     .expect("a sandbox of its own");
+    archive.given_to(&fresh, fetch);
+    let fresh = atomos_engine::run::Supplied {
+        sandbox: &fresh,
+        supplies: Some(supplies),
+    };
     let without = install_of(entries, &fresh, PACKAGES);
 
     let claims = match (first, second) {
@@ -445,22 +570,39 @@ fn run() -> ExitCode {
     )
     .expect("a sandbox of its own");
 
-    // The real base image, because the question is whether apt is content with
-    // a root filesystem this project produced.
-    let base = atomos_engine::bootstrap::fetch(
-        atomos_engine::bootstrap::BASE_IMAGE,
-        &atomos_engine::store::Cache::none(),
-    )
-    .expect("the base image");
-    let mut image = base.rootfs;
+    let mut image = the_base_image();
     // Kept so that the second run below starts from the same tree rather than
     // from a second download.
     let base_entries = image.entries().clone();
 
+    // What a build gives its package steps in place of a network (§15.5),
+    // found out as a build does.
+    let client = atomos_oci::archive::Archive::default();
+    let fetch = |url: &str| {
+        client
+            .fetch(url, 64 << 20)
+            .map_err(|error| error.to_string())
+    };
+    let packages = |url: &str, size: u64| {
+        client
+            .fetch(url, size.saturating_add(1))
+            .map_err(|error| error.to_string())
+    };
+    let archive = Archive::asked(&image, &fetch);
+    let supplies = atomos_engine::run::Supplies {
+        catalogue: &archive.catalogue,
+        fetch: &packages,
+    };
+    archive.given_to(&sandbox, &fetch);
+    let given = atomos_engine::run::Supplied {
+        sandbox: &sandbox,
+        supplies: Some(&supplies),
+    };
+
     let mut build = Build {
         image: &mut image,
         sources: &Sources::new("/nonexistent"),
-        sandbox: &sandbox,
+        sandbox: &given,
         written: &atomos_modulekit::Written::default(),
     };
     // One small package with one dependency, so the test is about the
@@ -481,7 +623,7 @@ fn run() -> ExitCode {
     let for_identity = base_entries.clone();
     let for_user_units = base_entries.clone();
     let for_cache = base_entries.clone();
-    let again = match install_again(base_entries, &sandbox) {
+    let again = match install_again(base_entries, &given) {
         Ok(tree) => tree,
         Err(error) => {
             let _ = std::fs::remove_dir_all(&work);
@@ -490,10 +632,11 @@ fn run() -> ExitCode {
         }
     };
 
-    let mut failed = 0;
+    let (mut passed, mut failed) = (0, 0);
     let mut check = |claim: &str, ok: bool| {
         if ok {
             println!("ok: {claim}");
+            passed += 1;
         } else {
             println!("FAILED: {claim}");
             failed += 1;
@@ -504,42 +647,11 @@ fn run() -> ExitCode {
         check(claim, ok);
     }
 
-    // A package whose maintainer script gives the thing it was installed into an
-    // identity. `dbus` is the one that matters, because `network-manager` brings
-    // it: `/var/lib/dbus/machine-id` belongs to no package on a Debian machine,
-    // which means somebody's script wrote it -- and a script that ran in the
-    // build sandbox wrote it once, for every machine built from that
-    // configuration.
-    match install_of(for_identity, &sandbox, &["dbus"]) {
-        Ok(tree) => {
-            let found = an_identity_in(&tree);
-            check(
-                "a package that makes an identity does not leave one in the image",
-                found.is_none(),
-            );
-            if let Some(found) = found {
-                println!("  it is {found}");
-            }
-        }
-        Err(error) => check(&format!("installing dbus: {error}"), false),
+    for (claim, ok) in what_scripts_decide(for_identity, for_user_units, &given) {
+        check(&claim, ok);
     }
 
-    // A package that enables a *user* unit. §12a says whether a shipped unit
-    // starts is this project's decision -- but where the decision is left to the
-    // package, it has to actually happen: `pipewire`'s maintainer script runs
-    // `deb-systemd-helper --user enable`, and the audio category's claim that a
-    // sound server starts for whoever logs in rests on that running inside a
-    // sandbox rather than on a machine. It is the cheapest package that does it.
-    match install_of(for_user_units, &sandbox, &["pipewire"]) {
-        Ok(tree) => check(
-            "a package that enables a user unit gets to keep that decision",
-            tree.entry("/etc/systemd/user/sockets.target.wants/pipewire.socket")
-                .is_some(),
-        ),
-        Err(error) => check(&format!("installing pipewire: {error}"), false),
-    }
-
-    for (claim, ok) in through_the_cache(for_cache, &work) {
+    for (claim, ok) in through_the_cache(for_cache, &work, (&archive, &supplies, &fetch)) {
         check(&claim, ok);
     }
     // Last: every install above goes through it.
@@ -547,13 +659,12 @@ fn run() -> ExitCode {
 
     match differ(&image, &again) {
         None => check("the same request twice produces the same tree", true),
-        Some(why) => {
-            println!("FAILED: the same request twice produced different trees: {why}");
-            failed += 1;
-        }
+        Some(why) => check(
+            &format!("the same request twice produced the same tree: {why}"),
+            false,
+        ),
     }
 
-    let passed = 20 - failed;
     println!("test result: ok. {passed} passed; {failed} failed;");
     if failed == 0 {
         ExitCode::SUCCESS

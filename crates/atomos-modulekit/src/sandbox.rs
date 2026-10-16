@@ -27,6 +27,18 @@ use crate::rootfs::Rootfs;
 #[error("{0}")]
 pub struct Refusal(pub String);
 
+/// A file the programs are about to install from, as they name it: where it
+/// is, the name it is kept under, and how large it is.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Wanted {
+    /// Its address.
+    pub url: String,
+    /// The name the programs look for it under where downloads are kept.
+    pub file: String,
+    /// Its size in bytes.
+    pub size: u64,
+}
+
 /// A place to run a program against the image.
 pub trait Sandbox: Sync {
     /// Run some programs in order, and make the image what they left behind.
@@ -68,19 +80,43 @@ pub trait Sandbox: Sync {
         Ok(())
     }
 
-    /// Where the package indexes its programs find are kept from one run to
-    /// the next: the shared package cache's. None where every run starts from
-    /// none (Q-117).
-    fn kept_indexes(&self) -> Option<std::path::PathBuf> {
+    /// Where the packages its programs install from are kept from one run
+    /// to the next -- `lists/` the indexes, `archives/` the files -- the build
+    /// puts there what the programs read, since they reach no network
+    /// (§15.5). None for a sandbox that runs no such program.
+    fn kept_packages(&self) -> Option<std::path::PathBuf> {
         None
     }
 
-    /// Whether the package indexes the next run finds are of the state of the
-    /// archive this build established -- the ones it verified, put where apt
-    /// reads them -- so that a step may install from them without asking the
-    /// archive itself (Q-117, §15.5). Never true where that cannot be told.
-    fn indexes_current(&self) -> bool {
-        false
+    /// Run one program and answer what it wrote on its standard output: a
+    /// question asked of the image, such as which files an install would
+    /// fetch. What it changed of the image is kept, as for [`Sandbox::run`].
+    ///
+    /// A sandbox that cannot hear what a program says answers nothing --
+    /// which, asked what an install would fetch, is nothing to fetch.
+    ///
+    /// # Errors
+    ///
+    /// As [`Sandbox::run`].
+    fn ask(
+        &self,
+        _: &mut Rootfs,
+        _: &[String],
+        _: &BTreeMap<String, String>,
+    ) -> Result<Vec<u8>, Refusal> {
+        Ok(Vec::new())
+    }
+
+    /// Fetch for the programs, which reach no network, the files they are
+    /// about to install from: each into [`Sandbox::kept_packages`], held to
+    /// what the indexes the build verified say of it (§15.5).
+    ///
+    /// # Errors
+    ///
+    /// [`Refusal`], naming a file no verified index names, one that could not
+    /// be fetched, or one that is not the file named.
+    fn fetch(&self, _: &[Wanted]) -> Result<(), Refusal> {
+        Ok(())
     }
 }
 

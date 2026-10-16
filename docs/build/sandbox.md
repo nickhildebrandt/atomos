@@ -11,7 +11,8 @@ is the one thing that cannot obey it: installing Debian packages means running
 version of that which does not run somebody else's program.
 
 §15.5 grants exactly that, under four conditions — **in the sandbox, from the
-image being built, no network beyond the mirror, and an environment the module
+image being built, no network beyond the mirror — none at all, in fact: the
+build fetches from the mirror for the programs — and an environment the module
 fixes**. This is the first of them, and the one the others hang on. The
 environment includes what is not in the environment: the programs run under
 Debian's umask, 022, whatever the shell the build was started from had — an
@@ -137,6 +138,11 @@ sandbox is a boundary, not a directory (§15.5). A maintainer script runs as the
 person building, from the kernel's point of view, so anything it could reach
 would be theirs to lose.
 
+- **No network at all.** The programs run in a network namespace of their own
+  with nothing in it but a loopback that is down: not the mirror, not the
+  build machine, not anything the build machine can reach. What they install
+  from, the build fetches for them before they run (below), so nothing a
+  maintainer script does can reach out — or be reached.
 - **Processes of its own.** The programs run in a PID namespace of their own,
   under a `/proc` mounted for it: none of the machine's processes is in it to
   be read — the build's own included, and the sandbox's first process too,
@@ -175,7 +181,8 @@ would be theirs to lose.
   machine's name is read once the tree is the root, so an `/etc/hostname` that
   is a link leads somewhere in the image.
 
-Tests run a shell inside and assert each of these: how many processes it sees
+Tests run a shell inside and assert each of these: that the one network
+interface it sees is the loopback, how many processes it sees
 and that none of their roots leads out, what `/dev` holds, that everything
 under `/sys` is mounted read-only and no terminal is reachable, that a link
 where `/proc` goes is refused, and that a link to a directory outside the
@@ -192,28 +199,14 @@ the overlay is taken down, `/proc` goes with the programs' own process. A test
 asserts exactly that, because it is the kind of thing that would go unnoticed
 for a long time.
 
-**And `/etc/resolv.conf`**, for the same reason in both directions. The program
-inside has to resolve the mirror, and it should do that through the resolver the
-build machine uses: that may be the only one that can see an internal mirror,
-and where a machine asks is the operator's contract rather than ours (Q-035).
-The builder's file is bound over the image's for as long as the sandbox lasts
-and unmounted before the upper layer is read, so what the image carries is not
-what the build used.
-
-Never through a link. A machine that only joins networks has its
-`/etc/resolv.conf` point into `/run`, where NetworkManager writes it on the
-running machine (Q-091) — and a link followed from outside the sandbox could
-lead onto the build machine. So the link is set aside for the run, an empty
-file put in its place to bind onto, and the link put back afterwards, pointing
-where it pointed. Before that, a package step after the link resolved nothing
-and failed with "Temporary failure resolving"; a test now installs through a
-tree whose resolver is such a link and finds it as it was.
-
-Until that existed, both halves were wrong at once: `debian:trixie-slim` ships a
-`resolv.conf` naming Cloudflare, so every build resolved through a third party
-nobody had asked, and every image shipped that third party as its resolver. The
-file is emptied when the base image [becomes a tree](base-image.md), and a test
-asserts that what comes back out of a real package install is still empty.
+**And `/etc/resolv.conf`** is the image's, as it is: the programs reach no
+network, so they are given no resolver. It once was the build machine's, bound
+over the image's for the run, because apt resolved the mirror from in here;
+before even that, `debian:trixie-slim`'s own file named Cloudflare, so every
+build resolved through a third party nobody had asked, and every image shipped
+that third party as its resolver. The file is emptied when the base image
+[becomes a tree](base-image.md), and a test asserts that what comes back out of
+a real package install is still empty.
 
 ## The mode goes on after the ownership
 
@@ -287,9 +280,16 @@ is built on (Q-082, Q-117). An index there already with the bytes named is not
 fetched again. A newer version of a package is a new file name, and every
 `.deb` is checked against the hash the signed index names, cached or not.
 `apt-get autoclean` after each install removes what no mirror serves any more,
-which is what keeps the directory bounded. A build without the shared cache —
-`--fresh` — still has apt refresh its own indexes, in a directory emptied at
-every run.
+which is what keeps the directory bounded.
+
+**And the packages are the build's too.** apt is asked first, with the
+install's own arguments and `--print-uris`, which files the install would
+download — the answer comes back through a file the sandbox's own code opens,
+not through the log — and the build fetches each one into `archives/`: only a
+file an index it verified names, by its address, and held to the hash that
+index names before apt sees it. A file there already with that hash is not
+fetched again. Then apt installs, from what is there, with no network: a file
+the build did not fetch is one apt cannot have.
 
 Three details that were decided rather than found:
 
@@ -306,10 +306,10 @@ Three details that were decided rather than found:
   without asking for more — rather than standing silent for as long as the
   other build's package step takes.
 - **A failed unmount stops the sandbox.** The overlay is taken down with
-  everything still mounted in it, and a resolver link put back through a bind
-  still there would be put back on the build machine. So no unmount is best
-  effort: one that fails stops the step before anything is read back, and
-  leaves the tree as it is.
+  everything still mounted in it, and what is read back then would be read
+  through a bind of the build machine's. So no unmount is best effort: one that
+  fails stops the step before anything is read back, and leaves the tree as it
+  is.
 - **A program that fails changes nothing.** What it changed is in the upper
   layer, which is taken away; the image is as it was, and the next run, if
   there is one, writes the tree out whole rather than trusting what is on
@@ -319,31 +319,24 @@ Three details that were decided rather than found:
   package step once left such a tree in every test's cache, there until
   somebody entered a namespace to delete it.
 
-- **Bound without a cache too.** A build without one binds an empty directory
-  of its own in the same places, so apt's download directories are never the
-  image's, cached or not; and a mount point the sandbox had to make — the base
-  image has no `var/cache/apt/archives` — is taken away again once nothing is
-  mounted on it. The image is then the same whether a cache was used: before
-  this, a fresh build kept the directories apt made and a cached one did not
-  (Q-103, [measurement 0022](../measurements/0022-what-changes-the-image.md)).
+- **Bound without a cache too.** A build without one has a directory of its
+  own beside its tree, for as long as the build lasts and taken away with it,
+  bound in the same places — the build puts the indexes and the packages there
+  as it would in the shared one — so apt's directories are never the image's,
+  cached or not; and a mount point the sandbox had to make — the base image has
+  no `var/cache/apt/archives` — is taken away again once nothing is mounted on
+  it. The image is then the same whether a cache was used: before this, a
+  fresh build kept the directories apt made and a cached one did not (Q-103,
+  [measurement 0022](../measurements/0022-what-changes-the-image.md)).
 
 `--fresh` builds without it, as it builds without the cached base image: a fresh
 build is one that distrusts what is stored. What it is worth is
 [measurement 0009](../measurements/0009-the-package-cache.md): the downloads,
 about nine seconds of a fifty-second rebuild here, and a byte-identical image.
 
-## What is not built yet
-
-**The network is the host's.** §15.5 says "no network beyond the configured
-mirror" and today that is enforced by what the module writes into
-`sources.list` rather than by the sandbox. The honest form is the download split
-from the install: the indexes are the build's already (above); what is left is
-apt fetching the packages themselves, which the build can fetch for it, checked
-against the hashes of the indexes it verified — and then a sandbox with no
-network at all. It is written down here rather than assumed away.
-
 ## Related
 
+- [decision 0034](../decisions/0034-apt-reaches-no-network.md) — why the programs reach no network, and what it costs
 - [What a module is](modules.md) — what runs outside the sandbox, which is everything else
 - [decision 0010](../decisions/0010-the-tree-is-data.md) — why the tree has to be materialised at all
 - [measurement 0030](../measurements/0030-the-tree-kept-from-run-to-run.md) — what keeping it from run to run saves

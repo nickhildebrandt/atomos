@@ -83,8 +83,11 @@ pub(crate) fn body_budget(limit: u64) -> Duration {
 /// A status is not an error here: a 401 is the first half of a registry's
 /// conversation, not a failure, and with the default the headers naming where
 /// to get a token never reach this code. Whoever asks reads the status.
+///
+/// And each host is looked up once, for as long as the client lasts
+/// ([`Remembering`]).
 pub(crate) fn agent() -> ureq::Agent {
-    ureq::Agent::config_builder()
+    let config = ureq::Agent::config_builder()
         .timeout_resolve(Some(CONNECT))
         .timeout_connect(Some(CONNECT))
         .timeout_send_request(Some(CONNECT))
@@ -100,8 +103,65 @@ pub(crate) fn agent() -> ureq::Agent {
                 .root_certs(ureq::tls::RootCerts::PlatformVerifier)
                 .build(),
         )
-        .build()
-        .into()
+        .build();
+    ureq::Agent::with_parts(
+        config,
+        ureq::unversioned::transport::DefaultConnector::default(),
+        Remembering::default(),
+    )
+}
+
+/// The machine's resolver, asked once for each host and port for as long as
+/// the client lasts.
+///
+/// The client asks for a name at every request, a kept connection or not,
+/// and a resolver that loses a question is waited out by the C library for
+/// five seconds before it asks again. Measured on a build machine whose
+/// router lost about every other one: a fresh build fetching seventy-six
+/// packages, one after another, stood still for five seconds at every third,
+/// and took more than twice as long as apt fetching them itself. A build
+/// lasts minutes; an address the archive moves within one is the next
+/// build's to find.
+#[derive(Debug, Default)]
+struct Remembering {
+    asked: ureq::unversioned::resolver::DefaultResolver,
+    known: std::sync::Mutex<
+        std::collections::BTreeMap<String, ureq::unversioned::resolver::ResolvedSocketAddrs>,
+    >,
+}
+
+impl ureq::unversioned::resolver::Resolver for Remembering {
+    fn resolve(
+        &self,
+        uri: &ureq::http::Uri,
+        config: &ureq::config::Config,
+        timeout: ureq::unversioned::transport::NextTimeout,
+    ) -> Result<ureq::unversioned::resolver::ResolvedSocketAddrs, ureq::Error> {
+        let host = format!(
+            "{}://{}",
+            uri.scheme_str().unwrap_or_default(),
+            uri.authority()
+                .map(ureq::http::uri::Authority::as_str)
+                .unwrap_or_default()
+        );
+        let known = |known: &Self| {
+            known
+                .known
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .get(&host)
+                .cloned()
+        };
+        if let Some(addresses) = known(self) {
+            return Ok(addresses);
+        }
+        let addresses = self.asked.resolve(uri, config, timeout)?;
+        self.known
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .insert(host, addresses.clone());
+        Ok(addresses)
+    }
 }
 
 /// What can go wrong talking to a registry.

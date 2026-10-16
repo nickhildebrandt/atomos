@@ -48,6 +48,7 @@ use std::collections::BTreeMap;
 
 use atomos_config::Config;
 use atomos_modulekit::rootfs::{Content, Entry};
+use atomos_modulekit::sandbox::Wanted;
 use atomos_modulekit::upstream::{Archive, Release};
 use atomos_modulekit::{Build, Error, Generated, Module, Place, Rootfs, Step, Upstream};
 
@@ -392,18 +393,25 @@ fn install_packages(build: &mut Build<'_>, request: &Request) -> Result<(), Erro
     // else's software is let near it. See `taken`.
     let ours = guarded(build);
 
-    // Not refreshed where the build put the indexes it verified where apt
-    // reads them (§15.5): the archive's state found out once, by the build.
+    // apt reaches no network (§15.5). It reads the indexes the build
+    // verified and put where it reads them; what it would download for this
+    // install, it says, and the build fetches each file for it, held to the
+    // hash those indexes name; then it installs from what is there.
+    let installing =
+        |refusal| Error::sandboxed(ID, format!("installing {}", packages.join(", ")), refusal);
+    let said = build
+        .sandbox
+        .ask(build.image, &asking(&packages), &environment())
+        .map_err(installing)?;
+    let files = wanted(&said)?;
+    build.sandbox.fetch(&files).map_err(installing)?;
     // The image is what apt left, and what changed is what the filesystem it
     // ran on recorded -- so that the step's cached layer holds what this
     // step did and not a copy of a root filesystem.
-    let refresh = !build.sandbox.indexes_current();
     build
         .sandbox
-        .run(build.image, &commands(&packages, refresh), &environment())
-        .map_err(|refusal| {
-            Error::sandboxed(ID, format!("installing {}", packages.join(", ")), refusal)
-        })?;
+        .run(build.image, &commands(&packages), &environment())
+        .map_err(installing)?;
 
     // A maintainer script that ran `systemd-machine-id-setup` made an
     // identity for the sandbox, which is not a machine. See
@@ -629,19 +637,38 @@ pub(crate) fn suite_of(image: &Rootfs) -> Result<String, Error> {
 
 /// What runs, in order.
 ///
-/// Three commands rather than a shell line -- the index, the install, and
-/// tidying the downloads: the sandbox runs a sequence, so there is nothing here
-/// for a shell to do, and a failure names which of the three it was. Two when
-/// the indexes need no `refresh`: the build put the ones it verified where apt
-/// reads them, and they say the state of the archive it established (§15.5).
-fn commands(packages: &[String], refresh: bool) -> Vec<Vec<String>> {
-    let fixed = |arguments: &[&str]| {
-        let mut command = vec![APT_GET.to_owned()];
-        command.extend(arguments.iter().map(|argument| (*argument).to_owned()));
-        command
-    };
+/// Two commands rather than a shell line -- the install, and tidying the
+/// downloads: the sandbox runs a sequence, so there is nothing here for a
+/// shell to do, and a failure names which of the two it was. No refresh of
+/// the indexes: the ones apt reads are the ones the build verified (§15.5).
+fn commands(packages: &[String]) -> Vec<Vec<String>> {
+    // And the downloads that no mirror serves any more. Where the build keeps a
+    // package cache this is what bounds it -- a superseded version is a file
+    // nothing will ask for again -- and where it does not, it is a directory
+    // of this build's own being tidied.
+    let tidy = vec![
+        APT_GET.to_owned(),
+        "autoclean".to_owned(),
+        "--quiet".to_owned(),
+    ];
+    vec![installing_with(packages, &[]), tidy]
+}
 
-    let mut install = fixed(&[
+/// What apt is asked before it installs: the files the install would
+/// download, each a line -- `'<url>' <file> <size> <hash>` -- and nothing
+/// for a file it has already. The same arguments as the install's, so that
+/// what it answers is what the install then wants.
+fn asking(packages: &[String]) -> Vec<String> {
+    // Quieter than the install: apt says what it is reading on its standard
+    // output otherwise, which here is the answer.
+    installing_with(packages, &["--print-uris", "--quiet=2"])
+}
+
+/// `apt-get install` with this project's arguments, and `more` before the
+/// packages.
+fn installing_with(packages: &[String], more: &[&str]) -> Vec<String> {
+    let mut install: Vec<String> = [
+        APT_GET,
         "install",
         // The three that are standards rather than arguments (§5a): no
         // recommends, no suggests, and no question anybody has to answer.
@@ -656,31 +683,56 @@ fn commands(packages: &[String], refresh: bool) -> Vec<Vec<String>> {
         // it. dpkg does this anyway when nobody can be asked; saying it is the
         // difference between a decision and a default nobody wrote down.
         "--option=Dpkg::Options::=--force-confold",
-    ]);
+    ]
+    .iter()
+    .chain(more)
+    .map(|argument| (*argument).to_owned())
+    .collect();
     install.extend(packages.iter().cloned());
+    install
+}
 
-    let update = fixed(&[
-        "update",
-        "--quiet",
-        // An index that could not be fetched is an error, not a warning.
-        // Without this, apt-get update says it "used old ones in their place"
-        // and exits 0, and the install that follows works from whatever lists
-        // the shared package cache kept from the last build -- an image older
-        // than the archive, built without a word (§13: the package cache is
-        // checked for freshness every time). Measured with apt 3.0: exit 0
-        // without it, 100 with it, against a mirror that cannot be reached.
-        "--option=APT::Update::Error-Mode=any",
-    ]);
-    // And the downloads that no mirror serves any more. Where the build keeps a
-    // package cache this is what bounds it -- a superseded version is a file
-    // nothing will ask for again -- and where it does not, it is an empty
-    // directory being tidied.
-    let tidy = fixed(&["autoclean", "--quiet"]);
-    if refresh {
-        vec![update, install, tidy]
-    } else {
-        vec![install, tidy]
-    }
+/// The files apt said an install would download, read from what it printed
+/// for `--print-uris`: a line each, its address quoted, its file, its size.
+///
+/// # Errors
+///
+/// [`Error::Unsupported`] for a line that is not one: what apt says is what
+/// the build fetches, and a line read wrong is a file fetched wrong.
+fn wanted(said: &[u8]) -> Result<Vec<Wanted>, Error> {
+    let refused = |line: &str| Error::Unsupported {
+        module: ID,
+        problem: format!("apt said it would download {line:?}, which is not a file and its size"),
+    };
+    String::from_utf8_lossy(said)
+        .lines()
+        .filter(|line| !line.trim().is_empty())
+        .map(|line| {
+            let (url, rest) = line
+                .strip_prefix('\'')
+                .and_then(|line| line.split_once("' "))
+                .ok_or_else(|| refused(line))?;
+            let mut fields = rest.split_whitespace();
+            let (Some(file), Some(size)) = (fields.next(), fields.next()) else {
+                return Err(refused(line));
+            };
+            let usable = !url.is_empty()
+                && !file.contains('/')
+                && file != "."
+                && file != ".."
+                && std::path::Path::new(file)
+                    .extension()
+                    .is_some_and(|extension| extension == "deb");
+            match size.parse() {
+                Ok(size) if usable => Ok(Wanted {
+                    url: url.to_owned(),
+                    file: file.to_owned(),
+                    size,
+                }),
+                _ => Err(refused(line)),
+            }
+        })
+        .collect()
 }
 
 /// The environment the module fixes (§15.5).

@@ -34,11 +34,14 @@ What one install does, in order:
    behave, and writes this project's own two in their place
    ([Q-055](../QUESTIONS.md)).
 5. Notes what the image holds at every path a module wrote.
-6. Runs, in the sandbox, `apt-get install` and `apt-get autoclean` — from the
-   indexes the build verified and put where apt reads them
-   ([the sandbox](../build/sandbox.md#debians-packages-are-kept-between-builds)),
-   and with `apt-get update` first only where it could not: a build without
-   the shared package cache.
+6. Asks apt, in the sandbox, which files the install would download
+   (`apt-get install --print-uris`, with the install's own arguments), has the
+   build fetch them — each held to the hash the indexes the build verified
+   name — and then runs `apt-get install` and `apt-get autoclean`, from the
+   indexes and the packages the build put where apt reads them, with no
+   network at all
+   ([the sandbox](../build/sandbox.md#debians-packages-are-kept-between-builds)).
+   Nothing refreshes the indexes: they are the build's.
 7. Takes the tree as the sandbox handed it back, empties the machine identity a
    maintainer script may have made, and removes what does not ship.
 8. Disables the periodic jobs Debian's packages enable.
@@ -86,18 +89,16 @@ What it needs:
   rather than installing nothing.
 - **An image that says which release it is.** Every base image is
   `debian:stable-slim`, which does; the refusal is for a tree that does not.
-- **The mirror, reachable from the build machine.** An index that cannot be
-  fetched stops the step: `--option=APT::Update::Error-Mode=any` turns what
-  `apt-get update` would report as a warning, and an exit code of 0, into a
-  failure, so an install never works from the lists an earlier build left in the
-  package cache.
+- **The mirror, reachable from the build machine.** The build fetches from it;
+  apt never does. A file it cannot fetch, or that is not the file the verified
+  index names, stops the step, naming the file — before apt is started.
 
 ## Declared ports
 
-None. It opens nothing on the machine it builds. During the build it talks to
-one mirror; today that is enforced by the sources file rather than by the
-sandbox's network, which is the host's
-([what is not built yet](../build/sandbox.md#what-is-not-built-yet)).
+None. It opens nothing on the machine it builds, and during the build apt
+reaches nothing at all: the sandbox's network is its own and empty, and the
+build fetches from the one mirror for it
+([decision 0034](../decisions/0034-apt-reaches-no-network.md)).
 
 ## Hardening
 
@@ -162,9 +163,9 @@ and what it checks is what the module decides:
 
 | Test | What it proves |
 | --- | --- |
-| `the_index_is_updated_and_then_the_packages_are_installed` | `/usr/bin/apt-get update`, then `install` — commands, not a shell line — where the indexes are not known to be the build's |
-| `the_index_is_not_refreshed_where_the_build_put_the_one_it_verified` | Where they are, `install` and `autoclean` alone (§15.5) |
-| `an_index_that_could_not_be_fetched_stops_the_step` | `APT::Update::Error-Mode=any` is on the update |
+| `the_packages_are_installed_and_nothing_refreshes_the_index` | `/usr/bin/apt-get install`, then `autoclean` — commands, not a shell line — and never `update` (§15.5) |
+| `apt_says_what_it_would_fetch_and_the_build_fetches_it_before_the_install` | apt is asked with the install's own arguments and `--print-uris`; each file it names — its address, file and size — is handed to the sandbox to fetch, before the install |
+| `what_apt_says_it_would_fetch_and_is_not_a_file_is_refused` | A line without its quoted address, its size or a `.deb` file, or with a path in the file's name, stops the step, and nothing is fetched |
 | `what_no_caller_can_ask_for_is_on_every_command_line` | No recommends, no suggests, `--assume-yes` |
 | `nothing_may_ask_a_question` | The fixed environment |
 | `the_image_says_where_its_packages_came_from`, `the_sources_name_the_release_the_image_actually_is` | One mirror and its security archive, the codename read from the image, all four components, `Signed-By` |

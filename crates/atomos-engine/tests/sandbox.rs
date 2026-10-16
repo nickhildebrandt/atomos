@@ -40,8 +40,13 @@ const TESTS: &[(&str, Test)] = &[
     ("the machine it ran on does not", not_the_machine),
     ("nor does its name", not_the_machine_s_name),
     (
-        "a resolver link in the image resolves through the builder's and is put back",
-        resolves_past_a_link,
+        "the programs reach no network: the build fetches for them",
+        reaches_no_network,
+    ),
+    ("a program asked a question answers it", answers),
+    (
+        "a build without the cache keeps its packages from run to run, and takes them away",
+        its_own_packages_last_the_build,
     ),
     (
         "what is left that an image cannot carry is refused after the programs ran",
@@ -573,38 +578,82 @@ fn devices_of_its_own(work: &Path) {
     );
 }
 
-/// An image whose `/etc/resolv.conf` is a link -- a machine that joins
-/// networks has it point at NetworkManager's file under `/run` -- still
-/// resolves through the builder's resolver while a program runs, and the link
-/// comes back as it was. A package step after the link was made once could
-/// not resolve the mirror at all.
-fn resolves_past_a_link(work: &Path) {
-    let builders = std::fs::read_to_string("/etc/resolv.conf").unwrap_or_default();
-    if builders.is_empty() {
-        // Nothing to resolve through: the case the sandbox leaves alone.
-        return;
-    }
-    let mut tree = image();
-    tree.link("/etc/resolv.conf", "../run/NetworkManager/resolv.conf")
-        .expect("linked");
+/// §15.5: the programs have a network of their own with nothing in it -- not
+/// the mirror, not the build machine. What they see of networks is the
+/// loopback a new network namespace has, and nothing else: the build fetches
+/// what they install from before they run.
+fn reaches_no_network(work: &Path) {
     let produced = sandbox_in(work)
-        .ran(tree, &shell("cat /etc/resolv.conf > /seen"), &path_only())
+        .ran(image(), &shell("cat /proc/net/dev > /seen"), &path_only())
         .expect("it ran");
+    let seen = String::from_utf8_lossy(produced.read("/seen").expect("written")).into_owned();
+    // Two lines of headings, then one per interface: `lo: 0 0 …`.
+    let interfaces: Vec<&str> = seen
+        .lines()
+        .skip(2)
+        .filter_map(|line| line.split_once(':').map(|(name, _)| name.trim()))
+        .collect();
+    assert_eq!(interfaces, ["lo"], "{seen}");
+}
+
+/// What a program says on its standard output comes back as the answer --
+/// each word as it was, a space and a quote in them -- and nothing of how it
+/// was carried is left in the image.
+fn answers(work: &Path) {
+    let mut tree = image();
+    let said = sandbox_in(work)
+        .ask(
+            &mut tree,
+            &[
+                SHELL.to_owned(),
+                "echo".to_owned(),
+                "two words".to_owned(),
+                "it's \"quoted\" $HOME".to_owned(),
+            ],
+            &path_only(),
+        )
+        .unwrap_or_else(|error| panic!("{error}"));
     assert_eq!(
-        produced
-            .read("/seen")
-            .map(|seen| String::from_utf8_lossy(seen).into_owned()),
-        Some(builders),
-        "the builder's resolver, for the run"
+        String::from_utf8_lossy(&said),
+        "two words it's \"quoted\" $HOME\n"
     );
+    let left: Vec<&String> = tree
+        .entries()
+        .keys()
+        .filter(|path| path.starts_with("var"))
+        .collect();
+    assert!(left.is_empty(), "{left:?}");
+}
+
+/// A build without the shared cache (`--fresh`) has a package directory of
+/// its own for as long as it lasts: what one run left there, the next finds
+/// -- the indexes and packages the build puts there before a run (§15.5) --
+/// and none of it is in the image; it goes when the build does.
+fn its_own_packages_last_the_build(work: &Path) {
+    let sandbox = sandbox_in(work);
+    let kept = atomos_modulekit::Sandbox::kept_packages(&sandbox).expect("a directory of its own");
+    let first = sandbox
+        .ran(
+            image(),
+            &shell("echo kept > /var/cache/apt/archives/one.deb"),
+            &path_only(),
+        )
+        .expect("it ran");
     assert!(
-        matches!(
-            &produced.entry("/etc/resolv.conf").expect("there").content,
-            atomos_modulekit::rootfs::Content::Symlink(target)
-                if target == "../run/NetworkManager/resolv.conf"
-        ),
-        "and the image's link afterwards"
+        kept.join("archives/one.deb").exists(),
+        "kept outside the tree"
     );
+    let second = sandbox
+        .ran(
+            first,
+            &shell("cat /var/cache/apt/archives/one.deb > /seen"),
+            &path_only(),
+        )
+        .expect("it ran");
+    assert_eq!(second.read("/seen"), Some(&b"kept\n"[..]));
+    assert!(second.read("/var/cache/apt/archives/one.deb").is_none());
+    drop(sandbox);
+    assert!(!kept.exists(), "and gone with the build");
 }
 
 /// A tree whose `proc` is a link is refused before anything is mounted: from

@@ -18,14 +18,14 @@ use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use atomos_modulekit::rootfs::Looked;
-use atomos_modulekit::sandbox::Refusal;
+use atomos_modulekit::sandbox::{Refusal, Wanted};
 use atomos_modulekit::step::Declared;
 use atomos_modulekit::{Build, Places, Registry, Rootfs, Sandbox, Sources, Step, Written};
 
+use crate::index::Catalogue;
 use crate::plan::{Plan, Planned};
 use crate::progress::{Ended, Progress, Silent};
 use crate::store::{Cache, Unstored};
-use crate::upstream::Established;
 
 /// What went wrong while building.
 ///
@@ -207,15 +207,53 @@ pub struct Report {
     pub unstored: Vec<Unstored>,
 }
 
+/// What a build gives its steps' programs in place of a network (§15.5): the
+/// packages the indexes it verified name, by where each file is, and a way to
+/// fetch one -- given where and how large, answering the bytes.
+pub struct Supplies<'a> {
+    /// What the indexes this build verified say of each package.
+    pub catalogue: &'a Catalogue,
+    /// Fetch a file of at most this many bytes.
+    pub fetch: &'a Download<'a>,
+}
+
+/// Fetching a file given where it is and how large it is at most: its bytes,
+/// or why not.
+pub type Download<'a> = dyn Fn(&str, u64) -> Result<Vec<u8>, String> + Sync + 'a;
+
+impl std::fmt::Debug for Supplies<'_> {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("Supplies")
+            .field("catalogue", &self.catalogue)
+            .finish_non_exhaustive()
+    }
+}
+
+/// A sandbox, and what a build gives its programs in place of a network:
+/// what a package step runs against, a build's steps or a test's.
+pub struct Supplied<'a> {
+    /// Where the programs run.
+    pub sandbox: &'a dyn Sandbox,
+    /// What they are given in place of a network, if anything.
+    pub supplies: Option<&'a Supplies<'a>>,
+}
+
+impl std::fmt::Debug for Supplied<'_> {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("Supplied")
+            .field("supplies", &self.supplies)
+            .finish_non_exhaustive()
+    }
+}
+
 /// The sandbox, and whether a step used it: a step that ran a program can
 /// have written anywhere, and has to have said so. Whether the sandbox is
 /// ready is asked of the real one, before any step runs.
 struct Watched<'a> {
-    sandbox: &'a dyn Sandbox,
+    supplied: Supplied<'a>,
     used: AtomicBool,
-    /// The state of the archive the build established, which the package
-    /// indexes apt keeps are held to (Q-117).
-    established: Option<&'a Established>,
 }
 
 impl Sandbox for Watched<'_> {
@@ -226,26 +264,111 @@ impl Sandbox for Watched<'_> {
         environment: &BTreeMap<String, String>,
     ) -> Result<(), Refusal> {
         self.used.store(true, Ordering::Relaxed);
+        self.supplied.run(image, commands, environment)
+    }
+
+    fn ask(
+        &self,
+        image: &mut Rootfs,
+        command: &[String],
+        environment: &BTreeMap<String, String>,
+    ) -> Result<Vec<u8>, Refusal> {
+        self.used.store(true, Ordering::Relaxed);
+        self.supplied.ask(image, command, environment)
+    }
+
+    fn fetch(&self, wanted: &[Wanted]) -> Result<(), Refusal> {
+        self.supplied.fetch(wanted)
+    }
+}
+
+impl Sandbox for Supplied<'_> {
+    fn run(
+        &self,
+        image: &mut Rootfs,
+        commands: &[Vec<String>],
+        environment: &BTreeMap<String, String>,
+    ) -> Result<(), Refusal> {
         self.sandbox.run(image, commands, environment)
     }
 
-    /// The release files in them the ones this build verified the archive's
-    /// state from -- which the build put there itself, before any step ran:
-    /// the state found out once, and never by apt.
-    fn indexes_current(&self) -> bool {
-        let current = self.established.is_some_and(|established| {
-            self.sandbox
-                .kept_indexes()
-                .is_some_and(|lists| established.held_by(&lists))
-        });
-        let said = if current {
-            "the ones this build verified: not refreshed"
-        } else {
-            "not known to be of this build's state: refreshed"
-        };
-        tracing::debug!("the package indexes are {said}");
-        current
+    fn ask(
+        &self,
+        image: &mut Rootfs,
+        command: &[String],
+        environment: &BTreeMap<String, String>,
+    ) -> Result<Vec<u8>, Refusal> {
+        self.sandbox.ask(image, command, environment)
     }
+
+    /// Each file fetched where the programs look for it, if it is not there
+    /// already: only a file an index this build verified names, by its
+    /// address, and held to the hash that index names -- what apt would have
+    /// checked, checked before apt sees it.
+    fn fetch(&self, wanted: &[Wanted]) -> Result<(), Refusal> {
+        if wanted.is_empty() {
+            return Ok(());
+        }
+        let refused = |why: String| Refusal(why);
+        let supplies = self.supplies.ok_or_else(|| {
+            refused(
+                "the programs want packages, and this build read no index of the archive to \
+                 fetch them from: they reach no network themselves (§15.5)"
+                    .to_owned(),
+            )
+        })?;
+        let archives = self
+            .sandbox
+            .kept_packages()
+            .ok_or_else(|| refused("this sandbox keeps no packages to fetch into".to_owned()))?
+            .join("archives");
+        std::fs::create_dir_all(&archives)
+            .map_err(|error| refused(format!("{}: {error}", archives.display())))?;
+        for one in wanted {
+            let url = unquoted(&one.url)
+                .ok_or_else(|| refused(format!("{} is not an address", one.url)))?;
+            let entry = supplies.catalogue.at(&url).ok_or_else(|| {
+                refused(format!(
+                    "the programs want {url}, which no index this build verified names"
+                ))
+            })?;
+            let target = archives.join(&one.file);
+            if std::fs::read(&target).is_ok_and(|kept| crate::index::sha256(&kept) == entry.sha256)
+            {
+                continue;
+            }
+            let bytes = (supplies.fetch)(&url, one.size).map_err(refused)?;
+            if bytes.len() as u64 != one.size || crate::index::sha256(&bytes) != entry.sha256 {
+                return Err(refused(format!(
+                    "{url} is not the file the index this build verified names"
+                )));
+            }
+            let fresh = archives.join(format!(".{}.atomos", one.file));
+            std::fs::write(&fresh, &bytes)
+                .and_then(|()| std::fs::rename(&fresh, &target))
+                .map_err(|error| refused(format!("{}: {error}", target.display())))?;
+            tracing::debug!("fetched {url}: {} bytes", bytes.len());
+        }
+        Ok(())
+    }
+}
+
+/// An address as apt prints it, its `%xx` escapes undone -- as the index
+/// names the file.
+fn unquoted(url: &str) -> Option<String> {
+    let mut bytes = Vec::with_capacity(url.len());
+    let mut rest = url.as_bytes();
+    while let Some((&byte, after)) = rest.split_first() {
+        if byte == b'%' {
+            let hex = after.get(..2)?;
+            bytes.push(u8::from_str_radix(std::str::from_utf8(hex).ok()?, 16).ok()?);
+            rest = &after[2..];
+        } else {
+            bytes.push(byte);
+            rest = after;
+        }
+    }
+    String::from_utf8(bytes).ok()
 }
 
 /// What a step did, against what it declared (Q-106).
@@ -331,16 +454,15 @@ fn ran(
     (position, total): (usize, usize),
     image: &mut Rootfs,
     sources: &Sources,
-    (sandbox, established): (&dyn Sandbox, Option<&Established>),
+    (sandbox, supplies): (&dyn Sandbox, Option<&Supplies<'_>>),
     written: &Written,
 ) -> Result<(BTreeSet<String>, BTreeSet<String>), Error> {
     let Planned { step, module, .. } = planned;
     // What was read before the step is nobody's step's.
     image.take_looked_at();
     let watched = Watched {
-        sandbox,
+        supplied: Supplied { sandbox, supplies },
         used: AtomicBool::new(false),
-        established,
     };
     let mut build = Build {
         image,
@@ -493,7 +615,7 @@ pub fn watched(
     registry: &Registry,
     image: &mut Rootfs,
     sources: &Sources,
-    (sandbox, established): (&dyn Sandbox, Option<&Established>),
+    (sandbox, supplies): (&dyn Sandbox, Option<&Supplies<'_>>),
     cache: &Cache,
     progress: &dyn Progress,
 ) -> Result<Report, Error> {
@@ -575,7 +697,7 @@ pub fn watched(
             (position, total),
             image,
             sources,
-            (sandbox, established),
+            (sandbox, supplies),
             &written,
         )?;
         installed_afresh |= *installs;
@@ -609,4 +731,174 @@ pub fn watched(
         progress.ended(index, Ended::Ran);
     }
     Ok(report)
+}
+
+#[cfg(test)]
+mod tests {
+    //! What a build gives its steps' programs in place of a network (§15.5).
+
+    use std::collections::BTreeMap;
+    use std::sync::Mutex;
+
+    use atomos_modulekit::sandbox::{Refusal, Wanted};
+    use atomos_modulekit::{Rootfs, Sandbox};
+
+    use super::{Supplied, Supplies, unquoted};
+    use crate::index::{Catalogue, sha256};
+
+    /// A sandbox that runs nothing and keeps its packages in a directory.
+    struct Keeping(std::path::PathBuf);
+
+    impl Sandbox for Keeping {
+        fn run(
+            &self,
+            _: &mut Rootfs,
+            _: &[Vec<String>],
+            _: &BTreeMap<String, String>,
+        ) -> Result<(), Refusal> {
+            Ok(())
+        }
+        fn kept_packages(&self) -> Option<std::path::PathBuf> {
+            Some(self.0.clone())
+        }
+    }
+
+    const DEB: &[u8] = b"a package";
+
+    fn directory(name: &str) -> std::path::PathBuf {
+        let path = std::env::temp_dir().join(format!("atomos-fetch-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&path);
+        std::fs::create_dir_all(path.join("archives")).expect("a directory");
+        path
+    }
+
+    fn catalogue() -> Catalogue {
+        Catalogue::of(
+            &format!(
+                "libc6\t2.41-12+deb13u4\tamd64\t{}\tpool/main/g/glibc/libc6_2.41-12+deb13u4_amd64.deb\n",
+                sha256(DEB)
+            ),
+            "http://archive/debian",
+        )
+        .expect("a kept table")
+    }
+
+    fn wanted() -> Wanted {
+        Wanted {
+            url: "http://archive/debian/pool/main/g/glibc/libc6_2.41-12%2bdeb13u4_amd64.deb"
+                .to_owned(),
+            file: "libc6_2.41-12+deb13u4_amd64.deb".to_owned(),
+            size: DEB.len() as u64,
+        }
+    }
+
+    #[test]
+    fn a_file_a_verified_index_names_is_fetched_for_the_programs_once() {
+        let at = directory("once");
+        let catalogue = catalogue();
+        let asked = Mutex::new(Vec::new());
+        let fetch = |url: &str, most: u64| -> Result<Vec<u8>, String> {
+            asked
+                .lock()
+                .expect("held by nobody")
+                .push((url.to_owned(), most));
+            Ok(DEB.to_vec())
+        };
+        let supplies = Supplies {
+            catalogue: &catalogue,
+            fetch: &fetch,
+        };
+        let keeping = Keeping(at.clone());
+        let watched = Supplied {
+            sandbox: &keeping,
+            supplies: Some(&supplies),
+        };
+        watched.fetch(&[wanted()]).expect("fetched");
+        assert_eq!(
+            std::fs::read(at.join("archives/libc6_2.41-12+deb13u4_amd64.deb")).expect("there"),
+            DEB
+        );
+        // By the address the index names, `+` and all, and no larger than apt said.
+        assert_eq!(
+            asked.lock().expect("held by nobody").as_slice(),
+            [(
+                "http://archive/debian/pool/main/g/glibc/libc6_2.41-12+deb13u4_amd64.deb"
+                    .to_owned(),
+                DEB.len() as u64
+            )]
+        );
+        // There already, with the bytes named: not fetched again.
+        watched.fetch(&[wanted()]).expect("fetched");
+        assert_eq!(asked.lock().expect("held by nobody").len(), 1);
+        // What it holds, for whoever looks at it in a log: the catalogue.
+        assert!(format!("{watched:?}").contains("catalogue"), "{watched:?}");
+        let _ = std::fs::remove_dir_all(at);
+    }
+
+    #[test]
+    fn nothing_but_the_file_a_verified_index_names_is_handed_to_the_programs() {
+        let at = directory("refused");
+        let catalogue = catalogue();
+        let keeping = Keeping(at.clone());
+        let refused = |fetched: &'static [u8], wanted: Wanted| {
+            let fetch = move |_: &str, _: u64| -> Result<Vec<u8>, String> { Ok(fetched.to_vec()) };
+            let supplies = Supplies {
+                catalogue: &catalogue,
+                fetch: &fetch,
+            };
+            Supplied {
+                sandbox: &keeping,
+                supplies: Some(&supplies),
+            }
+            .fetch(&[wanted])
+            .expect_err("refused")
+            .to_string()
+        };
+        // Other bytes than the index names, or more of them.
+        assert!(
+            refused(b"something else", wanted()).contains("is not the file the index"),
+            "other bytes"
+        );
+        // A file no index this build verified names.
+        let elsewhere = Wanted {
+            url: "http://elsewhere/evil.deb".to_owned(),
+            ..wanted()
+        };
+        assert!(
+            refused(DEB, elsewhere).contains("which no index this build verified names"),
+            "another address"
+        );
+        assert!(
+            !at.join("archives/libc6_2.41-12+deb13u4_amd64.deb").exists(),
+            "nothing written"
+        );
+
+        // A build that read no index fetches nothing, and wanting nothing
+        // needs nothing.
+        let unsupplied = Supplied {
+            sandbox: &keeping,
+            supplies: None,
+        };
+        assert!(unsupplied.fetch(&[]).is_ok());
+        assert!(
+            unsupplied
+                .fetch(&[wanted()])
+                .expect_err("refused")
+                .to_string()
+                .contains("reach no network themselves")
+        );
+        let _ = std::fs::remove_dir_all(at);
+    }
+
+    #[test]
+    fn an_address_apt_quoted_is_the_one_the_index_names() {
+        assert_eq!(
+            unquoted("http://a/libc6_2.41-12%2bdeb13u4_amd64.deb").as_deref(),
+            Some("http://a/libc6_2.41-12+deb13u4_amd64.deb")
+        );
+        assert_eq!(unquoted("http://a/b%3A1").as_deref(), Some("http://a/b:1"));
+        for broken in ["http://a/%", "http://a/%2", "http://a/%zz", "http://a/%ff"] {
+            assert_eq!(unquoted(broken), None, "{broken}");
+        }
+    }
 }

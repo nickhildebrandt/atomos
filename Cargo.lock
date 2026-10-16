@@ -399,6 +399,7 @@ dependencies = [
  "atomos-config",
  "atomos-engine",
  "atomos-modulekit",
+ "atomos-oci",
  "atomos-template",
  "serde_json",
  "tracing",

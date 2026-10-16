@@ -92,6 +92,8 @@ pub struct Entry {
 pub struct Catalogue {
     entries: BTreeMap<(String, String, String), Entry>,
     names: BTreeSet<String>,
+    /// Each entry's key, by where its file is.
+    at: BTreeMap<String, (String, String, String)>,
 }
 
 impl Catalogue {
@@ -101,6 +103,12 @@ impl Catalogue {
     pub fn entry(&self, name: &str, version: &str, architecture: &str) -> Option<&Entry> {
         self.entries
             .get(&(name.to_owned(), version.to_owned(), architecture.to_owned()))
+    }
+
+    /// The package whose file is at `url`, if an index names one there.
+    #[must_use]
+    pub fn at(&self, url: &str) -> Option<&Entry> {
+        self.at.get(url).and_then(|key| self.entries.get(key))
     }
 
     /// The newest version of a package any index names for this
@@ -330,6 +338,15 @@ fn derived(index: &[u8]) -> Result<Vec<u8>, String> {
 }
 
 impl Catalogue {
+    /// A catalogue of what a kept table says, its files under this archive's
+    /// root: for a test of what reads one.
+    #[cfg(test)]
+    pub(crate) fn of(table: &str, archive: &str) -> Result<Self, String> {
+        let mut catalogue = Self::default();
+        catalogue.add(table.as_bytes(), archive)?;
+        Ok(catalogue)
+    }
+
     /// Add what a kept table says, its files under this archive's root.
     fn add(&mut self, table: &[u8], archive: &str) -> Result<(), String> {
         let text =
@@ -340,22 +357,29 @@ impl Catalogue {
                 return Err("a kept index that is not one".to_owned());
             };
             self.names.insert((*name).to_owned());
-            self.entries
-                .entry((
-                    (*name).to_owned(),
-                    (*version).to_owned(),
-                    (*architecture).to_owned(),
-                ))
-                .or_insert_with(|| Entry {
-                    sha256: (*sha256).to_owned(),
-                    url: format!("{archive}/{file}"),
-                });
+            let key = (
+                (*name).to_owned(),
+                (*version).to_owned(),
+                (*architecture).to_owned(),
+            );
+            let url = format!("{archive}/{file}");
+            if !self.entries.contains_key(&key) {
+                self.at.insert(url.clone(), key.clone());
+                self.entries.insert(
+                    key,
+                    Entry {
+                        sha256: (*sha256).to_owned(),
+                        url,
+                    },
+                );
+            }
         }
         Ok(())
     }
 }
 
-fn sha256(bytes: &[u8]) -> String {
+/// The SHA-256 of `bytes`, in hex.
+pub(crate) fn sha256(bytes: &[u8]) -> String {
     crate::keys::digest(bytes)
         .iter()
         .fold(String::with_capacity(64), |mut out, byte| {

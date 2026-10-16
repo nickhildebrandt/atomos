@@ -125,10 +125,15 @@ const CACHED: &[(&str, &str)] = &[
     ("lists", "var/lib/apt/lists"),
 ];
 
-/// Where a build without the shared cache keeps apt's downloads instead: a
-/// directory of its own beside the tree, emptied before every run, bound where
-/// the cache would be.
+/// Where a build without the shared cache keeps the packages instead: a
+/// directory of its own beside the tree, for as long as the build lasts, bound
+/// where the cache would be.
 const UNKEPT: &str = "unkept";
+
+/// What a program asked through [`Sandbox::ask`] said, beside the tree, and
+/// the mark that tells the inside to keep it there rather than log it.
+const ANSWER: &str = "answer";
+const ASKING: &str = "asking";
 
 /// What is mounted into the tree besides `/proc`, and therefore not part of
 /// it.
@@ -147,25 +152,6 @@ const MOUNTS: &[&str] = &["sys", "dev"];
 /// one by one, and nothing that reaches its disks, its terminals or its
 /// shared memory.
 const DEVICES: &[&str] = &["null", "zero", "full", "random", "urandom", "tty"];
-
-/// How the program inside resolves a name.
-///
-/// The builder's own file, bound over the image's for as long as the sandbox
-/// lasts. Two reasons, and the second is the one that was a defect:
-///
-/// - **It is their network.** A build that fetches packages resolves through
-///   the resolver the build machine uses — which may be the only one that can
-///   see an internal mirror, and is in any case the operator's contract (Q-035).
-/// - **The image's own file must not be what the build used.** The base image
-///   ships one naming Cloudflare, so until this existed every build resolved
-///   through a third party nobody had asked, and every image shipped that
-///   third party as its resolver. The file is emptied when the base image
-///   becomes a tree, and this puts something usable over it for the duration
-///   and takes it away again.
-///
-/// A build machine without one is left alone: glibc with an empty file asks the
-/// local machine, which is exactly what it would do with no file at all.
-const RESOLVER: &str = "etc/resolv.conf";
 
 /// Why a sandbox did not do what was asked.
 #[derive(Debug, thiserror::Error)]
@@ -376,6 +362,53 @@ impl Sandbox {
         self
     }
 
+    /// Where the package cache is: the shared one, or this build's own --
+    /// [`UNKEPT`], beside its tree, for a build that keeps none (`--fresh`).
+    /// Either way it lasts from one run to the next, since the build puts
+    /// there what the programs read before they run (§15.5).
+    fn packages(&self) -> PathBuf {
+        self.packages
+            .clone()
+            .unwrap_or_else(|| self.work.join(UNKEPT))
+    }
+
+    /// Run one program and answer what it wrote on its standard output.
+    ///
+    /// A run's programs speak to the log, every one of them in the order they
+    /// said it. Asked, the one program's standard output goes to a file beside
+    /// the tree instead -- opened by the inside, this project's own code,
+    /// before the root changes, as the status is -- and that file is the
+    /// answer; what it says on its standard error still goes to the log. What
+    /// the program changed of the image is kept, as for a run.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::run`], and [`Error::Io`] when what it said cannot be read.
+    pub fn ask(
+        &self,
+        image: &mut Rootfs,
+        command: &[String],
+        environment: &BTreeMap<String, String>,
+    ) -> Result<Vec<u8>, Error> {
+        let (asking, answer) = (self.work.join(ASKING), self.work.join(ANSWER));
+        let _ = std::fs::remove_file(&answer);
+        std::fs::write(&asking, b"").map_err(|source| Error::Io {
+            path: asking.display().to_string(),
+            source,
+        })?;
+        let ran = self.run(image, &[command.to_vec()], environment);
+        // Taken away whichever way it went: a run after this one is no question.
+        let _ = std::fs::remove_file(&asking);
+        let said = ran.and_then(|()| {
+            std::fs::read(&answer).map_err(|source| Error::Io {
+                path: answer.display().to_string(),
+                source,
+            })
+        });
+        let _ = std::fs::remove_file(&answer);
+        said
+    }
+
     /// Start the inside, give it its ids, and wait for it.
     ///
     /// With no commands it is a sandbox that does nothing, which is what
@@ -566,26 +599,15 @@ impl Sandbox {
             materialise(image, &root.join(BASE)).map_err(at)?
         };
         std::fs::write(self.work.join(MANIFEST), manifest.encode()).map_err(at)?;
-        let _ = std::fs::remove_file(self.work.join(PACKAGES));
-        if let Some(packages) = &self.packages {
-            for (part, _) in CACHED {
-                std::fs::create_dir_all(packages.join(part)).map_err(at)?;
-            }
-            std::fs::write(
-                self.work.join(PACKAGES),
-                packages.as_os_str().as_encoded_bytes(),
-            )
-            .map_err(at)?;
-        } else {
-            // Somewhere for apt's downloads that is not the tree, and empty:
-            // what an earlier run left is handed back to the builder inside,
-            // so it can be taken away out here.
-            let unkept = self.work.join(UNKEPT);
-            let _ = std::fs::remove_dir_all(&unkept);
-            for (part, _) in CACHED {
-                std::fs::create_dir_all(unkept.join(part)).map_err(at)?;
-            }
+        let packages = self.packages();
+        for (part, _) in CACHED {
+            std::fs::create_dir_all(packages.join(part)).map_err(at)?;
         }
+        std::fs::write(
+            self.work.join(PACKAGES),
+            packages.as_os_str().as_encoded_bytes(),
+        )
+        .map_err(at)?;
         // What changed comes back written down -- after a large package, a
         // few hundred megabytes: through a named pipe, read while the inside
         // writes it, rather than written to the disk and read back once the
@@ -631,9 +653,6 @@ impl Sandbox {
             )
         });
         let _ = std::fs::remove_file(&path);
-        // What apt downloaded for this run alone, handed back to the builder
-        // inside: gone now rather than when the sandbox is.
-        let _ = std::fs::remove_dir_all(self.work.join(UNKEPT));
         entered?;
         let unreadable = |why: String| Error::Io {
             path: path.display().to_string(),
@@ -1025,7 +1044,11 @@ fn namespaces(work: &Path, arguments: &[String]) -> Result<(), Error> {
             | rustix::thread::UnshareFlags::NEWNS
             | rustix::thread::UnshareFlags::NEWUTS
             | rustix::thread::UnshareFlags::NEWPID
-            | rustix::thread::UnshareFlags::NEWIPC,
+            | rustix::thread::UnshareFlags::NEWIPC
+            // And a network of their own with nothing in it (§15.5): the
+            // build fetches what the programs install from, before they run,
+            // and they reach nothing -- not the mirror, not the build machine.
+            | rustix::thread::UnshareFlags::NEWNET,
     )
     .map_err(|error| Error::Unavailable {
         why: format!(
@@ -1170,7 +1193,7 @@ fn first_process(work: &Path, arguments: &[String]) -> Result<(), Error> {
     }
     take_away_what_was_made(&merged, &mounted.made)?;
     drop(queue);
-    take_the_system_away(&merged, &mounted.resolves)?;
+    take_the_system_away(&merged)?;
     rustix::mount::unmount(&merged, rustix::mount::UnmountFlags::DETACH).map_err(|error| {
         Error::Unavailable {
             why: format!("the overlay could not be taken down: {error}"),
@@ -1270,6 +1293,13 @@ fn runner(work: &Path, commands: &[Vec<String>]) -> Result<(), Error> {
     // Opened before the overlay becomes the root, because afterwards there is
     // no way back out to where the build is looking for it.
     let mut status_file = std::fs::File::create(work.join(STATUS)).map_err(at)?;
+    // And where the one program's standard output goes when it is asked
+    // rather than run: beside the tree, read by the build.
+    let answer = if work.join(ASKING).exists() {
+        Some(std::fs::File::create(work.join(ANSWER)).map_err(at)?)
+    } else {
+        None
+    };
 
     // A session of its own, with no terminal: the one the build was started
     // from would otherwise be every program's `/dev/tty`, to write to and read
@@ -1312,7 +1342,7 @@ fn runner(work: &Path, commands: &[Vec<String>]) -> Result<(), Error> {
         path: "/dev".to_owned(),
         source,
     })?;
-    run_in_order(commands, &mut status_file)
+    run_in_order(commands, &mut status_file, answer.as_ref())
 }
 
 /// Make the tree the root, with the build machine's root gone rather than
@@ -1355,19 +1385,15 @@ fn name_the_machine() -> Result<(), Error> {
     })
 }
 
-/// Take what [`mount_the_system`] and [`give_it_a_way_to_resolve`] put in the
-/// tree back out, before the overlay is taken down, so that what comes back
-/// is the image and not the machine it was built on.
+/// Take what [`mount_the_system`] put in the tree back out, before the
+/// overlay is taken down, so that what comes back is the image and not the
+/// machine it was built on.
 ///
 /// Not ignored when one fails, like the package cache: the overlay is taken
-/// down with everything mounted in it, and a link put back through a bind
-/// still in place would be put back on the build machine.
-fn take_the_system_away(merged: &Path, resolves: &Resolving) -> Result<(), Error> {
-    let binds = MOUNTS
-        .iter()
-        .copied()
-        .chain((*resolves != Resolving::Not).then_some(RESOLVER));
-    for place in binds {
+/// down with everything mounted in it, and what is read back then would be
+/// read through a bind of the build machine's.
+fn take_the_system_away(merged: &Path) -> Result<(), Error> {
+    for place in MOUNTS {
         rustix::mount::unmount(
             merged.join(place),
             rustix::mount::UnmountFlags::DETACH | rustix::mount::UnmountFlags::NOFOLLOW,
@@ -1379,15 +1405,6 @@ fn take_the_system_away(merged: &Path, resolves: &Resolving) -> Result<(), Error
             ),
         })?;
     }
-    if let Resolving::InsteadOf(link) = resolves {
-        let (etc, name) = parent_in_the_tree(merged, RESOLVER)?;
-        rustix::fs::unlinkat(&etc, name, rustix::fs::AtFlags::empty())
-            .and_then(|()| rustix::fs::symlinkat(link, &etc, name))
-            .map_err(|source| Error::Io {
-                path: merged.join(RESOLVER).display().to_string(),
-                source: source.into(),
-            })?;
-    }
     Ok(())
 }
 
@@ -1397,7 +1414,11 @@ fn take_the_system_away(merged: &Path, resolves: &Resolving) -> Result<(), Error
 /// it. The status goes into a file opened before the root was changed: the build's own
 /// directory is not reachable from in here, and this is the one thing the
 /// build cannot work out for itself.
-fn run_in_order(commands: &[Vec<String>], status_file: &mut std::fs::File) -> Result<(), Error> {
+fn run_in_order(
+    commands: &[Vec<String>],
+    status_file: &mut std::fs::File,
+    answer: Option<&std::fs::File>,
+) -> Result<(), Error> {
     for command in commands {
         // A program's standard error goes where its standard output does,
         // which the build reads as what the programs said, in the order they
@@ -1409,9 +1430,17 @@ fn run_in_order(commands: &[Vec<String>], status_file: &mut std::fs::File) -> Re
                 path: "standard output".to_owned(),
                 source,
             })?;
+        let said = match answer {
+            Some(answer) => Stdio::from(answer.try_clone().map_err(|source| Error::Io {
+                path: "the answer".to_owned(),
+                source,
+            })?),
+            None => Stdio::inherit(),
+        };
         let status = Command::new(&command[0])
             .args(&command[1..])
             .current_dir("/")
+            .stdout(said)
             // Nothing in here has anything to read: a maintainer script that
             // asks a question gets an answer immediately rather than waiting
             // for one that is never coming.
@@ -1450,7 +1479,8 @@ fn run_in_order(commands: &[Vec<String>], status_file: &mut std::fs::File) -> Re
 const RAN: &str = "ran";
 
 /// Bind the package cache over the tree -- the shared one, or this build's
-/// [`UNKEPT`] directory when it has none, which is what `--fresh` asks for.
+/// [`UNKEPT`] directory when it has none, which is what `--fresh` asks for:
+/// the run is told which.
 ///
 /// Answers where it is in the tree, so that it can be handed back and taken
 /// away again, and the mount points that had to be made for it, which go too.
@@ -1581,21 +1611,6 @@ struct Mounted {
     cached: Vec<Bound>,
     /// The mount points made for it, in the order they were made.
     made: Vec<String>,
-    /// How the build machine's resolver was put in the tree.
-    resolves: Resolving,
-}
-
-/// How the build machine's resolver was put in the tree, which is undone.
-#[derive(Debug, Clone, PartialEq, Eq)]
-enum Resolving {
-    /// It was not: the builder has none, or the image has no file to put it
-    /// over.
-    Not,
-    /// Bound over the image's file.
-    Over,
-    /// Bound over an empty file put where the image's link was, which is put
-    /// back as it was, pointing where it pointed.
-    InsteadOf(PathBuf),
 }
 
 /// The overlay the programs run on, and what they need that is not part of
@@ -1638,16 +1653,8 @@ fn mount_the_system(work: &Path, root: &Path) -> Result<(PathBuf, Mounted), Erro
     let dev = place(root, "dev")?;
     a_dev_of_its_own(&dev)?;
 
-    let resolves = give_it_a_way_to_resolve(root)?;
     let (cached, made) = bind_the_package_cache(work, root)?;
-    Ok((
-        root.to_path_buf(),
-        Mounted {
-            cached,
-            made,
-            resolves,
-        },
-    ))
+    Ok((root.to_path_buf(), Mounted { cached, made }))
 }
 
 /// Make every mount at or below a place read-only: a recursive bind is
@@ -1772,53 +1779,6 @@ fn lay_the_overlay(root: &Path) -> Result<PathBuf, Error> {
         ),
     })?;
     Ok(root.join(MERGED))
-}
-
-/// Put the builder's resolver over the image's, if the builder has one, and
-/// say how -- which is what has to be undone.
-///
-/// Never through a link: an image whose `/etc/resolv.conf` is one -- a machine
-/// that joins networks has it point into `/run`, where NetworkManager writes
-/// -- has the link set aside for the run, an empty file in its place to bind
-/// onto, and the link put back as it was afterwards. Following it from out
-/// here could follow it onto the build machine. Not an error when the bind
-/// fails or there is nothing to bind onto: the build ends up where it would
-/// have been anyway, with a package fetch that cannot resolve the mirror and
-/// says so in the words the mirror's own client uses.
-fn give_it_a_way_to_resolve(root: &Path) -> Result<Resolving, Error> {
-    let theirs = PathBuf::from("/").join(RESOLVER);
-    let target = place(root, "etc")?.join("resolv.conf");
-    if !theirs.is_file() {
-        return Ok(Resolving::Not);
-    }
-    let Ok(found) = std::fs::symlink_metadata(&target) else {
-        return Ok(Resolving::Not);
-    };
-    if found.is_file() {
-        return Ok(if rustix::mount::mount_bind(&theirs, &target).is_ok() {
-            Resolving::Over
-        } else {
-            Resolving::Not
-        });
-    }
-    if !found.is_symlink() {
-        return Ok(Resolving::Not);
-    }
-    let io = |source| Error::Io {
-        path: target.display().to_string(),
-        source,
-    };
-    let link = std::fs::read_link(&target).map_err(io)?;
-    std::fs::remove_file(&target).map_err(io)?;
-    std::fs::File::create(&target).map_err(io)?;
-    if rustix::mount::mount_bind(&theirs, &target).is_ok() {
-        return Ok(Resolving::InsteadOf(link));
-    }
-    // Put back at once: nothing is bound, so nothing has to be undone later.
-    std::fs::remove_file(&target)
-        .and_then(|()| std::os::unix::fs::symlink(&link, &target))
-        .map_err(io)?;
-    Ok(Resolving::Not)
 }
 
 /// A `/dev` of the sandbox's own: an empty filesystem with [`DEVICES`] bound
@@ -2077,12 +2037,21 @@ impl atomos_modulekit::Sandbox for Sandbox {
         ran
     }
 
-    /// The shared package cache's indexes, when this sandbox uses it: what
-    /// stays there from one run to the next.
-    fn kept_indexes(&self) -> Option<std::path::PathBuf> {
-        self.packages
-            .as_ref()
-            .map(|packages| packages.join("lists"))
+    /// The package cache, shared or this build's own: what stays there from
+    /// one run to the next.
+    fn kept_packages(&self) -> Option<std::path::PathBuf> {
+        Some(self.packages())
+    }
+
+    fn ask(
+        &self,
+        image: &mut Rootfs,
+        command: &[String],
+        environment: &BTreeMap<String, String>,
+    ) -> Result<Vec<u8>, atomos_modulekit::sandbox::Refusal> {
+        tracing::debug!("asked in the sandbox: {}", command.join(" "));
+        Self::ask(self, image, command, environment)
+            .map_err(|error| atomos_modulekit::sandbox::Refusal(atomos_modulekit::said(&error)))
     }
 
     /// What can be checked without starting anything: a range of ids for this

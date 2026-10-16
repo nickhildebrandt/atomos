@@ -116,33 +116,21 @@ const TWO: &str = "name: gw\npackages:\n  - vim\n  - tcpdump\n";
 // --- what it asks for --------------------------------------------------
 
 #[test]
-fn the_index_is_updated_and_then_the_packages_are_installed() {
+fn the_packages_are_installed_and_nothing_refreshes_the_index() {
     let sandbox = Recording::default();
     build(TWO, &sandbox);
 
     let asked = sandbox.asked.lock().expect("nothing else holds it").clone();
     // Two per call, and the firewall makes one of its own -- what matters is
-    // that each call is an update followed by an install rather than a shell
-    // line doing both.
+    // that each call is an install followed by tidying rather than a shell
+    // line doing both, and that no call refreshes the indexes: the ones apt
+    // reads are the ones the build verified (§15.5).
     assert_eq!(asked[0][0], "/usr/bin/apt-get", "from the image, by path");
-    assert_eq!(asked[0][1], "update");
-    assert_eq!(asked[1][1], "install");
-    assert!(asked.len() >= 2, "{asked:?}");
-}
-
-#[test]
-fn an_index_that_could_not_be_fetched_stops_the_step() {
-    // §13: the package cache is checked for freshness every time. apt-get update
-    // that cannot reach the mirror warns, exits 0 and leaves the cache's old
-    // lists in place -- so it has to be told that a failed fetch is a failure.
-    let sandbox = Recording::default();
-    build(TWO, &sandbox);
-
-    let asked = sandbox.asked.lock().expect("nothing else holds it").clone();
+    assert_eq!(asked[0][1], "install");
+    assert_eq!(asked[1][1], "autoclean");
     assert!(
-        asked[0].contains(&"--option=APT::Update::Error-Mode=any".to_owned()),
-        "{:?}",
-        asked[0]
+        asked.iter().all(|command| command[1] != "update"),
+        "{asked:?}"
     );
 }
 
@@ -587,14 +575,27 @@ fn an_image_that_does_not_say_what_it_is_gets_no_packages() {
     assert!(error.to_string().contains("VERSION_CODENAME"), "{error}");
 }
 
-/// A sandbox that says whether the package indexes are already this build's
-/// state.
-struct Indexed {
-    current: bool,
+/// A sandbox that answers what apt would fetch as apt answers it, and
+/// remembers what it was asked and what it was asked to fetch.
+struct Answering {
+    answer: &'static str,
     recording: Recording,
+    asked: Mutex<Vec<Vec<String>>>,
+    fetched: Mutex<Vec<atomos_modulekit::sandbox::Wanted>>,
 }
 
-impl Sandbox for Indexed {
+impl Answering {
+    fn saying(answer: &'static str) -> Self {
+        Self {
+            answer,
+            recording: Recording::default(),
+            asked: Mutex::new(Vec::new()),
+            fetched: Mutex::new(Vec::new()),
+        }
+    }
+}
+
+impl Sandbox for Answering {
     fn run(
         &self,
         image: &mut Rootfs,
@@ -603,48 +604,128 @@ impl Sandbox for Indexed {
     ) -> Result<(), Refusal> {
         self.recording.run(image, commands, environment)
     }
-    fn indexes_current(&self) -> bool {
-        self.current
+    fn ask(
+        &self,
+        _: &mut Rootfs,
+        command: &[String],
+        _: &BTreeMap<String, String>,
+    ) -> Result<Vec<u8>, Refusal> {
+        self.asked
+            .lock()
+            .expect("nothing else holds it")
+            .push(command.to_vec());
+        Ok(self.answer.as_bytes().to_vec())
+    }
+    fn fetch(&self, wanted: &[atomos_modulekit::sandbox::Wanted]) -> Result<(), Refusal> {
+        self.fetched
+            .lock()
+            .expect("nothing else holds it")
+            .extend(wanted.iter().cloned());
+        Ok(())
     }
 }
 
+/// Install `vim` through `sandbox`.
+fn install_vim(sandbox: &dyn Sandbox) -> Result<(), atomos_modulekit::Error> {
+    let mut image = base::image();
+    let written = atomos_modulekit::Written::default();
+    let sources = Sources::new("/nonexistent");
+    let mut build = atomos_modulekit::Build {
+        image: &mut image,
+        sources: &sources,
+        sandbox,
+        written: &written,
+    };
+    atomos_modules::apt::install(
+        &mut build,
+        &atomos_modules::apt::Request {
+            packages: vec!["vim".to_owned()],
+        },
+    )
+}
+
+/// What apt says for `--print-uris`: each file it would download, its
+/// address quoted, and a hash at the end.
+const WOULD_FETCH: &str = "\
+'http://deb.debian.org/debian/pool/main/v/vim/vim_9.1.1230-2_amd64.deb' vim_9.1.1230-2_amd64.deb 1874504 MD5Sum:0f4f1cfb8fd3c3ad4b2b7f2c38b0e0d1
+'http://deb.debian.org/debian/pool/main/g/glibc/libc6_2.41-12%2bdeb13u4_amd64.deb' libc6_2.41-12+deb13u4_amd64.deb 2846580 MD5Sum:5559581916477ef1f57ea9f82cecf22e
+";
+
 #[test]
-fn the_index_is_not_refreshed_where_the_build_put_the_one_it_verified() {
-    // §15.5, Q-117: where the indexes apt reads are the ones the build
-    // verified, a step installs from them without asking the archive itself;
-    // where that cannot be told, it refreshes them.
-    for current in [false, true] {
-        let sandbox = Indexed {
-            current,
-            recording: Recording::default(),
-        };
-        let mut image = base::image();
-        let written = atomos_modulekit::Written::default();
-        let sources = Sources::new("/nonexistent");
-        let mut build = atomos_modulekit::Build {
-            image: &mut image,
-            sources: &sources,
-            sandbox: &sandbox,
-            written: &written,
-        };
-        atomos_modules::apt::install(
-            &mut build,
-            &atomos_modules::apt::Request {
-                packages: vec!["vim".to_owned()],
+fn apt_says_what_it_would_fetch_and_the_build_fetches_it_before_the_install() {
+    // §15.5: apt reaches no network. It is asked, with the install's own
+    // arguments, which files the install would download; the build fetches
+    // those for it; then it installs from what is there.
+    let sandbox = Answering::saying(WOULD_FETCH);
+    install_vim(&sandbox).unwrap_or_else(|error| panic!("{error}"));
+
+    let asked = sandbox.asked.lock().expect("nothing else holds it").clone();
+    let installed = sandbox
+        .recording
+        .asked
+        .lock()
+        .expect("nothing else holds it")
+        .clone();
+    assert_eq!(asked.len(), 1, "{asked:?}");
+    let mut install = installed[0].clone();
+    install.retain(|argument| argument != "vim");
+    let mut question = asked[0].clone();
+    question.retain(|argument| !["vim", "--print-uris", "--quiet=2"].contains(&argument.as_str()));
+    assert_eq!(question, install, "the same arguments as the install's");
+    assert!(asked[0].contains(&"--print-uris".to_owned()), "{asked:?}");
+    assert_eq!(installed[0].last().map(String::as_str), Some("vim"));
+
+    let fetched = sandbox
+        .fetched
+        .lock()
+        .expect("nothing else holds it")
+        .clone();
+    assert_eq!(
+        fetched,
+        [
+            atomos_modulekit::sandbox::Wanted {
+                url: "http://deb.debian.org/debian/pool/main/v/vim/vim_9.1.1230-2_amd64.deb"
+                    .to_owned(),
+                file: "vim_9.1.1230-2_amd64.deb".to_owned(),
+                size: 1_874_504,
             },
-        )
-        .unwrap_or_else(|error| panic!("{error}"));
-        let asked = sandbox
-            .recording
-            .asked
-            .lock()
-            .expect("nothing else holds it")
-            .clone();
-        let verbs: Vec<&str> = asked.iter().map(|command| command[1].as_str()).collect();
-        if current {
-            assert_eq!(verbs, ["install", "autoclean"], "{asked:?}");
-        } else {
-            assert_eq!(verbs, ["update", "install", "autoclean"], "{asked:?}");
-        }
+            atomos_modulekit::sandbox::Wanted {
+                url: "http://deb.debian.org/debian/pool/main/g/glibc/\
+                      libc6_2.41-12%2bdeb13u4_amd64.deb"
+                    .to_owned(),
+                file: "libc6_2.41-12+deb13u4_amd64.deb".to_owned(),
+                size: 2_846_580,
+            },
+        ]
+    );
+}
+
+#[test]
+fn what_apt_says_it_would_fetch_and_is_not_a_file_is_refused() {
+    // What apt says is what the build fetches: a line read wrong would be a
+    // file fetched wrong, or one put where it does not belong.
+    for said in [
+        "http://x/a.deb a.deb 1 MD5Sum:00\n",
+        "'http://x/a.deb' a.deb\n",
+        "'http://x/a.deb' a.deb many MD5Sum:00\n",
+        "'http://x/a.deb' ../a.deb 1 MD5Sum:00\n",
+        "'http://x/a' a.tar 1 MD5Sum:00\n",
+    ] {
+        let sandbox = Answering::saying(Box::leak(said.to_owned().into_boxed_str()));
+        let refused = install_vim(&sandbox).expect_err(said);
+        assert!(
+            refused
+                .to_string()
+                .contains("which is not a file and its size"),
+            "{said:?}: {refused}"
+        );
+        assert!(
+            sandbox
+                .fetched
+                .lock()
+                .expect("nothing else holds it")
+                .is_empty(),
+            "nothing fetched for {said:?}"
+        );
     }
 }

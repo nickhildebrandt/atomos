@@ -136,7 +136,7 @@ part of the grant and are checkable:
 | --- | --- |
 | **Where** | Inside the build sandbox (§15.4), never in the builder's own process |
 | **Which binary** | The one in the image being built. Never the host's, and never from a `PATH` |
-| **Network** | Nothing beyond the configured mirror |
+| **Network** | None. The build fetches from the configured mirror for them — the indexes it verified, and each package held to the hash they name — before they run |
 | **Environment** | Fixed by the module: non-interactive, no recommends, no prompts |
 
 Those four are also the module's §5a standards, which is the point: the
@@ -2011,8 +2011,9 @@ There are exactly **eight** granted exceptions, and all eight are named here:
 5. **The package module may invoke `apt` and `dpkg`** — and what they run,
    which is the maintainer scripts the packages carry — under the four
    conditions in [§3](#3-unsafe-and-the-no-c-policy): inside the build sandbox,
-   from the image being built, with no network beyond the configured mirror,
-   and in an environment the module fixes.
+   from the image being built, with no network beyond the configured mirror —
+   none of their own at all: the build fetches from it for them — and in an
+   environment the module fixes.
 
    The justification is that this module's declared work *is* the controlled
    execution of foreign software, and the only alternative is reimplementing
