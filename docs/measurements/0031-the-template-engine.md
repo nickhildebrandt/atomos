@@ -188,7 +188,8 @@ edition = "2024"
 publish = false
 
 [dependencies]
-minijinja = { path = "../atomos-b32bc76/third_party/minijinja", default-features = false, features = ["builtins", "debug", "fuel", "serde"] }
+# MiniJinja 2.24.0 with the Q-104 patch, as that commit carried it in its tree
+minijinja = { path = "../atomos-b32bc76/<the carried copy>", default-features = false, features = ["builtins", "debug", "fuel", "serde"] }
 atomos-jinja = { path = "../atomos/crates/atomos-jinja" }
 
 [profile.release]

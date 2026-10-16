@@ -203,28 +203,6 @@ crates, and duplicate versions of the same crate.
 The `deps` stage fails when a direct dependency in any `Cargo.toml` has no
 corresponding entry under `docs/decisions/`.
 
-### A fix a dependency has not released is carried, and dropped again
-
-When a dependency has a fault that matters here and no release fixes it, the fix
-is carried rather than waited for (Q-104): the published release, unpacked under
-[`third_party/`](third_party/README.md), one patch file beside it, and
-`[patch.crates-io]` pointing at it — in the workspace and in `fuzz/`, which
-resolves its own graph. Nothing else in the copy changes; the patch is the whole
-of what is ours, and each change in it is commented as atomos's. A test of the
-fault fails against the release.
-
-It is carried **only until a release has the fix**. `third_party/README.md`
-lists each carried crate with its release, the checksum of the release's
-archive, its patch and the newest release checked; when a newer one is out, it
-is read for the fix and either taken in place of the copy or written down as
-checked.
-
-**Enforcement:** the `deps` stage checks that every copy is exactly its release
-plus its patch, against the release's archive and checksum. In the merge tier it
-asks crates.io for the newest stable release of each carried crate and fails
-when it is newer than the one checked. `tracked_files` leaves the copies out of
-every check this repository holds its own code to.
-
 ## §5 Workspace and dependency direction
 
 All twenty crates are created on day one, even while empty. Cutting a grown

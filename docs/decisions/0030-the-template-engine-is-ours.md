@@ -10,7 +10,8 @@ found three faults in it that template text reaches — a repeated sequence's
 length multiplied unchecked, an empty one repeated walked as that many turns of
 nothing, a long one printed walked to its end after the output had refused it
 — and the owner chose not to report them but to carry the fix (Q-104): the
-release under `third_party/`, one patch beside it, until a release mended them.
+published release copied into the repository, one patch beside it, until a
+release mended them.
 3.0.0, checked the day before, mended two its own way and not the third, and
 brought a new allocation of its own.
 
@@ -148,9 +149,10 @@ MiniJinja's fixes no longer arrive by themselves, and nobody needs them to:
 the engine is held to Jinja2 directly, by the recorded cases and the oracle
 that asks Jinja2 again, rather than through MiniJinja's authors.
 
-`third_party/` carries nothing now; the rule for carrying a fix (§4) stays, for
-the next dependency that needs one. The workspace has twenty crates (§5), the
-new one depending on nothing and `atomos-template` on it.
+The copy and its patch are gone, and with them the rule for carrying a
+dependency's fix and the directory it lived in (the owner, 2026-10-16). The
+workspace has twenty crates (§5), the new one depending on nothing and
+`atomos-template` on it.
 
 Templates are no slower ([measurement 0031](../measurements/0031-the-template-engine.md)):
 `|format` a quarter to a third faster than MiniJinja, a filter applying a
