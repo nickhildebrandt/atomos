@@ -62,23 +62,48 @@ pub(crate) const CLOSE: char = '\u{e001}';
 /// stack that runs out.
 const DEEPEST: usize = 64;
 
-/// A value as YAML needs to know it, counting what it holds into `held`.
+/// The most values a configuration prints, all its prints together: every
+/// item of a list or a table, and the list or the table itself (Q-129). What
+/// a printed value costs is mostly its count -- the parser that holds the
+/// result to what was meant (0021) keeps an account of every one, several
+/// hundred bytes each -- so the count is bounded where the bytes are not.
+pub(crate) const MOST_VALUES: usize = 100_000;
+
+/// What the values a configuration prints add up to, as they are walked.
+#[derive(Debug, Default, Clone, Copy)]
+pub(crate) struct Tally {
+    /// What they hold, a byte of text a byte and a value one: bounded like
+    /// the text.
+    pub(crate) held: usize,
+    /// How many there are, bounded at [`MOST_VALUES`].
+    pub(crate) values: usize,
+}
+
+/// A value as YAML needs to know it, counting it into `tally`.
 ///
 /// # Errors
 ///
-/// The reason, for a value nested past [`DEEPEST`] or one the engine cannot
-/// walk.
-pub(crate) fn printed(value: &atomos_jinja::Value, held: &mut usize) -> Result<Printed, String> {
-    of(value, held, 0)
+/// The reason, for a value nested past [`DEEPEST`], one past
+/// [`MOST_VALUES`], or one the engine cannot walk.
+pub(crate) fn printed(value: &atomos_jinja::Value, tally: &mut Tally) -> Result<Printed, String> {
+    of(value, tally, 0)
 }
 
-fn of(value: &atomos_jinja::Value, held: &mut usize, depth: usize) -> Result<Printed, String> {
+fn of(value: &atomos_jinja::Value, tally: &mut Tally, depth: usize) -> Result<Printed, String> {
     use atomos_jinja::ValueKind;
 
     if depth > DEEPEST {
         return Err(format!("a value nested more than {DEEPEST} deep"));
     }
-    *held += 1;
+    // Counted before it is walked, so that the walk stops at the bound
+    // rather than after it.
+    tally.values += 1;
+    if tally.values > MOST_VALUES {
+        return Err(format!(
+            "it prints more than {MOST_VALUES} values, which no configuration comes near"
+        ));
+    }
+    tally.held += 1;
     let walked = |error: atomos_jinja::Error| format!("a value that cannot be walked: {error}");
     Ok(match value.kind() {
         ValueKind::Undefined | ValueKind::None => Printed::Nothing,
@@ -88,7 +113,7 @@ fn of(value: &atomos_jinja::Value, held: &mut usize, depth: usize) -> Result<Pri
             value
                 .try_iter()
                 .map_err(walked)?
-                .map(|item| of(&item, held, depth + 1))
+                .map(|item| of(&item, tally, depth + 1))
                 .collect::<Result<_, _>>()?,
         ),
         ValueKind::Map => {
@@ -96,8 +121,8 @@ fn of(value: &atomos_jinja::Value, held: &mut usize, depth: usize) -> Result<Pri
             for key in value.try_iter().map_err(walked)? {
                 let item = value.get_item(&key).map_err(walked)?;
                 let name = key.to_string();
-                *held += name.len();
-                entries.push((name, of(&item, held, depth + 1)?));
+                tally.held += name.len();
+                entries.push((name, of(&item, tally, depth + 1)?));
             }
             Printed::Table(entries)
         }
@@ -107,7 +132,7 @@ fn of(value: &atomos_jinja::Value, held: &mut usize, depth: usize) -> Result<Pri
             let text = value
                 .as_str()
                 .map_or_else(|| value.to_string(), str::to_owned);
-            *held += text.len();
+            tally.held += text.len();
             Printed::Text(text)
         }
     })
@@ -162,6 +187,8 @@ struct Scalar {
     span: std::ops::Range<usize>,
     /// The lines it is on, from one.
     lines: std::ops::RangeInclusive<usize>,
+    /// How far its content is indented, for a block scalar a value is in.
+    indentation: std::cell::OnceCell<usize>,
 }
 
 /// The rendered text with every mark replaced by the value it stands for.
@@ -215,16 +242,16 @@ pub(crate) fn placed(rendered: &str, printed: &[Printed]) -> Result<String, Unpl
     let unread_from = broken
         .as_ref()
         .map_or(usize::MAX, |error| error.marker().index());
-    let parsed = Parsed::of(rendered, &read);
+    let parsed = Parsed::of(rendered, &read, &marks);
     let mut placements = Vec::with_capacity(marks.len());
-    for mark in &marks {
+    for (mark, place) in marks.iter().zip(&parsed.places) {
         // Past the fault nothing is read, and the value goes in whole; what
         // it may not do is make that part readable, which is checked below.
         let placement = if mark.at >= unread_from {
             Placement::Whole
         } else {
             parsed
-                .placement(mark, &printed[mark.number])
+                .placement(*place, mark, &printed[mark.number])
                 .map_err(|why| refuse(mark, why))?
         };
         placements.push(placement);
@@ -240,55 +267,94 @@ pub(crate) fn placed(rendered: &str, printed: &[Printed]) -> Result<String, Unpl
     Ok(out)
 }
 
-/// What the parser made of the rendered text, as far as it read it.
+/// What the parser made of the rendered text, as far as it read it, and
+/// where in it each mark is.
 struct Parsed<'a> {
     scalars: Vec<Scalar>,
-    /// Where each comment is, in characters.
-    comments: Vec<std::ops::Range<usize>>,
+    /// Where each mark is, in the order of the marks.
+    places: Vec<Place>,
     lines: Vec<&'a str>,
 }
 
+/// Where a mark is in what the parser read.
+#[derive(Debug, Clone, Copy)]
+enum Place {
+    /// Whole in a scalar, by its place among the scalars.
+    Scalar(usize),
+    /// In a comment.
+    Comment,
+    /// In neither: in an anchor, a tag or an alias.
+    Neither,
+}
+
 impl<'a> Parsed<'a> {
-    fn of(rendered: &'a str, read: &[(Event<'_>, granit_parser::Span)]) -> Self {
-        Self {
-            scalars: read
-                .iter()
-                .filter_map(|(event, span)| match event {
-                    Event::Scalar(_, style, ..) => Some(Scalar {
+    /// Each scalar and comment is asked only about the marks that start in
+    /// it: as many steps as there are marks and events, where asking each
+    /// mark about every scalar took that many again for each value. Scalars
+    /// and comments are stretches of the text that do not overlap, so a mark
+    /// is in one of them at most -- and the events need not come in the order
+    /// of the text, which a comment after a block scalar's header does not.
+    fn of(rendered: &'a str, read: &[(Event<'_>, granit_parser::Span)], marks: &[Mark]) -> Self {
+        let mut scalars = Vec::new();
+        let mut places = vec![Place::Neither; marks.len()];
+        for (event, span) in read {
+            let characters = span.start.index()..span.end.index();
+            match event {
+                Event::Scalar(_, style, ..) => {
+                    for index in starting_in(marks, &characters) {
+                        if marks[index].at + marks[index].length <= characters.end {
+                            places[index] = Place::Scalar(scalars.len());
+                        }
+                    }
+                    scalars.push(Scalar {
                         style: *style,
-                        span: span.start.index()..span.end.index(),
+                        span: characters,
                         lines: span.start.line()..=span.end.line(),
-                    }),
-                    _ => None,
-                })
-                .collect(),
-            comments: read
-                .iter()
-                .filter(|(event, _)| matches!(event, Event::Comment(..)))
-                .map(|(_, span)| span.start.index()..span.end.index())
-                .collect(),
+                        indentation: std::cell::OnceCell::new(),
+                    });
+                }
+                Event::Comment(..) => {
+                    for index in starting_in(marks, &characters) {
+                        places[index] = Place::Comment;
+                    }
+                }
+                _ => {}
+            }
+        }
+        Self {
+            scalars,
+            places,
             lines: rendered.lines().collect(),
         }
     }
 
-    /// How the value a mark stands for is written where the mark is.
+    /// How the value a mark stands for is written where the mark is, at
+    /// `place`.
     ///
     /// # Errors
     ///
     /// Why it cannot be, there.
-    fn placement(&self, mark: &Mark, value: &Printed) -> Result<Placement, String> {
-        let inside = self.scalars.iter().find(|scalar| {
-            scalar.span.start <= mark.at && mark.at + mark.length <= scalar.span.end
-        });
-        Ok(match inside {
-            Some(scalar) if scalar.style == ScalarStyle::Plain => {
+    fn placement(&self, place: Place, mark: &Mark, value: &Printed) -> Result<Placement, String> {
+        let scalar = match place {
+            Place::Scalar(index) => &self.scalars[index],
+            Place::Comment => return Ok(Placement::Comment),
+            Place::Neither => {
+                return Err(
+                    "a value where YAML has no value for it -- in an anchor, a tag or an \
+                            alias: print it where a value goes, or inside quotes"
+                        .to_owned(),
+                );
+            }
+        };
+        Ok(match scalar.style {
+            ScalarStyle::Plain => {
                 if scalar.span != (mark.at..mark.at + mark.length) {
                     return Err(against_text());
                 }
                 Placement::Whole
             }
-            Some(scalar) if scalar.style == ScalarStyle::DoubleQuoted => Placement::Double,
-            Some(scalar) if scalar.style == ScalarStyle::SingleQuoted => {
+            ScalarStyle::DoubleQuoted => Placement::Double,
+            ScalarStyle::SingleQuoted => {
                 let text = text_of(value, "single quotes")?;
                 if scalar.lines.start() != scalar.lines.end()
                     && text != text.trim_matches([' ', '\t'])
@@ -300,7 +366,7 @@ impl<'a> Parsed<'a> {
                 }
                 Placement::Single
             }
-            Some(scalar) => {
+            ScalarStyle::Literal | ScalarStyle::Folded => {
                 if scalar.style == ScalarStyle::Folded
                     && text_of(value, "a block scalar").is_ok_and(|text| text.contains('\n'))
                 {
@@ -311,24 +377,23 @@ impl<'a> Parsed<'a> {
                 if mark.at == scalar.span.start {
                     decides_no_indentation(value)?;
                 }
-                Placement::Block(indentation(&self.lines, scalar))
-            }
-            None if self
-                .comments
-                .iter()
-                .any(|comment| comment.contains(&mark.at)) =>
-            {
-                Placement::Comment
-            }
-            None => {
-                return Err(
-                    "a value where YAML has no value for it -- in an anchor, a tag or an \
-                            alias: print it where a value goes, or inside quotes"
-                        .to_owned(),
-                );
+                // Read once for the scalar, however many values are in it.
+                Placement::Block(
+                    *scalar
+                        .indentation
+                        .get_or_init(|| indentation(&self.lines, scalar)),
+                )
             }
         })
     }
+}
+
+/// The marks that start in `span`, a stretch of the text in characters, by
+/// their places among the marks: found by halving, the marks being in the
+/// order of the text.
+fn starting_in(marks: &[Mark], span: &std::ops::Range<usize>) -> std::ops::Range<usize> {
+    let first = marks.partition_point(|mark| mark.at < span.start);
+    first..first + marks[first..].partition_point(|mark| mark.at < span.end)
 }
 
 /// The events of a text as far as the parser reads it, and the fault it
@@ -473,11 +538,8 @@ fn held_to_what_was_meant(
     let (again, _) = as_far_as_it_reads(out);
     let mut theirs = again.iter().map(|(event, _)| event);
     for (event, span) in read {
-        let within: Vec<&Mark> = marks
-            .iter()
-            .filter(|mark| span.start.index() <= mark.at && mark.at < span.end.index())
-            .collect();
-        let held = match (event, within.as_slice()) {
+        let within = &marks[starting_in(marks, &(span.start.index()..span.end.index()))];
+        let held = match (event, within) {
             (Event::Scalar(value, style, anchor, tag), [mark])
                 if *style == ScalarStyle::Plain
                     && span.end.index() - span.start.index() == mark.length =>
@@ -485,14 +547,7 @@ fn held_to_what_was_meant(
                 is(&printed[mark.number], *anchor, tag.as_deref(), &mut theirs)
             }
             (Event::Comment(said, placement), [_, ..]) => {
-                let mut meant = said.to_string();
-                for mark in &within {
-                    meant = meant.replacen(
-                        &mark_of(mark.number),
-                        &on_one_line(&printed[mark.number]),
-                        1,
-                    );
-                }
+                let meant = with_marks_as(said, within, |mark| on_one_line(&printed[mark.number]));
                 matches!(
                     theirs.next(),
                     Some(Event::Comment(again, again_placement))
@@ -500,11 +555,9 @@ fn held_to_what_was_meant(
                 )
             }
             (Event::Scalar(value, style, anchor, tag), [_, ..]) => {
-                let mut meant = value.to_string();
-                for mark in &within {
-                    let text = text_of(&printed[mark.number], "a scalar").unwrap_or_default();
-                    meant = meant.replacen(&mark_of(mark.number), &text, 1);
-                }
+                let meant = with_marks_as(value, within, |mark| {
+                    text_of(&printed[mark.number], "a scalar").unwrap_or_default()
+                });
                 // A block's last line breaks are its chomping's, whatever is
                 // on the line before them: compared without them, the text is
                 // the value's or it is refused.
@@ -544,6 +597,28 @@ fn held_to_what_was_meant(
 /// How a mark is written.
 fn mark_of(number: usize) -> String {
     format!("{OPEN}{number}{CLOSE}")
+}
+
+/// `said` with each of `marks` in it, in their order, written as `text` of
+/// it: in one pass, where writing one mark after another copied all of it
+/// again for each. A mark not in `said` is passed over.
+fn with_marks_as<T: AsRef<str>>(
+    said: &str,
+    marks: &[Mark],
+    mut text: impl FnMut(&Mark) -> T,
+) -> String {
+    let mut meant = String::with_capacity(said.len());
+    let mut from = 0;
+    for mark in marks {
+        let written = mark_of(mark.number);
+        if let Some(found) = said[from..].find(&written) {
+            meant.push_str(&said[from..from + found]);
+            meant.push_str(text(mark).as_ref());
+            from += found + written.len();
+        }
+    }
+    meant.push_str(&said[from..]);
+    meant
 }
 
 /// Whether the next events are exactly `value`, placed whole.

@@ -170,8 +170,3 @@ here. Quality as high as ever.
 
 The machine id goes on the pool, not in the vault. A name in both halves stays
 an error.
-
-## Q-129 — At most 100,000 values in a configuration
-
-**Way a.** The 16 MiB stay for text; and a configuration prints at most
-**100,000 values**. The error names the number.

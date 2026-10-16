@@ -176,6 +176,12 @@ produced. `atomos render <config>` prints that text. An error about a value
 names the line of the file it is printed on, even when a loop wrote the line
 many times over.
 
+What a file renders to is at most 16 MiB, and so are the values it prints,
+added up; and it prints at most 100,000 values, an item of a list one and the
+list another (Q-129, [decision 0021](../decisions/0021-a-value-is-one-value.md)).
+Past either the build stops, saying which — far past any configuration, and
+what keeps the worst one from taking a build machine's memory.
+
 **A command's output and a file's contents are text, unless they are a number.**
 Text written the way a number prints — `16`, `-3`, `1.5` — becomes one, so
 arithmetic works on it; anything else stays text, and arithmetic on text is a

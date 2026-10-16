@@ -2,7 +2,8 @@
 
 **Date:** 2026-10-06
 **Status:** accepted (Q-101) — amends [0017](0017-the-whole-template-language.md)
-in how a value is printed, and nothing else of it
+in how a value is printed, and nothing else of it; the count of values bounded
+by Q-129 (2026-10-16)
 **Paragraphs:** §6, §12, §14b
 
 ## Context
@@ -74,6 +75,23 @@ and column — the rendered text is never quoted (0018).
 
 A configuration that holds the marking characters itself is refused at the
 character; nothing that is not a value can become a mark.
+
+**What it prints is bounded twice** (Q-129). The values a configuration prints
+add up to at most 16 MiB of text, as what it renders to does; and it prints at
+most **100,000 values**, an item of a list one and the list another. The count
+is a bound of its own because a value costs by being one, not by its size: each
+is an account in the parser that holds the result to what was meant, so one
+list of two million small values, shared, took 3.2 GB to render where its 14.7
+MB of text took nothing like it. The values are counted as they are printed, so
+a list that holds another many times over is refused when the count passes,
+not after it is made, and the refusal names the count:
+`it prints more than 100000 values, which no configuration comes near`. Placing
+them takes as many steps as there are values: the marks, which are in the order
+of the text, are found by halving, and each scalar and comment is asked only
+about the marks that start in it — where asking every mark about every scalar
+took seven seconds for a hundred thousand values in a list, and seventy for
+as many in one block scalar ([measurement
+0033](../measurements/0033-placing-many-values.md)).
 
 **`granit-parser`** is the parser: the one `serde-saphyr` reads the
 configuration with, at the version it uses — `cargo-deny` refuses a second —

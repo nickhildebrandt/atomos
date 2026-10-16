@@ -444,8 +444,9 @@ struct Marks {
     printed: Vec<yaml::Printed>,
     /// When each mark's value was printed, counted as [`Marks::asked`] counts.
     asked_at: Vec<usize>,
-    /// What the values that reached the text hold, bounded like the text.
-    held: usize,
+    /// What the values that reached the text add up to: what they hold,
+    /// bounded like the text, and how many there are.
+    tally: yaml::Tally,
     /// Why this module stopped the render, if it did.
     stopped: Option<Stop>,
     /// The empty values known to go into a capture, which are written as
@@ -567,11 +568,11 @@ fn printing(
             }
             return Ok(());
         }
-        let mut held = state.held;
-        let printed = yaml::printed(value, &mut held).map_err(|why| {
+        let mut tally = state.tally;
+        let printed = yaml::printed(value, &mut tally).map_err(|why| {
             atomos_jinja::Error::new(atomos_jinja::ErrorKind::InvalidOperation, why)
         })?;
-        if held > LARGEST {
+        if tally.held > LARGEST {
             return Err(atomos_jinja::Error::new(
                 atomos_jinja::ErrorKind::InvalidOperation,
                 format!(
@@ -580,7 +581,7 @@ fn printing(
                 ),
             ));
         }
-        state.held = held;
+        state.tally = tally;
         state.printed.push(printed);
         state.asked_at.push(asked);
         Ok(())

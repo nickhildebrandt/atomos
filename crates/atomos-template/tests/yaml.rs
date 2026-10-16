@@ -295,24 +295,83 @@ fn the_bounds_hold_for_a_configuration_too() {
 #[test]
 fn many_small_values_are_held_to_the_bound_as_one_large_one() {
     // The engine writes each value once, its text; the configuration's text
-    // holds a mark for it instead, and what is kept to place it. A digit
-    // printed a million times is a megabyte to the engine and a mark of seven
-    // bytes or more each here, past the bound on the text with its marks.
+    // holds a mark for it instead, and what is kept to place it. Text of
+    // sixteen million bytes and a mark of seven bytes or more for each of a
+    // hundred thousand digits are past the bound on the text with its marks,
+    // where the engine wrote less.
+    let line = "x".repeat(999);
     let said = refused(
-        "a: {% for i in range(1400) %}{% for j in range(1000) %}{{ 1 }}{% endfor %}{% endfor %}\n",
+        &format!(
+            "# {{% for i in range(16000) %}}{line}\n{{% endfor %}}a: \
+             {{% for i in range(99000) %}}{{{{ 1 }}}}{{% endfor %}}\n"
+        ),
         &Context::new(),
     );
     assert!(said.contains("what it renders to passed 16 MiB"), "{said}");
-    // Thirteen letters a million times are a mark shorter than each, and
-    // what is kept to place them passes the bound first.
+    // A hundred and sixty-seven letters a hundred thousand times are less
+    // than 16 MiB to the engine, and with what is kept to place each, past
+    // it.
     let said = refused(
-        "a: {% for i in range(1200) %}{% for j in range(1000) %}{{ v }}{% endfor %}{% endfor %}\n",
-        &with("abcdefghijklm"),
+        "a: {% for i in range(99999) %}{{ v }}{% endfor %}\n",
+        &with(&"a".repeat(167)),
     );
     assert!(
         said.contains("the values it prints passed 16 MiB"),
         "{said}"
     );
+}
+
+#[test]
+fn a_configuration_prints_at_most_a_hundred_thousand_values() {
+    // Q-129: the count is what a printed value costs -- an account of each
+    // in the parser that holds the result to what was meant -- so the count
+    // is bounded, a list's items and the list itself among it. A list of a
+    // hundred thousand numbers is a hundred thousand and one values.
+    let said = refused("a: {{ range(100000)|list }}\n", &Context::new());
+    assert!(
+        said.contains("it prints more than 100000 values, which no configuration comes near"),
+        "{said}"
+    );
+    let at_the_bound = render_yaml("a.yaml", "a: {{ range(99999)|list }}\n", &Context::new())
+        .unwrap_or_else(|error| panic!("{error}"));
+    let read: std::collections::BTreeMap<String, Vec<u32>> = read(&at_the_bound);
+    assert_eq!(read["a"].len(), 99_999);
+    // Every print of the configuration together, not each alone.
+    let said = refused(
+        "a: [{% for i in range(2) %}{% for j in range(50001) %}{{ j }}, {% endfor %}{% endfor %}]\n",
+        &Context::new(),
+    );
+    assert!(said.contains("more than 100000 values"), "{said}");
+}
+
+#[test]
+fn many_values_in_one_place_are_each_placed_by_their_own() {
+    // A thousand values in each kind of place -- where a value goes, inside
+    // either quotes, in a block scalar, in a comment -- every one in its own
+    // place and its text whole, between values that are numbers.
+    let value = "a 'b' \"c\" \\ d: #e";
+    let text = rendered(
+        concat!(
+            "# {% for i in range(1000) %}{{ i }} {% endfor %}\n",
+            "flow: [{% for i in range(1000) %}{{ v }}, {% endfor %}]\n",
+            "double: \"{% for i in range(1000) %}<{{ i }}|{{ v }}>{% endfor %}\"\n",
+            "single: '{% for i in range(1000) %}<{{ i }}|{{ v }}>{% endfor %}'\n",
+            "block: |\n{% for i in range(1000) %}  {{ i }} {{ v }}\n{% endfor %}",
+        ),
+        &with(value),
+    );
+    // What the loops write, a thousand times.
+    let thousand =
+        |each: &dyn Fn(usize) -> String| (0..1000).map(each).collect::<Vec<_>>().concat();
+    let numbers = thousand(&|i| format!("{i} "));
+    assert_eq!(text.lines().next(), Some(format!("# {numbers}").as_str()));
+    let quoted = thousand(&|i| format!("<{i}|{value}>"));
+    let read: serde_json::Value = read(&text);
+    assert_eq!(read["flow"], serde_json::json!(vec![value; 1000]));
+    assert_eq!(read["double"], quoted.as_str());
+    assert_eq!(read["single"], quoted.as_str());
+    let lines = thousand(&|i| format!("{i} {value}\n"));
+    assert_eq!(read["block"], lines.as_str());
 }
 
 // --- whatever a value holds ------------------------------------------------------
