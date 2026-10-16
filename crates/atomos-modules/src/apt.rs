@@ -392,9 +392,8 @@ fn install_packages(build: &mut Build<'_>, request: &Request) -> Result<(), Erro
     // else's software is let near it. See `taken`.
     let ours = guarded(build);
 
-    // Refreshed once per build rather than at every step that installs: the
-    // indexes a step of this build refreshed are the archive's state found out
-    // already, as long as they still say the state this build verified.
+    // Not refreshed where the build put the indexes it verified where apt
+    // reads them (§15.5): the archive's state found out once, by the build.
     // The image is what apt left, and what changed is what the filesystem it
     // ran on recorded -- so that the step's cached layer holds what this
     // step did and not a copy of a root filesystem.
@@ -405,9 +404,6 @@ fn install_packages(build: &mut Build<'_>, request: &Request) -> Result<(), Erro
         .map_err(|refusal| {
             Error::sandboxed(ID, format!("installing {}", packages.join(", ")), refusal)
         })?;
-    if refresh {
-        build.sandbox.indexes_refreshed();
-    }
 
     // A maintainer script that ran `systemd-machine-id-setup` made an
     // identity for the sandbox, which is not a machine. See
@@ -636,8 +632,8 @@ pub(crate) fn suite_of(image: &Rootfs) -> Result<String, Error> {
 /// Three commands rather than a shell line -- the index, the install, and
 /// tidying the downloads: the sandbox runs a sequence, so there is nothing here
 /// for a shell to do, and a failure names which of the three it was. Two when
-/// the indexes need no `refresh`: an earlier step of this build refreshed them,
-/// and they still say the state of the archive this build established (Q-117).
+/// the indexes need no `refresh`: the build put the ones it verified where apt
+/// reads them, and they say the state of the archive it established (§15.5).
 fn commands(packages: &[String], refresh: bool) -> Vec<Vec<String>> {
     let fixed = |arguments: &[&str]| {
         let mut command = vec![APT_GET.to_owned()];

@@ -588,11 +588,10 @@ fn an_image_that_does_not_say_what_it_is_gets_no_packages() {
 }
 
 /// A sandbox that says whether the package indexes are already this build's
-/// state, and remembers being told they were refreshed.
+/// state.
 struct Indexed {
     current: bool,
     recording: Recording,
-    refreshed: std::sync::atomic::AtomicBool,
 }
 
 impl Sandbox for Indexed {
@@ -607,22 +606,17 @@ impl Sandbox for Indexed {
     fn indexes_current(&self) -> bool {
         self.current
     }
-    fn indexes_refreshed(&self) {
-        self.refreshed
-            .store(true, std::sync::atomic::Ordering::Relaxed);
-    }
 }
 
 #[test]
-fn the_index_is_refreshed_once_per_build_and_not_at_every_step() {
-    // Q-117: a step after one that refreshed the indexes, while they still
-    // say the state this build established, installs without refreshing them;
-    // a step that refreshes says so, for the steps after it.
+fn the_index_is_not_refreshed_where_the_build_put_the_one_it_verified() {
+    // §15.5, Q-117: where the indexes apt reads are the ones the build
+    // verified, a step installs from them without asking the archive itself;
+    // where that cannot be told, it refreshes them.
     for current in [false, true] {
         let sandbox = Indexed {
             current,
             recording: Recording::default(),
-            refreshed: std::sync::atomic::AtomicBool::new(false),
         };
         let mut image = base::image();
         let written = atomos_modulekit::Written::default();
@@ -652,10 +646,5 @@ fn the_index_is_refreshed_once_per_build_and_not_at_every_step() {
         } else {
             assert_eq!(verbs, ["update", "install", "autoclean"], "{asked:?}");
         }
-        assert_eq!(
-            sandbox.refreshed.load(std::sync::atomic::Ordering::Relaxed),
-            !current,
-            "told only when it refreshed"
-        );
     }
 }

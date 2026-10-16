@@ -270,17 +270,26 @@ packages — are what builds are meant to share.
 ## Debian's packages are kept between builds
 
 A directory beside the step cache — `<cache>/packages` — holds the packages and
-the indexes apt fetched, and every build on the machine shares it (§13). It is
+the archive's indexes, and every build on the machine shares it (§13). It is
 bound over `/var/cache/apt/archives` and `/var/lib/apt/lists` for as long as apt
 runs, and taken away before the upper layer is read back, so nothing of it is in
 any image.
 
-It cannot be stale, and that is apt's doing rather than ours: `apt-get update`
-runs every build and asks the mirror what changed since the indexes it already
-has, a newer version of a package is a new file name, and every file is checked
-against the hash the signed index names, cached or not. `apt-get autoclean`
-after each install removes what no mirror serves any more, which is what keeps
-the directory bounded.
+It cannot be stale. **The indexes are the build's, not apt's** (§15.5): before
+any step runs, the build puts there the release files it fetched and verified
+itself — against the keys the base image trusts, held to their dates — and each
+index they name in the xz form they name, checked against its hash, under the
+names apt gives them; another form of the same index, one apt kept, is taken
+away. apt trusts what it finds there as it would trust what it had fetched and
+verified, and never refreshes it: each step finds the indexes of exactly the
+state of the archive the build established, which is the state its cache key
+is built on (Q-082, Q-117). An index there already with the bytes named is not
+fetched again. A newer version of a package is a new file name, and every
+`.deb` is checked against the hash the signed index names, cached or not.
+`apt-get autoclean` after each install removes what no mirror serves any more,
+which is what keeps the directory bounded. A build without the shared cache —
+`--fresh` — still has apt refresh its own indexes, in a directory emptied at
+every run.
 
 Three details that were decided rather than found:
 
@@ -327,10 +336,11 @@ about nine seconds of a fifty-second rebuild here, and a byte-identical image.
 
 **The network is the host's.** §15.5 says "no network beyond the configured
 mirror" and today that is enforced by what the module writes into
-`sources.list` rather than by the sandbox. A network namespace with only the
-mirror reachable is the honest form of it, and it needs either a proxy in the
-middle or the download split from the install. It is written down here rather
-than assumed away.
+`sources.list` rather than by the sandbox. The honest form is the download split
+from the install: the indexes are the build's already (above); what is left is
+apt fetching the packages themselves, which the build can fetch for it, checked
+against the hashes of the indexes it verified — and then a sandbox with no
+network at all. It is written down here rather than assumed away.
 
 ## Related
 

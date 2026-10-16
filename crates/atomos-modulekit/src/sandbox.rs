@@ -75,17 +75,13 @@ pub trait Sandbox: Sync {
         None
     }
 
-    /// Whether the package indexes the next run finds are the ones an earlier
-    /// step of this build refreshed, and still of the state of the archive
-    /// this build established -- so that a step may install from them without
-    /// refreshing them again (Q-117). Never true where that cannot be told.
+    /// Whether the package indexes the next run finds are of the state of the
+    /// archive this build established -- the ones it verified, put where apt
+    /// reads them -- so that a step may install from them without asking the
+    /// archive itself (Q-117, §15.5). Never true where that cannot be told.
     fn indexes_current(&self) -> bool {
         false
     }
-
-    /// A run just refreshed the package indexes, and finished: what
-    /// [`Sandbox::indexes_current`] answers from for the steps after it.
-    fn indexes_refreshed(&self) {}
 }
 
 /// The sandbox a build has when it has none.

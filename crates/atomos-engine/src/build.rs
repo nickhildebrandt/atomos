@@ -139,6 +139,10 @@ pub enum Error {
     #[error("the build sandbox, which a step that installs packages needs")]
     Sandbox(#[source] atomos_modulekit::sandbox::Refusal),
 
+    /// The archive's indexes could not be put where apt reads them.
+    #[error("the package indexes this build verified could not be put where apt reads them: {0}")]
+    Indexes(String),
+
     /// The tree could not be packed.
     #[error("packing the image")]
     Pack(#[from] squashfs::Error),
@@ -1034,7 +1038,15 @@ fn assembled(
     let established = heard.established;
     unkept.extend(heard.unkept);
     let (catalogue, unread) = progress::stage(progress, at.indexes, || {
-        catalogue(&heard.indexes, &cache, &fetch, &plan)
+        let read = catalogue(&heard.indexes, &cache, &fetch, &plan)?;
+        // apt reads the indexes this build verified rather than fetching its
+        // own (§15.5): put where the sandbox keeps them, before a step runs.
+        if let (Some(established), Some(lists)) = (&established, sandbox.kept_indexes()) {
+            established
+                .keep(&lists, &heard.indexes, &fetch)
+                .map_err(Error::Indexes)?;
+        }
+        Ok::<_, Error>(read)
     })?;
     let (rescue, no_rescue) = progress::stage(progress, at.rescue, || {
         Ok::<_, Error>(match crate::rescue::shell(&catalogue, &cache, &fetch) {

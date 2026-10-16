@@ -34,8 +34,11 @@ What one install does, in order:
    behave, and writes this project's own two in their place
    ([Q-055](../QUESTIONS.md)).
 5. Notes what the image holds at every path a module wrote.
-6. Runs, in the sandbox, `apt-get update`, `apt-get install` and
-   `apt-get autoclean`.
+6. Runs, in the sandbox, `apt-get install` and `apt-get autoclean` — from the
+   indexes the build verified and put where apt reads them
+   ([the sandbox](../build/sandbox.md#debians-packages-are-kept-between-builds)),
+   and with `apt-get update` first only where it could not: a build without
+   the shared package cache.
 7. Takes the tree as the sandbox handed it back, empties the machine identity a
    maintainer script may have made, and removes what does not ship.
 8. Disables the periodic jobs Debian's packages enable.
@@ -159,7 +162,8 @@ and what it checks is what the module decides:
 
 | Test | What it proves |
 | --- | --- |
-| `the_index_is_updated_and_then_the_packages_are_installed` | `/usr/bin/apt-get update`, then `install` — commands, not a shell line |
+| `the_index_is_updated_and_then_the_packages_are_installed` | `/usr/bin/apt-get update`, then `install` — commands, not a shell line — where the indexes are not known to be the build's |
+| `the_index_is_not_refreshed_where_the_build_put_the_one_it_verified` | Where they are, `install` and `autoclean` alone (§15.5) |
 | `an_index_that_could_not_be_fetched_stops_the_step` | `APT::Update::Error-Mode=any` is on the update |
 | `what_no_caller_can_ask_for_is_on_every_command_line` | No recommends, no suggests, `--assume-yes` |
 | `nothing_may_ask_a_question` | The fixed environment |

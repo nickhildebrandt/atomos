@@ -724,8 +724,8 @@ fn indexes_apt_kept_hold_the_state_established_only_while_they_say_it() {
     assert!(remembered.established.is_none());
 }
 
-/// A module whose step asks whether the package indexes are this build's, and
-/// then says it refreshed them -- what the apt module does.
+/// A module whose step asks whether the package indexes are this build's --
+/// what the apt module does before it decides whether to refresh them.
 struct Refreshes {
     id: &'static str,
     after: &'static [&'static str],
@@ -762,7 +762,6 @@ impl Module for Refreshes {
         let _ = build
             .sandbox
             .run(build.image, &[], &std::collections::BTreeMap::new());
-        build.sandbox.indexes_refreshed();
         Ok(())
     }
 }
@@ -785,7 +784,7 @@ impl atomos_modulekit::Sandbox for Keeping {
 }
 
 #[test]
-fn a_step_after_one_that_refreshed_finds_the_indexes_current_while_they_say_the_state() {
+fn every_step_finds_the_indexes_current_while_they_say_the_state_the_build_verified() {
     let workspace = Workspace::new("refreshed");
     let fetch = |_: &str| -> Result<Vec<u8>, String> { Ok(openpgp("trixie-updates.InRelease")) };
     let established = upstream::ask(
@@ -802,9 +801,10 @@ fn a_step_after_one_that_refreshed_finds_the_indexes_current_while_they_say_the_
     std::fs::create_dir_all(&lists).expect("a directory");
     let kept = lists.join("archive_dists_trixie_InRelease");
 
-    // Each step asks, the first before anything refreshed them; the second
-    // finds them current only while they hold the state this build verified.
-    for (holds, second) in [(true, true), (false, false)] {
+    // The build put the ones it verified where apt reads them before any
+    // step ran (§15.5): every step finds them current while they hold that
+    // state, the first as much as the second, and none while they do not.
+    for holds in [true, false] {
         let answers: &'static std::sync::Mutex<Vec<bool>> =
             Box::leak(Box::new(std::sync::Mutex::new(Vec::new())));
         let mut registry = Registry::new();
@@ -839,8 +839,106 @@ fn a_step_after_one_that_refreshed_finds_the_indexes_current_while_they_say_the_
         )
         .expect("it runs");
         let answered = answers.lock().expect("held by nobody").clone();
-        assert_eq!(answered.len(), 2, "{answered:?}");
-        assert!(!answered[0], "nothing refreshed them before the first step");
-        assert_eq!(answered[1], second, "holds: {holds}");
+        assert_eq!(answered, [holds, holds], "holds: {holds}");
     }
+}
+
+/// The SHA-256 of `bytes`, in hex.
+fn sha256(bytes: &[u8]) -> String {
+    use sha2::Digest as _;
+    use std::fmt::Write as _;
+    sha2::Sha256::digest(bytes)
+        .iter()
+        .fold(String::with_capacity(64), |mut out, byte| {
+            let _ = write!(out, "{byte:02x}");
+            out
+        })
+}
+
+#[test]
+fn the_build_puts_what_it_verified_where_apt_reads_it() {
+    // §15.5: apt does not ask the archive. The release file the build
+    // verified, and each index it names in its xz form, go where apt reads
+    // them, under the names it gives them; another form of an index goes, so
+    // that apt reads this one; an index there already is not fetched again.
+    let workspace = Workspace::new("kept-lists");
+    let release = openpgp("trixie-updates.InRelease");
+    let served = release.clone();
+    let established = upstream::ask(
+        &registry_of(archive()),
+        &Rootfs::new(),
+        &workspace.cache(),
+        true,
+        &move |_: &str| -> Result<Vec<u8>, String> { Ok(served.clone()) },
+        then(),
+    )
+    .established
+    .expect("established");
+    let packed = b"an index, compressed".to_vec();
+    let index = atomos_engine::index::Index {
+        archive: "test://archive".to_owned(),
+        dists: "test://archive/dists/trixie".to_owned(),
+        path: "main/binary-amd64/Packages".to_owned(),
+        sha256: sha256(b"an index"),
+        size: 8,
+        xz_sha256: sha256(&packed),
+        xz_size: packed.len() as u64,
+    };
+    let lists = workspace.0.join("lists");
+    std::fs::create_dir_all(&lists).expect("a directory");
+    let stem = lists.join("archive_dists_trixie_main_binary-amd64_Packages");
+    for other in ["", ".lz4"] {
+        std::fs::write(format!("{}{other}", stem.display()), b"apt's own").expect("written");
+    }
+
+    let asked = std::sync::Mutex::new(Vec::new());
+    let fetch = |url: &str| -> Result<Vec<u8>, String> {
+        asked.lock().expect("held by nobody").push(url.to_owned());
+        Ok(packed.clone())
+    };
+    established
+        .keep(&lists, std::slice::from_ref(&index), &fetch)
+        .expect("kept");
+    assert_eq!(
+        std::fs::read(lists.join("archive_dists_trixie_InRelease")).expect("the release file"),
+        release
+    );
+    assert_eq!(
+        std::fs::read(format!("{}.xz", stem.display())).expect("the index"),
+        packed
+    );
+    for other in ["", ".lz4"] {
+        assert!(
+            !std::path::Path::new(&format!("{}{other}", stem.display())).exists(),
+            "{other:?} is gone"
+        );
+    }
+    assert!(established.held_by(&lists), "and they are the state");
+    assert_eq!(
+        asked.lock().expect("held by nobody").as_slice(),
+        [format!(
+            "test://archive/dists/trixie/main/binary-amd64/by-hash/SHA256/{}",
+            index.xz_sha256
+        )]
+    );
+
+    // Again: the index is there with the bytes named, and nothing is fetched.
+    established
+        .keep(&lists, std::slice::from_ref(&index), &fetch)
+        .expect("kept");
+    assert_eq!(asked.lock().expect("held by nobody").len(), 1);
+
+    // An index that comes back as other bytes than the ones named is not
+    // kept, and says so.
+    std::fs::remove_file(format!("{}.xz", stem.display())).expect("removed");
+    let refused = established
+        .keep(&lists, std::slice::from_ref(&index), &|_: &str| {
+            Ok(b"something else".to_vec())
+        })
+        .expect_err("refused");
+    assert!(
+        refused.contains("is not the file its release file names"),
+        "{refused}"
+    );
+    assert!(!std::path::Path::new(&format!("{}.xz", stem.display())).exists());
 }

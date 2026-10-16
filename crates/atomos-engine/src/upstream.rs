@@ -20,6 +20,7 @@
 //! makes no request at all.
 
 use std::fmt::Write as _;
+use std::path::Path;
 use std::time::SystemTime;
 
 use atomos_modulekit::upstream::{Archive, Release};
@@ -139,6 +140,9 @@ pub struct Established {
     /// When it was verified: what the kept files are verified as of, being
     /// the same files when they say the same state.
     at: SystemTime,
+    /// The release files as fetched, each verified: what apt is given to read
+    /// in place of fetching them itself.
+    files: Vec<(String, Vec<u8>)>,
 }
 
 impl Established {
@@ -151,6 +155,58 @@ impl Established {
         };
         digest(&self.upstreams, &fetch, self.at).is_ok_and(|(state, _)| state == self.state)
     }
+
+    /// Puts into `lists` what apt reads in place of asking the archive itself
+    /// (§15.5): each release file this build verified, and each index it names
+    /// in the xz form it names, under the names apt gives them. An index there
+    /// already with the bytes named is not fetched again; another form of it
+    /// is taken away, so that the one apt reads is this one.
+    ///
+    /// apt trusts what it finds there as it would trust what it had fetched
+    /// and verified itself: every byte of it was verified here first.
+    ///
+    /// # Errors
+    ///
+    /// Why a file could not be fetched, was not the one named, or could not
+    /// be written.
+    pub fn keep(&self, lists: &Path, indexes: &[Index], fetch: Fetch<'_>) -> Result<(), String> {
+        for (url, bytes) in &self.files {
+            put(lists, &kept_as(url), bytes)?;
+        }
+        for index in indexes {
+            let name = kept_as(&format!("{}/{}.xz", index.dists, index.path));
+            let held =
+                std::fs::read(lists.join(&name)).is_ok_and(|kept| index.is_compressed(&kept));
+            if !held {
+                put(lists, &name, &crate::index::compressed(index, fetch)?)?;
+            }
+            let stem = kept_as(&format!("{}/{}", index.dists, index.path));
+            for other in OTHER_FORMS {
+                let path = lists.join(format!("{stem}{other}"));
+                match std::fs::remove_file(&path) {
+                    Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
+                        return Err(format!("{}: {error}", path.display()));
+                    }
+                    _ => {}
+                }
+            }
+        }
+        Ok(())
+    }
+}
+
+/// The forms of an index apt may have kept besides the xz one: unpacked, and
+/// each compression it knows.
+const OTHER_FORMS: &[&str] = &["", ".lz4", ".gz", ".bz2", ".lzma", ".zst"];
+
+/// Writes `bytes` as `name` in `lists`, whole or not at all: to a file beside
+/// it, then over it.
+fn put(lists: &Path, name: &str, bytes: &[u8]) -> Result<(), String> {
+    let path = lists.join(name);
+    let fresh = lists.join(format!(".{name}.atomos"));
+    std::fs::write(&fresh, bytes)
+        .and_then(|()| std::fs::rename(&fresh, &path))
+        .map_err(|error| format!("{}: {error}", path.display()))
 }
 
 /// The name apt keeps a fetched file under in its lists: the address without
@@ -177,17 +233,35 @@ fn kept_as(url: &str) -> String {
     name
 }
 
+/// What release files said: the lines the archive's state is the digest of,
+/// the indexes they name, and the files themselves as fetched -- each one
+/// verified before anything was read of it.
+#[derive(Debug, Default)]
+struct Said {
+    lines: Vec<String>,
+    indexes: Vec<Index>,
+    files: Vec<(String, Vec<u8>)>,
+}
+
+impl Said {
+    fn add(&mut self, other: Self) {
+        self.lines.extend(other.lines);
+        self.indexes.extend(other.indexes);
+        self.files.extend(other.files);
+    }
+}
+
 /// The state every upstream is in, from the release files `fetch` gives: the
-/// digest of what each says, in the order the modules run -- and the indexes
-/// they name -- or why one of them could not be read.
+/// digest of what each says, in the order the modules run -- and what they
+/// said -- or why one of them could not be read.
 fn digest(
     upstreams: &[atomos_modulekit::upstream::Upstream],
     fetch: Fetch<'_>,
     now: SystemTime,
-) -> Result<([u8; 32], Vec<Index>), Vec<String>> {
+) -> Result<([u8; 32], Said), Vec<String>> {
     let mut hasher = Sha256::new();
     let mut refused = Vec::new();
-    let mut indexes = Vec::new();
+    let mut said = Said::default();
     for upstream in upstreams {
         let heard = upstream
             .asking
@@ -195,18 +269,18 @@ fn digest(
             .map_err(Clone::clone)
             .and_then(|archive| state_of(archive, fetch, now));
         match heard {
-            Ok((lines, named)) => {
-                for line in lines {
+            Ok(one) => {
+                for line in &one.lines {
                     hasher.update((line.len() as u64).to_le_bytes());
                     hasher.update(line.as_bytes());
                 }
-                indexes.extend(named);
+                said.add(one);
             }
             Err(why) => refused.push(why),
         }
     }
     if refused.is_empty() {
-        Ok((hasher.finalize().into(), indexes))
+        Ok((hasher.finalize().into(), said))
     } else {
         Err(refused)
     }
@@ -258,7 +332,7 @@ pub fn ask(
         .collect::<Vec<_>>()
         .join("; ");
     let refused = match digest(&upstreams, fetch, now) {
-        Ok((state, indexes)) => {
+        Ok((state, Said { indexes, files, .. })) => {
             // Kept for a later build that cannot ask; a cache that cannot keep it
             // costs that later build its fallback, not this one anything.
             let unkept = cache
@@ -283,6 +357,7 @@ pub fn ask(
                     upstreams,
                     state,
                     at: now,
+                    files,
                 }),
             };
         }
@@ -322,12 +397,9 @@ pub const LARGEST_RELEASE: u64 = 16 << 20;
 
 /// The archive's state, as lines to digest: each release file's address and,
 /// for each index that counts, its hash and size as the verified file names
-/// them -- or that it names none. And those indexes, to read later.
-fn state_of(
-    archive: &Archive,
-    fetch: Fetch<'_>,
-    now: SystemTime,
-) -> Result<(Vec<String>, Vec<Index>), String> {
+/// them -- or that it names none. And those indexes, to read later, and the
+/// files, to keep where apt reads them.
+fn state_of(archive: &Archive, fetch: Fetch<'_>, now: SystemTime) -> Result<Said, String> {
     let mut keyring = Keyring::default();
     keyring
         .read(&archive.keyring)
@@ -335,13 +407,11 @@ fn state_of(
     // One after another, over one kept connection: measured, three at once
     // stalled one of them for five seconds in the name lookup, where in turn
     // they take a tenth of a second together.
-    let (mut lines, mut indexes) = (Vec::new(), Vec::new());
+    let mut said = Said::default();
     for release in &archive.releases {
-        let (read, named) = one(release, &keyring, fetch, now)?;
-        lines.extend(read);
-        indexes.extend(named);
+        said.add(one(release, &keyring, fetch, now)?);
     }
-    Ok((lines, indexes))
+    Ok(said)
 }
 
 /// One release file: fetched, verified, held to its own dates, and read.
@@ -350,7 +420,7 @@ fn one(
     keyring: &Keyring,
     fetch: Fetch<'_>,
     now: SystemTime,
-) -> Result<(Vec<String>, Vec<Index>), String> {
+) -> Result<Said, String> {
     let url = &release.url;
     let bytes = fetch(url)?;
     if bytes.len() as u64 > LARGEST_RELEASE {
@@ -440,7 +510,11 @@ fn one(
             })
         })
         .collect();
-    Ok((lines, indexes))
+    Ok(Said {
+        lines,
+        indexes,
+        files: vec![(url.clone(), bytes)],
+    })
 }
 
 #[cfg(test)]

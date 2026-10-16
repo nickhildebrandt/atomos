@@ -213,15 +213,9 @@ pub struct Report {
 struct Watched<'a> {
     sandbox: &'a dyn Sandbox,
     used: AtomicBool,
-    indexes: &'a Indexes<'a>,
-}
-
-/// What the steps of one build know about the package indexes apt keeps
-/// between them (Q-117): whether one of them refreshed them, and the state of
-/// the archive the build established, which they are held to.
-struct Indexes<'a> {
+    /// The state of the archive the build established, which the package
+    /// indexes apt keeps are held to (Q-117).
     established: Option<&'a Established>,
-    refreshed: AtomicBool,
 }
 
 impl Sandbox for Watched<'_> {
@@ -235,27 +229,22 @@ impl Sandbox for Watched<'_> {
         self.sandbox.run(image, commands, environment)
     }
 
-    /// Refreshed by a step of this build, and the release files in them
-    /// still the ones this build verified the archive's state from: the state
-    /// found out once, rather than at every step that installs.
+    /// The release files in them the ones this build verified the archive's
+    /// state from -- which the build put there itself, before any step ran:
+    /// the state found out once, and never by apt.
     fn indexes_current(&self) -> bool {
-        let current = self.indexes.refreshed.load(Ordering::Relaxed)
-            && self.indexes.established.is_some_and(|established| {
-                self.sandbox
-                    .kept_indexes()
-                    .is_some_and(|lists| established.held_by(&lists))
-            });
+        let current = self.established.is_some_and(|established| {
+            self.sandbox
+                .kept_indexes()
+                .is_some_and(|lists| established.held_by(&lists))
+        });
         let said = if current {
-            "the ones this build refreshed, of the state it established: not refreshed again"
+            "the ones this build verified: not refreshed"
         } else {
             "not known to be of this build's state: refreshed"
         };
         tracing::debug!("the package indexes are {said}");
         current
-    }
-
-    fn indexes_refreshed(&self) {
-        self.indexes.refreshed.store(true, Ordering::Relaxed);
     }
 }
 
@@ -342,7 +331,7 @@ fn ran(
     (position, total): (usize, usize),
     image: &mut Rootfs,
     sources: &Sources,
-    (sandbox, indexes): (&dyn Sandbox, &Indexes<'_>),
+    (sandbox, established): (&dyn Sandbox, Option<&Established>),
     written: &Written,
 ) -> Result<(BTreeSet<String>, BTreeSet<String>), Error> {
     let Planned { step, module, .. } = planned;
@@ -351,7 +340,7 @@ fn ran(
     let watched = Watched {
         sandbox,
         used: AtomicBool::new(false),
-        indexes,
+        established,
     };
     let mut build = Build {
         image,
@@ -510,10 +499,6 @@ pub fn watched(
 ) -> Result<Report, Error> {
     let total = plan.len();
     let mut report = Report::default();
-    let indexes = Indexes {
-        established,
-        refreshed: AtomicBool::new(false),
-    };
 
     let mut written = who_writes_what(registry);
 
@@ -590,7 +575,7 @@ pub fn watched(
             (position, total),
             image,
             sources,
-            (sandbox, &indexes),
+            (sandbox, established),
             &written,
         )?;
         installed_afresh |= *installs;

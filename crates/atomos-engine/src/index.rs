@@ -227,8 +227,13 @@ fn table(index: &Index, cache: &Cache, fetch: Fetch<'_>) -> Result<Vec<u8>, Stri
     Ok(table)
 }
 
-/// An index, fetched by its hash and held to it before and after unpacking.
-fn unpacked(index: &Index, fetch: Fetch<'_>) -> Result<Vec<u8>, String> {
+/// An index in its xz form, fetched by its hash and held to it: the bytes the
+/// verified release file names.
+///
+/// # Errors
+///
+/// Why it could not be had: not fetched, or not those bytes.
+pub fn compressed(index: &Index, fetch: Fetch<'_>) -> Result<Vec<u8>, String> {
     let directory = index
         .path
         .rsplit_once('/')
@@ -238,9 +243,25 @@ fn unpacked(index: &Index, fetch: Fetch<'_>) -> Result<Vec<u8>, String> {
         index.dists, index.xz_sha256
     );
     let compressed = fetch(&url)?;
-    if compressed.len() as u64 != index.xz_size || sha256(&compressed) != index.xz_sha256 {
+    if !index.is_compressed(&compressed) {
         return Err(format!("{url} is not the file its release file names"));
     }
+    Ok(compressed)
+}
+
+impl Index {
+    /// Whether `bytes` are this index in its xz form, as the release file
+    /// names it.
+    #[must_use]
+    pub fn is_compressed(&self, bytes: &[u8]) -> bool {
+        bytes.len() as u64 == self.xz_size && sha256(bytes) == self.xz_sha256
+    }
+}
+
+/// An index, fetched by its hash and held to it before and after unpacking.
+fn unpacked(index: &Index, fetch: Fetch<'_>) -> Result<Vec<u8>, String> {
+    let compressed = compressed(index, fetch)?;
+    let url = format!("{}/{}.xz", index.dists, index.path);
     if index.size > LARGEST {
         return Err(format!(
             "{}/{} is {} bytes unpacked, past what an index is",
