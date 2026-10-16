@@ -12,8 +12,8 @@ use atomos_modulekit::rootfs::Content;
 use atomos_modulekit::sandbox::Refusing;
 use atomos_modulekit::{Rootfs, Sources};
 use atomos_modules::systemd::{
-    self, Capability, Conditions, Device, Directories, Exception, Kind, Limits, Mount, Network,
-    Restart, Runtime, Service, Session, User,
+    self, Capability, Changed, Conditions, Device, Directories, Exception, Kind, Limits, Mount,
+    Network, Restart, Runtime, Service, Session, User,
 };
 
 /// The directives of a rendered unit, by name, with the last value winning —
@@ -1395,6 +1395,278 @@ fn systemd_reads_exactly_the_conditions_a_drop_in_lays_over_a_unit() {
         .collect();
     expected.sort();
     assert_eq!(asked, expected, "{unit}");
+}
+
+// --- what a drop-in changes of a packaged unit --------------------------------
+
+/// A command whose every word systemd would read otherwise: a space, a quote,
+/// a specifier, a variable, and an empty word.
+const MAKE: &[&str] = &[
+    "/usr/bin/ssh-keygen",
+    "-q",
+    "-N",
+    "",
+    "-C",
+    "it's 100% $HOME",
+    "-f",
+    "/etc/ssh/a b",
+];
+const HAND_OVER: &[&str] = &["/usr/lib/atomos/atomos-agent", "keep", "k", "/etc/ssh/a b"];
+
+fn keygen_changed() -> Changed<'static> {
+    Changed {
+        unit: "sshd-keygen.service",
+        name: "20-atomos-test",
+        because: &["Made otherwise.", "", "And handed over."],
+        description: Some("Make it, 100% sure"),
+        after: &["atomos-agent.service"],
+        start: MAKE,
+        then: &[HAND_OVER],
+        credentials: &[("k", "/run/atomos-agent/give")],
+    }
+}
+
+/// The drop-in `change` writes.
+fn changed(changed: &Changed<'_>) -> String {
+    let mut rootfs = Rootfs::new();
+    systemd::change(&mut rootfs, changed).unwrap_or_else(|error| panic!("{error}"));
+    String::from_utf8(
+        rootfs
+            .read(&format!(
+                "/etc/systemd/system/{}.d/{}.conf",
+                changed.unit, changed.name
+            ))
+            .expect("the drop-in is written")
+            .to_vec(),
+    )
+    .expect("a drop-in is text")
+}
+
+#[test]
+fn a_change_replaces_the_command_rather_than_adding_one() {
+    let written = changed(&keygen_changed());
+    let lines: Vec<&str> = written
+        .lines()
+        .skip_while(|line| !line.starts_with("# Made"))
+        .collect();
+    assert_eq!(
+        lines,
+        [
+            "# Made otherwise.",
+            "#",
+            "# And handed over.",
+            "[Unit]",
+            "Description=Make it, 100%% sure",
+            "After=atomos-agent.service",
+            "[Service]",
+            // The package's command reset first: a drop-in's is otherwise
+            // run after it.
+            "ExecStart=",
+            "ExecStart=/usr/bin/ssh-keygen -q -N \"\" -C \"it\\'s 100%% $$HOME\" -f \"/etc/ssh/a b\"",
+            "ExecStartPost=/usr/lib/atomos/atomos-agent keep k \"/etc/ssh/a b\"",
+            "LoadCredential=k:/run/atomos-agent/give",
+        ],
+        "{written}"
+    );
+}
+
+#[test]
+fn a_change_of_one_part_writes_that_part_alone() {
+    let written = changed(&Changed {
+        description: None,
+        after: &[],
+        start: &[],
+        then: &[],
+        ..keygen_changed()
+    });
+    assert!(!written.contains("[Unit]"), "{written}");
+    assert!(!written.contains("ExecStart"), "{written}");
+    assert!(
+        written.contains("[Service]\nLoadCredential=k:/run/atomos-agent/give\n"),
+        "{written}"
+    );
+    // And one of the description alone has no service part at all.
+    let written = changed(&Changed {
+        after: &[],
+        start: &[],
+        then: &[],
+        credentials: &[],
+        ..keygen_changed()
+    });
+    assert!(written.contains("[Unit]\nDescription="), "{written}");
+    assert!(!written.contains("[Service]"), "{written}");
+}
+
+#[test]
+fn what_a_change_cannot_say_as_it_was_given_is_refused() {
+    for (changed, named) in [
+        (
+            Changed {
+                unit: "../ssh.service",
+                ..keygen_changed()
+            },
+            "not a unit's name",
+        ),
+        (
+            Changed {
+                name: "20-Atomos",
+                ..keygen_changed()
+            },
+            "not a drop-in's name",
+        ),
+        (
+            Changed {
+                name: "../x",
+                ..keygen_changed()
+            },
+            "not a drop-in's name",
+        ),
+        (
+            Changed {
+                description: Some("one\nand another"),
+                ..keygen_changed()
+            },
+            "is not one line",
+        ),
+        (
+            Changed {
+                because: &["ends in \\"],
+                ..keygen_changed()
+            },
+            "is not one line",
+        ),
+        (
+            Changed {
+                after: &["agent service"],
+                ..keygen_changed()
+            },
+            "is not a unit's name",
+        ),
+        (
+            Changed {
+                start: &["ssh-keygen", "-A"],
+                ..keygen_changed()
+            },
+            "does not name its program by its path",
+        ),
+        (
+            Changed {
+                then: &[&["/bin/true", "a\0b"]],
+                ..keygen_changed()
+            },
+            "holds a NUL byte",
+        ),
+        (
+            Changed {
+                credentials: &[("a/b", "/run/x")],
+                ..keygen_changed()
+            },
+            "cannot be written",
+        ),
+        (
+            Changed {
+                credentials: &[("k", "run/x")],
+                ..keygen_changed()
+            },
+            "cannot be written",
+        ),
+        (
+            Changed {
+                credentials: &[("k", "/run/a b")],
+                ..keygen_changed()
+            },
+            "cannot be written",
+        ),
+    ] {
+        let mut rootfs = Rootfs::new();
+        let said = systemd::change(&mut rootfs, &changed)
+            .expect_err(named)
+            .to_string();
+        assert!(
+            said.contains(named) && said.contains(changed.unit),
+            "{named}: {said}"
+        );
+        assert!(
+            rootfs.entries().is_empty(),
+            "nothing is written for a refusal: {said}"
+        );
+    }
+}
+
+#[test]
+#[ignore = "an oracle: needs systemd, and the mechanism stage runs it"]
+fn systemd_reads_a_change_as_it_was_written() {
+    use std::process::Command;
+
+    let directory = std::env::temp_dir().join(format!("atomos-changed-{}", std::process::id()));
+    let drop_ins = directory.join("sshd-keygen.service.d");
+    std::fs::create_dir_all(&drop_ins).expect("a directory for the units");
+    std::fs::write(directory.join("sshd-keygen.service"), PACKAGED_KEYGEN).expect("the unit");
+    std::fs::write(
+        drop_ins.join("20-atomos-test.conf"),
+        changed(&keygen_changed()),
+    )
+    .expect("the drop-in");
+    std::fs::write(
+        directory.join("atomos-test.target"),
+        "[Unit]\nWants=sshd-keygen.service\n",
+    )
+    .expect("the target");
+
+    let out = Command::new("/usr/lib/systemd/systemd")
+        .args([
+            "--test",
+            "--system",
+            "--unit=atomos-test.target",
+            "--no-pager",
+        ])
+        .env("SYSTEMD_UNIT_PATH", &directory)
+        .output()
+        .expect("systemd runs in test mode");
+    let _ = std::fs::remove_dir_all(&directory);
+    let printed = String::from_utf8_lossy(&out.stdout);
+    // A line it could not read -- the credential's among them, which it does
+    // not print -- is a complaint naming the drop-in.
+    let complaints: Vec<&str> = std::str::from_utf8(&out.stderr)
+        .unwrap_or_default()
+        .lines()
+        .filter(|line| line.contains("20-atomos-test.conf"))
+        .collect();
+    assert!(complaints.is_empty(), "{complaints:?}");
+
+    let unit = printed
+        .split("→ Unit ")
+        .find(|section| section.starts_with("sshd-keygen.service:"))
+        .unwrap_or_else(|| panic!("systemd did not load the unit:\n{printed}"));
+    let lines: Vec<&str> = unit.lines().map(str::trim).collect();
+    assert!(lines.contains(&"Description: Make it, 100% sure"), "{unit}");
+    assert!(
+        lines.contains(&"After: atomos-agent.service (origin-file)"),
+        "{unit}"
+    );
+    // One command where the package had one, and then the hand-over: each
+    // word the word it was. `$` is the one thing systemd resolves when it
+    // starts the program rather than when it reads the unit, and `$$` is
+    // what it resolves into one `$`.
+    let expected = |argv: &[&str]| -> Vec<String> {
+        argv.iter().map(|word| word.replace('$', "$$")).collect()
+    };
+    let commands = |kind: &str| -> Vec<Vec<String>> {
+        unit.split(&format!("→ {kind}:"))
+            .skip(1)
+            .flat_map(|section| {
+                section
+                    .lines()
+                    .map(str::trim)
+                    .take_while(|line| !line.starts_with('→'))
+                    .filter_map(|line| line.strip_prefix("Command Line: "))
+                    .map(printed_words)
+                    .collect::<Vec<_>>()
+            })
+            .collect()
+    };
+    assert_eq!(commands("ExecStart"), [expected(MAKE)], "{unit}");
+    assert_eq!(commands("ExecStartPost"), [expected(HAND_OVER)], "{unit}");
 }
 
 // --- mounts (Q-061) ----------------------------------------------------------

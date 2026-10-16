@@ -128,7 +128,7 @@ the number meaningful, because code comments and documents refer to them.
 | Q-112 | A PPPoE network's session device has the network's name, its socket `<network>_port` — the network's name cut, the suffix kept, to fifteen characters — refused where it collides; port and VLAN device carry no address; NetworkManager gains `pppd`, `/dev/ppp` and `AF_PPPOX` with the profile and on no other machine; a connection forwarded out over the session has its segment size clamped. Built, the profiles read back by `nmcli --offline`, the ruleset by `nft --check`; the session's boot waits for the vault that delivers its password (Q-123) — [the networks module](modules/networks.md), [the settings file](settings.md) |
 | Q-113 | The kiosk navigates its own origin or an `allow` list; shows a remote or a local web page (`service:` waited for) or any application (`command:`), on Weston or on the console in text, as an account or — warned about every build — as root; Chromium set right by managed policy; no shipped unit touched. Built, and booted: a page that goes where it may and is refused elsewhere, and a text kiosk on a VM's console — [the kiosk module](modules/kiosk.md) |
 | Q-114 | Persistence follows from the configuration — a pool makes a machine persistent, none a stateless one, which says so; mounts by UUID, label or a btrfs subvolume on every target; interface assignments in the YAML (Q-119); and **a virtual machine's pools made by the build** (Q-118). All built and booted; the boot-time service it decided was withdrawn by Q-119 — [the schema](schema/README.md#pools-decide-what-the-first-boot-remembers), [mounts](schema/README.md#a-filesystem-that-exists-already-is-mounted-by-what-it-is), [a VM's pool](output/btrfs.md) |
-| Q-115 | The vault at boot: the installer seals its key as a TPM-bound systemd credential, an early unit asks or loads it, `atomos-agent` holds it, a table in the image says which unit may read which entry, asked of the kernel — opening it and NetworkManager's secrets built, the seal and the services' table [decided, to build](planning/decided.md#q-115--the-vault-at-boot) |
+| Q-115 | The vault at boot: the installer seals its key as a TPM-bound systemd credential, an early unit asks or loads it, `atomos-agent` holds it, a table in the image says which unit may read which entry, asked of the kernel — opening it, NetworkManager's secrets and the services' table built ([decision 0033](decisions/0033-the-runtime-vault.md)), the seal [decided, to build](planning/decided.md#q-115--the-vault-at-boot) |
 | Q-116 | A `bonds:` part of the settings file, the bond named as a port; LACP by default, active-backup and the balance modes under clear names, checked every 100 ms; built, read back by `nmcli`, and booted: two machines on two wires agree on LACP — [the settings file](settings.md) |
 | Q-117 | apt and dpkg stay as they are — no clone, no fork, no fetching of our own; the step structure is cut instead, and both cuts are built: **one index check per build** (the first package step refreshes, the later ones trust the signed state Q-079 established in this build) and **the tree kept from run to run**, laid under each run as an overlay's lower layer, only the upper layer read back and folded in; not one apt run for adjacent steps, which would cost the cheap edit Q-106 bought — [measurement 0029](measurements/0029-one-index-check-per-build.md), [measurement 0030](measurements/0030-the-tree-kept-from-run-to-run.md), [the sandbox](build/sandbox.md#what-it-does) |
 | Q-118 | A btrfs writer of atomos's own writes a VM's pool: the state `mkfs.btrfs --rootdir` leaves, held to it by `btrfs check`, line for line by `dump-tree` and `dump-super` and byte for byte, but for UUIDs and times; fuzzed; booted, mounted and found whole after the kernel used it — [decision 0029](decisions/0029-a-btrfs-writer-of-our-own.md), [the format](output/btrfs.md) |
@@ -141,7 +141,93 @@ the number meaningful, because code comments and documents refer to them.
 | Q-125 | An account's id is derived from its name — a digest into its range, the next free one on the rare collision in the order of the names, said loudly at build time; an optional `uid` may come beside it later. Built — [the account module](modules/account.md) |
 | Q-126 | `\| raw` goes — no example or test needed it — and the engine prints a list and a table as Jinja2 does, a table in the order of its keys, as a named difference — [decision 0021](decisions/0021-a-value-is-one-value.md), [decision 0030](decisions/0030-the-template-engine-is-ours.md) |
 | Q-127 | The Jinja2 built-ins a configuration can use are added, each held to Jinja2 by recorded cases: `tojson`, `truncate`, `center`, `wordwrap`, `wordcount`, `urlencode`, `filesizeformat`, `striptags`, `xmlattr`, `forceescape`, the test `callable`, the functions `cycler` and `joiner` — not `random`, `lipsum`, `pprint`, `urlize` — [decision 0030](decisions/0030-the-template-engine-is-ours.md) |
-| Q-128 | The runtime vault in a subvolume of its own on the first pool, for the agent alone; its master key wrapped by a key derived from the build-time vault's with HKDF; SSH host keys Ed25519 alone, made by Debian, kept by the agent and handed to `sshd` as a systemd credential through the agent's socket — the general way the vault gives a service its files; the machine id on the pool — [decided, to build](planning/decided.md#q-128--the-runtime-vault-and-the-host-keys) |
+| Q-128 | The runtime vault in a subvolume of its own on the first pool, for the agent alone; its master key wrapped by a key derived from the build-time vault's with HKDF; SSH host keys Ed25519 alone, made by Debian, kept by the agent and handed to `sshd` as a systemd credential through the agent's socket — the general way the vault gives a service its files. Built — [decision 0033](decisions/0033-the-runtime-vault.md), [`ssh`](modules/ssh.md); the machine id on the pool is decided, how it gets there is [Q-130](#q-130--how-the-machine-id-reaches-the-pool-before-systemd-wants-it) |
 | Q-129 | Rendering a configuration keeps its 16 MiB for text, and prints at most 100,000 values, the error naming the count — [decision 0021](decisions/0021-a-value-is-one-value.md) |
 
 ---
+
+## Q-130 — How the machine ID reaches the pool before systemd wants it
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-10-16 |
+| **Area** | `atomos-init`, the `identity` module, [the first boot](planning/the-first-boot.md) step 3 |
+| **Status** | open — the one part of Q-128 not built: "the machine ID on the pool" is decided; how it gets there before systemd reads it is not |
+
+systemd fixes the machine ID the moment it starts, before it mounts anything:
+from `systemd.machine_id=` on the kernel command line, `/etc/machine-id`, the
+credential `system.machine_id`, on KVM the hypervisor's product UUID, and
+otherwise at random (`machine-id(5)`). The image carries an empty
+`/etc/machine-id` on its RAM overlay ([`identity`](modules/identity.md)), so:
+
+- **A virtual machine whose hypervisor gives it a UUID** — libvirt and Proxmox
+  always do — already has a lasting ID: systemd takes the UUID. Nothing to
+  build. (QEMU started by hand without `-uuid` gives none, and gets a random
+  one.)
+- **An installation** gets a new ID at every boot: `ConditionFirstBoot=` holds
+  at every boot for the Debian units that ask it, a journal kept on the pool
+  would start a new directory each time, and whatever keys something by the ID
+  sees a new machine. Installations wait for the installer to make their pools
+  anyway, so this costs nothing today.
+
+The pool is mounted by systemd, after the ID is fixed. Before systemd there is
+only `atomos-init`, which mounts the image and the overlay and hands over; it
+loads no disk driver today, though once the image is mounted every module the
+machine has is there for it to load.
+
+a. **`atomos-init` reads it from the first pool.** It loads the disks' drivers
+   and btrfs from the image's modules, finds the pool by its label, scans a
+   pool of several disks, mounts the runtime vault's subvolume, reads
+   `machine-id` there — or writes a random one on a first boot — and puts it in
+   the overlay's `/etc/machine-id`. On the pool, as decided; but `atomos-init`
+   grows a search for disks without udev, module dependencies and a btrfs
+   device scan, and **an encrypted first pool is not open then**
+   ([Q-131](#q-131--what-opens-an-encrypted-first-pool-now-that-the-runtime-vault-lives-on-it)):
+   such a machine stays random.
+b. **`atomos-init` reads it from the ESP it booted from** — the partition
+   systemd-stub names in `LoaderDevicePartUUID`. The same driver loading, vfat
+   in place of btrfs, no scan, and open on every machine with a disk, encrypted
+   pool or not. The installer writes the ID to every ESP when it makes the
+   pool, since every pool disk has one (decision 0003) and the firmware may boot
+   any of them; `atomos-init` writes a random one where it finds none (a virtual
+   machine without a UUID). Not secret, so a FAT file is no loss. Beside the
+   pool rather than on it.
+c. **Nothing on a disk.** The hypervisor's UUID for a virtual machine, as now,
+   and for an installation `systemd.machine_id=firmware`, the board's SMBIOS
+   UUID: no code, but many boards ship a placeholder UUID that every board of
+   the model shares — two machines with one ID, which is what an empty
+   `/etc/machine-id` exists to avoid.
+
+**My recommendation: b**, built with the installer. It works for every machine
+with a disk, encrypted or not, and the ID is no secret. Option a only works
+where the first pool is unencrypted.
+
+## Q-131 — What opens an encrypted first pool, now that the runtime vault lives on it
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-10-16 |
+| **Area** | the `storage` module, the installer ([step 2](planning/the-installer.md)), `atomos-agent` |
+| **Status** | open — nothing built depends on it: a virtual machine's pool cannot be encrypted (the build would keep its key), and an installation's pools wait for the installer |
+
+[The storage module](modules/storage.md) says an encrypted pool is opened by the
+runtime vault. Q-128 put the runtime vault on the first pool. An encrypted first
+pool would then hold the key that opens it.
+
+a. **A key derived from the vault's master key**, HKDF under a label of its own
+   per pool (`atomos pool <name>`), as the runtime vault's is (decision 0033).
+   Nothing is stored anywhere: any image built from the same vault file opens
+   the pool, the installer derives the key when it makes the pool, and the
+   agent derives it at boot before the pool is mounted. A vault made anew
+   (`vault init`) does not open the pool, as it does not open the runtime vault
+   either: moving to a new vault is the updater's.
+b. **A random key per pool, put into the build-time vault by the installer.**
+   But that vault is the file beside the configuration: the installer would
+   change the build's input after the fact, and the next build would have to
+   carry what one machine's installer wrote.
+c. **The runtime vault moves to the first unencrypted pool**, and an encrypted
+   first pool needs one that is not. A rule about the order of pools that
+   exists only because of where a key is kept.
+
+**My recommendation: a.** No key on any disk, no order of pools to remember, and
+the same rule as the runtime vault.

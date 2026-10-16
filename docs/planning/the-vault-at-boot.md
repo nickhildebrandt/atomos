@@ -9,7 +9,7 @@ half is built). The vault's file and cryptography are built too
 ([decision 0012](../decisions/0012-the-vault-format.md), [0019](../decisions/0019-the-vault-sealed-whole.md)).
 When this was written nothing that runs on the machine was: `atomos-agent` was
 a stub, no image carried a vault, and the two network secrets a configuration
-routes through the vault reached nothing. Pieces 1 and 2 are built.
+routes through the vault reached nothing. Pieces 1, 2, 4 and 5 are built.
 
 This page cuts the rest into pieces that can each be built, tested on a booted
 machine and committed on their own. It decides nothing that is the owner's to
@@ -85,27 +85,30 @@ proven with a software TPM in the harness.
 
 ### 4. A service reaches its own entry, through the socket
 
-The table of entries and the units allowed them, the socket, and the kernel's
-word for who is on the other end (Q-115). The way a service is given its entry
-is systemd's own (Q-128): `LoadCredential=` names the agent's socket, systemd
-asks when the unit starts, and the agent answers the unit the table allows,
-which it knows from where systemd's connection comes from. Built with its first
-customer — `sshd`'s host key — because a socket with no client is a protocol
-nobody has held to anything.
+**Built** ([decision 0033](../decisions/0033-the-runtime-vault.md)). The table
+of entries and the units allowed them, the socket, and the kernel's word for
+who is on the other end (Q-115). The way a service is given its entry is
+systemd's own (Q-128): `LoadCredential=` names the agent's socket, systemd asks
+when the unit starts — from the unit's own process, as root, in the unit's
+control group — and the agent answers the unit the table allows, which it
+knows from the name systemd gives its end and the kernel's word that the
+process is in that unit. Built with its first customer, `sshd`'s host key,
+because a socket with no client is a protocol nobody has held to anything.
 
-### 5. The runtime vault, and the host keys in it
+### 5. The runtime vault, and the host key in it
 
-Writes to the vault on the machine (Q-016), and the SSH host keys made there
-([the first boot](the-first-boot.md)). Decided by
-[Q-128](decided.md#q-128--the-runtime-vault-and-the-host-keys), to build: a
+**Built** ([decision 0033](../decisions/0033-the-runtime-vault.md),
+[`ssh`](../modules/ssh.md)), and proven on a booted machine: a virtual machine
+with a pool boots twice from one disk and is shown the same host key from
+outside both times, made once. Writes to the vault on the machine (Q-016): a
 subvolume of its own on the first pool, a master key wrapped by one derived
-from the build-time vault's, and the host keys — Ed25519 alone — handed to
-`sshd` as a systemd credential through the agent's socket, which makes `sshd`
-piece 4's first customer rather than `atomos-dyndns`. A virtual machine has its
-pool already; an installed machine's waits for the storage block.
+from the build-time vault's, and the host key — Ed25519 alone — handed to
+`sshd` as a systemd credential through the agent's socket. An installed
+machine's pool waits for the installer.
 
 ## What is blocked on what
 
-Pieces 1 and 2 are built. Piece 3 needs the installer. Pieces 4 and 5 are
-decided (Q-128) and buildable for a virtual machine now; an installed one's
-pool waits for the storage block.
+Pieces 1, 2, 4 and 5 are built. Piece 3 needs the installer, and so does an
+installed machine's pool. What opens an encrypted first pool, now that the
+runtime vault lives on it, is
+[Q-131](../QUESTIONS.md#q-131--what-opens-an-encrypted-first-pool-now-that-the-runtime-vault-lives-on-it).

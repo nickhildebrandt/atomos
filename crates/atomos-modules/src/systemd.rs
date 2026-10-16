@@ -1446,6 +1446,172 @@ pub fn condition(rootfs: &mut Rootfs, conditions: &Conditions<'_>) -> Result<(),
     )
 }
 
+/// What this image changes of a unit a package ships, beside its conditions
+/// ([`Conditions`]): what systemd calls it, what it starts after, the command
+/// it runs, what runs once that has, and the credentials systemd gives it as
+/// it starts — in a drop-in of this project's own, the package's unit as it
+/// was shipped (§12a).
+///
+/// A closed set of directives rather than lines a caller writes: the words of
+/// a command are escaped as a service's are, and nothing here can lift the
+/// unit's confinement — that is [`harden`]'s, which only adds to it.
+#[derive(Debug, Clone, Copy)]
+pub struct Changed<'a> {
+    /// The unit, as its package named it: `sshd-keygen.service`.
+    pub unit: &'a str,
+    /// The drop-in, without `.conf`: `20-atomos-ed25519`. Read after the
+    /// conditions' `10-atomos` and before the hardening's `90-atomos-hardening`.
+    pub name: &'a str,
+    /// Why, written into the drop-in, a line each.
+    pub because: &'a [&'a str],
+    /// What systemd says the unit is, on the console and in the journal, in
+    /// place of the package's words.
+    pub description: Option<&'a str>,
+    /// Units it starts after, beside the package's.
+    pub after: &'a [&'a str],
+    /// The command that replaces the package's, word by word: the program by
+    /// its absolute path. Empty keeps the package's.
+    pub start: &'a [&'a str],
+    /// What runs once the command has, in order, each word by word.
+    pub then: &'a [&'a [&'a str]],
+    /// What systemd reads into the unit's own credential directory as it
+    /// starts it: the credential's name, and where it is read from — a file,
+    /// or a socket that answers with it.
+    pub credentials: &'a [(&'a str, &'a str)],
+}
+
+/// What a [`Changed`] cannot say as it was given, if anything.
+fn unsayable_change(changed: &Changed<'_>) -> Option<String> {
+    let unit_name = |unit: &str| {
+        unit.contains('.')
+            && !unit.starts_with('.')
+            && unit
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b":-_.@\\".contains(&b))
+    };
+    if !unit_name(changed.unit) {
+        return Some("not a unit's name".to_owned());
+    }
+    if changed.name.is_empty()
+        || !changed
+            .name
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+    {
+        return Some(format!(
+            "{:?} is not a drop-in's name: lower-case letters, digits and `-`",
+            changed.name
+        ));
+    }
+    if let Some(line) = changed
+        .because
+        .iter()
+        .chain(changed.description.iter())
+        .find(|line| line.chars().any(char::is_control) || line.ends_with('\\'))
+    {
+        return Some(format!("{line:?} is not one line"));
+    }
+    if let Some(unit) = changed.after.iter().find(|unit| !unit_name(unit)) {
+        return Some(format!("{unit:?} is not a unit's name"));
+    }
+    let commands = std::iter::once(changed.start)
+        .filter(|start| !start.is_empty())
+        .chain(changed.then.iter().copied());
+    for command in commands {
+        match command.first() {
+            Some(program) if program.starts_with('/') => {}
+            _ => return Some(format!("{command:?} does not name its program by its path")),
+        }
+        if let Some(word) = command.iter().find(|word| word.contains('\0')) {
+            return Some(format!(
+                "the command word {word:?} holds a NUL byte, where a program's argument ends"
+            ));
+        }
+    }
+    if let Some((name, source)) = changed.credentials.iter().find(|(name, source)| {
+        name.is_empty()
+            || *name == "."
+            || *name == ".."
+            || !name
+                .bytes()
+                .all(|b| b.is_ascii_graphic() && b != b'/' && b != b':')
+            || !source.starts_with('/')
+            || source.chars().any(|c| c.is_whitespace() || c.is_control())
+    }) {
+        return Some(format!(
+            "the credential {name:?} from {source:?} cannot be written: a credential's name is \
+             printable without a slash or a colon, and it is read from an absolute path"
+        ));
+    }
+    None
+}
+
+/// Lay a [`Changed`] over a unit the image already has, in a drop-in of this
+/// project's own.
+///
+/// A command is replaced by resetting the package's first: an empty
+/// `ExecStart=` and then this one, since a drop-in's commands are otherwise
+/// added to the unit's.
+///
+/// # Errors
+///
+/// [`Error::Unsupported`] for a unit or drop-in name that is not one, a line
+/// that is not one line, a program not named by its path, a word holding a
+/// NUL byte, or a credential that cannot be written; [`Error::Tree`], naming
+/// the drop-in.
+pub fn change(rootfs: &mut Rootfs, changed: &Changed<'_>) -> Result<(), Error> {
+    if let Some(problem) = unsayable_change(changed) {
+        return Err(Error::Unsupported {
+            module: ID,
+            problem: format!("the change of {}: {problem}", changed.unit),
+        });
+    }
+    let command = |argv: &[&str]| {
+        command_line(
+            &argv
+                .iter()
+                .map(|word| (*word).to_owned())
+                .collect::<Vec<_>>(),
+        )
+    };
+
+    let mut out = String::new();
+    for line in changed.because {
+        let _ = writeln!(out, "#{}{line}", if line.is_empty() { "" } else { " " });
+    }
+    if changed.description.is_some() || !changed.after.is_empty() {
+        out.push_str("[Unit]\n");
+        if let Some(description) = changed.description {
+            let _ = writeln!(out, "Description={}", description.replace('%', "%%"));
+        }
+        if !changed.after.is_empty() {
+            let _ = writeln!(out, "After={}", changed.after.join(" "));
+        }
+    }
+    if !changed.start.is_empty() || !changed.then.is_empty() || !changed.credentials.is_empty() {
+        out.push_str("[Service]\n");
+        if !changed.start.is_empty() {
+            out.push_str("ExecStart=\n");
+            let _ = writeln!(out, "ExecStart={}", command(changed.start));
+        }
+        for then in changed.then {
+            let _ = writeln!(out, "ExecStartPost={}", command(then));
+        }
+        for (name, source) in changed.credentials {
+            let _ = writeln!(out, "LoadCredential={name}:{}", source.replace('%', "%%"));
+        }
+    }
+
+    systemfile::install(
+        rootfs,
+        &SystemFile {
+            path: format!("{DIRECTORY}/{}.d/{}.conf", changed.unit, changed.name),
+            contents: out,
+            because: format!("what this image changes of {}", changed.unit),
+        },
+    )
+}
+
 /// Write a service's unit and enable it.
 ///
 /// Enabling is a symbolic link into the target's `.wants` directory, which is

@@ -95,5 +95,15 @@ pub fn derive(config: &Config) -> Vec<Unbuilt> {
                       it, and the installer is not built",
         });
     }
+    // A machine with a pool keeps its host key in the vault's runtime half,
+    // which the agent that opens the vault at boot keeps (Q-128).
+    if config.keeps_its_host_key() && config.runtime_vault_pool().is_none() {
+        out.push(Unbuilt {
+            about: "ssh: host key",
+            instead: "it is kept in the vault, which is not opened at boot: a TPM opens what \
+                      the installer seals to it, and the installer is not built -- until then \
+                      the machine makes a new host key at every boot",
+        });
+    }
     out
 }

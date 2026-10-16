@@ -1,0 +1,42 @@
+# A virtual machine that keeps its SSH host key (Q-128): a pool, SSH, and a
+# vault its hypervisor opens. The first boot makes the key and the agent keeps
+# it in the vault's runtime half, on the pool; every boot after is given the
+# same key, which nothing made again. The acceptance test asks the key of the
+# machine's sshd from outside it, on both boots.
+
+name: kept
+target: vm
+
+networks:
+  - name: lan
+    role: consumer
+    address: dhcp
+    port: pci-0000:00:10.0
+    tagged: false
+
+users:
+  - name: ada
+    ssh_keys:
+      - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyDoNotUse ada@laptop
+
+ssh:
+  reachable_from: [lan]
+  users:
+    - name: ada
+      keys: declared
+
+storage:
+  pools:
+    - name: data
+      disks: 1
+      enforce_integrity: false
+      subvolumes:
+        - name: home
+          mount: /srv/home
+
+vm:
+  pools:
+    data: 1GiB
+
+vault:
+  unlock: hypervisor

@@ -195,6 +195,27 @@ impl Config {
             .is_some_and(|storage| !storage.pools.is_empty())
     }
 
+    /// The pool this machine keeps its runtime vault on (Q-128): its first,
+    /// where its vault opens at boot -- the agent that opens it is what keeps
+    /// it. None for a stateless machine, and for one whose vault nothing
+    /// opens at boot yet.
+    #[must_use]
+    pub fn runtime_vault_pool(&self) -> Option<&storage::Pool> {
+        self.vault
+            .as_ref()
+            .filter(|vault| vault.value.unlock.value.opens_at_boot())
+            .and(self.storage.as_ref())
+            .and_then(|storage| storage.pools.first())
+    }
+
+    /// Whether this machine's SSH host key outlives a boot (Q-128): SSH is on
+    /// and the machine has a pool, so the key is made once and kept in the
+    /// vault's runtime half -- which needs a vault, opened at boot.
+    #[must_use]
+    pub fn keeps_its_host_key(&self) -> bool {
+        self.ssh.is_some() && self.is_persistent()
+    }
+
     /// Whether first-boot work is remembered: where something outlives a boot
     /// at all (§14a).
     #[must_use]

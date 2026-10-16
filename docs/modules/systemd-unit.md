@@ -54,6 +54,7 @@ says nothing about where it may be reached from.
 | `enable(rootfs, unit, target)` | Links a unit a package shipped, under `/usr/lib/systemd/system`, into `<target>.wants` |
 | `disable(rootfs, unit, target)` | Removes that link, and says whether there was one — a unit nothing enabled is not an error |
 | `condition(rootfs, &Conditions)` | Replaces the conditions of a unit a package shipped, in a drop-in `<unit>.d/10-atomos.conf`: an empty condition first, which resets every condition the unit had, then each one it is to ask. A caller lists the whole set — there is no way to drop one condition and keep the others by accident |
+| `change(rootfs, &Changed)` | Changes what else of a unit a package shipped this image decides, in a drop-in `<unit>.d/<name>.conf`: its description, what it starts after, the command it runs — the package's reset first with an empty `ExecStart=`, since a drop-in's command is otherwise run after it — what runs once that has (`ExecStartPost=`), and the credentials systemd reads into its credential directory (`LoadCredential=`). Every word escaped as a service's are; nothing here can take anything from the unit's confinement |
 
 `Service::new(name, description)` starts at the closed end of everything: it
 runs as a dynamic user, reaches no network, writes nowhere, is granted nothing
@@ -90,11 +91,15 @@ Today the `services` block is the only caller of `install`. `enable` is called
 by [firewall](firewall.md), [ssh](ssh.md), [time](time.md),
 [networkmanager](networkmanager.md) and [dnsmasq](dnsmasq.md) for the units their
 packages ship; `disable` by [apt](apt.md) and [manuals](manuals.md) for timers a
-package enabled; `condition` by [ssh](ssh.md), for the unit that makes the host
-keys. `condition` refuses, naming the unit, a name that is not a unit's, a
+package enabled; `condition` and `change` by [ssh](ssh.md), for the unit that
+makes the host key and the one that is given it. `condition` refuses, naming the unit, a name that is not a unit's, a
 directive that is not a condition, a reason that is not one line, and a value
 that is empty, has a space at either end, ends in a backslash or holds a
 control character; a `%` is doubled, since systemd reads it as a specifier.
+`change` refuses a name that is not a unit's or a drop-in's, a reason or a
+description that is not one line, a program not named by its path, a word with
+a NUL byte, and a credential whose name holds a slash or a colon or whose
+source is not an absolute path without a space.
 
 ## Prerequisites
 
@@ -226,6 +231,8 @@ What is **deliberately absent** ([§12](../../CONTRIBUTING.md#two-directives-dec
 | `systemd_reads_every_unit_shape_without_a_complaint` | oracle | Every kind, restart, capability, device, exception, user and network loads without a warning — an ignored directive would be a service running without it — and `systemd-analyze verify` accepts each unit |
 | `a_drop_in_resets_the_conditions_before_it_asks_its_own`, `what_a_drop_in_cannot_say_as_it_was_given_is_refused` | L1 | `condition` writes the reasons, one empty condition, then each condition asked, a `%` doubled; each value a drop-in cannot hold as given is refused, and nothing is written |
 | `systemd_reads_exactly_the_conditions_a_drop_in_lays_over_a_unit` | oracle | With Debian's keygen unit beside the drop-in, systemd lists exactly the conditions asked — the first boot gone, the `%` a `%` |
+| `a_change_replaces_the_command_rather_than_adding_one`, `a_change_of_one_part_writes_that_part_alone`, `what_a_change_cannot_say_as_it_was_given_is_refused` | L1 | `change` writes the reasons, the description with its `%` doubled, the reset and the new command, what runs after it and the credential; a change of credentials alone leaves the command alone, and one of the description alone writes no service part; each value it cannot hold as given is refused, and nothing is written |
+| `systemd_reads_a_change_as_it_was_written` | oracle | With Debian's keygen unit beside the drop-in, systemd runs one command where the package ran its own, and then the second — each word the word it was, a space, a quote, an empty word, a `%` and a `$` among them — starts it after what was named, calls it what it was called, and complains about no line, the credential's included |
 | `a_declared_service_becomes_a_unit_with_the_baseline_in_it`, `one_switch_in_the_configuration_decides_three_things_in_the_unit` | L1 | A `services` entry, planned and run, becomes this unit |
 
 The first group is in `crates/atomos-modules/tests/systemd.rs`, the last in

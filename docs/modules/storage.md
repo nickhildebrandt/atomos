@@ -32,8 +32,7 @@ each one's `path`, its `uuid` or `label`, and its `subvolume`.
 
 | Target | What it writes |
 | --- | --- |
-| `installation` | `btrfs-progs`, and a mount unit per subvolume |
-| `vm` | Nothing yet. The disk's partitions are laid out empty and nothing makes them a filesystem ([Q-114](../QUESTIONS.md)); a mount that could only ever fail is not one to write |
+| `installation`, `vm` | `btrfs-progs`, and a mount unit per subvolume. An installation's pools are the installer's to make; a virtual machine's are made by the build, on its disk's partitions ([Q-114, Q-118](../output/btrfs.md)) |
 | `network_boot` | Nothing: the check step refuses pools there, since there is no disk to keep them on |
 | any, with `mounts` | A mount unit per mount, from `/dev/disk/by-uuid/<uuid>` or `/dev/disk/by-label/<label>`, with no `Type=` — or `btrfs` and `subvol=/<path>` for a subvolume — and nothing installed |
 
@@ -43,6 +42,16 @@ each one's `path`, its `uuid` or `label`, and its `subvolume`.
 the mounts (`systemd::mount`), which is where everything below is decided. The
 pool itself, its disks and its encryption are the installer's
 ([the installer](../planning/the-installer.md), step 2), not this module's.
+
+**One subvolume more, which is not this module's.** Where the vault opens at
+boot, the first pool also holds the runtime vault: a subvolume `atomos-agent` —
+a name with a hyphen, which no subvolume a configuration declares can have —
+mounted at `/var/lib/atomos-agent/vault` for the agent alone, `nodev`,
+`nosuid` and `noexec`. The build writes that mount with the agent's unit
+([decision 0033](../decisions/0033-the-runtime-vault.md)), and makes the
+subvolume where it makes a virtual machine's pool; it is why a virtual
+machine's first pool holds at most fifteen of the configuration's own
+subvolumes, not sixteen.
 
 ## Declared ports
 
@@ -124,8 +133,10 @@ list falls away the day the installer makes a pool.
 makes a pool before the installer exists; the failure is the machine saying so,
 not a fault in the image.
 
-**An encrypted pool's label appears only once it is unlocked**, which the
-runtime vault does — not built either. Its mounts fail the same way.
+**An encrypted pool's label appears only once it is unlocked** — not built
+either, and what unlocks a first pool that holds the runtime vault is
+[Q-131](../QUESTIONS.md#q-131--what-opens-an-encrypted-first-pool-now-that-the-runtime-vault-lives-on-it).
+Its mounts fail the same way.
 
 **A pool is found by its name.** Two pools with one name on one machine — from
 two configurations sharing disks — would be one label twice; the check step

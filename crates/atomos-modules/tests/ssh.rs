@@ -477,6 +477,209 @@ fn the_server_is_a_step_of_its_own_and_lets_nobody_in_by_itself() {
     );
 }
 
+// --- the host key (Q-128) ------------------------------------------------
+
+/// The machine `GRANTED` is, with a pool and a vault that opens at boot: one
+/// that keeps its host key, in the vault's runtime half on that pool.
+fn keeping() -> String {
+    format!(
+        "{GRANTED}storage:\n  pools:\n    - name: data\n      disks: 1\n      \
+         enforce_integrity: false\n      subvolumes:\n        - name: home\n          \
+         mount: /srv/home\nvault:\n  unlock: passphrase\n"
+    )
+}
+
+const MAKES: &str = "/etc/systemd/system/sshd-keygen.service.d/20-atomos-ed25519.conf";
+const CONFINED: &str = "/etc/systemd/system/sshd-keygen.service.d/90-atomos-hardening.conf";
+const GIVEN_BY: &str = "/etc/systemd/system/ssh.service.d/20-atomos-host-key.conf";
+const TABLE: &str = "/etc/atomos/credentials.d/ssh";
+
+/// The `HostKey` lines of what this build wrote for sshd.
+fn host_keys(image: &Rootfs) -> Vec<String> {
+    text(image, CONFIGURATION)
+        .lines()
+        .filter(|line| line.starts_with("HostKey "))
+        .map(str::to_owned)
+        .collect()
+}
+
+#[test]
+fn a_machine_makes_one_host_key_and_it_is_ed25519() {
+    // Debian's unit runs `ssh-keygen -A`, every kind it knows, RSA and ECDSA
+    // beside Ed25519. What a machine makes is as strong as it can be, so it
+    // makes the one -- and sshd is told it is the one, whether the machine
+    // keeps it or not.
+    for source in [GRANTED.to_owned(), keeping()] {
+        let image = build(&source, &Packaging::default());
+        let made = text(&image, MAKES);
+        assert!(
+            made.contains(
+                "\nExecStart=\nExecStart=/usr/bin/ssh-keygen -q -t ed25519 -N \"\" \
+                 -f /etc/ssh/ssh_host_ed25519_key\n"
+            ),
+            "the packaged command is replaced, not added to: {made}"
+        );
+        assert_eq!(
+            host_keys(&image).len(),
+            1,
+            "{}",
+            text(&image, CONFIGURATION)
+        );
+    }
+}
+
+#[test]
+fn the_unit_that_makes_the_key_runs_under_the_baseline() {
+    // Debian's unit runs as root and confines nothing. It makes a key in
+    // /etc/ssh and, where the machine keeps it, hands it over a local socket:
+    // that, and no capability, under the baseline every unit of atomos's
+    // carries -- whether the machine keeps the key or not.
+    for source in [GRANTED.to_owned(), keeping()] {
+        let image = build(&source, &Packaging::default());
+        let confined = text(&image, CONFINED);
+        for line in [
+            "\nProtectSystem=strict\n",
+            "\nReadWritePaths=/etc/ssh\n",
+            "\nRestrictAddressFamilies=AF_UNIX\n",
+            "\nCapabilityBoundingSet=\nCapabilityBoundingSet=\n",
+            "\nPrivateDevices=yes\n",
+            "\nNoNewPrivileges=yes\n",
+        ] {
+            assert!(confined.contains(line), "{line:?}: {confined}");
+        }
+    }
+}
+
+#[test]
+fn a_machine_that_keeps_nothing_answers_with_the_key_this_boot_made() {
+    // No pool: nothing outlives a boot, the host key included (Q-114). The
+    // key Debian's unit makes is the one sshd answers with, and nothing hands
+    // it anywhere.
+    let image = build(GRANTED, &Packaging::default());
+    assert_eq!(host_keys(&image), ["HostKey /etc/ssh/ssh_host_ed25519_key"]);
+    for absent in [GIVEN_BY, TABLE] {
+        assert!(!image.exists(absent), "{absent}");
+    }
+    let made = text(&image, MAKES);
+    assert!(!made.contains("atomos-agent"), "{made}");
+    assert!(!made.contains("ExecStartPost"), "{made}");
+    // And says so at every boot, where systemd says it has made it (Q-049).
+    assert!(
+        made.contains(
+            "\nDescription=Make this machine's SSH host key, which lasts until it stops\n"
+        ),
+        "{made}"
+    );
+    let asked = text(
+        &image,
+        "/etc/systemd/system/sshd-keygen.service.d/10-atomos.conf",
+    );
+    assert!(!asked.contains("/run/atomos-agent/"), "{asked}");
+}
+
+#[test]
+fn a_machine_with_a_pool_makes_its_key_once_and_hands_it_to_the_vault() {
+    // The first boot makes it and hands it to the agent, which keeps it on the
+    // pool and takes it from /etc/ssh; every boot after finds it held and
+    // makes none.
+    let image = build(&keeping(), &Packaging::default());
+
+    let asked = text(
+        &image,
+        "/etc/systemd/system/sshd-keygen.service.d/10-atomos.conf",
+    );
+    assert!(
+        asked.contains("\nConditionPathExists=!/run/atomos-agent/kept/ssh_host_ed25519_key\n"),
+        "made once, never while the vault holds one: {asked}"
+    );
+    assert!(
+        asked.contains("\nConditionPathExists=!/etc/ssh/ssh_host_ed25519_key\n"),
+        "{asked}"
+    );
+    // Asked only once the agent has said what it holds.
+    let made = text(&image, MAKES);
+    assert!(made.contains("\nAfter=atomos-agent.service\n"), "{made}");
+    assert!(
+        made.contains("\nDescription=Make this machine's SSH host key, which its vault keeps\n"),
+        "{made}"
+    );
+
+    // And handed to the agent by the unit that made it, once made: the agent
+    // keeps it, written to the pool, and takes it from /etc/ssh.
+    assert!(
+        made.contains(
+            "\nExecStartPost=/usr/lib/atomos/atomos-agent keep ssh_host_ed25519_key \
+             /etc/ssh/ssh_host_ed25519_key\n"
+        ),
+        "{made}"
+    );
+
+    // The agent keeps what the table lets it keep, and from that unit alone.
+    let table = image.entry(TABLE).expect("the table");
+    assert_eq!(table.mode, 0o600, "names only, and root's alone");
+    let lines: Vec<String> = text(&image, TABLE)
+        .lines()
+        .filter(|line| !line.starts_with('#'))
+        .map(str::to_owned)
+        .collect();
+    assert_eq!(
+        lines,
+        [
+            "give\tssh.service\tssh_host_ed25519_key\tssh_host_ed25519_key",
+            "keep\tsshd-keygen.service\tssh_host_ed25519_key",
+        ]
+    );
+}
+
+#[test]
+fn sshd_is_given_the_kept_key_by_systemd_from_the_agent() {
+    // Never back into /etc/ssh: systemd asks the agent for it when sshd
+    // starts, into sshd's own credential directory, and sshd is told to read
+    // it there. Debian's unit stays as it is -- a drop-in beside it.
+    let image = build(&keeping(), &Packaging::default());
+    assert_eq!(
+        host_keys(&image),
+        ["HostKey /run/credentials/ssh.service/ssh_host_ed25519_key"]
+    );
+    let given = text(&image, GIVEN_BY);
+    assert!(
+        given.contains("\nLoadCredential=ssh_host_ed25519_key:/run/atomos-agent/give\n"),
+        "{given}"
+    );
+    assert!(
+        given.contains("\nAfter=atomos-agent.service sshd-keygen.service\n"),
+        "{given}"
+    );
+    assert!(
+        !image.exists("/etc/systemd/system/ssh.service"),
+        "Debian's unit untouched"
+    );
+}
+
+#[test]
+fn a_machine_that_starts_keeping_its_key_builds_its_server_again() {
+    // Whether the key is kept is in both steps' inputs: a machine given a
+    // pool must not be served the server a machine without one was built
+    // with, whose sshd reads its key from /etc/ssh (§13).
+    let registry = atomos_modules::registry().expect("it registers");
+    let keys = |source: &str| {
+        let config = parse("gw.yaml", source).expect("the fixture parses");
+        plan::derive(&config, &registry, &Auxiliary::new())
+            .expect("a plan")
+            .steps
+            .into_iter()
+            .filter(|planned| planned.module == "ssh")
+            .map(|planned| planned.key)
+            .collect::<Vec<_>>()
+    };
+    let (without, with) = (keys(GRANTED), keys(&keeping()));
+    assert_eq!(without.len(), 2);
+    assert_eq!(with.len(), 2);
+    for (one, other) in without.iter().zip(&with) {
+        assert_ne!(one, other);
+    }
+}
+
 // --- what sshd itself says (§7) ------------------------------------------
 
 /// sshd's own reading of the file this build writes for it.
@@ -500,35 +703,118 @@ fn sshd_reads_the_file_this_build_writes_for_it() {
         .expect("ssh-keygen is installed; the mechanism stage checks for it");
     assert!(made.status.success(), "a host key for the occasion");
 
-    let image = build(GRANTED, &Packaging::default());
-    let file = directory.join("10-atomos.conf");
-    std::fs::write(&file, text(&image, CONFIGURATION)).expect("written");
-
-    let sshd = |arguments: &[&str]| {
-        Command::new("/usr/sbin/sshd")
-            .args(arguments)
-            .arg("-f")
-            .arg(&file)
-            .arg("-h")
-            .arg(&key)
-            .output()
-            .expect("sshd is installed; the mechanism stage checks for it")
-    };
-    let checked = sshd(&["-t"]);
-    assert!(
-        checked.status.success(),
-        "sshd refused what this build wrote for it:\n{}",
-        String::from_utf8_lossy(&checked.stderr)
-    );
-
-    let effective = sshd(&["-T", "-C", "user=nick,host=client,addr=192.168.10.20"]);
-    let said = String::from_utf8_lossy(&effective.stdout).to_lowercase();
-    for line in [
-        "allowusers nick",
-        "passwordauthentication no",
-        "permitrootlogin no",
+    // The host key is read where it is, as sshd reads the file: where the
+    // machine keeps nothing, and where it keeps it.
+    for (source, host_key) in [
+        (GRANTED.to_owned(), "/etc/ssh/ssh_host_ed25519_key"),
+        (
+            keeping(),
+            "/run/credentials/ssh.service/ssh_host_ed25519_key",
+        ),
     ] {
-        assert!(said.contains(line), "sshd would not do {line:?}:\n{said}");
+        let image = build(&source, &Packaging::default());
+        let file = directory.join("10-atomos.conf");
+        std::fs::write(&file, text(&image, CONFIGURATION)).expect("written");
+
+        let sshd = |arguments: &[&str]| {
+            Command::new("/usr/sbin/sshd")
+                .args(arguments)
+                .arg("-f")
+                .arg(&file)
+                .arg("-h")
+                .arg(&key)
+                .output()
+                .expect("sshd is installed; the mechanism stage checks for it")
+        };
+        let checked = sshd(&["-t"]);
+        assert!(
+            checked.status.success(),
+            "sshd refused what this build wrote for it:\n{}",
+            String::from_utf8_lossy(&checked.stderr)
+        );
+
+        let effective = sshd(&["-T", "-C", "user=nick,host=client,addr=192.168.10.20"]);
+        let said = String::from_utf8_lossy(&effective.stdout).to_lowercase();
+        for line in [
+            "allowusers nick",
+            "passwordauthentication no",
+            "permitrootlogin no",
+        ] {
+            assert!(said.contains(line), "sshd would not do {line:?}:\n{said}");
+        }
+        // The one the file names, beside the one this test gave it to start.
+        let keys: Vec<&str> = said
+            .lines()
+            .filter_map(|line| line.strip_prefix("hostkey "))
+            .filter(|path| !path.ends_with("/host_key"))
+            .collect();
+        assert_eq!(keys, [host_key], "{said}");
     }
     let _ = std::fs::remove_dir_all(&directory);
+}
+
+/// The most `systemd-analyze security` may score the unit that makes the key
+/// at, in tenths, under the drop-ins this build lays over it. Debian's unit
+/// alone scores 9.4; with them it scores 1.6: root without a capability,
+/// reaching /etc/ssh and a local socket and nothing else. 2.0 leaves the room
+/// a systemd update moving a weight needs without letting a lost directive
+/// through.
+const KEYGEN_EXPOSURE: u32 = 20;
+
+#[test]
+#[ignore = "an oracle: needs systemd-analyze, and the mechanism stage runs it"]
+fn systemd_analyze_scores_the_unit_that_makes_the_key_under_its_ceiling() {
+    let image = build(&keeping(), &Packaging::default());
+    let analysed = |drop_ins: bool| {
+        let root = std::env::temp_dir().join(format!(
+            "atomos-sshd-keygen-{}-{drop_ins}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&root);
+        let units = root.join("usr/lib/systemd/system");
+        std::fs::create_dir_all(&units).expect("made");
+        std::fs::copy(
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("tests/fixtures/sshd-keygen.service"),
+            units.join("sshd-keygen.service"),
+        )
+        .expect("Debian's unit");
+        if drop_ins {
+            let directory = "/etc/systemd/system/sshd-keygen.service.d";
+            std::fs::create_dir_all(root.join(&directory[1..])).expect("made");
+            for name in [
+                "10-atomos.conf",
+                "20-atomos-ed25519.conf",
+                "90-atomos-hardening.conf",
+            ] {
+                let path = format!("{directory}/{name}");
+                std::fs::write(root.join(&path[1..]), text(&image, &path)).expect("written");
+            }
+        }
+        let out = std::process::Command::new("systemd-analyze")
+            .arg("security")
+            .arg("--offline=true")
+            .arg(format!("--root={}", root.display()))
+            .arg(format!("--threshold={KEYGEN_EXPOSURE}"))
+            .arg("sshd-keygen.service")
+            .output()
+            .expect("systemd-analyze runs");
+        let _ = std::fs::remove_dir_all(&root);
+        let said = String::from_utf8_lossy(&out.stdout).into_owned();
+        let score = said
+            .lines()
+            .find(|line| line.contains("Overall exposure level"))
+            .unwrap_or_default()
+            .to_owned();
+        (out.status.success(), score)
+    };
+    let (bare, bare_score) = analysed(false);
+    let (confined, score) = analysed(true);
+    assert!(
+        !bare,
+        "Debian's unit alone is under {KEYGEN_EXPOSURE}, or the ceiling proves nothing: \
+         {bare_score}"
+    );
+    assert!(confined, "over {KEYGEN_EXPOSURE}: {score}");
+    eprintln!("sshd-keygen.service: {bare_score} / {score}");
 }

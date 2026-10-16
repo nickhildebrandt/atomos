@@ -35,6 +35,10 @@ zeroize = "1.8.2"
 # The order of a build's steps is a property of any graph of them, not of the
 # few a fixture shows (Q-106).
 proptest = { version = "1.8.0", default-features = false, features = ["std"] }
+# The places the agent answers at and reads from, held equal to the ones a
+# build writes into the image's units. §5 permits the edge in this direction
+# alone: the build knows what runs on the target, never the other way round.
+atomos-agent = { version = "0.1.0", path = "../atomos-agent" }
 
 [[test]]
 name = "sandbox"

@@ -61,7 +61,7 @@ accident — which is how ports get left open.
 | `containers` | list | **Planned, refused today.** `name`, `image`, `pod`, `reachable_from` |
 | `services` | list | `name`, `description`, `command`, `isolated`, `state`, `user`, `runtime` for a program that compiles while it runs, and — when something reaches it — `port` and `reachable_from` |
 | `ssh` | map | `reachable_from`, and `users` with a declared key source. Absent means SSH is off |
-| `vault` | map | `unlock`: how the vault opens at boot — `passphrase`, `tpm` (an installation's) or `hypervisor` (a virtual machine's). Required once any field references a secret, and refused without one ([how the vault opens](#how-the-vault-opens)) |
+| `vault` | map | `unlock`: how the vault opens at boot — `passphrase`, `tpm` (an installation's) or `hypervisor` (a virtual machine's). Required once any field references a secret, or the machine has SSH and a pool, whose host key the vault keeps; refused without either ([how the vault opens](#how-the-vault-opens)) |
 | `kiosk` | map | What it shows — `url`, a page, with `allow` for the origins it may go to besides its own, or `command`, any application — on which `display` (`weston`, the default, or `console`), as whom — `user`, a service account `users` declares, or `needs_root: true` — and the `service` that serves it. Absent means the machine shows nothing of its own accord ([a kiosk](#a-kiosk-shows-one-thing)) |
 | `tests` | list | **Planned, refused today.** User-declared test modules, per step or global |
 | `target` | `installation` \| `network_boot` \| `vm` | How the image reaches its machine. Defaults to `installation`; whether first-boot work is remembered follows from the pools ([pools decide](#pools-decide-what-the-first-boot-remembers)) |
@@ -673,10 +673,11 @@ Three things follow from the block that nothing in it asks for:
   port the firewall decides, is not a gap worth breaking that rule for.
 - **The host keys made while building do not ship.** They were generated
   inside the build sandbox, so every machine built from one configuration
-  would have the same ones; they are removed, and this machine makes its own on
-  its first boot. Where they then live is the runtime vault, and what a machine
-  with no vault to keep them in does instead is
-  [written down](../planning/the-first-boot.md) rather than assumed.
+  would have the same ones; they are removed, and this machine makes its own —
+  one, Ed25519 — on its first boot. A machine with a pool keeps it in the
+  vault's runtime half, and so **says how its vault opens**: SSH and a pool
+  without a `vault:` block are refused. A machine with no pool makes a new key
+  at every boot and says so ([the first boot](../planning/the-first-boot.md)).
 
 ## Storage says how many disks, never which
 
@@ -991,9 +992,12 @@ passphrases, and free again a second later. The summary says which way, and for
 `hypervisor` says so by name with that memory, so that a virtual machine of less
 than about 1.5 GiB is not built unawares.
 
-A `vault` block with no secret referenced is refused like any field that does
-nothing. The machine's settings file no longer says how the vault opens: the
-image does, and two places would be two answers.
+A `vault` block with nothing to open it for is refused like any field that does
+nothing: a secret referenced, or a host key to keep — SSH on a machine with a
+pool, whose key the vault keeps on the first pool, in a runtime half of its own
+([decision 0033](../decisions/0033-the-runtime-vault.md)). The machine's
+settings file no longer says how the vault opens: the image does, and two
+places would be two answers.
 
 **What the machine does with it.** The image carries the vault file beside the
 configuration as it is — every entry sealed, only the names in the clear — and
@@ -1005,7 +1009,8 @@ wrong passphrase is asked again; a credential that does not open the vault, or
 a vault that is not one, **halts the machine** with the reason on its console —
 there is no other way to fall back to ([decision 0031](../decisions/0031-the-vault-opened-at-boot.md)).
 `tpm` waits for the installer, which seals the key: until then the vault is not
-opened at boot, and the summary says so.
+opened at boot, and the summary says so — of the secrets, and of a host key that
+would be kept.
 
 ### Joining a wireless network
 

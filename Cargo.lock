@@ -331,6 +331,7 @@ version = "0.1.0"
 name = "atomos-engine"
 version = "0.1.0"
 dependencies = [
+ "atomos-agent",
  "atomos-cache",
  "atomos-config",
  "atomos-image",

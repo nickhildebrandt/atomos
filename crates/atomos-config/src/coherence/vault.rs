@@ -24,7 +24,7 @@ fn a_secret_says_how_the_vault_opens(path: &str, config: &Config) -> Result<(), 
         return Ok(());
     }
     let Some(first) = config.references().into_iter().next() else {
-        return Ok(());
+        return a_kept_host_key_says_how_the_vault_opens(path, config);
     };
     Err(Contradiction {
         path: path.to_owned(),
@@ -44,13 +44,45 @@ fn a_secret_says_how_the_vault_opens(path: &str, config: &Config) -> Result<(), 
     .at())
 }
 
-/// A `vault` block with no secret referenced opens a vault nothing reads: a
-/// field that does nothing, refused like every other.
+/// A machine with SSH and a pool keeps its host key in the vault's runtime
+/// half (Q-128): made once, on its first boot, and the same on every boot
+/// after -- which needs a vault, and a way it opens.
+fn a_kept_host_key_says_how_the_vault_opens(
+    path: &str,
+    config: &Config,
+) -> Result<(), ConfigError> {
+    let Some(ssh) = config.ssh.as_ref().filter(|_| config.keeps_its_host_key()) else {
+        return Ok(());
+    };
+    Err(Contradiction {
+        path: path.to_owned(),
+        problem: "SSH is on and this machine has a pool, so its host key is made once and kept \
+                  in the vault's runtime half, and nothing says how the vault opens"
+            .to_owned(),
+        primary: Anchor {
+            location: location(&ssh.users),
+            field: "ssh".to_owned(),
+            note: "answers with a host key it keeps (Q-128)".to_owned(),
+        },
+        related: Vec::new(),
+        remedy: "add `vault: { unlock: … }` and make the vault with `atomos vault init`: \
+                 `passphrase`, typed at the console at every boot; `tpm`, sealed by the \
+                 installer to this machine, for an installation; or `hypervisor`, the virtual \
+                 machine's credential atomos.vault, for a VM. A host key made anew at every \
+                 boot is one no client can tell from an attacker's"
+            .to_owned(),
+    }
+    .at())
+}
+
+/// A `vault` block nothing reads -- no secret referenced, no host key kept --
+/// opens a vault for nothing: a field that does nothing, refused like every
+/// other.
 fn a_vault_opens_for_something(path: &str, config: &Config) -> Result<(), ConfigError> {
     let Some(vault) = &config.vault else {
         return Ok(());
     };
-    if !config.references().is_empty() {
+    if !config.references().is_empty() || config.keeps_its_host_key() {
         return Ok(());
     }
     Err(Contradiction {
@@ -65,8 +97,9 @@ fn a_vault_opens_for_something(path: &str, config: &Config) -> Result<(), Config
             ),
         },
         related: Vec::new(),
-        remedy: "take the block out until a field references a secret with `vault:`; a vault \
-                 opened for nothing is one more way in to keep"
+        remedy: "take the block out until a field references a secret with `vault:`, or SSH on \
+                 a machine with a pool keeps its host key in it; a vault opened for nothing is \
+                 one more way in to keep"
             .to_owned(),
     }
     .at())

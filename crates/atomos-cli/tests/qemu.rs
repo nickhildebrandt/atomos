@@ -434,8 +434,9 @@ fn the_system_came_up(said: &str) {
         "Welcome to Gateway and app host for the Berlin office!",
         // The hostname, from `system.hostname`.
         "gw01",
-        // Keys generated on the machine rather than in the build sandbox.
-        "generating new host keys",
+        // The host key made on the machine rather than in the build
+        // sandbox: Debian's unit, which runs only where there is none.
+        "Finished sshd-keygen.service",
         "Started ssh.service",
         // The clock, which no configuration asked for.
         "Started chrony.service",
@@ -1503,6 +1504,151 @@ fn a_virtual_machine_opens_its_vault_from_its_hypervisor() {
         !said.contains("TESTD summary"),
         "a machine whose vault did not open went on to answer its claims:\n{}",
         tail(&said)
+    );
+}
+
+/// A virtual machine that keeps its SSH host key in its vault.
+const KEPT_CONFIGURATION: &str = "tests/fixtures/kept.atomos.yaml";
+
+/// What it says about itself and cannot keep yet.
+const KEPT_NOT_BUILT_YET: &[(&str, &str)] = &[(
+    "first_boot:runs_once",
+    "whether the first boot is remembered is derived and printed, and nothing runs the \
+     first boot yet",
+)];
+
+/// The claims a machine that keeps its host key answers, on every boot.
+const KEPT_CLAIMS: &[&str] = &[
+    "vault:opened_by/hypervisor",
+    "vault:runtime_kept",
+    "vault:runtime_on_pool",
+    "vault:runtime_subvolume",
+    "ssh:host_key_ed25519",
+    "ssh:host_key_kept",
+];
+
+/// A port on the loopback nothing listens on now: where the hypervisor
+/// forwards to the machine's sshd.
+fn a_free_port() -> u16 {
+    std::net::TcpListener::bind("127.0.0.1:0")
+        .and_then(|listener| listener.local_addr())
+        .expect("a port")
+        .port()
+}
+
+/// The host keys of `kinds` the sshd behind `port` answers with, as a client
+/// that has never seen it is told: what `ssh-keyscan` prints, the kind and
+/// the key, once it answers at all.
+fn host_keys_at(port: u16, kinds: &str, patience: Duration) -> Vec<String> {
+    let until = std::time::Instant::now() + patience;
+    loop {
+        let scanned = Command::new("ssh-keyscan")
+            .args(["-T", "5", "-t", kinds, "-p", &port.to_string(), "127.0.0.1"])
+            .output()
+            .expect("ssh-keyscan runs; the effect stage checks that it is installed");
+        let said = String::from_utf8_lossy(&scanned.stdout);
+        let keys: Vec<String> = said
+            .lines()
+            .filter(|line| !line.starts_with('#'))
+            .filter_map(|line| line.split_once(' ').map(|(_, key)| key.to_owned()))
+            .collect();
+        // The server's banner, as a comment: it answered, with or without a
+        // key of those kinds.
+        let answered = said
+            .lines()
+            .any(|line| line.starts_with('#') && line.contains(" SSH-2.0-"));
+        if answered || !keys.is_empty() || std::time::Instant::now() > until {
+            return keys;
+        }
+        // Thirty new connections a minute is what the firewall lets a client
+        // make; a scan every three seconds stays well under it.
+        std::thread::sleep(Duration::from_secs(3));
+    }
+}
+
+#[test]
+fn a_machine_keeps_the_host_key_its_first_boot_made() {
+    // Q-128 on a booted machine, twice: the first boot makes the host key --
+    // Ed25519 alone -- hands it to the agent, which keeps it in the vault's
+    // runtime half on the pool, and sshd is given it as a credential. The
+    // second boot makes none, and a client is shown the same key.
+    let at = workspace("built-kept");
+    let configuration = at.join("kept.atomos.yaml");
+    std::fs::write(
+        &configuration,
+        std::fs::read_to_string(KEPT_CONFIGURATION).expect("the fixture"),
+    )
+    .expect("a writable configuration");
+    atomos_typed(
+        &["vault".as_ref(), "init".as_ref(), configuration.as_os_str()],
+        &[PASSPHRASE, PASSPHRASE],
+    );
+    let disk = build_from(&at, &configuration.display().to_string());
+    let file = at.join("kept.qcow2");
+    std::fs::write(&file, &disk).expect("a writable disk file");
+
+    let boot = |name: &str| {
+        let workspace = at.join(name);
+        std::fs::create_dir_all(&workspace).expect("a directory for the machine");
+        let port = a_free_port();
+        let netdev = format!("user,ipv6=off,hostfwd=tcp:127.0.0.1:{port}-:22");
+        let mut machine = Machine::boot_disk_credited(
+            &Firmware::find(),
+            &file,
+            &workspace,
+            2048,
+            &[Card {
+                mac: "52:54:00:00:04:01",
+                netdev: &netdev,
+                slot: Some(0x10),
+            }],
+            &[("atomos.vault", PASSPHRASE)],
+        );
+        let said = plain(&machine.until(
+            &["TESTD summary", "Reached target multi-user.target"],
+            Duration::from_secs(240),
+        ));
+        it_handed_over(&said);
+        for claim in KEPT_CLAIMS {
+            assert!(
+                reported(&said)
+                    .iter()
+                    .any(|line| line.starts_with(&format!("TESTD ok {claim} "))),
+                "{claim} was not answered on the {name} boot:\n{}",
+                tail(&said)
+            );
+        }
+        every_claim_it_makes_about_itself(&said, KEPT_NOT_BUILT_YET, 20);
+        let keys = host_keys_at(port, "ed25519", Duration::from_secs(120));
+        // And no key of another kind: the machine has the one.
+        let others = host_keys_at(port, "rsa,ecdsa", Duration::from_secs(30));
+        machine
+            .power_off(Duration::from_secs(120))
+            .unwrap_or_else(|why| panic!("{why}"));
+        assert_eq!(keys.len(), 1, "one Ed25519 host key: {keys:?}");
+        assert!(keys[0].starts_with("ssh-ed25519 "), "{keys:?}");
+        assert!(others.is_empty(), "keys of other kinds: {others:?}");
+        (said, keys[0].clone())
+    };
+
+    let (first, key) = boot("first");
+    assert!(
+        first.contains("Finished sshd-keygen.service"),
+        "the first boot made no key:\n{}",
+        tail(&first)
+    );
+    assert!(
+        first.contains("ssh_host_ed25519_key was kept for sshd-keygen.service"),
+        "the first boot's key was not handed to the agent:\n{}",
+        tail(&first)
+    );
+
+    let (again, kept) = boot("again");
+    assert_eq!(kept, key, "the second boot answered with another host key");
+    assert!(
+        !again.contains("Finished sshd-keygen.service"),
+        "the second boot made a key again:\n{}",
+        tail(&again)
     );
 }
 

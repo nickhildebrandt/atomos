@@ -8,7 +8,7 @@
 //!
 //! ```text
 //! give\tssh.service\tssh_host_ed25519_key\tssh_host_ed25519_key
-//! keep\tatomos-host-key.service\tssh_host_ed25519_key
+//! keep\tsshd-keygen.service\tssh_host_ed25519_key
 //! ```
 //!
 //! `give` a unit a credential -- by the name its `LoadCredential=` asks for
@@ -84,7 +84,8 @@ impl Table {
                 line: index + 1,
                 why,
             };
-            if line.is_empty() {
+            // A line for a person: what wrote the table, and why.
+            if line.is_empty() || line.starts_with('#') {
                 continue;
             }
             let fields: Vec<&str> = line.split('\t').collect();
@@ -165,8 +166,9 @@ mod tests {
         table
             .read(
                 "ssh",
-                "give\tssh.service\tssh_host_ed25519_key\tssh_host_ed25519_key\n\
-                 keep\tatomos-host-key.service\tssh_host_ed25519_key\n\n",
+                "# Written by atomos: the host key.\n\
+                 give\tssh.service\tssh_host_ed25519_key\tssh_host_ed25519_key\n\
+                 keep\tsshd-keygen.service\tssh_host_ed25519_key\n\n",
             )
             .expect("a table");
         assert_eq!(
@@ -175,7 +177,7 @@ mod tests {
         );
         assert_eq!(table.given("sshd.service", "ssh_host_ed25519_key"), None);
         assert_eq!(table.given("ssh.service", "another"), None);
-        assert!(table.keeps("atomos-host-key.service", "ssh_host_ed25519_key"));
+        assert!(table.keeps("sshd-keygen.service", "ssh_host_ed25519_key"));
         assert!(!table.keeps("ssh.service", "ssh_host_ed25519_key"));
         assert!(!table.is_empty());
         assert_eq!(

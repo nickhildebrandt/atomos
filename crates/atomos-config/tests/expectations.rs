@@ -3306,3 +3306,55 @@ fn a_network_s_secret_is_claimed_given_by_the_vault_where_it_opens_at_boot() {
         .collect();
     assert_eq!(given, ["networks:secret_from_vault/wan"]);
 }
+
+#[test]
+fn sshd_answers_with_one_ed25519_host_key_where_the_machine_keeps_it() {
+    // Q-128: Ed25519 alone; given by the agent where the machine keeps it, made
+    // at every boot where it has no pool to keep it on. Decided on what `sshd
+    // -T` prints, every `hostkey` line of it.
+    let machine = |rest: &str| {
+        config(&format!(
+            "name: gw\nnetworks:\n  - name: lan\n    role: consumer\n    address: dhcp\n\
+             users:\n  - name: ada\n    ssh_keys:\n      - ssh-ed25519 \
+             AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyDoNotUse ada@laptop\n\
+             ssh:\n  reachable_from: [lan]\n  users:\n    - name: ada\n      keys: declared\n\
+             {rest}"
+        ))
+    };
+    let made = "/etc/ssh/ssh_host_ed25519_key";
+    let given = "/run/credentials/ssh.service/ssh_host_ed25519_key";
+    for (machine, answered_with, other) in [
+        (machine(""), made, given),
+        (
+            machine(
+                "target: vm\nvm:\n  pools:\n    data: 1GiB\nstorage:\n  pools:\n    \
+                 - name: data\n      disks: 1\n      enforce_integrity: false\n      \
+                 subvolumes:\n        - name: home\n          mount: /srv/home\n\
+                 vault:\n  unlock: hypervisor\n",
+            ),
+            given,
+            made,
+        ),
+    ] {
+        let expectations = derive(&machine);
+        let ed25519 = check_of(&expectations, "ssh:host_key_ed25519");
+        assert!(decides(
+            &ed25519,
+            "sshd",
+            &format!("port 22\nhostkey {answered_with}")
+        ));
+        assert!(!decides(&ed25519, "sshd", &format!("hostkey {other}")));
+        assert!(!decides(
+            &ed25519,
+            "sshd",
+            &format!("hostkey {answered_with}\nhostkey /etc/ssh/ssh_host_rsa_key")
+        ));
+        assert!(!decides(&ed25519, "sshd", "port 22"));
+        assert_eq!(
+            expectations
+                .iter()
+                .any(|claim| claim.id == "ssh:host_key_kept"),
+            answered_with == given
+        );
+    }
+}

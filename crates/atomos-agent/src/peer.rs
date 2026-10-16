@@ -1,0 +1,79 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! Who is on the other end of one of the agent's sockets, as the kernel says
+//! (Q-128): the process, the user it runs as, and the unit systemd started it
+//! in -- never what it says it is.
+
+use std::os::unix::net::UnixStream;
+
+/// The process on the other end of a connection.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Peer {
+    /// Its process id.
+    pub process: u32,
+    /// Its user's id.
+    pub user: u32,
+}
+
+/// The process on the other end of `stream`, as the kernel says.
+///
+/// # Errors
+///
+/// Where the kernel could not be asked, said as a reason.
+pub fn of(stream: &UnixStream) -> Result<Peer, String> {
+    let peer = rustix::net::sockopt::socket_peercred(stream)
+        .map_err(|error| format!("who asked could not be told: {error}"))?;
+    Ok(Peer {
+        process: u32::try_from(peer.pid.as_raw_nonzero().get()).unwrap_or(0),
+        user: peer.uid.as_raw(),
+    })
+}
+
+/// The unit process `pid` is in, as the kernel's control group for it says:
+/// the last part of its path, where that is a unit's name.
+#[must_use]
+pub fn unit_of(pid: u32) -> Option<String> {
+    let groups = std::fs::read_to_string(format!("/proc/{pid}/cgroup")).ok()?;
+    unit_in(&groups)
+}
+
+/// The unit a control group file names, as [`unit_of`] reads it.
+fn unit_in(groups: &str) -> Option<String> {
+    let path = groups.lines().find_map(|line| line.strip_prefix("0::"))?;
+    let unit = path.rsplit('/').next()?;
+    [".service", ".scope"]
+        .iter()
+        .any(|kind| unit.len() > kind.len() && unit.ends_with(kind))
+        .then(|| unit.to_owned())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::unit_in;
+
+    #[test]
+    fn the_unit_is_the_control_group_systemd_started_it_in() {
+        assert_eq!(
+            unit_in("0::/system.slice/sshd-keygen.service\n").as_deref(),
+            Some("sshd-keygen.service")
+        );
+        assert_eq!(
+            unit_in("0::/user.slice/user-1000.slice/session-2.scope\n").as_deref(),
+            Some("session-2.scope")
+        );
+        // A machine whose kernel still mounts a version 1 hierarchy beside it
+        // lists that first.
+        assert_eq!(
+            unit_in("1:net_cls:/\n0::/system.slice/ssh.service\n").as_deref(),
+            Some("ssh.service")
+        );
+        for groups in [
+            "0::/\n",
+            "0::/system.slice\n",
+            "1:name=x:/a.service\n",
+            "0::/.service\n",
+        ] {
+            assert_eq!(unit_in(groups), None, "{groups:?}");
+        }
+    }
+}

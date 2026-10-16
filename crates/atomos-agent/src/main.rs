@@ -41,22 +41,14 @@ use std::process::ExitCode;
 use std::sync::{Arc, Mutex};
 
 use atomos_agent::credentials::{self, TABLES};
-use atomos_agent::kept::{self, Kept, Place};
+use atomos_agent::kept::{self, Kept, MARKS, Place};
 use atomos_agent::secrets::{self, TABLE};
-use atomos_agent::{give, keep, networkmanager};
+use atomos_agent::{VAULT, give, keep, networkmanager, peer};
 use atomos_vault::Vault;
-
-/// Where the image carries the vault: the file beside the configuration, as
-/// it was written, every entry sealed.
-const VAULT: &str = "/usr/lib/atomos/vault";
 
 /// Where the answer to a question for the passphrase comes to: the agent's
 /// runtime directory, which only root may enter -- and its sockets.
 const PRIVATE: &str = "/run/atomos-agent";
-
-/// Where an empty file says the runtime vault holds an entry: what a unit's
-/// condition asks before it makes something the vault keeps.
-const MARKS: &str = "/run/atomos-agent/kept";
 
 /// The filesystem a pool is, as the kernel calls it: a runtime vault's
 /// directory on anything else is not on the pool.
@@ -264,13 +256,14 @@ fn answer(
         table: table.clone(),
         vault: Arc::clone(&vault),
         kept: Arc::clone(&kept),
-        asker: give::Asker::SYSTEMD,
+        user: give::ROOT,
+        unit_of: peer::unit_of,
     };
     let keeper = keep::Keeper {
         table,
         vault: Arc::clone(&vault),
         kept,
-        unit_of: keep::unit_of,
+        unit_of: peer::unit_of,
     };
     std::thread::spawn(move || give::serve(&giving, &giver));
     std::thread::spawn(move || keep::serve(&keeping, &keeper));

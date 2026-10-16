@@ -294,9 +294,18 @@ fn layout<'a>(config: &Config, uki: &'a [u8]) -> Result<disk::Layout<'a>, Error>
                 subvolumes: pool
                     .subvolumes
                     .iter()
-                    .map(|subvolume| atomos_image::btrfs::Subvolume {
-                        name: &subvolume.name.value,
-                        uuid: role(&format!("subvolume:{}", subvolume.name.value)),
+                    .map(|subvolume| subvolume.name.value.as_str())
+                    // The runtime vault's, on the first pool, made with it
+                    // (Q-128).
+                    .chain(
+                        config
+                            .runtime_vault_pool()
+                            .filter(|first| std::ptr::eq(*first, pool))
+                            .map(|_| atomos_config::schema::vault::RUNTIME_SUBVOLUME),
+                    )
+                    .map(|name| atomos_image::btrfs::Subvolume {
+                        name,
+                        uuid: role(&format!("subvolume:{name}")),
                     })
                     .collect(),
                 time: 0,
@@ -362,6 +371,31 @@ vm:
         );
         assert_eq!(layout.data[0].bytes, 8 << 30);
         assert_eq!(layout.data[1].bytes, 1 << 30);
+    }
+
+    #[test]
+    fn the_first_pool_holds_the_runtime_vault_where_the_vault_opens_at_boot() {
+        // Q-128: the agent's subvolume is made where the pool is made, on the
+        // first pool alone, and only for a machine whose vault an agent opens.
+        let holds = |source: &str, which: usize| {
+            layout(&config(source), b"a uki")
+                .expect("laid out")
+                .data
+                .remove(which)
+                .filesystem
+                .expect("made")
+                .pieces
+                .iter()
+                .any(|(_, bytes)| bytes.windows(12).any(|window| window == b"atomos-agent"))
+        };
+        let opening = format!(
+            "{TWO_POOLS}networks:\n  - name: wan\n    role: consumer\n    address: pppoe\n    \
+             pppoe:\n      username: isp\n      password: vault:pppoe_isp\n\
+             vault:\n  unlock: hypervisor\n"
+        );
+        assert!(holds(&opening, 0));
+        assert!(!holds(&opening, 1));
+        assert!(!holds(TWO_POOLS, 0));
     }
 
     #[test]

@@ -7,11 +7,13 @@
 //! it starts, systemd connects here and reads the credential into that unit's
 //! own credential directory -- in memory, never on a disk, and the unit's
 //! alone. Which unit is asking, systemd says in the name it gives its end of
-//! the connection: `<random>/unit/<unit>/<credential>`. That is believed only
-//! because the kernel says who is on the other end, and it is systemd itself,
-//! the machine's first process, as root: anybody else could give their end
-//! any name. The table says which entry each unit's credential is; anything
-//! else is given nothing.
+//! the connection: `<random>/unit/<unit>/<credential>`. It connects from the
+//! process it starts the unit with, before that becomes the unit's program:
+//! as root, and already in the unit's control group. A name is believed only
+//! where the kernel says the same of the process on the other end -- root,
+//! and in the unit it names -- because anybody could give their end any name.
+//! The table says which entry each unit's credential is; anything else is
+//! given nothing.
 
 use std::io::Write as _;
 use std::os::linux::net::SocketAddrExt as _;
@@ -41,27 +43,17 @@ pub struct Giver {
     pub vault: Arc<Vault>,
     /// The machine's runtime vault.
     pub kept: Arc<Mutex<Kept>>,
-    /// Who asks for a unit: [`Asker::SYSTEMD`] -- or, where a test is the
-    /// one asking, the test.
-    pub asker: Asker,
-}
-
-/// The process that asks for a unit's credential, and the user it runs as.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Asker {
-    /// Its process id.
-    pub process: u32,
-    /// Its user's id.
+    /// The user systemd sets a unit's credentials up as: [`ROOT`] -- or,
+    /// where a test is the one asking, the test's.
     pub user: u32,
+    /// The unit a process is in, by its process id: [`crate::peer::unit_of`]
+    /// -- or, where a test is the one asking, the unit it stands for.
+    pub unit_of: fn(u32) -> Option<String>,
 }
 
-impl Asker {
-    /// systemd: the machine's first process, as root.
-    pub const SYSTEMD: Self = Self {
-        process: 1,
-        user: 0,
-    };
-}
+/// Root's user id: what systemd's process for a unit runs as until it is the
+/// unit's program, whatever user the unit then is.
+pub const ROOT: u32 = 0;
 
 /// Answers whoever connects to `listener` for as long as it is there, each
 /// in turn: the credential, or nothing.
@@ -95,16 +87,12 @@ pub fn asked(name: &[u8]) -> Option<(&str, &str)> {
 
 /// Gives the unit on the other end of `stream` its credential, and says so.
 fn give(stream: &mut UnixStream, giver: &Giver) -> Result<String, String> {
-    let peer = rustix::net::sockopt::socket_peercred(&*stream)
-        .map_err(|error| format!("who asked could not be told: {error}"))?;
-    let pid = u32::try_from(peer.pid.as_raw_nonzero().get()).unwrap_or(0);
-    if (Asker {
-        process: pid,
-        user: peer.uid.as_raw(),
-    }) != giver.asker
-    {
+    let peer = crate::peer::of(stream)?;
+    let pid = peer.process;
+    if peer.user != giver.user {
         return Err(format!(
-            "process {pid} asked, which is not systemd -- only systemd says which unit asks"
+            "process {pid} asked as user {}, and systemd sets a unit's credentials up as {}",
+            peer.user, giver.user
         ));
     }
     let address = stream
@@ -114,6 +102,14 @@ fn give(stream: &mut UnixStream, giver: &Giver) -> Result<String, String> {
         .as_abstract_name()
         .and_then(asked)
         .ok_or("systemd's end of the connection names no unit and credential")?;
+    // The name is the asker's to choose; the unit it is in is not.
+    let within = (giver.unit_of)(pid);
+    if within.as_deref() != Some(unit) {
+        return Err(format!(
+            "process {pid} asked for {unit}'s credential {credential}, and is in {}",
+            within.as_deref().unwrap_or("no unit the kernel names")
+        ));
+    }
     let entry = giver.table.given(unit, credential).ok_or_else(|| {
         format!("{unit} asked for its credential {credential}, which no entry is for")
     })?;

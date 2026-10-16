@@ -42,6 +42,55 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
 
     let mut out = reachability(config, ssh);
     out.extend(access(config, ssh));
+    out.extend(host_key(config));
+    out
+}
+
+/// Where the host key `sshd` is given lies where the machine keeps it: the
+/// unit's own credential directory.
+const GIVEN: &str = "/run/credentials/ssh.service/ssh_host_ed25519_key";
+
+/// Where Debian's `sshd-keygen` makes it.
+const MADE: &str = "/etc/ssh/ssh_host_ed25519_key";
+
+/// The host key `sshd` answers with: Ed25519 alone, as whatever a machine
+/// makes is as strong as it can be (Q-128) -- given to it by the agent from
+/// the vault's runtime half where the machine keeps one, with no host key
+/// left in `/etc/ssh`; made at every boot where it does not.
+fn host_key(config: &Config) -> Vec<Expectation> {
+    let kept = config.runtime_vault_pool().is_some();
+    let answered_with = if kept { GIVEN } else { MADE };
+    let mut out = vec![Expectation {
+        id: "ssh:host_key_ed25519".to_owned(),
+        level: Level::Three,
+        origin: Origin::defaulted("ssh"),
+        check: Check::CommandSucceeds {
+            argv: vec![
+                "sh".to_owned(),
+                "-c".to_owned(),
+                format!(
+                    "sshd -T | awk '$1 == \"hostkey\" {{ n++; k = $2 }} \
+                     END {{ exit !(n == 1 && k == \"{answered_with}\") }}'"
+                ),
+            ],
+        },
+    }];
+    if let (true, Some(vault)) = (kept, &config.vault) {
+        out.push(Expectation {
+            id: "ssh:host_key_kept".to_owned(),
+            level: Level::Three,
+            origin: Origin::declared("vault.unlock", vault.value.unlock.defined.line()),
+            check: Check::CommandSucceeds {
+                argv: vec![
+                    "sh".to_owned(),
+                    "-c".to_owned(),
+                    format!(
+                        "test -s {GIVEN} && set -- /etc/ssh/ssh_host_*_key && test ! -e \"$1\""
+                    ),
+                ],
+            },
+        });
+    }
     out
 }
 

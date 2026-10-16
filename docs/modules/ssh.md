@@ -6,11 +6,15 @@ Remote access, off unless the configuration has an `ssh` block. When it does,
 this module installs `openssh-server`, writes one fragment of settings —
 `/etc/ssh/sshd_config.d/10-atomos.conf` — that lets in exactly the accounts the
 block names, by key and by nothing else, and takes out the host keys the package
-made while the image was being built, so that every machine makes its own.
+made while the image was being built, so that every machine makes its own: one,
+Ed25519. A machine with a pool keeps it in the vault's runtime half, and `sshd`
+is given it from there at every start
+([decision 0033](../decisions/0033-the-runtime-vault.md)).
 
 Two steps: the server — installed, its host keys taken out, the unit that makes
-a machine's own keys on its first boot — and the fragment that says who may log
-in. The second is what an operator edits, and on its own it is a step the plan
+a machine's own key on its first boot and, where the machine keeps it, what
+hands it to the vault and gives it to `sshd` — and the fragment that says who
+may log in. The second is what an operator edits, and on its own it is a step the plan
 puts at the end, so letting somebody else in does not install the server again
 ([Q-106](../build/plan.md#the-order-is-worked-out)).
 
@@ -108,9 +112,9 @@ leave behind:
   These are files a script *generated*, not files the package ships, so
   [§12a](../../CONTRIBUTING.md#12a-debians-packages-stay-debians) is not touched.
 - **The machine makes its own.** Debian's `sshd-keygen.service` is enabled in
-  `ssh.service.wants`, so the keys exist before anything answers with them. Its
+  `ssh.service.wants`, so the key exists before anything answers with it. Its
   unit asks `ConditionFirstBoot`, which is a question about the machine; the
-  question here is about the keys. A drop-in written by
+  question here is about the key. A drop-in written by
   [`systemd-unit`](systemd-unit.md)'s `condition`,
   `/etc/systemd/system/sshd-keygen.service.d/10-atomos.conf`, resets the
   unit's conditions — an empty one resets all of them, not the one named — and
@@ -119,14 +123,45 @@ leave behind:
   `ConditionPathExists=!/etc/ssh/ssh_host_ed25519_key` in place of the first
   boot. It was found by booting an image whose `sshd` said
   `no hostkeys available -- exiting`, five times.
+- **One key, Ed25519.** Debian's unit runs `ssh-keygen -A`, which makes RSA and
+  ECDSA keys beside it; whatever a machine makes is as strong as it can be
+  (Q-128). A second drop-in, `20-atomos-ed25519.conf`, replaces the command
+  with `ssh-keygen -q -t ed25519 -N "" -f /etc/ssh/ssh_host_ed25519_key`, and
+  the fragment names the one key with `HostKey`, so that `sshd` looks for no
+  other. The same drop-in renames the unit to say whether the key lasts —
+  `Make this machine's SSH host key, which its vault keeps`, or `…, which lasts
+  until it stops` — which systemd says on the console and in the journal at
+  every boot that makes one (Q-049).
+- **Kept, where the machine has a pool** and its vault opens at boot (Q-128).
+  The agent marks every entry the vault's runtime half holds, at
+  `/run/atomos-agent/kept/<entry>`, before it says it is ready; the key is made
+  only where `ssh_host_ed25519_key` is not marked, after the agent, and the
+  same unit then runs `atomos-agent keep ssh_host_ed25519_key
+  /etc/ssh/ssh_host_ed25519_key` (`ExecStartPost=`): the agent keeps it,
+  written to the pool before it answers, and the file and its public half are
+  taken away. `sshd` is never pointed at a disk: a drop-in
+  beside Debian's unit, `ssh.service.d/20-atomos-host-key.conf`, says
+  `LoadCredential=ssh_host_ed25519_key:/run/atomos-agent/give`, systemd asks
+  the agent for it whenever `sshd` starts, and `HostKey` names
+  `/run/credentials/ssh.service/ssh_host_ed25519_key`, which is in memory and
+  `sshd`'s alone. Which unit is given and which keeps is the table
+  `/etc/atomos/credentials.d/ssh` (`0600`), and nothing else is either.
+- **The unit that makes the key is confined.** Debian's runs as root with
+  nothing taken away; a third drop-in, `90-atomos-hardening.conf`, lays the
+  baseline every unit of atomos's carries over it, as over the daemons
+  ([Q-091](../QUESTIONS.md#settled)): no capability, nothing written but
+  `/etc/ssh`, no socket but a local one. `systemd-analyze security` scores
+  Debian's unit 9.4 and the confined one 1.6.
 - **No account by accident.** `AllowUsers` names each granted account; an
   account with keys and no grant cannot be written in the first place.
 
 What it does not do, deliberately: SFTP stays on (above), and the port is not
 configurable. `ssh.service` and `sshd-keygen.service` are Debian's units and
-stay as shipped; the one drop-in changes a condition, and no drop-in adds the
-unit baseline that [`systemd-unit`](systemd-unit.md) builds into the units this
-project writes.
+stay as shipped; the drop-ins change a condition, the command that makes the
+key and where `sshd` is given it, and the keygen's is confined; none confines
+`sshd`, which is the parent of every login session, and a confinement would
+confine every session too. Every drop-in is written by
+[`systemd-unit`](systemd-unit.md), which renders all unit text (§5a).
 
 ## Tests
 
@@ -145,6 +180,12 @@ about either.
 | `AllowUsers nick`, and `archivist` — an account that exists and was not granted — nowhere | A key is not a permission |
 | No `etc/ssh/ssh_host_*` left in the image | The one thing a host key may never be is shared |
 | `ssh.service.wants/sshd-keygen.service` exists, and the drop-in resets the conditions, asks the packaged unit's other two again, and `ConditionPathExists=!/etc/ssh/ssh_host_ed25519_key` | The machine makes its own keys, on any boot that has none |
+| With a pool or without, the command is replaced — an empty `ExecStart=`, then `ssh-keygen -q -t ed25519` — and the fragment has one `HostKey` | One key, Ed25519 |
+| Without a pool: `HostKey /etc/ssh/ssh_host_ed25519_key`, no keeper, no table, no credential, nothing asked of the agent, and the unit says the key lasts until the machine stops | A machine that keeps nothing hands nothing anywhere, and says so |
+| With a pool and a vault: the unit also asks `!/run/atomos-agent/kept/ssh_host_ed25519_key`, runs after the agent and hands what it made over (`ExecStartPost=`); the table, `0600`, gives `ssh.service` its credential and lets `sshd-keygen.service` keep it | Made once, kept, and by nothing else |
+| With a pool or without, the keygen's hardening drop-in: `ProtectSystem=strict`, `ReadWritePaths=/etc/ssh`, `AF_UNIX` alone, no capability, no device | Root, but nothing of root's beyond the files it makes |
+| `LoadCredential=ssh_host_ed25519_key:/run/atomos-agent/give` in a drop-in, `HostKey /run/credentials/ssh.service/ssh_host_ed25519_key`, and no `/etc/systemd/system/ssh.service` | Given from the vault, never to a disk; Debian's unit untouched |
+| A configuration that gains a pool changes both steps' keys | A machine that starts keeping its key is not served the server that read it from `/etc/ssh` (§13) |
 | `/usr/lib/openssh/sftp-server` and `/etc/ssh/sshd_config` are still there | A file a package installed is not this project's to delete |
 | `/etc/nftables.conf` has `iifname "private" tcp dport 22 accept` with its reason, and no `dport 22` without the block | The port is the block's statement, though the firewall writes it |
 | A generated public key is the line in `/home/nick/.ssh/authorized_keys`, and two different keys give two different plans | The account gets the key this build made, and the cache cannot serve the previous one |
@@ -170,13 +211,20 @@ level is the one the code assigns:
 | `ssh:allowed/<account>` | L2 | sshd's own reading for that account (`sshd -T`) has exactly `allowusers <account>` — not a line for a longer name that begins with it |
 | `ssh:denied/<account>` | L2 | For every account the block does not name: `sshd -T -C user=<account>` does not print `allowusers <account>` |
 | `ssh:generated_key/<account>` | L1 | For `keys: generate`: the account's `authorized_keys` holds an `ssh-ed25519` key |
+| `ssh:host_key_ed25519` | L3 | sshd's own reading (`sshd -T`) has exactly one `hostkey`: the credential where the machine keeps it, `/etc/ssh/ssh_host_ed25519_key` where it does not |
+| `ssh:host_key_kept` | L3 | Where the machine keeps it: the credential is there and not empty, and no host key is left in `/etc/ssh` |
 | `hardening:no_private_keys` | L2 | No private key material anywhere in the image. Asked of every image, not only of one with a generated key; on the running machine it excuses `/etc/ssh/ssh_host_*`, which the machine made for itself |
 
 **Where they stand today.** The QEMU acceptance test
 (`crates/atomos-cli/tests/qemu.rs`) boots
 [the office gateway](../../examples/office-gateway.atomos.yaml) and requires
-`generating new host keys` and `Started ssh.service` on the console — keys made
-on the machine, and a server that started with them. The port claims are
+`Finished sshd-keygen.service` and `Started ssh.service` on the console — a key
+made on the machine, and a server that started with it. And
+`a_machine_keeps_the_host_key_its_first_boot_made` boots a virtual machine with
+a pool, SSH and a vault its hypervisor opens, twice from one disk: the first
+boot makes the key and hands it over, the second makes none, both answer the
+claims above, and `ssh-keyscan` from outside is shown the same Ed25519 key both
+times and no key of another kind. The port claims are
 answered from a network, not from inside the machine; the daemon in the image
 reports them as asked elsewhere, and the harness boots with no network card.
 
@@ -184,18 +232,31 @@ sshd itself is asked about the fragment, by
 `sshd_reads_the_file_this_build_writes_for_it`
 ([§7](../../CONTRIBUTING.md#generated-configuration-is-validated-by-the-tool-that-reads-it)):
 `sshd -t` checks it with a host key made for the occasion, and `sshd -T` says
-what it would then do for `nick` — `allowusers nick`, no password, no root. The
-`mechanism` stage runs it where `sshd` is installed and reports a named skip
-where it is not.
+what it would then do for `nick` — `allowusers nick`, no password, no root —
+and reads the one `HostKey` where it is, kept or not. The `mechanism` stage runs
+it where `sshd` is installed and reports a named skip where it is not.
+
+`systemd_analyze_scores_the_unit_that_makes_the_key_under_its_ceiling` holds
+`sshd-keygen.service` with its drop-ins under 2.0 by `systemd-analyze
+security`'s own measure — it scores 1.6 — and Debian's unit alone over it.
 
 ## Pitfalls
 
-**The host key changes at every boot, for now.** Where the machine's own keys
-are kept is the runtime vault, and until its runtime half exists every boot
-makes a new set — so a client that connected yesterday warns that the host key
-changed. Why that is preferred over a key made at build time, and what a
-machine with no vault does, is
-[the first boot](../planning/the-first-boot.md#the-fallback-a-machine-with-no-runtime-vault).
+**A machine with no pool makes a new host key at every boot**, and so does one
+whose vault a TPM opens until the installer exists — the summary says so, as
+`ssh: host key` under "Not built yet". A client that connected yesterday warns
+that the host key changed. Why that is preferred over a key made at build time
+is [the first boot](../planning/the-first-boot.md#the-fallback-a-machine-with-no-runtime-vault).
+
+**SSH and a pool need a `vault:` block.** The key is kept in the vault, so a
+configuration that would keep one says how its vault opens; the check step
+refuses it otherwise, naming the three ways.
+
+**A host key in the vault the build carries is refused.** A name is in one half
+of the vault or the other: an entry `ssh_host_ed25519_key` in the configuration's
+vault is one the agent will not keep beside it, and `sshd-keygen.service`
+fails at every boot saying so. Take it out of the vault; the machine makes its
+own.
 
 **Ed25519, on a security key or not, and RSA.** `PubkeyAcceptedAlgorithms`
 allows `ssh-ed25519` and `sk-ssh-ed25519@openssh.com` (each with its
@@ -401,7 +462,9 @@ from `external` and that `archivist` is not let in. The first build writes
 - [`firewall`](firewall.md) — who writes the opening, and the limit on it
 - [`networks`](networks.md) — the networks `reachable_from` names
 - [The schema: SSH, because it is the case everything else follows](../schema/README.md#ssh-because-it-is-the-case-everything-else-follows)
-- [The first boot](../planning/the-first-boot.md) — where the host keys are meant
-  to live
+- [The first boot](../planning/the-first-boot.md) — the order a machine's
+  identity comes up in
+- [Decision 0033](../decisions/0033-the-runtime-vault.md) — the runtime vault,
+  and how a unit is given what it keeps
 - [Decision 0013](../decisions/0013-generated-key-material.md) — what a build
   hands the operator besides the image

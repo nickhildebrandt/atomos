@@ -748,8 +748,16 @@ fn fit_the_vault(
     rootfs
         .write(VAULT, vaulted.vault.as_bytes(), 0o600)
         .map_err(tree)?;
+    let runtime = config.runtime_vault_pool();
+    if let Some(pool) = runtime {
+        keep_on(rootfs, &pool.name.value).map_err(tree)?;
+    }
     rootfs
-        .write(AGENT_UNIT, agent_unit(way).as_bytes(), 0o644)
+        .write(
+            AGENT_UNIT,
+            agent_unit(way, runtime.is_some()).as_bytes(),
+            0o644,
+        )
         .map_err(tree)?;
     rootfs
         .link(
@@ -771,9 +779,54 @@ fn fit_the_vault(
     Ok(())
 }
 
-/// The agent's unit, opening the vault `way`.
-fn agent_unit(way: atomos_config::schema::vault::Unlock) -> String {
-    use atomos_config::schema::vault::Unlock;
+/// The runtime vault's place (Q-128): a directory root's alone, and in it
+/// the mount of its subvolume of the pool `label`, at boot, as every mount
+/// here is made -- waited for no longer than the pools' are.
+fn keep_on(rootfs: &mut Rootfs, label: &str) -> Result<(), rootfs::PathError> {
+    use atomos_config::schema::mounts::escaped_path;
+    use atomos_config::schema::vault::{RUNTIME_DIRECTORY, RUNTIME_MOUNT, RUNTIME_SUBVOLUME};
+    rootfs.directory(RUNTIME_DIRECTORY, 0o700, rootfs::Owner::ROOT)?;
+    rootfs.directory(RUNTIME_MOUNT, 0o700, rootfs::Owner::ROOT)?;
+    let what = format!("/dev/disk/by-label/{label}");
+    let mount = format!("{}.mount", escaped_path(RUNTIME_MOUNT));
+    rootfs.write(
+        &format!(
+            "/etc/systemd/system/{}.device.d/10-atomos-patience.conf",
+            escaped_path(&what)
+        ),
+        b"[Unit]\nJobRunningTimeoutSec=10s\n",
+        0o644,
+    )?;
+    rootfs.write(
+        &format!("/etc/systemd/system/{mount}"),
+        format!(
+            "[Unit]\n\
+             Description=This machine's runtime vault, on its first pool (Q-128)\n\
+             JobTimeoutSec=10s\n\
+             \n\
+             [Mount]\n\
+             What={what}\n\
+             Where={RUNTIME_MOUNT}\n\
+             Type=btrfs\n\
+             Options=nodev,nosuid,noexec,subvol={RUNTIME_SUBVOLUME}\n\
+             \n\
+             [Install]\n\
+             WantedBy=local-fs.target\n"
+        )
+        .as_bytes(),
+        0o644,
+    )?;
+    rootfs.link(
+        &format!("/etc/systemd/system/local-fs.target.wants/{mount}"),
+        &format!("../{mount}"),
+    )
+}
+
+/// The agent's unit, opening the vault `way` -- and the runtime vault where
+/// the machine keeps one.
+fn agent_unit(way: atomos_config::schema::vault::Unlock, runtime: bool) -> String {
+    use atomos_config::schema::mounts::escaped_path;
+    use atomos_config::schema::vault::{RUNTIME_MOUNT, Unlock};
     let (credential, questions) = match way {
         // The passphrase the hypervisor passed, which systemd imports from
         // it at boot (SMBIOS type 11) and hands the agent alone.
@@ -782,16 +835,30 @@ fn agent_unit(way: atomos_config::schema::vault::Unlock) -> String {
         // may write to.
         _ => ("", "ReadWritePaths=/run/systemd/ask-password\n"),
     };
+    // The runtime vault's mount, waited for and wanted -- not required: a
+    // pool that is not there leaves the agent its directory, which it reads
+    // as no pool and says so, rather than a machine that stops.
+    let (after, kept, writes) = if runtime {
+        let mount = escaped_path(RUNTIME_MOUNT);
+        (
+            format!("After={mount}.mount\nWants={mount}.mount\n"),
+            format!(" {RUNTIME_MOUNT}"),
+            format!("ReadWritePaths=-{RUNTIME_MOUNT}\n"),
+        )
+    } else {
+        (String::new(), String::new(), String::new())
+    };
     format!(
         "[Unit]\n\
          Description=Open this machine's vault and hold it\n\
          # Before anything that needs a secret: NetworkManager asks it for two.\n\
          Before=NetworkManager.service network-pre.target\n\
+         {after}\
          \n\
          [Service]\n\
          Type=notify\n\
          NotifyAccess=main\n\
-         ExecStart={AGENT} {way}\n\
+         ExecStart={AGENT} {way}{kept}\n\
          {credential}\
          # A person at the console may be a while.\n\
          TimeoutStartSec=infinity\n\
@@ -805,6 +872,7 @@ fn agent_unit(way: atomos_config::schema::vault::Unlock) -> String {
          LimitCORE=0\n\
          ProtectSystem=strict\n\
          {questions}\
+         {writes}\
          ProtectHome=yes\n\
          PrivateTmp=yes\n\
          PrivateDevices=yes\n\
@@ -862,10 +930,10 @@ const FETCHED_AT_MOST: u64 = 64 << 20;
 const DAEMON: &str = "/usr/lib/atomos/atomos-testd";
 
 /// Where the image carries the agent that opens the vault and holds it.
-const AGENT: &str = "/usr/lib/atomos/atomos-agent";
+const AGENT: &str = atomos_config::schema::vault::PROGRAM;
 
 /// And the vault, as it was written.
-const VAULT: &str = "/usr/lib/atomos/vault";
+const VAULT: &str = atomos_config::schema::vault::CARRIED;
 
 /// The agent's unit.
 const AGENT_UNIT: &str = "/etc/systemd/system/atomos-agent.service";
@@ -1084,7 +1152,7 @@ mod vault {
     #[test]
     fn the_agent_opens_the_vault_the_one_way_its_unit_names() {
         for way in [Unlock::Hypervisor, Unlock::Passphrase] {
-            let unit = agent_unit(way);
+            let unit = agent_unit(way, false);
             let line = |line: &str| unit.lines().any(|written| written == line);
             assert!(
                 line(&format!(
@@ -1122,7 +1190,29 @@ mod vault {
                 way == Unlock::Passphrase,
                 "{unit}"
             );
+            assert!(!unit.contains("atomos\\x2dagent"), "{unit}");
         }
+    }
+
+    #[test]
+    fn where_the_machine_keeps_a_runtime_vault_the_agent_is_told_where_and_waits_for_it() {
+        let unit = agent_unit(Unlock::Hypervisor, true);
+        let line = |line: &str| unit.lines().any(|written| written == line);
+        assert!(
+            line("ExecStart=/usr/lib/atomos/atomos-agent hypervisor /var/lib/atomos-agent/vault"),
+            "{unit}"
+        );
+        // Wanted and waited for, never required: a pool that is not there
+        // is said by the agent, not a machine that stops.
+        assert!(line("After=var-lib-atomos\\x2dagent-vault.mount"), "{unit}");
+        assert!(line("Wants=var-lib-atomos\\x2dagent-vault.mount"), "{unit}");
+        assert!(!unit.contains("Requires="), "{unit}");
+        // The one place it writes, beside its own directory.
+        assert!(
+            line("ReadWritePaths=-/var/lib/atomos-agent/vault"),
+            "{unit}"
+        );
+        assert!(line("ProtectSystem=strict"), "{unit}");
     }
 }
 

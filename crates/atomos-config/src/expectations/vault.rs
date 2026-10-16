@@ -11,12 +11,10 @@
 
 use super::{Check, Expectation, Level, Origin};
 use crate::schema::Config;
+use crate::schema::vault::{PROGRAM, RUNTIME_MOUNT, RUNTIME_SUBVOLUME};
 
 /// The unit that opens the vault and holds it.
 const AGENT: &str = "atomos-agent.service";
-
-/// Where the image carries the agent.
-const PROGRAM: &str = "/usr/lib/atomos/atomos-agent";
 
 /// The vault is open, opened only the way the configuration says, and a vault
 /// that does not open stops the machine.
@@ -55,7 +53,15 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
             origin: origin(),
             check: Check::CommandOutputContains {
                 argv: show("ExecStart"),
-                needle: format!("argv[]={PROGRAM} {} ;", way.as_str()),
+                needle: format!(
+                    "argv[]={PROGRAM} {}{} ;",
+                    way.as_str(),
+                    if config.runtime_vault_pool().is_some() {
+                        format!(" {RUNTIME_MOUNT}")
+                    } else {
+                        String::new()
+                    }
+                ),
             },
         },
         Expectation {
@@ -81,6 +87,35 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
             (_, Some(wlan)) => Some(("networks.wlan.passphrase", wlan.passphrase.defined.line())),
             _ => None,
         });
+    // What the machine keeps is kept on its first pool (Q-128): the agent
+    // says so once it opened the runtime vault there, and not where the pool
+    // was not mounted -- and the pool's subvolume is what is mounted there.
+    if let Some(pool) = config.runtime_vault_pool() {
+        let origin = || Origin::declared("storage.pools", pool.name.defined.line());
+        claims.push(Expectation {
+            id: "vault:runtime_kept".to_owned(),
+            level: Level::Three,
+            origin: origin(),
+            check: Check::CommandOutputContains {
+                argv: show("StatusText"),
+                needle: "kept on this machine".to_owned(),
+            },
+        });
+        claims.push(super::mounts::answered(
+            "vault:runtime_on_pool".to_owned(),
+            origin(),
+            RUNTIME_MOUNT,
+            "LABEL",
+            &pool.name.value,
+        ));
+        claims.push(super::mounts::answered(
+            "vault:runtime_subvolume".to_owned(),
+            origin(),
+            RUNTIME_MOUNT,
+            "FSROOT",
+            &format!("/{RUNTIME_SUBVOLUME}"),
+        ));
+    }
     if let Some((field, line)) = secret {
         claims.push(Expectation {
             id: "vault:known_to_networkmanager".to_owned(),

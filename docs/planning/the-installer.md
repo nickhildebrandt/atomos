@@ -87,12 +87,16 @@ daemon reports as failed today.
 ### 3. First boot — the two things that are left
 
 Master prompt section 25 leaves exactly two: empty data areas, and machine-own
-keys. Both need somewhere to put them, which is step 2. This is where the
-machine id stops being regenerated on every boot, and where the SSH host keys
-land in the runtime vault rather than in a file — written up as
-[the first boot](the-first-boot.md).
+keys. Both need somewhere to put them, which is step 2. The SSH host key lands
+in the vault's runtime half on the first pool — built, and proven on a virtual
+machine, whose pool the build makes ([decision
+0033](../decisions/0033-the-runtime-vault.md)); an installation's follows as
+soon as its pool exists. What is left is the machine id, which is regenerated
+on every boot until it has a place to be read from before systemd starts
+([Q-130](../QUESTIONS.md#q-130--how-the-machine-id-reaches-the-pool-before-systemd-wants-it))
+— written up as [the first boot](the-first-boot.md).
 
-**Needs first:** step 2, and the vault's runtime half.
+**Needs first:** step 2, and Q-130.
 
 ### 4. The network profiles — and it is not one line
 

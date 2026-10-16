@@ -23,12 +23,23 @@
 //!   configuration — one stolen disk and every other machine's traffic is
 //!   readable. They are removed from the image, and the package's own
 //!   `sshd-keygen.service` is enabled instead, so this machine makes its own
-//!   (master prompt section 25). Where those keys then live is the runtime
-//!   vault, and the order that has to hold for it — the vault open before
-//!   anything answers with a host key — is
-//!   [the first boot](../../../docs/planning/the-first-boot.md). Until the
-//!   vault's runtime half exists, every boot makes a new set.
+//!   (master prompt section 25).
 //!
+//!   It makes one: Ed25519. Debian's unit runs `ssh-keygen -A`, every kind
+//!   it knows, and what a machine makes is as strong as it can be (Q-128); a
+//!   drop-in replaces the command, and `sshd` is told the one key it has.
+//!
+//! - **Where the key lives** is the machine's to say. One with a pool keeps it
+//!   ([Q-128](../../../docs/decisions/0033-the-runtime-vault.md)): the first
+//!   boot makes it, and the same unit hands it to the agent once made -- the
+//!   agent keeps it in the vault's runtime half, on the pool, and takes it from
+//!   `/etc/ssh` -- and from then on systemd asks the agent for it whenever
+//!   `sshd` starts, into `sshd`'s own credential directory, in memory
+//!   (`LoadCredential=`, a drop-in beside Debian's unit, which stays as it
+//!   is). The unit that makes keys asks whether the vault holds one, so it is
+//!   made once. A machine with no pool keeps nothing (Q-114), and makes its
+//!   key anew at every boot. Debian's unit runs under the baseline every unit
+//!   of atomos's carries, by a drop-in as well.//!
 //!   That unit asks `ConditionFirstBoot`, which is a question about the
 //!   *machine*, and the question here is about the *keys*: this image ships
 //!   none, whatever systemd thinks about how often this machine has started.
@@ -64,7 +75,7 @@ use atomos_config::schema::at;
 use atomos_modulekit::{Build, Error, Generated, Module, Place, Rootfs, Step};
 
 use crate::apt::{self, Request};
-use crate::systemd::{self, Conditions};
+use crate::systemd::{self, Changed, Conditions, Daemon};
 use crate::systemfile::{self, SystemFile};
 
 /// The name the configuration and the build log use.
@@ -76,9 +87,9 @@ const PACKAGE: &str = "openssh-server";
 /// The unit that comes with the package.
 const UNIT: &str = "ssh.service";
 
-/// The package's own unit that makes this machine's host keys, and never at
+/// The package's own unit that makes this machine's host key, and never at
 /// build time. It is `WantedBy=ssh.service`, so that is where it is enabled:
-/// the keys exist before anything answers with them.
+/// the key exists before anything answers with it.
 const KEYGEN: &str = "sshd-keygen.service";
 
 /// Where this project's settings go.
@@ -86,6 +97,33 @@ const CONFIGURATION: &str = "/etc/ssh/sshd_config.d/10-atomos.conf";
 
 /// What a host key is called, as the key of an entry in the image.
 const HOST_KEY: &str = "etc/ssh/ssh_host_";
+
+/// The one host key a machine has: Ed25519 alone, as whatever a machine makes
+/// is as strong as it can be (Q-128). Its name is the vault entry's, and the
+/// credential's `sshd` is given it as.
+const ED25519: &str = "ssh_host_ed25519_key";
+
+/// Where Debian's `sshd-keygen` makes it.
+const MADE: &str = "/etc/ssh/ssh_host_ed25519_key";
+
+/// Where `sshd` is given it where the machine keeps it: its unit's own
+/// credential directory, in memory.
+const GIVEN: &str = "/run/credentials/ssh.service/ssh_host_ed25519_key";
+
+/// The table of who is given and who keeps the host key: this module's part
+/// of the agent's.
+const TABLE: &str = "/etc/atomos/credentials.d/ssh";
+
+/// What a step says of where its host key is, by whether the machine keeps
+/// one: a step's input, so that a machine that starts keeping its key is
+/// built again.
+fn host_key(config: &Config) -> &'static str {
+    if config.runtime_vault_pool().is_some() {
+        "kept in the vault"
+    } else {
+        "made at every boot"
+    }
+}
 
 /// What separates the accounts in a step's inputs. An account name cannot
 /// contain one.
@@ -202,11 +240,13 @@ impl Module for Ssh {
         // else in does not install the server again (Q-106).
         Ok(vec![
             apt::installing(Step::new(ID, "Install OpenSSH server"), [PACKAGE])
+                .with("host_key", host_key(config))
                 .declared("ssh.users", Some(at(&ssh.users))),
             Step::new(ID, format!("Allow SSH login: {}", allowed.join(", ")))
                 .reads_nothing()
                 .writes(Place::path(CONFIGURATION))
                 .with("users", allowed.join(&SEPARATOR.to_string()))
+                .with("host_key", host_key(config))
                 .declared("ssh.users", Some(at(&ssh.users))),
         ])
     }
@@ -214,8 +254,9 @@ impl Module for Ssh {
     fn run(&self, step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
         // The step that names who may log in writes that; the other installs
         // the server.
+        let kept = step.inputs.get("host_key").map(String::as_str) == Some("kept in the vault");
         let Some(allowed) = step.inputs.get("users") else {
-            return install_the_server(build);
+            return install_the_server(build, kept);
         };
 
         let mut contents = String::with_capacity(DECIDED.len() * 48);
@@ -229,6 +270,16 @@ impl Module for Ssh {
         for account in allowed.split(SEPARATOR).filter(|name| !name.is_empty()) {
             let _ = writeln!(contents, "AllowUsers {account}");
         }
+        let _ = writeln!(
+            contents,
+            "\n# The host key: Ed25519 alone (Q-128). {}\nHostKey {}",
+            if kept {
+                "Kept in the vault since the first\n# boot, and given to sshd as a credential."
+            } else {
+                "This machine keeps nothing, so\n# it is made anew at every boot."
+            },
+            if kept { GIVEN } else { MADE }
+        );
 
         systemfile::install(
             build.image,
@@ -243,8 +294,10 @@ impl Module for Ssh {
 }
 
 /// The server, its host keys taken out again, and the unit that makes a
-/// machine's own keys on its first boot.
-fn install_the_server(build: &mut Build<'_>) -> Result<(), Error> {
+/// machine's own key -- Ed25519 alone -- on its first boot, confined; and where
+/// the machine keeps it (Q-128), the same unit handing it to the agent, and
+/// `sshd` given it from there.
+fn install_the_server(build: &mut Build<'_>, kept: bool) -> Result<(), Error> {
     apt::install(
         build,
         &Request {
@@ -252,9 +305,33 @@ fn install_the_server(build: &mut Build<'_>) -> Result<(), Error> {
         },
     )?;
     take_away_what_the_package_brought(build.image)?;
+    make_the_key(build.image, kept)?;
+    systemd::enable(build.image, KEYGEN, UNIT)?;
+    if kept {
+        give_the_kept_key(build.image)?;
+    }
+    systemd::enable(build.image, UNIT, "multi-user.target")
+}
 
+/// Debian's unit that makes the host key, as this image runs it: on a boot
+/// that has none -- where the machine keeps it, one whose vault holds none --
+/// Ed25519 alone, saying whether the key lasts, handing it over where it does,
+/// and under the baseline.
+fn make_the_key(image: &mut Rootfs, kept: bool) -> Result<(), Error> {
+    use atomos_config::schema::vault::{KEPT, PROGRAM};
+    let held = format!("!{KEPT}/{ED25519}");
+    let mut asked = vec![
+        // The packaged unit's two others, asked again.
+        ("ConditionPathIsReadWrite", "/etc/ssh"),
+        ("ConditionPathIsSymbolicLink", "!/etc/ssh"),
+        ("ConditionPathExists", "!/etc/ssh/ssh_host_ed25519_key"),
+    ];
+    if kept {
+        // Made once: never while the vault holds one.
+        asked.push(("ConditionPathExists", held.as_str()));
+    }
     systemd::condition(
-        build.image,
+        image,
         &Conditions {
             unit: KEYGEN,
             because: &[
@@ -263,16 +340,96 @@ fn install_the_server(build: &mut Build<'_>) -> Result<(), Error> {
                 "ships none, because a host key made while building would be the",
                 "same on every machine built from one configuration.",
             ],
-            // The packaged unit's two others, asked again.
-            asked: &[
-                ("ConditionPathIsReadWrite", "/etc/ssh"),
-                ("ConditionPathIsSymbolicLink", "!/etc/ssh"),
-                ("ConditionPathExists", "!/etc/ssh/ssh_host_ed25519_key"),
-            ],
+            asked: &asked,
         },
     )?;
-    systemd::enable(build.image, KEYGEN, UNIT)?;
-    systemd::enable(build.image, UNIT, "multi-user.target")
+    let make = [
+        "/usr/bin/ssh-keygen",
+        "-q",
+        "-t",
+        "ed25519",
+        "-N",
+        "",
+        "-f",
+        MADE,
+    ];
+    let keep = [PROGRAM, "keep", ED25519, MADE];
+    let once_made = [&keep[..]];
+    systemd::change(
+        image,
+        &Changed {
+            unit: KEYGEN,
+            name: "20-atomos-ed25519",
+            because: &[
+                "Ed25519 alone (Q-128): whatever a machine makes is as strong as it can",
+                "be, and Debian's `ssh-keygen -A` makes RSA and ECDSA keys beside it. What",
+                "systemd says when it has made one, on the console and in the journal, is",
+                "whether the key outlives this boot (Q-049).",
+            ],
+            description: Some(if kept {
+                "Make this machine's SSH host key, which its vault keeps"
+            } else {
+                "Make this machine's SSH host key, which lasts until it stops"
+            }),
+            // Asked only once the agent has said whether the vault holds one,
+            // and handed to it once made: kept, and taken from /etc/ssh.
+            after: if kept { &["atomos-agent.service"] } else { &[] },
+            start: &make,
+            then: if kept { &once_made } else { &[] },
+            credentials: &[],
+        },
+    )?;
+    systemd::harden(
+        image,
+        &Daemon {
+            unit: KEYGEN,
+            because: &[
+                "sshd-keygen makes this machine's host key on a boot that has none,",
+                "as root, in /etc/ssh, and -- where the machine keeps it -- hands it",
+                "to the agent over its socket. Nothing else, and no capability.",
+            ],
+            families: &["AF_UNIX"],
+            capabilities: &[],
+            writes: &["/etc/ssh"],
+            runtime: None,
+            devices: &[],
+            system_calls: &[],
+            lifted: &[],
+        },
+    )
+}
+
+/// `sshd` given the key the vault keeps: systemd asks the agent for it
+/// whenever `sshd` starts, into `sshd`'s own credential directory, in memory --
+/// never back into `/etc/ssh` -- and the agent's table lets it, and lets the
+/// unit that makes the key hand it over.
+fn give_the_kept_key(image: &mut Rootfs) -> Result<(), Error> {
+    use atomos_config::schema::vault::GIVE;
+    systemd::change(
+        image,
+        &Changed {
+            unit: UNIT,
+            name: "20-atomos-host-key",
+            because: &[
+                "The host key is the vault's (Q-128): systemd asks the agent for it",
+                "when sshd starts, into sshd's own credential directory.",
+            ],
+            description: None,
+            after: &["atomos-agent.service", KEYGEN],
+            start: &[],
+            then: &[],
+            credentials: &[(ED25519, GIVE)],
+        },
+    )?;
+    let table = format!(
+        "# Written by atomos: sshd is given the host key the vault keeps, which the\n\
+         # unit that makes it may hand over, once (Q-128).\n\
+         give\t{UNIT}\t{ED25519}\t{ED25519}\n\
+         keep\t{KEYGEN}\t{ED25519}\n"
+    );
+    image
+        .write(TABLE, table.as_bytes(), 0o600)
+        .map_err(|error| Error::tree(ID, "the table of the host key", error))
 }
 
 /// Take out the host keys the package's maintainer script made.

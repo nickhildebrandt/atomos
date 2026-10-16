@@ -20,6 +20,10 @@ use secrecy::SecretBox;
 /// The runtime vault's file, in its directory on the pool.
 pub const FILE: &str = "vault";
 
+/// Where an empty file says the runtime vault holds an entry: what a unit's
+/// condition asks before it makes something the vault keeps.
+pub const MARKS: &str = "/run/atomos-agent/kept";
+
 /// Where the runtime vault lives.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Place {

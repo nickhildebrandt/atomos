@@ -28,7 +28,10 @@ fn each_unbuilt_part_is_named_when_it_is_declared() {
         "/../../examples/office-gateway.atomos.yaml"
     ))
     .expect("the example");
-    assert_eq!(about(&source), ["storage", "networks", "vault: references"]);
+    assert_eq!(
+        about(&source),
+        ["storage", "networks", "vault: references", "ssh: host key"]
+    );
 
     let installer = "name: gw\noutput: [uki, live_installer]\n";
     assert_eq!(about(installer), ["output: live_installer"]);
@@ -69,6 +72,39 @@ fn a_secret_is_missing_only_where_nothing_opens_the_vault_at_boot() {
     // The network is bound to no socket, which is said either way.
     assert_eq!(with("passphrase"), ["networks"]);
     assert_eq!(with("tpm"), ["networks", "vault: references"]);
+}
+
+#[test]
+fn a_host_key_is_kept_only_where_the_vault_opens_at_boot() {
+    // SSH and a pool: the key is kept in the vault's runtime half, which the
+    // agent that opens the vault keeps (Q-128). Where a TPM opens it, nothing
+    // does yet, and the machine makes a new key at every boot.
+    let with = |machine: &str| {
+        about(&format!(
+            "name: gw\nnetworks:\n  - name: lan\n    role: consumer\n    address: dhcp\n\
+             users:\n  - name: ada\n    ssh_keys:\n      - ssh-ed25519 \
+             AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyDoNotUse ada@laptop\n\
+             ssh:\n  reachable_from: [lan]\n  users:\n    - name: ada\n      keys: declared\n\
+             storage:\n  pools:\n    - name: data\n      disks: 1\n      \
+             enforce_integrity: false\n      subvolumes:\n        - name: home\n          \
+             mount: /srv/home\n{machine}"
+        ))
+    };
+    let virtual_machine = "target: vm\nvm:\n  pools:\n    data: 1GiB\n";
+    // The network is bound to no socket, which is said either way.
+    assert_eq!(
+        with(&format!("{virtual_machine}vault:\n  unlock: hypervisor\n")),
+        ["networks"]
+    );
+    assert_eq!(
+        with(&format!("{virtual_machine}vault:\n  unlock: passphrase\n")),
+        ["networks"]
+    );
+    // A TPM is an installation's, whose pool is not made yet either.
+    assert_eq!(
+        with("vault:\n  unlock: tpm\n"),
+        ["storage", "networks", "ssh: host key"]
+    );
 }
 
 #[test]

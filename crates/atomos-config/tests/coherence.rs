@@ -3057,6 +3057,91 @@ fn a_vault_nothing_reads_is_refused() {
     );
 }
 
+/// A machine with SSH on, an account to let in, and a pool: what keeps its
+/// host key (Q-128).
+fn keeping(rest: &str) -> String {
+    format!(
+        "name: gw\nnetworks:\n  - name: lan\n    role: consumer\n    address: dhcp\n\
+         users:\n  - name: ada\n    ssh_keys:\n      - ssh-ed25519 \
+         AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyDoNotUse ada@laptop\n\
+         ssh:\n  reachable_from: [lan]\n  users:\n    - name: ada\n      keys: declared\n\
+         storage:\n  pools:\n    - name: data\n      disks: 1\n      enforce_integrity: false\n\
+         \x20     subvolumes:\n        - name: home\n          mount: /srv/home\n{rest}"
+    )
+}
+
+#[test]
+fn a_host_key_kept_needs_the_way_its_vault_opens() {
+    // SSH and a pool: the key is made once and kept in the vault's runtime
+    // half, so the vault has to open -- and, opened for that alone, it is
+    // not a vault nothing reads.
+    let c = expect_contradiction(&keeping(""));
+    assert_eq!(c.primary.field, "ssh");
+    assert!(
+        c.problem.contains("kept in the vault's runtime half"),
+        "{}",
+        c.problem
+    );
+    assert!(c.remedy.contains("atomos vault init"), "{}", c.remedy);
+    accepts(&keeping("vault:\n  unlock: tpm\n"));
+    accepts(&keeping(
+        "target: vm\nvm:\n  pools:\n    data: 1GiB\nvault:\n  unlock: hypervisor\n",
+    ));
+    // Without a pool there is nothing to keep it on, and no vault is needed.
+    let without_a_pool = keeping("");
+    let at = without_a_pool.find("storage:").expect("the pool");
+    accepts(&without_a_pool[..at]);
+}
+
+#[test]
+fn the_runtime_vault_s_subvolume_is_one_no_configuration_can_declare() {
+    // The agent's subvolume is named so that no pool's own can be called the
+    // same: a hyphen, which a configuration's subvolume name has not.
+    let name = atomos_config::schema::vault::RUNTIME_SUBVOLUME;
+    let refused = expect_invalid(&pool(&format!(
+        "- name: data\n  disks: 1\n  enforce_integrity: false\n  subvolumes:\n    \
+         - name: {name}\n      mount: /srv/a\n"
+    )));
+    assert_eq!(refused.field, "storage.pools.subvolumes.name");
+    assert!(
+        refused.problem.contains("not a usable subvolume name"),
+        "{}",
+        refused.problem
+    );
+}
+
+#[test]
+fn a_virtual_machine_s_first_pool_makes_room_for_the_runtime_vault() {
+    // Sixteen subvolumes a pool, and the runtime vault's is the first pool's
+    // sixteenth where the vault opens at boot.
+    let subvolumes = |count: usize| {
+        use std::fmt::Write as _;
+        (0..count).fold(String::new(), |mut out, i| {
+            let _ = write!(out, "        - name: s{i}\n          mount: /srv/s{i}\n");
+            out
+        })
+    };
+    let machine = |count: usize, vault: &str| {
+        format!(
+            "name: runner\ntarget: vm\nvm:\n  pools:\n    data: 1GiB\nstorage:\n  pools:\n    \
+             - name: data\n      disks: 1\n      enforce_integrity: false\n      \
+             subvolumes:\n{}{vault}",
+            subvolumes(count)
+        )
+    };
+    accepts(&machine(16, ""));
+    let dialled = "networks:\n  - name: wan\n    role: consumer\n    address: pppoe\n    \
+                   pppoe:\n      username: isp\n      password: vault:pppoe_isp\n\
+                   vault:\n  unlock: hypervisor\n";
+    accepts(&machine(15, dialled));
+    let refused = expect_invalid(&machine(16, dialled));
+    assert!(
+        refused.expected.contains("the runtime vault's"),
+        "{}",
+        refused.expected
+    );
+}
+
 #[test]
 fn a_tpm_is_an_installations_and_a_hypervisor_a_virtual_machines() {
     // The installer seals to a TPM, and only a virtual machine has a

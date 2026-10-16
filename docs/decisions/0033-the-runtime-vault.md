@@ -74,10 +74,15 @@ nothing replaces it.
 systemd's: a unit says `LoadCredential=<credential>:/run/atomos-agent/give`,
 systemd connects when it starts the unit and reads the credential into that
 unit's own credential directory — in memory, never on a disk. systemd names its
-end of the connection `<random>/unit/<unit>/<credential>`, and that name is
-believed only because the kernel says the process on the other end is the
-machine's first, as root: anybody else could name their end so. What a unit is
-not given is nothing — an empty credential, never another's. `keep` takes an
+end of the connection `<random>/unit/<unit>/<credential>`, and connects from the
+process it starts the unit with, before that process is the unit's program: as
+root, and in the unit's control group already. The name is believed only where
+the kernel says the same — root, and in the unit the name gives — because
+anybody could name their end so. What a unit is not given is nothing — an empty
+credential, never another's. (A first version believed only the machine's first
+process. systemd 257 never connects from it: a transient unit of a user's
+systemd, pointed at a socket that wrote down who connected, showed the unit's
+own process, in the unit's control group, before any machine booted.) `keep` takes an
 entry's name and a secret from a unit, and the unit is what the kernel says:
 the process on the other end, and the control group systemd started it in —
 never what it says it is. `atomos-agent keep <entry> <file>` is that unit's end:
@@ -99,12 +104,42 @@ Tests in `atomos-agent`, over real sockets: a first boot makes the runtime
 vault and the next opens it; another vault's image refuses it; a name in both
 halves stops the start; systemd — asked as systemd asks, its end named for the
 unit — is given a unit's credential from either half, and a unit the table
-gives nothing, another credential, or the same name from a process that is not
-systemd gets nothing; a unit the table names hands over what is kept, once,
-and not what the vault holds, nor more than 64 KiB, nor what it may not keep.
+gives nothing, another credential, a process in another unit naming its end
+for this one, one in no unit, or one of another user gets nothing; a unit the
+table names hands over what is kept, once, and not what the vault holds, nor
+more than 64 KiB, nor what it may not keep. A test of the engine's holds the
+agent's sockets, its marks, the vault's file and the tables to the paths the
+build writes into the image's units.
+
+On a booted machine, the acceptance test `a_machine_keeps_the_host_key_its_first_boot_made`
+starts a virtual machine with a pool, SSH and a vault its hypervisor opens,
+twice from one disk: the first boot makes the host key and the agent keeps it,
+the second makes none, and `ssh-keyscan` from outside is shown the same
+Ed25519 key both times, and no key of another kind.
 
 ## Consequences
 
-The runtime half's subvolume on the first pool and the host keys that are the
-first thing kept follow with the image's side; they are added here when they
-are built.
+**The subvolume.** Where the vault opens at boot and the machine has a pool,
+the first pool has one subvolume more: `atomos-agent`, a name with a hyphen,
+which no subvolume a configuration declares can have. A virtual machine's is
+made by the build with the pool, so a virtual machine's first pool holds at
+most fifteen of the configuration's own, not sixteen; an installation's is the
+installer's. It is mounted at `/var/lib/atomos-agent/vault` — `nodev`,
+`nosuid`, `noexec`, the directory above it root's alone — and the agent starts
+after it, given that directory. Claims: the agent says it keeps on this
+machine (`vault:runtime_kept`), and the directory is that pool's subvolume
+(`vault:runtime_on_pool`, `vault:runtime_subvolume`).
+
+**The host key**, the first thing kept, is [`ssh`](../modules/ssh.md)'s: made by
+Debian's unit, Ed25519 alone, where the agent marks no key held, and handed over
+by the same unit once made — confined by the baseline, which Debian's is not;
+given to `sshd` as its credential. **SSH on a machine
+with a pool needs a `vault:` block** — the check step says so — because the key
+is kept in the vault. Where nothing opens the vault at boot yet (a TPM, which
+the installer seals), the summary says the host key is not built yet and the
+machine makes a new one at every boot.
+
+**Every other service the same way.** A module that gives a unit a file of the
+vault's writes a table under `/etc/atomos/credentials.d/` and a drop-in with
+`LoadCredential=`; nothing else is needed, and nothing reaches a disk.
+NetworkManager stays with its secret agent (decision 0032).

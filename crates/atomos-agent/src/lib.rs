@@ -14,9 +14,14 @@
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
 
+/// Where the image carries the vault: the file beside the configuration, as
+/// it was written, every entry sealed.
+pub const VAULT: &str = "/usr/lib/atomos/vault";
+
 pub mod credentials;
 pub mod give;
 pub mod keep;
 pub mod kept;
 pub mod networkmanager;
+pub mod peer;
 pub mod secrets;

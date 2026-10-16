@@ -250,6 +250,10 @@ ssh:
     - name: ada
       keys: declared
 
+# The SSH host key this machine makes is kept in the vault (Q-128).
+vault:
+  unlock: tpm
+
 storage:
   pools:
     - name: data

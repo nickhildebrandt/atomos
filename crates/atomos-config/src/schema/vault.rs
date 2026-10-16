@@ -12,6 +12,36 @@
 use serde::Deserialize;
 use serde_saphyr::Spanned;
 
+/// The subvolume of a machine's first pool its runtime vault is kept in
+/// (Q-128): the agent's alone, made where the pool is made. A name with a
+/// hyphen, which no subvolume a configuration declares can have.
+pub const RUNTIME_SUBVOLUME: &str = "atomos-agent";
+
+/// The directory, root's alone, the runtime vault's subvolume is mounted in.
+pub const RUNTIME_DIRECTORY: &str = "/var/lib/atomos-agent";
+
+/// Where the runtime vault's subvolume is mounted.
+pub const RUNTIME_MOUNT: &str = "/var/lib/atomos-agent/vault";
+
+/// Where the image carries the vault: the file beside the configuration, as
+/// it was written, every entry sealed.
+pub const CARRIED: &str = "/usr/lib/atomos/vault";
+
+/// Where the image carries the agent that opens the vault and holds it.
+pub const PROGRAM: &str = "/usr/lib/atomos/atomos-agent";
+
+/// Where systemd asks the agent for a unit's credential: what a unit's
+/// `LoadCredential=` names (Q-128, decision 0033).
+pub const GIVE: &str = "/run/atomos-agent/give";
+
+/// Where an empty file says the runtime vault holds an entry: what a unit's
+/// condition asks before it makes something the vault keeps.
+pub const KEPT: &str = "/run/atomos-agent/kept";
+
+/// The tables of who is given and who keeps what, a file for each part of
+/// the image that asks.
+pub const CREDENTIAL_TABLES: &str = "/etc/atomos/credentials.d";
+
 /// The `vault` block.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]

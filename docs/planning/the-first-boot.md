@@ -1,11 +1,12 @@
 # The first boot
 
 What a machine does the first time it starts, and what it must do on every
-start after that. Nothing here is built yet: the storage block it rests on does
-not exist. It is written down because two things already in the image point at
-it — the host keys the `ssh` module deliberately does not ship, and the network
-secrets that stay in the vault — and because the wrong version of this is
-invisible until somebody's client says the host identification has changed.
+start after that. It was written down before any of it was built, because two
+things in the image pointed at it — the host keys the `ssh` module deliberately
+does not ship, and the network secrets that stay in the vault — and because the
+wrong version of this is invisible until somebody's client says the host
+identification has changed. What is built is said step by step below; what is
+left is the machine ID's place on the pool.
 
 Master prompt section 25 leaves exactly two things to the machine: its
 **identity** and its **own keys**. Everything else is decided at build time.
@@ -36,11 +37,11 @@ this whole document is about.
 | --- | --- | --- |
 | 1 | `atomos-init` | Unpacks the image into RAM, finds the data partition, hands over to systemd (built) |
 | 2 | The data partition is mounted | Storage: the mounts are built; making the pool is **not** |
-| 3 | The machine ID is read from it, or written there on a first boot | Storage: **not built** |
+| 3 | The machine ID is read from it, or written there on a first boot | **Not built** — how, [Q-130](../QUESTIONS.md#q-130--how-the-machine-id-reaches-the-pool-before-systemd-wants-it) |
 | 4 | The vault is unlocked — as the image's `vault.unlock` says: a passphrase on the console, a TPM sealed to the boot PCRs, or a virtual machine's hypervisor credential (Q-014, Q-123) | Built for the passphrase and the hypervisor ([decision 0031](../decisions/0031-the-vault-opened-at-boot.md)); the TPM's waits for the installer |
-| 5 | The runtime vault is available, and writes land in it (Q-016) | **Not built** |
-| 6 | The host keys are taken out of the vault, or made and put in it | **Not built** |
-| 7 | `sshd` starts | Built, and waiting for 6 |
+| 5 | The runtime vault is opened from the first pool's subvolume `atomos-agent`, or made there on a first boot, and holds what the machine keeps (Q-016, Q-128) | Built ([decision 0033](../decisions/0033-the-runtime-vault.md)) |
+| 6 | The host key is made — Ed25519 alone — and handed to the agent, which keeps it; every boot after, the vault holds one and none is made | Built ([`ssh`](../modules/ssh.md)) |
+| 7 | `sshd` starts, given its host key by systemd from the agent, as a credential | Built |
 
 ### Why the machine ID is not in the vault and the host keys are
 
@@ -53,30 +54,40 @@ grounds that both are "identity".
 
 ### `sshd` starts after the vault, or not at all
 
-The unit that produces the host keys is ordered `After=` the vault being open
-and `Before=sshd`, and `sshd` requires it. Three consequences, all of them
+Debian's `sshd-keygen.service` makes the key — Ed25519 alone, its command
+replaced by a drop-in — and asks first whether the vault holds one: the agent
+marks every entry it holds, at `/run/atomos-agent/kept/<entry>`, before it says
+it is ready, and the unit is ordered after it. The same unit hands what it made
+to the agent, which takes it from `/etc/ssh`. `sshd` is never told a
+path on a disk: `LoadCredential=` in a drop-in beside Debian's unit has systemd
+ask the agent for the key when `sshd` starts, into `sshd`'s own credential
+directory, in memory, and `HostKey` names that. Three consequences, all of them
 intended:
 
-- A machine whose vault does not open answers no SSH. It has no identity to
-  answer with, and inventing one for the occasion is the thing this avoids.
-- Debian's own `sshd-keygen.service` stays enabled and does nothing, because
-  the drop-in the `ssh` module writes asks whether a key is there and by then
-  one is. It is not removed: it is the fallback below.
+- A machine whose vault does not open answers no SSH: it stops (0031). It has
+  no identity to answer with, and inventing one for the occasion is the thing
+  this avoids.
+- Debian's own unit is the one that makes the key, on a first boot, and does
+  nothing on any other. It is not removed: it is the fallback below.
 - A person on the console can still get in. The vault's passphrase prompt is on
   the console, so the machine is never unreachable in the way that matters.
 
 ## The fallback: a machine with no runtime vault
 
-A network-booted machine has the encrypted vault and no runtime half — writes
-to it fail loudly (Q-016) — so step 6 cannot store anything. The defined
-behaviour is:
+A machine with no pool — a network-booted one, a stateless virtual machine —
+has no runtime half, so step 6 cannot store anything. Neither can one whose
+vault nothing opens at boot yet: a TPM's waits for the installer, and the
+summary says so under "Not built yet" (`ssh: host key`). The defined behaviour
+is:
 
-**The host keys are ephemeral, made by the distribution's own unit at each
-boot, and the machine says so every time.** Not a failure: network boot is the
+**The host key is ephemeral, made by the distribution's own unit at each boot,
+and the machine says so every time.** Not a failure: network boot is the
 recovery path, and a recovery image that refuses SSH is a recovery image nobody
-can reach. What it must not be is *silent*, so the journal says at every boot
-that this machine's SSH identity lasts until it is switched off, and the
-expectation set says the same thing where a test can read it.
+can reach. What it must not be is *silent*, so systemd says at every boot, on
+the console and in the journal, `Finished sshd-keygen.service - Make this
+machine's SSH host key, which lasts until it stops`, and the expectation set
+says which key `sshd` answers with where a test can read it
+(`ssh:host_key_ed25519`).
 
 The alternative — refusing to start `sshd` without a stable key — was rejected
 for exactly that reason. A diskless machine with no way in is worse than a
@@ -106,16 +117,15 @@ undone for the other two:
 
 ## What is blocked on what
 
-Steps 2 and 3 are the storage block, which a virtual machine has (its pools
-are made by the build). Steps 4 to 6 are the vault: its file format and
-cryptography are built ([decision 0012](../decisions/0012-the-vault-format.md)),
-and so is unlocking it at boot ([0031](../decisions/0031-the-vault-opened-at-boot.md));
-where the runtime half lives, what wraps its key and how the host keys reach
-`sshd` are decided ([Q-128](decided.md#q-128--the-runtime-vault-and-the-host-keys)),
-to build.
-Step 7 is built and waiting.
+Step 2 is the storage block, which a virtual machine has (its pools are made by
+the build) and an installation waits for the installer to have. Step 3 waits
+for an answer: [Q-130](../QUESTIONS.md#q-130--how-the-machine-id-reaches-the-pool-before-systemd-wants-it).
+Steps 4 to 7 are built — the vault's file and cryptography
+([decision 0012](../decisions/0012-the-vault-format.md)), unlocking it at boot
+([0031](../decisions/0031-the-vault-opened-at-boot.md)), and its runtime half
+with the host key in it ([0033](../decisions/0033-the-runtime-vault.md)) — and
+the acceptance test boots a virtual machine twice and is shown the same host
+key both times, made once.
 
-Until then the image behaves as it does today: no host keys ship, Debian's unit
-makes a set on each boot, and every reboot is a new SSH identity. That is
-correct for a machine with no persistent storage and wrong for one with a data
-partition, which is the whole reason this is written down.
+A machine with SSH and a pool says how its vault opens: the check step refuses
+one without a `vault:` block, because the key it keeps is kept there.

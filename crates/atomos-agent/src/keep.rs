@@ -42,7 +42,8 @@ pub struct Keeper {
     pub vault: Arc<Vault>,
     /// The machine's runtime vault.
     pub kept: Arc<Mutex<Kept>>,
-    /// The unit a process is in, by its process id.
+    /// The unit a process is in, by its process id: [`crate::peer::unit_of`]
+    /// -- or, where a test is the one asking, the unit it stands for.
     pub unit_of: fn(u32) -> Option<String>,
 }
 
@@ -72,29 +73,9 @@ pub fn serve(listener: &UnixListener, keeper: &Keeper) {
     }
 }
 
-/// The unit process `pid` is in, as the kernel's control group for it says:
-/// the last part of its path, where that is a unit's name.
-#[must_use]
-pub fn unit_of(pid: u32) -> Option<String> {
-    let groups = std::fs::read_to_string(format!("/proc/{pid}/cgroup")).ok()?;
-    unit_in(&groups)
-}
-
-/// The unit a control group file names, as [`unit_of`] reads it.
-fn unit_in(groups: &str) -> Option<String> {
-    let path = groups.lines().find_map(|line| line.strip_prefix("0::"))?;
-    let unit = path.rsplit('/').next()?;
-    [".service", ".scope"]
-        .iter()
-        .any(|kind| unit.len() > kind.len() && unit.ends_with(kind))
-        .then(|| unit.to_owned())
-}
-
 /// Keeps what the unit on the other end of `stream` hands over, and says so.
 fn keep(stream: &mut UnixStream, keeper: &Keeper) -> Result<String, String> {
-    let peer = rustix::net::sockopt::socket_peercred(&*stream)
-        .map_err(|error| format!("who asked could not be told: {error}"))?;
-    let pid = u32::try_from(peer.pid.as_raw_nonzero().get()).unwrap_or(0);
+    let pid = crate::peer::of(stream)?.process;
     let unit = (keeper.unit_of)(pid)
         .ok_or_else(|| format!("process {pid} asked, and is in no unit the kernel names"))?;
     // Wiped when it goes: the secret passes through it.
@@ -158,29 +139,4 @@ pub fn hand_over(socket: &Path, entry: &str, secret: &[u8]) -> std::io::Result<R
             .unwrap_or("the agent said nothing")
             .to_owned()),
     })
-}
-
-#[cfg(test)]
-mod tests {
-    use super::unit_in;
-
-    #[test]
-    fn the_unit_is_the_control_group_systemd_started_it_in() {
-        assert_eq!(
-            unit_in("0::/system.slice/atomos-host-key.service\n").as_deref(),
-            Some("atomos-host-key.service")
-        );
-        assert_eq!(
-            unit_in("0::/user.slice/user-1000.slice/session-2.scope\n").as_deref(),
-            Some("session-2.scope")
-        );
-        for groups in [
-            "0::/\n",
-            "0::/system.slice\n",
-            "1:name=x:/a.service\n",
-            "0::/.service\n",
-        ] {
-            assert_eq!(unit_in(groups), None, "{groups:?}");
-        }
-    }
 }

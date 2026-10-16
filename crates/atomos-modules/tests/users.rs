@@ -77,6 +77,8 @@ storage:
       enforce_integrity: false
       subvolumes:
         - name: nightly
+vault:
+  unlock: tpm
 ";
 
 #[test]

@@ -3,16 +3,17 @@
 //! The machine's runtime vault and the two sockets that give and keep its
 //! entries (decision 0033), held to what they say over real sockets: systemd's
 //! way of asking for a credential -- its end named for the unit -- and a unit
-//! handing something over. Who asks is the test itself, which the agent is
-//! told to take for systemd, or for a unit the table names: the kernel's word
-//! on the other end is what it checks, and here that is this process.
+//! handing something over. Who asks is the test itself: the kernel's word on
+//! the other end is what the agent checks, and here that is this process, as
+//! its own user, in whichever unit the test tells the agent the kernel says
+//! it is in.
 
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 
 use atomos_agent::credentials::Table;
-use atomos_agent::give::{self, Asker, Giver};
+use atomos_agent::give::{self, Giver};
 use atomos_agent::keep::{self, Keeper};
 use atomos_agent::kept::{self, Kept, Place};
 use atomos_vault::{Cost, Runtime, Vault};
@@ -185,21 +186,22 @@ fn systemd_is_given_a_unit_s_credential_and_nobody_else_is() {
     )
     .expect("kept");
     let kept = Arc::new(Mutex::new(kept));
-    let as_systemd = |asker: Asker| {
+    let me = rustix::process::getuid().as_raw();
+    let giving = |user: u32, unit_of: fn(u32) -> Option<String>| {
+        let _ = std::fs::remove_file(&socket);
         let listener = UnixListener::bind(&socket).expect("bound");
         let giver = Giver {
             table: table(),
             vault: Arc::clone(&vault),
             kept: Arc::clone(&kept),
-            asker,
+            user,
+            unit_of,
         };
         std::thread::spawn(move || give::serve(&listener, &giver));
     };
 
-    as_systemd(Asker {
-        process: std::process::id(),
-        user: rustix::process::getuid().as_raw(),
-    });
+    // Asked from within ssh.service, as systemd asks for it.
+    giving(me, |_| Some("ssh.service".to_owned()));
     // From the runtime half, and from the vault the image carries.
     assert_eq!(
         asked_as_systemd(&socket, "ssh.service", "ssh_host_ed25519_key"),
@@ -209,17 +211,30 @@ fn systemd_is_given_a_unit_s_credential_and_nobody_else_is() {
         asked_as_systemd(&socket, "ssh.service", "token"),
         b"the token"
     );
-    // A unit the table gives nothing, or another credential: nothing.
+    // Another credential, which the table does not give: nothing.
+    assert_eq!(asked_as_systemd(&socket, "ssh.service", "other"), b"");
+
+    // A unit the table gives nothing, asking from within itself: nothing --
+    // and naming its end for ssh.service, nothing either: the name is the
+    // asker's to choose, the unit it is in is not.
+    giving(me, |_| Some("evil.service".to_owned()));
     assert_eq!(
         asked_as_systemd(&socket, "evil.service", "ssh_host_ed25519_key"),
         b""
     );
-    assert_eq!(asked_as_systemd(&socket, "ssh.service", "other"), b"");
+    assert_eq!(
+        asked_as_systemd(&socket, "ssh.service", "ssh_host_ed25519_key"),
+        b""
+    );
 
-    // Asked by a process that is not the one systemd is, the same name gets
-    // nothing: anybody could have named their end so.
-    std::fs::remove_file(&socket).expect("the first socket gone");
-    as_systemd(Asker::SYSTEMD);
+    // From a process in no unit, or as another user than systemd sets a
+    // unit's credentials up as, the same name gets nothing.
+    giving(me, |_| None);
+    assert_eq!(
+        asked_as_systemd(&socket, "ssh.service", "ssh_host_ed25519_key"),
+        b""
+    );
+    giving(me.wrapping_add(1), |_| Some("ssh.service".to_owned()));
     assert_eq!(
         asked_as_systemd(&socket, "ssh.service", "ssh_host_ed25519_key"),
         b""

@@ -94,7 +94,13 @@ fn findmnt(path: &str, column: &str) -> Vec<String> {
 /// The claim that `findmnt` answers exactly this for a column -- the whole
 /// line, so that a label `scratch` cannot pass on `myscratch`, nor a
 /// subvolume `builds` on `/data/builds`.
-fn answered(id: String, origin: Origin, path: &str, column: &str, value: &str) -> Expectation {
+pub(super) fn answered(
+    id: String,
+    origin: Origin,
+    path: &str,
+    column: &str,
+    value: &str,
+) -> Expectation {
     Expectation {
         id,
         level: Level::Three,

@@ -84,9 +84,10 @@ Validate examples/office-gateway.atomos.yaml · 6 steps
 │ Description   Gateway and app host for the Berlin office                                         │
 │ Packages      3                                                                                  │
 │ Users         1                                                                                  │
-│ Expectations  135                                                                                │
+│ Expectations  136                                                                                │
 │ Build steps   21                                                                                 │
 │ Secrets       1 named; no vault at examples/office-gateway.atomos.vault                          │
+│ Vault         opened by the TPM, sealed by the installer to this machine's boot measurements     │
 ├─ Decisions ──────────────────────────────────────────────────────────────────────────────────────┤
 │ resolver    this machine, on the loopback  because it serves private                             │
 │ forwarding  on                             because it serves private                             │
@@ -101,6 +102,9 @@ Validate examples/office-gateway.atomos.yaml · 6 steps
 │                    `--settings` builds the image for one machine whose wiring is known           │
 │ vault: references  the vault is not opened at boot: a TPM opens what the installer seals to it,  │
 │                    and the installer is not built                                                │
+│ ssh: host key      it is kept in the vault, which is not opened at boot: a TPM opens what the    │
+│                    installer seals to it, and the installer is not built -- until then the       │
+│                    machine makes a new host key at every boot                                    │
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘
 note: the secrets' names would be checked against a vault without a passphrase; `atomos vault init examples/office-gateway.atomos.yaml` makes one
 ```
@@ -344,6 +348,7 @@ Build examples/office-gateway.atomos.yaml · 41 steps
 │ Boot image       271.8 MiB (285012992 bytes)                                                     │
 │ Took             1 min 08 s                                                                      │
 │ Secrets          1 named; no vault at examples/office-gateway.atomos.vault                       │
+│ Vault            opened by the TPM, sealed by the installer to this machine's boot measurements  │
 ├─ Decisions ──────────────────────────────────────────────────────────────────────────────────────┤
 │ resolver    this machine, on the loopback  because it serves private                             │
 │ forwarding  on                             because it serves private                             │
@@ -358,6 +363,9 @@ Build examples/office-gateway.atomos.yaml · 41 steps
 │                    `--settings` builds the image for one machine whose wiring is known           │
 │ vault: references  the vault is not opened at boot: a TPM opens what the installer seals to it,  │
 │                    and the installer is not built                                                │
+│ ssh: host key      it is kept in the vault, which is not opened at boot: a TPM opens what the    │
+│                    installer seals to it, and the installer is not built -- until then the       │
+│                    machine makes a new host key at every boot                                    │
 ├─ Files ──────────────────────────────────────────────────────────────────────────────────────────┤
 │ uki     271.8 MiB (285012992 bytes)  gw.efi                                                      │
 │ record                               gw.manifest.json                                            │

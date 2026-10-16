@@ -1601,13 +1601,24 @@ fn every_vm_pool_is_one_the_build_can_make(path: &str, config: &Config) -> Resul
             }
             .at());
         }
-        if pool.subvolumes.len() > VM_SUBVOLUMES {
+        // The runtime vault's subvolume is the first pool's too (Q-128).
+        let most = VM_SUBVOLUMES
+            - usize::from(
+                config
+                    .runtime_vault_pool()
+                    .is_some_and(|first| std::ptr::eq(first, pool)),
+            );
+        if pool.subvolumes.len() > most {
             return Err(crate::error::Invalid {
                 path: path.to_owned(),
-                location: location(&pool.subvolumes[VM_SUBVOLUMES].name),
+                location: location(&pool.subvolumes[most].name),
                 field: "storage.pools.subvolumes".to_owned(),
                 problem: "more subvolumes than a virtual machine's pool is made with".to_owned(),
-                expected: format!("at most {VM_SUBVOLUMES}"),
+                expected: if most < VM_SUBVOLUMES {
+                    format!("at most {most}: the runtime vault's is the {VM_SUBVOLUMES}th")
+                } else {
+                    format!("at most {VM_SUBVOLUMES}")
+                },
                 found: pool.subvolumes.len().to_string(),
                 remedy: "the build makes the pool's filesystem with each of its trees in one \
                          block; put the rest in a second pool"
