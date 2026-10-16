@@ -118,6 +118,22 @@ pub(crate) fn text_of(value: &Value) -> Result<Cow<'_, str>, Error> {
     }
 }
 
+/// Whether `c` ends a line, as Python's `str.splitlines()` reads lines.
+pub(crate) fn is_line_break(c: char) -> bool {
+    matches!(
+        c,
+        '\n' | '\r'
+            | '\u{b}'
+            | '\u{c}'
+            | '\u{1c}'
+            | '\u{1d}'
+            | '\u{1e}'
+            | '\u{85}'
+            | '\u{2028}'
+            | '\u{2029}'
+    )
+}
+
 /// The lines of `text` as Python's `str.splitlines()` has them: apart at
 /// every line break it knows -- `\r\n` one of them -- and none after a
 /// break at the end.
@@ -127,20 +143,7 @@ pub(crate) fn split_lines(text: &str) -> impl Iterator<Item = &str> {
         if rest.is_empty() {
             return None;
         }
-        let found = rest.char_indices().find(|(_, c)| {
-            matches!(
-                c,
-                '\n' | '\r'
-                    | '\u{b}'
-                    | '\u{c}'
-                    | '\u{1c}'
-                    | '\u{1d}'
-                    | '\u{1e}'
-                    | '\u{85}'
-                    | '\u{2028}'
-                    | '\u{2029}'
-            )
-        });
+        let found = rest.char_indices().find(|&(_, c)| is_line_break(c));
         let Some((at, c)) = found else {
             return Some(std::mem::take(&mut rest));
         };
@@ -394,7 +397,7 @@ pub(crate) fn splitn_whitespace(s: &str, maxsplits: usize) -> impl Iterator<Item
             if splits >= maxsplits && !skip_ws {
                 continue;
             }
-            if c.is_whitespace() {
+            if crate::unicode::is_space(c) {
                 if let Some(old) = split_start {
                     let rv = &s[old..idx];
                     split_start = None;

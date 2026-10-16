@@ -100,7 +100,7 @@ mod builtins {
         let mut rv = String::with_capacity(v.len());
         let mut begins = true;
         for c in v.chars() {
-            if c.is_whitespace() || matches!(c, '-' | '(' | '{' | '[' | '<') {
+            if crate::unicode::is_space(c) || matches!(c, '-' | '(' | '{' | '[' | '<') {
                 rv.push(c);
                 begins = true;
             } else if begins {
@@ -371,7 +371,10 @@ mod builtins {
                 let chars = chars.chars().collect::<Vec<_>>();
                 value.as_str().trim_matches(&chars[..]).to_string()
             }
-            None => value.as_str().trim().to_string(),
+            None => value
+                .as_str()
+                .trim_matches(crate::unicode::is_space)
+                .to_string(),
         };
         value.preserve_safety(output)
     }
@@ -508,7 +511,12 @@ mod builtins {
         // Materialize into a sequence (like `lines`) so negative indexing and
         // slicing work, e.g. `("1.2.3"|split("."))[-1]`.
         let pieces = match (split, maxsplits) {
-            (None, None) => collect_bounded(string.split_whitespace().map(wrap)),
+            (None, None) => collect_bounded(
+                string
+                    .split(crate::unicode::is_space)
+                    .filter(|piece| !piece.is_empty())
+                    .map(wrap),
+            ),
             (Some(sep), None) => collect_bounded(string.split(sep.as_ref()).map(wrap)),
             (None, Some(n)) => collect_bounded(splitn_whitespace(&string, n).map(wrap)),
             (Some(sep), Some(n)) => collect_bounded(string.splitn(n, sep.as_ref()).map(wrap)),
@@ -1257,8 +1265,7 @@ mod builtins {
                     chars.next();
                     at + 2
                 }
-                '\n' | '\r' | '\u{b}' | '\u{c}' | '\u{1c}' | '\u{1d}' | '\u{1e}' | '\u{85}'
-                | '\u{2028}' | '\u{2029}' => at + c.len_utf8(),
+                c if crate::utils::is_line_break(c) => at + c.len_utf8(),
                 _ => continue,
             };
             lines.push(&text[start..at]);

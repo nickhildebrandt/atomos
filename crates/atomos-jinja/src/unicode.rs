@@ -367,6 +367,14 @@ pub(crate) fn is_decimal(c: char) -> bool {
     within(DECIMAL, c)
 }
 
+/// The value of a decimal digit of any script, as Python reads it into a
+/// number: a script's digits are ten in a row, nought first -- which
+/// Unicode promises -- so a digit's value is its place in its row.
+pub(crate) fn decimal_value(c: char) -> Option<u32> {
+    let at = DECIMAL.partition_point(|&boundary| boundary <= u32::from(c));
+    (at % 2 == 1).then(|| (u32::from(c) - DECIMAL[at - 1]) % 10)
+}
+
 /// Whether Python's `str.isspace()` is true of `c`: what `str.split()` splits
 /// at and `str.strip()` takes away. Unicode's white space and four of
 /// ASCII's separators, which Rust's `char::is_whitespace` does not count.
@@ -388,7 +396,7 @@ pub(crate) fn is_space(c: char) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{is_decimal, is_printable, is_space, is_word};
+    use super::{decimal_value, is_decimal, is_printable, is_space, is_word};
 
     #[test]
     fn printable_is_what_python_writes_as_it_is() {
@@ -440,6 +448,19 @@ mod tests {
         for c in ['a', '\u{b2}', '\u{2167}', '\u{4e00}'] {
             assert!(!is_decimal(c), "{c:?}");
         }
+        assert_eq!(
+            [
+                '0',
+                '7',
+                '\u{661}',
+                '\u{ff19}',
+                '\u{1d7ce}',
+                '\u{1d7ff}',
+                'a'
+            ]
+            .map(decimal_value),
+            [Some(0), Some(7), Some(1), Some(9), Some(0), Some(9), None]
+        );
     }
 
     #[test]

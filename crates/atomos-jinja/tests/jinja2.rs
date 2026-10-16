@@ -71,6 +71,10 @@ const DIFFERENCES: &[(&str, &str)] = &[
     ),
     ("integers-128-bits", "an integer ends at 128 bits"),
     (
+        "unicode-version",
+        "a letter Unicode gave a case after the Python Jinja2 runs on changes case, as Rust's newer Unicode says",
+    ),
+    (
         "no-complex-numbers",
         "a power that would be a complex number is refused",
     ),
@@ -458,6 +462,89 @@ fn every_character_is_space_as_jinja2_strips_tags_around_it() {
         &items,
         |items| format!("{{{{ [{items}]|map('striptags')|list }}}}"),
         "is space",
+    );
+}
+
+/// Every character is space, or not, as `trim` takes it from the ends --
+/// Python's `str.strip()`.
+#[test]
+#[ignore = "oracle: needs python3 with Jinja2"]
+fn every_character_is_space_as_jinja2_trims_it() {
+    let items: Vec<String> = every_character()
+        .iter()
+        .map(|c| format!("{c}ab{c}cd{c}"))
+        .collect();
+    alike_for_all(
+        &items,
+        |items| format!("{{{{ [{items}]|map('trim')|list }}}}"),
+        "is space",
+    );
+}
+
+/// Every character changes case as Jinja2 changes it -- by `upper`, `lower`,
+/// `title` and `capitalize` -- but where Rust's Unicode, newer than the
+/// Python Jinja2 runs on, gives a letter a case that Python's does not yet
+/// (`unicode-version`): there, and only there, Python leaves the character
+/// as it is.
+#[test]
+#[ignore = "oracle: needs python3 with Jinja2"]
+fn every_character_changes_case_as_jinja2_changes_it_where_python_knows_its_case() {
+    let characters = every_character();
+    let filters = ["upper", "lower", "title", "capitalize"];
+    let templates: Vec<String> = characters
+        .chunks(4096)
+        .flat_map(|chunk| {
+            let literals: Vec<String> = chunk.iter().map(|item| literal(item)).collect();
+            let items = literals.join(", ");
+            filters.map(|filter| format!("{{{{ [{items}]|map('{filter}')|list|tojson }}}}"))
+        })
+        .collect();
+    let answers = jinja2(templates.iter().map(String::as_str));
+    let mut newer = 0;
+    for (index, (template, theirs)) in templates.iter().zip(&answers).enumerate() {
+        let chunk = &characters[index / filters.len() * 4096..];
+        let read = |answer: &Result<String, String>| -> Vec<String> {
+            serde_json::from_str(answer.as_deref().unwrap_or_else(|error| panic!("{error}")))
+                .unwrap_or_else(|error| panic!("{error}"))
+        };
+        let (ours, theirs) = (read(&render(template)), read(theirs));
+        for ((ours, theirs), c) in ours.iter().zip(&theirs).zip(chunk) {
+            if ours != theirs {
+                assert_eq!(
+                    theirs, c,
+                    "{c:?} changes case otherwise than in Jinja2, which knows its case: {ours:?}"
+                );
+                newer += 1;
+            }
+        }
+    }
+    assert!(
+        newer > 0,
+        "no letter is newer here: unicode-version is gone"
+    );
+}
+
+/// Every character is read into a number as `int` and `float` read it, as
+/// Python's `int()` and `float()` do: a digit of any script as its value --
+/// alone, through `int` -- space past ASCII as space -- around a digit,
+/// through `float` -- and anything else as no number. Both read text the
+/// same way.
+#[test]
+#[ignore = "oracle: needs python3 with Jinja2"]
+fn every_character_is_read_into_a_number_as_jinja2_reads_it() {
+    alike_for_all(
+        &every_character(),
+        |items| format!("{{{{ [{items}]|map('int')|list }}}}"),
+        "reads as a number",
+    );
+    let around: Vec<String> = every_character()
+        .iter()
+        .map(|c| format!("{c}1{c}"))
+        .collect();
+    alike_for_all(
+        &around,
+        |items| format!("{{{{ [{items}]|map('float')|list }}}}"),
+        "reads as a number",
     );
 }
 

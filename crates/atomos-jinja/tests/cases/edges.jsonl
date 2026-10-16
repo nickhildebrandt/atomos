@@ -904,3 +904,137 @@
 {"t": "{{ [{'a': 'B'}, {'a': 'b'}, {'a': 'A'}]|groupby('a', case_sensitive=true)|map(attribute='grouper')|list }}", "out": "['A', 'B', 'b']"}
 {"t": "{{ ['b', 'B', 'a']|min }}{{ ['b', 'B', 'a']|max }}", "out": "ab"}
 {"t": "{{ ['b', 'B', 'a']|unique|list }}", "out": "['b', 'a']"}
+{"t": "{{ '\\u019b'|upper }}", "out": "\ua7dc", "j2": "\u019b", "why": "unicode-version"}
+{"t": "{{ '\\ua7dc'|lower }}", "out": "\u019b", "j2": "\ua7dc", "why": "unicode-version"}
+{"t": "x\t{%- if true -%}\ty", "err": "syntax error: unexpected end of input, expected end of block (in case:1)"}
+{"t": "{{\t1\t}}", "out": "1"}
+{"t": "{%\traw\t%}a{%\tendraw\t%}", "out": "a"}
+{"t": "{{ 'a\\u0009b'|title }}", "out": "A\tB"}
+{"t": "x\n{%- if true -%}\ny", "err": "syntax error: unexpected end of input, expected end of block (in case:3)"}
+{"t": "{{\n1\n}}", "out": "1"}
+{"t": "{%\nraw\n%}a{%\nendraw\n%}", "out": "a"}
+{"t": "{{ 'a\\u000ab'|title }}", "out": "A\nB"}
+{"t": "x\u000b{%- if true -%}\u000by", "err": "syntax error: unexpected end of input, expected end of block (in case:1)"}
+{"t": "{{\u000b1\u000b}}", "out": "1"}
+{"t": "{%\u000braw\u000b%}a{%\u000bendraw\u000b%}", "out": "a"}
+{"t": "{{ 'a\\u000bb'|title }}", "out": "A\u000bB"}
+{"t": "x\f{%- if true -%}\fy", "err": "syntax error: unexpected end of input, expected end of block (in case:1)"}
+{"t": "{{\f1\f}}", "out": "1"}
+{"t": "{%\fraw\f%}a{%\fendraw\f%}", "out": "a"}
+{"t": "{{ 'a\\u000cb'|title }}", "out": "A\fB"}
+{"t": "x\r{%- if true -%}\ry", "err": "syntax error: unexpected end of input, expected end of block (in case:1)"}
+{"t": "{{\r1\r}}", "out": "1"}
+{"t": "{%\rraw\r%}a{%\rendraw\r%}", "out": "a"}
+{"t": "{{ 'a\\u000db'|title }}", "out": "A\rB"}
+{"t": "x\u001c{%- if true -%}\u001cy", "err": "syntax error: unexpected end of input, expected end of block (in case:1)"}
+{"t": "{{\u001c1\u001c}}", "out": "1"}
+{"t": "{%\u001craw\u001c%}a{%\u001cendraw\u001c%}", "out": "a"}
+{"t": "{{ 'a\\u001cb'|title }}", "out": "A\u001cB"}
+{"t": "x\u001d{%- if true -%}\u001dy", "err": "syntax error: unexpected end of input, expected end of block (in case:1)"}
+{"t": "{{\u001d1\u001d}}", "out": "1"}
+{"t": "{%\u001draw\u001d%}a{%\u001dendraw\u001d%}", "out": "a"}
+{"t": "{{ 'a\\u001db'|title }}", "out": "A\u001dB"}
+{"t": "x\u001e{%- if true -%}\u001ey", "err": "syntax error: unexpected end of input, expected end of block (in case:1)"}
+{"t": "{{\u001e1\u001e}}", "out": "1"}
+{"t": "{%\u001eraw\u001e%}a{%\u001eendraw\u001e%}", "out": "a"}
+{"t": "{{ 'a\\u001eb'|title }}", "out": "A\u001eB"}
+{"t": "x\u001f{%- if true -%}\u001fy", "err": "syntax error: unexpected end of input, expected end of block (in case:1)"}
+{"t": "{{\u001f1\u001f}}", "out": "1"}
+{"t": "{%\u001fraw\u001f%}a{%\u001fendraw\u001f%}", "out": "a"}
+{"t": "{{ 'a\\u001fb'|title }}", "out": "A\u001fB"}
+{"t": "x {%- if true -%} y", "err": "syntax error: unexpected end of input, expected end of block (in case:1)"}
+{"t": "{{ 1 }}", "out": "1"}
+{"t": "{% raw %}a{% endraw %}", "out": "a"}
+{"t": "{{ 'a\\u0020b'|title }}", "out": "A B"}
+{"t": "x\u0085{%- if true -%}\u0085y", "err": "syntax error: unexpected end of input, expected end of block (in case:1)"}
+{"t": "{{\u00851\u0085}}", "out": "1"}
+{"t": "{%\u0085raw\u0085%}a{%\u0085endraw\u0085%}", "out": "a"}
+{"t": "{{ 'a\\u0085b'|title }}", "out": "A\u0085B"}
+{"t": "x\u00a0{%- if true -%}\u00a0y", "err": "syntax error: unexpected end of input, expected end of block (in case:1)"}
+{"t": "{{\u00a01\u00a0}}", "out": "1"}
+{"t": "{%\u00a0raw\u00a0%}a{%\u00a0endraw\u00a0%}", "out": "a"}
+{"t": "{{ 'a\\u00a0b'|title }}", "out": "A\u00a0B"}
+{"t": "x\u1680{%- if true -%}\u1680y", "err": "syntax error: unexpected end of input, expected end of block (in case:1)"}
+{"t": "{{\u16801\u1680}}", "out": "1"}
+{"t": "{%\u1680raw\u1680%}a{%\u1680endraw\u1680%}", "out": "a"}
+{"t": "{{ 'a\\u1680b'|title }}", "out": "A\u1680B"}
+{"t": "x\u2000{%- if true -%}\u2000y", "err": "syntax error: unexpected end of input, expected end of block (in case:1)"}
+{"t": "{{\u20001\u2000}}", "out": "1"}
+{"t": "{%\u2000raw\u2000%}a{%\u2000endraw\u2000%}", "out": "a"}
+{"t": "{{ 'a\\u2000b'|title }}", "out": "A\u2000B"}
+{"t": "x\u2001{%- if true -%}\u2001y", "err": "syntax error: unexpected end of input, expected end of block (in case:1)"}
+{"t": "{{\u20011\u2001}}", "out": "1"}
+{"t": "{%\u2001raw\u2001%}a{%\u2001endraw\u2001%}", "out": "a"}
+{"t": "{{ 'a\\u2001b'|title }}", "out": "A\u2001B"}
+{"t": "x\u2002{%- if true -%}\u2002y", "err": "syntax error: unexpected end of input, expected end of block (in case:1)"}
+{"t": "{{\u20021\u2002}}", "out": "1"}
+{"t": "{%\u2002raw\u2002%}a{%\u2002endraw\u2002%}", "out": "a"}
+{"t": "{{ 'a\\u2002b'|title }}", "out": "A\u2002B"}
+{"t": "x\u2003{%- if true -%}\u2003y", "err": "syntax error: unexpected end of input, expected end of block (in case:1)"}
+{"t": "{{\u20031\u2003}}", "out": "1"}
+{"t": "{%\u2003raw\u2003%}a{%\u2003endraw\u2003%}", "out": "a"}
+{"t": "{{ 'a\\u2003b'|title }}", "out": "A\u2003B"}
+{"t": "x\u2004{%- if true -%}\u2004y", "err": "syntax error: unexpected end of input, expected end of block (in case:1)"}
+{"t": "{{\u20041\u2004}}", "out": "1"}
+{"t": "{%\u2004raw\u2004%}a{%\u2004endraw\u2004%}", "out": "a"}
+{"t": "{{ 'a\\u2004b'|title }}", "out": "A\u2004B"}
+{"t": "x\u2005{%- if true -%}\u2005y", "err": "syntax error: unexpected end of input, expected end of block (in case:1)"}
+{"t": "{{\u20051\u2005}}", "out": "1"}
+{"t": "{%\u2005raw\u2005%}a{%\u2005endraw\u2005%}", "out": "a"}
+{"t": "{{ 'a\\u2005b'|title }}", "out": "A\u2005B"}
+{"t": "x\u2006{%- if true -%}\u2006y", "err": "syntax error: unexpected end of input, expected end of block (in case:1)"}
+{"t": "{{\u20061\u2006}}", "out": "1"}
+{"t": "{%\u2006raw\u2006%}a{%\u2006endraw\u2006%}", "out": "a"}
+{"t": "{{ 'a\\u2006b'|title }}", "out": "A\u2006B"}
+{"t": "x\u2007{%- if true -%}\u2007y", "err": "syntax error: unexpected end of input, expected end of block (in case:1)"}
+{"t": "{{\u20071\u2007}}", "out": "1"}
+{"t": "{%\u2007raw\u2007%}a{%\u2007endraw\u2007%}", "out": "a"}
+{"t": "{{ 'a\\u2007b'|title }}", "out": "A\u2007B"}
+{"t": "x\u2008{%- if true -%}\u2008y", "err": "syntax error: unexpected end of input, expected end of block (in case:1)"}
+{"t": "{{\u20081\u2008}}", "out": "1"}
+{"t": "{%\u2008raw\u2008%}a{%\u2008endraw\u2008%}", "out": "a"}
+{"t": "{{ 'a\\u2008b'|title }}", "out": "A\u2008B"}
+{"t": "x\u2009{%- if true -%}\u2009y", "err": "syntax error: unexpected end of input, expected end of block (in case:1)"}
+{"t": "{{\u20091\u2009}}", "out": "1"}
+{"t": "{%\u2009raw\u2009%}a{%\u2009endraw\u2009%}", "out": "a"}
+{"t": "{{ 'a\\u2009b'|title }}", "out": "A\u2009B"}
+{"t": "x\u200a{%- if true -%}\u200ay", "err": "syntax error: unexpected end of input, expected end of block (in case:1)"}
+{"t": "{{\u200a1\u200a}}", "out": "1"}
+{"t": "{%\u200araw\u200a%}a{%\u200aendraw\u200a%}", "out": "a"}
+{"t": "{{ 'a\\u200ab'|title }}", "out": "A\u200aB"}
+{"t": "x\u2028{%- if true -%}\u2028y", "err": "syntax error: unexpected end of input, expected end of block (in case:1)"}
+{"t": "{{\u20281\u2028}}", "out": "1"}
+{"t": "{%\u2028raw\u2028%}a{%\u2028endraw\u2028%}", "out": "a"}
+{"t": "{{ 'a\\u2028b'|title }}", "out": "A\u2028B"}
+{"t": "x\u2029{%- if true -%}\u2029y", "err": "syntax error: unexpected end of input, expected end of block (in case:1)"}
+{"t": "{{\u20291\u2029}}", "out": "1"}
+{"t": "{%\u2029raw\u2029%}a{%\u2029endraw\u2029%}", "out": "a"}
+{"t": "{{ 'a\\u2029b'|title }}", "out": "A\u2029B"}
+{"t": "x\u202f{%- if true -%}\u202fy", "err": "syntax error: unexpected end of input, expected end of block (in case:1)"}
+{"t": "{{\u202f1\u202f}}", "out": "1"}
+{"t": "{%\u202fraw\u202f%}a{%\u202fendraw\u202f%}", "out": "a"}
+{"t": "{{ 'a\\u202fb'|title }}", "out": "A\u202fB"}
+{"t": "x\u205f{%- if true -%}\u205fy", "err": "syntax error: unexpected end of input, expected end of block (in case:1)"}
+{"t": "{{\u205f1\u205f}}", "out": "1"}
+{"t": "{%\u205fraw\u205f%}a{%\u205fendraw\u205f%}", "out": "a"}
+{"t": "{{ 'a\\u205fb'|title }}", "out": "A\u205fB"}
+{"t": "x\u3000{%- if true -%}\u3000y", "err": "syntax error: unexpected end of input, expected end of block (in case:1)"}
+{"t": "{{\u30001\u3000}}", "out": "1"}
+{"t": "{%\u3000raw\u3000%}a{%\u3000endraw\u3000%}", "out": "a"}
+{"t": "{{ 'a\\u3000b'|title }}", "out": "A\u3000B"}
+{"t": "x\u200b{%- if true -%}\u200by", "err": "syntax error: unexpected end of input, expected end of block (in case:1)"}
+{"t": "{{\u200b1\u200b}}", "err": "syntax error: unexpected character (in case:1)"}
+{"t": "{%\u200braw\u200b%}a{%\u200bendraw\u200b%}", "err": "syntax error: unexpected character (in case:1)"}
+{"t": "{{ 'a\\u200bb'|title }}", "out": "A\u200bb"}
+{"t": "x\u180e{%- if true -%}\u180ey", "err": "syntax error: unexpected end of input, expected end of block (in case:1)"}
+{"t": "{{\u180e1\u180e}}", "err": "syntax error: unexpected character (in case:1)"}
+{"t": "{%\u180eraw\u180e%}a{%\u180eendraw\u180e%}", "err": "syntax error: unexpected character (in case:1)"}
+{"t": "{{ 'a\\u180eb'|title }}", "out": "A\u180eb"}
+{"t": "x\u007f{%- if true -%}\u007fy", "err": "syntax error: unexpected end of input, expected end of block (in case:1)"}
+{"t": "{{\u007f1\u007f}}", "err": "syntax error: unexpected character (in case:1)"}
+{"t": "{%\u007fraw\u007f%}a{%\u007fendraw\u007f%}", "err": "syntax error: unexpected character (in case:1)"}
+{"t": "{{ 'a\\u007fb'|title }}", "out": "A\u007fb"}
+{"t": "xa{%- if true -%}ay", "err": "syntax error: unexpected end of input, expected end of block (in case:1)"}
+{"t": "{{a1a}}", "err": "undefined value (in case:1)"}
+{"t": "{%arawa%}a{%aendrawa%}", "err": "syntax error: unknown statement arawa (in case:1)"}
+{"t": "{{ 'a\\u0061b'|title }}", "out": "Aab"}

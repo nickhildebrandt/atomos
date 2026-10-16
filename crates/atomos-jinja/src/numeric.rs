@@ -7,6 +7,8 @@
 //! is checked first -- or rounds on purpose, the way Python does, and the
 //! rest of the engine asks for the conversion by what it means.
 
+use std::borrow::Cow;
+
 /// 2^127: the first float past every `i128`, and the negative of the last.
 const PAST_I128: f64 = f64::from_bits(0x47E0_0000_0000_0000);
 
@@ -72,6 +74,25 @@ pub(crate) fn exact_float_of_u128(n: u128) -> Option<f64> {
     (x.fract() == 0.0 && truncate_unsigned(x) == Some(n)).then_some(x)
 }
 
+/// Text as Python takes it into a number: as it is where it is ASCII, and
+/// otherwise a character below 127 as it is, any other space as a space and
+/// a decimal digit of any script as its ASCII digit -- `None` where another
+/// character is in it, which no number has. A space below 127 that is not
+/// ASCII's own stays, and the number refuses it, as Python's does.
+fn as_python_reads(text: &str) -> Option<Cow<'_, str>> {
+    if text.is_ascii() {
+        return Some(Cow::Borrowed(text));
+    }
+    text.chars()
+        .map(|c| match c {
+            c if u32::from(c) < 127 => Some(c),
+            c if crate::unicode::is_space(c) => Some(' '),
+            c => crate::unicode::decimal_value(c).and_then(|digit| char::from_digit(digit, 10)),
+        })
+        .collect::<Option<String>>()
+        .map(Cow::Owned)
+}
+
 /// Text as Python's `int(text, base)` reads it: the whitespace around it
 /// aside, a sign, a prefix the base allows (`0x` for 16, any for 0, which
 /// takes the base from it), and digits of the base with an underscore
@@ -81,6 +102,7 @@ pub(crate) fn parse_int(text: &str, base: u32) -> Option<i128> {
     if base == 1 || base > 36 {
         return None;
     }
+    let text = as_python_reads(text)?;
     let text = text.trim();
     let (negative, text) = match text.as_bytes().first() {
         Some(b'-') => (true, &text[1..]),
@@ -146,6 +168,7 @@ pub(crate) fn parse_int(text: &str, base: u32) -> Option<i128> {
 /// decimal with an underscore allowed between two digits, or `inf`,
 /// `infinity` and `nan` in any case, each with a sign or not.
 pub(crate) fn parse_float(text: &str) -> Option<f64> {
+    let text = as_python_reads(text)?;
     let text = text.trim();
     let bytes = text.as_bytes();
     let mut plain = String::with_capacity(text.len());

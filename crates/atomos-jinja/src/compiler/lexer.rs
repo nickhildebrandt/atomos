@@ -125,13 +125,13 @@ fn skip_basic_tag(
     if skip_ws_control && let Some(rest) = ptr.strip_prefix(['-', '+']) {
         ptr = rest;
     }
-    while let Some(rest) = ptr.strip_prefix(|x: char| x.is_ascii_whitespace()) {
+    while let Some(rest) = ptr.strip_prefix(crate::unicode::is_space) {
         ptr = rest;
     }
 
     ptr = some!(ptr.strip_prefix(name));
 
-    while let Some(rest) = ptr.strip_prefix(|x: char| x.is_ascii_whitespace()) {
+    while let Some(rest) = ptr.strip_prefix(crate::unicode::is_space) {
         ptr = rest;
     }
 
@@ -374,7 +374,7 @@ impl<'s> Tokenizer<'s> {
         let skipped = self
             .rest()
             .chars()
-            .map_while(|c| c.is_whitespace().then(|| c.len_utf8()))
+            .map_while(|c| crate::unicode::is_space(c).then(|| c.len_utf8()))
             .sum();
         if skipped > 0 {
             self.advance(skipped);
@@ -410,7 +410,7 @@ impl<'s> Tokenizer<'s> {
                     }
                     Whitespace::Remove => {
                         let peeked = &self.rest()[..start];
-                        let trimmed = peeked.trim_end();
+                        let trimmed = peeked.trim_end_matches(crate::unicode::is_space);
                         let lead = self.advance(trimmed.len());
                         let span = self.span(old_loc);
                         self.advance(peeked.len() - trimmed.len());
@@ -493,10 +493,10 @@ impl<'s> Tokenizer<'s> {
                 let span = self.span(old_loc);
                 self.advance(BLOCK_START.len() + endraw);
                 if ws_start == Whitespace::Remove {
-                    result = result.trim_start();
+                    result = result.trim_start_matches(crate::unicode::is_space);
                 }
                 if ws == Whitespace::Remove {
-                    result = result.trim_end();
+                    result = result.trim_end_matches(crate::unicode::is_space);
                 }
                 self.handle_tail_ws(ws_next);
                 return Ok(ControlFlow::Break((Token::TemplateData(result), span)));
@@ -549,11 +549,12 @@ impl<'s> Tokenizer<'s> {
         let old_loc = self.loc();
         let rest = self.rest();
 
-        // In a tag, whitespace separates tokens and is nothing itself.
+        // In a tag, whitespace -- Python's `\s` -- separates tokens and is
+        // nothing itself.
         match rest
-            .as_bytes()
-            .iter()
-            .position(|&x| !x.is_ascii_whitespace())
+            .char_indices()
+            .find(|&(_, c)| !crate::unicode::is_space(c))
+            .map(|(at, _)| at)
         {
             Some(0) => {}
             None => {

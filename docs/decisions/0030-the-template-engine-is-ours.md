@@ -44,7 +44,7 @@ carry. `atomos-template` renders with it, and it depends on nothing — not even
 | **The work is bounded, always** | Fuel: one unit per instruction; one per 64 bytes of text written, made, or read at once — compared, searched, counted, handed to a filter; one per item of a list made, and per item, key or part anything inside an instruction goes through — a comparison, a filter, a table's keys copied out, a chain's parts looked through ([measurement 0032](../measurements/0032-paying-for-work-inside-values.md)). 50 million unless the caller says otherwise. The counter is the thread's while a render runs, so that work deep inside a value pays as an instruction does; work that runs out there stops short, and the render ends as out of fuel, never with what it answered |
 | **What it makes is bounded** | Text at 16 MiB — made, written, captured; a list, and a call's arguments, at 100,000 items; a value at 100 levels of nesting, walked once per object when made; a namespace cannot hold itself; frames at 500 deep; in the parser, nesting at 150 and a chain of operators, filters or lookups at 1,000 links |
 | **A template stands alone** | No loader, so no `include`, `import` or `extends`; no macros, no blocks. 0014's third behaviour, now the engine's shape rather than its configuration |
-| **Python's answers** | Where the engine could answer otherwise than Jinja2 on Python, it answers as Python: string escapes, the order of call arguments, `//` and `%` toward negative infinity, `round` to even on the exact value, `\|format` as `%`, a float as its `repr`, a list or a table as `repr` writes it — text in it quoted and escaped as Python does, by Python's own table of the characters it calls printable (Unicode 15.1, Python 3.13's) — `capitalize` and `title` as `str` has them, a namespace, a loop or a function equal only to itself — with integers of 128 bits, where Python's have no end |
+| **Python's answers** | Where the engine could answer otherwise than Jinja2 on Python, it answers as Python: string escapes, the order of call arguments, `//` and `%` toward negative infinity, `round` to even on the exact value, `\|format` as `%`, a float as its `repr`, a list or a table as `repr` writes it — text in it quoted and escaped as Python does, by Python's own table of the characters it calls printable (Unicode 15.1, Python 3.13's) — space and line breaks as `str` has them, in `trim`, `title`, `split`, `indent` and between a tag's words, and text read into a number with a digit of any script, `capitalize` and `title` as `str` has them, a namespace, a loop or a function equal only to itself — with integers of 128 bits, where Python's have no end |
 
 **What was taken out** is what atomos never reached: blocks and `super()`,
 macros and `caller`, the loader, a second syntax, the debug drawing — which
@@ -78,12 +78,12 @@ as 3. Each is a test now.
 
 ## What holds it to Jinja2
 
-**`tests/jinja2.rs`: 15,758 recorded cases**, each a template and what this
+**`tests/jinja2.rs`: 15,892 recorded cases**, each a template and what this
 engine answers, in twelve files — the language, its corners, undefined values,
 a matrix of every operator and filter against every kind of value, tables,
 edges and bounds, line breaks, `%` formatting, float printing, and the
 built-ins Q-127 added against a spread of values and arguments. Jinja2 3.1.6
-answers 14,704 of them alike. The other 1,054 each name the difference below,
+answers 14,836 of them alike. The other 1,056 each name the difference below,
 with Jinja2's answer beside it; a difference that is not named fails, and so
 does a name nobody explains. An ignored test asks Jinja2 again for every case
 and fails where it now answers otherwise — the `oracle` stage runs it.
@@ -103,6 +103,7 @@ and fails where it now answers otherwise — the `oracle` stage runs it.
 | `refused-strictly` | refused where Jinja2 lets an undefined value or a mistake through | 8 |
 | `one-template` | a template stands alone: no macros, blocks, includes or imports | 6 |
 | `unordered-key` | a namespace, a loop or a function is no table's key: a table orders its keys, and these have no order | 4 |
+| `unicode-version` | a letter Unicode gave a case after the Python Jinja2 runs on changes case, as Rust's newer Unicode says | 2 |
 | `no-complex-numbers` | a power that would be a complex number is refused | 2 |
 | `no-unicode-tables` | a character named by Unicode's name, `\N{...}`, is refused | 1 |
 | `jinja2-mistake` | Jinja2 answers wrongly: `(-1) ** e` is `-(1 ** e)` in the code it writes | 1 |
@@ -124,15 +125,25 @@ need Python's own rules done as Python does them: `wordwrap` cuts words as
 does, `tojson` writes as `json.dumps` does, keys sorted and every character
 past ASCII escaped.
 
-Six more ignored tests run every character there is through the engine and
+Nine more ignored tests run every character there is through the engine and
 through Jinja2 and fail at the first that answers otherwise: printed inside a
 list, counted by `wordcount`, wrapped by `wordwrap` beside a hyphen, stripped
-of the tags around it, written in JSON and quoted for a URL — and every
-character reference, by number and by each of HTML's names. They hold the
-engine's tables of what Python's Unicode says — printable, `\w`, `\d`, space —
-and of HTML's references to the Python Jinja2 runs on. A newer Python with
-newer Unicode fails them for the characters added since, and the tables are
-generated again as `src/unicode.rs` says.
+of the tags around it, trimmed, read into a number, written in JSON and quoted
+for a URL — and every character reference, by number and by each of HTML's
+names. They hold the engine's tables of what Python's Unicode says —
+printable, `\w`, `\d` and each digit's value, space — and of HTML's
+references to the Python Jinja2 runs on. A newer Python with newer Unicode
+fails them for the characters added since, and the tables are generated again
+as `src/unicode.rs` says.
+
+Case is the one place the engine keeps Rust's Unicode, which is newer: Python
+3.13 has 15.1, and 55 letters Unicode 16 gave a case — an old Latin letter's new
+capital among them — change case here and not in Jinja2 (`unicode-version`).
+Python's own case tables would take the final sigma's rules and the tables
+they read with them, for letters no configuration holds. The ninth test runs
+every character through `upper`, `lower`, `title` and `capitalize` and allows
+a difference only where Python leaves the character as it is: any other fails
+it, and once Python catches up, so does the last of these.
 
 **`tests/api.rs`**, 54 tests of what a caller uses: the environment, the
 formatter, the fuel — that work inside a value is paid for, and that a render
