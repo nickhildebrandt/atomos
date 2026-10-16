@@ -794,3 +794,59 @@ c. **D-Bus**, already in the agent for NetworkManager: a bus, policy files, and
 account's `groups`; root always.
 
 **My recommendation: 1a, 2a, 3 as written.**
+
+## Q-144 — Who answers the claims only a network can answer, and where `build --test` boots
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-10-17 |
+| **Area** | `atomos-testkit`, `atomos-testd`, the CLI (`build --test`, `atomos test`), master prompt sections 21–23 |
+| **Status** | open — the claims exist and nothing answers them |
+
+Every image carries the claims a network has to answer: a port open from each
+network a configuration names, **closed from every other** — the negative
+half, which section 23 says matters more — and traffic routed between two
+networks or not. The daemon inside answers every other claim and says of these,
+rightly, that they are asked elsewhere. Nothing asks them: the acceptance tests
+prove that a router serves DHCP and DNS to a client on its wire, not that a
+port nobody declared is closed. Section 23 wants them "exercised from outside —
+from each declared network in turn"; section 22 wants a scan with maintained
+tools (nmap, testssl.sh, ssh-audit) as a hard barrier of `atomos build --test`;
+`atomos test <image>` is to run the same on any image.
+
+What exists: the harness boots several machines on wires of their own (QEMU
+socket pairs), carries tagged VLANs on a trunk between bonds, and boots a
+second machine atomos built, with the daemon in it, on those wires.
+
+**1. Who probes.**
+
+a. **A prober machine atomos builds**, Debian with nmap, ssh-audit and
+   testssl.sh from the archive and the daemon in a prober's role: one card for
+   each network the machine under test declares, each in a network namespace
+   of its own inside the prober, so that every probe leaves from exactly one
+   network. It reads the target's claims, asks each with those tools, and
+   reports under the target's claim ids — one boot for all networks.
+b. **One prober per network**: nothing namespaced inside it, at a boot per
+   network.
+c. **The host itself**: unprivileged, it reaches a machine only through QEMU's
+   user networking — one network, no VLANs, nothing to answer from.
+
+**2. How the networks are simulated.** A wire per declared network, a VLAN's
+on a trunk carrying its tag, as the router test does now; a network the machine
+joins by DHCP gets its addresses from the prober on that wire; the public
+network's other end is the prober, standing for everything outside.
+
+**3. Where it runs.**
+
+a. **`atomos build --test` boots it**, and `atomos test <image>` too: QEMU and
+   the firmware are programs on the build path, which takes an exception of
+   its own (§15, as the sandbox's), for `--test` alone. A failed claim fails
+   the build.
+b. **Only in the acceptance tests**, `build --test` staying what it is — the
+   test variant, built — until a person asks for more.
+
+**My recommendation: 1a, 2 as written, 3a** — built and proven in the
+acceptance tests first, then reached from the CLI. `atomos test` on an image
+built without `--test` can answer only what is asked from outside: an image
+without the daemon cannot be asked from inside, and that is said rather than
+counted as passed.
