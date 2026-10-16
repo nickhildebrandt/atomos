@@ -193,12 +193,14 @@ level is the one the code assigns:
 (`crates/atomos-cli/tests/qemu.rs`) boots
 [the office gateway](../../examples/office-gateway.atomos.yaml) and requires
 the claims about files to pass. `dns:reaches/…` and `dns:answers_for_the_world` are listed as
-not built, because the harness boots the machine with no network card;
-`dns:resolves_through_itself` is listed too, because dnsmasq does not start. The
-test asserts the shape of that failure — `dnsmasq: unknown interface private` —
-and that dnsmasq is the only unit that failed, so the day it is fixed the test
-says so. The port claims are answered from a network rather than from inside the
-machine, and the daemon in the image reports them as asked elsewhere.
+not built, because the harness boots the machine with no network card. dnsmasq
+starts — `bind-dynamic` binds a served network's interface when it appears,
+rather than refusing to start without it — and `dns:resolves_through_itself`
+passes: the machine asks itself, on the loopback dnsmasq always answers on, and
+is answered. The test requires that no unit failed to start, dnsmasq included.
+The port claims are answered from a network rather than from inside the
+machine, and the daemon in the image reports them as asked elsewhere — nothing
+asks them yet ([Q-144](../QUESTIONS.md#q-144--who-answers-the-claims-only-a-network-can-answer-and-where-build---test-boots)).
 
 dnsmasq itself is asked about every file this build writes for it, by
 `dnsmasq_reads_every_file_this_build_writes_for_it`
@@ -209,11 +211,13 @@ interfaces exist is not its question. The `mechanism` stage runs it.
 
 ## Pitfalls
 
-**On a machine booted today, dnsmasq does not start.** It is told to serve
-`interface=private`, and nothing gives a device that name: the keyfiles that
-would are [the network phase](../planning/the-network-phase.md). Because a
-machine that provides a network asks itself (`nameserver 127.0.0.1`), that
-machine resolves no names either until that phase is built.
+**On a machine built without its wiring, dnsmasq serves nobody yet.** It is
+told to serve `interface=private`, and on an image built without `--settings`
+nothing gives a device that name until the installer binds the network — which
+is not built. dnsmasq starts anyway and waits for the interface
+(`bind-dynamic`), and the machine still resolves through itself on the
+loopback. Built with `--settings`, every served network has its device, and
+dnsmasq answers on it as soon as it is up.
 
 **A `provider` network without `dhcp` hands out no addresses.** It is served
 names and the clock, and its clients have to be configured by hand: 67/udp stays

@@ -10,13 +10,15 @@ settings that are true of the machine rather than of any network:
 steps of its own; [`networks`](networks.md) calls it once per machine, so that
 what "the backend" means is decided once (D-31, master prompt section 11).
 
-What it does **not** write yet is the profiles — one keyfile per network under
+What it does **not** write is the profiles — one keyfile per network under
 `/etc/NetworkManager/system-connections/`. A keyfile's connection type and a
 VLAN's parent both depend on which socket the cable is in, which is hardware and
 comes from outside the configuration
-([Q-034](../QUESTIONS.md#settled)). Who writes them is decided — the installer,
-and the build for a machine whose wiring is known at build time (Q-052) — and
-not built; the design is [the network phase](../planning/the-network-phase.md).
+([Q-034](../QUESTIONS.md#settled)). They are [`networks`](networks.md)'s, from
+`atomos-settings`: written by the build for a machine whose wiring is known when
+it is built — `--settings`, or a `port:` in the configuration (Q-052, Q-119) —
+and by the installer for one whose wiring is found on the machine, which is not
+built; the design is [the network phase](../planning/the-network-phase.md).
 
 ## Parameters
 

@@ -196,9 +196,9 @@ tested where they are made, in `atomos-settings`, and read back by
 
 **A declared network is a working network only on a machine it is bound to.**
 An image built without `--settings` carries no profile: nothing gives a device
-the network's name, the `consumer` networks get no address, and dnsmasq fails to
-start with `unknown interface <name>` — the installer, which would bind them, is
-not built. Built with `--settings`, every network comes up; a PPPoE session
+the network's name, the `consumer` networks get no address, and dnsmasq serves
+nobody, waiting for an interface of that name — the installer, which would bind
+them, is not built. Built with `--settings`, every network comes up; a PPPoE session
 and a wireless network are given their secrets by the vault's agent, where the
 vault opens at boot ([decision 0032](../decisions/0032-networkmanager-asks-the-agent.md)),
 which a table beside the profiles points at the vault's entries.
