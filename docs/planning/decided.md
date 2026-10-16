@@ -119,15 +119,6 @@ fail on it unawares.
 
 The entries below were answered 2026-10-16.
 
-## Q-127 — The Jinja2 built-ins a configuration can use
-
-**Way a.** Added, each held to Jinja2 by recorded cases: `tojson`,
-`truncate`, `center`, `wordwrap`, `wordcount`, `urlencode`, `filesizeformat`,
-`striptags`, `xmlattr`, `forceescape`, the test `callable`, and the functions
-`cycler` and `joiner`. **Not** `random` and `lipsum` — they answer by chance,
-against §13 — nor `pprint` and `urlize`, which are for web pages and of no use
-here. Quality as high as ever.
-
 ## Q-128 — The runtime vault, and the host keys
 
 1. **Where (1a):** a subvolume of its own on the first pool, made where the

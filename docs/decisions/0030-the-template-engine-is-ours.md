@@ -1,7 +1,8 @@
 # 0030 — The template engine is atomos's own
 
 **Date:** 2026-10-11 · **Status:** accepted; how a list or a table prints
-settled by Q-126 (2026-10-16) · **Questions:** Q-104, Q-126 · **Amends:**
+settled by Q-126, the built-ins it has by Q-127 (2026-10-16) · **Questions:**
+Q-104, Q-126, Q-127 · **Amends:**
 [0014](0014-minijinja-for-templates.md)
 
 ## Context
@@ -77,11 +78,12 @@ as 3. Each is a test now.
 
 ## What holds it to Jinja2
 
-**`tests/jinja2.rs`: 11,345 recorded cases**, each a template and what this
-engine answers, in eleven files — the language, its corners, undefined values,
+**`tests/jinja2.rs`: 15,758 recorded cases**, each a template and what this
+engine answers, in twelve files — the language, its corners, undefined values,
 a matrix of every operator and filter against every kind of value, tables,
-edges and bounds, line breaks, `%` formatting and float printing. Jinja2 3.1.6
-answers 10,345 of them alike. The other 1,000 each name the difference below,
+edges and bounds, line breaks, `%` formatting, float printing, and the
+built-ins Q-127 added against a spread of values and arguments. Jinja2 3.1.6
+answers 14,704 of them alike. The other 1,054 each name the difference below,
 with Jinja2's answer beside it; a difference that is not named fails, and so
 does a name nobody explains. An ignored test asks Jinja2 again for every case
 and fails where it now answers otherwise — the `oracle` stage runs it.
@@ -89,13 +91,13 @@ and fails where it now answers otherwise — the `oracle` stage runs it.
 | Difference | What it is | Cases |
 | --- | --- | --- |
 | `list-not-generator` | a filter gives a list where Jinja2 gives a generator | 383 |
-| `refused-not-iterated` | refused at once where Jinja2 refuses once it is iterated | 285 |
-| `builtin-not-here` | a Jinja2 filter or test this engine does not have | 77 |
-| `tuple-is-list` | a tuple is a list, and prints as one | 69 |
+| `refused-not-iterated` | refused at once where Jinja2 refuses once it is iterated | 286 |
+| `tuple-is-list` | a tuple is a list, and prints as one | 95 |
+| `table-order` | a table is in the order of its keys, not the order it was written in | 70 |
+| `range-is-list` | `range()` is the list of its numbers | 69 |
 | `extra-here` | a filter or test this engine has and Jinja2 does not | 47 |
-| `table-order` | a table is in the order of its keys, not the order it was written in | 40 |
-| `range-is-list` | `range()` is the list of its numbers | 34 |
-| `integers-128-bits` | an integer ends at 128 bits | 19 |
+| `builtin-not-here` | a Jinja2 filter or function this engine leaves out: `pprint`, `urlize`, `random`, `lipsum` | 33 |
+| `integers-128-bits` | an integer ends at 128 bits | 25 |
 | `python-objects` | Python's methods and objects are not here, and print otherwise | 13 |
 | `bounded` | refused past a bound: 100,000 items, 16 MiB of text, a width of 65,535 | 11 |
 | `refused-strictly` | refused where Jinja2 lets an undefined value or a mistake through | 8 |
@@ -109,14 +111,28 @@ and fails where it now answers otherwise — the `oracle` stage runs it.
 what a configuration hands the engine is in that order already, so only a table
 written inside a template prints otherwise than Jinja2 prints it — the same in
 every build — and keeping the order it was written in would need a second kind
-of table, in the engine and before it. `builtin-not-here` is what of Jinja2's
-library the engine should have (Q-127).
+of table, in the engine and before it.
 
-A second ignored test prints every character there is inside a list, through
-the engine and through Jinja2, and fails at the first that prints otherwise:
-what holds the engine's table of printable characters to the Python Jinja2
-runs on. A newer Python with newer Unicode fails it for the characters added
-since, and the table is generated again as `src/unicode.rs` says.
+`builtin-not-here` is what of Jinja2's library the engine leaves out on
+purpose (Q-127): `random` and `lipsum` answer by chance, and a configuration
+rendered twice is the same file (§13); `pprint` and `urlize` are Python's
+pretty printer and a finder of links for web pages, with long rules and no use
+here. Everything else of Jinja2's is there — every filter and test, and the
+functions `range`, `dict`, `namespace`, `cycler` and `joiner` — the ones that
+need Python's own rules done as Python does them: `wordwrap` cuts words as
+`textwrap` does, `striptags` reads character references as `html.unescape`
+does, `tojson` writes as `json.dumps` does, keys sorted and every character
+past ASCII escaped.
+
+Six more ignored tests run every character there is through the engine and
+through Jinja2 and fail at the first that answers otherwise: printed inside a
+list, counted by `wordcount`, wrapped by `wordwrap` beside a hyphen, stripped
+of the tags around it, written in JSON and quoted for a URL — and every
+character reference, by number and by each of HTML's names. They hold the
+engine's tables of what Python's Unicode says — printable, `\w`, `\d`, space —
+and of HTML's references to the Python Jinja2 runs on. A newer Python with
+newer Unicode fails them for the characters added since, and the tables are
+generated again as `src/unicode.rs` says.
 
 **`tests/api.rs`**, 54 tests of what a caller uses: the environment, the
 formatter, the fuel — that work inside a value is paid for, and that a render
@@ -125,7 +141,7 @@ errors and where they point, values of every kind and objects of every shape.
 **`tests/properties.rs`**, six properties over generated values and templates:
 equal values hash alike, the order is total and agrees with equality, a float
 prints as the shortest text that reads back, integers print as Rust writes
-them, and no template makes the engine panic. Thirty-six unit tests where a
+them, and no template makes the engine panic. Forty-four unit tests where a
 part is best tested alone. Line coverage is 97.4 %; what is left is
 `unreachable!` on the code generator's own invariants and trait methods nothing
 in atomos calls.

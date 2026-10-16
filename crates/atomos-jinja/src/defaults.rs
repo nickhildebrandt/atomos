@@ -93,6 +93,33 @@ fn build_builtin_filters() -> BTreeMap<Cow<'static, str>, Value> {
         ("chain", Value::from_function(filters::chain)),
         ("zip", Value::from_function(filters::zip)),
         ("format", Value::from_function(filters::format)),
+        ("center", named(&["width"], filters::center)),
+        (
+            "truncate",
+            named(&["length", "killwords", "end", "leeway"], filters::truncate),
+        ),
+        (
+            "wordwrap",
+            named(
+                &[
+                    "width",
+                    "break_long_words",
+                    "wrapstring",
+                    "break_on_hyphens",
+                ],
+                filters::wordwrap,
+            ),
+        ),
+        ("wordcount", Value::from_function(filters::wordcount)),
+        ("urlencode", Value::from_function(filters::urlencode)),
+        (
+            "filesizeformat",
+            named(&["binary"], filters::filesizeformat),
+        ),
+        ("striptags", Value::from_function(filters::striptags)),
+        ("xmlattr", named(&["autospace"], filters::xmlattr)),
+        ("forceescape", Value::from_function(filters::forceescape)),
+        ("tojson", named(&["indent"], filters::tojson)),
     ]
     .into_iter()
     .map(|(name, filter)| (Cow::Borrowed(name), filter))
@@ -144,6 +171,7 @@ fn build_builtin_tests() -> BTreeMap<Cow<'static, str>, Value> {
         rv.insert("lower".into(), Value::from_function(tests::is_lower));
         rv.insert("upper".into(), Value::from_function(tests::is_upper));
         rv.insert("sameas".into(), Value::from_function(tests::is_sameas));
+        rv.insert("callable".into(), Value::from_function(tests::is_callable));
 
         // operators, each under its names
         for (names, test) in [
@@ -198,6 +226,14 @@ fn build_globals() -> BTreeMap<Cow<'static, str>, Value> {
         rv.insert(
             "namespace".into(),
             BoxedFunction::new(functions::namespace).to_value(),
+        );
+        rv.insert(
+            "cycler".into(),
+            BoxedFunction::new(functions::cycler).to_value(),
+        );
+        rv.insert(
+            "joiner".into(),
+            BoxedFunction::new(functions::joiner).to_value(),
         );
     }
 

@@ -221,6 +221,10 @@ impl Object for BoxedFunction {
         ObjectRepr::Plain
     }
 
+    fn is_callable(self: &Arc<Self>) -> bool {
+        true
+    }
+
     fn call(self: &Arc<Self>, state: &State, args: &[Value]) -> Result<Value, Error> {
         // Text handed to a filter, a test or a function is paid for as it is
         // handed over, by its length: what is done with it -- counted, split,
@@ -333,9 +337,113 @@ impl Iterator for Steps {
     }
 }
 
+/// What `cycler()` gives: its items one after another, from the first
+/// again after the last, as Jinja2's `Cycler` -- `next()` gives one and
+/// moves on, `current` is the one it gives next, `reset()` starts over,
+/// and `items` and `pos` are what it holds and where it is.
+#[derive(Debug)]
+pub(crate) struct Cycler {
+    items: Vec<Value>,
+    at: std::sync::Mutex<usize>,
+}
+
+impl Object for Cycler {
+    fn repr(self: &Arc<Self>) -> ObjectRepr {
+        ObjectRepr::Plain
+    }
+
+    fn get_value(self: &Arc<Self>, key: &Value) -> Option<Value> {
+        let at = *crate::utils::lock(&self.at);
+        match key.as_str()? {
+            "current" => self.items.get(at).cloned(),
+            "items" => Some(Value::from(self.items.clone())),
+            "pos" => Some(Value::from(at)),
+            _ => None,
+        }
+    }
+
+    fn call_method(
+        self: &Arc<Self>,
+        _: &State<'_, '_>,
+        method: &str,
+        args: &[Value],
+    ) -> Result<Value, Error> {
+        if !matches!(method, "next" | "reset") {
+            return Err(Error::from(ErrorKind::UnknownMethod));
+        }
+        if !args.is_empty() {
+            return Err(Error::new(
+                ErrorKind::TooManyArguments,
+                format!("{method}() takes no arguments"),
+            ));
+        }
+        let mut at = crate::utils::lock(&self.at);
+        if method == "reset" {
+            *at = 0;
+            return Ok(Value::from(()));
+        }
+        let current = self.items.get(*at).cloned().unwrap_or_default();
+        *at = (*at + 1) % self.items.len();
+        Ok(current)
+    }
+
+    fn render(self: &Arc<Self>, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("<Cycler object>")
+    }
+}
+
+/// What `joiner()` gives: nothing the first time it is called, and its
+/// separator each time after, as Jinja2's `Joiner` -- for lists written
+/// out by hand with a separator between their items.
+#[derive(Debug)]
+pub(crate) struct Joiner {
+    separator: Value,
+    used: std::sync::atomic::AtomicBool,
+}
+
+impl Object for Joiner {
+    fn repr(self: &Arc<Self>) -> ObjectRepr {
+        ObjectRepr::Plain
+    }
+
+    fn get_value(self: &Arc<Self>, key: &Value) -> Option<Value> {
+        match key.as_str()? {
+            "sep" => Some(self.separator.clone()),
+            "used" => Some(Value::from(
+                self.used.load(std::sync::atomic::Ordering::Relaxed),
+            )),
+            _ => None,
+        }
+    }
+
+    fn is_callable(self: &Arc<Self>) -> bool {
+        true
+    }
+
+    fn call(self: &Arc<Self>, _: &State<'_, '_>, args: &[Value]) -> Result<Value, Error> {
+        if !args.is_empty() {
+            return Err(Error::new(
+                ErrorKind::TooManyArguments,
+                "a joiner is called with no arguments",
+            ));
+        }
+        Ok(
+            if self.used.swap(true, std::sync::atomic::Ordering::Relaxed) {
+                self.separator.clone()
+            } else {
+                Value::from("")
+            },
+        )
+    }
+
+    fn render(self: &Arc<Self>, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("<Joiner object>")
+    }
+}
+
 #[allow(clippy::needless_pass_by_value)] // arguments arrive as values: `Kwargs`, `Rest` and `StringInput` have no borrowed form
 mod builtins {
-    use super::{Error, Range, Value};
+    use super::{Cycler, Error, Joiner, Range, Value};
 
     use crate::error::ErrorKind;
     use crate::value::{ValueKind, ValueMap};
@@ -514,6 +622,65 @@ mod builtins {
             }
         }
         Ok(Value::from_object(ns))
+    }
+
+    /// A cycler over `items`, one at the least, as Jinja2's `cycler()`.
+    ///
+    /// ```jinja
+    /// {% set row = cycler("odd", "even") %}
+    /// {% for name in names %}<li class="{{ row.next() }}">{{ name }}{% endfor %}
+    /// ```
+    pub(crate) fn cycler(
+        items: crate::value::Rest<Value>,
+        named: crate::value::Kwargs,
+    ) -> Result<Value, Error> {
+        ok!(named.assert_all_used());
+        if items.is_empty() {
+            return Err(Error::new(
+                ErrorKind::InvalidOperation,
+                "at least one item has to be provided",
+            ));
+        }
+        Ok(Value::from_object(Cycler {
+            items: items.0,
+            at: std::sync::Mutex::new(0),
+        }))
+    }
+
+    /// A joiner with `sep` between what it joins -- `", "` unless given, by
+    /// place or by name -- as Jinja2's `joiner()`.
+    ///
+    /// ```jinja
+    /// {% set comma = joiner() %}
+    /// {% for tag in tags %}{{ comma() }}{{ tag }}{% endfor %}
+    /// ```
+    pub(crate) fn joiner(
+        given: crate::value::Rest<Value>,
+        named: crate::value::Kwargs,
+    ) -> Result<Value, Error> {
+        let by_name: Option<Value> = ok!(named.get("sep"));
+        ok!(named.assert_all_used());
+        let separator = match (given.as_slice(), by_name) {
+            ([], None) => Value::from(", "),
+            ([], Some(separator)) => separator,
+            ([separator], None) => separator.clone(),
+            ([_], Some(_)) => {
+                return Err(Error::new(
+                    ErrorKind::TooManyArguments,
+                    "joiner() got multiple values for argument 'sep'",
+                ));
+            }
+            _ => {
+                return Err(Error::new(
+                    ErrorKind::TooManyArguments,
+                    "joiner() takes at most one argument",
+                ));
+            }
+        };
+        Ok(Value::from_object(Joiner {
+            separator,
+            used: std::sync::atomic::AtomicBool::new(false),
+        }))
     }
 }
 

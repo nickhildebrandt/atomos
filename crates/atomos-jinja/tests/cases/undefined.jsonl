@@ -43,11 +43,11 @@
 {"t": "{{ x|trim }}", "err": "undefined value (in case:1)"}
 {"t": "{{ x|unique }}", "err": "undefined value (in case:1)", "j2": "<generator object sync_do_unique at 0x>", "why": "refused-not-iterated"}
 {"t": "{{ x|upper }}", "err": "undefined value (in case:1)"}
-{"t": "{{ x|tojson }}", "err": "unknown filter: filter tojson is unknown (in case:1)"}
-{"t": "{{ x|wordcount }}", "err": "unknown filter: filter wordcount is unknown (in case:1)"}
-{"t": "{{ x|center }}", "err": "unknown filter: filter center is unknown (in case:1)"}
-{"t": "{{ x|truncate }}", "err": "unknown filter: filter truncate is unknown (in case:1)"}
-{"t": "{{ x|striptags }}", "err": "unknown filter: filter striptags is unknown (in case:1)"}
+{"t": "{{ x|tojson }}", "err": "invalid operation: Object of type Undefined is not JSON serializable (in case:1)"}
+{"t": "{{ x|wordcount }}", "err": "undefined value (in case:1)"}
+{"t": "{{ x|center }}", "err": "undefined value (in case:1)"}
+{"t": "{{ x|truncate }}", "err": "undefined value (in case:1)"}
+{"t": "{{ x|striptags }}", "err": "undefined value (in case:1)"}
 {"t": "{{ x is defined }}", "out": "False"}
 {"t": "{{ x is undefined }}", "out": "True"}
 {"t": "{{ x is none }}", "out": "False"}
@@ -72,7 +72,7 @@
 {"t": "{{ x is in [1] }}", "err": "undefined value (in case:1)"}
 {"t": "{{ x is true }}", "out": "False"}
 {"t": "{{ x is false }}", "out": "False"}
-{"t": "{{ x is callable }}", "err": "unknown test: test callable is unknown (in case:1)", "j2": "True", "why": "builtin-not-here"}
+{"t": "{{ x is callable }}", "out": "True"}
 {"t": "{{ x is escaped }}", "out": "False"}
 {"t": "{{ x is filter }}", "err": "undefined value (in case:1)"}
 {"t": "{{ x is test }}", "err": "undefined value (in case:1)"}
@@ -170,11 +170,11 @@
 {"t": "{{ ('a' if false)|trim }}", "out": ""}
 {"t": "{{ ('a' if false)|unique }}", "out": "[]", "j2": "<generator object sync_do_unique at 0x>", "why": "list-not-generator"}
 {"t": "{{ ('a' if false)|upper }}", "out": ""}
-{"t": "{{ ('a' if false)|tojson }}", "err": "unknown filter: filter tojson is unknown (in case:1)"}
-{"t": "{{ ('a' if false)|wordcount }}", "err": "unknown filter: filter wordcount is unknown (in case:1)", "j2": "0", "why": "builtin-not-here"}
-{"t": "{{ ('a' if false)|center }}", "err": "unknown filter: filter center is unknown (in case:1)", "j2": "                                                                                ", "why": "builtin-not-here"}
-{"t": "{{ ('a' if false)|truncate }}", "err": "unknown filter: filter truncate is unknown (in case:1)", "j2": "", "why": "builtin-not-here"}
-{"t": "{{ ('a' if false)|striptags }}", "err": "unknown filter: filter striptags is unknown (in case:1)", "j2": "", "why": "builtin-not-here"}
+{"t": "{{ ('a' if false)|tojson }}", "err": "invalid operation: Object of type Undefined is not JSON serializable (in case:1)"}
+{"t": "{{ ('a' if false)|wordcount }}", "out": "0"}
+{"t": "{{ ('a' if false)|center }}", "out": "                                                                                "}
+{"t": "{{ ('a' if false)|truncate }}", "out": ""}
+{"t": "{{ ('a' if false)|striptags }}", "out": ""}
 {"t": "{{ ('a' if false) is defined }}", "out": "False"}
 {"t": "{{ ('a' if false) is undefined }}", "out": "True"}
 {"t": "{{ ('a' if false) is none }}", "out": "False"}
@@ -199,7 +199,7 @@
 {"t": "{{ ('a' if false) is in [1] }}", "out": "False"}
 {"t": "{{ ('a' if false) is true }}", "out": "False"}
 {"t": "{{ ('a' if false) is false }}", "out": "False"}
-{"t": "{{ ('a' if false) is callable }}", "err": "unknown test: test callable is unknown (in case:1)", "j2": "True", "why": "builtin-not-here"}
+{"t": "{{ ('a' if false) is callable }}", "out": "True"}
 {"t": "{{ ('a' if false) is escaped }}", "out": "False"}
 {"t": "{{ ('a' if false) is filter }}", "out": "False"}
 {"t": "{{ ('a' if false) is test }}", "out": "False"}
@@ -297,11 +297,11 @@
 {"t": "{{ none|trim }}", "out": "None"}
 {"t": "{{ none|unique }}", "err": "invalid operation: none is not iterable (in case:1)", "j2": "<generator object sync_do_unique at 0x>", "why": "refused-not-iterated"}
 {"t": "{{ none|upper }}", "out": "NONE"}
-{"t": "{{ none|tojson }}", "err": "unknown filter: filter tojson is unknown (in case:1)", "j2": "null", "why": "builtin-not-here"}
-{"t": "{{ none|wordcount }}", "err": "unknown filter: filter wordcount is unknown (in case:1)", "j2": "1", "why": "builtin-not-here"}
-{"t": "{{ none|center }}", "err": "unknown filter: filter center is unknown (in case:1)", "j2": "                                      None                                      ", "why": "builtin-not-here"}
-{"t": "{{ none|truncate }}", "err": "unknown filter: filter truncate is unknown (in case:1)"}
-{"t": "{{ none|striptags }}", "err": "unknown filter: filter striptags is unknown (in case:1)", "j2": "None", "why": "builtin-not-here"}
+{"t": "{{ none|tojson }}", "out": "null"}
+{"t": "{{ none|wordcount }}", "out": "1"}
+{"t": "{{ none|center }}", "out": "                                      None                                      "}
+{"t": "{{ none|truncate }}", "err": "invalid operation: cannot calculate length of value of type none (in case:1)"}
+{"t": "{{ none|striptags }}", "out": "None"}
 {"t": "{{ none is defined }}", "out": "True"}
 {"t": "{{ none is undefined }}", "out": "False"}
 {"t": "{{ none is none }}", "out": "True"}
@@ -326,7 +326,7 @@
 {"t": "{{ none is in [1] }}", "out": "False"}
 {"t": "{{ none is true }}", "out": "False"}
 {"t": "{{ none is false }}", "out": "False"}
-{"t": "{{ none is callable }}", "err": "unknown test: test callable is unknown (in case:1)", "j2": "False", "why": "builtin-not-here"}
+{"t": "{{ none is callable }}", "out": "False"}
 {"t": "{{ none is escaped }}", "out": "False"}
 {"t": "{{ none is filter }}", "out": "False"}
 {"t": "{{ none is test }}", "out": "False"}

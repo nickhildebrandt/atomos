@@ -54,7 +54,7 @@
 {"t": "{{ 'abc'|trim }}", "out": "abc"}
 {"t": "{{ 'abc'|trim('a') }}", "out": "bc"}
 {"t": "{{ 'abc'|upper }}", "out": "ABC"}
-{"t": "{{ 'abc'|tojson }}", "err": "unknown filter: filter tojson is unknown (in case:1)", "j2": "\"abc\"", "why": "builtin-not-here"}
+{"t": "{{ 'abc'|tojson }}", "out": "\"abc\""}
 {"t": "{{ 'abc'|pprint }}", "err": "unknown filter: filter pprint is unknown (in case:1)", "j2": "'abc'", "why": "builtin-not-here"}
 {"t": "{{ 'abc'|batch(2) }}", "out": "[['a', 'b'], ['c']]", "j2": "<generator object do_batch at 0x>", "why": "list-not-generator"}
 {"t": "{{ 'abc'|batch(2)|list }}", "out": "[['a', 'b'], ['c']]"}
@@ -214,7 +214,7 @@
 {"t": "{{ 'Hello wORLD'|trim }}", "out": "Hello wORLD"}
 {"t": "{{ 'Hello wORLD'|trim('a') }}", "out": "Hello wORLD"}
 {"t": "{{ 'Hello wORLD'|upper }}", "out": "HELLO WORLD"}
-{"t": "{{ 'Hello wORLD'|tojson }}", "err": "unknown filter: filter tojson is unknown (in case:1)", "j2": "\"Hello wORLD\"", "why": "builtin-not-here"}
+{"t": "{{ 'Hello wORLD'|tojson }}", "out": "\"Hello wORLD\""}
 {"t": "{{ 'Hello wORLD'|pprint }}", "err": "unknown filter: filter pprint is unknown (in case:1)", "j2": "'Hello wORLD'", "why": "builtin-not-here"}
 {"t": "{{ 'Hello wORLD'|batch(2) }}", "out": "[['H', 'e'], ['l', 'l'], ['o', ' '], ['w', 'O'], ['R', 'L'], ['D']]", "j2": "<generator object do_batch at 0x>", "why": "list-not-generator"}
 {"t": "{{ 'Hello wORLD'|batch(2)|list }}", "out": "[['H', 'e'], ['l', 'l'], ['o', ' '], ['w', 'O'], ['R', 'L'], ['D']]"}
@@ -374,7 +374,7 @@
 {"t": "{{ ''|trim }}", "out": ""}
 {"t": "{{ ''|trim('a') }}", "out": ""}
 {"t": "{{ ''|upper }}", "out": ""}
-{"t": "{{ ''|tojson }}", "err": "unknown filter: filter tojson is unknown (in case:1)", "j2": "\"\"", "why": "builtin-not-here"}
+{"t": "{{ ''|tojson }}", "out": "\"\""}
 {"t": "{{ ''|pprint }}", "err": "unknown filter: filter pprint is unknown (in case:1)", "j2": "''", "why": "builtin-not-here"}
 {"t": "{{ ''|batch(2) }}", "out": "[]", "j2": "<generator object do_batch at 0x>", "why": "list-not-generator"}
 {"t": "{{ ''|batch(2)|list }}", "out": "[]"}
@@ -534,7 +534,7 @@
 {"t": "{{ '  pad  '|trim }}", "out": "pad"}
 {"t": "{{ '  pad  '|trim('a') }}", "out": "  pad  "}
 {"t": "{{ '  pad  '|upper }}", "out": "  PAD  "}
-{"t": "{{ '  pad  '|tojson }}", "err": "unknown filter: filter tojson is unknown (in case:1)", "j2": "\"  pad  \"", "why": "builtin-not-here"}
+{"t": "{{ '  pad  '|tojson }}", "out": "\"  pad  \""}
 {"t": "{{ '  pad  '|pprint }}", "err": "unknown filter: filter pprint is unknown (in case:1)", "j2": "'  pad  '", "why": "builtin-not-here"}
 {"t": "{{ '  pad  '|batch(2) }}", "out": "[[' ', ' '], ['p', 'a'], ['d', ' '], [' ']]", "j2": "<generator object do_batch at 0x>", "why": "list-not-generator"}
 {"t": "{{ '  pad  '|batch(2)|list }}", "out": "[[' ', ' '], ['p', 'a'], ['d', ' '], [' ']]"}
@@ -694,7 +694,7 @@
 {"t": "{{ 'a\\nb'|trim }}", "out": "a\nb"}
 {"t": "{{ 'a\\nb'|trim('a') }}", "out": "\nb"}
 {"t": "{{ 'a\\nb'|upper }}", "out": "A\nB"}
-{"t": "{{ 'a\\nb'|tojson }}", "err": "unknown filter: filter tojson is unknown (in case:1)", "j2": "\"a\\nb\"", "why": "builtin-not-here"}
+{"t": "{{ 'a\\nb'|tojson }}", "out": "\"a\\nb\""}
 {"t": "{{ 'a\\nb'|pprint }}", "err": "unknown filter: filter pprint is unknown (in case:1)", "j2": "'a\\nb'", "why": "builtin-not-here"}
 {"t": "{{ 'a\\nb'|batch(2) }}", "out": "[['a', '\\n'], ['b']]", "j2": "<generator object do_batch at 0x>", "why": "list-not-generator"}
 {"t": "{{ 'a\\nb'|batch(2)|list }}", "out": "[['a', '\\n'], ['b']]"}
@@ -854,7 +854,7 @@
 {"t": "{{ ('<b>'|safe)|trim }}", "out": "<b>"}
 {"t": "{{ ('<b>'|safe)|trim('a') }}", "out": "<b>"}
 {"t": "{{ ('<b>'|safe)|upper }}", "out": "<B>"}
-{"t": "{{ ('<b>'|safe)|tojson }}", "err": "unknown filter: filter tojson is unknown (in case:1)", "j2": "\"\\u003cb\\u003e\"", "why": "builtin-not-here"}
+{"t": "{{ ('<b>'|safe)|tojson }}", "out": "\"\\u003cb\\u003e\""}
 {"t": "{{ ('<b>'|safe)|pprint }}", "err": "unknown filter: filter pprint is unknown (in case:1)", "j2": "Markup('<b>')", "why": "builtin-not-here"}
 {"t": "{{ ('<b>'|safe)|batch(2) }}", "out": "[['<', 'b'], ['>']]", "j2": "<generator object do_batch at 0x>", "why": "list-not-generator"}
 {"t": "{{ ('<b>'|safe)|batch(2)|list }}", "out": "[['<', 'b'], ['>']]"}
@@ -1014,7 +1014,7 @@
 {"t": "{{ '\u00fc-\u00df'|trim }}", "out": "\u00fc-\u00df"}
 {"t": "{{ '\u00fc-\u00df'|trim('a') }}", "out": "\u00fc-\u00df"}
 {"t": "{{ '\u00fc-\u00df'|upper }}", "out": "\u00dc-SS"}
-{"t": "{{ '\u00fc-\u00df'|tojson }}", "err": "unknown filter: filter tojson is unknown (in case:1)", "j2": "\"\\u00fc-\\u00df\"", "why": "builtin-not-here"}
+{"t": "{{ '\u00fc-\u00df'|tojson }}", "out": "\"\\u00fc-\\u00df\""}
 {"t": "{{ '\u00fc-\u00df'|pprint }}", "err": "unknown filter: filter pprint is unknown (in case:1)", "j2": "'\u00fc-\u00df'", "why": "builtin-not-here"}
 {"t": "{{ '\u00fc-\u00df'|batch(2) }}", "out": "[['\u00fc', '-'], ['\u00df']]", "j2": "<generator object do_batch at 0x>", "why": "list-not-generator"}
 {"t": "{{ '\u00fc-\u00df'|batch(2)|list }}", "out": "[['\u00fc', '-'], ['\u00df']]"}
@@ -1174,7 +1174,7 @@
 {"t": "{{ '12'|trim }}", "out": "12"}
 {"t": "{{ '12'|trim('a') }}", "out": "12"}
 {"t": "{{ '12'|upper }}", "out": "12"}
-{"t": "{{ '12'|tojson }}", "err": "unknown filter: filter tojson is unknown (in case:1)", "j2": "\"12\"", "why": "builtin-not-here"}
+{"t": "{{ '12'|tojson }}", "out": "\"12\""}
 {"t": "{{ '12'|pprint }}", "err": "unknown filter: filter pprint is unknown (in case:1)", "j2": "'12'", "why": "builtin-not-here"}
 {"t": "{{ '12'|batch(2) }}", "out": "[['1', '2']]", "j2": "<generator object do_batch at 0x>", "why": "list-not-generator"}
 {"t": "{{ '12'|batch(2)|list }}", "out": "[['1', '2']]"}
@@ -1334,7 +1334,7 @@
 {"t": "{{ '-3.5'|trim }}", "out": "-3.5"}
 {"t": "{{ '-3.5'|trim('a') }}", "out": "-3.5"}
 {"t": "{{ '-3.5'|upper }}", "out": "-3.5"}
-{"t": "{{ '-3.5'|tojson }}", "err": "unknown filter: filter tojson is unknown (in case:1)", "j2": "\"-3.5\"", "why": "builtin-not-here"}
+{"t": "{{ '-3.5'|tojson }}", "out": "\"-3.5\""}
 {"t": "{{ '-3.5'|pprint }}", "err": "unknown filter: filter pprint is unknown (in case:1)", "j2": "'-3.5'", "why": "builtin-not-here"}
 {"t": "{{ '-3.5'|batch(2) }}", "out": "[['-', '3'], ['.', '5']]", "j2": "<generator object do_batch at 0x>", "why": "list-not-generator"}
 {"t": "{{ '-3.5'|batch(2)|list }}", "out": "[['-', '3'], ['.', '5']]"}
@@ -1494,7 +1494,7 @@
 {"t": "{{ 0|trim }}", "out": "0"}
 {"t": "{{ 0|trim('a') }}", "out": "0"}
 {"t": "{{ 0|upper }}", "out": "0"}
-{"t": "{{ 0|tojson }}", "err": "unknown filter: filter tojson is unknown (in case:1)", "j2": "0", "why": "builtin-not-here"}
+{"t": "{{ 0|tojson }}", "out": "0"}
 {"t": "{{ 0|pprint }}", "err": "unknown filter: filter pprint is unknown (in case:1)", "j2": "0", "why": "builtin-not-here"}
 {"t": "{{ 0|batch(2) }}", "err": "invalid operation: number is not iterable (in case:1)", "j2": "<generator object do_batch at 0x>", "why": "refused-not-iterated"}
 {"t": "{{ 0|batch(2)|list }}", "err": "invalid operation: number is not iterable (in case:1)"}
@@ -1654,7 +1654,7 @@
 {"t": "{{ 1|trim }}", "out": "1"}
 {"t": "{{ 1|trim('a') }}", "out": "1"}
 {"t": "{{ 1|upper }}", "out": "1"}
-{"t": "{{ 1|tojson }}", "err": "unknown filter: filter tojson is unknown (in case:1)", "j2": "1", "why": "builtin-not-here"}
+{"t": "{{ 1|tojson }}", "out": "1"}
 {"t": "{{ 1|pprint }}", "err": "unknown filter: filter pprint is unknown (in case:1)", "j2": "1", "why": "builtin-not-here"}
 {"t": "{{ 1|batch(2) }}", "err": "invalid operation: number is not iterable (in case:1)", "j2": "<generator object do_batch at 0x>", "why": "refused-not-iterated"}
 {"t": "{{ 1|batch(2)|list }}", "err": "invalid operation: number is not iterable (in case:1)"}
@@ -1814,7 +1814,7 @@
 {"t": "{{ -3|trim }}", "out": "-3"}
 {"t": "{{ -3|trim('a') }}", "out": "-3"}
 {"t": "{{ -3|upper }}", "out": "-3"}
-{"t": "{{ -3|tojson }}", "err": "unknown filter: filter tojson is unknown (in case:1)", "j2": "-3", "why": "builtin-not-here"}
+{"t": "{{ -3|tojson }}", "out": "-3"}
 {"t": "{{ -3|pprint }}", "err": "unknown filter: filter pprint is unknown (in case:1)", "j2": "-3", "why": "builtin-not-here"}
 {"t": "{{ -3|batch(2) }}", "err": "invalid operation: number is not iterable (in case:1)", "j2": "<generator object do_batch at 0x>", "why": "refused-not-iterated"}
 {"t": "{{ -3|batch(2)|list }}", "err": "invalid operation: number is not iterable (in case:1)"}
@@ -1974,7 +1974,7 @@
 {"t": "{{ 2.5|trim }}", "out": "2.5"}
 {"t": "{{ 2.5|trim('a') }}", "out": "2.5"}
 {"t": "{{ 2.5|upper }}", "out": "2.5"}
-{"t": "{{ 2.5|tojson }}", "err": "unknown filter: filter tojson is unknown (in case:1)", "j2": "2.5", "why": "builtin-not-here"}
+{"t": "{{ 2.5|tojson }}", "out": "2.5"}
 {"t": "{{ 2.5|pprint }}", "err": "unknown filter: filter pprint is unknown (in case:1)", "j2": "2.5", "why": "builtin-not-here"}
 {"t": "{{ 2.5|batch(2) }}", "err": "invalid operation: number is not iterable (in case:1)", "j2": "<generator object do_batch at 0x>", "why": "refused-not-iterated"}
 {"t": "{{ 2.5|batch(2)|list }}", "err": "invalid operation: number is not iterable (in case:1)"}
@@ -2134,7 +2134,7 @@
 {"t": "{{ -0.5|trim }}", "out": "-0.5"}
 {"t": "{{ -0.5|trim('a') }}", "out": "-0.5"}
 {"t": "{{ -0.5|upper }}", "out": "-0.5"}
-{"t": "{{ -0.5|tojson }}", "err": "unknown filter: filter tojson is unknown (in case:1)", "j2": "-0.5", "why": "builtin-not-here"}
+{"t": "{{ -0.5|tojson }}", "out": "-0.5"}
 {"t": "{{ -0.5|pprint }}", "err": "unknown filter: filter pprint is unknown (in case:1)", "j2": "-0.5", "why": "builtin-not-here"}
 {"t": "{{ -0.5|batch(2) }}", "err": "invalid operation: number is not iterable (in case:1)", "j2": "<generator object do_batch at 0x>", "why": "refused-not-iterated"}
 {"t": "{{ -0.5|batch(2)|list }}", "err": "invalid operation: number is not iterable (in case:1)"}
@@ -2294,7 +2294,7 @@
 {"t": "{{ 1e20|trim }}", "out": "1e+20"}
 {"t": "{{ 1e20|trim('a') }}", "out": "1e+20"}
 {"t": "{{ 1e20|upper }}", "out": "1E+20"}
-{"t": "{{ 1e20|tojson }}", "err": "unknown filter: filter tojson is unknown (in case:1)", "j2": "1e+20", "why": "builtin-not-here"}
+{"t": "{{ 1e20|tojson }}", "out": "1e+20"}
 {"t": "{{ 1e20|pprint }}", "err": "unknown filter: filter pprint is unknown (in case:1)", "j2": "1e+20", "why": "builtin-not-here"}
 {"t": "{{ 1e20|batch(2) }}", "err": "invalid operation: number is not iterable (in case:1)", "j2": "<generator object do_batch at 0x>", "why": "refused-not-iterated"}
 {"t": "{{ 1e20|batch(2)|list }}", "err": "invalid operation: number is not iterable (in case:1)"}
@@ -2454,7 +2454,7 @@
 {"t": "{{ true|trim }}", "out": "True"}
 {"t": "{{ true|trim('a') }}", "out": "True"}
 {"t": "{{ true|upper }}", "out": "TRUE"}
-{"t": "{{ true|tojson }}", "err": "unknown filter: filter tojson is unknown (in case:1)", "j2": "true", "why": "builtin-not-here"}
+{"t": "{{ true|tojson }}", "out": "true"}
 {"t": "{{ true|pprint }}", "err": "unknown filter: filter pprint is unknown (in case:1)", "j2": "True", "why": "builtin-not-here"}
 {"t": "{{ true|batch(2) }}", "err": "invalid operation: bool is not iterable (in case:1)", "j2": "<generator object do_batch at 0x>", "why": "refused-not-iterated"}
 {"t": "{{ true|batch(2)|list }}", "err": "invalid operation: bool is not iterable (in case:1)"}
@@ -2614,7 +2614,7 @@
 {"t": "{{ false|trim }}", "out": "False"}
 {"t": "{{ false|trim('a') }}", "out": "False"}
 {"t": "{{ false|upper }}", "out": "FALSE"}
-{"t": "{{ false|tojson }}", "err": "unknown filter: filter tojson is unknown (in case:1)", "j2": "false", "why": "builtin-not-here"}
+{"t": "{{ false|tojson }}", "out": "false"}
 {"t": "{{ false|pprint }}", "err": "unknown filter: filter pprint is unknown (in case:1)", "j2": "False", "why": "builtin-not-here"}
 {"t": "{{ false|batch(2) }}", "err": "invalid operation: bool is not iterable (in case:1)", "j2": "<generator object do_batch at 0x>", "why": "refused-not-iterated"}
 {"t": "{{ false|batch(2)|list }}", "err": "invalid operation: bool is not iterable (in case:1)"}
@@ -2774,7 +2774,7 @@
 {"t": "{{ none|trim }}", "out": "None"}
 {"t": "{{ none|trim('a') }}", "out": "None"}
 {"t": "{{ none|upper }}", "out": "NONE"}
-{"t": "{{ none|tojson }}", "err": "unknown filter: filter tojson is unknown (in case:1)", "j2": "null", "why": "builtin-not-here"}
+{"t": "{{ none|tojson }}", "out": "null"}
 {"t": "{{ none|pprint }}", "err": "unknown filter: filter pprint is unknown (in case:1)", "j2": "None", "why": "builtin-not-here"}
 {"t": "{{ none|batch(2) }}", "err": "invalid operation: none is not iterable (in case:1)", "j2": "<generator object do_batch at 0x>", "why": "refused-not-iterated"}
 {"t": "{{ none|batch(2)|list }}", "err": "invalid operation: none is not iterable (in case:1)"}
@@ -2934,7 +2934,7 @@
 {"t": "{{ []|trim }}", "out": "[]"}
 {"t": "{{ []|trim('a') }}", "out": "[]"}
 {"t": "{{ []|upper }}", "out": "[]"}
-{"t": "{{ []|tojson }}", "err": "unknown filter: filter tojson is unknown (in case:1)", "j2": "[]", "why": "builtin-not-here"}
+{"t": "{{ []|tojson }}", "out": "[]"}
 {"t": "{{ []|pprint }}", "err": "unknown filter: filter pprint is unknown (in case:1)", "j2": "[]", "why": "builtin-not-here"}
 {"t": "{{ []|batch(2) }}", "out": "[]", "j2": "<generator object do_batch at 0x>", "why": "list-not-generator"}
 {"t": "{{ []|batch(2)|list }}", "out": "[]"}
@@ -3094,7 +3094,7 @@
 {"t": "{{ [1, 2, 3]|trim }}", "out": "[1, 2, 3]"}
 {"t": "{{ [1, 2, 3]|trim('a') }}", "out": "[1, 2, 3]"}
 {"t": "{{ [1, 2, 3]|upper }}", "out": "[1, 2, 3]"}
-{"t": "{{ [1, 2, 3]|tojson }}", "err": "unknown filter: filter tojson is unknown (in case:1)", "j2": "[1, 2, 3]", "why": "builtin-not-here"}
+{"t": "{{ [1, 2, 3]|tojson }}", "out": "[1, 2, 3]"}
 {"t": "{{ [1, 2, 3]|pprint }}", "err": "unknown filter: filter pprint is unknown (in case:1)", "j2": "[1, 2, 3]", "why": "builtin-not-here"}
 {"t": "{{ [1, 2, 3]|batch(2) }}", "out": "[[1, 2], [3]]", "j2": "<generator object do_batch at 0x>", "why": "list-not-generator"}
 {"t": "{{ [1, 2, 3]|batch(2)|list }}", "out": "[[1, 2], [3]]"}
@@ -3254,7 +3254,7 @@
 {"t": "{{ [3, 1, 2]|trim }}", "out": "[3, 1, 2]"}
 {"t": "{{ [3, 1, 2]|trim('a') }}", "out": "[3, 1, 2]"}
 {"t": "{{ [3, 1, 2]|upper }}", "out": "[3, 1, 2]"}
-{"t": "{{ [3, 1, 2]|tojson }}", "err": "unknown filter: filter tojson is unknown (in case:1)", "j2": "[3, 1, 2]", "why": "builtin-not-here"}
+{"t": "{{ [3, 1, 2]|tojson }}", "out": "[3, 1, 2]"}
 {"t": "{{ [3, 1, 2]|pprint }}", "err": "unknown filter: filter pprint is unknown (in case:1)", "j2": "[3, 1, 2]", "why": "builtin-not-here"}
 {"t": "{{ [3, 1, 2]|batch(2) }}", "out": "[[3, 1], [2]]", "j2": "<generator object do_batch at 0x>", "why": "list-not-generator"}
 {"t": "{{ [3, 1, 2]|batch(2)|list }}", "out": "[[3, 1], [2]]"}
@@ -3414,7 +3414,7 @@
 {"t": "{{ ['b', 'A', 'c']|trim }}", "out": "['b', 'A', 'c']"}
 {"t": "{{ ['b', 'A', 'c']|trim('a') }}", "out": "['b', 'A', 'c']"}
 {"t": "{{ ['b', 'A', 'c']|upper }}", "out": "['B', 'A', 'C']"}
-{"t": "{{ ['b', 'A', 'c']|tojson }}", "err": "unknown filter: filter tojson is unknown (in case:1)", "j2": "[\"b\", \"A\", \"c\"]", "why": "builtin-not-here"}
+{"t": "{{ ['b', 'A', 'c']|tojson }}", "out": "[\"b\", \"A\", \"c\"]"}
 {"t": "{{ ['b', 'A', 'c']|pprint }}", "err": "unknown filter: filter pprint is unknown (in case:1)", "j2": "['b', 'A', 'c']", "why": "builtin-not-here"}
 {"t": "{{ ['b', 'A', 'c']|batch(2) }}", "out": "[['b', 'A'], ['c']]", "j2": "<generator object do_batch at 0x>", "why": "list-not-generator"}
 {"t": "{{ ['b', 'A', 'c']|batch(2)|list }}", "out": "[['b', 'A'], ['c']]"}
@@ -3574,7 +3574,7 @@
 {"t": "{{ [1, 'a']|trim }}", "out": "[1, 'a']"}
 {"t": "{{ [1, 'a']|trim('a') }}", "out": "[1, 'a']"}
 {"t": "{{ [1, 'a']|upper }}", "out": "[1, 'A']"}
-{"t": "{{ [1, 'a']|tojson }}", "err": "unknown filter: filter tojson is unknown (in case:1)", "j2": "[1, \"a\"]", "why": "builtin-not-here"}
+{"t": "{{ [1, 'a']|tojson }}", "out": "[1, \"a\"]"}
 {"t": "{{ [1, 'a']|pprint }}", "err": "unknown filter: filter pprint is unknown (in case:1)", "j2": "[1, 'a']", "why": "builtin-not-here"}
 {"t": "{{ [1, 'a']|batch(2) }}", "out": "[[1, 'a']]", "j2": "<generator object do_batch at 0x>", "why": "list-not-generator"}
 {"t": "{{ [1, 'a']|batch(2)|list }}", "out": "[[1, 'a']]"}
@@ -3734,7 +3734,7 @@
 {"t": "{{ {}|trim }}", "out": "{}"}
 {"t": "{{ {}|trim('a') }}", "out": "{}"}
 {"t": "{{ {}|upper }}", "out": "{}"}
-{"t": "{{ {}|tojson }}", "err": "unknown filter: filter tojson is unknown (in case:1)", "j2": "{}", "why": "builtin-not-here"}
+{"t": "{{ {}|tojson }}", "out": "{}"}
 {"t": "{{ {}|pprint }}", "err": "unknown filter: filter pprint is unknown (in case:1)", "j2": "{}", "why": "builtin-not-here"}
 {"t": "{{ {}|batch(2) }}", "out": "[]", "j2": "<generator object do_batch at 0x>", "why": "list-not-generator"}
 {"t": "{{ {}|batch(2)|list }}", "out": "[]"}
@@ -3894,7 +3894,7 @@
 {"t": "{{ {'a': 1, 'b': 2}|trim }}", "out": "{'a': 1, 'b': 2}"}
 {"t": "{{ {'a': 1, 'b': 2}|trim('a') }}", "out": "{'a': 1, 'b': 2}"}
 {"t": "{{ {'a': 1, 'b': 2}|upper }}", "out": "{'A': 1, 'B': 2}"}
-{"t": "{{ {'a': 1, 'b': 2}|tojson }}", "err": "unknown filter: filter tojson is unknown (in case:1)", "j2": "{\"a\": 1, \"b\": 2}", "why": "builtin-not-here"}
+{"t": "{{ {'a': 1, 'b': 2}|tojson }}", "out": "{\"a\": 1, \"b\": 2}"}
 {"t": "{{ {'a': 1, 'b': 2}|pprint }}", "err": "unknown filter: filter pprint is unknown (in case:1)", "j2": "{'a': 1, 'b': 2}", "why": "builtin-not-here"}
 {"t": "{{ {'a': 1, 'b': 2}|batch(2) }}", "out": "[['a', 'b']]", "j2": "<generator object do_batch at 0x>", "why": "list-not-generator"}
 {"t": "{{ {'a': 1, 'b': 2}|batch(2)|list }}", "out": "[['a', 'b']]"}
@@ -4054,7 +4054,7 @@
 {"t": "{{ {'b': 'x', 'A': 'y'}|trim }}", "out": "{'A': 'y', 'b': 'x'}", "j2": "{'b': 'x', 'A': 'y'}", "why": "table-order"}
 {"t": "{{ {'b': 'x', 'A': 'y'}|trim('a') }}", "out": "{'A': 'y', 'b': 'x'}", "j2": "{'b': 'x', 'A': 'y'}", "why": "table-order"}
 {"t": "{{ {'b': 'x', 'A': 'y'}|upper }}", "out": "{'A': 'Y', 'B': 'X'}", "j2": "{'B': 'X', 'A': 'Y'}", "why": "table-order"}
-{"t": "{{ {'b': 'x', 'A': 'y'}|tojson }}", "err": "unknown filter: filter tojson is unknown (in case:1)", "j2": "{\"A\": \"y\", \"b\": \"x\"}", "why": "builtin-not-here"}
+{"t": "{{ {'b': 'x', 'A': 'y'}|tojson }}", "out": "{\"A\": \"y\", \"b\": \"x\"}"}
 {"t": "{{ {'b': 'x', 'A': 'y'}|pprint }}", "err": "unknown filter: filter pprint is unknown (in case:1)", "j2": "{'A': 'y', 'b': 'x'}", "why": "builtin-not-here"}
 {"t": "{{ {'b': 'x', 'A': 'y'}|batch(2) }}", "out": "[['A', 'b']]", "j2": "<generator object do_batch at 0x>", "why": "list-not-generator"}
 {"t": "{{ {'b': 'x', 'A': 'y'}|batch(2)|list }}", "out": "[['A', 'b']]", "j2": "[['b', 'A']]", "why": "table-order"}
@@ -4214,7 +4214,7 @@
 {"t": "{{ [{'a': 1}, {'a': 2}, {'b': 3}]|trim }}", "out": "[{'a': 1}, {'a': 2}, {'b': 3}]"}
 {"t": "{{ [{'a': 1}, {'a': 2}, {'b': 3}]|trim('a') }}", "out": "[{'a': 1}, {'a': 2}, {'b': 3}]"}
 {"t": "{{ [{'a': 1}, {'a': 2}, {'b': 3}]|upper }}", "out": "[{'A': 1}, {'A': 2}, {'B': 3}]"}
-{"t": "{{ [{'a': 1}, {'a': 2}, {'b': 3}]|tojson }}", "err": "unknown filter: filter tojson is unknown (in case:1)", "j2": "[{\"a\": 1}, {\"a\": 2}, {\"b\": 3}]", "why": "builtin-not-here"}
+{"t": "{{ [{'a': 1}, {'a': 2}, {'b': 3}]|tojson }}", "out": "[{\"a\": 1}, {\"a\": 2}, {\"b\": 3}]"}
 {"t": "{{ [{'a': 1}, {'a': 2}, {'b': 3}]|pprint }}", "err": "unknown filter: filter pprint is unknown (in case:1)", "j2": "[{'a': 1}, {'a': 2}, {'b': 3}]", "why": "builtin-not-here"}
 {"t": "{{ [{'a': 1}, {'a': 2}, {'b': 3}]|batch(2) }}", "out": "[[{'a': 1}, {'a': 2}], [{'b': 3}]]", "j2": "<generator object do_batch at 0x>", "why": "list-not-generator"}
 {"t": "{{ [{'a': 1}, {'a': 2}, {'b': 3}]|batch(2)|list }}", "out": "[[{'a': 1}, {'a': 2}], [{'b': 3}]]"}
@@ -4374,7 +4374,7 @@
 {"t": "{{ [{'a': 2, 'n': 'x'}, {'a': 1, 'n': 'y'}]|trim }}", "out": "[{'a': 2, 'n': 'x'}, {'a': 1, 'n': 'y'}]"}
 {"t": "{{ [{'a': 2, 'n': 'x'}, {'a': 1, 'n': 'y'}]|trim('a') }}", "out": "[{'a': 2, 'n': 'x'}, {'a': 1, 'n': 'y'}]"}
 {"t": "{{ [{'a': 2, 'n': 'x'}, {'a': 1, 'n': 'y'}]|upper }}", "out": "[{'A': 2, 'N': 'X'}, {'A': 1, 'N': 'Y'}]"}
-{"t": "{{ [{'a': 2, 'n': 'x'}, {'a': 1, 'n': 'y'}]|tojson }}", "err": "unknown filter: filter tojson is unknown (in case:1)", "j2": "[{\"a\": 2, \"n\": \"x\"}, {\"a\": 1, \"n\": \"y\"}]", "why": "builtin-not-here"}
+{"t": "{{ [{'a': 2, 'n': 'x'}, {'a': 1, 'n': 'y'}]|tojson }}", "out": "[{\"a\": 2, \"n\": \"x\"}, {\"a\": 1, \"n\": \"y\"}]"}
 {"t": "{{ [{'a': 2, 'n': 'x'}, {'a': 1, 'n': 'y'}]|pprint }}", "err": "unknown filter: filter pprint is unknown (in case:1)", "j2": "[{'a': 2, 'n': 'x'}, {'a': 1, 'n': 'y'}]", "why": "builtin-not-here"}
 {"t": "{{ [{'a': 2, 'n': 'x'}, {'a': 1, 'n': 'y'}]|batch(2) }}", "out": "[[{'a': 2, 'n': 'x'}, {'a': 1, 'n': 'y'}]]", "j2": "<generator object do_batch at 0x>", "why": "list-not-generator"}
 {"t": "{{ [{'a': 2, 'n': 'x'}, {'a': 1, 'n': 'y'}]|batch(2)|list }}", "out": "[[{'a': 2, 'n': 'x'}, {'a': 1, 'n': 'y'}]]"}
@@ -4534,7 +4534,7 @@
 {"t": "{{ range(3)|trim }}", "out": "[0, 1, 2]", "j2": "range(0, 3)", "why": "range-is-list"}
 {"t": "{{ range(3)|trim('a') }}", "out": "[0, 1, 2]", "j2": "range(0, 3)", "why": "range-is-list"}
 {"t": "{{ range(3)|upper }}", "out": "[0, 1, 2]", "j2": "RANGE(0, 3)", "why": "range-is-list"}
-{"t": "{{ range(3)|tojson }}", "err": "unknown filter: filter tojson is unknown (in case:1)"}
+{"t": "{{ range(3)|tojson }}", "out": "[0, 1, 2]", "j2err": "TypeError", "why": "range-is-list"}
 {"t": "{{ range(3)|pprint }}", "err": "unknown filter: filter pprint is unknown (in case:1)", "j2": "range(0, 3)", "why": "builtin-not-here"}
 {"t": "{{ range(3)|batch(2) }}", "out": "[[0, 1], [2]]", "j2": "<generator object do_batch at 0x>", "why": "list-not-generator"}
 {"t": "{{ range(3)|batch(2)|list }}", "out": "[[0, 1], [2]]"}
@@ -4694,7 +4694,7 @@
 {"t": "{{ [[1, 2], [3]]|trim }}", "out": "[[1, 2], [3]]"}
 {"t": "{{ [[1, 2], [3]]|trim('a') }}", "out": "[[1, 2], [3]]"}
 {"t": "{{ [[1, 2], [3]]|upper }}", "out": "[[1, 2], [3]]"}
-{"t": "{{ [[1, 2], [3]]|tojson }}", "err": "unknown filter: filter tojson is unknown (in case:1)", "j2": "[[1, 2], [3]]", "why": "builtin-not-here"}
+{"t": "{{ [[1, 2], [3]]|tojson }}", "out": "[[1, 2], [3]]"}
 {"t": "{{ [[1, 2], [3]]|pprint }}", "err": "unknown filter: filter pprint is unknown (in case:1)", "j2": "[[1, 2], [3]]", "why": "builtin-not-here"}
 {"t": "{{ [[1, 2], [3]]|batch(2) }}", "out": "[[[1, 2], [3]]]", "j2": "<generator object do_batch at 0x>", "why": "list-not-generator"}
 {"t": "{{ [[1, 2], [3]]|batch(2)|list }}", "out": "[[[1, 2], [3]]]"}
@@ -4854,7 +4854,7 @@
 {"t": "{{ [none, 0, '', 1]|trim }}", "out": "[None, 0, '', 1]"}
 {"t": "{{ [none, 0, '', 1]|trim('a') }}", "out": "[None, 0, '', 1]"}
 {"t": "{{ [none, 0, '', 1]|upper }}", "out": "[NONE, 0, '', 1]"}
-{"t": "{{ [none, 0, '', 1]|tojson }}", "err": "unknown filter: filter tojson is unknown (in case:1)", "j2": "[null, 0, \"\", 1]", "why": "builtin-not-here"}
+{"t": "{{ [none, 0, '', 1]|tojson }}", "out": "[null, 0, \"\", 1]"}
 {"t": "{{ [none, 0, '', 1]|pprint }}", "err": "unknown filter: filter pprint is unknown (in case:1)", "j2": "[None, 0, '', 1]", "why": "builtin-not-here"}
 {"t": "{{ [none, 0, '', 1]|batch(2) }}", "out": "[[None, 0], ['', 1]]", "j2": "<generator object do_batch at 0x>", "why": "list-not-generator"}
 {"t": "{{ [none, 0, '', 1]|batch(2)|list }}", "out": "[[None, 0], ['', 1]]"}

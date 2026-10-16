@@ -931,6 +931,16 @@ impl Value {
     }
 
     /// Whether the value is [the silent undefined](Self::SILENT_UNDEFINED).
+    /// Whether `is callable` holds of it: a function, a loop, a joiner --
+    /// and an undefined value, which Jinja2's `Undefined` can be called as.
+    pub(crate) fn is_callable(&self) -> bool {
+        match self.0 {
+            ValueRepr::Undefined(_) => true,
+            ValueRepr::Object(ref object) => object.is_callable(),
+            _ => false,
+        }
+    }
+
     pub(crate) fn is_silent_undefined(&self) -> bool {
         matches!(&self.0, ValueRepr::Undefined(UndefinedType::Silent))
     }

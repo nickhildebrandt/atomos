@@ -118,6 +118,42 @@ pub(crate) fn text_of(value: &Value) -> Result<Cow<'_, str>, Error> {
     }
 }
 
+/// The lines of `text` as Python's `str.splitlines()` has them: apart at
+/// every line break it knows -- `\r\n` one of them -- and none after a
+/// break at the end.
+pub(crate) fn split_lines(text: &str) -> impl Iterator<Item = &str> {
+    let mut rest = text;
+    std::iter::from_fn(move || {
+        if rest.is_empty() {
+            return None;
+        }
+        let found = rest.char_indices().find(|(_, c)| {
+            matches!(
+                c,
+                '\n' | '\r'
+                    | '\u{b}'
+                    | '\u{c}'
+                    | '\u{1c}'
+                    | '\u{1d}'
+                    | '\u{1e}'
+                    | '\u{85}'
+                    | '\u{2028}'
+                    | '\u{2029}'
+            )
+        });
+        let Some((at, c)) = found else {
+            return Some(std::mem::take(&mut rest));
+        };
+        let line = &rest[..at];
+        let mut after = at + c.len_utf8();
+        if c == '\r' && rest[after..].starts_with('\n') {
+            after += 1;
+        }
+        rest = &rest[after..];
+        Some(line)
+    })
+}
+
 /// The items of an iteration, collected into a list of at most
 /// [`MAX_ITEMS`].
 pub(crate) fn collect_bounded(iter: impl Iterator<Item = Value>) -> Result<Vec<Value>, Error> {

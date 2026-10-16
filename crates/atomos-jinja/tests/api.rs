@@ -721,6 +721,10 @@ impl Object for Greeter {
         Ok(Value::from(format!("hello {}", args.len())))
     }
 
+    fn is_callable(self: &Arc<Self>) -> bool {
+        true
+    }
+
     fn call_method(
         self: &Arc<Self>,
         _: &State<'_, '_>,
@@ -839,10 +843,21 @@ fn a_plain_object_is_called_and_asked_by_name() {
         refused("{{ g|list }}", vars.clone()).kind(),
         ErrorKind::InvalidOperation
     );
-    // Printed as its Debug form, and true.
+    // Printed as its Debug form, and true; callable because it says so,
+    // where a table object is not.
     assert_eq!(
-        rendered("{{ g }}|{{ g is true }}|{{ 'y' if g }}", vars),
-        "Greeter|False|y"
+        rendered(
+            "{{ g }}|{{ g is true }}|{{ 'y' if g }}|{{ g is callable }}",
+            vars
+        ),
+        "Greeter|False|y|True"
+    );
+    assert_eq!(
+        rendered(
+            "{{ t is callable }}",
+            context(&[("t", Value::from_object(Table))])
+        ),
+        "False"
     );
     assert!(greeter.downcast_object_ref::<Greeter>().is_some());
     assert!(greeter.downcast_object_ref::<Table>().is_none());

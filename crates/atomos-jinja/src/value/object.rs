@@ -96,6 +96,14 @@ pub trait Object: fmt::Debug + Send + Sync {
         ))
     }
 
+    /// Whether the object can be called: what `is callable` asks, which
+    /// Python answers by whether it has a way to be called at all -- a
+    /// function, a loop, a joiner -- whatever a call then says. An object
+    /// that answers [`call`](Self::call) says so here too.
+    fn is_callable(self: &Arc<Self>) -> bool {
+        false
+    }
+
     /// The engine calls this to invoke a method on the object.
     ///
     /// # Errors
@@ -371,6 +379,7 @@ trait Erased: Any + Send + Sync {
     fn is_true(self: Arc<Self>) -> bool;
     fn enumerator_len(self: Arc<Self>) -> Option<usize>;
     fn call(self: Arc<Self>, state: &State<'_, '_>, args: &[Value]) -> Result<Value, Error>;
+    fn is_callable(self: Arc<Self>) -> bool;
     fn call_method(
         self: Arc<Self>,
         state: &State<'_, '_>,
@@ -408,6 +417,10 @@ impl<T: Object + 'static> Erased for T {
 
     fn call(self: Arc<Self>, state: &State<'_, '_>, args: &[Value]) -> Result<Value, Error> {
         Object::call(&self, state, args)
+    }
+
+    fn is_callable(self: Arc<Self>) -> bool {
+        Object::is_callable(&self)
     }
 
     fn call_method(
@@ -476,6 +489,10 @@ impl DynObject {
 
     pub(crate) fn call(&self, state: &State<'_, '_>, args: &[Value]) -> Result<Value, Error> {
         Arc::clone(&self.0).call(state, args)
+    }
+
+    pub(crate) fn is_callable(&self) -> bool {
+        Arc::clone(&self.0).is_callable()
     }
 
     pub(crate) fn call_method(

@@ -48,6 +48,7 @@ pub(crate) fn escape_html(v: &Value) -> Result<Value, Error> {
 #[allow(clippy::needless_pass_by_value)] // arguments arrive as values: `Kwargs`, `Rest` and `StringInput` have no borrowed form
 mod builtins {
     use super::{AutoEscape, Error, State, Value, escape_html};
+    use std::fmt::Write as _;
 
     use crate::error::ErrorKind;
     use crate::numeric;
@@ -1777,6 +1778,700 @@ mod builtins {
             }
         }));
         Ok(Value::from_safe_string(output))
+    }
+
+    // --- text laid out, counted and quoted, and markup: Q-127 -------------
+
+    /// `text` as a value as safe as `like`: what a filter makes of text it
+    /// was given keeps that text's safety, as markupsafe's methods do.
+    fn as_safe_as(like: &Value, text: String) -> Value {
+        if like.is_safe() {
+            Value::from_safe_string(text)
+        } else {
+            Value::from(text)
+        }
+    }
+
+    /// Text escaped for HTML, as markupsafe's `escape` writes it.
+    fn html_escaped(text: &str) -> String {
+        crate::utils::HtmlEscape(text).to_string()
+    }
+
+    /// The value's text in the middle of `width` characters -- 80 unless
+    /// given -- as Python's `str.center` puts it: the odd space of the
+    /// margin on the left where `width` is odd, on the right where it is
+    /// even. Text as wide as that already is left as it is.
+    ///
+    /// ```jinja
+    /// {{ "ab"|center(6) }} -> "  ab  "
+    /// ```
+    pub(crate) fn center(value: &Value, width: Option<i128>) -> Result<Value, Error> {
+        ok!(crate::utils::assert_defined(value));
+        let text = ok!(text_of(value));
+        let width = width.unwrap_or(80);
+        let length = text.chars().count();
+        let margin = width.saturating_sub(i128::try_from(length).unwrap_or(i128::MAX));
+        if margin <= 0 {
+            return Ok(as_safe_as(value, text.into_owned()));
+        }
+        let margin = ok!(usize::try_from(margin)
+            .ok()
+            .filter(|margin| text.len().saturating_add(*margin) <= MAX_TEXT)
+            .ok_or_else(too_long));
+        // The width's own last bit, as Python takes it: a width that fits in
+        // no usize is past the bound already.
+        let odd = usize::from(width % 2 != 0);
+        let left = margin / 2 + (margin & odd);
+        let mut centred = String::with_capacity(text.len() + margin);
+        centred.extend(std::iter::repeat_n(' ', left));
+        centred.push_str(&text);
+        centred.extend(std::iter::repeat_n(' ', margin - left));
+        Ok(as_safe_as(value, centred))
+    }
+
+    /// A truth as Python takes one for a flag: `true` or `false`, and
+    /// anything else by whether it is empty or nought -- `default` where it
+    /// is not given.
+    fn flag(given: Given, default: bool) -> Result<bool, Error> {
+        given
+            .0
+            .map_or(Ok(default), |value| crate::utils::is_true(&value))
+    }
+
+    /// A count or a width as Python takes one where it only compares it: a
+    /// whole number -- a truth among them -- or a float, which a slice
+    /// refuses where it comes to one.
+    #[derive(Clone, Copy)]
+    enum Measure {
+        Whole(i128),
+        Fraction(f64),
+    }
+
+    impl Measure {
+        fn of(given: Given, default: i128) -> Result<Measure, Error> {
+            let Some(value) = given.0 else {
+                return Ok(Measure::Whole(default));
+            };
+            match value.0 {
+                ValueRepr::F64(x) => Ok(Measure::Fraction(x)),
+                _ => i128::try_from(value).map(Measure::Whole),
+            }
+        }
+
+        fn as_f64(self) -> f64 {
+            match self {
+                Measure::Whole(n) => numeric::float(n),
+                Measure::Fraction(x) => x,
+            }
+        }
+
+        /// The whole number a slice takes, or Python's refusal of a float.
+        fn whole(self) -> Result<i128, Error> {
+            match self {
+                Measure::Whole(n) => Ok(n),
+                Measure::Fraction(_) => Err(Error::new(
+                    ErrorKind::InvalidOperation,
+                    "slice indices must be integers",
+                )),
+            }
+        }
+
+        /// Whether `self` is at most `other`, both as Python compares them.
+        fn at_most(self, other: Measure) -> bool {
+            match (self, other) {
+                (Measure::Whole(a), Measure::Whole(b)) => a <= b,
+                (a, b) => a.as_f64() <= b.as_f64(),
+            }
+        }
+
+        fn plus(self, other: Measure) -> Measure {
+            match (self, other) {
+                (Measure::Whole(a), Measure::Whole(b)) => Measure::Whole(a.saturating_add(b)),
+                (a, b) => Measure::Fraction(a.as_f64() + b.as_f64()),
+            }
+        }
+    }
+
+    /// The text cut to `length` characters -- 255 unless given -- and `end`
+    /// -- `...` unless given -- in place of what was cut: at the last space
+    /// before the cut, or with `killwords` right at it. A value no more than
+    /// `leeway` -- 5 unless given -- longer than `length` is left as it is,
+    /// a list among them.
+    ///
+    /// ```jinja
+    /// {{ "foo bar baz qux"|truncate(9) }} -> "foo..."
+    /// {{ "foo bar baz qux"|truncate(9, true) }} -> "foo ba..."
+    /// ```
+    pub(crate) fn truncate(
+        value: &Value,
+        length: Given,
+        killwords: Given,
+        end: Given,
+        leeway: Given,
+    ) -> Result<Value, Error> {
+        let length = ok!(Measure::of(length, 255));
+        let leeway = ok!(Measure::of(leeway, 5));
+        let end = end.0.unwrap_or_else(|| Value::from("..."));
+        let end_length =
+            Measure::Whole(i128::try_from(ok!(super::builtins::length(&end))).unwrap_or(i128::MAX));
+        if !end_length.at_most(length) {
+            return Err(Error::new(
+                ErrorKind::InvalidOperation,
+                "expected length >= len(end)",
+            ));
+        }
+        if !Measure::Whole(0).at_most(leeway) {
+            return Err(Error::new(
+                ErrorKind::InvalidOperation,
+                "expected leeway >= 0",
+            ));
+        }
+        let size = i128::try_from(ok!(super::builtins::length(value))).unwrap_or(i128::MAX);
+        if Measure::Whole(size).at_most(length.plus(leeway)) {
+            return Ok(value.clone());
+        }
+        let killwords = ok!(flag(killwords, false));
+        let keep = ok!(length.whole()).saturating_sub(ok!(end_length.whole()));
+        let (Some(text), Some(end_text)) = (value.as_str(), end.as_str()) else {
+            return Err(Error::new(
+                ErrorKind::InvalidOperation,
+                "truncate cuts text, and adds text to it",
+            ));
+        };
+        let keep = usize::try_from(keep).unwrap_or(usize::MAX);
+        let cut = text
+            .char_indices()
+            .nth(keep)
+            .map_or(text, |(at, _)| &text[..at]);
+        let kept = if killwords {
+            cut
+        } else {
+            cut.rsplit_once(' ').map_or(cut, |(before, _)| before)
+        };
+        // Text marked safe on either side makes markup of both, the other
+        // side escaped, as markupsafe adds to its `Markup`.
+        Ok(match (value.is_safe(), end.is_safe()) {
+            (false, false) => Value::from(format!("{kept}{end_text}")),
+            (true, true) => Value::from_safe_string(format!("{kept}{end_text}")),
+            (true, false) => Value::from_safe_string(format!("{kept}{}", html_escaped(end_text))),
+            (false, true) => Value::from_safe_string(format!("{}{end_text}", html_escaped(kept))),
+        })
+    }
+
+    /// The text wrapped at `width` characters -- 79 unless given -- each
+    /// line of it apart, as Python's `textwrap` wraps it, and the lines
+    /// joined by `wrapstring`, a line break unless given. A word too long
+    /// for a line is broken unless `break_long_words` is false -- after a
+    /// hyphen in it where one fits, unless `break_on_hyphens` is false.
+    ///
+    /// ```jinja
+    /// {{ "foo bar baz"|wordwrap(7) }} -> "foo bar\nbaz"
+    /// ```
+    pub(crate) fn wordwrap(
+        value: &Value,
+        width: Given,
+        break_long_words: Given,
+        wrapstring: Option<StringInput<'_>>,
+        break_on_hyphens: Given,
+    ) -> Result<Value, Error> {
+        ok!(crate::utils::assert_defined(value));
+        let Some(text) = value.as_str() else {
+            return Err(Error::new(
+                ErrorKind::InvalidOperation,
+                "wordwrap wraps text",
+            ));
+        };
+        let width = ok!(Measure::of(width, 79));
+        // Python cuts a word at its hyphens where the flag is `True` itself;
+        // it asks the flags' truth only where a word is too long for a line.
+        let hyphen_chunks = break_on_hyphens
+            .0
+            .as_ref()
+            .is_none_or(|flag| matches!(flag.0, ValueRepr::Bool(true)));
+        let break_long_words = flag(break_long_words, true);
+        let hyphen_breaks = flag(break_on_hyphens, true);
+        let (joiner, safe) = wrapstring
+            .as_ref()
+            .map_or(("\n", false), |joiner| (joiner.as_str(), joiner.is_safe()));
+        let mut wrapped = String::new();
+        for (index, line) in crate::utils::split_lines(text).enumerate() {
+            if index > 0 {
+                ok!(push_bounded(&mut wrapped, joiner));
+            }
+            if width.at_most(Measure::Whole(0)) {
+                return Err(Error::new(
+                    ErrorKind::InvalidOperation,
+                    "invalid width (must be > 0)",
+                ));
+            }
+            // A float width is compared as its whole part, as every length
+            // is whole; a word broken at one is refused, as Python slices.
+            let settings = crate::textwrap::Settings {
+                width: match width {
+                    Measure::Whole(n) => usize::try_from(n).unwrap_or(usize::MAX),
+                    Measure::Fraction(x) => {
+                        usize::try_from(numeric::truncate(x).unwrap_or(i128::MAX))
+                            .unwrap_or(usize::MAX)
+                    }
+                },
+                fraction: matches!(width, Measure::Fraction(_)),
+                break_long_words: break_long_words.as_ref().ok().copied(),
+                hyphen_chunks,
+                hyphen_breaks: hyphen_breaks.as_ref().ok().copied(),
+            };
+            let characters: Vec<char> = line.chars().collect();
+            let lines = match crate::textwrap::wrap(&characters, &settings) {
+                Ok(lines) => lines,
+                Err(crate::textwrap::Refused::Fraction) => {
+                    return Err(Error::new(
+                        ErrorKind::InvalidOperation,
+                        "slice indices must be integers",
+                    ));
+                }
+                Err(crate::textwrap::Refused::BreakLongWords) => {
+                    return break_long_words.map(Value::from);
+                }
+                Err(crate::textwrap::Refused::BreakOnHyphens) => {
+                    return hyphen_breaks.map(Value::from);
+                }
+            };
+            for (index, line) in lines.iter().enumerate() {
+                if index > 0 {
+                    ok!(push_bounded(&mut wrapped, joiner));
+                }
+                // Lines joined by markup are escaped, as `Markup.join` does.
+                if safe {
+                    ok!(push_bounded(&mut wrapped, &html_escaped(line)));
+                } else {
+                    ok!(push_bounded(&mut wrapped, line));
+                }
+            }
+        }
+        Ok(if safe {
+            Value::from_safe_string(wrapped)
+        } else {
+            Value::from(wrapped)
+        })
+    }
+
+    /// How many words the value's text has: runs of what Python's `\w`
+    /// matches -- letters, digits and numerals of every script, and `_`.
+    ///
+    /// ```jinja
+    /// {{ "two words"|wordcount }} -> 2
+    /// ```
+    pub(crate) fn wordcount(value: &Value) -> Result<Value, Error> {
+        ok!(crate::utils::assert_defined(value));
+        let text = ok!(text_of(value));
+        let mut count = 0_usize;
+        let mut inside = false;
+        for c in text.chars() {
+            let word = crate::unicode::is_word(c);
+            count += usize::from(word && !inside);
+            inside = word;
+        }
+        Ok(Value::from(count))
+    }
+
+    /// Text quoted for a URL as Python's `urllib` quotes it, in UTF-8: every
+    /// byte but ASCII's letters, digits and `_.-~` as `%` and two digits --
+    /// and in text `/` kept, for a path. A table or a list of pairs is a
+    /// query: `key=value` apart by `&`, a space as `+` and `/` quoted.
+    ///
+    /// ```jinja
+    /// {{ "a b/c"|urlencode }} -> "a%20b/c"
+    /// {{ {"q": "a b"}|urlencode }} -> "q=a+b"
+    /// ```
+    pub(crate) fn urlencode(value: &Value) -> Result<Value, Error> {
+        ok!(crate::utils::assert_defined(value));
+        if let Some(text) = value.as_str() {
+            return url_quoted(text, false).map(Value::from);
+        }
+        let pairs: Vec<(Value, Value)> = match &value.0 {
+            ValueRepr::Object(object) if object.repr() == ObjectRepr::Map => {
+                object.try_iter_pairs().into_iter().flatten().collect()
+            }
+            // The silent undefined is Jinja2's lenient one, which iterates
+            // as nothing.
+            ValueRepr::Undefined(_) => Vec::new(),
+            ValueRepr::Object(object)
+                if matches!(object.repr(), ObjectRepr::Seq | ObjectRepr::Iterable) =>
+            {
+                let mut pairs = Vec::new();
+                for item in ok!(gone_through(value)) {
+                    let both = ok!(collect_bounded(ok!(crate::utils::try_iter(&item))));
+                    let [key, value] = <[Value; 2]>::try_from(both).map_err(|both| {
+                        Error::new(
+                            ErrorKind::InvalidOperation,
+                            format!("a query is made of pairs, and this item has {}", both.len()),
+                        )
+                    })?;
+                    pairs.push((key, value));
+                }
+                pairs
+            }
+            _ => return url_quoted(&ok!(text_of(value)), false).map(Value::from),
+        };
+        let mut query = String::new();
+        for (index, (key, value)) in pairs.iter().enumerate() {
+            // Python writes each as text, which an undefined one refuses.
+            ok!(crate::utils::assert_defined(key));
+            ok!(crate::utils::assert_defined(value));
+            if index > 0 {
+                ok!(push_bounded(&mut query, "&"));
+            }
+            ok!(push_bounded(
+                &mut query,
+                &ok!(url_quoted(&ok!(text_of(key)), true))
+            ));
+            ok!(push_bounded(&mut query, "="));
+            ok!(push_bounded(
+                &mut query,
+                &ok!(url_quoted(&ok!(text_of(value)), true))
+            ));
+        }
+        Ok(Value::from(query))
+    }
+
+    /// Text as Python's `urllib.parse.quote` writes it: `/` kept but for a
+    /// query, where a space is `+`.
+    fn url_quoted(text: &str, query: bool) -> Result<String, Error> {
+        let mut quoted = String::with_capacity(text.len());
+        for byte in text.bytes() {
+            match byte {
+                b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'_' | b'.' | b'-' | b'~' => {
+                    quoted.push(char::from(byte));
+                }
+                b'/' if !query => quoted.push('/'),
+                b' ' if query => quoted.push('+'),
+                _ => {
+                    let _ = write!(quoted, "%{byte:02X}");
+                }
+            }
+            if quoted.len() > MAX_TEXT {
+                return Err(too_long());
+            }
+        }
+        Ok(quoted)
+    }
+
+    /// A number of bytes as people read it: `1 Byte`, `512 Bytes`, `13.0 kB`
+    /// or, with `binary`, `13.0 KiB` -- one digit after the point, as
+    /// Jinja2 writes it, past `YB` too.
+    ///
+    /// ```jinja
+    /// {{ 1500|filesizeformat }} -> "1.5 kB"
+    /// {{ 1536|filesizeformat(true) }} -> "1.5 KiB"
+    /// ```
+    pub(crate) fn filesizeformat(value: &Value, binary: Given) -> Result<Value, Error> {
+        let bytes = match &value.0 {
+            ValueRepr::Bool(truth) => f64::from(u8::from(*truth)),
+            ValueRepr::String(text, _) => ok!(as_size(text)),
+            ValueRepr::SmallStr(text) => ok!(as_size(text.as_str())),
+            _ if value.kind() == ValueKind::Number => as_f64(value, true).unwrap_or(f64::NAN),
+            _ => {
+                return Err(Error::new(
+                    ErrorKind::InvalidOperation,
+                    "filesizeformat takes a number, or text that is one",
+                ));
+            }
+        };
+        let binary = ok!(flag(binary, false));
+        let base: u32 = if binary { 1024 } else { 1000 };
+        let prefixes: [&str; 8] = if binary {
+            ["KiB", "MiB", "GiB", "TiB", "PiB", "EiB", "ZiB", "YiB"]
+        } else {
+            ["kB", "MB", "GB", "TB", "PB", "EB", "ZB", "YB"]
+        };
+        #[allow(clippy::float_cmp)] // exactly one, as Python asks
+        let one = bytes == 1.0;
+        if one {
+            return Ok(Value::from("1 Byte"));
+        }
+        if bytes < f64::from(base) {
+            // Python's `int()` of it: toward nought, and refused past what
+            // an integer holds -- an infinity, or more than 128 bits here.
+            return numeric::truncate(bytes)
+                .map(|whole| Value::from(format!("{whole} Bytes")))
+                .ok_or_else(|| {
+                    Error::new(
+                        ErrorKind::InvalidOperation,
+                        "the number of bytes is past what an integer holds",
+                    )
+                });
+        }
+        let mut unit = u128::from(base);
+        let mut prefix = prefixes[0];
+        for candidate in prefixes {
+            unit *= u128::from(base);
+            prefix = candidate;
+            if below(bytes, unit) {
+                break;
+            }
+        }
+        let scaled = f64::from(base) * bytes / numeric::float_of_u128(unit);
+        Ok(Value::from(format!("{} {prefix}", one_decimal(scaled))))
+    }
+
+    /// Text as Python's `float()` reads it, for a size.
+    fn as_size(text: &str) -> Result<f64, Error> {
+        numeric::parse_float(text).ok_or_else(|| {
+            Error::new(
+                ErrorKind::InvalidOperation,
+                "could not convert the text to a float",
+            )
+        })
+    }
+
+    /// Whether `x` is less than `n` exactly, as Python compares a float with
+    /// an integer -- not with the float nearest `n`, which can be larger.
+    fn below(x: f64, n: u128) -> bool {
+        if x.is_nan() {
+            return false;
+        }
+        if x < 0.0 {
+            return true;
+        }
+        // Below 2^128 the float is less than an integer just where its whole
+        // part is; past that, it is less than none.
+        numeric::truncate_unsigned(x).is_some_and(|whole| whole < n)
+    }
+
+    /// A float with one digit after the point, as Python's `.1f` writes it:
+    /// rounded half to even on its exact value, and the three that are no
+    /// number in Python's words.
+    fn one_decimal(x: f64) -> String {
+        if x.is_nan() {
+            "nan".to_owned()
+        } else if x.is_infinite() {
+            if x < 0.0 { "-inf" } else { "inf" }.to_owned()
+        } else {
+            format!("{x:.1}")
+        }
+    }
+
+    /// The value's text with its comments and tags taken out, its
+    /// whitespace -- Python's -- as single spaces, and its character
+    /// references read: markupsafe's `striptags`, as Jinja2 calls it.
+    ///
+    /// ```jinja
+    /// {{ "<p>a &amp;  <b>b</b></p>"|striptags }} -> "a & b"
+    /// ```
+    pub(crate) fn striptags(value: &Value) -> Result<Value, Error> {
+        ok!(crate::utils::assert_defined(value));
+        let text = ok!(text_of(value));
+        let bare = without_tags(&without_comments(&text));
+        let mut spaced = String::with_capacity(bare.len());
+        for word in bare
+            .split(crate::unicode::is_space)
+            .filter(|word| !word.is_empty())
+        {
+            if !spaced.is_empty() {
+                spaced.push(' ');
+            }
+            spaced.push_str(word);
+        }
+        let read = crate::html::unescape(&spaced);
+        if read.len() > MAX_TEXT {
+            return Err(too_long());
+        }
+        Ok(Value::from(read))
+    }
+
+    /// `text` without its comments, as markupsafe takes them out: the first
+    /// `<!--` each time, to the first `-->` from where it starts, until one
+    /// has no end. markupsafe looks from the start again each time; taking a
+    /// comment out can only make a new one start in the last characters
+    /// before it, so that is where this looks, reading the text once.
+    fn without_comments(text: &str) -> String {
+        const OPEN: &str = "<!--";
+        const CLOSE: &str = "-->";
+        let mut kept = String::with_capacity(text.len());
+        let mut rest = text;
+        loop {
+            // A comment that taking the last one out made: its start is in
+            // what was kept, and the rest of it is where the text goes on.
+            let made = (kept.len().saturating_sub(OPEN.len() - 1)..kept.len())
+                .filter(|&at| kept.is_char_boundary(at))
+                .find(|&at| {
+                    let head = &kept[at..];
+                    OPEN.starts_with(head) && rest.starts_with(&OPEN[head.len()..])
+                });
+            let head = if let Some(at) = made {
+                kept.split_off(at)
+            } else {
+                let Some(start) = rest.find(OPEN) else {
+                    break;
+                };
+                kept.push_str(&rest[..start]);
+                rest = &rest[start..];
+                String::new()
+            };
+            // Where the comment that starts with `head` ends, in `rest`.
+            let across = (0..head.len()).find(|&at| {
+                CLOSE.starts_with(&head[at..]) && rest.starts_with(&CLOSE[head.len() - at..])
+            });
+            let end = if let Some(at) = across {
+                CLOSE.len() - (head.len() - at)
+            } else if let Some(at) = rest.find(CLOSE) {
+                at + CLOSE.len()
+            } else {
+                kept.push_str(&head);
+                break;
+            };
+            rest = &rest[end..];
+        }
+        kept.push_str(rest);
+        kept
+    }
+
+    /// `text` without its tags, as markupsafe takes them out: the first `<`
+    /// each time, to the first `>` after it, until one has no end. What is
+    /// before a tag has no `<`, so the next is always after it.
+    fn without_tags(text: &str) -> String {
+        let mut kept = String::with_capacity(text.len());
+        let mut rest = text;
+        while let Some(start) = rest.find('<') {
+            let Some(end) = rest[start..].find('>') else {
+                break;
+            };
+            kept.push_str(&rest[..start]);
+            rest = &rest[start + end + 1..];
+        }
+        kept.push_str(rest);
+        kept
+    }
+
+    /// A table as HTML's or XML's attributes: `key="value"`, each value
+    /// escaped unless it is safe, apart by spaces, with a space before them
+    /// unless `autospace` is false -- leaving out each whose value is none
+    /// or undefined, and refusing a key with a space, `/`, `>` or `=` in it.
+    /// Markup where the template escapes, as Jinja2 makes it.
+    ///
+    /// ```jinja
+    /// <ul{{ {"class": "list", "id": none}|xmlattr }}> -> <ul class="list">
+    /// ```
+    pub(crate) fn xmlattr(state: &State, value: &Value, autospace: Given) -> Result<Value, Error> {
+        ok!(crate::utils::assert_defined(value));
+        let pairs: Vec<(Value, Value)> = match &value.0 {
+            ValueRepr::Object(object) if object.repr() == ObjectRepr::Map => {
+                object.try_iter_pairs().into_iter().flatten().collect()
+            }
+            _ => {
+                return Err(Error::new(
+                    ErrorKind::InvalidOperation,
+                    "xmlattr makes attributes of a table",
+                ));
+            }
+        };
+        let mut attributes = String::new();
+        for (key, item) in &pairs {
+            if item.is_none() || item.is_undefined() {
+                continue;
+            }
+            let Some(name) = key.as_str() else {
+                return Err(Error::new(
+                    ErrorKind::InvalidOperation,
+                    "an attribute's name is text",
+                ));
+            };
+            if name.contains(|c: char| {
+                c.is_ascii_whitespace() || matches!(c, '\u{b}' | '/' | '>' | '=')
+            }) {
+                return Err(Error::new(
+                    ErrorKind::InvalidOperation,
+                    format!("Invalid character in attribute name: {name:?}"),
+                ));
+            }
+            if !attributes.is_empty() {
+                ok!(push_bounded(&mut attributes, " "));
+            }
+            ok!(push_bounded(
+                &mut attributes,
+                &ok!(escape_html(key)).to_string()
+            ));
+            ok!(push_bounded(&mut attributes, "=\""));
+            ok!(push_bounded(
+                &mut attributes,
+                &ok!(escape_html(item)).to_string()
+            ));
+            ok!(push_bounded(&mut attributes, "\""));
+        }
+        // Asked before whether there is anything, as Python's `and` asks.
+        let autospace = ok!(flag(autospace, true));
+        if autospace && !attributes.is_empty() {
+            attributes.insert(0, ' ');
+        }
+        Ok(if state.auto_escape() == AutoEscape::None {
+            Value::from(attributes)
+        } else {
+            Value::from_safe_string(attributes)
+        })
+    }
+
+    /// The value's text escaped for HTML even where it is safe: text marked
+    /// safe is escaped again, as Jinja2's `forceescape` does.
+    ///
+    /// ```jinja
+    /// {{ "<b>"|safe|forceescape }} -> "&lt;b&gt;"
+    /// ```
+    pub(crate) fn forceescape(value: &Value) -> Result<Value, Error> {
+        ok!(crate::utils::assert_defined(value));
+        let escaped = html_escaped(&ok!(text_of(value)));
+        if escaped.len() > MAX_TEXT {
+            return Err(too_long());
+        }
+        Ok(Value::from_safe_string(escaped))
+    }
+
+    /// The value as JSON, safe inside a page: Python's `json.dumps` with the
+    /// keys sorted, every character past ASCII escaped and `<`, `>`, `&`
+    /// and `'` escaped too -- laid out over lines with `indent`, a number of
+    /// spaces or the text itself, at each level.
+    ///
+    /// ```jinja
+    /// <script>const config = {{ config|tojson }};</script>
+    /// ```
+    pub(crate) fn tojson(value: &Value, indent: Given) -> Result<Value, Error> {
+        // Text is written before an indentation is looked at, as Python's
+        // `json` writes it: any indentation goes with it.
+        let indent = match indent.0 {
+            None => None,
+            _ if value.kind() == ValueKind::String => None,
+            Some(indent) if indent.is_none() => None,
+            Some(indent) => Some(ok!(json_indent(&indent))),
+        };
+        Ok(Value::from_safe_string(ok!(crate::json::dumps(
+            value,
+            indent.as_deref()
+        ))))
+    }
+
+    /// An indentation as Python's `json` takes it: text as itself, and a
+    /// number -- a truth among them -- as that many spaces, none where it is
+    /// not more than nought.
+    fn json_indent(indent: &Value) -> Result<String, Error> {
+        if let Some(text) = indent.as_str() {
+            return Ok(text.to_owned());
+        }
+        let spaces = match indent.0 {
+            ValueRepr::Bool(truth) => i128::from(truth),
+            ValueRepr::I64(n) => i128::from(n),
+            ValueRepr::U64(n) => i128::from(n),
+            ValueRepr::I128(n) => n.0,
+            ValueRepr::U128(n) => i128::try_from(n.0).unwrap_or(i128::MAX),
+            _ => {
+                return Err(Error::new(
+                    ErrorKind::InvalidOperation,
+                    "an indentation is a number of spaces, or text",
+                ));
+            }
+        };
+        let spaces = usize::try_from(spaces.max(0)).unwrap_or(usize::MAX);
+        if spaces > MAX_TEXT {
+            return Err(too_long());
+        }
+        Ok(" ".repeat(spaces))
     }
 }
 

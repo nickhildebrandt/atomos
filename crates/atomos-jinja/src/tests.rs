@@ -50,6 +50,17 @@ pub(crate) fn is_safe(v: &Value) -> bool {
     v.is_safe()
 }
 
+/// Whether the value can be called, as Python's `callable()` says: a
+/// function, `loop`, a joiner -- and an undefined value, which Jinja2's
+/// `Undefined` can be called as.
+///
+/// ```jinja
+/// {{ range is callable }} -> true
+/// ```
+pub(crate) fn is_callable(v: &Value) -> bool {
+    v.is_callable()
+}
+
 mod builtins {
     use super::{Error, State, Value};
 

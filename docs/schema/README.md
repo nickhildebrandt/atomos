@@ -147,8 +147,10 @@ four files.
 The file is rendered with Jinja's full expressiveness (Q-069): loops over
 lists, conditions, nested tables, arithmetic, and the filters that take a
 command's output apart — `split`, `lines`, `trim`, `int`, `replace` and the rest
-of the engine's built-ins. The engine is atomos's own and answers as Jinja2
-does; where it does not, the difference has a name
+of the engine's built-ins, which are all of Jinja2's but four: `random` and
+`lipsum`, which answer by chance, and `pprint` and `urlize`, which are for web
+pages (Q-127). The engine is atomos's own and answers as Jinja2 does; where it
+does not, the difference has a name
 ([decision 0030](../decisions/0030-the-template-engine-is-ours.md)).
 
 ```yaml

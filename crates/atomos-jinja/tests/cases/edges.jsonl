@@ -390,7 +390,7 @@
 {"t": "{{ [none]|map(attribute='a', default=0)|list }}", "out": "[0]"}
 {"t": "{{ [1]|map(1) }}", "err": "invalid operation: filter name must be a string (in case:1)", "j2": "<generator object sync_do_map at 0x>", "why": "refused-not-iterated"}
 {"t": "{{ [1]|map }}", "err": "invalid operation: filter name is required (in case:1)", "j2": "<generator object sync_do_map at 0x>", "why": "refused-not-iterated"}
-{"t": "{{ [1]|map('nope') }}", "err": "unknown filter (in case:1)", "j2": "<generator object sync_do_map at 0x>", "why": "builtin-not-here"}
+{"t": "{{ [1]|map('nope') }}", "err": "unknown filter (in case:1)", "j2": "<generator object sync_do_map at 0x>", "why": "refused-not-iterated"}
 {"t": "{{ [1]|map(attribute='a', x=1) }}", "err": "too many arguments: unknown keyword argument 'x' (in case:1)", "j2": "<generator object sync_do_map at 0x>", "why": "refused-not-iterated"}
 {"t": "{% for g in [{'a': 1}]|groupby('a') %}{{ g.foo }}{{ g[2] }}{{ g|length }}{{ g.1 }}{% endfor %}", "err": "undefined value (in case:1)"}
 {"t": "{% for g in [{'a': 1}]|groupby('a') %}{{ g }}{% endfor %}", "out": "[1, [{'a': 1}]]", "j2": "(1, [{'a': 1}])", "why": "tuple-is-list"}
@@ -473,7 +473,7 @@
 {"t": "{{ namespace(a=1)|attr('a') }}", "out": "1"}
 {"t": "{{ {'a': 1}|attr('a') }}", "err": "undefined value (in case:1)"}
 {"t": "{{ [1]|attr('0') }}", "err": "undefined value (in case:1)"}
-{"t": "{{ 'abc'|wordcount }}", "err": "unknown filter: filter wordcount is unknown (in case:1)", "j2": "1", "why": "builtin-not-here"}
+{"t": "{{ 'abc'|wordcount }}", "out": "1"}
 {"t": "{{ 1|first }}", "err": "invalid operation: cannot get first item from value (in case:1)"}
 {"t": "{{ ''|first }}", "err": "undefined value (in case:1)"}
 {"t": "{{ ''|last }}", "err": "undefined value (in case:1)"}

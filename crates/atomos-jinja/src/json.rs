@@ -1,0 +1,265 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! A value as JSON, as Jinja2's `tojson` writes it: Python's `json.dumps`
+//! with the keys of a table sorted and every character past ASCII escaped,
+//! and then the characters HTML reads -- `<`, `>`, `&` and `'` -- escaped as
+//! well, so that the JSON is safe inside a page or a script.
+
+use std::fmt::Write as _;
+
+use crate::error::{Error, ErrorKind};
+use crate::utils::{MAX_TEXT, too_long};
+use crate::value::{ObjectRepr, Value, ValueKind, ValueRepr};
+
+/// `value` as JSON, laid out over lines and indented by `indent` at each
+/// level where it is given, on one line where not.
+///
+/// # Errors
+///
+/// For what JSON has no form of -- a namespace, a loop, a function, an
+/// undefined value -- for a table whose keys Python cannot sort or write as
+/// keys, and for JSON longer than the engine makes text.
+pub(crate) fn dumps(value: &Value, indent: Option<&str>) -> Result<String, Error> {
+    let mut out = String::new();
+    ok!(write(value, indent, 0, &mut out));
+    // The four characters only stand inside a string -- or an indentation,
+    // which Python escapes as well.
+    let mut safe = String::with_capacity(out.len());
+    for c in out.chars() {
+        match c {
+            '<' => safe.push_str("\\u003c"),
+            '>' => safe.push_str("\\u003e"),
+            '&' => safe.push_str("\\u0026"),
+            '\'' => safe.push_str("\\u0027"),
+            c => safe.push(c),
+        }
+    }
+    if safe.len() > MAX_TEXT {
+        return Err(too_long());
+    }
+    Ok(safe)
+}
+
+/// A value of the kind JSON has not.
+fn not_serializable(value: &Value) -> Error {
+    let kind = match value.kind() {
+        ValueKind::Undefined => "Undefined",
+        _ => "this kind",
+    };
+    Error::new(
+        ErrorKind::InvalidOperation,
+        format!("Object of type {kind} is not JSON serializable"),
+    )
+}
+
+fn write(value: &Value, indent: Option<&str>, level: usize, out: &mut String) -> Result<(), Error> {
+    if out.len() > MAX_TEXT {
+        return Err(too_long());
+    }
+    match value.0 {
+        ValueRepr::None => out.push_str("null"),
+        ValueRepr::Bool(truth) => out.push_str(if truth { "true" } else { "false" }),
+        ValueRepr::F64(x) => float(x, out),
+        ValueRepr::U64(_) | ValueRepr::I64(_) | ValueRepr::U128(_) | ValueRepr::I128(_) => {
+            let _ = write!(out, "{value}");
+        }
+        ValueRepr::String(ref text, _) => string(text, out),
+        ValueRepr::SmallStr(ref text) => string(text.as_str(), out),
+        ValueRepr::Invalid(_) => return value.clone().validate().map(drop),
+        ValueRepr::Undefined(_) => return Err(not_serializable(value)),
+        ValueRepr::Object(ref object) => match object.repr() {
+            ObjectRepr::Map => {
+                let entries: Vec<(Value, Value)> =
+                    object.try_iter_pairs().into_iter().flatten().collect();
+                ok!(sortable(entries.iter().map(|(key, _)| key)));
+                return nested(
+                    entries.iter(),
+                    ('{', '}'),
+                    indent,
+                    level,
+                    out,
+                    |entry, level, out| {
+                        let (key, item) = entry;
+                        ok!(write_key(key, out));
+                        out.push_str(": ");
+                        write(item, indent, level, out)
+                    },
+                );
+            }
+            ObjectRepr::Seq | ObjectRepr::Iterable if object.enumerator_len().is_some() => {
+                let items: Vec<Value> = object.try_iter().into_iter().flatten().collect();
+                return nested(
+                    items.iter(),
+                    ('[', ']'),
+                    indent,
+                    level,
+                    out,
+                    |item, level, out| write(item, indent, level, out),
+                );
+            }
+            _ => return Err(not_serializable(value)),
+        },
+    }
+    Ok(())
+}
+
+/// A list's items or a table's entries between `brackets`, each written by
+/// `each`: apart by commas on one line, or one to a line, indented a level
+/// further than the brackets, with `indent`. Nothing between them is `[]`.
+fn nested<T>(
+    items: impl ExactSizeIterator<Item = T>,
+    (open, close): (char, char),
+    indent: Option<&str>,
+    level: usize,
+    out: &mut String,
+    each: impl Fn(T, usize, &mut String) -> Result<(), Error>,
+) -> Result<(), Error> {
+    out.push(open);
+    if items.len() == 0 {
+        out.push(close);
+        return Ok(());
+    }
+    let line = |out: &mut String, level: usize| {
+        if let Some(indent) = indent {
+            out.push('\n');
+            for _ in 0..level {
+                out.push_str(indent);
+            }
+        }
+    };
+    for (index, item) in items.enumerate() {
+        if index > 0 {
+            out.push_str(if indent.is_some() { "," } else { ", " });
+        }
+        line(out, level + 1);
+        ok!(each(item, level + 1, out));
+    }
+    line(out, level);
+    out.push(close);
+    Ok(())
+}
+
+/// A key as JSON writes it: text as itself, and a number, a truth or none
+/// as the text of its JSON -- which is what Python allows a key to be.
+fn write_key(key: &Value, out: &mut String) -> Result<(), Error> {
+    match key.0 {
+        ValueRepr::String(ref text, _) => string(text, out),
+        ValueRepr::SmallStr(ref text) => string(text.as_str(), out),
+        ValueRepr::None
+        | ValueRepr::Bool(_)
+        | ValueRepr::F64(_)
+        | ValueRepr::U64(_)
+        | ValueRepr::I64(_)
+        | ValueRepr::U128(_)
+        | ValueRepr::I128(_) => {
+            let mut text = String::new();
+            ok!(write(key, None, 0, &mut text));
+            string(&text, out);
+        }
+        _ => {
+            return Err(Error::new(
+                ErrorKind::InvalidOperation,
+                "keys must be str, int, float, bool or None",
+            ));
+        }
+    }
+    Ok(())
+}
+
+/// Whether Python can sort these keys, which it does before it writes them:
+/// text with text, numbers and truths with each other, and one key alone
+/// whatever it is.
+fn sortable<'a>(keys: impl ExactSizeIterator<Item = &'a Value>) -> Result<(), Error> {
+    if keys.len() < 2 {
+        return Ok(());
+    }
+    let kinds: Vec<ValueKind> = keys
+        .map(|key| match key.kind() {
+            ValueKind::Bool => ValueKind::Number,
+            kind => kind,
+        })
+        .collect();
+    let first = kinds[0];
+    if matches!(first, ValueKind::String | ValueKind::Number)
+        && kinds.iter().all(|&kind| kind == first)
+    {
+        Ok(())
+    } else {
+        Err(Error::new(
+            ErrorKind::InvalidOperation,
+            "'<' not supported between the keys of this table",
+        ))
+    }
+}
+
+/// A float as Python's JSON writes it: as `repr` does, and the three that
+/// are no number as JavaScript names them.
+fn float(x: f64, out: &mut String) {
+    if x.is_nan() {
+        out.push_str("NaN");
+    } else if x.is_infinite() {
+        out.push_str(if x < 0.0 { "-Infinity" } else { "Infinity" });
+    } else {
+        let _ = crate::printf::float_repr(x, out);
+    }
+}
+
+/// Text as a JSON string with every character past ASCII escaped: Python's
+/// `ensure_ascii`, a character past the first plane as two halves.
+fn string(text: &str, out: &mut String) {
+    out.push('"');
+    for c in text.chars() {
+        match c {
+            '"' => out.push_str("\\\""),
+            '\\' => out.push_str("\\\\"),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
+            '\u{8}' => out.push_str("\\b"),
+            '\u{c}' => out.push_str("\\f"),
+            ' '..='~' => out.push(c),
+            c => {
+                let mut halves = [0; 2];
+                for half in c.encode_utf16(&mut halves) {
+                    let _ = write!(out, "\\u{half:04x}");
+                }
+            }
+        }
+    }
+    out.push('"');
+}
+
+#[cfg(test)]
+mod tests {
+    use super::dumps;
+    use crate::value::Value;
+
+    #[test]
+    fn values_are_written_as_python_writes_them() {
+        let list = Value::from(vec![
+            Value::from(1),
+            Value::from(1.5),
+            Value::from(1e16),
+            Value::from(()),
+            Value::from(true),
+            Value::from("a\"<\u{e9}\u{1f600}\n"),
+        ]);
+        assert_eq!(
+            dumps(&list, None).expect("JSON"),
+            "[1, 1.5, 1e+16, null, true, \"a\\\"\\u003c\\u00e9\\ud83d\\ude00\\n\"]"
+        );
+        assert_eq!(dumps(&Value::from(f64::NAN), None).expect("JSON"), "NaN");
+        assert_eq!(
+            dumps(
+                &Value::from(vec![Value::from(1), Value::from(vec![Value::from(2)])]),
+                Some("  ")
+            )
+            .expect("JSON"),
+            "[\n  1,\n  [\n    2\n  ]\n]"
+        );
+        assert_eq!(
+            dumps(&Value::from(Vec::<Value>::new()), Some("  ")).expect("JSON"),
+            "[]"
+        );
+    }
+}

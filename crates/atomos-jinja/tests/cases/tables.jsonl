@@ -99,7 +99,7 @@
 {"t": "{% set ns = namespace(a=1) %}{{ ns.a is defined }}{{ ns.z is defined }}", "out": "TrueFalse"}
 {"t": "{% set d = {} %}{% set d.a = 1 %}{{ d }}", "err": "invalid operation: can only assign to namespaces, not map (in case:1)"}
 {"t": "{% set x = 1 %}{% set x.a = 1 %}", "err": "invalid operation: can only assign to namespaces, not number (in case:1)"}
-{"t": "{{ {'a': 1}|tojson }}", "err": "unknown filter: filter tojson is unknown (in case:1)", "j2": "{\"a\": 1}", "why": "builtin-not-here"}
+{"t": "{{ {'a': 1}|tojson }}", "out": "{\"a\": 1}"}
 {"t": "{{ {'a': 1}.get('a') }}", "err": "unknown method: map has no method named get (in case:1)", "j2": "1", "why": "python-objects"}
 {"t": "{{ {'a': 1}.keys()|list }}", "err": "unknown method: map has no method named keys (in case:1)", "j2": "['a']", "why": "python-objects"}
 {"t": "{% set ns = namespace(a=1) %}{% for k in ns %}{{ k }}{% endfor %}", "err": "invalid operation: plain object is not iterable (in case:1)"}

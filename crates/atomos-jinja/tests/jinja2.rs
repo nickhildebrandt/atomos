@@ -15,9 +15,10 @@
 //! constructs one by one (`syntax`), the corners of each (`corners`),
 //! undefined in every place it can be (`undefined`), every filter and test
 //! against a spread of values (`matrix`), tables (`tables`), line breaks
-//! (`newlines`), the paths coverage found the others leave out (`edges`), and
+//! (`newlines`), the paths coverage found the others leave out (`edges`),
 //! samples of the printf and float corpora (`printf`, `printf-floats`,
-//! `floats`).
+//! `floats`), and the built-ins Q-127 added against a spread of values and
+//! arguments (`builtins`).
 //!
 //! A case is a JSON object on a line of its own: `t`, the template; `out` or
 //! `err`, the engine's answer; and where Jinja2 answers otherwise, `j2` or
@@ -58,7 +59,7 @@ const DIFFERENCES: &[(&str, &str)] = &[
     ),
     (
         "builtin-not-here",
-        "a Jinja2 filter or test this engine does not have",
+        "a Jinja2 filter or function this engine leaves out: pprint, urlize, random, lipsum",
     ),
     (
         "extra-here",
@@ -104,6 +105,7 @@ const CASES: &[(&str, &str)] = &[
     ("printf", include_str!("cases/printf.jsonl")),
     ("printf-floats", include_str!("cases/printf-floats.jsonl")),
     ("floats", include_str!("cases/floats.jsonl")),
+    ("builtins", include_str!("cases/builtins.jsonl")),
 ];
 
 /// One recorded case.
@@ -272,6 +274,11 @@ fn floats() {
     check("floats");
 }
 
+#[test]
+fn builtins() {
+    check("builtins");
+}
+
 /// Every difference is one some case shows: a name nobody uses is a claim
 /// nothing holds the engine to.
 #[test]
@@ -334,35 +341,47 @@ fn jinja2_still_answers_as_recorded() {
     );
 }
 
-/// Every character prints inside a list as Jinja2 prints it: as it is where
-/// Python calls it printable, as its code where not -- the engine's table of
-/// which are, held to the Python Jinja2 runs on. A character is written into
-/// the template as it is, but for the four a string literal reads otherwise.
-#[test]
-#[ignore = "oracle: needs python3 with Jinja2"]
-fn every_character_prints_in_a_list_as_jinja2_prints_it() {
-    let characters: Vec<char> = (0..=0x10_FFFF).filter_map(char::from_u32).collect();
-    let templates: Vec<String> = characters
+/// Every character there is, but the halves of a pair.
+fn every_character() -> Vec<String> {
+    (0..=0x10_FFFF)
+        .filter_map(char::from_u32)
+        .map(String::from)
+        .collect()
+}
+
+/// `text` as a template's string literal: as it is, but for the four
+/// characters a literal reads otherwise.
+fn literal(text: &str) -> String {
+    let mut out = String::from("'");
+    for c in text.chars() {
+        match c {
+            '\'' => out.push_str("\\'"),
+            '\\' => out.push_str("\\\\"),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            c => out.push(c),
+        }
+    }
+    out.push('\'');
+    out
+}
+
+/// Renders through the engine and through Jinja2 a template for every
+/// 4,096 of `items`, which `template` makes of their literals apart by
+/// commas, and fails at the first the two answer otherwise -- showing where
+/// their answers part, with what the engine does there as `what`.
+fn alike_for_all(items: &[String], template: impl Fn(&str) -> String, what: &str) {
+    let templates: Vec<String> = items
         .chunks(4096)
         .map(|chunk| {
-            let items: Vec<String> = chunk
-                .iter()
-                .map(|c| match c {
-                    '\'' => "'\\''".to_owned(),
-                    '\\' => "'\\\\'".to_owned(),
-                    '\n' => "'\\n'".to_owned(),
-                    '\r' => "'\\r'".to_owned(),
-                    c => format!("'{c}'"),
-                })
-                .collect();
-            format!("{{{{ [{}] }}}}", items.join(", "))
+            let literals: Vec<String> = chunk.iter().map(|item| literal(item)).collect();
+            template(&literals.join(", "))
         })
         .collect();
     let answers = jinja2(templates.iter().map(String::as_str));
     for (template, theirs) in templates.iter().zip(&answers) {
         let ours = render(template);
         if ours != *theirs {
-            // Where the two part, and a little of each from there.
             let (ours, theirs) = (
                 ours.unwrap_or_else(|error| error),
                 theirs.clone().unwrap_or_else(|error| error),
@@ -377,14 +396,113 @@ fn every_character_prints_in_a_list_as_jinja2_prints_it() {
                 });
             let near = |text: &str| text.chars().take(40).collect::<String>();
             panic!(
-                "a character prints otherwise than Jinja2 prints it: {:?} where Jinja2 has \
-                 {:?} -- if Python's Unicode is newer, the table in src/unicode.rs is \
-                 generated again as it says",
+                "a character {what} otherwise than in Jinja2: {:?} where Jinja2 has {:?} -- if \
+                 Python's Unicode is newer, the tables in src/unicode.rs are generated again \
+                 as it says",
                 near(&ours[at_ours..]),
                 near(&theirs[at_theirs..])
             );
         }
     }
+}
+
+/// Every character prints inside a list as Jinja2 prints it: as it is where
+/// Python calls it printable, as its code where not -- the engine's table of
+/// which are, held to the Python Jinja2 runs on.
+#[test]
+#[ignore = "oracle: needs python3 with Jinja2"]
+fn every_character_prints_in_a_list_as_jinja2_prints_it() {
+    alike_for_all(
+        &every_character(),
+        |items| format!("{{{{ [{items}] }}}}"),
+        "prints",
+    );
+}
+
+/// Every character is a word, or none, as `wordcount` counts it: the
+/// engine's table of what Python's `\w` matches, held to that Python.
+#[test]
+#[ignore = "oracle: needs python3 with Jinja2"]
+fn every_character_is_a_word_as_jinja2_counts_one() {
+    alike_for_all(
+        &every_character(),
+        |items| format!("{{{{ [{items}]|map('wordcount')|join }}}}"),
+        "counts as a word",
+    );
+}
+
+/// Every character is a letter, or not, as `wordwrap` cuts a hyphenated word
+/// at its hyphen only between letters -- `\w` that is no `\d`, which holds
+/// the table of digits to Python as well.
+#[test]
+#[ignore = "oracle: needs python3 with Jinja2"]
+fn every_character_is_a_letter_as_jinja2_wraps_one() {
+    let items: Vec<String> = every_character()
+        .iter()
+        .map(|c| format!("{c}{c}-{c}{c}"))
+        .collect();
+    alike_for_all(
+        &items,
+        |items| format!("{{{{ [{items}]|map('wordwrap', 4, false)|list }}}}"),
+        "wraps",
+    );
+}
+
+/// Every character is space, or not, as `striptags` puts one space where
+/// Python's `str.split()` splits.
+#[test]
+#[ignore = "oracle: needs python3 with Jinja2"]
+fn every_character_is_space_as_jinja2_strips_tags_around_it() {
+    let items: Vec<String> = every_character().iter().map(|c| format!("a{c}b")).collect();
+    alike_for_all(
+        &items,
+        |items| format!("{{{{ [{items}]|map('striptags')|list }}}}"),
+        "is space",
+    );
+}
+
+/// Every character is written in JSON, and quoted for a URL, as `tojson` and
+/// `urlencode` write it.
+#[test]
+#[ignore = "oracle: needs python3 with Jinja2"]
+fn every_character_is_json_and_quoted_as_jinja2_writes_it() {
+    alike_for_all(
+        &every_character(),
+        |items| format!("{{{{ [{items}]|tojson }}}}{{{{ [{items}]|map('urlencode')|list }}}}"),
+        "is written",
+    );
+}
+
+/// Every character reference reads as Python's `html.unescape` reads it, as
+/// `striptags` ends with: every number one can name, written both ways, and
+/// every name HTML has -- alone, before more letters, and after text.
+#[test]
+#[ignore = "oracle: needs python3 with Jinja2"]
+fn every_character_reference_unescapes_as_jinja2_reads_it() {
+    let names = python_says("import html.entities; print('\\n'.join(html.entities.html5))");
+    let mut items: Vec<String> = (0..=0x11_0001_u32).map(|n| format!("&#{n};")).collect();
+    items.extend((0..=0x11_0001_u32).step_by(3).map(|n| format!("&#x{n:X}")));
+    items.extend(["&#", "&#;", "&#x;", "&#99999999999999999999999;", "&"].map(str::to_owned));
+    for name in names.lines() {
+        items.push(format!("&{name}"));
+        items.push(format!("&{name}xyz;"));
+        items.push(format!("x&{name}&{name}"));
+    }
+    alike_for_all(
+        &items,
+        |items| format!("{{{{ [{items}]|map('striptags')|list }}}}"),
+        "reference reads",
+    );
+}
+
+/// What a Python program prints.
+fn python_says(program: &str) -> String {
+    let output = Command::new("python3")
+        .args(["-c", program])
+        .output()
+        .unwrap_or_else(|error| panic!("python3: {error}"));
+    assert!(output.status.success(), "python3 failed");
+    String::from_utf8(output.stdout).unwrap_or_else(|error| panic!("python3 printed {error}"))
 }
 
 /// What Jinja2 answers for each template: its output, or the name of the
