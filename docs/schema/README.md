@@ -324,7 +324,9 @@ the disk is the sum.
 What the build cannot make is refused: a VM's pool is not `encrypted` — a key
 the build encrypted it with would be a key the build keeps, and the hypervisor
 encrypts the disk instead — and it has at most sixteen subvolumes, which is what
-the filesystem the build writes holds in one block per tree.
+the filesystem the build writes holds in one block per tree: fifteen of its own
+on the first pool where the machine keeps the vault's runtime half there
+([decision 0033](../decisions/0033-the-runtime-vault.md)).
 
 The sizes are under `vm`, **at the level of the image and not on the pool**
 (Q-070): a real machine's pools are sized by disks the build never sees, so
@@ -338,7 +340,9 @@ the other might.
 
 A VM with no pools is a disk with only the ESP — stateless, for a pipeline runner
 that is thrown away — and **repeats its first-boot work every time**; with a pool
-it has somewhere to remember it, and does (Q-071). Both are printed when the
+it has somewhere to remember it (Q-071) — though the unit that would record it
+is not built yet, and every acceptance test excuses `first_boot:runs_once` by
+name. Both are printed when the
 machine is built. Its console is the serial line, where a pipeline reads it, and
 it carries no firmware blobs, because virtual hardware needs none.
 
@@ -355,8 +359,9 @@ If it cannot be understood in one pass, the schema is wrong and the schema is
 what changes.
 
 Everything below **validates today**, and a test proves it: every fenced block
-in this documentation that starts with `schema:` is extracted and put through
-the check step, so an example that goes stale fails the build (§8).
+in this documentation that is a whole configuration — its first field is
+`name`, which every configuration has — is extracted and put through the check
+step, so an example that goes stale fails the build (§8).
 
 ```yaml
 name: office_gateway
@@ -438,6 +443,9 @@ ssh:
   users:
     - name: nick
       keys: declared
+
+vault:
+  unlock: tpm
 
 target: installation
 
@@ -783,9 +791,10 @@ metadata the destination needs. No templating and no inline content, because a
 configuration that carries payload stops being readable at a glance.
 
 It is also where several cross-block contradictions live, and they are the
-quiet kind — every one of these succeeds at build time and does nothing:
+quiet kind — every one of these would succeed at build time and do nothing, so
+the check step refuses each, naming what the copy would fight:
 
-| Written | What actually happens |
+| Written | What would happen |
 | --- | --- |
 | A file under a path a subvolume mounts | The copy succeeds and the mount covers it |
 | A file at `/etc/hostname` while `system.hostname` is set | Both write it; which survives depends on builder order |
@@ -1094,8 +1103,10 @@ Not a field either, because it follows from the roles (Q-053):
 - A machine that only **joins** networks has no resolver of its own, so it takes
   what DHCP or PPPoE named, which is exactly what `NetworkManager` is for.
 
-The claim is a real lookup on the running machine in both cases, because a file
-that says where to ask proves nothing about whether anybody answers. A machine
+The claim is a real lookup on the running machine in both cases — on a machine
+that only joins networks, of the configuration's `domain`, where it has one —
+because a file that says where to ask proves nothing about whether anybody
+answers. A machine
 with a resolver therefore also carries something to ask it with — `dig`, which is
 what the claims use and what anybody reaches for first when a name will not
 resolve.
@@ -1233,9 +1244,10 @@ Whether anything a machine writes outlives a boot is **a property of the
 configuration, not of how it is delivered** (Q-063, Q-114): a configuration
 with a pool is persistent, and one without is **stateless** — an installation,
 a virtual machine and a network-booted machine alike. A persistent machine
-records that first-boot work already happened, on its pool; a stateless one has
-nowhere to, so the work runs every time — which is correct, and why the two
-cannot be confused. The summary of `validate` and `build` says of a stateless
+is to record that first-boot work already happened, on its pool — the unit that
+records it is not built yet, and `first_boot:runs_once` says so on every
+machine booted today; a stateless one has nowhere to, so the work runs every
+time — which is correct, and why the two cannot be confused. The summary of `validate` and `build` says of a stateless
 image that it is one, among the decisions: a fact, not a warning.
 
 A network-booted system cannot declare storage pools or ship a live installer:

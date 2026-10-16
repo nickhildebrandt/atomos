@@ -68,7 +68,7 @@ and is pulled in by nothing. A caller then says what the service needs:
 | `restart` | `Never`, `Always` or `OnFailure` |
 | `working_directory`, `environment` | `WorkingDirectory=`, one `Environment=` per variable |
 | `network` | `None` (a namespace of its own), `Unix` (local sockets) or `Internet` |
-| `capabilities` | A closed list: `BindPrivilegedPort`, `ManageNetwork`, `RawSocket`, `ChangeOwner` — `CAP_NET_BIND_SERVICE`, `CAP_NET_ADMIN`, `CAP_NET_RAW`, `CAP_CHOWN` |
+| `capabilities` | A closed list: `BindPrivilegedPort`, `ManageNetwork`, `RawSocket`, `ChangeOwner`, `SwitchUser`, `SetClock`, `OverridePermissions`, `SignalOthers`, `WriteAudit` — `CAP_NET_BIND_SERVICE`, `CAP_NET_ADMIN`, `CAP_NET_RAW`, `CAP_CHOWN`, `CAP_SETUID` with `CAP_SETGID`, `CAP_SYS_TIME`, `CAP_DAC_OVERRIDE`, `CAP_KILL`, `CAP_AUDIT_WRITE` |
 | `devices` | A closed list: `Tunnel` (`/dev/net/tun`), `Virtualisation` (`/dev/kvm`), `Tpm` (`/dev/tpmrm0`), `GraphicsCompute` (`/dev/dri/renderD128`) |
 | `directories` | `state`, `cache`, `logs`, `runtime`, `configuration` — systemd makes them with the right owner |
 | `writable` | Further paths it may write: the escape from `ProtectSystem=strict`, as a list of exceptions visible in the unit |
@@ -87,7 +87,8 @@ a NUL byte in a word or a value, an environment variable that is not a name, a
 working directory with a control character or a space at either end, a path
 with a control character, a directory's name with a double quote.
 
-Today the `services` block is the only caller of `install`. `enable` is called
+Today the `services` block and the [kiosk](kiosk.md) are the callers of
+`install`. `enable` is called
 by [firewall](firewall.md), [ssh](ssh.md), [time](time.md),
 [networkmanager](networkmanager.md) and [dnsmasq](dnsmasq.md) for the units their
 packages ship; `disable` by [apt](apt.md) and [manuals](manuals.md) for timers a
@@ -237,7 +238,7 @@ What is **deliberately absent** ([§12](../../CONTRIBUTING.md#two-directives-dec
 
 The first group is in `crates/atomos-modules/tests/systemd.rs`, the last in
 `tests/build.rs`. They read the unit back, which is level one and proves only
-that the text is what was meant — except the four oracles, which ask systemd
+that the text is what was meant — except the six oracles, which ask systemd
 itself (§7) and run in the mechanism stage. What the machine does with it is
 claimed by the expectations the `services` block derives, answered on the booted
 machine; the office gateway example declares a service, so the acceptance boot

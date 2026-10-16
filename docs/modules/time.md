@@ -49,10 +49,11 @@ Two things are decided here and not offered:
 
 ## Prerequisites
 
-- **Runs after** [`system-file`](system-file.md),
-  [`systemd-unit`](systemd-unit.md), [`apt`](apt.md), [`packages`](packages.md)
-  and [`dnsmasq`](dnsmasq.md): the file goes through the first, the service is
-  enabled through the second, and `chrony` is installed through the third.
+- **Declares** [`system-file`](system-file.md), [`systemd-unit`](systemd-unit.md)
+  and [`apt`](apt.md): the file goes through the first, the service is enabled
+  through the second, and `chrony` is installed through the third. Where its
+  step runs among the others is worked out from what each reads and writes
+  (Q-106).
 - **Nothing to declare.** Every configuration gets this step, including one with
   nothing in it but a `name`.
 
@@ -138,8 +139,10 @@ with a client on a wire to it (`a_router_serves_its_network_to_a_machine_on_it`)
 `time:kept` and chrony's confinement are answered on all three, and the
 router's clock answers on the network it serves. The gateway is built without
 its settings, so its served network's address is on no interface and
-`time:answers/` is excused there by name, with the network claims. The port claims are answered from a network rather than from
-inside the machine; the daemon in the image reports them as asked elsewhere.
+`time:answers/` is excused there by name, with the network claims. The port
+claims are answered from a network rather than from inside the machine; the
+daemon in the image reports them as asked elsewhere, and nothing asks them yet
+([Q-144](../QUESTIONS.md#q-144--who-answers-the-claims-only-a-network-can-answer-and-where-build---test-boots)).
 
 What is not asked: that the clock is synchronised, which depends on whether
 the machine reaches the pool, and that a client takes the clock its network
@@ -164,10 +167,11 @@ clients about it needs a pool.
 **The servers are not a setting.** There is no field for a time source, by
 decision, and this module adds none to what the package ships.
 
-**A machine booted today may have nobody to ask.** chrony starts on every
-machine, but no network is brought up yet (see [`networks`](networks.md#pitfalls)),
-and on a machine that provides a network the names of the pool are resolved by
-its own dnsmasq, which does not start until the network devices exist.
+**A machine built without its wiring may have nobody to ask.** chrony starts on
+every machine, but a network nothing bound is brought up nowhere (see
+[`networks`](networks.md#pitfalls)), and a machine with no network up reaches
+no pool. Where its networks are bound, chrony asks the pool through them — on a
+machine that provides a network, by names its own dnsmasq resolves.
 
 **The address's host part does not matter, the prefix does.** `10.20.30.1/20`
 opens `10.20.16.0/20`, all 4096 addresses of it — the whole network the address

@@ -85,7 +85,7 @@ Fields elsewhere in the configuration reach the ruleset too:
 
 | Field | What it opens or decides |
 | --- | --- |
-| `networks[].name` | The interface name every rule matches on. The installer binds it to a device ([Q-034](../QUESTIONS.md)) |
+| `networks[].name` | The interface name every rule matches on. A settings file, a `port:` or the installer binds it to a device ([Q-034](../QUESTIONS.md), Q-119) |
 | `networks[].role: provider` | The resolver and the clock are reachable from that network |
 | `networks[].dhcp` | DHCP is reachable from that network as well — only where there is a pool to hand out |
 | `networks[].public` | A route *to* this network masquerades on the way out |
@@ -94,9 +94,9 @@ Fields elsewhere in the configuration reach the ruleset too:
 
 ## Prerequisites
 
-It runs after [apt](apt.md), [systemd-unit](systemd-unit.md) and
-[packages](packages.md): it installs a package of its own, and two package
-installs in one build should happen in an order somebody can predict. It needs
+It declares [apt](apt.md) and [systemd-unit](systemd-unit.md), the conventions
+it writes through; where its steps run among the others is worked out from what
+each reads and writes (Q-106). It needs
 nothing from the configuration — a file with only a `name` gets a
 firewall.
 
@@ -213,14 +213,16 @@ one, and organised by what can go wrong quietly:
 | Crossing | Nothing crosses that no route named; a route is one direction; named ports and nothing else, or TCP and UDP and nothing else; groups as named sets, bound clients as `ether saddr . ip saddr @group.<group>.bound` |
 | Limits | Every opening has a per-client ceiling, DHCP's by hardware; ceilings and the operator's limits sit above the state check; TCP counts new connections and UDP every packet; the three operator levels are three rules; a group with no rate gets none invented; byte rates are written as nftables writes them; `hour` is a window |
 | Translation | A route to a public network masquerades on that interface only; a route between two provided networks translates nothing; a route out over a PPPoE session clamps the segment size on the session's device, and nothing names what it runs over |
-| Refusals | A step missing one of its six template slots is refused by name; a directory where the ruleset goes is refused naming the file |
+| Refusals | A step missing one of its seven template slots is refused by name; a directory where the ruleset goes is refused naming the file |
 
 `nftables_accepts_every_ruleset_this_module_writes` is the
 [§7](../../CONTRIBUTING.md#generated-configuration-is-validated-by-the-tool-that-reads-it)
-oracle: seven rulesets — a machine that serves nothing, one that serves a
-network, a router with groups, limits and translation, the same with byte
-rates and with its way out a PPPoE session, a group with no bound client, and
-groups named like the ruleset's own sets — each put through `nft --check` in a
+oracle: nine rulesets — a machine that serves nothing, one that serves a
+network, a router with groups, limits and translation, the same with its way
+out a PPPoE session, with a route narrowed to eight long-named groups, with
+byte rates, with a group no client of which is bound to hardware, with rates
+held each way apart, and with groups named like the ruleset's own sets — each
+put through `nft --check` in a
 user and network namespace of its own. The `mechanism` stage runs it, together
 with the claims oracle below.
 
@@ -310,9 +312,9 @@ divides it, a set's addresses in ascending order.
 - **`public: true` cannot be named in `reachable_from`.** Whether anything
   outside reaches this machine is one decision for the whole machine, and that
   block is not written yet ([Q-018](../QUESTIONS.md)).
-- **The rules match interface names**, which are the networks' names. Until the
-  installer binds a network to a device, nothing arrives on an interface of that
-  name.
+- **The rules match interface names**, which are the networks' names. Until a
+  network is bound to a device — by a settings file, a `port:` or the installer
+  — nothing arrives on an interface of that name.
 - **A copy under `files` to `/etc/nftables.conf` is refused.** The ruleset is the
   firewall's file, and two writers for it would leave the machine with whichever
   ran last.

@@ -31,13 +31,10 @@ An empty or absent list produces no step.
 
 ## Prerequisites
 
-It runs after [apt](apt.md), which it calls. Several modules declare that they
-run after this one — [kernel](kernel.md), [firewall](firewall.md),
-[files](files.md), [services](services.md), [ssh](ssh.md),
-[identity](identity.md), [keyboard](keyboard.md), [locale](locale.md),
-[manuals](manuals.md), [networks](networks.md) and [time](time.md) — so that a file can be copied into
-a directory a package made, and a service can run a program a package
-installed.
+It declares [apt](apt.md), which it calls. Where its step runs among the
+others is worked out from what each step reads and writes (Q-106): a step that
+installs packages writes anywhere, so a file copied into a directory a package
+made, or a service running a program a package installed, comes after it.
 
 What it needs at build time is what apt needs: the Debian mirror, reachable from
 the build machine, and a sandbox to run in.
@@ -78,10 +75,10 @@ sandbox that records what it is asked. Level one: what the module asks for.
 | Test | What it proves |
 | --- | --- |
 | `the_packages_are_sorted_so_that_two_ways_of_writing_a_set_are_one_step` | `vim, tcpdump` and `tcpdump, vim` give the same step key |
-| `the_index_is_updated_and_then_the_packages_are_installed`, `what_no_caller_can_ask_for_is_on_every_command_line` | The list reaches `apt-get install` with the standards in front of it |
+| `the_packages_are_installed_and_nothing_refreshes_the_index`, `what_no_caller_can_ask_for_is_on_every_command_line` | The list reaches `apt-get install` with the standards in front of it |
 | `a_configuration_with_no_packages_asks_for_none_of_its_own` | No list, no step |
 | `a_step_without_what_it_needs_is_refused_rather_than_guessed_at` | A step with no names in it is refused rather than run as "install nothing" |
-| `a_build_with_no_sandbox_says_so_rather_than_installing_nothing` | The error names the packages it could not install |
+| `a_build_with_no_sandbox_says_so_rather_than_installing_nothing` | The error says there is no sandbox, and that `apt-get` cannot be run |
 
 The claims, derived from the block and answered on the booted machine:
 

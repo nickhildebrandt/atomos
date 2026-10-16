@@ -1674,9 +1674,14 @@ for dirpath, _, names in os.walk(docs):
         except (OSError, UnicodeDecodeError):
             continue
         for number, block in enumerate(FENCE.findall(text)):
-            # A fragment is not a configuration. Whole ones start with the
-            # schema version, which is required and always first.
-            if not block.lstrip().startswith("schema:"):
+            # A fragment is not a configuration. A whole one starts with its
+            # name, which every configuration has -- after any comment. (It
+            # used to start with a schema version, which Q-122 took away; this
+            # looked for it for as long as nothing had one, and checked no
+            # page outside the module pages at all.)
+            lines = [line for line in block.splitlines()
+                     if line.strip() and not line.lstrip().startswith("#")]
+            if not lines or not lines[0].startswith("name:"):
                 continue
             relative = os.path.relpath(source, docs)
             target = os.path.join(out, f"{relative.replace('/', '_')[:-3]}.{number}.yaml")

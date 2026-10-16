@@ -243,9 +243,9 @@ fn kept(
 /// so. Q-035 is explicit that where a machine asks is the operator's
 /// decision and never a default.
 ///
-/// So the file is **emptied** rather than removed: emptied is what the build
-/// sandbox binds the builder's own resolver over, and what glibc reads as
-/// "ask the local machine". What finally belongs in it is the network
+/// So the file is **emptied** rather than removed: emptied is what glibc reads
+/// as "ask the local machine", and the programs in the build sandbox reach no
+/// network to ask anyway (§15.5). What finally belongs in it is the network
 /// phase's (Q-053).
 const NOT_A_DESCRIPTION: &[&str] = &["etc/resolv.conf"];
 

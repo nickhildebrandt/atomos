@@ -69,10 +69,11 @@ answer a person would look up:
   refuses a `provider` network without a `dns` block, so a machine that serves a
   network always gets the call that installs the package.
 - **A device with the network's name.** dnsmasq binds to `interface=<network>`,
-  and nothing in the image creates that device yet: which socket a network is
-  on comes from outside the configuration, and the keyfiles that would bring it
-  up are [the network phase](../planning/the-network-phase.md) (Q-052). See
-  [Pitfalls](#pitfalls).
+  and the device has that name only where the network is bound: which socket a
+  network is on comes from outside the configuration — a settings file, a
+  `port:`, or the installer — and the keyfiles that bring it up are
+  [the network phase](../planning/the-network-phase.md) (Q-052, Q-119). Until
+  then dnsmasq waits for it (`bind-dynamic`). See [Pitfalls](#pitfalls).
 
 ## Declared ports
 

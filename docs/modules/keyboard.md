@@ -109,12 +109,17 @@ system:
 
 `XKBVARIANT` is always empty, and `XKBMODEL` always `pc105`.
 
-**A list reaches the console as its first layout.** `de,us` is accepted and
-written as it stands into `XKBLAYOUT`; `KEYMAP` names one console keymap, so it
-gets `de`, and the claims about the console ask for `de`. There is no field for
-an option that switches between the layouts, so on the console, and anywhere
-nothing else offers a switch, the second one is not reachable
-([Q-088](../QUESTIONS.md)).
+**One layout, never a list.** `de,us` is refused at `system.keyboard`: there
+is no field for an option that switches between layouts, and the console takes
+one keymap, so on the console — and anywhere nothing else offers a switch — the
+second one could never be reached ([Q-088](../QUESTIONS.md)). Write the layout
+the machine is typed on.
+
+```yaml refused system.keyboard
+name: kiosk
+system:
+  keyboard: de,us
+```
 
 **Do not write `/etc/vconsole.conf` yourself.** A file there is replaced by
 Debian's `tmpfiles` rule on the next package install. A `files` copy to it, or

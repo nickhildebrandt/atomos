@@ -71,7 +71,7 @@ The names are the Debian kernel's own. The full list is
 
 [`system-file`](system-file.md), through which both files are written.
 
-Three of the promises claimed under `hardening:` are kept elsewhere, because
+Four of the promises claimed under `hardening:` are kept elsewhere, because
 that is where the thing they are about is decided:
 
 | Promise | Kept by |

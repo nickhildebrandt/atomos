@@ -33,14 +33,14 @@ The build log shows it as these steps, in this order:
 | `Install NetworkManager to manage the interfaces` | `networks` is not empty | One for the machine: a second network does not install the backend again |
 | `Configure DNS forwarding (dnsmasq): <a>, <b>` | A `dns` block exists | Where the machine asks is one fact about the machine |
 | `Configure DHCP and DNS for network <name>` | Once per `provider` network | Adding a second network does not redo the first, because each has its own cache key |
-| `Bind networks to the interfaces of <machine>` | Built with `--settings` | Every profile is in the step, so a changed binding is a changed key and nothing else runs again |
+| `Bind networks to the interfaces of <machine>` | Built with `--settings`, or a network names its `port:` | Every profile is in the step, so a changed binding is a changed key and nothing else runs again |
 
 ## Parameters
 
 Every field of the block, and which of them this module reads. "Bound" is a
 field the profiles carry: read when the image is built for one machine with
-`--settings`, and by the installer when there is one
-([the network phase](../planning/the-network-phase.md)).
+`--settings` or for a network that names its `port:`, and by the installer when
+there is one ([the network phase](../planning/the-network-phase.md)).
 
 | Field | Type | Default | Required | Meaning | Read here |
 | --- | --- | --- | --- | --- | --- |
@@ -54,9 +54,11 @@ field the profiles carry: read when the image is built for one machine with
 | `networks.dhcp.range` | `first-last`, two IPv4 addresses | none | no | The addresses handed out. Only on a `provider`; inside the network; not containing this machine's own address, the network's own or its broadcast address | Yes |
 | `networks.wlan.ssid` | string, 1–32 bytes, no control characters | — | with `wlan` | The wireless network to join, as it is broadcast. Only on a `consumer`: being the access point is refused | Bound |
 | `networks.wlan.passphrase` | `vault:<entry>` | — | with `wlan` | Where the passphrase comes from. A literal is refused by the field's type; the profile says an agent holds it, and the vault's agent gives it to NetworkManager ([decision 0032](../decisions/0032-networkmanager-asks-the-agent.md)) | Bound: the entry's name, for the agent, never the secret |
-| `networks.pppoe.username` | 1–255 printable characters, no spaces, quotes or backslashes | — | with `pppoe` | The account the provider issued. The block is required with `address: pppoe` and refused without it | Not yet |
+| `networks.pppoe.username` | 1–255 printable characters, no spaces, quotes or backslashes | — | with `pppoe` | The account the provider issued. The block is required with `address: pppoe` and refused without it | Bound |
 | `networks.pppoe.password` | `vault:<entry>` | — | with `pppoe` | Never the password itself: the vault's agent gives it to NetworkManager ([decision 0032](../decisions/0032-networkmanager-asks-the-agent.md)) | Bound: the entry's name, for the agent, never the secret |
-| `networks.pppoe.authentication` | `pap` \| `chap` \| `ms_chap_v2` | negotiate | no | Written down only where a provider insists; the other methods are then refused | Not yet |
+| `networks.pppoe.authentication` | `pap` \| `chap` \| `ms_chap_v2` | negotiate | no | Written down only where a provider insists; the other methods are then refused | Bound |
+| `networks.port` | a hardware address, `a4:bb:6d:00:1f:01`; a PCI slot as udev writes it, `pci-0000:03:00.0`; or the name of a bond under `bonds` | none | no | The socket the network arrives on, where every machine built from the configuration has the same one: the build then binds it, as a settings file would ([naming the socket](../schema/README.md#naming-the-socket-when-every-machine-has-the-same-one)) | Bound |
+| `networks.tagged` | boolean | — | with `port` | Whether the network arrives on that socket tagged with its `vlan`; one network on a socket arrives untagged | Bound |
 | `domain` | fully qualified name | none | no | The one name this instance answers to. A subdomain sits under it | Yes, with `subdomain` |
 | `dns.upstream` | list of IPv4 addresses | — | with a `provider` | Where the resolver forwards what it cannot answer, in the order asked. At least two, all different, none of `127.x`, `0.x` or `224.0.0.0` upwards. Required when the machine provides a network, refused when it does not | Yes |
 
@@ -82,8 +84,10 @@ network. The schema's own account is in
   upstream and each served network, and [`system-file`](system-file.md) for
   `/etc/resolv.conf`. It does not write a configuration file of either program
   itself ([§5a](../../CONTRIBUTING.md#5a-shared-logic-is-a-module-not-a-copy)).
-- **Not yet: the device.** Nothing in the image makes a network's name into a
-  device. See [Pitfalls](#pitfalls).
+- **The device**, where the network is bound: a `.link` file,
+  `/etc/systemd/network/10-atomos-<name>.link`, gives the socket the network's
+  name before anything looks. Where it is not bound, nothing does. See
+  [Pitfalls](#pitfalls).
 
 ## Declared ports
 
@@ -173,8 +177,12 @@ through it — every network claim holds. It boots
 settings, because its `external` network is PPPoE (Q-112), and excuses by name
 `networks:configured/`, `networks:address/`, `networks:up/`, `networks:vlan/`,
 `networks:public/` and `networks:pppoe_`: each asks about a profile there is
-none of, or what would have come of it. Every other claim either example
-derives has to pass.
+none of, or what would have come of it. The gateway's other excuses are not
+the networks': `time:answers/`, which needs the served network's address from
+its keyfile; `dns:reaches/` and `dns:answers_for_the_world`, which need a
+network to reach the world through, and the harness gives this machine none;
+`storage:`, for a pool nothing makes yet; and `first_boot:runs_once`, which the
+kiosk excuses too. Every other claim either example derives has to pass.
 
 A router and a client boot side by side on **two wires**, each machine bundling
 its two cards into a bond in LACP (Q-116): the router serves two networks over
@@ -187,15 +195,16 @@ second, claims `networks:aggregated/lan` and holds it — the two bonds agreed o
 one aggregator across both wires. The router asks the same before the client
 is up, and excuses it by name for that reason.
 
-`tests/networks.rs` binds the gateway to two sockets and reads back the
-`.link` files and the keyfiles, at mode 0600; the profiles themselves are
-tested where they are made, in `atomos-settings`, and read back by
-`nmcli --offline`.
+`tests/networks.rs` binds the gateway's `private` network to a socket and reads
+back its keyfile, at mode 0600, and its `.link` file, at 0644; the profiles
+themselves are tested where they are made, in `atomos-settings`, and read back
+by `nmcli --offline`.
 
 ## Pitfalls
 
 **A declared network is a working network only on a machine it is bound to.**
-An image built without `--settings` carries no profile: nothing gives a device
+An image built without its wiring — no `--settings`, and no network naming its
+`port:` — carries no profile: nothing gives a device
 the network's name, the `consumer` networks get no address, and dnsmasq serves
 nobody, waiting for an interface of that name — the installer, which would bind
 them, is not built. Built with `--settings`, every network comes up; a PPPoE session
@@ -381,8 +390,9 @@ The plan for it has four `networks` steps: the backend with the resolver on
 this machine, `Configure DNS forwarding (dnsmasq): 9.9.9.9, 149.112.112.112`,
 `Configure DHCP and DNS for network private` and `Configure DHCP and DNS for
 network guest`. `uplink` and
-`fallback` are not served; `vlan`, `public`, `pppoe` and `wlan` become claims
-now and keyfiles when the network phase lands.
+`fallback` are not served; `vlan`, `public`, `pppoe` and `wlan` become claims,
+and keyfiles where the machine's wiring is known — built with `--settings`, or
+installed.
 
 ## See also
 

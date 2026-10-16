@@ -96,7 +96,7 @@ Those two map somebody *else's* process, so there have to be two:
   ---------                          -----------
   write the tree out, or what
   changed since the last run
-  start the sandbox  ───────────▶    unshare(user, mount, uts, pid, ipc)
+  start the sandbox  ───────────▶    unshare(user, mount, uts, pid, ipc, net)
   wait                    ◀───────   "I am in a namespace of my own"
   newuidmap, newgidmap
   "you are root now" ────────────▶   start the first process of the
@@ -293,9 +293,10 @@ the build did not fetch is one apt cannot have.
 
 Three details that were decided rather than found:
 
-- **It is handed back.** apt downloads as its own `_apt` account, which on the
-  host is a subordinate id the person building cannot delete files as. Before
-  the cache is unmounted, everything in it is given to root inside the
+- **It is handed back.** apt makes what it keeps there — its partial
+  directory, its own cache of the indexes — as its own `_apt` account, which on
+  the host is a subordinate id the person building cannot delete files as.
+  Before the cache is unmounted, everything in it is given to root inside the
   namespace — who is that person outside — so the directory stays theirs.
 - **One build's programs at a time.** apt keeps locks of its own in the cache,
   and what two apts from two builds do when they meet there is not something to

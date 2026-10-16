@@ -51,7 +51,7 @@ them.
 | [`dnsmasq`](dnsmasq.md) | The one place a network this machine runs is served: DHCP, DNS, the clock, and where the machine asks about everything else | `networks`, and whatever serves a network later |
 | [`manuals`](manuals.md) | The documentation in the image is documentation somebody can read: the reader, and no nightly rebuild of an index nothing changes | Nothing — a machine where `man nft` does not work is not one this project builds |
 | [`networkmanager`](networkmanager.md) | The one place the network backend is installed and settled: the keyfile plugin, and never a connection nobody declared | `networks`, and whatever brings up a network later |
-| [`networks`](networks.md) | What this machine is on each network — the half that needs no device yet | `networks`, `dns` |
+| [`networks`](networks.md) | What this machine is on each network, and — where its wiring is known — the profiles that bind each to its socket | `networks`, `dns` |
 | [`firewall`](firewall.md) | Closed on every machine, and the package that enforces it | Nothing — the firewall is not optional |
 | [`kernel`](kernel.md) | What the machine boots, the stub that starts it, both vendors' microcode, and the general firmware, installed into the image the UKI is made from | Nothing — a machine that cannot start is not one this project builds |
 | [`ssh`](ssh.md) | Remote access: keys only, nothing forwarded, and no host key that was made at build time | `ssh` |

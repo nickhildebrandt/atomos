@@ -15,7 +15,7 @@ that carries payload stops being readable at a glance. Each entry is one step.
 | `files[].from` | path | — | yes | The source on the build machine, relative to the configuration file. No `..` component: a configuration and the files it ships travel together |
 | `files[].to` | absolute path | — | yes | Where it goes in the image. Absolute and normalised: no `.` or `..`, no doubled or trailing slash |
 | `files[].mode` | string | the source's | no | Octal, `"0644"`, or the absolute symbolic form `ls` prints, `"rw-r--r--"`, `"rwsr-xr-x"`, `"rwxrwxrwt"`. Relative forms such as `u+x` are refused |
-| `files[].owner` | name or numeric id | `root` | no | A name has to be `root` or an account declared under `users`. A number is taken as it is |
+| `files[].owner` | name or numeric id | `root` | no | A name has to be an account the image will have: one declared under `users`, one every Debian image has, or one a package creates ([below](#pitfalls)). A number is taken as it is |
 | `files[].group` | name or numeric id | `root` | no | A name has to be `root`, a declared account's own group, or a group a declared account joins. A number is taken as it is |
 | `files[].recursive` | boolean | `false` | no | Copy a whole directory tree rather than one file |
 | `files[].dot_files` | boolean | none | with `recursive` | Whether names beginning with a dot come along. Required with `recursive: true`, refused without it |
@@ -42,14 +42,16 @@ us deciding something the operator already decided.
 
 ## Prerequisites
 
-Every other module: the copies are the last step of every build. Accounts
-first, because a copy may belong to one the configuration declared, and an
-owner that does not exist yet is a copy owned by nobody. Every module that
-installs a package first too, because a copy may sit inside a path a package
-owns: a package's files are no module's to guard, and one installed afterwards
+None declared; the copies come late in every build, and the plan works out
+where from what each step reads and writes (Q-106). Accounts first, because a
+copy reads the account files — it may belong to one the configuration declared,
+and an owner that does not exist yet is a copy owned by nobody. Every step that
+runs a program first too — every package install — because a copy may sit
+inside a path a package owns: a package's files are no module's to guard, and one installed afterwards
 would replace the copy without a word — dpkg keeps a changed configuration
 file, and nothing else. And a copy is what an operator edits most: every step
-after a changed one runs again, so after the copies there is none. Before this
+after a changed one runs again, and among the steps left to choose the plan
+puts what a line of the configuration asked for after what every image gets. Before this
 order, a changed `motd` rebuilt the example gateway from its firewall onwards,
 kernel included, in 65 to 70 seconds
 ([0023](../measurements/0023-the-copies-last.md)).

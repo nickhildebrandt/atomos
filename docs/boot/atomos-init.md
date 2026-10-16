@@ -189,11 +189,14 @@ guest time, and then [`atomos-testd`](testd.md) answers the claims the
 configuration produced, on the machine, one by one.
 
 What is not true yet is a list in that test with a reason beside each line,
-rather than a number that is allowed to be non-zero: interfaces have no names
-([the network phase](../planning/the-network-phase.md)), and there is no storage
-module. A failure outside the list fails the test, and so
-does a line in it that stops matching — which is what a gap being closed looks
-like.
+rather than a number that is allowed to be non-zero: the gateway is built
+without its wiring, so its networks have no keyfiles and what would come of
+them — an address, a VLAN, a default route, the PPPoE session, the clock served
+on them — is excused ([the network phase](../planning/the-network-phase.md));
+what the resolver asks of the world needs a network the harness does not give
+it; the pool is one nothing makes yet, the installer's; and nothing runs the
+first boot yet. A failure outside the list fails the test, and so does a line
+in it that stops matching — which is what a gap being closed looks like.
 
 ## Related
 

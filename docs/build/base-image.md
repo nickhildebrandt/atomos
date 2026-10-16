@@ -181,10 +181,9 @@ name, with nothing in the configuration saying so — and Q-035 is explicit that
 where a machine asks is the operator's decision and never a default.
 
 So the file is **emptied** as the layers become a tree. Emptied rather than
-removed, because emptied is what the [sandbox](sandbox.md) binds the builder's
-own resolver over while a package is installed, and what glibc reads as "ask the
-local machine". What finally belongs in it is the network phase's
-([Q-053](../QUESTIONS.md)).
+removed, because emptied is what glibc reads as "ask the local machine" — and
+the programs the [sandbox](sandbox.md) runs reach no network to ask anyway.
+What finally belongs in it is the network phase's ([Q-053](../QUESTIONS.md)).
 
 This is the only such file today. The list is in the code beside the folding,
 because the next one will be found the same way this one was: by asking what an

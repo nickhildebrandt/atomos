@@ -14,7 +14,8 @@
 //!   answer and **says so, loudly** (Q-082): the packages in this image are as of
 //!   that answer, and a person has to know that.
 //! - **Never answered.** Those steps neither come from the cache nor go into
-//!   it. apt runs, and asks for itself.
+//!   it, and none of them can run: apt reaches no network (§15.5), and there
+//!   is no verified index to fetch its packages from.
 //!
 //! Asked only when a step installs packages: a build that installs nothing
 //! makes no request at all.
@@ -100,8 +101,9 @@ impl Asked {
             )),
             Self::Unknown { source, why } => Some(format!(
                 "{source} could not be asked ({why}), and has never been answered on this \
-                 machine: no step that installs packages could be taken from the cache, and apt \
-                 has to reach the archive itself"
+                 machine: no step that installs packages can be taken from the cache, nor run -- \
+                 apt reaches no network, and there is no verified index to fetch its packages \
+                 from"
             )),
         }
     }

@@ -74,7 +74,9 @@ and apt, once it runs, decides everything else.
 Asked only when a step installs packages. When it cannot be answered, the last
 checked answer stands in and the build **says so as its last line**, with the
 date of that answer; when there never was one, those steps neither come from the
-cache nor go into it, and apt runs and asks for itself.
+cache nor go into it, and none of them can run: apt reaches no network
+([decision 0034](../decisions/0034-apt-reaches-no-network.md)), and there is no
+verified index to fetch its packages from.
 
 **What was read of the indexes is kept too**, under each index's hash: each
 package's name, version, architecture, checksum and file

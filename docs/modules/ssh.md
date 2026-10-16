@@ -63,11 +63,12 @@ overwritten.
 
 ## Prerequisites
 
-- **Runs after** [`system-file`](system-file.md),
-  [`systemd-unit`](systemd-unit.md), [`apt`](apt.md), [`packages`](packages.md),
-  [`account`](account.md) and [`users`](users.md): after the accounts, because the
-  accounts are what this lets in, and after the packages so that two package
-  runs in one build happen in an order somebody can predict.
+- **Declares** [`system-file`](system-file.md),
+  [`systemd-unit`](systemd-unit.md) and [`apt`](apt.md), the conventions it
+  writes through. Where its steps run among the others is worked out from what
+  each reads and writes (Q-106): the step that lets the accounts in comes after
+  the accounts are made, and the server is a step of its own the plan puts
+  where it fits.
 - **Every named account exists.** The check step refuses a name no account
   creates, and names the accounts that do exist.
 - **Every named network exists.** The check step refuses a network that is not

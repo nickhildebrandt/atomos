@@ -7,7 +7,8 @@ An account from a name, its groups and its keys. This is the small face
 [account](account.md) module: the block says who, and everything else about an
 account — no password, a group of its own, a home nobody else can read — is
 decided once, in the module this one calls. Each entry is one step, in the
-order the file lists them — and a person's keys a second step, after every
+order the file lists them — except that an account joining the group of another
+declared account comes after it — and a person's keys a second step, after every
 account: a key is what an operator changes most about one, and on its own it is
 a step the plan puts at the end, where changing it runs nothing else again
 ([Q-106](../build/plan.md#the-order-is-worked-out)).
@@ -21,7 +22,7 @@ picks which ([§12b](../../CONTRIBUTING.md#12b-a-service-user-is-a-service-user)
 | --- | --- | --- | --- | --- |
 | `users[].name` | string | — | yes | The login name. 1 to 32 characters: a lowercase letter or `_`, then lowercase letters, digits, `_` and `-`. Each name once per file |
 | `users[].groups` | list of strings | `[]` | no | Groups it joins besides its own. Each is one Debian makes or one a declared account brings, and has to exist in the image when the account is made |
-| `users[].ssh_keys` | list of strings | `[]` | no | Public keys, one `authorized_keys` line each: `ssh-ed25519` or `ssh-rsa`, then the base64 body — the two key types `sshd` here accepts ([ssh](ssh.md)). Allowed only when the `ssh` block names the account |
+| `users[].ssh_keys` | list of strings | `[]` | no | Public keys, one `authorized_keys` line each: `ssh-ed25519`, `sk-ssh-ed25519@openssh.com` (a security key) or `ssh-rsa`, then the base64 body — the three key types `sshd` here accepts ([ssh](ssh.md)). Allowed only when the `ssh` block names the account |
 | `users[].shell` | absolute path | `/bin/bash` | no | The login shell of a person's account. Refused on a service user |
 | `users[].service` | boolean | `false` | no | `true` makes this a service user rather than a person's account |
 
@@ -156,8 +157,10 @@ ones the configuration's own accounts bring, and refuses any other with the
 groups it was probably meant to be (`audoi`: `audio` is a group Debian has).
 A group a package creates, such as `docker`, passes the check; if nothing
 installed the package, the build refuses, naming it. Joining the group of an
-account declared **further down** the list fails at the build: accounts are
-made in file order, so declare the one whose group is joined first.
+account declared **further down** the list is fine: an account is made after
+every declared account whose group it joins, and otherwise in the order the
+file lists them (`an_account_joins_the_group_of_one_declared_after_it`). Two
+accounts joining each other's groups are a circle, refused before the build.
 
 **The shell is not looked for.** `shell: /bin/zsh` without the `zsh` package is
 an account nobody can log in to, and `users:shell` still holds, because it reads
@@ -217,7 +220,8 @@ ssh:
     - name: ada
       keys: generate
 
-# The SSH host key this machine makes is kept in the vault (Q-128).
+# SSH and a pool: the host key is to be kept in the vault (Q-128), so the
+# configuration says how it opens. A TPM opens it once the installer seals it.
 vault:
   unlock: tpm
 

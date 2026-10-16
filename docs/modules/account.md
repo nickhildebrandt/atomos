@@ -56,18 +56,22 @@ something for it to own.
 | `shell` | `Login(path)`, or `None` for `/usr/sbin/nologin` |
 | `home` | `Own` (`/home/<name>`), `At(path)` for an account whose state lives elsewhere, or `None` (`/nonexistent`) |
 | `groups` | Groups it joins beside its own; each must exist |
-| `authorized_keys` | Public keys, in `authorized_keys` form |
+| `wanted` | The id it is to have where it is free: the one its name leads to, unless the configuration's other accounts moved it (Q-125) |
 
 `Account::person(name)` and `Account::service(name)` start from the two usual
-shapes; `with_shell`, `in_groups`, `with_keys` and `at_home` change one thing
-each. Nothing in it can set a password, choose an id, or skip the account's own
-group.
+shapes; `with_shell`, `in_groups`, `wanting` and `at_home` change one thing
+each. Nothing in it can set a password or skip the account's own group, and the
+id it wants is the one the configuration's names lead to, never one a caller
+picks. Keys are given apart from creating the account, by
+`authorize(rootfs, name, keys)`, so that a key — what an operator changes most
+about one — is a step of its own the plan can put last (Q-106).
 
 ## Prerequisites
 
-None declared. [users](users.md) declares that it runs after this module, and so
-do [ssh](ssh.md) and [files](files.md) — a file may be owned by an account the
-configuration creates.
+None declared. [users](users.md) declares that it runs after this module. Where
+any other step runs is worked out from what it reads and writes (Q-106): a
+[file](files.md) owned by an account the configuration creates comes after the
+step that creates it, because it reads the account files that step writes.
 
 What it needs from the image is the four files as the base image ships them,
 and every group an account joins. A group comes from the base image, from a
@@ -162,11 +166,12 @@ account, `nick`.
 
 ## Pitfalls
 
-- **A name the image already has is refused at build time, not at check time.**
-  `daemon`, `nobody`, `_apt` and the rest of Debian's own accounts pass
-  `atomos validate` — all but `root`, which the check step refuses by name — and
-  stop the build, because two accounts of one name are
-  the same account only by coincidence. Pick a name of your own.
+- **A name the image already has is refused.** `root`, `daemon`, `nobody`,
+  `_apt` and every other account or group base-passwd gives every Debian image
+  are refused by the check step, naming the id Debian gives it — two accounts of
+  one name are the same account only by coincidence. A name a package makes
+  when it is installed is the build's to find, and stops it there. Pick a name
+  of your own.
 - **A group nothing created is refused at build time too.** `groups: [developers]`
   passes the check and stops the build: the configuration cannot see the image's
   groups. A group that a package creates exists only if that package was
@@ -250,7 +255,8 @@ ssh:
     - name: ada
       keys: declared
 
-# The SSH host key this machine makes is kept in the vault (Q-128).
+# SSH and a pool: the host key is to be kept in the vault (Q-128), so the
+# configuration says how it opens. A TPM opens it once the installer seals it.
 vault:
   unlock: tpm
 

@@ -67,7 +67,8 @@ each field:
 None. It declares no predecessor, and it contributes no step, so nothing waits
 for it: the modules that write through it — `systemd-unit`, `hostname`,
 `locale`, `timezone`, `keyboard`, `identity`, `hardening`, `drivers`, `ssh`,
-`time`, `dnsmasq`, `networkmanager` — name it in their `after` list, the
+`time`, `dnsmasq`, `networkmanager`, `kiosk`, `storage` — name it in their
+`after` list, the
 fallback that says a module whose code another calls is registered. Where their
 steps run is worked out from what each reads and writes
 ([the plan](../build/plan.md#the-order-is-worked-out)).

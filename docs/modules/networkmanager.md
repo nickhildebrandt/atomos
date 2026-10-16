@@ -29,7 +29,7 @@ None: the configuration cannot address this module. Two facts about the
 | --- | --- |
 | `networks` has at least one entry | The package is installed, the service is enabled and `90-atomos.conf` is written. With no networks there is nothing for a backend to own, and none of the three happens |
 | At least one network has `role: provider` | The machine runs the resolver and asks itself, so NetworkManager is told the file is not its to write: `dns=none` and `rc-manager=unmanaged`. [`networks`](networks.md) writes `/etc/resolv.conf` with `nameserver 127.0.0.1`, and [`dnsmasq`](dnsmasq.md) listens on the loopback |
-| Every network is `role: consumer` | The machine runs no resolver, so it takes what DHCP or PPPoE names, which is NetworkManager's own job: `dns=default`, and nothing of ours is written at `/etc/resolv.conf` |
+| Every network is `role: consumer` | The machine runs no resolver, so it takes what DHCP or PPPoE names, which is NetworkManager's own job: `dns=default`, and [`networks`](networks.md) makes `/etc/resolv.conf` a link to `../run/NetworkManager/resolv.conf`, the file NetworkManager writes there |
 
 Neither is a field, because both are facts about the configuration — a
 provider network is a provider network ([Q-053](../QUESTIONS.md#settled)).
@@ -123,8 +123,8 @@ that records what it was asked to install:
 
 `crates/atomos-modules/tests/networks.rs` adds the two answers to who writes
 `/etc/resolv.conf`: `dns=none` and `rc-manager=unmanaged` on a machine that
-provides a network, and `dns=default` with no `/etc/resolv.conf` of ours on a
-machine that only joins one.
+provides a network, and `dns=default` with `/etc/resolv.conf` a link to the
+file NetworkManager writes under `/run` on a machine that only joins one.
 
 **Derived claims**, asked on the running machine:
 
@@ -141,25 +141,28 @@ The claims about each profile — `networks:configured/…`, `networks:address/�
 `networks:vlan/…` and the rest — ask `nmcli`, and `networks:up/…` asks the
 kernel what came of it; they are listed on the
 [`networks`](networks.md#tests) page. The QEMU acceptance tests answer them on
-a router and a client built with `--settings`, where each network has its
-keyfile; on the gateway, built without settings, they are excused by name,
-because there is no keyfile there. `networks:backend` is never excused.
+a router built with `--settings` and a client whose configuration binds its
+networks itself (`port:`), where each network has its keyfile; on the gateway,
+built without either, they are excused by name, because there is no keyfile
+there. `networks:backend` is never excused.
 
 NetworkManager itself is asked about `90-atomos.conf`, by
 `networkmanager_reads_the_settings_this_build_writes_for_it`
 ([§7](../../CONTRIBUTING.md#generated-configuration-is-validated-by-the-tool-that-reads-it)):
 `NetworkManager --print-config`, pointed at the file and at empty directories,
-reads it without complaint and says `plugins=keyfile`. The oracle §7 names for
-keyfiles, `nmcli --offline`, waits for the keyfiles. The `mechanism` stage runs
-it.
+reads it without complaint and says `plugins=keyfile`. The keyfiles
+themselves are read by the oracle §7 names for them, `nmcli --offline`, where
+they are made, in `atomos-settings`. The `mechanism` stage runs both.
 
 ## Pitfalls
 
-**Today, nothing brings an interface up.** No module writes a keyfile yet, and
-`no-auto-default=*` stops NetworkManager making one of its own — so even a
-`consumer` network with `address: dhcp` gets no address on a machine booted from
-this build. That is deliberate in the settings and temporary in the build:
-the keyfiles are the installer's half of [the network phase](../planning/the-network-phase.md).
+**A network nothing bound comes up nowhere.** The keyfiles are written for a
+machine whose wiring is known when it is built — `--settings`, or `port:` in the
+configuration — and `no-auto-default=*` stops NetworkManager making one of its
+own for any other. So a network of an image built without either gets no
+address on the machine booted from it, `address: dhcp` or not, until the
+installer binds it: deliberate in the settings, and the installer's half of
+[the network phase](../planning/the-network-phase.md).
 
 **No `networks` block, no backend.** A configuration without one gets no
 NetworkManager and this project installs no other backend. A machine that only

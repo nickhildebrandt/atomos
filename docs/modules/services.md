@@ -138,10 +138,12 @@ services:
 | `services:reachable/<name>/from/<network>` | L4 | The port answers, approached from that network | Reachable where it was declared. Only with `port` |
 | `services:closed/<name>/from/<network>` | L4 | The port does **not** answer from that network | Closed everywhere else: one claim for every declared network not in `reachable_from`. Most of the claims are these, and they are the ones that catch an opening nobody asked for |
 
-The two L4 claims are asked from the simulated networks by the harness, not by
-the daemon inside the image: whether a machine is listening and whether a port
+The two L4 claims are to be asked from the simulated networks, not by the
+daemon inside the image: whether a machine is listening and whether a port
 answers from a network are different questions
 ([what the daemon can answer](../boot/testd.md#what-it-can-answer-and-what-it-cannot)).
+The daemon says so of them, and nothing asks them yet: which machine does, and
+how, is [Q-144](../QUESTIONS.md#q-144--who-answers-the-claims-only-a-network-can-answer-and-where-build---test-boots).
 
 `services:unit` and `services:state` are asked of the filesystem itself: the
 daemon judges a command by what it prints, and `test` prints nothing.
