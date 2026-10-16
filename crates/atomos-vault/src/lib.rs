@@ -385,6 +385,11 @@ impl Runtime {
         self.keyed.get(name)
     }
 
+    /// Take an entry out. Answers whether there was one.
+    pub fn remove(&mut self, name: &str) -> bool {
+        self.keyed.entries.remove(name).is_some()
+    }
+
     /// The runtime vault as it is written down, as [`Vault::written`] is.
     ///
     /// # Errors

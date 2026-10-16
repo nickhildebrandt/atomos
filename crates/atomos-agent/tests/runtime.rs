@@ -1,0 +1,290 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The machine's runtime vault and the two sockets that give and keep its
+//! entries (decision 0033), held to what they say over real sockets: systemd's
+//! way of asking for a credential -- its end named for the unit -- and a unit
+//! handing something over. Who asks is the test itself, which the agent is
+//! told to take for systemd, or for a unit the table names: the kernel's word
+//! on the other end is what it checks, and here that is this process.
+
+use std::os::unix::net::{UnixListener, UnixStream};
+use std::path::Path;
+use std::sync::{Arc, Mutex};
+
+use atomos_agent::credentials::Table;
+use atomos_agent::give::{self, Asker, Giver};
+use atomos_agent::keep::{self, Keeper};
+use atomos_agent::kept::{self, Kept, Place};
+use atomos_vault::{Cost, Runtime, Vault};
+use secrecy::{ExposeSecret as _, SecretBox};
+
+/// A vault with one entry, at the floor's cost.
+fn a_vault() -> Vault {
+    let passphrase = SecretBox::new("a long passphrase".to_owned().into_boxed_str());
+    let mut vault = Vault::create(&passphrase, Cost::FLOOR).expect("a vault");
+    vault
+        .put(
+            "api_token",
+            &SecretBox::new(Box::new(b"the token".to_vec())),
+        )
+        .expect("put");
+    vault
+}
+
+/// A directory of the test's own.
+fn directory(name: &str) -> std::path::PathBuf {
+    let path = std::env::temp_dir().join(format!("atomos-agent-{name}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&path);
+    std::fs::create_dir_all(&path).expect("a directory");
+    path
+}
+
+/// The table the tests ask by.
+fn table() -> Table {
+    let mut table = Table::default();
+    table
+        .read(
+            "test",
+            "give\tssh.service\tssh_host_ed25519_key\tssh_host_ed25519_key\n\
+             give\tssh.service\ttoken\tapi_token\n\
+             keep\tkeeper.service\tssh_host_ed25519_key\n\
+             keep\tkeeper.service\tapi_token\n",
+        )
+        .expect("a table");
+    table
+}
+
+/// The unit the test is, to the keeper: the one the table lets keep, for
+/// any process asking.
+#[allow(clippy::unnecessary_wraps)] // the keeper's question is whose unit a process is, which can have no answer
+fn the_keeper(_: u32) -> Option<String> {
+    Some("keeper.service".to_owned())
+}
+
+/// What the agent gives over a connection whose end is named as systemd
+/// names it, for `unit` and `credential`.
+fn asked_as_systemd(socket: &Path, unit: &str, credential: &str) -> Vec<u8> {
+    use std::io::Read as _;
+    let end = rustix::net::socket(
+        rustix::net::AddressFamily::UNIX,
+        rustix::net::SocketType::STREAM,
+        None,
+    )
+    .expect("a socket");
+    let name = format!("{:016x}/unit/{unit}/{credential}", std::process::id());
+    rustix::net::bind(
+        &end,
+        &rustix::net::SocketAddrUnix::new_abstract_name(name.as_bytes()).expect("a name"),
+    )
+    .expect("bound");
+    rustix::net::connect(
+        &end,
+        &rustix::net::SocketAddrUnix::new(socket).expect("a path"),
+    )
+    .expect("connected");
+    let mut given = Vec::new();
+    UnixStream::from(end).read_to_end(&mut given).expect("read");
+    given
+}
+
+#[test]
+fn a_first_boot_makes_the_runtime_vault_and_later_boots_open_it() {
+    let at = directory("first-boot");
+    let file = at.join(kept::FILE);
+    let marks = at.join("marks");
+    let vault = a_vault();
+    let mut kept = Kept::open(
+        Place::File(file.clone()),
+        vault.runtime_key().expect("a key"),
+        &vault,
+        Some(marks.clone()),
+    )
+    .expect("made");
+    assert!(file.exists() && kept.is_empty());
+    kept.keep(
+        "ssh_host_ed25519_key",
+        &SecretBox::new(Box::new(b"the host key".to_vec())),
+    )
+    .expect("kept");
+    assert!(marks.join("ssh_host_ed25519_key").exists());
+
+    // The next boot, with marks made afresh.
+    std::fs::remove_dir_all(&marks).expect("marks gone");
+    let again = Kept::open(
+        Place::File(file.clone()),
+        vault.runtime_key().expect("a key"),
+        &vault,
+        Some(marks.clone()),
+    )
+    .expect("opened");
+    assert_eq!(
+        again
+            .get("ssh_host_ed25519_key")
+            .expect("held")
+            .expose_secret()
+            .as_slice(),
+        b"the host key"
+    );
+    assert!(marks.join("ssh_host_ed25519_key").exists());
+
+    // Another vault's image does not read it, and says so.
+    let other = a_vault();
+    let refused = Kept::open(
+        Place::File(file),
+        other.runtime_key().expect("a key"),
+        &other,
+        None,
+    )
+    .expect_err("refused");
+    assert!(
+        refused.to_string().contains("another vault made it"),
+        "{refused}"
+    );
+    let _ = std::fs::remove_dir_all(at);
+}
+
+#[test]
+fn a_name_in_both_halves_is_refused_when_the_machine_starts() {
+    let at = directory("both-halves");
+    let file = at.join(kept::FILE);
+    let vault = a_vault();
+    let mut runtime = Runtime::create(vault.runtime_key().expect("a key")).expect("a vault");
+    runtime
+        .put("api_token", &SecretBox::new(Box::new(b"kept".to_vec())))
+        .expect("put");
+    std::fs::write(&file, runtime.written().expect("written")).expect("written");
+    let refused = Kept::open(
+        Place::File(file),
+        vault.runtime_key().expect("a key"),
+        &vault,
+        None,
+    )
+    .expect_err("refused");
+    assert!(
+        refused.to_string().starts_with("api_token is both in"),
+        "{refused}"
+    );
+    let _ = std::fs::remove_dir_all(at);
+}
+
+#[test]
+fn systemd_is_given_a_unit_s_credential_and_nobody_else_is() {
+    let at = directory("give");
+    let socket = at.join("give");
+    let vault = Arc::new(a_vault());
+    let mut kept = Kept::open(
+        Place::Memory,
+        vault.runtime_key().expect("a key"),
+        &vault,
+        None,
+    )
+    .expect("a runtime vault");
+    kept.keep(
+        "ssh_host_ed25519_key",
+        &SecretBox::new(Box::new(b"the host key".to_vec())),
+    )
+    .expect("kept");
+    let kept = Arc::new(Mutex::new(kept));
+    let as_systemd = |asker: Asker| {
+        let listener = UnixListener::bind(&socket).expect("bound");
+        let giver = Giver {
+            table: table(),
+            vault: Arc::clone(&vault),
+            kept: Arc::clone(&kept),
+            asker,
+        };
+        std::thread::spawn(move || give::serve(&listener, &giver));
+    };
+
+    as_systemd(Asker {
+        process: std::process::id(),
+        user: rustix::process::getuid().as_raw(),
+    });
+    // From the runtime half, and from the vault the image carries.
+    assert_eq!(
+        asked_as_systemd(&socket, "ssh.service", "ssh_host_ed25519_key"),
+        b"the host key"
+    );
+    assert_eq!(
+        asked_as_systemd(&socket, "ssh.service", "token"),
+        b"the token"
+    );
+    // A unit the table gives nothing, or another credential: nothing.
+    assert_eq!(
+        asked_as_systemd(&socket, "evil.service", "ssh_host_ed25519_key"),
+        b""
+    );
+    assert_eq!(asked_as_systemd(&socket, "ssh.service", "other"), b"");
+
+    // Asked by a process that is not the one systemd is, the same name gets
+    // nothing: anybody could have named their end so.
+    std::fs::remove_file(&socket).expect("the first socket gone");
+    as_systemd(Asker::SYSTEMD);
+    assert_eq!(
+        asked_as_systemd(&socket, "ssh.service", "ssh_host_ed25519_key"),
+        b""
+    );
+    let _ = std::fs::remove_dir_all(at);
+}
+
+#[test]
+fn a_unit_the_table_names_hands_over_what_is_kept_once() {
+    let at = directory("keep");
+    let socket = at.join("keep");
+    let file = at.join(kept::FILE);
+    let vault = Arc::new(a_vault());
+    let kept = Arc::new(Mutex::new(
+        Kept::open(
+            Place::File(file.clone()),
+            vault.runtime_key().expect("a key"),
+            &vault,
+            None,
+        )
+        .expect("a runtime vault"),
+    ));
+    let listener = UnixListener::bind(&socket).expect("bound");
+    let keeper = Keeper {
+        table: table(),
+        vault: Arc::clone(&vault),
+        kept: Arc::clone(&kept),
+        unit_of: the_keeper,
+    };
+    std::thread::spawn(move || keep::serve(&listener, &keeper));
+
+    let handed = |entry: &str, secret: &[u8]| {
+        keep::hand_over(&socket, entry, secret).expect("the agent answered")
+    };
+    assert_eq!(handed("ssh_host_ed25519_key", b"the host key"), Ok(()));
+    for (entry, secret, why) in [
+        ("ssh_host_ed25519_key", &b"another key"[..], "kept already"),
+        ("api_token", b"x", "in the vault this image was built with"),
+        ("another", b"x", "may not keep another"),
+    ] {
+        let refused = handed(entry, secret).expect_err("refused");
+        assert!(refused.contains(why), "{entry}: {refused}");
+    }
+    let too_much = vec![b'x'; keep::MOST + 1];
+    assert!(
+        handed("ssh_host_ed25519_key", &too_much)
+            .expect_err("refused")
+            .contains("more than")
+    );
+
+    // Written to the pool before it answered, and the same on the next boot.
+    let again = Kept::open(
+        Place::File(file),
+        vault.runtime_key().expect("a key"),
+        &vault,
+        None,
+    )
+    .expect("opened");
+    assert_eq!(
+        again
+            .get("ssh_host_ed25519_key")
+            .expect("held")
+            .expose_secret()
+            .as_slice(),
+        b"the host key"
+    );
+    let _ = std::fs::remove_dir_all(at);
+}

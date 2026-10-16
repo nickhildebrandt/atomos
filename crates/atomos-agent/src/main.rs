@@ -11,10 +11,16 @@
 //! open is never worked around: a wrong passphrase is asked again, and
 //! anything else stops the machine with the reason on its console (§6a).
 //!
-//! Once it is open, it answers NetworkManager for the secrets its profiles
-//! leave to an agent (decision 0032) -- the library beside this program. A
-//! service's own entry through its socket comes later
-//! ([the vault at boot](../../../docs/planning/the-vault-at-boot.md)).
+//! Once it is open, it opens the machine's runtime vault on the first pool --
+//! or makes it, on a first boot -- and answers: NetworkManager for the
+//! secrets its profiles leave to an agent (decision 0032), systemd for the
+//! credentials of the units it starts, and the units that hand it something
+//! to keep (decision 0033) -- the library beside this program, each as the
+//! tables the build wrote say.
+//!
+//! `atomos-agent keep <entry> <file>` is the other end of the last: what a
+//! unit runs to hand a file over, which is taken from where it was once the
+//! agent has kept it.
 //!
 //! This is the thirteenth crate, and it exists because the responsibility is
 //! genuinely new. Folding it into `atomos-vault` would have put a process that
@@ -29,12 +35,15 @@ mod credential;
 mod notify;
 
 use std::convert::Infallible;
-use std::path::Path;
+use std::os::unix::net::UnixListener;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
-use atomos_agent::networkmanager;
+use atomos_agent::credentials::{self, TABLES};
+use atomos_agent::kept::{self, Kept, Place};
 use atomos_agent::secrets::{self, TABLE};
+use atomos_agent::{give, keep, networkmanager};
 use atomos_vault::Vault;
 
 /// Where the image carries the vault: the file beside the configuration, as
@@ -42,8 +51,16 @@ use atomos_vault::Vault;
 const VAULT: &str = "/usr/lib/atomos/vault";
 
 /// Where the answer to a question for the passphrase comes to: the agent's
-/// runtime directory, which only root may enter.
+/// runtime directory, which only root may enter -- and its sockets.
 const PRIVATE: &str = "/run/atomos-agent";
+
+/// Where an empty file says the runtime vault holds an entry: what a unit's
+/// condition asks before it makes something the vault keeps.
+const MARKS: &str = "/run/atomos-agent/kept";
+
+/// The filesystem a pool is, as the kernel calls it: a runtime vault's
+/// directory on anything else is not on the pool.
+const BTRFS: i128 = 0x9123_683E;
 
 /// Why the vault did not open.
 #[derive(Debug, thiserror::Error)]
@@ -75,12 +92,37 @@ enum Failure {
     /// It names an entry the vault does not hold, which the build checked.
     #[error("the table at {TABLE} names {0}, which the vault does not hold")]
     NotHeld(String),
+    /// The runtime vault did not open, or could not be made.
+    #[error(transparent)]
+    Runtime(#[from] kept::Failure),
+    /// A table of credentials cannot be read.
+    #[error("the tables at {TABLES} cannot be read: {0}")]
+    Tables(#[source] std::io::Error),
+    /// Nor read as one.
+    #[error("a table at {TABLES}: {0}")]
+    Credentials(#[from] credentials::Malformed),
+    /// A socket could not be made.
+    #[error("the socket at {0} cannot be made: {1}")]
+    Socket(&'static str, #[source] std::io::Error),
 }
 
 fn main() -> ExitCode {
+    let arguments: Vec<String> = std::env::args().skip(1).collect();
+    if let [command, entry, file] = arguments.as_slice()
+        && command == "keep"
+    {
+        return hand_over(entry, Path::new(file));
+    }
     let notify_socket = std::env::var("NOTIFY_SOCKET").ok();
-    let held = open(std::env::args().nth(1).as_deref(), notify_socket.as_deref())
-        .and_then(|(vault, status)| hold(vault, &status, notify_socket.as_deref()));
+    let runtime = arguments.get(1).map(PathBuf::from);
+    let held = open(
+        arguments.first().map(String::as_str),
+        notify_socket.as_deref(),
+    )
+    .and_then(|(vault, entries)| {
+        answer(vault, entries, runtime.as_deref(), notify_socket.as_deref())
+    })
+    .and_then(|(vault, status)| hold(&vault, &status, notify_socket.as_deref()));
     let Err(failure) = held;
     // To the console as well as the journal, as the unit sets it up: this is
     // the reason the machine stops.
@@ -88,9 +130,54 @@ fn main() -> ExitCode {
     ExitCode::FAILURE
 }
 
-/// Opens the vault the way `way` names, and says so: the vault, and what the
-/// agent's status says now.
-fn open(way: Option<&str>, notify_socket: Option<&str>) -> Result<(Vault, String), Failure> {
+/// Hands `file` to the agent to keep as `entry`, and takes it -- and its
+/// public half beside it, where there is one -- from where it was once it is
+/// kept: what a unit that makes something the vault keeps runs.
+fn hand_over(entry: &str, file: &Path) -> ExitCode {
+    let secret = match std::fs::read(file) {
+        Ok(secret) => zeroize::Zeroizing::new(secret),
+        Err(error) => {
+            eprintln!("atomos-agent: {} cannot be read: {error}", file.display());
+            return ExitCode::FAILURE;
+        }
+    };
+    match keep::hand_over(Path::new(keep::SOCKET), entry, &secret) {
+        Ok(Ok(())) => {
+            let public = PathBuf::from(format!("{}.pub", file.display()));
+            for taken in [file, public.as_path()] {
+                if let Err(error) = std::fs::remove_file(taken)
+                    && error.kind() != std::io::ErrorKind::NotFound
+                {
+                    eprintln!(
+                        "atomos-agent: {entry} was kept, and {} could not be taken away: {error}",
+                        taken.display()
+                    );
+                    return ExitCode::FAILURE;
+                }
+            }
+            eprintln!(
+                "atomos-agent: {entry} is kept, and taken from {}",
+                file.display()
+            );
+            ExitCode::SUCCESS
+        }
+        Ok(Err(why)) => {
+            eprintln!("atomos-agent: {entry} was not kept: {why}");
+            ExitCode::FAILURE
+        }
+        Err(error) => {
+            eprintln!(
+                "atomos-agent: the agent at {} did not answer: {error}",
+                keep::SOCKET
+            );
+            ExitCode::FAILURE
+        }
+    }
+}
+
+/// Opens the vault the way `way` names: the vault, and how many entries it
+/// holds.
+fn open(way: Option<&str>, notify_socket: Option<&str>) -> Result<(Vault, usize), Failure> {
     let status = |status: &str| {
         // A status nobody reads is no reason to stop.
         let _ = notify::notify(notify_socket, &format!("STATUS={status}"));
@@ -128,15 +215,103 @@ fn open(way: Option<&str>, notify_socket: Option<&str>) -> Result<(Vault, String
     let entries = Vault::names(&written)
         .map(|names| names.len())
         .unwrap_or_default();
-    let open = format!("The vault is open, {entries} entries");
+    Ok((vault, entries))
+}
+
+/// Opens the machine's runtime vault in `runtime` -- or in memory, where
+/// there is none -- and makes the sockets that give and keep its entries,
+/// then says it is ready: the vault, and what the agent's status says now.
+fn answer(
+    vault: Vault,
+    entries: usize,
+    runtime: Option<&Path>,
+    notify_socket: Option<&str>,
+) -> Result<(Arc<Vault>, String), Failure> {
+    let place = match runtime {
+        // A machine with no pool keeps nothing, as it is meant to (Q-114).
+        None => Place::Memory,
+        Some(directory) if on_a_pool(directory) => Place::File(directory.join(kept::FILE)),
+        Some(directory) => {
+            eprintln!(
+                "atomos-agent: the runtime vault's pool is not mounted at {}: what this machine \
+                 keeps -- its SSH host key -- is kept in memory, and is gone when it stops",
+                directory.display()
+            );
+            Place::Memory
+        }
+    };
+    let kept = Kept::open(
+        place,
+        vault.runtime_key()?,
+        &vault,
+        Some(PathBuf::from(MARKS)),
+    )?;
+    let table = tables()?;
+    let open = match kept.place() {
+        Place::File(_) => format!(
+            "The vault is open, {entries} entries, and {} kept on this machine",
+            kept.len()
+        ),
+        Place::Memory => format!("The vault is open, {entries} entries"),
+    };
+    let vault = Arc::new(vault);
+    let kept = Arc::new(Mutex::new(kept));
+    let giving =
+        UnixListener::bind(give::SOCKET).map_err(|error| Failure::Socket(give::SOCKET, error))?;
+    let keeping =
+        UnixListener::bind(keep::SOCKET).map_err(|error| Failure::Socket(keep::SOCKET, error))?;
+    let giver = give::Giver {
+        table: table.clone(),
+        vault: Arc::clone(&vault),
+        kept: Arc::clone(&kept),
+        asker: give::Asker::SYSTEMD,
+    };
+    let keeper = keep::Keeper {
+        table,
+        vault: Arc::clone(&vault),
+        kept,
+        unit_of: keep::unit_of,
+    };
+    std::thread::spawn(move || give::serve(&giving, &giver));
+    std::thread::spawn(move || keep::serve(&keeping, &keeper));
     let _ = notify::notify(notify_socket, &format!("READY=1\nSTATUS={open}"));
     Ok((vault, open))
+}
+
+/// Whether `directory` is on a pool -- a btrfs filesystem, which the image's
+/// own is not -- rather than the empty directory its mount would cover.
+fn on_a_pool(directory: &Path) -> bool {
+    rustix::fs::statfs(directory).is_ok_and(|found| i128::from(found.f_type) == BTRFS)
+}
+
+/// The tables of credentials, every file at [`TABLES`] in the order of its
+/// name; none where there are none.
+fn tables() -> Result<credentials::Table, Failure> {
+    let mut table = credentials::Table::default();
+    let mut files: Vec<PathBuf> = match std::fs::read_dir(TABLES) {
+        Ok(files) => files
+            .map(|file| file.map(|file| file.path()))
+            .collect::<Result<_, _>>()
+            .map_err(Failure::Tables)?,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Vec::new(),
+        Err(error) => return Err(Failure::Tables(error)),
+    };
+    files.sort();
+    for file in files {
+        let text = std::fs::read_to_string(&file).map_err(Failure::Tables)?;
+        table.read(&file.display().to_string(), &text)?;
+    }
+    Ok(table)
 }
 
 /// Holds the open vault until systemd stops the agent, answering
 /// NetworkManager for the secrets the table beside its profiles names -- or,
 /// where there is no table, nobody.
-fn hold(vault: Vault, open: &str, notify_socket: Option<&str>) -> Result<Infallible, Failure> {
+fn hold(
+    vault: &Arc<Vault>,
+    open: &str,
+    notify_socket: Option<&str>,
+) -> Result<Infallible, Failure> {
     let table = match std::fs::read_to_string(TABLE) {
         Ok(text) => secrets::read(&text)?,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => secrets::Table::new(),
@@ -153,7 +328,6 @@ fn hold(vault: Vault, open: &str, notify_socket: Option<&str>) -> Result<Infalli
             std::thread::park();
         }
     }
-    let vault = Arc::new(vault);
     let known = || {
         let _ = notify::notify(
             notify_socket,
@@ -163,7 +337,7 @@ fn hold(vault: Vault, open: &str, notify_socket: Option<&str>) -> Result<Infalli
     loop {
         // The system bus is there from early on and stays; if it goes, it
         // is asked for again, and NetworkManager with it.
-        let Err(error) = networkmanager::answer(None, Arc::clone(&vault), table.clone(), &known);
+        let Err(error) = networkmanager::answer(None, Arc::clone(vault), table.clone(), &known);
         eprintln!("atomos-agent: the system bus: {error}; asked again in a second");
         std::thread::sleep(std::time::Duration::from_secs(1));
     }

@@ -273,6 +273,7 @@ name = "atomos-agent"
 version = "0.1.0"
 dependencies = [
  "atomos-vault",
+ "rustix",
  "secrecy",
  "thiserror",
  "zbus",

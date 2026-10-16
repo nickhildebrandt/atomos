@@ -9,6 +9,10 @@ repository.workspace = true
 
 [dependencies]
 atomos-vault = { version = "0.1.0", path = "../atomos-vault" }
+# The kernel's word on who is at the other end of a socket, and the
+# filesystem the runtime vault is on (decision 0033). Already in the build
+# (decision 0011).
+rustix = { version = "1.1.5", features = ["fs", "net"] }
 # The passphrase, from whoever gives it, held as the vault holds its keys:
 # never printed by accident, wiped when it goes (decision 0012).
 secrecy = "0.10.3"
