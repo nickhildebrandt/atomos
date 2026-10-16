@@ -192,7 +192,8 @@ saying yes.
 ## What this cut deliberately does not do
 
 - It does not design the installer's interface. That is a piece of work with a
-  person in front of it and belongs with somebody who has one.
+  person in front of it and belongs with somebody who has one:
+  [Q-139](../QUESTIONS.md#q-139--what-the-installer-looks-like).
 - It does not decide where the settings file lives, which is a storage question
   and therefore step 2's.
 - It does not touch the live installer image (master prompt section 17), which

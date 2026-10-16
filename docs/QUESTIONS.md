@@ -231,3 +231,566 @@ c. **The runtime vault moves to the first unencrypted pool**, and an encrypted
 
 **My recommendation: a.** No key on any disk, no order of pools to remember, and
 the same rule as the runtime vault.
+
+## Q-132 — How WireGuard and the exposure block are written
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-10-16 |
+| **Area** | the schema ([still to come](schema/README.md#still-to-come)), the `firewall` module, a `wireguard` module to come, `atomos vault`, decision 0013 |
+| **Status** | open — Q-017 and Q-018 settled what these are; the schema holds both back until it is settled how they are written. WireGuard, the socket interface (§28) and every service reachable from outside wait for it |
+
+What is settled: WireGuard **joins** a network and never creates one — a
+network of its own for the VPN is declared under `networks` like any other
+(Q-017). Exposure is **one global block** naming what is reachable from
+outside; `reachable_from` stays internal, and a public network in it stays a
+contradiction (Q-018). The master prompt (section 26) adds: one WireGuard
+access per network, several users and endpoints; the two variants, "services
+only over WireGuard" (recommended) and "WireGuard plus named services", each
+sayable simply; the server's key in the vault, surviving reboots; a peer's key
+handed over once, never in the image or the machine's vault. Three things are
+not settled.
+
+**1. Where an access and its peers are written.** A peer is a device; a person
+may have several.
+
+a. **A `wireguard` block, written like `ssh`** — the case the schema says
+   everything else follows:
+   ```yaml
+   wireguard:
+     - network: office            # joins it: the peers are clients there,
+       port: 51820                # its routes apply to them; default 51820
+       peers:
+         - name: nick-laptop
+           user: nick             # whose device; a name `users` declares
+           address: 192.168.10.201
+           key: generate          # or the device's public key
+   ```
+   The address is written, as a firewall group's clients are, so that a route
+   or a group can name the peer and nothing renumbers it when another peer is
+   added. A network of the VPN's own is a `provider` network with no `dhcp`
+   and — the one internal network without one, since it is no wire — no
+   `vlan` (§11c asks one of every other): the check step knows it is a tunnel
+   because a `wireguard` entry names it, and refuses it a socket.
+b. **The access inside its network's entry** (`networks[].wireguard`), since
+   there is one per network: one place fewer, but a network entry that grows
+   peers, persons and keys, and Q-017 put the reference the other way round.
+c. **Addresses derived** (Q-125's way: a digest of the peer's name into a range
+   the access reserves): nothing to write, but an address that is in no file is
+   one a firewall rule has to find by asking the machine.
+
+**2. How exposure is written.**
+
+a. **Only what is not WireGuard is named:**
+   ```yaml
+   exposure:
+     services: [shop]   # reachable from the public network, through the proxy
+   ```
+   Each WireGuard access is reachable from the public network because that is
+   what it is for — its port opened there, rate-limited, and nothing else.
+   Without the block, nothing but WireGuard is reachable from outside: the
+   recommended variant is the one that needs no line. With it, the second
+   variant, each service named. A service named here and not reachable through
+   the proxy (no `port`) is refused.
+b. **Both named:** `exposure: { wireguard: [office], services: [shop] }` — the
+   whole outside surface in one block, at the price of naming an access twice
+   (its entry, and here) and a WireGuard entry that exists and is not reachable,
+   which the check step would have to refuse anyway.
+c. **A mode:** `exposure: wireguard_only` or `exposure: { services: [...] }` —
+   the two variants as two words, but the first says nothing the absence of
+   the second does not.
+
+**3. Where the server's key is made.** The build needs its public half to hand
+each `key: generate` peer a configuration file with the endpoint in it
+(`<configuration>.keys/`, decision 0013); the machine needs its private half,
+and only from the vault.
+
+a. **`atomos vault` makes it**: `atomos vault wireguard <configuration>
+   <network>` asks the passphrase as `vault set` does, puts the private half in
+   the vault as `wireguard_<network>` and writes the public half beside the
+   configuration, in its keys directory, where the build reads it. A build
+   whose vault lacks the entry stops, naming the command. The machine is given
+   it as a credential through the agent (decision 0033), never on a disk.
+b. **The machine makes it on its first boot** and keeps it in the runtime
+   vault, as its SSH host key: no command, but no peer configuration can be
+   written by the build, the public key has to be read off the machine, and a
+   reinstalled machine breaks every peer — which is why section 26 says vault.
+c. **The build makes it and asks for the passphrase**: one step fewer, but a
+   build that asks something is a build no pipeline can run.
+
+**My recommendation: 1a, 2a, 3a.** The access is written the way SSH access is
+— a block that references what other blocks declare — the recommended exposure
+is the one written by leaving something out, and the server key is made once,
+by the command that already writes the vault, where the build can use its
+public half.
+
+## Q-133 — The reverse proxy: which Caddy, which names, which certificates
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-10-16 |
+| **Area** | a `reverse-proxy` module to come, `services`, `web_apps`, the `firewall` and `dns` modules, master prompt section 13, §11d |
+| **Status** | open — nothing is built; `web_apps`, `containers` and every service reachable through the proxy wait for it, and Q-132 for what is exposed |
+
+Section 13 fixes the shape: reachability always goes through the proxy, which
+is Caddy; one domain per instance; certificates by ACME's HTTP or TLS-ALPN
+challenge and no other, Caddy doing the work; an internal CA made at build time
+(Q-134); mTLS sayable; Caddy hardened by default. Q-018 and §11d: the challenge
+port is atomos's own business, open even where only WireGuard is exposed. Three
+things the section does not say.
+
+**1. Which Caddy.** Debian 13 ships Caddy 2.6.2 — standard modules only, so no
+rate-limiting module, and a release from 2022 kept secure by Debian.
+
+a. **Debian's package.** The archive's signature and security updates, the
+   chain Q-082 already rebuilds on, and no exception to the package discipline.
+   Rate limits are the firewall's anyway, per client, as for every other
+   service (§12): nftables counts before Caddy sees a request. What 2.6.2
+   lacks of section 13's list is nothing else: request size limits, timeouts,
+   TLS settings, headers, no listing and no `Server` banner are all standard.
+b. **Caddy's own release binary**, fetched and checked against its signature
+   like the base image: newer, a rate-limit plugin possible, but a program from
+   outside the archive on every proxying machine, updated by nobody unless a
+   build pins the next one.
+
+**2. What a proxied thing is called.** A service, web app or container reached
+through the proxy needs a host name for Caddy to route by.
+
+a. **`<name>.<domain>`**, the thing's own name under the instance's one domain,
+   the same from every network: the resolver answers it inside, public DNS (or
+   DynDNS, Q-135) outside. No field: the name is already written.
+b. **`<name>.<subdomain>.<domain>`**, under the subdomain of each network it is
+   reachable from: one thing, several names, and a client that moves between
+   networks addresses it differently.
+c. **A `host` field** per thing: free, and one more place a name is written.
+
+**3. Which certificate.**
+
+a. **Decided by exposure:** a thing named in the exposure block (Q-132) gets a
+   publicly trusted certificate by ACME — TLS-ALPN-01 on 443, which is open for
+   it anyway, HTTP-01 on 80 where 443 is not reachable from outside; everything
+   else gets one from the internal CA. Nothing to write, and a public
+   certificate is never asked for a name the internet cannot reach.
+b. **A field per thing** (`certificate: public | internal`): more control, and
+   a way to ask for a public certificate the challenge can never reach, which
+   the check step would refuse.
+
+**My recommendation: 1a, 2a, 3a.**
+
+## Q-134 — The internal CA, and client certificates
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-10-16 |
+| **Area** | the reverse proxy (Q-133), `atomos vault`, decision 0013, decision 0033 |
+| **Status** | open — waits for nothing but this answer and Q-133 |
+
+Section 13: an internal CA is created at build time, its root certificate
+extractable for clients, its private key in the vault and never in the image.
+And a client certificate as an access requirement must be sayable. Two keys
+pull in two directions: Caddy signs server certificates at run time and needs
+a key on the machine; a person's client certificate is handed over once and
+must be signed by something the build can reach without the vault's passphrase.
+
+a. **A root and two intermediates.** `atomos vault ca <configuration>` makes
+   them once, as `vault set` makes an entry: the root's key **in the keys
+   directory alone** (decision 0013: the operator's, offline), the server
+   intermediate's key **in the vault** — given to Caddy as a credential through
+   the agent (decision 0033) — and the client intermediate's key in the keys
+   directory, where the build signs each person's client certificate with it
+   and hands it over beside the keys of `keys: generate`. The image carries the
+   root certificate and both intermediates' certificates, nothing private. A
+   stolen machine yields a key that signs servers, until the root is rotated;
+   it never yields one that lets a client in.
+b. **One CA, its key in the vault**, and client certificates made by `atomos
+   vault` too, asking the passphrase: simpler, but every new client is a
+   command that opens the vault, and the machine holds the key that lets
+   clients in.
+c. **One CA, its key in the keys directory**, and Caddy signing nothing:
+   the build signs every server certificate itself, for the names it knows —
+   no CA key on the machine at all, but a certificate renewed only by building
+   again, so its lifetime has to outlast the time between builds.
+
+How a client certificate is required, if (a): a route's or a thing's
+`reachable_from` entry gains `clients: certificate`, with the persons named the
+way `ssh.users` names them — `users` declares them, the entry grants:
+
+```yaml
+services:
+  - name: grafana
+    port: 3000
+    reachable_from:
+      - network: admin
+        clients: certificate
+        users: [nick]          # each handed a certificate, once
+```
+
+**My recommendation: a.** Each key sits where its use is: the one that admits
+people never on the machine, the one that serves names never outside the vault,
+and the root offline.
+
+## Q-135 — How DynDNS is written, and which protocols it speaks
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-10-16 |
+| **Area** | `atomos-dyndns` (Q-019), the schema, master prompt section 13 ("The public address") |
+| **Status** | open — the crate exists as a stub; nothing else waits for it, and it waits for nothing but this |
+
+Settled: a crate and a service of its own, written here because a third-party
+client would be an external command at run time; it reaches the vault for its
+own secret and no other (Q-019). The public address comes from the PPPoE
+session or the network marked `public: true` when this machine is the router —
+noticed at once — or from an outside service when it sits behind somebody
+else's NAT, checked periodically; an unreachable service keeps the last known
+address and says so loudly. IPv6 is off, so this is one A record. Not settled:
+
+**1. Which update protocols.**
+
+a. **dyndns2 and RFC 2136.** dyndns2 is the HTTP request nearly every provider
+   and registrar takes (`/nic/update?hostname=…&myip=…`, basic
+   authentication over TLS); RFC 2136 is DNS UPDATE signed with TSIG, for a
+   name server the operator runs. Two small protocols, each held to a
+   test server in the harness, and between them almost every provider.
+b. **dyndns2 alone**: one protocol, and an operator with an own name server
+   points a dyndns2 bridge at it.
+c. **Providers' own APIs** (Cloudflare, Hetzner, deSEC, …) beside them: each a
+   moving target written against somebody's documentation, which is what the
+   two standards exist to avoid.
+
+**2. How it is written.** The name updated is the instance's `domain`, the one
+name (section 13); nothing else is.
+
+a. **A block of its own**, the protocol's few fields and the secret from the
+   vault:
+   ```yaml
+   dyndns:
+     protocol: dyndns2            # or rfc2136
+     server: https://dyndns.example.net/nic/update
+     username: office
+     password: vault:dyndns       # rfc2136: key_name, key: vault:…
+     address_from: https://checkip.example.net   # only behind NAT
+     every: 5m                    # only behind NAT; default 5m
+   ```
+   Without `address_from`, the address is the public network's own. Whether
+   that network sits behind somebody else's NAT cannot be known at build time,
+   so the service says so at run time, loudly, when the public network's own
+   address is a private one and nothing says where to ask.
+b. **The situation said in a word** (`behind_nat: true`) and the checking
+   service a fixed list atomos knows: less to write, and a list of somebody
+   else's services in atomos's code.
+
+**My recommendation: 1a, 2a.**
+
+## Q-136 — The journal module: where it keeps, how much, and the forwarder
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-10-16 |
+| **Area** | a `journal` module to come, applied to every image; `storage`; §5's crate list; master prompt section 16 |
+| **Status** | open — the last module of section 14's catalogue that is not built; nothing waits for it |
+
+Section 16: no log daemon of our own; a module applied to every image that
+configures journald — persistence across reboots, size limits, a retention
+period, everything landing there (kernel, services, containers), and a
+forwarder for software that insists on writing files. No logrotate. The root
+filesystem is memory, so a journal kept in `/var/log/journal` today is lost at
+every boot and costs RAM while it lasts.
+
+**1. Where a persistent journal lives.**
+
+a. **On the first pool, in a subvolume of its own** — `atomos-journal`, made
+   where the pool is made, as the runtime vault's is (decision 0033), mounted at
+   `/var/log/journal`, `nodev,nosuid,noexec`. A machine with a pool keeps its
+   journal, one without keeps it in memory only, and the summary's decisions
+   say which, as they say whether the first boot is remembered. Nothing to
+   write; a virtual machine's first pool holds one subvolume fewer of its own.
+b. **A subvolume the configuration declares**, named in `journal.subvolume`:
+   the operator chooses the pool, and a machine with pools and no line keeps
+   nothing — a default nobody chose.
+c. **Memory only, and a collector elsewhere** (`systemd-journal-upload`): no
+   disk, but a machine whose collector is down loses what happened while it
+   was.
+
+**2. How much, for how long.** journald's own defaults are a share of the
+filesystem, up to 4 GiB, and no retention period at all.
+
+a. **Defaults atomos sets, said in the summary, and two optional fields:**
+   `journal: { keep: 90d, size: 2GiB }`. In memory — the journal of every boot
+   until the pool is mounted, and of a machine with no pool — at most 64 MiB,
+   which is not a field: memory is the machine's, and a bigger runtime journal
+   is the one thing an operator cannot sensibly want here.
+b. **No fields**: fixed numbers, the same on a kiosk and a log-heavy server.
+
+**3. The forwarder for files.** journald reads the kernel and every unit's
+output already, and Podman's log driver writes into it (Quadlet's default).
+What remains is a program that writes only to a file.
+
+a. **A small follower of our own**, a target-side binary that reads the files a
+   service names (`services[].log_files`) and writes each line into the journal
+   under that service's name, as the service's own unit — a crate of its own,
+   `atomos-journal`, which §5's list does not have yet. An external program
+   (`tail -F | systemd-cat`) is the run-time command §14 rules out.
+b. **Later, with the first case that needs it**: every daemon atomos runs today
+   writes to standard output or syslog, and a forwarder with no customer is a
+   protocol held to nothing — the reason piece 4 of the vault waited for SSH.
+   The module's page says so, and `log_files` is refused as planned until then.
+
+**My recommendation: 1a, 2a, 3b.**
+
+## Q-137 — The boot chain under Secure Boot, and who holds its keys
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-10-16 |
+| **Area** | `atomos-image` (the UKI and the ESP), the installer, master prompt sections 17–19 |
+| **Status** | open — Secure Boot, dm-verity and the TPM belong in the first release (section 17); the TPM waits for the installer, and this decides what the installer enrols |
+
+Today the firmware starts the UKI directly — systemd's stub, the kernel, the
+initramfs holding the whole root filesystem — unsigned. Section 19's rollback
+uses systemd-boot's boot counter, so an installed machine will boot firmware →
+systemd-boot → UKI. Each of those has to be signed by a key the firmware
+trusts. And dm-verity: the root filesystem is inside the UKI, so the UKI's
+signature covers every byte of it; there is no root image on a disk for
+dm-verity to check.
+
+**1. Whose keys the firmware trusts.**
+
+a. **The operator's own**, made once by `atomos keys secure-boot` into the keys
+   directory (decision 0013): the build signs systemd-boot and every UKI with
+   the db key, and the installer enrols PK, KEK and db on a machine in setup
+   mode — with Microsoft's KEK and db kept beside them, by default, so that
+   option ROMs of graphics and network cards still load. No shim, nothing
+   signed by anyone else, and the machine boots only what this operator built.
+b. **Debian's shim and a machine owner key (MOK)**: the firmware keeps its
+   Microsoft keys, shim (signed by Microsoft) trusts the operator's key once a
+   person confirms it at the console on the next boot (`mokutil`). Works on
+   firmware that cannot be put in setup mode, but needs a person at the
+   console once per machine, and trusts everything Microsoft signs.
+c. **Both**: a where the firmware allows it, b otherwise, the installer
+   deciding per machine and saying which.
+
+**2. dm-verity.**
+
+a. **Satisfied by construction, and said so**: the signed UKI carries the root
+   filesystem, so Secure Boot verifying the UKI verifies it, at a stronger
+   point (before a byte of it runs) than dm-verity's (as each block is read).
+   CONTRIBUTING records why there is no dm-verity, with a test that a changed
+   byte in the squashfs fails the signature.
+b. **dm-verity anyway**, a hash tree over the squashfs inside the UKI: a second
+   check of what the first already checked.
+
+**My recommendation: 1c, 2a** — the operator's own keys wherever the firmware
+lets them in, shim only where it does not, and no second mechanism for what the
+signature already covers.
+
+## Q-138 — How many versions an ESP holds
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-10-16 |
+| **Area** | `atomos-image` (the ESP), the updater, master prompt section 19 |
+| **Status** | open — the update and rollback work starts with it |
+
+Q-097 made every ESP one size: room for the largest UKI FAT32 can hold (4 GiB
+less a byte) and 64 MiB. Section 19 keeps older versions on every ESP until
+somebody deletes them, and a rollback needs at least the version before. The
+office gateway's UKI is 272 MiB today; a kiosk's with a browser is larger.
+
+a. **The ESP stays one size; what fits, fits.** An update writes the new UKI if
+   it fits beside every version kept; if it does not, it refuses before writing
+   anything, naming the versions and their sizes, and the management command
+   deletes one. The build warns when a UKI is larger than half the ESP — an
+   image that leaves no room for the version before it cannot be rolled back.
+b. **The ESP is twice as large**, 8 GiB and 128 MiB: two largest UKIs always
+   fit, and no update is ever refused for room; every disk gives up 4 GiB
+   more, for what most images need a tenth of.
+c. **A number of versions, and the UKI's size limit divided by it**: three
+   versions, so no UKI over 1.3 GiB — a promise of room, paid for by every
+   image's limit.
+
+**My recommendation: a.** The 4 GiB already bought hold fifteen versions of a
+gateway; the case where they do not is refused loudly before anything is
+written, and the build says when an image is too large to be rolled back.
+
+What counts as a successful start — the point after which systemd-bless-boot
+marks the version good — is the work's own to set and document (Part V): I
+propose `multi-user.target` reached with no unit failed that the image enables,
+held to a test with a deliberately broken update.
+
+## Q-139 — What the installer looks like
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-10-16 |
+| **Area** | `atomos-installer`, `atomos-tui`, [the installer](planning/the-installer.md) steps 5–7, master prompt section 18 |
+| **Status** | open — the owner's to decide (the installer's interface is a person in front of a machine); steps 2, 5, 6 and 7, the TPM's sealing, encrypted pools and the live medium wait for it |
+
+What the installer does is planned step by step: assign disks to pools and
+sockets to networks, seal the vault to the TPM where the image says so, make
+the pools and an ESP on every disk, write the settings file and the binding,
+refuse a disk too small, check a wireless card, and later update (change
+nothing) and reconfigure (asked for, never assumed). `ratatui` through
+`atomos-tui` is the basis section 18 recommends. How a person goes through it
+is not decided.
+
+a. **One screen per decision, in order**, each with the obvious choice already
+   selected and nothing applied without a confirmation: the machine as found
+   (disks with size and serial, sockets with hardware address, driver and
+   whether a cable is in); **networks to sockets by plugging** — "plug the cable
+   of `private` in now", and the socket whose link comes up is the one, which
+   is how a person tells eight identical sockets apart — tagged or untagged;
+   pools to disks, with what each will hold and what is erased; the TPM's
+   seal; one page of everything that will happen, confirmed by typing the
+   machine's name; then progress, and a reboot. The same screens, entered on
+   purpose, reconfigure.
+b. **One table of the installer's proposal**, editable in place and confirmed
+   once: fast where the machine is simple, a wall of choices where it is not.
+c. **No interactive screens**: the installer takes a settings file prepared
+   elsewhere (`atomos build --settings` already reads one) and only shows it and
+   asks for confirmation — fleets need this anyway, a single machine finds it
+   tedious.
+
+**My recommendation: a, with c beside it** — `atomos install --settings <file>`
+for a machine whose wiring is known in advance, and the screens for everything
+else.
+
+## Q-140 — Which Node a web app runs on, and how its packages are fetched
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-10-16 |
+| **Area** | `web_apps` (planned, refused today), the build sandbox, §14's one place with network load, master prompt sections 4.4 and 15 |
+| **Status** | open — the framework research (4.4) can start without it; the module cannot |
+
+Section 15: Node in the current LTS, installed system-wide; the app built at
+build time, nothing of npm on the machine. Debian 13 ships Node 20.19, whose
+upstream support ended in April 2026; the LTS lines are 24 and 22. And it is
+not only old: [the framework research](web-apps/README.md) found that SvelteKit
+3 (≥ 22.17), Angular 22, Nuxt 4.6, React Router 8 and `create-vue` all refuse
+to build or run on it — only Next.js 16 and plain Vite 8 accept it. Building
+an app also needs its packages from the npm registry, while §14 keeps network
+load in one place (`atomos-oci`).
+
+**1. Which Node.**
+
+a. **The Node project's own release for the current LTS**, fetched once per
+   version, checked against the project's signed checksums, pinned in the lock
+   file as the base image is, installed under `/usr/lib/nodejs` — in the build
+   sandbox to build the app, and on the machine where a process runs: what
+   section 15 asks, at the price of the first runtime in an image that is not
+   Debian's, updated only by a build that pins the next release.
+b. **Debian's `nodejs`**: the archive's signature and security fixes, the chain
+   Q-082 rebuilds on — but Node 20, past its upstream end, on which most of the
+   seven frameworks do not build at all.
+c. **NodeSource's apt repository**: current LTS as packages, a second archive
+   and a second signing key trusted by every build.
+
+**2. How an app's packages are fetched.**
+
+a. **By atomos, from `package-lock.json`**: every package's URL and integrity
+   hash are in the lock file, so atomos fetches each tarball, checks its hash,
+   lays out `node_modules` as the lock file says, and the framework's build then
+   runs in the sandbox with no network at all. Content-addressed like
+   everything else, cached by hash, and the fetching lives beside the image
+   fetcher under §14's one exception.
+b. **`npm ci` in a sandbox that may reach the registry**: npm does the work,
+   and the sandbox gets a second way out to the network.
+c. **The operator builds; atomos takes the result** — a directory of static
+   files, or a server bundle with its production `node_modules`: nothing
+   fetched, but "the build happens at build time" becomes the operator's
+   build, and a lock file nobody checks.
+
+**My recommendation: 1a, 2a.**
+
+## Q-141 — Which PostgreSQL, and what happens at a new major version
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-10-16 |
+| **Area** | `postgres` (planned, refused today; its `version` field), pools, master prompt section 20 |
+| **Status** | open — the module waits for it and for nothing else but a pool |
+
+The schema plans `postgres: { version, databases }`. Debian 13 ships
+PostgreSQL 17 alone. Data lives on a pool and outlives images; a cluster made
+by one major version does not start under the next.
+
+a. **Debian's 17, and no `version` field.** The major moves with the Debian
+   release an image is built on. An image whose major differs from the
+   cluster's refuses to start PostgreSQL and says which two they are, leaving
+   the data as it is; the upgrade (`pg_upgrade`, which needs both majors'
+   programs) is designed when the next Debian release brings one.
+b. **The PostgreSQL project's archive** (apt.postgresql.org) and a `version`
+   field: any supported major, a second archive and key, and the same upgrade
+   question at the moment an operator changes the number.
+c. **a, and the image carries the previous major's programs for one release**,
+   so that an upgrade runs on the machine at its first boot under a new major.
+
+**My recommendation: a.** The field asks a question Debian answers, and the one
+real decision — how data crosses a major version — is made when there is one.
+
+## Q-142 — When a container's image is fetched
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-10-16 |
+| **Area** | `containers` (planned, refused today), Quadlet, pools, the UKI's 4 GiB, master prompt section 16 |
+| **Status** | open — the module waits for it, and for the reverse proxy for anything reachable |
+
+Section 16: one container or a pod, images from a registry by reference and
+never built here, the units written by Quadlet. The root filesystem is memory;
+a container's image is often hundreds of megabytes.
+
+a. **Pinned at build time, fetched at the first boot onto the pool.** The build
+   resolves each image to its digest and records it in the lock file; the
+   machine pulls exactly that digest into a subvolume of its own on the first
+   pool, before the container starts, and checks it. No memory spent on it, no
+   UKI grown by it; a machine with no pool, or no way to the registry at first
+   boot, cannot run containers, and the check step says the first.
+b. **In the image**, fetched by atomos at build time into a read-only image
+   store (Podman's `additionalimagestores`): no network on the machine, every
+   byte signed with the UKI — and every byte held in memory and counted against
+   the UKI's 4 GiB.
+c. **a where there is a pool, b where there is none.**
+
+**My recommendation: c** — a pool keeps the image off the memory, and a machine
+without one (network boot) still runs a small container, its cost said in the
+summary.
+
+## Q-143 — The socket interface: what it writes, where that lasts, how it speaks
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-10-16 |
+| **Area** | `atomos-agent` ("the runtime Unix socket", §5), WireGuard (Q-132), master prompt section 28 |
+| **Status** | open — waits for Q-132, since its first write is a WireGuard peer |
+
+Section 28: a local Unix socket, file permissions and a named group, through
+which WireGuard profiles, networks and access are read and written while the
+system runs — add a peer without rebuilding. The image is read-only and the
+YAML is the configuration, so a write that lasts is state beside both.
+
+**1. What may be written, and how it meets the YAML.**
+
+a. **Additions only, kept on the first pool, never over what the YAML
+   declares**: a WireGuard peer, a firewall group's client. A name the YAML
+   declares cannot be written; one written that a later image's YAML declares
+   too stops the agent at boot, as a name in both vault halves does — one of
+   them must give it up. `atomos` can export what was added as YAML to fold
+   back into the file. A machine with no pool refuses writes and says why.
+b. **Anything, overriding the YAML**: the most useful, and a machine whose
+   configuration is no longer its file.
+
+**2. How it speaks.**
+
+a. **Varlink**, systemd's own interface description over a Unix socket: a
+   schema of methods, introspectable with `varlinkctl`, a format the planned
+   management interface can be written against.
+b. **JSON lines** of our own: simplest, described only by our documentation.
+c. **D-Bus**, already in the agent for NetworkManager: a bus, policy files, and
+   every client a D-Bus client.
+
+**3. Whose it is.** A group `atomos-admin`, which `users` can name in an
+account's `groups`; root always.
+
+**My recommendation: 1a, 2a, 3 as written.**
