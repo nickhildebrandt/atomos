@@ -96,8 +96,9 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     // an answer naming an address of a private network is refused (the
     // dnsmasq module's page). The world the prober stands for answers
     // `rebinding.example` with one; what comes out is an answer -- the
-    // world was asked, which a resolver that reaches nothing could not say
-    // -- with nothing of the address in it.
+    // world was asked, which a resolver that reaches nothing could not say --
+    // with nothing of the address in it. The real internet says the name does
+    // not exist, which is an answer from the world too.
     if dns.asks_only_the_internet() {
         out.push(Expectation {
             id: "dns:refuses_rebinding".to_owned(),
@@ -109,7 +110,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
                     "-c".to_owned(),
                     format!(
                         "said=$(dig +time=3 +tries=1 {REBINDING}) && \
-                         printf '%s\\n' \"$said\" | grep -q 'status: NOERROR' && \
+                         printf '%s\\n' \"$said\" | grep -qE 'status: (NOERROR|NXDOMAIN)' && \
                          ! printf '%s\\n' \"$said\" | grep -qF '{REBINDING_ANSWER}'"
                     ),
                 ],

@@ -343,7 +343,10 @@ fn a_resolver_that_asks_only_the_internet_is_claimed_to_pass_on_no_private_addre
         script.contains("dig +time=3 +tries=1 rebinding.example"),
         "{script}"
     );
-    assert!(script.contains("grep -q 'status: NOERROR'"), "{script}");
+    assert!(
+        script.contains("grep -qE 'status: (NOERROR|NXDOMAIN)'"),
+        "{script}"
+    );
     assert!(
         script.contains("! printf '%s\\n' \"$said\" | grep -qF '192.168.1.5'"),
         "{script}"

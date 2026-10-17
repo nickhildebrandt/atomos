@@ -230,7 +230,7 @@ level is the one the code assigns:
 | `hardening:running/dnsmasq.service` | L3 | `systemctl show --property=ActiveState` says `ActiveState=active` — measured *and* running, which a measure of a unit nothing started would not say |
 | `dns:reaches/<address>` | L4 | `dig @<address> a.root-servers.net` answers `198.41.0.4` |
 | `dns:answers_for_the_world` | L4 | The same question through this machine's resolver |
-| `dns:refuses_rebinding` | L4 | Where every resolver is on the internet: `dig rebinding.example` through this machine's resolver is answered `NOERROR` — the world was reached — with nothing of `192.168.1.5`, the private address the world the prober stands for answers it with |
+| `dns:refuses_rebinding` | L4 | Where every resolver is on the internet: `dig rebinding.example` through this machine's resolver is answered — `NOERROR`, or `NXDOMAIN` from the real internet, either way the world was reached, never `SERVFAIL` — with nothing of `192.168.1.5`, the private address the world the prober stands for answers it with |
 | `services:dhcp/<network>`, `services:resolver/<network>` | L4 | Ports 67 and 53 reachable from the network served — 67 only where it has `dhcp` |
 | `services:dhcp_closed/<network>` | L4 | Port 67 not reachable on a served network without `dhcp` |
 | `services:resolver_closed/…` | L4 | The resolver on one network's address does not answer from another network, whatever the routes |
