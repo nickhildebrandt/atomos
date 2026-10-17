@@ -1,0 +1,328 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! Reading the UKI back out of what a build wrote, as `atomos test <image>`
+//! does with an image it is handed.
+//!
+//! Each disk format is held to one claim: the UKI a disk was written with is
+//! what is read back off it -- through the format, the partition table and
+//! FAT32 -- byte for byte. What is no image, or one this reader must not guess
+//! at, is refused by name and never read wrong, and what a file says about
+//! itself does not make the reader allocate without bound or go round a loop.
+//! In the test marked `#[ignore]` that the `mechanism` stage runs, the same
+//! disk as `qemu-img` writes each format -- another implementation's layout of
+//! it -- reads the same.
+
+use std::fs::File;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+use atomos_image::disk::{self, Data, Layout};
+use atomos_image::gpt::Guid;
+use atomos_image::read::Format;
+use atomos_image::sparse::Disk;
+use atomos_image::{qcow2, raw, read, vhd, vmdk};
+
+/// A UKI as far as the reader is concerned: what a PE file begins with, and
+/// enough after it to cross clusters, grains and a FAT chain of many links,
+/// not one byte repeated.
+fn uki() -> Vec<u8> {
+    let mut uki: Vec<u8> = (0..1_234_567u32)
+        .map(|n| u8::try_from((n % 251) ^ ((n >> 11) & 0xff)).expect("a byte"))
+        .collect();
+    uki[..2].copy_from_slice(b"MZ");
+    uki
+}
+
+/// Where what was read first differs from what was written, if it does: for
+/// a failure that says so rather than printing a megabyte twice.
+fn differs(read: &[u8], written: &[u8]) -> Option<usize> {
+    read.iter()
+        .zip(written)
+        .position(|(one, other)| one != other)
+        .or_else(|| (read.len() != written.len()).then(|| read.len().min(written.len())))
+}
+
+fn guid(last: u8) -> Guid {
+    let mut bytes = [0x33; 16];
+    bytes[15] = last;
+    Guid::from_bytes(bytes)
+}
+
+/// A place for one test's files, emptied first.
+fn place(name: &str) -> PathBuf {
+    let at = std::env::temp_dir().join(format!("atomos-read-{name}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&at);
+    std::fs::create_dir_all(&at).expect("a directory");
+    at
+}
+
+const FORMATS: [Format; 4] = [Format::Qcow2, Format::Raw, Format::Vhd, Format::Vmdk];
+
+/// The disk of a machine with one pool and `uki` on its ESP, as `format`.
+fn written(at: &Path, format: Format, uki: &[u8]) -> PathBuf {
+    let layout = Layout {
+        guid: guid(0),
+        esp: guid(1),
+        uki,
+        data: vec![Data {
+            name: "data".to_owned(),
+            bytes: 64 << 20,
+            guid: guid(2),
+            filesystem: None,
+        }],
+    };
+    let laid = disk::lay_out(&layout).expect("laid out");
+    let extents = laid.extents(&layout.data);
+    let disk = Disk {
+        sectors: laid.sectors(),
+        extents: &extents,
+    };
+    let path = at.join(format!("disk.{format:?}").to_ascii_lowercase());
+    let mut file = File::create(&path).expect("a writable file");
+    match format {
+        Format::Qcow2 => drop(qcow2::write(&disk, &mut file).expect("written")),
+        Format::Raw => drop(raw::write(&disk, &mut file).expect("written")),
+        Format::Vhd => drop(vhd::write(&disk, [5; 16], &mut file).expect("written")),
+        Format::Vmdk => drop(vmdk::write(&disk, "disk.vmdk", 7, &mut file).expect("written")),
+        Format::Uki => unreachable!("a UKI is not a disk"),
+    }
+    path
+}
+
+/// Overwrite the file at `at` with `bytes`.
+fn patch(path: &Path, at: u64, bytes: &[u8]) {
+    use std::io::{Seek as _, SeekFrom, Write as _};
+    let mut file = File::options().write(true).open(path).expect("the file");
+    file.seek(SeekFrom::Start(at)).expect("seeks");
+    file.write_all(bytes).expect("written");
+}
+
+/// What the file holds at `at`.
+fn peek<const N: usize>(path: &Path, at: u64) -> [u8; N] {
+    use std::io::{Read as _, Seek as _, SeekFrom};
+    let mut file = File::open(path).expect("the file");
+    file.seek(SeekFrom::Start(at)).expect("seeks");
+    let mut bytes = [0u8; N];
+    file.read_exact(&mut bytes).expect("read");
+    bytes
+}
+
+/// Why the file is refused, which must say which file it was.
+fn refused(path: &Path) -> String {
+    let error = read::image(path)
+        .err()
+        .unwrap_or_else(|| panic!("{} is read", path.display()))
+        .to_string();
+    assert!(
+        error.starts_with(&path.display().to_string()),
+        "the error names the file: {error}"
+    );
+    error
+}
+
+#[test]
+fn a_uki_is_read_as_it_is() {
+    let at = place("uki");
+    let uki = uki();
+    let path = at.join("image.efi");
+    std::fs::write(&path, &uki).expect("written");
+    let read = read::image(&path).expect("read");
+    assert_eq!(read.format, Format::Uki);
+    assert_eq!(differs(&read.uki, &uki), None);
+    let _ = std::fs::remove_dir_all(&at);
+}
+
+#[test]
+fn the_uki_on_a_disk_is_read_back_out_of_every_format_byte_for_byte() {
+    let at = place("formats");
+    let uki = uki();
+    for format in FORMATS {
+        let path = written(&at, format, &uki);
+        let read = read::image(&path).unwrap_or_else(|error| panic!("{format:?}: {error}"));
+        assert_eq!(read.format, format, "what the file is");
+        assert_eq!(
+            differs(&read.uki, &uki),
+            None,
+            "{format:?}: another UKI was read back"
+        );
+    }
+    // An empty file is a file on FAT too: the firmware would find nothing to
+    // start, and the reader says it found nothing.
+    let path = written(&at, Format::Qcow2, b"");
+    assert_eq!(read::image(&path).expect("read").uki, b"");
+    let _ = std::fs::remove_dir_all(&at);
+}
+
+#[test]
+fn what_is_no_image_is_refused_by_what_it_lacks() {
+    let at = place("nothing");
+    let text = at.join("notes.txt");
+    std::fs::write(&text, "not a disk\n".repeat(200)).expect("written");
+    assert!(refused(&text).contains("no GPT"));
+
+    let empty = at.join("empty");
+    std::fs::write(&empty, b"").expect("written");
+    assert!(matches!(read::image(&empty), Err(read::Error::Io { .. })));
+
+    // A disk whose only partition of the ESP's type is now another type: what
+    // the firmware looks for is not there, wherever the UKI's bytes are.
+    let raw = written(&at, Format::Raw, &uki());
+    let first_entry = 2 * 512;
+    patch(&raw, first_entry, &guid(9).bytes());
+    assert!(refused(&raw).contains("no EFI System Partition"));
+
+    // A disk whose ESP holds no boot file.
+    let raw = written(&at, Format::Raw, &uki());
+    let (esp, _) = disk::place(disk::ESP, &[]).esp;
+    let boot: [u8; 512] = peek(&raw, esp * 512);
+    let reserved = u64::from(u16::from_le_bytes([boot[14], boot[15]]));
+    let tables =
+        u64::from(boot[16]) * u64::from(u32::from_le_bytes(boot[36..40].try_into().expect("four")));
+    let root = (esp + reserved + tables) * 512;
+    let mut entry: [u8; 32] = peek(&raw, root);
+    assert_eq!(
+        &entry[..11],
+        b"EFI        ",
+        "the root directory's first entry"
+    );
+    entry[..11].copy_from_slice(b"LINUX      ");
+    patch(&raw, root, &entry);
+    assert!(refused(&raw).contains("no EFI/BOOT/BOOTX64.EFI"));
+    let _ = std::fs::remove_dir_all(&at);
+}
+
+#[test]
+fn what_this_does_not_read_is_refused_by_name_rather_than_read_wrong() {
+    let at = place("unread");
+    let uki = uki();
+
+    let vhd = written(&at, Format::Vhd, &uki);
+    let length = std::fs::metadata(&vhd).expect("there").len();
+    patch(&vhd, length - 512 + 60, &3u32.to_be_bytes());
+    assert!(refused(&vhd).contains("a VHD of type 3"), "a dynamic VHD");
+
+    let with_backing = written(&at, Format::Qcow2, &uki);
+    patch(&with_backing, 8, &4096u64.to_be_bytes());
+    assert!(refused(&with_backing).contains("backing file"));
+
+    // Extended second-level entries, which are twice as long.
+    let extended = written(&at, Format::Qcow2, &uki);
+    patch(&extended, 72, &(1u64 << 4).to_be_bytes());
+    assert!(refused(&extended).contains("features this does not read (0x10)"));
+
+    let compressed = written(&at, Format::Qcow2, &uki);
+    let l1_at = u64::from_be_bytes(peek(&compressed, 40));
+    let l2_at = u64::from_be_bytes(peek(&compressed, l1_at)) & 0x00ff_ffff_ffff_fe00;
+    let first = u64::from_be_bytes(peek(&compressed, l2_at));
+    assert_ne!(first, 0, "the partition table's cluster is in the file");
+    patch(&compressed, l2_at, &(first | 1 << 62).to_be_bytes());
+    assert!(refused(&compressed).contains("compressed qcow2 cluster"));
+
+    let monolithic = written(&at, Format::Vmdk, &uki);
+    let flags = u32::from_le_bytes(peek(&monolithic, 8));
+    patch(&monolithic, 8, &(flags & !(1 << 16)).to_le_bytes());
+    assert!(refused(&monolithic).contains("not stream-optimised"));
+    let _ = std::fs::remove_dir_all(&at);
+}
+
+#[test]
+fn what_a_file_says_of_itself_does_not_make_the_reader_allocate_or_go_round() {
+    let at = place("hostile");
+    let uki = uki();
+
+    // A first table of four billion entries: 32 GiB, were it believed.
+    let huge = written(&at, Format::Qcow2, &uki);
+    patch(&huge, 36, &u32::MAX.to_be_bytes());
+    assert!(refused(&huge).contains("first table of"));
+
+    // A grain said to be four gibibytes compressed.
+    let vmdk = written(&at, Format::Vmdk, &uki);
+    let first_grain = 128 * 512;
+    patch(&vmdk, first_grain + 8, &u32::MAX.to_le_bytes());
+    assert!(refused(&vmdk).contains("compressed bytes"));
+
+    // A grain that inflates to twice a grain: a bomb, in a small way.
+    let vmdk = written(&at, Format::Vmdk, &uki);
+    let mut bomb = flate2::write::ZlibEncoder::new(Vec::new(), flate2::Compression::best());
+    std::io::Write::write_all(&mut bomb, &vec![0u8; 2 * 65_536]).expect("compressed");
+    let bomb = bomb.finish().expect("compressed");
+    let held = u32::from_le_bytes(peek(&vmdk, first_grain + 8));
+    assert!(bomb.len() <= held as usize, "it fits where the grain was");
+    patch(
+        &vmdk,
+        first_grain + 8,
+        &u32::try_from(bomb.len()).expect("small").to_le_bytes(),
+    );
+    patch(&vmdk, first_grain + 12, &bomb);
+    assert!(refused(&vmdk).contains("inflates past a grain"));
+
+    // A root directory whose chain leads back to itself.
+    let raw = written(&at, Format::Raw, &uki);
+    let (esp, _) = disk::place(disk::ESP, &[]).esp;
+    let boot: [u8; 512] = peek(&raw, esp * 512);
+    let reserved = u64::from(u16::from_le_bytes([boot[14], boot[15]]));
+    let root = u32::from_le_bytes(boot[44..48].try_into().expect("four"));
+    let entry = (esp + reserved) * 512 + u64::from(root) * 4;
+    patch(&raw, entry, &root.to_le_bytes());
+    assert!(refused(&raw).contains(&format!("comes back to cluster {root}")));
+    let _ = std::fs::remove_dir_all(&at);
+}
+
+// --- the oracle --------------------------------------------------------
+
+#[test]
+#[ignore = "an oracle: needs qemu-img, and the mechanism stage runs it"]
+fn what_qemu_img_writes_in_each_format_is_read_the_same() {
+    let at = place("oracle");
+    let uki = uki();
+    let ours = written(&at, Format::Qcow2, &uki);
+    let converted = |name: &str, arguments: &[&str]| -> PathBuf {
+        let out = at.join(name);
+        let found = Command::new("qemu-img")
+            .arg("convert")
+            .args(["-f", "qcow2"])
+            .args(arguments)
+            .arg(&ours)
+            .arg(&out)
+            .output()
+            .expect("qemu-img runs");
+        assert!(
+            found.status.success(),
+            "qemu-img convert {arguments:?}: {}",
+            String::from_utf8_lossy(&found.stderr)
+        );
+        out
+    };
+    for (name, format, arguments) in [
+        ("theirs.qcow2", Format::Qcow2, &["-O", "qcow2"][..]),
+        (
+            "theirs.qcow2-v2",
+            Format::Qcow2,
+            &["-O", "qcow2", "-o", "compat=0.10"][..],
+        ),
+        ("theirs.img", Format::Raw, &["-O", "raw"][..]),
+        (
+            "theirs.vhd",
+            Format::Vhd,
+            &["-O", "vpc", "-o", "subformat=fixed,force_size=on"][..],
+        ),
+        (
+            "theirs.vmdk",
+            Format::Vmdk,
+            &["-O", "vmdk", "-o", "subformat=streamOptimized"][..],
+        ),
+    ] {
+        let path = converted(name, arguments);
+        let read = read::image(&path).unwrap_or_else(|error| panic!("{name}: {error}"));
+        assert_eq!(read.format, format, "{name}");
+        assert_eq!(
+            differs(&read.uki, &uki),
+            None,
+            "{name}: another UKI was read back"
+        );
+    }
+    // What qemu-img compresses, this refuses by name.
+    let compressed = converted("theirs-compressed.qcow2", &["-O", "qcow2", "-c"]);
+    assert!(refused(&compressed).contains("compressed qcow2 cluster"));
+    let _ = std::fs::remove_dir_all(&at);
+}

@@ -12,7 +12,7 @@
 //! The real stub is exercised where the claim is about firmware rather than
 //! about bytes: the QEMU acceptance tests, which boot the result.
 
-use atomos_image::uki::{Error, MAX_IMAGE_SIZE, Payload, Section, open};
+use atomos_image::uki::{Error, MAX_IMAGE_SIZE, Payload, Section, carried, open};
 
 /// What a build makes of these: every payload but the last laid out by
 /// `open`, the last appended where it was opened, and the headers finished --
@@ -537,4 +537,79 @@ fn a_stub_cut_short_after_its_headers_is_refused_rather_than_padded() {
     cut.truncate(keep);
     let error = assemble(&cut, &payloads()).expect_err("refused");
     assert!(error.to_string().contains("cut short"), "{error}");
+}
+
+#[test]
+fn what_an_image_carries_is_read_back_out_of_it_exactly() {
+    // What `atomos test` does with an image it was handed: each section as
+    // it was put in, not as the file pads it.
+    let image = assemble(
+        &Stub::new(3, 67).bytes,
+        &[
+            Payload {
+                section: Section::Claims,
+                data: b"area:facet\t2\tsystem.hostname:4\tfile-equals\t/etc/hostname\tgw\n",
+            },
+            Payload {
+                section: Section::Networks,
+                data: b"",
+            },
+            Payload {
+                section: Section::Linux,
+                data: &[0xAA; 3000],
+            },
+        ],
+    )
+    .expect("assembled");
+    assert_eq!(
+        carried(&image, Section::Claims).expect("there"),
+        b"area:facet\t2\tsystem.hostname:4\tfile-equals\t/etc/hostname\tgw\n"
+    );
+    assert_eq!(carried(&image, Section::Networks).expect("there"), b"");
+    assert_eq!(
+        carried(&image, Section::Linux).expect("there"),
+        &[0xAA; 3000]
+    );
+    // Not there, and said so by name.
+    let Err(Error::Missing(name)) = carried(&image, Section::World) else {
+        panic!("a section the image does not carry");
+    };
+    assert_eq!(name, ".world");
+}
+
+#[test]
+fn what_is_not_an_image_or_not_all_of_one_is_refused_rather_than_read() {
+    let image = assemble(&Stub::new(3, 67).bytes, &payloads()).expect("assembled");
+    // Cut short in the middle of the kernel.
+    let cut = &image[..image.len() - 100];
+    let Err(Error::Unreadable(why)) = carried(cut, Section::Linux) else {
+        panic!("a section past the end");
+    };
+    assert!(why.contains("past the end"), "{why}");
+    for nothing in [&b""[..], b"MZ", b"not an image at all, only words"] {
+        assert!(
+            matches!(carried(nothing, Section::Claims), Err(Error::Unreadable(_))),
+            "{nothing:?}"
+        );
+    }
+    // An MZ header that points at something other than a PE header.
+    let pe = usize::try_from(u32::from_le_bytes(
+        image[0x3C..0x40].try_into().expect("four bytes"),
+    ))
+    .expect("an offset");
+    let mut elsewhere = image.clone();
+    elsewhere[pe..pe + 4].copy_from_slice(b"NE\0\0");
+    let Err(Error::Unreadable(why)) = carried(&elsewhere, Section::Linux) else {
+        panic!("no PE header");
+    };
+    assert!(why.contains("no PE signature"), "{why}");
+    // Cut short inside the section's own header, after its name.
+    let name = image
+        .windows(8)
+        .position(|window| window == b".linux\0\0")
+        .expect("the section table names the kernel");
+    let Err(Error::Unreadable(why)) = carried(&image[..name + 12], Section::Linux) else {
+        panic!("a section header cut short");
+    };
+    assert!(why.contains("cut short"), "{why}");
 }

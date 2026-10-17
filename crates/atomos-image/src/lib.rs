@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The encoders an image is made of: squashfs, the initramfs and the UKI, and
-//! for a disk the FAT filesystem, the GPT and the qcow2 file.
+//! for a disk the FAT filesystem, the GPT and the qcow2 file -- and the one
+//! reader, [`read`], that finds the UKI again in whatever a build wrote.
 //!
 //! squashfs is written here rather than shelled out to `mksquashfs`, and its
 //! compressor is libzstd, linked, behind a trait. See `docs/decisions/0005`,
@@ -17,6 +18,7 @@ pub mod gpt;
 pub mod initramfs;
 pub mod qcow2;
 pub mod raw;
+pub mod read;
 pub mod sparse;
 pub mod squashfs;
 pub mod uki;

@@ -1,0 +1,695 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The UKI in whatever a build wrote: the `.efi` itself, or a disk with it on
+//! its EFI System Partition -- raw, fixed VHD, qcow2 or stream-optimised VMDK.
+//!
+//! What `atomos test` reads an image it is handed with: the claims are in the
+//! UKI's own sections ([`crate::uki::carried`]), and a virtual machine's UKI
+//! is on its disk, where the firmware finds it. So this reads each format the
+//! way a hypervisor does -- the disk a guest sees, wherever the format keeps
+//! each part of it -- then the partition table for the ESP, then FAT32 for
+//! `EFI/BOOT/BOOTX64.EFI`.
+//!
+//! Nothing is read that is not needed: a disk of many gigabytes is opened, not
+//! loaded. Each format is read as it is specified, not only as this project
+//! writes it; what this project never writes -- a qcow2 with compressed
+//! clusters or a backing file, a dynamic VHD -- is refused by name rather than
+//! read wrong.
+//!
+//! The file may be anyone's, so nothing it says is taken on trust: no table is
+//! allocated larger than the format's largest disk needs, no grain inflates
+//! past a grain, and a chain of clusters that loops ends as an error.
+
+use std::fs::File;
+use std::io::{Read, Seek, SeekFrom};
+use std::path::{Path, PathBuf};
+
+use crate::gpt::Kind;
+
+/// What could not be read, and of which file.
+#[derive(Debug, thiserror::Error)]
+pub enum Error {
+    /// The file could not be read.
+    #[error("{}: {source}", path.display())]
+    Io {
+        /// The file.
+        path: PathBuf,
+        /// What the system said.
+        #[source]
+        source: std::io::Error,
+    },
+    /// It is not what it would have to be.
+    #[error("{}: {why}", path.display())]
+    Unreadable {
+        /// The file.
+        path: PathBuf,
+        /// What is wrong with it.
+        why: String,
+    },
+}
+
+/// What a file a build wrote is, as a hypervisor tells the formats apart.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Format {
+    /// The UKI itself, which firmware starts from an ESP.
+    Uki,
+    /// A disk, byte for byte.
+    Raw,
+    /// A fixed VHD: a raw disk and a footer.
+    Vhd,
+    /// A qcow2 file.
+    Qcow2,
+    /// A stream-optimised VMDK.
+    Vmdk,
+}
+
+/// A file a build wrote: what it is, and the UKI it is or carries.
+#[derive(Debug)]
+pub struct Image {
+    /// Its format.
+    pub format: Format,
+    /// The UKI: the file itself, or what the disk holds where the firmware
+    /// looks.
+    pub uki: Vec<u8>,
+}
+
+/// Read the file at `path`.
+///
+/// # Errors
+///
+/// [`Error`]: a file that cannot be read, or holds neither a UKI nor a disk
+/// with one on its ESP.
+pub fn image(path: &Path) -> Result<Image, Error> {
+    let io = |source| Error::Io {
+        path: path.to_owned(),
+        source,
+    };
+    let unreadable = |why: String| Error::Unreadable {
+        path: path.to_owned(),
+        why,
+    };
+    let mut file = File::open(path).map_err(io)?;
+    let length = file.metadata().map_err(io)?.len();
+    let mut start = [0u8; 4];
+    file.read_exact(&mut start).map_err(io)?;
+    file.seek(SeekFrom::Start(0)).map_err(io)?;
+
+    if start[..2] == *b"MZ" {
+        let mut uki = Vec::new();
+        file.read_to_end(&mut uki).map_err(io)?;
+        return Ok(Image {
+            format: Format::Uki,
+            uki,
+        });
+    }
+    let (format, mut disk): (Format, Box<dyn Disk>) = if start == QCOW2_MAGIC {
+        (
+            Format::Qcow2,
+            Box::new(Qcow2::open(file).map_err(unreadable)?),
+        )
+    } else if start == VMDK_MAGIC {
+        (
+            Format::Vmdk,
+            Box::new(Vmdk::open(file, length).map_err(unreadable)?),
+        )
+    } else {
+        match vhd(&mut file, length).map_err(io)? {
+            Some(FIXED_VHD) => (
+                Format::Vhd,
+                Box::new(Raw {
+                    file,
+                    size: length - SECTOR,
+                }),
+            ),
+            Some(other) => {
+                return Err(unreadable(format!(
+                    "a VHD of type {other}, and only a fixed one ({FIXED_VHD}) is read"
+                )));
+            }
+            None => (Format::Raw, Box::new(Raw { file, size: length })),
+        }
+    };
+    let esp = esp(disk.as_mut()).map_err(unreadable)?;
+    let uki = Fat::open(esp)
+        .and_then(Fat::boot_file)
+        .map_err(unreadable)?;
+    Ok(Image { format, uki })
+}
+
+/// A sector, as every one of these formats counts them.
+const SECTOR: u64 = 512;
+
+/// The largest table a reader allocates: QEMU's own limit on a qcow2's first
+/// table, which covers a disk far larger than any configuration declares.
+const LARGEST_TABLE: u64 = 32 << 20;
+
+/// Where the firmware looks, as the error says it is missing.
+const BOOT_FILE: &str = "EFI/BOOT/BOOTX64.EFI";
+
+/// The `N` bytes at `at`, or zeroes for what is past the end.
+fn field<const N: usize>(bytes: &[u8], at: usize) -> [u8; N] {
+    bytes
+        .get(at..)
+        .and_then(<[u8]>::first_chunk)
+        .copied()
+        .unwrap_or([0; N])
+}
+
+/// What a read of `into.len()` bytes at `at` says when it is past `size`.
+fn within(at: u64, length: usize, size: u64, what: &str) -> Result<(), String> {
+    if at.saturating_add(length as u64) > size {
+        return Err(format!("{length} bytes at {at} are past the end of {what}"));
+    }
+    Ok(())
+}
+
+/// A disk a guest sees, read at any offset.
+trait Disk {
+    /// Fill `into` from `at`; what the format does not hold is zeroes.
+    fn read_at(&mut self, at: u64, into: &mut [u8]) -> Result<(), String>;
+}
+
+/// Read `into` from `file` at `at`, saying what was being read where it fails.
+fn read_file_at(file: &mut File, at: u64, into: &mut [u8], what: &str) -> Result<(), String> {
+    file.seek(SeekFrom::Start(at))
+        .and_then(|_| file.read_exact(into))
+        .map_err(|error| format!("{what}: {error}"))
+}
+
+/// A raw disk, or the disk in a fixed VHD, which is a raw one with a footer.
+struct Raw {
+    file: File,
+    size: u64,
+}
+
+impl Disk for Raw {
+    fn read_at(&mut self, at: u64, into: &mut [u8]) -> Result<(), String> {
+        within(at, into.len(), self.size, "the disk")?;
+        read_file_at(&mut self.file, at, into, "the disk")
+    }
+}
+
+/// A fixed VHD's type: its disk is the file but for the footer.
+const FIXED_VHD: u32 = 2;
+
+/// The type of VHD the file is, where it is one: a footer of 512 bytes at its
+/// end, saying `conectix`, and the type at byte 60.
+fn vhd(file: &mut File, length: u64) -> std::io::Result<Option<u32>> {
+    if length < SECTOR {
+        return Ok(None);
+    }
+    let mut footer = [0u8; 512];
+    file.seek(SeekFrom::Start(length - SECTOR))?;
+    file.read_exact(&mut footer)?;
+    file.seek(SeekFrom::Start(0))?;
+    Ok((footer[..8] == *b"conectix").then(|| u32::from_be_bytes(field(&footer, 60))))
+}
+
+/// What a qcow2 file begins with.
+const QCOW2_MAGIC: [u8; 4] = [b'Q', b'F', b'I', 0xfb];
+
+/// The bits of a table entry that are an offset in the file.
+const QCOW2_OFFSET: u64 = 0x00ff_ffff_ffff_fe00;
+
+/// A cluster whose data is compressed, which this project never writes.
+const QCOW2_COMPRESSED: u64 = 1 << 62;
+
+/// The one incompatible feature a reader may ignore: the file was not closed
+/// cleanly, which leaves its reference counts in doubt and not its data.
+const QCOW2_DIRTY: u64 = 1;
+
+/// A qcow2 disk: its clusters, found through two levels of tables.
+struct Qcow2 {
+    file: File,
+    cluster_bits: u32,
+    size: u64,
+    /// The first level: where each second-level table is.
+    l1: Vec<u64>,
+    /// The last second-level table read, by its index in the first: one
+    /// covers half a gibibyte of disk, so a UKI is read through one or two.
+    l2: Option<(usize, Vec<u64>)>,
+}
+
+impl Qcow2 {
+    fn open(mut file: File) -> Result<Self, String> {
+        let mut header = [0u8; 80];
+        read_file_at(&mut file, 0, &mut header, "the qcow2 header")?;
+        let be32 = |at: usize| u32::from_be_bytes(field(&header, at));
+        let be64 = |at: usize| u64::from_be_bytes(field(&header, at));
+        let version = be32(4);
+        if !(2..=3).contains(&version) {
+            return Err(format!("qcow2 version {version}, and 2 and 3 are read"));
+        }
+        // A version 3 file says what a reader must understand to read it at
+        // all.
+        let incompatible = if version == 3 { be64(72) } else { 0 };
+        if incompatible & !QCOW2_DIRTY != 0 {
+            return Err(format!(
+                "a qcow2 with features this does not read ({incompatible:#x}): an external data \
+                 file, another compression, or entries of another size"
+            ));
+        }
+        if be64(8) != 0 {
+            return Err("a qcow2 with a backing file, whose disk is partly elsewhere".to_owned());
+        }
+        if be32(32) != 0 {
+            return Err("an encrypted qcow2".to_owned());
+        }
+        let cluster_bits = be32(20);
+        if !(9..=21).contains(&cluster_bits) {
+            return Err(format!(
+                "qcow2 clusters of 2^{cluster_bits} bytes, which no qcow2 has"
+            ));
+        }
+        let l1_bytes = u64::from(be32(36)) * 8;
+        if l1_bytes > LARGEST_TABLE {
+            return Err(format!("a qcow2 first table of {l1_bytes} bytes"));
+        }
+        let mut l1 = vec![0u8; usize::try_from(l1_bytes).map_err(|_| "a table too large")?];
+        read_file_at(&mut file, be64(40), &mut l1, "the qcow2's first table")?;
+        Ok(Self {
+            file,
+            cluster_bits,
+            size: be64(24),
+            l1: l1
+                .as_chunks()
+                .0
+                .iter()
+                .map(|entry| u64::from_be_bytes(*entry))
+                .collect(),
+            l2: None,
+        })
+    }
+
+    /// Where in the file the cluster holding `at` is, or nothing for one the
+    /// file does not hold, which reads as zeroes.
+    fn cluster(&mut self, at: u64) -> Result<Option<u64>, String> {
+        let per_table = 1u64 << (self.cluster_bits - 3);
+        let index = at >> self.cluster_bits;
+        let table = usize::try_from(index / per_table).map_err(|_| "past the tables")?;
+        let Some(&first) = self.l1.get(table) else {
+            return Ok(None);
+        };
+        let table_at = first & QCOW2_OFFSET;
+        if table_at == 0 {
+            return Ok(None);
+        }
+        if self.l2.as_ref().is_none_or(|(cached, _)| *cached != table) {
+            let mut entries = vec![0u8; 1 << self.cluster_bits];
+            read_file_at(&mut self.file, table_at, &mut entries, "a qcow2 table")?;
+            let entries = entries
+                .as_chunks()
+                .0
+                .iter()
+                .map(|entry| u64::from_be_bytes(*entry))
+                .collect();
+            self.l2 = Some((table, entries));
+        }
+        let entry = self
+            .l2
+            .as_ref()
+            .and_then(|(_, entries)| entries.get(usize::try_from(index % per_table).ok()?))
+            .copied()
+            .unwrap_or(0);
+        if entry & QCOW2_COMPRESSED != 0 {
+            return Err("a compressed qcow2 cluster, which this does not read".to_owned());
+        }
+        // Bit 0 says the cluster reads as zeroes, whatever the offset.
+        let cluster = entry & QCOW2_OFFSET;
+        Ok((cluster != 0 && entry & 1 == 0).then_some(cluster))
+    }
+}
+
+impl Disk for Qcow2 {
+    fn read_at(&mut self, at: u64, into: &mut [u8]) -> Result<(), String> {
+        within(at, into.len(), self.size, "the disk")?;
+        let cluster_size = 1u64 << self.cluster_bits;
+        let mut done = 0;
+        while done < into.len() {
+            let here = at + done as u64;
+            let offset = here % cluster_size;
+            let take = usize::try_from(cluster_size - offset)
+                .unwrap_or(usize::MAX)
+                .min(into.len() - done);
+            let part = &mut into[done..done + take];
+            match self.cluster(here)? {
+                None => part.fill(0),
+                Some(cluster) => {
+                    read_file_at(&mut self.file, cluster + offset, part, "a qcow2 cluster")?;
+                }
+            }
+            done += take;
+        }
+        Ok(())
+    }
+}
+
+/// What a VMDK file begins with.
+const VMDK_MAGIC: [u8; 4] = *b"KDMV";
+
+/// The header's flag for table entries of one meaning a grain of zeroes.
+const VMDK_ZEROED_GRAINS: u32 = 1 << 2;
+
+/// The header's flag for grains that are compressed, behind markers.
+const VMDK_COMPRESSED: u32 = 1 << 16;
+
+/// The largest grain a header may name: 1 MiB, sixteen times what every
+/// writer of the format uses.
+const VMDK_LARGEST_GRAIN: u64 = 1 << 20;
+
+/// A stream-optimised VMDK: grains of compressed data, found through the
+/// directory and the tables its footer points at.
+struct Vmdk {
+    file: File,
+    size: u64,
+    grain: usize,
+    per_table: u64,
+    /// The directory: where each grain table is, in sectors.
+    directory: Vec<u32>,
+    /// Whether a table entry of one is a grain of zeroes.
+    zeroed_grains: bool,
+    /// The last grain read, which the next read is most often in.
+    cached: Option<(u64, Vec<u8>)>,
+}
+
+impl Vmdk {
+    fn open(mut file: File, length: u64) -> Result<Self, String> {
+        let mut header = [0u8; 512];
+        read_file_at(&mut file, 0, &mut header, "the VMDK header")?;
+        let le32 = |header: &[u8; 512], at: usize| u32::from_le_bytes(field(header, at));
+        let le64 = |header: &[u8; 512], at: usize| u64::from_le_bytes(field(header, at));
+        if le32(&header, 8) & VMDK_COMPRESSED == 0 {
+            return Err("a VMDK that is not stream-optimised, which this does not read".to_owned());
+        }
+        // A stream-optimised file says where its directory is in a copy of the
+        // header near its end -- the footer, a sector before the end-of-stream
+        // marker -- and the header at its start says "at the end" with all
+        // ones.
+        if le64(&header, 56) == u64::MAX {
+            let at = length.saturating_sub(2 * SECTOR);
+            read_file_at(&mut file, at, &mut header, "the VMDK footer")?;
+            if header[..4] != VMDK_MAGIC {
+                return Err("a VMDK whose footer is not where the format puts it".to_owned());
+            }
+        }
+        let grain = le64(&header, 20) * SECTOR;
+        let per_table = u64::from(le32(&header, 44));
+        if grain == 0 || grain > VMDK_LARGEST_GRAIN || per_table == 0 {
+            return Err(format!(
+                "a VMDK with grains of {grain} bytes and tables of {per_table}"
+            ));
+        }
+        let size = le64(&header, 12).saturating_mul(SECTOR);
+        let directory_bytes = size.div_ceil(grain * per_table).saturating_mul(4);
+        if directory_bytes > LARGEST_TABLE {
+            return Err(format!("a VMDK directory of {directory_bytes} bytes"));
+        }
+        let mut directory =
+            vec![0u8; usize::try_from(directory_bytes).map_err(|_| "a directory too large")?];
+        let at = le64(&header, 56).saturating_mul(SECTOR);
+        read_file_at(&mut file, at, &mut directory, "the VMDK's directory")?;
+        Ok(Self {
+            file,
+            size,
+            grain: usize::try_from(grain).map_err(|_| "a grain too large")?,
+            per_table,
+            directory: directory
+                .as_chunks()
+                .0
+                .iter()
+                .map(|entry| u32::from_le_bytes(*entry))
+                .collect(),
+            zeroed_grains: le32(&header, 8) & VMDK_ZEROED_GRAINS != 0,
+            cached: None,
+        })
+    }
+
+    /// The grain `index`, inflated, or nothing for one the file does not hold.
+    fn grain(&mut self, index: u64) -> Result<Option<&[u8]>, String> {
+        if self
+            .cached
+            .as_ref()
+            .is_some_and(|(cached, _)| *cached == index)
+        {
+            return Ok(self.cached.as_ref().map(|(_, grain)| grain.as_slice()));
+        }
+        let table = usize::try_from(index / self.per_table).map_err(|_| "past the directory")?;
+        let table_at = u64::from(self.directory.get(table).copied().unwrap_or(0));
+        if table_at == 0 {
+            return Ok(None);
+        }
+        let mut entry = [0u8; 4];
+        let at = table_at * SECTOR + (index % self.per_table) * 4;
+        read_file_at(&mut self.file, at, &mut entry, "a VMDK grain table")?;
+        let grain_at = u64::from(u32::from_le_bytes(entry));
+        // Nought is a grain never written; one, where the header allows it, a
+        // grain written as zeroes. Both read as zeroes.
+        if grain_at == 0 || (grain_at == 1 && self.zeroed_grains) {
+            return Ok(None);
+        }
+        // A marker before each grain: where it goes, in sectors, and how many
+        // compressed bytes follow -- never more than deflate makes of a grain
+        // it cannot compress at all.
+        let mut marker = [0u8; 12];
+        read_file_at(
+            &mut self.file,
+            grain_at * SECTOR,
+            &mut marker,
+            "a VMDK grain",
+        )?;
+        let compressed_length = u32::from_le_bytes(field(&marker, 8));
+        let largest = self.grain + self.grain / 1000 + 64;
+        let compressed_length = usize::try_from(compressed_length)
+            .ok()
+            .filter(|length| *length <= largest)
+            .ok_or_else(|| format!("a VMDK grain of {compressed_length} compressed bytes"))?;
+        let mut compressed = vec![0u8; compressed_length];
+        self.file
+            .read_exact(&mut compressed)
+            .map_err(|error| format!("a VMDK grain: {error}"))?;
+        let mut inflated = Vec::with_capacity(self.grain);
+        flate2::read::ZlibDecoder::new(compressed.as_slice())
+            .take(self.grain as u64 + 1)
+            .read_to_end(&mut inflated)
+            .map_err(|error| format!("a VMDK grain that does not inflate: {error}"))?;
+        if inflated.len() > self.grain {
+            return Err("a VMDK grain that inflates past a grain".to_owned());
+        }
+        inflated.resize(self.grain, 0);
+        self.cached = Some((index, inflated));
+        Ok(self.cached.as_ref().map(|(_, grain)| grain.as_slice()))
+    }
+}
+
+impl Disk for Vmdk {
+    fn read_at(&mut self, at: u64, into: &mut [u8]) -> Result<(), String> {
+        within(at, into.len(), self.size, "the disk")?;
+        let grain = self.grain as u64;
+        let mut done = 0;
+        while done < into.len() {
+            let here = at + done as u64;
+            let offset = usize::try_from(here % grain).unwrap_or(0);
+            let take = (self.grain - offset).min(into.len() - done);
+            let part = &mut into[done..done + take];
+            match self.grain(here / grain)? {
+                None => part.fill(0),
+                Some(bytes) => part.copy_from_slice(&bytes[offset..offset + take]),
+            }
+            done += take;
+        }
+        Ok(())
+    }
+}
+
+/// The EFI System Partition of a disk, read as a disk of its own.
+struct Partition<'a> {
+    disk: &'a mut dyn Disk,
+    at: u64,
+    size: u64,
+}
+
+impl Partition<'_> {
+    fn read_at(&mut self, at: u64, into: &mut [u8]) -> Result<(), String> {
+        within(at, into.len(), self.size, "the EFI System Partition")?;
+        self.disk.read_at(self.at + at, into)
+    }
+}
+
+/// The disk's EFI System Partition, by its type in the GPT.
+fn esp(disk: &mut dyn Disk) -> Result<Partition<'_>, String> {
+    let mut header = [0u8; 92];
+    disk.read_at(SECTOR, &mut header)?;
+    if header[..8] != *b"EFI PART" {
+        return Err("no GPT partition table: not a disk an image is on".to_owned());
+    }
+    let entries_at = u64::from_le_bytes(field(&header, 72)).saturating_mul(SECTOR);
+    let count = u32::from_le_bytes(field(&header, 80));
+    let size = u32::from_le_bytes(field(&header, 84));
+    // An entry is 128 bytes times a power of two; a table holds 128 of them
+    // where it is written by anything this side of a disk utility's options.
+    if size < 128 || !size.is_power_of_two() || size > 4096 || count > 1024 {
+        return Err(format!(
+            "a partition table of {count} entries of {size} bytes, which no GPT is"
+        ));
+    }
+    let esp = Kind::EfiSystem.guid().bytes();
+    let mut entry = vec![0u8; size as usize];
+    for index in 0..u64::from(count) {
+        disk.read_at(entries_at + index * u64::from(size), &mut entry)?;
+        if entry[..16] == esp {
+            let first = u64::from_le_bytes(field(&entry, 32));
+            let last = u64::from_le_bytes(field(&entry, 40));
+            if last < first {
+                return Err("an EFI System Partition that ends before it starts".to_owned());
+            }
+            return Ok(Partition {
+                disk,
+                at: first.saturating_mul(SECTOR),
+                size: (last - first + 1).saturating_mul(SECTOR),
+            });
+        }
+    }
+    Err("no EFI System Partition on the disk".to_owned())
+}
+
+/// The highest cluster number FAT32 has: its entries are 28 bits.
+const FAT32_LAST: u32 = 0x0FFF_FFF6;
+
+/// A directory entry's attribute bits this reads.
+const VOLUME_LABEL: u8 = 0x08;
+const DIRECTORY: u8 = 0x10;
+
+/// A directory entry no longer in use.
+const DELETED: u8 = 0xE5;
+
+/// The most a directory holds: 65 536 entries of 32 bytes, which FAT says and
+/// which bounds the chain of one that loops.
+const DIRECTORY_LARGEST: u64 = 65_536 * 32;
+
+/// The FAT32 filesystem on an EFI System Partition.
+struct Fat<'a> {
+    esp: Partition<'a>,
+    /// Where the first table is, in bytes.
+    table_at: u64,
+    /// Where cluster 2 is, in bytes.
+    data_at: u64,
+    cluster: u64,
+    /// How many clusters the volume has, which no chain is longer than.
+    clusters: u64,
+    root: u32,
+}
+
+impl<'a> Fat<'a> {
+    fn open(mut esp: Partition<'a>) -> Result<Self, String> {
+        let mut boot = [0u8; 512];
+        esp.read_at(0, &mut boot)?;
+        let le16 = |at: usize| u64::from(u16::from_le_bytes(field(&boot, at)));
+        let le32 = |at: usize| u64::from(u32::from_le_bytes(field(&boot, at)));
+        let sector = le16(11);
+        let per_cluster = u64::from(boot[13]);
+        // FAT32 has no root directory of a fixed size, and the size of its
+        // tables in a field of its own: the FAT16 fields for both are nought.
+        if le16(17) != 0 || le16(22) != 0 || boot[510..] != [0x55, 0xAA] {
+            return Err("an EFI System Partition that is not FAT32".to_owned());
+        }
+        if !sector.is_power_of_two() || !(512..=4096).contains(&sector) {
+            return Err(format!("a FAT32 volume of sectors of {sector} bytes"));
+        }
+        if !per_cluster.is_power_of_two() {
+            return Err(format!(
+                "a FAT32 volume of clusters of {per_cluster} sectors"
+            ));
+        }
+        let table_at = le16(14) * sector;
+        let data_at = table_at + u64::from(boot[16]) * le32(36) * sector;
+        let cluster = per_cluster * sector;
+        Ok(Self {
+            clusters: esp.size.saturating_sub(data_at) / cluster,
+            esp,
+            table_at,
+            data_at,
+            cluster,
+            root: u32::from_le_bytes(field(&boot, 44)),
+        })
+    }
+
+    /// The clusters a file or directory is in, in order, as the table chains
+    /// them from its first: as many as it ends after, or `most`.
+    fn chain(&mut self, first: u32, most: u64) -> Result<Vec<u32>, String> {
+        let mut clusters = Vec::new();
+        let mut seen = std::collections::HashSet::new();
+        let mut cluster = first;
+        // Nought is an empty file's first cluster; anything above the last is
+        // the end of a chain.
+        while (2..=FAT32_LAST).contains(&cluster) && (clusters.len() as u64) < most {
+            if u64::from(cluster) - 2 >= self.clusters {
+                return Err(format!(
+                    "a FAT chain through cluster {cluster}, past the volume"
+                ));
+            }
+            if !seen.insert(cluster) {
+                return Err(format!("a FAT chain that comes back to cluster {cluster}"));
+            }
+            clusters.push(cluster);
+            let mut next = [0u8; 4];
+            let at = self.table_at + u64::from(cluster) * 4;
+            self.esp.read_at(at, &mut next)?;
+            cluster = u32::from_le_bytes(next) & 0x0FFF_FFFF;
+        }
+        Ok(clusters)
+    }
+
+    /// The first `length` bytes of what is in these clusters.
+    fn contents(&mut self, clusters: &[u32], length: u64) -> Result<Vec<u8>, String> {
+        let held = clusters.len() as u64 * self.cluster;
+        if length > held {
+            return Err(format!(
+                "a file of {length} bytes in {held} bytes of clusters"
+            ));
+        }
+        let mut out = vec![0u8; usize::try_from(length).map_err(|_| "a file too large")?];
+        let cluster = usize::try_from(self.cluster).map_err(|_| "a cluster too large")?;
+        for (part, number) in out.chunks_mut(cluster).zip(clusters) {
+            let at = self.data_at + (u64::from(*number) - 2) * self.cluster;
+            self.esp.read_at(at, part)?;
+        }
+        Ok(out)
+    }
+
+    /// The entry named `name` -- in the eleven characters of an 8.3 name --
+    /// in the directory at `cluster`: its first cluster and its length.
+    fn find(&mut self, cluster: u32, name: &str, directory: bool) -> Result<(u32, u64), String> {
+        let clusters = self.chain(cluster, DIRECTORY_LARGEST.div_ceil(self.cluster))?;
+        let entries = self.contents(&clusters, clusters.len() as u64 * self.cluster)?;
+        entries
+            .as_chunks::<32>()
+            .0
+            .iter()
+            .take_while(|entry| entry[0] != 0)
+            // Not a deleted entry, a piece of a long name or the volume's
+            // label -- which is eleven characters too, and may say "EFI".
+            .filter(|entry| entry[0] != DELETED && entry[11] & VOLUME_LABEL == 0)
+            .find(|entry| {
+                entry[..11].eq_ignore_ascii_case(name.as_bytes())
+                    && (entry[11] & DIRECTORY != 0) == directory
+            })
+            .map(|entry| {
+                let high = u32::from(u16::from_le_bytes(field(entry, 20)));
+                let low = u32::from(u16::from_le_bytes(field(entry, 26)));
+                (
+                    (high << 16) | low,
+                    u64::from(u32::from_le_bytes(field(entry, 28))),
+                )
+            })
+            .ok_or_else(|| format!("no {BOOT_FILE} on the EFI System Partition"))
+    }
+
+    /// The file the firmware starts.
+    fn boot_file(mut self) -> Result<Vec<u8>, String> {
+        let (efi, _) = self.find(self.root, "EFI        ", true)?;
+        let (boot, _) = self.find(efi, "BOOT       ", true)?;
+        let (first, length) = self.find(boot, "BOOTX64 EFI", false)?;
+        let clusters = self.chain(first, length.div_ceil(self.cluster))?;
+        self.contents(&clusters, length)
+    }
+}

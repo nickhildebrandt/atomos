@@ -143,6 +143,67 @@ pub enum Error {
         /// The memory the loaded image would have spanned.
         size: u64,
     },
+
+    /// What was to be read is not a UKI, or not a whole one.
+    #[error("uki: this is not an image that can be read: {0}")]
+    Unreadable(String),
+
+    /// The image carries no section by that name.
+    #[error(
+        "uki: the image carries no {0} section, so it was built by an atomos from before \
+         images carried one, or not by atomos at all"
+    )]
+    Missing(&'static str),
+}
+
+/// What an image carries in `section`, read out of the finished file.
+///
+/// What `atomos test` asks of an image it is handed: the claims and the
+/// networks are in sections of their own, so nothing has to boot to know what
+/// is to be asked.
+///
+/// # Errors
+///
+/// [`Error::Unreadable`] for a file that is not a PE image or is cut short,
+/// [`Error::Missing`] for one without the section.
+pub fn carried(image: &[u8], section: Section) -> Result<&[u8], Error> {
+    let bad = |why: &str| Error::Unreadable(why.to_owned());
+    let at = |offset: usize, len: usize| image.get(offset..offset.checked_add(len)?);
+    let u16_at = |offset: usize| at(offset, 2).map(|b| u16::from_le_bytes([b[0], b[1]]));
+    let u32_at =
+        |offset: usize| at(offset, 4).map(|b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]));
+    if at(0, 2) != Some(b"MZ".as_slice()) {
+        return Err(bad("no MZ signature"));
+    }
+    let pe = u32_at(0x3C)
+        .and_then(|pe| usize::try_from(pe).ok())
+        .ok_or_else(|| bad("too short"))?;
+    if at(pe, 4) != Some(b"PE\0\0".as_slice()) {
+        return Err(bad("no PE signature where the MZ header points"));
+    }
+    let count = u16_at(pe + 6).ok_or_else(|| bad("no COFF header"))?;
+    let optional = u16_at(pe + 20).ok_or_else(|| bad("no COFF header"))?;
+    let table = pe + 24 + usize::from(optional);
+    let mut wanted = [0u8; 8];
+    wanted[..section.name().len()].copy_from_slice(section.name().as_bytes());
+    for index in 0..usize::from(count) {
+        let entry = table + index * SECTION_HEADER_SIZE as usize;
+        if at(entry, 8) != Some(wanted.as_slice()) {
+            continue;
+        }
+        let (Some(size), Some(raw), Some(pointer)) =
+            (u32_at(entry + 8), u32_at(entry + 16), u32_at(entry + 20))
+        else {
+            return Err(bad("a section header is cut short"));
+        };
+        // What was put there is the section's own size; the file pads it to
+        // its alignment.
+        let length = usize::try_from(size.min(raw)).map_err(|_| bad("a section too large"))?;
+        let offset = usize::try_from(pointer).map_err(|_| bad("a section past the end"))?;
+        return at(offset, length)
+            .ok_or_else(|| bad("a section's data is past the end of the file"));
+    }
+    Err(Error::Missing(section.name()))
 }
 
 /// Append `payloads` to `stub`, and the start of one more section — `last` —

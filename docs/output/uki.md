@@ -123,6 +123,16 @@ as well, by its own message, rather than added up until it wraps.
 | A stub over 16 MiB, or one whose sections end past 2 GiB | No real stub comes near either, and refusing them is what keeps the offsets read out of one from wrapping when they are added up |
 | An image past the size limit | As above |
 
+## Reading a section back
+
+`atomos test` reads `.claims`, `.nets` and `.world` out of an image it is
+handed, without booting it: `uki::carried` finds a section by its name in the
+section table and answers its bytes -- as many as the section says it holds,
+not the padding the file aligns it to. What is not a PE file, a section header
+cut short, a section whose bytes run past the end of the file, and a section the
+image does not carry are each refused by name. A disk's UKI is read off it
+first, by [the disk reader](disks.md#read-back).
+
 ## What is checked
 
 The assembler is a pure function, so most of it is proven without a machine:

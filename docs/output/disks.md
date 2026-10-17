@@ -66,10 +66,40 @@ and the file given the disk's length, so that the rest is a hole. A disk of six
 gigabytes is two hundred megabytes on the machine that built it, and six
 gigabytes to anybody who reads it.
 
+## Read back
+
+`atomos test <image>` is handed whatever a build wrote, on whatever machine, and
+reads the claims out of the UKI on it (`atomos_image::read`): a `.efi` is the
+UKI; a disk is read in its format as a hypervisor reads it -- the disk a guest
+sees, wherever the format keeps each part of it -- then the partition table for
+the partition of the ESP's type, then FAT32 for `EFI/BOOT/BOOTX64.EFI`, which
+is what the firmware starts. A disk of gigabytes is opened, not loaded: the
+reader reads the table, the directories and the file's clusters, and nothing
+else.
+
+Each format is read as it is specified, not only as this project writes it, so
+a disk converted by `qemu-img` reads the same: a qcow2 of version 2 or 3 laid
+out as `qemu-img` lays it out, a stream-optimised VMDK whose grains of zeroes
+are entries of one. What this project never writes, and a reader would have to
+guess at, is refused by name: a qcow2 with a backing file, compressed clusters,
+encryption or an incompatible feature beyond "not closed cleanly"; a dynamic or
+differencing VHD; a VMDK that is not stream-optimised.
+
+The file may be anyone's, so nothing it says of itself is taken on trust: no
+table is allocated larger than 32 MiB -- QEMU's own limit on a qcow2's first
+table, which covers a disk far past any a configuration declares -- no grain is
+taken that is longer than deflate makes of a grain, none inflates past a grain,
+and a chain of clusters that comes back on itself is an error rather than a
+loop. The checksums of the partition table are not checked: what is read is
+held to being a UKI whose sections parse, which a damaged table does not give.
+
 ## What checks them
 
 Each format is read back, by a reader in the tests and by `qemu-img` in the
-`mechanism` stage, as the disk that was written, byte for byte (§7). The
+`mechanism` stage, as the disk that was written, byte for byte (§7). The disk
+reader is held to the UKI each format was written with, to what `qemu-img`
+writes in each format, and to refusing, by name, every kind of file above it
+does not read and every hostile size and loop. The
 acceptance test builds the `runner` example in all four, boots the qcow2, and
 has `qemu-img compare` hold every other format to it; the gateway boots from its
 UKI. Every file's hash is `sha256sum`'s, and is what the record says.

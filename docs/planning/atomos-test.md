@@ -64,5 +64,8 @@ that KVM is — before anything is built.
    **Built**, for the one claim about unbuilt work every machine made: the
    first boot's.
 3. Reading them back out of a UKI and out of a virtual machine's disk.
+   **Built**: [a section out of a UKI](../output/uki.md#reading-a-section-back),
+   and [the UKI out of a disk](../output/disks.md#read-back) in each of the four
+   formats.
 4. The QEMU runner in the command line, under its exception: `atomos test`.
 5. `build --test` running it.
