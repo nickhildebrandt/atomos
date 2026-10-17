@@ -456,3 +456,100 @@ fn a_key_in_text_that_is_not_utf8_is_found_the_long_way() {
         Err(audit::Carries::Secret { .. })
     ));
 }
+
+/// A tree whose dpkg status holds these paragraphs.
+fn installed(paragraphs: &[&str]) -> Rootfs {
+    let mut entries = std::collections::BTreeMap::new();
+    for directory in ["var", "var/lib", "var/lib/dpkg"] {
+        entries.insert(directory.to_owned(), Entry::directory(0o755));
+    }
+    entries.insert(
+        "var/lib/dpkg/status".to_owned(),
+        Entry::file(paragraphs.join("\n\n"), 0o644),
+    );
+    Rootfs::seeded(entries).expect("a tree the image can hold")
+}
+
+/// Debian's rsyslog, as dpkg records it installed: what it provides is what
+/// makes it a log daemon, and the description runs over several lines.
+const RSYSLOG: &str = "Package: rsyslog\n\
+    Status: install ok installed\n\
+    Version: 8.2504.0-1\n\
+    Provides: linux-kernel-log-daemon, system-log-daemon\n\
+    Depends: libc6 (>= 2.38), libsystemd0 (>= 209)\n\
+    Description: reliable system and kernel logging daemon\n \
+    Rsyslog is a multi-threaded implementation of syslogd.\n \
+    Provides: nothing, this is the description";
+
+const LOGROTATE: &str = "Package: logrotate\n\
+    Status: install ok installed\n\
+    Depends: cron | anacron | cron-daemon | systemd-sysv, libacl1, libc6 (>= 2.38)";
+
+#[test]
+fn a_log_daemon_is_refused_naming_what_brought_it() {
+    // What an operator would change is the package they asked for, so that is
+    // the one the refusal ends with -- found through the virtual name it
+    // depends on, which is how most packages ask for a log daemon.
+    let image = installed(&[
+        "Package: libc6\nStatus: install ok installed",
+        RSYSLOG,
+        "Package: sympa\nStatus: install ok installed\nVersion: 6.2\n\
+         Depends: libc6:amd64 (>= 2.34), rsyslog | system-log-daemon",
+    ]);
+    let Err(refused) = audit::fit_to_ship(&image) else {
+        panic!("rsyslog is a log daemon");
+    };
+    let audit::Carries::OwnLog {
+        package,
+        what,
+        wanted_by,
+    } = &refused
+    else {
+        panic!("refused for something else: {refused}");
+    };
+    assert_eq!(package, "rsyslog");
+    assert_eq!(*what, "a log daemon");
+    assert_eq!(wanted_by.as_deref(), Some("sympa"));
+    let said = refused.to_string();
+    assert!(said.contains("which sympa depends on"), "{said}");
+    assert!(said.contains("journal"), "{said}");
+    assert!(said.ends_with("Take sympa out of `packages`"), "{said}");
+}
+
+#[test]
+fn log_rotation_is_refused_and_named_when_nothing_asked_for_it() {
+    let Err(refused) = audit::fit_to_ship(&installed(&[LOGROTATE])) else {
+        panic!("logrotate rotates logs");
+    };
+    let said = refused.to_string();
+    assert!(
+        said.starts_with("the finished image holds logrotate, which rotates log files, and"),
+        "{said}"
+    );
+    assert!(said.ends_with("Take logrotate out of `packages`"), "{said}");
+}
+
+#[test]
+fn what_only_resembles_a_log_daemon_is_not_refused() {
+    // A rule that stopped a build doing nothing wrong is a rule somebody
+    // switches off. Removed with its configuration kept is not installed; a
+    // package that only recommends or suggests one did not bring it; busybox
+    // has a syslogd in it and provides no log daemon; and a description that
+    // says "Provides:" on a line of its own is a description.
+    let image = installed(&[
+        "Package: rsyslog\nStatus: deinstall ok config-files\n\
+         Provides: linux-kernel-log-daemon, system-log-daemon",
+        "Package: busybox\nStatus: install ok installed",
+        "Package: nginx\nStatus: install ok installed\nRecommends: logrotate\n\
+         Suggests: rsyslog | system-log-daemon",
+        "Package: logrotate-doc\nStatus: install ok installed",
+        "Package: notes\nStatus: install ok installed\nDescription: words\n \
+         Provides: system-log-daemon",
+    ]);
+    assert!(audit::fit_to_ship(&image).is_ok());
+}
+
+#[test]
+fn an_image_without_a_package_database_holds_no_log_daemon() {
+    assert!(audit::fit_to_ship(&holding("etc/hostname", "gw01\n")).is_ok());
+}

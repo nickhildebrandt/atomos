@@ -9,7 +9,7 @@
 //! itself. In between there is exactly one moment at which "this is what will
 //! ship" is a true statement, and this is it.
 //!
-//! ## Four rules
+//! ## Five rules
 //!
 //! **Private key material.** A private key inside the image is the same private key on
 //! every machine built from that configuration, which is the fault the `ssh`
@@ -43,6 +43,13 @@
 //! alias -- and what the package meant to start quietly stops being started. A
 //! module can only ask about the packages installed before it; the package
 //! that ships the unit may come later. Here every package is in.
+//!
+//! **A log of its own.** Everything an atomos machine runs logs to the journal
+//! (the owner's rule, 2026-10-17): no log daemon beside it and nothing that
+//! rotates log files nobody should be writing. Neither is in Debian's minimal
+//! system, so one that is here came with a package somebody asked for --
+//! which is named, since that is the line to change. Debian says what a log
+//! daemon is: every one provides `system-log-daemon`.
 //!
 //! **It refuses rather than warns.** §12: an image that carries a secret is not
 //! an image to ship with a note attached.
@@ -99,6 +106,15 @@ fn holds_a_private_key(contents: &[u8]) -> bool {
 /// is written on the first boot.
 const AN_IDENTITY: &[&str] = &["etc/machine-id", "var/lib/dbus/machine-id"];
 
+/// What a log daemon provides, as Debian names it: every one provides both.
+const A_LOG_DAEMON: &[&str] = &["system-log-daemon", "linux-kernel-log-daemon"];
+
+/// The program that rotates log files.
+const ROTATES_LOGS: &str = "logrotate";
+
+/// Where dpkg says what is installed.
+const INSTALLED: &str = "/var/lib/dpkg/status";
+
 /// The image carries something it must not.
 #[derive(Debug, thiserror::Error)]
 pub enum Carries {
@@ -139,6 +155,23 @@ pub enum Carries {
         path: String,
         /// The packaged unit, or the alias, it takes the place of.
         unit: String,
+    },
+
+    /// A log daemon, or log rotation, beside the journal.
+    #[error(
+        "the finished image holds {package}, {what}{wanted}, and an atomos machine logs \
+         everything to the journal, with no log daemon and no log rotation beside it. Take \
+         {remedy} out of `packages`",
+        wanted = wanted_by.as_ref().map(|by| format!(", which {by} depends on")).unwrap_or_default(),
+        remedy = wanted_by.as_deref().unwrap_or(package),
+    )]
+    OwnLog {
+        /// The package.
+        package: String,
+        /// What it is.
+        what: &'static str,
+        /// The installed package that depends on it, if one does.
+        wanted_by: Option<String>,
     },
 
     /// An identity the build machine or its sandbox decided.
@@ -205,7 +238,8 @@ pub fn fit_to_ship(image: &Rootfs) -> Result<(), Carries> {
             });
         }
     }
-    no_unit_in_a_packaged_ones_place(image)
+    no_unit_in_a_packaged_ones_place(image)?;
+    no_log_of_its_own(image)
 }
 
 /// The first file, in path order, that holds a private key.
@@ -288,6 +322,100 @@ fn no_unit_in_a_packaged_ones_place(image: &Rootfs) -> Result<(), Carries> {
                 unit: name,
             });
         }
+    }
+    Ok(())
+}
+
+/// One package as dpkg's status file has it: its fields, by name.
+struct Package<'a>(Vec<(&'a str, String)>);
+
+impl<'a> Package<'a> {
+    /// Every package in a status file, a paragraph each, a line that starts
+    /// with a space continuing the field above it.
+    fn all(status: &'a str) -> Vec<Self> {
+        status
+            .split("\n\n")
+            .map(|paragraph| {
+                let mut fields: Vec<(&str, String)> = Vec::new();
+                for line in paragraph.lines() {
+                    if line.starts_with([' ', '\t']) {
+                        if let Some((_, value)) = fields.last_mut() {
+                            value.push(' ');
+                            value.push_str(line.trim());
+                        }
+                    } else if let Some((name, value)) = line.split_once(':') {
+                        fields.push((name, value.trim().to_owned()));
+                    }
+                }
+                Self(fields)
+            })
+            .collect()
+    }
+
+    fn field(&self, name: &str) -> &str {
+        self.0
+            .iter()
+            .find(|(field, _)| field.eq_ignore_ascii_case(name))
+            .map_or("", |(_, value)| value.as_str())
+    }
+
+    fn name(&self) -> &str {
+        self.field("Package")
+    }
+
+    /// Installed, rather than removed with its configuration kept.
+    fn installed(&self) -> bool {
+        self.field("Status").ends_with(" installed")
+    }
+
+    /// The names in a list of relations -- `a (>= 1), b:any | c` -- without
+    /// versions, architectures or which alternative is which.
+    fn names_in(&self, field: &str) -> Vec<&str> {
+        self.field(field)
+            .split([',', '|'])
+            .filter_map(|relation| relation.split_whitespace().next())
+            .map(|name| name.split(':').next().unwrap_or(name))
+            .filter(|name| !name.is_empty())
+            .collect()
+    }
+
+    fn depends_on(&self, names: &[&str]) -> bool {
+        ["Pre-Depends", "Depends"]
+            .iter()
+            .any(|field| self.names_in(field).iter().any(|name| names.contains(name)))
+    }
+}
+
+/// The fifth rule: nothing that keeps a log of its own beside the journal.
+fn no_log_of_its_own(image: &Rootfs) -> Result<(), Carries> {
+    let Some(status) = image.read(INSTALLED) else {
+        return Ok(());
+    };
+    let status = String::from_utf8_lossy(status);
+    let installed: Vec<Package<'_>> = Package::all(&status)
+        .into_iter()
+        .filter(Package::installed)
+        .collect();
+    for package in &installed {
+        let provides = package.names_in("Provides");
+        let what = if package.name() == ROTATES_LOGS {
+            "which rotates log files"
+        } else if provides.iter().any(|name| A_LOG_DAEMON.contains(name)) {
+            "a log daemon"
+        } else {
+            continue;
+        };
+        let mut known_as = provides;
+        known_as.push(package.name());
+        let wanted_by = installed
+            .iter()
+            .find(|other| other.name() != package.name() && other.depends_on(&known_as))
+            .map(|other| other.name().to_owned());
+        return Err(Carries::OwnLog {
+            package: package.name().to_owned(),
+            what,
+            wanted_by,
+        });
     }
     Ok(())
 }
