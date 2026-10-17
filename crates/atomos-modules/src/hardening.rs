@@ -199,6 +199,42 @@ const ALWAYS: &[(&str, &str)] = &[
     // IPv6 is not partially supported. It is off, and "off" is checkable.
     ("net.ipv6.conf.all.disable_ipv6", "1"),
     ("net.ipv6.conf.default.disable_ipv6", "1"),
+    // Cut to atomos (§12e, the module's page), against CIS Debian 13 1.5 and
+    // 3.3 and the Kernel Self-Protection Project.
+    //
+    // A redirect from a gateway the machine already uses is still somebody
+    // else deciding where traffic goes (CIS 3.3.x); and an impossible address
+    // is logged on an interface made later, too.
+    ("net.ipv4.conf.*.secure_redirects", "0"),
+    ("net.ipv4.conf.default.log_martians", "1"),
+    // The kernel's own defaults, said so that they are checked: no answer to
+    // a ping sent to a broadcast address, nothing logged for a malformed
+    // ICMP error.
+    ("net.ipv4.icmp_echo_ignore_broadcasts", "1"),
+    ("net.ipv4.icmp_ignore_bogus_error_responses", "1"),
+    // Only a process with the right to may trace another (Yama's mode 2): a
+    // service that is taken over cannot read the memory of the next one.
+    ("kernel.yama.ptrace_scope", "2"),
+    // A program that crashes leaves no copy of its memory behind: not a core
+    // file beside it -- a file of its own (§12d), with whatever secret it
+    // held -- and not one of a program that changed its user. The kernel says
+    // that it crashed, in the journal.
+    ("kernel.core_pattern", "|/bin/false"),
+    ("fs.suid_dumpable", "0"),
+    // What the Kernel Self-Protection Project recommends and nothing here
+    // uses: no line discipline loaded for an account that asks, no other
+    // kernel started with kexec, no magic SysRq keys -- the rescue shell is
+    // how a stuck machine is reached -- and BPF for root alone, hardened.
+    ("dev.tty.ldisc_autoload", "0"),
+    ("kernel.kexec_load_disabled", "1"),
+    ("kernel.sysrq", "0"),
+    ("kernel.unprivileged_bpf_disabled", "1"),
+    ("net.core.bpf_jit_harden", "2"),
+    ("kernel.perf_event_paranoid", "3"),
+    // A FIFO or a file in a directory everybody may write to, sticky, that
+    // somebody else made is not opened for writing by its name.
+    ("fs.protected_fifos", "2"),
+    ("fs.protected_regular", "2"),
 ];
 
 /// The module.

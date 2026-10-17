@@ -56,6 +56,33 @@ const ALWAYS: &[(&str, &str, &str)] = &[
     // IPv6 is not partially supported. It is off, and "off" is checkable.
     ("ipv6/all", "net.ipv6.conf.all.disable_ipv6", "1"),
     ("ipv6/default", "net.ipv6.conf.default.disable_ipv6", "1"),
+    // Cut to atomos (§12e, the hardening module's page).
+    (
+        "martians/default",
+        "net.ipv4.conf.default.log_martians",
+        "1",
+    ),
+    (
+        "icmp/broadcasts",
+        "net.ipv4.icmp_echo_ignore_broadcasts",
+        "1",
+    ),
+    (
+        "icmp/bogus",
+        "net.ipv4.icmp_ignore_bogus_error_responses",
+        "1",
+    ),
+    ("ptrace", "kernel.yama.ptrace_scope", "2"),
+    ("core_dumps", "kernel.core_pattern", "|/bin/false"),
+    ("core_dumps/setuid", "fs.suid_dumpable", "0"),
+    ("ldisc_autoload", "dev.tty.ldisc_autoload", "0"),
+    ("kexec", "kernel.kexec_load_disabled", "1"),
+    ("sysrq", "kernel.sysrq", "0"),
+    ("bpf/unprivileged", "kernel.unprivileged_bpf_disabled", "1"),
+    ("bpf/jit", "net.core.bpf_jit_harden", "2"),
+    ("perf", "kernel.perf_event_paranoid", "3"),
+    ("protected/fifos", "fs.protected_fifos", "2"),
+    ("protected/regular", "fs.protected_regular", "2"),
 ];
 
 /// The most `systemd-analyze security` may score the resolver at, in tenths:
@@ -242,7 +269,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     // And on every interface, not only `all`: the kernel sends a redirect when
     // `all` or the interface says so, and the interfaces that exist at boot
     // were made before any setting was read. `lo` is always one of them.
-    for direction in ["accept", "send"] {
+    for direction in ["accept", "send", "secure"] {
         out.push(Expectation {
             id: format!("hardening:redirects/{direction}/everywhere"),
             level: Level::Three,

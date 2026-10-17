@@ -44,6 +44,17 @@ system's own answer belongs:
 | `kernel.kptr_restrict` | `2` | Costs nothing | yes |
 | `kernel.dmesg_restrict` | `1` | Costs nothing | yes |
 | `net.ipv6.conf.all.disable_ipv6`, `.default.disable_ipv6` | `1` | IPv6 is not partially supported: it is off, and "off" is checkable | both |
+| `net.ipv4.conf.*.secure_redirects` | `0` | A redirect from a gateway the machine already uses is still somebody else deciding where traffic goes (CIS 3.3) | every interface |
+| `net.ipv4.conf.default.log_martians` | `1` | And on an interface made later | yes |
+| `net.ipv4.icmp_echo_ignore_broadcasts`, `icmp_ignore_bogus_error_responses` | `1` | The kernel's own defaults, said so that they are checked | both |
+| `kernel.yama.ptrace_scope` | `2` | Only a process with the right to may trace another: a service that is taken over cannot read the next one's memory (CIS 1.5, KSPP) | yes |
+| `kernel.core_pattern`, `fs.suid_dumpable` | `\|/bin/false`, `0` | A program that crashes leaves no copy of its memory behind — not a core file beside it, a file of its own with whatever secret it held (§12d); the kernel says it crashed, in the journal | both |
+| `dev.tty.ldisc_autoload` | `0` | No line discipline loaded because an account asked for one (KSPP) | yes |
+| `kernel.kexec_load_disabled` | `1` | No other kernel started on top of this one (KSPP) | yes |
+| `kernel.sysrq` | `0` | No magic SysRq keys; a stuck machine is reached through the rescue shell (KSPP) | yes |
+| `kernel.unprivileged_bpf_disabled`, `net.core.bpf_jit_harden` | `1`, `2` | BPF for root alone, for good, and its compiled programs hardened (KSPP) | both |
+| `kernel.perf_event_paranoid` | `3` | No performance counters for an account that is not root — Debian's own value, said | yes |
+| `fs.protected_fifos`, `fs.protected_regular` | `2`, `2` | A FIFO or a file somebody else made in a directory everybody may write to is not opened for writing by its name (KSPP) — both were `0` on an atomos machine | both |
 | `net.ipv4.ip_forward` | `1` or `0` | The role, as above. Written either way: "forwarding is off" is a setting somebody can read, and an absent line is a default somebody has to look up | yes |
 
 ### The blocklist
@@ -127,12 +138,37 @@ part of it:
   beside an ordinary network produces — needs the loose mode. That exception
   belongs with WireGuard when it arrives, not as a weakening of this list.
 
+## Cut to atomos
+
+**Checked:** 2026-10-17
+
+What was read:
+
+- the [CIS Debian Linux 13 Benchmark](https://www.cisecurity.org/benchmark/debian_linux)
+  1.0.0, sections 1.5 (process hardening) and 3.3 (network parameters), read
+  through [ansible-lockdown's DEBIAN13-CIS](https://github.com/ansible-lockdown/DEBIAN13-CIS);
+- the Kernel Self-Protection Project's [recommended settings](https://kspp.github.io/Recommended_Settings);
+- the kernel's own [`sysctl` documentation](https://docs.kernel.org/admin-guide/sysctl/kernel.html)
+  for what each value means on Debian's 6.12.
+
+What was decided: the table above, every line with its reason; what it costs
+and what it changed on a running machine is [measurement 0041](../measurements/0041-kernel.md).
+
+Not taken, each with its reason:
+
+- **`kernel.unprivileged_userns_clone=0`**: the kiosk's browser confines every
+  page in user namespaces of its own, and systemd's `PrivateUsers=` needs them.
+- **Locking module loading** (`kernel.modules_disabled`): hot-plug has to work;
+  what is enforced instead is that only a signed module loads (§12, Q-064).
+- **`kernel.yama.ptrace_scope=3`**, which no reboot undoes: `2` gives root the
+  debugger when it needs one.
+
 ## Tests
 
 | Claim | Level | What is asked | What it proves |
 | --- | --- | --- | --- |
-| `hardening:syncookies`, `rp_filter/…`, `arp_filter/…`, `redirects/accept`, `redirects/send`, `source_route`, `martians`, `aslr`, `kptr`, `dmesg`, `ipv6/…` | L3 | `sysctl -n <key>` on the running machine | The kernel is running with the value, not only a file asking for it. Fourteen claims, one per key marked claimed above |
-| `hardening:redirects/accept/everywhere`, `redirects/send/everywhere` | L3 | `sysctl --all --pattern` over every interface's value says no `= 1` | No interface accepts or sends a redirect — `lo` and the card included, which `all` alone left at `1` |
+| `hardening:syncookies`, `rp_filter/…`, `arp_filter/…`, `redirects/accept`, `redirects/send`, `source_route`, `martians`, `martians/default`, `icmp/…`, `aslr`, `kptr`, `dmesg`, `ipv6/…`, `ptrace`, `core_dumps`, `core_dumps/setuid`, `ldisc_autoload`, `kexec`, `sysrq`, `bpf/…`, `perf`, `protected/…` | L3 | `sysctl -n <key>` on the running machine | The kernel is running with the value, not only a file asking for it. Twenty-eight claims, one per key marked claimed above |
+| `hardening:redirects/accept/everywhere`, `redirects/send/everywhere`, `redirects/secure/everywhere` | L3 | `sysctl --all --pattern` over every interface's value says no `= 1` | No interface accepts, sends or trusts a redirect — `lo` and the card included, which `all` alone left at `1` |
 | `hardening:ip_forward` | L3 | `sysctl -n net.ipv4.ip_forward` is `1` with a provider network and `0` without | Forwarding follows the role — the negative half is the one that catches a router nobody asked for |
 | `hardening:modules/signed_only` | L2 | `/sys/module/module/parameters/sig_enforce` says `Y` | The kernel enforces module signatures |
 | `hardening:modules/lockdown` | L2 | `/sys/kernel/security/lockdown` brackets `[integrity]` | The kernel is in integrity lockdown |
