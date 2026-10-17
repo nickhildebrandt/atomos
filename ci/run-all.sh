@@ -1497,7 +1497,7 @@ CUT_TO_ATOMOS=(firewall hardening journal kiosk)
 
 # The pages written before the rule, each reported as skipped until it has the
 # section. The list only shrinks: a page that has it and is still here fails.
-NOT_YET_CUT=(dnsmasq firewall hardening kiosk networkmanager time)
+NOT_YET_CUT=(dnsmasq firewall hardening kiosk networkmanager)
 
 # How long a check lasts before the page is due again: half a year.
 RECHECK_DAYS=183

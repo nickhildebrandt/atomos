@@ -340,6 +340,21 @@ fn the_clock_is_kept_everywhere_and_answers_where_it_is_served() {
         !ids.iter().any(|id| id.starts_with("time:answers")),
         "{ids:?}"
     );
+    // And on every machine nothing holds chrony's command port, which any
+    // account could reach: the kernel's own list of UDP sockets, read for
+    // port 323 in hex, after the address and before the next column.
+    let closed = check_of(&minimal, "time:command_closed");
+    assert_eq!(
+        closed,
+        Check::CommandSucceeds {
+            argv: argv(&[
+                "sh",
+                "-c",
+                "! grep -q ':0143 ' /proc/net/udp /proc/net/udp6"
+            ])
+        }
+    );
+    assert_eq!(format!("{:04X}", 323), "0143");
 
     let gateway = derive(&config(COHERENT));
     let answers: Vec<_> = gateway

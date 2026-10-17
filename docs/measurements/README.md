@@ -62,3 +62,4 @@ committed because of its size, say precisely how to regenerate it.
 | [0035](0035-the-build-directory.md) | What filled the build directory, what may go, and what does a test build's debug information cost? |
 | [0036](0036-the-journal.md) | What do forwarding to a syslog daemon that is not there, and compressing, cost journald? |
 | [0037](0037-ssh.md) | What does cutting `sshd` to post-quantum key exchange, AES-GCM and no compression cost a login and a transfer, and what does a scanner say? |
+| [0038](0038-time.md) | What does chrony expose on a machine, and what does closing its command port change? |

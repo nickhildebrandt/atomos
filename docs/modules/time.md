@@ -75,7 +75,11 @@ sixty times that. A machine that provides no network has no opening for 123.
   served networks' ranges, and the firewall opens 123/udp only on their
   interfaces.
 - **Rate limited per client**, by the firewall, without anybody asking
-  ([§12](../../CONTRIBUTING.md#everything-has-a-rate-limit-and-nobody-has-to-switch-it-on)).
+  ([§12](../../CONTRIBUTING.md#everything-has-a-rate-limit-and-nobody-has-to-switch-it-on)),
+  and by chrony itself, at its own `ratelimit`.
+- **No command port**: `cmdport 0`. `chronyc` as root reaches chronyd over its
+  Unix socket; the UDP port on the loopback, which every account could reach,
+  is not opened.
 - **No servers of our choosing**, above.
 
 **The daemon runs confined** (Q-091). Debian's unit already confines chrony —
@@ -103,6 +107,37 @@ weight, and still under Debian's own 3.5, so that a drop-in that did not apply
 fails. An oracle holds Debian's unit with the drop-in under it offline, and the
 running machine is asked the same.
 
+## Cut to atomos
+
+**Checked:** 2026-10-17
+
+What was read:
+
+- chrony's [`chrony.conf(5)`](https://manpages.debian.org/trixie/chrony/chrony.conf.5.en.html)
+  as Debian 13 ships it (chrony 4.6.1), and Debian's own `chrony.conf`;
+- the [CIS Debian Linux 13 Benchmark](https://www.cisecurity.org/benchmark/debian_linux)
+  1.0.0, sections 2.3.1.1 and 2.3.3.1 to 2.3.3.3, read through
+  [ansible-lockdown's DEBIAN13-CIS](https://github.com/ansible-lockdown/DEBIAN13-CIS);
+- RFC 8915, Network Time Security, and the servers that offer it — asked of
+  the owner in Q-150.
+
+What was decided:
+
+| For | Decision | Why |
+| --- | --- | --- |
+| Security | `cmdport 0` | The command port on the loopback lets every account drive the daemon that keeps the clock; root's `chronyc` needs only the Unix socket |
+| Security | `ratelimit` where the machine serves time, beside the firewall's limit | A broken or hostile client is answered less, by the daemon as well as by the firewall |
+| Security | One time daemon, a configured source, run as `_chrony`, enabled | CIS 2.3.1.1 and 2.3.3.1 to 2.3.3.3 — as Debian's package and this module already had it |
+| Stability | `makestep 1 3`, `rtcsync`, the leap-second list, as Debian ships them | A clock far off at boot is stepped, three times at most, and the hardware clock follows |
+| Speed | Nothing to change | chronyd's two processes hold 3.8 and 2.4 MB and wake when they poll |
+
+Open, and asked rather than chosen: **authenticated time** (NTS). The pool
+cannot offer it; servers that do are somebody's choice, which this module
+decided not to make — Q-150.
+
+The claim `time:command_closed` asks the kernel that no socket holds the
+command port. What it costs: [measurement 0038](../measurements/0038-time.md).
+
 ## Tests
 
 **Mechanism (L1).** `crates/atomos-modules/tests/time.rs` runs the planner and
@@ -129,6 +164,7 @@ networks:
 | `services:ntp/<network>` | L4 | Port 123 reachable from each `provider` network |
 | `services:ntp_closed/<network>/from/<other>` | L4 | The clock on one network's address does not answer from another network, whatever the routes |
 | `time:kept` | L3 | `chronyc -n tracking` works: chrony runs under its drop-in and answers the program that drives it, over the socket it makes in `/run/chrony` |
+| `time:command_closed` | L3 | No socket holds UDP 323, chrony's command port, in the kernel's own lists (`/proc/net/udp`, `udp6`) |
 | `time:answers/<network>` | L3 | A time request sent to this machine's address on each `provider` network gets the clock's answer to it — asked by `atomos-testd` itself, the way a client asks ([`ntp-answers`](../boot/testd.md#the-file-it-reads)) |
 | `hardening:confined/chrony.service` | L3 | `systemd-analyze security --threshold=32 chrony.service` passes on the running machine |
 | `hardening:running/chrony.service` | L3 | `systemctl show --property=ActiveState` says `ActiveState=active` |

@@ -376,3 +376,39 @@ c. **Leave the claim unbuilt** until some first-boot work needs a marker.
 **My recommendation: a.** Work that asks whether its own result is there is
 the sturdier design, and it is the one every piece of first-boot work already
 has; a marker would be a second answer to a question nobody asks any more.
+
+## Q-150 — Authenticated time: NTS, and whose servers
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-10-17 |
+| **Area** | the `time` module, §12e's cut of it, every machine's clock |
+| **Status** | open — the rest of the time cut is built without it |
+
+Every atomos machine sets its clock from Debian's pool,
+`2.debian.pool.ntp.org`, over plain NTP: anyone on the path between the
+machine and the pool can tell it any time they like, and a machine whose
+clock is wrong accepts expired certificates, refuses valid ones, and writes a
+journal nobody can order. NTS (RFC 8915) authenticates the time with TLS, and
+chrony on Debian 13 speaks it. The pool does not: an NTS server is a named
+server, and the `time` module decided that choosing somebody's servers is not
+this project's business — the distribution's pool, because nothing in the
+configuration asked for a time source.
+
+Servers with NTS and a public promise behind them: Germany's PTB
+(`ptbtime1.ptb.de` to `ptbtime4.ptb.de`, the legal time of Germany), Sweden's
+Netnod (`nts.netnod.se`), and Cloudflare (`time.cloudflare.com`).
+
+a. **NTS by default, from PTB and Netnod**, two operators of national time in
+   two countries — at least three sources, so that one that lies is outvoted
+   — and a `time:` field to name others, NTS or not, for a network with its
+   own clock.
+b. **The pool, as now, and a `time:` field** to name servers, NTS among them,
+   for whoever asks.
+c. **The pool, as now**, and nothing to configure.
+
+**My recommendation: a.** Time is what every certificate and every log on
+the machine stands on; authenticated time from two national institutes is
+the "secure by default" this project means, and a field for a network with
+its own clock is what such a network needs anyway. The cost is a TLS
+handshake per server at start and every few days.

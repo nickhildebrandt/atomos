@@ -145,6 +145,23 @@ fn a_machine_serves_time_exactly_where_it_serves_addresses() {
         !written.contains("192.168.10.1/24"),
         "the host part is cleared rather than trusted to be zero: {written}"
     );
+    assert!(
+        written.contains("\nratelimit\n"),
+        "each client answered at chrony's rate limit: {written}"
+    );
+}
+
+#[test]
+fn no_account_but_root_drives_the_clock() {
+    // The UDP command port on the loopback is every account's; the Unix
+    // socket root's and _chrony's (cut to atomos, the module's page).
+    for source in [GATEWAY, LAPTOP] {
+        let written = text(
+            &build(source, &Recording::default()),
+            "/etc/chrony/conf.d/atomos.conf",
+        );
+        assert!(written.contains("\ncmdport 0\n"), "{written}");
+    }
 }
 
 #[test]
@@ -172,6 +189,7 @@ fn a_machine_that_serves_nothing_answers_nobody() {
     let written = text(&build(LAPTOP, &sandbox), "/etc/chrony/conf.d/atomos.conf");
 
     assert!(!written.contains("allow"), "{written}");
+    assert!(!written.contains("ratelimit"), "nobody to limit: {written}");
     assert!(
         written.contains("answers nobody"),
         "and says so, rather than being an empty file somebody has to interpret: {written}"
@@ -265,7 +283,8 @@ fn chronyd_reads_the_file_this_build_writes_for_it() {
 
     for (what, source, expected) in [
         ("two served networks", GATEWAY, "allow 10.20.16.0/20"),
-        ("none", LAPTOP, ""),
+        ("two served networks", GATEWAY, "ratelimit"),
+        ("none", LAPTOP, "cmdport 0"),
     ] {
         let image = build(source, &Recording::default());
         let file = directory.join("atomos.conf");

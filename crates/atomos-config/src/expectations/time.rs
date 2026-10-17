@@ -8,7 +8,9 @@
 //! and answers the program that drives it, over the socket it makes for that
 //! -- and it **answers** a time request on its address on every network this
 //! machine serves (Q-091). Whether it answers *from* that network is the port
-//! claims' question, asked from there.
+//! claims' question, asked from there. And no account but root drives it:
+//! nothing on the machine holds chrony's command port, which every account
+//! could reach (§12e, the time module's page).
 
 use super::{Check, Expectation, Level, Origin};
 use crate::schema::networks::parse_cidr;
@@ -40,5 +42,19 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
                 },
             })
         });
-    std::iter::once(kept).chain(served).collect()
+    // UDP 323, as the kernel lists every socket bound to it -- in hex, after
+    // the address -- for IPv4 and IPv6: there is none.
+    let closed = Expectation {
+        id: "time:command_closed".to_owned(),
+        level: Level::Three,
+        origin: Origin::defaulted("time"),
+        check: Check::CommandSucceeds {
+            argv: vec![
+                "sh".to_owned(),
+                "-c".to_owned(),
+                "! grep -q ':0143 ' /proc/net/udp /proc/net/udp6".to_owned(),
+            ],
+        },
+    };
+    [kept, closed].into_iter().chain(served).collect()
 }

@@ -31,6 +31,10 @@
 //! - **Nothing else may ask.** A machine that serves no network answers no
 //!   query about the time, because `allow` is what opens it and it is written
 //!   once per served network and nowhere else.
+//! - **Cut to atomos** (§12e, the module's page): chronyd opens no command
+//!   port -- `chronyc` reaches it over its Unix socket, which root and
+//!   `_chrony` alone can open -- and where it serves, it answers each address
+//!   at chrony's own rate limit.
 
 use std::fmt::Write as _;
 
@@ -160,6 +164,20 @@ impl Module for Time {
         for subnet in served.split(' ').filter(|subnet| !subnet.is_empty()) {
             let _ = writeln!(contents, "allow {subnet}");
         }
+        if !served.trim().is_empty() {
+            // Per address: on average one answer every eight seconds, bursts
+            // of eight, which a client that keeps time needs nowhere near; a
+            // broken or hostile one is answered less.
+            contents
+                .push_str("\n# Each client is answered at chrony's own rate limit.\nratelimit\n");
+        }
+        // The UDP command port on the loopback lets every account on the
+        // machine drive chronyd; `chronyc` as root goes through the Unix
+        // socket, which nothing else can open, and needs no port.
+        contents.push_str(
+            "\n# chronyc reaches chronyd over its Unix socket, as root; no UDP command port.\n\
+             cmdport 0\n",
+        );
 
         systemfile::install(
             build.image,
