@@ -1,0 +1,66 @@
+# `atomos test`
+
+How a built image is tested from the command line: `atomos test <image>` on any
+image, and `atomos build --test`, which is the same run straight after a build
+whose failing claim fails the build. The master prompt asks for both
+(sections 21 to 23); Q-144 decided how the claims only a network can answer are
+asked ([the prober](the-prober.md)) and that QEMU and its firmware take an
+exception of their own under §15 for these two commands. The acceptance tests
+have done all of it since the prober was built; this is what the command line
+needs on top.
+
+## What has to be true first
+
+**The claims are in every image.** `atomos test` must work on an image this
+machine did not build, so what is to be asked of it travels with it. Every UKI
+carries three PE sections beside `.osrel` and `.cmdline` — `.claims`,
+`.nets` and `.world`, in the formats the test daemon's specification gives —
+which the firmware stub ignores and `atomos test` reads without booting
+anything. A virtual machine's disk carries its UKI on its ESP, which `atomos
+test` reads through the same layout the build wrote.
+
+**How the networks are wired is in it too.** A network comes up on the socket
+its binding names: a hardware address from the settings, a PCI slot from the
+configuration. `.nets` says each network's binding, so that `atomos test` gives
+the machine the cards it looks for, and the prober a card at the other end of
+each wire.
+
+**What is not built is said, not failed.** Some claims are derived for what
+nothing makes true yet — the first boot's unit, a pool the installer has not
+made. The acceptance tests excuse them by name; a person running `atomos test`
+cannot be asked to. A claim the derivation knows to be about something not
+built carries that, and the daemon reports it as `unbuilt`, with why — not a
+pass, not a failure, and listed in the result, as the summary lists what is not
+built.
+
+## What `atomos test <image>` does
+
+1. Reads the claims, networks, world and wiring out of the image.
+2. Builds the prober — a configuration compiled into atomos, built like any
+   other, kept in the cache — or takes it from there.
+3. Starts the prober, a card on each wire, then the image, its cards where its
+   bindings look for them; the image with as much memory as it asks for.
+4. Reads both daemons' reports off their serial lines: the image's own claims,
+   where it is a test image with the daemon in it; and the prober's, always.
+5. Says the result in the §6 form — each failed claim with the declaration it
+   came from, what was found, and what to do — and exits non-zero on a failure.
+
+An image built without `--test` has no daemon: what is asked from inside it is
+said to be unasked, and only the prober's answers count.
+
+## Exception
+
+QEMU (`qemu-system-x86_64`) and the firmware (`OVMF_CODE_4M.fd`,
+`OVMF_VARS_4M.fd`, from Debian's `ovmf`) are programs and files on the build
+machine that these two commands use, and no other: §15 gets a ninth entry, as
+narrow as the sandbox's, and the preflight check says what is missing — and
+that KVM is — before anything is built.
+
+## Order of work
+
+1. The `.claims`, `.nets` and `.world` sections in every UKI, and the bindings
+   in `.nets`.
+2. `unbuilt` claims, and the excuses in the acceptance tests that they replace.
+3. Reading them back out of a UKI and out of a virtual machine's disk.
+4. The QEMU runner in the command line, under its exception: `atomos test`.
+5. `build --test` running it.

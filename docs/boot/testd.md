@@ -126,16 +126,18 @@ A test image carries a second file beside the claims,
 each, escaped as the claims are —
 
 ```
-<name>	<provider or consumer>	<address>	<VLAN id or ->	<public or ->	<range or ->
+<name>	<provider or consumer>	<address>	<VLAN id or ->	<public or ->	<range or ->	<socket or ->	<tagged, untagged or ->
 ```
 
 — the address as the configuration writes it: `dhcp`, `pppoe`, or an address
-with its prefix. For example, a router that joins the network it reaches the
-world through and runs one of its own, tagged:
+with its prefix; the socket as the settings or the configuration name it, a
+hardware address, a PCI slot or a bond, where the image is bound to one. For
+example, a router that joins the network it reaches the world through on one
+socket and runs one of its own on another, neither bound yet:
 
 ```
-uplink	consumer	dhcp	-	public	-
-private	provider	192.168.10.1/24	10	-	192.168.10.100-192.168.10.200
+uplink	consumer	dhcp	-	public	-	-	-
+private	provider	192.168.10.1/24	10	-	192.168.10.100-192.168.10.200	-	-
 ```
 
 The daemon on the machine itself does not read it: it is for the prober on the

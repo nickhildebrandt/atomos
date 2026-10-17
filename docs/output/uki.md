@@ -18,6 +18,7 @@ sections by name, sets up the command line and hands control to the kernel.
 | `.cmdline` | The kernel command line, as text |
 | `.osrel` | `os-release` contents, so a boot menu can name the entry |
 | `.uname` | The kernel version string, as `uname -r` would print it |
+| `.claims`, `.nets`, `.world` | What the image says of itself to whoever tests it — its claims, its networks and their sockets, the world it expects — which the stub does not read and [`atomos test`](../planning/atomos-test.md) does, without booting it |
 
 The list is closed, and it is closed in the type rather than in a comment. The
 stub looks its payloads up *by name*, which means a misspelled section does not
@@ -34,6 +35,7 @@ what the firmware would merely ignore ([CONTRIBUTING §11b](../../CONTRIBUTING.m
 | `.cmdline` | `atomos.upper_size=80% lockdown=integrity module.sig_enforce=1`; for a virtual machine the console on `tty0` and `ttyS0`; and a serial console when the build was told this one is for a test |
 | `.osrel` | `/usr/lib/os-release` in the image, which the [`identity` module](../modules/README.md) wrote |
 | `.uname` | The kernel version, taken from the name of the kernel that was installed |
+| `.claims`, `.nets`, `.world` | Derived from the configuration, in the formats [the test daemon's specification](../boot/testd.md) gives: the same claims a test image carries for its daemon, on every image, because an image is tested where it is, not only where it was built |
 
 **Everything but the init comes out of the image.** The kernel, the modules
 beside it and the EFI stub are installed into the image by the `kernel` module

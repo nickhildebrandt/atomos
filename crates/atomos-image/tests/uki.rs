@@ -475,15 +475,20 @@ fn a_section_name_cannot_be_misspelled() {
         Section::Cmdline,
         Section::OsRelease,
         Section::Uname,
+        Section::Claims,
+        Section::Networks,
+        Section::World,
     ]
     .iter()
     .map(|section| section.name())
     .collect();
     assert_eq!(
-        names,
+        names[..5],
         [".linux", ".initrd", ".cmdline", ".osrel", ".uname"],
         "these are the names the UEFI stub looks for; they are not ours to change"
     );
+    // And ours, which the stub does not look for and `atomos test` does.
+    assert_eq!(names[5..], [".claims", ".nets", ".world"]);
     for name in names {
         assert!(name.len() <= 8, "{name} does not fit a PE section name");
     }

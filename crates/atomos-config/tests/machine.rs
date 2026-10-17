@@ -19,6 +19,7 @@ fn machine(hostname: &str) -> Machine {
         bound: vec!["office".to_owned()],
         tagged: Vec::new(),
         bonds: Vec::new(),
+        sockets: Vec::new(),
     }
 }
 
@@ -319,6 +320,7 @@ fn a_session_bound_by_its_settings_is_claimed_over_what_they_bound_it_to() {
             bound: vec!["external".to_owned()],
             tagged: vec!["external".to_owned()],
             bonds: Vec::new(),
+            sockets: Vec::new(),
         })
         .expect("bound");
     let over = over(&config).expect("bound tagged");

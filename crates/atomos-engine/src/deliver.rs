@@ -433,6 +433,20 @@ pub fn ingredients(rootfs: &Rootfs, kernel: &Kernel) -> Result<Ingredients, Erro
     })
 }
 
+/// What an image says of itself to whoever tests it: the claims its
+/// configuration makes, its networks and the world it expects, in the
+/// formats the test daemon's specification gives -- carried in sections of
+/// their own, so that `atomos test` reads them without booting the image.
+#[derive(Debug, Clone, Copy)]
+pub struct Testable<'a> {
+    /// The claims.
+    pub claims: &'a str,
+    /// The networks, and their sockets.
+    pub networks: &'a str,
+    /// The world beyond the public network.
+    pub world: &'a str,
+}
+
 /// Start the file a machine is started from: everything in it but the root
 /// filesystem, which the caller packs into [`Unfinished::root`] next.
 ///
@@ -450,6 +464,7 @@ pub fn start(
     rescue: Option<&[u8]>,
     fitting: Fitting<'_>,
     virtual_machine: bool,
+    testable: Testable<'_>,
 ) -> Result<Unfinished, Error> {
     let cmdline = fitting.cmdline(virtual_machine);
 
@@ -485,6 +500,18 @@ pub fn start(
             Payload {
                 section: Section::Uname,
                 data: kernel.version.as_bytes(),
+            },
+            Payload {
+                section: Section::Claims,
+                data: testable.claims.as_bytes(),
+            },
+            Payload {
+                section: Section::Networks,
+                data: testable.networks.as_bytes(),
+            },
+            Payload {
+                section: Section::World,
+                data: testable.world.as_bytes(),
             },
             Payload {
                 section: Section::Linux,

@@ -146,9 +146,9 @@ pub(crate) fn networks(text: &str) -> Result<Vec<Network>, String> {
             continue;
         }
         let fields: Vec<String> = line.split('\t').map(unescape).collect();
-        let [name, role, address, vlan, public, range] = &fields[..] else {
+        let [name, role, address, vlan, public, range, _socket, _tagged] = &fields[..] else {
             return Err(format!(
-                "networks, line {}: {} field(s), and a network is six",
+                "networks, line {}: {} field(s), and a network is eight",
                 index + 1,
                 fields.len()
             ));
@@ -1016,11 +1016,11 @@ mod tests {
 
     /// The networks of a router that joins the world by DHCP and runs one
     /// network, as its test image carries them.
-    const ROUTER: &str = "uplink\tconsumer\tdhcp\t-\tpublic\t-\n\
-        private\tprovider\t192.168.10.1/24\t10\t-\t192.168.10.100-192.168.10.200\n\
-        dmz\tprovider\t172.16.0.1/28\t20\t-\t-\n\
-        office\tconsumer\t10.20.0.5/16\t-\t-\t-\n\
-        isp\tconsumer\tpppoe\t7\t-\t-\n";
+    const ROUTER: &str = "uplink\tconsumer\tdhcp\t-\tpublic\t-\t52:54:00:00:30:01\tuntagged\n\
+        private\tprovider\t192.168.10.1/24\t10\t-\t192.168.10.100-192.168.10.200\ttrunk\ttagged\n\
+        dmz\tprovider\t172.16.0.1/28\t20\t-\t-\tpci-0000:00:12.0\tuntagged\n\
+        office\tconsumer\t10.20.0.5/16\t-\t-\t-\t-\t-\n\
+        isp\tconsumer\tpppoe\t7\t-\t-\t-\t-\n";
 
     #[test]
     fn the_networks_are_read_as_the_build_writes_them() {
@@ -1039,11 +1039,11 @@ mod tests {
         assert_eq!(read[4].address, Address::Pppoe);
         assert!(read[0].public && !read[1].public);
         for bad in [
-            "a\tprovider\t10.0.0.1/24\t-\t-",
-            "a\trouter\t10.0.0.1/24\t-\t-\t-",
-            "a\tprovider\t10.0.0.1/33\t-\t-\t-",
-            "a\tprovider\t10.0.0.1/24\tten\t-\t-",
-            "a\tprovider\t10.0.0.1/24\t-\t-\t10.0.0.5",
+            "a\tprovider\t10.0.0.1/24\t-\t-\t-\t-",
+            "a\trouter\t10.0.0.1/24\t-\t-\t-\t-\t-",
+            "a\tprovider\t10.0.0.1/33\t-\t-\t-\t-\t-",
+            "a\tprovider\t10.0.0.1/24\tten\t-\t-\t-\t-",
+            "a\tprovider\t10.0.0.1/24\t-\t-\t10.0.0.5\t-\t-",
         ] {
             assert!(networks(bad).is_err(), "{bad}");
         }

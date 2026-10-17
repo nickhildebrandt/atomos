@@ -453,6 +453,9 @@ fn packed(
     delivery: &Delivery<'_>,
     cache: &Cache,
 ) -> Result<(deliver::Unfinished, u64), Error> {
+    let claims = expectations::wire::write(&expectations::derive(config));
+    let networks = expectations::wire::networks(config);
+    let world = expectations::wire::world(config);
     let mut unfinished = deliver::start(
         ingredients,
         kernel,
@@ -463,6 +466,11 @@ fn packed(
             .map(|shell| shell.program.as_slice()),
         delivery.fitting,
         config.target_or_default() == Target::Vm,
+        deliver::Testable {
+            claims: &claims,
+            networks: &networks,
+            world: &world,
+        },
     )?;
     let tree = bootstrap::tree(&assembled.rootfs)?;
     // Every block found in the cache rather than compressed again when the

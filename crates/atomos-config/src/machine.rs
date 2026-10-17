@@ -32,6 +32,10 @@ pub struct Machine {
     pub tagged: Vec<String>,
     /// The networks whose port is a bond of sockets (Q-116).
     pub bonds: Vec<Bonded>,
+    /// The socket each bound network is on, as the settings name it: a
+    /// hardware address, a PCI slot (`pci-0000:00:10.0`) or a bond's name.
+    /// What a test run gives the machine to find its networks on.
+    pub sockets: Vec<(String, String)>,
 }
 
 /// A network whose port is a bond of sockets: the bond's device has the

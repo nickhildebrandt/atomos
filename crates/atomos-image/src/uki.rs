@@ -51,6 +51,15 @@ pub enum Section {
     OsRelease,
     /// `.uname` — the kernel version string, as `uname -r` would print it.
     Uname,
+    /// `.claims` — what the configuration claims of the system, as the test
+    /// daemon reads it: what `atomos test` asks of an image it did not build.
+    /// The stub reads no section it does not know.
+    Claims,
+    /// `.nets` — the networks the configuration declares, and their sockets.
+    Networks,
+    /// `.world` — what the configuration expects of the world beyond its
+    /// public network.
+    World,
 }
 
 impl Section {
@@ -63,6 +72,9 @@ impl Section {
             Self::Cmdline => ".cmdline",
             Self::OsRelease => ".osrel",
             Self::Uname => ".uname",
+            Self::Claims => ".claims",
+            Self::Networks => ".nets",
+            Self::World => ".world",
         }
     }
 }

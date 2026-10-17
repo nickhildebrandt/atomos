@@ -42,6 +42,11 @@ fn uki(
         Some(b"a rescue shell"),
         fitting,
         virtual_machine,
+        deliver::Testable {
+            claims: "the claims\n",
+            networks: "the networks\n",
+            world: "the world\n",
+        },
     )?;
     unfinished.root().extend_from_slice(squashfs);
     unfinished.finish()
@@ -150,6 +155,16 @@ fn an_image_with_everything_in_it_becomes_one_file() {
     let haystack = String::from_utf8_lossy(&efi);
     for carried in ["a squashfs", "an init", "rootfs.squashfs", "loop.ko.xz"] {
         assert!(haystack.contains(carried), "{carried} did not travel");
+    }
+    // And what it says of itself to whoever tests it, each in a section of
+    // its own, which `atomos test` reads without booting it.
+    for (section, carried) in [
+        (".claims", "the claims\n"),
+        (".nets", "the networks\n"),
+        (".world", "the world\n"),
+    ] {
+        assert!(haystack.contains(section), "no {section} section");
+        assert!(haystack.contains(carried), "{carried:?} did not travel");
     }
 }
 

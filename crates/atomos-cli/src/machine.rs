@@ -336,6 +336,11 @@ pub(crate) fn bind(config: &mut Config, settings: &Settings, every: bool) -> Res
                     })
                 })
                 .collect(),
+            sockets: settings
+                .networks
+                .iter()
+                .map(|wiring| (wiring.name.clone(), wiring.port.clone()))
+                .collect(),
         })
         .context("the machine")
 }

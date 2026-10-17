@@ -43,8 +43,9 @@ pub fn write(claims: &[Expectation]) -> String {
 /// The networks a configuration declares, as the prober reads them: one line
 /// each -- its name, `provider` or `consumer`, its address as written
 /// (`dhcp`, `pppoe` or an address with its prefix), its VLAN id or `-`,
-/// `public` or `-`, and the range it hands out or `-` -- tab-separated and
-/// escaped as the claims are.
+/// `public` or `-`, the range it hands out or `-`, the socket it is bound to
+/// as the settings name it or `-`, and `tagged`, `untagged` or `-` --
+/// tab-separated and escaped as the claims are.
 ///
 /// What a claim cannot say: which networks there are, and what this machine
 /// is on each, which a machine standing on the other end of every wire needs
@@ -53,6 +54,19 @@ pub fn write(claims: &[Expectation]) -> String {
 pub fn networks(config: &Config) -> String {
     let mut out = String::new();
     for network in &config.networks {
+        let name = network.name.value.as_str();
+        // The machine's binding, where the build was given one; the
+        // configuration's own, where it names the socket itself (Q-119).
+        let socket = config
+            .machine
+            .as_ref()
+            .and_then(|machine| machine.sockets.iter().find(|(bound, _)| bound == name))
+            .map(|(_, socket)| socket.clone())
+            .or_else(|| network.port.as_ref().map(|port| port.value.clone()));
+        let tagged = config.machine.as_ref().map_or_else(
+            || network.tagged.as_ref().is_some_and(|tagged| tagged.value),
+            |machine| machine.tagged.iter().any(|tagged| tagged == name),
+        );
         let fields = [
             network.name.value.clone(),
             match network.role.value {
@@ -75,6 +89,13 @@ pub fn networks(config: &Config) -> String {
                 .dhcp
                 .as_ref()
                 .map_or_else(|| "-".to_owned(), |dhcp| dhcp.range.value.clone()),
+            socket.clone().unwrap_or_else(|| "-".to_owned()),
+            match (&socket, tagged) {
+                (None, _) => "-",
+                (Some(_), true) => "tagged",
+                (Some(_), false) => "untagged",
+            }
+            .to_owned(),
         ];
         out.push_str(
             &fields
@@ -333,6 +354,20 @@ mod tests {
             .take_while(|line| !line.starts_with("```"))
             .collect();
         assert_eq!(super::networks(&config), documented.join("\n") + "\n");
+    }
+
+    #[test]
+    fn a_network_that_names_its_socket_carries_it_and_how_it_arrives() {
+        let config = crate::parse(
+            "gw.yaml",
+            "name: gw\ntarget: vm\nnetworks:\n  - name: uplink\n    role: consumer\n    \
+             address: dhcp\n    public: true\n    port: pci-0000:00:10.0\n    tagged: false\n",
+        )
+        .expect("parses");
+        assert_eq!(
+            super::networks(&config),
+            "uplink\tconsumer\tdhcp\t-\tpublic\t-\tpci-0000:00:10.0\tuntagged\n"
+        );
     }
 
     #[test]
