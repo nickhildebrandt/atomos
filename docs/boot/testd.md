@@ -12,7 +12,7 @@ question from the one it was asked.
 
 ## Why it exists
 
-Every declaration in a configuration becomes a derived expectation — 133 of them
+Every declaration in a configuration becomes a derived expectation — 144 of them
 for `examples/office-gateway.atomos.yaml`, as `atomos validate` counts them. Until something evaluates them on a
 running machine they are a list, and [§7](../../CONTRIBUTING.md) is explicit
 that reading back the file a module just wrote proves nothing: *"assert that the
@@ -30,6 +30,7 @@ the thing that asks.
 | Which time zone the machine is in | It asks the C library for the time twice — once as the machine sees it, once with the zone named — and compares. Correct in every season, and no table of zone abbreviations to keep. Two zones that keep the same time today, Berlin and Paris, are not told apart: what is asked is the time every program reads, and the zone's name is what the `/etc/localtime` claim asks |
 | Whether the clock answers a time request on an address | It asks, the way a client does: one NTP request from a socket of its own, and only a server's reply to that request counts — mode 4, with the request's transmit time given back as its origin. A clock that has nobody to ask yet still answers, saying so, and that is an answer: whether it is synchronised is a question about the networks it asks |
 | That no private key material is under a directory | It can walk it: every regular file, a text file up to 16 MiB and a binary by its beginning, links not followed, and not into `/proc`, `/sys`, `/dev` or `/run`, which are the kernel talking rather than the image. A directory or a file it cannot read fails the claim — what could not be looked at was not seen to hold no key. The machine's own host keys are excused only in its own `/etc/ssh` |
+| That nothing under a directory keeps a log of its own | It can walk it: every regular file but the excused ones, which are the journal's, is a file somebody writes a log into beside the journal. A link is neither followed nor counted — `README` points at systemd's documentation, and a log that is a link to `/dev/null` is a log of nothing — and a directory is no log. A directory it cannot read fails the claim |
 
 | It cannot answer | Who can |
 | --- | --- |
@@ -79,6 +80,7 @@ a carriage return is part of the field it is in.
 | `file-owner` | path, user name |
 | `file-group` | path, group name |
 | `no-private-keys` | directory |
+| `no-log-files` | directory, then each path excused with everything under it; the claim is that no regular file is under the directory but those |
 | `timezone` | the zone, as `tzdata` names it |
 | `keymap` | the layout, as the configuration writes it |
 | `path-is` | path, `file`, `directory` or `anything` |

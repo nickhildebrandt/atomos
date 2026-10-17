@@ -120,6 +120,36 @@ fn a_stateless_image_says_it_is_one_and_a_persistent_one_says_nothing() {
 }
 
 #[test]
+fn the_journal_says_where_it_is_kept_how_long_and_how_much() {
+    // Q-136: on the first pool where there is one, in memory where there is
+    // not -- and whether the days and the size are somebody's or atomos's.
+    let said = about(&decided("name: gw\n"), "journal").clone();
+    assert_eq!(said.decided, "in memory, at most 64 MiB, 90 days");
+    assert!(said.because.contains("no pool"), "{said:?}");
+    assert!(said.because.contains("atomos's own"), "{said:?}");
+
+    let said = about(&decided(WITH_A_POOL), "journal").clone();
+    assert!(
+        said.decided.starts_with("kept on the pool ")
+            && said
+                .decided
+                .ends_with(", 90 days, a tenth of the pool at most"),
+        "{said:?}"
+    );
+
+    let kept = format!("{WITH_A_POOL}journal:\n  keep: 30d\n  size: 2GiB\n");
+    let said = about(&decided(&kept), "journal").clone();
+    assert!(
+        said.decided.ends_with(", 30 days, at most 2GiB"),
+        "{said:?}"
+    );
+    assert!(
+        said.because.contains("what `journal.keep` says"),
+        "{said:?}"
+    );
+}
+
+#[test]
 fn the_order_is_settled_so_two_runs_print_the_same_log() {
     let source = "name: gw\n";
     assert_eq!(decided(source), decided(source));
@@ -131,6 +161,7 @@ fn the_order_is_settled_so_two_runs_print_the_same_log() {
             "forwarding",
             "persistence",
             "first boot",
+            "journal",
             "output"
         ]
     );

@@ -47,25 +47,28 @@ Validate gateway.atomos.yaml · 6 steps
 ┌─ Configuration valid ────────────────────────────────────────────────────────────────────────────┐
 │ File          gateway.atomos.yaml                                                                │
 │ Name          gw                                                                                 │
-│ Description   gateway 2.4.1 (1d17b9b)                                                            │
+│ Description   gateway 2.4.1 (85b6c9c)                                                            │
 │ Packages      0                                                                                  │
 │ Users         0                                                                                  │
-│ Expectations  55                                                                                 │
-│ Build steps   10                                                                                 │
+│ Expectations  61                                                                                 │
+│ Build steps   11                                                                                 │
 ├─ Variables ──────────────────────────────────────────────────────────────────────────────────────┤
 │ release   2.4.1    from a literal                                                                │
-│ revision  1d17b9b  from /usr/bin/git rev-parse --short HEAD                                      │
+│ revision  85b6c9c  from /usr/bin/git rev-parse --short HEAD                                      │
 ├─ Decisions ──────────────────────────────────────────────────────────────────────────────────────┤
-│ resolver     whatever the network hands out  because it is on no network of its own making       │
-│ forwarding   off                             because it is on no network of its own making       │
-│ persistence  none: a stateless image         because no pool is declared, so nothing written     │
-│                                              while it runs outlives a boot, no installer is      │
-│                                              needed, and the checks an installer makes of the    │
-│                                              hardware do not run                                 │
-│ first boot   every boot                      because an installation, which is the default       │
-│                                              target, has no pool to remember it on               │
-│ output       uki                             because `output` is not written, and a machine is   │
-│                                              booted from that                                    │
+│ resolver     whatever the network hands out      because it is on no network of its own making   │
+│ forwarding   off                                 because it is on no network of its own making   │
+│ persistence  none: a stateless image             because no pool is declared, so nothing written │
+│                                                  while it runs outlives a boot, no installer is  │
+│                                                  needed, and the checks an installer makes of    │
+│                                                  the hardware do not run                         │
+│ first boot   every boot                          because an installation, which is the default   │
+│                                                  target, has no pool to remember it on           │
+│ journal      in memory, at most 64 MiB, 90 days  because no pool is declared, so it is lost at   │
+│                                                  every boot; the 90 days are atomos's own, as    │
+│                                                  `journal.keep` is not written                   │
+│ output       uki                                 because `output` is not written, and a machine  │
+│                                                  is booted from that                             │
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -84,19 +87,23 @@ Validate examples/office-gateway.atomos.yaml · 6 steps
 │ Description   Gateway and app host for the Berlin office                                         │
 │ Packages      3                                                                                  │
 │ Users         1                                                                                  │
-│ Expectations  136                                                                                │
-│ Build steps   21                                                                                 │
+│ Expectations  144                                                                                │
+│ Build steps   22                                                                                 │
 │ Secrets       1 named; no vault at examples/office-gateway.atomos.vault                          │
 │ Vault         opened by the TPM, sealed by the installer to this machine's boot measurements     │
 ├─ Decisions ──────────────────────────────────────────────────────────────────────────────────────┤
-│ resolver    this machine, on the loopback  because it serves private                             │
-│ forwarding  on                             because it serves private                             │
-│ first boot  remembered                     because `target: installation` has a pool to remember │
-│                                            it on                                                 │
+│ resolver    this machine, on the loopback   because it serves private                            │
+│ forwarding  on                              because it serves private                            │
+│ first boot  remembered                      because `target: installation` has a pool to         │
+│                                             remember it on                                       │
+│ journal     kept on the pool system, 90     because it is the first pool, and the journal has a  │
+│             days, a tenth of the pool at    subvolume of its own there; the 90 days are atomos's │
+│             most                            own, as `journal.keep` is not written                │
 ├─ Not built yet ──────────────────────────────────────────────────────────────────────────────────┤
 │ storage            each subvolume is mounted from its pool, and no pool is made or encrypted     │
-│                    yet, so each mount fails at boot and a service that keeps its state there     │
-│                    does not start; making the pool is the installer phase                        │
+│                    yet, so each mount fails at boot, a service that keeps its state there does   │
+│                    not start and the journal stays in memory; making the pool is the installer   │
+│                    phase                                                                         │
 │ networks           a network without `port:` does not come up: which socket it is on is the      │
 │                    machine's settings', written by the installer, which is not built --          │
 │                    `--settings` builds the image for one machine whose wiring is known           │
@@ -294,70 +301,76 @@ machine can be started from: a Unified Kernel Image.
 
 ```
 $ atomos build examples/office-gateway.atomos.yaml --output gw.efi
-Build examples/office-gateway.atomos.yaml · 41 steps
- ✓ [ 1/41] Read configuration and resolve variables                                            0.0 s
- ✓ [ 2/41] Check schema and coherence                                                          0.0 s
- ✓ [ 3/41] Check build inputs on this machine                                                  0.0 s
- ✓ [ 4/41] Check secret references against the vault                                           0.0 s
- ✓ [ 5/41] Check output paths and boot programs                                                0.0 s
- ✓ [ 6/41] Open build cache in /home/nick/.cache/atomos                                        0.0 s
- ✓ [ 7/41] Derive build plan                                                                   0.0 s
- ✓ [ 8/41] Check build sandbox                                                                 0.0 s
- ✓ [ 9/41] Fetch base image debian:stable-slim                                                 0.6 s
- ✓ [10/41] Verify signed Debian archive release                                                0.2 s
- ✓ [11/41] Read package indexes                                                                0.0 s
- ✓ [12/41] Fetch rescue shell (busybox-static)                                                 0.0 s
- ✓ [13/41] Configure firewall (nftables): deny by default, 6 openings, 1 forwarding route      2.5 s
- ✓ [14/41] Install Linux kernel and microcode                                                 11.4 s
- ✓ [15/41] Install manual page viewer (man-db)                                                 3.8 s
- ✓ [16/41] Configure time synchronisation (chrony), serving 192.168.10.0/24                    8.8 s
- ✓ [17/41] Set keyboard layout: de                                                             5.2 s
- ✓ [18/41] Set system locale: de_DE.UTF-8                                                      4.4 s
- ✓ [19/41] Install NetworkManager to manage the interfaces                                     8.3 s
- ✓ [20/41] Configure DNS forwarding (dnsmasq): 9.9.9.9, 149.112.112.112                        6.2 s
- ✓ [21/41] Install packages: busybox, tcpdump, vim                                             5.1 s
- ✓ [22/41] Install OpenSSH server                                                              5.3 s
- ✓ [23/41] Configure mounts: /var/lib/postgresql, /srv                                         3.9 s
- ✓ [24/41] Harden kernel settings, and enable IP forwarding                                    0.0 s
- ✓ [25/41] Set hostname: gw01                                                                  0.0 s
- ✓ [26/41] Write OS identification: office_gateway                                             0.0 s
- ✓ [27/41] Configure DHCP and DNS for network private                                          0.0 s
- ✓ [28/41] Install service unit: intranet                                                      0.0 s
- ✓ [29/41] Allow SSH login: nick                                                               0.0 s
- ✓ [30/41] Set timezone: Europe/Berlin                                                         0.0 s
- ✓ [31/41] Create user account: nick                                                           0.0 s
- ✓ [32/41] Copy file: ./motd to /etc/motd                                                      0.0 s
- ✓ [33/41] Authorize SSH keys for nick: 2 keys                                                 0.0 s
- ✓ [34/41] Extract kernel for boot image                                                       0.0 s
- ✓ [35/41] Audit root filesystem for shipping                                                  0.0 s
- ✓ [36/41] Record installed packages                                                           0.0 s
- ✓ [37/41] Compress root filesystem (squashfs, zstd)                                           1.7 s
- ✓ [38/41] Assemble initramfs and unified kernel image                                         0.0 s
- ✓ [39/41] Write unified kernel image                                                          0.2 s
- ✓ [40/41] Write build record and SBOM                                                         0.0 s
- ✓ [41/41] Move outputs into place                                                             0.0 s
+Build examples/office-gateway.atomos.yaml · 43 steps
+ ✓ [ 1/43] Read configuration and resolve variables                                            0.0 s
+ ✓ [ 2/43] Check schema and coherence                                                          0.0 s
+ ✓ [ 3/43] Check build inputs on this machine                                                  0.0 s
+ ✓ [ 4/43] Check secret references against the vault                                           0.0 s
+ ✓ [ 5/43] Bind networks to their sockets                                                      0.0 s
+ ✓ [ 6/43] Check output paths and boot programs                                                0.0 s
+ ✓ [ 7/43] Open build cache in /home/nick/.cache/atomos                                        0.0 s
+ ✓ [ 8/43] Derive build plan                                                                   0.0 s
+ ✓ [ 9/43] Check build sandbox                                                                 0.0 s
+ ✓ [10/43] Fetch base image debian:stable-slim                                                 3.6 s
+ ✓ [11/43] Verify signed Debian archive release                                                0.1 s
+ ✓ [12/43] Read package indexes                                                                5.5 s
+ ✓ [13/43] Fetch rescue shell (busybox-static)                                                 0.2 s
+ ✓ [14/43] Configure firewall (nftables): deny by default, 6 openings, 1 forwarding route      3.1 s
+ ✓ [15/43] Install Linux kernel and microcode                                                 16.3 s
+ ✓ [16/43] Install manual page viewer (man-db)                                                 3.0 s
+ ✓ [17/43] Configure time synchronisation (chrony), serving 192.168.10.0/24                    5.9 s
+ ✓ [18/43] Set keyboard layout: de                                                             3.7 s
+ ✓ [19/43] Set system locale: de_DE.UTF-8                                                      3.1 s
+ ✓ [20/43] Install NetworkManager to manage the interfaces, and pppd to dial                   6.9 s
+ ✓ [21/43] Configure DNS forwarding (dnsmasq): 9.9.9.9, 149.112.112.112                        3.8 s
+ ✓ [22/43] Install packages: busybox, tcpdump, vim                                             4.1 s
+ ✓ [23/43] Install OpenSSH server                                                              3.1 s
+ ✓ [24/43] Configure mounts: /var/lib/postgresql, /srv, /var/log/journal                       2.1 s
+ ✓ [25/43] Harden kernel settings, and enable IP forwarding                                    0.0 s
+ ✓ [26/43] Configure the journal: on the pool system, 90 days                                  0.0 s
+ ✓ [27/43] Set hostname: gw01                                                                  0.0 s
+ ✓ [28/43] Write OS identification: office_gateway                                             0.0 s
+ ✓ [29/43] Configure DHCP and DNS for network private                                          0.0 s
+ ✓ [30/43] Install service unit: intranet                                                      0.0 s
+ ✓ [31/43] Allow SSH login: nick                                                               0.0 s
+ ✓ [32/43] Set timezone: Europe/Berlin                                                         0.0 s
+ ✓ [33/43] Create user account: nick                                                           0.0 s
+ ✓ [34/43] Copy file: ./motd to /etc/motd                                                      0.0 s
+ ✓ [35/43] Authorize SSH keys for nick: 2 keys                                                 0.0 s
+ ✓ [36/43] Extract kernel for boot image                                                       0.0 s
+ ✓ [37/43] Audit root filesystem for shipping                                                  0.0 s
+ ✓ [38/43] Record installed packages                                                           0.0 s
+ ✓ [39/43] Compress root filesystem (squashfs, zstd)                                          13.9 s
+ ✓ [40/43] Assemble initramfs and unified kernel image                                         1.2 s
+ ✓ [41/43] Write unified kernel image                                                          5.7 s
+ ✓ [42/43] Write build record and SBOM                                                         0.0 s
+ ✓ [43/43] Move outputs into place                                                             0.0 s
 ┌─ Build complete ─────────────────────────────────────────────────────────────────────────────────┐
 │ Configuration    examples/office-gateway.atomos.yaml                                             │
 │ Base image       sha256:d405c1e1d9eecbf30022d23766a0eea235e7f499aa33e357dfd29271a839f82a         │
 │ Debian           stable, which is trixie for this build                                          │
 │ Archive          Debian's archive: trixie, trixie-updates and trixie-security, for amd64, asked  │
 │                  now                                                                             │
-│ Steps            21 run, 0 from the cache                                                        │
+│ Steps            22 run, 0 from the cache                                                        │
 │ From base        3270 paths                                                                      │
-│ Root filesystem  18804 paths, 237.1 MiB (248619008 bytes)                                        │
-│ Boot image       271.8 MiB (285012992 bytes)                                                     │
-│ Took             1 min 08 s                                                                      │
+│ Root filesystem  18921 paths, 237.8 MiB (249360384 bytes)                                        │
+│ Boot image       272.5 MiB (285754368 bytes)                                                     │
+│ Took             1 min 25 s                                                                      │
 │ Secrets          1 named; no vault at examples/office-gateway.atomos.vault                       │
 │ Vault            opened by the TPM, sealed by the installer to this machine's boot measurements  │
 ├─ Decisions ──────────────────────────────────────────────────────────────────────────────────────┤
-│ resolver    this machine, on the loopback  because it serves private                             │
-│ forwarding  on                             because it serves private                             │
-│ first boot  remembered                     because `target: installation` has a pool to remember │
-│                                            it on                                                 │
+│ resolver    this machine, on the loopback   because it serves private                            │
+│ forwarding  on                              because it serves private                            │
+│ first boot  remembered                      because `target: installation` has a pool to         │
+│                                             remember it on                                       │
+│ journal     kept on the pool system, 90     because it is the first pool, and the journal has a  │
+│             days, a tenth of the pool at    subvolume of its own there; the 90 days are atomos's │
+│             most                            own, as `journal.keep` is not written                │
 ├─ Not built yet ──────────────────────────────────────────────────────────────────────────────────┤
 │ storage            each subvolume is mounted from its pool, and no pool is made or encrypted     │
-│                    yet, so each mount fails at boot and a service that keeps its state there     │
-│                    does not start; making the pool is the installer phase                        │
+│                    yet, so each mount fails at boot, a service that keeps its state there does   │
+│                    not start and the journal stays in memory; making the pool is the installer   │
+│                    phase                                                                         │
 │ networks           a network without `port:` does not come up: which socket it is on is the      │
 │                    machine's settings', written by the installer, which is not built --          │
 │                    `--settings` builds the image for one machine whose wiring is known           │
@@ -367,12 +380,11 @@ Build examples/office-gateway.atomos.yaml · 41 steps
 │                    installer seals to it, and the installer is not built -- until then the       │
 │                    machine makes a new host key at every boot                                    │
 ├─ Files ──────────────────────────────────────────────────────────────────────────────────────────┤
-│ uki     271.8 MiB (285012992 bytes)  gw.efi                                                      │
+│ uki     272.5 MiB (285754368 bytes)  gw.efi                                                      │
 │ record                               gw.manifest.json                                            │
 │ sbom                                 gw.spdx.json                                                │
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘
-note: the secrets' names would be checked against a vault without a passphrase; `atomos vault init
-      examples/office-gateway.atomos.yaml` makes one
+note: the secrets' names would be checked against a vault without a passphrase; `atomos vault init examples/office-gateway.atomos.yaml` makes one
 ```
 
 The route is worked out before anything is fetched — the reading, the plan, and

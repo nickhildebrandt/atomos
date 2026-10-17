@@ -158,7 +158,9 @@ fn default_enforce_integrity() -> Spanned<bool> {
 /// Paths the image owns, with everything inside them. The root filesystem is
 /// a read-only squashfs in RAM, and mounting data over any of these hides the
 /// system that is running -- dpkg's database among it, which every package's
-/// record and every claim about one is read from.
+/// record and every claim about one is read from. And the two places atomos
+/// mounts subvolumes of its own, the journal's (Q-136) and the runtime
+/// vault's (Q-128).
 const SYSTEM_PATHS: &[&str] = &[
     "/bin",
     "/boot",
@@ -172,7 +174,9 @@ const SYSTEM_PATHS: &[&str] = &[
     "/sbin",
     "/sys",
     "/usr",
+    "/var/lib/atomos-agent",
     "/var/lib/dpkg",
+    "/var/log/journal",
 ];
 
 /// Directories that hold the image's own files and room for data beside

@@ -50,6 +50,7 @@ accident — which is how ports get left open.
 | `users` | list | `name`, `groups`, `ssh_keys`, `shell` (default `/bin/bash`) |
 | `storage` | map | `pools`, each with `disks`, `enforce_integrity` (default **true**), `encrypted`, `subvolumes` — each a `name` and a `mount`, or a `name` alone for a subvolume a service keeps its state on, which is then mounted where that state is |
 | `mounts` | list | `path`, and the filesystem by `uuid` or by `label`; `subvolume` for a subvolume of a btrfs one. A filesystem that exists already, mounted at every boot — on every target |
+| `journal` | map | `keep`, days an entry is kept (default `90d`), and `size`, how much of the pool it may take — only where there is a pool. Where the journal is kept is not a field: on the first pool, or in memory at most 64 MiB ([the journal](#everything-logs-to-the-journal)) |
 | `domain` | string | The one name this instance answers to, inside and out |
 | `networks` | list | `name`, `role` (`consumer` or `provider`), `address`, and what the role implies: `vlan`, `public`, `subdomain`, `dhcp`, `wlan`; and `port` with `tagged`, where every machine has the same socket ([naming the socket](#naming-the-socket-when-every-machine-has-the-same-one)) |
 | `bonds` | list | Sockets bundled into one port a network's `port` names: `name`, `mode` (`lacp`, the default, `active-backup`, `balance-rr`, `balance-xor`, `balance-tlb`, `balance-alb`), `ports` |
@@ -1250,6 +1251,47 @@ image that it is one, among the decisions: a fact, not a warning.
 
 A network-booted system cannot declare storage pools or ship a live installer:
 both need the installer to run, and it never does.
+
+## Everything logs to the journal
+
+Every program on an atomos machine logs to the journal, and nothing keeps a
+file of its own beside it: no syslog daemon, no `logrotate`, no `dpkg.log`.
+That is not a block anybody writes; what the `journal` block says is how long
+and how much:
+
+```yaml
+name: archive
+storage:
+  pools:
+    - name: system
+      disks: 2
+      subvolumes:
+        - name: srv
+          mount: /srv
+journal:
+  keep: 365d
+  size: 4GiB
+```
+
+`keep` is a whole number of days, `1d` to `3650d`, and ninety without it — the
+period the BSI's minimum standard for logging names. `size` is how much of the
+pool the journal may take, at least `64MiB`; without it, journald's own share.
+Where it is kept follows from the pools: on the first one, in a subvolume of
+atomos's own, `atomos-journal`, mounted at `/var/log/journal` — or, on a
+machine with none, in memory for the boot, at most 64 MiB. That is why `size`
+is refused there: memory is the machine's, and not a field.
+
+```
+error: gw.yaml:3:9: the journal is given a size on a machine with no pool
+  line 3: journal.size: says how much of a pool the journal may take
+  without a pool the journal is kept in memory for the boot, at most 64 MiB, which is
+  not a field: memory is the machine's. Take `size` out, or give the machine a pool in
+  `storage`
+```
+
+The build looks through what is installed before it packs anything, and a log
+daemon or `logrotate` — brought by a package somebody asked for — stops it,
+naming that package ([the journal module](../modules/journal.md)).
 
 ## Where your own assertions fit
 

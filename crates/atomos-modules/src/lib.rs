@@ -24,6 +24,7 @@ pub mod firewall;
 pub mod hardening;
 pub mod hostname;
 pub mod identity;
+pub mod journal;
 pub mod kernel;
 pub mod keyboard;
 pub mod kiosk;
@@ -89,6 +90,7 @@ pub fn registry() -> Result<Registry, atomos_modulekit::registry::Error> {
     registry.add(Box::new(files::Files))?;
     registry.add(Box::new(kiosk::Kiosk))?;
     registry.add(Box::new(storage::Storage))?;
+    registry.add(Box::new(journal::Journal))?;
     Ok(registry)
 }
 

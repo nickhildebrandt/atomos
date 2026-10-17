@@ -30,10 +30,15 @@
 //! every target. It is the one storage a machine without pools has, and it
 //! needs nothing installed: the kernel finds the filesystem's type itself.
 //!
+//! **And the journal's** (Q-136): a machine with a pool keeps its journal on
+//! the first one, in a subvolume of atomos's own, `atomos-journal`, made where
+//! the pool is made -- mounted here with the pool's others, and `noexec` as
+//! well, since nothing in the journal is run.
+//!
 //! [Q-114]: ../../../docs/QUESTIONS.md
 
 use atomos_config::Config;
-use atomos_config::schema::{Target, at};
+use atomos_config::schema::{Target, at, journal};
 use atomos_modulekit::{Build, Error, Generated, Module, Place, Step};
 
 use crate::apt::{self, Request};
@@ -49,6 +54,10 @@ const PACKAGE: &str = "btrfs-progs";
 
 /// The input a mount is under: `mount:/srv`, saying `<pool>\n<subvolume>`.
 const MOUNT: &str = "mount:";
+
+/// The input the journal's mount is under, saying the pool it is on: the
+/// first, which keeps the journal in a subvolume of its own (Q-136).
+const JOURNAL: &str = "journal";
 
 /// The module.
 #[derive(Debug)]
@@ -100,7 +109,12 @@ fn pools(config: &Config) -> Option<Step> {
     }
     let mounted = storage.mounted(&config.services);
     let first = mounted.first()?;
-    let paths: Vec<&str> = mounted.iter().map(|one| one.path.as_str()).collect();
+    let journal = config.journal_pool();
+    let paths: Vec<&str> = mounted
+        .iter()
+        .map(|one| one.path.as_str())
+        .chain(journal.map(|_| journal::DIRECTORY))
+        .collect();
     let mut step = apt::installing(
         Step::new(ID, format!("Configure mounts: {}", paths.join(", "))),
         [PACKAGE],
@@ -111,6 +125,9 @@ fn pools(config: &Config) -> Option<Step> {
             format!("{MOUNT}{}", one.path),
             format!("{}\n{}", one.pool.name.value, one.subvolume.name.value),
         );
+    }
+    if let Some(pool) = journal {
+        step = step.with(JOURNAL, pool.name.value.clone());
     }
     Some(step)
 }
@@ -225,6 +242,21 @@ fn mount_the_pools(step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
                 kind: "btrfs".to_owned(),
                 options: vec![format!("subvol=/{subvolume}")],
                 because: format!("The subvolume {subvolume} of the pool {pool}"),
+            },
+        )?;
+    }
+    if let Some(pool) = step.inputs.get(JOURNAL) {
+        systemd::mount(
+            build.image,
+            &Mount {
+                what: format!("/dev/disk/by-label/{pool}"),
+                path: journal::DIRECTORY.to_owned(),
+                kind: "btrfs".to_owned(),
+                options: vec![
+                    format!("subvol=/{}", journal::SUBVOLUME),
+                    "noexec".to_owned(),
+                ],
+                because: format!("The journal, in a subvolume of its own on the pool {pool}"),
             },
         )?;
     }

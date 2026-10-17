@@ -269,6 +269,12 @@ time, loudly.
 
 ## Q-136 — The journal
 
+**Built:** where the journal is kept, how long and how much, and the rule that
+everything logs to it — [`journal`](../modules/journal.md),
+[§12d](../../CONTRIBUTING.md#12d-everything-logs-to-the-journal). **Left:** the
+installer, which makes an installation's pool and with it the journal's
+subvolume; and the forwarder, with the first program that needs one.
+
 **1a, 2a, 3b**, and the owner's new rule beside it: everything logs to the
 journal.
 

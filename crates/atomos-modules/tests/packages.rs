@@ -20,7 +20,7 @@ use atomos_config::parse;
 use atomos_engine::plan::{self, Auxiliary};
 use atomos_engine::run;
 use atomos_engine::store::Cache;
-use atomos_modulekit::rootfs::Entry;
+use atomos_modulekit::rootfs::{Content, Entry};
 use atomos_modulekit::sandbox::{Refusal, Sandbox};
 use atomos_modulekit::{Rootfs, Sources};
 
@@ -326,9 +326,22 @@ fn what_a_system_with_no_package_manager_will_never_read_does_not_ship() {
         "/var/cache/apt/archives/vim_2%3a9.1.deb",
         "/var/cache/apt/archives/partial/vim_2%3a9.1.deb",
         "/var/log/apt/history.log",
-        "/var/log/dpkg.log",
     ] {
         assert!(!image.exists(gone), "{gone} is still in the image");
+    }
+    // dpkg's own log, which Debian's dpkg.cfg names last, is a log of nothing
+    // -- even where a package step left a file in its place -- and so are
+    // update-alternatives' and fontconfig's: everything logs to the journal.
+    for nowhere in [
+        "/var/log/dpkg.log",
+        "/var/log/alternatives.log",
+        "/var/log/fontconfig.log",
+    ] {
+        assert_eq!(
+            image.entry(nowhere).map(|entry| &entry.content),
+            Some(&Content::Symlink("/dev/null".to_owned())),
+            "{nowhere} is not a link to /dev/null"
+        );
     }
     // The directories are the packages' own, so they stay, the ones beneath
     // them too (§12a).

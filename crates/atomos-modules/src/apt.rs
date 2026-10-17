@@ -125,13 +125,38 @@ const EMPTIED: &[&str] = &[
 
 /// The rest of it: files no package ships, which go whole.
 const NOT_SHIPPED: &[&str] = &[
-    "/var/log/dpkg.log",
-    "/var/log/alternatives.log",
     "/etc/passwd-",
     "/etc/group-",
     "/etc/shadow-",
     "/etc/gshadow-",
 ];
+
+/// The logs `dpkg`, `update-alternatives` and `fontconfig` keep of their own,
+/// which are links to `/dev/null` in every image: everything logs to the
+/// journal (the owner's rule, 2026-10-17), and none of them can be told to.
+///
+/// `dpkg`'s is named in Debian's `/etc/dpkg/dpkg.cfg`, which `dpkg` reads
+/// *after* every file in `dpkg.cfg.d` -- so no file of ours can move it, and
+/// changing Debian's is §12a's to forbid. `update-alternatives` takes its log
+/// from nothing but its command line, which maintainer scripts write; and
+/// `fontconfig`'s script sends what `fc-cache` prints into its file by a
+/// redirection of its own -- found by the acceptance test, in a kiosk's image.
+/// Each opens the file to write into it and follows a link, so a link to
+/// `/dev/null` is a log of nothing, on the target and in the sandbox alike.
+/// What `dpkg` did reaches the journal by its status logger instead
+/// (`DPKG_SETTINGS`). The price is `fc-cache`'s words on a failure: the step
+/// still fails, with `fontconfig`'s own message, and they are not kept.
+///
+/// Made before the first install and again after every one, so that nothing
+/// a package does leaves a file there.
+const TO_NOWHERE: &[&str] = &[
+    "/var/log/dpkg.log",
+    "/var/log/alternatives.log",
+    "/var/log/fontconfig.log",
+];
+
+/// Where a log of nothing points.
+const NOWHERE: &str = "/dev/null";
 
 /// What the image does not carry, because the target makes it itself.
 ///
@@ -145,10 +170,11 @@ const NOT_SHIPPED: &[&str] = &[
 /// rather than dropping it, which is right ([Q-023](../../../docs/QUESTIONS.md))
 /// — an image quietly missing an access rule is worse than a build that stops.
 ///
-/// So the directory is not shipped. On the target, the same `tmpfiles.d` rule
-/// creates it at boot on a filesystem that has ACLs, which is where it always
-/// belonged: a persistent journal inside a read-only image is a contradiction,
-/// and one in a RAM overlay is a log that dies with the machine.
+/// So the directory is not shipped, which is where it always belonged: a
+/// persistent journal inside a read-only image is a contradiction, and one in
+/// a RAM overlay is a log that dies with the machine. On the target it is the
+/// journal's subvolume on the first pool, mounted there, or nothing at all and
+/// the journal in memory (`crate::journal`).
 const CREATED_ON_THE_TARGET: &[&str] = &["/var/log/journal"];
 
 /// What the packages arrange to happen periodically, and this machine cannot.
@@ -223,6 +249,14 @@ const DPKG_SETTINGS: &str = "\
 # nothing at all.
 force-unsafe-io
 
+# What dpkg does -- each package as it is unpacked, configured or removed --
+# goes to the journal, as everything does; the versions are in its database.
+# Its own log file is named in Debian's dpkg.cfg, which dpkg reads after this
+# one, so that file is a link to /dev/null instead. Where there is no journal,
+# as in the build's sandbox, the record goes nowhere: the build's log has what
+# apt printed.
+status-logger \"systemd-cat --identifier=dpkg 2>/dev/null || exec cat >/dev/null\"
+
 # Translations of program messages are left out. A machine has one locale, this
 # project's own output is English (§1), and the files are tens of megabytes.
 path-exclude /usr/share/locale/*
@@ -262,6 +296,15 @@ path-exclude /usr/share/omf/*/*-*.emf
 const APT_SETTINGS: &str = "\
 // How apt behaves on a machine this project built. Written by atomos rather
 // than inherited from the base image (Q-055).
+
+// No log of apt's own: everything logs to the journal, and apt has no way to
+// hand it what was asked, what dpkg printed or the plan it solved. Empty is
+// apt's own word for none -- not /dev/null, which the planner's log would
+// replace with a file of its own. What was installed reaches the journal from
+// dpkg, through its status logger.
+Dir::Log::Terminal \"\";
+Dir::Log::History \"\";
+Dir::Log::Planner \"\";
 
 // No translated package descriptions: another language's copy of a description
 // nothing on this machine will show.
@@ -427,6 +470,7 @@ fn install_packages(build: &mut Build<'_>, request: &Request) -> Result<(), Erro
     for directory in EMPTIED {
         empty(build.image, directory)?;
     }
+    to_nowhere(build.image)?;
 
     // After every install rather than once, because installing anything may
     // upgrade `apt` itself, and its maintainer script enables its timers again.
@@ -451,6 +495,7 @@ fn ours_rather_than_the_base_images(build: &mut Build<'_>) -> Result<(), Error> 
             .remove(path)
             .map_err(|source| Error::tree(ID, format!("taking {path} back out"), source))?;
     }
+    to_nowhere(build.image)?;
     for (path, contents) in [
         (DPKG_CONFIGURATION, DPKG_SETTINGS),
         (APT_CONFIGURATION, APT_SETTINGS),
@@ -463,6 +508,17 @@ fn ours_rather_than_the_base_images(build: &mut Build<'_>) -> Result<(), Error> 
                 because: "how a package is installed is this project's decision (Q-055)".to_owned(),
             },
         )?;
+    }
+    Ok(())
+}
+
+/// Make each of [`TO_NOWHERE`] a link to `/dev/null`, whatever is there.
+fn to_nowhere(image: &mut Rootfs) -> Result<(), Error> {
+    for path in TO_NOWHERE {
+        image
+            .remove(path)
+            .and_then(|_| image.link(path, NOWHERE))
+            .map_err(|source| Error::tree(ID, format!("making {path} a log of nothing"), source))?;
     }
     Ok(())
 }
@@ -574,6 +630,7 @@ fn corrected(path: &str, before: &Entry) -> bool {
     path == crate::identity::MACHINE_ID.trim_start_matches('/')
         || path == crate::identity::DBUS_MACHINE_ID.trim_start_matches('/')
         || NOT_SHIPPED.iter().any(|root| under(root))
+        || TO_NOWHERE.iter().any(|root| under(root))
         || (before.content != Content::Directory && EMPTIED.iter().any(|root| beneath(root, path)))
         || CREATED_ON_THE_TARGET.iter().any(|root| under(root))
         || NOT_OUR_DECISION.iter().any(|root| under(root))

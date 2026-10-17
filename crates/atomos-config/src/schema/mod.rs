@@ -14,6 +14,7 @@ pub mod dns;
 pub mod drivers;
 pub(crate) mod files;
 pub mod firewall;
+pub mod journal;
 pub mod kiosk;
 pub mod mounts;
 pub mod networks;
@@ -152,6 +153,12 @@ pub struct Config {
     #[serde(default)]
     pub mounts: Vec<Mount>,
 
+    /// How long the journal keeps what it is told, and how much of the pool
+    /// it may take (Q-136). Absent means atomos's own: 90 days, and
+    /// journald's own rule for the size.
+    #[serde(default)]
+    pub journal: Option<Spanned<journal::Journal>>,
+
     /// How this system reaches the machine it runs on. Defaults to an
     /// installation.
     #[serde(default)]
@@ -206,6 +213,23 @@ impl Config {
             .filter(|vault| vault.value.unlock.value.opens_at_boot())
             .and(self.storage.as_ref())
             .and_then(|storage| storage.pools.first())
+    }
+
+    /// The pool this machine keeps its journal on (Q-136): its first. None
+    /// for a stateless machine, whose journal is in memory.
+    #[must_use]
+    pub fn journal_pool(&self) -> Option<&storage::Pool> {
+        self.storage
+            .as_ref()
+            .and_then(|storage| storage.pools.first())
+    }
+
+    /// How many days the journal keeps an entry.
+    #[must_use]
+    pub fn journal_keeps(&self) -> u32 {
+        self.journal
+            .as_ref()
+            .map_or(journal::KEEP, |journal| journal.value.keep_days())
     }
 
     /// Whether this machine's SSH host key outlives a boot (Q-128): SSH is on
@@ -296,6 +320,9 @@ impl Config {
             storage::validate(path, storage)?;
         }
         mounts::validate(path, &self.mounts)?;
+        if let Some(journal) = &self.journal {
+            journal::validate(path, &journal.value)?;
+        }
         if let Some(ssh) = &self.ssh {
             ssh::validate(path, ssh)?;
         }

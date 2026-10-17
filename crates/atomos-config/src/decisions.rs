@@ -34,6 +34,7 @@ pub fn derive(config: &Config) -> Vec<Decision> {
     out.extend(resolver_and_forwarding(config));
     out.extend(stateless(config));
     out.push(first_boot(config));
+    out.push(journal(config));
     out.extend(output(config));
     out.extend(wireless_country(config));
     out.extend(replaced_by_a_copy(config));
@@ -177,6 +178,41 @@ fn first_boot(config: &Config) -> Decision {
         }
         .to_owned(),
         because,
+    }
+}
+
+/// Where the journal is kept, for how long and how much of it (Q-136).
+fn journal(config: &Config) -> Decision {
+    let written = config.journal.as_ref().map(|journal| &journal.value);
+    let days = config.journal_keeps();
+    let how_long = if written.is_some_and(|journal| journal.keep.is_some()) {
+        format!("the {days} days are what `journal.keep` says")
+    } else {
+        format!("the {days} days are atomos's own, as `journal.keep` is not written")
+    };
+    match config.journal_pool() {
+        Some(pool) => Decision {
+            about: "journal",
+            decided: format!(
+                "kept on the pool {}, {days} days, {}",
+                pool.name.value,
+                written
+                    .and_then(|journal| journal.size.as_ref())
+                    .map_or_else(
+                        || "a tenth of the pool at most".to_owned(),
+                        |size| format!("at most {}", size.value)
+                    )
+            ),
+            because: format!(
+                "it is the first pool, and the journal has a subvolume of its own there; \
+                 {how_long}"
+            ),
+        },
+        None => Decision {
+            about: "journal",
+            decided: format!("in memory, at most 64 MiB, {days} days"),
+            because: format!("no pool is declared, so it is lost at every boot; {how_long}"),
+        },
     }
 }
 

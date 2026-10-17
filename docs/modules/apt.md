@@ -116,6 +116,7 @@ What every install carries, and no caller can leave out
 | The base image's decisions are not ours | Its six `docker*` files go; `/etc/dpkg/dpkg.cfg.d/99-atomos` and `/etc/apt/apt.conf.d/99-atomos.conf` say, with the reasons in them, how this project installs: no `fsync`, no translations, compressed indexes, no archive cache |
 | Nothing periodic | `apt-daily.timer`, `apt-daily-upgrade.timer` and `dpkg-db-backup.timer` are disabled after every install, because installing anything may upgrade `apt` and enable them again. An image updates by being replaced |
 | Neutralised, not deleted | The cron scripts `apt` and `dpkg` ship stay ([§12a](../../CONTRIBUTING.md#neutralise-never-delete)); every `APT::Periodic` key is `0`, which is what both read as "never" |
+| No log file of their own | Everything logs to the journal ([`journal`](journal.md)). apt's three logs are off — `Dir::Log::Terminal`, `History` and `Planner` empty, which is apt's word for none; `/dev/null` is not, as the planner's log would replace it with a file. dpkg reports each package's state to the journal through its status logger, under the name `dpkg` — in the sandbox, where there is no journal, to nowhere. Its own log file is named by Debian's `dpkg.cfg`, which dpkg reads after every file of ours, `update-alternatives` takes its from the command line maintainer scripts write, and fontconfig's script redirects what `fc-cache` prints: so `/var/log/dpkg.log`, `/var/log/alternatives.log` and `/var/log/fontconfig.log` are links to `/dev/null`, made before the first install and again after every one |
 | No identity from the sandbox | `/etc/machine-id` is emptied, so the first boot makes one; D-Bus's copy becomes a link to it |
 | A package may not take our files | The anti-clobber check below |
 
@@ -132,11 +133,11 @@ what the base image had — the same whether a cache was used or not (Q-103):
 | Path | Why it does not ship |
 | --- | --- |
 | `/var/lib/apt/lists`, `/var/cache/apt/archives` | The index and the downloaded packages — tens of megabytes read by nothing |
-| `/var/log/apt`, `/var/log/dpkg.log`, `/var/log/alternatives.log` | A record of the build, not of the machine |
+| `/var/log/apt` | A record of the build, not of the machine — and with apt's logs off, there is nothing in it |
 | `/var/cache/ldconfig` | Records inode numbers and times from a sandbox that will not exist again, which made two identical builds differ ([§13](../../CONTRIBUTING.md#13-reproducibility-and-cache)) |
 | `/var/cache/man`, `/var/cache/debconf` | Indexes and answers nothing on the machine reads |
 | `/etc/passwd-`, `/etc/group-`, `/etc/shadow-`, `/etc/gshadow-` | What `useradd` left when a maintainer script made a service account |
-| `/var/log/journal` | A package's `tmpfiles.d` rule puts an ACL on it, and squashfs cannot store one. The same rule makes it on the target at boot ([Q-023](../QUESTIONS.md)) |
+| `/var/log/journal` | A package's `tmpfiles.d` rule puts an ACL on it, and squashfs cannot store one ([Q-023](../QUESTIONS.md)). On the target it is the journal's subvolume on the first pool, or not there at all, and the journal in memory ([`journal`](journal.md)) |
 
 What it **deliberately keeps**, against the base image's own answer: the manual
 pages and the documentation. An atomos machine is one where `man nft` works for

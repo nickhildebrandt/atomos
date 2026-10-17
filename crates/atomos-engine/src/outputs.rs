@@ -303,6 +303,13 @@ fn layout<'a>(config: &Config, uki: &'a [u8]) -> Result<disk::Layout<'a>, Error>
                             .filter(|first| std::ptr::eq(*first, pool))
                             .map(|_| atomos_config::schema::vault::RUNTIME_SUBVOLUME),
                     )
+                    // The journal's, on the first pool too (Q-136).
+                    .chain(
+                        config
+                            .journal_pool()
+                            .filter(|first| std::ptr::eq(*first, pool))
+                            .map(|_| atomos_config::schema::journal::SUBVOLUME),
+                    )
                     .map(|name| atomos_image::btrfs::Subvolume {
                         name,
                         uuid: role(&format!("subvolume:{name}")),
@@ -396,6 +403,25 @@ vm:
         assert!(holds(&opening, 0));
         assert!(!holds(&opening, 1));
         assert!(!holds(TWO_POOLS, 0));
+    }
+
+    #[test]
+    fn the_first_pool_holds_the_journal_whatever_else_it_holds() {
+        // Q-136: every machine with a pool keeps its journal on the first one,
+        // in a subvolume made with it, and on no other.
+        let holds = |which: usize| {
+            layout(&config(TWO_POOLS), b"a uki")
+                .expect("laid out")
+                .data
+                .remove(which)
+                .filesystem
+                .expect("made")
+                .pieces
+                .iter()
+                .any(|(_, bytes)| bytes.windows(14).any(|window| window == b"atomos-journal"))
+        };
+        assert!(holds(0));
+        assert!(!holds(1));
     }
 
     #[test]

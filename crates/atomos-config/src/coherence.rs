@@ -61,6 +61,7 @@ pub(crate) fn validate(path: &str, config: &Config) -> Result<(), ConfigError> {
     mount_points_do_not_cross_pools(path, config)?;
     mount_points_do_not_hide_the_system(path, config)?;
     pools_are_mounted_somewhere(path, config)?;
+    the_journal_is_sized_where_it_is_kept(path, config)?;
     mounts::validate(path, config)?;
 
     files_do_not_overwrite_each_other(path, config)?;
@@ -1213,6 +1214,36 @@ fn pools_are_mounted_somewhere(path: &str, config: &Config) -> Result<(), Config
     Ok(())
 }
 
+/// A size for the journal on a machine that keeps it in memory: there it is
+/// 64 MiB at most, and that is not a field (Q-136).
+fn the_journal_is_sized_where_it_is_kept(path: &str, config: &Config) -> Result<(), ConfigError> {
+    let Some(size) = config
+        .journal
+        .as_ref()
+        .and_then(|journal| journal.value.size.as_ref())
+    else {
+        return Ok(());
+    };
+    if config.journal_pool().is_some() {
+        return Ok(());
+    }
+    Err(Contradiction {
+        path: path.to_owned(),
+        problem: "the journal is given a size on a machine with no pool".to_owned(),
+        primary: Anchor {
+            location: location(size),
+            field: "journal.size".to_owned(),
+            note: "says how much of a pool the journal may take".to_owned(),
+        },
+        related: Vec::new(),
+        remedy: "without a pool the journal is kept in memory for the boot, at most 64 MiB, \
+                 which is not a field: memory is the machine's. Take `size` out, or give the \
+                 machine a pool in `storage`"
+            .to_owned(),
+    }
+    .at())
+}
+
 // --- files -------------------------------------------------------------
 
 /// Two copies to one destination: the second wins, and the file does not say
@@ -1601,23 +1632,35 @@ fn every_vm_pool_is_one_the_build_can_make(path: &str, config: &Config) -> Resul
             }
             .at());
         }
-        // The runtime vault's subvolume is the first pool's too (Q-128).
-        let most = VM_SUBVOLUMES
-            - usize::from(
-                config
-                    .runtime_vault_pool()
-                    .is_some_and(|first| std::ptr::eq(first, pool)),
-            );
+        // The first pool holds atomos's own beside them: the journal's
+        // (Q-136), and the runtime vault's where the vault opens at boot
+        // (Q-128).
+        let first = |kept: Option<&crate::schema::Pool>| {
+            kept.is_some_and(|first| std::ptr::eq(first, pool))
+        };
+        let ours: Vec<&str> = [
+            first(config.journal_pool()).then_some("the journal's"),
+            first(config.runtime_vault_pool()).then_some("the runtime vault's"),
+        ]
+        .into_iter()
+        .flatten()
+        .collect();
+        let most = VM_SUBVOLUMES - ours.len();
         if pool.subvolumes.len() > most {
             return Err(crate::error::Invalid {
                 path: path.to_owned(),
                 location: location(&pool.subvolumes[most].name),
                 field: "storage.pools.subvolumes".to_owned(),
                 problem: "more subvolumes than a virtual machine's pool is made with".to_owned(),
-                expected: if most < VM_SUBVOLUMES {
-                    format!("at most {most}: the runtime vault's is the {VM_SUBVOLUMES}th")
-                } else {
+                expected: if ours.is_empty() {
                     format!("at most {VM_SUBVOLUMES}")
+                } else {
+                    format!(
+                        "at most {most}: of the {VM_SUBVOLUMES} the pool is made with, {} {} \
+                         atomos's",
+                        ours.join(" and "),
+                        if ours.len() == 1 { "is" } else { "are" }
+                    )
                 },
                 found: pool.subvolumes.len().to_string(),
                 remedy: "the build makes the pool's filesystem with each of its trees in one \

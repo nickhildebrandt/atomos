@@ -21,6 +21,7 @@ mod drivers;
 mod files;
 mod firewall;
 mod hardening;
+mod journal;
 mod kiosk;
 mod manuals;
 mod mounts;
@@ -341,6 +342,15 @@ pub enum Check {
         /// Absolute path inside the image to search.
         root: String,
     },
+
+    /// No regular file under this directory but the excused ones: nothing
+    /// keeps a log of its own beside the journal.
+    NoLogFiles {
+        /// Absolute path inside the image to search.
+        root: String,
+        /// Absolute paths, each excused with everything under it.
+        excused: Vec<String>,
+    },
 }
 
 impl Check {
@@ -466,6 +476,7 @@ pub fn derive(config: &Config) -> Vec<Expectation> {
     out.extend(storage::derive(config));
     out.push(storage::first_boot(config));
     out.extend(mounts::derive(config));
+    out.extend(journal::derive(config));
     out.extend(delivery::derive(config));
     out.extend(hardening::derive(config));
     out.extend(manuals::derive());

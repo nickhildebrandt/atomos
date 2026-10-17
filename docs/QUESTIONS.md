@@ -149,7 +149,7 @@ the number meaningful, because code comments and documents refer to them.
 | Q-133 | Debian's Caddy; a proxied thing is `<name>.<domain>`; a public certificate by ACME for what is exposed, the internal CA's for everything else. Decided, not built — [decided](planning/decided.md#q-133--the-reverse-proxy) |
 | Q-134 | A root offline in the keys directory, a server intermediate in the vault for Caddy, a client intermediate in the keys directory for the build; `clients: certificate` with `users` in a `reachable_from` entry. Decided, not built — [decided](planning/decided.md#q-134--the-internal-ca-and-client-certificates) |
 | Q-135 | dyndns2 and RFC 2136, in a `dyndns` block of its own. Decided, not built — [decided](planning/decided.md#q-135--dyndns) |
-| Q-136 | The journal in a subvolume `atomos-journal` on the first pool, in memory without one; atomos's defaults and optional `keep` and `size`; at most 64 MiB in memory; the file forwarder with the first program that needs it — and everything logs to the journal. Decided, not built — [decided](planning/decided.md#q-136--the-journal) |
+| Q-136 | The journal on the first pool, in a subvolume `atomos-journal`, in memory at most 64 MiB without one; ninety days unless `keep` says, journald's share unless `size` does; the file forwarder with the first program that needs it — and everything logs to the journal. Built — [`journal`](modules/journal.md), [§12d](../CONTRIBUTING.md#12d-everything-logs-to-the-journal); the forwarder is [decided](planning/decided.md#q-136--the-journal) |
 | Q-137 | The operator's own Secure Boot keys where the firmware allows, Microsoft's beside them; shim and a MOK where it does not, the installer deciding per machine; no dm-verity, since the signature covers the root filesystem. Decided, not built — [decided](planning/decided.md#q-137--secure-boot) |
 | Q-138 | The ESP is max(5 GiB, 3 × 1.5 × the UKI + 2 × the configuration files on it); an update writes only where there is room; a start counts once `multi-user.target` is reached with no image unit failed. Supersedes Q-097. Decided, not built — [decided](planning/decided.md#q-138--the-esps-size-follows-the-uki-replaces-q-097) |
 | Q-139 | The installer: one screen per decision, networks to sockets by plugging in or chosen from a list, and `atomos install --settings <file>` beside it. Decided, not built — [decided](planning/decided.md#q-139--the-installer) |
@@ -161,4 +161,45 @@ the number meaningful, because code comments and documents refer to them.
 
 ---
 
-No question is open.
+## Q-145 — The login records, under the rule that everything logs to the journal
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-10-17 |
+| **Area** | the owner's journal rule (2026-10-17), the `apt` and `ssh` modules, the `journal` module to come |
+| **Status** | open — the rest of the rule is built without it; the check that nothing writes a file under `/var/log` excuses these four by name until it is answered |
+
+Looked for on a built image and on a booted machine of every module that runs
+a daemon (2026-10-17): apt's and dpkg's own logs never reach the image, the
+build takes them out, and nothing but the journal writes under `/var/log` —
+except four login records, which are not a service's log but are files of
+their own:
+
+| File | Who writes it | Who reads it |
+| --- | --- | --- |
+| `/var/log/wtmp` | `agetty`, a record for each console at every boot | `last`, which an atomos machine does not have |
+| `/var/log/wtmp.db` | `sshd`, at every SSH login and logout, through libwtmpdb (Debian's `/var/lib/wtmpdb/wtmp.db` links there) | `wtmpdb last`, not installed either |
+| `/var/log/btmp`, `/var/log/lastlog` | nothing: Debian's `base-files` makes them empty, and they stay empty | `lastb`, `lastlog`, not installed |
+
+The journal holds the same events already — `login` and `sshd` say every login
+and every failed one, `systemd-logind` every session, and every boot is one.
+The root filesystem is memory, so each record lasts one boot. `who` and `w`
+read `/run/utmp`, which is the machine's state rather than a record, and no
+answer touches it.
+
+a. **Records, not logs.** They stay, and the check excuses them by name.
+   Nothing to build; but "no file of its own" holds only by a definition.
+b. **Out where it is clean, excused where it is not.** The build takes `wtmp`,
+   `btmp` and `lastlog` out of the image: no package ships them, and the C
+   library never makes `wtmp` itself, so `agetty` then writes nothing. Should
+   a Debian update run `base-files`' script during a build, the files are taken
+   out again after it. `wtmp.db` stays and is excused: `sshd` writes it with no
+   setting that stops it.
+c. **All of them.** As b, and `sshd`'s database kept from being made — a
+   directory where the file would be, so that its write fails, which `sshd`
+   ignores without a word. The rule holds to the letter, by a trick: a
+   directory with a file's name, and a library that fails at every login.
+
+**My recommendation: b.** Three files nothing reads go without a trick; the
+fourth is `sshd`'s own accounting, one row per login, in memory, and the day
+Debian's `sshd` takes a setting for it, it goes too.

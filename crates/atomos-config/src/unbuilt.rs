@@ -55,8 +55,9 @@ pub fn derive(config: &Config) -> Vec<Unbuilt> {
         out.push(Unbuilt {
             about: "storage",
             instead: "each subvolume is mounted from its pool, and no pool is made or encrypted \
-                      yet, so each mount fails at boot and a service that keeps its state there \
-                      does not start; making the pool is the installer phase",
+                      yet, so each mount fails at boot, a service that keeps its state there \
+                      does not start and the journal stays in memory; making the pool is the \
+                      installer phase",
         });
     }
     // Bound to a machine, its networks have their profiles; otherwise the

@@ -1,0 +1,195 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The journal block (Q-136): what it accepts, what it refuses, and what a
+//! machine built from it is asked.
+
+use atomos_config::expectations::{Check, Expectation, Level, derive};
+use atomos_config::{ConfigError, parse};
+
+/// A machine with one pool, the first, called `data`.
+const WITH_A_POOL: &str = "name: gw\nstorage:\n  pools:\n    - name: data\n      disks: 1\n      \
+                           enforce_integrity: false\n      subvolumes:\n        - name: srv\n          \
+                           mount: /srv\n";
+
+fn claims(source: &str) -> Vec<Expectation> {
+    derive(&parse("gw.yaml", source).unwrap_or_else(|error| panic!("{error}")))
+}
+
+fn claim<'a>(claims: &'a [Expectation], id: &str) -> &'a Expectation {
+    claims
+        .iter()
+        .find(|claim| claim.id == id)
+        .unwrap_or_else(|| {
+            panic!(
+                "no {id} among {:?}",
+                claims.iter().map(|c| &c.id).collect::<Vec<_>>()
+            )
+        })
+}
+
+fn needle(claim: &Expectation) -> &str {
+    match &claim.check {
+        Check::CommandOutputContains { needle, .. }
+        | Check::CommandOutputExcludes { needle, .. } => needle,
+        other => panic!("{} asks no command: {other:?}", claim.id),
+    }
+}
+
+#[test]
+fn every_machine_is_asked_that_nothing_keeps_a_log_beside_the_journal() {
+    // The owner's rule, asked of the running machine whatever the
+    // configuration: under /var/log nothing but the journal, and the login
+    // records Q-145 is about.
+    for source in ["name: gw\n", WITH_A_POOL] {
+        let claims = claims(source);
+        let walk = claim(&claims, "journal:no_log_files");
+        assert_eq!(walk.level, Level::Three);
+        let Check::NoLogFiles { root, excused } = &walk.check else {
+            panic!("{walk:?}");
+        };
+        assert_eq!(root, "/var/log");
+        assert_eq!(excused[0], "/var/log/journal");
+        assert!(
+            excused.iter().all(|path| path.starts_with("/var/log/")),
+            "{excused:?}"
+        );
+        assert!(matches!(&claim(&claims, "journal:not_forwarded").check,
+                Check::CommandOutputExcludes { needle, .. } if needle == "ForwardToSyslog=yes"));
+        assert_eq!(
+            needle(claim(&claims, "journal:in_memory_at_most")),
+            "RuntimeMaxUse=64M"
+        );
+        let read = claim(&claims, "journal:read_whole");
+        assert!(
+            matches!(read.check, Check::CommandOutputExcludes { .. }),
+            "{read:?}"
+        );
+        assert_eq!(needle(read), "journald.conf.d/");
+    }
+}
+
+#[test]
+fn a_machine_without_a_pool_keeps_its_journal_nowhere_but_in_memory() {
+    let claims = claims("name: gw\n");
+    let kept = claim(&claims, "journal:kept");
+    assert!(
+        matches!(kept.check, Check::CommandOutputExcludes { .. }),
+        "{kept:?}"
+    );
+    assert_eq!(needle(kept), "System Journal (");
+    for absent in ["journal:subvol", "journal:noexec", "journal:size"] {
+        assert!(claims.iter().all(|claim| claim.id != absent), "{absent}");
+    }
+    // Ninety days, as nobody wrote otherwise, and said to be a default.
+    let keep = claim(&claims, "journal:keep");
+    assert_eq!(needle(keep), "MaxRetentionSec=90d");
+    assert_eq!(keep.origin.line, None);
+}
+
+#[test]
+fn a_machine_with_a_pool_keeps_it_there_in_its_own_subvolume() {
+    let claims = claims(WITH_A_POOL);
+    let kept = claim(&claims, "journal:kept");
+    assert!(
+        matches!(kept.check, Check::CommandOutputContains { .. }),
+        "{kept:?}"
+    );
+    assert_eq!(needle(kept), "System Journal (/var/log/journal/");
+    assert_eq!(kept.origin.field, "storage.pools.name");
+    for (facet, option) in [
+        ("journal:subvol", "subvol=/atomos-journal"),
+        ("journal:noexec", "noexec"),
+    ] {
+        let Check::CommandSucceeds { argv } = &claim(&claims, facet).check else {
+            panic!("{facet}");
+        };
+        assert!(
+            argv[2].contains(&format!("grep -qx '{option}'")),
+            "{argv:?}"
+        );
+        assert!(argv[2].contains("'/var/log/journal'"), "{argv:?}");
+    }
+}
+
+#[test]
+fn what_is_written_is_what_is_asked_and_where_it_was_written() {
+    let source = format!("{WITH_A_POOL}journal:\n  keep: 30d\n  size: 1536MiB\n");
+    let claims = claims(&source);
+    let keep = claim(&claims, "journal:keep");
+    assert_eq!(needle(keep), "MaxRetentionSec=30d");
+    assert_eq!(keep.origin.field, "journal.keep");
+    assert_eq!(keep.origin.line, Some(11));
+    let size = claim(&claims, "journal:size");
+    assert_eq!(needle(size), "SystemMaxUse=1536M");
+    assert_eq!(size.origin.line, Some(12));
+}
+
+#[test]
+fn a_size_is_written_for_journald_in_the_largest_unit_it_is_whole_in() {
+    use atomos_config::schema::journal::for_journald;
+    assert_eq!(for_journald(64 << 20), "64M");
+    assert_eq!(for_journald(2 << 30), "2G");
+    assert_eq!(for_journald(1536 << 20), "1536M");
+    assert_eq!(for_journald(3 << 40), "3T");
+    assert_eq!(for_journald((64 << 20) + 1), "67108865");
+}
+
+fn refused(body: &str) -> String {
+    match parse("gw.yaml", body) {
+        Err(error @ (ConfigError::Invalid(_) | ConfigError::Contradiction(_))) => error.to_string(),
+        Err(other) => panic!("refused for something else: {other}"),
+        Ok(_) => panic!("accepted:\n{body}"),
+    }
+}
+
+#[test]
+fn a_keep_that_is_not_days_is_refused_saying_how_to_write_it() {
+    for keep in ["90", "3m", "0d", "3651d", "d", "-1d", "1.5d", "90 d"] {
+        let said = refused(&format!("name: gw\njournal:\n  keep: \"{keep}\"\n"));
+        assert!(said.contains("journal.keep"), "{keep}: {said}");
+        assert!(said.contains("a week is 7d"), "{keep}: {said}");
+    }
+    for keep in ["1d", "90d", "3650d"] {
+        parse("gw.yaml", &format!("name: gw\njournal:\n  keep: {keep}\n"))
+            .unwrap_or_else(|error| panic!("{keep}: {error}"));
+    }
+}
+
+#[test]
+fn a_size_below_what_memory_holds_or_without_a_unit_is_refused() {
+    for size in ["2G", "2GB", "2048", "32MiB", "63MiB"] {
+        let said = refused(&format!("{WITH_A_POOL}journal:\n  size: \"{size}\"\n"));
+        assert!(said.contains("journal.size"), "{size}: {said}");
+    }
+    parse(
+        "gw.yaml",
+        &format!("{WITH_A_POOL}journal:\n  size: 64MiB\n"),
+    )
+    .expect("the floor");
+}
+
+#[test]
+fn a_size_on_a_machine_without_a_pool_is_refused_and_a_keep_is_not() {
+    let said = refused("name: gw\njournal:\n  size: 2GiB\n");
+    assert!(said.contains("no pool"), "{said}");
+    assert!(said.contains("64 MiB"), "{said}");
+    // How long is a question for memory too: a machine up for a year keeps
+    // no more of what it was told than anybody decided.
+    parse("gw.yaml", "name: gw\njournal:\n  keep: 7d\n").expect("keep without a pool");
+}
+
+#[test]
+fn nobody_mounts_anything_over_the_journal() {
+    let over = WITH_A_POOL.replace("mount: /srv", "mount: /var/log/journal");
+    let said = refused(&over);
+    assert!(said.contains("/var/log/journal"), "{said}");
+}
+
+#[test]
+fn an_unknown_field_in_the_block_is_refused() {
+    let said = match parse("gw.yaml", "name: gw\njournal:\n  forward: syslog\n") {
+        Err(error) => error.to_string(),
+        Ok(_) => panic!("accepted an unknown field"),
+    };
+    assert!(said.contains("forward"), "{said}");
+}

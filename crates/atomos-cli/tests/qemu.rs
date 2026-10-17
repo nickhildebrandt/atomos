@@ -511,6 +511,15 @@ const NOT_BUILT_YET: &[(&str, &str)] = &[
         "the image records how it reaches its machine now, but nothing runs the first boot \
          yet -- that belongs with storage",
     ),
+    // The journal is kept on the first pool, which is the installer's to make
+    // -- so it stays in memory, and journald never says it moved it there.
+    (
+        "journal:kept",
+        "the journal moves onto the pool's subvolume, and the installer that makes the pool \
+         is not built",
+    ),
+    ("journal:subvol", "and the subvolume is not mounted"),
+    ("journal:noexec", "nor anything else about its mount"),
 ];
 
 /// Every claim the configuration produced, answered on the machine itself.
@@ -624,6 +633,14 @@ const NOT_MOUNTED_YET: &[(&str, &str)] = &[
         "the pool `system` is made by the installer, which is not built",
     ),
     ("var-lib-postgresql.mount", "the same pool"),
+    (
+        "var-log-journal.mount",
+        "the same pool, which keeps the journal",
+    ),
+    (
+        "systemd-journal-flush.service",
+        "it moves the journal onto that mount, and waits for it",
+    ),
 ];
 
 /// What the daemon said, whichever way its lines reached the console.

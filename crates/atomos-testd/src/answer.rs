@@ -162,6 +162,23 @@ fn about_a_file(kind: &str, fields: &[&str]) -> Option<Answer> {
             Err(why) => Answer::Failed(why),
         },
 
+        ("no-log-files", [root, excused @ ..]) => match logs_under(Path::new(root), excused) {
+            Ok(found) if found.is_empty() => Answer::Ok,
+            Ok(found) => {
+                let named: Vec<&str> = found.iter().take(3).map(String::as_str).collect();
+                let more = match found.len() {
+                    0..=3 => String::new(),
+                    many => format!(", and {} more", many - 3),
+                };
+                Answer::Failed(format!(
+                    "{}{more}: a file of its own beside the journal",
+                    named.join(", ")
+                ))
+            }
+            // What could not be looked at was not seen to hold no log.
+            Err(why) => Answer::Failed(why),
+        },
+
         ("timezone", [zone]) => in_this_zone(zone),
 
         ("keymap", [layout]) => console_holds(layout),
@@ -773,6 +790,45 @@ fn private_key_under(root: &Path) -> Result<Option<String>, String> {
     Ok(None)
 }
 
+/// Every regular file under a directory but the `excused` ones and what is
+/// under them, in path order: everything a machine runs logs to the journal,
+/// so a file anybody keeps a log in is one too many. A directory is no log,
+/// and neither is a link -- `README`, which points at systemd's documentation,
+/// or a log that is a link to `/dev/null` -- and links are not followed.
+fn logs_under(root: &Path, excused: &[&str]) -> Result<Vec<String>, String> {
+    let unreadable = |path: &Path, error: std::io::Error| {
+        format!("{} could not be looked at: {error}", path.display())
+    };
+    let excused = |path: &Path| {
+        excused
+            .iter()
+            .any(|excused| path == Path::new(excused) || path.starts_with(excused))
+    };
+    let mut found = Vec::new();
+    let mut left = vec![root.to_path_buf()];
+    while let Some(directory) = left.pop() {
+        let entries =
+            std::fs::read_dir(&directory).map_err(|error| unreadable(&directory, error))?;
+        for entry in entries {
+            let entry = entry.map_err(|error| unreadable(&directory, error))?;
+            let path = entry.path();
+            if excused(&path) {
+                continue;
+            }
+            let kind = entry
+                .file_type()
+                .map_err(|error| unreadable(&path, error))?;
+            if kind.is_dir() {
+                left.push(path);
+            } else if kind.is_file() {
+                found.push(path.to_string_lossy().into_owned());
+            }
+        }
+    }
+    found.sort();
+    Ok(found)
+}
+
 /// Whether a file holds a private key in a text form keys are kept in.
 ///
 /// The build's own check, asked again of the running machine: a text file is
@@ -1113,6 +1169,64 @@ mod tests {
 
         std::fs::remove_file(&key).expect("it goes again");
         assert_eq!(about(&claim("no-private-keys", &[&root])), Answer::Ok);
+    }
+
+    #[test]
+    fn a_log_file_of_its_own_is_found_and_named_and_the_journal_is_not_one() {
+        // What a machine looks like that keeps to the rule: the journal's
+        // files under its own directory, a link to the documentation, a log
+        // that is a link to /dev/null, directories a package made and nothing
+        // writes into.
+        let root = directory("logs");
+        let log = |path: &str| root.directory.join(path);
+        for directory in ["journal/0123", "apt", "runit/ssh"] {
+            std::fs::create_dir_all(log(directory)).expect("a writable temporary directory");
+        }
+        std::fs::write(log("journal/0123/system.journal"), "LPKSHHRH").expect("written");
+        std::os::unix::fs::symlink("/dev/null", log("dpkg.log")).expect("linked");
+        std::os::unix::fs::symlink("../doc/README.logs", log("README")).expect("linked");
+        let journal = log("journal");
+        let journal = journal.to_string_lossy();
+        assert_eq!(
+            about(&claim("no-log-files", &[&root, &journal])),
+            Answer::Ok
+        );
+
+        // A file of anybody's own, at the top or two directories down, empty
+        // or not, is found -- every one of them, in order, three by name.
+        for path in ["syslog", "apt/history.log", "runit/ssh/current", "wtmp"] {
+            std::fs::write(log(path), "").expect("written");
+        }
+        let Answer::Failed(why) = about(&claim("no-log-files", &[&root, &journal])) else {
+            panic!("four files of their own are four too many");
+        };
+        assert!(
+            why.starts_with(&format!(
+                "{0}/apt/history.log, {0}/runit/ssh/current, {0}/syslog, and 1 more",
+                root.path
+            )),
+            "{why}"
+        );
+        assert!(
+            why.ends_with(": a file of its own beside the journal"),
+            "{why}"
+        );
+
+        // And one excused by name is excused, without the rest going with it.
+        let wtmp = log("wtmp");
+        let wtmp = wtmp.to_string_lossy();
+        let Answer::Failed(why) = about(&claim("no-log-files", &[&root, &journal, &wtmp])) else {
+            panic!("three are still three too many");
+        };
+        assert!(!why.contains("wtmp") && !why.contains("more"), "{why}");
+    }
+
+    #[test]
+    fn a_log_directory_that_cannot_be_looked_at_is_not_a_pass() {
+        let Answer::Failed(why) = about(&claim("no-log-files", &["/nowhere/at/all"])) else {
+            panic!("what is not there was not seen to hold no log");
+        };
+        assert!(why.contains("could not be looked at"), "{why}");
     }
 
     #[test]

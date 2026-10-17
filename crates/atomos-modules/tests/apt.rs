@@ -178,6 +178,47 @@ fn what_the_package_left(
     ]
 }
 
+/// What installing left under `/var/log`: nothing of anybody's own, as
+/// everything logs to the journal.
+#[cfg(feature = "network")]
+fn what_it_logged(
+    image: &atomos_modulekit::Rootfs,
+    base: &std::collections::BTreeMap<String, atomos_modulekit::rootfs::Entry>,
+) -> Vec<(&'static str, bool)> {
+    vec![
+        (
+            // Everything logs to the journal: what dpkg and
+            // update-alternatives would keep a file of goes nowhere, by a link
+            // that is there after a real install. That dpkg's record reaches
+            // the journal is the booted machine's to show.
+            "dpkg's, update-alternatives' and fontconfig's logs are links to /dev/null",
+            [
+                "/var/log/dpkg.log",
+                "/var/log/alternatives.log",
+                "/var/log/fontconfig.log",
+            ]
+            .iter()
+            .all(|path| {
+                image.entry(path).map(|entry| &entry.content)
+                    == Some(&atomos_modulekit::rootfs::Content::Symlink(
+                        "/dev/null".to_owned(),
+                    ))
+            }),
+        ),
+        (
+            // And no file of anybody's own is left under /var/log by
+            // installing something -- what is there is what the base image
+            // had: the login records Q-145 is about, which base-files made.
+            "installing writes no log file",
+            image.entries().iter().all(|(path, entry)| {
+                !path.starts_with("var/log/")
+                    || !matches!(entry.content, atomos_modulekit::rootfs::Content::File(_))
+                    || base.contains_key(path)
+            }),
+        ),
+    ]
+}
+
 /// What a build gives its package steps in place of a network (§15.5),
 /// found out as a build does: the archive asked about the base image's
 /// suites, its release files verified and its indexes read.
@@ -643,7 +684,10 @@ fn run() -> ExitCode {
         }
     };
 
-    for (claim, ok) in what_the_package_left(&image, &for_cache) {
+    for (claim, ok) in what_the_package_left(&image, &for_cache)
+        .into_iter()
+        .chain(what_it_logged(&image, &for_cache))
+    {
         check(claim, ok);
     }
 

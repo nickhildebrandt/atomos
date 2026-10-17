@@ -3111,9 +3111,10 @@ fn the_runtime_vault_s_subvolume_is_one_no_configuration_can_declare() {
 }
 
 #[test]
-fn a_virtual_machine_s_first_pool_makes_room_for_the_runtime_vault() {
-    // Sixteen subvolumes a pool, and the runtime vault's is the first pool's
-    // sixteenth where the vault opens at boot.
+fn a_virtual_machine_s_first_pool_makes_room_for_the_journal_and_the_runtime_vault() {
+    // Sixteen subvolumes a pool. The first pool holds the journal's always
+    // (Q-136), and the runtime vault's where the vault opens at boot (Q-128);
+    // a second pool holds the configuration's alone.
     let subvolumes = |count: usize| {
         use std::fmt::Write as _;
         (0..count).fold(String::new(), |mut out, i| {
@@ -3129,17 +3130,35 @@ fn a_virtual_machine_s_first_pool_makes_room_for_the_runtime_vault() {
             subvolumes(count)
         )
     };
-    accepts(&machine(16, ""));
+    accepts(&machine(15, ""));
+    let refused = expect_invalid(&machine(16, ""));
+    assert_eq!(
+        refused.expected,
+        "at most 15: of the 16 the pool is made with, the journal's is atomos's"
+    );
     let dialled = "networks:\n  - name: wan\n    role: consumer\n    address: pppoe\n    \
                    pppoe:\n      username: isp\n      password: vault:pppoe_isp\n\
                    vault:\n  unlock: hypervisor\n";
-    accepts(&machine(15, dialled));
-    let refused = expect_invalid(&machine(16, dialled));
-    assert!(
-        refused.expected.contains("the runtime vault's"),
-        "{}",
-        refused.expected
+    accepts(&machine(14, dialled));
+    let refused = expect_invalid(&machine(15, dialled));
+    assert_eq!(
+        refused.expected,
+        "at most 14: of the 16 the pool is made with, the journal's and the runtime vault's \
+         are atomos's"
     );
+    // The second pool is the configuration's alone.
+    let second = |count: usize| {
+        format!(
+            "name: runner\ntarget: vm\nvm:\n  pools:\n    data: 1GiB\n    more: 1GiB\n\
+             storage:\n  pools:\n    - name: data\n      disks: 1\n      \
+             enforce_integrity: false\n      subvolumes:\n        - name: srv\n          \
+             mount: /srv\n    - name: more\n      disks: 1\n      enforce_integrity: false\n      \
+             subvolumes:\n{}",
+            subvolumes(count).replace("/srv/", "/var/lib/")
+        )
+    };
+    accepts(&second(16));
+    expect_invalid(&second(17));
 }
 
 #[test]

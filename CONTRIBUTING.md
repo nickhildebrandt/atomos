@@ -1609,6 +1609,42 @@ writes does not carry all four components, and the package module is the only pl
 installed (§5a) — so "only additions" and "only from Debian" are properties of
 one module rather than habits spread over twenty.
 
+## §12d Everything logs to the journal
+
+The owner's rule (2026-10-17), and not one to argue with:
+
+> **Everything an atomos machine runs logs to journald** — atomos's own
+> services, every service a module enables, the kernel, everything. No log file
+> of anybody's own, scattered over the disk.
+
+It follows that:
+
+- **No syslog daemon and no `logrotate`, in any image.** Neither is in Debian's
+  minimal system, so nothing is taken away (§12c); one that a package brings
+  stops the build, naming the package that asked for it.
+- **What keeps a file of its own is turned to the journal**: by its own setting
+  where it has one; where it has none, its file is a link to `/dev/null` and
+  what it would have said reaches the journal another way — `dpkg` reports each
+  package to the journal through its status logger. What is not settled yet is
+  a question, not an exception
+  ([Q-145](docs/QUESTIONS.md#q-145--the-login-records-under-the-rule-that-everything-logs-to-the-journal)).
+- **Every configuration atomos writes leaves logging on**, at a level somebody
+  can read the morning after. None turns it off, and none makes debugging
+  output a default.
+- **Where the journal is kept and for how long is decided once**, by the
+  [`journal`](docs/modules/journal.md) module: on the first pool, or in memory
+  at most 64 MiB, ninety days unless the configuration says otherwise.
+- **Who logs where is written down**, program by program, on the journal
+  module's page, and checked on a booted machine. A module that adds a program
+  adds its row.
+
+**Enforcement:** the audit of the finished tree refuses an image with an
+installed package that provides `system-log-daemon`, or `logrotate`; every
+booted test machine is asked by `journal:no_log_files` whether anything under
+`/var/log` is a file beside the journal, and by `journal:read_whole` whether
+journald read every line atomos wrote for it; the package step's real install
+checks that installing something leaves no log file.
+
 ## §13 Reproducibility and cache
 
 **There is no snapshot pinning.** Builds run against fast Debian mirrors, with

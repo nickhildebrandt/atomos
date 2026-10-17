@@ -68,6 +68,11 @@ fn check(check: &Check) -> Vec<String> {
         Check::FileOwner { path, owner } => two("file-owner", path, owner),
         Check::FileGroup { path, group } => two("file-group", path, group),
         Check::NoPrivateKeyMaterial { root } => vec!["no-private-keys".to_owned(), root.clone()],
+        Check::NoLogFiles { root, excused } => {
+            let mut fields = vec!["no-log-files".to_owned(), root.clone()];
+            fields.extend(excused.iter().cloned());
+            fields
+        }
         Check::TimeZoneIs { zone } => vec!["timezone".to_owned(), zone.clone()],
         Check::ConsoleKeymapIs { layout } => vec!["keymap".to_owned(), layout.clone()],
         Check::CommandOutputContains { argv, needle } => {
@@ -245,6 +250,18 @@ mod tests {
     }
 
     #[test]
+    fn a_log_claim_is_its_directory_and_then_what_it_excuses() {
+        let written = write(&[claim(Check::NoLogFiles {
+            root: "/var/log".to_owned(),
+            excused: vec!["/var/log/journal".to_owned(), "/var/log/wtmp".to_owned()],
+        })]);
+        assert!(
+            written.ends_with("\tno-log-files\t/var/log\t/var/log/journal\t/var/log/wtmp\n"),
+            "{written}"
+        );
+    }
+
+    #[test]
     fn the_three_characters_that_would_break_a_line_are_escaped() {
         let written = write(&[claim(Check::FileEquals {
             path: "/etc/x".to_owned(),
@@ -302,6 +319,10 @@ mod tests {
             },
             Check::NoPrivateKeyMaterial {
                 root: String::new(),
+            },
+            Check::NoLogFiles {
+                root: String::new(),
+                excused: Vec::new(),
             },
             Check::CommandOutputContains {
                 argv: Vec::new(),
