@@ -274,6 +274,14 @@ enum Secrets {
         /// The configuration whose secrets these are.
         config: PathBuf,
     },
+    /// Make the server key of a `WireGuard` access: the private half into the
+    /// vault, the public half beside the configuration's other keys.
+    Wireguard {
+        /// The configuration whose access this is.
+        config: PathBuf,
+        /// The network the access joins.
+        network: String,
+    },
 }
 
 mod build;
@@ -384,6 +392,9 @@ fn run(cli: &Cli, output: &Output) -> Result<()> {
                 Secrets::Set { config, entry } => vault::set(config, entry, &asking, output),
                 Secrets::Remove { config, entry } => vault::remove(config, entry, &asking, output),
                 Secrets::List { config } => vault::list(config, output),
+                Secrets::Wireguard { config, network } => {
+                    vault::wireguard(config, network, &asking, output)
+                }
             }
         }
         Command::Settings { what } => match what {

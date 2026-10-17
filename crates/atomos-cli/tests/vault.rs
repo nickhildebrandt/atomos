@@ -366,3 +366,64 @@ fn an_image_whose_vault_opens_at_boot_is_not_built_without_the_vault() {
     );
     assert!(!at.join("cache").exists(), "nothing was fetched: {said}");
 }
+
+#[test]
+fn a_wireguard_server_key_is_made_once_into_the_vault_and_beside_the_keys() {
+    let at = workspace("wireguard");
+    let (ok, said) = run(&at, &["vault", "init", "gw.atomos.yaml"], &[PHRASE, PHRASE]);
+    assert!(ok, "{said}");
+
+    let (ok, said) = run(
+        &at,
+        &["--yes", "vault", "wireguard", "gw.atomos.yaml", "vpn"],
+        &[PHRASE],
+    );
+    assert!(ok, "{said}");
+    // The public half beside the other keys, readable, and the one shown.
+    let public = std::fs::read_to_string(at.join("gw.atomos.keys/wireguard-vpn.pub"))
+        .expect("the public half");
+    let public = public.trim_end();
+    assert_eq!(public.len(), 44, "a key as wg writes one: {public}");
+    assert!(said.contains(public), "{said}");
+    // The private half in the vault, by its name, and nowhere on the disk.
+    let (ok, listed) = run(&at, &["vault", "list", "gw.atomos.yaml"], &[]);
+    assert!(ok && listed.contains("wireguard_vpn"), "{listed}");
+    let files: Vec<String> = std::fs::read_dir(at.join("gw.atomos.keys"))
+        .expect("the keys")
+        .map(|entry| {
+            entry
+                .expect("an entry")
+                .file_name()
+                .to_string_lossy()
+                .into_owned()
+        })
+        .collect();
+    assert_eq!(files, ["wireguard-vpn.pub"]);
+
+    // Once: every peer trusts it.
+    let (ok, again) = run(
+        &at,
+        &["--yes", "vault", "wireguard", "gw.atomos.yaml", "vpn"],
+        &[PHRASE],
+    );
+    assert!(!ok, "{again}");
+    assert!(again.contains("has a server key already"), "{again}");
+    assert!(
+        again.contains("vault remove"),
+        "and says how to start again: {again}"
+    );
+    let unchanged =
+        std::fs::read_to_string(at.join("gw.atomos.keys/wireguard-vpn.pub")).expect("still there");
+    assert_eq!(unchanged.trim_end(), public);
+
+    // A network no entry can be named after is refused before anything is asked.
+    let (ok, refused) = run(
+        &at,
+        &["--yes", "vault", "wireguard", "gw.atomos.yaml", "Wide Area"],
+        &[],
+    );
+    assert!(
+        !ok && refused.contains("not a usable entry name"),
+        "{refused}"
+    );
+}

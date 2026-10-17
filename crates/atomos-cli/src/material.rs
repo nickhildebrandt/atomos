@@ -230,6 +230,22 @@ pub(crate) fn ready(directory: &Path, wanted: &[Want]) -> Result<()> {
     std::fs::remove_file(&probe).with_context(|| format!("removing {}", probe.display()))
 }
 
+/// A public half on its own, `<name>.pub` at 0644: one whose private half is
+/// kept elsewhere — a `WireGuard` server's, in the vault. Never over one that
+/// is there: answers whether it was written.
+///
+/// # Errors
+///
+/// If the directory or the file cannot be made.
+pub(crate) fn keep_public(directory: &Path, name: &str, public: &str) -> Result<bool> {
+    make(directory)?;
+    write(
+        &directory.join(format!("{name}.pub")),
+        format!("{public}\n").as_bytes(),
+        0o644,
+    )
+}
+
 /// The directory, at 0700, made if it is not there.
 fn make(directory: &Path) -> Result<()> {
     use std::os::unix::fs::DirBuilderExt as _;

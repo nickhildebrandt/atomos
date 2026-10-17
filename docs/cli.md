@@ -227,6 +227,7 @@ secret has been typed too, rather than in the middle of a route.
 | `set` | Put a secret in, or replace the one that is there |
 | `remove` | Take an entry out |
 | `list` | Show what is in it — **without a passphrase**, because the names are stored in the clear on purpose |
+| `wireguard <network>` | Make the server key of the WireGuard access to `network` (Q-132): its private half into the vault as `wireguard_<network>`, its public half — shown, and no secret — into the configuration's keys directory as `wireguard-<network>.pub`, where a peer configured by hand finds it. Once: every peer trusts it, so a second one is refused, saying how to start again |
 
 **There is no `get`**, and that is a decision rather than an omission: a command
 that prints secrets is one that ends up in a shell history, a terminal

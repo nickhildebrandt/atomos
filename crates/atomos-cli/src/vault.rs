@@ -198,6 +198,86 @@ pub(crate) fn set(config: &Path, entry: &str, asking: &Asking, output: &Output) 
     Ok(())
 }
 
+/// Make the server key of the `WireGuard` access to `network` (Q-132 3a):
+/// a pair, its private half into the vault as `wireguard_<network>`, its
+/// public half into the keys directory as `wireguard-<network>.pub`, where the
+/// build reads it and where whoever configures a peer by hand finds it.
+///
+/// Once: every peer trusts the key, so a second one for the same network would
+/// be every peer's configuration broken. To make a new one is to take the
+/// entry and the file away first, said in so many words.
+///
+/// # Errors
+///
+/// If there is no vault, the network is no name an entry can have, there is a
+/// key already, or the vault or the file cannot be written.
+pub(crate) fn wireguard(
+    config: &Path,
+    network: &str,
+    asking: &Asking,
+    output: &Output,
+) -> Result<()> {
+    let path = &existing(config)?;
+    let entry = format!("wireguard_{network}");
+    let name = format!("wireguard-{network}");
+    atomos_vault::usable_name(&entry).context("naming the entry")?;
+    let keys = crate::material::beside(config);
+    let public = keys.join(format!("{name}.pub"));
+    if names(path)?.contains(&entry) || public.exists() {
+        anyhow::bail!(
+            "the access to {network:?} has a server key already -- {} -- and every peer \
+             trusts it: a new one would break every peer's configuration. To make one \
+             anyway, take the old one away first: `atomos vault remove {} {entry}` and \
+             delete {}",
+            if public.exists() {
+                public.display().to_string()
+            } else {
+                format!("{entry} in {}", path.display())
+            },
+            config.display(),
+            public.display()
+        );
+    }
+    asking.ready(&["the passphrase"])?;
+    let passphrase = Asking::secret("the vault's passphrase")?;
+    let pair = atomos_engine::material::WireGuardPair::made().context("making the key")?;
+
+    let route = output.route(format!("Make the WireGuard server key for {network}"));
+    let opening = route.add("Open the vault (Argon2id)");
+    let storing = route.add(format!("Store the private half as {entry}"));
+    let writing = route.add("Seal and write the vault");
+    let showing = route.add(format!("Write the public half to {}", public.display()));
+    route.plan();
+    let mut vault = route.run(opening, || open(path, &passphrase))?;
+    route.run(storing, || {
+        let bytes = SecretBox::new(Box::new(pair.private().as_bytes().to_vec()));
+        vault.put(&entry, &bytes).context("putting it in")
+    })?;
+    route.run(writing, || write(path, &vault))?;
+    route.run(showing, || {
+        crate::material::keep_public(&keys, &name, pair.public()).and_then(|written| {
+            if written {
+                Ok(())
+            } else {
+                Err(anyhow::anyhow!(
+                    "{} appeared while the key was being made; the vault holds the new key \
+                     as {entry}, and its public half is: {}",
+                    public.display(),
+                    pair.public()
+                ))
+            }
+        })
+    })?;
+
+    let mut summary = Summary::new("WireGuard server key made");
+    summary.row(["Vault", &path.display().to_string()]);
+    summary.row(["Entry", &entry]);
+    summary.row(["Public key", pair.public()]);
+    summary.row(["File", &public.display().to_string()]);
+    output.summary(&summary);
+    Ok(())
+}
+
 /// Take an entry out.
 ///
 /// # Errors

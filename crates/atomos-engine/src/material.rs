@@ -293,3 +293,177 @@ pub enum Error {
         errno: String,
     },
 }
+
+/// A `WireGuard` key pair, each half as `wg` writes it: 32 bytes in standard
+/// base64.
+pub struct WireGuardPair {
+    /// The private half, as `wg genkey` prints one.
+    private: Zeroizing<String>,
+    /// The public half, as `wg pubkey` prints one.
+    public: String,
+}
+
+impl std::fmt::Debug for WireGuardPair {
+    /// Without the private half, for the reason [`Pair`]'s has none.
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("WireGuardPair")
+            .field("public", &self.public)
+            .finish_non_exhaustive()
+    }
+}
+
+impl WireGuardPair {
+    /// A pair nobody has seen before ([decision 0035](../../../docs/decisions/0035-x25519-dalek.md)):
+    /// 32 bytes from `getrandom(2)`, clamped as `wg genkey` clamps them
+    /// (RFC 7748), and the curve's base point multiplied by them.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Unusable`] if the machine cannot produce randomness.
+    pub fn made() -> Result<Self, Error> {
+        let mut secret = Zeroizing::new([0u8; 32]);
+        rustix::rand::getrandom(secret.as_mut_slice(), rustix::rand::GetRandomFlags::empty())
+            .map_err(|error| Error::Unusable {
+                what: "getrandom(2) for a WireGuard key",
+                errno: error.to_string(),
+            })?;
+        clamped(&mut secret);
+        Ok(Self {
+            public: base64(&public_of(&secret)),
+            private: Zeroizing::new(base64(secret.as_slice())),
+        })
+    }
+
+    /// The public half.
+    #[must_use]
+    pub fn public(&self) -> &str {
+        &self.public
+    }
+
+    /// The private half, for the one place that keeps it: the vault, for a
+    /// server's; the person, for a peer's.
+    #[must_use]
+    pub fn private(&self) -> &str {
+        &self.private
+    }
+}
+
+/// A private key as RFC 7748 decodes a scalar: the three low bits cleared,
+/// the top bit cleared and the one below it set.
+fn clamped(key: &mut [u8; 32]) {
+    key[0] &= 0b1111_1000;
+    key[31] &= 0b0111_1111;
+    key[31] |= 0b0100_0000;
+}
+
+/// The public half of a private key: the base point multiplied by it.
+fn public_of(private: &[u8; 32]) -> [u8; 32] {
+    x25519_dalek::PublicKey::from(&x25519_dalek::StaticSecret::from(*private)).to_bytes()
+}
+
+/// Standard base64 with its padding (RFC 4648), as `wg` writes a key.
+fn base64(bytes: &[u8]) -> String {
+    const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
+    for chunk in bytes.chunks(3) {
+        let value = chunk.iter().enumerate().fold(0u32, |value, (index, byte)| {
+            value | u32::from(*byte) << (16 - 8 * index)
+        });
+        for index in 0..4 {
+            if index <= chunk.len() {
+                let digit = value >> (18 - 6 * index) & 0x3f;
+                out.push(char::from(ALPHABET[digit as usize]));
+            } else {
+                out.push('=');
+            }
+        }
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{WireGuardPair, base64, clamped, public_of};
+
+    fn bytes(hex: &str) -> [u8; 32] {
+        let mut out = [0u8; 32];
+        for (index, byte) in out.iter_mut().enumerate() {
+            *byte = u8::from_str_radix(&hex[index * 2..index * 2 + 2], 16).expect("hex");
+        }
+        out
+    }
+
+    #[test]
+    fn a_public_half_is_the_one_rfc_7748_says() {
+        // Section 6.1: Alice's and Bob's keys.
+        for (private, public) in [
+            (
+                "77076d0a7318a57d3c16c17251b26645df4c2f87ebc0992ab177fba51db92c2a",
+                "8520f0098930a754748b7ddcb43ef75a0dbf3a0d26381af4eba4a98eaa9b4e6a",
+            ),
+            (
+                "5dab087e624a8a4b79e17f8b83800ee66f3bb1292618b6fd1c2f8b27ff88e0eb",
+                "de9edb7d7b7dc1b4d35b61c2ece435373f8343c85b78674dadfc7e146f882b4f",
+            ),
+        ] {
+            assert_eq!(public_of(&bytes(private)), bytes(public));
+        }
+    }
+
+    #[test]
+    fn base64_is_rfc_4648_s() {
+        for (plain, encoded) in [
+            ("", ""),
+            ("f", "Zg=="),
+            ("fo", "Zm8="),
+            ("foo", "Zm9v"),
+            ("foob", "Zm9vYg=="),
+            ("fooba", "Zm9vYmE="),
+            ("foobar", "Zm9vYmFy"),
+        ] {
+            assert_eq!(base64(plain.as_bytes()), encoded, "{plain:?}");
+        }
+        assert_eq!(base64(&[0xfb, 0xff]), "+/8=");
+    }
+
+    #[test]
+    fn a_made_pair_is_clamped_and_its_halves_belong_together() {
+        let pair = WireGuardPair::made().expect("randomness");
+        assert_eq!(pair.private().len(), 44);
+        assert_eq!(pair.public().len(), 44);
+        let decoded = |text: &str| -> [u8; 32] {
+            let alphabet = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+            let mut bits: u64 = 0;
+            let mut count = 0;
+            let mut out = Vec::new();
+            for byte in text.bytes().filter(|byte| *byte != b'=') {
+                let digit = alphabet
+                    .iter()
+                    .position(|letter| *letter == byte)
+                    .expect("base64");
+                bits = bits << 6 | digit as u64;
+                count += 6;
+                if count >= 8 {
+                    count -= 8;
+                    out.push(u8::try_from(bits >> count & 0xff).expect("a byte"));
+                }
+            }
+            out.try_into().expect("32 bytes")
+        };
+        let private = decoded(pair.private());
+        let mut again = private;
+        clamped(&mut again);
+        assert_eq!(private, again, "clamped as wg genkey clamps");
+        assert_eq!(base64(&public_of(&private)), pair.public());
+        assert!(
+            !format!("{pair:?}").contains(pair.private()),
+            "and never shown"
+        );
+        assert_ne!(
+            WireGuardPair::made().expect("randomness").private(),
+            pair.private(),
+            "fresh every time"
+        );
+    }
+}

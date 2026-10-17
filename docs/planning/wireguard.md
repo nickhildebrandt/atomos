@@ -14,8 +14,10 @@ answered: what a generated peer's configuration file says (Q-158).
    key. Until the steps below are built, the check refuses the block, naming
    this page, rather than accepting a configuration it would build without its
    VPN.
-2. **The server key.** `atomos vault wireguard <configuration> <network>`
-   makes an X25519 pair: the private half into the vault as
+2. **The server key** — the command built, with
+   [decision 0035](../decisions/0035-x25519-dalek.md); the build's half comes
+   with step 3, the first a configuration with the block reaches.
+   `atomos vault wireguard <configuration> <network>` makes an X25519 pair: the private half into the vault as
    `wireguard_<network>`, the public half into the keys directory as
    `wireguard-<network>.pub` (decision 0013). The build reads the public half as
    material a module sees (`Generated`) and stops, naming the command, where
