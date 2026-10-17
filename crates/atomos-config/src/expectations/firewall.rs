@@ -21,7 +21,7 @@
 //! port number itself is protected by nothing, because a number is not a
 //! service — a user is free to run their own on 53.
 
-use super::{Check, Expectation, Level, Origin};
+use super::{Check, Expectation, Level, Member, Origin};
 use std::collections::{BTreeMap, BTreeSet};
 
 use serde_saphyr::Spanned;
@@ -56,13 +56,11 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
 
     // A pair may have several entries, and two of them naming the same port
     // or the same group make the same claim, which is claimed once -- from
-    // the first entry that makes it.
+    // the first entry that makes it, and as the client of its group where
+    // two entries narrowed to different groups both name the port.
     for route in &config.firewall.routes {
         for claim in narrowing(config, route) {
-            if !out
-                .iter()
-                .any(|kept| kept.id == claim.id && kept.check == claim.check)
-            {
+            if !out.iter().any(|kept| kept.id == claim.id) {
                 out.push(claim);
             }
         }
@@ -97,13 +95,22 @@ fn before_the_network() -> Expectation {
     }
 }
 
-/// Whether this pair passes traffic, and where the answer came from.
+/// Whether this pair passes traffic, and where the answer came from -- asked
+/// as a client of a group where every entry for the pair is narrowed to
+/// groups, because from anybody else it does not.
 fn routing(config: &Config, from: &str, to: &str) -> Expectation {
-    let route = config
+    let entries: Vec<&Route> = config
         .firewall
         .routes
         .iter()
-        .find(|r| r.from.value == from && r.to.value == to);
+        .filter(|r| r.from.value == from && r.to.value == to)
+        .collect();
+    let route = entries.first().copied();
+    let member = if entries.iter().all(|entry| !entry.only.is_empty()) {
+        route.and_then(|route| member_of(config, route))
+    } else {
+        None
+    };
 
     let origin = route.map_or_else(
         // No entry at all: the claim comes from the default, which is closed.
@@ -122,14 +129,32 @@ fn routing(config: &Config, from: &str, to: &str) -> Expectation {
             Check::RoutesFrom {
                 from: from.to_owned(),
                 to: to.to_owned(),
+                member,
             }
         } else {
             Check::DoesNotRouteFrom {
                 from: from.to_owned(),
                 to: to.to_owned(),
+                port: None,
             }
         },
     }
+}
+
+/// The client a route narrowed to groups is asked as: the first of the first
+/// group it names. None for a route open to its whole network.
+fn member_of(config: &Config, route: &Route) -> Option<Member> {
+    let named = route.only.first()?;
+    let group = config
+        .firewall
+        .groups
+        .iter()
+        .find(|group| group.name.value == named.value)?;
+    let client = group.clients.first()?;
+    Some(Member {
+        ip: client.ip.value.clone(),
+        mac: client.mac.as_ref().map(|mac| mac.value.clone()),
+    })
 }
 
 /// What a route restricts itself to, when it restricts itself.
@@ -143,6 +168,23 @@ fn narrowing(config: &Config, route: &Route) -> Vec<Expectation> {
         .iter()
         .filter_map(|declared| parse_port(&declared.value).map(|port| (declared, port)));
 
+    // Narrowed to groups: asked as one of their clients, and -- what makes
+    // it a narrowing -- not let through for a host on the network that is in
+    // none of them.
+    let member = member_of(config, route);
+    let shut_out = |port: Option<Port>, line| Expectation {
+        id: format!(
+            "firewall:narrowed_out/{pair}/{}",
+            port.map_or_else(|| "any".to_owned(), Port::written)
+        ),
+        level: Level::Four,
+        origin: Origin::declared("firewall.routes.only", line),
+        check: Check::DoesNotRouteFrom {
+            from: route.from.value.clone(),
+            to: route.to.value.clone(),
+            port,
+        },
+    };
     for (declared, port) in ports {
         out.push(Expectation {
             id: format!("firewall:port/{pair}/{}", declared.value),
@@ -154,8 +196,17 @@ fn narrowing(config: &Config, route: &Route) -> Vec<Expectation> {
                 from: route.from.value.clone(),
                 to: route.to.value.clone(),
                 port,
+                member: member.clone(),
             },
         });
+        if let Some(named) = route.only.first().filter(|_| member.is_some()) {
+            out.push(shut_out(Some(port), named.defined.line()));
+        }
+    }
+    if route.ports.is_empty()
+        && let Some(named) = route.only.first().filter(|_| member.is_some())
+    {
+        out.push(shut_out(None, named.defined.line()));
     }
 
     // The pair, as every rule about it begins in what nftables lists.

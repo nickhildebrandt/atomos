@@ -7,7 +7,7 @@
 
 use std::collections::BTreeSet;
 
-use atomos_config::expectations::{Check, Level, derive};
+use atomos_config::expectations::{Check, Level, Member, derive};
 use atomos_config::parse;
 use atomos_config::schema::{Port, Protocol};
 use indoc::indoc;
@@ -1542,9 +1542,8 @@ fn the_domain_is_claimed_to_be_the_machines_own_name() {
     );
 }
 
-#[test]
-fn a_narrowed_route_claims_each_of_its_narrowings() {
-    let expectations = derive(&config(indoc! {"
+/// A gateway whose way out is narrowed to its printers, on one port.
+const NARROWED: &str = indoc! {"
         name: gw
         networks:
           - name: private
@@ -1575,9 +1574,19 @@ fn a_narrowed_route_claims_each_of_its_narrowings() {
           upstream: [9.9.9.9, 149.112.112.112]
         vault:
           unlock: passphrase
-    "}));
+"};
+
+#[test]
+fn a_route_narrowed_to_groups_is_asked_as_one_of_their_clients() {
+    let expectations = derive(&config(NARROWED));
     // What a narrowed route lets through is a host on the far network, through
-    // this machine -- not this machine's own address there.
+    // this machine -- not this machine's own address there -- for a client of
+    // the group it is narrowed to, as the first of them; and for a host on the
+    // network that is in no group, not.
+    let printer = Some(Member {
+        ip: "192.168.10.50".to_owned(),
+        mac: Some("aa:bb:cc:dd:ee:ff".to_owned()),
+    });
     let forwarded = expectations
         .iter()
         .find(|e| e.id == "firewall:port/private->external/tcp/443")
@@ -1588,7 +1597,51 @@ fn a_narrowed_route_claims_each_of_its_narrowings() {
             from: "private".to_owned(),
             to: "external".to_owned(),
             port: Port::tcp(443),
+            member: printer.clone(),
         }
+    );
+    let shut_out = expectations
+        .iter()
+        .find(|e| e.id == "firewall:narrowed_out/private->external/tcp/443")
+        .expect("the narrowing is claimed from outside the group");
+    assert_eq!(
+        shut_out.check,
+        Check::DoesNotRouteFrom {
+            from: "private".to_owned(),
+            to: "external".to_owned(),
+            port: Some(Port::tcp(443)),
+        }
+    );
+    assert_eq!(shut_out.level, Level::Four);
+    // Every entry for the pair narrowed: the route itself is asked as the
+    // printer, because from anybody else it does not cross.
+    let routed = expectations
+        .iter()
+        .find(|e| e.id == "firewall:routes/private->external")
+        .expect("the route");
+    assert_eq!(
+        routed.check,
+        Check::RoutesFrom {
+            from: "private".to_owned(),
+            to: "external".to_owned(),
+            member: printer,
+        }
+    );
+}
+
+#[test]
+fn a_narrowed_route_claims_each_of_its_narrowings() {
+    let expectations = derive(&config(NARROWED));
+    // What a narrowed route lets through is a host on the far network, through
+    // this machine -- not this machine's own address there.
+    let forwarded = expectations
+        .iter()
+        .find(|e| e.id == "firewall:port/private->external/tcp/443")
+        .expect("the port is claimed");
+    assert!(
+        matches!(forwarded.check, Check::ForwardsPort { port, .. } if port == Port::tcp(443)),
+        "{:?}",
+        forwarded.check
     );
     let ids: Vec<&str> = expectations.iter().map(|e| e.id.as_str()).collect();
     for expected in [

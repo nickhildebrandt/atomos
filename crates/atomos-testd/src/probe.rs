@@ -403,10 +403,13 @@ struct Prober {
     /// Whether the machine handed the prober an address, on each network it
     /// runs.
     leased: BTreeMap<String, bool>,
-    /// The port a route narrowed to ports is crossed on, by its two networks:
-    /// one it lets through, as a route open to every port is crossed on the
-    /// echo port.
-    narrowed: BTreeMap<(String, String), u16>,
+    /// The port a route narrowed to ports is crossed on, by its two networks
+    /// and the client of a group it is crossed as, if any: one it lets
+    /// through, as a route open to every port is crossed on the echo port.
+    narrowed: BTreeMap<(String, String, Option<String>), u16>,
+    /// The namespace the prober stands for a client of a group in, by the
+    /// client's address.
+    members: BTreeMap<String, String>,
     /// What runs for as long as the prober does: the DHCP servers and the
     /// listeners, each stopped when it is dropped.
     running: Vec<Running>,
@@ -533,17 +536,8 @@ impl Prober {
             targets: BTreeMap::new(),
             own: BTreeMap::new(),
             leased: BTreeMap::new(),
-            narrowed: claims
-                .iter()
-                .filter(|claim| claim.kind == "forwards-port")
-                .filter_map(|claim| match &claim.fields[..] {
-                    [from, to, port] => Some((
-                        (from.clone(), to.clone()),
-                        port.strip_prefix("tcp/")?.parse().ok()?,
-                    )),
-                    _ => None,
-                })
-                .collect(),
+            narrowed: BTreeMap::new(),
+            members: BTreeMap::new(),
             running: Vec::new(),
         };
         // The networks it runs first, so that a machine that boots after it
@@ -570,8 +564,120 @@ impl Prober {
         prober.worldly(resolvers)?;
         prober.taken();
         prober.routed()?;
+        prober.membered(claims)?;
         prober.listening(claims)?;
+        // The first port each crossing names, for each client it is asked as.
+        for claim in claims.iter().filter(|claim| claim.kind == "forwards-port") {
+            if let [from, to, port, member @ ..] = &claim.fields[..]
+                && let Some(port) = tcp(port)
+            {
+                prober
+                    .narrowed
+                    .entry((from.clone(), to.clone(), member.first().cloned()))
+                    .or_insert(port);
+            }
+        }
         Ok(prober)
+    }
+
+    /// A namespace for each client of a group the claims are asked as, on its
+    /// network's wire: a card of its own beside the prober's -- with the
+    /// client's hardware address where the group bound it to one -- the
+    /// client's address, and every other network through the machine.
+    fn membered(&mut self, claims: &[Claim]) -> Result<(), String> {
+        for claim in claims {
+            let (("routes", [from, _, ip, mac]) | ("forwards-port", [from, _, _, ip, mac])) =
+                (claim.kind.as_str(), &claim.fields[..])
+            else {
+                continue;
+            };
+            // A network the prober does not stand on, or one with no
+            // address of the machine's to route through: the claim says so
+            // when it is asked.
+            let Some(side) = self.side(from).cloned() else {
+                continue;
+            };
+            let (Some(via), Address::Static { prefix, .. }) =
+                (self.targets.get(from).copied(), side.network.address)
+            else {
+                continue;
+            };
+            if self.members.contains_key(ip) || matches!(side.stand, Stand::Not(_)) {
+                continue;
+            }
+            let card = format!("member{}", self.members.len());
+            let namespace = format!("{}-{card}", side.namespace);
+            run(&[
+                "ip",
+                "-n",
+                &side.namespace,
+                "link",
+                "add",
+                "link",
+                "wire",
+                "name",
+                &card,
+                "type",
+                "macvlan",
+                "mode",
+                "bridge",
+            ])?;
+            if mac != "-" {
+                run(&[
+                    "ip",
+                    "-n",
+                    &side.namespace,
+                    "link",
+                    "set",
+                    &card,
+                    "address",
+                    mac,
+                ])?;
+            }
+            run(&["ip", "netns", "add", &namespace])?;
+            run(&[
+                "ip",
+                "-n",
+                &side.namespace,
+                "link",
+                "set",
+                &card,
+                "netns",
+                &namespace,
+            ])?;
+            run(&["ip", "-n", &namespace, "link", "set", &card, "name", "wire"])?;
+            run(&["ip", "-n", &namespace, "link", "set", "lo", "up"])?;
+            run(&["ip", "-n", &namespace, "link", "set", "wire", "up"])?;
+            run(&[
+                "ip",
+                "-n",
+                &namespace,
+                "addr",
+                "add",
+                &format!("{ip}/{prefix}"),
+                "dev",
+                "wire",
+            ])?;
+            for other in &self.sides {
+                if other.namespace == side.namespace {
+                    continue;
+                }
+                if let Some(subnet) = other.subnet() {
+                    run(&[
+                        "ip",
+                        "-n",
+                        &namespace,
+                        "route",
+                        "replace",
+                        &subnet,
+                        "via",
+                        &via.to_string(),
+                    ])?;
+                }
+            }
+            self.members.insert(ip.clone(), namespace);
+        }
+        Ok(())
     }
 
     /// The card in its namespace, up.
@@ -804,9 +910,9 @@ impl Prober {
             };
             let mut ports = vec![CROSSING];
             for claim in claims.iter().filter(|claim| claim.kind == "forwards-port") {
-                if let [_, to, port] = &claim.fields[..]
+                if let [_, to, port, ..] = &claim.fields[..]
                     && *to == side.network.name
-                    && let Some(port) = port.strip_prefix("tcp/").and_then(|port| port.parse().ok())
+                    && let Some(port) = tcp(port)
                     && !ports.contains(&port)
                 {
                     ports.push(port);
@@ -917,40 +1023,74 @@ impl Prober {
                     Err(why) => Answer::Failed(why),
                 }
             }
-            (kind @ ("routes" | "no-route"), [from, to]) => {
+            // A route, as anybody on the network or as a client of a group:
+            // on a port it lets through, or the echo port.
+            ("routes", [from, to, member @ ..]) if member.len() != 1 => {
+                let member = member.first().copied();
                 let port = self
                     .narrowed
-                    .get(&((*from).to_owned(), (*to).to_owned()))
+                    .get(&(
+                        (*from).to_owned(),
+                        (*to).to_owned(),
+                        member.map(str::to_owned),
+                    ))
                     .copied()
                     .unwrap_or(CROSSING);
-                self.crossing(from, to, port, kind == "routes")
+                self.crossing(from, to, port, true, member)
             }
+            // Nothing crosses at all -- tried on the echo port, which no
+            // route open to some ports carries -- or not on this port, from
+            // a host that is in none of the groups it is narrowed to.
+            ("no-route", [from, to]) => self.crossing(from, to, CROSSING, false, None),
             ("ssh-audited", [network, on]) => match self.approach(network, on) {
                 Ok((from, address)) => audited(&from.namespace, address),
                 Err(why) => unasked(why),
             },
-            ("forwards-port", [from, to, port]) => {
-                match port.strip_prefix("tcp/").and_then(|port| port.parse().ok()) {
-                    Some(port) => self.crossing(from, to, port, true),
-                    None => unasked(format!("{port}: a forwarded UDP port is not asked yet")),
+            ("no-route" | "forwards-port", [from, to, port]) => match tcp(port) {
+                Some(number) => {
+                    self.crossing(from, to, number, claim.kind == "forwards-port", None)
                 }
-            }
+                None => unasked(format!("{port}: a UDP port is not asked across yet")),
+            },
+            ("forwards-port", [from, to, port, member, _]) => match tcp(port) {
+                Some(number) => self.crossing(from, to, number, true, Some(member)),
+                None => unasked(format!("{port}: a UDP port is not asked across yet")),
+            },
             _ => return None,
         })
     }
 
-    /// Whether a connection from `from` to the prober's own address on `to`,
-    /// at `port`, gets through the machine -- and whether it should.
-    fn crossing(&self, from: &str, to: &str, port: u16, should: bool) -> Answer {
+    /// Whether a connection from `from` -- as the client of a group at
+    /// `member`, where one is named -- to the prober's own address on `to`, at
+    /// `port`, gets through the machine, and whether it should.
+    fn crossing(
+        &self,
+        from: &str,
+        to: &str,
+        port: u16,
+        should: bool,
+        member: Option<&str>,
+    ) -> Answer {
         let (Some(source), Some(own)) = (self.side(from), self.own.get(to)) else {
             return Answer::Failed(format!(
                 "not asked: the prober stands on {from} and {to} not both"
             ));
         };
-        match Self::reachable(&source.namespace, *own, &format!("tcp/{port}")) {
+        let (namespace, sender) = match member {
+            None => (source.namespace.as_str(), from.to_owned()),
+            Some(member) => match self.members.get(member) {
+                Some(namespace) => (namespace.as_str(), format!("{member} on {from}")),
+                None => {
+                    return Answer::Failed(format!(
+                        "not asked: the prober could not stand for {member} on {from}"
+                    ));
+                }
+            },
+        };
+        match Self::reachable(namespace, *own, &format!("tcp/{port}")) {
             Ok(crossed) if crossed == should => Answer::Ok,
             Ok(crossed) => Answer::Failed(format!(
-                "a connection from {from} to {own} on {to}, port {port}, {}",
+                "a connection from {sender} to {own} on {to}, port {port}, {}",
                 if crossed {
                     "got through"
                 } else {
@@ -960,6 +1100,11 @@ impl Prober {
             Err(why) => Answer::Failed(why),
         }
     }
+}
+
+/// A TCP port as a claim writes it, `tcp/443`; none for a UDP one.
+fn tcp(port: &str) -> Option<u16> {
+    port.strip_prefix("tcp/")?.parse().ok()
 }
 
 /// What `ssh-audit` makes of the SSH server at `address`, asked from inside
@@ -1067,7 +1212,7 @@ pub(crate) fn run_handed(handed: &Handed) -> bool {
 mod tests {
     use std::net::Ipv4Addr;
 
-    use super::{Address, Stand, Wire, beside, findings, networks, open_in, plan, wires};
+    use super::{Address, Stand, Wire, beside, findings, networks, open_in, plan, tcp, wires};
 
     /// The networks of a router that joins the world by DHCP and runs one
     /// network, as its test image carries them.
@@ -1204,6 +1349,14 @@ mod tests {
             beside(Ipv4Addr::new(10, 0, 0, 1), 30, None),
             Some(Ipv4Addr::new(10, 0, 0, 2))
         );
+    }
+
+    #[test]
+    fn a_port_is_crossed_over_tcp_and_a_udp_one_is_not_asked_yet() {
+        assert_eq!(tcp("tcp/443"), Some(443));
+        assert_eq!(tcp("udp/53"), None);
+        assert_eq!(tcp("tcp/https"), None);
+        assert_eq!(tcp("tcp/70000"), None);
     }
 
     #[test]

@@ -3,7 +3,8 @@
 # crosses between its networks -- asked by the prober, a second machine with a
 # card on each wire. It joins the world by DHCP, runs a network with
 # addresses to hand out and one without, and lets the first out to the world
-# and to one port of the second.
+# and to one port of the second -- and its administrators to a second port,
+# and the cameras of the second out to the world, each group alone.
 
 name: gateway
 target: vm
@@ -42,12 +43,29 @@ dns:
   upstream: [9.9.9.9, 149.112.112.112]
 
 firewall:
+  groups:
+    - name: admins
+      network: private
+      clients:
+        - ip: 192.168.10.20
+          mac: "52:54:00:00:32:01"
+    - name: cameras
+      network: dmz
+      clients:
+        - ip: 172.16.20.30
   routes:
     - from: private
       to: uplink
     - from: private
       to: dmz
       ports: [tcp/443]
+    - from: private
+      to: dmz
+      only: [admins]
+      ports: [tcp/22]
+    - from: dmz
+      to: uplink
+      only: [cameras]
 
 ssh:
   reachable_from: [private]

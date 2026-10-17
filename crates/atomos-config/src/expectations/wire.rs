@@ -13,7 +13,7 @@
 //! against each other. A round trip between them would prove only that this
 //! agrees with itself.
 
-use super::{Check, Expectation, Level};
+use super::{Check, Expectation, Level, Member};
 use crate::schema::{Config, Port, Role};
 
 /// Every claim, as the file the daemon reads.
@@ -240,12 +240,13 @@ fn check(check: &Check) -> Vec<String> {
             fields.push(on.clone());
             fields
         }
-        Check::RoutesFrom { from, to } => two("routes", from, to),
-        Check::ForwardsPort { from, to, port } => {
-            let mut fields = two("forwards-port", from, to);
-            fields.push(port.written());
-            fields
-        }
+        Check::RoutesFrom { from, to, member } => across("routes", from, to, None, member.as_ref()),
+        Check::ForwardsPort {
+            from,
+            to,
+            port,
+            member,
+        } => across("forwards-port", from, to, Some(*port), member.as_ref()),
         Check::NarrowedTo {
             from,
             to,
@@ -267,7 +268,7 @@ fn check(check: &Check) -> Vec<String> {
             fields.push(sets.join(","));
             fields
         }
-        Check::DoesNotRouteFrom { from, to } => two("no-route", from, to),
+        Check::DoesNotRouteFrom { from, to, port } => across("no-route", from, to, *port, None),
         Check::SshAudited { network, on } => two("ssh-audited", network, on),
         Check::FileMatchesSource { path, source } => two("file-matches-source", path, source),
         Check::FileModeMatchesSource { path, source } => two("mode-matches-source", path, source),
@@ -290,6 +291,25 @@ fn check(check: &Check) -> Vec<String> {
         Check::ArtefactExists { kind } => vec!["artefact".to_owned(), kind.clone()],
         Check::ClockAnswers { address } => vec!["ntp-answers".to_owned(), address.clone()],
     }
+}
+
+/// What crosses between two networks, and how: the two networks, the port
+/// where there is one, and the client of a group it is sent as -- its
+/// address, and its hardware address or `-`.
+fn across(
+    kind: &str,
+    from: &str,
+    to: &str,
+    port: Option<Port>,
+    member: Option<&Member>,
+) -> Vec<String> {
+    let mut fields = vec![kind.to_owned(), from.to_owned(), to.to_owned()];
+    fields.extend(port.map(Port::written));
+    if let Some(member) = member {
+        fields.push(member.ip.clone());
+        fields.push(member.mac.clone().unwrap_or_else(|| "-".to_owned()));
+    }
+    fields
 }
 
 /// A field, with the three characters that would break a line taken out.
@@ -525,9 +545,54 @@ mod tests {
             from: "private".to_owned(),
             to: "external".to_owned(),
             port: crate::schema::Port::tcp(443),
+            member: None,
         })]);
         assert!(
             written.ends_with("\tforwards-port\tprivate\texternal\ttcp/443\n"),
+            "{written}"
+        );
+    }
+
+    #[test]
+    fn a_crossing_as_a_client_of_a_group_ends_with_the_client() {
+        let printer = super::Member {
+            ip: "192.168.10.50".to_owned(),
+            mac: Some("aa:bb:cc:dd:ee:ff".to_owned()),
+        };
+        let written = write(&[
+            claim(Check::ForwardsPort {
+                from: "private".to_owned(),
+                to: "external".to_owned(),
+                port: crate::schema::Port::tcp(443),
+                member: Some(printer.clone()),
+            }),
+            claim(Check::RoutesFrom {
+                from: "private".to_owned(),
+                to: "external".to_owned(),
+                member: Some(super::Member {
+                    mac: None,
+                    ..printer
+                }),
+            }),
+            claim(Check::DoesNotRouteFrom {
+                from: "private".to_owned(),
+                to: "external".to_owned(),
+                port: Some(crate::schema::Port::tcp(443)),
+            }),
+        ]);
+        let lines: Vec<&str> = written.lines().collect();
+        assert!(
+            lines[0].ends_with(
+                "\tforwards-port\tprivate\texternal\ttcp/443\t192.168.10.50\taa:bb:cc:dd:ee:ff"
+            ),
+            "{written}"
+        );
+        assert!(
+            lines[1].ends_with("\troutes\tprivate\texternal\t192.168.10.50\t-"),
+            "{written}"
+        );
+        assert!(
+            lines[2].ends_with("\tno-route\tprivate\texternal\ttcp/443"),
             "{written}"
         );
     }
@@ -650,15 +715,18 @@ mod tests {
             Check::RoutesFrom {
                 from: String::new(),
                 to: String::new(),
+                member: None,
             },
             Check::ForwardsPort {
                 from: String::new(),
                 to: String::new(),
                 port: crate::schema::Port::tcp(0),
+                member: None,
             },
             Check::DoesNotRouteFrom {
                 from: String::new(),
                 to: String::new(),
+                port: None,
             },
             Check::SshAudited {
                 network: String::new(),

@@ -98,6 +98,16 @@ impl Origin {
     }
 }
 
+/// A client of a firewall group, as the prober stands for it: by its address,
+/// and by its hardware too when the group bound it to some.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Member {
+    /// Its address, as the group lists it.
+    pub ip: String,
+    /// Its hardware address, when the group bound it to one.
+    pub mac: Option<String>,
+}
+
 /// What to verify against the system.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Check {
@@ -272,6 +282,9 @@ pub enum Check {
         from: String,
         /// The destination network.
         to: String,
+        /// Sent as this client of a firewall group, where only the group's
+        /// clients may cross; by anybody on the network otherwise.
+        member: Option<Member>,
     },
     /// A port of a host on one network answers from the other, through this
     /// host: what a route narrowed to ports lets through.
@@ -286,6 +299,9 @@ pub enum Check {
         to: String,
         /// The port.
         port: Port,
+        /// Sent as this client of a firewall group, where the port is the
+        /// group's alone.
+        member: Option<Member>,
     },
     /// The SSH server on this machine's address on `on`, audited from
     /// `network` by `ssh-audit`, has nothing that tool counts weak: no key
@@ -310,6 +326,10 @@ pub enum Check {
         from: String,
         /// The destination network.
         to: String,
+        /// The port it does not cross on, where a route lets some clients
+        /// across on it and not this one -- sent by a host that is in none of
+        /// the route's groups. Absent, nothing crosses at all.
+        port: Option<Port>,
     },
     /// Of the rules nftables holds that accept a port from one network to the
     /// other, every one matches one of these sets, and one does (Q-095).
