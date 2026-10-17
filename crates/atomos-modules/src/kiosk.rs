@@ -22,12 +22,14 @@
 //!   getty makes way.
 //! - **Nothing that wanders off.** The screen never blanks and never locks;
 //!   Chromium has no developer tools, downloads, sign-in, sync, password
-//!   manager, extensions, printing, camera, microphone or screen capture, asks
-//!   nobody anything on its own -- no safe-browsing lookups, no translation,
-//!   no suggestions, no metrics, no component updates -- and is refused every
-//!   address but its page's origin and the allowed ones, by the managed policy
-//!   it ships with. Debian's wrapper script is not used: it turns background
-//!   networking back on.
+//!   manager, extensions, printing, camera, microphone or screen capture,
+//!   puts no device chooser and no Cast dialog in front of whoever walks past,
+//!   lets nobody past a certificate warning, asks nobody anything on its own
+//!   that a switch or a policy can stop -- no safe-browsing lookups, no
+//!   translation, no suggestions, no metrics, no component updates, no time
+//!   from Google -- and is refused every address but its page's origin and
+//!   the allowed ones, by the managed policy it ships with. Debian's wrapper
+//!   script is not used: it turns background networking back on.
 //! - **Confined as far as it goes**: the baseline every unit of atomos's
 //!   carries, and for a browser the one case it is
 //!   ([`systemd::Exception::Browser`]). It reaches the network, writes in a
@@ -108,6 +110,9 @@ const CHROMIUM_FLAGS: &[&str] = &[
     // Asks nobody anything on its own, and fetches no components.
     "--disable-background-networking",
     "--disable-component-update",
+    // Nor the time from Google, which the first switch leaves on
+    // (measurement 0042).
+    "--disable-features=NetworkTimeServiceQuerying",
     // No keyring daemon to keep passwords in, and none to keep.
     "--password-store=basic",
 ];
@@ -141,6 +146,21 @@ const POLICIES: &[(&str, &str)] = &[
     ("NetworkPredictionOptions", "2"),
     ("TranslateEnabled", "false"),
     ("SpellcheckEnabled", "false"),
+    // Cut to atomos (§12e, the module's page): no device chooser and no Cast
+    // dialog in front of whoever walks past, no way past a certificate
+    // warning, and nothing more sent to Google.
+    ("DefaultWebUsbGuardSetting", "2"),
+    ("DefaultSerialGuardSetting", "2"),
+    ("DefaultWebHidGuardSetting", "2"),
+    ("DefaultWebBluetoothGuardSetting", "2"),
+    ("EnableMediaRouter", "false"),
+    ("SSLErrorOverrideAllowed", "false"),
+    ("UserFeedbackAllowed", "false"),
+    ("UrlKeyedAnonymizedDataCollectionEnabled", "false"),
+    ("DomainReliabilityAllowed", "false"),
+    ("WebRtcEventLogCollectionAllowed", "false"),
+    ("WebRtcTextLogCollectionAllowed", "false"),
+    ("ComponentUpdatesEnabled", "false"),
 ];
 
 /// The module.

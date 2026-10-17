@@ -205,14 +205,38 @@ pub fn shown(socket: &Path, file: &Path) -> Result<Picture, String> {
 pub fn press(socket: &Path, keys: &[&str]) -> Result<(), String> {
     let mut qmp = Qmp::connect(socket)?;
     for key in keys {
-        if !key.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_') {
-            return Err(format!("{key:?} is not a key QEMU names"));
-        }
         qmp.execute(&format!(
-            r#"{{"execute":"send-key","arguments":{{"keys":[{{"type":"qcode","data":"{key}"}}]}}}}"#
+            r#"{{"execute":"send-key","arguments":{{"keys":[{}]}}}}"#,
+            qcode(key)?
         ))?;
     }
     Ok(())
+}
+
+/// Press the keys together and let them go: `alt` and `left` is a browser's
+/// way back.
+///
+/// # Errors
+///
+/// When QEMU cannot be asked, or does not know a key.
+pub fn press_together(socket: &Path, keys: &[&str]) -> Result<(), String> {
+    let pressed = keys
+        .iter()
+        .map(|key| qcode(key))
+        .collect::<Result<Vec<String>, String>>()?;
+    Qmp::connect(socket)?.execute(&format!(
+        r#"{{"execute":"send-key","arguments":{{"keys":[{}]}}}}"#,
+        pressed.join(",")
+    ))
+}
+
+/// A key as QMP's `send-key` takes it -- refused when it is not a name, so
+/// that nothing in it is read as more JSON.
+fn qcode(key: &str) -> Result<String, String> {
+    if key.is_empty() || !key.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_') {
+        return Err(format!("{key:?} is not a key QEMU names"));
+    }
+    Ok(format!(r#"{{"type":"qcode","data":"{key}"}}"#))
 }
 
 /// Press the machine's power button: ACPI's, which a guest shuts down
@@ -227,7 +251,7 @@ pub fn power_button(socket: &Path) -> Result<(), String> {
 
 #[cfg(test)]
 mod tests {
-    use super::Picture;
+    use super::{Picture, qcode};
 
     #[test]
     fn a_picture_is_read_as_qemu_writes_it() {
@@ -265,5 +289,17 @@ mod tests {
             pixels: Vec::new(),
         };
         assert!(empty.share_of([0; 3], 0) < 1e-9);
+    }
+
+    #[test]
+    fn a_key_is_a_name_and_nothing_that_would_be_read_as_more() {
+        assert_eq!(
+            qcode("left").expect("a key"),
+            r#"{"type":"qcode","data":"left"}"#
+        );
+        assert!(qcode("ctrl_r").is_ok());
+        for refused in ["", "a\"", "a,b", "alt left", "\u{e4}"] {
+            assert!(qcode(refused).is_err(), "{refused:?}");
+        }
     }
 }

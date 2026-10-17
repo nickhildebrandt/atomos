@@ -382,6 +382,16 @@ impl Machine {
         crate::screen::press(&self.qmp, keys)
     }
 
+    /// Press the keys together and let them go, by where they are on the
+    /// keyboard, as [`Machine::press`] names them.
+    ///
+    /// # Errors
+    ///
+    /// When QEMU cannot be asked, or does not know a key.
+    pub fn press_together(&self, keys: &[&str]) -> Result<(), String> {
+        crate::screen::press_together(&self.qmp, keys)
+    }
+
     /// Shut the machine down as its power button does, and wait until it has
     /// stopped: what a test that looks at its disk afterwards needs, the
     /// guest's filesystems committed and unmounted rather than cut off.

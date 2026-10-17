@@ -160,9 +160,11 @@ under a comment in the unit that says atomos decided them:
   console's getty made way for (`Conflicts=` and `After=`, and after logins are
   allowed at all), `RuntimeDirectoryMode=0700`, `DeviceAllow=/dev/ttyN rw` —
   which closes the device policy for everything else, because the screen and the
-  input are handed over by logind — and `AF_UNIX AF_NETLINK` added to the
-  socket families whatever the network says: a compositor's clients connect
-  locally, and udev reports screens and keyboards over netlink. Refused for a
+  input are handed over by logind; a policy of the unit's cgroup, which the
+  session's processes leave for the scope logind makes for them, so that it
+  does not hold for them (Q-154) — and `AF_UNIX AF_NETLINK` added to the socket
+  families whatever the network says: a compositor's clients connect locally,
+  and udev reports screens and keyboards over netlink. Refused for a
   dynamic user, whose session would be nobody's, for a PAM name that is not one,
   and for a console outside 1 to 63.
 

@@ -478,3 +478,90 @@ one function keeps what §15.8 is for — the agent's code synchronous and
 auditable — and the check can hold it to exactly that. c is the smallest
 dependency, but D-Bus's wire format and authentication are a parser and a
 handshake of our own to get right and to fuzz, for one peer.
+
+## Q-153 — What Chromium 155 still sends to Google from a kiosk
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-10-17 |
+| **Area** | the `kiosk` module, §12e's cut of it |
+| **Status** | open — the rest of the kiosk cut is built without it |
+
+Measurement 0042: with `--disable-background-networking`,
+`--disable-component-update`, the cut's switch and every policy that bears on
+it, a kiosk on Chromium 155 still reaches three of Google's services as it
+starts, and keeps one connection open: `accounts.google.com` (the list of
+signed-in accounts, asked by a metrics recorder), `update.googleapis.com` (the
+check for the on-device model's component, registered at every start) and
+Google's messaging service (`android.clients.google.com`, and
+`mtalk.google.com` on port 5228, held open for news about a user's cloud
+policy). The Playwright project, which drives the same Chromium, found no
+switch and no policy for any of the three, and proposed fixes upstream. A
+kiosk sends nothing of its page to them, but every one tells Google, and the
+network, that a Chromium runs here, and the messaging connection never closes.
+
+a. **Point Chromium's own endpoints for them nowhere**, with the switches that
+   set them: `--gaia-url`, `--gcm-checkin-url`, `--gcm-registration-url`,
+   `--gcm-mcs-endpoint`, and the component updater's `url-source`, each at the
+   discard port on the loopback. They move Chromium's own services and not
+   what a page loads — a page that uses Google's sign-in still reaches it —
+   but they are switches for Chromium's tests, with no promise kept between
+   versions; measured again with each Chromium Debian ships.
+b. **Refuse the names in Chromium's own resolver**: `--host-resolver-rules`
+   maps the three to nothing, except where the page or `allow` names one. A
+   page that loads a script from one of them without going there — Google's
+   sign-in library comes from `accounts.google.com` — loses it.
+c. **Wait for Chromium**: the kiosk's page says what is sent, the measurement
+   is repeated with each Chromium Debian ships (§12e's regular check), and the
+   fixes are taken when they land.
+
+**My recommendation: a, with c's measurement.** It is the one that leaves a
+kiosk's network showing its page's origins and nothing else, which is what
+Q-113 means a kiosk to be, without taking anything from a page; the switches
+have kept their names for years, and the regular measurement is what notices
+when one stops working.
+
+## Q-154 — The kiosk's processes run outside its unit's cgroup
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-10-17 |
+| **Area** | the `kiosk` module, `systemd-unit`'s session, §12 |
+| **Status** | open — the pages say what holds and what does not |
+
+Measurement 0042: Weston and Chromium do not run in `atomos-kiosk.service`'s
+cgroup but in `session-c1.scope`, which logind makes for the session the unit
+opens: `pam_systemd` moves the process there (`pam_systemd(8)`, systemd 257).
+Everything systemd enforces when it starts a process — namespaces, the system
+call filter, capabilities, `NoNewPrivileges`, the read-only file system — the
+browser inherits wherever its cgroup is. What systemd enforces through the
+unit's cgroup does not reach it, and of the kiosk unit's that is the device
+policy: `DeviceAllow=/dev/tty1 rw` closes it on the unit, and nothing closes
+it on the scope or the account's slice. The kiosk's processes may open every
+device node their account may — `/dev/dri/card0`, which logind gives the
+seat's session, and a camera or a sound card would be the same. Chromium's own
+policy refuses a page the camera, the microphone and every device chooser; a
+browser that a page has taken over is held only by the namespace and the
+system call filter. A kiosk that runs as root and drives hardware has the same
+gap, and the device policy as written would take its hardware away if it did
+reach it.
+
+a. **The account's slice carries the device policy**: a drop-in for
+   `user-<uid>.slice`, with the uid the account got in the image, granting
+   what the unit grants. Not for a kiosk that runs as root: root's slice holds
+   every root session.
+b. **The devices in the unit's namespace**: `PrivateDevices=yes`, with the
+   console, `/dev/dri` and `/dev/input` bound in — Weston's seat library needs
+   the nodes there to ask logind for them by number, and logind opens them —
+   which every process inherits whatever cgroup it is moved to. A camera, a
+   sound card, a USB device or a `hidraw` node is then not there to open. A
+   kiosk that runs as root keeps every device, as it does now, and its page
+   says so.
+c. **No logind session**: the seat through `seatd` rather than logind, so that
+   nothing moves the processes. A redesign of the session (Q-109).
+
+**My recommendation: b.** It holds where the processes are, for every process
+the unit starts, and needs nothing the build does not know; a, which keeps the
+cgroup's policy, has to know a number the image decides and cannot cover
+root. Either comes with a claim that asks the running machine where the
+kiosk's processes are and what they can open, rather than what the unit says.

@@ -961,7 +961,9 @@ fn what_was_decided(out: &mut String, service: &Service) {
     }
     // A session's console is the one device it opens itself, and it closes
     // the policy for every other: the screen and the input are handed over
-    // by logind, opened by logind, and need no grant.
+    // by logind, opened by logind, and need no grant. The policy is the
+    // unit's cgroup's, which the session's processes leave for logind's scope
+    // (Q-154).
     if let Some(session) = &service.session {
         let _ = writeln!(out, "DeviceAllow=/dev/tty{} rw", session.console);
     }

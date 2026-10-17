@@ -6,7 +6,11 @@
   language (German), red when it does not. Once a key is pressed, green when
   the key a US keyboard has `y` on typed `z` -- which is what a German keyboard
   puts there -- and orange for anything else. Grey is a page whose script never
-  ran. `a` goes to ALLOWED, an origin the kiosk is allowed to go to (Q-113).
+  ran. `u` asks for every kind of device a page can ask this browser for, at
+  once: teal when each is refused there and then, without a chooser put in
+  front of whoever walks past, yellow when one is still being asked about two
+  seconds later. `a` goes to ALLOWED, an origin the kiosk is allowed to go to
+  (Q-113).
 -->
 <html>
 <head>
@@ -20,11 +24,31 @@
 <script>
   const IN_ITS_LANGUAGE = "#0066cc", NOT_IN_ITS_LANGUAGE = "#cc0000";
   const ON_ITS_KEYBOARD = "#00aa44", NOT_ON_ITS_KEYBOARD = "#ff8800";
+  const REFUSED_A_DEVICE = "#008080", ASKED_FOR_A_DEVICE = "#e0c000";
+  // A USB device and a serial port not chosen, and no HID device: what the
+  // browser answers at once when its policy refuses every site each of them.
+  const refused = (answers) =>
+    answers[0].status === "rejected" && answers[0].reason.name === "NotFoundError" &&
+    answers[1].status === "rejected" && answers[1].reason.name === "NotFoundError" &&
+    answers[2].status === "fulfilled" && answers[2].value.length === 0;
   document.body.style.background =
     navigator.language.startsWith("de") ? IN_ITS_LANGUAGE : NOT_IN_ITS_LANGUAGE;
   addEventListener("keydown", (key) => {
     if (key.code === "KeyA") {
       location.href = "ALLOWED";
+      return;
+    }
+    if (key.code === "KeyU") {
+      const asked = Promise.allSettled([
+        navigator.usb.requestDevice({ filters: [] }),
+        navigator.serial.requestPort(),
+        navigator.hid.requestDevice({ filters: [] }),
+      ]);
+      const late = new Promise((done) => setTimeout(() => done(null), 2000));
+      Promise.race([asked, late]).then((answers) => {
+        document.body.style.background =
+          answers && refused(answers) ? REFUSED_A_DEVICE : ASKED_FOR_A_DEVICE;
+      });
       return;
     }
     document.body.style.background =

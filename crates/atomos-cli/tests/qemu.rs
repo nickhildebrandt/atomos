@@ -909,6 +909,24 @@ const ELSEWHERE: &str = include_str!("fixtures/kiosk-elsewhere.html");
 /// The colour of that page.
 const GONE_ELSEWHERE: [u8; 3] = [0x7a, 0x3c, 0xc2];
 
+/// And from there, an origin it is allowed to go to whose certificate nobody
+/// vouches for.
+const SECURE: &str = include_str!("fixtures/kiosk-secure.html");
+
+/// The colour of that page, which the screen must never show.
+const PAST_THE_WARNING: [u8; 3] = [0xa0, 0x00, 0x60];
+
+/// The colour of the browser's warning about that certificate: white, with a
+/// little on it.
+const A_CERTIFICATE_WARNING: [u8; 3] = [0xff, 0xff, 0xff];
+
+/// What Chromium takes, typed at that warning, for going past it anyway.
+const PAST_IT_ANYWAY: &[&str] = &["t", "h", "i", "s", "i", "s", "u", "n", "s", "a", "f", "e"];
+
+/// The page's colour for every device it asked for, refused without a
+/// chooser in front of anybody.
+const REFUSED_A_DEVICE: [u8; 3] = [0x00, 0x80, 0x80];
+
 /// The colour of the page a browser shows for an address its policy refuses:
 /// white, with a little grey on it.
 const REFUSED_BY_POLICY: [u8; 3] = [0xff, 0xff, 0xff];
@@ -945,6 +963,10 @@ fn a_kiosk_boots_over_the_network_into_the_page_it_shows() {
     }
     let allowed = Served::start(&allowed_from);
     let refused = Served::start(&refused_from);
+    let secure_from = at.join("secure");
+    std::fs::create_dir_all(&secure_from).expect("a directory to serve");
+    std::fs::write(secure_from.join("secure.html"), SECURE).expect("the page past the warning");
+    let secure = Secure::start(&secure_from, &at);
     std::fs::write(
         served_from.join("kiosk.html"),
         PAGE.replace("ALLOWED", &allowed.url("elsewhere.html")),
@@ -952,38 +974,20 @@ fn a_kiosk_boots_over_the_network_into_the_page_it_shows() {
     .expect("the page");
     std::fs::write(
         allowed_from.join("elsewhere.html"),
-        ELSEWHERE.replace("REFUSED", &refused.url("refused.html")),
+        ELSEWHERE
+            .replace("REFUSED", &refused.url("refused.html"))
+            .replace("SECURE", &format!("{}/secure.html", secure.origin())),
     )
     .expect("the page it may go to");
     std::fs::write(refused_from.join("refused.html"), PAGE).expect("the page it may not");
     let served = Served::start(&served_from);
 
-    // The example, showing the page the host serves rather than its own.
-    let example =
-        std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join(KIOSK_CONFIGURATION))
-            .expect("the example");
-    assert!(
-        example.contains(KIOSK_PAGE),
-        "the example shows {KIOSK_PAGE}"
+    let configuration = kiosk_configuration(
+        &at,
+        &served.url("kiosk.html"),
+        &allowed.url("elsewhere.html"),
+        &secure.origin(),
     );
-    let configuration = at.join("kiosk.atomos.yaml");
-    let origin = |url: &str| {
-        url.rsplit_once('/')
-            .map_or(url, |(origin, _)| origin)
-            .to_owned()
-    };
-    std::fs::write(
-        &configuration,
-        example.replace(
-            &format!("url: {KIOSK_PAGE}\n"),
-            &format!(
-                "url: {}\n  allow: [{}]\n",
-                served.url("kiosk.html"),
-                origin(&allowed.url("elsewhere.html"))
-            ),
-        ),
-    )
-    .expect("the configuration");
 
     // Bound to the card it boots on: a machine booted over the network has no
     // installer, and its wiring is known when it is built (Q-052).
@@ -1039,7 +1043,57 @@ fn a_kiosk_boots_over_the_network_into_the_page_it_shows() {
         "a `z` typed on a German keyboard",
         &said,
     );
+    // A page that asks for a device puts nothing in front of whoever walks
+    // past: every kind it can ask for, refused there and then.
+    machine.press(&["u"]).expect("a key pressed");
+    on_the_screen(
+        &machine,
+        REFUSED_A_DEVICE,
+        "every device the page asked for, refused without a chooser",
+        &said,
+    );
     it_goes_only_where_it_may(&machine, &allowed, &refused, &said);
+}
+
+/// The kiosk example, showing `page` rather than its own and allowed to go to
+/// the origin of `allowed` and to `secure`, which is one, written into `at`.
+fn kiosk_configuration(at: &Path, page: &str, allowed: &str, secure: &str) -> PathBuf {
+    let example =
+        std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join(KIOSK_CONFIGURATION))
+            .expect("the example");
+    assert!(
+        example.contains(KIOSK_PAGE),
+        "the example shows {KIOSK_PAGE}"
+    );
+    let configuration = at.join("kiosk.atomos.yaml");
+    let origin = |url: &str| {
+        url.rsplit_once('/')
+            .map_or(url, |(origin, _)| origin)
+            .to_owned()
+    };
+    // The example's page is on HTTPS, which makes it a secure context, and
+    // only a secure context may ask for a device at all. The test's is on
+    // plain HTTP, so a policy beside atomos's counts its origin as secure, as
+    // the real one is -- or the question would never reach the policy that
+    // refuses it.
+    std::fs::write(
+        at.join("secure-origin.json"),
+        format!(
+            "{{\"OverrideSecurityRestrictionsOnInsecureOrigin\": [\"{}\"]}}\n",
+            origin(page)
+        ),
+    )
+    .expect("the policy");
+    std::fs::write(
+        &configuration,
+        example.replace(
+            &format!("url: {KIOSK_PAGE}\n"),
+            &format!("url: {page}\n  allow: [{}, {secure}]\n", origin(allowed)),
+        ) + "\nfiles:\n  - from: secure-origin.json\n    to: \
+             /etc/chromium/policies/managed/acceptance.json\n    mode: \"0644\"\n",
+    )
+    .expect("the configuration");
+    configuration
 }
 
 /// Where a kiosk's page may go (Q-113): an allowed origin, and from there one
@@ -1048,6 +1102,7 @@ fn it_goes_only_where_it_may(machine: &Machine, allowed: &Served, refused: &Serv
     machine.press(&["a"]).expect("a key pressed");
     on_the_screen(machine, GONE_ELSEWHERE, "the allowed origin's page", said);
     assert!(allowed.fetched("elsewhere.html") >= 1, "it went there");
+    nobody_goes_past_a_certificate_warning(machine, said);
     machine.press(&["b"]).expect("a key pressed");
     on_the_screen(
         machine,
@@ -1060,6 +1115,123 @@ fn it_goes_only_where_it_may(machine: &Machine, allowed: &Served, refused: &Serv
         0,
         "an origin not allowed is never asked for"
     );
+}
+
+/// An origin the kiosk may go to whose certificate nobody vouches for: the
+/// browser's warning, and Chromium's own words for going past it typed at it,
+/// which take nobody past it -- and back, the browser's way.
+fn nobody_goes_past_a_certificate_warning(machine: &Machine, said: &str) {
+    machine.press(&["x"]).expect("a key pressed");
+    on_the_screen(
+        machine,
+        A_CERTIFICATE_WARNING,
+        "the browser's warning about the certificate",
+        said,
+    );
+    machine.press(PAST_IT_ANYWAY).expect("keys pressed");
+    never_on_the_screen(machine, PAST_THE_WARNING, "the page past the warning", said);
+    machine
+        .press_together(&["alt", "left"])
+        .expect("keys pressed");
+    on_the_screen(
+        machine,
+        GONE_ELSEWHERE,
+        "the page before the warning, gone back to",
+        said,
+    );
+}
+
+/// Watch the screen for ten seconds, and fail the moment most of it is this
+/// colour.
+fn never_on_the_screen(machine: &Machine, colour: [u8; 3], what: &str, said: &str) {
+    let until = std::time::Instant::now() + Duration::from_secs(10);
+    while std::time::Instant::now() < until {
+        if let Ok(picture) = machine.screen()
+            && picture.share_of(colour, 2) > 0.5
+        {
+            panic!(
+                "{what} is on the screen\n{}",
+                tail(&machine.said().replace(said, ""))
+            );
+        }
+        std::thread::sleep(Duration::from_secs(1));
+    }
+}
+
+/// A directory's files served over TLS, with a certificate made for the
+/// occasion that nothing the guest trusts has signed: `openssl s_server`, for
+/// as long as this is not dropped.
+struct Secure {
+    server: std::process::Child,
+    port: u16,
+}
+
+impl Secure {
+    /// Serve `directory`, with the key and the certificate kept in `beside`
+    /// rather than among what is served.
+    fn start(directory: &Path, beside: &Path) -> Self {
+        let key = beside.join("secure-key.pem");
+        let certificate = beside.join("secure-certificate.pem");
+        let made = Command::new("openssl")
+            .args(["req", "-x509", "-newkey", "ec", "-pkeyopt"])
+            .args(["ec_paramgen_curve:prime256v1", "-nodes", "-days", "1"])
+            .args([
+                "-subj",
+                "/CN=10.0.2.2",
+                "-addext",
+                "subjectAltName=IP:10.0.2.2",
+            ])
+            .arg("-keyout")
+            .arg(&key)
+            .arg("-out")
+            .arg(&certificate)
+            .output()
+            .expect("openssl runs; the effect stage checks that it is installed");
+        assert!(
+            made.status.success(),
+            "a certificate: {}",
+            String::from_utf8_lossy(&made.stderr)
+        );
+        // A port the loopback has free, given back for the server to take.
+        let port = std::net::TcpListener::bind("127.0.0.1:0")
+            .and_then(|listener| listener.local_addr())
+            .expect("a port on the loopback")
+            .port();
+        let server = Command::new("openssl")
+            .args(["s_server", "-quiet", "-WWW", "-accept"])
+            .arg(format!("127.0.0.1:{port}"))
+            .arg("-cert")
+            .arg(&certificate)
+            .arg("-key")
+            .arg(&key)
+            .current_dir(directory)
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .spawn()
+            .expect("openssl runs");
+        // Listening before the page that goes there is shown.
+        let deadline = std::time::Instant::now() + Duration::from_secs(10);
+        while std::net::TcpStream::connect(("127.0.0.1", port)).is_err() {
+            assert!(
+                std::time::Instant::now() < deadline,
+                "openssl s_server never listened on {port}"
+            );
+            std::thread::sleep(Duration::from_millis(100));
+        }
+        Self { server, port }
+    }
+
+    /// Its origin, as the guest reaches it.
+    fn origin(&self) -> String {
+        format!("https://10.0.2.2:{}", self.port)
+    }
+}
+
+impl Drop for Secure {
+    fn drop(&mut self) {
+        let _ = self.server.kill();
+        let _ = self.server.wait();
+    }
 }
 
 /// Wait until most of the screen is this colour, and fail naming what it

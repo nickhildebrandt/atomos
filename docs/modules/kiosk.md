@@ -94,7 +94,12 @@ The session:
   to another.
 - **The screen and the input are logind's to hand over.** The unit's device
   policy is closed: the console is the one device it opens itself, and the
-  graphics card's render node the one more when `drivers` names a card.
+  graphics card's render node the one more when `drivers` names a card. **On
+  the unit, and not on the session:** logind moves the session's processes
+  into a scope of its own, which the unit's cgroup — and with it the device
+  policy — does not reach, while everything systemd sets when it starts a
+  process (namespaces, the system call filter, capabilities) goes with them
+  ([measurement 0042](../measurements/0042-kiosk.md), Q-154).
 - **Its own runtime directory**, `/run/atomos-kiosk`, mode 0700, made by systemd
   before the confinement exists. The one logind makes under `/run/user` comes
   after it and is not there inside it.
@@ -114,12 +119,20 @@ its command line:
 - **Nothing that wanders off**: no developer tools, downloads, file dialogs,
   sign-in, sync, password manager, autofill, extensions, printing, incognito or
   guest windows, camera, microphone, screen capture, notifications or location.
-- **Nobody asked anything on its own**: no safe-browsing lookups, search
-  suggestions, translation, spell-checking downloads, metrics, network
-  prediction, alternate error pages, background networking or component
-  updates. **Debian's `chromium` wrapper is not used** — it turns background
-  networking back on and adds its own API keys — the browser is started as
-  `/usr/lib/chromium/chromium`.
+- **Nothing put in front of whoever walks past**: a page that asks for a USB
+  device, a serial port, a HID device or a Bluetooth one is refused at once,
+  with no chooser, and one that asks for a Cast screen is refused without the
+  machine looking for one; **no way past a certificate warning**, by its
+  *Advanced* link or by Chromium's typed words for it.
+- **Nobody asked anything on its own that a switch or a policy can stop**: no
+  safe-browsing lookups, search suggestions, translation, spell-checking
+  downloads, metrics, URL-keyed data, domain reliability reports, WebRTC logs,
+  feedback reports, network prediction, alternate error pages, background
+  networking, component updates or the time from Google. **Debian's
+  `chromium` wrapper is not used** — it turns background networking back on
+  and adds its own API keys — the browser is started as
+  `/usr/lib/chromium/chromium`. What Chromium 155 still sends to Google is in
+  [the pitfalls](#pitfalls).
 - **No questions**: no first-run page, no default-browser check, no error
   dialogs, and no keyring.
 
@@ -136,6 +149,63 @@ On the console, `display: console`: the command has the first console as its
 terminal and writes to it (`StandardOutput=tty`), in a session logind knows; no
 compositor is installed or started.
 
+## Cut to atomos
+
+**Checked:** 2026-10-17
+
+What was read:
+
+- the DISA [Google Chrome Current Windows STIG, V2R9](https://cyber.trackr.live/stig/Google_Chrome_Current_Windows/2/9),
+  every rule and the policy it sets — written for Windows, and every policy
+  it names is Chromium's on Linux as well;
+- the [CIS Google Chrome Benchmark, Level 2, v2.1.0](https://www.tenable.com/audits/CIS_Google_Chrome_L2_v2.1.0);
+- Chromium's own definitions of each policy taken or left, in
+  [`components/policy/resources/templates/policy_definitions`](https://github.com/chromium/chromium/tree/main/components/policy/resources/templates/policy_definitions);
+- the Playwright project's report on what headed Chromium 154 and 155 send
+  despite `--disable-background-networking`,
+  [microsoft/playwright#42910](https://github.com/microsoft/playwright/issues/42910).
+
+What was decided:
+
+| For | Decision | Why |
+| --- | --- | --- |
+| Security | `DefaultWebUsbGuardSetting`, `DefaultSerialGuardSetting`, `DefaultWebHidGuardSetting`, `DefaultWebBluetoothGuardSetting`: 2 | A page's request for a device put a chooser in front of whoever walks past — a question about the machine's hardware for somebody who has no business answering it. STIG SV-221591 (USB) and SV-241787 (Bluetooth), CIS 2.2.2, 2.2.3 and 4.2.1 (serial) |
+| Security | `SSLErrorOverrideAllowed: false` | Typing `thisisunsafe` at a certificate warning took the kiosk to the page behind it. CIS 2.10 |
+| Security | `EnableMediaRouter: false` | A Cast request put a dialog on the screen and sent the machine looking for screens on its network. STIG SV-221594 |
+| Privacy | `--disable-features=NetworkTimeServiceQuerying`; `ComponentUpdatesEnabled: false` | The time from Google and a component download, both made despite the switches that were there |
+| Privacy | `UrlKeyedAnonymizedDataCollectionEnabled`, `DomainReliabilityAllowed`, `UserFeedbackAllowed`, `WebRtcEventLogCollectionAllowed`, `WebRtcTextLogCollectionAllowed`: false | Reports to Google that a page or a key combination could start. STIG SV-221597 and SV-221598 |
+| Speed | Nothing to change | The page loads and the browser holds what it did |
+
+What was left, and why:
+
+- **`QuicAllowed: false`** (STIG SV-245538): the STIG's reason is a proxy
+  that inspects traffic, which atomos's firewall is not; it lets QUIC out as it
+  lets TCP out.
+- **`EnableOnlineRevocationChecks: true`** (STIG SV-221579): such checks
+  "provide no effective security benefit", as Chromium's own definition says,
+  and each costs a round trip; **`RequireOnlineRevocationChecksForLocalAnchors`**
+  (CIS 2.17) would leave an intranet's page dark whenever its own CA's
+  responder is.
+- **`SafeBrowsingProtectionLevel` 1 or 2** (STIG SV-221580): every lookup goes
+  to Google, about pages the kiosk may go to only because they are its own.
+- **`DnsOverHttpsMode: secure`** (CIS 4.8): it bypasses the network's resolver,
+  which is the one that knows an intranet's names.
+- **`DefaultCookiesSetting: 4`** (STIG SV-245539, CIS 3.1.1) and the history
+  rules: nothing changes while the browser runs, and what a page keeps between
+  starts is the page's own.
+- **`AutoplayAllowed: false`** (STIG SV-221595): it stops a muted video
+  playing by itself too, which a sign showing one needs; sound nobody started
+  is refused already, by Chromium's own rule, measured.
+- **`DefaultSensorsSetting: 2`** (CIS 4.2.2): a page reading a sensor puts no
+  question to anybody, the kiosk's pages are its own, and a kiosk on a tablet
+  may have its page follow the way it is held.
+
+Open, and asked rather than chosen: what Chromium 155 still sends to Google
+with no switch or policy to stop it (Q-153), and the device policy that does
+not reach the session (Q-154).
+
+What it changes, on a running kiosk: [measurement 0042](../measurements/0042-kiosk.md).
+
 ## Tests
 
 **Mechanism (L1).** `crates/atomos-modules/tests/kiosk.rs`, against an
@@ -147,8 +217,8 @@ in-memory image with a stand-in for the sandbox:
 | `weston`, `chromium` and `libpam-systemd` are installed, `chromium-l10n` for `de_DE` and `en_GB` and not for `en_US` or the default, and nothing that is an X server | The languages where they are needed, and only there |
 | Weston's configuration is the kiosk shell, without X, never idle, not waiting for input, telling systemd when it is up, on the machine's keyboard — `us` when none is written | The keyboard is the machine's |
 | The PAM service registers the session with logind and asks for no password | Nobody types into it |
-| The policy is JSON, with no comment on top, and takes away developer tools, downloads, the password manager, extensions, safe-browsing lookups, metrics and the camera | What a kiosk has no use for |
-| The unit starts Weston through its own runtime directory and the browser in it — not Debian's wrapper — as the account, in a session on the first console, with the browser's case, a closed device policy, the page last; the render node only with a graphics driver; never `--no-sandbox` | The unit is the kiosk |
+| The policy is JSON, with no comment on top, and takes away developer tools, downloads, the password manager, extensions, safe-browsing lookups, metrics, the camera, every device chooser, Cast, the way past a certificate warning and component updates | What a kiosk has no use for |
+| The unit starts Weston through its own runtime directory and the browser in it — not Debian's wrapper, and without the time from Google — as the account, in a session on the first console, with the browser's case, a closed device policy, the page last; the render node only with a graphics driver; never `--no-sandbox` | The unit is the kiosk |
 | A step without its inputs is refused | Nothing is guessed |
 | The policy refuses every address but the page's origin, as this host and not its subdomains, and the allowed ones, lowered | Where a page may go (Q-113) |
 | An application on Weston runs in it as the account, with none of a browser's exceptions, no policy, no `chromium` installed | Any application |
@@ -187,10 +257,19 @@ with a screen, and reads the screen with QEMU's `screendump`:
 - **typed on the machine's keyboard**: the test presses the key a US keyboard
   has `y` on, and the page turns green only when that typed a `z`, which is what
   a German keyboard puts there;
+- **no device asked about**: `u` has the page ask for a USB device, a serial
+  port and a HID device at once, and the screen turns teal only when each was
+  refused there and then, with no chooser — a policy beside atomos's counts the
+  test's plain-HTTP origin as secure, as the example's HTTPS page is, because
+  nothing that is not a secure context may ask;
 - **only where it may go**: `a` takes the page to a second origin the test
   serves and the configuration allows — the screen turns purple — and `b` from
   there to a third it does not: the screen shows the browser's refusal, and the
-  third server is never asked for the page.
+  third server is never asked for the page;
+- **nobody past a certificate warning**: `x`, from the allowed origin, goes to
+  a fourth that `openssl s_server` serves with a certificate nobody signed —
+  the screen shows the browser's warning, and stays on it for ten seconds after
+  the test types `thisisunsafe` at it; `Alt`+`Left` goes back.
 
 The same test reads the build's record of every installed package and finds no
 X server in it.
@@ -200,8 +279,19 @@ X server in it.
 **The first console is the kiosk's.** Its login prompt makes way; a machine
 with a keyboard has the other consoles, which nothing switches to.
 
-**A page that needs a camera, a microphone or a download does not get one.**
-The policy takes them away and there is no field to give them back.
+**A page that needs a camera, a microphone, a download, a USB device, a serial
+port, a HID or Bluetooth device, or a Cast screen does not get one.** The
+policy takes them away and there is no field to give them back.
+
+**A sound nobody started is not played.** Chromium's rule: no sound until
+somebody has touched the page. A muted video plays.
+
+**Chromium still tells Google it is there.** Chromium 155 asks
+`accounts.google.com` for the signed-in accounts, `update.googleapis.com` about
+a component, and holds a connection to Google's messaging service
+(`mtalk.google.com`, port 5228) open, with no switch or policy that stops any
+of the three ([measurement 0042](../measurements/0042-kiosk.md), Q-153). None
+of it carries the page.
 
 **The first page load may be an error page.** The unit waits for the network to
 be up, and Chromium reloads an error page by itself once the page is reachable;

@@ -163,6 +163,12 @@ fn the_browser_s_policy_is_json_and_takes_away_what_a_kiosk_has_no_use_for() {
         ("SafeBrowsingProtectionLevel", serde_json::json!(0)),
         ("MetricsReportingEnabled", serde_json::json!(false)),
         ("VideoCaptureAllowed", serde_json::json!(false)),
+        ("DefaultWebUsbGuardSetting", serde_json::json!(2)),
+        ("DefaultSerialGuardSetting", serde_json::json!(2)),
+        ("DefaultWebHidGuardSetting", serde_json::json!(2)),
+        ("EnableMediaRouter", serde_json::json!(false)),
+        ("SSLErrorOverrideAllowed", serde_json::json!(false)),
+        ("ComponentUpdatesEnabled", serde_json::json!(false)),
     ] {
         assert_eq!(read[name], value, "{name}");
     }
@@ -175,6 +181,7 @@ fn the_unit_runs_the_compositor_as_the_account_and_the_browser_in_it() {
         "ExecStart=/usr/bin/env XDG_RUNTIME_DIR=/run/atomos-kiosk /usr/bin/weston \
          --config=/etc/xdg/weston/weston.ini -- /usr/lib/chromium/chromium --kiosk \
          --ozone-platform=wayland",
+        " --disable-features=NetworkTimeServiceQuerying ",
         " https://intranet.example.com/lobby\n",
         "Type=notify\n",
         "Restart=always\n",
