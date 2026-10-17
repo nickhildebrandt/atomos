@@ -12,7 +12,17 @@ all-features = true
 # §10: known vulnerabilities fail the pipeline. An exception is an entry here
 # with a justification, not a lowered severity.
 yanked = "deny"
-ignore = []
+ignore = [
+    # zbus 5's own parts, unmaintained as crates of their own since zbus 6
+    # took them in (2026-10-17): not a vulnerability. zbus 6 drops the
+    # blocking API that CONTRIBUTING §15.8 grants zbus for -- the agent's own
+    # code stays synchronous -- so moving to it changes the terms of the
+    # exception, which is the owner's to decide: Q-152. zbus 5 is still
+    # fixed upstream until then.
+    { id = "RUSTSEC-2026-0370", reason = "zvariant, merged into zbus 6; Q-152" },
+    { id = "RUSTSEC-2026-0371", reason = "zbus_names, merged into zbus 6; Q-152" },
+    { id = "RUSTSEC-2026-0372", reason = "zvariant_derive, merged into zbus 6; Q-152" },
+]
 
 [licenses]
 # §11: Apache 2.0 for everything we write, and nothing incompatible pulled in.

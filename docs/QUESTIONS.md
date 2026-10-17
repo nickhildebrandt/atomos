@@ -446,3 +446,35 @@ c. **Do not validate**: trust the resolvers' own validation, and the path to
 against a forged answer on the way from the resolver — the one place the
 resolver's own validation cannot help — and the clock's special case is how
 OpenWrt and others make it work on hardware without a clock.
+
+## Q-152 — zbus 6 and the agent's synchronous D-Bus
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-10-17 |
+| **Area** | `atomos-agent`, CONTRIBUTING §15.8, `deny.toml` |
+| **Status** | open — the three advisories are an exception in `deny.toml`, naming this question |
+
+The agent answers NetworkManager's requests for secrets over D-Bus through
+`zbus` 5, under the eighth exception of §15, which grants it *because* zbus's
+blocking API keeps the agent's own code synchronous: the async part runs
+inside the library, on an executor of its own. On 2026-10-17 RustSec marked
+three of zbus 5's parts unmaintained (RUSTSEC-2026-0370 to 0372): zbus 6 took
+them in. zbus 6 has no blocking API any more: a program without an async
+runtime of its own drives it with `zbus::block_on`, which means `async` code
+in the agent, and a new runtime crate, `zruntime`, beside it. zbus 5 still
+gets fixes upstream.
+
+a. **Stay on zbus 5** while it is fixed, the advisories excepted as they are
+   now; move when 5 stops being fixed, or when the exception is rewritten.
+b. **Move to zbus 6**, and §15.8 says instead: zbus and its runtime, driven
+   by `zbus::block_on` from one function of the agent, with no `async`
+   anywhere else in it — checked by the `contract` stage.
+c. **Our own D-Bus client** for the one peer and the one interface the agent
+   speaks: the secret agent's three methods over a Unix socket, without zbus.
+
+**My recommendation: b.** It is where zbus goes; one `block_on` at the edge of
+one function keeps what §15.8 is for — the agent's code synchronous and
+auditable — and the check can hold it to exactly that. c is the smallest
+dependency, but D-Bus's wire format and authentication are a parser and a
+handshake of our own to get right and to fuzz, for one peer.
