@@ -634,3 +634,42 @@ d. **Neither**: the table's size is the limit, and memory raises it.
 what an ordinary client holds and opens, and what fills the table — as the
 openings' ceilings were. It is §12's own rule
 applied to the one place it does not yet reach.
+
+## Q-157 — How the prober stands for a provider the machine dials PPPoE to
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-10-18 |
+| **Area** | the prober (Q-144), §3, §7 |
+| **Status** | open — a PPPoE network's claims are reported as not asked until then |
+
+The prober now stands on every kind of network but one: a network the machine
+reaches over a PPPoE session. To stand for the provider there it has to answer
+PPPoE's discovery and run the session — Ethernet frames of types the kernel
+hands to no ordinary socket — and then carry the session's IP packets to the
+world it stands for, the resolvers and the listeners on their addresses.
+§7 has every simulator be our own Rust, and model the ugly cases: a session
+that drops, and a different address when it comes back. The acceptance tests
+have such a concentrator already, on the host side of a wire, through QEMU's
+datagram sockets. In the prober it would need packet sockets and a TUN device,
+which Rust's standard library does not offer; the test daemon uses the
+standard library alone, and like every crate but `atomos-init` forbids
+`unsafe` (§3).
+
+a. **In the prober, through a dependency** that wraps the system calls —
+   `nix`, for packet sockets and TUN — the daemon's first.
+b. **In the prober, through a second exception to §3**: a system call module
+   of the daemon's own with `unsafe`, as `atomos-init` has.
+c. **On the host side of the wire**: the concentrator the acceptance tests
+   have, moved into a crate both they and `atomos test` use, ends the session
+   and hands its IP packets on over a second wire to the prober, which stands
+   on it for the world as it does on any public network. No `unsafe` and no
+   new dependency: it talks to QEMU's sockets. `atomos test` would carry it —
+   a simulator in a program that ships, as the prober already is.
+d. **Leave PPPoE networks unasked.**
+
+**My recommendation: c.** One PPPoE simulator for the acceptance tests and for
+`atomos test`, the one that already models the provider, made to model its
+ugly cases once; §3 stays as it is, and the world past the session stays the
+prober's, so a PPPoE gateway's routes, ports and resolvers are asked exactly
+as an Ethernet gateway's are.
