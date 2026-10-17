@@ -634,20 +634,48 @@ fn output_of(argv: &[&str]) -> Result<Ran, String> {
     output_within(argv, PATIENCE)
 }
 
+/// A program that runs until it is dropped: what the prober keeps going while
+/// it asks -- the DHCP server of a network the machine joins, the listeners a
+/// probe reaches.
+#[derive(Debug)]
+pub(crate) struct Running(std::process::Child);
+
+impl Drop for Running {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
+}
+
+/// Start `argv`, which runs until what is answered is dropped. Nothing it
+/// says is read: a program kept running is asked through what it serves.
+pub(crate) fn start(argv: &[&str]) -> Result<Running, String> {
+    use std::process::Stdio;
+    let (program, arguments) = argv.split_first().ok_or("nothing to start")?;
+    Command::new(program)
+        .args(arguments)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .map(Running)
+        .map_err(|error| format!("{program} could not be started: {error}"))
+}
+
 /// What a command did: whether it worked, how it ended, and what it said.
 #[derive(Debug)]
-struct Ran {
-    worked: bool,
+pub(crate) struct Ran {
+    pub(crate) worked: bool,
     status: String,
     /// What it printed: what a claim about its output is asked of.
-    printed: String,
+    pub(crate) printed: String,
     /// That, and what it complained of: what a failure says.
-    said: String,
+    pub(crate) said: String,
 }
 
 /// [`output_of`], with how long it may take as an argument, so that a test
 /// of the limit does not wait a minute.
-fn output_within(argv: &[&str], patience: std::time::Duration) -> Result<Ran, String> {
+pub(crate) fn output_within(argv: &[&str], patience: std::time::Duration) -> Result<Ran, String> {
     use std::io::Read as _;
     use std::process::Stdio;
 

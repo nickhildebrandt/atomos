@@ -96,7 +96,7 @@ fn one(line: &str) -> Result<Claim, String> {
 /// A backslash before anything else is left as it is, both characters of it: a
 /// field that arrived with an escape this side has never heard of is a field
 /// somebody should see, not one to quietly change.
-fn unescape(field: &str) -> String {
+pub(crate) fn unescape(field: &str) -> String {
     let mut out = String::with_capacity(field.len());
     let mut characters = field.chars();
     while let Some(character) = characters.next() {

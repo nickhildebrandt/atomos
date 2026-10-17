@@ -12,6 +12,13 @@
 //! answering a different question from the one it was asked — and it is in no
 //! image an operator ever boots.
 //!
+//! Handed another machine's claims through QEMU's firmware configuration
+//! device, it is also the prober on the other end of that machine's wires
+//! (Q-144, [`probe`]): what the machine itself can only say is asked
+//! elsewhere -- a port from a network, traffic between two -- it asks from
+//! there. To be the network a machine joins and what a probe reaches, it runs
+//! itself again inside a network namespace, as `serve-dhcp` and `listen`.
+//!
 //! The format it reads and the report it writes are one document,
 //! [`docs/boot/testd.md`](../../../docs/boot/testd.md), because the other half
 //! of both is in a crate this one may not depend on (§5).
@@ -21,8 +28,10 @@
 
 mod answer;
 mod claim;
+mod dhcp;
 mod json;
 mod nft;
+mod probe;
 
 use std::process::ExitCode;
 
@@ -43,7 +52,18 @@ const CLAIMS: &str = "/usr/lib/atomos/expectations";
 const SETTLING: std::time::Duration = std::time::Duration::from_secs(45);
 
 fn main() -> ExitCode {
-    let path = std::env::args().nth(1).unwrap_or_else(|| CLAIMS.to_owned());
+    let arguments: Vec<String> = std::env::args().collect();
+    // What the prober runs inside a network namespace: this daemon again, to
+    // be the network a machine joins, or to be what a probe reaches.
+    match arguments.get(1).map(String::as_str) {
+        Some("serve-dhcp") => return serving(&arguments[2..]),
+        Some("listen") => return listening(&arguments[2..]),
+        _ => {}
+    }
+    let path = arguments
+        .get(1)
+        .cloned()
+        .unwrap_or_else(|| CLAIMS.to_owned());
 
     let Ok(contents) = std::fs::read_to_string(&path) else {
         // Not a failed claim: a machine with no claims on it is a machine
@@ -97,9 +117,72 @@ fn main() -> ExitCode {
     }
 
     println!("TESTD summary {answered} answered, {failed} failed, {elsewhere} elsewhere");
-    if failed == 0 {
+
+    // A machine handed another machine's claims, networks and wires is the
+    // prober on the other end of them (Q-144): it asks what that machine
+    // could only say was asked elsewhere.
+    let probed = probe::handed()
+        .is_none_or(|(claims, networks, wires)| probe::run_handed(&claims, &networks, &wires));
+    if failed == 0 && probed {
         ExitCode::SUCCESS
     } else {
         ExitCode::FAILURE
+    }
+}
+
+/// `serve-dhcp <own> <address> <prefix> <taken>`.
+fn serving(arguments: &[String]) -> ExitCode {
+    let parsed = match arguments {
+        [own, address, prefix, taken] => own
+            .parse()
+            .ok()
+            .zip(address.parse().ok())
+            .zip(prefix.parse().ok())
+            .map(|((own, address), prefix)| {
+                (
+                    dhcp::Offer {
+                        own,
+                        address,
+                        prefix,
+                    },
+                    taken,
+                )
+            }),
+        _ => None,
+    };
+    let Some((offer, taken)) = parsed else {
+        eprintln!("serve-dhcp <own address> <address handed out> <prefix> <file it is written to>");
+        return ExitCode::FAILURE;
+    };
+    match dhcp::serve(offer, std::path::Path::new(taken)) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(why) => {
+            eprintln!("serve-dhcp: {why}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+/// `listen <address> <port>...`.
+fn listening(arguments: &[String]) -> ExitCode {
+    let parsed = arguments.split_first().and_then(|(address, ports)| {
+        Some((
+            address.parse().ok()?,
+            ports
+                .iter()
+                .map(|port| port.parse().ok())
+                .collect::<Option<Vec<u16>>>()?,
+        ))
+    });
+    let Some((address, ports)) = parsed else {
+        eprintln!("listen <address> <port>...");
+        return ExitCode::FAILURE;
+    };
+    match probe::listen(address, &ports) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(why) => {
+            eprintln!("listen: {why}");
+            ExitCode::FAILURE
+        }
     }
 }

@@ -378,6 +378,12 @@ first boot. **The summary names what it costs** in memory and in the UKI.
 
 ## Q-144 — The prober
 
+**Built:** the prober machine and the daemon's prober role, in the acceptance
+tests — [the prober](the-prober.md), [the daemon as the
+prober](../boot/testd.md#as-the-prober). **Left:** tagged wires, PPPoE, the
+world's resolvers, the scanners, and `atomos build --test` and `atomos test`
+with their §15 exception.
+
 **1a, 2 as described, 3a** — the first piece of "unit test your operating
 system".
 

@@ -1,0 +1,14 @@
+# The machine at the other end of every wire (Q-144): Debian with what asks
+# from a network -- nmap, and busybox's DHCP client -- and the test daemon,
+# which finds out at boot, from what QEMU hands it, that it is a prober and
+# which machine it asks about, and which is also the DHCP server and the
+# listeners. It declares no network: its cards are the daemon's to put in
+# namespaces of their own.
+
+name: prober
+target: vm
+
+packages:
+  - nmap
+  - busybox
+  - iproute2

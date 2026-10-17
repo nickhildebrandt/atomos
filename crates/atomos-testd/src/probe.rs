@@ -1,0 +1,1080 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The prober: the daemon on the machine at the other end of every wire
+//! (Q-144, [the prober](../../../docs/planning/the-prober.md)).
+//!
+//! A machine cannot say whether a port of its own answers *from a network*,
+//! or whether traffic crosses between two: those are questions asked from
+//! the networks. So a second machine stands on each of them — one card on
+//! each wire, each card in a network namespace of its own, so that every
+//! probe leaves from exactly one network — and asks.
+//!
+//! It is the same daemon in a test image of its own, given three files
+//! through QEMU's firmware configuration device: the claims of the machine
+//! under test, its networks ([`crate::claim`]'s format, and the one
+//! `docs/boot/testd.md` gives the networks), and the wires — which card is on
+//! which network. Where it finds them it is a prober; where it does not, it
+//! answers for its own machine and nothing else.
+//!
+//! On each network it stands for what the network is: a client where the
+//! machine runs the network and hands out addresses, the network itself where
+//! the machine joins one by DHCP — the rest of the world, on the public one —
+//! and a neighbour with an address of its own beside a static one.
+
+use std::collections::BTreeMap;
+use std::net::Ipv4Addr;
+use std::path::{Path, PathBuf};
+use std::time::Duration;
+
+use crate::answer::{Answer, Running, output_within, start};
+use crate::claim::{Claim, unescape};
+
+/// Where QEMU's firmware configuration device puts what it is given.
+const HANDED: &str = "/sys/firmware/qemu_fw_cfg/by_name/opt/org.atomos";
+
+/// Where the prober keeps what it writes while it runs.
+const RUN: &str = "/run/atomos-probe";
+
+/// The port a listener answers on in every namespace, for the question of
+/// whether traffic crosses at all: the echo port, which nothing on either
+/// machine serves.
+const CROSSING: u16 = 7;
+
+/// How long the machine under test is given to take an address, or to hand
+/// one out: it boots after the prober and may still be settling.
+const ARRIVING: Duration = Duration::from_secs(180);
+
+/// How long a claim that failed is asked again, as the daemon on the machine
+/// does: a service may bind its port a little after the network is up.
+const SETTLING: Duration = Duration::from_secs(60);
+
+/// How long one probe may take.
+const PATIENCE: Duration = Duration::from_secs(30);
+
+/// A network the machine under test declares, as its test image says.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Network {
+    pub(crate) name: String,
+    /// Whether the machine runs it, rather than joins it.
+    pub(crate) provider: bool,
+    pub(crate) address: Address,
+    pub(crate) vlan: Option<u16>,
+    /// The first and the last address it hands out, where it does.
+    pub(crate) range: Option<(Ipv4Addr, Ipv4Addr)>,
+}
+
+/// How the machine under test is addressed on a network.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Address {
+    Dhcp,
+    Pppoe,
+    Static { address: Ipv4Addr, prefix: u8 },
+}
+
+/// One of the prober's cards, and the network its wire is.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Wire {
+    pub(crate) network: String,
+    /// Its hardware address, in lower case.
+    pub(crate) mac: String,
+    /// Whether the network is carried on the wire tagged, under its VLAN id.
+    pub(crate) tagged: bool,
+}
+
+/// How the prober stands on one network.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Stand {
+    /// A client: it takes an address from the machine, which runs the
+    /// network.
+    Client,
+    /// The network itself: it hands the machine `target` and is the way out,
+    /// at `own`.
+    Server { own: Ipv4Addr, target: Ipv4Addr },
+    /// A neighbour, with an address of its own beside the machine's static
+    /// one.
+    Beside { own: Ipv4Addr },
+    /// Not stood on, and why.
+    Not(&'static str),
+}
+
+/// The prober on one network.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Side {
+    pub(crate) network: Network,
+    pub(crate) wire: Wire,
+    /// The namespace its card is moved into.
+    pub(crate) namespace: String,
+    pub(crate) stand: Stand,
+}
+
+impl Side {
+    /// The machine under test's address on this network, where it is known
+    /// before anything runs.
+    pub(crate) fn target(&self) -> Option<Ipv4Addr> {
+        match (self.stand, self.network.address) {
+            (Stand::Server { target, .. }, _) => Some(target),
+            (Stand::Not(_), _) => None,
+            (_, Address::Static { address, .. }) => Some(address),
+            _ => None,
+        }
+    }
+
+    /// The network's addresses, as a route names them.
+    pub(crate) fn subnet(&self) -> Option<String> {
+        match (self.stand, self.network.address) {
+            (Stand::Server { own, .. }, _) => Some(format!("{}/24", network_of(own, 24))),
+            (Stand::Not(_), _) => None,
+            (_, Address::Static { address, prefix }) => {
+                Some(format!("{}/{prefix}", network_of(address, prefix)))
+            }
+            _ => None,
+        }
+    }
+}
+
+/// The networks, as the file a test image carries says them.
+///
+/// # Errors
+///
+/// The first line that is not one, by its number.
+pub(crate) fn networks(text: &str) -> Result<Vec<Network>, String> {
+    let mut out = Vec::new();
+    for (index, line) in text.split('\n').enumerate() {
+        if line.trim().is_empty() {
+            continue;
+        }
+        let fields: Vec<String> = line.split('\t').map(unescape).collect();
+        let [name, role, address, vlan, _public, range] = &fields[..] else {
+            return Err(format!(
+                "networks, line {}: {} field(s), and a network is six",
+                index + 1,
+                fields.len()
+            ));
+        };
+        let bad = |what: &str| format!("networks, line {}: {what}", index + 1);
+        out.push(Network {
+            name: name.clone(),
+            provider: match role.as_str() {
+                "provider" => true,
+                "consumer" => false,
+                other => return Err(bad(&format!("{other:?} is no role"))),
+            },
+            address: match address.as_str() {
+                "dhcp" => Address::Dhcp,
+                "pppoe" => Address::Pppoe,
+                written => {
+                    let (address, prefix) = written
+                        .split_once('/')
+                        .and_then(|(address, prefix)| {
+                            Some((address.parse().ok()?, prefix.parse().ok()?))
+                        })
+                        .filter(|(_, prefix): &(Ipv4Addr, u8)| *prefix <= 32)
+                        .ok_or_else(|| bad(&format!("{written:?} is no address")))?;
+                    Address::Static { address, prefix }
+                }
+            },
+            vlan: match vlan.as_str() {
+                "-" => None,
+                id => Some(
+                    id.parse()
+                        .map_err(|_| bad(&format!("{id:?} is no VLAN id")))?,
+                ),
+            },
+            range: match range.as_str() {
+                "-" => None,
+                written => Some(
+                    written
+                        .split_once('-')
+                        .and_then(|(first, last)| Some((first.parse().ok()?, last.parse().ok()?)))
+                        .ok_or_else(|| bad(&format!("{written:?} is no range")))?,
+                ),
+            },
+        });
+    }
+    Ok(out)
+}
+
+/// The wires: a line each, the network, the card's hardware address, and
+/// `tagged` or `untagged`.
+///
+/// # Errors
+///
+/// The first line that is not one.
+pub(crate) fn wires(text: &str) -> Result<Vec<Wire>, String> {
+    let mut out = Vec::new();
+    for (index, line) in text.split('\n').enumerate() {
+        if line.trim().is_empty() {
+            continue;
+        }
+        let fields: Vec<String> = line.split('\t').map(unescape).collect();
+        let [network, mac, how] = &fields[..] else {
+            return Err(format!(
+                "wires, line {}: {} field(s), and a wire is a network, a hardware address \
+                 and whether it is tagged",
+                index + 1,
+                fields.len()
+            ));
+        };
+        out.push(Wire {
+            network: network.clone(),
+            mac: mac.to_ascii_lowercase(),
+            tagged: match how.as_str() {
+                "tagged" => true,
+                "untagged" => false,
+                other => {
+                    return Err(format!(
+                        "wires, line {}: {other:?} is neither tagged nor untagged",
+                        index + 1
+                    ));
+                }
+            },
+        });
+    }
+    Ok(out)
+}
+
+/// How the prober stands on each wire.
+///
+/// # Errors
+///
+/// A wire on a network the machine does not declare.
+pub(crate) fn plan(networks: &[Network], wires: &[Wire]) -> Result<Vec<Side>, String> {
+    wires
+        .iter()
+        .enumerate()
+        .map(|(index, wire)| {
+            let network = networks
+                .iter()
+                .find(|network| network.name == wire.network)
+                .ok_or_else(|| {
+                    format!(
+                        "a wire is on {:?}, which the machine does not declare",
+                        wire.network
+                    )
+                })?;
+            Ok(Side {
+                network: network.clone(),
+                wire: wire.clone(),
+                namespace: format!("probe{index}"),
+                stand: stand(network, index),
+            })
+        })
+        .collect()
+}
+
+/// How the prober stands on a network: the `index`th wire.
+fn stand(network: &Network, index: usize) -> Stand {
+    match (network.provider, network.address) {
+        (_, Address::Pppoe) => {
+            Stand::Not("a PPPoE session needs a concentrator, and the prober runs none yet")
+        }
+        (true, Address::Static { .. }) if network.range.is_some() => Stand::Client,
+        (_, Address::Static { address, prefix }) => beside(address, prefix, network.range).map_or(
+            Stand::Not("the network has no address beside the machine's"),
+            |own| Stand::Beside { own },
+        ),
+        (false, Address::Dhcp) => {
+            // A network of its own for each wire the prober runs, out of the
+            // way of anything a configuration is likely to declare.
+            let third = u8::try_from(index).map_or(255, |index| 100u8.saturating_add(index));
+            Stand::Server {
+                own: Ipv4Addr::new(10, third, 0, 1),
+                target: Ipv4Addr::new(10, third, 0, 10),
+            }
+        }
+        (true, Address::Dhcp) => Stand::Not("a network the machine runs has an address of its own"),
+    }
+}
+
+/// An address in the network `address`/`prefix` that is neither the
+/// machine's nor one it hands out: the highest host address there is that is
+/// free.
+fn beside(address: Ipv4Addr, prefix: u8, range: Option<(Ipv4Addr, Ipv4Addr)>) -> Option<Ipv4Addr> {
+    if prefix > 30 {
+        return None;
+    }
+    let base = u32::from(network_of(address, prefix));
+    let broadcast = base | (u32::MAX >> prefix);
+    let handed = |candidate: u32| {
+        range.is_some_and(|(first, last)| (u32::from(first)..=u32::from(last)).contains(&candidate))
+    };
+    (base + 1..broadcast)
+        .rev()
+        .find(|candidate| *candidate != u32::from(address) && !handed(*candidate))
+        .map(Ipv4Addr::from)
+}
+
+/// The network an address with this prefix is in.
+fn network_of(address: Ipv4Addr, prefix: u8) -> Ipv4Addr {
+    let mask = u32::MAX.checked_shl(32 - u32::from(prefix)).unwrap_or(0);
+    Ipv4Addr::from(u32::from(address) & mask)
+}
+
+/// What a probe of one port found, from what `nmap -oG -` printed.
+///
+/// `open` is open. `closed` -- something said no -- and `filtered` --
+/// nothing said anything -- are both not reachable, and for UDP so is
+/// `open|filtered`: a port that never answers a question in its own protocol
+/// is not one a client can use.
+pub(crate) fn open_in(greppable: &str, port: u16, protocol: &str) -> Result<bool, String> {
+    let wanted = format!("{port}/");
+    let found = greppable
+        .lines()
+        .filter_map(|line| line.split_once("Ports: ").map(|(_, ports)| ports))
+        .flat_map(|ports| ports.split(", "))
+        .find(|entry| entry.starts_with(&wanted) && entry.split('/').nth(2) == Some(protocol));
+    match found.and_then(|entry| entry.split('/').nth(1)) {
+        Some(state) => Ok(state == "open"),
+        None => Err(format!(
+            "nmap said nothing about {port}/{protocol}: {}",
+            greppable.trim()
+        )),
+    }
+}
+
+/// What the prober was handed, if it was handed anything: the claims, the
+/// networks and the wires.
+pub(crate) fn handed() -> Option<(String, String, String)> {
+    // The device's driver is a module the kernel loads when it finds the
+    // device; where nothing loaded it yet, asking costs nothing, and on a
+    // machine without the device it finds nothing.
+    if !Path::new(HANDED).exists() {
+        let _ = output_within(&["modprobe", "qemu_fw_cfg"], PATIENCE);
+    }
+    let read = |name: &str| std::fs::read_to_string(Path::new(HANDED).join(name).join("raw")).ok();
+    Some((read("claims")?, read("networks")?, read("wires")?))
+}
+
+/// The prober on its wires, once they are up.
+struct Prober {
+    sides: Vec<Side>,
+    /// The machine's address on each network it was handed one on, by name.
+    targets: BTreeMap<String, Ipv4Addr>,
+    /// The prober's own address on each network, by name.
+    own: BTreeMap<String, Ipv4Addr>,
+    /// Whether the machine handed the prober an address, on each network it
+    /// runs.
+    leased: BTreeMap<String, bool>,
+    /// The port a route narrowed to ports is crossed on, by its two networks:
+    /// one it lets through, as a route open to every port is crossed on the
+    /// echo port.
+    narrowed: BTreeMap<(String, String), u16>,
+    /// What runs for as long as the prober does: the DHCP servers and the
+    /// listeners, each stopped when it is dropped.
+    running: Vec<Running>,
+}
+
+/// Run `argv`, and say what went wrong if it did not work.
+fn run(argv: &[&str]) -> Result<String, String> {
+    let ran = output_within(argv, PATIENCE)?;
+    if ran.worked {
+        Ok(ran.printed)
+    } else {
+        Err(format!("{}: {}", argv.join(" "), ran.said.trim()))
+    }
+}
+
+/// Whether anything on the network in `namespace` offers an address, asked by
+/// a client that takes none: on a network the prober stands on as a
+/// neighbour, which the machine is to hand no address on.
+fn offered(namespace: &str) -> bool {
+    output_within(
+        &[
+            "ip",
+            "netns",
+            "exec",
+            namespace,
+            "busybox",
+            "udhcpc",
+            "-i",
+            "wire",
+            "-n",
+            "-q",
+            "-f",
+            "-t",
+            "3",
+            "-T",
+            "2",
+            "-s",
+            "/bin/true",
+        ],
+        Duration::from_secs(20),
+    )
+    .is_ok_and(|ran| ran.worked)
+}
+
+/// This daemon, as the program a namespace runs to serve DHCP or to listen.
+fn itself() -> Result<String, String> {
+    std::env::current_exe()
+        .map(|path| path.to_string_lossy().into_owned())
+        .map_err(|error| format!("where this daemon is: {error}"))
+}
+
+/// Listen at `address` on every one of `ports` until stopped, taking each
+/// connection and closing it: what a probe asks is whether it gets one.
+///
+/// # Errors
+///
+/// A port that could not be had.
+pub(crate) fn listen(address: Ipv4Addr, ports: &[u16]) -> Result<(), String> {
+    let listeners = ports
+        .iter()
+        .map(|port| {
+            std::net::TcpListener::bind((address, *port))
+                .map_err(|error| format!("{address}:{port}: {error}"))
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    let accepting: Vec<_> = listeners
+        .into_iter()
+        .map(|listener| {
+            std::thread::spawn(move || {
+                for connection in listener.incoming() {
+                    drop(connection);
+                }
+            })
+        })
+        .collect();
+    for thread in accepting {
+        let _ = thread.join();
+    }
+    Ok(())
+}
+
+/// Where the DHCP server the prober runs in `namespace` writes the address
+/// once the machine has taken it.
+fn leases(namespace: &str) -> PathBuf {
+    PathBuf::from(RUN).join(format!("{namespace}.leases"))
+}
+
+/// The name the kernel gives the card with this hardware address.
+fn card(mac: &str) -> Result<String, String> {
+    let cards = std::fs::read_dir("/sys/class/net").map_err(|error| error.to_string())?;
+    for card in cards.flatten() {
+        let address = std::fs::read_to_string(card.path().join("address")).unwrap_or_default();
+        if address.trim().eq_ignore_ascii_case(mac) {
+            return Ok(card.file_name().to_string_lossy().into_owned());
+        }
+    }
+    Err(format!("no card has the hardware address {mac}"))
+}
+
+/// What a DHCP client does with the address it is handed: put it on the card,
+/// and the router it is told of as the way out.
+const BOUND: &str = "#!/bin/sh\n\
+    case \"$1\" in\n\
+    bound|renew)\n\
+    \tip addr flush dev \"$interface\"\n\
+    \tip addr add \"$ip/$mask\" dev \"$interface\"\n\
+    \t[ -n \"$router\" ] && ip route replace default via \"${router%% *}\" dev \"$interface\"\n\
+    \t;;\n\
+    esac\n\
+    exit 0\n";
+
+impl Prober {
+    /// Stand on every wire: a namespace for each, the card in it, an address
+    /// as the network gives one, routes to every other network through the
+    /// machine, and a listener.
+    fn up(sides: Vec<Side>, claims: &[Claim]) -> Result<Self, String> {
+        std::fs::create_dir_all(RUN).map_err(|error| format!("{RUN}: {error}"))?;
+        let bound = PathBuf::from(RUN).join("bound");
+        std::fs::write(&bound, BOUND).map_err(|error| error.to_string())?;
+        run(&["chmod", "0755", &bound.to_string_lossy()])?;
+
+        let mut prober = Self {
+            sides,
+            targets: BTreeMap::new(),
+            own: BTreeMap::new(),
+            leased: BTreeMap::new(),
+            narrowed: claims
+                .iter()
+                .filter(|claim| claim.kind == "forwards-port")
+                .filter_map(|claim| match &claim.fields[..] {
+                    [from, to, port] => Some((
+                        (from.clone(), to.clone()),
+                        port.strip_prefix("tcp/")?.parse().ok()?,
+                    )),
+                    _ => None,
+                })
+                .collect(),
+            running: Vec::new(),
+        };
+        // The networks it runs first, so that a machine that boots after it
+        // finds its address waiting; then the ones it is a client on, which
+        // wait for the machine.
+        let order: Vec<usize> = (0..prober.sides.len())
+            .filter(|index| {
+                matches!(
+                    prober.sides[*index].stand,
+                    Stand::Server { .. } | Stand::Beside { .. }
+                )
+            })
+            .chain(
+                (0..prober.sides.len()).filter(|index| prober.sides[*index].stand == Stand::Client),
+            )
+            .collect();
+        for index in &order {
+            prober.wired(*index)?;
+        }
+        println!("TESTD probing: on every wire, waiting for the machine");
+        for index in order {
+            prober.addressed(index, &bound)?;
+        }
+        prober.taken();
+        prober.routed()?;
+        prober.listening(claims)?;
+        Ok(prober)
+    }
+
+    /// The card in its namespace, up.
+    fn wired(&self, index: usize) -> Result<(), String> {
+        let side = &self.sides[index];
+        let namespace = side.namespace.as_str();
+        let mut device = card(&side.wire.mac)?;
+        run(&["ip", "netns", "add", namespace])?;
+        if let (true, Some(vlan)) = (side.wire.tagged, side.network.vlan) {
+            run(&["ip", "link", "set", &device, "up"])?;
+            let tagged = format!("vlan{vlan}");
+            run(&[
+                "ip",
+                "link",
+                "add",
+                "link",
+                &device,
+                "name",
+                &tagged,
+                "type",
+                "vlan",
+                "id",
+                &vlan.to_string(),
+            ])?;
+            device = tagged;
+        }
+        run(&["ip", "link", "set", &device, "netns", namespace])?;
+        run(&[
+            "ip", "-n", namespace, "link", "set", &device, "name", "wire",
+        ])?;
+        run(&["ip", "-n", namespace, "link", "set", "lo", "up"])?;
+        run(&["ip", "-n", namespace, "link", "set", "wire", "up"])?;
+        Ok(())
+    }
+
+    /// An address on the wire, as the network gives one.
+    fn addressed(&mut self, index: usize, bound: &Path) -> Result<(), String> {
+        let side = self.sides[index].clone();
+        let namespace = side.namespace.as_str();
+        let name = side.network.name.clone();
+        match side.stand {
+            Stand::Not(_) => {}
+            Stand::Beside { own } => {
+                if let Address::Static { prefix, .. } = side.network.address {
+                    run(&[
+                        "ip",
+                        "-n",
+                        namespace,
+                        "addr",
+                        "add",
+                        &format!("{own}/{prefix}"),
+                        "dev",
+                        "wire",
+                    ])?;
+                }
+                self.own.insert(name.clone(), own);
+                self.targets
+                    .extend(side.target().map(|target| (name, target)));
+            }
+            Stand::Server { own, target } => {
+                run(&[
+                    "ip",
+                    "-n",
+                    namespace,
+                    "addr",
+                    "add",
+                    &format!("{own}/24"),
+                    "dev",
+                    "wire",
+                ])?;
+                // A client with no address yet hears only what is sent to
+                // every address, and that has to go out on the wire.
+                run(&[
+                    "ip",
+                    "-n",
+                    namespace,
+                    "route",
+                    "add",
+                    "255.255.255.255/32",
+                    "dev",
+                    "wire",
+                ])?;
+                self.running.push(start(&[
+                    "ip",
+                    "netns",
+                    "exec",
+                    namespace,
+                    &itself()?,
+                    "serve-dhcp",
+                    &own.to_string(),
+                    &target.to_string(),
+                    "24",
+                    &leases(namespace).to_string_lossy(),
+                ])?);
+                self.own.insert(name.clone(), own);
+                self.targets.insert(name, target);
+            }
+            Stand::Client => {
+                let script = bound.to_string_lossy();
+                let started = std::time::Instant::now();
+                let leased = loop {
+                    let tried = output_within(
+                        &[
+                            "ip", "netns", "exec", namespace, "busybox", "udhcpc", "-i", "wire",
+                            "-n", "-q", "-f", "-t", "5", "-T", "3", "-s", &script,
+                        ],
+                        Duration::from_secs(40),
+                    );
+                    if tried.is_ok_and(|ran| ran.worked) {
+                        break true;
+                    }
+                    if started.elapsed() > ARRIVING {
+                        break false;
+                    }
+                };
+                self.leased.insert(name.clone(), leased);
+                if leased {
+                    let shown = run(&[
+                        "ip", "-n", namespace, "-4", "-o", "addr", "show", "dev", "wire",
+                    ])?;
+                    if let Some(own) = shown
+                        .split_whitespace()
+                        .skip_while(|word| *word != "inet")
+                        .nth(1)
+                        .and_then(|address| address.split('/').next())
+                        .and_then(|address| address.parse().ok())
+                    {
+                        self.own.insert(name.clone(), own);
+                    }
+                }
+                self.targets
+                    .extend(side.target().map(|target| (name, target)));
+            }
+        }
+        Ok(())
+    }
+
+    /// Wait until the machine has taken the address it is handed on every
+    /// network the prober runs -- or until it has had long enough, and what
+    /// is asked of it there fails saying it is not there.
+    fn taken(&self) {
+        let started = std::time::Instant::now();
+        for side in &self.sides {
+            if !matches!(side.stand, Stand::Server { .. }) {
+                continue;
+            }
+            while started.elapsed() < ARRIVING
+                && std::fs::read_to_string(leases(&side.namespace))
+                    .unwrap_or_default()
+                    .trim()
+                    .is_empty()
+            {
+                std::thread::sleep(Duration::from_secs(1));
+            }
+        }
+    }
+
+    /// From every namespace, every other network through the machine.
+    fn routed(&self) -> Result<(), String> {
+        for side in &self.sides {
+            let Some(via) = self.targets.get(&side.network.name) else {
+                continue;
+            };
+            for other in &self.sides {
+                if other.namespace == side.namespace {
+                    continue;
+                }
+                if let Some(subnet) = other.subnet() {
+                    // Replaced rather than added: a lease may have put a
+                    // route there already.
+                    run(&[
+                        "ip",
+                        "-n",
+                        &side.namespace,
+                        "route",
+                        "replace",
+                        &subnet,
+                        "via",
+                        &via.to_string(),
+                    ])?;
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// A listener in every namespace: on the crossing port, and on every
+    /// port a route forwards to its network.
+    fn listening(&mut self, claims: &[Claim]) -> Result<(), String> {
+        for side in self.sides.clone() {
+            let Some(own) = self.own.get(&side.network.name).copied() else {
+                continue;
+            };
+            let mut ports = vec![CROSSING];
+            for claim in claims.iter().filter(|claim| claim.kind == "forwards-port") {
+                if let [_, to, port] = &claim.fields[..]
+                    && *to == side.network.name
+                    && let Some(port) = port.strip_prefix("tcp/").and_then(|port| port.parse().ok())
+                    && !ports.contains(&port)
+                {
+                    ports.push(port);
+                }
+            }
+            let mut listener = vec![
+                "ip".to_owned(),
+                "netns".to_owned(),
+                "exec".to_owned(),
+                side.namespace.clone(),
+                itself()?,
+                "listen".to_owned(),
+                own.to_string(),
+            ];
+            listener.extend(ports.iter().map(u16::to_string));
+            let listener: Vec<&str> = listener.iter().map(String::as_str).collect();
+            self.running.push(start(&listener)?);
+        }
+        // A listener that is not listening yet is a route that looks closed.
+        std::thread::sleep(Duration::from_secs(1));
+        Ok(())
+    }
+
+    fn side(&self, network: &str) -> Option<&Side> {
+        self.sides.iter().find(|side| side.network.name == network)
+    }
+
+    /// Whether a TCP or UDP port answers at `address`, from inside
+    /// `namespace`.
+    fn reachable(namespace: &str, address: Ipv4Addr, port: &str) -> Result<bool, String> {
+        let (protocol, number) = port
+            .split_once('/')
+            .and_then(|(protocol, number)| Some((protocol, number.parse::<u16>().ok()?)))
+            .ok_or_else(|| format!("{port:?} is no port"))?;
+        let scan = match protocol {
+            "tcp" => "-sT",
+            "udp" => "-sU",
+            other => return Err(format!("{other:?} is no protocol")),
+        };
+        let printed = run(&[
+            "ip",
+            "netns",
+            "exec",
+            namespace,
+            "nmap",
+            "-n",
+            "-Pn",
+            scan,
+            "-p",
+            &number.to_string(),
+            "--max-retries",
+            "2",
+            "--host-timeout",
+            "20s",
+            "-oG",
+            "-",
+            &address.to_string(),
+        ])?;
+        open_in(&printed, number, protocol)
+    }
+
+    /// The answer to one claim, if it is one of the prober's.
+    fn answer(&self, claim: &Claim) -> Option<Answer> {
+        let fields: Vec<&str> = claim.fields.iter().map(String::as_str).collect();
+        let unasked = |why: String| Answer::Failed(format!("not asked: {why}"));
+        Some(match (claim.kind.as_str(), &fields[..]) {
+            (kind @ ("port-open" | "port-closed"), [network, port, on]) => {
+                let Some(from) = self.side(network) else {
+                    return Some(unasked(format!("no wire is on {network}")));
+                };
+                if let Stand::Not(why) = from.stand {
+                    return Some(unasked(format!("{network}: {why}")));
+                }
+                let Some(address) = self.targets.get(*on).copied() else {
+                    return Some(unasked(format!(
+                        "the machine's address on {on} is not known"
+                    )));
+                };
+                // DHCP is asked as a client asks: whether the machine handed
+                // the prober an address on the network it runs.
+                let reached = if *port == "udp/67" && network == on {
+                    Ok(self
+                        .leased
+                        .get(*network)
+                        .copied()
+                        .unwrap_or_else(|| offered(&from.namespace)))
+                } else {
+                    Self::reachable(&from.namespace, address, port)
+                };
+                match reached {
+                    Ok(reached) if reached == (kind == "port-open") => Answer::Ok,
+                    Ok(reached) => Answer::Failed(format!(
+                        "{port} at {address} {} from {network}",
+                        if reached {
+                            "answers"
+                        } else {
+                            "does not answer"
+                        }
+                    )),
+                    Err(why) => Answer::Failed(why),
+                }
+            }
+            (kind @ ("routes" | "no-route"), [from, to]) => {
+                let port = self
+                    .narrowed
+                    .get(&((*from).to_owned(), (*to).to_owned()))
+                    .copied()
+                    .unwrap_or(CROSSING);
+                self.crossing(from, to, port, kind == "routes")
+            }
+            ("forwards-port", [from, to, port]) => {
+                match port.strip_prefix("tcp/").and_then(|port| port.parse().ok()) {
+                    Some(port) => self.crossing(from, to, port, true),
+                    None => unasked(format!("{port}: a forwarded UDP port is not asked yet")),
+                }
+            }
+            _ => return None,
+        })
+    }
+
+    /// Whether a connection from `from` to the prober's own address on `to`,
+    /// at `port`, gets through the machine -- and whether it should.
+    fn crossing(&self, from: &str, to: &str, port: u16, should: bool) -> Answer {
+        let (Some(source), Some(own)) = (self.side(from), self.own.get(to)) else {
+            return Answer::Failed(format!(
+                "not asked: the prober stands on {from} and {to} not both"
+            ));
+        };
+        match Self::reachable(&source.namespace, *own, &format!("tcp/{port}")) {
+            Ok(crossed) if crossed == should => Answer::Ok,
+            Ok(crossed) => Answer::Failed(format!(
+                "a connection from {from} to {own} on {to}, port {port}, {}",
+                if crossed {
+                    "got through"
+                } else {
+                    "did not get through"
+                }
+            )),
+            Err(why) => Answer::Failed(why),
+        }
+    }
+}
+
+/// Stand on the wires and answer every claim that is asked from a network,
+/// printing each answer as the daemon prints its own, after `probed`. True
+/// when every one held.
+pub(crate) fn run_handed(claims_text: &str, networks_text: &str, wires_text: &str) -> bool {
+    let (claims, _) = crate::claim::read(claims_text);
+    let prober = networks(networks_text)
+        .and_then(|networks| Ok((networks, wires(wires_text)?)))
+        .and_then(|(networks, wires)| plan(&networks, &wires))
+        .and_then(|sides| Prober::up(sides, &claims));
+    let prober = match prober {
+        Ok(prober) => prober,
+        Err(why) => {
+            println!("TESTD probed nothing\t{why}");
+            return false;
+        }
+    };
+
+    let started = std::time::Instant::now();
+    let mut answers: Vec<(&Claim, Answer)> = claims
+        .iter()
+        .filter_map(|claim| prober.answer(claim).map(|answer| (claim, answer)))
+        .collect();
+    while started.elapsed() < SETTLING
+        && answers
+            .iter()
+            .any(|(_, answer)| matches!(answer, Answer::Failed(_)))
+    {
+        std::thread::sleep(Duration::from_secs(3));
+        for (claim, answer) in &mut answers {
+            if matches!(answer, Answer::Failed(_))
+                && let Some(again) = prober.answer(claim)
+            {
+                *answer = again;
+            }
+        }
+    }
+
+    let mut failed = 0usize;
+    for (claim, answer) in &answers {
+        if matches!(answer, Answer::Failed(_)) {
+            failed += 1;
+        }
+        let detail = answer.detail();
+        let separator = if detail.is_empty() { "" } else { "\t" };
+        println!(
+            "TESTD probed {} {} [{}]{separator}{detail}",
+            answer.word(),
+            claim.id,
+            claim.origin
+        );
+    }
+    println!(
+        "TESTD probed summary {} answered, {failed} failed",
+        answers.len() - failed
+    );
+    failed == 0
+}
+
+#[cfg(test)]
+mod tests {
+    use std::net::Ipv4Addr;
+
+    use super::{Address, Stand, Wire, beside, networks, open_in, plan, wires};
+
+    /// The networks of a router that joins the world by DHCP and runs one
+    /// network, as its test image carries them.
+    const ROUTER: &str = "uplink\tconsumer\tdhcp\t-\tpublic\t-\n\
+        private\tprovider\t192.168.10.1/24\t10\t-\t192.168.10.100-192.168.10.200\n\
+        dmz\tprovider\t172.16.0.1/28\t20\t-\t-\n\
+        office\tconsumer\t10.20.0.5/16\t-\t-\t-\n\
+        isp\tconsumer\tpppoe\t7\t-\t-\n";
+
+    #[test]
+    fn the_networks_are_read_as_the_build_writes_them() {
+        let read = networks(ROUTER).expect("read");
+        assert_eq!(read.len(), 5);
+        assert_eq!(read[0].address, Address::Dhcp);
+        assert!(read[1].provider);
+        assert_eq!(read[1].vlan, Some(10));
+        assert_eq!(
+            read[1].range,
+            Some((
+                Ipv4Addr::new(192, 168, 10, 100),
+                Ipv4Addr::new(192, 168, 10, 200)
+            ))
+        );
+        assert_eq!(read[4].address, Address::Pppoe);
+        for bad in [
+            "a\tprovider\t10.0.0.1/24\t-\t-",
+            "a\trouter\t10.0.0.1/24\t-\t-\t-",
+            "a\tprovider\t10.0.0.1/33\t-\t-\t-",
+            "a\tprovider\t10.0.0.1/24\tten\t-\t-",
+            "a\tprovider\t10.0.0.1/24\t-\t-\t10.0.0.5",
+        ] {
+            assert!(networks(bad).is_err(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn a_wire_is_a_network_a_card_and_whether_it_is_tagged() {
+        assert_eq!(
+            wires("private\t52:54:00:AA:00:01\ttagged\n").expect("read"),
+            [Wire {
+                network: "private".to_owned(),
+                mac: "52:54:00:aa:00:01".to_owned(),
+                tagged: true
+            }]
+        );
+        assert!(wires("private\t52:54:00:aa:00:01").is_err());
+        assert!(wires("private\t52:54:00:aa:00:01\tmaybe").is_err());
+    }
+
+    #[test]
+    fn the_prober_stands_on_each_network_as_the_network_is() {
+        let networks = networks(ROUTER).expect("read");
+        let wire = |network: &str| Wire {
+            network: network.to_owned(),
+            mac: "52:54:00:00:00:01".to_owned(),
+            tagged: false,
+        };
+        let sides = plan(
+            &networks,
+            &[
+                wire("uplink"),
+                wire("private"),
+                wire("dmz"),
+                wire("office"),
+                wire("isp"),
+            ],
+        )
+        .expect("planned");
+        // The world, on the network the machine joins by DHCP: a network of
+        // its own, the machine handed the tenth address.
+        assert_eq!(
+            sides[0].stand,
+            Stand::Server {
+                own: Ipv4Addr::new(10, 100, 0, 1),
+                target: Ipv4Addr::new(10, 100, 0, 10)
+            }
+        );
+        assert_eq!(sides[0].target(), Some(Ipv4Addr::new(10, 100, 0, 10)));
+        assert_eq!(sides[0].subnet().as_deref(), Some("10.100.0.0/24"));
+        // A client where the machine hands out addresses.
+        assert_eq!(sides[1].stand, Stand::Client);
+        assert_eq!(sides[1].target(), Some(Ipv4Addr::new(192, 168, 10, 1)));
+        assert_eq!(sides[1].subnet().as_deref(), Some("192.168.10.0/24"));
+        // A neighbour where it does not: the highest address free.
+        assert_eq!(
+            sides[2].stand,
+            Stand::Beside {
+                own: Ipv4Addr::new(172, 16, 0, 14)
+            }
+        );
+        assert_eq!(
+            sides[3].stand,
+            Stand::Beside {
+                own: Ipv4Addr::new(10, 20, 255, 254)
+            }
+        );
+        assert!(matches!(sides[4].stand, Stand::Not(_)));
+        assert_eq!(sides[4].target(), None);
+        assert_ne!(sides[0].namespace, sides[1].namespace);
+        // A wire on a network nobody declared is a mistake in the wiring.
+        assert!(plan(&networks, &[wire("guests")]).is_err());
+    }
+
+    #[test]
+    fn a_neighbour_takes_neither_the_machine_s_address_nor_one_it_hands_out() {
+        let machine = Ipv4Addr::new(192, 168, 1, 254);
+        assert_eq!(
+            beside(machine, 24, None),
+            Some(Ipv4Addr::new(192, 168, 1, 253))
+        );
+        let range = Some((
+            Ipv4Addr::new(192, 168, 1, 200),
+            Ipv4Addr::new(192, 168, 1, 253),
+        ));
+        assert_eq!(
+            beside(machine, 24, range),
+            Some(Ipv4Addr::new(192, 168, 1, 199))
+        );
+        // Too small to stand beside.
+        assert_eq!(beside(Ipv4Addr::new(10, 0, 0, 1), 31, None), None);
+        assert_eq!(
+            beside(Ipv4Addr::new(10, 0, 0, 1), 30, None),
+            Some(Ipv4Addr::new(10, 0, 0, 2))
+        );
+    }
+
+    #[test]
+    fn a_port_is_open_when_nmap_says_open_and_nothing_else() {
+        let line = |state: &str, protocol: &str| {
+            format!(
+                "# Nmap 7.95 scan\nHost: 10.0.0.1 ()\tStatus: Up\nHost: 10.0.0.1 ()\tPorts: 22/{state}/{protocol}//ssh///\n"
+            )
+        };
+        assert_eq!(open_in(&line("open", "tcp"), 22, "tcp"), Ok(true));
+        for state in ["closed", "filtered", "open|filtered"] {
+            assert_eq!(
+                open_in(&line(state, "tcp"), 22, "tcp"),
+                Ok(false),
+                "{state}"
+            );
+        }
+        // Another port, or the other protocol, is not this one.
+        assert!(open_in(&line("open", "tcp"), 23, "tcp").is_err());
+        assert!(open_in(&line("open", "udp"), 22, "tcp").is_err());
+        assert!(open_in("# Nmap done: 1 IP address (0 hosts up)", 22, "tcp").is_err());
+        // Several ports on one line.
+        let several = "Host: 10.0.0.1 ()\tPorts: 53/closed/udp//domain///, 123/open/udp//ntp///\n";
+        assert_eq!(open_in(several, 123, "udp"), Ok(true));
+        assert_eq!(open_in(several, 53, "udp"), Ok(false));
+    }
+}

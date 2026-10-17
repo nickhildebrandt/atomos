@@ -1,0 +1,64 @@
+# A gateway asked from its networks (Q-144): what only a machine on each of
+# its wires can answer -- which of its ports answer from where, and what
+# crosses between its networks -- asked by the prober, a second machine with a
+# card on each wire. It joins the world by DHCP, runs a network with
+# addresses to hand out and one without, and lets the first out to the world
+# and to one port of the second.
+
+name: gateway
+target: vm
+
+packages:
+  - busybox
+
+users:
+  - name: ada
+    ssh_keys:
+      - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyDoNotUse ada@prober
+
+networks:
+  - name: uplink
+    role: consumer
+    address: dhcp
+    public: true
+    port: pci-0000:00:10.0
+    tagged: false
+  - name: private
+    role: provider
+    vlan: 10
+    address: 192.168.10.1/24
+    dhcp:
+      range: 192.168.10.100-192.168.10.200
+    port: pci-0000:00:11.0
+    tagged: false
+  - name: dmz
+    role: provider
+    vlan: 20
+    address: 172.16.20.1/24
+    port: pci-0000:00:12.0
+    tagged: false
+
+dns:
+  upstream: [9.9.9.9, 149.112.112.112]
+
+firewall:
+  routes:
+    - from: private
+      to: uplink
+    - from: private
+      to: dmz
+      ports: [tcp/443]
+
+ssh:
+  reachable_from: [private]
+  users:
+    - name: ada
+      keys: declared
+
+services:
+  - name: web
+    description: Pages for the private network alone
+    command: /usr/bin/busybox httpd -f -p 8080 -h /srv
+    isolated: false
+    port: 8080
+    reachable_from: [private]

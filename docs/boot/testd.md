@@ -34,8 +34,8 @@ the thing that asks.
 
 | It cannot answer | Who can |
 | --- | --- |
-| Whether a port answers **from another network** | The harness, from the simulated network — asking the host whether it is listening is not the same question |
-| Whether traffic crosses between two networks | The same |
+| Whether a port answers **from another network** | [The prober](#as-the-prober), from a card on that network — asking the host whether it is listening is not the same question |
+| Whether traffic crosses between two networks, or a port is forwarded | The same |
 | Whether a file matches the source it was copied from | Something that has the build tree, which a running machine does not |
 | Whether the build produced an artefact | Something that has the build's output |
 
@@ -172,6 +172,27 @@ A line of the claims file it cannot read is a failure of its own,
 The exit status is zero when nothing failed. A claim reported as `elsewhere` is
 not a failure here and is not a pass anywhere: the harness that *can* answer it
 is the one that has to.
+
+### As the prober
+
+Handed another machine's claims, networks and wires through QEMU's firmware
+configuration device — `opt/org.atomos/claims`, `networks` and `wires` — the
+daemon is [the prober](../planning/the-prober.md) as well: after its own
+machine's report it stands on every wire, says so, and answers the five kinds
+the other machine can only say are asked elsewhere, under that machine's ids:
+
+```
+TESTD probing: on every wire, waiting for the machine
+TESTD probed ok ssh:reachable/private [ssh.reachable_from:47]
+TESTD probed ok firewall:closed/uplink->private [firewall.routes:-]
+TESTD probed failed services:ntp/dmz [networks.role:31]	udp/123 at 172.16.20.1 does not answer from dmz
+TESTD probed summary 45 answered, 1 failed
+```
+
+A wire is a line of its own: the network, the hardware address of the card on
+it, and `tagged` or `untagged`. What it could not stand up is
+`TESTD probed nothing` and why; a claim it could not ask fails, saying
+`not asked:` and why, so that an unasked claim is never a pass.
 
 ## Related
 

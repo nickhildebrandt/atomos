@@ -24,9 +24,11 @@ its input chain, not its forwarding.
 
 ## The prober machine
 
-An image atomos builds, like any other: Debian, with `nmap`, `ssh-audit`,
-`testssl.sh`, `dnsmasq` and `iproute2` from the archive, and the test daemon in
-a prober's role (`atomos-testd --probe`). It has one card for each network the
+An image atomos builds, like any other: Debian, with `nmap`, busybox's DHCP
+client and `iproute2` from the archive — `ssh-audit` and `testssl.sh` with the
+scans — and the test daemon in a prober's role. What it simulates of the world
+is atomos's own, as §7 has every simulator be: the daemon is also the DHCP
+server of a network the machine joins and the listener a probe reaches. It has one card for each network the
 machine under test declares, on a wire of its own, and at boot moves each card
 into a network namespace named after the network — so that every probe leaves
 from exactly one network.
@@ -36,9 +38,9 @@ On each wire it stands for what the network is:
 - **A network the machine runs** (`role: provider`): the prober is a client —
   it takes an address by DHCP from the machine, which is itself asked
   (`services:dhcp/<network>`), and probes from there.
-- **A network the machine joins by DHCP**: the prober runs `dnsmasq` in that
-  namespace and hands the machine its address; a static one, it takes the next
-  address beside it.
+- **A network the machine joins by DHCP**: the prober is its DHCP server in
+  that namespace and hands the machine its address and itself as the way out;
+  where the machine has a static address, the prober takes one beside it.
 - **The public network**: the prober is everything outside.
 
 What it needs it is handed through QEMU's firmware configuration device, three
@@ -54,12 +56,41 @@ the prober's reports as one.
 
 - `port-open`/`port-closed` over TCP: `nmap -sT -Pn -p <port>` from the
   namespace; `open` is open, `closed` and `filtered` are not reachable.
-- Over UDP: the protocol's own question where there is one — DHCP, DNS and NTP
-  are what atomos serves over UDP — because a UDP port that says nothing is
-  neither open nor closed to a scanner.
+- Over UDP, a question in the port's own protocol, because a UDP port that
+  says nothing is neither open nor closed to a scanner: DHCP by asking for an
+  address — on a network the prober is a client on, the address it took —
+  and the rest by `nmap -sU`, which sends a well-known port a question of its
+  own protocol, DNS and NTP among them, and counts only an answer as open.
 - `routes`/`no-route`: a TCP listener in the `to` namespace, and a connection
-  to it from the `from` namespace, through the machine as its gateway.
+  to it from the `from` namespace, through the machine as its gateway — on the
+  echo port, or on a port a narrowed route lets through.
 - `forwards-port`: the same, at that port.
+
+## What is built, and what is not yet
+
+**Built, in the acceptance tests**: a gateway with three networks — one it
+joins by DHCP and calls public, one it runs and hands addresses out on, one it
+runs without — each on a wire of its own, and the prober on the other end of
+all three, booted first; `a_prober_asks_a_gateway_what_only_its_networks_can_answer`.
+Every one of the gateway's claims of the five kinds is asked and holds: SSH,
+a service's port, DHCP, DNS and the clock answer on the networks they are for
+and from no other, the routes cross and nothing else does, and the one port a
+narrowed route lets through is forwarded. Two claims that are not true of the
+gateway are handed in beside them, and the prober has to fail both — a checker
+that answered everything with yes would otherwise pass.
+
+**Not yet**, each failing as `not asked:` where a configuration has it rather
+than passing:
+
+- a network carried tagged on a wire with others — the prober makes the VLAN
+  device, and no test has a trunk yet;
+- a PPPoE session, which needs the prober to be the concentrator;
+- a forwarded UDP port;
+- a route narrowed to groups, whose clients the prober would have to be;
+- the world's resolvers on the public network, so that `dns:reaches/` is asked
+  there too — emulating what is outside is the next piece of the test vision;
+- the scanners, `ssh-audit` and `testssl.sh`, for what answers;
+- `atomos build --test` and `atomos test <image>`.
 
 ## Where it runs
 

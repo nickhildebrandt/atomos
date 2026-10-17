@@ -228,6 +228,37 @@ impl Machine {
         Self::start(firmware, workspace, megabytes, &wired(disk, cards))
     }
 
+    /// Start a machine as [`Self::boot_disk_wired`] does, and hand it files
+    /// through QEMU's firmware configuration device: each `(name, file)` is
+    /// `/sys/firmware/qemu_fw_cfg/by_name/opt/org.atomos/<name>/raw` inside
+    /// it. How the prober is given the claims, the networks and the wires of
+    /// the machine it asks about (Q-144), without a disk or a network of
+    /// their own.
+    ///
+    /// # Panics
+    ///
+    /// As [`Self::boot`].
+    #[must_use]
+    pub fn boot_disk_handed(
+        firmware: &Firmware,
+        disk: &Path,
+        workspace: &Path,
+        megabytes: u32,
+        cards: &[Card<'_>],
+        handed: &[(&str, &Path)],
+    ) -> Self {
+        let mut medium = wired(disk, cards);
+        for (name, file) in handed {
+            medium.push("-fw_cfg".to_owned());
+            // A comma ends an option to QEMU unless it is doubled.
+            medium.push(format!(
+                "name=opt/org.atomos/{name},file={}",
+                file.display().to_string().replace(',', ",,")
+            ));
+        }
+        Self::start(firmware, workspace, megabytes, &medium)
+    }
+
     /// Start a machine with no disk at all, which the firmware boots over the
     /// network: the `network_boot` target's own shape, on a card with the
     /// hardware address [`NETWORK_CARD`], which a settings file binds a network
