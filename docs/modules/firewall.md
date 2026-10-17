@@ -161,6 +161,7 @@ The baseline, and why each line is in it:
 | `ct state established,related accept` | A reply to something this machine asked for. nftables has to be told this; a system that does it invisibly is one where nobody knows it is happening |
 | `ct state invalid drop` | A packet that belongs to no conversation and claims to belong to one |
 | `iif lo accept` | The machine talking to itself, which is most of what a service does |
+| `ip saddr 127.0.0.0/8 drop`, after it | The loopback's addresses come from the loopback and from nowhere else — CIS's anti-spoofing rule. Linux drops such a packet by itself only while nothing has set `route_localnet`, as kube-proxy once did (CVE-2020-8558) |
 | No ICMP rule | ICMP from outside is not accepted. What an existing conversation needs — a fragmentation notice — is already `related`, which is why this is an absence rather than a rule |
 
 And what the rest of the ruleset holds to:
@@ -199,6 +200,59 @@ And what the rest of the ruleset holds to:
   filled stops the build with its name rather than leaving a word where a rule
   belongs.
 
+**The networks wait for the firewall, and do not come up without it.** On a
+machine with a network, a drop-in of this module's,
+`NetworkManager.service.d/20-atomos-firewall.conf`, makes NetworkManager
+require `nftables.service` and start after it: a ruleset that fails to load
+leaves the machine on no network at all — the console says `Dependency failed
+for NetworkManager.service` — rather than on every network with nothing in
+front of it, which is what it did before
+([measurement 0043](../measurements/0043-firewall.md)).
+
+## Cut to atomos
+
+**Checked:** 2026-10-17
+
+What was read:
+
+- nftables' and the kernel's behaviour on the machine itself, measured
+  ([0043](../measurements/0043-firewall.md)): a ruleset that fails to load, and
+  forwarding through a router of three machines;
+- the CIS Debian Linux Benchmark's nftables loopback control, as
+  [Tenable publishes it for Debian 11](https://www.tenable.com/audits/items/CIS_Debian_Linux_11_v1.0.0_L1_Server.audit:ad0ea2b84c1fc5840a9d9882a3b1e6d2)
+  — the Debian 13 benchmark's own tooling,
+  [ansible-lockdown's DEBIAN13-CIS](https://github.com/ansible-lockdown/DEBIAN13-CIS),
+  implements only `ufw` and leaves nftables to be done by hand;
+- `systemd.unit(5)` on `Requires=`, as systemd 257 ships it;
+- [CVE-2020-8558](https://github.com/kubernetes/kubernetes/issues/92315):
+  kube-proxy setting `route_localnet=1`, which let neighbours reach services
+  bound to the loopback.
+
+What was decided:
+
+| For | Decision | Why |
+| --- | --- | --- |
+| Security | NetworkManager requires `nftables.service` and starts after it | Before, a ruleset that failed to load left the router on every network, serving and routing with no firewall; now it is on none until somebody looks. §12: the firewall is always on |
+| Security | `ip saddr 127.0.0.0/8 drop` after `iif lo accept` | CIS's anti-spoofing rule, which holds whatever a package sets `route_localnet` to |
+| Speed | Nothing to change, yet | 3.2 Gbit/s across a router took a tenth of its processors; the fast path is asked, Q-155 |
+
+What was left, and why:
+
+- **`::1` from outside** (CIS's IPv6 half of the loopback rule): IPv6 is off
+  on every machine ([hardening](hardening.md)), so there is nothing for it to
+  arrive on.
+- **A default-deny policy on output** — the Debian 12 benchmark's 4.3.8,
+  "Ensure nftables default deny firewall policy", known here by its title:
+  what this machine sends is its own business, as this module has said from
+  the start, and turning that round would need every program's outgoing
+  traffic named first.
+- **A flowtable** — asked, with what the measurement found, as Q-155; and **a
+  ceiling on the connections a client may have forwarded**, which nothing
+  limits yet, as Q-156.
+
+The claim `firewall:before_the_network` asks systemd on the running machine
+what NetworkManager requires and starts after.
+
 ## Tests
 
 `crates/atomos-modules/tests/firewall.rs` plans and runs whole configurations
@@ -207,13 +261,13 @@ one, and organised by what can go wrong quietly:
 
 | Group | Tests prove |
 | --- | --- |
-| Always | A configuration that never mentions a firewall gets one; `nftables` is installed and `nftables.service` enabled; the step exists for every configuration; a build that cannot install `nftables` fails rather than writing rules nothing reads |
-| Closed | Both filtering chains drop by default; replies come back in both; `ct state invalid drop` and `iif lo accept`; no `icmp` anywhere; no rule names this machine's address; a machine that serves and offers nothing has no `iifname` rule at all |
+| Always | A configuration that never mentions a firewall gets one; `nftables` is installed and `nftables.service` enabled; the step exists for every configuration; a build that cannot install `nftables` fails rather than writing rules nothing reads; NetworkManager requires the firewall and starts after it on a machine with a network, and nothing is written for it on one without |
+| Closed | Both filtering chains drop by default; replies come back in both; `ct state invalid drop` and `iif lo accept`, and the loopback's addresses dropped from anywhere else after it; no `icmp` anywhere; no rule names this machine's address; a machine that serves and offers nothing has no `iifname` rule at all |
 | Opened | A provider network opens 53 and 123, and 67 where it has a pool, each with its reason; a service opens its port on the network it named and nothing on the others; two orderings of one configuration give the same ruleset |
 | Crossing | Nothing crosses that no route named; a route is one direction; named ports and nothing else, or TCP and UDP and nothing else; groups as named sets, bound clients as `ether saddr . ip saddr @group.<group>.bound` |
 | Limits | Every opening has a per-client ceiling, DHCP's by hardware; ceilings and the operator's limits sit above the state check; TCP counts new connections and UDP every packet; the three operator levels are three rules; a group with no rate gets none invented; byte rates are written as nftables writes them; `hour` is a window |
 | Translation | A route to a public network masquerades on that interface only; a route between two provided networks translates nothing; a route out over a PPPoE session clamps the segment size on the session's device, and nothing names what it runs over |
-| Refusals | A step missing one of its seven template slots is refused by name; a directory where the ruleset goes is refused naming the file |
+| Refusals | A step missing one of its seven template slots is refused by name, and so is one that does not say what brings the networks up; a directory where the ruleset goes is refused naming the file |
 
 `nftables_accepts_every_ruleset_this_module_writes` is the
 [§7](../../CONTRIBUTING.md#generated-configuration-is-validated-by-the-tool-that-reads-it)
@@ -240,6 +294,7 @@ configuration:
 | `services:dhcp_closed/<net>` | L4 | A provider network without a pool is not answered on `udp/67` |
 | `services:resolver_closed/<network>/from/<other>`, and the same for `ntp` | L4 | The resolver and the clock on one network's address do not answer from another network, whatever the routes: a route forwards between networks, and the baseline drops a packet for one of this machine's addresses that arrives on another network's interface |
 | `services:reachable/<name>/from/<net>`, `services:closed/…`, `ssh:reachable/…`, `ssh:unreachable/…` | L4 | A service and SSH answer from the networks named, and from no other |
+| `firewall:before_the_network` | L2 | `systemctl show` says NetworkManager requires `nftables.service` and starts after it. Only on a machine with a network |
 | `firewall:group/<name>` | L2 | `nft list ruleset` on the machine declares the group's set |
 | `firewall:member/<name>/<ip>` | L2 | `nft get element` finds the client in it — with its hardware address, for a bound client |
 | `firewall:member_mac/<name>/<ip>` | L2 | A bound client's address is **not** also in the set that ignores hardware — asked as a yes or no, with the bound set there first |
@@ -273,6 +328,10 @@ divides it, a set's addresses in ascending order.
 
 - **Nothing is reachable that was not named — including ping.** ICMP from
   outside has no rule and no field.
+- **A ruleset that does not load takes the network with it**, on purpose: the
+  machine is then reachable on no network and says why on its console. And
+  `systemctl restart nftables` restarts NetworkManager too — `reload` loads a
+  changed ruleset without touching the network.
 - **A route is one direction.** `from: private, to: external` lets `private`
   start conversations; `external` starting one towards `private` is a second
   route.

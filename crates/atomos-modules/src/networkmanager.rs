@@ -74,7 +74,7 @@ pub(crate) const PACKAGES: &[&str] = &["network-manager"];
 pub(crate) const DIALLING: &[&str] = &["ppp"];
 
 /// Its unit.
-const UNIT: &str = "NetworkManager.service";
+pub(crate) const UNIT: &str = "NetworkManager.service";
 
 /// What makes `network-online.target` mean something: it waits until
 /// `NetworkManager` has brought up the networks it was given. Debian's preset

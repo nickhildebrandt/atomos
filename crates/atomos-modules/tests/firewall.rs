@@ -117,6 +117,53 @@ fn a_reply_to_something_this_machine_asked_for_comes_back() {
 }
 
 #[test]
+fn the_loopback_s_addresses_come_from_the_loopback_alone() {
+    // CIS's anti-spoofing rule: the kernel drops such a packet only while
+    // nothing has set route_localnet, and a container runtime does.
+    let sandbox = Recording::default();
+    let baseline = rules(&build("name: gw\n", &sandbox));
+    let local = baseline
+        .find("iif lo accept")
+        .expect("the loopback accepted");
+    let spoofed = baseline
+        .find("ip saddr 127.0.0.0/8 drop")
+        .unwrap_or_else(|| panic!("no rule for the loopback's addresses:\n{baseline}"));
+    assert!(
+        local < spoofed,
+        "after the loopback's own, which it would otherwise drop:\n{baseline}"
+    );
+}
+
+#[test]
+fn the_network_does_not_come_up_without_the_firewall() {
+    // A ruleset that fails to load leaves the machine on no network, rather
+    // than on every network with nothing in front of it.
+    let sandbox = Recording::default();
+    let image = build(
+        "name: gw\nnetworks:\n  - name: lan\n    role: consumer\n    address: dhcp\n",
+        &sandbox,
+    );
+    let drop_in = image.read(DROP_IN).expect("NetworkManager is told");
+    let drop_in = String::from_utf8_lossy(drop_in);
+    for line in [
+        "[Unit]\n",
+        "Requires=nftables.service\n",
+        "After=nftables.service\n",
+    ] {
+        assert!(drop_in.contains(line), "{line:?} in:\n{drop_in}");
+    }
+    // A machine with no network has no NetworkManager to tell.
+    let alone = build("name: gw\n", &Recording::default());
+    assert!(
+        !alone.exists(DROP_IN),
+        "nothing for a unit that is not there"
+    );
+}
+
+/// Where NetworkManager is told to wait for the firewall.
+const DROP_IN: &str = "/etc/systemd/system/NetworkManager.service.d/20-atomos-firewall.conf";
+
+#[test]
 fn no_rule_names_an_address() {
     // A rule that named a public address would be stale the moment the address
     // moved, and there would be a window in which it was wrong.
@@ -275,6 +322,31 @@ fn a_step_missing_a_slot_the_ruleset_needs_is_refused_by_name() {
         panic!("a step that fills one slot of seven");
     };
     assert!(error.to_string().contains("named_limits"), "{error}");
+}
+
+#[test]
+fn a_step_that_does_not_say_what_brings_the_networks_up_is_refused() {
+    // Every slot filled, and nothing said about the network: not even that
+    // there is none, which is what the planner says for a machine without one.
+    use atomos_modulekit::{Build, Module as _};
+
+    let mut image = base::image();
+    let sandbox = Recording::default();
+    let Err(error) = atomos_modules::firewall::Firewall.run(
+        &closing(),
+        &mut Build {
+            image: &mut image,
+            sources: &Sources::new("/nonexistent"),
+            sandbox: &sandbox,
+            written: &atomos_modulekit::Written::default(),
+        },
+    ) else {
+        panic!("a step that does not say what brings the networks up");
+    };
+    assert!(
+        error.to_string().contains("brings the networks up"),
+        "{error}"
+    );
 }
 
 // --- what crosses ------------------------------------------------------

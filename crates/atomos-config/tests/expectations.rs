@@ -11,6 +11,7 @@ use atomos_config::expectations::{Check, Level, derive};
 use atomos_config::parse;
 use atomos_config::schema::{Port, Protocol};
 use indoc::indoc;
+use std::os::unix::fs::PermissionsExt as _;
 
 fn config(source: &str) -> atomos_config::Config {
     parse("test.yaml", source).expect("fixture must parse")
@@ -363,6 +364,55 @@ fn a_resolver_that_asks_only_the_internet_is_claimed_to_pass_on_no_private_addre
         "{:?}",
         office.iter().map(|claim| &claim.id).collect::<Vec<_>>()
     );
+}
+
+#[test]
+fn the_network_is_claimed_to_wait_for_the_firewall_wherever_there_is_one() {
+    // A machine with no network has no NetworkManager to wait.
+    let minimal = derive(&config("name: minimal\n"));
+    assert!(
+        !minimal
+            .iter()
+            .any(|e| e.id == "firewall:before_the_network")
+    );
+    let gateway = derive(&config(COHERENT));
+    let Check::CommandSucceeds { argv } = check_of(&gateway, "firewall:before_the_network") else {
+        panic!("a script")
+    };
+    // The script, against a systemctl that answers as systemd would: the
+    // firewall's unit among what NetworkManager requires and among what it
+    // starts after, and a name that only begins like it is not it.
+    let stand_in = std::env::temp_dir().join(format!("atomos-systemctl-{}", std::process::id()));
+    std::fs::create_dir_all(&stand_in).expect("a directory");
+    for (requires, after, holds) in [
+        (
+            "dbus.socket nftables.service",
+            "network-pre.target nftables.service",
+            true,
+        ),
+        ("dbus.socket", "network-pre.target nftables.service", false),
+        ("nftables.service", "network-pre.target", false),
+        ("nftables.service.d", "nftables.service", false),
+    ] {
+        let program = stand_in.join("systemctl");
+        std::fs::write(
+            &program,
+            format!(
+                "#!/bin/sh\ncase \"$2\" in --property=Requires) echo '{requires}' ;; \
+                 --property=After) echo '{after}' ;; esac\n"
+            ),
+        )
+        .expect("a stand-in");
+        std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755))
+            .expect("runnable");
+        let ran = std::process::Command::new(&argv[0])
+            .args(&argv[1..])
+            .env("PATH", format!("{}:/usr/bin:/bin", stand_in.display()))
+            .status()
+            .expect("sh runs");
+        assert_eq!(ran.success(), holds, "{requires} / {after}");
+    }
+    let _ = std::fs::remove_dir_all(&stand_in);
 }
 
 #[test]

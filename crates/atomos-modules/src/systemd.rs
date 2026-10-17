@@ -1469,6 +1469,10 @@ pub struct Changed<'a> {
     /// What systemd says the unit is, on the console and in the journal, in
     /// place of the package's words.
     pub description: Option<&'a str>,
+    /// Units it cannot run without: started with it, and when one of them
+    /// fails to start or is stopped, it is not started or is stopped too --
+    /// which takes `after` naming them as well, or the two start side by side.
+    pub requires: &'a [&'a str],
     /// Units it starts after, beside the package's.
     pub after: &'a [&'a str],
     /// The command that replaces the package's, word by word: the program by
@@ -1513,7 +1517,12 @@ fn unsayable_change(changed: &Changed<'_>) -> Option<String> {
     {
         return Some(format!("{line:?} is not one line"));
     }
-    if let Some(unit) = changed.after.iter().find(|unit| !unit_name(unit)) {
+    if let Some(unit) = changed
+        .requires
+        .iter()
+        .chain(changed.after)
+        .find(|unit| !unit_name(unit))
+    {
         return Some(format!("{unit:?} is not a unit's name"));
     }
     let commands = std::iter::once(changed.start)
@@ -1581,10 +1590,13 @@ pub fn change(rootfs: &mut Rootfs, changed: &Changed<'_>) -> Result<(), Error> {
     for line in changed.because {
         let _ = writeln!(out, "#{}{line}", if line.is_empty() { "" } else { " " });
     }
-    if changed.description.is_some() || !changed.after.is_empty() {
+    if changed.description.is_some() || !changed.requires.is_empty() || !changed.after.is_empty() {
         out.push_str("[Unit]\n");
         if let Some(description) = changed.description {
             let _ = writeln!(out, "Description={}", description.replace('%', "%%"));
+        }
+        if !changed.requires.is_empty() {
+            let _ = writeln!(out, "Requires={}", changed.requires.join(" "));
         }
         if !changed.after.is_empty() {
             let _ = writeln!(out, "After={}", changed.after.join(" "));

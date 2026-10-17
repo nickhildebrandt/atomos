@@ -81,6 +81,12 @@ What it applies is the table above: one source of interface configuration, no
 connection nobody declared, no request to an outside server, and on a machine
 that runs a resolver, no rewriting of `/etc/resolv.conf` by anybody but us.
 
+**It waits for the firewall, and does not start without it.** A drop-in of
+the [firewall](firewall.md)'s, `NetworkManager.service.d/20-atomos-firewall.conf`,
+makes it require `nftables.service` and start after it: a ruleset that fails to
+load leaves the machine on no network, rather than on every network with
+nothing in front of it ([measurement 0043](../measurements/0043-firewall.md)).
+
 **The daemon runs confined** (Q-091). Debian's unit keeps NetworkManager from
 little — `systemd-analyze security` scores it 7.8 — and it is the one daemon
 that configures every network the machine is on. A drop-in of atomos's,

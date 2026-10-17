@@ -408,6 +408,7 @@ fn make_the_key(image: &mut Rootfs, kept: bool) -> Result<(), Error> {
             } else {
                 "Make this machine's SSH host key, which lasts until it stops"
             }),
+            requires: &[],
             // Asked only once the agent has said whether the vault holds one,
             // and handed to it once made: kept, and taken from /etc/ssh.
             after: if kept { &["atomos-agent.service"] } else { &[] },
@@ -452,6 +453,7 @@ fn give_the_kept_key(image: &mut Rootfs) -> Result<(), Error> {
                 "when sshd starts, into sshd's own credential directory.",
             ],
             description: None,
+            requires: &[],
             after: &["atomos-agent.service", KEYGEN],
             start: &[],
             then: &[],

@@ -565,3 +565,72 @@ the unit starts, and needs nothing the build does not know; a, which keeps the
 cgroup's policy, has to know a number the image decides and cannot cover
 root. Either comes with a claim that asks the running machine where the
 kiosk's processes are and what they can open, rather than what the unit says.
+
+## Q-155 — A fast path for forwarded connections
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-10-17 |
+| **Area** | the `firewall` module, §12e's cut of it |
+| **Status** | open — the rest of the firewall cut is built without it |
+
+Every packet a router forwards goes through routing, connection tracking and
+the forward chain, every limit in it included. nftables' flowtable moves a
+connection, once established, to a fast path at the ingress hook that skips
+all of that. Measurement 0043 found two things against doing it the simple
+way. A flowtable names its devices, and Linux 6.12 refuses
+one on a device that does not exist yet — and with it the whole ruleset: one
+boot of the measurement's router loaded it, another did not, and a VLAN, a
+bond or a PPPoE session, which NetworkManager makes later, never would. And a
+connection in the fast path no longer passes the forward chain, so the
+limits of a route, a group or a client stop counting it. What it would save
+the measurement could not show: on its virtual hardware 3.2 Gbit/s across the
+router took a tenth of its processors, and the bottleneck was the wire.
+
+a. **A fast path for what no limit applies to, kept apart from the
+   ruleset**: a second table, loaded by a unit of its own once NetworkManager
+   has brought the networks up, naming the devices they have; only between
+   two networks no rate anywhere touches. If it fails to load, the router is
+   as fast as it is now and as safe.
+b. **No fast path**: every packet through the forward chain, as now.
+c. **The card's own offload as well**, where a card can do it (`flags
+   offload`) — after a, on hardware that has it.
+
+**My recommendation: b now, and a once it is measured on hardware where
+forwarding is the bottleneck** — a small router on a gigabit line, with
+small packets. The ruleset that keeps the machine safe must never depend on
+what appears later, and a speed nobody has measured is not worth a second
+table to keep in step with the first.
+
+## Q-156 — How many connections one client may have forwarded
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-10-17 |
+| **Area** | the `firewall` module, §12 (every rate limit on by default) |
+| **Status** | open |
+
+Every connection a router forwards takes an entry in its connection-tracking
+table, which the kernel sizes from memory: 65,536 on the measurement's 2 GiB
+router (0043). The table is one for every client of every network. One
+client opening connections as fast as it can — an infected laptop on the
+guests' network, a peer-to-peer program — fills it, and from then on no new
+connection is tracked anywhere: every network's new connections fail until
+entries time out. What reaches the machine itself has a ceiling per client
+(§12); what it forwards has only the rates the operator declared, which count
+bytes or packets and not connections.
+
+a. **A ceiling on the connections a client holds**: `ct count over N` per
+   source address on every route, with N a share of the table — a sixteenth,
+   say — so that no one client can take more than that.
+b. **A ceiling on how fast a client opens them**: new forwarded connections
+   per second per address, with a burst, as the openings into the machine
+   have.
+c. **Both**, each with a default nobody has to switch on and room for the
+   operator to raise it for a group.
+d. **Neither**: the table's size is the limit, and memory raises it.
+
+**My recommendation: c**, with each number measured before it is chosen —
+what an ordinary client holds and opens, and what fills the table — as the
+openings' ceilings were. It is §12's own rule
+applied to the one place it does not yet reach.

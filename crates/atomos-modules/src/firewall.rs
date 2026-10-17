@@ -27,6 +27,7 @@
 //! | `ct state established,related accept` | A reply to something this machine asked for. nftables needs this said; systems that do it invisibly are systems where nobody knows it is happening |
 //! | `ct state invalid drop` | A packet that belongs to no conversation and claims to belong to one |
 //! | `iif lo accept` | The machine talking to itself, which is most of what a service does |
+//! | `ip saddr 127.0.0.0/8 drop`, after it | The loopback's addresses from anywhere else: CIS's anti-spoofing rule, which holds whatever sets `route_localnet` |
 //! | *no ICMP rule* | ICMP from outside is not accepted. What an existing conversation needs — a fragmentation notice — is already covered by `related`, which is why this is an absence rather than a rule |
 //!
 //! ## What crosses between networks
@@ -70,6 +71,14 @@
 //! A user's own three levels — route, group, client — are separate and stay
 //! exactly as declared; nothing invents one for a group that did not ask.
 //!
+//! ## The network waits for it
+//!
+//! A ruleset that fails to load must not leave the machine on its networks
+//! with nothing in front of it, which is what NetworkManager did before
+//! (measurement 0043): on a machine with a network, NetworkManager requires
+//! the firewall's unit and starts after it, so that a failure is a machine on
+//! no network, saying why on its console.
+//!
 //! ## It installs what it needs
 //!
 //! `nftables` is not in anybody's `packages` list and the firewall does not
@@ -87,7 +96,8 @@ use atomos_config::schema::{
 use atomos_modulekit::{Build, Error, Generated, Module, Step};
 
 use crate::apt::{self, Request};
-use crate::systemd;
+use crate::networkmanager;
+use crate::systemd::{self, Changed};
 use crate::systemfile::{self, SystemFile};
 
 /// The name the configuration and the build log use.
@@ -98,6 +108,9 @@ const RULES: &str = "/etc/nftables.conf";
 
 /// What reads it at boot, which comes with the package.
 const UNIT: &str = "nftables.service";
+
+/// What a step says brings the networks up on a machine that has none.
+const NO_NETWORK: &str = "none";
 
 /// What the package is called.
 const PACKAGE: &str = "nftables";
@@ -223,6 +236,11 @@ table inet atomos {
 \t\t# The machine talking to itself, which is most of what a service does.
 \t\tiif lo accept
 
+\t\t# And only to itself: the loopback's addresses come from the loopback
+\t\t# and from nowhere else. The kernel drops such a packet too, but only
+\t\t# while nothing has set route_localnet.
+\t\tip saddr 127.0.0.0/8 drop
+
 \t\t# A packet for an address this machine does not have on the interface
 \t\t# it came in on. Linux answers for all its addresses on every
 \t\t# interface, so without this a guest could reach the resolver on the
@@ -321,7 +339,17 @@ impl Module for Firewall {
                 .with("named_limits", named_limits(config))
                 .with("limits", limits(config))
                 .with("forwarding", forwarding(config))
-                .with("translation", translation(config)),
+                .with("translation", translation(config))
+                // What brings the networks up, which waits for the firewall:
+                // NetworkManager, on a machine that has a network at all.
+                .with(
+                    "network",
+                    if config.networks.is_empty() {
+                        NO_NETWORK
+                    } else {
+                        networkmanager::UNIT
+                    },
+                ),
         ])
     }
 
@@ -362,7 +390,41 @@ impl Module for Firewall {
         )?;
 
         // The unit is the package's; whether it starts is ours.
-        systemd::enable(build.image, UNIT, "multi-user.target")
+        systemd::enable(build.image, UNIT, "multi-user.target")?;
+
+        // And the network waits for it, and does not come up without it: a
+        // ruleset that fails to load leaves the machine on no network, rather
+        // than on every network with nothing in front of it (measurement
+        // 0043).
+        let network = step
+            .inputs
+            .get("network")
+            .ok_or_else(|| Error::Unsupported {
+                module: ID,
+                problem: "a step that does not say what brings the networks up -- not even that \
+                      nothing does, which is what the planner produces for a machine with none"
+                    .to_owned(),
+            })?;
+        if network == NO_NETWORK {
+            return Ok(());
+        }
+        systemd::change(
+            build.image,
+            &Changed {
+                unit: network,
+                name: "20-atomos-firewall",
+                because: &[
+                    "The firewall is always on (§12): the networks come up once the ruleset",
+                    "is loaded, and not at all when it fails to load.",
+                ],
+                description: None,
+                requires: &[UNIT],
+                after: &[UNIT],
+                start: &[],
+                then: &[],
+                credentials: &[],
+            },
+        )
     }
 }
 

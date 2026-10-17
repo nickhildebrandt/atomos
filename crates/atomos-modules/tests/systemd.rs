@@ -1419,6 +1419,7 @@ fn keygen_changed() -> Changed<'static> {
         name: "20-atomos-test",
         because: &["Made otherwise.", "", "And handed over."],
         description: Some("Make it, 100% sure"),
+        requires: &["atomos-agent.service"],
         after: &["atomos-agent.service"],
         start: MAKE,
         then: &[HAND_OVER],
@@ -1457,6 +1458,7 @@ fn a_change_replaces_the_command_rather_than_adding_one() {
             "# And handed over.",
             "[Unit]",
             "Description=Make it, 100%% sure",
+            "Requires=atomos-agent.service",
             "After=atomos-agent.service",
             "[Service]",
             // The package's command reset first: a drop-in's is otherwise
@@ -1474,6 +1476,7 @@ fn a_change_replaces_the_command_rather_than_adding_one() {
 fn a_change_of_one_part_writes_that_part_alone() {
     let written = changed(&Changed {
         description: None,
+        requires: &[],
         after: &[],
         start: &[],
         then: &[],
@@ -1487,6 +1490,7 @@ fn a_change_of_one_part_writes_that_part_alone() {
     );
     // And one of the description alone has no service part at all.
     let written = changed(&Changed {
+        requires: &[],
         after: &[],
         start: &[],
         then: &[],
@@ -1495,6 +1499,20 @@ fn a_change_of_one_part_writes_that_part_alone() {
     });
     assert!(written.contains("[Unit]\nDescription="), "{written}");
     assert!(!written.contains("[Service]"), "{written}");
+    // And one that only requires has a unit part that says so.
+    let written = changed(&Changed {
+        description: None,
+        after: &[],
+        start: &[],
+        then: &[],
+        credentials: &[],
+        ..keygen_changed()
+    });
+    assert!(
+        written.contains("[Unit]\nRequires=atomos-agent.service\n"),
+        "{written}"
+    );
+    assert!(!written.contains("After="), "{written}");
 }
 
 #[test]
@@ -1538,6 +1556,13 @@ fn what_a_change_cannot_say_as_it_was_given_is_refused() {
         (
             Changed {
                 after: &["agent service"],
+                ..keygen_changed()
+            },
+            "is not a unit's name",
+        ),
+        (
+            Changed {
+                requires: &["agent"],
                 ..keygen_changed()
             },
             "is not a unit's name",
@@ -1642,6 +1667,10 @@ fn systemd_reads_a_change_as_it_was_written() {
     assert!(lines.contains(&"Description: Make it, 100% sure"), "{unit}");
     assert!(
         lines.contains(&"After: atomos-agent.service (origin-file)"),
+        "{unit}"
+    );
+    assert!(
+        lines.contains(&"Requires: atomos-agent.service (origin-file)"),
         "{unit}"
     );
     // One command where the package had one, and then the hand-over: each

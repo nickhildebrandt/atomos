@@ -70,7 +70,31 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     out.extend(narrowed(config));
     out.extend(groups(config));
     out.extend(core_services(config));
+    if !config.networks.is_empty() {
+        out.push(before_the_network());
+    }
     out
+}
+
+/// That the networks come up after the ruleset is loaded, and not at all
+/// when it fails to load: NetworkManager requires the firewall's unit and
+/// starts after it, as systemd reads the two (measurement 0043).
+fn before_the_network() -> Expectation {
+    Expectation {
+        id: "firewall:before_the_network".to_owned(),
+        level: Level::Two,
+        origin: Origin::defaulted("firewall"),
+        check: Check::CommandSucceeds {
+            argv: vec![
+                "sh".to_owned(),
+                "-c".to_owned(),
+                "for property in Requires After; do systemctl show --property=$property --value \
+                 NetworkManager.service | tr ' ' '\\n' | grep -qx nftables.service || exit 1; \
+                 done"
+                    .to_owned(),
+            ],
+        },
+    }
 }
 
 /// Whether this pair passes traffic, and where the answer came from.

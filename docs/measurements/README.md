@@ -67,3 +67,4 @@ committed because of its size, say precisely how to regenerate it.
 | [0040](0040-networkmanager.md) | Who may make NetworkManager do anything, before and after the cut? |
 | [0041](0041-kernel.md) | What did the kernel's settings leave open on a machine, and what does closing it cost a boot? |
 | [0042](0042-kiosk.md) | What does a kiosk's browser put in front of a passer-by, let them past, and send to Google on its own, before and after the cut? |
+| [0043](0043-firewall.md) | What does a machine whose ruleset fails to load do on its networks, before and after they wait for it, and what does forwarding cost a router? |
