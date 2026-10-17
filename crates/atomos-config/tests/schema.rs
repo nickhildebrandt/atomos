@@ -2907,3 +2907,94 @@ fn a_vault_opens_one_of_three_ways_and_says_nothing_else() {
         assert!(matches!(err, ConfigError::Parse { .. }), "{bad}: {err}");
     }
 }
+
+// --- wireguard --------------------------------------------------------
+
+/// An access to a network of the VPN's own, with `peers` in place of the
+/// marker; everything else about it holds.
+fn wireguard(peers: &str) -> String {
+    format!(
+        "networks:\n  - name: uplink\n    role: consumer\n    address: dhcp\n    public: true\n  \
+         - name: vpn\n    role: provider\n    address: 10.99.0.1/24\n\
+         dns:\n  upstream: [9.9.9.9, 149.112.112.112]\n\
+         users:\n  - name: nick\n\
+         wireguard:\n  - network: vpn\n{peers}"
+    )
+}
+
+/// One peer, with `field` set to `value`.
+fn peer_with(field: &str, value: &str) -> String {
+    let mut peer = vec![
+        ("name", "nick-phone"),
+        ("user", "nick"),
+        ("address", "10.99.0.2"),
+        ("key", "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8="),
+    ];
+    for entry in &mut peer {
+        if entry.0 == field {
+            entry.1 = value;
+        }
+    }
+    let lines: Vec<String> = peer
+        .iter()
+        .map(|(field, value)| format!("{field}: {value:?}"))
+        .collect();
+    format!("    peers:\n      - {}\n", lines.join("\n        "))
+}
+
+#[test]
+fn a_wireguard_peer_is_a_name_an_address_and_a_public_key_or_generate() {
+    for (field, value, said) in [
+        ("name", "Nick Phone", "not a name a file can carry"),
+        ("name", "9phone", "not a name a file can carry"),
+        ("address", "10.99.0", "not an IPv4 address"),
+        (
+            "key",
+            "c2VjcmV0",
+            "neither a WireGuard public key nor `generate`",
+        ),
+        (
+            "key",
+            "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
+            "neither a WireGuard public key nor `generate`",
+        ),
+        (
+            "key",
+            "!!ECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=",
+            "neither a WireGuard public key nor `generate`",
+        ),
+    ] {
+        let refused = expect_invalid(&wireguard(&peer_with(field, value)));
+        assert_eq!(refused.field, format!("wireguard.peers.{field}"), "{value}");
+        assert!(refused.problem.contains(said), "{value}: {refused:?}");
+    }
+    // And the two forms of a key it takes reach the rest of the checks.
+    for key in ["generate", "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8="] {
+        let refused = expect_invalid(&wireguard(&peer_with("key", key)));
+        assert_eq!(refused.field, "wireguard", "{key}: {refused:?}");
+    }
+}
+
+#[test]
+fn a_wireguard_access_has_peers_a_port_and_each_peer_once() {
+    let empty = expect_invalid(&wireguard("    peers: []\n"));
+    assert_eq!(empty.field, "wireguard.peers");
+    let port = expect_invalid(&wireguard(&format!("    port: 0\n{}", peer_with("", ""))));
+    assert_eq!(port.field, "wireguard.port");
+    let twice = expect_invalid(&wireguard(&format!(
+        "{}      - name: nick-phone\n        user: nick\n        address: 10.99.0.3\n        \
+         key: generate\n",
+        peer_with("", "")
+    )));
+    assert!(twice.problem.contains("the same peer twice"), "{twice:?}");
+    let doubled = with_preamble(&format!(
+        "{}  - network: vpn\n{}",
+        wireguard(&peer_with("", "")),
+        peer_with("address", "10.99.0.3")
+    ));
+    let doubled = match atomos_config::parse("test.yaml", &doubled) {
+        Err(atomos_config::ConfigError::Invalid(invalid)) => *invalid,
+        other => panic!("expected the network twice to be refused: {other:?}"),
+    };
+    assert_eq!(doubled.field, "wireguard.network");
+}

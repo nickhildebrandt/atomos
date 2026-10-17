@@ -28,6 +28,7 @@ mod mounts;
 mod network;
 mod state;
 mod vault;
+mod wireguard;
 
 use crate::schema::{
     Artefact, Config, KeySource, Mounted, RESILIENT, Role, Target, at as location, networks,
@@ -42,6 +43,7 @@ use crate::schema::{
 pub(crate) fn validate(path: &str, config: &Config) -> Result<(), ConfigError> {
     network::validate(path, config)?;
     firewall::validate(path, config)?;
+    wireguard::validate(path, config)?;
     ssh_reaches_declared_networks(path, config)?;
     ssh_is_not_reachable_from_outside(path, config)?;
     the_hostname_does_not_argue_with_the_domain(path, config)?;

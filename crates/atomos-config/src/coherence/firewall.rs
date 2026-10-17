@@ -687,7 +687,7 @@ fn a_machine_that_serves_nothing_routes_nothing(
     ))
 }
 
-fn known_networks(config: &Config) -> String {
+pub(super) fn known_networks(config: &Config) -> String {
     let known: Vec<&str> = config
         .networks
         .iter()

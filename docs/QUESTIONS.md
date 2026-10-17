@@ -673,3 +673,47 @@ d. **Leave PPPoE networks unasked.**
 ugly cases once; §3 stays as it is, and the world past the session stays the
 prober's, so a PPPoE gateway's routes, ports and resolvers are asked exactly
 as an Ethernet gateway's are.
+
+## Q-158 — What a generated WireGuard client configuration says
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-10-18 |
+| **Area** | the `wireguard` block (Q-132), its `key: generate` peers |
+| **Status** | open — the block, the server and the firewall are built without it; a peer's configuration file waits for it |
+
+A peer whose key is `generate` is handed a configuration file by the build
+(Q-132 3a): its private key, its address, the server's public key — and two
+things Q-132 does not say.
+
+**1. The endpoint**, where the peer sends its packets. The machine's public
+address may be one it is handed (DHCP, PPPoE) and changes; the instance's one
+`domain` names it if the operator points it there, which DynDNS (Q-135)
+keeps current.
+
+a. **The instance's `domain`**, and where there is none the public network's
+   static address; a configuration with neither and a `key: generate` peer is
+   refused, naming both.
+b. **A field of its own**, `wireguard[].endpoint`, required with a
+   `generate` peer.
+c. **Leave it out** of the file, for the person to fill in.
+
+**2. What the peer sends through the tunnel** (`AllowedIPs`). The peer is on
+the network it joins, and that network's routes apply to it (Q-017); where
+one of them leads to the public network, the peer *may* reach the internet
+through the machine.
+
+a. **The networks it may reach, and nothing else** — the network itself and
+   every one a route from it leads to that is not public: the peer's own
+   internet stays its own (split tunnel).
+b. **Everything it may reach**, the internet included where a route leads
+   there (full tunnel): every packet of the device through the office.
+c. **A field**, per peer or per entry, choosing between the two.
+
+**My recommendation: 1a and 2a.** The domain is the one name the instance has
+for the outside, and what DynDNS keeps current; a static public address is the
+one alternative that does not move. A split tunnel is what a person who joins
+the office network expects, costs the office no bandwidth for their browsing,
+and still lets the routes out apply to the peer when it sends through the
+tunnel on purpose; a full tunnel, should someone want one, is a change to one
+line of a file that is theirs.

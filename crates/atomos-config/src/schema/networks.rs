@@ -231,6 +231,7 @@ pub(super) fn validate(
     path: &str,
     networks: &[Network],
     bonds: &[super::bonds::Bond],
+    tunnels: &[&str],
 ) -> Result<(), ConfigError> {
     for network in networks {
         validate_name(path, &network.name)?;
@@ -238,6 +239,9 @@ pub(super) fn validate(
         validate_address(path, network)?;
         match &network.vlan {
             Some(vlan) => validate_vlan(path, vlan)?,
+            // A WireGuard network of its own is carried by no wire, so by no
+            // VLAN either (Q-132).
+            None if tunnels.contains(&network.name.value.as_str()) => {}
             None => validate_vlan_is_declared(path, network)?,
         }
         if let Some(subdomain) = &network.subdomain {

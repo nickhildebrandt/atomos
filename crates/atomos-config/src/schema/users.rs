@@ -356,7 +356,7 @@ fn next_field<'a>(fields: &mut &'a [u8]) -> Option<&'a [u8]> {
 
 /// Standard base64 with its padding, as a `.pub` file writes it; nothing for
 /// anything else.
-fn base64(text: &str) -> Option<Vec<u8>> {
+pub(super) fn base64(text: &str) -> Option<Vec<u8>> {
     const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     let text = text.as_bytes();
     if !text.len().is_multiple_of(4) {

@@ -62,6 +62,7 @@ accident — which is how ports get left open.
 | `containers` | list | **Planned, refused today.** `name`, `image`, `pod`, `reachable_from` |
 | `services` | list | `name`, `description`, `command`, `isolated`, `state`, `user`, `runtime` for a program that compiles while it runs, and — when something reaches it — `port` and `reachable_from` |
 | `ssh` | map | `reachable_from`, and `users` with a declared key source. Absent means SSH is off |
+| `wireguard` | list | **Checked, refused until built.** Accesses, each joining one network this machine runs: `network`, `port` (default 51820), and `peers` — `name`, `user`, `address`, `key` (the device's public key, or `generate`) ([WireGuard](#wireguard-joins-a-network-it-never-makes-one)) |
 | `vault` | map | `unlock`: how the vault opens at boot — `passphrase`, `tpm` (an installation's) or `hypervisor` (a virtual machine's). Required once any field references a secret, or the machine has SSH and a pool, whose host key the vault keeps; refused without either ([how the vault opens](#how-the-vault-opens)) |
 | `kiosk` | map | What it shows — `url`, a page, with `allow` for the origins it may go to besides its own, or `command`, any application — on which `display` (`weston`, the default, or `console`), as whom — `user`, a service account `users` declares, or `needs_root: true` — and the `service` that serves it. Absent means the machine shows nothing of its own accord ([a kiosk](#a-kiosk-shows-one-thing)) |
 | `tests` | list | **Planned, refused today.** User-declared test modules, per step or global |
@@ -462,10 +463,12 @@ user-written assertions. They arrive with their phases, and their examples
 arrive with them — held to the same rule, that an example which does not
 validate fails the build.
 
-The **WireGuard** and **exposure** blocks wait for their module, no longer for an
-answer: what they are is settled — WireGuard joins a network and never creates
-one (Q-017), and one global block names what is exposed while `reachable_from`
-stays internal (Q-018) — and so is how they are written
+The **WireGuard** block is checked as it will be built and refused until the
+machine's side is ([below](#wireguard-joins-a-network-it-never-makes-one)); the
+**exposure** block comes with the reverse proxy it exposes through. What both
+are is settled — WireGuard joins a network and never creates one (Q-017), and
+one global block names what is exposed while `reachable_from` stays internal
+(Q-018) — and so is how they are written
 ([Q-132](../planning/decided.md#q-132--how-wireguard-and-the-exposure-block-are-written)).
 
 `domains`, plural, is gone rather than pending: there is **one** domain for the
@@ -686,6 +689,45 @@ Three things follow from the block that nothing in it asks for:
   vault's runtime half, and so **says how its vault opens**: SSH and a pool
   without a `vault:` block are refused. A machine with no pool makes a new key
   at every boot and says so ([the first boot](../planning/the-first-boot.md)).
+
+## WireGuard joins a network, it never makes one
+
+An access names a network under `networks`, and its peers become that
+network's clients: its routes are theirs, and its limits (Q-017). The network
+is one this machine runs — with a wire, whose other clients a peer then sits
+beside, or **of the VPN's own**: a network this machine runs with no `vlan`, no
+`dhcp` and no socket, which the access naming it makes a tunnel.
+
+```yaml
+networks:
+  - name: vpn
+    role: provider
+    address: 10.99.0.1/24          # no vlan: a tunnel, because an access names it
+
+wireguard:
+  - network: vpn
+    port: 51821                    # 51820 unless written
+    peers:
+      - name: nick-phone           # a-z, 0-9 and -: it names the files the build writes
+        user: nick                 # whose device: an account under `users`
+        address: 10.99.0.2         # its address on the network, which its rules know it by
+        key: generate              # or the device's public key, as `wg pubkey` prints it
+```
+
+What the check holds an access to: a network that is declared and that this
+machine runs; for a tunnel, no pool and no socket; peers that are declared
+persons' devices, each at an address of its own on the network — not this
+machine's, not the network's or its broadcast address, outside the pool; a
+public network to be reached over, where its port is opened; and a port of its
+own for each access. One access per network.
+
+**The keys are stated by whose they are** (master prompt §26): the server's is
+the vault's, made once by `atomos vault wireguard`; a peer's is the person's —
+its public half written here, or `generate`, for a pair the build makes once and
+hands over beside the other keys it generates, never into the image. What the
+file handed over says is asked in Q-158. The machine's side is built in the
+steps [the plan](../planning/wireguard.md) lists; until the last of them, a
+configuration with the block is refused, saying so.
 
 ## Storage says how many disks, never which
 

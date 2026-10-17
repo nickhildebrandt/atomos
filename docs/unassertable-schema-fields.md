@@ -61,6 +61,14 @@ never excused by another one that happens to share its last name.
 | `variables.working_directory` | Where a variable's command runs on the build machine. Build-time behaviour with no trace in the artefact: two directories that produce the same value produce the same image, and the value itself is claimed where it was used. It is in the build log because that is where a person traces it. |
 | `variables.timeout` | How long a variable's command may run on the build machine. Build-time behaviour with no trace in the artefact: a command that finished in time produced the value that is claimed where it was used, and one that did not stopped the build. |
 | `variables.parse` | How a variable's output is read on the build machine. Like the rest of a variable it is gone by the time there is an image; what the value became is claimed wherever it was used. |
+| `wireguard` | Refused until it is built: a configuration with the block stops at the check ([the plan](planning/wireguard.md)), so nothing reaches the derivation to assert. Its claims — the interface up with its address and port, each peer with its key and address, a handshake from the public network — come with the machine's side, and every `wireguard` row here goes with them. |
+| `wireguard.network` | As `wireguard`: refused until it is built. |
+| `wireguard.peers` | As `wireguard`: refused until it is built. |
+| `wireguard.peers.address` | As `wireguard`: refused until it is built. |
+| `wireguard.peers.key` | As `wireguard`: refused until it is built. |
+| `wireguard.peers.name` | As `wireguard`: refused until it is built. |
+| `wireguard.peers.user` | As `wireguard`: refused until it is built. |
+| `wireguard.port` | As `wireguard`: refused until it is built. |
 
 ## Asserted, but named by another field
 

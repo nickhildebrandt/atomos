@@ -173,6 +173,11 @@ to a new vault is the updater's.
 
 ## Q-132 — How WireGuard and the exposure block are written
 
+**Built:** the `wireguard` block and its check —
+[the schema](../schema/README.md#wireguard-joins-a-network-it-never-makes-one),
+refused until the machine's side is. **Left:** the rest of
+[the plan](wireguard.md), and the exposure block with the reverse proxy.
+
 **1a, 2a, 3a**, as recommended. What they are was settled before: WireGuard
 joins a network and never creates one (Q-017); exposure is one global block,
 `reachable_from` stays internal (Q-018).

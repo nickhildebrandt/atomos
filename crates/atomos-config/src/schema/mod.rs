@@ -28,6 +28,7 @@ pub mod variables;
 pub mod vault;
 mod vault_ref;
 pub mod vm;
+pub mod wireguard;
 
 pub use delivery::{Artefact, DEFAULT_OUTPUT, DEFAULT_VM_OUTPUT, Target, artefacts};
 pub use dns::{Dns, RESILIENT};
@@ -139,6 +140,11 @@ pub struct Config {
     /// Remote access. Absent means SSH is off.
     #[serde(default)]
     pub ssh: Option<Ssh>,
+
+    /// The devices that may join a network from anywhere, over `WireGuard`
+    /// (Q-132). Absent means none may.
+    #[serde(default)]
+    pub wireguard: Vec<wireguard::WireGuard>,
 
     /// How the vault opens (Q-123). Required once anything references a
     /// secret, and meaningless before that.
@@ -304,7 +310,14 @@ impl Config {
         services::validate(path, &self.services)?;
         users::validate(path, &self.users)?;
         bonds::validate(path, &self.bonds)?;
-        networks::validate(path, &self.networks, &self.bonds)?;
+        // A network an access names may be a tunnel of its own, which has no
+        // VLAN: what makes it one is the access.
+        let tunnels: Vec<&str> = self
+            .wireguard
+            .iter()
+            .map(|access| access.network.value.as_str())
+            .collect();
+        networks::validate(path, &self.networks, &self.bonds, &tunnels)?;
         drivers::validate(path, &self.drivers)?;
         if let Some(vm) = &self.vm {
             vm::validate(path, &vm.value)?;
@@ -327,6 +340,7 @@ impl Config {
         if let Some(ssh) = &self.ssh {
             ssh::validate(path, ssh)?;
         }
+        wireguard::validate(path, &self.wireguard)?;
         if let Some(kiosk) = &self.kiosk {
             kiosk::validate(path, &kiosk.value)?;
         }

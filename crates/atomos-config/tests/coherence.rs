@@ -3195,3 +3195,145 @@ fn a_tpm_is_an_installations_and_a_hypervisor_a_virtual_machines() {
     assert!(c.problem.contains("(the default"), "{}", c.problem);
     assert_eq!(c.related.len(), 0, "{:?}", c.related);
 }
+
+// --- wireguard --------------------------------------------------------
+
+/// A gateway with an office network whose clients the laptop joins, and a
+/// network of the VPN's own for the phone (Q-132).
+const WIREGUARD: &str = indoc! {"
+    name: gw
+    networks:
+      - name: uplink
+        role: consumer
+        address: dhcp
+        public: true
+      - name: office
+        role: provider
+        vlan: 10
+        address: 192.168.10.1/24
+        dhcp:
+          range: 192.168.10.100-192.168.10.200
+      - name: vpn
+        role: provider
+        address: 10.99.0.1/24
+    dns:
+      upstream: [9.9.9.9, 149.112.112.112]
+    users:
+      - name: nick
+    wireguard:
+      - network: office
+        peers:
+          - name: nick-laptop
+            user: nick
+            address: 192.168.10.201
+            key: generate
+      - network: vpn
+        port: 51821
+        peers:
+          - name: nick-phone
+            user: nick
+            address: 10.99.0.2
+            key: AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=
+"};
+
+fn wireguard(old: &str, new: &str) -> String {
+    assert_eq!(WIREGUARD.matches(old).count(), 1, "{old}");
+    WIREGUARD.replace(old, new)
+}
+
+#[test]
+fn wireguard_is_checked_as_it_will_be_built_and_refused_until_it_is() {
+    // Everything about the two accesses holds -- a VPN network of its own
+    // needs no VLAN -- and the block is refused for what it is: not built.
+    let refused = expect_invalid(WIREGUARD);
+    assert_eq!(refused.field, "wireguard");
+    assert!(refused.problem.contains("not built yet"), "{refused:?}");
+    assert!(refused.remedy.contains("docs/planning/wireguard.md"));
+}
+
+#[test]
+fn an_access_joins_a_declared_network_this_machine_runs() {
+    let nowhere = expect_contradiction(&wireguard("  - network: office\n", "  - network: hall\n"));
+    assert!(
+        nowhere.problem.contains("no network is called"),
+        "{nowhere:?}"
+    );
+    assert!(
+        nowhere.remedy.contains("office"),
+        "names the networks there are"
+    );
+    let theirs = expect_contradiction(&wireguard("  - network: office\n", "  - network: uplink\n"));
+    assert!(theirs.problem.contains("does not run"), "{theirs:?}");
+    assert_eq!(theirs.related[0].field, "networks.role");
+}
+
+#[test]
+fn a_network_of_the_vpn_s_own_has_no_pool_and_no_socket() {
+    let pooled = expect_contradiction(&wireguard(
+        "    address: 10.99.0.1/24\n",
+        "    address: 10.99.0.1/24\n    dhcp:\n      range: 10.99.0.100-10.99.0.200\n",
+    ));
+    assert!(
+        pooled
+            .problem
+            .contains("a pool on a network no wire carries"),
+        "{pooled:?}"
+    );
+    let wired = expect_contradiction(&wireguard(
+        "    address: 10.99.0.1/24\n",
+        "    address: 10.99.0.1/24\n    port: pci-0000:00:12.0\n    tagged: false\n",
+    ));
+    assert!(wired.problem.contains("a socket"), "{wired:?}");
+    assert_eq!(wired.related[0].field, "wireguard.network");
+}
+
+#[test]
+fn a_peer_is_a_declared_person_s_device() {
+    let nobody = expect_contradiction(&wireguard(
+        "        user: nick\n        address: 10.99.0.2\n",
+        "        user: ada\n        address: 10.99.0.2\n",
+    ));
+    assert!(nobody.problem.contains("\"ada\""), "{nobody:?}");
+    assert!(
+        nobody.remedy.contains("nick"),
+        "names the accounts there are"
+    );
+}
+
+#[test]
+fn a_peer_sits_on_its_network_at_an_address_of_its_own() {
+    for (address, said) in [
+        ("192.168.11.5", "is not on"),
+        ("192.168.10.1", "this machine's own address"),
+        ("192.168.10.255", "broadcast address"),
+        ("192.168.10.150", "in the pool"),
+    ] {
+        let refused = expect_contradiction(&wireguard(
+            "address: 192.168.10.201\n",
+            &format!("address: {address}\n"),
+        ));
+        assert!(refused.problem.contains(said), "{address}: {refused:?}");
+        assert_eq!(refused.primary.field, "wireguard.peers.address");
+    }
+    let twice = expect_contradiction(&wireguard(
+        "        key: generate\n",
+        "        key: generate\n      - name: nick-tablet\n        user: nick\n        \
+         address: 192.168.10.201\n        key: generate\n",
+    ));
+    assert!(twice.problem.contains("two peers' address"), "{twice:?}");
+}
+
+#[test]
+fn an_access_is_reached_over_the_public_network_on_a_port_of_its_own() {
+    let shut_in = expect_contradiction(&wireguard("    public: true\n", ""));
+    assert!(
+        shut_in.problem.contains("no network is the public one"),
+        "{shut_in:?}"
+    );
+    let shared = expect_contradiction(&wireguard("    port: 51821\n", "    port: 51820\n"));
+    assert!(
+        shared.problem.contains("both answer on port 51820"),
+        "{shared:?}"
+    );
+    assert_eq!(shared.related.len(), 1, "both accesses named");
+}
