@@ -144,6 +144,17 @@ fn reachability(config: &Config, ssh: &crate::schema::Ssh) -> Vec<Expectation> {
                 port: Port::tcp(SSH_PORT),
             },
         });
+        // And what it answers there holds up to an auditor of SSH servers:
+        // the algorithms the cut chose (§12e), as a client is offered them.
+        out.push(Expectation {
+            id: format!("ssh:audited/{}", wanted.value),
+            level: Level::Four,
+            origin: Origin::declared("ssh.reachable_from", wanted.defined.line()),
+            check: Check::SshAudited {
+                network: wanted.value.clone(),
+                on: wanted.value.clone(),
+            },
+        });
     }
 
     // Every declared network that was *not* named. This is the half that turns

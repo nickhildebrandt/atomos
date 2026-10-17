@@ -834,6 +834,21 @@ impl Prober {
         self.sides.iter().find(|side| side.network.name == network)
     }
 
+    /// Where the prober stands on `network`, and the machine's address on
+    /// `on` that it asks there -- or why it cannot ask from there.
+    fn approach(&self, network: &str, on: &str) -> Result<(&Side, Ipv4Addr), String> {
+        let Some(from) = self.side(network) else {
+            return Err(format!("no wire is on {network}"));
+        };
+        if let Stand::Not(why) = from.stand {
+            return Err(format!("{network}: {why}"));
+        }
+        let Some(address) = self.targets.get(on).copied() else {
+            return Err(format!("the machine's address on {on} is not known"));
+        };
+        Ok((from, address))
+    }
+
     /// Whether a TCP or UDP port answers at `address`, from inside
     /// `namespace`.
     fn reachable(namespace: &str, address: Ipv4Addr, port: &str) -> Result<bool, String> {
@@ -874,16 +889,9 @@ impl Prober {
         let unasked = |why: String| Answer::Failed(format!("not asked: {why}"));
         Some(match (claim.kind.as_str(), &fields[..]) {
             (kind @ ("port-open" | "port-closed"), [network, port, on]) => {
-                let Some(from) = self.side(network) else {
-                    return Some(unasked(format!("no wire is on {network}")));
-                };
-                if let Stand::Not(why) = from.stand {
-                    return Some(unasked(format!("{network}: {why}")));
-                }
-                let Some(address) = self.targets.get(*on).copied() else {
-                    return Some(unasked(format!(
-                        "the machine's address on {on} is not known"
-                    )));
+                let (from, address) = match self.approach(network, on) {
+                    Ok(approached) => approached,
+                    Err(why) => return Some(unasked(why)),
                 };
                 // DHCP is asked as a client asks: whether the machine handed
                 // the prober an address on the network it runs.
@@ -917,6 +925,10 @@ impl Prober {
                     .unwrap_or(CROSSING);
                 self.crossing(from, to, port, kind == "routes")
             }
+            ("ssh-audited", [network, on]) => match self.approach(network, on) {
+                Ok((from, address)) => audited(&from.namespace, address),
+                Err(why) => unasked(why),
+            },
             ("forwards-port", [from, to, port]) => {
                 match port.strip_prefix("tcp/").and_then(|port| port.parse().ok()) {
                     Some(port) => self.crossing(from, to, port, true),
@@ -947,6 +959,49 @@ impl Prober {
             )),
             Err(why) => Answer::Failed(why),
         }
+    }
+}
+
+/// What `ssh-audit` makes of the SSH server at `address`, asked from inside
+/// `namespace` as a client meets it: held when it fails and warns about
+/// nothing, which it says by its exit status.
+fn audited(namespace: &str, address: Ipv4Addr) -> Answer {
+    let target = address.to_string();
+    let argv = [
+        "ip",
+        "netns",
+        "exec",
+        namespace,
+        "ssh-audit",
+        "--no-colors",
+        "--batch",
+        "--timeout=20",
+        "--port=22",
+        &target,
+    ];
+    match output_within(&argv, PATIENCE) {
+        Ok(ran) if ran.worked => Answer::Ok,
+        Ok(ran) => Answer::Failed(findings(&ran.said)),
+        Err(why) => Answer::Failed(why),
+    }
+}
+
+/// What an audit found, from what `ssh-audit --batch` said: every line it
+/// marks as failed or warned about -- or, where it marked none, as when it
+/// could not connect, the last thing it said.
+pub(crate) fn findings(said: &str) -> String {
+    let mut lines = said.lines().map(str::trim).filter(|line| !line.is_empty());
+    let marked: Vec<&str> = lines
+        .clone()
+        .filter(|line| line.contains("[fail]") || line.contains("[warn]"))
+        .collect();
+    if marked.is_empty() {
+        lines.next_back().map_or_else(
+            || "ssh-audit found something and said nothing".to_owned(),
+            |last| format!("ssh-audit: {last}"),
+        )
+    } else {
+        marked.join("; ")
     }
 }
 
@@ -1012,7 +1067,7 @@ pub(crate) fn run_handed(handed: &Handed) -> bool {
 mod tests {
     use std::net::Ipv4Addr;
 
-    use super::{Address, Stand, Wire, beside, networks, open_in, plan, wires};
+    use super::{Address, Stand, Wire, beside, findings, networks, open_in, plan, wires};
 
     /// The networks of a router that joins the world by DHCP and runs one
     /// network, as its test image carries them.
@@ -1149,6 +1204,37 @@ mod tests {
             beside(Ipv4Addr::new(10, 0, 0, 1), 30, None),
             Some(Ipv4Addr::new(10, 0, 0, 2))
         );
+    }
+
+    #[test]
+    fn an_audit_says_what_it_warned_about_and_nothing_it_only_noted() {
+        // As ssh-audit printed it, --batch --no-colors, for an sshd before
+        // the cut: two key exchanges it warns about among what it notes.
+        let said = "(gen) banner: SSH-2.0-OpenSSH_10.0p2 Debian-7+deb13u4\n\
+            (kex) sntrup761x25519-sha512@openssh.com -- [info] available since OpenSSH 8.5\n\
+            (kex) curve25519-sha256 -- [warn] does not provide protection against \
+            post-quantum attacks\n\
+            \x20                       `- [info] available since OpenSSH 7.4, Dropbear SSH 2018.76\n\
+            (kex) curve25519-sha256@libssh.org -- [warn] does not provide protection against \
+            post-quantum attacks\n\
+            (key) ssh-ed25519 -- [info] available since OpenSSH 6.5, Dropbear SSH 2020.79\n\
+            (rec) -curve25519-sha256-- kex algorithm to remove \n";
+        assert_eq!(
+            findings(said),
+            "(kex) curve25519-sha256 -- [warn] does not provide protection against post-quantum \
+             attacks; (kex) curve25519-sha256@libssh.org -- [warn] does not provide protection \
+             against post-quantum attacks"
+        );
+        assert!(
+            findings("(key) ssh-rsa -- [fail] using broken SHA-1 hash algorithm\n")
+                .contains("[fail]")
+        );
+        // One that marked nothing, as when it could not connect, says its last.
+        assert_eq!(
+            findings("\n(gen) banner: x\ncannot connect to 10.0.0.1 port 22\n\n"),
+            "ssh-audit: cannot connect to 10.0.0.1 port 22"
+        );
+        assert_eq!(findings(""), "ssh-audit found something and said nothing");
     }
 
     #[test]

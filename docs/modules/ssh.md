@@ -217,7 +217,9 @@ Not taken, each with its reason:
   intends to recommend hybrids with ML-KEM once their RFC is out.
 
 The claim `ssh:algorithms` asks the running `sshd` which key exchanges, ciphers
-and MACs it offers, and holds them to these lists. What it costs:
+and MACs it offers, and holds them to these lists; `ssh:audited/<network>` has
+the prober ask `ssh-audit` the same from every network SSH answers on. What it
+costs:
 [measurement 0037](../measurements/0037-ssh.md).
 
 ## Tests
@@ -264,6 +266,7 @@ level is the one the code assigns:
 | --- | --- | --- |
 | `ssh:reachable/<network>` | L4 | Port 22 reachable from each network the block names |
 | `ssh:unreachable/<network>` | L4 | Port 22 **not** reachable from every other declared network |
+| `ssh:audited/<network>` | L4 | `ssh-audit`, run by the prober from each network the block names, fails and warns about nothing the server offers there — the cut's algorithms as a client is offered them, judged by a tool that is not ours |
 | `ssh:closed/<network>` | L4 | Without a block: port 22 not reachable from any declared network |
 | `ssh:allowed/<account>` | L2 | sshd's own reading for that account (`sshd -T`) has exactly `allowusers <account>` — not a line for a longer name that begins with it |
 | `ssh:denied/<account>` | L2 | For every account the block does not name: `sshd -T -C user=<account>` does not print `allowusers <account>` |

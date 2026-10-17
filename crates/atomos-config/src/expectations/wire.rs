@@ -216,14 +216,12 @@ fn check(check: &Check) -> Vec<String> {
         Check::TimeZoneIs { zone } => vec!["timezone".to_owned(), zone.clone()],
         Check::ConsoleKeymapIs { layout } => vec!["keymap".to_owned(), layout.clone()],
         Check::CommandOutputContains { argv, needle } => {
-            let mut fields = two("command-contains", needle, "");
-            fields.pop();
+            let mut fields = vec!["command-contains".to_owned(), needle.clone()];
             fields.extend(argv.iter().cloned());
             fields
         }
         Check::CommandOutputExcludes { argv, needle } => {
-            let mut fields = two("command-excludes", needle, "");
-            fields.pop();
+            let mut fields = vec!["command-excludes".to_owned(), needle.clone()];
             fields.extend(argv.iter().cloned());
             fields
         }
@@ -270,6 +268,7 @@ fn check(check: &Check) -> Vec<String> {
             fields
         }
         Check::DoesNotRouteFrom { from, to } => two("no-route", from, to),
+        Check::SshAudited { network, on } => two("ssh-audited", network, on),
         Check::FileMatchesSource { path, source } => two("file-matches-source", path, source),
         Check::FileModeMatchesSource { path, source } => two("mode-matches-source", path, source),
         Check::TreeMatchesSource {
@@ -660,6 +659,10 @@ mod tests {
             Check::DoesNotRouteFrom {
                 from: String::new(),
                 to: String::new(),
+            },
+            Check::SshAudited {
+                network: String::new(),
+                on: String::new(),
             },
             Check::FileMatchesSource {
                 path: String::new(),

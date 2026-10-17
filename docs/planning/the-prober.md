@@ -9,13 +9,14 @@ tests first, then reached from `atomos build --test` and `atomos test`.
 ## What is asked
 
 The daemon in a test image answers every claim it can from inside, and says of
-four kinds that they are asked elsewhere (testd.md):
+these kinds that they are asked elsewhere (testd.md):
 
 | Kind | Fields | Asked |
 | --- | --- | --- |
 | `port-open`, `port-closed` | network, port, the network whose address is approached | From inside the network: the machine's own address on the other network, at that port |
 | `routes`, `no-route` | from, to | From inside `from`: a host on `to`, through the machine |
 | `forwards-port` | from, to, port | From inside `from`: a host on `to` at that port, through the machine — what a route narrowed to ports allows |
+| `ssh-audited` | network, the network whose address is audited | From inside the network: `ssh-audit` against the machine's SSH server there |
 
 The last has a kind of its own because a route narrowed to 443 is a statement
 about a host behind the machine: as `port-open` on the other network's name, as
@@ -24,9 +25,9 @@ its input chain, not its forwarding.
 
 ## The prober machine
 
-An image atomos builds, like any other: Debian, with `nmap`, busybox's DHCP
-client and `iproute2` from the archive — `ssh-audit` and `testssl.sh` with the
-scans — and the test daemon in a prober's role. What it simulates of the world
+An image atomos builds, like any other: Debian, with `nmap`, `ssh-audit`,
+busybox's DHCP client and `iproute2` from the archive — `testssl.sh` with the
+first service that speaks TLS — and the test daemon in a prober's role. What it simulates of the world
 is atomos's own, as §7 has every simulator be: the daemon is also the DHCP
 server of a network the machine joins and the listener a probe reaches. It has one card for each network the
 machine under test declares, on a wire of its own, and at boot moves each card
@@ -48,7 +49,7 @@ files under `opt/org.atomos/`: the target's claims, its networks and the world
 it expects, as the build writes them into a test image ([the networks beside
 the claims](../boot/testd.md#the-networks-beside-it)), and the wires — which of the
 prober's cards is on which network, by its hardware address, tagged or not. It
-answers each of the five kinds and reports them under the target's claim ids,
+answers each of the six kinds and reports them under the target's claim ids,
 in the daemon's own format, so that the acceptance test reads the target's and
 the prober's reports as one.
 
@@ -65,6 +66,10 @@ the prober's reports as one.
   to it from the `from` namespace, through the machine as its gateway — on the
   echo port, or on a port a narrowed route lets through.
 - `forwards-port`: the same, at that port.
+- `ssh-audited`: `ssh-audit --batch --no-colors` against the machine's address
+  on that network, from the namespace. It says by its exit status whether it
+  found anything to fail or warn about, and a claim that does not hold names
+  every line it marked so.
 
 ## What is built, and what is not yet
 
@@ -72,18 +77,20 @@ the prober's reports as one.
 joins by DHCP and calls public, one it runs and hands addresses out on, one it
 runs without — each on a wire of its own, and the prober on the other end of
 all three, booted first; `a_prober_asks_a_gateway_what_only_its_networks_can_answer`.
-Every one of the gateway's claims of the five kinds is asked and holds: SSH,
+Every one of the gateway's claims of the six kinds is asked and holds: SSH,
 a service's port, DHCP, DNS and the clock answer on the networks they are for
-and from no other, the routes cross and nothing else does, and the one port a
+and from no other, the SSH server holds up to `ssh-audit` wherever it answers, the routes cross and nothing else does, and the one port a
 narrowed route lets through is forwarded. On the public network the prober is
 the world as well: it answers on the addresses of the resolvers the gateway
 forwards to — handed as the gateway's world, beside its networks — knowing
 what the world says of the names the claims ask — `a.root-servers.net`, and
 `rebinding.example`, which it answers with a private address as a rebinding
 attack would — so the gateway's own `dns:reaches/`,
-`dns:answers_for_the_world` and `dns:refuses_rebinding` are asked against it. Two claims that are not true of the
-gateway are handed in beside them, and the prober has to fail both — a checker
-that answered everything with yes would otherwise pass.
+`dns:answers_for_the_world` and `dns:refuses_rebinding` are asked against it.
+Three claims that are not true of the gateway are handed in beside them — SSH
+from its public network, an SSH audit on a network SSH does not answer on, a
+route from the DMZ to the private network — and the prober has to fail all
+three: a checker that answered everything with yes would otherwise pass.
 
 **Not yet**, each failing as `not asked:` where a configuration has it rather
 than passing:
@@ -93,7 +100,7 @@ than passing:
 - a PPPoE session, which needs the prober to be the concentrator;
 - a forwarded UDP port;
 - a route narrowed to groups, whose clients the prober would have to be;
-- the scanners, `ssh-audit` and `testssl.sh`, for what answers;
+- `testssl.sh`, for the first service that speaks TLS;
 - `atomos build --test`.
 
 ## Where it runs

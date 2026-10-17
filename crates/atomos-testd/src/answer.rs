@@ -406,6 +406,10 @@ fn not_from_here(kind: &str) -> Option<Answer> {
             "whether traffic crosses is asked from the two networks, not from the machine \
              between them",
         ),
+        "ssh-audited" => Answer::Elsewhere(
+            "an SSH server is audited as a client meets it, from a network, and not by \
+             reading its configuration",
+        ),
         "file-matches-source" | "mode-matches-source" | "tree-matches-source" => Answer::Elsewhere(
             "what the file was copied from is on the machine that built the image, which this \
              is not",
@@ -1464,6 +1468,7 @@ mod tests {
             "routes",
             "no-route",
             "forwards-port",
+            "ssh-audited",
             "file-matches-source",
             "mode-matches-source",
             "tree-matches-source",

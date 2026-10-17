@@ -94,6 +94,7 @@ a carriage return is part of the field it is in.
 | `routes` | from, to |
 | `forwards-port` | from, to, `tcp/<port>` or `udp/<port>`; the claim is that a host on `to` answers at that port from `from`, through this machine — what a route narrowed to ports lets through |
 | `no-route` | from, to |
+| `ssh-audited` | network, the network whose address is audited; the claim is that `ssh-audit`, run from that network against this machine's SSH server, fails and warns about nothing |
 | `nft-narrowed` | from, to, `tcp/<port>` or `udp/<port>` — or `any` for every port but the exempt ones —, the exempt ports joined by commas or `-` for none, the sets joined by commas; asked of what `nft -j list ruleset` answers: every rule of atomos's forward chain that accepts the port from one network to the other matches one of the sets, and one does. A rule this daemon cannot read fails the claim rather than passing it |
 | `file-matches-source` | path, source |
 | `mode-matches-source` | path, source |

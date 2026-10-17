@@ -287,6 +287,19 @@ pub enum Check {
         /// The port.
         port: Port,
     },
+    /// The SSH server on this machine's address on `on`, audited from
+    /// `network` by `ssh-audit`, has nothing that tool counts weak: no key
+    /// exchange, cipher, MAC or host key it fails or warns about (Q-144).
+    ///
+    /// Asked from outside, as a client asks: what a server offers is what it
+    /// says to whoever connects, and its configuration file is only what it
+    /// was told to say.
+    SshAudited {
+        /// The logical network to audit from.
+        network: String,
+        /// The network whose address of this machine is audited.
+        on: String,
+    },
     /// Traffic sent from one network does **not** reach the other.
     ///
     /// Derived for every ordered pair of declared networks that no rule

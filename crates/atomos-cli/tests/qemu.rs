@@ -1947,16 +1947,17 @@ const GATEWAY_WIRES: [(&str, &str, u8, &str); 3] = [
     ("dmz", "52:54:00:00:30:03", 0x12, "52:54:00:00:31:03"),
 ];
 
-/// Two claims that are not true of the gateway, handed to the prober beside
+/// Three claims that are not true of the gateway, handed to the prober beside
 /// its real ones: a checker that answered everything with yes would pass
 /// every real claim too, and these are what tells the two apart. SSH answers
-/// on the private network alone, and nothing routes from the DMZ to the
-/// private network.
-const UNTRUE: [(&str, &str); 2] = [
+/// on the private network alone -- so there is none to audit on the DMZ --
+/// and nothing routes from the DMZ to the private network.
+const UNTRUE: [(&str, &str); 3] = [
     (
         "untrue:ssh_from_uplink",
         "port-open\tuplink\ttcp/22\tuplink",
     ),
+    ("untrue:ssh_audited_on_dmz", "ssh-audited\tdmz\tdmz"),
     ("untrue:dmz_to_private", "routes\tdmz\tprivate"),
 ];
 
@@ -2041,6 +2042,7 @@ fn the_prober_asked_every_one(
                     | Check::RoutesFrom { .. }
                     | Check::DoesNotRouteFrom { .. }
                     | Check::ForwardsPort { .. }
+                    | Check::SshAudited { .. }
             )
         })
         .map(|claim| claim.id.as_str())

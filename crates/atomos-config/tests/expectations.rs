@@ -825,6 +825,25 @@ fn reachability_is_claimed_from_both_sides() {
         Level::Four,
         "asked from outside, not of the host"
     );
+
+    // And where it answers, it is audited as a client meets it -- from there,
+    // and nowhere it does not answer.
+    let audited = expectations
+        .iter()
+        .find(|e| e.id == "ssh:audited/private")
+        .expect("the audit");
+    assert_eq!(
+        audited.check,
+        Check::SshAudited {
+            network: "private".to_owned(),
+            on: "private".to_owned()
+        }
+    );
+    assert_eq!(audited.level, Level::Four);
+    assert!(
+        !expectations.iter().any(|e| e.id == "ssh:audited/external"),
+        "nothing to audit where it does not answer"
+    );
 }
 
 #[test]
