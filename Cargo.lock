@@ -294,6 +294,7 @@ dependencies = [
  "anyhow",
  "atomos-config",
  "atomos-engine",
+ "atomos-image",
  "atomos-modulekit",
  "atomos-modules",
  "atomos-output",

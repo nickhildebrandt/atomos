@@ -92,12 +92,13 @@ than passing:
 - a forwarded UDP port;
 - a route narrowed to groups, whose clients the prober would have to be;
 - the scanners, `ssh-audit` and `testssl.sh`, for what answers;
-- `atomos build --test` and `atomos test <image>`.
+- `atomos build --test`.
 
 ## Where it runs
 
 First in the acceptance tests, beside the router test: the router, its client,
-and the prober on every wire. Then `atomos build --test` boots the prober
-against the image it built, and `atomos test <image>` against any image —
-QEMU and the firmware taking an exception of their own under §15, for these
-two commands alone.
+and the prober on every wire. [`atomos test <image>`](../cli.md#atomos-test-image)
+boots it against any image, built here or elsewhere, and is built; `atomos
+build --test` is to boot it against the image it built — QEMU and the firmware
+taking an exception of their own under §15 (the ninth), for these two commands
+alone.

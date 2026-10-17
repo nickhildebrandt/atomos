@@ -157,7 +157,7 @@ the number meaningful, because code comments and documents refer to them.
 | Q-141 | Debian's PostgreSQL, no `version` field; a cluster of another major is left alone and not started. Decided, not built — [decided](planning/decided.md#q-141--postgresql) |
 | Q-142 | A container's image is fetched at build time and carried in the UKI; the summary says what it costs. Decided, not built — [decided](planning/decided.md#q-142--container-images-are-in-the-uki) |
 | Q-143 | The socket writes additions only, kept on the first pool; it speaks Varlink; the group `atomos-admin` and root may use it. Decided, not built — [decided](planning/decided.md#q-143--the-socket-interface) |
-| Q-144 | A prober machine, one namespaced card per network, asks the claims only a network can answer: in the acceptance tests first, then in `build --test` and `atomos test`. Built in the acceptance tests — [the prober](planning/the-prober.md); the rest is [decided](planning/decided.md#q-144--the-prober) |
+| Q-144 | A prober machine, one namespaced card per network, asks the claims only a network can answer: in the acceptance tests first, then in `build --test` and `atomos test`. Built in the acceptance tests — [the prober](planning/the-prober.md) — and as [`atomos test`](cli.md#atomos-test-image) (§15.9); the rest is [decided](planning/decided.md#q-144--the-prober) |
 
 ---
 

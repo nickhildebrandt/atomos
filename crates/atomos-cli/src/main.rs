@@ -156,6 +156,40 @@ enum Command {
         agent: Option<PathBuf>,
     },
 
+    /// Test an image: boot it beside a machine on every one of its networks,
+    /// and ask every claim it carries.
+    ///
+    /// Any file a build wrote -- the UKI, or a disk in any of its formats --
+    /// built here or elsewhere: what is asked travels in the image. One built
+    /// with `--test` answers what is asked from inside it as well; one built
+    /// without, only what is asked from its networks. Nothing is written to
+    /// the image. Needs QEMU, its firmware and KVM; the machine on the other
+    /// end of the wires, the prober, is built the first time.
+    Test {
+        /// The image.
+        image: PathBuf,
+
+        /// The image's memory, in mebibytes. Defaults to twice its UKI's size
+        /// and a gibibyte.
+        #[arg(long)]
+        memory: Option<u64>,
+
+        /// Where the prober is built and kept, with every other build's
+        /// results. Defaults to the user cache.
+        #[arg(long)]
+        cache: Option<PathBuf>,
+
+        /// The init the prober is built with. Defaults to `atomos-init`
+        /// beside this program.
+        #[arg(long)]
+        init: Option<PathBuf>,
+
+        /// The daemon the prober is built with. Defaults to `atomos-testd`
+        /// beside this program.
+        #[arg(long)]
+        testd: Option<PathBuf>,
+    },
+
     /// Keep the secrets a configuration refers to.
     ///
     /// The configuration never holds one: it holds `vault:<entry>`, and this
@@ -247,6 +281,7 @@ mod machine;
 mod material;
 mod placing;
 mod reading;
+mod testing;
 mod validate;
 mod vault;
 mod write_image;
@@ -318,6 +353,23 @@ fn run(cli: &Cli, output: &Output) -> Result<()> {
                 Wanted::ATest(testd.as_ref())
             } else {
                 Wanted::WhatShips
+            },
+            output,
+            build::Afterwards::Told,
+        ),
+        Command::Test {
+            image,
+            memory,
+            cache,
+            init,
+            testd,
+        } => testing::test(
+            image,
+            &testing::Asked {
+                memory: *memory,
+                cache: cache.as_ref(),
+                init: init.as_ref(),
+                testd: testd.as_ref(),
             },
             output,
         ),

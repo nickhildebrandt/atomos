@@ -125,6 +125,13 @@ const CMDLINE: &str = "atomos.upper_size=80% lockdown=integrity module.sig_enfor
 /// that fails before the root is up is one somebody looks into.
 const TEST_FITTING: &str = " console=ttyS0 systemd.journald.forward_to_console=1 atomos.rescue";
 
+/// Whether an image's command line is a test image's: what `atomos test` asks
+/// of an image it is handed, to know whether a daemon in it will answer.
+#[must_use]
+pub fn fitted_for_a_test(cmdline: &str) -> bool {
+    cmdline.ends_with(TEST_FITTING)
+}
+
 /// Where a virtual machine's console is: the screen, if the hypervisor gives
 /// it one, and the serial line, which is where a pipeline reads it (§14a). The
 /// last one named is the one the kernel calls `/dev/console`, so what systemd

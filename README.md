@@ -28,7 +28,8 @@ What exists today, and is proven by booting it:
 | [The base image](docs/build/base-image.md): naming it, fetching it, verifying it, folding its layers | Written, and tested against a real registry |
 | [The cache](docs/build/cache.md), [the build sandbox](docs/build/sandbox.md), the module standard library, [the record of a build](docs/build/manifest.md) | Written. `atomos build <file>`, and an image it builds boots in the acceptance tests |
 | [The settings file](docs/settings.md): which socket, VLAN or bond each network is on, and the profiles NetworkManager reads from it | Written, held to `nmcli`; a router and a client boot over two wires bonded in LACP, carrying two networks, one tagged |
-| [The command line](docs/cli.md): `validate`, `render`, `build`, `vault`, `settings check`, `write-image` | Written, with one way of speaking: the route of steps upfront and a summary at the end, or for `render` the answer alone ([decision 0028](docs/decisions/0028-one-way-of-speaking.md)) |
+| [The command line](docs/cli.md): `validate`, `render`, `build`, `test`, `vault`, `settings check`, `write-image` | Written, with one way of speaking: the route of steps upfront and a summary at the end, or for `render` the answer alone ([decision 0028](docs/decisions/0028-one-way-of-speaking.md)) |
+| [`atomos test`](docs/cli.md#atomos-test-image): any image a build wrote, booted beside [the prober](docs/planning/the-prober.md) on every one of its networks, and every claim it carries asked | Written; the gateway's 136 claims answered in about a minute and a quarter, an untrue one failing the run by name |
 
 The chain is whole: a configuration becomes a plan, the plan runs against
 Debian's base image — in a sandbox where somebody else's program has to run —

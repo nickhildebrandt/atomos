@@ -48,6 +48,32 @@ built.
 An image built without `--test` has no daemon: what is asked from inside it is
 said to be unasked, and only the prober's answers count.
 
+### How the two machines are put together
+
+- **The image is never written to.** Its disk is attached with QEMU's
+  `snapshot=on`, so what the machine writes while it is tested goes to a file
+  QEMU throws away; a `.efi` is booted from a disk this command writes around
+  it, with the project's own disk writer, in the run's directory. The format is
+  what the file is (`atomos_image::read`), never what its name ends in.
+- **A wire is a Unix socket in a directory only this user can read** -- QEMU's
+  `stream` network, the prober's end listening, the image's connecting -- not
+  a TCP port on the loopback, which every user of the machine can reach and
+  which has to be found free first.
+- **A card where the binding looks for it.** A network bound to a hardware
+  address gets a card with that address; one bound to a PCI slot on the first
+  bus gets a card in that slot. What cannot be put in a virtual machine that
+  way -- a slot on another bus or another function, a bond, two networks on one
+  socket, which the prober does not stand on yet -- is refused before anything
+  starts, naming the network and why; so is a network bound to nothing, whose
+  card the image would not know.
+- **Memory**: what the image needs while it starts -- the UKI the firmware
+  loads, and beside it the root filesystem the kernel unpacks out of it -- and
+  room to run: twice the UKI's size and a gibibyte, rounded up to 256 MiB,
+  unless `--memory` says otherwise.
+- **The prober** is built from its configuration, compiled into this program,
+  into `prober/` under the cache, with the init and the daemon beside this
+  program: like any build, it is quick once its steps are kept.
+
 ## Exception
 
 QEMU (`qemu-system-x86_64`) and the firmware (`OVMF_CODE_4M.fd`,
@@ -68,4 +94,5 @@ that KVM is — before anything is built.
    and [the UKI out of a disk](../output/disks.md#read-back) in each of the four
    formats.
 4. The QEMU runner in the command line, under its exception: `atomos test`.
+   **Built** — [the command](../cli.md#atomos-test-image), CONTRIBUTING §15.9.
 5. `build --test` running it.

@@ -198,6 +198,17 @@ fn ready(
     })
 }
 
+/// What a build says once its route is walked.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Afterwards {
+    /// The summary, the material kept, and every warning: a build somebody
+    /// asked for.
+    Told,
+    /// Nothing: a build another command needs done on the way to what it was
+    /// asked -- the prober `atomos test` builds -- whose route is enough.
+    Untold,
+}
+
 /// Build the image a configuration describes.
 pub(crate) fn build(
     path: &Path,
@@ -205,6 +216,7 @@ pub(crate) fn build(
     fresh: bool,
     wanted: Wanted<'_>,
     output: &Output,
+    afterwards: Afterwards,
 ) -> Result<()> {
     let route = output.route(format!("Build {}", path.display()));
     let Ready {
@@ -295,10 +307,50 @@ pub(crate) fn build(
         )
     })?;
     route.run(placing_step, || placing.place())?;
+    if afterwards == Afterwards::Told {
+        told(
+            output,
+            &Done {
+                path,
+                display: &display,
+                named: &named,
+                read: &read,
+                built: &built,
+                kept_in: &kept_in,
+                written: &written,
+            },
+            &route,
+        );
+    }
+    Ok(())
+}
 
-    output.summary(&summary(&display, &named, &read, &built, &route));
+/// What a build made, for what it says about it.
+struct Done<'a> {
+    path: &'a Path,
+    display: &'a str,
+    named: &'a placing::Named,
+    read: &'a Read,
+    built: &'a atomos_engine::Built,
+    kept_in: &'a Path,
+    written: &'a [PathBuf],
+}
+
+/// Say what a build made: the summary, the material it kept, and every
+/// warning.
+fn told(output: &Output, done: &Done<'_>, route: &Route) {
+    let Done {
+        path,
+        display,
+        named,
+        read,
+        built,
+        kept_in,
+        written,
+    } = done;
+    output.summary(&summary(display, named, read, built, route));
     if !built.material.is_empty() {
-        output.summary(&kept(&kept_in, &built.material, &written));
+        output.summary(&kept(kept_in, &built.material, written));
     }
     read.noted(path, output);
     // Not a failure -- the image is there -- but not silence either: a build
@@ -325,7 +377,6 @@ pub(crate) fn build(
     {
         output.warning(warning);
     }
-    Ok(())
 }
 
 /// The engine's stages, as steps on the route from `first` on.

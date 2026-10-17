@@ -381,8 +381,9 @@ first boot. **The summary names what it costs** in memory and in the UKI.
 **Built:** the prober machine and the daemon's prober role, in the acceptance
 tests — [the prober](the-prober.md), [the daemon as the
 prober](../boot/testd.md#as-the-prober), the world's resolvers on the public
-network among it. **Left:** tagged wires, PPPoE, the scanners, and `atomos
-build --test` and `atomos test` with their §15 exception.
+network among it — and [`atomos test <image>`](../cli.md#atomos-test-image),
+under the ninth exception of §15. **Left:** tagged wires, PPPoE, the
+scanners, and `atomos build --test`.
 
 **1a, 2 as described, 3a** — the first piece of "unit test your operating
 system".

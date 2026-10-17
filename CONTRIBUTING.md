@@ -2058,7 +2058,7 @@ from outside (§15.7).
 
 ## §15 Exceptions
 
-There are exactly **eight** granted exceptions, and all eight are named here:
+There are exactly **nine** granted exceptions, and all nine are named here:
 
 1. **The syscall module in `atomos-init` may use `unsafe`** (§3).
 2. **The live installer system logs in automatically without a password** and
@@ -2161,6 +2161,24 @@ There are exactly **eight** granted exceptions, and all eight are named here:
 
    It does not widen: one crate, one peer, and the `contract` stage refuses
    `zbus` in any other crate.
+
+9. **`atomos test` and `atomos build --test` may start QEMU** -- Debian's
+   `qemu-system-x86_64`, on Debian's OVMF firmware, from the paths Debian
+   installs them at and never along `PATH` -- and nothing else, from one file
+   (Q-144).
+
+   A test of a machine is a machine started, and a second one on every wire
+   to ask what only a network can answer. There is no starting one without a
+   hypervisor, and writing one is not this project's work. What the exception
+   asks in return: the image under test is never written to -- its disk is a
+   snapshot QEMU throws away -- a wire is a Unix socket in a directory only
+   the user running the command can open, and both machines are stopped when
+   the command ends, however it ends.
+
+   It does not widen: two commands, one program and its firmware, one file --
+   `crates/atomos-cli/src/testing/qemu.rs` -- and the command says what is
+   missing, and that KVM is, before it builds anything. No build starts
+   QEMU: an image is built without it.
 
 A further exception comes into being only one way: you describe it in
 `docs/QUESTIONS.md` with occasion, scope, risk, and alternative, and the owner

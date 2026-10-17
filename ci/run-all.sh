@@ -1031,6 +1031,12 @@ check_no_external_commands() {
     # is a visible diff here.
     local resolution_path="crates/atomos-engine/src/variables.rs"
 
+    # The ninth granted exception (§15.9): `atomos test` starts QEMU, at the
+    # path Debian installs it, for the image under test and the prober -- the
+    # one file that does. A build never does. One path, so widening it is a
+    # visible diff here.
+    local testing_path="crates/atomos-cli/src/testing/qemu.rs"
+
     local build_paths=0
     while IFS= read -r file; do
         local relpath; relpath="$(rel "$file")"
@@ -1044,6 +1050,7 @@ check_no_external_commands() {
         [ "$relpath" = "$harness_path" ] && continue
         [ "$relpath" = "$daemon_path" ] && continue
         [ "$relpath" = "$resolution_path" ] && continue
+        [ "$relpath" = "$testing_path" ] && continue
         # Inside a #[cfg(test)] module the same exemption applies.
         while IFS=: read -r line text; do
             [ -z "$line" ] && continue

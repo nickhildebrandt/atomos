@@ -200,6 +200,28 @@ fn the_test_fitting_is_the_shipped_image_with_a_serial_line() {
 }
 
 #[test]
+fn a_test_image_is_told_apart_by_the_command_line_it_carries() {
+    // What `atomos test` asks of an image it is handed, to know whether a
+    // daemon in it will answer: nothing but what the UKI carries.
+    let image = bootable(CAPABLE);
+    for (fitting, virtual_machine, tested) in [
+        (Fitting::Shipped, false, false),
+        (Fitting::Shipped, true, false),
+        (Fitting::Test { testd: b"a daemon" }, false, true),
+        (Fitting::Test { testd: b"a daemon" }, true, true),
+    ] {
+        let made = uki(&image, b"x", fitting, virtual_machine).expect("an image");
+        let cmdline = atomos_image::uki::carried(&made, atomos_image::uki::Section::Cmdline)
+            .expect("a command line");
+        assert_eq!(
+            deliver::fitted_for_a_test(std::str::from_utf8(cmdline).expect("text")),
+            tested,
+            "{fitting:?}, a virtual machine: {virtual_machine}"
+        );
+    }
+}
+
+#[test]
 fn the_rescue_shell_is_where_the_init_looks_for_one() {
     let image = uki(&bootable(CAPABLE), b"x", Fitting::Shipped, false).expect("an image");
     let entries = entries_of(initrd_of(&image));

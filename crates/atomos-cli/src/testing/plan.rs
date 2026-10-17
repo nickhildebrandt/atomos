@@ -1,0 +1,280 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! What `atomos test` puts together before it starts anything: a wire for
+//! each network of the image under test, the image's card on it where its
+//! binding looks for one, the prober's card at the other end, and how much
+//! memory the image gets.
+//!
+//! All of it from what the image carries, and all of it refused here, before
+//! a machine starts, where a virtual machine cannot be given it: a machine
+//! that boots with a card in the wrong place answers every claim about that
+//! network wrongly, and nothing it says would show why.
+
+use atomos_config::expectations::wire::Binding;
+
+/// Where the image's card on a wire goes.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum Placed {
+    /// Wherever QEMU puts it: the image binds the network to its hardware
+    /// address.
+    Anywhere,
+    /// In this slot of the first bus, which the image binds the network to.
+    Slot(u8),
+}
+
+/// One wire between the image and the prober.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Wire {
+    /// The network it carries.
+    pub(crate) network: String,
+    /// Where the image's card goes.
+    pub(crate) placed: Placed,
+    /// The image's card's hardware address: the one it is bound to, or one
+    /// of this command's own for a card bound by its slot.
+    pub(crate) card: String,
+    /// The prober's card's hardware address.
+    pub(crate) prober: String,
+    /// Whether the network arrives on it tagged with its VLAN id.
+    pub(crate) tagged: bool,
+}
+
+/// The wires for these bindings, one per network.
+///
+/// # Errors
+///
+/// What a virtual machine cannot be given, naming the network: a network
+/// bound to nothing, or to a slot that is not on the first bus as a device's
+/// first function, or to a bond; two networks on one socket, which the prober
+/// does not stand on yet.
+pub(crate) fn wires(bindings: &[Binding]) -> Result<Vec<Wire>, String> {
+    let mut taken: Vec<String> = bindings
+        .iter()
+        .filter_map(|binding| binding.socket.clone())
+        .filter(|socket| hardware(socket))
+        .collect();
+    let mut wires = Vec::with_capacity(bindings.len());
+    for (index, binding) in bindings.iter().enumerate() {
+        let network = &binding.network;
+        let Some(socket) = &binding.socket else {
+            return Err(format!(
+                "the network {network} is bound to no socket, so the image does not know which \
+                 card it is on: build it with --settings for this machine, or name the network's \
+                 port in the configuration"
+            ));
+        };
+        if let Some(other) = bindings[..index]
+            .iter()
+            .find(|other| other.socket.as_ref() == Some(socket))
+        {
+            return Err(format!(
+                "the networks {} and {network} are both on {socket}: the prober stands on one \
+                 network per wire, and a trunk is not built yet",
+                other.network
+            ));
+        }
+        let placed = if hardware(socket) {
+            Placed::Anywhere
+        } else if let Some(slot) = slot(socket) {
+            Placed::Slot(slot)
+        } else if socket.starts_with("pci-") {
+            return Err(format!(
+                "the network {network} is bound to {socket}, a slot a virtual machine is not \
+                 given here: only a device on the first bus, pci-0000:00:<device>.0, with the \
+                 device between 02 and 1f"
+            ));
+        } else {
+            return Err(format!(
+                "the network {network} is on the bond {socket}, whose sockets the prober does \
+                 not stand on yet"
+            ));
+        };
+        let card = match placed {
+            Placed::Anywhere => socket.clone(),
+            Placed::Slot(_) => fresh(&mut taken, 0xa0),
+        };
+        wires.push(Wire {
+            network: network.clone(),
+            placed,
+            card,
+            prober: fresh(&mut taken, 0xa1),
+            tagged: binding.tagged,
+        });
+    }
+    Ok(wires)
+}
+
+/// The slot the image's disk goes in: the first one no card is bound to.
+/// QEMU would otherwise put it in the first free slot when it reaches it,
+/// which may be one a card is bound to and has not been put in yet.
+pub(crate) fn disk_slot(wires: &[Wire]) -> Result<u8, String> {
+    (FIRST_SLOT..=LAST_SLOT)
+        .find(|slot| !wires.iter().any(|wire| wire.placed == Placed::Slot(*slot)))
+        .ok_or_else(|| "every slot of the first bus is a card's, and the disk needs one".to_owned())
+}
+
+/// The prober's wires file: a line per wire -- the network, the hardware
+/// address of the prober's card on it, and whether it is tagged.
+pub(crate) fn for_the_prober(wires: &[Wire]) -> String {
+    let mut out = String::new();
+    for wire in wires {
+        out.push_str(&wire.network);
+        out.push('\t');
+        out.push_str(&wire.prober);
+        out.push_str(if wire.tagged {
+            "\ttagged\n"
+        } else {
+            "\tuntagged\n"
+        });
+    }
+    out
+}
+
+/// How many mebibytes an image gets: twice its UKI -- the image the firmware
+/// loads, and the root filesystem the kernel unpacks out of it beside it --
+/// and a gibibyte to run in, rounded up to a quarter of one.
+pub(crate) fn memory(uki: u64) -> u64 {
+    let bytes = uki.saturating_mul(2).saturating_add(1 << 30);
+    bytes.div_ceil(256 << 20) * 256
+}
+
+/// The first slot of the first bus that is free: QEMU's machine has its host
+/// bridge in the first and its ISA bridge in the second.
+const FIRST_SLOT: u8 = 0x02;
+
+/// The last there is: thirty-two devices on a bus.
+const LAST_SLOT: u8 = 0x1f;
+
+/// A hardware address as the settings write one: six lowercase hex pairs.
+fn hardware(socket: &str) -> bool {
+    let pairs: Vec<&str> = socket.split(':').collect();
+    pairs.len() == 6
+        && pairs.iter().all(|pair| {
+            pair.len() == 2
+                && pair
+                    .chars()
+                    .all(|c| c.is_ascii_hexdigit() && !c.is_ascii_uppercase())
+        })
+}
+
+/// The device of a slot on the first bus, as its first function:
+/// `pci-0000:00:10.0` is 0x10. Nothing for any other slot.
+fn slot(socket: &str) -> Option<u8> {
+    let device = socket.strip_prefix("pci-0000:00:")?.strip_suffix(".0")?;
+    if device.len() != 2 {
+        return None;
+    }
+    u8::from_str_radix(device, 16)
+        .ok()
+        .filter(|device| (FIRST_SLOT..=LAST_SLOT).contains(device))
+}
+
+/// A hardware address of this command's own, in QEMU's locally administered
+/// range and with `kind` saying whose card it is, that no card has yet.
+fn fresh(taken: &mut Vec<String>, kind: u8) -> String {
+    let address = (0..=u8::MAX)
+        .map(|index| format!("52:54:00:{kind:02x}:00:{index:02x}"))
+        .find(|address| !taken.contains(address))
+        .unwrap_or_else(|| format!("52:54:00:{kind:02x}:01:00"));
+    taken.push(address.clone());
+    address
+}
+
+#[cfg(test)]
+mod tests {
+    use atomos_config::expectations::wire::Binding;
+
+    use super::{Placed, disk_slot, for_the_prober, memory, wires};
+
+    fn bound(network: &str, socket: Option<&str>, tagged: bool) -> Binding {
+        Binding {
+            network: network.to_owned(),
+            socket: socket.map(str::to_owned),
+            tagged,
+        }
+    }
+
+    #[test]
+    fn a_network_bound_by_its_slot_gets_a_card_there_and_one_bound_by_address_that_address() {
+        let wires = wires(&[
+            bound("uplink", Some("pci-0000:00:10.0"), false),
+            bound("private", Some("52:54:00:00:30:02"), true),
+        ])
+        .expect("wired");
+        assert_eq!(wires[0].placed, Placed::Slot(0x10));
+        assert_eq!(wires[0].card, "52:54:00:a0:00:00");
+        assert_eq!(wires[1].placed, Placed::Anywhere);
+        assert_eq!(wires[1].card, "52:54:00:00:30:02");
+        assert!(wires[1].tagged);
+        assert_eq!(
+            for_the_prober(&wires),
+            "uplink\t52:54:00:a1:00:00\tuntagged\nprivate\t52:54:00:a1:00:01\ttagged\n"
+        );
+    }
+
+    #[test]
+    fn an_address_of_this_command_s_own_is_never_one_the_image_is_bound_to() {
+        let wires = wires(&[
+            bound("uplink", Some("pci-0000:00:10.0"), false),
+            bound("lan", Some("52:54:00:a0:00:00"), false),
+        ])
+        .expect("wired");
+        assert_eq!(
+            wires[0].card, "52:54:00:a0:00:01",
+            "the bound one is skipped"
+        );
+        assert_eq!(wires[1].card, "52:54:00:a0:00:00");
+    }
+
+    #[test]
+    fn what_a_virtual_machine_cannot_be_given_is_refused_naming_the_network() {
+        let refused = |bindings: &[Binding]| wires(bindings).expect_err("refused");
+        assert!(
+            refused(&[bound("lan", None, false)])
+                .starts_with("the network lan is bound to no socket")
+        );
+        for socket in [
+            "pci-0000:03:00.0",
+            "pci-0000:00:10.1",
+            "pci-0001:00:10.0",
+            "pci-0000:00:01.0",
+            "pci-0000:00:1g.0",
+        ] {
+            let why = refused(&[bound("lan", Some(socket), false)]);
+            assert!(
+                why.contains("a slot a virtual machine is not given"),
+                "{socket}: {why}"
+            );
+        }
+        assert!(refused(&[bound("lan", Some("bond0"), false)]).contains("the bond bond0"));
+        assert!(
+            refused(&[
+                bound("one", Some("pci-0000:00:10.0"), false),
+                bound("two", Some("pci-0000:00:10.0"), true),
+            ])
+            .starts_with("the networks one and two are both on pci-0000:00:10.0")
+        );
+    }
+
+    #[test]
+    fn the_disk_goes_in_the_first_slot_no_card_is_bound_to() {
+        let wired = wires(&[
+            bound("a", Some("pci-0000:00:02.0"), false),
+            bound("b", Some("pci-0000:00:03.0"), false),
+        ])
+        .expect("wired");
+        assert_eq!(disk_slot(&wired), Ok(0x04));
+        assert_eq!(disk_slot(&[]), Ok(0x02));
+    }
+
+    #[test]
+    fn an_image_gets_twice_its_size_and_a_gibibyte_in_quarters() {
+        assert_eq!(memory(0), 1024);
+        assert_eq!(memory(1), 1280, "anything at all is another quarter");
+        assert_eq!(memory(128 << 20), 1280);
+        assert_eq!(
+            memory(300 << 20),
+            1792,
+            "600 MiB and 1024 is 1624, up to 1792"
+        );
+    }
+}

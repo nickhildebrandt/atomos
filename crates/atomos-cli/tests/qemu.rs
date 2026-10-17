@@ -1728,7 +1728,7 @@ fn a_machine_asks_for_its_vault_s_passphrase_until_it_is_the_one() {
 const GATEWAY_CONFIGURATION: &str = "tests/fixtures/gateway.atomos.yaml";
 
 /// The machine at the other end of every wire (Q-144).
-const PROBER_CONFIGURATION: &str = "tests/fixtures/prober.atomos.yaml";
+const PROBER_CONFIGURATION: &str = "src/testing/prober.atomos.yaml";
 
 /// The gateway's networks, its cards on them, the slots those are in, and the
 /// prober's card at the other end of each wire.
@@ -1928,4 +1928,99 @@ fn a_prober_asks_a_gateway_what_only_its_networks_can_answer() {
     every_claim_it_makes_about_itself(&gateway_said, &[], 40);
     every_claim_it_makes_about_itself(&prober_said, &[], 10);
     the_prober_asked_every_one(&claims, &prober_said);
+}
+
+// --- atomos test ------------------------------------------------------------
+
+/// `atomos test` on an image, as an operator runs it: with the init and the
+/// daemon a release puts beside the program, and a cache of its own, where
+/// the prober is built. What it printed, and whether it passed.
+fn atomos_test(image: &Path, at: &Path) -> (String, bool) {
+    let out = Command::new(env!("CARGO_BIN_EXE_atomos"))
+        .arg("test")
+        .arg(image)
+        .arg("--cache")
+        .arg(at.join("cache"))
+        .arg("--init")
+        .arg(shipped("atomos-init"))
+        .arg("--testd")
+        .arg(shipped("atomos-testd"))
+        .output()
+        .expect("atomos runs");
+    (
+        format!(
+            "{}{}",
+            String::from_utf8_lossy(&out.stdout),
+            String::from_utf8_lossy(&out.stderr)
+        ),
+        out.status.success(),
+    )
+}
+
+#[test]
+fn atomos_test_answers_every_claim_an_image_carries_and_fails_on_an_untrue_one() {
+    // Q-144 from the command line: the gateway's test image, handed to
+    // `atomos test` as a file, is booted beside the prober the command builds
+    // for itself -- a card on each wire, in the slots the image's bindings
+    // name -- and every claim it carries is answered, by its own daemon or
+    // from its networks.
+    let at = workspace("atomos-test");
+    built(&at, GATEWAY_CONFIGURATION, true, None);
+    let image = output(&at, "qcow2");
+    let before = std::fs::read(&image).expect("the image");
+    let (said, passed) = atomos_test(&image, &at);
+    assert!(passed, "the gateway's claims did not all hold:\n{said}");
+    assert!(said.contains("Test passed"), "{said}");
+    assert!(
+        said.contains("from inside, by its daemon, and from its 3 networks"),
+        "{said}"
+    );
+    assert!(
+        said.contains("Not asked  0"),
+        "every claim was asked by one of the two:\n{said}"
+    );
+    assert_eq!(
+        std::fs::read(&image).expect("the image"),
+        before,
+        "the image under test is never written to"
+    );
+
+    // The same image with one claim made untrue on the way: SSH said to
+    // answer on a port it does not. Only the claims the UKI carries change --
+    // the machine is the same machine -- so the prober asks the untrue one,
+    // and the command fails naming it.
+    let config = atomos_config::parse(
+        GATEWAY_CONFIGURATION,
+        &std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join(GATEWAY_CONFIGURATION))
+            .expect("the fixture is there"),
+    )
+    .expect("it parses");
+    let claims =
+        atomos_config::expectations::wire::write(&atomos_config::expectations::derive(&config));
+    let line = claims
+        .lines()
+        .find(|line| line.contains("\tport-open\tprivate\ttcp/22\t"))
+        .expect("a claim that SSH answers on the private network");
+    let id = line.split('\t').next().expect("an id");
+    let untrue = line.replace("\ttcp/22\t", "\ttcp/23\t");
+    let at_byte = before
+        .windows(line.len())
+        .position(|window| window == line.as_bytes())
+        .expect("the claim is in the image, as the UKI carries it");
+    let mut tampered = before;
+    tampered[at_byte..at_byte + untrue.len()].copy_from_slice(untrue.as_bytes());
+    let tampered_at = at.join("tampered.qcow2");
+    std::fs::write(&tampered_at, tampered).expect("written");
+    let (said, passed) = atomos_test(&tampered_at, &at);
+    assert!(!passed, "a claim that does not hold passed:\n{said}");
+    assert!(said.contains("Test FAILED"), "{said}");
+    assert!(
+        said.lines()
+            .any(|line| line.contains(id) && line.contains("tcp/23")),
+        "the untrue claim, {id}, is named with what was found:\n{said}"
+    );
+    assert!(
+        said.contains("1 of "),
+        "one claim failed, and only one:\n{said}"
+    );
 }

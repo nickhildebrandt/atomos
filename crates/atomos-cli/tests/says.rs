@@ -238,6 +238,9 @@ fn every_command_runs_to_its_end_without_a_person() {
         // Ends at the first thing it cannot have, which is all that is asked
         // here: a build without its init stops before it fetches anything.
         &["build", "gw.atomos.yaml", "--init", "missing"],
+        // Ends at what this machine lacks to start one, or at the image, which
+        // has no ESP: it asks nobody either way.
+        &["test", "gw.img"],
         &["vault", "init", "gw.atomos.yaml"],
         &["vault", "set", "gw.atomos.yaml", "entry"],
         &["vault", "remove", "gw.atomos.yaml", "entry"],

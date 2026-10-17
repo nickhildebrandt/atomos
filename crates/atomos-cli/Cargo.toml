@@ -15,6 +15,9 @@ path = "src/main.rs"
 anyhow = "1.0.104"
 atomos-config = { version = "0.1.0", path = "../atomos-config" }
 atomos-engine = { version = "0.1.0", path = "../atomos-engine" }
+# The image `atomos test` is handed, read: what it is, and its UKI's
+# sections.
+atomos-image = { version = "0.1.0", path = "../atomos-image" }
 atomos-modulekit = { version = "0.1.0", path = "../atomos-modulekit" }
 atomos-modules = { version = "0.1.0", path = "../atomos-modules" }
 atomos-output = { version = "0.1.0", path = "../atomos-output" }

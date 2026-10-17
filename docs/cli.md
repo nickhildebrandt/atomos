@@ -528,6 +528,85 @@ which is where they are wanted. What the sandbox says itself is apart from that:
 that it is waiting for another build's package step, which is a warning, or why
 it failed, which is part of the error.
 
+## `atomos test <image>`
+
+Boots an image beside a machine that stands on every one of its networks, and
+asks every claim it carries (Q-144): the claims its configuration implies, the
+same ones a build lists with `validate --expectations`. Each comes out held,
+failed, not asked or not built; a failed one fails the command.
+
+```
+$ atomos test gw.qcow2
+Build /home/nick/.cache/atomos/prober/prober.atomos.yaml · 33 steps
+ ✓ [ 1/33] Read configuration and resolve variables                                            0.0 s
+ ...
+ ✓ [33/33] Move outputs into place                                                             0.1 s
+Test gw.qcow2 · 4 steps
+ ✓ [1/4] Start the prober on 3 wires                                                           5.8 s
+ ✓ [2/4] Start gw.qcow2                                                                        0.0 s
+ ✓ [3/4] Wait for its answers to what is asked from inside                                    17.0 s
+ ✓ [4/4] Wait for the prober's answers from every network                                     36.6 s
+┌─ Test passed ────────────────────────────────────────────────────────────────────────────────────┐
+│ Image      gw.qcow2                                                                              │
+│ Asked      from inside, by its daemon, and from its 3 networks                                   │
+│ Claims     136                                                                                   │
+│ Held       135                                                                                   │
+│ Failed     0                                                                                     │
+│ Not asked  0                                                                                     │
+│ Not built  1                                                                                     │
+├─ Not built ──────────────────────────────────────────────────────────────────────────────────────┤
+│ first_boot:runs_once  storage.pools:-  the unit that records the first boot comes with the       │
+│                                        machine ID on the ESP (Q-130), which is not built         │
+└──────────────────────────────────────────────────────────────────────────────────────────────────┘
+```
+
+**Any file a build wrote**, built on this machine or another: the UKI, or a
+disk in any of the four formats. What is asked travels in the image — its UKI
+carries the claims, its networks and what it expects of the world in sections
+of their own ([the UKI](output/uki.md#reading-a-section-back)), and a disk's
+UKI is read off its ESP ([read back](output/disks.md#read-back)). The format is
+what the file is, never what its name ends in. **Nothing is written to the
+image**: its disk is a snapshot QEMU throws away, and a UKI handed in on its own
+is booted from a disk written around it.
+
+**Two machines.** The image gets a card on each network where its binding
+looks for one — the hardware address it is bound to, or the PCI slot — and as
+much memory as it needs to unpack itself and run: twice its UKI and a gibibyte.
+At the other end of every wire is [the prober](planning/the-prober.md), standing
+for whatever the image expects there: the DHCP server where it takes an
+address, a client where it hands them out, the world's resolvers on its public
+network. The prober's configuration is compiled into this program; it is built
+the first time into `prober/` under the cache — the route before the test's —
+and from the cache after that. A wire is a Unix socket in a directory only the
+user running the command can open.
+
+**Who asks what.** An image built with `--test` has the daemon in it, which
+answers what can be asked from inside: what the kernel reports, which services
+run, which files must not be there. What only a network can answer — which
+ports answer from where, what crosses between two networks — the prober asks.
+An image built without `--test` has no daemon, so only the prober's answers
+count, and what is asked from inside is said to be not asked, in one line.
+
+**When a claim fails**, it is listed with the declaration it came from — the
+field and the line of the configuration the image was built from — and what was
+found, and the command exits with 1, saying where what both machines said on
+their serial lines is kept: under `test/` in the cache. When nothing fails,
+that is removed.
+
+| Option | |
+| --- | --- |
+| `--memory <MiB>` | The image's memory, instead of twice its UKI and a gibibyte |
+| `--cache <dir>` | Where the prober is built and kept, and a run's files; the user cache when not said |
+| `--init <file>`, `--testd <file>` | The init and the daemon the prober is built with; beside this program when not said |
+
+**What it needs** is QEMU, Debian's OVMF firmware, and KVM — the ninth
+exception of [§15](../CONTRIBUTING.md) — and it says what is missing before it
+builds anything. What a virtual machine cannot be wired the way the image
+expects is refused before anything starts, naming the network: one bound to no
+socket, whose card the image would not know; one bound to a slot that is not on
+the first bus; one on a bond; two on one socket, which the prober does not stand
+on yet.
+
 ## `atomos write-image <source> <destination>`
 
 Puts a `raw` image — a boot stick from `output: [raw]` — onto a device, with the

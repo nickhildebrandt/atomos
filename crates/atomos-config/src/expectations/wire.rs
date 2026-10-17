@@ -109,6 +109,58 @@ pub fn networks(config: &Config) -> String {
     out
 }
 
+/// A network as an image's networks file says it is bound: what `atomos
+/// test` reads back out of an image it is handed, to give the machine the
+/// cards its bindings look for.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Binding {
+    /// The network's name.
+    pub network: String,
+    /// The socket it is bound to, as the settings name it, where the image
+    /// says.
+    pub socket: Option<String>,
+    /// Whether it arrives on that socket tagged with its VLAN id.
+    pub tagged: bool,
+}
+
+/// The networks file, as [`networks`] writes it, read back for each
+/// network's binding.
+///
+/// # Errors
+///
+/// A line that is not eight fields, or whose last says neither `tagged`,
+/// `untagged` nor `-`: the line, counted from one, and what is wrong.
+pub fn bindings(text: &str) -> Result<Vec<Binding>, String> {
+    text.lines()
+        .enumerate()
+        .map(|(index, line)| {
+            let fields: Vec<String> = line.split('\t').map(unescape).collect();
+            let [network, _, _, _, _, _, socket, tagged] = &fields[..] else {
+                return Err(format!(
+                    "line {}: {} fields, and a network is eight",
+                    index + 1,
+                    fields.len()
+                ));
+            };
+            let tagged = match tagged.as_str() {
+                "tagged" => true,
+                "untagged" | "-" => false,
+                other => {
+                    return Err(format!(
+                        "line {}: {other:?} is neither tagged, untagged nor -",
+                        index + 1
+                    ));
+                }
+            };
+            Ok(Binding {
+                network: network.clone(),
+                socket: (socket != "-").then(|| socket.clone()),
+                tagged,
+            })
+        })
+        .collect()
+}
+
 /// What a configuration expects of the world beyond its public network, as
 /// the prober stands for it there: a line for each resolver it forwards to,
 /// `resolver` and the address.
@@ -255,6 +307,26 @@ fn escape(field: &str) -> String {
     out
 }
 
+/// A field as it was before [`escape`]: a backslash says the next character
+/// is a backslash, a tab or a newline, and anything else after one is itself.
+fn unescape(field: &str) -> String {
+    let mut out = String::with_capacity(field.len());
+    let mut characters = field.chars();
+    while let Some(character) = characters.next() {
+        if character != '\\' {
+            out.push(character);
+            continue;
+        }
+        match characters.next() {
+            Some('t') => out.push('\t'),
+            Some('n') => out.push('\n'),
+            Some(other) => out.push(other),
+            None => out.push('\\'),
+        }
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::super::{Check, Expectation, Level, Origin, PathKind};
@@ -373,6 +445,60 @@ mod tests {
             super::networks(&config),
             "uplink\tconsumer\tdhcp\t-\tpublic\t-\tpci-0000:00:10.0\tuntagged\n"
         );
+    }
+
+    #[test]
+    fn the_bindings_are_read_back_out_of_the_lines_the_document_shows() {
+        let documented: Vec<&str> = include_str!("../../../../docs/boot/testd.md")
+            .lines()
+            .skip_while(|line| !line.starts_with("uplink\t"))
+            .take_while(|line| !line.starts_with("```"))
+            .collect();
+        let read = super::bindings(&(documented.join("\n") + "\n")).expect("read");
+        assert_eq!(
+            read,
+            [
+                super::Binding {
+                    network: "uplink".to_owned(),
+                    socket: None,
+                    tagged: false,
+                },
+                super::Binding {
+                    network: "private".to_owned(),
+                    socket: None,
+                    tagged: false,
+                },
+            ]
+        );
+        let bound = super::bindings(
+            "uplink\tconsumer\tdhcp\t-\tpublic\t-\tpci-0000:00:10.0\tuntagged\n\
+             lan\tprovider\t10.0.0.1/24\t10\t-\t-\t52:54:00:00:30:02\ttagged\n",
+        )
+        .expect("read");
+        assert_eq!(bound[0].socket.as_deref(), Some("pci-0000:00:10.0"));
+        assert!(!bound[0].tagged);
+        assert_eq!(bound[1].socket.as_deref(), Some("52:54:00:00:30:02"));
+        assert!(bound[1].tagged);
+    }
+
+    #[test]
+    fn a_networks_line_that_is_not_one_is_refused_by_its_number() {
+        assert_eq!(
+            super::bindings("uplink\tconsumer\n"),
+            Err("line 1: 2 fields, and a network is eight".to_owned())
+        );
+        assert_eq!(
+            super::bindings("a\tb\tc\td\te\tf\tg\tsometimes\n"),
+            Err("line 1: \"sometimes\" is neither tagged, untagged nor -".to_owned())
+        );
+        assert_eq!(super::bindings(""), Ok(Vec::new()));
+    }
+
+    #[test]
+    fn a_field_reads_back_as_it_was_before_it_was_escaped() {
+        for field in ["plain", "a\tb", "two\nlines", "back\\slash", "\\t"] {
+            assert_eq!(super::unescape(&super::escape(field)), field);
+        }
     }
 
     #[test]
