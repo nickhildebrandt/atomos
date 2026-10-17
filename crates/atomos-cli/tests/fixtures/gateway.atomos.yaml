@@ -5,6 +5,8 @@
 # addresses to hand out and one without, and lets the first out to the world
 # and to two ports of the second, one of them UDP -- and its administrators to
 # a third, and the cameras of the second out to the world, each group alone.
+# A fourth network, for telephones, arrives tagged on the first's wire: a
+# trunk, which the prober stands on as it stands on any other.
 
 name: gateway
 target: vm
@@ -38,6 +40,14 @@ networks:
     address: 172.16.20.1/24
     port: pci-0000:00:12.0
     tagged: false
+  - name: voice
+    role: provider
+    vlan: 30
+    address: 10.30.0.1/24
+    dhcp:
+      range: 10.30.0.100-10.30.0.150
+    port: pci-0000:00:11.0
+    tagged: true
 
 dns:
   upstream: [9.9.9.9, 149.112.112.112]

@@ -117,7 +117,7 @@ pub(crate) fn test(path: &Path, asked: &Asked<'_>, output: &Output) -> Result<()
     output.summary(&summary(
         &display,
         carried.tested,
-        carried.wires.len(),
+        plan::networks(&carried.wires),
         &claims,
     ));
     if prober_doubts_itself(&prober_said) {

@@ -563,7 +563,12 @@ impl Prober {
                 (0..prober.sides.len()).filter(|index| prober.sides[*index].stand == Stand::Client),
             )
             .collect();
-        for index in &order {
+        // The tagged first: a card a network arrives on untagged moves into
+        // that network's namespace, and the other networks of its wire are
+        // made on it while it is still where every card starts.
+        let mut wiring = order.clone();
+        wiring.sort_by_key(|index| !prober.sides[*index].wire.tagged);
+        for index in &wiring {
             prober.wired(*index)?;
         }
         println!("TESTD probing: on every wire, waiting for the machine");

@@ -92,7 +92,10 @@ answers, the routes cross and nothing else does, the two ports a narrowed
 route lets through are forwarded, one over TCP and one over UDP — and the two
 routes narrowed to groups let their clients through, an administrator bound
 to its hardware to SSH in the DMZ and a camera out to the world, and nobody
-else on either network. On the public network the prober is
+else on either network; a fourth network arrives tagged on the private
+network's wire, a trunk, and the prober asks it from the VLAN device it
+makes there — before it moves the card the wire's untagged network arrives
+on into that network's namespace. On the public network the prober is
 the world as well: it answers on the addresses of the resolvers the gateway
 forwards to — handed as the gateway's world, beside its networks — knowing
 what the world says of the names the claims ask — `a.root-servers.net`, and
@@ -107,8 +110,6 @@ three: a checker that answered everything with yes would otherwise pass.
 **Not yet**, each failing as `not asked:` where a configuration has it rather
 than passing:
 
-- a network carried tagged on a wire with others — the prober makes the VLAN
-  device, and no test has a trunk yet;
 - a PPPoE session, which needs the prober to be the concentrator;
 - `testssl.sh`, for the first service that speaks TLS;
 - `atomos build --test`.

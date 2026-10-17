@@ -22,11 +22,9 @@ pub(crate) enum Placed {
     Slot(u8),
 }
 
-/// One wire between the image and the prober.
+/// One wire between the image and the prober, and the networks on it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Wire {
-    /// The network it carries.
-    pub(crate) network: String,
     /// Where the image's card goes.
     pub(crate) placed: Placed,
     /// The image's card's hardware address: the one it is bound to, or one
@@ -34,26 +32,34 @@ pub(crate) struct Wire {
     pub(crate) card: String,
     /// The prober's card's hardware address.
     pub(crate) prober: String,
-    /// Whether the network arrives on it tagged with its VLAN id.
-    pub(crate) tagged: bool,
+    /// The networks it carries, each with whether it arrives tagged with its
+    /// VLAN id: one, or a trunk.
+    pub(crate) carries: Vec<(String, bool)>,
 }
 
-/// The wires for these bindings, one per network.
+/// How many networks the wires carry between them.
+pub(crate) fn networks(wires: &[Wire]) -> usize {
+    wires.iter().map(|wire| wire.carries.len()).sum()
+}
+
+/// The wires for these bindings: one per socket, with every network the
+/// socket carries on it.
 ///
 /// # Errors
 ///
 /// What a virtual machine cannot be given, naming the network: a network
 /// bound to nothing, or to a slot that is not on the first bus as a device's
-/// first function, or to a bond; two networks on one socket, which the prober
-/// does not stand on yet.
+/// first function, or to a bond; two networks that both arrive untagged on
+/// one socket.
 pub(crate) fn wires(bindings: &[Binding]) -> Result<Vec<Wire>, String> {
     let mut taken: Vec<String> = bindings
         .iter()
         .filter_map(|binding| binding.socket.clone())
         .filter(|socket| hardware(socket))
         .collect();
-    let mut wires = Vec::with_capacity(bindings.len());
-    for (index, binding) in bindings.iter().enumerate() {
+    let mut wires: Vec<Wire> = Vec::with_capacity(bindings.len());
+    let mut sockets: Vec<&str> = Vec::with_capacity(bindings.len());
+    for binding in bindings {
         let network = &binding.network;
         let Some(socket) = &binding.socket else {
             return Err(format!(
@@ -62,15 +68,19 @@ pub(crate) fn wires(bindings: &[Binding]) -> Result<Vec<Wire>, String> {
                  port in the configuration"
             ));
         };
-        if let Some(other) = bindings[..index]
-            .iter()
-            .find(|other| other.socket.as_ref() == Some(socket))
-        {
-            return Err(format!(
-                "the networks {} and {network} are both on {socket}: the prober stands on one \
-                 network per wire, and a trunk is not built yet",
-                other.network
-            ));
+        // A second network on a socket: a trunk, on the wire the first made.
+        if let Some(index) = sockets.iter().position(|seen| *seen == socket.as_str()) {
+            let wire = &mut wires[index];
+            if !binding.tagged
+                && let Some((other, _)) = wire.carries.iter().find(|(_, tagged)| !tagged)
+            {
+                return Err(format!(
+                    "the networks {other} and {network} both arrive untagged on {socket}, and \
+                     a wire carries one network untagged"
+                ));
+            }
+            wire.carries.push((network.clone(), binding.tagged));
+            continue;
         }
         let placed = if hardware(socket) {
             Placed::Anywhere
@@ -93,12 +103,12 @@ pub(crate) fn wires(bindings: &[Binding]) -> Result<Vec<Wire>, String> {
             Placed::Slot(_) => fresh(&mut taken, 0xa0),
         };
         wires.push(Wire {
-            network: network.clone(),
             placed,
             card,
             prober: fresh(&mut taken, 0xa1),
-            tagged: binding.tagged,
+            carries: vec![(network.clone(), binding.tagged)],
         });
+        sockets.push(socket);
     }
     Ok(wires)
 }
@@ -112,19 +122,21 @@ pub(crate) fn disk_slot(wires: &[Wire]) -> Result<u8, String> {
         .ok_or_else(|| "every slot of the first bus is a card's, and the disk needs one".to_owned())
 }
 
-/// The prober's wires file: a line per wire -- the network, the hardware
-/// address of the prober's card on it, and whether it is tagged.
+/// The prober's wires file: a line per network -- the network, the hardware
+/// address of the prober's card on its wire, and whether it is tagged there.
 pub(crate) fn for_the_prober(wires: &[Wire]) -> String {
     let mut out = String::new();
     for wire in wires {
-        out.push_str(&wire.network);
-        out.push('\t');
-        out.push_str(&wire.prober);
-        out.push_str(if wire.tagged {
-            "\ttagged\n"
-        } else {
-            "\tuntagged\n"
-        });
+        for (network, tagged) in &wire.carries {
+            out.push_str(network);
+            out.push('\t');
+            out.push_str(&wire.prober);
+            out.push_str(if *tagged {
+                "\ttagged\n"
+            } else {
+                "\tuntagged\n"
+            });
+        }
     }
     out
 }
@@ -183,7 +195,7 @@ fn fresh(taken: &mut Vec<String>, kind: u8) -> String {
 mod tests {
     use atomos_config::expectations::wire::Binding;
 
-    use super::{Placed, disk_slot, for_the_prober, memory, wires};
+    use super::{Placed, disk_slot, for_the_prober, memory, networks, wires};
 
     fn bound(network: &str, socket: Option<&str>, tagged: bool) -> Binding {
         Binding {
@@ -204,7 +216,7 @@ mod tests {
         assert_eq!(wires[0].card, "52:54:00:a0:00:00");
         assert_eq!(wires[1].placed, Placed::Anywhere);
         assert_eq!(wires[1].card, "52:54:00:00:30:02");
-        assert!(wires[1].tagged);
+        assert_eq!(wires[1].carries, [("private".to_owned(), true)]);
         assert_eq!(
             for_the_prober(&wires),
             "uplink\t52:54:00:a1:00:00\tuntagged\nprivate\t52:54:00:a1:00:01\ttagged\n"
@@ -249,9 +261,36 @@ mod tests {
         assert!(
             refused(&[
                 bound("one", Some("pci-0000:00:10.0"), false),
-                bound("two", Some("pci-0000:00:10.0"), true),
+                bound("two", Some("pci-0000:00:10.0"), false),
             ])
-            .starts_with("the networks one and two are both on pci-0000:00:10.0")
+            .starts_with("the networks one and two both arrive untagged on pci-0000:00:10.0")
+        );
+    }
+
+    #[test]
+    fn networks_on_one_socket_are_one_wire_and_a_line_each_for_the_prober() {
+        let wired = wires(&[
+            bound("private", Some("pci-0000:00:11.0"), false),
+            bound("uplink", Some("pci-0000:00:10.0"), false),
+            bound("voice", Some("pci-0000:00:11.0"), true),
+            bound("guests", Some("pci-0000:00:11.0"), true),
+        ])
+        .expect("a trunk");
+        assert_eq!(wired.len(), 2, "two wires: {wired:?}");
+        assert_eq!(wired[0].placed, Placed::Slot(0x11));
+        assert_eq!(
+            wired[0].carries,
+            [
+                ("private".to_owned(), false),
+                ("voice".to_owned(), true),
+                ("guests".to_owned(), true)
+            ]
+        );
+        assert_eq!(networks(&wired), 4);
+        assert_eq!(
+            for_the_prober(&wired),
+            "private\t52:54:00:a1:00:00\tuntagged\nvoice\t52:54:00:a1:00:00\ttagged\n\
+             guests\t52:54:00:a1:00:00\ttagged\nuplink\t52:54:00:a1:00:01\tuntagged\n"
         );
     }
 

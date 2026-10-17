@@ -570,8 +570,9 @@ what the file is, never what its name ends in. **Nothing is written to the
 image**: its disk is a snapshot QEMU throws away, and a UKI handed in on its own
 is booted from a disk written around it.
 
-**Two machines.** The image gets a card on each network where its binding
-looks for one — the hardware address it is bound to, or the PCI slot — and as
+**Two machines.** The image gets a card on each socket its bindings look for
+— the hardware address a network is bound to, or the PCI slot — with every
+network the socket carries on it, tagged as the image expects; and as
 much memory as it needs to unpack itself and run: twice its UKI and a gibibyte.
 At the other end of every wire is [the prober](planning/the-prober.md), standing
 for whatever the image expects there: the DHCP server where it takes an
@@ -605,8 +606,7 @@ exception of [§15](../CONTRIBUTING.md) — and it says what is missing before i
 builds anything. What a virtual machine cannot be wired the way the image
 expects is refused before anything starts, naming the network: one bound to no
 socket, whose card the image would not know; one bound to a slot that is not on
-the first bus; one on a bond; two on one socket, which the prober does not stand
-on yet.
+the first bus; one on a bond; two that both arrive untagged on one socket.
 
 ## `atomos write-image <source> <destination>`
 

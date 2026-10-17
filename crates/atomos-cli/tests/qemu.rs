@@ -1947,6 +1947,10 @@ const GATEWAY_WIRES: [(&str, &str, u8, &str); 3] = [
     ("dmz", "52:54:00:00:30:03", 0x12, "52:54:00:00:31:03"),
 ];
 
+/// The networks that arrive tagged on another one's wire: a trunk, with the
+/// network the wire carries untagged.
+const GATEWAY_TRUNKED: [(&str, &str); 1] = [("voice", "private")];
+
 /// Three claims that are not true of the gateway, handed to the prober beside
 /// its real ones: a checker that answered everything with yes would pass
 /// every real claim too, and these are what tells the two apart. SSH answers
@@ -1982,6 +1986,12 @@ fn handed_to_the_prober(
     let wires: Vec<String> = GATEWAY_WIRES
         .iter()
         .map(|(network, _, _, prober)| format!("{network}\t{prober}\tuntagged\n"))
+        .chain(GATEWAY_TRUNKED.iter().filter_map(|(network, carrier)| {
+            GATEWAY_WIRES
+                .iter()
+                .find(|(wire, ..)| wire == carrier)
+                .map(|(_, _, _, prober)| format!("{network}\t{prober}\ttagged\n"))
+        }))
         .collect();
     let untrue: Vec<String> = UNTRUE
         .iter()
@@ -2183,7 +2193,7 @@ fn atomos_test_answers_every_claim_an_image_carries_and_fails_on_an_untrue_one()
     assert!(passed, "the gateway's claims did not all hold:\n{said}");
     assert!(said.contains("Test passed"), "{said}");
     assert!(
-        said.contains("from inside, by its daemon, and from its 3 networks"),
+        said.contains("from inside, by its daemon, and from its 4 networks"),
         "{said}"
     );
     assert!(
