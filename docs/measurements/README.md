@@ -61,3 +61,4 @@ committed because of its size, say precisely how to regenerate it.
 | [0034](0034-printing-as-python.md) | What does printing a list or a table as Jinja2 does — Python's quotes, escapes and floats — cost the engine? |
 | [0035](0035-the-build-directory.md) | What filled the build directory, what may go, and what does a test build's debug information cost? |
 | [0036](0036-the-journal.md) | What do forwarding to a syslog daemon that is not there, and compressing, cost journald? |
+| [0037](0037-ssh.md) | What does cutting `sshd` to post-quantum key exchange, AES-GCM and no compression cost a login and a transfer, and what does a scanner say? |

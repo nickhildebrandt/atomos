@@ -38,6 +38,7 @@ pub mod wire;
 
 pub use hardening::{AS_SHIPPED, BACKEND_EXPOSURE, CLOCK_EXPOSURE, RESOLVER_EXPOSURE};
 pub use services::BASELINE_AS_SYSTEMD_SHOWS;
+pub use ssh::{SSH_CIPHERS, SSH_KEX, SSH_MACS};
 
 use crate::schema::{Config, Port};
 

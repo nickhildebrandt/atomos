@@ -197,6 +197,10 @@ fn is_login_name(value: &str) -> bool {
 /// (Q-087) -- and RSA because it is what people have.
 const ACCEPTED_KEY_TYPES: &[&str] = &["ssh-ed25519", "sk-ssh-ed25519@openssh.com", "ssh-rsa"];
 
+/// The shortest RSA key the machine's `sshd` accepts, in bits: the BSI's 3000
+/// (TR-02102-1), as OpenSSH counts them for `RequiredRSASize`.
+pub const SHORTEST_RSA: usize = 3072;
+
 /// The key type of a security key, which the ssh claims ask about.
 pub(crate) const SECURITY_KEY: &str = "sk-ssh-ed25519@openssh.com";
 
@@ -263,6 +267,9 @@ fn validate_ssh_key(path: &str, key: &Spanned<String>) -> Result<(), ConfigError
             .chars()
             .all(|c| c.is_ascii_alphanumeric() || matches!(c, '+' | '/' | '='));
 
+    if type_ok && body_ok && key_type == "ssh-rsa" {
+        return rsa_long_enough(path, key, body);
+    }
     if type_ok && body_ok {
         return Ok(());
     }
@@ -291,6 +298,88 @@ fn validate_ssh_key(path: &str, key: &Spanned<String>) -> Result<(), ConfigError
         },
     }
     .at())
+}
+
+/// An RSA key whose modulus is at least [`SHORTEST_RSA`] bits: one shorter is
+/// refused by `sshd` on the machine, and a login that fails there with nothing
+/// at build time saying why is what this check is for.
+fn rsa_long_enough(path: &str, key: &Spanned<String>, body: &str) -> Result<(), ConfigError> {
+    let refused = |problem: String, remedy: &str| {
+        Err(crate::error::Invalid {
+            path: path.to_owned(),
+            location: at(key),
+            field: "users.ssh_keys".to_owned(),
+            problem,
+            expected: format!("an RSA key of at least {SHORTEST_RSA} bits, or an Ed25519 key"),
+            found: format!("{:?}", truncate(key.value.trim(), 40)),
+            remedy: remedy.to_owned(),
+        }
+        .at())
+    };
+    match rsa_bits(body) {
+        Some(bits) if bits >= SHORTEST_RSA => Ok(()),
+        Some(bits) => refused(
+            format!("an RSA key of {bits} bits, which sshd on this machine refuses"),
+            "make one of 4096 bits with `ssh-keygen -t rsa -b 4096` -- or, better, an Ed25519 \
+             key with `ssh-keygen -t ed25519`",
+        ),
+        None => refused(
+            "the body is not an RSA public key".to_owned(),
+            "paste the whole single line from the .pub file, as it is",
+        ),
+    }
+}
+
+/// How many bits an RSA public key's modulus has, out of its body as a `.pub`
+/// file writes it: base64 of `ssh-rsa`, the exponent and the modulus, each
+/// after its length.
+fn rsa_bits(body: &str) -> Option<usize> {
+    let blob = base64(body)?;
+    let mut fields = blob.as_slice();
+    if next_field(&mut fields)? != b"ssh-rsa" {
+        return None;
+    }
+    let _exponent = next_field(&mut fields)?;
+    let modulus = next_field(&mut fields)?;
+    let significant = modulus.iter().position(|byte| *byte != 0)?;
+    let first = modulus[significant];
+    Some((modulus.len() - significant - 1) * 8 + (8 - first.leading_zeros() as usize))
+}
+
+/// The next field of an SSH blob: four bytes of length, then that many.
+fn next_field<'a>(fields: &mut &'a [u8]) -> Option<&'a [u8]> {
+    let length = usize::try_from(u32::from_be_bytes(fields.get(..4)?.try_into().ok()?)).ok()?;
+    let value = fields.get(4..4 + length)?;
+    *fields = &fields[4 + length..];
+    Some(value)
+}
+
+/// Standard base64 with its padding, as a `.pub` file writes it; nothing for
+/// anything else.
+fn base64(text: &str) -> Option<Vec<u8>> {
+    const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let text = text.as_bytes();
+    if !text.len().is_multiple_of(4) {
+        return None;
+    }
+    let padding = text.iter().rev().take_while(|byte| **byte == b'=').count();
+    if padding > 2 {
+        return None;
+    }
+    let mut out = Vec::with_capacity(text.len() / 4 * 3);
+    for chunk in text.chunks(4) {
+        let mut value = 0u32;
+        for byte in chunk {
+            let digit = match byte {
+                b'=' => 0,
+                _ => u32::try_from(ALPHABET.iter().position(|letter| letter == byte)?).ok()?,
+            };
+            value = value << 6 | digit;
+        }
+        out.extend_from_slice(&value.to_be_bytes()[1..]);
+    }
+    out.truncate(out.len() - padding);
+    Some(out)
 }
 
 fn validate_shell(path: &str, shell: &Spanned<String>) -> Result<(), ConfigError> {

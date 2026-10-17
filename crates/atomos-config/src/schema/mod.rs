@@ -45,6 +45,7 @@ pub use ssh::{KeySource, Ssh, SshUser};
 pub use storage::{Mounted, Pool, Storage, Subvolume};
 pub use system::{DEFAULT_KEYBOARD, DEFAULT_LOCALE, DEFAULT_TIMEZONE, System};
 pub(crate) use users::SECURITY_KEY;
+pub use users::SHORTEST_RSA;
 pub use users::{DEFAULT_SHELL, User};
 pub use variables::Variable;
 pub use vault_ref::VaultRef;

@@ -203,6 +203,15 @@ fn nothing_is_carried_through_the_connection_but_the_session() {
         "PermitTunnel no",
         "X11Forwarding no",
         "PermitUserEnvironment no",
+        "DisableForwarding yes",
+        "GSSAPIAuthentication no",
+        "HostbasedAuthentication no",
+        "IgnoreRhosts yes",
+        "UsePAM yes",
+        "MaxStartups 10:30:60",
+        "PerSourcePenalties yes",
+        "LogLevel VERBOSE",
+        "Compression no",
     ] {
         assert!(written.contains(line), "{line} is missing:\n{written}");
     }
@@ -215,9 +224,32 @@ fn the_algorithms_are_written_out_rather_than_left_to_the_distribution() {
     let sandbox = Packaging::default();
     let written = text(&build(GRANTED, &sandbox), CONFIGURATION);
 
-    assert!(written.contains("KexAlgorithms sntrup761x25519-sha512@openssh.com"));
-    assert!(written.contains("Ciphers chacha20-poly1305@openssh.com"));
+    // Key exchange a quantum computer cannot read back, and AES-GCM alone
+    // (the module's page: cut to atomos).
+    assert!(
+        written.contains("KexAlgorithms mlkem768x25519-sha256,sntrup761x25519-sha512,"),
+        "{written}"
+    );
+    assert!(!written.contains("curve25519-sha256"), "{written}");
+    assert!(
+        written.contains("Ciphers aes256-gcm@openssh.com,aes128-gcm@openssh.com\n"),
+        "{written}"
+    );
+    assert!(!written.contains("chacha20"), "{written}");
     assert!(written.contains("MACs hmac-sha2-512-etm@openssh.com"));
+    assert!(
+        written.contains("HostKeyAlgorithms ssh-ed25519,"),
+        "{written}"
+    );
+    assert!(written.contains("RekeyLimit 1G 1h"), "{written}");
+    // As long as the check step lets through, and no longer.
+    assert!(
+        written.contains(&format!(
+            "RequiredRSASize {}",
+            atomos_config::schema::SHORTEST_RSA
+        )),
+        "{written}"
+    );
     // Ed25519 on a security key too, and such a key only when it is touched
     // (Q-087); ECDSA on the NIST curves neither way.
     assert!(written.contains("sk-ssh-ed25519@openssh.com,"), "{written}");
@@ -739,6 +771,21 @@ fn sshd_reads_the_file_this_build_writes_for_it() {
             "allowusers nick",
             "passwordauthentication no",
             "permitrootlogin no",
+            // Each line the cut to atomos added, as this OpenSSH reads it.
+            &format!("kexalgorithms {}", atomos_config::expectations::SSH_KEX),
+            &format!("ciphers {}", atomos_config::expectations::SSH_CIPHERS),
+            &format!("macs {}", atomos_config::expectations::SSH_MACS),
+            "hostkeyalgorithms ssh-ed25519,ssh-ed25519-cert-v01@openssh.com",
+            "disableforwarding yes",
+            "gssapiauthentication no",
+            "hostbasedauthentication no",
+            "ignorerhosts yes",
+            "usepam yes",
+            "maxstartups 10:30:60",
+            "loglevel verbose",
+            "requiredrsasize 3072",
+            "rekeylimit 1073741824 3600",
+            "compression no",
         ] {
             assert!(said.contains(line), "sshd would not do {line:?}:\n{said}");
         }

@@ -642,6 +642,57 @@ fn a_key_sshd_is_told_to_refuse_is_refused_here_and_says_what_to_use() {
     }
 }
 
+/// An RSA key of 2048 bits and one of 3072, as `ssh-keygen` made them.
+const RSA_2048: &str = "ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABAQDbSoGj0TYRfRlZ128MBppPBHFMKdrPC2wuPeUmDAMn1xFmGb1bwD0ZCjDIrkyZh5YnkBSiCXnfrYILyi1pkwNz1nZk04zAV+pNlaYw58/Yn8zs+M+UT2XW8rv7+0M0gVz2n26h0Ipw7qkNfb+FXePESUc6+WssQLBx2vEVu+ImVpSUFTv8QreG/8g3y0AdR5TnvYCAMn+60UPrvEIpfZ/CQxzZj9G9WxXWdVGrq3xDTikUTXlcU6fVEbVFBZj0ZkMr9NPZKYPttRZzDojrTKTkTcvWihpdfNhrnIMTVliqk1pUsY6OcBVEFluAwYM8uG262krtYrFmRO1dII16sotd short@example";
+const RSA_3072: &str = "ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABgQDFHunt468J1JRLcWk/Ue1ZBhMNkOUCyPwYNaWTrAhIKDAtAyXMPLajrdRWiPoFMqNKyo9LIwufCEQU8DKdpButRZCqtrityj9/amW7rzzqfUHN/xl1z05WnVYkWZDZtPiQaHU9swhw76gDhjKuRnbsSpjcm0daOqsSKPcw852gALzDGeCgY2qhuuRO9J6CrwWg69r/hxWgWUwpRjBdrKvxlJTsIYUw3Chkzi9tSi6HxEyUm4r77q4NHYbjt8D6i6QX2wm3RATOs6LQ1yE5iElSZ1GAqiCfb85hpYmZrxOJ0PkYG+Tdnmy3CfBPn6p9+vEThWDy0hnr6yezqmz4Uy3sKFmuUAOZfR4ACJi0pnfQCqoLOBgJ678OM1XPk51lXtQjo10kk6enpS8phhGhydUrZENse3Hd2f10jKjGLNHlPgGOzkE6fohjTQuo6fmA5OMWB32SQElGTe7roV2TcWUCJnJWolIT4wXj2h23iBG4Xv2P4tVLJIWVULW7Kuwgbd8= long@example";
+
+#[test]
+fn an_rsa_key_shorter_than_the_bsi_s_three_thousand_bits_is_refused_by_its_length() {
+    // sshd on the machine refuses it (`RequiredRSASize 3072`): refused here
+    // first, with its length and what to make instead.
+    let granted = |key: &str| format!("users:\n  - name: nick\n    ssh_keys:\n      - {key:?}\n");
+    let invalid = expect_invalid(&granted(RSA_2048));
+    assert_eq!(invalid.field, "users.ssh_keys");
+    assert!(
+        invalid.problem.contains("an RSA key of 2048 bits"),
+        "{}",
+        invalid.problem
+    );
+    assert!(
+        invalid.remedy.contains("ssh-keygen -t rsa -b 4096"),
+        "{}",
+        invalid.remedy
+    );
+    // Bodies that are not an RSA key, under RSA's name: an Ed25519 key's,
+    // which is base64 of another type; one that is not whole base64; one
+    // with more padding than base64 has.
+    for body in [
+        "AAAAC3NzaC1lZDI1NTE5AAAAIOwGdMk1zxzW4kpdvTSxQkrHpz5bb4iRl8gz8ZNkoub1",
+        "AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyDoNotUse",
+        "AAAAAAAAAAAA====",
+    ] {
+        let invalid = expect_invalid(&granted(&format!("ssh-rsa {body}")));
+        assert!(
+            invalid.problem.contains("not an RSA public key"),
+            "{body}: {}",
+            invalid.problem
+        );
+    }
+}
+
+#[test]
+fn an_rsa_key_of_three_thousand_and_seventy_two_bits_is_accepted() {
+    // Granted, as a key on an account has to be: the ssh block names it.
+    let source = format!(
+        "name: gw\nusers:\n  - name: nick\n    ssh_keys:\n      - {RSA_3072:?}\n\
+         networks:\n  - name: lan\n    role: consumer\n    address: dhcp\n\
+         ssh:\n  reachable_from: [lan]\n  users:\n    - name: nick\n      keys: declared\n"
+    );
+    if let Err(error) = atomos_config::parse("gw.yaml", &source) {
+        panic!("an RSA key of 3072 bits was refused: {error}");
+    }
+}
+
 #[test]
 fn a_security_key_is_accepted() {
     // Ed25519 on a FIDO token: the private key never leaves it (Q-087).

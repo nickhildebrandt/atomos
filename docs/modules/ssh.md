@@ -46,11 +46,14 @@ What is decided here and cannot be set:
 | Setting | Values |
 | --- | --- |
 | Keys, and only keys — from one file, the one `users` writes | `PubkeyAuthentication yes`, `AuthenticationMethods publickey`, `PasswordAuthentication no`, `KbdInteractiveAuthentication no`, `PermitEmptyPasswords no`, `AuthorizedKeysFile .ssh/authorized_keys` — not also `authorized_keys2`, which OpenSSH reads by default and a copy could fill with keys nobody declared |
+| No other door, by name | `GSSAPIAuthentication no`, `HostbasedAuthentication no`, `IgnoreRhosts yes`; `UsePAM yes`, so that PAM's account and session halves still run for a key's login |
+| An RSA key long enough | `RequiredRSASize 3072`; the check step refuses a shorter key first, with its length |
 | Not as root, ever | `PermitRootLogin no` — and there is no key on root's account either; both are said rather than one relied on |
-| Nothing carried but the session | `AllowTcpForwarding no`, `AllowAgentForwarding no`, `AllowStreamLocalForwarding no`, `GatewayPorts no`, `PermitTunnel no`, `X11Forwarding no` |
+| Nothing carried but the session | `DisableForwarding yes`, and each kind of forwarding off by its own name too: `AllowTcpForwarding no`, `AllowAgentForwarding no`, `AllowStreamLocalForwarding no`, `GatewayPorts no`, `PermitTunnel no`, `X11Forwarding no` |
 | The client's environment stays the client's | `PermitUserEnvironment no` |
-| Modern algorithms, written out | `KexAlgorithms sntrup761x25519-sha512@openssh.com,curve25519-sha256,curve25519-sha256@libssh.org`; `Ciphers chacha20-poly1305@openssh.com,aes256-gcm@openssh.com,aes128-gcm@openssh.com`; `MACs hmac-sha2-512-etm@openssh.com,hmac-sha2-256-etm@openssh.com`; `PubkeyAcceptedAlgorithms ssh-ed25519,ssh-ed25519-cert-v01@openssh.com,sk-ssh-ed25519@openssh.com,sk-ssh-ed25519-cert-v01@openssh.com,rsa-sha2-512,rsa-sha2-256`, and `PubkeyAuthOptions touch-required`, so a security key signs only when it is touched. Written out rather than left to the distribution, because "whatever this build of OpenSSH defaults to" is not something anybody can check |
-| A connection that is not a session yet costs something | `MaxAuthTries 3`, `LoginGraceTime 20`, `MaxSessions 4` |
+| Modern algorithms, written out | `KexAlgorithms mlkem768x25519-sha256,sntrup761x25519-sha512,sntrup761x25519-sha512@openssh.com` — post-quantum hybrids alone; `Ciphers aes256-gcm@openssh.com,aes128-gcm@openssh.com`; `MACs hmac-sha2-512-etm@openssh.com,hmac-sha2-256-etm@openssh.com`; `HostKeyAlgorithms ssh-ed25519,ssh-ed25519-cert-v01@openssh.com`, the one host key there is; `RekeyLimit 1G 1h`; `PubkeyAcceptedAlgorithms ssh-ed25519,ssh-ed25519-cert-v01@openssh.com,sk-ssh-ed25519@openssh.com,sk-ssh-ed25519-cert-v01@openssh.com,rsa-sha2-512,rsa-sha2-256`, and `PubkeyAuthOptions touch-required`, so a security key signs only when it is touched. Written out rather than left to the distribution, because "whatever this build of OpenSSH defaults to" is not something anybody can check |
+| A connection that is not a session yet costs something | `MaxAuthTries 3`, `LoginGraceTime 20`, `MaxSessions 4`, `MaxStartups 10:30:60`, `PerSourcePenalties yes` |
+| Who logged in with which key | `LogLevel VERBOSE`: the key's fingerprint in the journal, at every login |
 | A client that has gone is let go | `ClientAliveInterval 300`, `ClientAliveCountMax 2` |
 | The port | 22. A non-standard port is obscurity, and the firewall already decides who may reach it |
 | SFTP | On. It could only be turned off by deleting the program behind it, and nothing a package ships is deleted ([Q-057](../QUESTIONS.md#settled)) |
@@ -164,6 +167,59 @@ key and where `sshd` is given it, and the keygen's is confined; none confines
 confine every session too. Every drop-in is written by
 [`systemd-unit`](systemd-unit.md), which renders all unit text (§5a).
 
+## Cut to atomos
+
+**Checked:** 2026-10-17
+
+What was read:
+
+- OpenSSH's own [`sshd_config(5)`](https://manpages.debian.org/trixie/openssh-server/sshd_config.5.en.html)
+  as Debian 13 ships it (OpenSSH 10.0p2);
+- the [CIS Debian Linux 13 Benchmark](https://www.cisecurity.org/benchmark/debian_linux)
+  1.0.0, section 5.1, read through the controls of
+  [ansible-lockdown's DEBIAN13-CIS](https://github.com/ansible-lockdown/DEBIAN13-CIS)
+  as of 2026-10-14;
+- [ssh-audit](https://github.com/jtesta/ssh-audit)'s built-in policy *Hardened
+  Debian 13*, version 1, and its scan of the running server;
+- the BSI's [TR-02102-4](https://www.bsi.bund.de/SharedDocs/Downloads/EN/BSI/Publications/TechGuidelines/TG02102/BSI-TR-02102-4.html),
+  version 2026-01, for SSH, and TR-02102-1 for the length of an RSA key.
+
+What was decided:
+
+| For | Decision | Why |
+| --- | --- | --- |
+| Security | Key exchange by `mlkem768x25519-sha256` and `sntrup761x25519-sha512` alone | Nobody can record a session now and read it with a quantum computer later; ssh-audit's Debian 13 policy, CIS 5.1.13. Every OpenSSH since 8.5 (2021) has one of them |
+| Security | `aes256-gcm`, `aes128-gcm`, nothing else | The BSI's two AEAD ciphers; CIS 5.1.6 takes ChaCha20-Poly1305 away for a client without the strict key exchange that answers the Terrapin attack |
+| Security | `DisableForwarding`, `GSSAPIAuthentication no`, `HostbasedAuthentication no`, `IgnoreRhosts yes`, `UsePAM yes`, written out | CIS 5.1.8 to 5.1.11 and 5.1.23, and each a line the oracle has `sshd -T` say back |
+| Security | `RequiredRSASize 3072`, and the check step refuses a shorter key first | The BSI's 3000 bits; a key `sshd` refuses on the machine is a login that fails with nothing at build time saying why |
+| Security | `RekeyLimit 1G 1h` | New session keys after a gibibyte or an hour (TR-02102-4, 3.3.1) |
+| Security | `LogLevel VERBOSE` | The fingerprint of the key each login used, in the journal (CIS 5.1.15) |
+| Security | `Compression no` | zlib in the server is more code a client can feed; ssh-audit's last warning |
+| Stability | `MaxStartups 10:30:60`, `PerSourcePenalties yes`, `MaxAuthTries 3`, `LoginGraceTime 20`, `MaxSessions 4` | A flood of connections that never log in is refused before it costs the machine its logins (CIS 5.1.14, 5.1.17 to 5.1.19); an address that keeps failing is refused for a while |
+| Speed | ML-KEM first among the key exchanges | 6 ms a login over the X25519 exchange it replaces; NTRU Prime, for an older client, 40 ms |
+| Speed | AES-GCM | 3.4 times as fast as ChaCha20-Poly1305 on a processor with AES instructions, which every one atomos runs on has |
+
+Not taken, each with its reason:
+
+- **AES in CTR mode**, which ssh-audit's policy and the BSI allow: it needs a
+  MAC beside it, which GCM does not, and no client that has GCM lacks it.
+- **RSA host keys**, which ssh-audit suggests: the machine has one host key,
+  Ed25519 (Q-128).
+- **A banner** (CIS 5.1.5): it protects nothing a key does not, and tells
+  whoever connects what to expect.
+- **File modes of `0600`** for the configuration (CIS 5.1.1): it holds no
+  secret — who may log in is in `/etc/passwd`, for everyone to read too.
+- **Confining `ssh.service`**, which `systemd-analyze security` scores 9.6:
+  `sshd` is the parent of every login, and a confinement of it is a
+  confinement of every session.
+- **The BSI's NIST curves**: the host key is Ed25519 (Q-128), and the key
+  exchange the hybrids with X25519, which ssh-audit and CIS ask for; the BSI
+  intends to recommend hybrids with ML-KEM once their RFC is out.
+
+The claim `ssh:algorithms` asks the running `sshd` which key exchanges, ciphers
+and MACs it offers, and holds them to these lists. What it costs:
+[measurement 0037](../measurements/0037-ssh.md).
+
 ## Tests
 
 **Mechanism (L1).** `crates/atomos-modules/tests/ssh.rs` runs the planner and the
@@ -213,6 +269,7 @@ level is the one the code assigns:
 | `ssh:denied/<account>` | L2 | For every account the block does not name: `sshd -T -C user=<account>` does not print `allowusers <account>` |
 | `ssh:generated_key/<account>` | L1 | For `keys: generate`: the account's `authorized_keys` holds an `ssh-ed25519` key |
 | `ssh:host_key_ed25519` | L3 | sshd's own reading (`sshd -T`) has exactly one `hostkey`: the credential where the machine keeps it, `/etc/ssh/ssh_host_ed25519_key` where it does not |
+| `ssh:algorithms` | L3 | sshd's own reading (`sshd -T`) offers exactly the key exchanges, ciphers and MACs it was [cut to](#cut-to-atomos), and no others |
 | `ssh:host_key_kept` | L3 | Where the machine keeps it: the credential is there and not empty, and no host key is left in `/etc/ssh` |
 | `hardening:no_private_keys` | L2 | No private key material anywhere in the image. Asked of every image, not only of one with a generated key; on the running machine it excuses `/etc/ssh/ssh_host_*`, which the machine made for itself |
 

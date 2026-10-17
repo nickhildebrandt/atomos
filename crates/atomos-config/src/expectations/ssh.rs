@@ -15,6 +15,18 @@
 use super::{Check, Expectation, Level, Origin};
 use crate::schema::{Config, KeySource, Port, SECURITY_KEY};
 
+/// The key exchange the machine's `sshd` offers: post-quantum hybrids alone
+/// (the `ssh` module's page says why). One list for the module that writes it
+/// and the claim that asks the running server for it.
+pub const SSH_KEX: &str =
+    "mlkem768x25519-sha256,sntrup761x25519-sha512,sntrup761x25519-sha512@openssh.com";
+
+/// The ciphers it offers: AES in GCM alone.
+pub const SSH_CIPHERS: &str = "aes256-gcm@openssh.com,aes128-gcm@openssh.com";
+
+/// The MACs it offers, which an AEAD cipher never uses.
+pub const SSH_MACS: &str = "hmac-sha2-512-etm@openssh.com,hmac-sha2-256-etm@openssh.com";
+
 /// The port SSH answers on. Not configurable: a non-standard port is
 /// obscurity, and the firewall already decides who may reach it.
 const SSH_PORT: u16 = 22;
@@ -43,7 +55,30 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     let mut out = reachability(config, ssh);
     out.extend(access(config, ssh));
     out.extend(host_key(config));
+    out.push(algorithms());
     out
+}
+
+/// The server offers what it was cut to offer and nothing else -- asked of
+/// `sshd` itself, which prints the lists it would offer, as it has read them.
+fn algorithms() -> Expectation {
+    Expectation {
+        id: "ssh:algorithms".to_owned(),
+        level: Level::Three,
+        origin: Origin::defaulted("ssh"),
+        check: Check::CommandSucceeds {
+            argv: vec![
+                "sh".to_owned(),
+                "-c".to_owned(),
+                format!(
+                    "read=$(sshd -T) && \
+                     printf '%s\\n' \"$read\" | grep -qx 'kexalgorithms {SSH_KEX}' && \
+                     printf '%s\\n' \"$read\" | grep -qx 'ciphers {SSH_CIPHERS}' && \
+                     printf '%s\\n' \"$read\" | grep -qx 'macs {SSH_MACS}'"
+                ),
+            ],
+        },
+    }
 }
 
 /// Where the host key `sshd` is given lies where the machine keeps it: the
