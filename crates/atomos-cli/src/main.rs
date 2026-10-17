@@ -407,6 +407,18 @@ fn default_cache() -> Result<PathBuf> {
     cache_under(std::env::var_os("XDG_CACHE_HOME"), std::env::var_os("HOME"))
 }
 
+/// Where results are kept: where `--cache` says, or [`default_cache`].
+///
+/// As an absolute path: the sandbox binds the package cache in from inside a
+/// tree it has moved into, where a relative path names nothing.
+fn cache_root(named: Option<&PathBuf>) -> Result<PathBuf> {
+    match named {
+        Some(named) => std::path::absolute(named)
+            .with_context(|| format!("finding where the cache {} is", named.display())),
+        None => default_cache(),
+    }
+}
+
 /// [`default_cache`], from what the two variables say.
 fn cache_under(
     cache_home: Option<std::ffi::OsString>,
@@ -617,7 +629,17 @@ mod tests {
     //! The one thing this program reads that is neither a configuration nor
     //! part of the image: the init it puts inside one.
 
-    use super::{cache_under, not_an_init};
+    use super::{cache_root, cache_under, not_an_init};
+
+    #[test]
+    fn a_cache_named_from_here_is_named_from_anywhere() {
+        let named = std::path::PathBuf::from("target/cache");
+        let root = cache_root(Some(&named)).expect("found");
+        assert!(root.is_absolute(), "{}", root.display());
+        assert!(root.ends_with("target/cache"));
+        let absolute = std::path::PathBuf::from("/var/cache/atomos");
+        assert_eq!(cache_root(Some(&absolute)).expect("found"), absolute);
+    }
 
     #[test]
     fn the_cache_goes_where_the_user_s_cache_is_and_nowhere_anybody_could_guess() {

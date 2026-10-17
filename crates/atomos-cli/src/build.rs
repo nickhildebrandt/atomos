@@ -134,10 +134,7 @@ fn ready(
 
     // A build that is told to be fresh still keeps what it produces: the point
     // of it is to distrust what is stored, not to stop storing.
-    let root = match asked.cache {
-        Some(cache) => cache.clone(),
-        None => crate::default_cache()?,
-    };
+    let root = crate::cache_root(asked.cache)?;
     let (store, sandbox) = route.step(format!("Open build cache in {}", root.display()), || {
         let store = if fresh {
             Cache::fresh(root.clone())
