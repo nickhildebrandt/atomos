@@ -2374,6 +2374,93 @@ stage_effect() {
 # Dispatch
 # ---------------------------------------------------------------------------
 
+# ---------------------------------------------------------------------------
+# The build directories. Cargo never removes what it built: a change to the
+# dependencies, a feature or a flag gives a unit a new hash and leaves the old
+# one beside it, and with a test binary at a hundred megabytes and more the
+# directory held 252 GB after eleven days (the owner, 2026-10-17: it must not
+# grow like that again). So a whole run starts by removing what no build has
+# used for SWEEP_DAYS -- a unit at a time, everything with its hash together,
+# so that cargo builds again what it finds missing rather than trusting half
+# of it.
+#
+# "Used" is what the file system says was read last. Cargo reads the
+# fingerprint of every unit a build needs, fresh or not, and rustc a crate's
+# incremental state each time it compiles it; with relatime a read is noted at
+# most once a day, which is why the mark is days and not hours. Only files'
+# times are asked: reading a directory, as this does, is itself a read of it.
+# ---------------------------------------------------------------------------
+
+SWEEP_DAYS=3
+
+# Past this, after the sweep, what has not been used for two days goes too:
+# the directory's bound when the last days' builds made more than usual. Two
+# and not one, because a file read this morning may still say yesterday.
+SWEEP_LIMIT_GB=100
+
+gigabytes() { awk -v bytes="$1" 'BEGIN { printf "%.1f", bytes / 1e9 }'; }
+
+# One profile's directory -- target/debug, target/x86_64-unknown-linux-musl/release
+# -- with what it holds that no build has used for $2 days taken out.
+sweep_profile() {
+    local profile="$1" days="$2" entry name hash
+    local -A known=() live=()
+    while IFS= read -r entry; do known["${entry##*-}"]=1; done \
+        < <(find "$profile/.fingerprint" -mindepth 1 -maxdepth 1 -type d -printf '%f\n')
+    while IFS= read -r entry; do live["${entry##*-}"]=1; done \
+        < <(find "$profile/.fingerprint" -mindepth 2 -maxdepth 2 -type f -atime -"$days" -printf '%h\n' | sort -u)
+    for entry in "$profile"/{.fingerprint,build,deps,examples}/*; do
+        [ -e "$entry" ] || continue
+        name="${entry##*/}"
+        hash="${name%%.*}"
+        hash="${hash##*-}"
+        # A name without a unit's hash in it is not one cargo made.
+        [[ "$hash" =~ ^[0-9a-f]{16}$ ]] || continue
+        [ -n "${live[$hash]:-}" ] && continue
+        # What cargo has no fingerprint of is left from a build that stopped
+        # -- or is being made now, by a build that has not written one yet.
+        if [ -z "${known[$hash]:-}" ] \
+            && [ -n "$(find "$entry" -maxdepth 0 -mmin -$((days * 24 * 60)))" ]; then
+            continue
+        fi
+        rm -rf -- "$entry"
+    done
+    [ -d "$profile/incremental" ] || return 0
+    local -A compiled=()
+    while IFS= read -r entry; do compiled["${entry%%/*}"]=1; done \
+        < <(find "$profile/incremental" -mindepth 2 -type f -atime -"$days" -printf '%P\n')
+    for entry in "$profile"/incremental/*; do
+        [ -d "$entry" ] || continue
+        [ -n "${compiled[${entry##*/}]:-}" ] && continue
+        rm -rf -- "$entry"
+    done
+}
+
+# Every profile's directory under a build directory, swept.
+sweep_root() {
+    local profile
+    while IFS= read -r profile; do
+        sweep_profile "${profile%/.fingerprint}" "$2"
+    done < <(find "$1" -maxdepth 4 -type d -name .fingerprint)
+}
+
+sweep_build_directories() {
+    local root before after days
+    for root in "$REPO_ROOT/target" "$REPO_ROOT/fuzz/target"; do
+        [ -d "$root" ] || continue
+        before="$(du -sb "$root" | cut -f1)"
+        days="$SWEEP_DAYS"
+        sweep_root "$root" "$days"
+        after="$(du -sb "$root" | cut -f1)"
+        if [ "$after" -gt $((SWEEP_LIMIT_GB * 1000000000)) ]; then
+            days=2
+            sweep_root "$root" "$days"
+            after="$(du -sb "$root" | cut -f1)"
+        fi
+        note "$(rel "$root"): $(gigabytes "$after") GB, after removing $(gigabytes $((before - after))) GB no build had used for $days days"
+    done
+}
+
 run_stage() {
     local stage="$1"; shift
     FINDINGS=0
@@ -2438,6 +2525,7 @@ if [ $# -eq 0 ]; then
     printf '%satomos — CONTRIBUTING.md pipeline%s' "$BOLD" "$OFF"
     [ "$STRICT" -eq 1 ] && printf ' %s(strict)%s' "$DIM" "$OFF"
     printf '\n'
+    sweep_build_directories
     for stage in "${STAGES[@]}"; do
         if [ "$TIER" = "commit" ] && in_merge_tier "$stage"; then
             printf '\n%s== %s%s\n' "$BOLD" "$stage" "$OFF"

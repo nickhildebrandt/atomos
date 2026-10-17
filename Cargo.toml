@@ -55,6 +55,15 @@ unreachable_pub = "warn"
 [workspace.lints.clippy]
 pedantic = { level = "deny", priority = -1 }
 
+# A debug build keeps the lines and drops the rest of what a debugger reads:
+# a backtrace still names every file and line, and the workspace's tests come
+# to 6.3 GB built instead of 13.4, `atomos` 103 MB instead of 222, in 41
+# seconds instead of 45 ([measurement 0035](docs/measurements/0035-the-build-directory.md)).
+# Nothing here is read by a debugger; `split-debuginfo = "unpacked"` would
+# keep all of it at 6.7 GB, the day something is.
+[profile.dev]
+debug = "line-tables-only"
+
 # The key derivation is deliberately expensive, and an unoptimised build of it
 # is twenty-one times slower again
 # ([measurement 0008](docs/measurements/0008-the-vault-derivation-cost.md)) --

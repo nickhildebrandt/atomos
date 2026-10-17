@@ -950,6 +950,12 @@ The stages are `commit`, `contract`, `format`, `lint`, `unsafe`, `deps`, `docs`,
 `mechanism`, `coverage`, `fuzz`, `effect` — cheap and fast first, so a typo
 fails in seconds rather than after a QEMU boot.
 
+A whole run starts by sweeping the build directories, `target/` and
+`fuzz/target/`: what no build has used for three days goes, and what no build
+has used for two when more than 100 GB are left. Cargo removes nothing it
+built, and a changed dependency or feature makes every unit anew beside the
+old one ([measurement 0035](docs/measurements/0035-the-build-directory.md)).
+
 ### The test stages follow the level hierarchy, not cargo's target kinds
 
 There are two of them and the line between them is §7's:
