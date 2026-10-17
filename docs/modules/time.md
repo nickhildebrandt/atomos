@@ -141,8 +141,8 @@ router's clock answers on the network it serves. The gateway is built without
 its settings, so its served network's address is on no interface and
 `time:answers/` is excused there by name, with the network claims. The port
 claims are answered from a network rather than from inside the machine; the
-daemon in the image reports them as asked elsewhere, and nothing asks them yet
-([Q-144](../QUESTIONS.md#q-144--who-answers-the-claims-only-a-network-can-answer-and-where-build---test-boots)).
+daemon in the image reports them as asked elsewhere, and nothing asks them yet;
+the prober machine that will is decided ([Q-144](../planning/decided.md#q-144--the-prober)).
 
 What is not asked: that the clock is synchronised, which depends on whether
 the machine reaches the pool, and that a client takes the clock its network

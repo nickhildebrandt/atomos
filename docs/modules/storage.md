@@ -134,8 +134,9 @@ makes a pool before the installer exists; the failure is the machine saying so,
 not a fault in the image.
 
 **An encrypted pool's label appears only once it is unlocked** — not built
-either, and what unlocks a first pool that holds the runtime vault is
-[Q-131](../QUESTIONS.md#q-131--what-opens-an-encrypted-first-pool-now-that-the-runtime-vault-lives-on-it).
+either. Its key will be derived from the vault's master key and stored nowhere,
+so that a first pool holding the runtime vault is opened by what opens the vault
+([Q-131](../planning/decided.md#q-131--an-encrypted-first-pool-opens-with-a-derived-key)).
 Its mounts fail the same way.
 
 **A pool is found by its name.** Two pools with one name on one machine — from

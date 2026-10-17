@@ -92,11 +92,12 @@ in the vault's runtime half on the first pool — built, and proven on a virtual
 machine, whose pool the build makes ([decision
 0033](../decisions/0033-the-runtime-vault.md)); an installation's follows as
 soon as its pool exists. What is left is the machine id, which is regenerated
-on every boot until it has a place to be read from before systemd starts
-([Q-130](../QUESTIONS.md#q-130--how-the-machine-id-reaches-the-pool-before-systemd-wants-it))
+on every boot until it has a place to be read from before systemd starts: the
+installer writes it to every ESP when it makes the pool, and `atomos-init`
+reads it from the one the machine booted from ([Q-130](decided.md#q-130--the-machine-id-beside-the-pool-on-the-esp))
 — written up as [the first boot](the-first-boot.md).
 
-**Needs first:** step 2, and Q-130.
+**Needs first:** step 2.
 
 ### 4. The network profiles — and it is not one line
 
@@ -191,9 +192,10 @@ saying yes.
 
 ## What this cut deliberately does not do
 
-- It does not design the installer's interface. That is a piece of work with a
-  person in front of it and belongs with somebody who has one:
-  [Q-139](../QUESTIONS.md#q-139--what-the-installer-looks-like).
+- It does not build the installer's interface, which is decided: one screen
+  per decision, networks given their sockets by plugging the cable in or chosen
+  from a list, and `atomos install --settings <file>` beside the screens
+  ([Q-139](decided.md#q-139--the-installer)).
 - It does not decide where the settings file lives, which is a storage question
   and therefore step 2's.
 - It does not touch the live installer image (master prompt section 17), which

@@ -142,8 +142,8 @@ The two L4 claims are to be asked from the simulated networks, not by the
 daemon inside the image: whether a machine is listening and whether a port
 answers from a network are different questions
 ([what the daemon can answer](../boot/testd.md#what-it-can-answer-and-what-it-cannot)).
-The daemon says so of them, and nothing asks them yet: which machine does, and
-how, is [Q-144](../QUESTIONS.md#q-144--who-answers-the-claims-only-a-network-can-answer-and-where-build---test-boots).
+The daemon says so of them, and nothing asks them yet: a prober machine with a
+card on each network will, decided and not built ([Q-144](../planning/decided.md#q-144--the-prober)).
 
 `services:unit` and `services:state` are asked of the filesystem itself: the
 daemon judges a command by what it prints, and `test` prints nothing.

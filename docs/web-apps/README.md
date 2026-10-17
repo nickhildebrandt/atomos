@@ -4,8 +4,10 @@ The research the master prompt asks for before a web app adapter is built
 (section 4.4): for each of the seven frameworks of section 15, the official
 build and operation route as the framework's own documentation gives it today
 — not the one anybody remembers. Nothing here is built yet; the `web_apps`
-block is still refused as planned, and which Node it runs on is
-[Q-140](../QUESTIONS.md#q-140--which-node-a-web-app-runs-on-and-how-its-packages-are-fetched).
+block is still refused as planned. It will run on **Bun**, not Node.js
+([Q-140](../planning/decided.md#q-140--web-apps-run-on-bun)): whether each of the
+seven builds and runs under Bun is the next research, and the pages below,
+written against Node, are checked again for it.
 
 Researched 2026-10-16 against each framework's own current documentation.
 Every page lists the URLs actually fetched, quotes what decides a point, and

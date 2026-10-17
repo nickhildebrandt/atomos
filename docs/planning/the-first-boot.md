@@ -6,7 +6,7 @@ things in the image pointed at it — the host keys the `ssh` module deliberatel
 does not ship, and the network secrets that stay in the vault — and because the
 wrong version of this is invisible until somebody's client says the host
 identification has changed. What is built is said step by step below; what is
-left is the machine ID's place on the pool.
+left is the machine ID, which lives beside the pool, on the ESP.
 
 Master prompt section 25 leaves exactly two things to the machine: its
 **identity** and its **own keys**. Everything else is decided at build time.
@@ -35,19 +35,20 @@ this whole document is about.
 
 | | | |
 | --- | --- | --- |
-| 1 | `atomos-init` | Unpacks the image into RAM, finds the data partition, hands over to systemd (built) |
+| 1 | `atomos-init` | Unpacks the image into RAM and hands over to systemd (built); before that, reads the machine ID from the ESP it booted from, or writes a random one there on a first boot — **not built**, decided ([Q-130](decided.md#q-130--the-machine-id-beside-the-pool-on-the-esp)) |
 | 2 | The data partition is mounted | Storage: the mounts are built; making the pool is **not** |
-| 3 | The machine ID is read from it, or written there on a first boot | **Not built** — how, [Q-130](../QUESTIONS.md#q-130--how-the-machine-id-reaches-the-pool-before-systemd-wants-it) |
-| 4 | The vault is unlocked — as the image's `vault.unlock` says: a passphrase on the console, a TPM sealed to the boot PCRs, or a virtual machine's hypervisor credential (Q-014, Q-123) | Built for the passphrase and the hypervisor ([decision 0031](../decisions/0031-the-vault-opened-at-boot.md)); the TPM's waits for the installer |
-| 5 | The runtime vault is opened from the first pool's subvolume `atomos-agent`, or made there on a first boot, and holds what the machine keeps (Q-016, Q-128) | Built ([decision 0033](../decisions/0033-the-runtime-vault.md)) |
-| 6 | The host key is made — Ed25519 alone — and handed to the agent, which keeps it; every boot after, the vault holds one and none is made | Built ([`ssh`](../modules/ssh.md)) |
-| 7 | `sshd` starts, given its host key by systemd from the agent, as a credential | Built |
+| 3 | The vault is unlocked — as the image's `vault.unlock` says: a passphrase on the console, a TPM sealed to the boot PCRs, or a virtual machine's hypervisor credential (Q-014, Q-123) | Built for the passphrase and the hypervisor ([decision 0031](../decisions/0031-the-vault-opened-at-boot.md)); the TPM's waits for the installer |
+| 4 | The runtime vault is opened from the first pool's subvolume `atomos-agent`, or made there on a first boot, and holds what the machine keeps (Q-016, Q-128) | Built ([decision 0033](../decisions/0033-the-runtime-vault.md)) |
+| 5 | The host key is made — Ed25519 alone — and handed to the agent, which keeps it; every boot after, the vault holds one and none is made | Built ([`ssh`](../modules/ssh.md)) |
+| 6 | `sshd` starts, given its host key by systemd from the agent, as a credential | Built |
 
 ### Why the machine ID is not in the vault and the host keys are
 
 The machine ID is not a secret — it is in the journal's own file names — and
-systemd wants it before anything this project runs. It lives on the data
-partition. A host key *is* a secret, is wanted late, and is worth a partition
+systemd wants it before anything this project runs but `atomos-init`. It lives
+beside the data partition, on the ESP, where `atomos-init` can read it before
+systemd starts, and where it is open on a machine whose pool is encrypted
+(Q-130: Q-128 first put it on the pool). A host key *is* a secret, is wanted late, and is worth a partition
 that cannot be read out of a stolen disk. Two different problems, two different
 answers, and saying so here stops somebody from unifying them later on the
 grounds that both are "identity".
@@ -75,7 +76,7 @@ intended:
 ## The fallback: a machine with no runtime vault
 
 A machine with no pool — a network-booted one, a stateless virtual machine —
-has no runtime half, so step 6 cannot store anything. Neither can one whose
+has no runtime half, so step 5 cannot store anything. Neither can one whose
 vault nothing opens at boot yet: a TPM's waits for the installer, and the
 summary says so under "Not built yet" (`ssh: host key`). The defined behaviour
 is:
@@ -118,9 +119,10 @@ undone for the other two:
 ## What is blocked on what
 
 Step 2 is the storage block, which a virtual machine has (its pools are made by
-the build) and an installation waits for the installer to have. Step 3 waits
-for an answer: [Q-130](../QUESTIONS.md#q-130--how-the-machine-id-reaches-the-pool-before-systemd-wants-it).
-Steps 4 to 7 are built — the vault's file and cryptography
+the build) and an installation waits for the installer to have. Step 1's
+machine ID is decided and not built: `atomos-init` reads it from the ESP, and
+the installer writes it to every ESP when it makes the pool ([Q-130](decided.md#q-130--the-machine-id-beside-the-pool-on-the-esp)).
+Steps 3 to 6 are built — the vault's file and cryptography
 ([decision 0012](../decisions/0012-the-vault-format.md)), unlocking it at boot
 ([0031](../decisions/0031-the-vault-opened-at-boot.md)), and its runtime half
 with the host key in it ([0033](../decisions/0033-the-runtime-vault.md)) — and

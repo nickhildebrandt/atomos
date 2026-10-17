@@ -201,7 +201,7 @@ passes: the machine asks itself, on the loopback dnsmasq always answers on, and
 is answered. The test requires that no unit failed to start, dnsmasq included.
 The port claims are answered from a network rather than from inside the
 machine, and the daemon in the image reports them as asked elsewhere — nothing
-asks them yet ([Q-144](../QUESTIONS.md#q-144--who-answers-the-claims-only-a-network-can-answer-and-where-build---test-boots)).
+asks them yet; the prober machine that will is decided ([Q-144](../planning/decided.md#q-144--the-prober)).
 
 dnsmasq itself is asked about every file this build writes for it, by
 `dnsmasq_reads_every_file_this_build_writes_for_it`

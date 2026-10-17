@@ -109,6 +109,6 @@ machine's pool waits for the installer.
 ## What is blocked on what
 
 Pieces 1, 2, 4 and 5 are built. Piece 3 needs the installer, and so does an
-installed machine's pool. What opens an encrypted first pool, now that the
-runtime vault lives on it, is
-[Q-131](../QUESTIONS.md#q-131--what-opens-an-encrypted-first-pool-now-that-the-runtime-vault-lives-on-it).
+installed machine's pool. An encrypted first pool, which holds the runtime
+vault, opens with a key derived from the vault's master key and stored nowhere
+— decided, not built ([Q-131](decided.md#q-131--an-encrypted-first-pool-opens-with-a-derived-key)).
