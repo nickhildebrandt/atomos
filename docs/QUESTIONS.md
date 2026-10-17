@@ -204,6 +204,136 @@ c. **All of them.** As b, and `sshd`'s database kept from being made — a
 fourth is `sshd`'s own accounting, one row per login, in memory, and the day
 Debian's `sshd` takes a setting for it, it goes too.
 
+## Q-146 — What `atomos build --test` does with an image `atomos test` cannot drive alone
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-10-17 |
+| **Area** | Q-144's `build --test`, [`atomos test`](cli.md#atomos-test-image), the acceptance tests |
+| **Status** | open — `atomos test <image>` is built; `build --test` still only builds the test fitting |
+
+Q-144 decided that `atomos build --test` boots what it built beside the prober
+and that a failed claim fails the build. `atomos test <image>` now does exactly
+that run on any image, so `build --test` would be the build and then that run.
+Three things meet it that the run cannot give by itself:
+
+- **A vault that opens at boot.** A machine whose vault opens by a passphrase
+  typed at its console, or handed by the hypervisor, waits at boot for the
+  passphrase. The build carries the vault sealed; nothing in the run knows the
+  passphrase.
+- **What the prober does not stand for yet.** A PPPoE uplink, a trunk; a
+  network bound to no socket. `atomos test` refuses what it cannot wire, and a
+  PPPoE network would come up on nothing.
+- **The acceptance tests** build their images with `--test` in order to boot
+  them their own way: with a PPPoE concentrator, a passphrase typed on the
+  serial line, a screen read back, a second disk. And a machine without KVM —
+  a CI runner in a container — could no longer build a test image at all.
+
+a. **Build, then the run, always.** The passphrase is asked once, as `vault
+   set` asks it (or read from standard input with `--yes`), and handed to the
+   machine the way its vault opens; what the prober cannot stand for is said
+   per claim as not asked; what cannot be wired is refused before the build,
+   as `atomos test` refuses it. A machine without QEMU and KVM cannot build a
+   test image, and is told so before anything is built. The acceptance tests
+   keep `build --test` and gain the generic run before their own boot — about
+   a minute and a half each.
+b. **Build, then the run where it can be run.** As a, but a machine without
+   QEMU or KVM builds the test image and says, as a warning, that it was not
+   run and why — the image is not what failed.
+c. **Two verbs.** `build --test` stays the test fitting and nothing more;
+   `atomos test` runs it; a build that runs it too is asked for in so many
+   words (`atomos build --test --run`, or a verb of its own).
+
+**My recommendation: a.** It is what Q-144 says, and it gives a test image only
+to someone who will know whether it holds. The acceptance tests then prove the
+generic run on every image they build, which is more testing for a minute and a
+half; the runner in a container is the one place that loses, and it was never
+going to boot anything.
+
+## Q-147 — The user's own assertions: their shape in the configuration
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-10-17 |
+| **Area** | the schema, the claims, the daemon and the prober; the owner's "Unit Test Your Operating System" (2026-10-17) |
+| **Status** | open — nothing built |
+
+The owner: the user can state assertions of their own. Every claim so far is derived
+from what the configuration declares; the user's own is something only they
+know: the intranet page answers with its title from the private network, a
+backup job leaves a file, a name resolves to the address the office expects,
+port 5432 does not answer from the uplink. Wherever it is written, it should
+travel with the image the way the derived claims do — in `.claims` — be asked
+by the daemon from inside or by the prober from a network, and fail the run
+naming its line.
+
+a. **Typed assertions, in the configuration's words.** A `tests:` block, each
+   entry a name, where it is asked from (a network, or inside when absent),
+   and one of the kinds the daemon and the prober answer — `port`, `route`,
+   `resolves`, `http` (a URL, a status, text it contains), `file` (exists,
+   contains), `unit` (active) — with what is expected:
+
+   ```yaml
+   tests:
+     - name: the intranet answers
+       from: private
+       http: https://intranet.example.com/
+       expect: { status: 200, contains: Lobby }
+     - name: the database is not reachable from outside
+       from: uplink
+       port: tcp/5432
+       expect: closed
+   ```
+
+b. **Commands only.** A program and its arguments (no shell, as §15.7 asks of
+   a variable's command), run inside the test image, and the exit status or
+   text it must print. The most powerful and the least meaningful: nothing is
+   asked from a network, and a failure says only that a command printed
+   something else.
+c. **Both.** The kinds of a, and `command` from b for whatever has no kind —
+   inside only, never through a shell.
+
+**My recommendation: c.** The typed kinds are what makes an assertion
+something atomos understands — the prober can ask it from a network, the
+summary can say what was expected in the configuration's own words — and a
+command is the way out for what nobody has written a kind for yet. Each
+assertion is a claim like the derived ones: `test:<name>`, level 4, its line
+as its origin.
+
+## Q-148 — The derived variations: what the separate run varies
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-10-17 |
+| **Area** | `atomos test`, the prober; the owner's "Unit Test Your Operating System" (2026-10-17), the master prompt's pairwise rule |
+| **Status** | open — nothing built |
+
+The owner: atomos also derives, from the context of the file, every sensible
+test permutation by itself, and offers them in a separate atomos test. The
+master prompt asks for pairwise combinations rather than all of them.
+Two different things can vary:
+
+- **The world around one image**: the uplink's DHCP slow or silent, the
+  upstream resolvers down, a network unplugged and plugged back, a PPPoE
+  session dropped and redialled, the machine rebooted, a pool full. One build,
+  several boots; what is asked is whether the claims hold again afterwards —
+  and the ones that cannot, say why.
+- **The configuration**: each optional block and switch on and off — DHCP or
+  a fixed address, tagged or not, a pool or none — pairwise, each combination
+  built and tested.
+
+a. **The world.** `atomos test <image> --variations` boots the same image once
+   per derived condition, the prober changing the world between them.
+b. **The configuration.** `atomos test <config> --variations` derives the
+   pairwise combinations of its switches and builds and tests each.
+c. **Both, the world first.**
+
+**My recommendation: c, the world first.** It tests the user's own image in
+the conditions it will meet, costs boots rather than builds, and the prober
+already stands on every wire. Varying the configuration is mostly a test of
+atomos — the second level of the owner's three — and belongs in our own test
+suite first, where it costs no user a build per combination.
+
 ## Q-149 — What `atomos-first-boot.service` is for, now that the identity lives elsewhere
 
 | Field | Content |
