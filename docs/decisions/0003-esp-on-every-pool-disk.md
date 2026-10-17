@@ -68,7 +68,8 @@ rollback.
   halfway. That failure is reported per disk rather than aggregated, because
   "update failed" does not tell an operator which disk to look at.
 - The size limit from [decision 0002](0002-efi-size-limit.md) applies per ESP,
-  unchanged: each one is FAT32. And every ESP is one size, room for a UKI at
-  that limit (Q-097, CONTRIBUTING §14a).
+  unchanged: each one is FAT32. And every ESP has room for a UKI at that
+  limit, and for three versions of the one it holds (Q-138, CONTRIBUTING
+  §14a).
 - Disk replacement has to create and populate an ESP on the new disk before the
   pool is considered whole again.

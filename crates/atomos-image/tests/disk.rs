@@ -12,7 +12,7 @@
 use std::process::Command;
 
 use atomos_image::btrfs::{self, Filesystem, Subvolume};
-use atomos_image::disk::{self, Data, ESP, Layout};
+use atomos_image::disk::{self, Data, Layout, SMALLEST_ESP};
 use atomos_image::gpt::Guid;
 
 fn guid(last: u8) -> Guid {
@@ -41,11 +41,15 @@ fn two_pools() -> Vec<Data> {
 
 #[test]
 fn everything_starts_on_a_mebibyte_and_the_disk_is_the_sum() {
-    let placed = disk::place(ESP, &two_pools());
+    let placed = disk::place(SMALLEST_ESP, &two_pools());
 
-    assert_eq!(placed.esp, (2048, ESP / 512), "the ESP first, at one MiB");
+    assert_eq!(
+        placed.esp,
+        (2048, SMALLEST_ESP / 512),
+        "the ESP first, at one MiB"
+    );
     let (data, logs) = (placed.data[0], placed.data[1]);
-    assert_eq!(data.0, 2048 + ESP / 512, "straight after the ESP");
+    assert_eq!(data.0, 2048 + SMALLEST_ESP / 512, "straight after the ESP");
     assert_eq!(data.1, 512 * 2048);
     assert_eq!(logs.0 % 2048, 0, "aligned, although the one before was not");
     assert!(logs.0 >= data.0 + data.1);
@@ -61,17 +65,17 @@ fn everything_starts_on_a_mebibyte_and_the_disk_is_the_sum() {
 #[test]
 fn a_machine_with_no_pools_is_a_disk_with_only_the_esp() {
     // The stateless VM (Q-063): nothing but the ESP.
-    let placed = disk::place(ESP, &[]);
+    let placed = disk::place(SMALLEST_ESP, &[]);
     assert_eq!(placed.data, Vec::<(u64, u64)>::new());
     assert_eq!(
         placed.sectors,
-        (2048 + ESP / 512 + 33).next_multiple_of(2048)
+        (2048 + SMALLEST_ESP / 512 + 33).next_multiple_of(2048)
     );
 }
 
 #[test]
 fn the_disk_stores_what_is_on_it_and_not_the_room_around_it() {
-    // Four gibibytes of ESP and seven hundred mebibytes of empty partitions, and a
+    // Five gibibytes of ESP and seven hundred mebibytes of empty partitions, and a
     // file of about the size of what was actually written.
     let uki = vec![0xAB; 3 * 1024 * 1024];
     let mut out = Vec::new();
@@ -123,7 +127,7 @@ fn a_pool_s_filesystem_is_on_its_partition_where_the_kernel_looks() {
         data,
     };
     let laid = disk::lay_out(&layout).expect("laid out");
-    let first = disk::place(ESP, &layout.data).data[0].0 * 512;
+    let first = disk::place(SMALLEST_ESP, &layout.data).data[0].0 * 512;
     let extents = laid.extents(&layout.data);
 
     let superblock = extents
@@ -139,7 +143,7 @@ fn a_pool_s_filesystem_is_on_its_partition_where_the_kernel_looks() {
             "the piece at {offset} is on the partition"
         );
     }
-    let second = disk::place(ESP, &layout.data).data[1];
+    let second = disk::place(SMALLEST_ESP, &layout.data).data[1];
     let (start, end) = (second.0 * 512, (second.0 + second.1) * 512);
     assert!(
         !extents
@@ -150,13 +154,51 @@ fn a_pool_s_filesystem_is_on_its_partition_where_the_kernel_looks() {
 }
 
 #[test]
-fn the_esp_is_one_size_room_for_the_largest_uki_there_can_be() {
-    // Q-097: the same on every disk, whatever the UKI on it holds -- FAT32's
-    // largest file, which decision 0002 makes the UKI's limit, and room for
-    // the filesystem around it. That a volume of this size holds that file is
-    // the FAT writer's own test.
-    assert_eq!(ESP, u64::from(u32::MAX) + 1 + 64 * 1024 * 1024);
-    assert_eq!(ESP % (1024 * 1024), 0, "a whole number of mebibytes");
+fn the_esp_holds_three_images_half_again_as_large_and_never_less_than_five_gibibytes() {
+    // Q-138: max(5 GiB, 3 × (1.5 × the UKI) + 2 × the configuration files).
+    // Five gibibytes is the largest UKI there can be -- FAT32's largest file,
+    // decision 0002's limit -- and one of room; that a volume of that size
+    // holds that file is the FAT writer's own test.
+    const MIB: u64 = 1 << 20;
+    assert_eq!(SMALLEST_ESP, 5 * 1024 * MIB);
+    assert_eq!(disk::esp_size(0, 0), SMALLEST_ESP);
+    assert_eq!(disk::esp_size(220 * MIB, 0), SMALLEST_ESP, "a UKI of today");
+    assert_eq!(disk::esp_size(2 * 1024 * MIB, 0), 9 * 1024 * MIB);
+    assert_eq!(
+        disk::esp_size(2 * 1024 * MIB, 512 * MIB),
+        10 * 1024 * MIB,
+        "and twice what else is on it"
+    );
+    // The largest UKI there can be, with room for three of its successors.
+    let largest = u64::from(u32::MAX);
+    assert!(disk::esp_size(largest, 0) >= largest * 9 / 2);
+    // Always whole mebibytes, rounded up and never down.
+    for uki in [1_234_567_891, 1_500_000_001, 3_000_000_007] {
+        let size = disk::esp_size(uki, 3);
+        assert_eq!(size % MIB, 0, "{uki}");
+        assert!(size >= uki * 9 / 2 + 6, "{uki}");
+        assert!(size < uki * 9 / 2 + 6 + MIB + 1, "{uki}");
+    }
+}
+
+#[test]
+fn a_disk_s_esp_is_the_size_its_uki_asks_for() {
+    // The layout asks the formula for its ESP: a UKI of today's size gets
+    // the smallest, and the disk is that and its table. What a larger UKI
+    // gets is the formula's own test, above.
+    let uki = vec![0x5A; 2 * 1024 * 1024];
+    let laid = disk::lay_out(&Layout {
+        guid: guid(0),
+        esp: guid(1),
+        uki: &uki,
+        data: Vec::new(),
+    })
+    .expect("laid out");
+    assert_eq!(
+        laid.sectors(),
+        (2048 + SMALLEST_ESP / 512 + 33).next_multiple_of(2048),
+        "a small UKI, the smallest ESP"
+    );
 }
 
 #[test]
@@ -221,7 +263,7 @@ fn the_whole_disk_reads_back_as_firmware_and_a_kernel_would() {
         ],
     ))
     .expect("text");
-    let placed = disk::place(ESP, &two_pools());
+    let placed = disk::place(SMALLEST_ESP, &two_pools());
     let expected = [placed.esp, placed.data[0], placed.data[1]];
     let found: Vec<(u64, u64)> = listed
         .lines()

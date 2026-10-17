@@ -767,10 +767,11 @@ fn a_vm_disk_boots_through_its_own_partition_table() {
         probe["partitions"], "2",
         "the ESP and the data partition:\n{said}"
     );
-    // The ESP is exactly the size the table gave it, in sectors.
+    // The ESP is exactly the size the table gave it, in sectors: the one its
+    // UKI asks for (Q-138).
     assert_eq!(
         probe["esp"],
-        (atomos_image::disk::ESP / 512).to_string(),
+        (atomos_image::disk::esp_size(uki.len() as u64, 0) / 512).to_string(),
         "{said}"
     );
 }

@@ -5,7 +5,7 @@
 //!
 //! Every disk format a build writes (Q-085) describes the same disk -- the GUID
 //! partition table, the ESP with the UKI on it, and empty partitions -- and
-//! most of that disk is nothing: an ESP four gibibytes large holds a UKI and
+//! most of that disk is nothing: an ESP five gibibytes large holds a UKI and
 //! its tables, a data partition holds nothing at all until a first boot makes
 //! a filesystem on it. So the disk is described as its pieces, and each format
 //! decides how to say that the rest is zeroes: `qcow2` and `vmdk` do not store

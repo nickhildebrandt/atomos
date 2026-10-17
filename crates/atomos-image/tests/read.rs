@@ -173,7 +173,7 @@ fn what_is_no_image_is_refused_by_what_it_lacks() {
 
     // A disk whose ESP holds no boot file.
     let raw = written(&at, Format::Raw, &uki());
-    let (esp, _) = disk::place(disk::ESP, &[]).esp;
+    let (esp, _) = disk::place(disk::SMALLEST_ESP, &[]).esp;
     let boot: [u8; 512] = peek(&raw, esp * 512);
     let reserved = u64::from(u16::from_le_bytes([boot[14], boot[15]]));
     let tables =
@@ -258,7 +258,7 @@ fn what_a_file_says_of_itself_does_not_make_the_reader_allocate_or_go_round() {
 
     // A root directory whose chain leads back to itself.
     let raw = written(&at, Format::Raw, &uki);
-    let (esp, _) = disk::place(disk::ESP, &[]).esp;
+    let (esp, _) = disk::place(disk::SMALLEST_ESP, &[]).esp;
     let boot: [u8; 512] = peek(&raw, esp * 512);
     let reserved = u64::from(u16::from_le_bytes([boot[14], boot[15]]));
     let root = u32::from_le_bytes(boot[44..48].try_into().expect("four"));

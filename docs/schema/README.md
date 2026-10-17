@@ -318,9 +318,9 @@ with the UKI on it, and **one partition per pool**, in the order `storage`
 declares them, **each made a btrfs filesystem by the build** — the pool's name
 as its label, its subvolumes in it — so that the machine finds and mounts it at
 its first boot as an installed machine finds its pools (Q-114,
-[the pool's filesystem](../output/btrfs.md)). The ESP is 4 GiB and 64 MiB, on
-every disk and for every build — room for the largest UKI FAT32 can hold — and
-the disk is the sum.
+[the pool's filesystem](../output/btrfs.md)). The ESP is at least 5 GiB — room
+for the largest UKI FAT32 can hold and a gibibyte — and three times half again
+the UKI where that is more (Q-138); the disk is the sum.
 
 What the build cannot make is refused: a VM's pool is not `encrypted` — a key
 the build encrypted it with would be a key the build keeps, and the hypervisor

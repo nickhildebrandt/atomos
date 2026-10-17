@@ -77,7 +77,7 @@ implementation: `mtools`, `partx`, and `qemu-img` for the last one, which also
 converts the file back to raw and finds the bytes that were written.
 
 Above them, [`disk`](../../crates/atomos-image/src/disk.rs) lays the disk out:
-the ESP at one mebibyte, 4 GiB and 64 MiB on every disk (Q-097), then one partition per pool in
+the ESP at one mebibyte, at least 5 GiB and larger for a larger UKI (Q-138), then one partition per pool in
 declaration order, every one aligned to a mebibyte, the disk the sum plus the
 backup table. Each pool's partition holds the empty btrfs filesystem the build
 writes for it ([its format](../output/btrfs.md),

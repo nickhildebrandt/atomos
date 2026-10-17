@@ -7,9 +7,9 @@ those on it*.
 
 ## Why qcow2 and not a raw disk
 
-Because most of a disk is nothing. An ESP here is 4 GiB and 64 MiB — room for
-the largest UKI there can be (Q-097) — and holds one UKI of a few hundred
-megabytes; a data partition that a first boot will put a filesystem on holds
+Because most of a disk is nothing. An ESP here is at least 5 GiB — room for
+the largest UKI there can be and for three versions of this one (Q-138) — and
+holds one UKI of a few hundred megabytes; a data partition that a first boot will put a filesystem on holds
 nothing at all.
 
 A raw image is that size on disk and that size to copy. A qcow2 holds only the

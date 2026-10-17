@@ -314,6 +314,11 @@ journal.
 
 ## Q-138 — The ESP's size follows the UKI (replaces Q-097)
 
+**Built:** the size, on every disk a build writes —
+[`disk::esp_size`](../../crates/atomos-image/src/disk.rs); nothing but the UKI
+is on the ESP at build time. **Left:** the update's room check and what counts
+as a successful start, which come with updates and the installer.
+
 **Dynamic.**
 
 > ESP = max(5 GiB, 3 × (1.5 × the current UKI's size) + 2 × the size of the

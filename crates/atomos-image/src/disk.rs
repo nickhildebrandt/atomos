@@ -21,7 +21,7 @@
 //!
 //! | | |
 //! | --- | --- |
-//! | The ESP | [`ESP`], always: room for the largest UKI there can be and the filesystem around it, the same for every build and every format (Q-097). A qcow2 stores only what is written, so the room costs nothing on disk |
+//! | The ESP | [`esp_size`]: room for three versions of an image half again as large as this one, and never less than [`SMALLEST_ESP`] -- the largest UKI there can be and a gibibyte (Q-138). The same in every format; a qcow2 stores only what is written, so the room costs nothing on disk |
 //! | A data partition | What the configuration says, at the level of the VM image — a real machine's pools are sized by its disks, which a build does not know |
 //! | The disk | The sum: the table, the ESP, every partition aligned to a mebibyte, and the backup table at the end |
 //!
@@ -41,22 +41,32 @@ use crate::sparse::{Disk, Extent, SECTOR};
 /// Where everything is aligned: one mebibyte, in sectors.
 const ALIGNMENT: u64 = 2048;
 
-/// The EFI System Partition, the same size on every disk (Q-097): the largest
-/// UKI there can be -- FAT32's largest file, which [decision 0002] makes the
-/// UKI's limit -- and 64 MiB for the filesystem around it.
-///
-/// Fixed rather than worked out from the UKI: an ESP that is one size for
-/// every build and every format is one an operator can predict, and the UKI
-/// carries the whole root filesystem, so a size worked out from it moved with
-/// every package. A UKI cannot outgrow it: one that would not fit on FAT32 is
-/// refused when it is made.
+/// The smallest EFI System Partition there is, whatever is on it (Q-138):
+/// the largest UKI there can be -- FAT32's largest file, which [decision
+/// 0002] makes the UKI's limit -- and a gibibyte of room, which holds the
+/// filesystem's own tables many times over.
 ///
 /// [decision 0002]: ../../../docs/decisions/0002-efi-size-limit.md
-pub const ESP: u64 = (4 << 30) + HEADROOM;
+pub const SMALLEST_ESP: u64 = 5 << 30;
 
-/// What an ESP holds beyond the UKI: its reserved sectors, two tables and its
-/// directories -- about nine mebibytes at this size -- with room to spare.
-const HEADROOM: u64 = 64 << 20;
+/// The EFI System Partition for a UKI of `uki` bytes and `configuration`
+/// bytes of configuration files beside it on the ESP (Q-138):
+///
+/// > ESP = max(5 GiB, 3 × (1.5 × the UKI's size) + 2 × the configuration
+/// > files' size)
+///
+/// -- room for three versions of an image half again as large as this one,
+/// which is what an update and the version it can fall back to need, in whole
+/// mebibytes. A UKI cannot outgrow its own: one that would not fit on FAT32 is
+/// refused when it is made.
+#[must_use]
+pub fn esp_size(uki: u64, configuration: u64) -> u64 {
+    let room = uki
+        .saturating_mul(9)
+        .div_ceil(2)
+        .saturating_add(configuration.saturating_mul(2));
+    room.max(SMALLEST_ESP).next_multiple_of(1 << 20)
+}
 
 /// Where the firmware looks for the program it starts.
 const BOOT_FILE: &str = "EFI/BOOT/BOOTX64.EFI";
@@ -151,11 +161,15 @@ pub struct Laid<'a> {
 /// [`Error`] for a UKI the ESP cannot hold, or a layout the table cannot
 /// describe.
 pub fn lay_out<'a>(layout: &Layout<'a>) -> Result<Laid<'a>, Error> {
-    let placed = place(ESP, &layout.data);
+    // Nothing but the UKI goes on the ESP at build time: the machine ID is
+    // written there at boot (Q-130), thirty-three bytes the mebibytes the
+    // size is rounded to hold many times over.
+    let placed = place(esp_size(layout.uki.len() as u64, 0), &layout.data);
 
     // A FAT32 volume of exactly the ESP's size, holding one file. A UKI is
-    // below four gibibytes, so its partition is far below the two tebibytes a
-    // count of sectors stops fitting at.
+    // below four gibibytes, so its partition -- four and a half times that at
+    // most -- is far below the two tebibytes a count of sectors stops fitting
+    // at.
     let esp_sectors = u32::try_from(placed.esp.1).unwrap_or(u32::MAX);
     let boot = File {
         path: BOOT_FILE,

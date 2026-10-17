@@ -23,7 +23,7 @@ lays out the pools on the machine's own disks — and the build says so beside t
 file and as a warning:
 
 ```
-  raw:          gw.img, 4362076160 bytes -- ONLY THE ESP: a boot stick, not an installed system
+  raw:          gw.img, 5370806272 bytes -- ONLY THE ESP: a boot stick, not an installed system
 ```
 
 **Every identifier on a disk is derived from the configuration** — the table's,
@@ -36,7 +36,8 @@ other, so each is written on a thread of its own, the UKI itself among them
 `vmdk` 0.28 s, `vhd` 2.7 s, `raw` 2.7 s — all four together 2.7 s rather than the
 5.8 s of one after another. A `raw` or `vhd` file is recorded by the hash
 `sha256sum` gives it, holes included, which is most of that time: 6.5 GB, nearly
-all of it the 4 GiB ESP's empty space.
+all of it the ESP's empty space — measured when the ESP was 4 GiB; at 5 GiB
+there is a fifth more of it to hash.
 
 ## vmdk, stream-optimised
 
