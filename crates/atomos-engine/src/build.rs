@@ -666,6 +666,13 @@ fn fit_for_a_test(config: &Config, rootfs: &mut Rootfs, testd: &[u8]) -> Result<
             0o644,
         )
         .map_err(tree)?;
+    rootfs
+        .write(
+            NETWORKS,
+            expectations::wire::networks(config).as_bytes(),
+            0o644,
+        )
+        .map_err(tree)?;
 
     rootfs
         .write(
@@ -959,6 +966,10 @@ const SERIAL_ASKING_UNIT: &str = "[Unit]\n\
 
 /// And the claims it answers.
 const CLAIMS: &str = "/usr/lib/atomos/expectations";
+
+/// And the networks the configuration declares, which the prober on the other
+/// end of the wires reads (Q-144).
+const NETWORKS: &str = "/usr/lib/atomos/networks";
 
 /// Fetch the base image, derive the plan, and run the steps.
 ///

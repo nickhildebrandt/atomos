@@ -14,7 +14,7 @@
 //! agrees with itself.
 
 use super::{Check, Expectation, Level};
-use crate::schema::Port;
+use crate::schema::{Config, Port, Role};
 
 /// Every claim, as the file the daemon reads.
 #[must_use]
@@ -28,6 +28,54 @@ pub fn write(claims: &[Expectation]) -> String {
         let mut fields = vec![claim.id.clone(), level(claim.level).to_owned(), origin];
         fields.extend(check(&claim.check));
 
+        out.push_str(
+            &fields
+                .iter()
+                .map(|field| escape(field))
+                .collect::<Vec<_>>()
+                .join("\t"),
+        );
+        out.push('\n');
+    }
+    out
+}
+
+/// The networks a configuration declares, as the prober reads them: one line
+/// each -- its name, `provider` or `consumer`, its address as written
+/// (`dhcp`, `pppoe` or an address with its prefix), its VLAN id or `-`,
+/// `public` or `-`, and the range it hands out or `-` -- tab-separated and
+/// escaped as the claims are.
+///
+/// What a claim cannot say: which networks there are, and what this machine
+/// is on each, which a machine standing on the other end of every wire needs
+/// before it can ask anything.
+#[must_use]
+pub fn networks(config: &Config) -> String {
+    let mut out = String::new();
+    for network in &config.networks {
+        let fields = [
+            network.name.value.clone(),
+            match network.role.value {
+                Role::Provider => "provider",
+                Role::Consumer => "consumer",
+            }
+            .to_owned(),
+            network.address.value.clone(),
+            network
+                .vlan
+                .as_ref()
+                .map_or_else(|| "-".to_owned(), |vlan| vlan.value.to_string()),
+            if network.marked_public().is_some() {
+                "public"
+            } else {
+                "-"
+            }
+            .to_owned(),
+            network
+                .dhcp
+                .as_ref()
+                .map_or_else(|| "-".to_owned(), |dhcp| dhcp.range.value.clone()),
+        ];
         out.push_str(
             &fields
                 .iter()
@@ -252,6 +300,25 @@ mod tests {
             written,
             "area:facet\t2\tsystem.hostname:17\tcommand-contains\tgw01.example\thostname\t--fqdn\n"
         );
+    }
+
+    #[test]
+    fn the_networks_are_a_line_each_as_the_document_shows() {
+        let config = crate::parse(
+            "gw.yaml",
+            "name: gw\nnetworks:\n  - name: uplink\n    role: consumer\n    address: dhcp\n    \
+             public: true\n  - name: private\n    role: provider\n    vlan: 10\n    \
+             address: 192.168.10.1/24\n    dhcp:\n      range: 192.168.10.100-192.168.10.200\n\
+             dns:\n  upstream: [9.9.9.9, 149.112.112.112]\n",
+        )
+        .expect("parses");
+        // The example in the document, which is the specification.
+        let documented: Vec<&str> = include_str!("../../../../docs/boot/testd.md")
+            .lines()
+            .skip_while(|line| !line.starts_with("uplink\t"))
+            .take_while(|line| !line.starts_with("```"))
+            .collect();
+        assert_eq!(super::networks(&config), documented.join("\n") + "\n");
     }
 
     #[test]

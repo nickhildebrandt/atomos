@@ -119,6 +119,30 @@ An unknown kind is **not** ignored: it is reported as a claim this daemon does
 not understand, which is what a version mismatch between the two halves looks
 like and is worth seeing.
 
+### The networks beside it
+
+A test image carries a second file beside the claims,
+`/usr/lib/atomos/networks`: the networks its configuration declares, one line
+each, escaped as the claims are —
+
+```
+<name>	<provider or consumer>	<address>	<VLAN id or ->	<public or ->	<range or ->
+```
+
+— the address as the configuration writes it: `dhcp`, `pppoe`, or an address
+with its prefix. For example, a router that joins the network it reaches the
+world through and runs one of its own, tagged:
+
+```
+uplink	consumer	dhcp	-	public	-
+private	provider	192.168.10.1/24	10	-	192.168.10.100-192.168.10.200
+```
+
+The daemon on the machine itself does not read it: it is for the prober on the
+other end of the wires ([the prober](../planning/the-prober.md)), which has to
+know which networks there are and what this machine is on each before it can
+ask anything a claim says.
+
 ### Two implementations, one specification
 
 The build writes this format and `atomos-testd` reads it, and **neither depends
