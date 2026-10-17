@@ -18,6 +18,7 @@ appears in the code but nowhere in [the schema's pages](../schema/README.md)
 | Prerequisites | Which other modules must run first, and why |
 | Declared ports | What it registers with the firewall, and from which network it can be opened |
 | Hardening | Which directives it applies and which it deliberately does not |
+| Cut to atomos | For a module that runs a daemon, Debian's own settings and the journal: what was read, what was decided for security, stability and speed, the measurement, and when it was last checked ([§12e](../../CONTRIBUTING.md#12e-every-service-is-cut-to-atomos)) |
 | Tests | Every assertion it brings, with its level and what that level proves |
 | Pitfalls | The things that cost someone an afternoon |
 | Example | Minimal, then realistic |

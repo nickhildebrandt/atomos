@@ -1645,6 +1645,45 @@ booted test machine is asked by `journal:no_log_files` whether anything under
 journald read every line atomos wrote for it; the package step's real install
 checks that installing something leaves no log file.
 
+## §12e Every service is cut to atomos
+
+The owner's rule (2026-10-17), and not one to argue with:
+
+> **Every service and every application atomos ships or makes installable —
+> databases, web servers, everything — and Debian itself are configured
+> exactly for atomos**: as secure as they can be, with the least exposed; as
+> stable as this document asks; logging as §12d says; and as fast as the
+> software they actually run beside allows — at every level, the kernel, every
+> program, every module.
+
+Secure **and** fast: neither is bought with the other. For each of them the work
+is four steps, and it is never finished:
+
+1. **Research** what its own documentation, its distribution and the recognised
+   guides — the vendor's own, the CIS benchmark for Debian, the BSI's — say
+   today, and write down where, with the date it was read.
+2. **Implement** it as atomos's configuration beside the package's (§12a), every
+   decision with its reason.
+3. **Measure and test both halves**: what it exposes — its `systemd-analyze
+   security` score, what it listens on, what a scanner says of it — and what it
+   costs, as a measurement (§13) the page links to.
+4. **Check it again**: at the latest after half a year, and whenever a new
+   Debian release or a new major version of it arrives.
+
+It is written down in one place: a section **Cut to atomos** on the module's
+page, with the sources, what was decided for security, for stability and for
+speed, the measurement, and the date of the last check — `**Checked:**
+2026-10-17`.
+
+**Enforcement:** the `docs` stage reads that section on the page of every
+module that confines a daemon it enables, of the journal, the kernel's settings,
+the firewall and the kiosk. A page without it fails; so does one with no
+source, no measurement or no date. A page whose last check is more than 183
+days old is reported as skipped, so a run with one is not complete. The pages
+written before this rule are listed in `ci/run-all.sh` and reported as skipped
+until they have the section — a list that only shrinks: one with the section
+that is still on it fails.
+
 ## §13 Reproducibility and cache
 
 **There is no snapshot pinning.** Builds run against fast Debian mirrors, with

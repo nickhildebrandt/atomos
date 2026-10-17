@@ -1483,6 +1483,75 @@ for path in sys.argv[1:]:
     done <<<"$report"
 }
 
+# §12e: the modules whose page says how what they run is cut to atomos. Every
+# module that confines a daemon it enables is one, found by its call to
+# systemd::harden; these are the rest -- Debian itself, as atomos cuts it.
+CUT_TO_ATOMOS=(firewall hardening journal kiosk)
+
+# The pages written before the rule, each reported as skipped until it has the
+# section. The list only shrinks: a page that has it and is still here fails.
+NOT_YET_CUT=(dnsmasq firewall hardening journal kiosk networkmanager ssh time)
+
+# How long a check lasts before the page is due again: half a year.
+RECHECK_DAYS=183
+
+check_cut_to_atomos() {
+    local -A scope=()
+    local id file
+    for id in "${CUT_TO_ATOMOS[@]}"; do scope["$id"]=1; done
+    while IFS= read -r file; do
+        id="$(sed -nE 's/^pub const ID: &str = "([^"]+)".*/\1/p' "$file" | head -1)"
+        [ -n "$id" ] && scope["$id"]=1
+    done < <(tracked_files 'crates/atomos-modules/src/*.rs' | xargs -r grep -l 'systemd::harden(')
+    local today cut=0
+    today="$(date +%s)"
+    while IFS= read -r id; do
+        local page="docs/modules/$id.md"
+        # A module without a page is the page check's to say.
+        [ -f "$REPO_ROOT/$page" ] || continue
+        local listed=0 entry
+        for entry in "${NOT_YET_CUT[@]}"; do [ "$entry" = "$id" ] && listed=1; done
+        local section
+        section="$(sed -n '/^## Cut to atomos$/,/^## /p' "$REPO_ROOT/$page")"
+        if [ -z "$section" ]; then
+            if [ "$listed" -eq 1 ]; then
+                skip "$page is not cut to atomos yet (§12e)"
+            else
+                fail "$page has no \"## Cut to atomos\" section (§12e)"
+                action "the sources, what was decided for security, stability and speed, the measurement, and **Checked:** with the date"
+            fi
+            continue
+        fi
+        if [ "$listed" -eq 1 ]; then
+            fail "$page is cut to atomos, and still in NOT_YET_CUT (§12e)"
+            action "take it off the list in ci/run-all.sh: the list only shrinks"
+        fi
+        if ! grep -qE '\(https?://' <<<"$section"; then
+            fail "$page says how it is cut to atomos and names no source (§12e)"
+            action "link what was read: the program's documentation, Debian's, the CIS benchmark, the BSI"
+        fi
+        if ! grep -qE '\(\.\./measurements/[0-9]{4}-' <<<"$section"; then
+            fail "$page says how it is cut to atomos and links no measurement (§12e)"
+            action "measure what the decisions cost and buy, in docs/measurements/, and link it"
+        fi
+        local checked
+        checked="$(grep -oE '\*\*Checked:\*\* [0-9]{4}-[0-9]{2}-[0-9]{2}' <<<"$section" | tail -1)"
+        checked="${checked##* }"
+        if [ -z "$checked" ] || ! date -d "$checked" >/dev/null 2>&1; then
+            fail "$page says how it is cut to atomos and not when it was checked (§12e)"
+            action "a line **Checked:** with the date, YYYY-MM-DD"
+            continue
+        fi
+        local age=$(( (today - $(date -d "$checked" +%s)) / 86400 ))
+        if [ "$age" -gt "$RECHECK_DAYS" ]; then
+            skip "$page was last checked against its sources on $checked, $age days ago, and is due again (§12e)"
+            continue
+        fi
+        cut=$((cut + 1))
+    done < <(printf '%s\n' "${!scope[@]}" | sort)
+    note "$cut module page(s) cut to atomos, each checked within $RECHECK_DAYS days"
+}
+
 stage_docs() {
     # §8: every module has a page of its own, docs/modules/<id>.md, with the
     # nine sections the index names, and the index links to it. Every YAML block
@@ -1519,6 +1588,7 @@ stage_docs() {
         note "$paged module(s), each with a page of its own"
     fi
 
+    check_cut_to_atomos
     check_links
 
     check_documented_examples
