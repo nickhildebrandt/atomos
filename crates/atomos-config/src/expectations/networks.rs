@@ -38,6 +38,24 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
                 needle: "ActiveState=active".to_owned(),
             },
         });
+        // And only root drives it (the networkmanager module's page): asked
+        // as `nobody`, it grants nothing -- every permission a plain `no`,
+        // not the `auth` a polkit rule could turn into a yes.
+        out.push(Expectation {
+            id: "networks:root_only".to_owned(),
+            level: Level::Three,
+            origin: Origin::declared("networks.name", first.name.defined.line()),
+            check: Check::CommandSucceeds {
+                argv: vec![
+                    "sh".to_owned(),
+                    "-c".to_owned(),
+                    "said=$(setpriv --reuid=65534 --regid=65534 --clear-groups \
+                     nmcli -t general permissions) && test -n \"$said\" && \
+                     ! printf '%s\\n' \"$said\" | grep -qv ':no$'"
+                        .to_owned(),
+                ],
+            },
+        });
     }
 
     for network in &config.networks {

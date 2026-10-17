@@ -43,7 +43,10 @@ would be a field for undoing it ([§11b](../../CONTRIBUTING.md#11b-the-surface-i
 | --- | --- |
 | `[main] plugins=keyfile` | The keyfile plugin and nothing else. Debian's own configuration also lists `ifupdown`, which reads `/etc/network/interfaces`; there are no hand-written interface files on this machine, and a second source is a second place to look when an interface is wrong |
 | `[main] no-auto-default=*` | NetworkManager never invents a connection. Out of the box it makes a profile for any ethernet device nothing claims and asks DHCP for an address on it, which on a machine whose premise is declared addressing is the opposite of the point |
+| `[main] auth-polkit=root-only` | Only root drives NetworkManager — the vault's agent, which answers its requests for secrets, and an administrator through `sudo`. Every other account's request is refused, and no polkit rule a package brings along can say otherwise |
+| `[main] hostname-mode=none` | The machine's name is the one its configuration gives it: NetworkManager neither takes one from DHCP nor looks the machine's address up in reverse DNS to find one |
 | `[connectivity] enabled=false` | No connectivity check: it is an HTTP request to somebody else's server at every boot and every carrier change, answering a question this machine does not ask |
+| `[keyfile] unmanaged-devices=type:wifi`, where no network is a WLAN | No radio is NetworkManager's: it neither scans nor connects with one, and a card with a radio in the machine stays down (CIS 3.1.2) |
 
 The file is rendered from a template rather than assembled with string
 replacement, because one thing in it depends on the machine
@@ -105,6 +108,32 @@ time, and NetworkManager is told to write that file and leave the link alone
 (`rc-manager=symlink`). On a machine that runs a resolver nothing changes:
 NetworkManager does not touch the file at all.
 
+## Cut to atomos
+
+**Checked:** 2026-10-17
+
+What was read:
+
+- [`NetworkManager.conf(5)`](https://manpages.debian.org/trixie/network-manager/NetworkManager.conf.5.en.html)
+  as Debian 13 ships it;
+- the [CIS Debian Linux 13 Benchmark](https://www.cisecurity.org/benchmark/debian_linux)
+  1.0.0, section 3.1 — wireless interfaces off where they are not used, and
+  Bluetooth not in use, which atomos installs for nothing.
+
+What was decided:
+
+| For | Decision | Why |
+| --- | --- | --- |
+| Security | `auth-polkit=root-only` | Polkit is not on the machine, so every other account was refused already — by its absence, which a package bringing it would end. Now by rule |
+| Security | `hostname-mode=none` | No DHCP server names this machine, and no reverse lookup tells the network what it is called |
+| Security | Wi-Fi unmanaged where no network is a WLAN | CIS 3.1.2: a radio nothing uses neither scans nor joins |
+| Security | As before: keyfiles only, no invented connection, no connectivity check | The table above |
+| Stability | `no-auto-default=*`, `rc-manager` as the role says | A socket nobody assigned stays down; the resolver file is written once, by one writer |
+| Speed | Nothing to change | NetworkManager holds 19.5 MB and wakes for events, not on a timer |
+
+The claim `networks:root_only` asks the running machine as `nobody`. What it
+costs: [measurement 0040](../measurements/0040-networkmanager.md).
+
 ## Tests
 
 **Mechanism (L1).** `crates/atomos-modules/tests/networkmanager.rs` runs the
@@ -131,6 +160,7 @@ file NetworkManager writes under `/run` on a machine that only joins one.
 | Claim | Level | What is asked |
 | --- | --- | --- |
 | `networks:backend` | L3 | `systemctl show --property=ActiveState NetworkManager.service` says `ActiveState=active` — the whole line, because `is-active`'s word is inside "inactive". One claim for the machine, made whenever `networks` is not empty: without it, every claim about a profile is about a profile nobody read |
+| `networks:root_only` | L3 | Asked as `nobody` (`setpriv`), `nmcli -t general permissions` prints its permissions, every one a plain `no`: `auth-polkit=root-only` in force, which no polkit rule can turn into an `auth` or a `yes` |
 | `dns:the_machine_is_told_where_to_ask` | L3 | On a machine that only joins networks: `/etc/resolv.conf` — through the link, the file NetworkManager wrote — has a `nameserver ` line |
 | `dns:everybody_may_read_where_to_ask` | L3 | The same file has the mode `0644`: written under the confinement's lifted `UMask`, and readable by every program that resolves a name |
 | `hardening:confined/NetworkManager.service` | L3 | `systemd-analyze security --threshold=35 NetworkManager.service` passes on the running machine |

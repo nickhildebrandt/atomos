@@ -195,6 +195,35 @@ fn the_machine_does_not_ask_somebody_else_whether_it_is_online() {
 }
 
 #[test]
+fn only_root_drives_it_and_nothing_renames_the_machine() {
+    // Cut to atomos (§12e, the module's page): no request but root's is
+    // granted, whatever polkit might say, and the machine keeps the name its
+    // configuration gives it -- no DHCP name, no reverse lookup for one.
+    let written = settings(&build(MACHINE, &Installing::default()));
+    assert!(written.contains("\nauth-polkit=root-only\n"), "{written}");
+    assert!(written.contains("\nhostname-mode=none\n"), "{written}");
+}
+
+#[test]
+fn no_radio_is_its_own_where_no_network_is_a_wlan() {
+    // CIS 3.1.2: a machine with no WLAN declared leaves every radio alone.
+    let written = settings(&build(MACHINE, &Installing::default()));
+    let keyfile = written.find("\n[keyfile]\n").expect("a [keyfile] section");
+    assert!(
+        written[keyfile..].contains("\nunmanaged-devices=type:wifi\n"),
+        "{written}"
+    );
+    // One with a WLAN manages its radio, or it could not join the network.
+    let wireless = settings(&build(
+        "name: laptop\ndrivers: [wifi]\nnetworks:\n  - name: home\n    role: consumer\n    \
+         address: dhcp\n    wlan:\n      ssid: home\n      passphrase: vault:home\n\
+         vault:\n  unlock: passphrase\n",
+        &Installing::default(),
+    ));
+    assert!(!wireless.contains("unmanaged-devices"), "{wireless}");
+}
+
+#[test]
 fn a_machine_with_no_networks_at_all_does_not_get_a_backend() {
     // There is nothing for it to own, and an image carries what it needs.
     let image = build("name: gw\n", &Installing::default());
@@ -274,4 +303,12 @@ fn networkmanager_reads_the_settings_this_build_writes_for_it() {
         "NetworkManager could not read what this build wrote for it:\n{complained}"
     );
     assert!(said.contains("\nplugins=keyfile\n"), "it read:\n{said}");
+    // Each line the cut to atomos added, as NetworkManager reads it.
+    for line in [
+        "\nauth-polkit=root-only\n",
+        "\nhostname-mode=none\n",
+        "\nunmanaged-devices=type:wifi\n",
+    ] {
+        assert!(said.contains(line), "{line:?}; it read:\n{said}");
+    }
 }

@@ -2980,6 +2980,18 @@ fn a_claim_looks_for_the_whole_answer_and_not_a_word_inside_another() {
         check_of(&expectations, "networks:backend"),
         running("NetworkManager.service")
     );
+    // And only root drives it: asked as `nobody`, every permission a plain
+    // `no` -- something is printed, and nothing that is not.
+    let Check::CommandSucceeds { argv: asked } = check_of(&expectations, "networks:root_only")
+    else {
+        panic!("a command that succeeds");
+    };
+    assert!(
+        asked[2].starts_with("said=$(setpriv --reuid=65534 --regid=65534 --clear-groups"),
+        "{asked:?}"
+    );
+    assert!(asked[2].contains("test -n \"$said\""), "{asked:?}");
+    assert!(asked[2].ends_with("grep -qv ':no$'"), "{asked:?}");
     // The route the kernel would take, not a list of routes: a default route
     // through "external_lte" names "external" as well, and a second default
     // route of higher metric is listed but never taken.

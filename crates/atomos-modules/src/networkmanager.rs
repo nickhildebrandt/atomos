@@ -173,11 +173,12 @@ pub enum Resolution {
 /// # Errors
 ///
 /// [`Error::Tree`] naming the file, or whatever the package step said.
-pub fn own_the_interfaces(
-    build: &mut Build<'_>,
-    resolution: Resolution,
-    dials: bool,
-) -> Result<(), Error> {
+pub fn own_the_interfaces(build: &mut Build<'_>, backend: &Backend) -> Result<(), Error> {
+    let Backend {
+        resolution,
+        dials,
+        wireless,
+    } = *backend;
     let extra: &[&str] = if dials { DIALLING } else { &[] };
     apt::install(
         build,
@@ -201,7 +202,8 @@ pub fn own_the_interfaces(
                 "networkmanager.conf",
                 SETTINGS,
                 &atomos_template::Context::new()
-                    .with("resolver_is_ours", resolution == Resolution::ThisMachine),
+                    .with("resolver_is_ours", resolution == Resolution::ThisMachine)
+                    .with("wireless", wireless),
             )
             .map_err(|source| Error::Unsupported {
                 module: ID,
@@ -210,6 +212,18 @@ pub fn own_the_interfaces(
             because: "the network backend is NetworkManager for every network (D-31)".to_owned(),
         },
     )
+}
+
+/// What the machine is, as far as its network backend is concerned.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Backend {
+    /// Who answers this machine's own questions about names.
+    pub resolution: Resolution,
+    /// Whether a network dials PPPoE, which brings `pppd`.
+    pub dials: bool,
+    /// Whether a network is a WLAN; where none is, NetworkManager leaves
+    /// every radio alone.
+    pub wireless: bool,
 }
 
 /// What the machine settles about its own backend.
@@ -236,6 +250,13 @@ plugins=keyfile
 # nobody assigned asks DHCP for an address, on a machine whose whole premise is
 # that addressing is declared.
 no-auto-default=*
+# Only root drives NetworkManager: the vault's agent, which answers its
+# requests for secrets, and an administrator through sudo. Every other
+# account's request is refused, and no polkit rule can say otherwise.
+auth-polkit=root-only
+# The machine's name is the one its configuration gives it. NetworkManager
+# neither takes one from DHCP nor looks the machine's address up to find one.
+hostname-mode=none
 {% if resolver_is_ours %}
 # This machine runs the resolver, so it asks itself and this file is not
 # NetworkManager's to write (Q-053).
@@ -254,6 +275,13 @@ rc-manager=symlink
 # every boot and every carrier change, to answer a question this machine does
 # not ask.
 enabled=false
+{%- if not wireless %}
+
+[keyfile]
+# No network here is a WLAN, so no radio is NetworkManager's: it neither scans
+# nor connects with one, and a card with a radio in the machine is left down.
+unmanaged-devices=type:wifi
+{%- endif %}
 ";
 
 /// The module.

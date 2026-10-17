@@ -64,3 +64,4 @@ committed because of its size, say precisely how to regenerate it.
 | [0037](0037-ssh.md) | What does cutting `sshd` to post-quantum key exchange, AES-GCM and no compression cost a login and a transfer, and what does a scanner say? |
 | [0038](0038-time.md) | What does chrony expose on a machine, and what does closing its command port change? |
 | [0039](0039-dnsmasq.md) | How much of a network's names does dnsmasq's cache keep, and does it pass on an answer naming a private address? |
+| [0040](0040-networkmanager.md) | Who may make NetworkManager do anything, before and after the cut? |

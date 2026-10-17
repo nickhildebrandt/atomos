@@ -271,6 +271,19 @@ fn a_step_without_what_it_needs_is_refused_rather_than_guessed_at() {
         panic!("a backend step that does not say whether it dials should be refused");
     };
     assert!(error.to_string().contains("dialling"), "{error}");
+
+    // Nor whether a network is a WLAN, which decides whether its radios are
+    // NetworkManager's at all (CIS 3.1.2).
+    let Err(error) = atomos_modules::networks::Networks.run(
+        &Step::new("networks", "let NetworkManager own the interfaces")
+            .with("backend", "networkmanager")
+            .with("resolution", "whoever answers")
+            .with("dials", "nothing"),
+        &mut build,
+    ) else {
+        panic!("a backend step that does not say whether there is a WLAN should be refused");
+    };
+    assert!(error.to_string().contains("wireless"), "{error}");
 }
 
 #[test]

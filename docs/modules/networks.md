@@ -139,6 +139,7 @@ level is the one the code assigns:
 | Claim | Level | What is asked |
 | --- | --- | --- |
 | `networks:backend` | L3 | `systemctl show --property=ActiveState NetworkManager.service` says `ActiveState=active` — the whole line, because `is-active`'s word is inside "inactive" |
+| `networks:root_only` | L3 | Asked as `nobody` (`setpriv`), `nmcli -t general permissions` prints its permissions, every one a plain `no`: `auth-polkit=root-only` in force, which no polkit rule can turn into an `auth` or a `yes` |
 | `networks:configured/<network>` | L2 | `nmcli` knows a connection by exactly that name |
 | `networks:address/<network>` | L2 | `nmcli` shows the method `manual` and the address, each a whole line so that `10.0.0.1/2` cannot pass on `10.0.0.1/24` — or `auto` for `dhcp`, or the type `pppoe`: what the profile holds, not yet what the interface answers on |
 | `networks:up/<network>` | L3 | `ip -o link show dev <network>` says `LOWER_UP`, a carrier, and `ip -4 -o address show dev <network>` shows `inet <address> ` as the kernel writes it — or for `dhcp` an address of global scope, which only a server's answer gives it: not a link-local one, and not by the `dynamic` flag, which an infinite lease lacks. What the profile came to. Not for `pppoe`, whose session has claims of its own |

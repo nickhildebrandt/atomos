@@ -101,6 +101,14 @@ fn backend(config: &Config) -> Step {
     .with("backend", networkmanager::ID)
     .with("dials", if dials { "pppoe" } else { "nothing" })
     .with(
+        "wireless",
+        if config.networks.iter().any(|network| network.wlan.is_some()) {
+            "declared"
+        } else {
+            "none"
+        },
+    )
+    .with(
         "resolution",
         if serves_a_network(config) {
             "this machine"
@@ -108,6 +116,28 @@ fn backend(config: &Config) -> Step {
             "whoever answers"
         },
     )
+}
+
+/// What the backend step says of the machine, or which of it is missing.
+fn backend_of(step: &Step) -> Result<networkmanager::Backend, &'static str> {
+    let said = |key: &str| step.inputs.get(key).map(String::as_str);
+    Ok(networkmanager::Backend {
+        resolution: match said("resolution") {
+            Some("this machine") => networkmanager::Resolution::ThisMachine,
+            Some("whoever answers") => networkmanager::Resolution::WhoeverAnswers,
+            _ => return Err("resolution"),
+        },
+        dials: match said("dials") {
+            Some("pppoe") => true,
+            Some("nothing") => false,
+            _ => return Err("dialling"),
+        },
+        wireless: match said("wireless") {
+            Some("declared") => true,
+            Some("none") => false,
+            _ => return Err("wireless"),
+        },
+    })
 }
 
 /// Whether this machine serves a network of its own.
@@ -291,17 +321,9 @@ impl Module for Networks {
         }
         // The step that installs the backend, which names no network either.
         if step.inputs.contains_key("backend") {
-            let resolution = match step.inputs.get("resolution").map(String::as_str) {
-                Some("this machine") => networkmanager::Resolution::ThisMachine,
-                Some("whoever answers") => networkmanager::Resolution::WhoeverAnswers,
-                _ => return Err(missing("resolution")),
-            };
-            let dials = match step.inputs.get("dials").map(String::as_str) {
-                Some("pppoe") => true,
-                Some("nothing") => false,
-                _ => return Err(missing("dialling")),
-            };
-            networkmanager::own_the_interfaces(build, resolution, dials)?;
+            let backend = backend_of(step).map_err(missing)?;
+            let resolution = backend.resolution;
+            networkmanager::own_the_interfaces(build, &backend)?;
 
             // And the other half of the same decision. A machine that runs the
             // resolver asks it on the loopback, which means dnsmasq has to be
