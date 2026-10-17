@@ -88,6 +88,20 @@ pub fn networks(config: &Config) -> String {
     out
 }
 
+/// What a configuration expects of the world beyond its public network, as
+/// the prober stands for it there: a line for each resolver it forwards to,
+/// `resolver` and the address.
+#[must_use]
+pub fn world(config: &Config) -> String {
+    let mut out = String::new();
+    for upstream in config.dns.iter().flat_map(|dns| &dns.value.upstream) {
+        out.push_str("resolver\t");
+        out.push_str(&escape(&upstream.value));
+        out.push('\n');
+    }
+    out
+}
+
 /// How much passing it proves, as one digit.
 fn level(level: Level) -> &'static str {
     match level {
@@ -319,6 +333,25 @@ mod tests {
             .take_while(|line| !line.starts_with("```"))
             .collect();
         assert_eq!(super::networks(&config), documented.join("\n") + "\n");
+    }
+
+    #[test]
+    fn the_world_is_a_line_for_each_resolver_as_the_document_shows() {
+        let config = crate::parse(
+            "gw.yaml",
+            "name: gw\nnetworks:\n  - name: uplink\n    role: consumer\n    address: dhcp\n    \
+             public: true\n  - name: private\n    role: provider\n    vlan: 10\n    \
+             address: 192.168.10.1/24\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n",
+        )
+        .expect("parses");
+        let documented: Vec<&str> = include_str!("../../../../docs/boot/testd.md")
+            .lines()
+            .skip_while(|line| !line.starts_with("resolver\t"))
+            .take_while(|line| !line.starts_with("```"))
+            .collect();
+        assert_eq!(super::world(&config), documented.join("\n") + "\n");
+        let nothing = crate::parse("gw.yaml", "name: gw\n").expect("parses");
+        assert_eq!(super::world(&nothing), "");
     }
 
     #[test]

@@ -143,6 +143,15 @@ other end of the wires ([the prober](../planning/the-prober.md)), which has to
 know which networks there are and what this machine is on each before it can
 ask anything a claim says.
 
+And a third, `/usr/lib/atomos/world`: what the configuration expects of the
+world beyond its public network, which the prober stands for there — for now
+the resolvers it forwards to, a line each:
+
+```
+resolver	9.9.9.9
+resolver	149.112.112.112
+```
+
 ### Two implementations, one specification
 
 The build writes this format and `atomos-testd` reads it, and **neither depends
@@ -176,7 +185,8 @@ is the one that has to.
 ### As the prober
 
 Handed another machine's claims, networks and wires through QEMU's firmware
-configuration device — `opt/org.atomos/claims`, `networks` and `wires` — the
+configuration device — `opt/org.atomos/claims`, `networks`, `wires`, and
+`world` where the machine expects anything of it — the
 daemon is [the prober](../planning/the-prober.md) as well: after its own
 machine's report it stands on every wire, says so, and answers the five kinds
 the other machine can only say are asked elsewhere, under that machine's ids:

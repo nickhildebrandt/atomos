@@ -29,6 +29,7 @@
 mod answer;
 mod claim;
 mod dhcp;
+mod dns;
 mod json;
 mod nft;
 mod probe;
@@ -58,6 +59,7 @@ fn main() -> ExitCode {
     match arguments.get(1).map(String::as_str) {
         Some("serve-dhcp") => return serving(&arguments[2..]),
         Some("listen") => return listening(&arguments[2..]),
+        Some("serve-dns") => return answering(&arguments[2..]),
         _ => {}
     }
     let path = arguments
@@ -121,8 +123,7 @@ fn main() -> ExitCode {
     // A machine handed another machine's claims, networks and wires is the
     // prober on the other end of them (Q-144): it asks what that machine
     // could only say was asked elsewhere.
-    let probed = probe::handed()
-        .is_none_or(|(claims, networks, wires)| probe::run_handed(&claims, &networks, &wires));
+    let probed = probe::handed().is_none_or(|handed| probe::run_handed(&handed));
     if failed == 0 && probed {
         ExitCode::SUCCESS
     } else {
@@ -182,6 +183,21 @@ fn listening(arguments: &[String]) -> ExitCode {
         Ok(()) => ExitCode::SUCCESS,
         Err(why) => {
             eprintln!("listen: {why}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+/// `serve-dns <address>`.
+fn answering(arguments: &[String]) -> ExitCode {
+    let Some(address) = arguments.first().and_then(|address| address.parse().ok()) else {
+        eprintln!("serve-dns <address>");
+        return ExitCode::FAILURE;
+    };
+    match dns::serve(address) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(why) => {
+            eprintln!("serve-dns: {why}");
             ExitCode::FAILURE
         }
     }

@@ -43,10 +43,10 @@ On each wire it stands for what the network is:
   where the machine has a static address, the prober takes one beside it.
 - **The public network**: the prober is everything outside.
 
-What it needs it is handed through QEMU's firmware configuration device, three
-files under `opt/org.atomos/`: the target's claims and its networks, as the
-build writes them into a test image ([the networks beside the
-claims](../boot/testd.md#the-networks-beside-it)), and the wires — which of the
+What it needs it is handed through QEMU's firmware configuration device, four
+files under `opt/org.atomos/`: the target's claims, its networks and the world
+it expects, as the build writes them into a test image ([the networks beside
+the claims](../boot/testd.md#the-networks-beside-it)), and the wires — which of the
 prober's cards is on which network, by its hardware address, tagged or not. It
 answers each of the five kinds and reports them under the target's claim ids,
 in the daemon's own format, so that the acceptance test reads the target's and
@@ -75,7 +75,11 @@ all three, booted first; `a_prober_asks_a_gateway_what_only_its_networks_can_ans
 Every one of the gateway's claims of the five kinds is asked and holds: SSH,
 a service's port, DHCP, DNS and the clock answer on the networks they are for
 and from no other, the routes cross and nothing else does, and the one port a
-narrowed route lets through is forwarded. Two claims that are not true of the
+narrowed route lets through is forwarded. On the public network the prober is
+the world as well: it answers on the addresses of the resolvers the gateway
+forwards to — handed as the gateway's world, beside its networks — knowing
+what the world says of the name a claim asks, so the gateway's own
+`dns:reaches/` and `dns:answers_for_the_world` hold too. Two claims that are not true of the
 gateway are handed in beside them, and the prober has to fail both — a checker
 that answered everything with yes would otherwise pass.
 
@@ -87,8 +91,6 @@ than passing:
 - a PPPoE session, which needs the prober to be the concentrator;
 - a forwarded UDP port;
 - a route narrowed to groups, whose clients the prober would have to be;
-- the world's resolvers on the public network, so that `dns:reaches/` is asked
-  there too — emulating what is outside is the next piece of the test vision;
 - the scanners, `ssh-audit` and `testssl.sh`, for what answers;
 - `atomos build --test` and `atomos test <image>`.
 

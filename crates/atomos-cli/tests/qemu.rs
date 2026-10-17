@@ -1795,21 +1795,10 @@ const UNTRUE: [(&str, &str); 2] = [
 ];
 
 /// What the gateway does not make true when its daemon asks, and why.
-const GATEWAY_NOT_BUILT_YET: &[(&str, &str)] = &[
-    (
-        "first_boot:runs_once",
-        "what a first boot does is derived and printed, and nothing runs it yet",
-    ),
-    (
-        "dns:reaches/",
-        "the prober stands for the world on the public network, and does not answer for the \
-         world's resolvers yet",
-    ),
-    (
-        "dns:answers_for_the_world",
-        "and so a name of the world is not answered",
-    ),
-];
+const GATEWAY_NOT_BUILT_YET: &[(&str, &str)] = &[(
+    "first_boot:runs_once",
+    "what a first boot does is derived and printed, and nothing runs it yet",
+)];
 
 /// What the prober's own daemon does not make true about the prober.
 const PROBER_NOT_BUILT_YET: &[(&str, &str)] = &[(
@@ -1817,13 +1806,13 @@ const PROBER_NOT_BUILT_YET: &[(&str, &str)] = &[(
     "what a first boot does is derived and printed, and nothing runs it yet",
 )];
 
-/// What the prober is handed, written into `at`: the gateway's claims and
-/// networks, as its test image carries them, and which of the prober's cards
-/// is on which wire. Answers the claims, for what was asked to be compared
+/// What the prober is handed, written into `at`: the gateway's claims, its
+/// networks and the world it expects, as its test image carries them, and
+/// which of the prober's cards is on which wire. Answers the claims, for what was asked to be compared
 /// with.
 fn handed_to_the_prober(
     at: &Path,
-) -> (Vec<atomos_config::expectations::Expectation>, [PathBuf; 3]) {
+) -> (Vec<atomos_config::expectations::Expectation>, [PathBuf; 4]) {
     use atomos_config::expectations::{derive, wire};
     let source =
         std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join(GATEWAY_CONFIGURATION))
@@ -1846,6 +1835,7 @@ fn handed_to_the_prober(
     let files = [
         handed("claims", wire::write(&claims) + &untrue.concat()),
         handed("networks", wire::networks(&config)),
+        handed("world", wire::world(&config)),
         handed("wires", wires.concat()),
     ];
     (claims, files)
@@ -1928,7 +1918,8 @@ fn a_prober_asks_a_gateway_what_only_its_networks_can_answer() {
     built(&gateway_at, GATEWAY_CONFIGURATION, true, None);
     let prober_at = workspace("built-prober");
     built(&prober_at, PROBER_CONFIGURATION, true, None);
-    let (claims, [claims_file, networks_file, wires_file]) = handed_to_the_prober(&prober_at);
+    let (claims, [claims_file, networks_file, world_file, wires_file]) =
+        handed_to_the_prober(&prober_at);
 
     // The prober first, listening on every wire; the gateway connects to it.
     let ports: Vec<u16> = GATEWAY_WIRES.iter().map(|_| a_free_port()).collect();
@@ -1959,6 +1950,7 @@ fn a_prober_asks_a_gateway_what_only_its_networks_can_answer() {
         &[
             ("claims", &claims_file),
             ("networks", &networks_file),
+            ("world", &world_file),
             ("wires", &wires_file),
         ],
     );

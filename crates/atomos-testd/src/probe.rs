@@ -59,6 +59,8 @@ pub(crate) struct Network {
     pub(crate) provider: bool,
     pub(crate) address: Address,
     pub(crate) vlan: Option<u16>,
+    /// Whether it is the one the machine reaches the world through.
+    pub(crate) public: bool,
     /// The first and the last address it hands out, where it does.
     pub(crate) range: Option<(Ipv4Addr, Ipv4Addr)>,
 }
@@ -144,7 +146,7 @@ pub(crate) fn networks(text: &str) -> Result<Vec<Network>, String> {
             continue;
         }
         let fields: Vec<String> = line.split('\t').map(unescape).collect();
-        let [name, role, address, vlan, _public, range] = &fields[..] else {
+        let [name, role, address, vlan, public, range] = &fields[..] else {
             return Err(format!(
                 "networks, line {}: {} field(s), and a network is six",
                 index + 1,
@@ -180,6 +182,7 @@ pub(crate) fn networks(text: &str) -> Result<Vec<Network>, String> {
                         .map_err(|_| bad(&format!("{id:?} is no VLAN id")))?,
                 ),
             },
+            public: public == "public",
             range: match range.as_str() {
                 "-" => None,
                 written => Some(
@@ -332,9 +335,49 @@ pub(crate) fn open_in(greppable: &str, port: u16, protocol: &str) -> Result<bool
     }
 }
 
-/// What the prober was handed, if it was handed anything: the claims, the
-/// networks and the wires.
-pub(crate) fn handed() -> Option<(String, String, String)> {
+/// What the world beyond the public network is to the machine: the resolvers
+/// it forwards to, a line each, `resolver` and the address.
+///
+/// # Errors
+///
+/// The first line that is not one.
+pub(crate) fn world(text: &str) -> Result<Vec<Ipv4Addr>, String> {
+    let mut out = Vec::new();
+    for (index, line) in text.split('\n').enumerate() {
+        if line.trim().is_empty() {
+            continue;
+        }
+        let fields: Vec<String> = line.split('\t').map(unescape).collect();
+        match &fields[..] {
+            [kind, address] if kind == "resolver" => out.push(
+                address
+                    .parse()
+                    .map_err(|_| format!("world, line {}: {address:?} is no address", index + 1))?,
+            ),
+            _ => {
+                return Err(format!(
+                    "world, line {}: a line is `resolver` and an address",
+                    index + 1
+                ));
+            }
+        }
+    }
+    Ok(out)
+}
+
+/// What the prober is handed: the other machine's claims, its networks, its
+/// world and the wires.
+#[derive(Debug, Default)]
+pub(crate) struct Handed {
+    pub(crate) claims: String,
+    pub(crate) networks: String,
+    pub(crate) world: String,
+    pub(crate) wires: String,
+}
+
+/// What the prober was handed, if it was handed anything. The world may be
+/// left out, by a machine that expects nothing of it.
+pub(crate) fn handed() -> Option<Handed> {
     // The device's driver is a module the kernel loads when it finds the
     // device; where nothing loaded it yet, asking costs nothing, and on a
     // machine without the device it finds nothing.
@@ -342,7 +385,12 @@ pub(crate) fn handed() -> Option<(String, String, String)> {
         let _ = output_within(&["modprobe", "qemu_fw_cfg"], PATIENCE);
     }
     let read = |name: &str| std::fs::read_to_string(Path::new(HANDED).join(name).join("raw")).ok();
-    Some((read("claims")?, read("networks")?, read("wires")?))
+    Some(Handed {
+        claims: read("claims")?,
+        networks: read("networks")?,
+        world: read("world").unwrap_or_default(),
+        wires: read("wires")?,
+    })
 }
 
 /// The prober on its wires, once they are up.
@@ -474,7 +522,7 @@ impl Prober {
     /// Stand on every wire: a namespace for each, the card in it, an address
     /// as the network gives one, routes to every other network through the
     /// machine, and a listener.
-    fn up(sides: Vec<Side>, claims: &[Claim]) -> Result<Self, String> {
+    fn up(sides: Vec<Side>, claims: &[Claim], resolvers: &[Ipv4Addr]) -> Result<Self, String> {
         std::fs::create_dir_all(RUN).map_err(|error| format!("{RUN}: {error}"))?;
         let bound = PathBuf::from(RUN).join("bound");
         std::fs::write(&bound, BOUND).map_err(|error| error.to_string())?;
@@ -519,6 +567,7 @@ impl Prober {
         for index in order {
             prober.addressed(index, &bound)?;
         }
+        prober.worldly(resolvers)?;
         prober.taken();
         prober.routed()?;
         prober.listening(claims)?;
@@ -656,6 +705,43 @@ impl Prober {
                 self.targets
                     .extend(side.target().map(|target| (name, target)));
             }
+        }
+        Ok(())
+    }
+
+    /// The world beyond the public network, where the prober is its network:
+    /// the resolvers the machine forwards to, answering on their own
+    /// addresses, which the machine reaches through the prober as its way
+    /// out.
+    fn worldly(&mut self, resolvers: &[Ipv4Addr]) -> Result<(), String> {
+        let Some(namespace) = self
+            .sides
+            .iter()
+            .find(|side| side.network.public && matches!(side.stand, Stand::Server { .. }))
+            .map(|side| side.namespace.clone())
+        else {
+            return Ok(());
+        };
+        for resolver in resolvers {
+            run(&[
+                "ip",
+                "-n",
+                &namespace,
+                "addr",
+                "add",
+                &format!("{resolver}/32"),
+                "dev",
+                "lo",
+            ])?;
+            self.running.push(start(&[
+                "ip",
+                "netns",
+                "exec",
+                &namespace,
+                &itself()?,
+                "serve-dns",
+                &resolver.to_string(),
+            ])?);
         }
         Ok(())
     }
@@ -867,12 +953,12 @@ impl Prober {
 /// Stand on the wires and answer every claim that is asked from a network,
 /// printing each answer as the daemon prints its own, after `probed`. True
 /// when every one held.
-pub(crate) fn run_handed(claims_text: &str, networks_text: &str, wires_text: &str) -> bool {
-    let (claims, _) = crate::claim::read(claims_text);
-    let prober = networks(networks_text)
-        .and_then(|networks| Ok((networks, wires(wires_text)?)))
-        .and_then(|(networks, wires)| plan(&networks, &wires))
-        .and_then(|sides| Prober::up(sides, &claims));
+pub(crate) fn run_handed(handed: &Handed) -> bool {
+    let (claims, _) = crate::claim::read(&handed.claims);
+    let prober = networks(&handed.networks)
+        .and_then(|networks| Ok((networks, wires(&handed.wires)?, world(&handed.world)?)))
+        .and_then(|(networks, wires, resolvers)| Ok((plan(&networks, &wires)?, resolvers)))
+        .and_then(|(sides, resolvers)| Prober::up(sides, &claims, &resolvers));
     let prober = match prober {
         Ok(prober) => prober,
         Err(why) => {
@@ -951,6 +1037,7 @@ mod tests {
             ))
         );
         assert_eq!(read[4].address, Address::Pppoe);
+        assert!(read[0].public && !read[1].public);
         for bad in [
             "a\tprovider\t10.0.0.1/24\t-\t-",
             "a\trouter\t10.0.0.1/24\t-\t-\t-",
@@ -960,6 +1047,17 @@ mod tests {
         ] {
             assert!(networks(bad).is_err(), "{bad}");
         }
+    }
+
+    #[test]
+    fn the_world_is_the_resolvers_and_nothing_else_yet() {
+        assert_eq!(
+            super::world("resolver\t9.9.9.9\nresolver\t149.112.112.112\n").expect("read"),
+            [Ipv4Addr::new(9, 9, 9, 9), Ipv4Addr::new(149, 112, 112, 112)]
+        );
+        assert_eq!(super::world("").expect("nothing"), Vec::<Ipv4Addr>::new());
+        assert!(super::world("resolver\tnine").is_err());
+        assert!(super::world("clock\t10.0.0.1").is_err());
     }
 
     #[test]

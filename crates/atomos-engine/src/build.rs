@@ -673,6 +673,9 @@ fn fit_for_a_test(config: &Config, rootfs: &mut Rootfs, testd: &[u8]) -> Result<
             0o644,
         )
         .map_err(tree)?;
+    rootfs
+        .write(WORLD, expectations::wire::world(config).as_bytes(), 0o644)
+        .map_err(tree)?;
 
     rootfs
         .write(
@@ -970,6 +973,10 @@ const CLAIMS: &str = "/usr/lib/atomos/expectations";
 /// And the networks the configuration declares, which the prober on the other
 /// end of the wires reads (Q-144).
 const NETWORKS: &str = "/usr/lib/atomos/networks";
+
+/// And what it expects of the world beyond its public network, which the
+/// prober stands for there.
+const WORLD: &str = "/usr/lib/atomos/world";
 
 /// Fetch the base image, derive the plan, and run the steps.
 ///
