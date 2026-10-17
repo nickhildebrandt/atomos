@@ -176,22 +176,16 @@ fn serving(arguments: &[String]) -> ExitCode {
     }
 }
 
-/// `listen <address> <port>...`.
+/// `listen <address> <tcp/port or udp/port>...`.
 fn listening(arguments: &[String]) -> ExitCode {
-    let parsed = arguments.split_first().and_then(|(address, ports)| {
-        Some((
-            address.parse().ok()?,
-            ports
-                .iter()
-                .map(|port| port.parse().ok())
-                .collect::<Option<Vec<u16>>>()?,
-        ))
-    });
+    let parsed = arguments
+        .split_first()
+        .and_then(|(address, ports)| Some((address.parse().ok()?, ports)));
     let Some((address, ports)) = parsed else {
-        eprintln!("listen <address> <port>...");
+        eprintln!("listen <address> <tcp/port or udp/port>...");
         return ExitCode::FAILURE;
     };
-    match probe::listen(address, &ports) {
+    match probe::listen(address, ports) {
         Ok(()) => ExitCode::SUCCESS,
         Err(why) => {
             eprintln!("listen: {why}");

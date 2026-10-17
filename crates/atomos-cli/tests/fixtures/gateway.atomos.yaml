@@ -3,8 +3,8 @@
 # crosses between its networks -- asked by the prober, a second machine with a
 # card on each wire. It joins the world by DHCP, runs a network with
 # addresses to hand out and one without, and lets the first out to the world
-# and to one port of the second -- and its administrators to a second port,
-# and the cameras of the second out to the world, each group alone.
+# and to two ports of the second, one of them UDP -- and its administrators to
+# a third, and the cameras of the second out to the world, each group alone.
 
 name: gateway
 target: vm
@@ -58,7 +58,7 @@ firewall:
       to: uplink
     - from: private
       to: dmz
-      ports: [tcp/443]
+      ports: [tcp/443, udp/5060]
     - from: private
       to: dmz
       only: [admins]

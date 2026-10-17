@@ -65,7 +65,8 @@ the prober's reports as one.
 - `routes`/`no-route`: a TCP listener in the `to` namespace, and a connection
   to it from the `from` namespace, through the machine as its gateway — on the
   echo port, or on a port a narrowed route lets through.
-- `forwards-port`: the same, at that port.
+- `forwards-port`: the same, at that port — over UDP too, where the listener
+  sends every datagram back, because `nmap -sU` counts only an answer as open.
 - **As a client of a group**: the prober stands for the client in a namespace
   of its own on the network's wire — a `macvlan` card beside its own, with the
   client's hardware address where the group bound it to one, the client's
@@ -87,10 +88,11 @@ all three, booted first; `a_prober_asks_a_gateway_what_only_its_networks_can_ans
 Every one of the gateway's claims of the six kinds is asked and holds: SSH,
 a service's port, DHCP, DNS and the clock answer on the networks they are for
 and from no other, the SSH server holds up to `ssh-audit` wherever it
-answers, the routes cross and nothing else does, the one port a narrowed
-route lets through is forwarded — and the two routes narrowed to groups let
-their clients through, an administrator bound to its hardware to SSH in the
-DMZ and a camera out to the world, and nobody else on either network. On the public network the prober is
+answers, the routes cross and nothing else does, the two ports a narrowed
+route lets through are forwarded, one over TCP and one over UDP — and the two
+routes narrowed to groups let their clients through, an administrator bound
+to its hardware to SSH in the DMZ and a camera out to the world, and nobody
+else on either network. On the public network the prober is
 the world as well: it answers on the addresses of the resolvers the gateway
 forwards to — handed as the gateway's world, beside its networks — knowing
 what the world says of the names the claims ask — `a.root-servers.net`, and
@@ -108,7 +110,6 @@ than passing:
 - a network carried tagged on a wire with others — the prober makes the VLAN
   device, and no test has a trunk yet;
 - a PPPoE session, which needs the prober to be the concentrator;
-- a forwarded UDP port;
 - `testssl.sh`, for the first service that speaks TLS;
 - `atomos build --test`.
 

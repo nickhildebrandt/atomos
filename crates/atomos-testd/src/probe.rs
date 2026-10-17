@@ -38,7 +38,7 @@ const RUN: &str = "/run/atomos-probe";
 /// The port a listener answers on in every namespace, for the question of
 /// whether traffic crosses at all: the echo port, which nothing on either
 /// machine serves.
-const CROSSING: u16 = 7;
+const CROSSING: &str = "tcp/7";
 
 /// How long the machine under test is given to take an address, or to hand
 /// one out: it boots after the prober and may still be settling.
@@ -406,7 +406,7 @@ struct Prober {
     /// The port a route narrowed to ports is crossed on, by its two networks
     /// and the client of a group it is crossed as, if any: one it lets
     /// through, as a route open to every port is crossed on the echo port.
-    narrowed: BTreeMap<(String, String, Option<String>), u16>,
+    narrowed: BTreeMap<(String, String, Option<String>), String>,
     /// The namespace the prober stands for a client of a group in, by the
     /// client's address.
     members: BTreeMap<String, String>,
@@ -461,31 +461,40 @@ fn itself() -> Result<String, String> {
         .map_err(|error| format!("where this daemon is: {error}"))
 }
 
-/// Listen at `address` on every one of `ports` until stopped, taking each
-/// connection and closing it: what a probe asks is whether it gets one.
+/// Listen at `address` on every one of `ports` until stopped -- each
+/// `tcp/<port>` or `udp/<port>` -- taking each connection and closing it, and
+/// sending each datagram back: what a probe asks is whether it gets an
+/// answer, and a UDP port that never answers is not open to a scanner.
 ///
 /// # Errors
 ///
-/// A port that could not be had.
-pub(crate) fn listen(address: Ipv4Addr, ports: &[u16]) -> Result<(), String> {
-    let listeners = ports
-        .iter()
-        .map(|port| {
-            std::net::TcpListener::bind((address, *port))
-                .map_err(|error| format!("{address}:{port}: {error}"))
-        })
-        .collect::<Result<Vec<_>, _>>()?;
-    let accepting: Vec<_> = listeners
-        .into_iter()
-        .map(|listener| {
-            std::thread::spawn(move || {
-                for connection in listener.incoming() {
-                    drop(connection);
-                }
-            })
-        })
-        .collect();
-    for thread in accepting {
+/// A port that is not one, or could not be had.
+pub(crate) fn listen(address: Ipv4Addr, ports: &[String]) -> Result<(), String> {
+    let mut answering = Vec::new();
+    for written in ports {
+        let held = |error: std::io::Error| format!("{address}:{written}: {error}");
+        match port(written) {
+            Some(("tcp", number)) => {
+                let listener = std::net::TcpListener::bind((address, number)).map_err(held)?;
+                answering.push(std::thread::spawn(move || {
+                    for connection in listener.incoming() {
+                        drop(connection);
+                    }
+                }));
+            }
+            Some((_, number)) => {
+                let socket = std::net::UdpSocket::bind((address, number)).map_err(held)?;
+                answering.push(std::thread::spawn(move || {
+                    let mut datagram = [0_u8; 2048];
+                    while let Ok((length, sender)) = socket.recv_from(&mut datagram) {
+                        let _ = socket.send_to(&datagram[..length], sender);
+                    }
+                }));
+            }
+            None => return Err(format!("{written:?} is no port")),
+        }
+    }
+    for thread in answering {
         let _ = thread.join();
     }
     Ok(())
@@ -568,13 +577,13 @@ impl Prober {
         prober.listening(claims)?;
         // The first port each crossing names, for each client it is asked as.
         for claim in claims.iter().filter(|claim| claim.kind == "forwards-port") {
-            if let [from, to, port, member @ ..] = &claim.fields[..]
-                && let Some(port) = tcp(port)
+            if let [from, to, written, member @ ..] = &claim.fields[..]
+                && port(written).is_some()
             {
                 prober
                     .narrowed
                     .entry((from.clone(), to.clone(), member.first().cloned()))
-                    .or_insert(port);
+                    .or_insert_with(|| written.clone());
             }
         }
         Ok(prober)
@@ -908,14 +917,14 @@ impl Prober {
             let Some(own) = self.own.get(&side.network.name).copied() else {
                 continue;
             };
-            let mut ports = vec![CROSSING];
+            let mut ports = vec![CROSSING.to_owned()];
             for claim in claims.iter().filter(|claim| claim.kind == "forwards-port") {
-                if let [_, to, port, ..] = &claim.fields[..]
+                if let [_, to, written, ..] = &claim.fields[..]
                     && *to == side.network.name
-                    && let Some(port) = tcp(port)
-                    && !ports.contains(&port)
+                    && port(written).is_some()
+                    && !ports.contains(written)
                 {
-                    ports.push(port);
+                    ports.push(written.clone());
                 }
             }
             let mut listener = vec![
@@ -927,7 +936,7 @@ impl Prober {
                 "listen".to_owned(),
                 own.to_string(),
             ];
-            listener.extend(ports.iter().map(u16::to_string));
+            listener.extend(ports);
             let listener: Vec<&str> = listener.iter().map(String::as_str).collect();
             self.running.push(start(&listener)?);
         }
@@ -1027,16 +1036,15 @@ impl Prober {
             // on a port it lets through, or the echo port.
             ("routes", [from, to, member @ ..]) if member.len() != 1 => {
                 let member = member.first().copied();
-                let port = self
+                let crossed = self
                     .narrowed
                     .get(&(
                         (*from).to_owned(),
                         (*to).to_owned(),
                         member.map(str::to_owned),
                     ))
-                    .copied()
-                    .unwrap_or(CROSSING);
-                self.crossing(from, to, port, true, member)
+                    .map_or(CROSSING, String::as_str);
+                self.crossing(from, to, crossed, true, member)
             }
             // Nothing crosses at all -- tried on the echo port, which no
             // route open to some ports carries -- or not on this port, from
@@ -1046,16 +1054,12 @@ impl Prober {
                 Ok((from, address)) => audited(&from.namespace, address),
                 Err(why) => unasked(why),
             },
-            ("no-route" | "forwards-port", [from, to, port]) => match tcp(port) {
-                Some(number) => {
-                    self.crossing(from, to, number, claim.kind == "forwards-port", None)
-                }
-                None => unasked(format!("{port}: a UDP port is not asked across yet")),
-            },
-            ("forwards-port", [from, to, port, member, _]) => match tcp(port) {
-                Some(number) => self.crossing(from, to, number, true, Some(member)),
-                None => unasked(format!("{port}: a UDP port is not asked across yet")),
-            },
+            ("no-route" | "forwards-port", [from, to, written]) => {
+                self.crossing(from, to, written, claim.kind == "forwards-port", None)
+            }
+            ("forwards-port", [from, to, written, member, _]) => {
+                self.crossing(from, to, written, true, Some(member))
+            }
             _ => return None,
         })
     }
@@ -1067,7 +1071,7 @@ impl Prober {
         &self,
         from: &str,
         to: &str,
-        port: u16,
+        port: &str,
         should: bool,
         member: Option<&str>,
     ) -> Answer {
@@ -1087,7 +1091,7 @@ impl Prober {
                 }
             },
         };
-        match Self::reachable(namespace, *own, &format!("tcp/{port}")) {
+        match Self::reachable(namespace, *own, port) {
             Ok(crossed) if crossed == should => Answer::Ok,
             Ok(crossed) => Answer::Failed(format!(
                 "a connection from {sender} to {own} on {to}, port {port}, {}",
@@ -1102,9 +1106,14 @@ impl Prober {
     }
 }
 
-/// A TCP port as a claim writes it, `tcp/443`; none for a UDP one.
-fn tcp(port: &str) -> Option<u16> {
-    port.strip_prefix("tcp/")?.parse().ok()
+/// A port as a claim writes it -- `tcp/443`, `udp/5060` -- as its protocol
+/// and its number.
+fn port(written: &str) -> Option<(&str, u16)> {
+    let (protocol, number) = written.split_once('/')?;
+    if !matches!(protocol, "tcp" | "udp") {
+        return None;
+    }
+    Some((protocol, number.parse().ok()?))
 }
 
 /// What `ssh-audit` makes of the SSH server at `address`, asked from inside
@@ -1212,7 +1221,9 @@ pub(crate) fn run_handed(handed: &Handed) -> bool {
 mod tests {
     use std::net::Ipv4Addr;
 
-    use super::{Address, Stand, Wire, beside, findings, networks, open_in, plan, tcp, wires};
+    use super::{
+        Address, Stand, Wire, beside, findings, listen, networks, open_in, plan, port, wires,
+    };
 
     /// The networks of a router that joins the world by DHCP and runs one
     /// network, as its test image carries them.
@@ -1352,11 +1363,42 @@ mod tests {
     }
 
     #[test]
-    fn a_port_is_crossed_over_tcp_and_a_udp_one_is_not_asked_yet() {
-        assert_eq!(tcp("tcp/443"), Some(443));
-        assert_eq!(tcp("udp/53"), None);
-        assert_eq!(tcp("tcp/https"), None);
-        assert_eq!(tcp("tcp/70000"), None);
+    fn a_listener_takes_a_connection_and_sends_a_datagram_back() {
+        // Ports the loopback has free, given back for the listener to take.
+        let tcp = std::net::TcpListener::bind("127.0.0.1:0")
+            .and_then(|taken| taken.local_addr())
+            .expect("a free port")
+            .port();
+        let udp = std::net::UdpSocket::bind("127.0.0.1:0")
+            .and_then(|taken| taken.local_addr())
+            .expect("a free port")
+            .port();
+        let ports = vec![format!("tcp/{tcp}"), format!("udp/{udp}")];
+        std::thread::spawn(move || listen(Ipv4Addr::LOCALHOST, &ports));
+        let started = std::time::Instant::now();
+        while std::net::TcpStream::connect(("127.0.0.1", tcp)).is_err() {
+            assert!(started.elapsed().as_secs() < 5, "nothing listens on {tcp}");
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        let asking = std::net::UdpSocket::bind("127.0.0.1:0").expect("a socket");
+        asking
+            .set_read_timeout(Some(std::time::Duration::from_secs(2)))
+            .expect("a timeout");
+        asking.send_to(b"atomos", ("127.0.0.1", udp)).expect("sent");
+        let mut answer = [0_u8; 16];
+        let (length, _) = asking.recv_from(&mut answer).expect("an answer");
+        assert_eq!(&answer[..length], b"atomos");
+        assert!(listen(Ipv4Addr::LOCALHOST, &["sctp/9".to_owned()]).is_err());
+    }
+
+    #[test]
+    fn a_port_is_its_protocol_and_its_number() {
+        assert_eq!(port("tcp/443"), Some(("tcp", 443)));
+        assert_eq!(port("udp/5060"), Some(("udp", 5060)));
+        assert_eq!(port("sctp/9"), None);
+        assert_eq!(port("tcp/https"), None);
+        assert_eq!(port("tcp/70000"), None);
+        assert_eq!(port("443"), None);
     }
 
     #[test]
