@@ -124,10 +124,11 @@ fn narrowing(config: &Config, route: &Route) -> Vec<Expectation> {
             id: format!("firewall:port/{pair}/{}", declared.value),
             level: Level::Four,
             origin: Origin::declared("firewall.routes.ports", declared.defined.line()),
-            // Forwarded: approached from one network, answered on the other.
-            check: Check::PortReachableFrom {
-                network: route.from.value.clone(),
-                on: route.to.value.clone(),
+            // Forwarded: approached from one network, answered by a host on
+            // the other.
+            check: Check::ForwardsPort {
+                from: route.from.value.clone(),
+                to: route.to.value.clone(),
                 port,
             },
         });

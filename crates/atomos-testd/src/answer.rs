@@ -381,7 +381,7 @@ fn not_from_here(kind: &str) -> Option<Answer> {
             "a port is approached from a network, and asking this machine whether it is \
              listening is a different question",
         ),
-        "routes" | "no-route" => Answer::Elsewhere(
+        "routes" | "no-route" | "forwards-port" => Answer::Elsewhere(
             "whether traffic crosses is asked from the two networks, not from the machine \
              between them",
         ),
@@ -1414,6 +1414,7 @@ mod tests {
             "port-closed",
             "routes",
             "no-route",
+            "forwards-port",
             "file-matches-source",
             "mode-matches-source",
             "tree-matches-source",

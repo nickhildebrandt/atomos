@@ -235,7 +235,7 @@ configuration:
 | --- | --- | --- |
 | `firewall:routes/<from>-><to>` | L4 | Traffic crosses where a route permits it |
 | `firewall:closed/<from>-><to>` | L4 | Traffic does **not** cross, for every ordered pair of networks no route permits — the claims that catch a ruleset that grew a hole |
-| `firewall:port/<pair>/<port>` | L4 | A route's named port answers from its source network |
+| `firewall:port/<pair>/<port>` | L4 | A host on the route's destination network answers at the named port from its source network, through this machine ([`forwards-port`](../boot/testd.md#the-file-it-reads)) |
 | `services:dhcp/<net>`, `services:resolver/<net>`, `services:ntp/<net>` | L4 | Each provider network reaches what it is served — DHCP only where it has a pool |
 | `services:dhcp_closed/<net>` | L4 | A provider network without a pool is not answered on `udp/67` |
 | `services:resolver_closed/<network>/from/<other>`, and the same for `ntp` | L4 | The resolver and the clock on one network's address do not answer from another network, whatever the routes: a route forwards between networks, and the baseline drops a packet for one of this machine's addresses that arrives on another network's interface |

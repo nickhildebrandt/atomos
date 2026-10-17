@@ -1439,6 +1439,20 @@ fn a_narrowed_route_claims_each_of_its_narrowings() {
         vault:
           unlock: passphrase
     "}));
+    // What a narrowed route lets through is a host on the far network, through
+    // this machine -- not this machine's own address there.
+    let forwarded = expectations
+        .iter()
+        .find(|e| e.id == "firewall:port/private->external/tcp/443")
+        .expect("the port is claimed");
+    assert_eq!(
+        forwarded.check,
+        Check::ForwardsPort {
+            from: "private".to_owned(),
+            to: "external".to_owned(),
+            port: Port::tcp(443),
+        }
+    );
     let ids: Vec<&str> = expectations.iter().map(|e| e.id.as_str()).collect();
     for expected in [
         "firewall:port/private->external/tcp/443",

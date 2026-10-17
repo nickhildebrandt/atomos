@@ -103,6 +103,11 @@ fn check(check: &Check) -> Vec<String> {
             fields
         }
         Check::RoutesFrom { from, to } => two("routes", from, to),
+        Check::ForwardsPort { from, to, port } => {
+            let mut fields = two("forwards-port", from, to);
+            fields.push(port.written());
+            fields
+        }
         Check::NarrowedTo {
             from,
             to,
@@ -250,6 +255,19 @@ mod tests {
     }
 
     #[test]
+    fn a_forwarded_port_is_its_two_networks_and_then_the_port() {
+        let written = write(&[claim(Check::ForwardsPort {
+            from: "private".to_owned(),
+            to: "external".to_owned(),
+            port: crate::schema::Port::tcp(443),
+        })]);
+        assert!(
+            written.ends_with("\tforwards-port\tprivate\texternal\ttcp/443\n"),
+            "{written}"
+        );
+    }
+
+    #[test]
     fn a_log_claim_is_its_directory_and_then_what_it_excuses() {
         let written = write(&[claim(Check::NoLogFiles {
             root: "/var/log".to_owned(),
@@ -287,12 +305,9 @@ mod tests {
         );
     }
 
-    #[test]
-    fn every_kind_has_a_name_and_they_are_all_different() {
-        // The enumeration is exhaustive in `check`, so what is left to check
-        // is that two kinds did not end up with one name -- which would make
-        // the daemon read one claim as another.
-        let kinds = [
+    /// One of every kind that is about the machine itself.
+    fn of_the_machine() -> Vec<Check> {
+        vec![
             Check::FileEquals {
                 path: String::new(),
                 content: String::new(),
@@ -343,6 +358,13 @@ mod tests {
             Check::ConsoleKeymapIs {
                 layout: String::new(),
             },
+        ]
+    }
+
+    /// One of every kind that is about the networks around it, or about what
+    /// is beside it.
+    fn around_it() -> Vec<Check> {
+        vec![
             Check::PortReachableFrom {
                 network: String::new(),
                 on: String::new(),
@@ -356,6 +378,11 @@ mod tests {
             Check::RoutesFrom {
                 from: String::new(),
                 to: String::new(),
+            },
+            Check::ForwardsPort {
+                from: String::new(),
+                to: String::new(),
+                port: crate::schema::Port::tcp(0),
             },
             Check::DoesNotRouteFrom {
                 from: String::new(),
@@ -380,7 +407,15 @@ mod tests {
             Check::ClockAnswers {
                 address: String::new(),
             },
-        ];
+        ]
+    }
+
+    #[test]
+    fn every_kind_has_a_name_and_they_are_all_different() {
+        // The enumeration is exhaustive in `check`, so what is left to check
+        // is that two kinds did not end up with one name -- which would make
+        // the daemon read one claim as another.
+        let kinds: Vec<Check> = of_the_machine().into_iter().chain(around_it()).collect();
         let mut names: Vec<String> = kinds
             .iter()
             .map(|check| super::check(check)[0].clone())

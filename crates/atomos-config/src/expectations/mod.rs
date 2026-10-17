@@ -272,6 +272,20 @@ pub enum Check {
         /// The destination network.
         to: String,
     },
+    /// A port of a host on one network answers from the other, through this
+    /// host: what a route narrowed to ports lets through.
+    ///
+    /// Not [`Check::PortReachableFrom`] on the destination network's name,
+    /// which approaches this machine's own address there and asks its input
+    /// chain: what a route allows is forwarded to somebody else.
+    ForwardsPort {
+        /// The source network.
+        from: String,
+        /// The network the answering host is on.
+        to: String,
+        /// The port.
+        port: Port,
+    },
     /// Traffic sent from one network does **not** reach the other.
     ///
     /// Derived for every ordered pair of declared networks that no rule
