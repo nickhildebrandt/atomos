@@ -502,6 +502,11 @@ const NOT_BUILT_YET: &[(&str, &str)] = &[
         "and so does forwarding a query to one",
     ),
     (
+        "dns:refuses_rebinding",
+        "and so does refusing what one answers: the claim asks for an answer from the world, \
+         and the machine's resolver reaches none",
+    ),
+    (
         "storage:",
         "the image mounts the pool and nothing makes it: the filesystem on the disks is the \
          installer's, which is not built (see NOT_MOUNTED_YET)",

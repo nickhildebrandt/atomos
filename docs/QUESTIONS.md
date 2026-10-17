@@ -412,3 +412,37 @@ the machine stands on; authenticated time from two national institutes is
 the "secure by default" this project means, and a field for a network with
 its own clock is what such a network needs anyway. The cost is a TLS
 handshake per server at start and every few days.
+
+## Q-151 — Validating DNSSEC on the machine that serves names
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-10-17 |
+| **Area** | the `dnsmasq` module, §12e's cut of it |
+| **Status** | open — the rest of the dnsmasq cut is built without it |
+
+A machine that serves a network forwards its clients' questions to the
+resolvers in `dns.upstream`, over plain UDP. Quad9 and its like validate
+DNSSEC themselves and say so in their answer, but nothing checks the answer on
+its way back: anyone on the path between this machine and its resolver can
+change it. dnsmasq can validate DNSSEC itself (`dnssec`, with the root's trust
+anchor Debian ships), so that a forged answer to a signed name is refused here,
+for every client behind it. It needs the clock right, because signatures have
+a validity period — and a machine with no battery-backed clock, or one far
+off, starts up before its clock is set from the network, which it cannot do
+without resolving the time servers' names.
+
+a. **Validate**, with `dnssec-check-unsigned` off (a name that is not signed
+   is answered as before), and with dnsmasq's `dnssec-no-timecheck` until the
+   clock is set — it validates everything but the times, and is told to check
+   those too once chrony has set the clock. Measured for what it costs a
+   query.
+b. **Validate, without the special case**: a machine whose clock is wrong at
+   boot resolves nothing signed until somebody sets it.
+c. **Do not validate**: trust the resolvers' own validation, and the path to
+   them.
+
+**My recommendation: a.** It protects every client of a served network
+against a forged answer on the way from the resolver — the one place the
+resolver's own validation cannot help — and the clock's special case is how
+OpenWrt and others make it work on hardware without a clock.

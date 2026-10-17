@@ -132,15 +132,59 @@ What the files apply:
 - **A reserved address stays reserved.** A client a firewall group names with
   its hardware address gets that address and nobody else does.
 
+- **No rebinding**, where every resolver is on the internet:
+  `stop-dns-rebind` refuses an answer from upstream that names an address of a
+  private network — which is how a page in a browser on a served network is
+  pointed at something behind the firewall — and `rebind-localhost-ok` lets
+  the loopback through. An office's own resolver answers with its private
+  addresses as a matter of course; with one in the list, the file says why it
+  is not refused instead.
+- **A cache for a day's names**, `cache-size=10000`, and EDNS answers no
+  larger than any network carries unfragmented, `edns-packet-max=1232`.
+
 What it does not do: change `dnsmasq.service` itself, which is Debian's unit
 ([§12a](../../CONTRIBUTING.md#12a-debians-packages-stay-debians)) — the
 hardening above is a drop-in beside it. The rate limit is the firewall's, not
-dnsmasq's own.
+dnsmasq's own: dnsmasq has none per client.
 
 **Boot proof.** The QEMU test `a_router_serves_its_network_to_a_machine_on_it`
 boots a router built with `--settings` and a client on a wire to it: dnsmasq
 starts under the drop-in, the router resolves through itself and forwards to its
 upstream, and the client is handed its address and its default route by it.
+
+## Cut to atomos
+
+**Checked:** 2026-10-17
+
+What was read:
+
+- dnsmasq's own [manual page](https://thekelleys.org.uk/dnsmasq/docs/dnsmasq-man.html)
+  for 2.91, the version Debian 13 ships;
+- the [CIS Debian Linux 13 Benchmark](https://www.cisecurity.org/benchmark/debian_linux)
+  1.0.0, whose only word on dnsmasq is to run it where it is needed (2.2.x) —
+  which is a machine that serves a network, and no other;
+- [DNS Flag Day 2020](https://www.dnsflagday.net/2020/), for the size of an
+  answer;
+- [OpenWrt's defaults](https://openwrt.org/docs/guide-user/base-system/dhcp)
+  for the dnsmasq of a router: rebinding refused with the loopback let
+  through, EDNS answers of 1232 bytes, a cache of 1,000 names — ten times
+  that here, for the reason the measurement gives.
+
+What was decided:
+
+| For | Decision | Why |
+| --- | --- | --- |
+| Security | `stop-dns-rebind`, `rebind-localhost-ok`, where every resolver is on the internet | An answer from the internet naming a private address is an attack on the networks served; an office's own resolver is not doubted |
+| Security | `domain-needed`, `bogus-priv`, `no-resolv`, one interface bound per network | As before the cut: names of this network stay here, and only the resolvers the operator named are asked |
+| Stability | `edns-packet-max=1232` | An answer that would be fragmented is one a firewall on the way may drop |
+| Speed | `cache-size=10000` | Debian's 150 forgot all of 2,000 names between two rounds of asking; 10,000 answered every one of them the second time, for 1.1 MB |
+
+Open, and asked rather than chosen: **validating DNSSEC** here, which needs a
+clock that is right before the first name is resolved — Q-151.
+
+The claim `dns:refuses_rebinding` asks the machine's own resolver for a name
+the world answers with a private address. What it costs:
+[measurement 0039](../measurements/0039-dnsmasq.md).
 
 ## Tests
 
@@ -186,6 +230,7 @@ level is the one the code assigns:
 | `hardening:running/dnsmasq.service` | L3 | `systemctl show --property=ActiveState` says `ActiveState=active` — measured *and* running, which a measure of a unit nothing started would not say |
 | `dns:reaches/<address>` | L4 | `dig @<address> a.root-servers.net` answers `198.41.0.4` |
 | `dns:answers_for_the_world` | L4 | The same question through this machine's resolver |
+| `dns:refuses_rebinding` | L4 | Where every resolver is on the internet: `dig rebinding.example` through this machine's resolver is answered `NOERROR` — the world was reached — with nothing of `192.168.1.5`, the private address the world the prober stands for answers it with |
 | `services:dhcp/<network>`, `services:resolver/<network>` | L4 | Ports 67 and 53 reachable from the network served — 67 only where it has `dhcp` |
 | `services:dhcp_closed/<network>` | L4 | Port 67 not reachable on a served network without `dhcp` |
 | `services:resolver_closed/…` | L4 | The resolver on one network's address does not answer from another network, whatever the routes |
@@ -193,7 +238,7 @@ level is the one the code assigns:
 **Where they stand today.** The QEMU acceptance test
 (`crates/atomos-cli/tests/qemu.rs`) boots
 [the office gateway](../../examples/office-gateway.atomos.yaml) and requires
-the claims about files to pass. `dns:reaches/…` and `dns:answers_for_the_world` are listed as
+the claims about files to pass. `dns:reaches/…`, `dns:answers_for_the_world` and `dns:refuses_rebinding` are listed as
 not built, because the harness boots the machine with no network card. dnsmasq
 starts — `bind-dynamic` binds a served network's interface when it appears,
 rather than refusing to start without it — and `dns:resolves_through_itself`

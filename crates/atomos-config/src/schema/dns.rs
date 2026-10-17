@@ -38,6 +38,29 @@ pub struct Dns {
     pub upstream: Vec<Spanned<String>>,
 }
 
+impl Dns {
+    /// Whether every resolver is on the internet rather than on a network of
+    /// somebody's own. Then no answer that comes back may name an address of
+    /// a private network -- which is how a page in a browser on a served
+    /// network is pointed at something behind the firewall, DNS rebinding --
+    /// and dnsmasq refuses one that does. An office's own resolver answers
+    /// with its private addresses as a matter of course, and is not doubted.
+    #[must_use]
+    pub fn asks_only_the_internet(&self) -> bool {
+        self.upstream.iter().all(|resolver| {
+            super::networks::parse_octets(&resolver.value).is_some_and(|octets| !private(octets))
+        })
+    }
+}
+
+/// An address of a network of somebody's own: RFC 1918's three, the shared
+/// space carriers number their customers in (RFC 6598), and link-local.
+fn private(octets: [u8; 4]) -> bool {
+    matches!(octets, [10, ..] | [192, 168, ..] | [169, 254, ..])
+        || (octets[0] == 172 && (16..32).contains(&octets[1]))
+        || (octets[0] == 100 && (64..128).contains(&octets[1]))
+}
+
 /// Check the block on its own terms.
 ///
 /// Whether a machine needs one at all is coherence, and lives in

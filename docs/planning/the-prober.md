@@ -78,8 +78,10 @@ and from no other, the routes cross and nothing else does, and the one port a
 narrowed route lets through is forwarded. On the public network the prober is
 the world as well: it answers on the addresses of the resolvers the gateway
 forwards to — handed as the gateway's world, beside its networks — knowing
-what the world says of the name a claim asks, so the gateway's own
-`dns:reaches/` and `dns:answers_for_the_world` hold too. Two claims that are not true of the
+what the world says of the names the claims ask — `a.root-servers.net`, and
+`rebinding.example`, which it answers with a private address as a rebinding
+attack would — so the gateway's own `dns:reaches/`,
+`dns:answers_for_the_world` and `dns:refuses_rebinding` are asked against it. Two claims that are not true of the
 gateway are handed in beside them, and the prober has to fail both — a checker
 that answered everything with yes would otherwise pass.
 

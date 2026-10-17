@@ -329,6 +329,40 @@ const COHERENT: &str = indoc! {"
 "};
 
 #[test]
+fn a_resolver_that_asks_only_the_internet_is_claimed_to_pass_on_no_private_address() {
+    // The world the prober stands for answers rebinding.example with a
+    // private address; the machine's resolver must give nothing of it.
+    // An answer, and not a resolver that reached nothing, whose empty answer
+    // has no address in it either.
+    let gateway = derive(&config(COHERENT));
+    let Check::CommandSucceeds { argv: asked } = check_of(&gateway, "dns:refuses_rebinding") else {
+        panic!("a command that succeeds");
+    };
+    let script = &asked[2];
+    assert!(
+        script.contains("dig +time=3 +tries=1 rebinding.example"),
+        "{script}"
+    );
+    assert!(script.contains("grep -q 'status: NOERROR'"), "{script}");
+    assert!(
+        script.contains("! printf '%s\\n' \"$said\" | grep -qF '192.168.1.5'"),
+        "{script}"
+    );
+    // An office's own resolver answers with private addresses as a matter of
+    // course: no such claim where one is asked.
+    let office = derive(&config(
+        &COHERENT.replace("upstream: [9.9.9.9,", "upstream: [10.0.0.53,"),
+    ));
+    assert!(
+        !office
+            .iter()
+            .any(|claim| claim.id == "dns:refuses_rebinding"),
+        "{:?}",
+        office.iter().map(|claim| &claim.id).collect::<Vec<_>>()
+    );
+}
+
+#[test]
 fn the_clock_is_kept_everywhere_and_answers_where_it_is_served() {
     // Every machine keeps time; a machine that runs a network serves it, and
     // is asked for it on its own address there -- without the prefix, which

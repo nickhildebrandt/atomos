@@ -164,6 +164,10 @@ pub(crate) const HARDENED: systemd::Daemon<'static> = systemd::Daemon {
 pub struct Upstream {
     /// The resolvers, in the order they are asked.
     pub resolvers: Vec<String>,
+    /// Whether an answer naming an address of a private network is refused:
+    /// where every resolver is on the internet, which never answers with one
+    /// honestly (`atomos_config::schema::Dns::asks_only_the_internet`).
+    pub refuse_rebinding: bool,
 }
 
 /// Write down where queries go that this machine cannot answer.
@@ -198,6 +202,29 @@ pub fn ask(build: &mut Build<'_>, upstream: &Upstream) -> Result<(), Error> {
     // something and a slow second resolver is a fallback rather than half the
     // queries.
     let _ = writeln!(contents, "strict-order");
+    // Cut to atomos (§12e, the module's page). A cache that holds what a
+    // network asks in a day, not the 150 names that are Debian's default: a
+    // name asked again is answered here, without a round trip to the world,
+    // for about a megabyte (measurement 0039).
+    let _ = writeln!(contents, "cache-size=10000");
+    // EDNS answers no larger than what crosses any network unfragmented, as
+    // DNS Flag Day 2020 settled: a fragment lost or filtered is an answer
+    // that never arrives.
+    let _ = writeln!(contents, "edns-packet-max=1232");
+    if upstream.refuse_rebinding {
+        // An answer from the internet that names an address of a private
+        // network is how a page in a browser here is pointed at something
+        // behind the firewall: refused. The loopback is allowed, which some
+        // names honestly answer with.
+        let _ = writeln!(contents, "stop-dns-rebind");
+        let _ = writeln!(contents, "rebind-localhost-ok");
+    } else {
+        let _ = writeln!(
+            contents,
+            "# A resolver of a network of its own answers with that network's\n\
+             # addresses, so answers naming a private address are not refused."
+        );
+    }
 
     systemfile::install(
         build.image,

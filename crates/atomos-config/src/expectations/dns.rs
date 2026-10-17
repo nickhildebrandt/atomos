@@ -14,6 +14,16 @@
 use super::{Check, Expectation, Level, Origin};
 use crate::schema::{Config, Role};
 
+/// A name the world answers with an address of a private network, as a
+/// rebinding attack would: what the prober's resolver says of it, in the test
+/// daemon's specification ([`docs/boot/testd.md`]).
+///
+/// [`docs/boot/testd.md`]: ../../../../docs/boot/testd.md
+const REBINDING: &str = "rebinding.example";
+
+/// What it answers with.
+const REBINDING_ANSWER: &str = "192.168.1.5";
+
 /// Where this machine asks, and where it does not.
 pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     let mut out = itself(config);
@@ -82,6 +92,31 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     // And the one that catches the whole thing from the other side: a query
     // for a name nobody here serves is answered, which is only true if the
     // forwarding works end to end.
+    // And what it does not pass on: where every resolver is on the internet,
+    // an answer naming an address of a private network is refused (the
+    // dnsmasq module's page). The world the prober stands for answers
+    // `rebinding.example` with one; what comes out is an answer -- the
+    // world was asked, which a resolver that reaches nothing could not say
+    // -- with nothing of the address in it.
+    if dns.asks_only_the_internet() {
+        out.push(Expectation {
+            id: "dns:refuses_rebinding".to_owned(),
+            level: Level::Four,
+            origin: block.clone(),
+            check: Check::CommandSucceeds {
+                argv: vec![
+                    "sh".to_owned(),
+                    "-c".to_owned(),
+                    format!(
+                        "said=$(dig +time=3 +tries=1 {REBINDING}) && \
+                         printf '%s\\n' \"$said\" | grep -q 'status: NOERROR' && \
+                         ! printf '%s\\n' \"$said\" | grep -qF '{REBINDING_ANSWER}'"
+                    ),
+                ],
+            },
+        });
+    }
+
     out.push(Expectation {
         id: "dns:answers_for_the_world".to_owned(),
         level: Level::Four,

@@ -333,6 +333,34 @@ fn they_are_asked_in_the_order_they_were_written() {
 }
 
 #[test]
+fn the_resolver_is_cut_to_atomos_with_a_cache_and_answers_that_cross_any_network() {
+    // §12e, the module's page: a cache for a day's names rather than
+    // Debian's 150, and EDNS answers no larger than DNS Flag Day 2020's 1232.
+    let upstream = text(&build(GATEWAY), "/etc/dnsmasq.d/00-upstream.conf");
+    assert!(upstream.contains("\ncache-size=10000\n"), "{upstream}");
+    assert!(upstream.contains("\nedns-packet-max=1232\n"), "{upstream}");
+}
+
+#[test]
+fn an_answer_from_the_internet_naming_a_private_address_is_refused() {
+    // Every resolver on the internet, which never honestly answers with an
+    // address of a private network: rebinding is refused, the loopback not.
+    let upstream = text(&build(GATEWAY), "/etc/dnsmasq.d/00-upstream.conf");
+    assert!(upstream.contains("\nstop-dns-rebind\n"), "{upstream}");
+    assert!(upstream.contains("\nrebind-localhost-ok\n"), "{upstream}");
+
+    // An office's own resolver answers with the office's addresses, and is
+    // not doubted -- one such resolver among the two is enough.
+    let office = text(
+        &build(&GATEWAY.replace("upstream: [9.9.9.9,", "upstream: [10.0.0.53,")),
+        "/etc/dnsmasq.d/00-upstream.conf",
+    );
+    assert!(office.contains("server=10.0.0.53"), "{office}");
+    assert!(!office.contains("stop-dns-rebind"), "{office}");
+    assert!(office.contains("are not refused"), "and says why: {office}");
+}
+
+#[test]
 fn a_machine_that_serves_nothing_asks_nothing() {
     // The check step refuses resolvers on a machine that serves no network, so
     // this is the other side of that: nothing is written either.
@@ -414,6 +442,7 @@ fn a_resolver_that_cannot_be_installed_is_not_a_resolver() {
         &mut build,
         &atomos_modules::dnsmasq::Upstream {
             resolvers: vec!["9.9.9.9".to_owned(), "149.112.112.112".to_owned()],
+            refuse_rebinding: true,
         },
     ) else {
         panic!("a resolver that could not be installed is not a resolver");

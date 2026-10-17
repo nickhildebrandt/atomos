@@ -16,8 +16,14 @@ use std::net::{Ipv4Addr, UdpSocket};
 
 /// What the world says of the names the claims ask about: the one the
 /// machine's resolver is asked to prove it reaches the world with
-/// (`dns:reaches/`), whose address has stood since 1993.
-const KNOWN: &[(&str, Ipv4Addr)] = &[("a.root-servers.net", Ipv4Addr::new(198, 41, 0, 4))];
+/// (`dns:reaches/`), whose address has stood since 1993; and one that answers
+/// with an address of a private network, as a rebinding attack does, which a
+/// resolver that asks only the internet must not pass on
+/// (`dns:refuses_rebinding`) -- under `.example`, which no real name is.
+const KNOWN: &[(&str, Ipv4Addr)] = &[
+    ("a.root-servers.net", Ipv4Addr::new(198, 41, 0, 4)),
+    ("rebinding.example", Ipv4Addr::new(192, 168, 1, 5)),
+];
 
 /// The header, before the question.
 const HEADER: usize = 12;
@@ -147,6 +153,13 @@ mod tests {
         assert_eq!(&reply[4..8], &[0, 1, 0, 1], "one question, one answer");
         assert_eq!(&reply[12..asked.len()], &asked[12..], "the question again");
         assert_eq!(&reply[reply.len() - 4..], &[198, 41, 0, 4]);
+    }
+
+    #[test]
+    fn the_world_answers_the_rebinding_name_with_a_private_address() {
+        let reply = answer(&query("rebinding.example", 1)).expect("an answer");
+        assert_eq!(&reply[6..8], &[0, 1], "one answer");
+        assert_eq!(&reply[reply.len() - 4..], &[192, 168, 1, 5]);
     }
 
     #[test]

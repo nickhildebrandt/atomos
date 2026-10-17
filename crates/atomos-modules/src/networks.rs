@@ -122,6 +122,19 @@ fn serves_a_network(config: &Config) -> bool {
 #[derive(Debug)]
 pub struct Networks;
 
+/// Where the machine asks about names it does not serve, as the step that
+/// says so carries it.
+fn upstream(step: &Step, resolvers: &str) -> Upstream {
+    Upstream {
+        resolvers: resolvers
+            .split(' ')
+            .filter(|resolver| !resolver.is_empty())
+            .map(str::to_owned)
+            .collect(),
+        refuse_rebinding: step.inputs.get("rebinding").map(String::as_str) == Some("refused"),
+    }
+}
+
 impl Module for Networks {
     fn id(&self) -> &'static str {
         ID
@@ -176,6 +189,14 @@ impl Module for Networks {
                     dnsmasq::PACKAGES.iter().copied(),
                 )
                 .with("upstream", resolvers.join(" "))
+                .with(
+                    "rebinding",
+                    if block.value.asks_only_the_internet() {
+                        "refused"
+                    } else {
+                        "allowed"
+                    },
+                )
                 .declared("dns", at(block)),
             );
         }
@@ -321,17 +342,8 @@ impl Module for Networks {
         }
 
         // The step that says where to ask, which names no network.
-        if let Some(upstream) = step.inputs.get("upstream") {
-            return dnsmasq::ask(
-                build,
-                &Upstream {
-                    resolvers: upstream
-                        .split(' ')
-                        .filter(|resolver| !resolver.is_empty())
-                        .map(str::to_owned)
-                        .collect(),
-                },
-            );
+        if let Some(resolvers) = step.inputs.get("upstream") {
+            return dnsmasq::ask(build, &upstream(step, resolvers));
         }
 
         let network = step
