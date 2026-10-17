@@ -96,6 +96,15 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
             },
         },
         Expectation {
+            id: "journal:compressed".to_owned(),
+            level: Level::Two,
+            origin: Origin::defaulted("journal"),
+            check: Check::CommandOutputContains {
+                argv: journald_conf(),
+                needle: "Compress=yes".to_owned(),
+            },
+        },
+        Expectation {
             id: "journal:in_memory_at_most".to_owned(),
             level: Level::Two,
             origin: Origin::defaulted("journal"),

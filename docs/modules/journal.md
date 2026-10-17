@@ -34,7 +34,7 @@ for the law they operate under.
 | --- | --- |
 | A pool in `storage` | The journal on the first pool, in the subvolume `atomos-journal`, mounted at `/var/log/journal`; `Storage=persistent` |
 | No pool | `Storage=volatile`: in memory, lost at every boot |
-| Every machine | `RuntimeMaxUse=64M`; `ForwardToSyslog=no` |
+| Every machine | `RuntimeMaxUse=64M`; `Compress=yes`; `ForwardToSyslog=no` |
 
 The build says which, among the decisions at the end of every build:
 
@@ -77,6 +77,45 @@ journald is systemd's own and runs as systemd ships it. What this module adds:
   service — is left as systemd sets it: a service that floods the journal loses
   its own lines, not anybody else's.
 
+## Cut to atomos
+
+**Checked:** 2026-10-17
+
+What was read:
+
+- systemd's [`journald.conf(5)`](https://manpages.debian.org/trixie/systemd/journald.conf.5.en.html)
+  as Debian 13 ships it (systemd 257), and Debian's
+  `/usr/lib/systemd/journald.conf.d/syslog.conf`, which turns forwarding on;
+- the [CIS Debian Linux 13 Benchmark](https://www.cisecurity.org/benchmark/debian_linux)
+  1.0.0, section 6.1.1.1 — journald active, its files' access as systemd sets
+  it, rotation per site policy, forwarding to syslog off, storage and
+  compression configured — read through the controls of
+  [ansible-lockdown's DEBIAN13-CIS](https://github.com/ansible-lockdown/DEBIAN13-CIS),
+  which implements them;
+- the BSI's [minimum standard for logging and detection](https://www.bsi.bund.de/DE/Themen/Oeffentliche-Verwaltung/Mindeststandards/PDCA/PDCA_node.html)
+  2.1, which names ninety days as a storage period.
+
+What was decided:
+
+| For | Decision | Why |
+| --- | --- | --- |
+| Security | Nothing forwarded to syslog | There is no syslog daemon and none may be installed (§12d); CIS 6.1.1.1.4 |
+| Security | The pool's subvolume `noexec`, `nodev`, `nosuid`, its mount point atomos's | Nothing in the journal is run, and nobody mounts over it |
+| Security | The journal's files as systemd's own rules make them: readable by `root`, `adm` and `systemd-journal` | CIS 6.1.1.1.2 asks for exactly that, and atomos changes nothing of it |
+| Security | Ninety days unless `keep` says otherwise | Long enough to look back at an attack found weeks later; what the journal knows about people is not kept longer by default |
+| Stability | At most 64 MiB in memory; on a pool journald's share, 15 % always free | A machine never runs out of memory or of its pool for its own log; CIS 6.1.1.1.3 leaves the numbers to the site, and these are atomos's |
+| Stability | Kept on the first pool where there is one, in memory where not | CIS 6.1.1.1.5 asks for persistent storage; a machine without a pool has nowhere persistent, and says so in its summary |
+| Speed | `ForwardToSyslog=no` | journald does half the work for a short line: 250 ms against 540 for 100,000 |
+| Speed | `Compress=yes`, written rather than inherited | A sixth more processor time on long lines for a journal a third of the size; CIS 6.1.1.1.6 |
+| Speed | journald's own rate limit, 10,000 lines in 30 seconds a service | A service that floods the journal loses its own lines and slows nothing else |
+
+Not taken: CIS 6.1.1.2, sending the journal to a collector with
+`systemd-journal-upload`. Where a machine's journal goes beyond itself is the
+forwarder Q-136 put off to the first need, and a collector is a machine of its
+own.
+
+What it costs: [measurement 0036](../measurements/0036-the-journal.md).
+
 ## Who logs where
 
 Looked for on a built image and on a booted machine with every module that runs
@@ -106,7 +145,7 @@ nothing they would have written reaches the image ([`apt`](apt.md)).
 
 | Assertion | Why it is there |
 | --- | --- |
-| Without a pool: `Storage=volatile`, `RuntimeMaxUse=64M`, `MaxRetentionSec=90d`, and no mount | Memory, bounded, ninety days |
+| Without a pool: `Storage=volatile`, `RuntimeMaxUse=64M`, `Compress=yes`, `MaxRetentionSec=90d`, and no mount | Memory, bounded, ninety days |
 | With a pool: `Storage=persistent`, the mount of `atomos-journal` from the first pool's label at `/var/log/journal`, `nodev,nosuid,noexec` | The first pool, and nothing run from it |
 | `size` and `keep` are written as journald reads them | `2GiB` is `2G` to journald |
 | `/etc/systemd/journald.conf.d/syslog.conf` says `ForwardToSyslog=no` | Debian's file of that name is taken the place of, not changed |
@@ -122,7 +161,7 @@ nothing they would have written reaches the image ([`apt`](apt.md)).
 | `journal:read_whole` | L3 | journald never names one of the files in `journald.conf.d`, which it does only to say a line was not read |
 | `journal:subvol`, `journal:noexec` | L3 | `/var/log/journal` is the subvolume `atomos-journal`, mounted `noexec` |
 | `journal:not_forwarded` | L2 | What systemd makes of journald's configuration never says `ForwardToSyslog=yes` |
-| `journal:in_memory_at_most`, `journal:keep`, `journal:size` | L2 | The same view says `RuntimeMaxUse=64M`, the days, and the size |
+| `journal:in_memory_at_most`, `journal:compressed`, `journal:keep`, `journal:size` | L2 | The same view says `RuntimeMaxUse=64M`, `Compress=yes`, the days, and the size |
 
 Stopped short of, on purpose: journald does not say how long it keeps anything,
 and waiting ninety days is not a test; and the limit it does say is the smaller

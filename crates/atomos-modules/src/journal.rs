@@ -132,6 +132,9 @@ impl Module for Journal {
             );
         }
         let _ = writeln!(contents, "RuntimeMaxUse={}", for_journald(IN_MEMORY));
+        // journald's own default, said rather than inherited: what is kept is
+        // compressed where it is long enough to gain from it.
+        contents.push_str("Compress=yes\n");
         if !size.is_empty() {
             let _ = writeln!(contents, "SystemMaxUse={size}");
         }

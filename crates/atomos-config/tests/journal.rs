@@ -59,6 +59,7 @@ fn every_machine_is_asked_that_nothing_keeps_a_log_beside_the_journal() {
             needle(claim(&claims, "journal:in_memory_at_most")),
             "RuntimeMaxUse=64M"
         );
+        assert_eq!(needle(claim(&claims, "journal:compressed")), "Compress=yes");
         let read = claim(&claims, "journal:read_whole");
         assert!(
             matches!(read.check, Check::CommandOutputExcludes { .. }),

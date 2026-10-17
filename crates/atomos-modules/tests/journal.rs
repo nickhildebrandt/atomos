@@ -97,6 +97,7 @@ fn a_machine_without_a_pool_keeps_its_journal_in_memory_for_ninety_days() {
             "[Journal]",
             "Storage=volatile",
             "RuntimeMaxUse=64M",
+            "Compress=yes",
             "MaxRetentionSec=90d"
         ]
     );
@@ -120,6 +121,7 @@ fn a_machine_with_a_pool_keeps_it_on_the_first_in_a_subvolume_nothing_runs_from(
             "[Journal]",
             "Storage=persistent",
             "RuntimeMaxUse=64M",
+            "Compress=yes",
             "SystemMaxUse=2G",
             "MaxRetentionSec=30d"
         ]

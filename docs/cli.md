@@ -50,7 +50,7 @@ Validate gateway.atomos.yaml · 6 steps
 │ Description   gateway 2.4.1 (85b6c9c)                                                            │
 │ Packages      0                                                                                  │
 │ Users         0                                                                                  │
-│ Expectations  61                                                                                 │
+│ Expectations  62                                                                                 │
 │ Build steps   11                                                                                 │
 ├─ Variables ──────────────────────────────────────────────────────────────────────────────────────┤
 │ release   2.4.1    from a literal                                                                │
@@ -87,7 +87,7 @@ Validate examples/office-gateway.atomos.yaml · 6 steps
 │ Description   Gateway and app host for the Berlin office                                         │
 │ Packages      3                                                                                  │
 │ Users         1                                                                                  │
-│ Expectations  144                                                                                │
+│ Expectations  145                                                                                │
 │ Build steps   22                                                                                 │
 │ Secrets       1 named; no vault at examples/office-gateway.atomos.vault                          │
 │ Vault         opened by the TPM, sealed by the installer to this machine's boot measurements     │
