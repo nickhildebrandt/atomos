@@ -8,9 +8,9 @@
 //!
 //! - **The route first.** A command works out every step it will take, says
 //!   how many there are, and walks them: [`Route`].
-//! - **One line per running step**, with the activity indicator on it, and a
-//!   bar over the whole route beneath; **a finished step is a line of its own
-//!   with a check mark**.
+//! - **One line per running step**, with the activity indicator and its place
+//!   on the route on it; **a finished step is a line of its own with a check
+//!   mark**.
 //! - **The summary at the end is laid out**, in a frame: [`Summary`].
 //! - **One switch for detail.** Without it, the steps, the warnings and the
 //!   summary; with it, everything every part of atomos logs, between the
@@ -375,7 +375,6 @@ mod tests {
         route.run(fetch, || Ok::<_, ()>(())).expect("fetched");
         route.begin(install);
         route.end(install, Ended::Cached);
-        route.finish();
         assert_eq!(
             timeless(&said(&kept)),
             [

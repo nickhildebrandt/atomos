@@ -403,7 +403,6 @@ pub(crate) fn check(path: &std::path::Path, output: &atomos_output::Output) -> R
     let reading = route.add("Read settings and check them for contradictions");
     route.plan();
     let settings = route.run(reading, || crate::reading::settings_read(path))?;
-    route.finish();
 
     let mut summary = atomos_output::Summary::new("Settings usable");
     summary.row(["File", &path.display().to_string()]);

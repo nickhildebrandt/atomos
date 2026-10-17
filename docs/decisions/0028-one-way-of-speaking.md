@@ -108,3 +108,10 @@ runs every command with `--yes`, standard input closed and in a process group of
 its own, and fails one that does not end. The route, the held steps, a failure
 before and after the plan, the frame, the wrapping and the log's layout are unit
 tests of `atomos-output`; the stages before the first are the engine's.
+
+## Later
+
+**2026-10-17.** The bar over the whole route is gone: the owner, "not
+needed". Each running step's place, `[14/31]`, already says how far the route
+is; what was left of the bar was a second clock under the first. A step that
+moves bytes keeps its own bar on its line.

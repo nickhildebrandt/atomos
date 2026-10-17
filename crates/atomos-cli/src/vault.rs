@@ -142,7 +142,6 @@ pub(crate) fn create(config: &Path, asking: &Asking, output: &Output) -> Result<
         Vault::create(&passphrase, Cost::DEFAULT).context("making the vault")
     })?;
     route.run(writing, || write(path, &vault))?;
-    route.finish();
 
     let mut summary = Summary::new("Vault created");
     summary.row(["Vault", &path.display().to_string()]);
@@ -190,7 +189,6 @@ pub(crate) fn set(config: &Path, entry: &str, asking: &Asking, output: &Output) 
         vault.put(entry, &bytes).context("putting it in")
     })?;
     route.run(writing, || write(path, &vault))?;
-    route.finish();
 
     let mut summary = Summary::new("Entry stored");
     summary.row(["Vault", &path.display().to_string()]);
@@ -228,7 +226,6 @@ pub(crate) fn remove(config: &Path, entry: &str, asking: &Asking, output: &Outpu
         }
     })?;
     route.run(writing, || write(path, &vault))?;
-    route.finish();
 
     let mut summary = Summary::new("Entry removed");
     summary.row(["Vault", &path.display().to_string()]);
@@ -253,7 +250,6 @@ pub(crate) fn list(config: &Path, output: &Output) -> Result<()> {
     let reading = route.add("Read the entry names, which are in the clear");
     route.plan();
     let names = route.run(reading, || names(path))?;
-    route.finish();
 
     let mut summary = Summary::new(format!("Vault {}", path.display()));
     summary.row(["Entries", &names.len().to_string()]);

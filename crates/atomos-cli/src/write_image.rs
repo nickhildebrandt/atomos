@@ -169,7 +169,6 @@ pub(crate) fn write_image(
                 .context("making sure it reached the device")
         })
         .map_err(interrupted)?;
-    route.finish();
 
     output.summary(&written(
         source,

@@ -491,23 +491,21 @@ On a terminal, the step that is running is one line with its activity
 indicator, its name and the time it has taken. Once it logs anything, what it
 is doing now — the newest line, apt's `Unpacking chromium …` in a package step
 — is a dim line of its own under it, set off by `╰─`, cut where the terminal
-ends rather than pushing the time off the line. Under the running steps, a bar
-over the whole route:
+ends rather than pushing the time off the line. Its place on the route,
+`[14/31]`, says how far the build is:
 
 ```
  ✓ [13/31] Configure firewall (nftables): deny everything                                      1.9 s
  ⠇ [14/31] Install Linux kernel and microcode                                                  2.7 s
    ╰─ Unpacking linux-image-6.12.111+deb13-amd64 (6.12.111-1) ...
-   ━━━━━━━━━━━━━╸────────────────── Step 14 of 31                                             18.0 s
 ```
 
-Every line is as wide as the terminal, whatever that is: the times, the bar's
-included, end at its right edge, and so does the summary's frame. Where nothing
-says how wide — a pipe, a log — a line is a hundred columns.
+Every line is as wide as the terminal, whatever that is: the times end at its
+right edge, and so does the summary's frame. Where nothing says how wide — a
+pipe, a log — a line is a hundred columns.
 
 When it ends, the line becomes the check-marked line of a finished step and the
-next one starts below it; the bar goes when the route is walked, before the
-summary. Where standard error is not a terminal — a pipe, a CI log — nothing is
+next one starts below it. Where standard error is not a terminal — a pipe, a CI log — nothing is
 drawn: each step is its line when it has ended, and nothing is redrawn.
 
 What the programs in the [sandbox](build/sandbox.md) print — apt's hundreds of

@@ -5,11 +5,10 @@
 //!
 //! A command adds its steps, plans the route -- which says how many there are
 //! -- and walks it. A step that runs is one line with the activity indicator
-//! and the time it has taken; once anything it does is logged, a line of its
-//! own under it says what it is doing now; and under every running step the
-//! bar over the whole route with *step 9 of 41*. A step that ends becomes a
-//! line of its own, above, with the check mark and what it took; a step that
-//! fails says so in the same place.
+//! and the time it has taken, its place on the route -- `[9/41]` -- in it;
+//! once anything it does is logged, a line of its own under it says what it
+//! is doing now. A step that ends becomes a line of its own, above, with the
+//! check mark and what it took; a step that fails says so in the same place.
 //!
 //! A command may run a few steps before it can know the rest -- reading the
 //! configuration is how a build learns its plan. Those are steps like any
@@ -17,7 +16,7 @@
 //! their places on it: what the reader sees is one route, numbered from one.
 //!
 //! Where nothing is drawn -- a pipe, a log -- a finished step is still its
-//! line, and nothing else is: no indicator, no bar, no line redrawn.
+//! line, and nothing else is: no indicator, no line redrawn.
 
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
@@ -57,8 +56,6 @@ struct State {
     planned: bool,
     /// Steps that ended before the route was planned, said once it is.
     held: Vec<usize>,
-    /// The bar under the running steps, once the route is planned.
-    overall: Option<ProgressBar>,
     /// Running steps, in the order they began: the last is the one a log
     /// line is about.
     running: Vec<usize>,
@@ -151,7 +148,6 @@ impl Route {
                 steps: Vec::new(),
                 planned: false,
                 held: Vec::new(),
-                overall: None,
                 running: Vec::new(),
                 started: Instant::now(),
             }),
@@ -163,19 +159,15 @@ impl Route {
     /// Put a step on the route; answers its place, counting from nought.
     ///
     /// Every step is added before the route is planned. One added later
-    /// lengthens it: the count was wrong, and the bar says the right one from
-    /// then on rather than stopping the command over it.
+    /// lengthens it: the count was wrong, and the places say the right one
+    /// from then on rather than stopping the command over it.
     pub fn add(&self, name: impl Into<String>) -> usize {
         let mut state = self.shared.state();
         state.steps.push(Step {
             name: name.into(),
             phase: Phase::Waiting,
         });
-        let total = state.steps.len();
-        if let Some(overall) = &state.overall {
-            overall.set_length(total as u64);
-        }
-        total - 1
+        state.steps.len() - 1
     }
 
     /// Every step is on the route: say how many there are, and the steps that
@@ -200,21 +192,6 @@ impl Route {
             self.output
                 .emit(&line(look, &state, index, self.output.width()));
         }
-        if self.output.drawn() {
-            let done = state
-                .steps
-                .iter()
-                .filter(|step| matches!(step.phase, Phase::Done { .. }))
-                .count();
-            let overall = self
-                .output
-                .bars()
-                .add(ProgressBar::new(total as u64).with_position(done as u64));
-            overall.set_style(overall_style(look));
-            overall.set_message(step_of(state.running.last().copied(), done, total));
-            overall.enable_steady_tick(TICK);
-            state.overall = Some(overall);
-        }
     }
 
     /// A step begins.
@@ -226,11 +203,7 @@ impl Route {
         let total = state.planned.then_some(state.steps.len());
         let look = self.output.look();
         let bar = self.output.drawn().then(|| {
-            let bar = ProgressBar::new_spinner();
-            let bar = match &state.overall {
-                Some(overall) => self.output.bars().insert_before(overall, bar),
-                None => self.output.bars().add(bar),
-            };
+            let bar = self.output.bars().add(ProgressBar::new_spinner());
             bar.set_style(running_style(look));
             bar.set_prefix(look.place(index, total));
             bar.enable_steady_tick(TICK);
@@ -248,14 +221,6 @@ impl Route {
             doing: None,
         };
         state.running.push(index);
-        if let Some(overall) = &state.overall {
-            let done = overall.position();
-            overall.set_message(step_of(
-                Some(index),
-                usize::try_from(done).unwrap_or(0),
-                state.steps.len(),
-            ));
-        }
     }
 
     /// How far a step that moves bytes is: `done` of `total`.
@@ -310,17 +275,6 @@ impl Route {
         step.phase = phase(took);
         let failed = matches!(step.phase, Phase::Failed { .. });
         state.running.retain(|running| *running != index);
-        if let Some(overall) = &state.overall {
-            if !failed {
-                overall.inc(1);
-            }
-            let done = usize::try_from(overall.position()).unwrap_or(0);
-            overall.set_message(step_of(
-                state.running.last().copied(),
-                done,
-                state.steps.len(),
-            ));
-        }
         let (look, width) = (self.output.look(), self.output.width());
         if state.planned {
             self.output.emit(&line(look, &state, index, width));
@@ -366,15 +320,6 @@ impl Route {
         self.run(index, step)
     }
 
-    /// The route is walked: take the bar away.
-    pub fn finish(&self) {
-        let mut state = self.shared.state();
-        if let Some(overall) = state.overall.take() {
-            overall.finish_and_clear();
-            self.output.bars().remove(&overall);
-        }
-    }
-
     /// How long the route has taken so far.
     #[must_use]
     pub fn elapsed(&self) -> Duration {
@@ -402,10 +347,6 @@ impl Drop for Route {
                     self.output.bars().remove(bar);
                 }
             }
-        }
-        if let Some(overall) = state.overall.take() {
-            overall.finish_and_clear();
-            self.output.bars().remove(&overall);
         }
     }
 }
@@ -439,14 +380,6 @@ fn line(look: Look, state: &State, index: usize, width: usize) -> String {
             width,
         ),
         Phase::Waiting | Phase::Running { .. } => format!("   {place} {}", step.name),
-    }
-}
-
-/// What the bar under the steps says.
-fn step_of(running: Option<usize>, done: usize, total: usize) -> String {
-    match running {
-        Some(index) => format!("Step {} of {total}", index + 1),
-        None => format!("{done} of {total} done"),
     }
 }
 
@@ -487,19 +420,6 @@ fn bytes_style(look: Look) -> ProgressStyle {
     ProgressStyle::with_template(template)
         .unwrap_or_else(|_| ProgressStyle::default_bar())
         .tick_strings(look::SPINNER)
-        .progress_chars(look::BAR)
-        .with_key("took", took)
-}
-
-/// The bar over the whole route.
-fn overall_style(look: Look) -> ProgressStyle {
-    let template = if look.colour() {
-        "   {bar:32.green/dim} {wide_msg} {took:.dim}"
-    } else {
-        "   {bar:32} {wide_msg} {took}"
-    };
-    ProgressStyle::with_template(template)
-        .unwrap_or_else(|_| ProgressStyle::default_bar())
         .progress_chars(look::BAR)
         .with_key("took", took)
 }

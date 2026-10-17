@@ -298,7 +298,6 @@ pub(crate) fn build(
         )
     })?;
     route.run(placing_step, || placing.place())?;
-    route.finish();
 
     output.summary(&summary(&display, &named, &read, &built, &route));
     if !built.material.is_empty() {

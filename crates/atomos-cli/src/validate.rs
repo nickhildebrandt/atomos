@@ -57,7 +57,6 @@ pub(crate) fn validate(
             .with_context(|| format!("{display}: working out what a build would do"))
             .map_err(|error| read.lines.of(error))
     })?;
-    route.finish();
 
     let claims = expectations::derive(config);
     let mut summary = Summary::new("Configuration valid");
