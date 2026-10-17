@@ -203,3 +203,46 @@ c. **All of them.** As b, and `sshd`'s database kept from being made — a
 **My recommendation: b.** Three files nothing reads go without a trick; the
 fourth is `sshd`'s own accounting, one row per login, in memory, and the day
 Debian's `sshd` takes a setting for it, it goes too.
+
+## Q-149 — What `atomos-first-boot.service` is for, now that the identity lives elsewhere
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-10-17 |
+| **Area** | the `first_boot:runs_once` claim, Q-114, Q-128, Q-130, [the first boot](planning/the-first-boot.md) |
+| **Status** | open — the claim is reported `unbuilt`; Q-130's half in `atomos-init` is built without it |
+
+Every machine is claimed to have a unit, `atomos-first-boot.service`, with a
+`ConditionPathExists=` where a pool can record that first-boot work happened,
+and without one where nothing can. The claim is from the first schema
+(September 2026), before anything about the first boot was decided; the unit
+was never built, and the claim waited on Q-130. Since then each piece of
+first-boot work found a home that asks about its own state rather than about
+the boot:
+
+- **The machine ID** is on the ESP: `atomos-init` reads it at every boot, and
+  makes one there only where none is (Q-130).
+- **The host key** is in the runtime vault, and made only when the vault holds
+  none (decision 0033).
+- **The runtime vault** is made by the agent where there is none.
+
+Each of those holds after a pool restored from a backup, a disk moved to
+another machine, or a first boot cut off halfway — which a marker saying "the
+first boot happened" would not. No work is left for a marker to guard. Nor
+does systemd's own first boot stand in for one: the image's `/etc/machine-id`
+is empty, which systemd reads as a boot that is *not* the first, with an ID
+made for the boot (`machine-id(5)`, rule 4) — every booted image says so,
+`systemd-firstboot.service` skipped on `ConditionFirstBoot=yes` — and with the
+ESP's ID in the file it stays not the first.
+
+a. **Withdraw the unit and the claim**, and claim instead what the unit stood
+   for: the machine's ID is the one on the ESP and the same on every boot —
+   asked by the daemon against the ESP, and across two boots by the acceptance
+   test.
+b. **Build the unit as a marker**: on a machine with a pool it runs once and
+   records it there; first-boot work to come orders itself before it.
+c. **Leave the claim unbuilt** until some first-boot work needs a marker.
+
+**My recommendation: a.** Work that asks whether its own result is there is
+the sturdier design, and it is the one every piece of first-boot work already
+has; a marker would be a second answer to a question nobody asks any more.

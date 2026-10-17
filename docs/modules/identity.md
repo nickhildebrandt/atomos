@@ -26,7 +26,7 @@ What it decides without a field:
 | --- | --- | --- |
 | `/usr/lib/os-release` | The distribution's file, minus any `IMAGE_ID` line (and its `PRETTY_NAME` when there is a description), plus this build's lines. `ID`, `VERSION_ID` and the URLs are kept | What the distribution said about *itself* is still true, and a tool asking "whose packages am I holding" should still find the answer. `/etc/os-release` is a link to it, so both names say the same |
 | `/etc/atomos/target` | `installation`, `network_boot` or `vm` | The one thing about an image that changes what the **first boot** may assume. Its reader is the first boot, which does not exist yet — the claim about it does |
-| `/etc/machine-id` | Empty, mode `0444` | Empty rather than absent: empty is systemd's way of saying "make one on the first boot" |
+| `/etc/machine-id` | Empty, mode `0444` | Empty rather than absent: systemd makes an ID for the boot and does not take it for a first boot, which an absent file would be at every start (`machine-id(5)`) |
 | `/var/lib/dbus/machine-id` | A link to `/etc/machine-id`, where something made the file | D-Bus's copy of the same identity, made by a maintainer script inside the build sandbox |
 
 `os-release` is the **one file this project writes on top of a package's**, and
@@ -63,13 +63,14 @@ The base image ships a machine ID, and it is the same one in every copy: every
 machine built from one configuration would answer to the same name on a DHCP
 lease, in a journal, and to anything else that asks systemd who this machine is.
 
-An empty `/etc/machine-id` is also what makes the first boot *be* one.
-`ConditionFirstBoot=yes` is how a unit says "only on a machine that has never
-run", and the answer comes from this file. The unit that makes the machine's SSH
-host keys was one of those, so an image that inherited a machine ID was an image
-whose `sshd` could not start — which is how this was found. That unit now asks
-whether the keys are there instead ([ssh](ssh.md)); the units Debian's packages
-ship still ask about the first boot.
+An empty `/etc/machine-id` is also why no boot of an atomos image is a first
+boot to systemd: an empty file is rule 4 of `machine-id(5)`, "not the first
+boot", and `ConditionFirstBoot=yes` is never met — every booted image shows
+`systemd-firstboot.service` skipped on it. So nothing a machine needs may wait
+for a first boot: the unit that makes the SSH host key asks whether the vault
+holds one instead ([ssh](ssh.md)), and the units Debian's packages ship on that
+condition — the first-boot wizard among them — do not run, which is meant: an
+image is configured when it is built.
 
 `/etc/atomos/target` goes through [system-file](system-file.md) as a value — a
 single word read by this project's own first boot, with no header. The empty

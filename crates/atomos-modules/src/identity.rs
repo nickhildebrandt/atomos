@@ -48,16 +48,17 @@
 //! it — so every machine built from one configuration would answer to the same
 //! name on a DHCP lease, in a journal and to anything else that asks systemd
 //! who this machine is. A machine ID belongs to the machine (master prompt
-//! section 25), so the image carries an **empty** `/etc/machine-id`, which is
-//! systemd's own way of saying "make one on the first boot".
+//! section 25), so the image carries an **empty** `/etc/machine-id`, which
+//! systemd fills with an ID made for the boot (`machine-id(5)`).
 //!
-//! It is also what makes that first boot *be* one: `ConditionFirstBoot=yes` is
-//! how a unit says "only on a machine that has never run", and the answer
-//! comes from this file. The unit that makes this machine's SSH host keys was
-//! one of those, so an image that inherited a machine ID was an image whose
-//! `sshd` could not start — which is how this was found. That unit now asks
-//! whether the keys are there instead ([`crate::ssh`]); the units Debian's
-//! packages ship still ask about the first boot.
+//! Empty is also why no boot of an atomos image is a first boot to systemd:
+//! an empty file is rule 4 of `machine-id(5)`, "not the first boot", and
+//! `ConditionFirstBoot=yes` is never met — every booted image shows
+//! `systemd-firstboot.service` skipped on it. So nothing a machine needs may
+//! wait for a first boot: the unit that makes the SSH host key asks whether
+//! the vault holds one instead ([`crate::ssh`]), and the units Debian's
+//! packages ship on that condition — the first-boot wizard among them — do
+//! not run, which is meant: an image is configured when it is built.
 
 use std::fmt::Write as _;
 
@@ -93,23 +94,25 @@ pub(crate) const DBUS_MACHINE_ID: &str = "/var/lib/dbus/machine-id";
 /// is not a machine. Both are the same mistake and this is the one answer to
 /// it.
 ///
-/// Empty rather than absent, because empty is what systemd reads as "make one
-/// on the first boot"; an absent file is a machine that may decide the
-/// identity is transient instead.
+/// Empty rather than absent: an absent file, or one saying `uninitialized`,
+/// is a first boot to systemd -- presets applied, the first-boot wizard
+/// started -- and an image whose `/etc` is memory would have one at every
+/// start. Empty is a boot that is not the first, with an ID made for it.
 ///
 /// **And D-Bus's own copy**, which is a different file with the same problem:
 /// it becomes a link to the one above, so that whatever still reads the legacy
 /// path reads this machine's identity rather than the sandbox's. A link carries
-/// no identity; the file it points at is written on the first boot.
+/// no identity; the file it points at holds the one the machine has at boot.
 ///
 /// # Errors
 ///
 /// [`Error::Tree`] naming the path.
 pub fn forget_the_machine(image: &mut Rootfs) -> Result<(), Error> {
-    // The mode systemd ships, so that nothing but the first boot writes it --
-    // and the one write here that does not go through `systemfile`, whose
-    // files are 0644 with no argument to say otherwise. This is not a file
-    // that describes the system; it is the absence of an identity.
+    // The mode systemd ships, so that nothing writes it: the machine's ID is
+    // put over it at boot -- and the one write here that does not go through
+    // `systemfile`, whose files are 0644 with no argument to say otherwise.
+    // This is not a file that describes the system; it is the absence of an
+    // identity.
     image
         .write(MACHINE_ID, b"", 0o444)
         .map_err(|source| Error::tree(ID, "emptying the machine id", source))?;
@@ -128,8 +131,8 @@ pub fn forget_the_machine(image: &mut Rootfs) -> Result<(), Error> {
             &SystemLink {
                 path: DBUS_MACHINE_ID.to_owned(),
                 target: MACHINE_ID.to_owned(),
-                because: "D-Bus reads the machine id systemd makes on the first boot, rather \
-                          than one made in the build"
+                because: "D-Bus reads the machine id the machine has at boot, rather than \
+                          one made in the build"
                     .to_owned(),
             },
         )?;
