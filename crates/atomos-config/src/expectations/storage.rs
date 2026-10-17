@@ -58,10 +58,15 @@ pub(super) fn first_boot(config: &Config) -> Expectation {
             || Origin::defaulted("storage.pools"),
             |pool| Origin::declared("storage.pools.name", pool.name.defined.line()),
         ),
-        check: if config.remembers_its_first_boot() {
-            Check::CommandOutputContains { argv, needle }
-        } else {
-            Check::CommandOutputExcludes { argv, needle }
+        check: Check::Unbuilt {
+            why: "the unit that records the first boot comes with the machine ID on the ESP \
+                  (Q-130), which is not built"
+                .to_owned(),
+            claim: Box::new(if config.remembers_its_first_boot() {
+                Check::CommandOutputContains { argv, needle }
+            } else {
+                Check::CommandOutputExcludes { argv, needle }
+            }),
         },
     }
 }

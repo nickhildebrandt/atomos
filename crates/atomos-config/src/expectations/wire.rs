@@ -151,6 +151,11 @@ fn check(check: &Check) -> Vec<String> {
         Check::FileOwner { path, owner } => two("file-owner", path, owner),
         Check::FileGroup { path, group } => two("file-group", path, group),
         Check::NoPrivateKeyMaterial { root } => vec!["no-private-keys".to_owned(), root.clone()],
+        Check::Unbuilt { why, claim } => {
+            let mut fields = vec!["unbuilt".to_owned(), why.clone()];
+            fields.extend(self::check(claim));
+            fields
+        }
         Check::NoLogFiles { root, excused } => {
             let mut fields = vec!["no-log-files".to_owned(), root.clone()];
             fields.extend(excused.iter().cloned());
@@ -473,6 +478,13 @@ mod tests {
             Check::NoLogFiles {
                 root: String::new(),
                 excused: Vec::new(),
+            },
+            Check::Unbuilt {
+                why: String::new(),
+                claim: Box::new(Check::PathIs {
+                    path: String::new(),
+                    kind: PathKind::Anything,
+                }),
             },
             Check::CommandOutputContains {
                 argv: Vec::new(),

@@ -75,7 +75,7 @@ fn main() -> ExitCode {
     };
 
     let (claims, unreadable) = claim::read(&contents);
-    let (mut answered, mut failed, mut elsewhere) = (0usize, 0usize, 0usize);
+    let (mut answered, mut failed, mut elsewhere, mut unbuilt) = (0usize, 0usize, 0usize, 0usize);
 
     for bad in &unreadable {
         failed += 1;
@@ -87,14 +87,22 @@ fn main() -> ExitCode {
     // What a file says does not change while the machine settles; what the
     // machine does may. Only those are asked again, and only while they fail.
     while started.elapsed() < SETTLING
-        && claims
-            .iter()
-            .zip(&answers)
-            .any(|(claim, answer)| claim.live && matches!(answer, answer::Answer::Failed(_)))
+        && claims.iter().zip(&answers).any(|(claim, answer)| {
+            claim.live
+                && matches!(
+                    answer,
+                    answer::Answer::Failed(_) | answer::Answer::Unbuilt(_)
+                )
+        })
     {
         std::thread::sleep(std::time::Duration::from_secs(1));
         for (claim, answer) in claims.iter().zip(answers.iter_mut()) {
-            if claim.live && matches!(answer, answer::Answer::Failed(_)) {
+            if claim.live
+                && matches!(
+                    answer,
+                    answer::Answer::Failed(_) | answer::Answer::Unbuilt(_)
+                )
+            {
                 *answer = answer::about(claim);
             }
         }
@@ -105,6 +113,7 @@ fn main() -> ExitCode {
             answer::Answer::Ok => answered += 1,
             answer::Answer::Failed(_) => failed += 1,
             answer::Answer::Elsewhere(_) => elsewhere += 1,
+            answer::Answer::Unbuilt(_) => unbuilt += 1,
         }
         // The origin travels with the answer: a claim that failed is a line
         // somebody wrote, and the first question is always which one (§6).
@@ -118,7 +127,10 @@ fn main() -> ExitCode {
         );
     }
 
-    println!("TESTD summary {answered} answered, {failed} failed, {elsewhere} elsewhere");
+    println!(
+        "TESTD summary {answered} answered, {failed} failed, {elsewhere} elsewhere, {unbuilt} \
+         unbuilt"
+    );
 
     // A machine handed another machine's claims, networks and wires is the
     // prober on the other end of them (Q-144): it asks what that machine

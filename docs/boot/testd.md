@@ -81,6 +81,7 @@ a carriage return is part of the field it is in.
 | `file-group` | path, group name |
 | `no-private-keys` | directory |
 | `no-log-files` | directory, then each path excused with everything under it; the claim is that no regular file is under the directory but those |
+| `unbuilt` | why, then a claim of any other kind and its fields: a claim about something the configuration says and nothing builds yet. It is asked like the claim inside it; where that holds it is `ok`, and where it does not it is `unbuilt`, with why — never `failed` |
 | `timezone` | the zone, as `tzdata` names it |
 | `keymap` | the layout, as the configuration writes it |
 | `path-is` | path, `file`, `directory` or `anything` |
@@ -173,7 +174,8 @@ about it — and a summary:
 TESTD ok system:hostname/live [system.hostname:4]
 TESTD failed dns:reaches/9.9.9.9 [dns.upstream:12]	nothing in the output matched "198.41.0.4"
 TESTD elsewhere ssh:reachable/private [ssh.reachable_from:20]	a port is answered from a network, not from here
-TESTD summary 41 answered, 1 failed, 45 elsewhere
+TESTD unbuilt first_boot:runs_once [storage.pools:-]	the unit that records the first boot comes with the machine ID on the ESP (Q-130), which is not built
+TESTD summary 41 answered, 1 failed, 45 elsewhere, 1 unbuilt
 ```
 
 A line of the claims file it cannot read is a failure of its own,

@@ -1212,6 +1212,16 @@ fn a_pair_with_no_rule_is_claimed_from_the_default() {
 
 // --- delivery ----------------------------------------------------------
 
+/// The claim inside one that says it is about something not built yet, which
+/// it has to: the first boot's unit comes with Q-130.
+fn not_built_yet(check: &Check) -> &Check {
+    let Check::Unbuilt { why, claim } = check else {
+        panic!("not said to be unbuilt: {check:?}");
+    };
+    assert!(why.contains("Q-130"), "{why}");
+    claim
+}
+
 #[test]
 fn first_boot_is_claimed_to_run_once_or_every_time() {
     // An installation that re-ran first-boot work on every boot would
@@ -1227,7 +1237,10 @@ fn first_boot_is_claimed_to_run_once_or_every_time() {
         .iter()
         .find(|e| e.id == "first_boot:runs_once")
         .expect("the first-boot claim");
-    assert!(matches!(claim.check, Check::CommandOutputContains { .. }));
+    assert!(matches!(
+        not_built_yet(&claim.check),
+        Check::CommandOutputContains { .. }
+    ));
 
     for stateless in [
         "name: gw\ntarget: network_boot\n",
@@ -1239,7 +1252,10 @@ fn first_boot_is_claimed_to_run_once_or_every_time() {
             .find(|e| e.id == "first_boot:runs_once")
             .expect("the first-boot claim");
         assert!(
-            matches!(claim.check, Check::CommandOutputExcludes { .. }),
+            matches!(
+                not_built_yet(&claim.check),
+                Check::CommandOutputExcludes { .. }
+            ),
             "{stateless}"
         );
     }
@@ -2677,7 +2693,7 @@ fn a_virtual_machine_claims_its_console_its_disk_and_its_first_boot() {
 
     // With a data partition it remembers its first boot (Q-071).
     assert!(matches!(
-        find("first_boot:runs_once").check,
+        not_built_yet(&find("first_boot:runs_once").check),
         Check::CommandOutputContains { .. }
     ));
 
@@ -2695,7 +2711,7 @@ fn a_virtual_machine_claims_its_console_its_disk_and_its_first_boot() {
         .find(|e| e.id == "first_boot:runs_once")
         .expect("the claim");
     assert!(matches!(
-        first_boot.check,
+        not_built_yet(&first_boot.check),
         Check::CommandOutputExcludes { .. }
     ));
     assert!(
@@ -2925,7 +2941,7 @@ fn a_claim_looks_for_the_whole_answer_and_not_a_word_inside_another() {
     // Without a pool nothing outlives a boot (Q-114): the condition that would
     // make it run once is claimed absent, by the whole directive's name.
     assert_eq!(
-        check_of(&expectations, "first_boot:runs_once"),
+        *not_built_yet(&check_of(&expectations, "first_boot:runs_once")),
         Check::CommandOutputExcludes {
             argv: argv(&["systemctl", "cat", "atomos-first-boot.service"]),
             needle: "ConditionPathExists=".to_owned(),

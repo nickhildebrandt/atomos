@@ -25,6 +25,9 @@ pub(crate) enum Answer {
     Failed(String),
     /// Not a question for this machine, and this is whose it is.
     Elsewhere(&'static str),
+    /// About something not built yet, which the claim says, and it does not
+    /// hold: neither a pass nor a failure.
+    Unbuilt(String),
 }
 
 impl Answer {
@@ -34,6 +37,7 @@ impl Answer {
             Self::Ok => "ok",
             Self::Failed(_) => "failed",
             Self::Elsewhere(_) => "elsewhere",
+            Self::Unbuilt(_) => "unbuilt",
         }
     }
 
@@ -41,7 +45,7 @@ impl Answer {
     pub(crate) fn detail(&self) -> &str {
         match self {
             Self::Ok => "",
-            Self::Failed(why) => why,
+            Self::Failed(why) | Self::Unbuilt(why) => why,
             Self::Elsewhere(why) => why,
         }
     }
@@ -51,6 +55,23 @@ impl Answer {
 pub(crate) fn about(claim: &Claim) -> Answer {
     let fields: Vec<&str> = claim.fields.iter().map(String::as_str).collect();
     let kind = claim.kind.as_str();
+
+    // A claim about something not built yet is asked all the same: where it
+    // holds it holds, and where it does not it is not built, not failed.
+    if kind == "unbuilt" {
+        let [why, inner, rest @ ..] = &claim.fields[..] else {
+            return Answer::Failed("an unbuilt claim with no claim inside it".to_owned());
+        };
+        let inside = Claim {
+            kind: inner.clone(),
+            fields: rest.to_vec(),
+            ..claim.clone()
+        };
+        return match about(&inside) {
+            Answer::Ok => Answer::Ok,
+            _ => Answer::Unbuilt(why.clone()),
+        };
+    }
 
     if let Some(answer) = about_a_file(kind, &fields) {
         return answer;
@@ -1453,6 +1474,33 @@ mod tests {
             };
             assert!(!who.is_empty(), "and it says whose question it is");
         }
+    }
+
+    #[test]
+    fn a_claim_about_what_is_not_built_is_asked_and_is_never_a_failure() {
+        // Where it holds, it holds; where it does not, the claim says why.
+        let there = file("unbuilt-there", "x");
+        let holding = claim("unbuilt", &["the reason", "path-is", &there, "anything"]);
+        assert_eq!(about(&holding), Answer::Ok);
+        let missing = claim(
+            "unbuilt",
+            &[
+                "the unit comes with Q-130",
+                "path-is",
+                "/nowhere/at/all",
+                "file",
+            ],
+        );
+        assert_eq!(
+            about(&missing),
+            Answer::Unbuilt("the unit comes with Q-130".to_owned())
+        );
+        // And one with nothing inside it is a claim the two halves disagree
+        // about.
+        assert!(matches!(
+            about(&claim("unbuilt", &["why"])),
+            Answer::Failed(_)
+        ));
     }
 
     #[test]

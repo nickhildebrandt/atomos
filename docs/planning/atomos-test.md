@@ -59,8 +59,10 @@ that KVM is — before anything is built.
 ## Order of work
 
 1. The `.claims`, `.nets` and `.world` sections in every UKI, and the bindings
-   in `.nets`.
+   in `.nets`. **Built.**
 2. `unbuilt` claims, and the excuses in the acceptance tests that they replace.
+   **Built**, for the one claim about unbuilt work every machine made: the
+   first boot's.
 3. Reading them back out of a UKI and out of a virtual machine's disk.
 4. The QEMU runner in the command line, under its exception: `atomos test`.
 5. `build --test` running it.

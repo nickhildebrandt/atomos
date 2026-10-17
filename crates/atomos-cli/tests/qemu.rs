@@ -506,11 +506,6 @@ const NOT_BUILT_YET: &[(&str, &str)] = &[
         "the image mounts the pool and nothing makes it: the filesystem on the disks is the \
          installer's, which is not built (see NOT_MOUNTED_YET)",
     ),
-    (
-        "first_boot:runs_once",
-        "the image records how it reaches its machine now, but nothing runs the first boot \
-         yet -- that belongs with storage",
-    ),
     // The journal is kept on the first pool, which is the installer's to make
     // -- so it stays in memory, and journald never says it moved it there.
     (
@@ -527,6 +522,10 @@ const NOT_BUILT_YET: &[(&str, &str)] = &[
 /// §7 is explicit that reading back the file a module just wrote proves
 /// nothing, so the daemon in the image asks the machine. What it cannot answer
 /// from inside it says so about, by name, and that is not a pass either.
+///
+/// A claim about something not built yet says so itself, and is reported as
+/// `unbuilt` rather than failed: `not_built` is for what a machine in a test
+/// cannot make true -- a pool nothing has made, a wire nobody plugged in.
 fn every_claim_it_makes_about_itself(said: &str, not_built: &[(&str, &str)], at_least: usize) {
     let reported = reported(said);
     let summary = reported
@@ -690,15 +689,6 @@ fn filesystem(at: &Path, name: &str, command: &[&str]) -> PathBuf {
     file
 }
 
-/// What the virtual machine does not make true yet, and why. The same rule as
-/// [`NOT_BUILT_YET`]: every line is something not built, and a line that
-/// matches nothing is work that has landed.
-const VM_NOT_BUILT_YET: &[(&str, &str)] = &[(
-    "first_boot:runs_once",
-    "whether the first boot is remembered is derived and printed, and nothing runs the \
-     first boot yet",
-)];
-
 #[test]
 fn a_virtual_machine_boots_from_the_disk_it_was_built_as() {
     // The vm target end to end (Q-070, Q-071): the configuration becomes one
@@ -808,7 +798,7 @@ fn a_virtual_machine_boots_from_the_disk_it_was_built_as() {
         failures.is_empty(),
         "something failed to start: {failures:?}"
     );
-    every_claim_it_makes_about_itself(&said, VM_NOT_BUILT_YET, 30);
+    every_claim_it_makes_about_itself(&said, &[], 30);
 
     // And the pool the build made is one the kernel kept using: shut down by
     // its power button, the machine has written to it -- a generation past
@@ -901,13 +891,6 @@ fn the_pool_on(disk: &Path, at: &Path) -> u64 {
 /// The kiosk example, which keeps nothing and is fetched over the network
 /// every time it starts.
 const KIOSK_CONFIGURATION: &str = "../../examples/kiosk.atomos.yaml";
-
-/// What the kiosk does not make true yet, and why. The same rule as
-/// [`NOT_BUILT_YET`].
-const KIOSK_NOT_BUILT_YET: &[(&str, &str)] = &[(
-    "first_boot:runs_once",
-    "what a first boot does is derived and printed, and nothing runs it yet",
-)];
 
 /// The page the example shows, which the test serves in its place.
 const KIOSK_PAGE: &str = "https://intranet.example.com/lobby";
@@ -1037,7 +1020,7 @@ fn a_kiosk_boots_over_the_network_into_the_page_it_shows() {
         failures.is_empty(),
         "something failed to start: {failures:?}"
     );
-    every_claim_it_makes_about_itself(&said, KIOSK_NOT_BUILT_YET, 40);
+    every_claim_it_makes_about_itself(&said, &[], 40);
 
     // The page on the screen, in the machine's language.
     on_the_screen(&machine, IN_ITS_LANGUAGE, "the page, in German", &said);
@@ -1152,23 +1135,11 @@ const CLIENT_SLOTS: [u8; 2] = [0x10, 0x11];
 /// What the router does not make true when its daemon asks, and why: what is
 /// not built yet, by the rule of [`NOT_BUILT_YET`] -- and what needs the
 /// machine on the other end of its bond, which boots after it.
-const ROUTER_NOT_BUILT_YET: &[(&str, &str)] = &[
-    (
-        "first_boot:runs_once",
-        "what a first boot does is derived and printed, and nothing runs it yet",
-    ),
-    (
-        "networks:aggregated/private",
-        "the router's daemon asks before the client on the other end of the bond has booted, so \
+const ROUTER_NOT_BUILT_YET: &[(&str, &str)] = &[(
+    "networks:aggregated/private",
+    "the router's daemon asks before the client on the other end of the bond has booted, so \
          no partner has answered yet; the client, booted after it, claims the same of its bond \
          and proves the two agreed",
-    ),
-];
-
-/// What the client does not make true yet, and why.
-const CLIENT_NOT_BUILT_YET: &[(&str, &str)] = &[(
-    "first_boot:runs_once",
-    "what a first boot does is derived and printed, and nothing runs it yet",
 )];
 
 /// Settings that bundle these cards into a bond called `trunk`, and bind each
@@ -1312,7 +1283,7 @@ fn a_router_serves_its_network_to_a_machine_on_it() {
         );
     }
     every_claim_it_makes_about_itself(&router_said, ROUTER_NOT_BUILT_YET, 30);
-    every_claim_it_makes_about_itself(&client_said, CLIENT_NOT_BUILT_YET, 20);
+    every_claim_it_makes_about_itself(&client_said, &[], 20);
     drop(router);
 }
 
@@ -1361,13 +1332,6 @@ fn the_same_configuration_built_twice_is_the_same_image() {
 
 /// A virtual machine that opens its vault from its hypervisor.
 const VAULTED_CONFIGURATION: &str = "tests/fixtures/vaulted.atomos.yaml";
-
-/// What it says about itself and cannot keep yet.
-const VAULTED_NOT_BUILT_YET: &[(&str, &str)] = &[(
-    "first_boot:runs_once",
-    "whether the first boot is remembered is derived and printed, and nothing runs the \
-         first boot yet",
-)];
 
 /// Its one card, in the slot its configuration names: on QEMU's own network
 /// where nothing is to answer it, as for a machine that halts before its
@@ -1485,7 +1449,7 @@ fn a_virtual_machine_opens_its_vault_from_its_hypervisor() {
         failures.is_empty(),
         "something failed to start: {failures:?}"
     );
-    every_claim_it_makes_about_itself(&said, VAULTED_NOT_BUILT_YET, 20);
+    every_claim_it_makes_about_itself(&said, &[], 20);
     assert!(
         !said.contains("the ISP's password"),
         "the secret itself reached the console"
@@ -1526,13 +1490,6 @@ fn a_virtual_machine_opens_its_vault_from_its_hypervisor() {
 
 /// A virtual machine that keeps its SSH host key in its vault.
 const KEPT_CONFIGURATION: &str = "tests/fixtures/kept.atomos.yaml";
-
-/// What it says about itself and cannot keep yet.
-const KEPT_NOT_BUILT_YET: &[(&str, &str)] = &[(
-    "first_boot:runs_once",
-    "whether the first boot is remembered is derived and printed, and nothing runs the \
-     first boot yet",
-)];
 
 /// The claims a machine that keeps its host key answers, on every boot.
 const KEPT_CLAIMS: &[&str] = &[
@@ -1635,7 +1592,7 @@ fn a_machine_keeps_the_host_key_its_first_boot_made() {
                 tail(&said)
             );
         }
-        every_claim_it_makes_about_itself(&said, KEPT_NOT_BUILT_YET, 20);
+        every_claim_it_makes_about_itself(&said, &[], 20);
         let keys = host_keys_at(port, "ed25519", Duration::from_secs(120));
         // And no key of another kind: the machine has the one.
         let others = host_keys_at(port, "rsa,ecdsa", Duration::from_secs(30));
@@ -1761,7 +1718,7 @@ fn a_machine_asks_for_its_vault_s_passphrase_until_it_is_the_one() {
             tail(&said)
         );
     }
-    every_claim_it_makes_about_itself(&said, VAULTED_NOT_BUILT_YET, 20);
+    every_claim_it_makes_about_itself(&said, &[], 20);
 }
 
 // --- the prober ------------------------------------------------------------
@@ -1793,18 +1750,6 @@ const UNTRUE: [(&str, &str); 2] = [
     ),
     ("untrue:dmz_to_private", "routes\tdmz\tprivate"),
 ];
-
-/// What the gateway does not make true when its daemon asks, and why.
-const GATEWAY_NOT_BUILT_YET: &[(&str, &str)] = &[(
-    "first_boot:runs_once",
-    "what a first boot does is derived and printed, and nothing runs it yet",
-)];
-
-/// What the prober's own daemon does not make true about the prober.
-const PROBER_NOT_BUILT_YET: &[(&str, &str)] = &[(
-    "first_boot:runs_once",
-    "what a first boot does is derived and printed, and nothing runs it yet",
-)];
 
 /// What the prober is handed, written into `at`: the gateway's claims, its
 /// networks and the world it expects, as its test image carries them, and
@@ -1980,7 +1925,7 @@ fn a_prober_asks_a_gateway_what_only_its_networks_can_answer() {
     let gateway_said = gateway.until(&["TESTD summary"], Duration::from_mins(5));
     let prober_said = prober.until(&["TESTD probed summary"], Duration::from_mins(15));
 
-    every_claim_it_makes_about_itself(&gateway_said, GATEWAY_NOT_BUILT_YET, 40);
-    every_claim_it_makes_about_itself(&prober_said, PROBER_NOT_BUILT_YET, 10);
+    every_claim_it_makes_about_itself(&gateway_said, &[], 40);
+    every_claim_it_makes_about_itself(&prober_said, &[], 10);
     the_prober_asked_every_one(&claims, &prober_said);
 }

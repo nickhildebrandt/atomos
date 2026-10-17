@@ -357,6 +357,18 @@ pub enum Check {
         root: String,
     },
 
+    /// A claim about something the configuration says and nothing builds
+    /// yet: asked like any other, and where it does not hold, said to be not
+    /// built -- with why -- rather than failed. A person testing an image
+    /// cannot be asked to know what is missing, and a claim that only ever
+    /// fails for a known reason hides the one that fails for another.
+    Unbuilt {
+        /// What is not built, and where it is decided.
+        why: String,
+        /// The claim itself.
+        claim: Box<Check>,
+    },
+
     /// No regular file under this directory but the excused ones: nothing
     /// keeps a log of its own beside the journal.
     NoLogFiles {
