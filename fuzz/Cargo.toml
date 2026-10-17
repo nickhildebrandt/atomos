@@ -56,6 +56,10 @@ name = "read_cmdline"
 path = "targets/read_cmdline.rs"
 
 [[bin]]
+name = "read_esp"
+path = "targets/read_esp.rs"
+
+[[bin]]
 name = "verify_signed"
 path = "targets/verify_signed.rs"
 

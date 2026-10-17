@@ -540,11 +540,11 @@ $ atomos test gw.qcow2
 Build /home/nick/.cache/atomos/prober/prober.atomos.yaml · 33 steps
  ✓ [ 1/33] Read configuration and resolve variables                                            0.0 s
  ...
- ✓ [33/33] Move outputs into place                                                             0.1 s
+ ✓ [33/33] Move outputs into place                                                             0.2 s
 Test gw.qcow2 · 4 steps
- ✓ [1/4] Start the prober on 3 wires                                                           5.8 s
+ ✓ [1/4] Start the prober on 3 wires                                                           6.0 s
  ✓ [2/4] Start gw.qcow2                                                                        0.0 s
- ✓ [3/4] Wait for its answers to what is asked from inside                                    17.0 s
+ ✓ [3/4] Wait for its answers to what is asked from inside                                    16.8 s
  ✓ [4/4] Wait for the prober's answers from every network                                     36.6 s
 ┌─ Test passed ────────────────────────────────────────────────────────────────────────────────────┐
 │ Image      gw.qcow2                                                                              │
@@ -555,8 +555,9 @@ Test gw.qcow2 · 4 steps
 │ Not asked  0                                                                                     │
 │ Not built  1                                                                                     │
 ├─ Not built ──────────────────────────────────────────────────────────────────────────────────────┤
-│ first_boot:runs_once  storage.pools:-  the unit that records the first boot comes with the       │
-│                                        machine ID on the ESP (Q-130), which is not built         │
+│ first_boot:runs_once  storage.pools:-  whether a unit is to record the first boot, now that the  │
+│                                        machine ID is kept on the ESP and the host key in the     │
+│                                        vault, is asked in Q-149                                  │
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘
 ```
 

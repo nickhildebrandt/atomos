@@ -174,7 +174,7 @@ about it — and a summary:
 TESTD ok system:hostname/live [system.hostname:4]
 TESTD failed dns:reaches/9.9.9.9 [dns.upstream:12]	nothing in the output matched "198.41.0.4"
 TESTD elsewhere ssh:reachable/private [ssh.reachable_from:20]	a port is answered from a network, not from here
-TESTD unbuilt first_boot:runs_once [storage.pools:-]	the unit that records the first boot comes with the machine ID on the ESP (Q-130), which is not built
+TESTD unbuilt first_boot:runs_once [storage.pools:-]	whether a unit is to record the first boot, now that the machine ID is kept on the ESP and the host key in the vault, is asked in Q-149
 TESTD summary 41 answered, 1 failed, 45 elsewhere, 1 unbuilt
 ```
 

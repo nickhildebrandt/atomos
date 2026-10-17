@@ -1485,7 +1485,7 @@ mod tests {
         let missing = claim(
             "unbuilt",
             &[
-                "the unit comes with Q-130",
+                "the unit is Q-149's to decide",
                 "path-is",
                 "/nowhere/at/all",
                 "file",
@@ -1493,7 +1493,7 @@ mod tests {
         );
         assert_eq!(
             about(&missing),
-            Answer::Unbuilt("the unit comes with Q-130".to_owned())
+            Answer::Unbuilt("the unit is Q-149's to decide".to_owned())
         );
         // And one with nothing inside it is a claim the two halves disagree
         // about.

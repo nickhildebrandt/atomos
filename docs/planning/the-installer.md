@@ -91,11 +91,12 @@ keys. Both need somewhere to put them, which is step 2. The SSH host key lands
 in the vault's runtime half on the first pool — built, and proven on a virtual
 machine, whose pool the build makes ([decision
 0033](../decisions/0033-the-runtime-vault.md)); an installation's follows as
-soon as its pool exists. What is left is the machine id, which is regenerated
-on every boot until it has a place to be read from before systemd starts: the
-installer writes it to every ESP when it makes the pool, and `atomos-init`
-reads it from the one the machine booted from ([Q-130](decided.md#q-130--the-machine-id-beside-the-pool-on-the-esp))
-— written up as [the first boot](the-first-boot.md).
+soon as its pool exists. What is left is the installer's half of the machine
+id: `atomos-init` reads it from the ESP the machine booted from, and makes one
+there where there is none, which is built; the installer writes the same ID to
+every ESP when it makes the pool, since the firmware may boot any of them
+([Q-130](decided.md#q-130--the-machine-id-beside-the-pool-on-the-esp)) —
+written up as [the first boot](the-first-boot.md).
 
 **Needs first:** step 2.
 

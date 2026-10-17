@@ -12,24 +12,72 @@ finds this, and runs it. What it does is short and in one order:
 4. Put the [squashfs](../output/squashfs.md) behind a loop device and mount it
    read-only.
 5. Mount a tmpfs over it and stack an overlay, which is the writable layer.
-6. **Move** `/proc`, `/sys` and `/dev` into the new root rather than mounting
+6. Put the machine's ID into the new root's `/etc/machine-id`, from the ESP it
+   booted from — or made there, where there is none
+   ([below](#the-machines-id)).
+7. **Move** `/proc`, `/sys` and `/dev` into the new root rather than mounting
    them again there — mounting again would leave the old ones behind with
    everything that had opened them pointing at copies nobody can reach. They
    were mounted with the flags systemd gives them — `nosuid,nodev,noexec` for
    `/proc` and `/sys`, `nosuid` for `/dev` — because systemd does not mount what
    it finds mounted, and these are the mounts the running system keeps.
-7. Free the initramfs: everything in it but the mount point of the new root —
+8. Free the initramfs: everything in it but the mount point of the new root —
    the microcode already applied, this program, the drivers already loaded, the
    image file the loop device holds open — goes, as util-linux's `switch_root`
    does, because it would otherwise hold twenty megabytes and more under the
    running system for nothing. Not when `atomos.rescue` was asked for: the shell
    lives there, for a failure to enter the new root.
-8. Move the merged root onto `/` and enter it, as `switch_root` does — into it,
+9. Move the merged root onto `/` and enter it, as `switch_root` does — into it,
    `mount --move` onto `/`, `chroot .`, `chdir /` — and become `/sbin/init`. A
    `chroot` alone would leave every process on the machine chrooted, and the
    kernel refuses a user namespace to a chrooted process: every rootless
    sandbox, a browser's among them, and systemd's `PrivateUsers=`. The boot test
    asks for one after the handover.
+
+## The machine's ID
+
+A machine's ID belongs to the machine, not to the image (master prompt section
+25), and it has to be in `/etc/machine-id` before systemd starts, which reads
+it first ([Q-130](../planning/decided.md#q-130--the-machine-id-beside-the-pool-on-the-esp)).
+It is kept on the ESP the machine booted from, in `EFI/atomos/machine-id` —
+beside the pool, where it is open on a machine whose pool is encrypted, and no
+loss there: an ID is no secret.
+
+1. **Which partition.** systemd-stub names the partition the UKI was loaded
+   from in an EFI variable, `LoaderDevicePartUUID`, by its GUID in the GPT.
+   `efivarfs` is loaded from the image's modules and mounted for the moment it
+   takes to read it.
+2. **Which disk.** There is no udev in the initramfs. The drivers for whatever
+   can store data are loaded from the image's own modules — a device's
+   `modalias` matched against the aliases its kernel's modules declare, and
+   only for what stores data or hangs it off: a PCI mass-storage, USB or SD
+   controller, a virtio disk, a USB stick, a SCSI disk, an MMC card — until a
+   disk whose GPT holds that GUID is there, or fifteen seconds have passed,
+   which a USB stick needs to be counted. Each disk's GPT is read off the disk.
+3. **The ID.** The partition is mounted as FAT, its drivers again the image's.
+   An ID there is read; where there is no file, sixteen bytes from
+   `/dev/random` become one, as systemd makes one — a version 4 UUID without its
+   dashes — written there and synced before the partition is let go. A file that
+   is not an ID is left as it is.
+4. **Into the new root**, as `/etc/machine-id`, before systemd starts.
+
+Every boot says which on its console:
+
+```
+atomos-init: the machine ID is 14c409e2862547bfa1068ade128190ce, made now and kept on /dev/vda1
+atomos-init: the machine ID is 14c409e2862547bfa1068ade128190ce, kept on /dev/vda1
+```
+
+**Never a reason to stop.** A machine that cannot keep its ID — a disk that
+did not show itself in time, an ESP that cannot be written — starts with one
+systemd makes for the boot, as every machine did before this, and says why. A
+machine booted from no disk, over the network, has no ESP to keep one on, and
+says so. The installer is to write the same file to every ESP it makes, since
+the firmware may boot any of them; it is not built yet.
+
+What it costs a boot is within what one boot differs from the next: systemd
+started 1.1 to 1.3 seconds after the kernel on a virtual machine with it, and
+1.3 without it.
 
 ## The two parameters
 

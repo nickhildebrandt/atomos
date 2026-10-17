@@ -114,9 +114,10 @@ for every machine, with a pool or without: `first_boot:runs_once` (L2) asks
 `systemctl cat atomos-first-boot.service` — the unit as systemd loaded it — for
 a `ConditionPathExists=` line where there is a pool to record the first boot
 on, and for none where there is not. Its origin is the first pool, or the pools
-that are not there. Not built yet: the unit comes with the machine ID on the ESP
-(Q-130), and the claim says so itself — the daemon reports it `unbuilt` rather
-than failed.
+that are not there. Not built: whether a unit is to record the first boot at
+all, now that the machine ID is kept on the ESP and the host key in the vault,
+is asked in Q-149 — and the claim says so itself, the daemon reporting it
+`unbuilt` rather than failed.
 
 **Derived claims** — `storage:exists`, `disks`, `integrity`, `encrypted` per
 pool and `storage:mounted`, `subvol` per mount — are described with

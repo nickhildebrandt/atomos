@@ -67,6 +67,15 @@ mod raw {
         })
     }
 
+    /// `umount2(2)`, with no flags: the filesystem is written out and let go,
+    /// or the call fails while something still uses it.
+    pub(super) fn unmount(target: &Path) -> io::Result<()> {
+        let target = c_path(target)?;
+        // SAFETY: one NUL-terminated string that outlives the call, which
+        // umount2(2) only reads.
+        checked(unsafe { libc::umount2(target.as_ptr(), 0) })
+    }
+
     /// `finit_module(2)`: load a kernel module from an open file.
     ///
     /// The file descriptor form rather than `init_module(2)` so the kernel
@@ -239,6 +248,15 @@ pub(crate) fn mount_pseudo(
 /// Whatever the kernel said.
 pub(crate) fn mount_readonly(source: &str, target: &Path, filesystem: &str) -> io::Result<()> {
     raw::mount(source, target, filesystem, libc::MS_RDONLY, "")
+}
+
+/// Unmount a filesystem, writing out what it holds.
+///
+/// # Errors
+///
+/// Whatever the kernel said: busy, or not mounted.
+pub(crate) fn unmount(target: &Path) -> io::Result<()> {
+    raw::unmount(target)
 }
 
 /// Move a mount somewhere else, taking whatever is under it along.

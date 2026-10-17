@@ -1213,12 +1213,12 @@ fn a_pair_with_no_rule_is_claimed_from_the_default() {
 // --- delivery ----------------------------------------------------------
 
 /// The claim inside one that says it is about something not built yet, which
-/// it has to: the first boot's unit comes with Q-130.
+/// it has to: whether the first boot has a unit at all is Q-149's.
 fn not_built_yet(check: &Check) -> &Check {
     let Check::Unbuilt { why, claim } = check else {
         panic!("not said to be unbuilt: {check:?}");
     };
-    assert!(why.contains("Q-130"), "{why}");
+    assert!(why.contains("Q-149"), "{why}");
     claim
 }
 

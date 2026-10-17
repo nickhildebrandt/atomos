@@ -5,7 +5,8 @@
 //! The kernel unpacks the initramfs, finds this, and runs it. What it does is
 //! short and in one order: load the three drivers it needs, put the root
 //! filesystem behind a loop device, mount it read-only, stack a tmpfs over it,
-//! move the pseudo-filesystems across, and hand the machine to the real init.
+//! put the machine's ID in place from the ESP it booted from, move the
+//! pseudo-filesystems across, and hand the machine to the real init.
 //!
 //! **If any of that fails, the machine stops.** There is no shell. A root
 //! shell that appears by itself on a physical console is a back door, not a
@@ -24,6 +25,7 @@
 #![deny(unsafe_code)]
 #![warn(missing_docs)]
 
+mod machine_id;
 mod sys;
 
 use atomos_init::boot;
@@ -184,6 +186,9 @@ fn run() -> Result<(), Failure> {
 
     load_drivers()?;
     mount_root(options.upper_size)?;
+    // Before systemd, which reads it first and is the last to whom it
+    // matters (`machine-id(5)`); after the root, whose modules find the disk.
+    machine_id::keep(Path::new(LOWER), Path::new(MERGED));
     carry_over_pseudo_filesystems()?;
     // Kept whole when the rescue shell was asked for: it lives here, for a
     // failure to enter the new root. Once that is entered, this lies under it

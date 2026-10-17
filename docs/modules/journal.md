@@ -177,9 +177,11 @@ pool is the installer's to make, which is not built; the mount fails as the
 pool's others do, journald keeps what it has in memory, and nothing is lost but
 the boot before.
 
-**The machine ID names the journal's directory.** Until it lasts across boots
+**The machine ID names the journal's directory**, and it lasts across boots:
+`atomos-init` keeps it on the ESP the machine booted from
 ([Q-130](../planning/decided.md#q-130--the-machine-id-beside-the-pool-on-the-esp)),
-a machine that keeps its journal on a pool starts a new directory at every boot;
+so a machine that keeps its journal on a pool writes one directory, boot after
+boot. One booted from no disk has an ID for the boot, and a directory each;
 `journalctl` reads them all, and the size and the days hold for all of them
 together.
 

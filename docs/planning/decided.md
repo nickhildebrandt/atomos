@@ -127,8 +127,8 @@ key derived with HKDF from the build-time vault's master key — [decision
 0033](../decisions/0033-the-runtime-vault.md) — and the host key, Ed25519 alone,
 made by Debian's `sshd-keygen` on the first boot, kept by the agent and given to
 `sshd` as a systemd credential through the agent's socket, Debian's unit
-untouched — [`ssh`](../modules/ssh.md). **Left:** the machine id, now on the
-ESP (Q-130).
+untouched — [`ssh`](../modules/ssh.md) — and the machine id, on the ESP
+(Q-130).
 
 The machine id is not in the vault: it is no secret, and systemd wants it
 before anything of atomos's runs. Q-128 put it on the pool; [Q-130](#q-130--the-machine-id-beside-the-pool-on-the-esp)
@@ -139,6 +139,12 @@ moved it, deliberately, **beside the pool, on the ESP**.
 The entries below were answered 2026-10-17.
 
 ## Q-130 — The machine ID, beside the pool on the ESP
+
+**Built:** `atomos-init`'s half — [the machine's
+ID](../boot/atomos-init.md#the-machines-id): the partition the stub names, its
+disk's drivers from the image's modules, the ID read there or made, and
+`/etc/machine-id` written before systemd starts; two boots of one disk show
+one ID. **Left:** the installer's half, writing it to every ESP it makes.
 
 **Way b.** `atomos-init` reads the machine ID from the ESP the machine booted
 from — the partition systemd-stub names in `LoaderDevicePartUUID` — and puts it

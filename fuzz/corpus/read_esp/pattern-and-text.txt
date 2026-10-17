@@ -1,0 +1,2 @@
+usb:v*p*d*dc*dsc*dp*ic08isc06ip50in*
+usb:v0781p5567d0100dc00dsc00dp00ic08isc06ip50in00

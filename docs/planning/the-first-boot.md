@@ -6,7 +6,8 @@ things in the image pointed at it — the host keys the `ssh` module deliberatel
 does not ship, and the network secrets that stay in the vault — and because the
 wrong version of this is invisible until somebody's client says the host
 identification has changed. What is built is said step by step below; what is
-left is the machine ID, which lives beside the pool, on the ESP.
+left is the installer's half of the machine ID — writing it to every ESP it
+makes — and whether a unit is to record the first boot at all (Q-149).
 
 Master prompt section 25 leaves exactly two things to the machine: its
 **identity** and its **own keys**. Everything else is decided at build time.
@@ -35,7 +36,7 @@ this whole document is about.
 
 | | | |
 | --- | --- | --- |
-| 1 | `atomos-init` | Unpacks the image into RAM and hands over to systemd (built); before that, reads the machine ID from the ESP it booted from, or writes a random one there on a first boot — **not built**, decided ([Q-130](decided.md#q-130--the-machine-id-beside-the-pool-on-the-esp)) |
+| 1 | `atomos-init` | Unpacks the image into RAM and hands over to systemd; before that, reads the machine ID from the ESP it booted from, or writes a random one there where there is none ([Q-130](decided.md#q-130--the-machine-id-beside-the-pool-on-the-esp), [how](../boot/atomos-init.md#the-machines-id)). Built |
 | 2 | The data partition is mounted | Storage: the mounts are built; making the pool is **not** |
 | 3 | The vault is unlocked — as the image's `vault.unlock` says: a passphrase on the console, a TPM sealed to the boot PCRs, or a virtual machine's hypervisor credential (Q-014, Q-123) | Built for the passphrase and the hypervisor ([decision 0031](../decisions/0031-the-vault-opened-at-boot.md)); the TPM's waits for the installer |
 | 4 | The runtime vault is opened from the first pool's subvolume `atomos-agent`, or made there on a first boot, and holds what the machine keeps (Q-016, Q-128) | Built ([decision 0033](../decisions/0033-the-runtime-vault.md)) |
@@ -120,8 +121,10 @@ undone for the other two:
 
 Step 2 is the storage block, which a virtual machine has (its pools are made by
 the build) and an installation waits for the installer to have. Step 1's
-machine ID is decided and not built: `atomos-init` reads it from the ESP, and
-the installer writes it to every ESP when it makes the pool ([Q-130](decided.md#q-130--the-machine-id-beside-the-pool-on-the-esp)).
+machine ID is built: `atomos-init` reads it from the ESP, or makes it there,
+and the acceptance test boots a virtual machine twice and is shown the same ID
+both times, made once; the installer is to write it to every ESP when it makes
+the pool ([Q-130](decided.md#q-130--the-machine-id-beside-the-pool-on-the-esp)).
 Steps 3 to 6 are built — the vault's file and cryptography
 ([decision 0012](../decisions/0012-the-vault-format.md)), unlocking it at boot
 ([0031](../decisions/0031-the-vault-opened-at-boot.md)), and its runtime half

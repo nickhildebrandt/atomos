@@ -59,8 +59,8 @@ pub(super) fn first_boot(config: &Config) -> Expectation {
             |pool| Origin::declared("storage.pools.name", pool.name.defined.line()),
         ),
         check: Check::Unbuilt {
-            why: "the unit that records the first boot comes with the machine ID on the ESP \
-                  (Q-130), which is not built"
+            why: "whether a unit is to record the first boot, now that the machine ID is kept \
+                  on the ESP and the host key in the vault, is asked in Q-149"
                 .to_owned(),
             claim: Box::new(if config.remembers_its_first_boot() {
                 Check::CommandOutputContains { argv, needle }

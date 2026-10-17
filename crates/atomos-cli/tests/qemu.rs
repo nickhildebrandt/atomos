@@ -1545,7 +1545,9 @@ fn a_machine_keeps_the_host_key_its_first_boot_made() {
     // Q-128 on a booted machine, twice: the first boot makes the host key --
     // Ed25519 alone -- hands it to the agent, which keeps it in the vault's
     // runtime half on the pool, and sshd is given it as a credential. The
-    // second boot makes none, and a client is shown the same key.
+    // second boot makes none, and a client is shown the same key. And Q-130:
+    // the first boot makes the machine's ID on the ESP it booted from, the
+    // second reads the same one there.
     let at = workspace("built-kept");
     let configuration = at.join("kept.atomos.yaml");
     std::fs::write(
@@ -1619,11 +1621,41 @@ fn a_machine_keeps_the_host_key_its_first_boot_made() {
 
     let (again, kept) = boot("again");
     assert_eq!(kept, key, "the second boot answered with another host key");
+    let (id, made) = machine_id(&first);
+    assert!(
+        made,
+        "the first boot found an ID it had not made:\n{}",
+        tail(&first)
+    );
+    assert_eq!(
+        machine_id(&again),
+        (id, false),
+        "the second boot did not read the first boot's ID off the ESP"
+    );
     assert!(
         !again.contains("Finished sshd-keygen.service"),
         "the second boot made a key again:\n{}",
         tail(&again)
     );
+}
+
+/// The machine ID `atomos-init` says it put in place, and whether it made it
+/// now rather than reading it off the ESP.
+fn machine_id(said: &str) -> (String, bool) {
+    let line = said
+        .lines()
+        .find_map(|line| {
+            line.split_once("atomos-init: the machine ID is ")
+                .map(|(_, rest)| rest)
+        })
+        .unwrap_or_else(|| {
+            panic!(
+                "atomos-init said nothing of the machine ID:\n{}",
+                tail(said)
+            )
+        });
+    let (id, how) = line.split_once(", ").expect("the ID, and where it is kept");
+    (id.to_owned(), how.starts_with("made now"))
 }
 
 /// Waits until `text` has been said `times` times, or `patience` is over,

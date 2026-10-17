@@ -1,0 +1,2 @@
+kernel/drivers/block/virtio_blk.ko.xz: kernel/drivers/virtio/virtio_ring.ko.xz kernel/drivers/virtio/virtio.ko.xz
+kernel/fs/fat/vfat.ko.xz: kernel/fs/fat/fat.ko.xz
