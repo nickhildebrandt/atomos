@@ -3008,3 +3008,110 @@ fn a_wireguard_access_has_peers_a_port_and_each_peer_once() {
     };
     assert_eq!(doubled.field, "wireguard.network");
 }
+
+// --- dyndns (Q-135) -------------------------------------------------------
+
+/// A gateway that keeps its domain with a dyndns2 provider: the public
+/// network, the domain, the vault, and `block` as the dyndns block.
+fn dyndns(block: &str) -> String {
+    format!(
+        "domain: office.example.com\nnetworks:\n  - name: uplink\n    role: consumer\n    \
+         address: dhcp\n    public: true\nvault:\n  unlock: passphrase\ndyndns:\n{block}"
+    )
+}
+
+const DYNDNS2: &str = "  protocol: dyndns2\n  server: https://dyndns.example.net/nic/update\n  \
+                       username: office\n  password: vault:dyndns\n";
+
+const RFC2136: &str = "  protocol: rfc2136\n  server: ns1.example.net\n  \
+                       key_name: office-update.example.net\n  key: vault:tsig\n";
+
+#[test]
+fn each_protocol_takes_its_own_credentials_and_not_the_other_s() {
+    let missing = expect_invalid(&dyndns(&DYNDNS2.replace("  username: office\n", "")));
+    assert_eq!(missing.field, "dyndns.username");
+    assert!(missing.problem.contains("dyndns2 takes it"), "{missing:?}");
+    let missing = expect_invalid(&dyndns(&RFC2136.replace("  key: vault:tsig\n", "")));
+    assert_eq!(missing.field, "dyndns.key");
+    let foreign = expect_invalid(&dyndns(&format!("{DYNDNS2}  key_name: x.example.net\n")));
+    assert_eq!(foreign.field, "dyndns.key_name");
+    assert!(foreign.problem.contains("no such field"), "{foreign:?}");
+    let foreign = expect_invalid(&dyndns(&format!("{RFC2136}  username: office\n")));
+    assert_eq!(foreign.field, "dyndns.username");
+}
+
+#[test]
+fn a_dyndns2_server_is_an_https_url_with_nothing_the_service_writes() {
+    for server in [
+        "http://dyndns.example.net/nic/update",
+        "https://office:secret@dyndns.example.net/nic/update",
+        "https://dyndns.example.net/nic/update?hostname=x",
+        "https:///nic/update",
+        "dyndns.example.net",
+    ] {
+        let refused = expect_invalid(&dyndns(
+            &DYNDNS2.replace("https://dyndns.example.net/nic/update", server),
+        ));
+        assert_eq!(refused.field, "dyndns.server", "{server}");
+    }
+}
+
+#[test]
+fn an_rfc2136_server_is_a_name_or_an_address_and_a_port_where_not_53() {
+    for (server, fine) in [
+        ("ns1.example.net", true),
+        ("192.0.2.53", true),
+        ("192.0.2.53:5353", true),
+        ("ns1.example.net:0", false),
+        ("ns1.example.net:dns", false),
+        ("https://ns1.example.net", false),
+    ] {
+        let said = expect_invalid(&dyndns(
+            &RFC2136.replace("ns1.example.net\n", &format!("{server}\n")),
+        ));
+        assert_eq!(said.field == "dyndns.server", !fine, "{server}: {said:?}");
+    }
+}
+
+#[test]
+fn every_asks_address_from_at_a_period_between_a_minute_and_a_day() {
+    let alone = expect_invalid(&dyndns(&format!("{DYNDNS2}  every: 5m\n")));
+    assert_eq!(alone.field, "dyndns.every");
+    assert!(alone.problem.contains("nothing to ask"), "{alone:?}");
+    let asked = format!("{DYNDNS2}  address_from: https://checkip.example.net\n");
+    for (every, fine) in [
+        ("5m", true),
+        ("1m", true),
+        ("24h", true),
+        ("30s", false),
+        ("25h", false),
+        ("5", false),
+    ] {
+        let said = expect_invalid(&dyndns(&format!("{asked}  every: {every}\n")));
+        assert_eq!(said.field == "dyndns.every", !fine, "{every}: {said:?}");
+    }
+    let plain = expect_invalid(&dyndns(&format!(
+        "{DYNDNS2}  address_from: http://checkip.example.net\n"
+    )));
+    assert_eq!(plain.field, "dyndns.address_from");
+}
+
+#[test]
+fn a_dyndns_secret_is_a_vault_reference() {
+    let written = expect_invalid(&dyndns(&DYNDNS2.replace("vault:dyndns", "hunter2")));
+    assert_eq!(written.field, "dyndns.password");
+    assert!(
+        !format!("{written:?}").contains("hunter2"),
+        "never repeated"
+    );
+}
+
+#[test]
+fn a_dyndns_period_is_minutes_or_hours() {
+    use atomos_config::schema::dyndns::seconds_of;
+    assert_eq!(seconds_of("5m"), Some(300));
+    assert_eq!(seconds_of("2h"), Some(7200));
+    for written in ["", "m", "5", "5s", "-5m", "5 m", "1.5h"] {
+        assert_eq!(seconds_of(written), None, "{written:?}");
+    }
+}

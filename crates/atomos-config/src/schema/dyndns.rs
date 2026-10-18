@@ -1,0 +1,382 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! `DynDNS`: the instance's domain kept pointing at the machine's public address
+//! (Q-019, Q-135).
+//!
+//! ```yaml
+//! dyndns:
+//!   protocol: dyndns2            # or rfc2136
+//!   server: https://dyndns.example.net/nic/update
+//!   username: office
+//!   password: vault:dyndns       # rfc2136: key_name, key: vault:...
+//!   address_from: https://checkip.example.net   # only behind NAT
+//!   every: 5m                    # only behind NAT; default 5m
+//! ```
+//!
+//! The name kept is the instance's `domain`, which is no field here. The
+//! address is the public network's own, noticed as it changes -- or, behind
+//! somebody else's NAT, whatever `address_from` answers, asked `every` so
+//! often.
+
+use serde::Deserialize;
+use serde_saphyr::Spanned;
+
+use super::{VaultRef, at};
+use crate::error::ConfigError;
+
+/// How often `address_from` is asked where nobody says: every five minutes.
+pub const EVERY: u32 = 300;
+
+/// The most seldom it may be asked: once a day, past which the record is a
+/// day out of date before anybody notices.
+const SELDOMEST: u32 = 86_400;
+
+/// The most often: once a minute, past which the service asked is being
+/// pestered.
+const OFTENEST: u32 = 60;
+
+/// How the record is kept.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Protocol {
+    /// The `nic/update` request of `DynDNS` and the providers that took it up:
+    /// HTTPS, a user name and a password.
+    Dyndns2,
+    /// A DNS UPDATE (RFC 2136) to the zone's primary server, signed with a
+    /// shared key (TSIG, RFC 8945).
+    Rfc2136,
+}
+
+impl Protocol {
+    /// As the configuration writes it.
+    #[must_use]
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Dyndns2 => "dyndns2",
+            Self::Rfc2136 => "rfc2136",
+        }
+    }
+}
+
+/// The block.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Dyndns {
+    /// How the record is kept.
+    pub protocol: Spanned<Protocol>,
+
+    /// Where: for `dyndns2` the update URL, `https://…/nic/update`; for
+    /// `rfc2136` the zone's primary server, a name or an address, and a port
+    /// where it is not 53.
+    pub server: Spanned<String>,
+
+    /// The account, for `dyndns2`.
+    #[serde(default)]
+    pub username: Option<Spanned<String>>,
+
+    /// The account's password, for `dyndns2`: a vault reference.
+    #[serde(default)]
+    pub password: Option<Spanned<VaultRef>>,
+
+    /// The name of the shared key, for `rfc2136`, as the server knows it.
+    #[serde(default)]
+    pub key_name: Option<Spanned<String>>,
+
+    /// The shared key, for `rfc2136`: a vault reference.
+    #[serde(default)]
+    pub key: Option<Spanned<VaultRef>>,
+
+    /// Where to ask what the public address is, behind somebody else's NAT:
+    /// an HTTPS URL that answers with the address alone.
+    #[serde(default)]
+    pub address_from: Option<Spanned<String>>,
+
+    /// How often to ask `address_from`: `5m`, `1h`.
+    #[serde(default)]
+    pub every: Option<Spanned<String>>,
+}
+
+impl Dyndns {
+    /// How often `address_from` is asked, in seconds.
+    #[must_use]
+    pub fn every_seconds(&self) -> u32 {
+        self.every
+            .as_ref()
+            .and_then(|every| seconds_of(&every.value))
+            .unwrap_or(EVERY)
+    }
+}
+
+/// A period as the configuration writes one: a whole number of minutes or of
+/// hours, `5m`, `1h`.
+#[must_use]
+pub fn seconds_of(text: &str) -> Option<u32> {
+    let (digits, factor) = if let Some(minutes) = text.strip_suffix('m') {
+        (minutes, 60)
+    } else {
+        (text.strip_suffix('h')?, 3600)
+    };
+    if digits.is_empty() || !digits.bytes().all(|byte| byte.is_ascii_digit()) {
+        return None;
+    }
+    digits.parse::<u32>().ok()?.checked_mul(factor)
+}
+
+/// Check the block on its own terms. Whether the instance has the domain it
+/// keeps, and a way to its address, is coherence ([`crate::coherence`]).
+///
+/// # Errors
+///
+/// Returns the first [`ConfigError::Invalid`] found.
+pub(super) fn validate(path: &str, dyndns: &Dyndns) -> Result<(), ConfigError> {
+    credentials(path, dyndns)?;
+    where_it_is_kept(path, dyndns)?;
+    fields(path, dyndns)?;
+    asking(path, dyndns)
+}
+
+/// What each protocol takes, and none of what the other one does.
+fn credentials(path: &str, dyndns: &Dyndns) -> Result<(), ConfigError> {
+    let protocol = dyndns.protocol.value;
+    let (takes, other) = match protocol {
+        Protocol::Dyndns2 => ("username and password", "key_name and key"),
+        Protocol::Rfc2136 => ("key_name and key", "username and password"),
+    };
+    // What each protocol takes, and the other one's fields here.
+    let (wanted, unwanted) = match protocol {
+        Protocol::Dyndns2 => (
+            [
+                ("dyndns.username", dyndns.username.is_some()),
+                ("dyndns.password", dyndns.password.is_some()),
+            ],
+            [
+                ("dyndns.key_name", dyndns.key_name.as_ref().map(at)),
+                ("dyndns.key", dyndns.key.as_ref().map(at)),
+            ],
+        ),
+        Protocol::Rfc2136 => (
+            [
+                ("dyndns.key_name", dyndns.key_name.is_some()),
+                ("dyndns.key", dyndns.key.is_some()),
+            ],
+            [
+                ("dyndns.username", dyndns.username.as_ref().map(at)),
+                ("dyndns.password", dyndns.password.as_ref().map(at)),
+            ],
+        ),
+    };
+    if let Some((field, _)) = wanted.iter().find(|(_, there)| !there) {
+        return Err(invalid(
+            path,
+            at(&dyndns.protocol),
+            field,
+            &format!("{} takes it, and it is not there", protocol.as_str()),
+            &format!("{takes}, the secret as vault:<entry>"),
+            "nothing".to_owned(),
+            "the provider knows the machine by these; write them, the secret as a vault \
+             reference",
+        ));
+    }
+    if let Some((field, Some(location))) = unwanted.iter().find(|(_, there)| there.is_some()) {
+        return Err(invalid(
+            path,
+            *location,
+            field,
+            &format!("{} takes no such field", protocol.as_str()),
+            takes,
+            "a value".to_owned(),
+            &format!("{other} are the other protocol's: take it out, or name that protocol"),
+        ));
+    }
+    Ok(())
+}
+
+/// The server, as its protocol reaches it.
+fn where_it_is_kept(path: &str, dyndns: &Dyndns) -> Result<(), ConfigError> {
+    let protocol = dyndns.protocol.value;
+    let server_fine = match protocol {
+        Protocol::Dyndns2 => https(&dyndns.server.value, false),
+        Protocol::Rfc2136 => server(&dyndns.server.value),
+    };
+    if !server_fine {
+        let (expected, remedy) = match protocol {
+            Protocol::Dyndns2 => (
+                "https://, a host, and the path: https://dyndns.example.net/nic/update",
+                "HTTPS, because the request carries the password; no user, password or query in \
+                 it -- the service writes those itself",
+            ),
+            Protocol::Rfc2136 => (
+                "the zone's primary server, a name or an IPv4 address, and :port where it is not \
+                 53: ns1.example.net, 192.0.2.53:5353",
+                "the server the zone's updates go to, as nsupdate's `server` names it",
+            ),
+        };
+        return Err(invalid(
+            path,
+            at(&dyndns.server),
+            "dyndns.server",
+            "not a server the record can be kept through",
+            expected,
+            format!("{:?}", dyndns.server.value),
+            remedy,
+        ));
+    }
+    Ok(())
+}
+
+/// The account's name, the key's name and the secrets.
+fn fields(path: &str, dyndns: &Dyndns) -> Result<(), ConfigError> {
+    if let Some(username) = &dyndns.username {
+        let value = &username.value;
+        let fine = !value.is_empty()
+            && value.len() <= 255
+            && value
+                .bytes()
+                .all(|byte| byte.is_ascii_graphic() && byte != b':');
+        if !fine {
+            return Err(invalid(
+                path,
+                at(username),
+                "dyndns.username",
+                "not an account name HTTP can send",
+                "1 to 255 printable characters, no spaces and no colon",
+                format!("{value:?}"),
+                "the account the provider gave; a colon would end the name in the request",
+            ));
+        }
+    }
+    if let Some(key_name) = &dyndns.key_name
+        && !dns_name(key_name.value.trim_end_matches('.'))
+    {
+        return Err(invalid(
+            path,
+            at(key_name),
+            "dyndns.key_name",
+            "not a key name a DNS message can carry",
+            "a DNS name, as the server's configuration names the key: office-update.example.net",
+            format!("{:?}", key_name.value),
+            "the name the key has on the server: letters, digits, hyphens and dots",
+        ));
+    }
+    for (field, reference) in [
+        ("dyndns.password", &dyndns.password),
+        ("dyndns.key", &dyndns.key),
+    ] {
+        if let Some(reference) = reference {
+            super::vault_ref::validate(path, field, reference)?;
+        }
+    }
+    Ok(())
+}
+
+/// Where the address is asked, and how often.
+fn asking(path: &str, dyndns: &Dyndns) -> Result<(), ConfigError> {
+    if let Some(from) = &dyndns.address_from
+        && !https(&from.value, true)
+    {
+        return Err(invalid(
+            path,
+            at(from),
+            "dyndns.address_from",
+            "not a URL the address can be asked of",
+            "https://, a host and a path: https://checkip.example.net",
+            format!("{:?}", from.value),
+            "HTTPS, so that nobody between can tell the machine another address",
+        ));
+    }
+    if let Some(every) = &dyndns.every {
+        if dyndns.address_from.is_none() {
+            return Err(invalid(
+                path,
+                at(every),
+                "dyndns.every",
+                "how often to ask, with nothing to ask",
+                "every together with address_from",
+                format!("{:?}", every.value),
+                "without address_from the address is the public network's own, noticed the \
+                 moment it changes; take every out, or say where to ask",
+            ));
+        }
+        if !seconds_of(&every.value)
+            .is_some_and(|seconds| (OFTENEST..=SELDOMEST).contains(&seconds))
+        {
+            return Err(invalid(
+                path,
+                at(every),
+                "dyndns.every",
+                "not a period the address can be asked at",
+                "minutes or hours, 1m to 24h: 5m, 30m, 1h",
+                format!("{:?}", every.value),
+                "write it as minutes or hours, between once a minute and once a day",
+            ));
+        }
+    }
+    Ok(())
+}
+
+/// A refusal of one field.
+fn invalid(
+    path: &str,
+    location: crate::error::Location,
+    field: &str,
+    problem: &str,
+    expected: &str,
+    found: String,
+    remedy: &str,
+) -> ConfigError {
+    crate::error::Invalid {
+        path: path.to_owned(),
+        location,
+        field: field.to_owned(),
+        problem: problem.to_owned(),
+        expected: expected.to_owned(),
+        found,
+        remedy: remedy.to_owned(),
+    }
+    .at()
+}
+
+/// An HTTPS URL with a host and nothing in it the service writes itself: no
+/// user, no password and -- for an update URL -- no query.
+fn https(url: &str, query: bool) -> bool {
+    let Some(rest) = url.strip_prefix("https://") else {
+        return false;
+    };
+    let host = rest.split(['/', '?']).next().unwrap_or_default();
+    let host = host.rsplit_once(':').map_or(host, |(host, port)| {
+        if port.parse::<u16>().is_ok_and(|port| port > 0) {
+            host
+        } else {
+            ""
+        }
+    });
+    !url.chars().any(|c| c.is_whitespace() || c.is_control())
+        && !rest.contains('@')
+        && (query || !rest.contains('?'))
+        && (dns_name(host) || super::networks::parse_octets(host).is_some())
+}
+
+/// A name or an IPv4 address, and a port where it is not 53.
+fn server(written: &str) -> bool {
+    let host = match written.rsplit_once(':') {
+        Some((host, port)) if port.parse::<u16>().is_ok_and(|port| port > 0) => host,
+        Some(_) => return false,
+        None => written,
+    };
+    dns_name(host) || super::networks::parse_octets(host).is_some()
+}
+
+/// A DNS name: labels of letters, digits and hyphens, dotted, at most 253.
+fn dns_name(name: &str) -> bool {
+    !name.is_empty()
+        && name.len() <= 253
+        && name.split('.').all(|label| {
+            !label.is_empty()
+                && label.len() <= 63
+                && !label.starts_with('-')
+                && !label.ends_with('-')
+                && label
+                    .bytes()
+                    .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-')
+        })
+}

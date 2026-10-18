@@ -271,6 +271,10 @@ services:
 
 ## Q-135 — DynDNS
 
+**Built:** the `dyndns` block and its check —
+[the schema](../schema/README.md#dyndns-keeps-the-domain-pointing-at-the-machine),
+refused until the service is. **Left:** the rest of [the plan](dyndns.md).
+
 **1a, 2a.** Two protocols, **dyndns2 and RFC 2136** (DNS UPDATE signed with
 TSIG), each held to a test server in the harness. A block of its own; the name
 updated is the instance's `domain`:

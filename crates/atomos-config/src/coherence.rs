@@ -22,6 +22,7 @@ use std::collections::BTreeMap;
 
 use crate::error::{Anchor, ConfigError, Contradiction, Location};
 mod accounts;
+mod dyndns;
 mod firewall;
 mod kiosk;
 mod mounts;
@@ -89,6 +90,9 @@ pub(crate) fn validate(path: &str, config: &Config) -> Result<(), ConfigError> {
     a_network_booted_system_has_no_installer(path, config)?;
     a_vm_is_sized_by_its_image(path, config)?;
     vault::validate(path, config)?;
+    // After the vault, so that what the block refers to is held to the
+    // vault's rules before the block is refused as not built.
+    dyndns::validate(path, config)?;
 
     // Last, because it is the one a file gets to only after everything else
     // about it holds: a configuration whose networks contradict each other has

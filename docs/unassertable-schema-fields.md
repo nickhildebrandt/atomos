@@ -65,6 +65,15 @@ never excused by another one that happens to share its last name.
 | `wireguard.peers` | A container, not a setting: every claim comes from the peers in it, each asserted by its key and its address. |
 | `wireguard.peers.name` | A name for the files the build writes and for the claims' ids: `WireGuard` has no name for a peer, so the machine holds none to ask about. Each peer is asserted by its key and its address (`wireguard:peer/<network>/<name>`). |
 | `wireguard.peers.user` | Whose device it is: the person the build's files for it are for. Nothing on the machine says whose a key is; the key itself is asserted. |
+| `dyndns` | Refused until the service is built ([the plan](planning/dyndns.md)): no image carries it yet, so there is nothing on a machine to claim. |
+| `dyndns.protocol` | Refused until the service is built ([the plan](planning/dyndns.md)): no image carries it yet, so there is nothing on a machine to claim. |
+| `dyndns.server` | Refused until the service is built ([the plan](planning/dyndns.md)): no image carries it yet, so there is nothing on a machine to claim. |
+| `dyndns.username` | Refused until the service is built ([the plan](planning/dyndns.md)): no image carries it yet, so there is nothing on a machine to claim. |
+| `dyndns.password` | Refused until the service is built ([the plan](planning/dyndns.md)): no image carries it yet, so there is nothing on a machine to claim. |
+| `dyndns.key_name` | Refused until the service is built ([the plan](planning/dyndns.md)): no image carries it yet, so there is nothing on a machine to claim. |
+| `dyndns.key` | Refused until the service is built ([the plan](planning/dyndns.md)): no image carries it yet, so there is nothing on a machine to claim. |
+| `dyndns.address_from` | Refused until the service is built ([the plan](planning/dyndns.md)): no image carries it yet, so there is nothing on a machine to claim. |
+| `dyndns.every` | Refused until the service is built ([the plan](planning/dyndns.md)): no image carries it yet, so there is nothing on a machine to claim. |
 
 ## Asserted, but named by another field
 

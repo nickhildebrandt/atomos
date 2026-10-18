@@ -12,6 +12,7 @@ pub mod bonds;
 mod delivery;
 pub mod dns;
 pub mod drivers;
+pub mod dyndns;
 pub(crate) mod files;
 pub mod firewall;
 pub mod journal;
@@ -145,6 +146,11 @@ pub struct Config {
     /// (Q-132). Absent means none may.
     #[serde(default)]
     pub wireguard: Vec<wireguard::WireGuard>,
+
+    /// The instance's domain kept pointing at the machine's public address
+    /// (Q-135). Absent means it is kept by nobody here.
+    #[serde(default)]
+    pub dyndns: Option<dyndns::Dyndns>,
 
     /// How the vault opens (Q-123). Required once anything references a
     /// secret, and meaningless before that.
@@ -385,6 +391,9 @@ impl Config {
             ssh::validate(path, ssh)?;
         }
         wireguard::validate(path, &self.wireguard)?;
+        if let Some(dyndns) = &self.dyndns {
+            dyndns::validate(path, dyndns)?;
+        }
         if let Some(kiosk) = &self.kiosk {
             kiosk::validate(path, &kiosk.value)?;
         }
@@ -660,6 +669,20 @@ impl Config {
                     at: at(&pppoe.password),
                     entry: pppoe.password.value.entry().into(),
                 });
+            }
+        }
+        if let Some(dyndns) = &self.dyndns {
+            for (field, reference) in [
+                ("dyndns.password", &dyndns.password),
+                ("dyndns.key", &dyndns.key),
+            ] {
+                if let Some(reference) = reference {
+                    out.push(Reference {
+                        field,
+                        at: at(reference),
+                        entry: reference.value.entry().into(),
+                    });
+                }
             }
         }
         // Each access's server key, which `atomos vault wireguard` puts in
