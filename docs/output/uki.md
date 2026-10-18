@@ -94,6 +94,20 @@ The PE checksum is recomputed. Firmware rarely verifies it, but a signing tool
 does, and a stale checksum is the kind of thing that works everywhere until it
 meets the one implementation that checks.
 
+## Signed, last
+
+Where the keys directory holds the operator's db key, the finished UKI is
+signed for Secure Boot as the last thing done to it (Q-137): zero-padded to
+eight bytes, its Authenticode hash taken over the headers but their checksum
+and the certificate table's entry, each section in file order and what
+follows — the root filesystem with it — and a PKCS #7 signature appended as
+its certificate table, the headers pointing at it and the checksum made right
+again ([decision 0037](../decisions/0037-authenticode.md),
+[the build](../cli.md#signed-for-secure-boot)). An image signed already is
+refused rather than signed twice. `sbverify` and OVMF enforcing Secure Boot
+are what it is held to; one changed byte of the root filesystem is an image the
+firmware refuses.
+
 ## The size limit
 
 **4 GiB − 1 byte**, enforced as a hard failure. This is not a threshold anybody
