@@ -54,12 +54,17 @@ impl Watch {
     }
 
     /// Wait until an address is added or taken away anywhere, or `patience`
-    /// has passed: whichever it was, what to do next is to ask again.
+    /// has passed: whichever it was, what to do next is to ask again. Every
+    /// announcement already there is read with the first, so that a burst of
+    /// them is asked about once.
     ///
     /// # Errors
     ///
-    /// What the kernel said, but that nothing came.
+    /// What the kernel said, but that nothing came, or that announcements
+    /// were lost (`ENOBUFS`) -- which says that something changed, and is
+    /// answered as any announcement is: by asking again.
     pub fn wait(&self, patience: Duration) -> std::io::Result<()> {
+        use rustix::io::Errno;
         rustix::net::sockopt::set_socket_timeout(
             &self.socket,
             rustix::net::sockopt::Timeout::Recv,
@@ -67,9 +72,19 @@ impl Watch {
         )?;
         let mut buffer = vec![0u8; 16 * 1024];
         match rustix::net::recv(&self.socket, &mut buffer, RecvFlags::empty()) {
-            Ok(_) | Err(rustix::io::Errno::AGAIN) => Ok(()),
-            Err(error) => Err(error.into()),
+            Ok(_) | Err(Errno::AGAIN | Errno::NOBUFS | Errno::INTR) => {}
+            Err(error) => return Err(error.into()),
         }
+        // Bounded: announcements that never stop coming are asked about now
+        // and again after the next, rather than read for ever.
+        for _ in 0..64 {
+            match rustix::net::recv(&self.socket, &mut buffer, RecvFlags::DONTWAIT) {
+                Ok(_) | Err(Errno::NOBUFS | Errno::INTR) => {}
+                Err(Errno::AGAIN) => return Ok(()),
+                Err(error) => return Err(error.into()),
+            }
+        }
+        Ok(())
     }
 }
 

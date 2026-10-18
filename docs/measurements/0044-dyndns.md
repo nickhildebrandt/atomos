@@ -59,6 +59,19 @@ Before the fix, the same run: 732 kB resident, and `the public network has no
 address yet` — the index looked up under the host's `/sys`, where there is no
 `uplink`.
 
+### And a flood
+
+Then three thousand private addresses added to the interface and taken away
+again in one `ip -batch` — six thousand announcements, more than the
+program's netlink socket holds unread — and one change of the public address
+after them. The program as it was read one announcement per wake and asked the
+kernel for the interface's addresses each time; the socket overflowed, the
+kernel said so (`ENOBUFS`), and the program took that for a failure and
+stopped: `waiting for the kernel's addresses: No buffer space available`,
+three runs of three. Now every announcement waiting is read with the first, a
+lost one is taken for what it says — that something changed — and the change
+after the flood is kept, the program still running.
+
 ## What the numbers say
 
 The program blocks in `recv` on the route netlink socket until the kernel
@@ -79,5 +92,6 @@ network the program is in (netdevice(7): any socket answers it).
 ## Conclusion
 
 Nothing to cut: no processor time at rest, a megabyte and a quarter, and the
-record follows the address within milliseconds of the change. The
+record follows the address within milliseconds of the change — and through a
+flood of announcements, which had stopped it. The
 index is asked of the kernel; the namespace test keeps it so.

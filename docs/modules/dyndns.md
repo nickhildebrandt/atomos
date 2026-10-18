@@ -131,7 +131,8 @@ dyndns2 request and every return code against a server on the loopback, the
 kernel asked for the loopback's address, property tests and an afl target over
 what a server answers ([decision 0038](../decisions/0038-the-dyndns-program.md));
 and the program itself in a network namespace of its own, an address the
-kernel announces kept once and within milliseconds
+kernel announces kept once and within milliseconds, and the next change kept
+after a flood of six thousand announcements
 ([measurement 0044](../measurements/0044-dyndns.md)).
 
 **Mechanism (L1).** `crates/atomos-modules/tests/dyndns.rs`:
