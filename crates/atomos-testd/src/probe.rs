@@ -1454,13 +1454,22 @@ mod tests {
             assert!(started.elapsed().as_secs() < 5, "nothing listens on {tcp}");
             std::thread::sleep(std::time::Duration::from_millis(20));
         }
+        // The datagram port is taken after the stream port, so a datagram
+        // sent the moment a connection is taken can find nobody yet: it is
+        // sent again until it is answered, as the prober asks a claim that
+        // failed again.
         let asking = std::net::UdpSocket::bind("127.0.0.1:0").expect("a socket");
         asking
-            .set_read_timeout(Some(std::time::Duration::from_secs(2)))
+            .set_read_timeout(Some(std::time::Duration::from_millis(200)))
             .expect("a timeout");
-        asking.send_to(b"atomos", ("127.0.0.1", udp)).expect("sent");
         let mut answer = [0_u8; 16];
-        let (length, _) = asking.recv_from(&mut answer).expect("an answer");
+        let length = loop {
+            asking.send_to(b"atomos", ("127.0.0.1", udp)).expect("sent");
+            if let Ok((length, _)) = asking.recv_from(&mut answer) {
+                break length;
+            }
+            assert!(started.elapsed().as_secs() < 5, "nothing answers on {udp}");
+        };
         assert_eq!(&answer[..length], b"atomos");
         assert!(listen(Ipv4Addr::LOCALHOST, &["sctp/9".to_owned()]).is_err());
     }
