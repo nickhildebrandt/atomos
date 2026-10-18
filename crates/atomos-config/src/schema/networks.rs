@@ -88,9 +88,36 @@ pub struct Network {
     /// and which one is not guessed.
     #[serde(default)]
     pub tagged: Option<Spanned<bool>>,
+
+    /// Whether the clients of a network this machine runs reach each other
+    /// through it (Q-199): `together`, the default, or `isolated`. A property
+    /// of the network, whatever joins it: `WireGuard`'s peers are its clients
+    /// like any other. What passes through this machine is all it can keep
+    /// apart -- clients on one wire reach each other through the switch,
+    /// unless the switch keeps them apart.
+    #[serde(default)]
+    pub clients: Option<Spanned<Clients>>,
+}
+
+/// Whether a network's clients reach each other.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Clients {
+    /// They do, as the hosts on one wire do. The default.
+    Together,
+    /// Nothing passes this machine from one of them to another.
+    Isolated,
 }
 
 impl Network {
+    /// Whether its clients reach each other, written or defaulted.
+    #[must_use]
+    pub fn clients_or_default(&self) -> Clients {
+        self.clients
+            .as_ref()
+            .map_or(Clients::Together, |clients| clients.value)
+    }
+
     /// Whether this network is a `PPPoE` session, whose own device is the
     /// session's and runs over a port of a derived name (Q-112).
     #[must_use]

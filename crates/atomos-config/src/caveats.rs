@@ -13,6 +13,22 @@ use crate::schema::Config;
 #[must_use]
 pub fn derive(config: &Config) -> Vec<String> {
     let mut out = Vec::new();
+    // Isolated clients on a wire are apart only where they pass this machine
+    // (Q-199): the switch between them is nobody's configuration here.
+    for network in &config.networks {
+        if let Some(clients) = &network.clients
+            && clients.value == crate::schema::Clients::Isolated
+            && !config.is_tunnel(network)
+        {
+            out.push(format!(
+                "the clients of {:?} are isolated (networks.clients, line {}), and this machine \
+                 keeps apart only what passes through it: the hosts on its wire reach each \
+                 other through the switch, unless the switch keeps them apart",
+                network.name.value,
+                clients.defined.line()
+            ));
+        }
+    }
     // Two names that lead to one id (Q-125): the second by name is given
     // another, and keeps it only while the first is there.
     for (name, own, given, holder) in crate::accounts::displaced(&config.users) {
@@ -28,6 +44,28 @@ pub fn derive(config: &Config) -> Vec<String> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn isolated_clients_on_a_wire_are_said_to_be_the_switch_s_as_well() {
+        // Q-199: on a wire, isolation is the switch's job too, and the build
+        // says so; a network of WireGuard's own has no wire to say it of.
+        let wired = crate::parse(
+            "w.yaml",
+            "name: gw\nnetworks:\n  - name: lan\n    role: provider\n    vlan: 10\n    \
+             address: 192.168.10.1/24\n    clients: isolated\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n",
+        )
+        .expect("parses");
+        let said = super::derive(&wired);
+        assert_eq!(said.len(), 1, "{said:?}");
+        assert!(said[0].contains("through the switch"), "{}", said[0]);
+        let together = crate::parse(
+            "w.yaml",
+            "name: gw\nnetworks:\n  - name: lan\n    role: provider\n    vlan: 10\n    \
+             address: 192.168.10.1/24\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n",
+        )
+        .expect("parses");
+        assert_eq!(super::derive(&together), Vec::<String>::new());
+    }
+
     #[test]
     fn a_kiosk_as_its_account_is_nothing_to_say() {
         let account = crate::parse(

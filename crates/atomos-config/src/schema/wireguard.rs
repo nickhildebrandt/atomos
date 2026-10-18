@@ -9,9 +9,10 @@
 //! no pool and no socket, which an access naming it makes a tunnel. Either way
 //! the network's routes and limits are the peers' own.
 //!
-//! The server's key is the vault's, made by `atomos vault wireguard`. A peer's
-//! is the person's: written here as its public half, or `generate` for a pair
-//! the build makes once and hands over (decision 0013).
+//! The server's key is the vault's, made by `atomos vault wireguard`. A peer is
+//! a device or a site -- a sensor, a camera, a branch office's router -- and
+//! never a person (Q-183): its key is written here as its public half, or
+//! `generate` for a pair the build makes once and hands over (decision 0013).
 
 use serde::Deserialize;
 use serde_saphyr::Spanned;
@@ -57,9 +58,6 @@ pub struct Peer {
     /// What it is called, in the files the build writes for it and in what
     /// the machine says about it.
     pub name: Spanned<String>,
-
-    /// Whose device it is: an account under `users`.
-    pub user: Spanned<String>,
 
     /// Its address on the network: the one it sends from, and the one the
     /// network's rules know it by.
@@ -154,8 +152,8 @@ fn validate_peer(path: &str, peer: &Peer) -> Result<(), ConfigError> {
             "not a name a file can carry",
             "1 to 32 of a-z, 0-9 and -, starting with a letter",
             format!("{name:?}"),
-            "the name is part of the files the build writes for the device; nick-laptop, \
-             say",
+            "the name is part of the files the build writes for the device; \
+             branch-office, say",
         ));
     }
     if super::networks::parse_octets(&peer.address.value).is_none() {

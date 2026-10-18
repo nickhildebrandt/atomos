@@ -369,7 +369,7 @@ Every opening an image can have, against section 3.5:
 | The client intermediate in the keys directory | One, signing at build time | One per issuing app, in the vault (Q-181) |
 | The group `atomos-admin` | Planned with the socket | Never made |
 | Account bookkeeping for declared people | Ids, groups, shells, homes, `base-passwd` interplay for declared accounts | Only package-made and service accounts remain |
-| Examples and fixtures with people's devices | `nick-phone`, `nick-laptop`, `users: [nick]` | Devices and sites |
+| Examples and fixtures with people's devices | `sensor-hall`, `branch-office`, `users: [nick]` | Devices and sites |
 
 What stays, because it is infrastructure: the firewall's groups of clients
 (devices by address), the runtime vault (keys a machine makes for itself),

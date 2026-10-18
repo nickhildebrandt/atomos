@@ -708,21 +708,21 @@ wireguard:
   - network: vpn
     port: 51821                    # 51820 unless written
     peers:
-      - name: nick-phone           # a-z, 0-9 and -: it names the files the build writes
-        user: nick                 # whose device: an account under `users`
+      - name: sensor-hall          # a device or a site, never a person: a-z, 0-9 and -,
+                                   # it names the files the build writes
         address: 10.99.0.2         # its address on the network, which its rules know it by
         key: generate              # or the device's public key, as `wg pubkey` prints it
 ```
 
 What the check holds an access to: a network that is declared and that this
-machine runs; for a tunnel, no pool and no socket; peers that are declared
-persons' devices, each at an address of its own on the network — not this
+machine runs; for a tunnel, no pool and no socket; peers — devices and sites,
+never a person (Q-183) — each at an address of its own on the network — not this
 machine's, not the network's or its broadcast address, outside the pool; a
 public network to be reached over, where its port is opened; and a port of its
 own for each access. One access per network.
 
 **The keys are stated by whose they are** (master prompt §26): the server's is
-the vault's, made once by `atomos vault wireguard`; a peer's is the person's —
+the vault's, made once by `atomos vault wireguard`; a peer's is the device's —
 its public half written here, or `generate`, for a pair the build makes once and
 hands over beside the other keys it generates, never into the image. What the
 file handed over says is asked in Q-158.
@@ -957,6 +957,24 @@ front of it — or here, beside the port, when every machine has the same one
 A network this machine only **joins** may leave it out, and often should: that
 id is somebody else's to decide. It may also set one — with PPPoE a provider
 frequently insists on a particular id, which is VLAN 7 at most German ones.
+
+**Whether a network's clients reach each other is the network's** (Q-199):
+`clients: together`, the default, or `isolated`, on a network this machine
+runs. It holds for whatever joins the network — a host on its wire, a
+WireGuard peer — because there is no such thing as a VPN network with rules of
+its own, only networks the peers join. This machine keeps apart only what
+passes through it: two hosts on one wire reach each other through the switch,
+so on a wire isolation is the switch's job too, and the build says so at every
+build.
+
+```yaml
+networks:
+  - name: guests
+    role: provider
+    vlan: 40
+    address: 192.168.40.1/24
+    clients: isolated          # nothing passes this machine from one guest to another
+```
 
 Two networks on one VLAN id are refused: one id is one broadcast domain, and
 two names for it would mean a firewall between them that does not exist.

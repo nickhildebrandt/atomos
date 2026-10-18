@@ -31,6 +31,7 @@ pub(super) fn validate(path: &str, config: &Config) -> Result<(), ConfigError> {
     subdomains_are_unique(path, config)?;
     a_subdomain_needs_a_domain(path, config)?;
     dhcp_belongs_to_networks_we_serve(path, config)?;
+    clients_belong_to_networks_we_serve(path, config)?;
     dhcp_ranges_sit_inside_their_network(path, config)?;
     dhcp_ranges_do_not_include_us(path, config)?;
     wlan_belongs_to_networks_we_join(path, config)?;
@@ -480,6 +481,42 @@ fn dhcp_belongs_to_networks_we_serve(path: &str, config: &Config) -> Result<(), 
             }],
             remedy: "two DHCP servers on one network hand out conflicting addresses, and which \
                      client believes which is a race"
+                .to_owned(),
+        }
+        .at());
+    }
+    Ok(())
+}
+
+/// Whether a network's clients reach each other is said where this machine
+/// runs the network: on one it only joins, what its clients reach is the
+/// network's owner's to say, and nothing of it passes through here.
+fn clients_belong_to_networks_we_serve(path: &str, config: &Config) -> Result<(), ConfigError> {
+    for network in &config.networks {
+        let Some(clients) = &network.clients else {
+            continue;
+        };
+        if network.role.value == Role::Provider {
+            continue;
+        }
+        return Err(Contradiction {
+            path: path.to_owned(),
+            problem: format!(
+                "{:?} says whether its clients reach each other, and we do not run it",
+                network.name.value
+            ),
+            primary: Anchor {
+                location: location(clients),
+                field: "networks.clients".to_owned(),
+                note: "said here".to_owned(),
+            },
+            related: vec![Anchor {
+                location: location(&network.role),
+                field: "networks.role".to_owned(),
+                note: "consumer: somebody else runs it".to_owned(),
+            }],
+            remedy: "leave `clients` out: what the clients of a network somebody else runs \
+                     reach is theirs to decide, and nothing between them passes this machine"
                 .to_owned(),
         }
         .at());

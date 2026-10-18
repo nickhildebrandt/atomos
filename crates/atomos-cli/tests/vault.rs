@@ -428,7 +428,7 @@ fn a_wireguard_server_key_is_made_once_into_the_vault_and_beside_the_keys() {
          public: true\n  - name: vpn\n    role: provider\n    address: 10.99.0.1/24\n\
          dns:\n  upstream: [9.9.9.9, 149.112.112.112]\nusers:\n  - name: nick\n\
          vault:\n  unlock: passphrase\nwireguard:\n  - network: vpn\n    peers:\n      \
-         - name: nick-phone\n        user: nick\n        address: 10.99.0.2\n        \
+         - name: sensor-hall\n        address: 10.99.0.2\n        \
          key: AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\n",
     )
     .expect("a configuration");

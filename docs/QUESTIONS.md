@@ -173,7 +173,7 @@ the number meaningful, because code comments and documents refer to them.
 | Q-157 | The PPPoE simulator a host-side crate of its own, with the ugly cases. Decided, not built — [decided](planning/decided.md#the-test-foundation) |
 | Q-158 | A peer file's endpoint: the `domain`, else a fixed public address, else refused; split tunnel by default; the sensor case tested. Decided, not built — [decided](planning/decided.md#wireguard) |
 | Q-159 | The prober with the real client files, `--peer`, or keys of the test's own; every key and artifact a build makes is tested. Decided, not built — [decided](planning/decided.md#wireguard) |
-| Q-160 | Whether clients reach each other is a property of the network (Q-199); on a wire, the switch's job. Decided, not built — [decided](planning/decided.md#wireguard) |
+| Q-160 | Whether clients reach each other is a property of the network (Q-199); on a wire, the switch's job. Built — [the networks](modules/networks.md), [WireGuard](modules/wireguard.md) |
 | Q-161 | Web services through Caddy on 443, 80 redirecting, their own port closed; `proxied: false` for an own service that is not HTTP. Decided, not built — [decided](planning/decided.md#exposure) |
 | Q-162 | The root ten years, the intermediates a year at most; `atomos vault ca --renew`; a claim sixty days before; set it and forget it. Decided, not built — [decided](planning/decided.md#certificates-and-acme) |
 | Q-163 | Secure Boot keys made with OpenSSL; the crypto rule: the widespread standard, never home-made. Decided, not built — [decided](planning/decided.md#keys) |
@@ -212,7 +212,7 @@ the number meaningful, because code comments and documents refer to them.
 | Q-196 | (P-19) The image sets the connection table's size; the ceilings are fixed shares. Decided, not built — [decided](planning/decided.md#the-firewall) |
 | Q-197 | (P-20) `tunnel: full` per peer, refused without a way out. Decided, not built — [decided](planning/decided.md#wireguard) |
 | Q-198 | (P-21) The keys beside the configuration; `--keys` for an image; what could not be checked named. Decided, not built — [decided](planning/decided.md#keys) |
-| Q-199 | (P-22) `clients: together | isolated` per network, `together` by default; no VPN network. Decided, not built — [decided](planning/decided.md#wireguard) |
+| Q-199 | (P-22) `clients: together \| isolated` per network, `together` by default; no VPN network. Built — [the networks](modules/networks.md) |
 | Q-200 | (P-23) No `tls: own`; the exposure rules instead. Decided, not built — [decided](planning/decided.md#exposure) |
 | Q-201 | (P-24) The CA's root in the vault on the machine; the intermediates issued at every boot. Decided, not built — [decided](planning/decided.md#certificates-and-acme) |
 | Q-202 | (P-25) The key strengths; Caddy the one ACME client; Pebble in tests, ZeroSSL in reserve, an expiry watch, CAA checked. Decided, not built — [decided](planning/decided.md#certificates-and-acme) |

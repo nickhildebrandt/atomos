@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! `WireGuard` against the rest of the file (Q-017, Q-132): the network an
-//! access joins, whose devices its peers are, where their addresses fall, and
+//! access joins, where its peers' addresses fall, and
 //! where it is reached from.
 
 use super::{Anchor, ConfigError, Contradiction, Location, location};
@@ -18,7 +18,6 @@ pub(super) fn validate(path: &str, config: &Config) -> Result<(), ConfigError> {
     for access in &config.wireguard {
         let network = joined(path, config, access)?;
         a_tunnel_has_no_wire(path, access, network)?;
-        peers_are_somebody_s(path, config, access)?;
         peers_sit_on_their_network(path, access, network)?;
         there_is_a_way_in(path, config, access)?;
     }
@@ -200,49 +199,6 @@ fn a_tunnel_has_no_wire(
             .to_owned(),
     }
     .at())
-}
-
-/// A peer is a person's device, and the person is an account here.
-fn peers_are_somebody_s(
-    path: &str,
-    config: &Config,
-    access: &WireGuard,
-) -> Result<(), ConfigError> {
-    for peer in &access.peers.value {
-        if config
-            .users
-            .iter()
-            .any(|user| user.name.value == peer.user.value)
-        {
-            continue;
-        }
-        let known: Vec<&str> = config
-            .users
-            .iter()
-            .map(|user| user.name.value.as_str())
-            .collect();
-        return Err(Contradiction {
-            path: path.to_owned(),
-            problem: format!(
-                "the peer {:?} is the device of {:?}, which no account is called",
-                peer.name.value, peer.user.value
-            ),
-            primary: anchor(location(&peer.user), "wireguard.peers.user", "named here"),
-            related: Vec::new(),
-            remedy: if known.is_empty() {
-                "declare the person under `users`: a device belongs to somebody this file \
-                 knows"
-                    .to_owned()
-            } else {
-                format!(
-                    "declare the person under `users`, or name one there: {}",
-                    known.join(", ")
-                )
-            },
-        }
-        .at());
-    }
-    Ok(())
 }
 
 /// A peer is another host on the network it joins: inside it, not at the

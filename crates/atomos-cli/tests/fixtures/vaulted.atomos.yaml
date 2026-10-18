@@ -41,15 +41,13 @@ users:
 wireguard:
   - network: vpn
     peers:
-      - name: nick-phone
-        user: nick
+      - name: sensor-hall
         address: 10.99.0.2
         key: AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=
   - network: office
     port: 51821
     peers:
-      - name: nick-laptop
-        user: nick
+      - name: branch-office
         address: 192.168.10.20
         key: +/v8/f7/AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBk=
 

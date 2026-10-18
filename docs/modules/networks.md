@@ -59,6 +59,7 @@ there is one ([the network phase](../planning/the-network-phase.md)).
 | `networks.pppoe.authentication` | `pap` \| `chap` \| `ms_chap_v2` | negotiate | no | Written down only where a provider insists; the other methods are then refused | Bound |
 | `networks.port` | a hardware address, `a4:bb:6d:00:1f:01`; a PCI slot as udev writes it, `pci-0000:03:00.0`; or the name of a bond under `bonds` | none | no | The socket the network arrives on, where every machine built from the configuration has the same one: the build then binds it, as a settings file would ([naming the socket](../schema/README.md#naming-the-socket-when-every-machine-has-the-same-one)) | Bound |
 | `networks.tagged` | boolean | — | with `port` | Whether the network arrives on that socket tagged with its `vlan`; one network on a socket arrives untagged | Bound |
+| `networks.clients` | `together` \| `isolated` | `together` | no | Whether the clients of a network this machine runs reach each other through it — WireGuard's peers among them (Q-199). Only on a `provider`. What passes through this machine is all it can keep apart: on a wire, isolation is the switch's job too, and the build says so ([firewall](firewall.md)) | Yes |
 | `domain` | fully qualified name | none | no | The one name this instance answers to. A subdomain sits under it | Yes, with `subdomain` |
 | `dns.upstream` | list of IPv4 addresses | — | with a `provider` | Where the resolver forwards what it cannot answer, in the order asked. At least two, all different, none of `127.x`, `0.x` or `224.0.0.0` upwards. Required when the machine provides a network, refused when it does not | Yes |
 
@@ -150,6 +151,7 @@ level is the one the code assigns:
 | `networks:served/<network>` | L1 | A `provider` network has its `interface=` line in `/etc/dnsmasq.d/10-<network>.conf` |
 | `networks:serves_nothing/<network>` | L1 | A `consumer` network has none in any of dnsmasq's files — the negative that matters |
 | `networks:dhcp_range/<network>` | L1 | The range is in that file |
+| `networks:clients/<network>` | L2 | For a `provider`: `nft list ruleset` holds the network's accept back into itself, `iifname "<network>" oifname "<network>" accept`, where its clients are `together`, and holds none where they are `isolated` |
 | `networks:subdomain/<network>` | L1 | So is `domain=<the full subdomain>` |
 | `networks:vlan/<network>` | L2 | `nmcli` shows `vlan.id:<id>` — the whole field, so that 10 cannot pass on 110 |
 | `networks:bonded/<network>` | L3 | For a machine whose settings put the network on a bond (Q-116): `/proc/net/bonding/<network>` says the mode and lists every socket, each with its link up |

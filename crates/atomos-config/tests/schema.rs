@@ -2925,8 +2925,7 @@ fn wireguard(peers: &str) -> String {
 /// One peer, with `field` set to `value`.
 fn peer_with(field: &str, value: &str) -> String {
     let mut peer = vec![
-        ("name", "nick-phone"),
-        ("user", "nick"),
+        ("name", "sensor-hall"),
         ("address", "10.99.0.2"),
         ("key", "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8="),
     ];
@@ -2992,7 +2991,7 @@ fn a_wireguard_access_has_peers_a_port_and_each_peer_once() {
     let port = expect_invalid(&wireguard(&format!("    port: 0\n{}", peer_with("", ""))));
     assert_eq!(port.field, "wireguard.port");
     let twice = expect_invalid(&wireguard(&format!(
-        "{}      - name: nick-phone\n        user: nick\n        address: 10.99.0.3\n        \
+        "{}      - name: sensor-hall\n        address: 10.99.0.3\n        \
          key: generate\n",
         peer_with("", "")
     )));

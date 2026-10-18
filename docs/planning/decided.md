@@ -191,8 +191,7 @@ wireguard:
   - network: office            # joins it: the peers are clients there,
     port: 51820                # its routes apply to them; default 51820
     peers:
-      - name: nick-laptop
-        user: nick             # whose device; a name `users` declares
+      - name: branch-office    # a device or a site (Q-183)
         address: 192.168.10.201
         key: generate          # or the device's public key
 ```
@@ -739,7 +738,7 @@ machine runs.
   There is no "VPN network": the user declares networks, and WireGuard peers
   join one. The separation of a VPN network's peers built for Q-160 goes
   without replacement. On a wire, isolation is the switch's job —
-  documented.
+  documented. **Built**, and peers name no account (Q-183).
 
 ### The system
 

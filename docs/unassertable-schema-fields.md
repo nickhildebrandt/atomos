@@ -64,7 +64,6 @@ never excused by another one that happens to share its last name.
 | `wireguard` | A container, not a setting. Every claim comes from the accesses in it, each asserted to answer on its port, to hold a key, to let each peer in from its own address and to filter loosely. |
 | `wireguard.peers` | A container, not a setting: every claim comes from the peers in it, each asserted by its key and its address. |
 | `wireguard.peers.name` | A name for the files the build writes and for the claims' ids: `WireGuard` has no name for a peer, so the machine holds none to ask about. Each peer is asserted by its key and its address (`wireguard:peer/<network>/<name>`). |
-| `wireguard.peers.user` | Whose device it is: the person the build's files for it are for. Nothing on the machine says whose a key is; the key itself is asserted. |
 | `dyndns` | A container, not a setting: every claim comes from its fields, each asked of what the program says it read as it starts, and the secret asked of the unit's credential directory. That the record is kept is the prober's (Q-169, Q-170). |
 
 ## Asserted, but named by another field

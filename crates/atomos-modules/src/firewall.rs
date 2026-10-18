@@ -90,8 +90,8 @@ use std::fmt::Write as _;
 
 use atomos_config::Config;
 use atomos_config::schema::{
-    Client, Group, Protocol as SchemaProtocol, Rated, Role, Route, Way, bound_set, client_limit,
-    group_limit, group_set, nft_named_limit, parse_port, route_limit,
+    Client, Clients, Group, Protocol as SchemaProtocol, Rated, Role, Route, Way, bound_set,
+    client_limit, group_limit, group_set, nft_named_limit, parse_port, route_limit,
 };
 use atomos_modulekit::{Build, Error, Generated, Module, Step};
 
@@ -1377,20 +1377,31 @@ fn forwarding(config: &Config) -> String {
         }
     }
 
-    // The peers beside a network's wire are its clients: they reach its
-    // hosts and are reached by them, as hosts on one wire reach each other
-    // with nothing between them (Q-017).
+    // A network's clients reach each other through this machine where the
+    // network says they do (Q-199) -- WireGuard's peers among them, on the
+    // network's own interface or beside its wire (Q-017). Isolated, nothing
+    // passes from one to another: what a wire's switch carries between them
+    // never comes here.
     for network in &config.networks {
-        let Some(tunnel) = config.beside(network) else {
+        if network.role.value != Role::Provider || network.clients_or_default() == Clients::Isolated
+        {
             continue;
-        };
-        let wire = &network.name.value;
+        }
+        let own = &network.name.value;
         let _ = writeln!(
             out,
-            "\n\t\t# {wire}'s WireGuard peers, beside its wire, are its clients.\n\
-             \t\tiifname \"{tunnel}\" oifname \"{wire}\" accept\n\
-             \t\tiifname \"{wire}\" oifname \"{tunnel}\" accept"
+            "\n\t\t# {own}'s clients reach each other.\n\
+             \t\tiifname \"{own}\" oifname \"{own}\" accept"
         );
+        if let Some(tunnel) = config.beside(network) {
+            let _ = writeln!(
+                out,
+                "\t\t# And its WireGuard peers, beside its wire, are among them.\n\
+                 \t\tiifname \"{tunnel}\" oifname \"{tunnel}\" accept\n\
+                 \t\tiifname \"{tunnel}\" oifname \"{own}\" accept\n\
+                 \t\tiifname \"{own}\" oifname \"{tunnel}\" accept"
+            );
+        }
     }
     out
 }

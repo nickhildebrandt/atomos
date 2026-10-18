@@ -52,7 +52,6 @@ The block is the schema's
 | `wireguard.port` | 1–65535 | 51820 | The UDP port it answers on from the public network |
 | `wireguard.peers` | list, at least one | required | The devices that may join |
 | `wireguard.peers.name` | `a-z`, `0-9`, `-`, 1–32, a letter first | required | What the device is called in the build's files and in the claims |
-| `wireguard.peers.user` | string | required | Whose device it is: an account under `users` |
 | `wireguard.peers.address` | IPv4 address | required | Its one address on the network: the one it may send from, and the one the network's rules know it by |
 | `wireguard.peers.key` | base64 public key, or `generate` | required | The device's public half as `wg pubkey` prints it; `generate` is refused until the build makes keys (Q-158) |
 
@@ -78,17 +77,19 @@ Decided here and not offered:
   twelve characters and `-wg`** — fifteen is what the kernel takes, and a
   dash, which no network's name has, is never another network's. Two networks
   alike in their first twelve characters, each joined, are refused.
-- **Peers do not reach each other through the tunnel** until Q-160 is
-  answered: what comes in over a tunnel and would go out over it again is
-  what no route names.
+- **Peers reach each other as the network's clients do** (Q-199): the
+  network's `clients` says whether its clients — the wire's hosts and the
+  peers alike — reach each other through this machine, `together` unless it
+  says `isolated`. There is no rule of a VPN network's own.
 
 ## Prerequisites
 
 - **Declares** [`system-file`](system-file.md) and [`apt`](apt.md): the sysctl
   file goes through the first, `wireguard-tools` through the second.
-- **Needs** a `public: true` network to be reached over, the `users` its peers
-  belong to and a `vault:` holding the server's key; the check refuses an access
-  without them.
+- **Needs** a `public: true` network to be reached over and a `vault:` holding
+  the server's key; the check refuses an access without them. A peer is a
+  device or a site — a sensor, a camera, a branch office's router — and never a
+  person (Q-183): it names no account.
 - **Nothing** without a `wireguard` block: no step, no package, no file.
 
 ## Declared ports
@@ -111,7 +112,9 @@ another network only where a route says so. Beside a wire, the tunnel is the
 network's second interface: every opening of the network but DHCP — a peer's
 address is in its file — and every route from it and to it are written for the
 tunnel as for the wire, in the same sets and named limits, so that one ceiling
-stays one; the tunnel and the wire are let through to each other both ways.
+stays one; the tunnel and the wire are let through to each other both ways
+where the network's clients are `together`, and not at all where they are
+`isolated`.
 A firewall group's client bound to its hardware is on the wire alone, and no
 rule about one is written for the tunnel. [`dnsmasq`](dnsmasq.md) answers on
 the tunnel too, and hands nothing out there.
@@ -238,8 +241,7 @@ vault:
 wireguard:
   - network: vpn
     peers:
-      - name: nick-phone
-        user: nick
+      - name: sensor-hall
         address: 10.99.0.2
         key: AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=
 ```
@@ -276,8 +278,7 @@ wireguard:
   - network: office
     port: 51821
     peers:
-      - name: nick-laptop
-        user: nick
+      - name: branch-office
         address: 192.168.10.20    # outside the pool
         key: +/v8/f7/AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBk=
 ```

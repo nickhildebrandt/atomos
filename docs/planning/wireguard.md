@@ -11,8 +11,8 @@ the prober becomes a peer to ask what only a peer can (Q-159).
 
 1. **The block and its check** — built. `wireguard:` as Q-132 writes it: a
    list of accesses, each joining one network, with its port and its peers —
-   a name, the person whose device it is, an address on the network, and a
-   key. What the steps below have not built yet the check refuses, naming this
+   a name, an address on the network, and a key; a peer is a device or a
+   site, never a person (Q-183). What the steps below have not built yet the check refuses, naming this
    page, rather than accepting a configuration it would build without its VPN.
 2. **The server key** — built, with
    [decision 0035](../decisions/0035-x25519-dalek.md).

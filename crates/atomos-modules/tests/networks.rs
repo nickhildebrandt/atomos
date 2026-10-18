@@ -76,7 +76,7 @@ fn a_network_we_run_is_served_on_that_network_and_no_other() {
 /// What makes the gateway's private network one a `WireGuard` access joins
 /// (Q-132).
 const JOINED: &str = "users:\n  - name: nick\nvault:\n  unlock: passphrase\nwireguard:\n  - \
-     network: private\n    peers:\n      - name: nick-laptop\n        user: nick\n        \
+     network: private\n    peers:\n      - name: branch-office\n        \
      address: 192.168.10.20\n        key: AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\n";
 
 #[test]

@@ -63,12 +63,12 @@ const GATEWAY: &str = "name: gw\nnetworks:\n  - name: uplink\n    role: consumer
      address: dhcp\n    public: true\n  - name: vpn\n    role: provider\n    \
      address: 10.99.0.1/24\n  - name: office\n    role: provider\n    vlan: 20\n    \
      address: 10.98.0.1/24\n\
-     dns:\n  upstream: [9.9.9.9, 149.112.112.112]\nusers:\n  - name: nick\n\
+     dns:\n  upstream: [9.9.9.9, 149.112.112.112]\n\
      vault:\n  unlock: passphrase\n\
-     wireguard:\n  - network: vpn\n    peers:\n      - name: nick-laptop\n        \
-     user: nick\n        address: 10.99.0.2\n        \
+     wireguard:\n  - network: vpn\n    peers:\n      - name: branch-office\n        \
+     address: 10.99.0.2\n        \
      key: AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\n  - network: office\n    port: 51821\n    \
-     peers:\n      - name: nick-phone\n        user: nick\n        address: 10.98.0.2\n        \
+     peers:\n      - name: sensor-hall\n        address: 10.98.0.2\n        \
      key: +/v8/f7/AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBk=\n";
 
 const SYSCTL: &str = "/etc/sysctl.d/70-atomos-wireguard.conf";

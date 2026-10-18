@@ -783,7 +783,7 @@ mod tests {
              public: true\n  - name: vpn\n    role: provider\n    address: 10.99.0.1/24\n\
              dns:\n  upstream: [9.9.9.9, 149.112.112.112]\nusers:\n  - name: nick\n\
              vault:\n  unlock: passphrase\nwireguard:\n  - network: vpn\n    port: 51821\n    \
-             peers:\n      - name: nick-phone\n        user: nick\n        address: \
+             peers:\n      - name: sensor-hall\n        address: \
              10.99.0.2\n        key: AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\n",
         )
         .expect("parses");
@@ -830,7 +830,7 @@ mod tests {
              public: true\n  - name: lan\n    role: provider\n    vlan: 10\n    address: \
              192.168.10.1/24\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\nusers:\n  - \
              name: nick\nvault:\n  unlock: passphrase\nwireguard:\n  - network: lan\n    \
-             peers:\n      - name: nick-laptop\n        user: nick\n        address: \
+             peers:\n      - name: branch-office\n        address: \
              192.168.10.201\n        key: AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\n",
         )
         .expect("parses");

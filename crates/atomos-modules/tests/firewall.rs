@@ -367,11 +367,11 @@ const ROUTER: &str = "name: gw\nnetworks:\n  - name: private\n    \
                       ports: [tcp/443, udp/123]\n      rate: 1000/second\n";
 
 /// The router, its private network joined by a `WireGuard` access (Q-132):
-/// a laptop beside the wire, at an address of the network's.
+/// a branch office's router beside the wire, at an address of the network's.
 fn joined_router() -> String {
     format!(
-        "{ROUTER}users:\n  - name: nick\nvault:\n  unlock: passphrase\nwireguard:\n  - \
-         network: private\n    peers:\n      - name: nick-laptop\n        user: nick\n        \
+        "{ROUTER}vault:\n  unlock: passphrase\nwireguard:\n  - \
+         network: private\n    peers:\n      - name: branch-office\n        \
          address: 192.168.10.20\n        key: AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\n"
     )
 }
@@ -402,7 +402,11 @@ fn the_peers_beside_a_wire_reach_what_its_clients_reach() {
         "iifname \"external\" oifname \"private-wg\" ct direction reply ct original ip saddr \
          @group.printers meta l4proto tcp ct original proto-dst { 443 } limit name \
          \"group.printers.ingress\" drop",
-        // And the wire's hosts, both ways.
+        // And the network's clients reach each other, as its setting says
+        // by default (Q-199): the wire's hosts and the peers, both ways, and
+        // the peers among themselves.
+        "iifname \"private\" oifname \"private\" accept",
+        "iifname \"private-wg\" oifname \"private-wg\" accept",
         "iifname \"private-wg\" oifname \"private\" accept",
         "iifname \"private\" oifname \"private-wg\" accept",
     ] {
@@ -415,10 +419,34 @@ fn the_peers_beside_a_wire_reach_what_its_clients_reach() {
         assert!(!line.contains("ether saddr"), "{line}");
         assert!(!line.contains("192.168.10.51"), "{line}");
     }
-    // And nothing crosses between peers, nor from the public network into the
-    // tunnel, that the configuration did not say.
-    assert!(!baseline.contains("iifname \"private-wg\" oifname \"private-wg\""));
+    // And nothing crosses from the public network into the tunnel that the
+    // configuration did not say.
     assert!(!baseline.contains("iifname \"external\" oifname \"private-wg\" ip"));
+}
+
+#[test]
+fn an_isolated_network_s_clients_reach_nothing_of_each_other_here() {
+    // Q-199: isolated, nothing passes this machine from one client of the
+    // network to another -- not between the peers, not between a peer and
+    // the wire's hosts, not back out of the wire it came in on.
+    let isolated = joined_router().replacen(
+        "    role: provider\n",
+        "    role: provider\n    clients: isolated\n",
+        1,
+    );
+    assert_ne!(isolated, joined_router(), "the setting is written");
+    let baseline = rules(&build(&isolated, &Recording::default()));
+    for (from, to) in [
+        ("private", "private"),
+        ("private-wg", "private-wg"),
+        ("private-wg", "private"),
+        ("private", "private-wg"),
+    ] {
+        let rule = format!("iifname \"{from}\" oifname \"{to}\" accept");
+        assert!(!baseline.contains(&rule), "{rule} is there:\n{baseline}");
+    }
+    // What the network may reach elsewhere it still reaches.
+    assert!(baseline.contains("iifname \"private-wg\" oifname \"external\""));
 }
 
 #[test]
@@ -434,7 +462,18 @@ fn nothing_crosses_between_networks_that_no_route_named() {
         &sandbox,
     ));
 
-    assert!(!baseline.contains("oifname"), "{baseline}");
+    // What is forwarded at all is the private network's clients to each
+    // other, which is the network's own and crosses to no other (Q-199).
+    let forwarded: Vec<&str> = baseline
+        .lines()
+        .map(str::trim)
+        .filter(|line| line.contains("oifname"))
+        .collect();
+    assert_eq!(
+        forwarded,
+        ["iifname \"private\" oifname \"private\" accept"],
+        "{baseline}"
+    );
     assert!(
         !baseline.contains("masquerade"),
         "and nothing is translated for a route nobody asked for:\n{baseline}"
@@ -1040,7 +1079,7 @@ const TUNNELLED: &str = "name: gw\nnetworks:\n  - name: external\n    role: cons
      address: 10.99.0.1/24\n  - name: private\n    role: provider\n    vlan: 160\n    \
      address: 192.168.10.1/24\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n\
      users:\n  - name: nick\nvault:\n  unlock: passphrase\nwireguard:\n  - network: vpn\n    \
-     port: 51821\n    peers:\n      - name: nick-phone\n        user: nick\n        \
+     port: 51821\n    peers:\n      - name: sensor-hall\n        \
      address: 10.99.0.2\n        key: AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\n";
 
 #[test]

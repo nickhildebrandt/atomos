@@ -3219,15 +3219,13 @@ const WIREGUARD: &str = indoc! {"
     wireguard:
       - network: office
         peers:
-          - name: nick-laptop
-            user: nick
+          - name: branch-office
             address: 192.168.10.201
             key: generate
       - network: vpn
         port: 51821
         peers:
-          - name: nick-phone
-            user: nick
+          - name: sensor-hall
             address: 10.99.0.2
             key: AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=
 "};
@@ -3336,19 +3334,6 @@ fn a_network_of_the_vpn_s_own_has_no_pool_and_no_socket() {
 }
 
 #[test]
-fn a_peer_is_a_declared_person_s_device() {
-    let nobody = expect_contradiction(&wireguard(
-        "        user: nick\n        address: 10.99.0.2\n",
-        "        user: ada\n        address: 10.99.0.2\n",
-    ));
-    assert!(nobody.problem.contains("\"ada\""), "{nobody:?}");
-    assert!(
-        nobody.remedy.contains("nick"),
-        "names the accounts there are"
-    );
-}
-
-#[test]
 fn a_peer_sits_on_its_network_at_an_address_of_its_own() {
     for (address, said) in [
         ("192.168.11.5", "is not on"),
@@ -3365,7 +3350,7 @@ fn a_peer_sits_on_its_network_at_an_address_of_its_own() {
     }
     let twice = expect_contradiction(&wireguard(
         "        key: generate\n",
-        "        key: generate\n      - name: nick-tablet\n        user: nick\n        \
+        "        key: generate\n      - name: camera-gate\n        \
          address: 192.168.10.201\n        key: generate\n",
     ));
     assert!(twice.problem.contains("two peers' address"), "{twice:?}");
@@ -3458,4 +3443,22 @@ fn a_dyndns_secret_needs_a_vault_that_opens() {
         );
     let unsaid = expect_contradiction(&keyed);
     assert_eq!(unsaid.primary.field, "dyndns.key");
+}
+
+#[test]
+fn whether_clients_reach_each_other_is_said_where_this_machine_runs_the_network() {
+    // Q-199: a property of a network this machine runs; on one it only joins,
+    // nothing between its clients passes here.
+    let joined = expect_contradiction(
+        "name: gw\nnetworks:\n  - name: uplink\n    role: consumer\n    address: dhcp\n    \
+         clients: isolated\n",
+    );
+    assert_eq!(joined.primary.field, "networks.clients");
+    assert!(joined.problem.contains("we do not run it"), "{joined:?}");
+    for clients in ["together", "isolated"] {
+        accepts(&format!(
+            "name: gw\nnetworks:\n  - name: lan\n    role: provider\n    vlan: 10\n    \
+             address: 192.168.10.1/24\n    clients: {clients}\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n"
+        ));
+    }
 }

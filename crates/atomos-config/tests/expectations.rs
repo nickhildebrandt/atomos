@@ -3562,8 +3562,7 @@ fn a_wireguard_network_of_its_own_is_claimed_as_wg_shows_it() {
           - network: vpn
             port: 51821
             peers:
-              - name: nick-phone
-                user: nick
+              - name: sensor-hall
                 address: 10.99.0.2
                 key: AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=
     "});
@@ -3576,14 +3575,14 @@ fn a_wireguard_network_of_its_own_is_claimed_as_wg_shows_it() {
         }
     );
     assert_eq!(
-        check_of(&claims, "wireguard:peer/vpn/nick-phone"),
+        check_of(&claims, "wireguard:peer/vpn/sensor-hall"),
         Check::CommandOutputContains {
             argv: argv(&["wg", "show", "vpn", "allowed-ips"]),
             needle: "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\t10.99.0.2/32\n".to_owned(),
         }
     );
     assert_eq!(
-        check_of(&claims, "wireguard:routed/vpn/nick-phone"),
+        check_of(&claims, "wireguard:routed/vpn/sensor-hall"),
         Check::CommandOutputContains {
             argv: argv(&["ip", "-4", "-o", "route", "get", "10.99.0.2"]),
             needle: " dev vpn ".to_owned(),
@@ -3666,8 +3665,7 @@ fn the_address_nobody_holds_is_nobody_s_the_configuration_knows() {
         wireguard:
           - network: office
             peers:
-              - name: nick-laptop
-                user: nick
+              - name: branch-office
                 address: 192.168.10.3
                 key: AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=
     "});
@@ -3703,8 +3701,7 @@ fn a_network_with_a_wire_is_joined_by_a_tunnel_beside_it() {
         wireguard:
           - network: headquarters
             peers:
-              - name: nick-laptop
-                user: nick
+              - name: branch-office
                 address: 192.168.10.201
                 key: AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=
     "});
@@ -3719,7 +3716,7 @@ fn a_network_with_a_wire_is_joined_by_a_tunnel_beside_it() {
         }
     );
     assert_eq!(
-        check_of(&claims, "wireguard:routed/headquarters/nick-laptop"),
+        check_of(&claims, "wireguard:routed/headquarters/branch-office"),
         Check::CommandOutputContains {
             argv: argv(&["ip", "-4", "-o", "route", "get", "192.168.10.201"]),
             needle: " dev headquarters-wg ".to_owned(),
@@ -3753,7 +3750,7 @@ fn a_network_with_a_wire_is_joined_by_a_tunnel_beside_it() {
     // Asked on the wire, as a host there asks: the machine answers for the
     // peer, and for an address nobody holds it does not.
     assert_eq!(
-        check_of(&claims, "wireguard:answered_for/headquarters/nick-laptop"),
+        check_of(&claims, "wireguard:answered_for/headquarters/branch-office"),
         Check::AnswersFor {
             network: "headquarters".to_owned(),
             address: "192.168.10.201".to_owned(),
@@ -3778,5 +3775,38 @@ fn a_network_with_a_wire_is_joined_by_a_tunnel_beside_it() {
         !claims
             .iter()
             .any(|claim| claim.id.contains("headquarters-wg"))
+    );
+}
+
+#[test]
+fn each_network_this_machine_runs_claims_whether_its_clients_reach_each_other() {
+    // Q-199: together by default, the ruleset's accept from the network back
+    // into it there; isolated, claimed absent -- the negative counterpart of
+    // the same claim, from the same line.
+    let source = "name: gw\nnetworks:\n  - name: lan\n    role: provider\n    vlan: 10\n    \
+                  address: 192.168.10.1/24\n  - name: uplink\n    role: consumer\n    \
+                  address: dhcp\n    public: true\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n";
+    let together = derive(&config(source));
+    let rule = "iifname \"lan\" oifname \"lan\" accept".to_owned();
+    assert_eq!(
+        check_of(&together, "networks:clients/lan"),
+        Check::CommandOutputContains {
+            argv: argv(&["nft", "list", "ruleset"]),
+            needle: rule.clone(),
+        }
+    );
+    // A network somebody else runs claims nothing of its clients.
+    assert!(!together.iter().any(|e| e.id == "networks:clients/uplink"));
+
+    let isolated = derive(&config(&source.replace(
+        "address: 192.168.10.1/24\n",
+        "address: 192.168.10.1/24\n    clients: isolated\n",
+    )));
+    assert_eq!(
+        check_of(&isolated, "networks:clients/lan"),
+        Check::CommandOutputExcludes {
+            argv: argv(&["nft", "list", "ruleset"]),
+            needle: rule,
+        }
     );
 }

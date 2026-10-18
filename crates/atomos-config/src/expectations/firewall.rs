@@ -66,6 +66,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         }
     }
     out.extend(narrowed(config));
+    out.extend(clients(config));
     out.extend(groups(config));
     out.extend(core_services(config));
     if !config.networks.is_empty() {
@@ -634,6 +635,41 @@ fn core_services(config: &Config) -> Vec<Expectation> {
         }
     }
     out
+}
+
+/// Whether each network this machine runs lets its clients reach each other
+/// through it (Q-199), as the loaded ruleset says: the accept from the
+/// network's interface back out of it is there where they are together, and
+/// nowhere where they are isolated.
+fn clients(config: &Config) -> Vec<Expectation> {
+    config
+        .networks
+        .iter()
+        .filter(|network| network.role.value == crate::schema::Role::Provider)
+        .map(|network| {
+            let name = &network.name.value;
+            let needle = format!("iifname \"{name}\" oifname \"{name}\" accept");
+            let argv = nft_ruleset();
+            Expectation {
+                id: format!("networks:clients/{name}"),
+                // What the kernel holds, which is the operating system having
+                // taken the setting.
+                level: Level::Two,
+                origin: network.clients.as_ref().map_or_else(
+                    || Origin::defaulted("networks.clients"),
+                    |clients| Origin::declared("networks.clients", clients.defined.line()),
+                ),
+                check: match network.clients_or_default() {
+                    crate::schema::Clients::Together => {
+                        Check::CommandOutputContains { argv, needle }
+                    }
+                    crate::schema::Clients::Isolated => {
+                        Check::CommandOutputExcludes { argv, needle }
+                    }
+                },
+            }
+        })
+        .collect()
 }
 
 fn nft_ruleset() -> Vec<String> {

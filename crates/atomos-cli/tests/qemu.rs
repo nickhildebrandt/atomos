@@ -1642,8 +1642,8 @@ const VAULTED_CLAIMS: &[&str] = &[
     "networks:up/vpn",
     "wireguard:keyed/vpn",
     "wireguard:listens/vpn",
-    "wireguard:peer/vpn/nick-phone",
-    "wireguard:routed/vpn/nick-phone",
+    "wireguard:peer/vpn/sensor-hall",
+    "wireguard:routed/vpn/sensor-hall",
     "wireguard:loose/vpn",
     // And beside the office's wire: the tunnel up with the machine's
     // address there alone, the laptop routed through it, and the wire
@@ -1652,8 +1652,8 @@ const VAULTED_CLAIMS: &[&str] = &[
     "wireguard:up/office",
     "wireguard:keyed/office",
     "wireguard:listens/office",
-    "wireguard:peer/office/nick-laptop",
-    "wireguard:routed/office/nick-laptop",
+    "wireguard:peer/office/branch-office",
+    "wireguard:routed/office/branch-office",
     "wireguard:loose/office",
     "wireguard:proxied/office",
     // And the program that keeps the domain: given its key by the keyring,
