@@ -1231,3 +1231,54 @@ c. **The same as a, and nothing taken back** until the machine's YAML is
 **My recommendation: a** — a limit is a decision about the network that
 belongs where the rest of them are reviewed; taking back what was added by
 mistake is the other half of adding it.
+
+## Q-175 — Whose Podman runs a container
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-10-18 |
+| **Area** | Containers (Q-142, master prompt §16); [the plan](planning/containers.md); §12 |
+| **Status** | open |
+
+The unit module has no `root` (§12), and a container's processes are
+somebody's on the machine.
+
+a. **Root's Podman, each container in a user namespace of its own**
+   (Quadlet's `UserNS=auto`): the unit is a system unit like any other, the
+   container's root is an unprivileged id range nobody else has, and a
+   published port is the host's as a service's is.
+b. **An account per container, and its own Podman (rootless)**: no root
+   anywhere in the container's chain, networking through pasta in user mode,
+   the account's systemd instance running the unit.
+c. **Root's Podman, containers sharing root's id range.**
+
+**My recommendation: a** — the isolation of b without a user session per
+container on a machine nobody logs in to, and a unit the baseline and the
+claims reach as they reach every other; c is what a gives up nothing for.
+
+## Q-176 — A container's network and the one ruleset
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-10-18 |
+| **Area** | Containers (master prompt §16); the firewall (one ruleset, one writer) |
+| **Status** | open |
+
+Podman's netavark writes nftables tables of its own for a bridge network: the
+forwarding, the masquerade and every published port. atomos's ruleset is one
+file with one writer, checked by `nft` as a whole. `containers.conf(5)`
+offers `firewall_driver = "none"`: netavark then writes no rule at all.
+
+a. **netavark without a firewall, atomos's ruleset with the rules**: the
+   pod's network, its way out and each published port written beside every
+   other rule, named as every other limit is, from `reachable_from`; one
+   writer stays one.
+b. **netavark's own table beside atomos's**: what Podman does by default —
+   two writers, and a rule nobody reviewed opening a port.
+c. **pasta, in user mode**: no kernel rule at all; a published port is a
+   socket of pasta's, which the input chain opens on the named networks as it
+   opens a service's — slower than the kernel's bridge.
+
+**My recommendation: a** — the firewall is the one place what reaches the
+machine is decided, and a published port is a forwarding the ruleset already
+knows how to write and limit (`forwards-port`, the prober's).

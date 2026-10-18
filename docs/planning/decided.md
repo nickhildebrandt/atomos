@@ -408,6 +408,10 @@ new rule has every service: security and above all performance, measured.
 
 ## Q-142 — Container images are in the UKI
 
+**Planned:** [how they are built](containers.md), the store measured against
+Podman; waits on Q-175 (whose Podman) and Q-176 (the network and the one
+ruleset).
+
 **Way b, always.** A container's image is fetched at build time and baked into
 the image, into a read-only store (Podman's `additionalimagestores`), like any
 other piece of software: finished when the build is, nothing fetched at the
