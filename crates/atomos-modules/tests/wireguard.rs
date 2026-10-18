@@ -57,23 +57,24 @@ fn build(source: &str, sandbox: &Recording) -> Rootfs {
     image
 }
 
-/// A gateway with two `WireGuard` networks of its own, one on `WireGuard`'s
-/// port and one on another.
+/// A gateway with a `WireGuard` network of its own on `WireGuard`'s port, and
+/// an office network with a wire joined on another.
 const GATEWAY: &str = "name: gw\nnetworks:\n  - name: uplink\n    role: consumer\n    \
      address: dhcp\n    public: true\n  - name: vpn\n    role: provider\n    \
-     address: 10.99.0.1/24\n  - name: phones\n    role: provider\n    address: 10.98.0.1/24\n\
+     address: 10.99.0.1/24\n  - name: office\n    role: provider\n    vlan: 20\n    \
+     address: 10.98.0.1/24\n\
      dns:\n  upstream: [9.9.9.9, 149.112.112.112]\nusers:\n  - name: nick\n\
      vault:\n  unlock: passphrase\n\
      wireguard:\n  - network: vpn\n    peers:\n      - name: nick-laptop\n        \
      user: nick\n        address: 10.99.0.2\n        \
-     key: AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\n  - network: phones\n    port: 51821\n    \
+     key: AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\n  - network: office\n    port: 51821\n    \
      peers:\n      - name: nick-phone\n        user: nick\n        address: 10.98.0.2\n        \
      key: +/v8/f7/AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBk=\n";
 
 const SYSCTL: &str = "/etc/sysctl.d/70-atomos-wireguard.conf";
 
 #[test]
-fn an_access_brings_wg_and_loose_filtering_on_each_tunnel() {
+fn an_access_brings_wg_loose_filtering_on_each_tunnel_and_an_answer_beside_a_wire() {
     let sandbox = Recording::default();
     let image = build(GATEWAY, &sandbox);
     let asked = sandbox.asked.lock().expect("nothing else holds it").clone();
@@ -81,13 +82,20 @@ fn an_access_brings_wg_and_loose_filtering_on_each_tunnel() {
     let sysctl = String::from_utf8(image.read(SYSCTL).expect("written").to_vec()).expect("text");
     for line in [
         "net.ipv4.conf.vpn.rp_filter = 2\n",
-        "net.ipv4.conf.phones.rp_filter = 2\n",
+        // The tunnel beside the office's wire, and the wire answering for
+        // its peers.
+        "net.ipv4.conf.office-wg.rp_filter = 2\n",
+        "net.ipv4.conf.office.proxy_arp = 1\n",
     ] {
         assert!(sysctl.contains(line), "{line:?} in:\n{sysctl}");
     }
     assert!(
-        !sysctl.contains("uplink"),
+        !sysctl.contains("uplink") && !sysctl.contains("office.rp_filter"),
         "every other interface keeps the strict mode:\n{sysctl}"
+    );
+    assert!(
+        !sysctl.contains("vpn.proxy_arp"),
+        "a network of its own has no wire to answer on:\n{sysctl}"
     );
 }
 

@@ -1519,6 +1519,14 @@ const VAULTED_CARD: Card<'static> = Card {
     slot: Some(0x10),
 };
 
+/// The vaulted machine's office, which nothing but the machine is on: what
+/// its `WireGuard` access beside the wire is asked about is the machine's.
+const VAULTED_OFFICE: Card<'static> = Card {
+    mac: "52:54:00:00:03:02",
+    netdev: "user,ipv6=off",
+    slot: Some(0x11),
+};
+
 /// The provider its PPPoE session dials: the account the fixture names, and
 /// the password the test puts in its vault -- the only ones it lets in.
 fn its_provider(at: &Path) -> Concentrator {
@@ -1573,7 +1581,7 @@ const BEHIND_THE_PROVIDER: &[(&str, &str)] = &[
 
 /// The vaulted fixture in `at` as `named`, changed as `changed` says, with
 /// its vault made as an operator makes it: the ISP's password set, and the
-/// `WireGuard` access's server key.
+/// server key of each `WireGuard` access.
 fn vaulted(at: &Path, named: &str, changed: impl FnOnce(String) -> String) -> PathBuf {
     let configuration = at.join(named);
     std::fs::write(
@@ -1590,15 +1598,17 @@ fn vaulted(at: &Path, named: &str, changed: impl FnOnce(String) -> String) -> Pa
         &["vault".as_ref(), "set".as_ref(), named, "isp".as_ref()],
         &[PASSPHRASE, "the ISP's password"],
     );
-    atomos_typed(
-        &[
-            "vault".as_ref(),
-            "wireguard".as_ref(),
-            named,
-            "vpn".as_ref(),
-        ],
-        &[PASSPHRASE],
-    );
+    for network in ["vpn", "office"] {
+        atomos_typed(
+            &[
+                "vault".as_ref(),
+                "wireguard".as_ref(),
+                named,
+                network.as_ref(),
+            ],
+            &[PASSPHRASE],
+        );
+    }
     configuration
 }
 
@@ -1622,10 +1632,13 @@ fn a_virtual_machine_opens_its_vault_from_its_hypervisor() {
         &file,
         &at,
         2048,
-        &[Card {
-            netdev: provider.netdev(),
-            ..VAULTED_CARD
-        }],
+        &[
+            Card {
+                netdev: provider.netdev(),
+                ..VAULTED_CARD
+            },
+            VAULTED_OFFICE,
+        ],
         &[("atomos.vault", PASSPHRASE)],
     );
     let said = plain(&machine.until(
@@ -1651,7 +1664,19 @@ fn a_virtual_machine_opens_its_vault_from_its_hypervisor() {
         "wireguard:keyed/vpn",
         "wireguard:listens/vpn",
         "wireguard:peer/vpn/nick-phone",
+        "wireguard:routed/vpn/nick-phone",
         "wireguard:loose/vpn",
+        // And beside the office's wire: the tunnel up with the machine's
+        // address there alone, the laptop routed through it, and the wire
+        // answering for the laptop's address.
+        "networks:up/office",
+        "wireguard:up/office",
+        "wireguard:keyed/office",
+        "wireguard:listens/office",
+        "wireguard:peer/office/nick-laptop",
+        "wireguard:routed/office/nick-laptop",
+        "wireguard:loose/office",
+        "wireguard:proxied/office",
     ] {
         assert!(
             reported(&said)
@@ -1917,10 +1942,13 @@ fn a_machine_asks_for_its_vault_s_passphrase_until_it_is_the_one() {
         &file,
         &at,
         2048,
-        &[Card {
-            netdev: provider.netdev(),
-            ..VAULTED_CARD
-        }],
+        &[
+            Card {
+                netdev: provider.netdev(),
+                ..VAULTED_CARD
+            },
+            VAULTED_OFFICE,
+        ],
         &[],
     );
     let question = "the passphrase of this machine's vault";

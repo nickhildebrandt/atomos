@@ -23,48 +23,75 @@ pub(super) fn validate(path: &str, config: &Config) -> Result<(), ConfigError> {
         there_is_a_way_in(path, config, access)?;
     }
     one_access_a_port(path, config)?;
+    one_tunnel_an_interface(path, config)?;
     not_built_yet(path, config)
 }
 
 /// What of the block is not built yet is refused rather than built without
 /// it: a configuration that validated and booted with half its VPN would say
-/// something untrue about itself. A network of the VPN's own, with peers whose
-/// keys are written, is built; joining a network with a wire, and a key the
-/// build makes, come in the steps docs/planning/wireguard.md lists. Last, so
-/// that everything else about the block is checked first.
+/// something untrue about itself. Every access is built, with peers whose keys
+/// are written; a key the build makes comes with step 5 of
+/// docs/planning/wireguard.md. Last, so that everything else about the block
+/// is checked first.
 fn not_built_yet(path: &str, config: &Config) -> Result<(), ConfigError> {
-    for access in &config.wireguard {
-        let joins_a_wire = config
-            .networks
-            .iter()
-            .any(|network| network.name.value == access.network.value && network.vlan.is_some());
-        let (at, field, problem, remedy) = if joins_a_wire {
-            (
-                location(&access.network),
-                "wireguard.network",
-                "joining a network with a wire is not built yet",
-                "for now, give the peers a network of the VPN's own -- a network this machine \
-                 runs with no vlan, which the routes connect to the others",
-            )
-        } else if let Some(peer) = access.peers.value.iter().find(|peer| peer.generated()) {
-            (
-                location(&peer.key),
-                "wireguard.peers.key",
-                "a key the build makes is not built yet",
-                "for now, write the public key the device made; what a generated device's \
-                 file says is asked in Q-158",
-            )
-        } else {
+    let generated = config.wireguard.iter().find_map(|access| {
+        Some((
+            access,
+            access.peers.value.iter().find(|peer| peer.generated())?,
+        ))
+    });
+    let Some((access, peer)) = generated else {
+        return Ok(());
+    };
+    Err(crate::error::Invalid {
+        path: path.to_owned(),
+        location: location(&peer.key),
+        field: "wireguard.peers.key".to_owned(),
+        problem: "a key the build makes is not built yet".to_owned(),
+        expected: "what is built: docs/planning/wireguard.md".to_owned(),
+        found: format!("the access to {:?}", access.network.value),
+        remedy: "for now, write the public key the device made; what a generated device's \
+                 file says is asked in Q-158"
+            .to_owned(),
+    }
+    .at())
+}
+
+/// Each tunnel beside a wire is an interface of its own, named after its
+/// network as far as the kernel's fifteen characters go: two networks whose
+/// names are alike that far would be one interface.
+fn one_tunnel_an_interface(path: &str, config: &Config) -> Result<(), ConfigError> {
+    let beside: Vec<(&WireGuard, String)> = config
+        .wireguard
+        .iter()
+        .filter_map(|access| {
+            let network = config
+                .networks
+                .iter()
+                .find(|network| network.name.value == access.network.value)?;
+            Some((access, config.beside(network)?))
+        })
+        .collect();
+    for (index, (access, device)) in beside.iter().enumerate() {
+        let Some((earlier, _)) = beside[..index].iter().find(|(_, other)| other == device) else {
             continue;
         };
-        return Err(crate::error::Invalid {
+        return Err(Contradiction {
             path: path.to_owned(),
-            location: at,
-            field: field.to_owned(),
-            problem: problem.to_owned(),
-            expected: "what is built: docs/planning/wireguard.md".to_owned(),
-            found: format!("the access to {:?}", access.network.value),
-            remedy: remedy.to_owned(),
+            problem: format!(
+                "the accesses to {:?} and {:?} would both be the interface {device}",
+                earlier.network.value, access.network.value
+            ),
+            primary: anchor(location(&access.network), "wireguard.network", "this one"),
+            related: vec![anchor(
+                location(&earlier.network),
+                "wireguard.network",
+                "and this one",
+            )],
+            remedy: "an interface's name is fifteen characters at most, and the tunnel beside a \
+                     network is its name shortened to twelve and -wg: rename one of the two \
+                     networks so that their first twelve characters differ"
+                .to_owned(),
         }
         .at());
     }

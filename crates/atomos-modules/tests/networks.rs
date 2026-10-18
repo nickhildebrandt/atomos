@@ -73,6 +73,31 @@ fn a_network_we_run_is_served_on_that_network_and_no_other() {
     assert!(!served.contains("external"), "{served}");
 }
 
+/// What makes the gateway's private network one a `WireGuard` access joins
+/// (Q-132).
+const JOINED: &str = "users:\n  - name: nick\nvault:\n  unlock: passphrase\nwireguard:\n  - \
+     network: private\n    peers:\n      - name: nick-laptop\n        user: nick\n        \
+     address: 192.168.10.20\n        key: AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\n";
+
+#[test]
+fn a_network_an_access_joins_is_served_to_its_peers_beside_the_wire() {
+    // The peers are the network's clients and ask its resolver over the
+    // tunnel; nothing there is handed an address.
+    let served = text(
+        &build(&format!("{GATEWAY}{JOINED}")),
+        "/etc/dnsmasq.d/10-private.conf",
+    );
+    for line in [
+        "interface=private\n",
+        "interface=private-wg\n",
+        "no-dhcp-interface=private-wg\n",
+    ] {
+        assert!(served.contains(line), "{line:?} in:\n{served}");
+    }
+    let alone = text(&build(GATEWAY), "/etc/dnsmasq.d/10-private.conf");
+    assert!(!alone.contains("-wg"), "{alone}");
+}
+
 #[test]
 fn the_pool_the_configuration_wrote_is_the_pool_that_is_handed_out() {
     let served = text(&build(GATEWAY), "/etc/dnsmasq.d/10-private.conf");
@@ -548,7 +573,8 @@ fn dnsmasq_reads_every_file_this_build_writes_for_it() {
          - name: external\n",
     ) + "firewall:\n  groups:\n    - name: printers\n      network: private\n      clients:\n        \
          - ip: 192.168.10.50\n          mac: \"aa:bb:cc:dd:ee:ff\"\n";
-    let image = build(&source);
+    // And the private network joined by WireGuard peers beside the wire.
+    let image = build(&format!("{source}{JOINED}"));
 
     let directory = std::env::temp_dir().join(format!("atomos-dnsmasq-{}", std::process::id()));
     std::fs::create_dir_all(&directory).expect("a directory for the files");

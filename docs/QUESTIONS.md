@@ -756,3 +756,38 @@ asked, at no cost to anyone who does not. b tests every image without anybody
 doing anything, which is its strength, but it puts a peer into the image under
 test that the production image does not have — an access whose rules differ
 by one entry from the one being vouched for.
+
+## Q-160 — Whether a tunnel's peers reach each other
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-10-18 |
+| **Area** | the `wireguard` block (Q-132), the firewall's forward chain (§11b) |
+| **Status** | open — built as b until answered: nothing crosses from a tunnel back into it |
+
+Hosts on one wire reach each other with nothing between them; the machine
+never sees their traffic. Two peers of one access do not: every packet from one
+to the other comes in over the tunnel and goes out over it again, through the
+machine's forward chain — and that chain permits only what a route names, and
+a route is between two networks. So today a peer reaches the machine, the
+hosts on the wire it joins (beside a wire, the tunnel and the wire are let
+through both ways, which is what joining a network means), and whatever the
+network's routes allow; it does not reach another peer.
+
+a. **Peers reach each other**, as clients of one network do (Q-017): the
+   tunnel is let through to itself, for a network of the VPN's own and for one
+   beside a wire.
+b. **They do not** — a road warrior's VPN, where each device reaches the
+   office and nothing of its fellow devices — and a configuration that wants
+   them to says so with a field.
+c. **Beside a wire they do, in a network of its own they do not**: beside a
+   wire every host reaches every other already, peers through the machine
+   included; a network of the VPN's own is the separate one.
+
+**My recommendation: c.** Beside a wire, a peer already reaches the wire's
+hosts and they reach it; keeping two peers apart there protects nothing a
+host on the wire is not already exposed to, and surprises whoever expects the
+network they joined. A network of the VPN's own is what somebody declares when
+they want the devices kept to themselves — the laptops of the road, each
+reaching the office — and there the stricter answer is the one that does not
+have to be asked for.

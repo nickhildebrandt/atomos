@@ -380,6 +380,7 @@ fn declared(name: &str, session: bool) -> Declared {
         vlan: Some(7),
         public: true,
         wlan: None,
+        joined: None,
     }
 }
 

@@ -400,23 +400,49 @@ fn declared(config: &Config) -> Vec<Declared> {
                 ssid: wlan.ssid.value.clone(),
                 entry: wlan.passphrase.value.entry().to_owned(),
             }),
+            joined: beside(config, network),
         })
         .collect()
 }
 
 /// A `WireGuard` network of its own, as the profiles need it: the access that
-/// makes it one, with its key the vault's `wireguard_<network>` (Q-132 3a).
+/// makes it one, with its key the vault's `wireguard_<network>` (Q-132).
 /// None for any other network.
 fn tunnel_of(config: &Config, network: &atomos_config::schema::Network) -> Option<Tunnel> {
     if !config.is_tunnel(network) {
         return None;
     }
+    access(
+        config,
+        network,
+        network.name.value.clone(),
+        &network.address.value,
+    )
+}
+
+/// The tunnel beside a network with a wire that an access joins: an
+/// interface of its own, with the machine's address on the network and no
+/// more -- the network's prefix is the wire's. None for any other network.
+fn beside(config: &Config, network: &atomos_config::schema::Network) -> Option<Tunnel> {
+    let interface = config.beside(network)?;
+    let address = network.address.value.split('/').next()?;
+    access(config, network, interface, &format!("{address}/32"))
+}
+
+/// The access to `network`, as the profiles need it, on `interface`.
+fn access(
+    config: &Config,
+    network: &atomos_config::schema::Network,
+    interface: String,
+    address: &str,
+) -> Option<Tunnel> {
     let access = config
         .wireguard
         .iter()
         .find(|access| access.network.value == network.name.value)?;
     Some(Tunnel {
-        address: network.address.value.clone(),
+        interface,
+        address: address.to_owned(),
         port: access.port_or_default(),
         entry: format!("wireguard_{}", network.name.value),
         peers: access
@@ -766,6 +792,7 @@ mod tests {
         assert_eq!(
             declared(&config)[1].address,
             Address::Tunnel(Tunnel {
+                interface: "vpn".to_owned(),
                 address: "10.99.0.1/24".to_owned(),
                 port: 51_821,
                 entry: "wireguard_vpn".to_owned(),
@@ -792,6 +819,40 @@ mod tests {
                 .iter()
                 .map(|profile| &profile.path)
                 .collect::<Vec<_>>()
+        );
+    }
+
+    #[test]
+    fn a_network_with_a_wire_an_access_joins_has_its_tunnel_beside_it() {
+        let config = atomos_config::parse(
+            "gw.yaml",
+            "name: gw\nnetworks:\n  - name: wan\n    role: consumer\n    address: dhcp\n    \
+             public: true\n  - name: lan\n    role: provider\n    vlan: 10\n    address: \
+             192.168.10.1/24\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\nusers:\n  - \
+             name: nick\nvault:\n  unlock: passphrase\nwireguard:\n  - network: lan\n    \
+             peers:\n      - name: nick-laptop\n        user: nick\n        address: \
+             192.168.10.201\n        key: AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\n",
+        )
+        .expect("parses");
+        let declared = declared(&config);
+        assert_eq!(declared[0].joined, None, "nothing joins the way out");
+        assert_eq!(
+            declared[1].address,
+            Address::Manual("192.168.10.1/24".to_owned()),
+            "the wire is as it was"
+        );
+        assert_eq!(
+            declared[1].joined,
+            Some(Tunnel {
+                interface: "lan-wg".to_owned(),
+                address: "192.168.10.1/32".to_owned(),
+                port: 51_820,
+                entry: "wireguard_lan".to_owned(),
+                peers: vec![(
+                    "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=".to_owned(),
+                    "192.168.10.201".to_owned(),
+                )],
+            })
         );
     }
 

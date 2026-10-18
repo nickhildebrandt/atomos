@@ -365,6 +365,54 @@ const ROUTER: &str = "name: gw\nnetworks:\n  - name: private\n    \
                       - from: private\n      to: external\n      only: [printers]\n      \
                       ports: [tcp/443, udp/123]\n      rate: 1000/second\n";
 
+/// The router, its private network joined by a `WireGuard` access (Q-132):
+/// a laptop beside the wire, at an address of the network's.
+fn joined_router() -> String {
+    format!(
+        "{ROUTER}users:\n  - name: nick\nvault:\n  unlock: passphrase\nwireguard:\n  - \
+         network: private\n    peers:\n      - name: nick-laptop\n        user: nick\n        \
+         address: 192.168.10.20\n        key: AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\n"
+    )
+}
+
+#[test]
+fn the_peers_beside_a_wire_reach_what_its_clients_reach() {
+    let baseline = rules(&build(&joined_router(), &Recording::default()));
+    for rule in [
+        // What the machine serves the network, counted in the network's
+        // own sets: a peer is one more client of it.
+        "iifname \"private-wg\" udp dport 53 add @served.dns.private { ip saddr limit rate over \
+         200/second burst 100 packets } drop",
+        "iifname \"private-wg\" udp dport 53 accept",
+        "iifname \"private-wg\" udp dport 123 accept",
+        // The network's routes, narrowed to its groups by address, and
+        // counted in the same named limits as the wire's.
+        "iifname \"private-wg\" oifname \"external\" ip saddr @group.printers tcp dport { 443 } \
+         accept",
+        "iifname \"private-wg\" oifname \"external\" ip saddr @group.printers tcp dport { 443 } \
+         limit name \"route.private.external.for.printers.egress\" drop",
+        "iifname \"external\" oifname \"private-wg\" ct direction reply ct original ip saddr \
+         @group.printers meta l4proto tcp ct original proto-dst { 443 } limit name \
+         \"group.printers.ingress\" drop",
+        // And the wire's hosts, both ways.
+        "iifname \"private-wg\" oifname \"private\" accept",
+        "iifname \"private\" oifname \"private-wg\" accept",
+    ] {
+        assert!(baseline.contains(rule), "{rule} is missing:\n{baseline}");
+    }
+    // Nothing hands a peer an address, and a client bound to its hardware is
+    // on the wire alone: no rule about either is written for the tunnel.
+    for line in baseline.lines().filter(|line| line.contains("private-wg")) {
+        assert!(!line.contains("dport 67"), "{line}");
+        assert!(!line.contains("ether saddr"), "{line}");
+        assert!(!line.contains("192.168.10.51"), "{line}");
+    }
+    // And nothing crosses between peers, nor from the public network into the
+    // tunnel, that the configuration did not say.
+    assert!(!baseline.contains("iifname \"private-wg\" oifname \"private-wg\""));
+    assert!(!baseline.contains("iifname \"external\" oifname \"private-wg\" ip"));
+}
+
 #[test]
 fn nothing_crosses_between_networks_that_no_route_named() {
     // Two networks, no routes: the forward chain has a policy and nothing
@@ -1240,6 +1288,10 @@ fn nftables_accepts_every_ruleset_this_module_writes() {
         ),
         ("a machine that serves a network", serving),
         ("a gateway with a WireGuard network of its own", TUNNELLED),
+        (
+            "a router whose private network WireGuard peers join",
+            &joined_router(),
+        ),
         ("a router, with groups, limits and translation", ROUTER),
         ("a router whose way out is a PPPoE session", &dialling_router()),
         ("a route narrowed to eight long-named groups", &many_groups()),

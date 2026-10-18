@@ -3618,6 +3618,19 @@ fn a_wireguard_network_of_its_own_is_claimed_as_wg_shows_it() {
         }
     );
     assert_eq!(
+        check_of(&claims, "wireguard:routed/vpn/nick-phone"),
+        Check::CommandOutputContains {
+            argv: argv(&["ip", "-4", "-o", "route", "get", "10.99.0.2"]),
+            needle: " dev vpn ".to_owned(),
+        }
+    );
+    // Up as every network is; the wire's questions are a wire's.
+    assert!(
+        !claims
+            .iter()
+            .any(|claim| claim.id == "wireguard:up/vpn" || claim.id == "wireguard:proxied/vpn")
+    );
+    assert_eq!(
         check_of(&claims, "wireguard:loose/vpn"),
         Check::FileEquals {
             path: "/proc/sys/net/ipv4/conf/vpn/rp_filter".to_owned(),
@@ -3653,5 +3666,87 @@ fn a_wireguard_network_of_its_own_is_claimed_as_wg_shows_it() {
         !claims
             .iter()
             .any(|claim| claim.id.contains("uplink") && claim.id.starts_with("wireguard:"))
+    );
+}
+
+#[test]
+fn a_network_with_a_wire_is_joined_by_a_tunnel_beside_it() {
+    let config = config(indoc! {"
+        name: gw
+        networks:
+          - name: uplink
+            role: consumer
+            address: dhcp
+            public: true
+          - name: headquarters
+            role: provider
+            vlan: 10
+            address: 192.168.10.1/24
+        dns:
+          upstream: [9.9.9.9, 149.112.112.112]
+        users:
+          - name: nick
+        vault:
+          unlock: passphrase
+        wireguard:
+          - network: headquarters
+            peers:
+              - name: nick-laptop
+                user: nick
+                address: 192.168.10.201
+                key: AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=
+    "});
+    let claims = derive(&config);
+    // Every question is the tunnel's, beside the wire, of the name the
+    // kernel takes.
+    assert_eq!(
+        check_of(&claims, "wireguard:listens/headquarters"),
+        Check::CommandOutputContains {
+            argv: argv(&["wg", "show", "headquarters-wg", "listen-port"]),
+            needle: "51820\n".to_owned(),
+        }
+    );
+    assert_eq!(
+        check_of(&claims, "wireguard:routed/headquarters/nick-laptop"),
+        Check::CommandOutputContains {
+            argv: argv(&["ip", "-4", "-o", "route", "get", "192.168.10.201"]),
+            needle: " dev headquarters-wg ".to_owned(),
+        }
+    );
+    assert_eq!(
+        check_of(&claims, "wireguard:loose/headquarters"),
+        Check::FileEquals {
+            path: "/proc/sys/net/ipv4/conf/headquarters-wg/rp_filter".to_owned(),
+            content: "2".to_owned(),
+        }
+    );
+    // The wire answers for the peers.
+    assert_eq!(
+        check_of(&claims, "wireguard:proxied/headquarters"),
+        Check::FileEquals {
+            path: "/proc/sys/net/ipv4/conf/headquarters/proxy_arp".to_owned(),
+            content: "1".to_owned(),
+        }
+    );
+    // Up, with the machine's address on the network and not the network's
+    // prefix, which is the wire's.
+    let Check::CommandSucceeds { argv: script } = check_of(&claims, "wireguard:up/headquarters")
+    else {
+        panic!("a script")
+    };
+    assert!(
+        script[2].contains("show dev 'headquarters-wg' | grep -qF ' inet 192.168.10.1/32 '"),
+        "{script:?}"
+    );
+    // The wire is claimed as a network is, and nothing claims it a tunnel.
+    assert!(
+        claims
+            .iter()
+            .any(|claim| claim.id == "networks:up/headquarters")
+    );
+    assert!(
+        !claims
+            .iter()
+            .any(|claim| claim.id.contains("headquarters-wg"))
     );
 }

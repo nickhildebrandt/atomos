@@ -87,6 +87,10 @@ pub struct Served {
     pub pool: Option<(String, String)>,
     /// The domain names on this network live under, if it has one.
     pub domain: Option<String>,
+    /// The `WireGuard` tunnel beside the network's wire, where an access
+    /// joins it (Q-132): its peers are the network's clients and ask the same
+    /// resolver, over an interface that hands out no address.
+    pub tunnel: Option<String>,
     /// Clients whose address was written down, by hardware address.
     ///
     /// A configuration that names a client's address in a firewall rule and
@@ -296,6 +300,12 @@ pub fn serve(build: &mut Build<'_>, served: &Served) -> Result<(), Error> {
     // afterwards: what a server is not on, it cannot answer on -- and bound
     // when it appears, which may be after dnsmasq starts.
     let _ = writeln!(contents, "interface={}", served.network);
+    // The peers beside the wire ask here too; their addresses are written
+    // in their files, and nothing on the tunnel is handed one.
+    if let Some(tunnel) = &served.tunnel {
+        let _ = writeln!(contents, "interface={tunnel}");
+        let _ = writeln!(contents, "no-dhcp-interface={tunnel}");
+    }
     let _ = writeln!(contents, "bind-dynamic");
     // A query for a name that is not a name -- somebody's search domain, a
     // typo -- is answered here rather than sent out to be logged by somebody

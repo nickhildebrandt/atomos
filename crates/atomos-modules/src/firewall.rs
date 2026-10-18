@@ -333,8 +333,8 @@ impl Module for Firewall {
 
         Ok(vec![
             apt::installing(Step::new(ID, summary), [PACKAGE])
-                .with("openings", written(&openings))
-                .with("guards", guards(&openings))
+                .with("openings", written(config, &openings))
+                .with("guards", guards(config, &openings))
                 .with("sets", sets(config, &openings))
                 .with("named_limits", named_limits(config))
                 .with("limits", limits(config))
@@ -675,7 +675,7 @@ fn counted(count: usize, what: &str) -> String {
 }
 
 /// The openings as they appear in the ruleset.
-fn written(openings: &[Opening]) -> String {
+fn written(config: &Config, openings: &[Opening]) -> String {
     let mut out = String::new();
     let mut network = "";
 
@@ -687,16 +687,67 @@ fn written(openings: &[Opening]) -> String {
                 "\n\t\t# What may be reached from {network}, and nothing else."
             );
         }
-        let _ = writeln!(
-            out,
-            "\t\tiifname \"{}\" {} dport {} accept\t# {}",
-            opening.from,
-            opening.protocol.directive(),
-            opening.port,
-            opening.because
-        );
+        for device in reached_over(config, opening) {
+            let _ = writeln!(
+                out,
+                "\t\tiifname \"{device}\" {} dport {} accept\t# {}",
+                opening.protocol.directive(),
+                opening.port,
+                opening.because
+            );
+        }
     }
     out
+}
+
+/// One interface a network is on this machine.
+#[derive(Debug, Clone)]
+struct Device {
+    name: String,
+    /// Whether what arrives on it carries a hardware address: the wire's
+    /// does, a tunnel's does not -- so a client bound to its hardware never
+    /// comes over a tunnel, and no rule about one is written there.
+    wired: bool,
+}
+
+/// The interfaces a network is on this machine: its own, and the tunnel
+/// beside it where a `WireGuard` access joins it -- whose peers are the
+/// network's clients, and so reach what the wire's clients reach (Q-017,
+/// Q-132).
+fn devices(config: &Config, network: &str) -> Vec<Device> {
+    let beside = config
+        .networks
+        .iter()
+        .filter(|declared| declared.name.value == network)
+        .find_map(|declared| config.beside(declared));
+    std::iter::once(Device {
+        name: network.to_owned(),
+        wired: true,
+    })
+    .chain(beside.map(|name| Device { name, wired: false }))
+    .collect()
+}
+
+/// Every pair of interfaces what crosses from one network to another
+/// crosses between.
+fn pairs(config: &Config, from: &str, to: &str) -> Vec<(Device, Device)> {
+    let to = devices(config, to);
+    devices(config, from)
+        .into_iter()
+        .flat_map(|from| to.iter().map(move |to| (from.clone(), to.clone())))
+        .collect()
+}
+
+/// The interfaces an opening is reached over: its network's -- but the
+/// wire's alone for what is counted by hardware, which is DHCP, asked before
+/// a client has an address: a peer has its address from its file, and no
+/// hardware address for the tunnel to count by.
+fn reached_over(config: &Config, opening: &Opening) -> Vec<String> {
+    devices(config, &opening.from)
+        .into_iter()
+        .filter(|device| device.wired || opening.flood.by == Who::Address)
+        .map(|device| device.name)
+        .collect()
 }
 
 /// The groups as named sets, declared once for the whole table.
@@ -822,7 +873,7 @@ const IDLE: &str = "10m";
 /// second query of a client that reused its source port "established". A limit
 /// there would count the first packet of each conversation and call itself a
 /// limit on requests.
-fn guards(openings: &[Opening]) -> String {
+fn guards(config: &Config, openings: &[Opening]) -> String {
     let mut out = String::new();
     if openings.is_empty() {
         return out;
@@ -844,16 +895,17 @@ fn guards(openings: &[Opening]) -> String {
             Who::Address => "ip saddr",
             Who::Hardware => "ether saddr",
         };
-        let _ = writeln!(
-            out,
-            "\t\tiifname \"{}\" {} dport {}{new} add @{} {{ {key} limit rate over {} }} drop\t# {}",
-            opening.from,
-            opening.protocol.directive(),
-            opening.port,
-            opening.flood.set,
-            opening.flood.rate,
-            opening.flood.because
-        );
+        for device in reached_over(config, opening) {
+            let _ = writeln!(
+                out,
+                "\t\tiifname \"{device}\" {} dport {}{new} add @{} {{ {key} limit rate over {} }} drop\t# {}",
+                opening.protocol.directive(),
+                opening.port,
+                opening.flood.set,
+                opening.flood.rate,
+                opening.flood.because
+            );
+        }
     }
     out
 }
@@ -895,7 +947,7 @@ fn limits(config: &Config) -> String {
     let mut out: Vec<String> = Vec::new();
 
     for group in &config.firewall.groups {
-        let pairs = narrowed_to(config, group);
+        let pairs_of_group = narrowed_to(config, group);
         let name = &group.name.value;
         for client in &group.clients {
             let Some(rate) = &client.rate else { continue };
@@ -904,29 +956,36 @@ fn limits(config: &Config) -> String {
                 vec![format!(" ip saddr {ip}")],
                 vec![format!(" ct original ip saddr {ip}")],
             );
-            for (way, (from, to, carriage)) in held(&rate.value, &pairs) {
-                out.extend(through(
-                    way,
-                    (from, to),
-                    (&sent, &replied),
-                    carriage,
-                    (
-                        &client_limit(name, ip, way),
-                        &format!("one client in {name}"),
-                    ),
-                ));
+            for (way, (from, to, carriage)) in held(&rate.value, &pairs_of_group) {
+                for (from, to) in pairs(config, from, to) {
+                    // A client bound to its hardware is on the wire alone.
+                    if client.mac.is_some() && !from.wired {
+                        continue;
+                    }
+                    out.extend(through(
+                        way,
+                        (&from.name, &to.name),
+                        (&sent, &replied),
+                        carriage,
+                        (
+                            &client_limit(name, ip, way),
+                            &format!("one client in {name}"),
+                        ),
+                    ));
+                }
             }
         }
         let Some(rate) = &group.rate else { continue };
-        let (sent, replied) = (sent_by(group), replied_to(group));
-        for (way, (from, to, carriage)) in held(&rate.value, &pairs) {
-            out.extend(through(
-                way,
-                (from, to),
-                (&sent, &replied),
-                carriage,
-                (&group_limit(name, way), &format!("{name} together")),
-            ));
+        for (way, (from, to, carriage)) in held(&rate.value, &pairs_of_group) {
+            for (from, to) in pairs(config, from, to) {
+                out.extend(through(
+                    way,
+                    (&from.name, &to.name),
+                    (&sent_by(group, from.wired), &replied_to(group, from.wired)),
+                    carriage,
+                    (&group_limit(name, way), &format!("{name} together")),
+                ));
+            }
         }
     }
 
@@ -937,27 +996,35 @@ fn limits(config: &Config) -> String {
     // SSH beside it.
     for route in &config.firewall.routes {
         let Some(rate) = &route.rate else { continue };
-        let (sent, replied) = if route.only.is_empty() {
-            (vec![String::new()], vec![String::new()])
-        } else {
-            let groups = groups_of(config, route);
-            (
-                groups.iter().flat_map(|group| sent_by(group)).collect(),
-                groups.iter().flat_map(|group| replied_to(group)).collect(),
-            )
-        };
         let carriage = Carriage::of(route);
-        for way in Way::BOTH {
-            if rate.value.way(way).is_none() {
-                continue;
+        for (from, to) in pairs(config, &route.from.value, &route.to.value) {
+            let (sent, replied) = if route.only.is_empty() {
+                (vec![String::new()], vec![String::new()])
+            } else {
+                let groups = groups_of(config, route);
+                (
+                    groups
+                        .iter()
+                        .flat_map(|group| sent_by(group, from.wired))
+                        .collect(),
+                    groups
+                        .iter()
+                        .flat_map(|group| replied_to(group, from.wired))
+                        .collect(),
+                )
+            };
+            for way in Way::BOTH {
+                if rate.value.way(way).is_none() {
+                    continue;
+                }
+                out.extend(through(
+                    way,
+                    (&from.name, &to.name),
+                    (&sent, &replied),
+                    &carriage,
+                    (&route_limit(route, way), "what this entry permits"),
+                ));
             }
-            out.extend(through(
-                way,
-                (&route.from.value, &route.to.value),
-                (&sent, &replied),
-                &carriage,
-                (&route_limit(route, way), "what this entry permits"),
-            ));
         }
     }
 
@@ -1034,15 +1101,16 @@ fn through(
 }
 
 /// What a group's clients send from, as the route's rules match it: a clause
-/// per set.
-fn sent_by(group: &Group) -> Vec<String> {
+/// per set -- and on a tunnel the loose set's alone, since a client bound to
+/// its hardware is never there.
+fn sent_by(group: &Group, wired: bool) -> Vec<String> {
     let (loose, bound) = split(group);
     let name = &group.name.value;
     let mut out = Vec::new();
     if !loose.is_empty() {
         out.push(format!(" ip saddr @{}", group_set(name)));
     }
-    if !bound.is_empty() {
+    if wired && !bound.is_empty() {
         out.push(format!(" ether saddr . ip saddr @{}", bound_set(name)));
     }
     out
@@ -1052,7 +1120,7 @@ fn sent_by(group: &Group) -> Vec<String> {
 /// comes from the other network's side, so a client's hardware address is not
 /// in it: the bound clients are their addresses, which the way out has held to
 /// their hardware already.
-fn replied_to(group: &Group) -> Vec<String> {
+fn replied_to(group: &Group, wired: bool) -> Vec<String> {
     let (loose, bound) = split(group);
     let mut out = Vec::new();
     if !loose.is_empty() {
@@ -1061,7 +1129,7 @@ fn replied_to(group: &Group) -> Vec<String> {
             group_set(&group.name.value)
         ));
     }
-    if !bound.is_empty() {
+    if wired && !bound.is_empty() {
         out.push(format!(" ct original ip saddr {}", addresses(&bound)));
     }
     out
@@ -1255,14 +1323,33 @@ fn forwarding(config: &Config) -> String {
         let (from, to) = (&route.from.value, &route.to.value);
         let _ = writeln!(out, "\n\t\t# {from} to {to}, and only what this says.");
 
-        for source in sources(config, route) {
-            for carried in Carriage::of(route).sent() {
-                let _ = writeln!(
-                    out,
-                    "\t\tiifname \"{from}\" oifname \"{to}\"{source} {carried} accept"
-                );
+        for (from, to) in pairs(config, from, to) {
+            for source in sources(config, route, from.wired) {
+                for carried in Carriage::of(route).sent() {
+                    let _ = writeln!(
+                        out,
+                        "\t\tiifname \"{}\" oifname \"{}\"{source} {carried} accept",
+                        from.name, to.name
+                    );
+                }
             }
         }
+    }
+
+    // The peers beside a network's wire are its clients: they reach its
+    // hosts and are reached by them, as hosts on one wire reach each other
+    // with nothing between them (Q-017).
+    for network in &config.networks {
+        let Some(tunnel) = config.beside(network) else {
+            continue;
+        };
+        let wire = &network.name.value;
+        let _ = writeln!(
+            out,
+            "\n\t\t# {wire}'s WireGuard peers, beside its wire, are its clients.\n\
+             \t\tiifname \"{tunnel}\" oifname \"{wire}\" accept\n\
+             \t\tiifname \"{wire}\" oifname \"{tunnel}\" accept"
+        );
     }
     out
 }
@@ -1273,14 +1360,14 @@ fn forwarding(config: &Config) -> String {
 /// A group that named both loose and hardware-bound clients is two sets and so
 /// two clauses, because one rule cannot match both shapes — and two accepts
 /// permit exactly what the one would have, minus what the binding refuses.
-fn sources(config: &Config, route: &Route) -> Vec<String> {
+fn sources(config: &Config, route: &Route, wired: bool) -> Vec<String> {
     if route.only.is_empty() {
         // The whole source network, which is what naming no group means.
         return vec![String::new()];
     }
     groups_of(config, route)
         .into_iter()
-        .flat_map(sent_by)
+        .flat_map(|group| sent_by(group, wired))
         .collect()
 }
 

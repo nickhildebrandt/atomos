@@ -3,12 +3,16 @@
 //! `wireguard` — the devices that may join a network from anywhere
 //! (Q-017, Q-132).
 //!
-//! An access joins a network; it never creates one. What makes a network of
-//! the VPN's own a tunnel is NetworkManager's profile for it, which the
-//! profiles' maker writes beside every other network's — with its private key
-//! left to the vault's agent, which answers NetworkManager with it, so that no
-//! file on the machine holds it (decision 0032). Its port is opened on the
-//! public network by the firewall, which counts the flows a peer starts.
+//! An access joins a network; it never creates one. Its tunnel is
+//! NetworkManager's profile, which the profiles' maker writes beside every
+//! other network's -- with its private key left to the vault's agent, which
+//! answers NetworkManager with it, so that no file on the machine holds it
+//! (decision 0032). For a network of the VPN's own the tunnel is the network's
+//! interface; for a network with a wire it is an interface beside the wire's,
+//! with the machine's address on the network, and its peers are the network's
+//! clients. Its port is opened on the public network by the firewall, which
+//! counts the flows a peer starts, and lets the peers beside a wire reach what
+//! the wire's clients reach.
 //!
 //! What this module adds is what the access needs of the machine itself:
 //!
@@ -18,8 +22,14 @@
 //! - **Loose reverse-path filtering on each tunnel's interface** (master prompt
 //!   §27): every other interface keeps the hardening's strict mode, and what a
 //!   tunnel carries beside an ordinary network is routed asymmetrically by its
-//!   nature. Written for the interface by name, so that systemd applies it as
-//!   the interface appears.
+//!   nature.
+//! - **Proxy ARP on each wire a tunnel is beside**: a host on the wire asks
+//!   for a peer's address as for any neighbour's, and the wire's interface
+//!   answers for it -- the peer's route leads through the tunnel, so the
+//!   kernel answers for that address and no other on the network.
+//!
+//! Written for each interface by name, so that systemd applies the lines as
+//! the interface appears.
 
 use std::fmt::Write as _;
 
@@ -66,10 +76,15 @@ impl Module for WireGuard {
         let Some(first) = config.wireguard.first() else {
             return Ok(Vec::new());
         };
-        let tunnels: Vec<&str> = config
+        let tunnels: Vec<String> = config
+            .wireguard
+            .iter()
+            .map(|access| config.tunnel_of(access))
+            .collect();
+        let proxied: Vec<&str> = config
             .networks
             .iter()
-            .filter(|network| config.is_tunnel(network))
+            .filter(|network| config.beside(network).is_some())
             .map(|network| network.name.value.as_str())
             .collect();
         Ok(vec![
@@ -82,21 +97,27 @@ impl Module for WireGuard {
             )
             .declared("wireguard", at(&first.network))
             .writes(Place::path(SYSCTL))
-            .with("tunnels", tunnels.join(" ")),
+            .with("tunnels", tunnels.join(" "))
+            .with("proxied", proxied.join(" ")),
         ])
     }
 
     fn run(&self, step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
+        let missing = |what: &str| Error::Unsupported {
+            module: ID,
+            problem: format!(
+                "a step with no {what} in it -- not even none of them, which is what the \
+                 planner produces where there are none"
+            ),
+        };
         let tunnels = step
             .inputs
             .get("tunnels")
-            .ok_or_else(|| Error::Unsupported {
-                module: ID,
-                problem:
-                    "a step with no tunnels in it -- not even none of them, which is what the \
-                      planner produces for accesses that all join a network with a wire"
-                        .to_owned(),
-            })?;
+            .ok_or_else(|| missing("tunnels"))?;
+        let proxied = step
+            .inputs
+            .get("proxied")
+            .ok_or_else(|| missing("wires to answer on"))?;
         apt::install(
             build,
             &Request {
@@ -107,8 +128,9 @@ impl Module for WireGuard {
             build.image,
             &SystemFile {
                 path: SYSCTL.to_owned(),
-                contents: loose(tunnels.split_whitespace()),
-                because: "what a tunnel carries is routed asymmetrically (master prompt §27)"
+                contents: settings(tunnels.split_whitespace(), proxied.split_whitespace()),
+                because: "what a tunnel carries is routed asymmetrically (master prompt §27), \
+                          and a tunnel beside a wire is answered for on it"
                     .to_owned(),
             },
         )
@@ -131,8 +153,12 @@ fn accesses(config: &Config) -> Vec<String> {
 }
 
 /// The sysctl drop-in: loose reverse-path filtering on each tunnel's
-/// interface, and the reason beside it.
-fn loose<'a>(tunnels: impl Iterator<Item = &'a str>) -> String {
+/// interface, proxy ARP on each wire one is beside, and the reasons beside
+/// them.
+fn settings<'a>(
+    tunnels: impl Iterator<Item = &'a str>,
+    proxied: impl Iterator<Item = &'a str>,
+) -> String {
     let mut out = String::from(
         "# Written by atomos: what a WireGuard tunnel carries beside an ordinary\n\
          # network is routed asymmetrically, so its interface filters by reverse\n\
@@ -140,6 +166,17 @@ fn loose<'a>(tunnels: impl Iterator<Item = &'a str>) -> String {
     );
     for tunnel in tunnels {
         let _ = writeln!(out, "net.ipv4.conf.{tunnel}.rp_filter = 2");
+    }
+    let mut proxied = proxied.peekable();
+    if proxied.peek().is_some() {
+        out.push_str(
+            "# A wire a tunnel is beside answers for the peers' addresses, which are\n\
+             # routed through the tunnel: a host on the wire reaches a peer as it\n\
+             # reaches any neighbour.\n",
+        );
+    }
+    for wire in proxied {
+        let _ = writeln!(out, "net.ipv4.conf.{wire}.proxy_arp = 1");
     }
     out
 }

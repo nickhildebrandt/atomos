@@ -2,9 +2,9 @@
 # hypervisor hands it as the credential `atomos.vault` (Q-115, Q-120, Q-123):
 # the acceptance test of the vault's runtime half. Its secrets are a PPPoE
 # password, the kind of thing a vault holds, which the harness's provider
-# lets in and nothing else -- and the server key of a WireGuard network of
-# its own (Q-132), which the agent hands NetworkManager as it does the
-# password.
+# lets in and nothing else -- and the server keys of two WireGuard accesses
+# (Q-132), one to a network of its own and one beside an office's wire, which
+# the agent hands NetworkManager as it does the password.
 
 name: vaulted
 target: vm
@@ -22,6 +22,12 @@ networks:
   - name: vpn
     role: provider
     address: 10.99.0.1/24
+  - name: office
+    role: provider
+    vlan: 10
+    address: 192.168.10.1/24
+    port: pci-0000:00:11.0
+    tagged: false
 
 dns:
   upstream: [9.9.9.9, 149.112.112.112]
@@ -36,6 +42,13 @@ wireguard:
         user: nick
         address: 10.99.0.2
         key: AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=
+  - network: office
+    port: 51821
+    peers:
+      - name: nick-laptop
+        user: nick
+        address: 192.168.10.20
+        key: +/v8/f7/AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBk=
 
 vault:
   unlock: hypervisor

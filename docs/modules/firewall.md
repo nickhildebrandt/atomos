@@ -91,6 +91,7 @@ Fields elsewhere in the configuration reach the ruleset too:
 | `networks[].public` | A route *to* this network masquerades on the way out |
 | `services[].port`, `services[].reachable_from` | That TCP port, from each network named |
 | `ssh.reachable_from` | Port 22, from each network named |
+| `wireguard[].network`, `wireguard[].port` | That UDP port, from the public network. Beside a wire, the joined network is on two interfaces — its own and `<network>-wg` — and every rule about it is written for both: its openings but DHCP, its routes from it and to it, in the same sets and named limits; and the two are let through to each other. A group's client bound to its hardware is on the wire alone, so no rule about one is written for the tunnel ([`wireguard`](wireguard.md)) |
 
 ## Prerequisites
 

@@ -76,4 +76,3 @@ written down where the check can see it.
 | Field | The claim that asserts it |
 | --- | --- |
 | `firewall.routes.to` | `firewall:routes/<from>-><to>`, which tests that traffic from one network reaches the other. It is a claim about the pair, and it names `firewall.routes.from` — the first line of the entry — as its origin. The narrowing claims on the same entry (`ports`, `only`, `rate`) approach the service on the `to` side, so a wrong destination fails those too. |
-| `wireguard.peers.address` | `wireguard:peer/<network>/<name>`, which asks the kernel that the peer's key is let in from exactly this address. It names `wireguard.peers.key`, the line the peer is known by. |

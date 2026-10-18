@@ -222,6 +222,37 @@ impl Config {
                 .any(|access| access.network.value == network.name.value)
     }
 
+    /// The interface an access's tunnel is (Q-132): the network's own, for a
+    /// network of the VPN's own; for a network with a wire, the one beside
+    /// the wire's ([`networks::beside_the_wire`]).
+    #[must_use]
+    pub fn tunnel_of(&self, access: &wireguard::WireGuard) -> String {
+        let network = &access.network.value;
+        let own = self
+            .networks
+            .iter()
+            .any(|declared| declared.name.value == *network && self.is_tunnel(declared));
+        if own {
+            network.clone()
+        } else {
+            networks::beside_the_wire(network)
+        }
+    }
+
+    /// The tunnel beside a network with a wire, where an access joins it:
+    /// the interface its peers are on, which reaches what the wire's clients
+    /// reach and is reached as they are (Q-017). None for every other
+    /// network, a network of the VPN's own included -- its interface is the
+    /// tunnel itself.
+    #[must_use]
+    pub fn beside(&self, network: &Network) -> Option<String> {
+        let joined = self
+            .wireguard
+            .iter()
+            .any(|access| access.network.value == network.name.value);
+        (joined && !self.is_tunnel(network)).then(|| networks::beside_the_wire(&network.name.value))
+    }
+
     /// The pool this machine keeps its runtime vault on (Q-128): its first,
     /// where its vault opens at boot -- the agent that opens it is what keeps
     /// it. None for a stateless machine, and for one whose vault nothing

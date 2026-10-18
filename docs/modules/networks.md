@@ -33,7 +33,7 @@ The build log shows it as these steps, in this order:
 | `Install NetworkManager to manage the interfaces` | `networks` is not empty | One for the machine: a second network does not install the backend again |
 | `Configure DNS forwarding (dnsmasq): <a>, <b>` | A `dns` block exists | Where the machine asks is one fact about the machine |
 | `Configure DHCP and DNS for network <name>` | Once per `provider` network | Adding a second network does not redo the first, because each has its own cache key |
-| `Bind networks to the interfaces of <machine>` | Built with `--settings`, or a network names its `port:` | Every profile is in the step, so a changed binding is a changed key and nothing else runs again. A WireGuard network of its own is on no socket, and its profile is bound whichever networks the settings put where |
+| `Bind networks to the interfaces of <machine>` | Built with `--settings`, or a network names its `port:` | Every profile is in the step, so a changed binding is a changed key and nothing else runs again. A WireGuard network of its own is on no socket, and its profile is bound whichever networks the settings put where; a network with a wire that an access joins gets the tunnel's profile beside the wire's |
 
 ## Parameters
 

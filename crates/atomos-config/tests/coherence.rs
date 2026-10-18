@@ -3245,37 +3245,62 @@ fn wireguard(old: &str, new: &str) -> String {
 fn what_of_wireguard_is_not_built_is_refused_and_the_rest_accepted() {
     // Everything about the two accesses holds -- a VPN network of its own
     // needs no VLAN -- and what is not built yet is refused for what it is.
-    let joined = expect_invalid(WIREGUARD);
-    assert_eq!(joined.field, "wireguard.network");
-    assert!(
-        joined.problem.contains("joining a network with a wire"),
-        "{joined:?}"
-    );
-    assert!(joined.expected.contains("docs/planning/wireguard.md"));
-    // The network of the VPN's own alone, its server key in the vault.
-    let own = wireguard(
-        "  - network: office\n    peers:\n      - name: nick-laptop\n        user: nick\n        \
-         address: 192.168.10.201\n        key: generate\n",
-        "",
-    )
-    .replace(
-        "users:\n  - name: nick\n",
-        "users:\n  - name: nick\nvault:\n  unlock: passphrase\n",
-    );
-    let generated = expect_invalid(&own.replace(
-        "key: AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=",
-        "key: generate",
-    ));
+    let generated = expect_invalid(WIREGUARD);
     assert_eq!(generated.field, "wireguard.peers.key");
     assert!(
         generated.problem.contains("a key the build makes"),
         "{generated:?}"
     );
-    // And its peers' keys written, it is built.
-    accepts(&own);
+    assert!(generated.expected.contains("docs/planning/wireguard.md"));
+    // Its peers' keys written, both are built: the network with a wire the
+    // laptop joins, and the phone's network of its own -- its server key in
+    // the vault, which says how it opens.
+    let written = wireguard(
+        "key: generate",
+        "key: +/v8/f7/AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBk=",
+    )
+    .replace(
+        "users:\n  - name: nick\n",
+        "users:\n  - name: nick\nvault:\n  unlock: passphrase\n",
+    );
+    accepts(&written);
     // Without saying how the vault its server key is in opens, not.
-    let unsaid = expect_contradiction(&own.replace("vault:\n  unlock: passphrase\n", ""));
+    let unsaid = expect_contradiction(&written.replace("vault:\n  unlock: passphrase\n", ""));
     assert_eq!(unsaid.primary.field, "wireguard.network");
+}
+
+#[test]
+fn two_tunnels_beside_wires_are_two_interfaces() {
+    // Fifteen characters for an interface's name: the tunnel beside a
+    // network is its first twelve and -wg, and two networks alike that far
+    // would be one interface.
+    let alike = |first: &str, second: &str| {
+        WIREGUARD
+            .replace(
+                "key: generate",
+                "key: +/v8/f7/AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBk=",
+            )
+            .replace(
+                "users:\n  - name: nick\n",
+                "users:\n  - name: nick\nvault:\n  unlock: passphrase\n",
+            )
+            .replace("name: office", &format!("name: {first}"))
+            .replace("network: office", &format!("network: {first}"))
+            .replace("name: vpn", &format!("name: {second}"))
+            .replace("network: vpn", &format!("network: {second}"))
+            .replace(
+                "address: 10.99.0.1/24\n",
+                "address: 10.99.0.1/24\n    vlan: 11\n",
+            )
+    };
+    let one = expect_contradiction(&alike("headquarters1", "headquarters2"));
+    assert!(
+        one.problem
+            .contains("would both be the interface headquarters-wg"),
+        "{one:?}"
+    );
+    assert_eq!(one.related.len(), 1, "both accesses named");
+    accepts(&alike("headquarters", "branch_office"));
 }
 
 #[test]

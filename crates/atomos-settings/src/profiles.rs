@@ -65,6 +65,9 @@ pub struct Declared {
     pub public: bool,
     /// The wireless network it is, when it is one.
     pub wlan: Option<Wlan>,
+    /// The `WireGuard` tunnel beside it, when an access joins a network with
+    /// a wire (Q-132): the peers' interface, beside the wire's.
+    pub joined: Option<Tunnel>,
 }
 
 /// A wireless network, as the image declares it.
@@ -99,10 +102,16 @@ pub enum Address {
     },
 }
 
-/// A `WireGuard` access to a network of its own, as the image declares it.
+/// A `WireGuard` access, as the image declares it: to a network of its own,
+/// whose interface the tunnel is, or beside a network with a wire.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Tunnel {
-    /// The machine's address on the network, with its prefix length.
+    /// The tunnel's interface: the network's name, for a network of its own;
+    /// one beside the wire's for a network with one, which the image names.
+    pub interface: String,
+    /// The machine's address on it, with its prefix length: the network's,
+    /// for a network of its own, and the machine's alone -- `/32` -- beside a
+    /// wire, whose interface has the network's.
     pub address: String,
     /// The UDP port it answers on, from the public network.
     pub port: u16,
@@ -309,6 +318,9 @@ pub fn profiles(declared: &[Declared], settings: &Settings) -> Result<Vec<File>,
             }
         };
         files.push(keyfile(&settings.hostname, network, &kind));
+        if let Some(tunnel) = &network.joined {
+            files.push(tunnelled(&settings.hostname, &network.name, tunnel));
+        }
     }
     files.extend(secrets(&settings.hostname, declared));
     files.extend(sessions_only(declared, settings));
@@ -610,20 +622,38 @@ fn keyfile(machine: &str, network: &Declared, kind: &Kind<'_>) -> File {
 /// the same, as the profiles are. Nothing where no profile leaves a secret to
 /// an agent.
 fn secrets(machine: &str, declared: &[Declared]) -> Option<File> {
+    let line = |profile: &str, setting: &str, key: &str, entry: &str| {
+        format!(
+            "{}\t{profile}\t{setting}\t{key}\t{entry}\n",
+            network_uuid(machine, profile)
+        )
+    };
     let lines: String = declared
         .iter()
-        .filter_map(|network| {
-            let (setting, key, entry) = match (&network.address, &network.wlan) {
-                (Address::Pppoe { entry, .. }, _) => ("pppoe", "password", entry),
-                (Address::Tunnel(tunnel), _) => ("wireguard", "private-key", &tunnel.entry),
-                (_, Some(wlan)) => ("802-11-wireless-security", "psk", &wlan.entry),
-                _ => return None,
+        .flat_map(|network| {
+            let own = match (&network.address, &network.wlan) {
+                (Address::Pppoe { entry, .. }, _) => {
+                    Some(line(&network.name, "pppoe", "password", entry))
+                }
+                (Address::Tunnel(tunnel), _) => Some(line(
+                    &tunnel.interface,
+                    "wireguard",
+                    "private-key",
+                    &tunnel.entry,
+                )),
+                (_, Some(wlan)) => Some(line(
+                    &network.name,
+                    "802-11-wireless-security",
+                    "psk",
+                    &wlan.entry,
+                )),
+                _ => None,
             };
-            Some(format!(
-                "{}\t{}\t{setting}\t{key}\t{entry}\n",
-                network_uuid(machine, &network.name),
-                network.name
-            ))
+            let beside = network
+                .joined
+                .as_ref()
+                .map(|tunnel| line(&tunnel.interface, "wireguard", "private-key", &tunnel.entry));
+            own.into_iter().chain(beside)
         })
         .collect();
     (!lines.is_empty()).then(|| File {
@@ -636,24 +666,30 @@ fn secrets(machine: &str, declared: &[Declared]) -> Option<File> {
     })
 }
 
-/// The keyfile of a `WireGuard` network of its own: the interface is the
-/// tunnel's, of the network's name, with the machine's address on it; its
-/// private key an agent's -- the vault's (decision 0032) -- and each peer let
-/// in with its own address alone.
+/// The keyfile of a `WireGuard` access: the tunnel's interface, with the
+/// machine's address on it -- a network of its own, or beside the wire of the
+/// network `name` -- its private key an agent's, the vault's (decision 0032),
+/// and each peer let in with its own address alone.
 fn tunnelled(machine: &str, name: &str, tunnel: &Tunnel) -> File {
+    let interface = &tunnel.interface;
+    let what = if *interface == name {
+        "network of its own"
+    } else {
+        "tunnel beside the wire, which its peers\n# join as its clients"
+    };
     let mut contents = format!(
         "# Written by atomos for the network {name} of {machine}: a WireGuard\n\
-         # network of its own (Q-132).\n\
+         # {what} (Q-132).\n\
          [connection]\n\
-         id={name}\n\
+         id={interface}\n\
          uuid={}\n\
          type=wireguard\n\
-         interface-name={name}\n\
+         interface-name={interface}\n\
          \n\
          [wireguard]\n\
          listen-port={}\n\
          private-key-flags=1\n",
-        network_uuid(machine, name),
+        network_uuid(machine, interface),
         tunnel.port
     );
     for (public, address) in &tunnel.peers {
@@ -668,7 +704,7 @@ fn tunnelled(machine: &str, name: &str, tunnel: &Tunnel) -> File {
         tunnel.address
     );
     File {
-        path: format!("{KEYFILES}/{name}.nmconnection"),
+        path: format!("{KEYFILES}/{interface}.nmconnection"),
         mode: 0o600,
         contents,
     }

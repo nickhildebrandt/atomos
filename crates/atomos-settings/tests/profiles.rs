@@ -22,6 +22,7 @@ fn declared() -> Vec<Declared> {
             vlan: Some(10),
             public: false,
             wlan: None,
+            joined: None,
         },
         Declared {
             name: "guests".to_owned(),
@@ -29,6 +30,7 @@ fn declared() -> Vec<Declared> {
             vlan: Some(40),
             public: false,
             wlan: None,
+            joined: None,
         },
         Declared {
             name: "office".to_owned(),
@@ -36,6 +38,7 @@ fn declared() -> Vec<Declared> {
             vlan: None,
             public: true,
             wlan: Some(wlan("Office 5GHz")),
+            joined: None,
         },
     ]
 }
@@ -116,6 +119,7 @@ fn uplink(authentication: Option<Authentication>) -> Vec<Declared> {
         vlan: Some(7),
         public: true,
         wlan: None,
+        joined: None,
     };
     networks
 }
@@ -149,6 +153,7 @@ fn tunnelled() -> Vec<Declared> {
     networks.push(Declared {
         name: "vpn".to_owned(),
         address: Address::Tunnel(Tunnel {
+            interface: "vpn".to_owned(),
             address: "10.99.0.1/24".to_owned(),
             port: 51821,
             entry: "wireguard_vpn".to_owned(),
@@ -160,6 +165,21 @@ fn tunnelled() -> Vec<Declared> {
         vlan: None,
         public: false,
         wlan: None,
+        joined: None,
+    });
+    networks
+}
+
+/// The gateway, its private network joined by a `WireGuard` access (Q-132):
+/// the tunnel beside the wire, with the machine's address there alone.
+fn joined() -> Vec<Declared> {
+    let mut networks = declared();
+    networks[0].joined = Some(Tunnel {
+        interface: "private-wg".to_owned(),
+        address: "192.168.10.1/32".to_owned(),
+        port: 51820,
+        entry: "wireguard_private".to_owned(),
+        peers: vec![(LAPTOP.to_owned(), "192.168.10.201".to_owned())],
     });
     networks
 }
@@ -299,6 +319,7 @@ fn a_binding_that_does_not_fit_the_image_is_refused() {
         vlan: None,
         public: false,
         wlan: None,
+        joined: None,
     });
     assert_eq!(
         profiles(&more, &settings("gw01")),
@@ -729,6 +750,52 @@ fn a_wireguard_network_of_its_own_is_its_tunnel_and_on_no_socket() {
     );
 }
 
+#[test]
+fn a_network_with_a_wire_is_joined_by_a_tunnel_beside_it() {
+    let files = profiles(&joined(), &settings("gw01")).expect("bound");
+    // The wire's profile is as it was.
+    let wire = file(&files, &format!("{KEYFILES}/private.nmconnection"));
+    assert!(wire.contents.contains("address1=192.168.10.1/24\n"));
+    let tunnel = file(&files, &format!("{KEYFILES}/private-wg.nmconnection"));
+    assert_eq!(tunnel.mode, 0o600);
+    for line in [
+        "id=private-wg\n",
+        "type=wireguard\n",
+        "interface-name=private-wg\n",
+        "[wireguard]\nlisten-port=51820\nprivate-key-flags=1\n",
+        &format!("[wireguard-peer.{LAPTOP}]\nallowed-ips=192.168.10.201/32;\n"),
+        // The machine's address alone: the network's prefix is the wire's,
+        // and the peers' routes are their own.
+        "[ipv4]\nmethod=manual\naddress1=192.168.10.1/32\n",
+    ] {
+        assert!(
+            tunnel.contents.contains(line),
+            "{line:?} in:\n{}",
+            tunnel.contents
+        );
+    }
+    assert_ne!(uuid_of(tunnel), uuid_of(wire), "two profiles, two uuids");
+    // Its key is the vault's, by the profile that asks for it.
+    let table = file(&files, "etc/atomos/secrets");
+    assert!(
+        table.contents.contains(&format!(
+            "{}\tprivate-wg\twireguard\tprivate-key\twireguard_private\n",
+            uuid_of(tunnel)
+        )),
+        "{}",
+        table.contents
+    );
+}
+
+/// The uuid a profile says it is.
+fn uuid_of(profile: &File) -> &str {
+    profile
+        .contents
+        .lines()
+        .find_map(|line| line.strip_prefix("uuid="))
+        .expect("a uuid")
+}
+
 /// What NetworkManager makes of a keyfile: its own, as `nmcli --offline`
 /// writes it back -- every key and value of ours has to be in it, so that a
 /// value it dropped or changed is one this test does not let through.
@@ -749,6 +816,7 @@ fn nmcli_reads_every_profile_as_written() {
         files.extend(profiles(&joining(ssid), &settings("gw01")).expect("bound"));
     }
     files.extend(profiles(&tunnelled(), &settings("gw01")).expect("bound"));
+    files.extend(profiles(&joined(), &settings("gw01")).expect("bound"));
     for profile in files
         .iter()
         .filter(|file| file.path.ends_with(".nmconnection"))

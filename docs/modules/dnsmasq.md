@@ -15,7 +15,7 @@ decided once, here, and not again by whatever serves a network next.
 | --- | --- | --- |
 | `/etc/dnsmasq.d/00-upstream.conf` | A `dns` block exists | `no-resolv`, one `server=` line per upstream resolver in the order written, `strict-order` |
 | `/etc/dnsmasq.d/01-the-machine-itself.conf` | The machine provides at least one network | `interface=lo` and `no-dhcp-interface=lo`: the machine asks its own resolver, and nothing is offered an address on the loopback. `localise-queries`: a name with an address on several networks is answered with the one on the network that asked |
-| `/etc/dnsmasq.d/10-<network>.conf` | Once per `provider` network | `interface=<network>`, `bind-dynamic`, `domain-needed`, `bogus-priv`; `interface-name=<host>,<network>`, so this machine's name is its address on that network; the pool when the network has `dhcp`; a reservation per client whose hardware address was written down; the subdomain when it has one |
+| `/etc/dnsmasq.d/10-<network>.conf` | Once per `provider` network | `interface=<network>`; where a WireGuard access joins the network beside its wire, `interface=<network>-wg` and `no-dhcp-interface=<network>-wg` too, since its peers ask the same resolver and are handed no address ([`wireguard`](wireguard.md)); `bind-dynamic`, `domain-needed`, `bogus-priv`; `interface-name=<host>,<network>`, so this machine's name is its address on that network; the pool when the network has `dhcp`; a reservation per client whose hardware address was written down; the subdomain when it has one |
 
 The call that writes `00-upstream.conf` also installs `dnsmasq` and
 `bind9-dnsutils` through [`apt`](apt.md) and enables `dnsmasq.service` in

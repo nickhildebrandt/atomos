@@ -161,6 +161,16 @@ pub fn pppoe_vlan(network: &str) -> String {
     derived(network, "_vlan")
 }
 
+/// The name of the `WireGuard` interface beside a network with a wire, which
+/// an access's peers are on (Q-132): the network's name and `-wg`, shortened
+/// as the kernel's fifteen characters require. A dash, which no network's
+/// name has, so that it is never another network's; two networks whose names
+/// shorten alike are refused by the check.
+#[must_use]
+pub fn beside_the_wire(network: &str) -> String {
+    derived(network, "-wg")
+}
+
 fn derived(network: &str, suffix: &str) -> String {
     let room = 15 - suffix.len();
     let cut = network

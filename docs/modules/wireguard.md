@@ -8,12 +8,22 @@ network and never creates one: the network is declared under
 [`networks`](networks.md) like any other, and its peers become its clients —
 its routes are theirs, and its limits.
 
-What is built today is **a network of the VPN's own**: a `provider` network
-with no `vlan`, no `dhcp` and no socket, which an access naming it makes a
-tunnel. The tunnel is that network's interface, named after it, with the
-machine's address on it. Joining a network with a wire, and a peer key the
-build makes, come in the steps [the plan](../planning/wireguard.md) lists; until
-then the check refuses them, saying so.
+An access is one of two kinds, by the network it names:
+
+- **A network of the VPN's own** — a `provider` network with no `vlan`, no
+  `dhcp` and no socket, which the access naming it makes a tunnel. The tunnel
+  is that network's interface, named after it, with the machine's address on
+  it.
+- **A network with a wire** — one with its `vlan`, whose clients the peers
+  become. The tunnel is an interface of its own beside the wire's,
+  `<network>-wg`, with the machine's address on the network and no more (a
+  `/32`): each peer is routed to through it, and the wire's interface answers
+  for the peers' addresses (proxy ARP), so that a host on the wire reaches a
+  peer as it reaches any neighbour. Whatever reaches the network's openings and
+  routes from the wire reaches them from the tunnel.
+
+A peer key the build makes comes in step 5 of [the plan](../planning/wireguard.md);
+until then the check refuses it, saying so.
 
 Three parts of the build make an access, and this module is the smallest:
 
@@ -26,7 +36,8 @@ Three parts of the build make an access, and this module is the smallest:
 - **The port** is opened by [`firewall`](firewall.md) on the public network.
 - **This module** adds what the access needs of the machine itself: `wg`, from
   `wireguard-tools`, which shows what the kernel holds and which the claims ask
-  with; and loose reverse-path filtering on each tunnel's interface, in
+  with; loose reverse-path filtering on each tunnel's interface; and proxy ARP
+  on each wire a tunnel is beside — both in
   `/etc/sysctl.d/70-atomos-wireguard.conf`.
 
 ## Parameters
@@ -63,6 +74,13 @@ Decided here and not offered:
 - **No default route through a peer.** With `/32`s only, NetworkManager's
   `ip4-auto-default-route` stays off by its own rule, and its `peer-routes`
   add one host route per peer inside the network's own.
+- **Beside a wire, the tunnel's interface is the network's name shortened to
+  twelve characters and `-wg`** — fifteen is what the kernel takes, and a
+  dash, which no network's name has, is never another network's. Two networks
+  alike in their first twelve characters, each joined, are refused.
+- **Peers do not reach each other through the tunnel** until Q-160 is
+  answered: what comes in over a tunnel and would go out over it again is
+  what no route names.
 
 ## Prerequisites
 
@@ -87,9 +105,16 @@ kernel remembers the flow; its handshakes and everything its tunnel carries
 ride the flow it started. Thirty a minute leaves room for several peers behind
 one address coming up together.
 
-The tunnel itself is a network this machine runs, in the matrix as any other:
-it is served DNS and the time on its own interface, and reaches another network
-only where a route says so.
+A network of the VPN's own is a network this machine runs, in the matrix as
+any other: it is served DNS and the time on its own interface, and reaches
+another network only where a route says so. Beside a wire, the tunnel is the
+network's second interface: every opening of the network but DHCP — a peer's
+address is in its file — and every route from it and to it are written for the
+tunnel as for the wire, in the same sets and named limits, so that one ceiling
+stays one; the tunnel and the wire are let through to each other both ways.
+A firewall group's client bound to its hardware is on the wire alone, and no
+rule about one is written for the tunnel. [`dnsmasq`](dnsmasq.md) answers on
+the tunnel too, and hands nothing out there.
 
 ## Hardening
 
@@ -101,6 +126,10 @@ only where a route says so.
   its nature, so its interface filters with `rp_filter = 2`; every other
   interface keeps [`hardening`](hardening.md)'s strict mode. The line is written
   for the interface by name, which systemd applies as the interface appears.
+- **Proxy ARP on the wire, for the peers alone.** The kernel answers on the
+  wire for an address whose route leaves through another interface; the peers'
+  `/32`s are the only routes on the network's range that do, so it answers for
+  them and for nothing else the network holds.
 - **One port, from one network, rate limited.** WireGuard answers nothing to a
   packet that carries no peer's key, so a scan is told nothing; the firewall's
   ceiling is for what does arrive.
@@ -118,6 +147,7 @@ the `wireguard` setting in `nm-settings-nmcli(5)` as Debian 13 ships it
 | --- | --- | --- |
 | Security | `private-key-flags=1`, the key the agent's | No file holds it; NetworkManager asks for it when the profile comes up |
 | Security | `allowed-ips` a `/32` per peer | A peer is one address, which the network's rules know it by |
+| Stability | Beside a wire, the machine's address as a `/32` on the tunnel | The network's prefix stays the wire's route; the tunnel carries the peers' host routes and the address the peers' packets are for, which the firewall's check that a packet is for the interface it arrived on needs |
 | Stability | `listen-port` always written | Left out, the port is chosen at random when the interface comes up |
 | Stability | `fwmark`, `ip4-auto-default-route`, `mtu` left as they are | Off, off by its own rule without a `/0` peer, and the kernel's default; nothing here routes by mark or changes the path's size |
 | Speed | Nothing to change | The kernel's WireGuard, with no process of its own |
@@ -128,29 +158,35 @@ the `wireguard` setting in `nm-settings-nmcli(5)` as Debian 13 ships it
 
 | Assertion | Why it is there |
 | --- | --- |
-| An access asks for `wireguard-tools`, and the sysctl file filters loosely on each tunnel and names no other interface | What the machine needs of itself, and only where it is needed |
+| An access asks for `wireguard-tools`; the sysctl file filters loosely on each tunnel — a network's own and one beside a wire — answers on the wire beside one, and names no other interface | What the machine needs of itself, and only where it is needed |
 | A machine with no access has neither | Nothing without the block |
-| A step without its `tunnels` input is refused | "Not even none of them" is not what the planner produces |
+| A step without its `tunnels` or `proxied` input is refused | "Not even none of them" is not what the planner produces |
 
-The profile is tested where it is made (`crates/atomos-settings/tests/profiles.rs`),
-and held to `nmcli --offline`, which reads it as NetworkManager does; the port
-in `crates/atomos-modules/tests/firewall.rs`, whose ruleset `nft --check`
-accepts.
+The profiles are tested where they are made (`crates/atomos-settings/tests/profiles.rs`),
+and held to `nmcli --offline`, which reads them as NetworkManager does; the port
+and the rules beside a wire in `crates/atomos-modules/tests/firewall.rs`, whose
+rulesets `nft --check` accepts; the resolver on the tunnel in
+`crates/atomos-modules/tests/networks.rs`, held to `dnsmasq --test`.
 
-**Derived claims**, asked of the kernel with `wg`:
+**Derived claims**, asked of the kernel with `wg` and `ip`, on the tunnel's
+interface — the network's, or `<network>-wg` beside a wire:
 
 | Claim | Level | What is asked |
 | --- | --- | --- |
-| `wireguard:listens/<network>` | L3 | `wg show <network> listen-port` is the access's port |
+| `wireguard:listens/<network>` | L3 | `wg show <tunnel> listen-port` is the access's port |
 | `wireguard:keyed/<network>` | L3 | The interface holds a key — which only the vault's agent can have handed NetworkManager |
-| `wireguard:peer/<network>/<name>` | L2 | `wg show <network> allowed-ips` lets the peer's key in from exactly its address, as one whole line |
-| `wireguard:loose/<network>` | L2 | `/proc/sys/net/ipv4/conf/<network>/rp_filter` is 2 |
-| `networks:up/<network>` | L3 | The tunnel came up, as every network's profile is asked |
+| `wireguard:peer/<network>/<name>` | L2 | `wg show <tunnel> allowed-ips` lets the peer's key in from exactly its address, as one whole line |
+| `wireguard:routed/<network>/<name>` | L2 | `ip route get <address>` leaves through the tunnel |
+| `wireguard:loose/<network>` | L2 | `/proc/sys/net/ipv4/conf/<tunnel>/rp_filter` is 2 |
+| `networks:up/<network>` | L3 | A network of its own: the tunnel came up, as every network's profile is asked |
+| `wireguard:up/<network>` | L3 | Beside a wire: the tunnel has a carrier and the machine's address on the network as a `/32` |
+| `wireguard:proxied/<network>` | L2 | Beside a wire: `/proc/sys/net/ipv4/conf/<network>/proxy_arp` is 1 |
 
 **Where they stand today.** The QEMU acceptance test that boots a vaulted
 machine (`a_virtual_machine_opens_its_vault_from_its_hypervisor`) makes the
-server's key with `atomos vault wireguard`, builds a tunnel with one peer, and
-answers every claim above on the running machine.
+server's keys with `atomos vault wireguard`, builds a network of its own and an
+office network joined beside its wire, each with a peer, and answers every
+claim above on the running machine.
 
 What is not asked yet: that a peer gets through — a handshake from the public
 network and a connection through the tunnel. That is the prober's, as a peer,
@@ -160,7 +196,10 @@ private key, which the image never holds, is asked in Q-159.
 ## Pitfalls
 
 **A network the access names is a tunnel only without a `vlan`.** Give it one
-and it is a network with a wire, which the check refuses for now.
+and it is a network with a wire, which the peers join beside it.
+
+**A peer beside a wire needs an address outside the pool**, as any host with a
+fixed address does; the check refuses one inside it.
 
 **The server's key is made once.** Every peer trusts its public half; making a
 second one is refused, saying how to start again — and starting again means
@@ -203,7 +242,43 @@ wireguard:
 
 Before the build: `atomos vault wireguard gw.atomos.yaml vpn`.
 
+Peers joining an office network beside its wire, as its clients:
+
+```yaml
+name: gw
+
+networks:
+  - name: uplink
+    role: consumer
+    address: dhcp
+    public: true
+  - name: office
+    role: provider
+    vlan: 10
+    address: 192.168.10.1/24
+    dhcp:
+      range: 192.168.10.100-192.168.10.200
+
+dns:
+  upstream: [9.9.9.9, 149.112.112.112]
+
+users:
+  - name: nick
+
+vault:
+  unlock: passphrase
+
+wireguard:
+  - network: office
+    port: 51821
+    peers:
+      - name: nick-laptop
+        user: nick
+        address: 192.168.10.20    # outside the pool
+        key: +/v8/f7/AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBk=
+```
+
 ## See also
 
-[`networks`](networks.md), [`firewall`](firewall.md),
+[`networks`](networks.md), [`firewall`](firewall.md), [`dnsmasq`](dnsmasq.md),
 [`hardening`](hardening.md), [the plan](../planning/wireguard.md).

@@ -253,6 +253,11 @@ impl Module for Networks {
                     if let Some(dhcp) = &network.dhcp {
                         step = step.with("pool", &dhcp.range.value);
                     }
+                    // Its peers, where a WireGuard access joins it beside
+                    // the wire, ask the same resolver.
+                    if let Some(tunnel) = config.beside(network) {
+                        step = step.with("tunnel", tunnel);
+                    }
                     // A client whose address was written down in a firewall
                     // rule keeps that address: a rule naming an address DHCP
                     // might hand to somebody else protects a machine nobody
@@ -396,6 +401,7 @@ impl Module for Networks {
                 }),
                 domain: step.inputs.get("domain").cloned(),
                 full_name: step.inputs.get("full_name").cloned(),
+                tunnel: step.inputs.get("tunnel").cloned(),
                 reserved: step
                     .inputs
                     .get("reserved")
