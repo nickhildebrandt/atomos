@@ -6,8 +6,9 @@ build and operation route as the framework's own documentation gives it today
 — not the one anybody remembers. Nothing here is built yet; the `web_apps`
 block is still refused as planned. It will run on **Bun**, not Node.js
 ([Q-140](../planning/decided.md#q-140--web-apps-run-on-bun)): whether each of the
-seven builds and runs under Bun is the next research, and the pages below,
-written against Node, are checked again for it.
+seven builds and runs under Bun is [researched](bun.md) — four as they come,
+three with a gap (Q-166, Q-167) — and the pages below, written against Node,
+keep their commands with `bun --bun` for `node`.
 
 Researched 2026-10-16 against each framework's own current documentation.
 Every page lists the URLs actually fetched, quotes what decides a point, and

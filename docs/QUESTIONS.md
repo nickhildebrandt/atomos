@@ -962,3 +962,96 @@ on every machine with a network; one more daemon, confined like every other
 (§12), is cheaper than our own reader of input events, and a machine that
 ignores its hypervisor's shutdown is one whose journal is lost on every
 update of the host.
+
+## Q-166 — What atomos does where a framework does not fully work under Bun
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-10-18 |
+| **Area** | `web_apps` (Q-140), [the research](web-apps/bun.md) |
+| **Status** | open — `web_apps` is not built; this decides what its adapters do |
+
+The research built and ran the seven frameworks' starters under Bun 1.4.3,
+offline. Three things do not work under Bun that work under Node:
+
+**1. Angular's SSR build** stops at route extraction (`Cannot find package
+'memory:'`); what it builds runs under Bun.
+
+a. **Build Angular SSR with Node**, fetched and checked as Bun is, at build
+   time only — Debian's nodejs (20) is older than Angular 22 takes — and run
+   it with Bun.
+b. **Angular static only** until Angular or Bun fixes it: `ng build` without
+   SSR builds under Bun, and an SSR configuration is refused, naming this.
+
+**2. Vue's type-check** (`vue-tsc`) fails under Bun; Vue's build does not.
+
+a. **Build only** — `vite build`, as the starter's `build-only` script does —
+   type-checking being the developer's, before the commit.
+b. **Type-check with Node**, as in 1a.
+
+**3. SvelteKit's server cannot listen on a Unix socket under Bun**; Nuxt's can,
+Next.js and Angular have no socket at all.
+
+a. **Every app on TCP, on the loopback**, a port of its own the firewall opens
+   to nothing (§12): one way for all seven, the way every one of them runs.
+b. **A socket where the framework and Bun allow it**, TCP elsewhere.
+
+**My recommendation: 1b, 2a, 3a.** A second JavaScript runtime in the build for
+one framework's one mode is a second runtime to fetch, pin, audit and keep
+working; static Angular is served by Caddy alone. A type-check proves nothing
+about the built app that the build does not. And one way for every app to be
+reached is one way to get right — the loopback is closed to every network by
+the firewall's default, and a socket would be a difference between frameworks
+the operator never asked for.
+
+## Q-167 — A web app whose build fetches from the internet
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-10-18 |
+| **Area** | `web_apps` (Q-140 2a), the build sandbox |
+| **Status** | open |
+
+Q-140 2a: atomos fetches an app's packages, checked against its lock file, and
+the framework's build runs with no network. The Next.js starter — what
+`create-next-app` makes by default — uses `next/font/google`, which fetches its
+fonts from `fonts.googleapis.com` during the build, and fails offline.
+
+a. **Refused, saying so**: an app whose build reaches the internet does not
+   build, the message names what it fetched and the way out the framework
+   documents (`next/font/local`, the font files in the app).
+b. **An exception for fonts**: the build may reach `fonts.googleapis.com` and
+   `fonts.gstatic.com`, and what it fetched is recorded in the build's record.
+c. **atomos fetches them** before the build, as it fetches packages, and hands
+   them to it.
+
+**My recommendation: a.** A build that fetches is one whose result depends on
+what a server answered that day (§13), and Google's font service learns of every
+build; the framework's own message names the fix, and the fix is two files in
+the app. c makes atomos follow one framework's font loader, which changes with
+each release.
+
+## Q-168 — Where atomos's trust in Bun's signing key comes from
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-10-18 |
+| **Area** | `web_apps` (Q-140: Bun "fetched and checked against the project's signed checksums") |
+| **Status** | open |
+
+Bun's releases carry `SHASUMS256.txt.asc`, signed with the key `F3DC C08A
+8572 C074 9B3E 1888 8EAB 4D40 A7B2 2B59` ("Robobun <robobun@oven.sh>").
+keys.openpgp.org serves that key for that address, which it verified by mail;
+Bun's installation page names no key at all.
+
+a. **The fingerprint pinned in atomos**, recorded in a decision with how it was
+   found, and changed only by a commit that says why — a key change upstream
+   then stops builds until somebody looks.
+b. **Fetched each time** from keys.openpgp.org by the address: whoever
+   controls the mailbox controls the key.
+c. **The hash of each Bun release pinned** in the lock file, the signature
+   checked once, when the release is first taken.
+
+**My recommendation: a, with c beside it as Q-140 already has** — the lock
+file pins the release (§13); the pinned fingerprint is what a new release is
+checked against before it is pinned.

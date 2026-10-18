@@ -369,6 +369,11 @@ advance — fleets.
 
 ## Q-140 — Web apps run on Bun
 
+**Researched:** [the seven under Bun](../web-apps/bun.md) — four build and run
+as they come; Angular's SSR build, Vue's type-check and SvelteKit's Unix
+socket do not work under Bun, and the Next.js starter fetches fonts at build
+time: Q-166, Q-167, and Q-168 for Bun's signing key.
+
 **Bun instead of Node.js.**
 
 - **Which Bun:** its LTS where there is one, otherwise its newest stable
