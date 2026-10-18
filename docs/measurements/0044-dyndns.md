@@ -35,10 +35,10 @@ address added to `uplink` and the old one taken away — two announcements —
 and the program read again; then twenty seconds with nothing changing, its
 voluntary context switches counted before and after.
 
-The same run, with a timestamp before the change and one when the program
-says it kept the new address, is
-`namespace_an_address_announced_is_kept_at_once_and_once`
-(`crates/atomos-dyndns/tests/announced.rs`), in the `mechanism` stage.
+The run is a test now,
+`namespace_changes_within_a_minute_are_kept_once_when_it_is_over`
+(`crates/atomos-dyndns/tests/announced.rs`), in the `mechanism` stage — with a
+minute between updates since (below).
 
 ## Raw numbers
 
@@ -71,6 +71,16 @@ stopped: `waiting for the kernel's addresses: No buffer space available`,
 three runs of three. Now every announcement waiting is read with the first, a
 lost one is taken for what it says — that something changed — and the change
 after the flood is kept, the program still running.
+
+### And a minute between updates
+
+Since this measurement the program updates at most once a minute
+(`SPACING`, what a record lives): an address kept within 6 ms of its change is
+one that changed a minute or more after the last update, which is what an
+address does. The test now changes the address, floods the interface and
+changes it again within the minute after the first update; the provider is
+asked twice — the address at the start, and the one the minute ended with —
+the second 60.7 s after the first.
 
 ## What the numbers say
 

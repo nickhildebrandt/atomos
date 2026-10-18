@@ -18,8 +18,9 @@ The address is the public network's own — read from its interface, and read
 again the moment the kernel announces a change, which is how a PPPoE session's
 new address is noticed when it is there — or, behind somebody else's NAT, what
 `address_from` answers, asked every `every`. The record is updated when the
-address differs from the one last kept, never otherwise: a provider counts
-repeated updates of the same address as abuse.
+address differs from the one last kept, never otherwise, and never twice
+within a minute — what the record lives: a provider counts updates, and
+blocks a name that has too many.
 
 What the build writes for it:
 
@@ -60,6 +61,10 @@ Decided here and not offered:
 - **The name kept is the instance's `domain`**, one name, and no field.
 - **A record lives a minute** (`TTL 60`) under RFC 2136, so a changed address
   reaches whoever asks within one. A dyndns2 provider decides its own.
+- **At most one update a minute.** An address that changes again within a
+  minute of the last update — a link that comes and goes — is kept when the
+  minute is over, as the address it is then: however often it changed, the
+  provider is asked once.
 - **The address is never guessed.** A private address on the public network —
   this machine behind somebody else's NAT, with no `address_from` — is said in
   the journal, loudly, and nothing is updated with it. A provider that cannot
@@ -118,7 +123,7 @@ request and its return codes, which say whether to go on, wait or stop.
 | Security | The secret a credential the agent gives the unit | No file on the machine holds it, and no other unit can ask for it |
 | Security | An answer believed only when signed over the request | An unsigned "refused" is as much anybody's as an unsigned "done" |
 | Security | A message id from the system's randomness | Nobody between can make an answer that matches |
-| Stability | Updated only when the address changed | A provider counts repeated updates as abuse and blocks the name |
+| Stability | Updated only when the address changed, and at most once a minute | A provider counts repeated updates as abuse and blocks the name; a link that flaps would otherwise be an update each time |
 | Stability | Stop on the answers that need a person; wait on the ones that need time | Asking again does not mend a wrong password, and makes `abuse` likelier |
 | Speed | Woken by the kernel's announcement, not a poll | A new address is noticed when it is there; the interface is asked again every ten minutes besides, for an announcement missed |
 | Speed | A 2.0 MB static program, one process, no interpreter: 1.3 MiB resident, no processor time and no wakeup at rest ([measurement 0044](../measurements/0044-dyndns.md)) | What one request every few minutes costs |
@@ -130,9 +135,9 @@ request and its return codes, which say whether to go on, wait or stop.
 dyndns2 request and every return code against a server on the loopback, the
 kernel asked for the loopback's address, property tests and an afl target over
 what a server answers ([decision 0038](../decisions/0038-the-dyndns-program.md));
-and the program itself in a network namespace of its own, an address the
-kernel announces kept once and within milliseconds, and the next change kept
-after a flood of six thousand announcements
+and the program itself in a network namespace of its own: two changes and a
+flood of six thousand announcements within a minute of an update kept once,
+as the address they ended with, when the minute is over
 ([measurement 0044](../measurements/0044-dyndns.md)).
 
 **Mechanism (L1).** `crates/atomos-modules/tests/dyndns.rs`:

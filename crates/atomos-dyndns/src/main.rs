@@ -44,6 +44,13 @@ const RETRY: Duration = Duration::from_secs(60);
 /// How long a provider is waited for.
 const PATIENCE: Duration = Duration::from_secs(30);
 
+/// The least time between two updates: what a record lives (`update::TTL`).
+/// An address that changes again within it -- a link that comes and goes --
+/// is kept once it has passed, as the address it is then, rather than at
+/// every change: a provider counts updates, and blocks a name that has too
+/// many.
+const SPACING: Duration = Duration::from_secs(update::TTL as u64);
+
 fn main() -> ExitCode {
     match run() {
         Ok(never) => match never {},
@@ -68,28 +75,27 @@ fn run() -> Result<Infallible, String> {
         Source::Asked { .. } => None,
     };
     let agent = agent();
-    let mut kept: Option<Ipv4Addr> = None;
-    // What was learned last, said once each time it changes.
-    let mut seen: Option<Option<Ipv4Addr>> = None;
-    let mut stopped: Option<&'static str> = None;
-    let mut not_before: Option<Instant> = None;
+    let mut record = Record::default();
     loop {
         let learned = learn(&settings.source, &agent);
-        if let Ok(now) = learned
-            && seen != Some(now)
-        {
-            match now {
-                Some(address) => {
-                    eprintln!("<6>atomos-dyndns: {}", settings.source.learned(address));
+        if let Ok(now) = learned {
+            let now = now.map_or(Seen::Nothing, Seen::Address);
+            if record.seen != Some(now) {
+                match now {
+                    Seen::Address(address) => {
+                        eprintln!("<6>atomos-dyndns: {}", settings.source.learned(address));
+                    }
+                    Seen::Nothing => {
+                        eprintln!("<6>atomos-dyndns: the public network has no address yet");
+                    }
                 }
-                None => eprintln!("<6>atomos-dyndns: the public network has no address yet"),
+                record.seen = Some(now);
             }
-            seen = Some(now);
         }
         match learned {
             Err(why) => eprintln!(
                 "<3>atomos-dyndns: the address could not be learned: {why}; the record stays {}",
-                shown(kept)
+                shown(record.address)
             ),
             Ok(None) => {}
             Ok(Some(address)) if address::private(address) => eprintln!(
@@ -97,44 +103,12 @@ fn run() -> Result<Infallible, String> {
                  machine is behind somebody else's NAT, and nothing outside can reach it there. \
                  Say where to ask for the public address with address_from"
             ),
-            Ok(Some(address)) if Some(address) == kept => {}
-            Ok(Some(address)) => {
-                if let Some(why) = stopped {
-                    eprintln!(
-                        "<3>atomos-dyndns: the address is {address}, and the record is not kept \
-                         any more: {why}"
-                    );
-                } else if not_before.is_none_or(|when| Instant::now() >= when) {
-                    not_before = None;
-                    match keeper.keep(&settings.domain, address, &agent) {
-                        Ok(Outcome::Kept | Outcome::Unchanged) => {
-                            eprintln!("<6>atomos-dyndns: {} is {address}", settings.domain);
-                            kept = Some(address);
-                        }
-                        Ok(Outcome::Stop(why)) => {
-                            eprintln!("<3>atomos-dyndns: stopped until it starts anew: {why}");
-                            stopped = Some(why);
-                        }
-                        Ok(Outcome::Later(wait, why)) => {
-                            eprintln!(
-                                "<4>atomos-dyndns: asked again in {} minutes: {why}",
-                                wait.as_secs() / 60
-                            );
-                            not_before = Some(Instant::now() + wait);
-                        }
-                        Err(why) => {
-                            eprintln!(
-                                "<4>atomos-dyndns: {why}; the record stays {}, asked again in a \
-                                 minute",
-                                shown(kept)
-                            );
-                            not_before = Some(Instant::now() + RETRY);
-                        }
-                    }
-                }
-            }
+            Ok(Some(address)) if Some(address) == record.address => {}
+            Ok(Some(address)) => record.learned(address, &mut keeper, &settings.domain, &agent),
         }
-        let until_retry = not_before.map(|when| when.saturating_duration_since(Instant::now()));
+        let until_retry = record
+            .not_before
+            .map(|when| when.saturating_duration_since(Instant::now()));
         match (&settings.source, &watch) {
             (Source::Interface(_), Some(watch)) => {
                 let patience = until_retry.map_or(RECHECK, |wait| wait.min(RECHECK));
@@ -146,6 +120,90 @@ fn run() -> Result<Infallible, String> {
                 std::thread::sleep(until_retry.map_or(*every, |wait| wait.min(*every)));
             }
             (Source::Interface(_), None) => unreachable!("an interface is watched"),
+        }
+    }
+}
+
+/// What the loop knows of the record between one look at the address and
+/// the next.
+#[derive(Default)]
+struct Record {
+    /// The address it was last made.
+    address: Option<Ipv4Addr>,
+    /// What was learned last, said once each time it changes.
+    seen: Option<Seen>,
+    /// Why the provider said to stop, where it did.
+    stopped: Option<&'static str>,
+    /// When the provider may be asked again, where it may not be now.
+    not_before: Option<Instant>,
+    /// When it was last asked.
+    updated: Option<Instant>,
+}
+
+/// What the public network had when it was last asked.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Seen {
+    /// No address yet.
+    Nothing,
+    /// This one.
+    Address(Ipv4Addr),
+}
+
+impl Record {
+    /// What becomes of `address`, learned now and not the one the record
+    /// is: kept now, kept once the spacing or the provider's wait is over,
+    /// or not at all where the provider said to stop.
+    fn learned(
+        &mut self,
+        address: Ipv4Addr,
+        keeper: &mut Keeper,
+        domain: &str,
+        agent: &ureq::Agent,
+    ) {
+        let now = Instant::now();
+        if let Some(why) = self.stopped {
+            eprintln!(
+                "<3>atomos-dyndns: the address is {address}, and the record is not kept any \
+                 more: {why}"
+            );
+        } else if let Some(next) = self
+            .updated
+            .map(|at| at + SPACING)
+            .filter(|next| now < *next && self.not_before.is_none())
+        {
+            eprintln!(
+                "<6>atomos-dyndns: the address is {address}, kept {} seconds from now, a minute \
+                 after the last update",
+                next.saturating_duration_since(now).as_secs()
+            );
+            self.not_before = Some(next);
+        } else if self.not_before.is_none_or(|when| now >= when) {
+            self.not_before = None;
+            self.updated = Some(now);
+            match keeper.keep(domain, address, agent) {
+                Ok(Outcome::Kept | Outcome::Unchanged) => {
+                    eprintln!("<6>atomos-dyndns: {domain} is {address}");
+                    self.address = Some(address);
+                }
+                Ok(Outcome::Stop(why)) => {
+                    eprintln!("<3>atomos-dyndns: stopped until it starts anew: {why}");
+                    self.stopped = Some(why);
+                }
+                Ok(Outcome::Later(wait, why)) => {
+                    eprintln!(
+                        "<4>atomos-dyndns: asked again in {} minutes: {why}",
+                        wait.as_secs() / 60
+                    );
+                    self.not_before = Some(now + wait);
+                }
+                Err(why) => {
+                    eprintln!(
+                        "<4>atomos-dyndns: {why}; the record stays {}, asked again in a minute",
+                        shown(self.address)
+                    );
+                    self.not_before = Some(now + RETRY);
+                }
+            }
         }
     }
 }
