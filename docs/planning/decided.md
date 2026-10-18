@@ -222,6 +222,11 @@ on a disk.
 
 ## Q-133 — The reverse proxy
 
+**Changed 2026-10-18:** Caddy is the one ACME client for every service, and
+whether a certificate is Let's Encrypt's or the internal CA's is said per
+service, no longer derived from exposure alone —
+[round 14](#certificates-and-acme).
+
 **Planned:** [the reverse proxy and the internal CA](reverse-proxy.md), in six
 steps; what a service's `reachable_from` means once the proxy is there is
 Q-161.
@@ -239,6 +244,12 @@ Q-161.
   internal CA (Q-134).
 
 ## Q-134 — The internal CA, and client certificates
+
+**Superseded in part, 2026-10-18:** the root's key lives in the vault on the
+machine and the intermediates are issued at every boot
+([round 14](#certificates-and-acme)); client certificates are an app's, with a
+client intermediate per issuing app, and the person certificates below are
+gone ([round 14](#client-certificates)).
 
 **Built:** `atomos vault ca`, step 1 of [the reverse proxy's
 plan](reverse-proxy.md) ([decision 0036](../decisions/0036-rcgen.md)); its
@@ -378,6 +389,10 @@ advance — fleets.
 
 ## Q-140 — Web apps run on Bun
 
+**Superseded, 2026-10-18:** web apps run on Node or Bun, built in a build
+environment that may use the internet; Deno is struck —
+[round 14](#apps).
+
 **Researched:** [the seven under Bun](../web-apps/bun.md) — four build and run
 as they come; Angular's SSR build, Vue's type-check and SvelteKit's Unix
 socket do not work under Bun, and the Next.js starter fetches fonts at build
@@ -396,6 +411,10 @@ time: Q-166, Q-167, and Q-168 for Bun's signing key.
   does not becomes a new question.
 
 ## Q-141 — PostgreSQL
+
+**Changed 2026-10-18:** without a pool PostgreSQL runs in memory with a loud
+warning rather than being refused; databases, connector roles and the
+connection string are [round 14's](#postgresql).
 
 **Planned:** [how it is built](postgresql.md), which waits on Q-171 (what the
 block says) and Q-172 (a machine without a pool).
@@ -418,6 +437,10 @@ other piece of software: finished when the build is, nothing fetched at the
 first boot. **The summary names what it costs** in memory and in the UKI.
 
 ## Q-143 — The socket interface
+
+**Withdrawn, 2026-10-18:** atomos describes infrastructure state only; there is
+no socket, no group `atomos-admin`, no addition at run time —
+[round 14](#the-principle).
 
 **Planned:** [how it is built](the-socket.md), which waits on Q-173 (how an
 addition takes effect) and Q-174 (what an addition says).
@@ -462,3 +485,453 @@ system".
   of their own under §15 for `--test` alone. A failed claim fails the build.
   `atomos test` on an image built without `--test` answers only what is asked
   from outside, and says so rather than counting the rest as passed.
+
+---
+
+## Round 14 — answered 2026-10-18
+
+The owner's answers to Q-145 … Q-177 and to the preflight questions P-01 …
+P-54 (numbered Q-178 … Q-231 in [the index](../QUESTIONS.md#settled), P-*n*
+being Q-(177 + *n*)), with the principle and the rules that came with them.
+[Round 14](round-14.md) is the plan that builds them. Each entry leaves this
+page as it is built, like every other.
+
+### The principle
+
+atomos describes **infrastructure state**, nothing that changes while a
+machine runs.
+
+- **The socket interface is withdrawn** (Q-143, Q-173, Q-174): no Varlink, no
+  group `atomos-admin`, no additions at run time, no YAML export, no conflict
+  check at boot, and no access of apps to the agent.
+- **The agent keeps two jobs** — opening the vault and giving systemd
+  credentials — and is called **`atomos-keyring`** (Q-182): its crate, unit,
+  claims and pages.
+- **`users:` declares every account** (Q-179). Each entry says whether it is a
+  service account; a service account is a system account: an id in the system
+  range, no home, `nologin`, no password. Every other entry is an ordinary
+  account. **No account is made in the background** — the rule "nothing in the
+  shadow", CONTRIBUTING §6a.
+- **SSH** (Q-178): an account logs in over SSH only where the configuration
+  enables it for SSH and says how it authenticates. Root may, by key only.
+  Password authentication is forbidden, for every account. `sshd` is hardened
+  hard. This replaces the master prompt's §20, "no root login".
+- **A WireGuard peer is a device or a site** (Q-183), never a person's laptop:
+  the examples and fixtures become a sensor, a branch office, a camera.
+
+### Client certificates
+
+- **Optional, per site** (Q-180): a Caddy site that wants client certificates
+  says so and names the client intermediate it accepts; nothing forces them
+  elsewhere.
+- **The app issues**: an app may issue certificates for a site and gets the key
+  of a client intermediate **of its own** (Q-181) from the vault, as a systemd
+  credential — a break-in into one app is worth that app's certificates. Caddy
+  checks a certificate against the intermediate and hands the verified one on
+  as headers, at least its subject and fingerprint, removing any a client sent
+  itself; the headers are defined and documented.
+- **Issuing, renewing and revoking are the app's**, and so is how the first
+  device gets its certificate; atomos opens no public paths for it. The
+  documentation recommends certificates of about thirty days, renewed
+  automatically.
+- **Nice to have, where cheap**: client certificates atomos makes, to be taken
+  from the vault and installed on devices.
+- **ACME is untouched**: HTTP-01 on port 80 never meets a request for a client
+  certificate, and Caddy answers TLS-ALPN-01 before it would ask for one. A
+  test proves both.
+- The person certificates of [Q-134](#q-134--the-internal-ca-and-client-certificates)
+  and `reachable_from[].users` are gone.
+
+### Exposure
+
+- **To the outside, without a warning, only**: SSH (keys only, hardened),
+  HTTPS on 443 with 80 as a mere redirect, and WireGuard (Q-183). Anything else
+  reachable from outside warns loudly.
+- **Web services go through Caddy** as `<name>.<domain>` on 443, 80
+  redirecting, their own port closed (Q-161). `proxied: false` is for a
+  service of the user's own that does not speak HTTP.
+- **The user's own HTTP software reachable without the proxy warns, on every
+  network**, pointing at the proxy (Q-200). Another own service reachable only
+  on internal networks does not warn; reachable from the internet, it does.
+  This relaxes the earlier "plaintext anywhere warns". atomos's own SSH,
+  WireGuard, Caddy and PostgreSQL are known to be encrypted. There is no
+  `tls: own`.
+- **What atomos exposes through the YAML is encrypted by default**, with a
+  certificate of the internal CA where nothing else is chosen, and plaintext
+  is redirected to the encrypted port where it can be. Exempt by protocol:
+  DHCP, DNS (DNSSEC), NTP (NTS).
+- **Local service to service over a Unix socket** wherever the software can,
+  PostgreSQL above all; 127.0.0.1 only where it must; no TCP listener nobody
+  needs.
+- **Forbidden** (Q-220) — atomos can always avoid it, and it is never right:
+  SSH password login, for any account; plaintext logins (telnet, FTP and the
+  like, as services atomos writes); plain NTP or unvalidated DNS without the
+  explicit opt-out field; TLS below 1.3 where atomos writes the TLS; a kiosk
+  running as root; a service running as root; an unsigned package, or a
+  runtime whose signature or checksum does not match.
+- **Warned** — the operator may choose it: NTS or DNSSEC opted out; own HTTP
+  software exposed without the proxy, on any network; another own service
+  reachable from the internet; a public site; no Secure Boot keys; PostgreSQL
+  or other persistent data without a pool; Node without pnpm; a build step run
+  on the host; a self-signed or internal certificate; a missing CAA record;
+  missing public DNS for ACME.
+
+### Certificates and ACME
+
+- **Caddy is the one ACME client** (Q-202, CONTRIBUTING §12f), for every
+  service, also those without a web page; it may run with no site at all, only
+  to obtain certificates. It hands them to whatever needs one — other web
+  services, PostgreSQL, NTS — renews them, and has the services reload.
+- **Per service, Let's Encrypt or the internal CA**; self-signed always
+  selectable. Every self-signed or internal certificate warns, for every
+  service and not only web pages: devices must trust it.
+- **Let's Encrypt needs** the name in public DNS pointing at the machine and
+  port 80 or 443 reachable from outside; the build warns where either is
+  missing. CAA is checked at build time; a missing record warns.
+- **Tests never reach the real Let's Encrypt**, only a local Pebble. ZeroSSL is
+  the second issuer, for when Let's Encrypt is down. **An expiry watch**: a
+  certificate not renewed in time raises a loud journal line before it
+  expires.
+- **The internal CA** (Q-162, Q-201): the root lives ten years, the
+  intermediates a year at most. The root's key **lives in the vault on the
+  machine**, and `atomos-keyring` issues the intermediates afresh from it at
+  every boot — no stored state, no pool needed, nothing renewed by hand. This
+  replaces Q-134's offline root. `atomos vault ca --renew` makes a new root
+  before the old one ends; a claim fails sixty days before it does. **Set it
+  and forget it**: everything sustains itself where it can, and that is tested.
+- **Key strength** (Q-202): Secure Boot RSA-2048 — UEFI obliges firmware to
+  that size only, and a larger one can keep a machine from booting; the
+  internal CA P-384 instead of P-256; TLS 1.3 only for Caddy and PostgreSQL;
+  SSH, WireGuard, TSIG and the vault unchanged.
+
+### Keys
+
+- **Secure Boot keys are made with OpenSSL** (Q-163) by `atomos keys
+  secure-boot` alone (Q-164); the signing is OpenSSL's too since Q-204. An
+  image built without them is unsigned and warns loudly at every build.
+- **Every key and artifact a build makes is tested on the user's side**, and a
+  test prefers the user's own keys and artifacts to keys of its own (Q-159,
+  Q-170): the generated WireGuard files, the CA's certificates, the SSH keys.
+- **The keys directory** (Q-198): `atomos test <configuration>` reads it beside
+  the configuration, as the build does; `atomos test <image>` is given it with
+  `--keys`, and without it the report names what it could not check.
+- **A shadow test vault** (Q-170): derived from the user's real vault plus the
+  test's data — the provider's secret for the prober, among others — under a
+  passphrase of the run's own. The real vault is neither changed nor used.
+
+### Time and names
+
+- **NTS by default** (Q-150): PTB and Netnod, at least three sources; a `time:`
+  field for others; plain NTP forbidden but for an explicit opt-out, which
+  warns at every build.
+- **The network's own time server first** (Q-190): every machine first tries
+  the server its network names by DHCP, over NTS; the YAML's servers are the
+  fallback, and the YAML says so. DHCP names an address and not whether it
+  speaks NTS: NTS is tried at that address and the YAML's servers taken where
+  it fails. atomos serves its own clients NTS only. Plain NTP is never used.
+- **dnsmasq validates DNSSEC** (Q-151): `dnssec-check-unsigned` off, the time
+  check after the clock is set, its cost measured; an opt-out warns. dnsmasq
+  stays — no second resolver, no DNS server of our own — and caches on every
+  level where it helps. DNSSEC is signature checking over plain DNS: the
+  served networks get plain DNS with the signatures passed through, so
+  nothing breaks for an old client.
+- **A change of network**: NetworkManager gives dnsmasq the new servers;
+  validation and caching go on in the foreign network. A router that strips
+  the signatures is tested, with a defined behaviour and message.
+- **A captive portal** only where a network allows it (`captive_portal:
+  true`): DNSSEC loosened for it alone and only until the portal is passed,
+  warned at build time; never detected automatically.
+- **A validating resolver on every machine** (Q-191): dnsmasq answers the
+  machine itself. A pure client may fall back to resolving without DNSSEC
+  where nothing else works, every fallback a journal line; a machine in the
+  router or server role — one that serves networks itself — never.
+
+### The test foundation
+
+- **What is tested is what ships** (Q-146, Q-184): the shipped root file system
+  is unchanged, and the test's parts — the daemon, the claims, the test CA,
+  the shadow vault, a console on the serial line — are an extra UKI section
+  `atomos-init` lays over the root before it switches to it. The test image is
+  in the cache, named by the real image's digest, never in the output or the
+  project folder.
+- **`atomos test` and `build --test`** (Q-146, Q-185): `atomos test` builds or
+  fetches the image, derives the test image and tests; `build --test` builds
+  and tests right after. Without KVM a build is built and not tested, saying
+  why. No command builds a test image alone.
+- **The user's tests** (Q-147, Q-186): a `tests:` block of typed kinds and
+  `command` (run on the machine, no shell). The catalogue, growing as needed:
+  network (`port`, `route`, `ping`, `resolves` with `dnssec`, `http`, `tls`,
+  `ntp`, `dhcp`, `mtu`, `latency`, `throughput`), services (`unit`, `process`,
+  `socket`, `journal`), files (`file`, `directory`, `mount`), system
+  (`sysctl`, `kernel`, `user`, `time`, `memory`, `disk`, `hardware`), security
+  (`exposed`, `encrypted`, `audit`), data (`postgres`, `container`). Every kind
+  negatable, with a time limit, never retried, documented with an example.
+  Every facility there is, offered: any test case coverable with built-in
+  means.
+- **The disturbed world** (Q-148, Q-187): runs that disturb the environment —
+  DHCP gone, DNS gone, a cable pulled and plugged, PPPoE dropped, a reboot, a
+  disk full — and check the recovery; what cannot recover is recorded with
+  why. Every test and every disturbance runs by default; options leave out
+  single tests or whole categories, above all the slow ones. Pairwise
+  configuration variants run in our own suite.
+- **The long run** (Q-149, Q-188): a machine living weeks with its clock
+  stepped and its load replayed; nothing fills up. Well under half an hour; the
+  whole suite under an hour; each section runnable on its own; everything in
+  parallel. Load and performance tests besides: the machine driven to its
+  limits to see how everything behaves — not hardware benchmarks.
+- **A third tier, `long`, every night** (Q-189): the long run, variants of all
+  fixtures, long AFL campaigns, mutation tests, measurements. Its failures are
+  failures like any other, fixed before the next merge.
+- **The PPPoE simulator** is a host-side crate of its own (Q-157), used by the
+  acceptance tests and `atomos test`, forwarding IP over a second wire to the
+  prober, with the ugly cases.
+- **The test CA** only in the test image's trust store; the report says so
+  (Q-169).
+- **`atomos-first-boot.service` and its claim go** (Q-149): the claim is now
+  that the machine ID is the ESP's and the same at every boot.
+
+### The kiosk
+
+- **Chromium's connections to Google** stay, documented and measured again
+  with each version (Q-153).
+- **Allow and deny with wildcards** (Q-153, Q-194): a readable format of our
+  own, translated to Chromium's: `*.example.com` for every subdomain, paths by
+  prefix, the most specific entry wins, a tie goes to deny. Tested against
+  real Chromium, redirects included, and documented thoroughly.
+- **`PrivateDevices=yes`**, the console, `/dev/dri` and `/dev/input` bound in;
+  a claim asks what the processes can actually open (Q-154).
+- **One device vocabulary for the kiosk and for services** (Q-193): `gpu`,
+  `audio`, `microphone`, `camera`, `serial`, `tpm`, `kvm`, `tun`, each
+  documented with the device files it opens; the kiosk always has the console
+  and input.
+- **A kiosk as root is forbidden**; `kiosk.needs_root` goes (Q-226).
+- **No restart on hotplug** (Q-231): what was there at boot counts; changed
+  hardware means a reboot, documented.
+
+### The firewall
+
+- **The flowtable fast path** (Q-155, Q-195): researched first, and built where
+  the general consensus says it is recommended and pays. Its conditions: no
+  security disadvantage, no limit ever bypassed, the firewall never failing
+  for a missing device; a table of its own loaded after the networks are up,
+  used only where no limit applies; hardware offload later; the security
+  proven by tests. Measured on the owner's machine and in virtual machines
+  (virtual 10 GbE links), in namespaces of their own: the owner's internet
+  connection is never cut or disturbed.
+- **Connection ceilings per client** (Q-156, Q-196): concurrent forwarded
+  connections (about a sixteenth of the connection table) and the rate of new
+  ones; on by default, measured, raisable per group. The image sets the
+  connection table's size itself, to a measured value, and the ceilings are
+  fixed shares of it in the ruleset: static and claimed.
+
+### WireGuard
+
+- **A peer's file** (Q-158): the endpoint is the server-level `domain` (kept by
+  DynDNS), else a fixed public address, else the build refuses. Split tunnel
+  by default; `tunnel: full` per peer (Q-197), refused where the network has no
+  way out. The Raspberry Pi with sensors, reachable and pingable from the
+  office: tested and documented.
+- **The prober as a peer** (Q-159): with the real generated client files;
+  `--peer` borrows keys; otherwise the test makes its own in the temporary
+  test image.
+- **Whether clients reach each other is a property of the network** (Q-160,
+  Q-199): `clients: together | isolated`, `together` by default everywhere.
+  There is no "VPN network": the user declares networks, and WireGuard peers
+  join one. The separation of a VPN network's peers built for Q-160 goes
+  without replacement. On a wire, isolation is the switch's job —
+  documented.
+
+### The system
+
+- **`wtmp`, `btmp`, `lastlog` leave the image** (Q-145); `wtmp.db` stays, a
+  documented exception to the journal rule.
+- **Debian's `dbus` on every image** (Q-165).
+- **zRAM on every image**: zstd, about half the memory, measured and tuned.
+  The root file system and everything without a pool lives in memory, and
+  those are the pages zRAM compresses well.
+- **A machine that runs for ever** (Q-229): without a pool, every service gets
+  a RAM disk of its own, bounded in size, for what it writes, and the overlay's
+  upper layer is bounded below what the machine needs to run. Every bound is a
+  claim; the long run drives each writer to its bound and proves the machine
+  runs on. Each login gets a cgroup of its own with its own bound; `/tmp` per
+  user, with a quota. The bounds are for what lands in memory only — a pool or
+  another persistent medium is not bounded by them — and a service that needs
+  much raises its bound in the configuration; the default is sensible. Tested
+  very thoroughly in both directions: nothing legitimate choked, nothing that
+  endangers the rest let through.
+
+### Dependencies
+
+- **Always linked dynamically against Debian** (CONTRIBUTING §3): the version
+  of Debian's official `-dev` package, everywhere — `atomos-keyring` and
+  `atomos-dyndns` too, which were static against musl. Debian's security
+  updates reach every program one way, and there is no second place to keep.
+- **OpenSSL from Debian everywhere** (Q-203, Q-204), the keyring and DynDNS
+  included; rustls goes; one cryptography library.
+- **OpenSSL first** (Q-205): PEM, base64, DER pieces and digests from OpenSSL;
+  what is left is written here, each with tests — the changing terminal lines
+  (for `indicatif` and `console`), the `--verbose` logger (for `tracing` and
+  `tracing-subscriber`), the tar reader (for `tar`, behind the existing fuzz
+  target). `clap_complete_nushell` is dropped without replacement;
+  `lzma-rust2` is replaced by Debian's liblzma. Cryptography is never written
+  here.
+- **D-Bus through the `dbus` crate** (Q-152, Q-192): Debian's libdbus,
+  dynamically linked, synchronous; §15.8's exception for async goes.
+  AFL-2.1 joins §11's licence list, with its reason.
+- **The crypto rule**: always the widespread standard, never home-made,
+  everything as strong as possible.
+
+### Apps
+
+- **One block, `apps:`** (Q-217): a program already in the image as a package
+  is an app without a build step; `services:` merges into it. One way to run
+  something, one page.
+- **No framework adapters** (Q-166). Presets: web apps (a runtime and a target
+  path; always behind Caddy), Rust, and a general one for an own app with a
+  service, the proxy settable. Tests and type checks are the developer's.
+- **Runtimes** (Q-206, Q-207): Node and Bun; Deno is struck, and Q-207 with it.
+  Node takes its newest LTS, Bun its newest release; an app may pin a version.
+  Each runtime's signing key fingerprint is fixed in atomos and recorded in a
+  decision, changed only by a commit that says why; a key change stops the
+  build; every release is pinned in the lock file (Q-168).
+- **An app** (Q-167): its source — a git repository by URL and branch or tag
+  (GitHub, GitLab or self-hosted; an SSH key or token only through the vault)
+  or a local path, a fresh clone recommended; its build and test commands; the
+  path to its artifact — a file or a folder, its place in the image
+  adjustable, ownership and modes set by atomos, no copy command. Fetched,
+  built, tested only when testing, and the artifact put into the image; built
+  again only when its source changed; a build may use the internet.
+- **Git** (Q-209): Debian's `git` inside the sandboxed build environment; a key
+  or token only for cloning; the commit recorded in the lock file and the
+  build log.
+- **The working folder counts** (Q-211): where the configuration sits in the
+  app's own project, the folder's current state is built, not the committed
+  one. No commit is forced for a test build.
+- **Build environments**: the official way is atomos's clean, reproducible
+  build environment, an image of its own built in parallel — web (Node, Bun)
+  and Rust first, Go and C/C++ later, many builds at once. **Building on the
+  host is no feature** (Q-210): no mechanism and no supported way; host
+  commands in a build warn. Node without pnpm warns.
+- **Rust** (Q-212): the Rust project's official toolchain, checked against its
+  signing key, whose fingerprint atomos carries, and pinned in the lock file;
+  the newest stable by default; the app's `rust-toolchain.toml` honoured.
+  Debian's rustc is too old.
+- **Where an app listens** (Q-208): a port on 127.0.0.1 by default (`PORT`,
+  `HOST=127.0.0.1`); `listen: socket` hands an app that can use one a socket
+  path, in the variable the app knows. Caddy speaks to both.
+- **Caches** (Q-213): global — digest-checked downloads (base images, Debian's
+  packages, runtimes, toolchains), the build environments and the build steps'
+  results; per project — the apps' builds, in `.atomos/` beside the
+  configuration. The global ceiling is 50 GB, settable with
+  `ATOMOS_CACHE_SIZE` or `--cache-size`; per project 20 GB; the least recently
+  used goes first. Nothing unchanged is built again; the execution tree is
+  optimised. The cache's page says why the number may be settable now.
+
+### PostgreSQL
+
+- **Debian's PostgreSQL**, databases declared in the YAML, root administering
+  through the socket by `peer`, without input.
+- **A connector role per app** with the databases it lists, READ or
+  READ+WRITE on whole databases — READ+WRITE including DDL, for an ORM's
+  migrations — never security information or server settings. Local: the
+  socket and `peer`, no password, nothing in the vault. From outside only
+  where declared: generated credentials in the vault, visible from the
+  configuration, TLS with an internal CA certificate.
+- **The connection string** (Q-214): `DATABASE_URL` as a libpq URI over the
+  socket, with `PGHOST`, `PGUSER` and `PGDATABASE`; with several databases a
+  `DATABASE_URL_<NAME>` each and no plain `DATABASE_URL`; from outside the same
+  with `sslmode=verify-full` and the internal CA's certificate. Npgsql's own
+  form documented. Tested against `psql` and real drivers.
+- **Two apps writing one database** (Q-216): an owner role per database that
+  cannot log in; each writing app is a member and works as it, so what one
+  creates the other can change; reading apps get read access to future tables
+  through default privileges.
+- **Without a pool** (Q-172) PostgreSQL runs in memory, with a loud warning.
+  The general rule: a configuration that makes no sense without persistence
+  warns.
+
+### Containers
+
+- **Root's Podman, `UserNS=auto` per container** (Q-175); rootless is not
+  taken (pasta is slower, the firewall controls it worse, and it needs an
+  account and a systemd instance per container).
+- **The units** (Q-218): Quadlet units under a drop-in of their own — the
+  baseline holds, and only what Podman demonstrably needs is loosened, each
+  loosening named with its reason and measured by leaving it out. The
+  containers are hardened with Podman's own means: a read-only root where
+  possible, no new privileges, capabilities dropped, seccomp, `UserNS=auto`.
+- **Pods** (Q-215): several containers bound into one Quadlet unit with a
+  shared network.
+- **The network** (Q-176, Q-219): `firewall_driver = "none"`; Podman still
+  makes the bridge, the veth pairs and the addresses; atomos writes every
+  container rule statically into its one ruleset — forwarding into the
+  networks allowed, masquerading out, port forwards to the container's fixed
+  address, the limits. A container network is declared in the YAML like every
+  other network, and every container or pod joins one; none is made in the
+  background. The address is derived from the name, stable and reproducible,
+  or set by hand. Tests for start, restart and a Podman update. A firewall
+  driver of our own is not taken.
+- **PostgreSQL from a container** (Q-215): a fixed id range per container,
+  mapped to the app's role by an ident map — no password, static, the id
+  reported by the kernel and so unforgeable from inside; the ranges never
+  overlap, which is tested.
+- **The store** (Q-177): an image's layers folded into one, no whiteout
+  devices, decision 0005 keeping no exception; atomos writes Podman's store
+  directly, tests per Podman version that Podman still reads it, and the
+  summary shows the memory it costs.
+
+### The command line
+
+- **The progress bar at the bottom goes**, and the last small bar in the
+  download line too (Q-221): the line shows the bytes in words, "12.3 MiB of
+  40.1 MiB", with the spinner.
+- **Every test's result as it comes**, the summary kept.
+- **`atomos test <configuration>`** builds the test image itself.
+- **The configuration in the working directory** (Q-222): exactly one
+  `*.atomos.yaml` is taken; with none or several the command says what it
+  found and asks for a name.
+- **`atomos init`** (Q-223): the configuration named after the directory, with
+  the app already recognised (`package.json` the web preset, `Cargo.toml` the
+  Rust preset) and every other block commented out; the vault, its passphrase
+  asked for; the keys directory; `.gitignore` lines for the keys directory and
+  the project cache. **The vault is committed, not ignored** — it is sealed,
+  and the team that builds needs it — so `init` demands a strong passphrase and
+  checks it against sensible minimums. Two patterns: an empty folder, `init`,
+  and git clones; or `init` in an existing codebase.
+- **The vault's commands** (Q-224): `init`, `set` (from input, standard input
+  or a file), `generate` (a random secret of a given length), `remove`,
+  `rename`, `list`, `passphrase` (change it, everything resealed), `check`
+  (open and check every entry), `ca` with `--renew`, `wireguard` with the
+  peers' keys, and `show --reveal`, which prints one secret in the terminal;
+  Secure Boot under `atomos keys`.
+
+### Warnings
+
+- **A catalogue of warnings and errors** (CONTRIBUTING §6a): categories —
+  security and configuration sense at least — an identifier per entry,
+  documented and lookup-able, kept and extended continuously. Every warning a
+  build raises is collected at its end in one overview.
+- **Acknowledging a warning** (Q-225): by its identifier, and only with a
+  reason, a mandatory field beside it in the configuration; without the
+  reason the acknowledgement is refused. A hard error can never be
+  acknowledged.
+
+### Modules and tests
+
+- **The full module contract** (Q-230): every module ships its part of the
+  schema, its golden cases, its oracle, its claims each with a negative
+  counterpart and a breaker, its fault injections, its virtual-machine
+  scenario and its page; the contract stage refuses a module missing any, and
+  the module test kit makes each a few lines. Every existing module is brought
+  up to it.
+- **The analyses are taken**: A1's proposals — the module contract, breakers,
+  golden files, a pairwise generator over the schema, the environment as
+  code, acceptance tests in parallel, test times measured, mutation tests,
+  composition claims, the module author's fast inner loop — and on the user's
+  side the security scan by default and a report for a CI (`--report junit`);
+  A2 as P-15, P-27 and P-28 changed it; A4 with P-02's and P-03's corrections.
+  They are kept in [round 14](round-14.md#the-analyses).
+- **Older decisions** (Q-227): the newer stands, and each older entry says what
+  replaced it and when.
+- **`third_party`** (Q-228): there is none, and decision 0014 never mentioned
+  one; nothing to delete.

@@ -1,0 +1,58 @@
+#!/bin/bash
+# SPDX-License-Identifier: Apache-2.0
+#
+# What the machine that builds and tests atomos needs beyond Debian's
+# defaults, installed in one run. Run it once, as root:
+#
+#     sudo bash ci/host-setup.sh
+#
+# It touches nothing of the machine's network: every measurement and test
+# runs in a network namespace of its own or in a virtual machine, never in
+# the host's, so no rule for sudo is needed for them either.
+set -euo pipefail
+
+if [ "$(id -u)" -ne 0 ]; then
+    echo "host-setup: run it as root: sudo bash $0" >&2
+    exit 1
+fi
+# Whom the device access below is for: the user who ran sudo.
+who=${SUDO_USER:?run it through sudo, so it knows whose machine it is}
+
+# The answers Debian's packages would ask for take their defaults: tshark's
+# dumpcap stays root's, iperf3 runs no daemon.
+env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+    libssl-dev libdbus-1-dev liblzma-dev libzstd-dev zlib1g-dev \
+    libjemalloc-dev pkg-config \
+    iperf3 netsniff-ng conntrack tcpdump tshark nghttp2-client hyperfine \
+    linux-perf \
+    ssh-audit testssl.sh bind9-utils wireguard-tools python3-virt-firmware \
+    pebble caddy \
+    cargo-mutants
+
+# Caddy is installed only so the tests can ask it about the configuration a
+# build writes. Debian's package starts it on port 80 as it installs -- its
+# first install unmasks the unit, so masking it beforehand does not hold --
+# and this stops it again and keeps it from starting at boot.
+systemctl disable --now caddy.service caddy-api.service
+
+# The virtual 10 GbE links between test machines are fast only with the
+# kernel's vhost-net, which Debian gives the kvm group alone. Given to the
+# user at the seat, as /dev/kvm already is, it needs no group and no new
+# login.
+# The node exists before its module is loaded -- a static node, made at boot
+# so that opening it loads the module -- and udev has no device to apply a
+# rule to until then: static_node gives the static node the tag as well.
+cat > /etc/udev/rules.d/70-atomos-vhost-net.rules <<'EOF'
+# atomos: the user at the seat may use vhost-net, as they may use /dev/kvm.
+KERNEL=="vhost-net", TAG+="uaccess", OPTIONS+="static_node=vhost-net"
+EOF
+udevadm control --reload
+# At once, for this session; the rule keeps it after a reboot.
+setfacl -m "u:${who}:rw" /dev/vhost-net
+
+# perf may profile one's own processes, the kernel's own default; Debian's
+# 3 forbids even that.
+echo 'kernel.perf_event_paranoid = 2' > /etc/sysctl.d/60-atomos-perf.conf
+sysctl -p /etc/sysctl.d/60-atomos-perf.conf
+
+echo "host-setup: done"

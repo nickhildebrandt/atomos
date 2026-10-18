@@ -4,9 +4,6 @@ A log, not a rulebook. Anyone who hits something while building that is
 missing, unclear, or contradictory records it here and carries on elsewhere —
 nobody waits for an answer.
 
-Round 14's questions, asked before any of it is built, are on a page of their
-own: [the preflight questions](PREFLIGHT-QUESTIONS.md).
-
 Numbers are sequential and never reused. **Answered questions are removed from
 the body** once their decision lives somewhere durable; the index below keeps
 the number meaningful, because code comments and documents refer to them.
@@ -149,1173 +146,256 @@ the number meaningful, because code comments and documents refer to them.
 | Q-130 | The machine ID lives beside the pool, on the ESP the machine booted from: `atomos-init` reads it there before systemd starts, the installer writes it to every ESP, `atomos-init` a random one where there is none — Q-128's "on the pool" moved on purpose. Built in `atomos-init` — [its machine ID](boot/atomos-init.md#the-machines-id); the installer's half waits for the installer — [decided](planning/decided.md#q-130--the-machine-id-beside-the-pool-on-the-esp) |
 | Q-131 | An encrypted pool's key is derived from the vault's master key with HKDF under a label per pool, stored nowhere: the installer derives it, and the agent at boot. Decided, not built — [decided](planning/decided.md#q-131--an-encrypted-first-pool-opens-with-a-derived-key) |
 | Q-132 | A `wireguard` block written like `ssh`, each peer's address written; `exposure` names only what is not WireGuard, and without it only WireGuard is reachable from outside; `atomos vault wireguard` makes the server's key, its public half in the keys directory. Decided, not built — [decided](planning/decided.md#q-132--how-wireguard-and-the-exposure-block-are-written) |
-| Q-133 | Debian's Caddy; a proxied thing is `<name>.<domain>`; a public certificate by ACME for what is exposed, the internal CA's for everything else. Decided, not built — [decided](planning/decided.md#q-133--the-reverse-proxy) |
-| Q-134 | A root offline in the keys directory, a server intermediate in the vault for Caddy, a client intermediate in the keys directory for the build; `clients: certificate` with `users` in a `reachable_from` entry. Decided, not built — [decided](planning/decided.md#q-134--the-internal-ca-and-client-certificates) |
+| Q-133 | Debian's Caddy; a proxied thing is `<name>.<domain>`; a public certificate by ACME for what is exposed, the internal CA's for everything else. Decided, not built — [decided](planning/decided.md#q-133--the-reverse-proxy) — certificates per service by Q-202 |
+| Q-134 | A root offline in the keys directory, a server intermediate in the vault for Caddy, a client intermediate in the keys directory for the build; `clients: certificate` with `users` in a `reachable_from` entry. Decided, not built — [decided](planning/decided.md#q-134--the-internal-ca-and-client-certificates) — superseded in part by Q-180, Q-181 and Q-201 |
 | Q-135 | dyndns2 and RFC 2136, in a `dyndns` block of its own. Built but for the prober asking the record (Q-169, Q-170) — [decided](planning/decided.md#q-135--dyndns), [the module](modules/dyndns.md) |
 | Q-136 | The journal on the first pool, in a subvolume `atomos-journal`, in memory at most 64 MiB without one; ninety days unless `keep` says, journald's share unless `size` does; the file forwarder with the first program that needs it — and everything logs to the journal. Built — [`journal`](modules/journal.md), [§12d](../CONTRIBUTING.md#12d-everything-logs-to-the-journal); the forwarder is [decided](planning/decided.md#q-136--the-journal) |
 | Q-137 | The operator's own Secure Boot keys where the firmware allows, Microsoft's beside them; shim and a MOK where it does not, the installer deciding per machine; no dm-verity, since the signature covers the root filesystem. Decided, not built — [decided](planning/decided.md#q-137--secure-boot) |
 | Q-138 | The ESP is max(5 GiB, 3 × 1.5 × the UKI + 2 × the configuration files on it); an update writes only where there is room; a start counts once `multi-user.target` is reached with no image unit failed. Supersedes Q-097. The size is built, for every disk a build writes; the rest comes with updates — [decided](planning/decided.md#q-138--the-esps-size-follows-the-uki-replaces-q-097) |
 | Q-139 | The installer: one screen per decision, networks to sockets by plugging in or chosen from a list, and `atomos install --settings <file>` beside it. Decided, not built — [decided](planning/decided.md#q-139--the-installer) |
-| Q-140 | Web apps run on Bun, its LTS or newest stable release pinned at build time; atomos fetches the packages from the lock file and the app's build runs without network. Decided, not built — [decided](planning/decided.md#q-140--web-apps-run-on-bun) |
-| Q-141 | Debian's PostgreSQL, no `version` field; a cluster of another major is left alone and not started. Decided, not built — [decided](planning/decided.md#q-141--postgresql) |
+| Q-140 | Web apps run on Bun, its LTS or newest stable release pinned at build time; atomos fetches the packages from the lock file and the app's build runs without network. Decided, not built — [decided](planning/decided.md#q-140--web-apps-run-on-bun) — superseded by Q-166, Q-167 and Q-206 |
+| Q-141 | Debian's PostgreSQL, no `version` field; a cluster of another major is left alone and not started. Decided, not built — [decided](planning/decided.md#q-141--postgresql) — without a pool, Q-172 |
 | Q-142 | A container's image is fetched at build time and carried in the UKI; the summary says what it costs. Decided, not built — [decided](planning/decided.md#q-142--container-images-are-in-the-uki) |
-| Q-143 | The socket writes additions only, kept on the first pool; it speaks Varlink; the group `atomos-admin` and root may use it. Decided, not built — [decided](planning/decided.md#q-143--the-socket-interface) |
+| Q-143 | The socket writes additions only, kept on the first pool; it speaks Varlink; the group `atomos-admin` and root may use it. Decided, not built — [decided](planning/decided.md#q-143--the-socket-interface) — withdrawn by Q-173 |
 | Q-144 | A prober machine, one namespaced card per network, asks the claims only a network can answer: in the acceptance tests first, then in `build --test` and `atomos test`. Built in the acceptance tests — [the prober](planning/the-prober.md) — and as [`atomos test`](cli.md#atomos-test-image) (§15.9); the rest is [decided](planning/decided.md#q-144--the-prober) |
+| Q-145 | `wtmp`, `btmp` and `lastlog` leave the image; `wtmp.db` stays, a documented exception to the journal rule. Decided, not built — [decided](planning/decided.md#the-system) |
+| Q-146 | `build --test` builds, then tests; without KVM it builds and says why; the test image is derived from the shipped one, lives in the cache, and is never a user's artifact. Decided, not built — [decided](planning/decided.md#the-test-foundation) |
+| Q-147 | A `tests:` block of typed kinds and `command`, run on the machine without a shell. Decided, not built — [decided](planning/decided.md#the-test-foundation) |
+| Q-148 | The disturbed world: the environment disturbed and the recovery checked, what cannot recover recorded with why; pairwise variants in our own suite. Decided, not built — [decided](planning/decided.md#the-test-foundation) |
+| Q-149 | `atomos-first-boot.service` goes; the claim is the machine ID, the ESP's and the same at every boot; a long run that lives weeks. Decided, not built — [decided](planning/decided.md#the-test-foundation) |
+| Q-150 | NTS by default from PTB and Netnod, at least three sources; `time:` for others; plain NTP only by an explicit opt-out that warns. Decided, not built — [decided](planning/decided.md#time-and-names) |
+| Q-151 | dnsmasq validates DNSSEC, `dnssec-check-unsigned` off, measured; an opt-out warns. Decided, not built — [decided](planning/decided.md#time-and-names) |
+| Q-152 | The `dbus` crate (Debian's libdbus) replaces `zbus`, synchronous; §15.8's async exception goes. Decided, not built — [decided](planning/decided.md#dependencies) |
+| Q-153 | Chromium's connections to Google documented and measured with each version; wildcards in the kiosk's allow and deny. Decided, not built — [decided](planning/decided.md#the-kiosk) |
+| Q-154 | The kiosk under `PrivateDevices=yes`, the console, `/dev/dri` and `/dev/input` bound in, a claim on what it can open; a `devices:` list. Decided, not built — [decided](planning/decided.md#the-kiosk) |
+| Q-155 | The flowtable fast path, built under conditions where the research says it pays (Q-195). Decided, not built — [decided](planning/decided.md#the-firewall) |
+| Q-156 | Per client, ceilings on concurrent forwarded connections and on the rate of new ones, on by default, raisable per group. Decided, not built — [decided](planning/decided.md#the-firewall) |
+| Q-157 | The PPPoE simulator a host-side crate of its own, with the ugly cases. Decided, not built — [decided](planning/decided.md#the-test-foundation) |
+| Q-158 | A peer file's endpoint: the `domain`, else a fixed public address, else refused; split tunnel by default; the sensor case tested. Decided, not built — [decided](planning/decided.md#wireguard) |
+| Q-159 | The prober with the real client files, `--peer`, or keys of the test's own; every key and artifact a build makes is tested. Decided, not built — [decided](planning/decided.md#wireguard) |
+| Q-160 | Whether clients reach each other is a property of the network (Q-199); on a wire, the switch's job. Decided, not built — [decided](planning/decided.md#wireguard) |
+| Q-161 | Web services through Caddy on 443, 80 redirecting, their own port closed; `proxied: false` for an own service that is not HTTP. Decided, not built — [decided](planning/decided.md#exposure) |
+| Q-162 | The root ten years, the intermediates a year at most; `atomos vault ca --renew`; a claim sixty days before; set it and forget it. Decided, not built — [decided](planning/decided.md#certificates-and-acme) |
+| Q-163 | Secure Boot keys made with OpenSSL; the crypto rule: the widespread standard, never home-made. Decided, not built — [decided](planning/decided.md#keys) |
+| Q-164 | Unsigned without keys, warned at every build; keys only by `atomos keys secure-boot`. Decided, not built — [decided](planning/decided.md#keys) |
+| Q-165 | Debian's `dbus` on every image. Decided, not built — [decided](planning/decided.md#the-system) |
+| Q-166 | No framework adapters; the web-app preset is a runtime and a target path, always behind Caddy. Decided, not built — [decided](planning/decided.md#apps) |
+| Q-167 | An app is fetched and built in a build environment, its artifact's path given; built again only when its source changed. Decided, not built — [decided](planning/decided.md#apps) |
+| Q-168 | Each runtime's signing key fixed in atomos, its releases pinned in the lock file. Decided, not built — [decided](planning/decided.md#apps) |
+| Q-169 | The test CA only in the test image's trust store; the report says so. Decided, not built — [decided](planning/decided.md#the-test-foundation) |
+| Q-170 | A shadow test vault derived from the user's; the user's keys and secrets always tested. Decided, not built — [decided](planning/decided.md#keys) |
+| Q-171 | Answered by the PostgreSQL model of round 14. Decided, not built — [decided](planning/decided.md#postgresql) |
+| Q-172 | Without a pool PostgreSQL runs in memory, loudly warned. Decided, not built — [decided](planning/decided.md#postgresql) |
+| Q-173 | Void: the socket interface is withdrawn — [decided](planning/decided.md#the-principle) |
+| Q-174 | Void: the socket interface is withdrawn — [decided](planning/decided.md#the-principle) |
+| Q-175 | Root's Podman, `UserNS=auto` per container, hardened by systemd. Decided, not built — [decided](planning/decided.md#containers) |
+| Q-176 | `firewall_driver = "none"`; every container rule in the one ruleset; fixed addresses. Decided, not built — [decided](planning/decided.md#containers) |
+| Q-177 | An image's layers folded into one, no whiteouts; atomos writes Podman's store, tested per Podman version. Decided, not built — [decided](planning/decided.md#containers) |
+| Q-178 | (P-01) SSH only for accounts the configuration enables for it, saying how they authenticate; root by key only; passwords forbidden; `sshd` hardened. Decided, not built — [decided](planning/decided.md#the-principle) |
+| Q-179 | (P-02) `users:` declares every account; service accounts are system accounts; none made in the background. Decided, not built — [decided](planning/decided.md#the-principle) |
+| Q-180 | (P-03) Client certificates optional per site, issued by the app, checked by Caddy and passed on; the first enrolment the app's; ACME untouched, tested. Decided, not built — [decided](planning/decided.md#client-certificates) |
+| Q-181 | (P-04) A client intermediate per issuing app. Decided, not built — [decided](planning/decided.md#client-certificates) |
+| Q-182 | (P-05) The agent becomes `atomos-keyring`. Decided, not built — [decided](planning/decided.md#the-principle) |
+| Q-183 | (P-06) A peer is a device or a site; to the outside only SSH, HTTPS and WireGuard go unwarned. Decided, not built — [decided](planning/decided.md#exposure) |
+| Q-184 | (P-07) The test's parts an extra UKI section, laid over the unchanged root by `atomos-init`. Decided, not built — [decided](planning/decided.md#the-test-foundation) |
+| Q-185 | (P-08) No command builds a test image alone. Decided, not built — [decided](planning/decided.md#the-test-foundation) |
+| Q-186 | (P-09) The full catalogue of test kinds, growing as needed. Decided, not built — [decided](planning/decided.md#the-test-foundation) |
+| Q-187 | (P-10) Every test and disturbance by default; options leave out tests or categories. Decided, not built — [decided](planning/decided.md#the-test-foundation) |
+| Q-188 | (P-11) The long run with a stepped clock and replayed load, under half an hour; the suite under an hour; sections on their own; load tests. Decided, not built — [decided](planning/decided.md#the-test-foundation) |
+| Q-189 | (P-12) A nightly tier, `long`. Decided, not built — [decided](planning/decided.md#the-test-foundation) |
+| Q-190 | (P-13) The network's time server over NTS first, the YAML's as fallback; NTS only to clients; DNSSEC over plain DNS; a captive portal per network. Decided, not built — [decided](planning/decided.md#time-and-names) |
+| Q-191 | (P-14) A validating dnsmasq on every machine; a client may fall back, said in the journal, a router or server never. Decided, not built — [decided](planning/decided.md#time-and-names) |
+| Q-192 | (P-15) AFL-2.1 on §11's list; libdbus linked dynamically. Decided, not built — [decided](planning/decided.md#dependencies) |
+| Q-193 | (P-16) One device vocabulary for the kiosk and services. Decided, not built — [decided](planning/decided.md#the-kiosk) |
+| Q-194 | (P-17) The kiosk's patterns: `*.`, path prefixes, the most specific wins, a tie denies; tested against Chromium. Decided, not built — [decided](planning/decided.md#the-kiosk) |
+| Q-195 | (P-18) The fast path researched first; measured locally and in virtual machines; the owner's connection never disturbed. Decided, not built — [decided](planning/decided.md#the-firewall) |
+| Q-196 | (P-19) The image sets the connection table's size; the ceilings are fixed shares. Decided, not built — [decided](planning/decided.md#the-firewall) |
+| Q-197 | (P-20) `tunnel: full` per peer, refused without a way out. Decided, not built — [decided](planning/decided.md#wireguard) |
+| Q-198 | (P-21) The keys beside the configuration; `--keys` for an image; what could not be checked named. Decided, not built — [decided](planning/decided.md#keys) |
+| Q-199 | (P-22) `clients: together | isolated` per network, `together` by default; no VPN network. Decided, not built — [decided](planning/decided.md#wireguard) |
+| Q-200 | (P-23) No `tls: own`; the exposure rules instead. Decided, not built — [decided](planning/decided.md#exposure) |
+| Q-201 | (P-24) The CA's root in the vault on the machine; the intermediates issued at every boot. Decided, not built — [decided](planning/decided.md#certificates-and-acme) |
+| Q-202 | (P-25) The key strengths; Caddy the one ACME client; Pebble in tests, ZeroSSL in reserve, an expiry watch, CAA checked. Decided, not built — [decided](planning/decided.md#certificates-and-acme) |
+| Q-203 | (P-26) Debian's OpenSSL, dynamically linked. Decided, not built — [decided](planning/decided.md#dependencies) |
+| Q-204 | (P-27) OpenSSL everywhere; rustls goes. Decided, not built — [decided](planning/decided.md#dependencies) |
+| Q-205 | (P-28) OpenSSL first; the rest written here; Nushell's completions dropped; liblzma. Decided, not built — [decided](planning/decided.md#dependencies) |
+| Q-206 | (P-29) Node and Bun; Deno struck. Decided, not built — [decided](planning/decided.md#apps) |
+| Q-207 | (P-30) Void with Deno — [decided](planning/decided.md#apps) |
+| Q-208 | (P-31) A port on 127.0.0.1 by default; `listen: socket` where the app can. Decided, not built — [decided](planning/decided.md#apps) |
+| Q-209 | (P-32) Debian's git in the build environment; secrets only to clone; the commit recorded. Decided, not built — [decided](planning/decided.md#apps) |
+| Q-210 | (P-33) Building on the host is no feature; host commands warn. Decided, not built — [decided](planning/decided.md#apps) |
+| Q-211 | (P-34) The working folder's state is built. Decided, not built — [decided](planning/decided.md#apps) |
+| Q-212 | (P-35) Rust's official toolchain, checked and pinned; `rust-toolchain.toml` honoured. Decided, not built — [decided](planning/decided.md#apps) |
+| Q-213 | (P-36) Global and per-project caches, 50 GB and 20 GB, settable, least recently used first. Decided, not built — [decided](planning/decided.md#apps) |
+| Q-214 | (P-37) `DATABASE_URL` and libpq's variables; `DATABASE_URL_<NAME>` for several. Decided, not built — [decided](planning/decided.md#postgresql) |
+| Q-215 | (P-38) Fixed id ranges and an ident map; pods. Decided, not built — [decided](planning/decided.md#containers) |
+| Q-216 | (P-39) An owner role per database. Decided, not built — [decided](planning/decided.md#postgresql) |
+| Q-217 | (P-40) One block, `apps:`. Decided, not built — [decided](planning/decided.md#apps) |
+| Q-218 | (P-41) Quadlet units under a drop-in of their own; containers hardened by Podman's means. Decided, not built — [decided](planning/decided.md#containers) |
+| Q-219 | (P-42) Container networks declared; addresses derived or set. Decided, not built — [decided](planning/decided.md#containers) |
+| Q-220 | (P-43) The line between forbidden and warned. Decided, not built — [decided](planning/decided.md#exposure) |
+| Q-221 | (P-44) The last bar goes; bytes in words. Decided, not built — [decided](planning/decided.md#the-command-line) |
+| Q-222 | (P-45) One `*.atomos.yaml` in the working directory. Decided, not built — [decided](planning/decided.md#the-command-line) |
+| Q-223 | (P-46) What `atomos init` makes; the vault committed, behind a strong passphrase. Decided, not built — [decided](planning/decided.md#the-command-line) |
+| Q-224 | (P-47) The vault's commands, `show --reveal` among them. Decided, not built — [decided](planning/decided.md#the-command-line) |
+| Q-225 | (P-48) A warning acknowledged only with a reason in the configuration. Decided, not built — [decided](planning/decided.md#warnings) |
+| Q-226 | (P-49) A kiosk as root forbidden; `needs_root` goes. Decided, not built — [decided](planning/decided.md#the-kiosk) |
+| Q-227 | (P-50) The newer decision stands; the older entries say what replaced them. Decided, not built — [decided](planning/decided.md#modules-and-tests) |
+| Q-228 | (P-51) No `third_party` folder; nothing to delete — [decided](planning/decided.md#modules-and-tests) |
+| Q-229 | (P-52) Bounded writers in memory, claimed and driven to their bounds. Decided, not built — [decided](planning/decided.md#the-system) |
+| Q-230 | (P-53) The full module contract. Decided, not built — [decided](planning/decided.md#modules-and-tests) |
+| Q-231 | (P-54) No kiosk restart on hotplug. Decided, not built — [decided](planning/decided.md#the-kiosk) |
 
 ---
 
-## Q-145 — The login records, under the rule that everything logs to the journal
-
-| Field | Content |
-| --- | --- |
-| **Date** | 2026-10-17 |
-| **Area** | the owner's journal rule (2026-10-17), the `apt` and `ssh` modules, the `journal` module to come |
-| **Status** | open — the rest of the rule is built without it; the check that nothing writes a file under `/var/log` excuses these four by name until it is answered |
-
-Looked for on a built image and on a booted machine of every module that runs
-a daemon (2026-10-17): apt's and dpkg's own logs never reach the image, the
-build takes them out, and nothing but the journal writes under `/var/log` —
-except four login records, which are not a service's log but are files of
-their own:
-
-| File | Who writes it | Who reads it |
-| --- | --- | --- |
-| `/var/log/wtmp` | `agetty`, a record for each console at every boot | `last`, which an atomos machine does not have |
-| `/var/log/wtmp.db` | `sshd`, at every SSH login and logout, through libwtmpdb (Debian's `/var/lib/wtmpdb/wtmp.db` links there) | `wtmpdb last`, not installed either |
-| `/var/log/btmp`, `/var/log/lastlog` | nothing: Debian's `base-files` makes them empty, and they stay empty | `lastb`, `lastlog`, not installed |
-
-The journal holds the same events already — `login` and `sshd` say every login
-and every failed one, `systemd-logind` every session, and every boot is one.
-The root filesystem is memory, so each record lasts one boot. `who` and `w`
-read `/run/utmp`, which is the machine's state rather than a record, and no
-answer touches it.
-
-a. **Records, not logs.** They stay, and the check excuses them by name.
-   Nothing to build; but "no file of its own" holds only by a definition.
-b. **Out where it is clean, excused where it is not.** The build takes `wtmp`,
-   `btmp` and `lastlog` out of the image: no package ships them, and the C
-   library never makes `wtmp` itself, so `agetty` then writes nothing. Should
-   a Debian update run `base-files`' script during a build, the files are taken
-   out again after it. `wtmp.db` stays and is excused: `sshd` writes it with no
-   setting that stops it.
-c. **All of them.** As b, and `sshd`'s database kept from being made — a
-   directory where the file would be, so that its write fails, which `sshd`
-   ignores without a word. The rule holds to the letter, by a trick: a
-   directory with a file's name, and a library that fails at every login.
-
-**My recommendation: b.** Three files nothing reads go without a trick; the
-fourth is `sshd`'s own accounting, one row per login, in memory, and the day
-Debian's `sshd` takes a setting for it, it goes too.
-
-## Q-146 — What `atomos build --test` does with an image `atomos test` cannot drive alone
-
-| Field | Content |
-| --- | --- |
-| **Date** | 2026-10-17 |
-| **Area** | Q-144's `build --test`, [`atomos test`](cli.md#atomos-test-image), the acceptance tests |
-| **Status** | open — `atomos test <image>` is built; `build --test` still only builds the test fitting |
-
-Q-144 decided that `atomos build --test` boots what it built beside the prober
-and that a failed claim fails the build. `atomos test <image>` now does exactly
-that run on any image, so `build --test` would be the build and then that run.
-Three things meet it that the run cannot give by itself:
-
-- **A vault that opens at boot.** A machine whose vault opens by a passphrase
-  typed at its console, or handed by the hypervisor, waits at boot for the
-  passphrase. The build carries the vault sealed; nothing in the run knows the
-  passphrase.
-- **What the prober does not stand for yet.** A PPPoE uplink, a trunk; a
-  network bound to no socket. `atomos test` refuses what it cannot wire, and a
-  PPPoE network would come up on nothing.
-- **The acceptance tests** build their images with `--test` in order to boot
-  them their own way: with a PPPoE concentrator, a passphrase typed on the
-  serial line, a screen read back, a second disk. And a machine without KVM —
-  a CI runner in a container — could no longer build a test image at all.
-
-a. **Build, then the run, always.** The passphrase is asked once, as `vault
-   set` asks it (or read from standard input with `--yes`), and handed to the
-   machine the way its vault opens; what the prober cannot stand for is said
-   per claim as not asked; what cannot be wired is refused before the build,
-   as `atomos test` refuses it. A machine without QEMU and KVM cannot build a
-   test image, and is told so before anything is built. The acceptance tests
-   keep `build --test` and gain the generic run before their own boot — about
-   a minute and a half each.
-b. **Build, then the run where it can be run.** As a, but a machine without
-   QEMU or KVM builds the test image and says, as a warning, that it was not
-   run and why — the image is not what failed.
-c. **Two verbs.** `build --test` stays the test fitting and nothing more;
-   `atomos test` runs it; a build that runs it too is asked for in so many
-   words (`atomos build --test --run`, or a verb of its own).
-
-**My recommendation: a.** It is what Q-144 says, and it gives a test image only
-to someone who will know whether it holds. The acceptance tests then prove the
-generic run on every image they build, which is more testing for a minute and a
-half; the runner in a container is the one place that loses, and it was never
-going to boot anything.
-
-## Q-147 — The user's own assertions: their shape in the configuration
-
-| Field | Content |
-| --- | --- |
-| **Date** | 2026-10-17 |
-| **Area** | the schema, the claims, the daemon and the prober; the owner's "Unit Test Your Operating System" (2026-10-17) |
-| **Status** | open — nothing built |
-
-The owner: the user can state assertions of their own. Every claim so far is derived
-from what the configuration declares; the user's own is something only they
-know: the intranet page answers with its title from the private network, a
-backup job leaves a file, a name resolves to the address the office expects,
-port 5432 does not answer from the uplink. Wherever it is written, it should
-travel with the image the way the derived claims do — in `.claims` — be asked
-by the daemon from inside or by the prober from a network, and fail the run
-naming its line.
-
-a. **Typed assertions, in the configuration's words.** A `tests:` block, each
-   entry a name, where it is asked from (a network, or inside when absent),
-   and one of the kinds the daemon and the prober answer — `port`, `route`,
-   `resolves`, `http` (a URL, a status, text it contains), `file` (exists,
-   contains), `unit` (active) — with what is expected:
-
-   ```yaml
-   tests:
-     - name: the intranet answers
-       from: private
-       http: https://intranet.example.com/
-       expect: { status: 200, contains: Lobby }
-     - name: the database is not reachable from outside
-       from: uplink
-       port: tcp/5432
-       expect: closed
-   ```
-
-b. **Commands only.** A program and its arguments (no shell, as §15.7 asks of
-   a variable's command), run inside the test image, and the exit status or
-   text it must print. The most powerful and the least meaningful: nothing is
-   asked from a network, and a failure says only that a command printed
-   something else.
-c. **Both.** The kinds of a, and `command` from b for whatever has no kind —
-   inside only, never through a shell.
-
-**My recommendation: c.** The typed kinds are what makes an assertion
-something atomos understands — the prober can ask it from a network, the
-summary can say what was expected in the configuration's own words — and a
-command is the way out for what nobody has written a kind for yet. Each
-assertion is a claim like the derived ones: `test:<name>`, level 4, its line
-as its origin.
-
-## Q-148 — The derived variations: what the separate run varies
-
-| Field | Content |
-| --- | --- |
-| **Date** | 2026-10-17 |
-| **Area** | `atomos test`, the prober; the owner's "Unit Test Your Operating System" (2026-10-17), the master prompt's pairwise rule |
-| **Status** | open — nothing built |
-
-The owner: atomos also derives, from the context of the file, every sensible
-test permutation by itself, and offers them in a separate atomos test. The
-master prompt asks for pairwise combinations rather than all of them.
-Two different things can vary:
-
-- **The world around one image**: the uplink's DHCP slow or silent, the
-  upstream resolvers down, a network unplugged and plugged back, a PPPoE
-  session dropped and redialled, the machine rebooted, a pool full. One build,
-  several boots; what is asked is whether the claims hold again afterwards —
-  and the ones that cannot, say why.
-- **The configuration**: each optional block and switch on and off — DHCP or
-  a fixed address, tagged or not, a pool or none — pairwise, each combination
-  built and tested.
-
-a. **The world.** `atomos test <image> --variations` boots the same image once
-   per derived condition, the prober changing the world between them.
-b. **The configuration.** `atomos test <config> --variations` derives the
-   pairwise combinations of its switches and builds and tests each.
-c. **Both, the world first.**
-
-**My recommendation: c, the world first.** It tests the user's own image in
-the conditions it will meet, costs boots rather than builds, and the prober
-already stands on every wire. Varying the configuration is mostly a test of
-atomos — the second level of the owner's three — and belongs in our own test
-suite first, where it costs no user a build per combination.
-
-## Q-149 — What `atomos-first-boot.service` is for, now that the identity lives elsewhere
-
-| Field | Content |
-| --- | --- |
-| **Date** | 2026-10-17 |
-| **Area** | the `first_boot:runs_once` claim, Q-114, Q-128, Q-130, [the first boot](planning/the-first-boot.md) |
-| **Status** | open — the claim is reported `unbuilt`; Q-130's half in `atomos-init` is built without it |
-
-Every machine is claimed to have a unit, `atomos-first-boot.service`, with a
-`ConditionPathExists=` where a pool can record that first-boot work happened,
-and without one where nothing can. The claim is from the first schema
-(September 2026), before anything about the first boot was decided; the unit
-was never built, and the claim waited on Q-130. Since then each piece of
-first-boot work found a home that asks about its own state rather than about
-the boot:
-
-- **The machine ID** is on the ESP: `atomos-init` reads it at every boot, and
-  makes one there only where none is (Q-130).
-- **The host key** is in the runtime vault, and made only when the vault holds
-  none (decision 0033).
-- **The runtime vault** is made by the agent where there is none.
-
-Each of those holds after a pool restored from a backup, a disk moved to
-another machine, or a first boot cut off halfway — which a marker saying "the
-first boot happened" would not. No work is left for a marker to guard. Nor
-does systemd's own first boot stand in for one: the image's `/etc/machine-id`
-is empty, which systemd reads as a boot that is *not* the first, with an ID
-made for the boot (`machine-id(5)`, rule 4) — every booted image says so,
-`systemd-firstboot.service` skipped on `ConditionFirstBoot=yes` — and with the
-ESP's ID in the file it stays not the first.
-
-a. **Withdraw the unit and the claim**, and claim instead what the unit stood
-   for: the machine's ID is the one on the ESP and the same on every boot —
-   asked by the daemon against the ESP, and across two boots by the acceptance
-   test.
-b. **Build the unit as a marker**: on a machine with a pool it runs once and
-   records it there; first-boot work to come orders itself before it.
-c. **Leave the claim unbuilt** until some first-boot work needs a marker.
-
-**My recommendation: a.** Work that asks whether its own result is there is
-the sturdier design, and it is the one every piece of first-boot work already
-has; a marker would be a second answer to a question nobody asks any more.
-
-## Q-150 — Authenticated time: NTS, and whose servers
-
-| Field | Content |
-| --- | --- |
-| **Date** | 2026-10-17 |
-| **Area** | the `time` module, §12e's cut of it, every machine's clock |
-| **Status** | open — the rest of the time cut is built without it |
-
-Every atomos machine sets its clock from Debian's pool,
-`2.debian.pool.ntp.org`, over plain NTP: anyone on the path between the
-machine and the pool can tell it any time they like, and a machine whose
-clock is wrong accepts expired certificates, refuses valid ones, and writes a
-journal nobody can order. NTS (RFC 8915) authenticates the time with TLS, and
-chrony on Debian 13 speaks it. The pool does not: an NTS server is a named
-server, and the `time` module decided that choosing somebody's servers is not
-this project's business — the distribution's pool, because nothing in the
-configuration asked for a time source.
-
-Servers with NTS and a public promise behind them: Germany's PTB
-(`ptbtime1.ptb.de` to `ptbtime4.ptb.de`, the legal time of Germany), Sweden's
-Netnod (`nts.netnod.se`), and Cloudflare (`time.cloudflare.com`).
-
-a. **NTS by default, from PTB and Netnod**, two operators of national time in
-   two countries — at least three sources, so that one that lies is outvoted
-   — and a `time:` field to name others, NTS or not, for a network with its
-   own clock.
-b. **The pool, as now, and a `time:` field** to name servers, NTS among them,
-   for whoever asks.
-c. **The pool, as now**, and nothing to configure.
-
-**My recommendation: a.** Time is what every certificate and every log on
-the machine stands on; authenticated time from two national institutes is
-the "secure by default" this project means, and a field for a network with
-its own clock is what such a network needs anyway. The cost is a TLS
-handshake per server at start and every few days.
-
-## Q-151 — Validating DNSSEC on the machine that serves names
-
-| Field | Content |
-| --- | --- |
-| **Date** | 2026-10-17 |
-| **Area** | the `dnsmasq` module, §12e's cut of it |
-| **Status** | open — the rest of the dnsmasq cut is built without it |
-
-A machine that serves a network forwards its clients' questions to the
-resolvers in `dns.upstream`, over plain UDP. Quad9 and its like validate
-DNSSEC themselves and say so in their answer, but nothing checks the answer on
-its way back: anyone on the path between this machine and its resolver can
-change it. dnsmasq can validate DNSSEC itself (`dnssec`, with the root's trust
-anchor Debian ships), so that a forged answer to a signed name is refused here,
-for every client behind it. It needs the clock right, because signatures have
-a validity period — and a machine with no battery-backed clock, or one far
-off, starts up before its clock is set from the network, which it cannot do
-without resolving the time servers' names.
-
-a. **Validate**, with `dnssec-check-unsigned` off (a name that is not signed
-   is answered as before), and with dnsmasq's `dnssec-no-timecheck` until the
-   clock is set — it validates everything but the times, and is told to check
-   those too once chrony has set the clock. Measured for what it costs a
-   query.
-b. **Validate, without the special case**: a machine whose clock is wrong at
-   boot resolves nothing signed until somebody sets it.
-c. **Do not validate**: trust the resolvers' own validation, and the path to
-   them.
-
-**My recommendation: a.** It protects every client of a served network
-against a forged answer on the way from the resolver — the one place the
-resolver's own validation cannot help — and the clock's special case is how
-OpenWrt and others make it work on hardware without a clock.
-
-## Q-152 — zbus 6 and the agent's synchronous D-Bus
-
-| Field | Content |
-| --- | --- |
-| **Date** | 2026-10-17 |
-| **Area** | `atomos-agent`, CONTRIBUTING §15.8, `deny.toml` |
-| **Status** | open — the three advisories are an exception in `deny.toml`, naming this question |
-
-The agent answers NetworkManager's requests for secrets over D-Bus through
-`zbus` 5, under the eighth exception of §15, which grants it *because* zbus's
-blocking API keeps the agent's own code synchronous: the async part runs
-inside the library, on an executor of its own. On 2026-10-17 RustSec marked
-three of zbus 5's parts unmaintained (RUSTSEC-2026-0370 to 0372): zbus 6 took
-them in. zbus 6 has no blocking API any more: a program without an async
-runtime of its own drives it with `zbus::block_on`, which means `async` code
-in the agent, and a new runtime crate, `zruntime`, beside it. zbus 5 still
-gets fixes upstream.
-
-a. **Stay on zbus 5** while it is fixed, the advisories excepted as they are
-   now; move when 5 stops being fixed, or when the exception is rewritten.
-b. **Move to zbus 6**, and §15.8 says instead: zbus and its runtime, driven
-   by `zbus::block_on` from one function of the agent, with no `async`
-   anywhere else in it — checked by the `contract` stage.
-c. **Our own D-Bus client** for the one peer and the one interface the agent
-   speaks: the secret agent's three methods over a Unix socket, without zbus.
-
-**My recommendation: b.** It is where zbus goes; one `block_on` at the edge of
-one function keeps what §15.8 is for — the agent's code synchronous and
-auditable — and the check can hold it to exactly that. c is the smallest
-dependency, but D-Bus's wire format and authentication are a parser and a
-handshake of our own to get right and to fuzz, for one peer.
-
-## Q-153 — What Chromium 155 still sends to Google from a kiosk
-
-| Field | Content |
-| --- | --- |
-| **Date** | 2026-10-17 |
-| **Area** | the `kiosk` module, §12e's cut of it |
-| **Status** | open — the rest of the kiosk cut is built without it |
-
-Measurement 0042: with `--disable-background-networking`,
-`--disable-component-update`, the cut's switch and every policy that bears on
-it, a kiosk on Chromium 155 still reaches three of Google's services as it
-starts, and keeps one connection open: `accounts.google.com` (the list of
-signed-in accounts, asked by a metrics recorder), `update.googleapis.com` (the
-check for the on-device model's component, registered at every start) and
-Google's messaging service (`android.clients.google.com`, and
-`mtalk.google.com` on port 5228, held open for news about a user's cloud
-policy). The Playwright project, which drives the same Chromium, found no
-switch and no policy for any of the three, and proposed fixes upstream. A
-kiosk sends nothing of its page to them, but every one tells Google, and the
-network, that a Chromium runs here, and the messaging connection never closes.
-
-a. **Point Chromium's own endpoints for them nowhere**, with the switches that
-   set them: `--gaia-url`, `--gcm-checkin-url`, `--gcm-registration-url`,
-   `--gcm-mcs-endpoint`, and the component updater's `url-source`, each at the
-   discard port on the loopback. They move Chromium's own services and not
-   what a page loads — a page that uses Google's sign-in still reaches it —
-   but they are switches for Chromium's tests, with no promise kept between
-   versions; measured again with each Chromium Debian ships.
-b. **Refuse the names in Chromium's own resolver**: `--host-resolver-rules`
-   maps the three to nothing, except where the page or `allow` names one. A
-   page that loads a script from one of them without going there — Google's
-   sign-in library comes from `accounts.google.com` — loses it.
-c. **Wait for Chromium**: the kiosk's page says what is sent, the measurement
-   is repeated with each Chromium Debian ships (§12e's regular check), and the
-   fixes are taken when they land.
-
-**My recommendation: a, with c's measurement.** It is the one that leaves a
-kiosk's network showing its page's origins and nothing else, which is what
-Q-113 means a kiosk to be, without taking anything from a page; the switches
-have kept their names for years, and the regular measurement is what notices
-when one stops working.
-
-## Q-154 — The kiosk's processes run outside its unit's cgroup
-
-| Field | Content |
-| --- | --- |
-| **Date** | 2026-10-17 |
-| **Area** | the `kiosk` module, `systemd-unit`'s session, §12 |
-| **Status** | open — the pages say what holds and what does not |
-
-Measurement 0042: Weston and Chromium do not run in `atomos-kiosk.service`'s
-cgroup but in `session-c1.scope`, which logind makes for the session the unit
-opens: `pam_systemd` moves the process there (`pam_systemd(8)`, systemd 257).
-Everything systemd enforces when it starts a process — namespaces, the system
-call filter, capabilities, `NoNewPrivileges`, the read-only file system — the
-browser inherits wherever its cgroup is. What systemd enforces through the
-unit's cgroup does not reach it, and of the kiosk unit's that is the device
-policy: `DeviceAllow=/dev/tty1 rw` closes it on the unit, and nothing closes
-it on the scope or the account's slice. The kiosk's processes may open every
-device node their account may — `/dev/dri/card0`, which logind gives the
-seat's session, and a camera or a sound card would be the same. Chromium's own
-policy refuses a page the camera, the microphone and every device chooser; a
-browser that a page has taken over is held only by the namespace and the
-system call filter. A kiosk that runs as root and drives hardware has the same
-gap, and the device policy as written would take its hardware away if it did
-reach it.
-
-a. **The account's slice carries the device policy**: a drop-in for
-   `user-<uid>.slice`, with the uid the account got in the image, granting
-   what the unit grants. Not for a kiosk that runs as root: root's slice holds
-   every root session.
-b. **The devices in the unit's namespace**: `PrivateDevices=yes`, with the
-   console, `/dev/dri` and `/dev/input` bound in — Weston's seat library needs
-   the nodes there to ask logind for them by number, and logind opens them —
-   which every process inherits whatever cgroup it is moved to. A camera, a
-   sound card, a USB device or a `hidraw` node is then not there to open. A
-   kiosk that runs as root keeps every device, as it does now, and its page
-   says so.
-c. **No logind session**: the seat through `seatd` rather than logind, so that
-   nothing moves the processes. A redesign of the session (Q-109).
-
-**My recommendation: b.** It holds where the processes are, for every process
-the unit starts, and needs nothing the build does not know; a, which keeps the
-cgroup's policy, has to know a number the image decides and cannot cover
-root. Either comes with a claim that asks the running machine where the
-kiosk's processes are and what they can open, rather than what the unit says.
-
-## Q-155 — A fast path for forwarded connections
-
-| Field | Content |
-| --- | --- |
-| **Date** | 2026-10-17 |
-| **Area** | the `firewall` module, §12e's cut of it |
-| **Status** | open — the rest of the firewall cut is built without it |
-
-Every packet a router forwards goes through routing, connection tracking and
-the forward chain, every limit in it included. nftables' flowtable moves a
-connection, once established, to a fast path at the ingress hook that skips
-all of that. Measurement 0043 found two things against doing it the simple
-way. A flowtable names its devices, and Linux 6.12 refuses
-one on a device that does not exist yet — and with it the whole ruleset: one
-boot of the measurement's router loaded it, another did not, and a VLAN, a
-bond or a PPPoE session, which NetworkManager makes later, never would. And a
-connection in the fast path no longer passes the forward chain, so the
-limits of a route, a group or a client stop counting it. What it would save
-the measurement could not show: on its virtual hardware 3.2 Gbit/s across the
-router took a tenth of its processors, and the bottleneck was the wire.
-
-a. **A fast path for what no limit applies to, kept apart from the
-   ruleset**: a second table, loaded by a unit of its own once NetworkManager
-   has brought the networks up, naming the devices they have; only between
-   two networks no rate anywhere touches. If it fails to load, the router is
-   as fast as it is now and as safe.
-b. **No fast path**: every packet through the forward chain, as now.
-c. **The card's own offload as well**, where a card can do it (`flags
-   offload`) — after a, on hardware that has it.
-
-**My recommendation: b now, and a once it is measured on hardware where
-forwarding is the bottleneck** — a small router on a gigabit line, with
-small packets. The ruleset that keeps the machine safe must never depend on
-what appears later, and a speed nobody has measured is not worth a second
-table to keep in step with the first.
-
-## Q-156 — How many connections one client may have forwarded
-
-| Field | Content |
-| --- | --- |
-| **Date** | 2026-10-17 |
-| **Area** | the `firewall` module, §12 (every rate limit on by default) |
-| **Status** | open |
-
-Every connection a router forwards takes an entry in its connection-tracking
-table, which the kernel sizes from memory: 65,536 on the measurement's 2 GiB
-router (0043). The table is one for every client of every network. One
-client opening connections as fast as it can — an infected laptop on the
-guests' network, a peer-to-peer program — fills it, and from then on no new
-connection is tracked anywhere: every network's new connections fail until
-entries time out. What reaches the machine itself has a ceiling per client
-(§12); what it forwards has only the rates the operator declared, which count
-bytes or packets and not connections.
-
-a. **A ceiling on the connections a client holds**: `ct count over N` per
-   source address on every route, with N a share of the table — a sixteenth,
-   say — so that no one client can take more than that.
-b. **A ceiling on how fast a client opens them**: new forwarded connections
-   per second per address, with a burst, as the openings into the machine
-   have.
-c. **Both**, each with a default nobody has to switch on and room for the
-   operator to raise it for a group.
-d. **Neither**: the table's size is the limit, and memory raises it.
-
-**My recommendation: c**, with each number measured before it is chosen —
-what an ordinary client holds and opens, and what fills the table — as the
-openings' ceilings were. It is §12's own rule
-applied to the one place it does not yet reach.
-
-## Q-157 — How the prober stands for a provider the machine dials PPPoE to
+## Q-232 — An app that names no account, now that nothing is made in the shadow
 
 | Field | Content |
 | --- | --- |
 | **Date** | 2026-10-18 |
-| **Area** | the prober (Q-144), §3, §7 |
-| **Status** | open — a PPPoE network's claims are reported as not asked until then |
+| **Area** | `apps:` (Q-217), `users:` (Q-179), CONTRIBUTING §6a "Nothing is made in the shadow" |
+| **Status** | open — the rest of W1 goes on without it |
 
-The prober now stands on every kind of network but one: a network the machine
-reaches over a PPPoE session. To stand for the provider there it has to answer
-PPPoE's discovery and run the session — Ethernet frames of types the kernel
-hands to no ordinary socket — and then carry the session's IP packets to the
-world it stands for, the resolvers and the listeners on their addresses.
-§7 has every simulator be our own Rust, and model the ugly cases: a session
-that drops, and a different address when it comes back. The acceptance tests
-have such a concentrator already, on the host side of a wire, through QEMU's
-datagram sockets. In the prober it would need packet sockets and a TUN device,
-which Rust's standard library does not offer; the test daemon uses the
-standard library alone, and like every crate but `atomos-init` forbids
-`unsafe` (§3).
+Today a service that names no `user` runs with systemd's `DynamicUser=yes`:
+systemd invents an account when the service starts and forgets it when it
+stops — nothing in `/etc/passwd`, an id from a range of its own, files it
+writes owned by nobody afterwards. `atomos-dyndns` runs that way too
+([the audit](planning/round-14.md#w1--take-away) found it, among the things
+atomos makes without a line in the configuration). Q-179 says no account is
+made in the background; §6a allows what is documented and argued.
 
-a. **In the prober, through a dependency** that wraps the system calls —
-   `nix`, for packet sockets and TUN — the daemon's first.
-b. **In the prober, through a second exception to §3**: a system call module
-   of the daemon's own with `unsafe`, as `atomos-init` has.
-c. **On the host side of the wire**: the concentrator the acceptance tests
-   have, moved into a crate both they and `atomos test` use, ends the session
-   and hands its IP packets on over a second wire to the prober, which stands
-   on it for the world as it does on any public network. No `unsafe` and no
-   new dependency: it talks to QEMU's sockets. `atomos test` would carry it —
-   a simulator in a program that ships, as the prober already is.
-d. **Leave PPPoE networks unasked.**
+a. **`DynamicUser` stays, and is said**: for atomos's own services, and for an
+   app without state that names no account, printed as a derived decision at
+   every build and documented on the apps page. It is the most confined way
+   systemd has to run something — no account that outlives the service, no
+   file it can leave behind for another service.
+b. **Every app names an account of `users:`**, `service: true`; a missing one
+   is a build error. atomos's own services keep `DynamicUser`, documented.
+c. **Every service, atomos's own included, gets an account of `users:`**.
 
-**My recommendation: c.** One PPPoE simulator for the acceptance tests and for
-`atomos test`, the one that already models the provider, made to model its
-ugly cases once; §3 stays as it is, and the world past the session stays the
-prober's, so a PPPoE gateway's routes, ports and resolvers are asked exactly
-as an Ethernet gateway's are.
+**My recommendation: a.** It is the safer default and nothing is hidden: the
+decision is printed, the page says it, and an app that needs a fixed account
+— one that keeps files across restarts — names one.
 
-## Q-158 — What a generated WireGuard client configuration says
+## Q-233 — The fast path, after the research
 
 | Field | Content |
 | --- | --- |
 | **Date** | 2026-10-18 |
-| **Area** | the `wireguard` block (Q-132), its `key: generate` peers |
-| **Status** | open — the block, the server and the firewall are built without it; a peer's configuration file waits for it |
+| **Area** | the `firewall` module (Q-155, Q-195) |
+| **Status** | open — nothing of it is built; W4's other firewall work goes on |
 
-A peer whose key is `generate` is handed a configuration file by the build
-(Q-132 3a): its private key, its address, the server's public key — and two
-things Q-132 does not say.
+Q-195 asked for research first, and to build the flowtable fast path if the
+general consensus is positive; Q-155 set the conditions: no security
+disadvantage, no limit ever bypassed, the firewall never failing for a
+missing device.
 
-**1. The endpoint**, where the peer sends its packets. The machine's public
-address may be one it is handed (DHCP, PPPoE) and changes; the instance's one
-`domain` names it if the operator points it there, which DynDNS (Q-135)
-keeps current.
+**What the research found** (sources read, 2026-10-18):
 
-a. **The instance's `domain`**, and where there is none the public network's
-   static address; a configuration with neither and a `key: generate` peer is
-   refused, naming both.
-b. **A field of its own**, `wireguard[].endpoint`, required with a
-   `generate` peer.
-c. **Leave it out** of the file, for the person to fill in.
+- **It is a legitimate, upstream-maintained fast path that pays where the
+  processor is the bottleneck** — small router SoCs, many small packets. On
+  x86 at gigabit speeds the gain is mostly processor time, not throughput:
+  [the kernel's documentation](https://docs.kernel.org/networking/nf_flowtable.html);
+  a VyOS box at 100 GbE went from 5.0 to 8.6 Mpps with 64-byte packets and
+  showed "no real improvement with a few hundred TCP flows"
+  ([scottstuff.net](https://scottstuff.net/posts/2025/01/13/vyos-on-a-minisforum-ms-01-part-4/));
+  firewalld measured about 59 % more forwarding
+  ([firewalld](https://firewalld.org/2023/05/nftables-flowtable)).
+- **Nobody turns it on by default**: OpenWrt's `flow_offloading` defaults to
+  0 ([OpenWrt](https://openwrt.org/docs/guide-user/firewall/firewall_configuration)),
+  firewalld's `NftablesFlowtable` to off
+  ([firewalld.conf](https://firewalld.org/documentation/man-pages/firewalld.conf)),
+  VyOS makes it a rule of its own
+  ([VyOS](https://docs.vyos.io/en/rolling/configuration/firewall/flowtables.html));
+  Debian's and Proxmox's documentation do not mention it.
+- **What it gives up**: once a connection is offloaded, its packets skip
+  prerouting, forward and postrouting — counters, limits, quotas and logging
+  there stop seeing them — and the kernel switches both directions to
+  liberal TCP tracking, no longer checking sequence windows
+  ([nft_flow_offload.c, 6.12](https://github.com/torvalds/linux/blob/v6.12/net/netfilter/nft_flow_offload.c)).
+  The device list is fixed when the table loads; a device made later is left
+  out. The flowtable code had several CVEs fixed in 6.12 point releases up to
+  6.12.113 this year, and two still open in Debian's tracker
+  ([CVE-2026-74695](https://security-tracker.debian.org/tracker/CVE-2026-74695)).
 
-**2. What the peer sends through the tunnel** (`AllowedIPs`). The peer is on
-the network it joins, and that network's routes apply to it (Q-017); where
-one of them leads to the public network, the peer *may* reach the internet
-through the machine.
+**What it does here** ([measurement
+0045](measurements/0045-the-flowtable-on-veth.md), three namespaces on veth
+pairs, a forward chain in atomos's shape): one TCP stream about 8 % faster,
+eight streams about 10 %, 64-byte UDP 44 % more packets a second. On veth the
+processor is always the bottleneck; on real cards at the speeds atomos's
+routers forward, it rarely is.
 
-a. **The networks it may reach, and nothing else** — the network itself and
-   every one a route from it leads to that is not public: the peer's own
-   internet stays its own (split tunnel).
-b. **Everything it may reach**, the internet included where a route leads
-   there (full tunnel): every packet of the device through the office.
-c. **A field**, per peer or per entry, choosing between the two.
+So the consensus is positive **as an option**, and Q-155's first condition
+cannot be met in full: liberal TCP tracking is a small security disadvantage
+by construction, and the code path brings its own history of CVEs.
 
-**My recommendation: 1a and 2a.** The domain is the one name the instance has
-for the outside, and what DynDNS keeps current; a static public address is the
-one alternative that does not move. A split tunnel is what a person who joins
-the office network expects, costs the office no bandwidth for their browsing,
-and still lets the routes out apply to the peer when it sends through the
-tunnel on purpose; a full tunnel, should someone want one, is a change to one
-line of a file that is theirs.
+a. **Build it as an opt-in per route**: a field `fast_path: true` on a route
+   no rate touches, refused on one a rate does; a table of its own loaded once
+   the networks are up; warned at every build, naming liberal TCP tracking;
+   a test that every limit still holds.
+b. **Do not build it**: at the speeds atomos's machines forward, the gain is
+   processor time they have to spare, and the cost is a weaker check.
+c. **Build it as Q-155 said, on by default** where no limit applies, with the
+   liberal tracking accepted and documented.
 
-## Q-159 — How the prober becomes a WireGuard peer
+**My recommendation: b**, and to ask again when a machine atomos targets is
+measured with forwarding as its bottleneck. If you want it anyway, **a**: an
+operator who needs it says so, and the build says what it costs.
 
-| Field | Content |
-| --- | --- |
-| **Date** | 2026-10-18 |
-| **Area** | the prober (Q-144), the `wireguard` block (Q-132), step 6 of [its plan](planning/wireguard.md) |
-| **Status** | open — the machine's side and its claims are built without it; the claims asked from outside wait for it |
-
-What the machine says about an access is asked on the machine today: the
-tunnel answers on its port, holds a key, lets each peer in from its own
-address. Whether a peer **gets through** — a handshake from the public network,
-then a connection through the tunnel to what the network's routes allow and
-nothing else — can only be asked by a peer, from outside, which is the
-prober's place. A peer is a private key whose public half the image holds, and
-the image holds only public halves: the prober has to be given a private key
-from somewhere.
-
-a. **The file a `generate` peer is handed** (Q-158). `atomos test` is told
-   where the configuration's keys are, and stands as each generated peer with
-   the very file its person gets — so the file is proven as well as the
-   machine. A peer whose key is written has no private half anywhere atomos
-   is; its claims from outside are reported as not asked, saying why.
-b. **A peer of the test build's own.** `atomos build --test` (Q-146) adds
-   to every access one peer more, whose pair the harness makes, at an address
-   it picks outside the pool and every declared one. Every test image is then
-   asked, whatever its peers' keys; the image under test has a peer the
-   production image does not.
-c. **A key handed to the command**, `atomos test <image> --peer
-   <network>/<name>=<private key file>`, for a peer whose key is written:
-   somebody holding a device's private half lends it to the test.
-
-**My recommendation: a, and c beside it.** The prober then asks exactly what a
-person's device would do, with what a person is given, and nothing is added to
-the image for the test. c covers the written keys for whoever wants them
-asked, at no cost to anyone who does not. b tests every image without anybody
-doing anything, which is its strength, but it puts a peer into the image under
-test that the production image does not have — an access whose rules differ
-by one entry from the one being vouched for.
-
-## Q-160 — Whether a tunnel's peers reach each other
+## Q-234 — My recommendation for `dnssec-check-unsigned` in Q-151 was wrong
 
 | Field | Content |
 | --- | --- |
 | **Date** | 2026-10-18 |
-| **Area** | the `wireguard` block (Q-132), the firewall's forward chain (§11b) |
-| **Status** | open — built as b until answered: nothing crosses from a tunnel back into it |
+| **Area** | the `dnsmasq` module (Q-151, Q-190, Q-191) |
+| **Status** | open — W4's DNSSEC waits for it; everything else goes on |
 
-Hosts on one wire reach each other with nothing between them; the machine
-never sees their traffic. Two peers of one access do not: every packet from one
-to the other comes in over the tunnel and goes out over it again, through the
-machine's forward chain — and that chain permits only what a route names, and
-a route is between two networks. So today a peer reaches the machine, the
-hosts on the wire it joins (beside a wire, the tunnel and the wire are let
-through both ways, which is what joining a network means), and whatever the
-network's routes allow; it does not reach another peer.
+Q-151's way a, which you took, said "`dnssec-check-unsigned` off (a name that
+is not signed is answered as before)". The parenthesis was wrong: with the
+check **on**, a name that is not signed is answered as well — dnsmasq first
+proves that it is unsigned, by asking for the chain of `DS` records, which
+costs a few queries more. With the check **off** dnsmasq takes any reply that
+claims to be unsigned as it is. Its manual
+(`man dnsmasq`, `--dnssec-check-unsigned`) calls that "inherently dangerous":
+it "allows everything to appear to be working even when the upstream
+nameservers do not support DNSSEC, and in this case no DNSSEC validation at
+all is occurring".
 
-a. **Peers reach each other**, as clients of one network do (Q-017): the
-   tunnel is let through to itself, for a network of the VPN's own and for one
-   beside a wire.
-b. **They do not** — a road warrior's VPN, where each device reaches the
-   office and nothing of its fellow devices — and a configuration that wants
-   them to says so with a field.
-c. **Beside a wire they do, in a network of its own they do not**: beside a
-   wire every host reaches every other already, peers through the machine
-   included; a network of the VPN's own is the separate one.
+That collides with Q-190 and Q-191: a router that strips the signatures
+would go unnoticed — no defined behaviour, no message — and a machine in the
+router role would fall back silently, which Q-191 forbids.
 
-**My recommendation: c.** Beside a wire, a peer already reaches the wire's
-hosts and they reach it; keeping two peers apart there protects nothing a
-host on the wire is not already exposed to, and surprises whoever expects the
-network they joined. A network of the VPN's own is what somebody declares when
-they want the devices kept to themselves — the laptops of the road, each
-reaching the office — and there the stricter answer is the one that does not
-have to be asked for.
+a. **The check on**, dnsmasq's own default: a stripping upstream makes signed
+   names fail, which the router role wants. A client's fallback (Q-191) is
+   then a small piece of its own: on a network where signed names fail and
+   the upstream answers no `DS` at all, dnsmasq is told to stop validating for
+   that network, with a journal line, and to start again on the next. The
+   cost of the extra queries measured, as Q-151 asked.
+b. **The check off**, as decided: fast, and no protection against a forged
+   unsigned answer or a stripping router; Q-190's test would find "nothing
+   noticed".
 
-## Q-161 — What a service's `reachable_from` means once the reverse proxy exists
+**My recommendation: a.** Without it the validation protects against much
+less than it seems to, and the stripping router — the case you asked to be
+tested — is exactly the one it misses.
 
-| Field | Content |
-| --- | --- |
-| **Date** | 2026-10-18 |
-| **Area** | `services` (Q-133, master prompt §13), the firewall's openings |
-| **Status** | open — the reverse proxy waits for it; the internal CA (Q-134) does not |
-
-Two places say two things. The master prompt (§13) and the schema's page say
-a thing reachable from a network is reached **through the reverse proxy**, and
-never gets an open port of its own unless the configuration says so
-additionally. The code, built before there was a proxy, does what the services
-page says: `port` is "the TCP port it listens on, for the firewall to open",
-and the firewall opens it on each network in `reachable_from` — the
-acceptance tests ask exactly that (`services:reachable/<name>/from/<network>`
-on the port itself).
-
-Once Caddy is there (Q-133), one of them has to give way, and the proxy cannot
-carry everything: Debian's Caddy proxies HTTP, and a service speaking anything
-else — MQTT, a database's own protocol, a game server over UDP — cannot be put
-behind it.
-
-a. **Through the proxy by default, a port by saying so.** A service with
-   `port` and `reachable_from` is `<name>.<domain>` on 443 from those
-   networks, Caddy forwarding to the port on this machine, and the port itself
-   opened to no network. A service that is not HTTP says `proxied: false` and keeps
-   today's behaviour — its port, from those networks.
-b. **A port by default, through the proxy by saying so**: today's behaviour
-   stays, and `proxied: true` puts a service behind Caddy.
-c. **By protocol**: `protocol: http` (proxied) or `protocol: tcp` (its port),
-   required with `port`, no default.
-
-Either way the instance needs its `domain` for a proxied service, and a
-configuration with a proxied service and no `domain` is refused, naming both.
-
-**My recommendation: a.** It is what §13 and the schema promise — "there is
-no second way to accidentally open a port" — and what most services are: a
-web interface, an exporter, an API. The service's own port is then reached
-by Caddy alone, and the service gets TLS, rate limits, size limits and
-timeouts from Caddy without saying anything, and is named rather than
-numbered. The non-HTTP service is the
-exception, and the exception is the one that says so.
-
-## Q-162 — How long the internal CA's certificates live, and how one is renewed
+## Q-235 — How the long tier runs every night
 
 | Field | Content |
 | --- | --- |
 | **Date** | 2026-10-18 |
-| **Area** | the internal CA (Q-134), `atomos vault ca` |
-| **Status** | open — the CA is built with b's lifetimes until answered; renewing is not built |
-
-Q-134 settled the shape: a root whose key never leaves the keys directory, a
-server intermediate whose key is in the vault and handed to Caddy, a client
-intermediate whose key signs each person's certificate at build time. It did
-not settle how long each lives. Caddy's own local CA, for comparison, makes a
-root for 3600 days and an intermediate for 7, renewing the intermediate itself
-with the root's key (`modules/caddypki/ca.go` at v2.6.2) — which atomos does
-not give it: the root's key is offline, so an intermediate that expires is
-renewed by the operator, with the keys directory, and a new image.
-
-The server intermediate's key is the one on the machine. Whoever takes it can
-issue certificates for the instance's names — the CA restricts the
-intermediate to the instance's domain (name constraints), so for nothing else
-— until it expires: there is no revocation list anybody would check.
-
-a. **Ten years each** (3600 days, as Caddy's root): nothing to renew within a
-   machine's life; a key taken from the machine is good for the rest of it.
-b. **The root ten years, each intermediate one**, renewed by `atomos vault ca
-   <configuration> --renew` from the root's key, with a claim on the machine
-   that fails sixty days before the server intermediate expires — loud, and
-   early enough for a planned update.
-c. **The root ten years, intermediates two years**, as b otherwise.
-
-**My recommendation: b.** A year bounds what a key taken from a machine is
-worth after the machine is cleaned up, and renewing once a year beside an
-update is a routine an operator can keep; the claim makes forgetting it a
-failed test long before it is a failed handshake. The client intermediate
-signs only at build time, from the keys directory, and could live as long as
-the root — kept equal to the server's here so that one renewal does both.
-
-## Q-163 — How the Secure Boot keys are made
-
-| Field | Content |
-| --- | --- |
-| **Date** | 2026-10-18 |
-| **Area** | `atomos keys secure-boot` (Q-137), §4 |
-| **Status** | open — the build signs with a db key it is given; making the keys waits for it |
-
-Firmware verifies what it boots against X.509 certificates in its db, and
-what every firmware takes is RSA — 2048 bits, the size the UEFI specification
-asks every implementation to support; elliptic curves are optional there, and
-many machines' firmware refuses them. The build signs with `ring`, which signs
-with an RSA key it is handed but makes none. So whatever makes PK, KEK and db
-is new:
-
-a. **`aws-lc-rs`** as `rcgen`'s backend for these three: AWS's fork of
-   BoringSSL, a C library built with its own CMake — rejected for X25519 in
-   decision 0035 as a second build system for one function, and the same here.
-b. **RustCrypto's `rsa`**, pure Rust, for making the keys alone, the signing
-   staying `ring`'s. It carries an advisory (RUSTSEC-2023-0071, the Marvin
-   attack: a timing side channel in its decryption) with no patched release as
-   of 2026-09-12; making a key is not what it is about, and nothing would
-   decrypt or sign with the crate — so `deny.toml` would carry a reasoned
-   exception, as it does for zbus (Q-152).
-c. **The operator's own**: `atomos keys secure-boot --import <directory>` takes
-   keys made with OpenSSL, the command printed beside it, and atomos makes
-   none.
-
-**My recommendation: b**, with the exception written down. The keys are made
-once, on the operator's machine, and no attacker times that; c moves the most
-consequential keys of the machine into a hand-run step that atomos cannot
-check was done well.
-
-## Q-164 — What a build does without Secure Boot keys
-
-| Field | Content |
-| --- | --- |
-| **Date** | 2026-10-18 |
-| **Area** | the build's UKI (Q-137) |
-| **Status** | open — built as a until answered |
-
-Q-137 says the build signs every UKI with the db key. Until the operator has
-made the keys, there is none.
-
-a. **The build signs when the keys directory holds the db key**, and otherwise
-   writes the UKI unsigned, saying so in its summary; the installer will not
-   turn Secure Boot on for an unsigned image.
-b. **Every build needs the keys**, and stops without them, naming
-   `atomos keys secure-boot`.
-c. **The build makes them** on its first run, as it makes the keys of
-   `keys: generate` (decision 0013).
-
-**My recommendation: a.** A virtual machine and a network-booted machine
-mostly run without Secure Boot, and a first try of atomos should not begin with
-key ceremony; the summary says which it is, every time. The installer is where
-"this machine boots only what I signed" becomes true, and where its absence
-has to stop something.
-
-## Q-165 — What answers the power button on a machine without D-Bus
-
-| Field | Content |
-| --- | --- |
-| **Date** | 2026-10-18 |
-| **Area** | every image; the `vm` target above all |
-| **Status** | open — found by the Secure Boot acceptance test; nothing changed until answered |
-
-The kernel turns the ACPI power button into an input event, and on a systemd
-machine `systemd-logind` is what acts on it, with `HandlePowerKey=poweroff`.
-logind runs only where there is a D-Bus: its unit's conditions skip it
-otherwise ("no trigger condition checks were met", on a booted image). A
-machine with a network has D-Bus — NetworkManager brings it — and powers off
-when its button is pressed. **A machine with nothing on it does not**: a
-hypervisor's "shut down" (libvirt's, Proxmox's, QEMU's `system_powerdown`)
-presses the button, and the machine goes on running until it is switched off
-hard, journal unflushed.
-
-a. **D-Bus on every image** — Debian's `dbus`, so that logind runs and the
-   button is answered as on any Debian machine: a system bus and its daemon on
-   machines that need nothing else of it.
-b. **A unit of atomos's own** that waits for the power button's key on its
-   input device and starts `poweroff.target`: no bus, a few lines of Rust
-   beside `atomos-agent`, and one more thing of ours where Debian has one.
-c. **Nothing**: a machine without a network is rare, and a hypervisor can stop
-   one hard.
-
-**My recommendation: a.** It is the one way Debian answers the button, already
-on every machine with a network; one more daemon, confined like every other
-(§12), is cheaper than our own reader of input events, and a machine that
-ignores its hypervisor's shutdown is one whose journal is lost on every
-update of the host.
-
-## Q-166 — What atomos does where a framework does not fully work under Bun
-
-| Field | Content |
-| --- | --- |
-| **Date** | 2026-10-18 |
-| **Area** | `web_apps` (Q-140), [the research](web-apps/bun.md) |
-| **Status** | open — `web_apps` is not built; this decides what its adapters do |
-
-The research built and ran the seven frameworks' starters under Bun 1.4.3,
-offline. Three things do not work under Bun that work under Node:
-
-**1. Angular's SSR build** stops at route extraction (`Cannot find package
-'memory:'`); what it builds runs under Bun.
-
-a. **Build Angular SSR with Node**, fetched and checked as Bun is, at build
-   time only — Debian's nodejs (20) is older than Angular 22 takes — and run
-   it with Bun.
-b. **Angular static only** until Angular or Bun fixes it: `ng build` without
-   SSR builds under Bun, and an SSR configuration is refused, naming this.
-
-**2. Vue's type-check** (`vue-tsc`) fails under Bun; Vue's build does not.
-
-a. **Build only** — `vite build`, as the starter's `build-only` script does —
-   type-checking being the developer's, before the commit.
-b. **Type-check with Node**, as in 1a.
-
-**3. SvelteKit's server cannot listen on a Unix socket under Bun**; Nuxt's can,
-Next.js and Angular have no socket at all.
-
-a. **Every app on TCP, on the loopback**, a port of its own the firewall opens
-   to nothing (§12): one way for all seven, the way every one of them runs.
-b. **A socket where the framework and Bun allow it**, TCP elsewhere.
-
-**My recommendation: 1b, 2a, 3a.** A second JavaScript runtime in the build for
-one framework's one mode is a second runtime to fetch, pin, audit and keep
-working; static Angular is served by Caddy alone. A type-check proves nothing
-about the built app that the build does not. And one way for every app to be
-reached is one way to get right — the loopback is closed to every network by
-the firewall's default, and a socket would be a difference between frameworks
-the operator never asked for.
-
-## Q-167 — A web app whose build fetches from the internet
-
-| Field | Content |
-| --- | --- |
-| **Date** | 2026-10-18 |
-| **Area** | `web_apps` (Q-140 2a), the build sandbox |
-| **Status** | open |
-
-Q-140 2a: atomos fetches an app's packages, checked against its lock file, and
-the framework's build runs with no network. The Next.js starter — what
-`create-next-app` makes by default — uses `next/font/google`, which fetches its
-fonts from `fonts.googleapis.com` during the build, and fails offline.
-
-a. **Refused, saying so**: an app whose build reaches the internet does not
-   build, the message names what it fetched and the way out the framework
-   documents (`next/font/local`, the font files in the app).
-b. **An exception for fonts**: the build may reach `fonts.googleapis.com` and
-   `fonts.gstatic.com`, and what it fetched is recorded in the build's record.
-c. **atomos fetches them** before the build, as it fetches packages, and hands
-   them to it.
-
-**My recommendation: a.** A build that fetches is one whose result depends on
-what a server answered that day (§13), and Google's font service learns of every
-build; the framework's own message names the fix, and the fix is two files in
-the app. c makes atomos follow one framework's font loader, which changes with
-each release.
-
-## Q-168 — Where atomos's trust in Bun's signing key comes from
-
-| Field | Content |
-| --- | --- |
-| **Date** | 2026-10-18 |
-| **Area** | `web_apps` (Q-140: Bun "fetched and checked against the project's signed checksums") |
-| **Status** | open |
-
-Bun's releases carry `SHASUMS256.txt.asc`, signed with the key `F3DC C08A
-8572 C074 9B3E 1888 8EAB 4D40 A7B2 2B59` ("Robobun <robobun@oven.sh>").
-keys.openpgp.org serves that key for that address, which it verified by mail;
-Bun's installation page names no key at all.
-
-a. **The fingerprint pinned in atomos**, recorded in a decision with how it was
-   found, and changed only by a commit that says why — a key change upstream
-   then stops builds until somebody looks.
-b. **Fetched each time** from keys.openpgp.org by the address: whoever
-   controls the mailbox controls the key.
-c. **The hash of each Bun release pinned** in the lock file, the signature
-   checked once, when the release is first taken.
-
-**My recommendation: a, with c beside it as Q-140 already has** — the lock
-file pins the release (§13); the pinned fingerprint is what a new release is
-checked against before it is pinned.
-
-## Q-169 — Whom a test image trusts for the HTTPS the prober answers
-
-| Field | Content |
-| --- | --- |
-| **Date** | 2026-10-18 |
-| **Area** | The prober (Q-144) standing for the world; DynDNS (Q-135) over dyndns2 and `address_from` |
-| **Status** | open |
-
-`atomos-dyndns` asks its provider and `address_from` over HTTPS, checked
-against the machine's own trust store — Debian's `ca-certificates`, with no
-exception and no switch (decision 0038). In the acceptance tests the prober is
-the world on the public network, and no CA in that store will sign a
-certificate the prober can present for `dyndns.example.net`. RFC 2136 has no
-such problem: TSIG is the only trust it needs.
-
-a. **A CA of the test's own in the test image's trust store**: the test
-   fitting, which already adds the daemon and the serial console, appends one
-   certificate to `/etc/ssl/certs/ca-certificates.crt` — a CA made for the run
-   — and the prober's HTTPS answers with certificates it signs. Every later
-   service that reaches the world over HTTPS (the reverse proxy's ACME, Q-161)
-   is asked the same way. The test image then trusts one CA more than the
-   image that ships, and says so in its report.
-b. **`SSL_CERT_FILE` in the unit of a test image**, pointing at a bundle with
-   the test's CA beside Debian's: the trust store stays as it ships, the unit
-   under test does not.
-c. **Neither**: dyndns2 and `address_from` are held to the in-process tests
-   (a server on the loopback, plain HTTP) and to nothing booted; the prober
-   asks RFC 2136 alone, and a dyndns2 claim fails as `not asked:`.
-
-**My recommendation: a** — the unit, the program and the store are the ones
-that ship; what differs is one certificate in a file the fitting already
-writes beside, and the same answer serves every HTTPS client after this one.
-An image tested without the fitting (`atomos test` on a shipped image) answers
-these claims `not asked:` and says why.
-
-## Q-170 — Whether the prober holds the provider's secret
-
-| Field | Content |
-| --- | --- |
-| **Date** | 2026-10-18 |
-| **Area** | The prober (Q-144) as the DynDNS provider; the vault (§12, decision 0033) |
-| **Status** | open |
-
-Standing for the provider, the prober believes an update the way the provider
-does: the dyndns2 account's password, or the TSIG key the update is signed
-with — both entries of the vault. The build never writes a secret outside the
-vault, and the test image carries none the shipped one does not.
-
-a. **Handed to the prober by the harness**: the acceptance test — and
-   `atomos test`, where it is given the vault and its passphrase — reads the
-   entry and hands it to the prober through QEMU's firmware configuration
-   device, beside the claims and the world; never into either image. Without
-   them, the claim is answered from what arrives alone and says that the
-   signature was not checked.
-b. **Never held**: the prober checks that an update for the domain arrived
-   with the machine's public address, and not its signature or password; the
-   signing is held to `nsupdate` in the program's own tests (decision 0038).
-
-**My recommendation: a** — a provider that took any update would pass a
-machine signing with the wrong key, which is the one failure a booted test
-should find; the secret goes from the harness to the prober and nowhere else.
-
-## Q-171 — What the `postgres` block says
-
-| Field | Content |
-| --- | --- |
-| **Date** | 2026-10-18 |
-| **Area** | PostgreSQL (Q-141, master prompt §20); [the plan](planning/postgresql.md) |
-| **Status** | open |
-
-Q-141 took `version` out of the planned `postgres: version, databases`. What a
-database is, and who reaches it, is not said yet. Debian makes a cluster's
-access `peer` over the socket — the operating system's account is the role,
-and no password exists — and `scram-sha-256` over TCP, which is not offered
-until network access is built.
-
-a. **A database belongs to a service, by name**; the service's account is
-   its role, over the socket, by `peer`:
-
-   ```yaml
-   postgres:
-     subvolume: postgres          # where the cluster is kept, as a service's is
-     databases:
-       - name: intranet
-         owner: intranet          # a service under `services` (later `web_apps`)
-   ```
-
-   The owning service is given local sockets even where it is `isolated`,
-   and nothing else reaches the database. No secret anywhere.
-b. **Roles of their own, with passwords from the vault** (`scram-sha-256` over
-   the socket): `roles: [{name, password: vault:…}]` and `databases: [{name,
-   owner: <role>}]`; any program that knows a password connects.
-c. **Both**: a service by name, or a role with a password for a program that
-   is not a service atomos runs.
-
-**My recommendation: a** — the account systemd runs the service as is already
-its identity, `peer` is how Debian makes a cluster, and a password that does
-not exist cannot leak; b can be added later beside it without changing a.
-
-## Q-172 — PostgreSQL on a machine without a pool
-
-| Field | Content |
-| --- | --- |
-| **Date** | 2026-10-18 |
-| **Area** | PostgreSQL (Q-141); stateless machines (Q-114) |
-| **Status** | open |
-
-A machine without a pool keeps nothing between boots (Q-114); its root file
-system is the image in memory.
-
-a. **Refused**: a `postgres` block needs a pool to keep its cluster on, and
-   the check says so — a database that is gone at every boot is not what the
-   block says.
-b. **In memory, said so**: the cluster is made at every boot and lost at every
-   stop, and the build's summary says it, as it says a journal kept in
-   memory.
-
-**My recommendation: a** — the one use of b, a scratch database for tests,
-is a service of the test's own rather than a machine's database.
-
-## Q-173 — How an addition takes effect on the running machine
-
-| Field | Content |
-| --- | --- |
-| **Date** | 2026-10-18 |
-| **Area** | The socket (Q-143, master prompt §28); [the plan](planning/the-socket.md) |
-| **Status** | open |
-
-Q-143 has the agent keep what is added and stop at boot over a clash. A peer
-reaches NetworkManager over D-Bus, which the agent already speaks. A client
-reaches the firewall's set and, bound to its hardware, dnsmasq's
-reservations — neither of which the agent can touch today: it holds no
-capability and opens local sockets alone (0.9).
-
-a. **Files the services read, and systemd asked to reload them.** The
-   ruleset includes `/run/atomos-agent/firewall/*.nft` — nothing there at
-   early boot, which nft takes as no error — and dnsmasq reads
-   `/run/atomos-agent/hosts/` as files appear. The agent writes them, asks
-   systemd over D-Bus to reload `nftables.service`, and gains no capability;
-   at boot it writes them before NetworkManager starts, as it opens the vault
-   before. A reload replaces the ruleset as one transaction; established
-   connections stay.
-b. **The agent changes the running state itself**: the set's element over
-   netlink, which needs `CAP_NET_ADMIN` and netlink sockets in its unit —
-   faster than a reload, and the one root process that holds the keys gains
-   the network's rights.
-c. **A daemon of its own** with those rights, the agent keeping only the
-   record and the clash at boot.
-
-**My recommendation: a** — the agent stays without a capability, the ruleset
-stays one file nft checks as a whole, and what is added is in a file anybody
-can read on the machine.
-
-## Q-174 — What an addition says
-
-| Field | Content |
-| --- | --- |
-| **Date** | 2026-10-18 |
-| **Area** | The socket (Q-143); WireGuard (Q-132); firewall groups |
-| **Status** | open |
-
-The YAML's own entries say more than an addition needs to.
-
-a. **The YAML's fields, less the limits**: a peer is its access's network, a
-   name, the account it is for, its address and its public key; a client is
-   its group, its address and, where it is bound, its hardware. A rate stays
-   the YAML's. An addition can be taken back over the socket; a declared
-   entry never.
-b. **The same, with rates.**
-c. **The same as a, and nothing taken back** until the machine's YAML is
-   rebuilt with the export folded in.
-
-**My recommendation: a** — a limit is a decision about the network that
-belongs where the rest of them are reviewed; taking back what was added by
-mistake is the other half of adding it.
-
-## Q-175 — Whose Podman runs a container
-
-| Field | Content |
-| --- | --- |
-| **Date** | 2026-10-18 |
-| **Area** | Containers (Q-142, master prompt §16); [the plan](planning/containers.md); §12 |
-| **Status** | open |
-
-The unit module has no `root` (§12), and a container's processes are
-somebody's on the machine.
-
-a. **Root's Podman, each container in a user namespace of its own**
-   (Quadlet's `UserNS=auto`): the unit is a system unit like any other, the
-   container's root is an unprivileged id range nobody else has, and a
-   published port is the host's as a service's is.
-b. **An account per container, and its own Podman (rootless)**: no root
-   anywhere in the container's chain, networking through pasta in user mode,
-   the account's systemd instance running the unit.
-c. **Root's Podman, containers sharing root's id range.**
-
-**My recommendation: a** — the isolation of b without a user session per
-container on a machine nobody logs in to, and a unit the baseline and the
-claims reach as they reach every other; c is what a gives up nothing for.
-
-## Q-176 — A container's network and the one ruleset
-
-| Field | Content |
-| --- | --- |
-| **Date** | 2026-10-18 |
-| **Area** | Containers (master prompt §16); the firewall (one ruleset, one writer) |
-| **Status** | open |
-
-Podman's netavark writes nftables tables of its own for a bridge network: the
-forwarding, the masquerade and every published port. atomos's ruleset is one
-file with one writer, checked by `nft` as a whole. `containers.conf(5)`
-offers `firewall_driver = "none"`: netavark then writes no rule at all.
-
-a. **netavark without a firewall, atomos's ruleset with the rules**: the
-   pod's network, its way out and each published port written beside every
-   other rule, named as every other limit is, from `reachable_from`; one
-   writer stays one.
-b. **netavark's own table beside atomos's**: what Podman does by default —
-   two writers, and a rule nobody reviewed opening a port.
-c. **pasta, in user mode**: no kernel rule at all; a published port is a
-   socket of pasta's, which the input chain opens on the named networks as it
-   opens a service's — slower than the kernel's bridge.
-
-**My recommendation: a** — the firewall is the one place what reaches the
-machine is decided, and a published port is a forwarding the ruleset already
-knows how to write and limit (`forwards-port`, the prober's).
-
-## Q-177 — How a layer that takes files away is kept in the store
-
-| Field | Content |
-| --- | --- |
-| **Date** | 2026-10-18 |
-| **Area** | Containers (Q-142); [the plan](planning/containers.md); the squashfs writer ([decision 0005](decisions/0005-own-squashfs-writer.md)) |
-| **Status** | open |
-
-A layer takes away what a layer under it has with a whiteout. Podman's store
-keeps each layer as a directory overlayfs stacks at run time, and overlayfs
-reads a whiteout as a character device numbered 0:0 in the upper directory.
-The image tree and the squashfs writer hold no device at all: the rootless
-sandbox could not have made one, so an image holding one would describe
-something the build never saw (decision 0005).
-
-a. **One layer per image**: the image's layers folded into one tree, as the
-   base image is folded today — no whiteout is left to keep. Nothing is shared
-   between two images built on the same base; the store's one layer is
-   atomos's own, its digest the folded tree's.
-b. **A layer per layer, whiteouts as the devices overlayfs reads**: the tree
-   and the squashfs writer learn one kind of device, a whiteout, as decision
-   0005's one exception; layers two images share are stored once.
-
-**Measured** (Podman 5.4.2): `redis:7-alpine`, seven layers, folded into one
-and written into a store by hand — `layers.json` with the one layer's id,
-digest and size, its `diff` and short link, the image's configuration and
-manifests as Podman wrote them, still listing the seven — is listed read-only
-by another root and runs (`redis-server --version`). Podman needs neither the
-layer's tar-split nor its work directories to run it.
-
-**My recommendation: a** — it runs, it changes nothing decided, and a
-machine with containers enough on one base for b to matter says so in the
-summary's line of what the images cost.
+| **Area** | `ci/run-all.sh`, the tier `long` (Q-189) |
+| **Status** | open — the tier is built either way |
+
+Q-189 has the long tier run every night. Nothing runs anything on this machine
+by itself today, and §6a says nothing is set up in the shadow.
+
+a. **A systemd user timer** on the build machine, written in `ci/` and
+   enabled by one command you run (`systemctl --user enable --now
+   ci/atomos-long.timer`): at 02:00, at the lowest processor and disk
+   priority, its report beside the merge tier's, and nothing while a run of
+   mine is going.
+b. **I start it** at the end of each working day of mine, and you run it
+   yourself otherwise.
+
+**My recommendation: a**, written and shown to you before it is enabled.

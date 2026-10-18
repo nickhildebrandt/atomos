@@ -2560,9 +2560,21 @@ sweep_root() {
     done < <(find "$1" -maxdepth 4 -type d -name .fingerprint)
 }
 
+# What a measurement or a manual run left under target/manual is a run's own
+# scratch, never read by a build: gone once nobody has touched it for a week.
+MANUAL_DAYS=7
+
 sweep_build_directories() {
-    local root before after days
-    for root in "$REPO_ROOT/target" "$REPO_ROOT/fuzz/target"; do
+    local root before after days entry
+    if [ -d "$REPO_ROOT/target/manual" ]; then
+        while IFS= read -r -d '' entry; do
+            if [ -z "$(find "$entry" -mtime -"$MANUAL_DAYS" -print -quit)" ]; then
+                chmod -R u+rwx -- "$entry" 2>/dev/null || true
+                rm -rf -- "$entry"
+            fi
+        done < <(find "$REPO_ROOT/target/manual" -mindepth 1 -maxdepth 1 -print0)
+    fi
+    for root in "$REPO_ROOT/target" "$REPO_ROOT/fuzz/target" "$REPO_ROOT/fuzz/target-afl"; do
         [ -d "$root" ] || continue
         before="$(du -sb "$root" | cut -f1)"
         days="$SWEEP_DAYS"

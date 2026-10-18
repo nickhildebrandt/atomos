@@ -35,6 +35,9 @@ allow = [
     "ISC",
     "Unicode-3.0",
     "Zlib",
+    # Debian's libdbus is AFL-2.1 OR GPL-2.0-or-later, taken under the first
+    # (CONTRIBUTING §11, Q-192).
+    "AFL-2.1",
 ]
 confidence-threshold = 0.93
 # Copyleft is not allowed in: the anti-tivoization reasoning in §11 applies to

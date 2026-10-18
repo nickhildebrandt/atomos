@@ -61,6 +61,14 @@ concrete stable version, and fails if that version is behind the current stable
 release. The `contract` stage also fails on any `#![feature(...)]` attribute
 anywhere in the tree.
 
+### The build machine
+
+A Debian 13 machine, with what `ci/host-setup.sh` installs on top of it, run
+once as root: the `-dev` packages §3 links against, the programs the oracles
+and the measurements ask, and the access a virtual machine's fast network
+needs. A tool a test or a measurement comes to need goes into that script in
+the same change.
+
 ## §3 `unsafe` and the no-C policy
 
 Every crate except `atomos-init` carries `#![forbid(unsafe_code)]` at the crate
@@ -113,6 +121,35 @@ about is the one we link.
 > C and permitted invoking a C tool. The reasoning has been reversed
 > deliberately, and the old form should not be reintroduced on the strength of
 > having once been written down.
+
+### Linked dynamically, against Debian's
+
+The owner's rule (2026-10-18), and not one to argue with:
+
+> **Every C library is linked dynamically, against the version Debian's
+> official `-dev` package provides** — everywhere: in `atomos` on the build
+> machine, and in every program atomos puts into an image.
+
+One reason carries it: **Debian's security updates then reach every program
+the one way they reach all of Debian's software**, and there is no second
+copy to keep — no library compiled from a crate's bundled sources, no static
+program carrying a C library of its own. It follows that:
+
+- **No `vendored`, `bundled` or `static` feature, and no build script that
+  compiles a C library.** A `*-sys` crate is used the way that asks
+  `pkg-config` for Debian's library.
+- **Every program is built for the GNU target**, against the Debian release
+  the image is. `atomos-init` runs before the root file system is there, so
+  the initramfs carries the image's own dynamic loader and C library beside
+  it, from the same build.
+- **What a program links is checked**: the libraries each binary needs are
+  the ones its decision record names, and none carries a copy of a library
+  Debian ships.
+
+**Status:** the static musl programs (`atomos-init`, `atomos-testd`, the
+agent, `atomos-dyndns`) and the bundled libraries move with
+[round 14's W2](docs/planning/round-14.md#w2--dependencies-and-linking); until then the
+`deps` stage holds the old form.
 
 ### What the ban is about, and the one module it does not reach
 
@@ -202,6 +239,29 @@ on known vulnerabilities. `cargo-deny` fails on incompatible licences, banned
 crates, and duplicate versions of the same crate.
 The `deps` stage fails when a direct dependency in any `Cargo.toml` has no
 corresponding entry under `docs/decisions/`.
+
+### Cryptography: one library, the standard, never our own
+
+The owner's rule (2026-10-18), and not one to argue with:
+
+- **OpenSSL, Debian's, is the one cryptography library** (Q-204). Every hash,
+  key, signature, cipher, certificate and TLS connection in atomos and in
+  every program it puts into an image goes through it; no second
+  implementation sits beside it, so one security update covers all of it.
+- **Always the widespread standard, never home-made**: the algorithms, formats
+  and protocols everyone uses, through the library everyone audits. A
+  structure around cryptography — a file format, DER written field by field —
+  may be written here, tested against the standard tool that reads it; the
+  cryptography itself never is.
+- **As strong as possible**, where that breaks nothing that must work. The
+  strengths are [decided](docs/planning/decided.md#certificates-and-acme) and
+  change only by a decision.
+- **What OpenSSL can do, OpenSSL does** (Q-205): PEM, base64, DER building
+  blocks and digests are taken from it before anything is written here.
+
+**Status:** `ring`, `rustls`, the RustCrypto crates, `rcgen`, `x25519-dalek`
+and `ssh-key` move to OpenSSL with [round 14's
+W2](docs/planning/round-14.md#w2--dependencies-and-linking).
 
 ## §5 Workspace and dependency direction
 
@@ -318,6 +378,12 @@ on any forbidden edge, and fails when `.cargo/config.toml` does not name
 a crate means updating the table — a deliberate, reviewable diff.
 
 ## §5a Shared logic is a module, not a copy
+
+The owner's rule (2026-10-18): **one standard for every module**, as hard as
+law — central, standardised interfaces for its YAML, its documentation, its
+tests and its work with other modules (the contract is in §7). Modules use
+each other rather than repeating each other, and the build's flow and plan of
+execution are optimised across all of them.
 
 Anything two modules both need — writing a systemd unit, installing packages
 with apt, placing a system configuration file — is **one module**, and that
@@ -462,6 +528,18 @@ the inverse of what it asks of a user-facing field: not *which combinations
 does this create*, but *which caller will have to write its own because this
 cannot express what they need*.
 
+## §5c Every round leaves less behind
+
+The owner's rule (2026-10-18): **every round of work removes what is no longer
+used** — code, crates, files, pages, tests of things that are gone — and looks
+for what the architecture would do better, and does it. Old code is held to
+the standards new code is held to. Something that can be struck or made
+simpler is struck or made simpler, not left for a later round that never
+comes.
+
+**Enforcement:** `cargo-machete` and the dead-code lints for what a tool can
+see; for the rest, the round's plan names what it took away.
+
 ## §6 Error handling
 
 `thiserror` for library errors, `anyhow` **only** at the CLI boundary. No
@@ -562,6 +640,47 @@ without a line saying so.
 **Enforcement:** the derivations live in one function in `atomos-config`, which
 the commands print from, so a derived decision that is not in it is a decision
 that is not derived there.
+
+### Nothing is made in the shadow
+
+The owner's rule (2026-10-18), and not one to argue with:
+
+> **atomos makes nothing unasked in the background.** Everything that comes
+> into being — accounts, groups, networks, directories, keys, files, units,
+> certificates, openings in the firewall — is declared visibly in the
+> configuration, or documented and argued.
+
+The second half is not a loophole. What atomos must make to work at all — the
+keyring's unit, the journal's directory, the kernel's settings — is listed on
+the page of the module that makes it, with its reason, and what follows from
+the configuration without being written in it is said on the command line
+(above). What a Debian package makes itself stays Debian's (§12a) and is
+listed where atomos relies on it. An account, a network or a key that nobody
+declared and that no page names is a defect.
+
+**Enforcement:** review, until the audit of the finished tree compares an
+image's accounts, groups and units with what its configuration and the pages
+account for ([round 14](docs/planning/round-14.md#w1--take-away)).
+
+### Every warning has an identifier
+
+The owner's rule (2026-10-18):
+
+> **A catalogue of warnings and errors, structured by category — security and
+> configuration sense at least — an identifier for every entry, documented and
+> lookup-able**, kept and extended with the code. Every warning a build raises
+> is collected at its end in one overview.
+
+- A warning is raised through the catalogue alone, never as a line printed
+  where it happens: its identifier, category, text, why it warns and what to
+  do about it are one entry, with a page under `docs/warnings/`.
+- A warning may be acknowledged by its identifier, and only with a reason
+  beside it in the configuration, a field that is required. A hard error can
+  never be acknowledged (Q-225).
+- A warning without an entry, or an entry no code raises, is a defect.
+
+**Enforcement:** review, until the catalogue and its check are built
+([round 14](docs/planning/round-14.md#w3--foundations)).
 
 ## §6b The command line speaks one way
 
@@ -784,6 +903,54 @@ Two rules govern them, and the second is the one that gets forgotten:
   seconds; `apt-get` and `mksquashfs` legitimately run for minutes. A test
   without a category gets the strictest one.
 
+### Unit test your operating system
+
+The owner's rule (2026-10-18), and not one to argue with: **an atomos machine
+is 100 % testable, and tested on two sides.**
+
+| Side | What it is |
+| --- | --- |
+| **Ours** | Rust tests at every level, every module's virtual-machine scenario, fault injection, the configuration's pairwise variants |
+| **The user's** | The claims derived from their configuration, their own tests in a few lines each, and the world disturbed around their machine |
+
+What follows from it:
+
+- **As much as possible is derived**, above all from the composition — what
+  modules do together — so that a user writes only what nothing could derive.
+- **Every claim has a negative counterpart**, shown to fail where its property
+  is broken. A claim never seen to fail proves nothing.
+- **Fault injection is a category of its own**: links, disks, clocks, services
+  and power taken away while the machine runs, and the recovery asked.
+- **Golden files for everything a build generates**, blessed on purpose.
+- **Test time is measured** — per test, per run, with its trend — and held to
+  budgets: the whole suite under an hour, the long run well under half; each
+  section runnable alone; everything as parallel as the machine allows.
+- **A flaky test is fixed, never repeated**: its cause shown, not retried until
+  it passes.
+- **Every key and artifact a build makes is tested**, with the user's own keys
+  and artifacts where they exist.
+- **Analysis before tests**: a module's tests follow a written analysis of what
+  it promises and how that can fail.
+- **The environment is emulated, all of it**: a PPPoE provider, DHCP and DNS
+  upstream, networks, machines with several disks and cards, cables plugged
+  and pulled, DynDNS, ACME, bit flips — the simulators above.
+- **A user's own test costs a few lines.**
+
+Whoever finds a gap widens the strategy; it applies to everything that exists,
+old code as much as new.
+
+### The module contract
+
+Every module ships, beside its code (Q-230): its part of the schema, its golden
+cases, its oracle, its claims each with a negative counterpart and a breaker,
+its fault injections, its virtual-machine scenario and its page. The
+`contract` stage refuses a module missing any of them, and the module test kit
+makes each a few lines.
+
+**Enforcement:** review, until the module test kit and the contract check are
+built and every module is brought up to them ([round
+14](docs/planning/round-14.md#w3--foundations)).
+
 ### Expectations derived from the configuration
 
 Every declaration in a configuration file is a claim about the finished system,
@@ -871,6 +1038,9 @@ reachable from another. It is part of the product, not an appendix.
 - **Dead links break the build** — internal links, anchors, and referenced file
   paths alike.
 - The documentation is reachable from the CLI.
+- **Complete and current, always** (the owner, 2026-10-18): every change
+  updates its pages, and every round sweeps the brain for what an earlier one
+  forgot.
 
 **Enforcement:** `cargo doc` with warnings as errors.
 The `docs` stage verifies module-page coverage and link integrity; the
@@ -951,9 +1121,11 @@ The stages are `commit`, `contract`, `format`, `lint`, `unsafe`, `deps`, `docs`,
 `mechanism`, `coverage`, `fuzz`, `effect` — cheap and fast first, so a typo
 fails in seconds rather than after a QEMU boot.
 
-A whole run starts by sweeping the build directories, `target/` and
-`fuzz/target/`: what no build has used for three days goes, and what no build
-has used for two when more than 100 GB are left. Cargo removes nothing it
+A whole run starts by sweeping the build directories, `target/`,
+`fuzz/target/` and `fuzz/target-afl/`: what no build has used for three days
+goes, and what no build has used for two when more than 100 GB are left; what
+a measurement left under `target/manual/` goes once nobody has touched it for
+a week. The owner's bound is 200 GB (2026-10-18). Cargo removes nothing it
 built, and a changed dependency or feature makes every unit anew beside the
 old one ([measurement 0035](docs/measurements/0035-the-build-directory.md)).
 
@@ -977,19 +1149,23 @@ A test therefore lives wherever it can reach what it needs to reach — in the
 module when it needs a private function, in `tests/` when the public surface is
 the point — and its *level* decides which stage runs it.
 
-### Two tiers
+### Tiers
 
-One list of stages, two tiers deciding which of them run:
+One list of stages, and tiers deciding which of them run:
 
 | Tier | When | Stages |
 | --- | --- | --- |
 | **commit** | every commit, and what `ci/run-all.sh` runs by default | everything that does not boot a machine |
 | **merge** | before anything reaches the main line | all of them, `effect` and `fuzz` included |
+| **long** | every night (Q-189) | the long run, every fixture's variants, long AFL campaigns, mutation tests, the measurements — being built ([round 14](docs/planning/round-14.md#w12--the-users-tests)) |
 
 `ci/run-all.sh --tier merge` runs the second. The split exists because booting
 QEMU images for every commit is slow enough that it stops being run, and a
 check nobody runs is a check that does not exist. §11a ranks that friction
 second for a reason.
+
+A failure in the long tier is a failure like any other, fixed before the next
+merge.
 
 The tier is **not** a way to postpone a failing stage. A commit-tier run that
 passes and a merge-tier run that does not is a broken commit; the merge tier is
@@ -1039,6 +1215,13 @@ collides with Secure Boot and sealed devices — this project signs images and
 seals keys to a TPM, which is exactly what that clause is aimed at. MIT was
 ruled out because it lacks the patent grant that matters in an enterprise
 setting. Apache 2.0 solves both.
+
+What atomos depends on carries a licence from one list, kept in `deny.toml`:
+Apache-2.0 (with or without the LLVM exception), MIT, BSD-2-Clause,
+BSD-3-Clause, ISC, Unicode-3.0, Zlib — and
+**AFL-2.1** (Q-192), for Debian's libdbus, which is offered under AFL-2.1 or
+GPL-2.0-or-later and is taken under the first: a permissive licence that asks
+nothing of the code that links it but its notices. Nothing copyleft.
 
 Every source file — Rust, the scripts, the hooks — carries the licence header.
 Documents and data do not; the licence covers them as part of the repository.
@@ -1255,7 +1438,9 @@ This is the most important substantive paragraph:
 It follows that:
 
 - **Hardening is not switchable.** There is no flag, no environment variable,
-  and no YAML field that loosens it.
+  and no YAML field that loosens it. The few opt-outs the owner decided — NTS
+  and DNSSEC — are single named fields, never a mode, and every build that
+  uses one warns (below).
 - **Hardening is the default, not an option.** Opening something up must be
   explicit and named. The default is closed.
 - Where hardening breaks a legitimate function, the trade-off is **documented
@@ -1278,6 +1463,54 @@ The difference matters because of how the two fail. A single opening is
 visible, reviewable and attributable to the line that asked for it. A mode is a
 decision somebody made once, for reasons nobody wrote down, about things they
 did not enumerate.
+
+### Forbidden, or warned
+
+The owner's line (Q-220, 2026-10-18). **Forbidden** is what atomos can always
+avoid and what is never right; **warned** is what an operator may choose
+knowingly, and every build that does says so (§6a).
+
+| Forbidden | Warned |
+| --- | --- |
+| SSH with password login, for any account | NTS or DNSSEC turned off by its field |
+| Plaintext logins — telnet, FTP and the like — as services atomos writes | The operator's own HTTP software reachable without the proxy, on any network |
+| Plain NTP or unvalidated DNS without the explicit opt-out field | Another own service reachable from the internet |
+| TLS below 1.3 wherever atomos writes the TLS | A site made public |
+| A kiosk running as root | No Secure Boot keys |
+| A service the configuration declares running as root | PostgreSQL or other persistent data without a pool |
+| An unsigned package, or a runtime whose signature or checksum does not match | Node without pnpm; a build step run on the host |
+| | A self-signed or internal certificate; a missing CAA record; no public DNS for ACME |
+
+What is insecure or unsupported and on neither list is forbidden. **NTS and
+DNSSEC are on by default**, and only their explicit field turns them off.
+
+### What is exposed is encrypted
+
+The owner's rule (2026-10-18), as Q-183 and Q-200 settled it:
+
+- **To the outside, unwarned, only**: SSH (keys only, hardened), HTTPS on 443
+  with 80 as a mere redirect, and WireGuard. Anything else reachable from
+  outside warns loudly.
+- **Whatever the configuration exposes is encrypted by default**, with a
+  certificate of the internal CA where nothing else is chosen, and plaintext is
+  redirected to the encrypted port where that can be done. Exempt by protocol:
+  DHCP, DNS (with DNSSEC), NTP (with NTS).
+- **The operator's own HTTP software reachable without the proxy warns on
+  every network**; another own service only when the internet can reach it.
+  atomos's own SSH, WireGuard, Caddy and PostgreSQL are known to be encrypted.
+- **Security is tested from outside as well as inside**: every port from every
+  network, the protocols on them, and the traffic of a test run looked
+  through, on the user's side as on ours.
+
+### Service to service over a socket
+
+The owner's rule (2026-10-18): **one service speaks to another on the same
+machine over a Unix socket** wherever the software can — PostgreSQL above
+all. 127.0.0.1 only where a socket cannot be had; no TCP listener nobody
+needs.
+
+**Enforcement:** the claims of what listens where; the warnings for the rest
+are built with the catalogue ([round 14](docs/planning/round-14.md#w4--the-systems-defaults)).
 
 ### The build notices when foreign software takes one of our files
 
@@ -1633,9 +1866,12 @@ It follows that:
 - **What keeps a file of its own is turned to the journal**: by its own setting
   where it has one; where it has none, its file is a link to `/dev/null` and
   what it would have said reaches the journal another way — `dpkg` reports each
-  package to the journal through its status logger. What is not settled yet is
-  a question, not an exception
-  ([Q-145](docs/QUESTIONS.md#q-145--the-login-records-under-the-rule-that-everything-logs-to-the-journal)).
+  package to the journal through its status logger. `wtmp`, `btmp` and
+  `lastlog` leave the image; **`wtmp.db` is the one named exception** (Q-145),
+  written down on the journal module's page.
+- **Logging is never off, and the levels are sensible**: what a service says
+  at its default level is what somebody needs the morning after; nothing
+  debugs by default.
 - **Every configuration atomos writes leaves logging on**, at a level somebody
   can read the morning after. None turns it off, and none makes debugging
   output a default.
@@ -1664,8 +1900,9 @@ The owner's rule (2026-10-17), and not one to argue with:
 > software they actually run beside allows — at every level, the kernel, every
 > program, every module.
 
-Secure **and** fast: neither is bought with the other. For each of them the work
-is four steps, and it is never finished:
+Secure **and** fast: neither is bought with the other. Where they pull apart,
+the order is **security, stability, logging, performance** (2026-10-18). For
+each of them the work is four steps, and it is never finished:
 
 1. **Research** what its own documentation, its distribution and the recognised
    guides — the vendor's own, the CIS benchmark for Debian, the BSI's — say
@@ -1691,6 +1928,26 @@ days old is reported as skipped, so a run with one is not complete. The pages
 written before this rule are listed in `ci/run-all.sh` and reported as skipped
 until they have the section — a list that only shrinks: one with the section
 that is still on it fails.
+
+## §12f Certificates come from Caddy
+
+The owner's rule (2026-10-18), and not one to argue with:
+
+> **Caddy is the one ACME client, for everything** — also for services with no
+> web page of their own. Self-signed certificates stay selectable, always with
+> a warning.
+
+- Caddy may run with no site at all, as the ACME client alone. It hands its
+  certificates to every service that needs one — other web services,
+  PostgreSQL, NTS — renews them, and has the services reload.
+- Per service, Let's Encrypt or the internal CA; a certificate of the internal
+  CA, or a self-signed one, warns for every service, because every device must
+  trust it.
+- Tests never reach the real Let's Encrypt, only a local Pebble; ZeroSSL is
+  the reserve issuer; an expiry watch speaks before a certificate runs out;
+  CAA and public DNS are checked at build time.
+
+**Status:** decided, not built ([round 14](docs/planning/round-14.md#w5--caddy-acme-and-the-internal-ca)).
 
 ## §13 Reproducibility and cache
 
@@ -1903,6 +2160,14 @@ being at least as fast as `dd`, and every other part as well. The execution plan
 (Q-106) keeps being sharpened: when, how, where and what runs, the order of the
 steps, their dependencies and their shape. At **every** process somebody comes
 across, the question is whether more can be had — within every principle here.
+
+**A machine runs for ever, and as fast as it safely can** (the owner,
+2026-10-18). Nothing an atomos machine does may fill its memory or its disks
+over time — no log, no cache, no service that grows without a bound — and
+nothing it runs may be unstable; every bound is a claim, and a long run proves
+it. The network is as fast as it goes without weakening security. The tests
+are as parallel and as quick as the machine running them allows, and the
+built system has performance tests of its own.
 
 **Both paths, and the unhappy one especially.** Speed is looked for on the path
 where everything works and on the path where something does not: a registry or a

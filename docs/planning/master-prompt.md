@@ -1521,7 +1521,9 @@ exactly what §6a exists to prevent.
 SSH is not on by default. It must be enabled explicitly. When it is enabled:
 
 - Key pairs only. Password authentication does not exist.
-- No root login.
+- No root login. *(Replaced 2026-10-18 by Q-178: root may log in, by key
+  only, where the configuration enables it; every account is enabled for SSH
+  explicitly.)*
 - Hardened configuration, legacy off, X11 forwarding off.
 - SFTP only on explicit request.
 - The permitted keys must go into the image at build time, because the root
@@ -1623,7 +1625,7 @@ Checked at minimum:
 | TLS settings | No outdated protocols, no weak ciphers |
 | HTTP headers | The security headers are set |
 | Directory listing, version banner | Off |
-| SSH | Keys only, no root, no legacy |
+| SSH | Keys only, root only by key and only where enabled (Q-178), no legacy |
 | Rate limits | Actually take effect |
 
 ### A hard barrier, not a recommendation

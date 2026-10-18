@@ -136,7 +136,7 @@ say:
 | `update-alternatives` | Nowhere | its log is a link to `/dev/null`; what changes is a package being configured, which `dpkg` says |
 | `fontconfig`, when a package is configured | Nowhere | its script sends what `fc-cache` prints into `/var/log/fontconfig.log`, which is a link to `/dev/null` — found by the acceptance test, in a kiosk's image. A failure still fails the step, with fontconfig's own message |
 | `apt` | Nowhere | its three logs are off (`Dir::Log::Terminal`, `History`, `Planner`, set empty); what it installed is in the journal from `dpkg`, and what it printed went to whoever ran it |
-| `agetty` | `/var/log/wtmp` | a login record for each console at every boot — [Q-145](../QUESTIONS.md#q-145--the-login-records-under-the-rule-that-everything-logs-to-the-journal) |
+| `agetty` | `/var/log/wtmp` | a login record for each console at every boot — to leave the image ([Q-145](../planning/decided.md#the-system)) |
 | `sshd` | `/var/log/wtmp.db` | a login record at every SSH login, through libwtmpdb — Q-145 |
 
 During the build, apt's and dpkg's output goes into the build's own log, and
