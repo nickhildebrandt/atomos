@@ -43,6 +43,25 @@ pub enum Source {
     },
 }
 
+impl Source {
+    /// What it is called where the program says where an address came from:
+    /// the interface, or the URL.
+    #[must_use]
+    pub fn named(&self) -> &str {
+        match self {
+            Self::Interface(name) => name,
+            Self::Asked { url, .. } => url,
+        }
+    }
+
+    /// What the program says when it learns `address` from here: once each
+    /// time it changes, and what the machine's claims ask its journal for.
+    #[must_use]
+    pub fn learned(&self, address: impl std::fmt::Display) -> String {
+        format!("the address is {address}, as {} says", self.named())
+    }
+}
+
 /// Everything the service is told.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Settings {
@@ -52,6 +71,34 @@ pub struct Settings {
     pub keeping: Keeping,
     /// Where the address comes from.
     pub source: Source,
+}
+
+impl Settings {
+    /// What the program says it does, once, as it starts: every setting as
+    /// it read it -- what the machine's claims are asked against, as `sshd
+    /// -T` is for SSH's.
+    #[must_use]
+    pub fn said(&self) -> String {
+        let (protocol, server, account) = match &self.keeping {
+            Keeping::Dyndns2 { server, username } => ("dyndns2", server, format!("as {username}")),
+            Keeping::Rfc2136 { server, key_name } => {
+                ("rfc2136", server, format!("with the key {key_name}"))
+            }
+        };
+        let source = match &self.source {
+            Source::Interface(name) => {
+                format!("{name}'s own, as the kernel announces each change")
+            }
+            Source::Asked { url, every } => format!(
+                "what {url} answers, asked every {} seconds",
+                every.as_secs()
+            ),
+        };
+        format!(
+            "keeps {} by {protocol} at {server} {account}; the address is {source}",
+            self.domain
+        )
+    }
 }
 
 /// The file's text, read.
@@ -127,6 +174,12 @@ mod tests {
             }
         );
         assert_eq!(read.source, Source::Interface("uplink".to_owned()));
+        assert_eq!(
+            read.said(),
+            "keeps office.example.com by rfc2136 at ns1.example.net:5353 with the key \
+             office-update.example.net; the address is uplink's own, as the kernel announces \
+             each change"
+        );
         let asked = super::read(
             "protocol dyndns2\nserver https://d.example/nic/update\nusername office\n\
              domain office.example.com\naddress_from https://checkip.example.net\nevery 300\n",
@@ -138,6 +191,11 @@ mod tests {
                 url: "https://checkip.example.net".to_owned(),
                 every: Duration::from_secs(300)
             }
+        );
+        assert_eq!(
+            asked.said(),
+            "keeps office.example.com by dyndns2 at https://d.example/nic/update as office; \
+             the address is what https://checkip.example.net answers, asked every 300 seconds"
         );
     }
 

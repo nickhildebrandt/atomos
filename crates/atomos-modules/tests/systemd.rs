@@ -152,6 +152,28 @@ fn what_a_service_may_reach_decides_the_families_it_may_open() {
             "{families}"
         );
     }
+    // Netlink is the kernel's, beside whatever the network says: a service
+    // that reaches nothing keeps its network of its own, and asks the kernel
+    // of that one.
+    for (network, families, private) in [
+        (Network::None, "AF_NETLINK", true),
+        (
+            Network::Internet,
+            "AF_UNIX AF_INET AF_INET6 AF_NETLINK",
+            false,
+        ),
+    ] {
+        let service = Service {
+            netlink: true,
+            ..plain().reaching(network)
+        };
+        let rendered = directives(&unit_of(&service));
+        assert_eq!(
+            rendered.get("RestrictAddressFamilies").map(String::as_str),
+            Some(families)
+        );
+        assert_eq!(rendered.contains_key("PrivateNetwork"), private);
+    }
 }
 
 #[test]
@@ -242,6 +264,7 @@ fn everything_a_rich_caller_needs_reaches_the_unit() {
         after: vec!["network-online.target".to_owned()],
         wants: vec!["network-online.target".to_owned()],
         requires: vec!["postgresql.service".to_owned()],
+        credentials: vec![("secret".to_owned(), "/run/atomos-agent/give".to_owned())],
         ..plain()
     }
     .wanted_by("multi-user.target");
@@ -259,6 +282,7 @@ fn everything_a_rich_caller_needs_reaches_the_unit() {
     assert_eq!(rendered["After"], "network-online.target");
     assert_eq!(rendered["Requires"], "postgresql.service");
     assert_eq!(rendered["WantedBy"], "multi-user.target");
+    assert_eq!(rendered["LoadCredential"], "secret:/run/atomos-agent/give");
 }
 
 #[test]
@@ -843,6 +867,10 @@ fn what_a_unit_cannot_say_is_refused_rather_than_misread() {
         environment: [(name.to_owned(), value.to_owned())].into(),
         ..plain()
     };
+    let credential = |name: &str, source: &str| Service {
+        credentials: vec![(name.to_owned(), source.to_owned())],
+        ..plain()
+    };
     for (service, named) in [
         (plain().running(&["/usr/bin/printf", "a\0b"]), "NUL"),
         (
@@ -887,6 +915,20 @@ fn what_a_unit_cannot_say_is_refused_rather_than_misread() {
             },
             "the directory",
         ),
+        (
+            credential("a/b", "/run/atomos-agent/give"),
+            "credential \"a/b\"",
+        ),
+        (
+            credential("a:b", "/run/atomos-agent/give"),
+            "credential \"a:b\"",
+        ),
+        (
+            credential("..", "/run/atomos-agent/give"),
+            "credential \"..\"",
+        ),
+        (credential("secret", "run/give"), "\"run/give\""),
+        (credential("secret", "/run/a give"), "\"/run/a give\""),
     ] {
         let mut rootfs = Rootfs::new();
         let error = systemd::install(&mut rootfs, &service).expect_err("it cannot be said");
@@ -1127,6 +1169,18 @@ fn every_shape() -> Vec<Service> {
         }
         .wanted_by("multi-user.target"),
         program("unix").reaching(Network::Unix),
+        // A credential the vault's agent gives, read from a socket; one with
+        // a `%`, which systemd would otherwise read as a specifier; and the
+        // kernel asked over netlink.
+        Service {
+            credentials: vec![
+                ("secret".to_owned(), "/run/atomos-agent/give".to_owned()),
+                ("other".to_owned(), "/etc/credstore/100%".to_owned()),
+            ],
+            netlink: true,
+            ..program("given")
+        }
+        .reaching(Network::Internet),
     ];
     for (n, kind) in [Kind::Simple, Kind::Exec, Kind::Oneshot]
         .into_iter()

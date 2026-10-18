@@ -83,9 +83,15 @@ pub(crate) struct At {
 }
 
 impl Stages {
-    /// The stages of a build of this plan, carrying a vault or not, fitted
-    /// out for a test or not, written in these formats.
-    pub(crate) fn of(plan: &Plan, vaulted: bool, test: bool, artefacts: &[Artefact]) -> Self {
+    /// The stages of a build of this plan, carrying a vault or not -- and with
+    /// it `atomos-dyndns`, whose secret the vault's agent gives it, or not --
+    /// fitted out for a test or not, written in these formats.
+    pub(crate) fn of(
+        plan: &Plan,
+        (vaulted, dyndns): (bool, bool),
+        test: bool,
+        artefacts: &[Artefact],
+    ) -> Self {
         let mut names = Vec::new();
         let mut next = |name: String| {
             names.push(name);
@@ -109,8 +115,13 @@ impl Stages {
             names.len() - 1
         };
         let kernel = next("Extract kernel for boot image".to_owned());
-        let vault =
-            vaulted.then(|| next("Install the vault and the agent that opens it".to_owned()));
+        let vault = vaulted.then(|| {
+            next(if dyndns {
+                "Install the vault, the agent that opens it and atomos-dyndns".to_owned()
+            } else {
+                "Install the vault and the agent that opens it".to_owned()
+            })
+        });
         let fitting = test.then(|| next("Install test daemon and expectations".to_owned()));
         let audit = next("Audit root filesystem for shipping".to_owned());
         let inventory = next("Record installed packages".to_owned());

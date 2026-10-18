@@ -19,6 +19,7 @@ pub mod account;
 pub mod apt;
 pub mod dnsmasq;
 pub mod drivers;
+pub mod dyndns;
 pub mod files;
 pub mod firewall;
 pub mod hardening;
@@ -93,6 +94,7 @@ pub fn registry() -> Result<Registry, atomos_modulekit::registry::Error> {
     registry.add(Box::new(kiosk::Kiosk))?;
     registry.add(Box::new(storage::Storage))?;
     registry.add(Box::new(journal::Journal))?;
+    registry.add(Box::new(dyndns::Dyndns))?;
     Ok(registry)
 }
 

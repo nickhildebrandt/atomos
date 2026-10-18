@@ -11,15 +11,13 @@ use crate::schema::dyndns::Dyndns;
 ///
 /// # Errors
 ///
-/// Returns the first [`ConfigError::Contradiction`] found, or the refusal of a
-/// block not built yet.
+/// Returns the first [`ConfigError::Contradiction`] found.
 pub(super) fn validate(path: &str, config: &Config) -> Result<(), ConfigError> {
     let Some(dyndns) = &config.dyndns else {
         return Ok(());
     };
     a_domain_to_keep(path, config, dyndns)?;
-    a_way_to_the_address(path, config, dyndns)?;
-    not_built_yet(path, dyndns)
+    a_way_to_the_address(path, config, dyndns)
 }
 
 /// The name kept is the instance's one domain (Q-135), which is no field of
@@ -61,23 +59,6 @@ fn a_way_to_the_address(path: &str, config: &Config, dyndns: &Dyndns) -> Result<
                  address is the one kept -- or, behind somebody else's NAT, say where to ask with \
                  `address_from`"
             .to_owned(),
-    }
-    .at())
-}
-
-/// Refused rather than built without it: a configuration that validated and
-/// booted with its record kept by nobody would say something untrue about
-/// itself. The steps are docs/planning/dyndns.md's. Last, so that everything
-/// else about the block is checked first.
-fn not_built_yet(path: &str, dyndns: &Dyndns) -> Result<(), ConfigError> {
-    Err(crate::error::Invalid {
-        path: path.to_owned(),
-        location: location(&dyndns.protocol),
-        field: "dyndns.protocol".to_owned(),
-        problem: "DynDNS is not built yet".to_owned(),
-        expected: "what is built: docs/planning/dyndns.md".to_owned(),
-        found: format!("dyndns over {}", dyndns.protocol.value.as_str()),
-        remedy: "for now, keep the record with the provider's own client, or by hand".to_owned(),
     }
     .at())
 }

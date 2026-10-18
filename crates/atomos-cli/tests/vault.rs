@@ -353,6 +353,8 @@ fn an_image_whose_vault_opens_at_boot_is_not_built_without_the_vault() {
             "program",
             "--agent",
             "program",
+            "--dyndns",
+            "program",
             "--cache",
             "cache",
         ],
@@ -364,6 +366,56 @@ fn an_image_whose_vault_opens_at_boot_is_not_built_without_the_vault() {
         said.contains("atomos vault set vaulted.atomos.yaml"),
         "{said}"
     );
+    assert!(!at.join("cache").exists(), "nothing was fetched: {said}");
+}
+
+#[test]
+fn an_image_that_keeps_its_domain_is_not_built_without_the_program_that_keeps_it() {
+    // The program comes with the vault, as the agent does; one that is not
+    // there is named, with the flag that says where it is, before anything
+    // is fetched.
+    let at = workspace("dyndns");
+    std::fs::write(
+        at.join("gw.atomos.yaml"),
+        "name: gw\ndomain: office.example.com\nnetworks:\n  - name: wan\n    \
+         role: consumer\n    address: dhcp\n    public: true\n    \
+         port: pci-0000:00:10.0\n    tagged: false\nvault:\n  unlock: passphrase\n\
+         dyndns:\n  protocol: rfc2136\n  server: ns1.example.net\n  \
+         key_name: office-update.example.net\n  key: vault:tsig\n",
+    )
+    .expect("a configuration");
+    let (ok, said) = run(&at, &["vault", "init", "gw.atomos.yaml"], &[PHRASE, PHRASE]);
+    assert!(ok, "{said}");
+    let (ok, said) = run(
+        &at,
+        &["vault", "set", "gw.atomos.yaml", "tsig"],
+        &[PHRASE, "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY="],
+    );
+    assert!(ok, "{said}");
+    std::fs::write(at.join("program"), a_static_program()).expect("a program");
+    let (ok, said) = run(
+        &at,
+        &[
+            "--yes",
+            "build",
+            "gw.atomos.yaml",
+            "--init",
+            "program",
+            "--agent",
+            "program",
+            "--dyndns",
+            "not-there",
+            "--cache",
+            "cache",
+        ],
+        &[],
+    );
+    assert!(!ok, "{said}");
+    assert!(
+        said.contains("cannot read atomos-dyndns at not-there"),
+        "{said}"
+    );
+    assert!(said.contains("--dyndns says where it is"), "{said}");
     assert!(!at.join("cache").exists(), "nothing was fetched: {said}");
 }
 

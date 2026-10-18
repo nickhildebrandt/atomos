@@ -15,6 +15,10 @@ pub mod tsig;
 pub mod update;
 pub mod wire;
 
+/// The credential the vault's agent gives its unit, in the directory systemd
+/// names in `$CREDENTIALS_DIRECTORY`: the password, or the key.
+pub const CREDENTIAL: &str = "secret";
+
 /// How it introduces itself to a provider, which Dyn asks to name the maker,
 /// the client and its version.
 pub const USER_AGENT: &str = concat!("atomos atomos-dyndns/", env!("CARGO_PKG_VERSION"));

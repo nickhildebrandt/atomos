@@ -175,6 +175,16 @@ pub enum Error {
     #[error("putting the vault and its agent into the image: {0}")]
     Vault(Box<rootfs::PathError>),
 
+    /// The configuration keeps its domain by `DynDNS` and the build was handed
+    /// no `atomos-dyndns` to keep it with, or the build was handed one for a
+    /// configuration that does not.
+    #[error(
+        "the configuration {}, and the build was handed {}",
+        if *.0 { "keeps its domain by DynDNS" } else { "has no dyndns block" },
+        if *.0 { "no atomos-dyndns for it" } else { "an atomos-dyndns for it" }
+    )]
+    Dyndns(bool),
+
     /// The configuration's vault opens at boot and the build was handed no
     /// vault to carry, or the build was handed one for a configuration whose
     /// vault does not.
@@ -269,10 +279,13 @@ impl Prepared {
     pub fn stages(&self, config: &Config, fitting: deliver::Fitting<'_>) -> Stages {
         Stages::of(
             &self.plan,
-            config
-                .vault
-                .as_ref()
-                .is_some_and(|vault| vault.value.unlock.value.opens_at_boot()),
+            (
+                config
+                    .vault
+                    .as_ref()
+                    .is_some_and(|vault| vault.value.unlock.value.opens_at_boot()),
+                config.dyndns.is_some(),
+            ),
             matches!(fitting, deliver::Fitting::Test { .. }),
             &config.artefacts(),
         )
@@ -779,6 +792,14 @@ fn fit_the_vault(
         return Err(Error::Vaulting(false));
     };
     rootfs.write(AGENT, vaulted.agent, 0o755).map_err(tree)?;
+    // The program that keeps the domain, whose secret the agent gives it.
+    match (vaulted.dyndns, config.dyndns.is_some()) {
+        (Some(program), true) => rootfs
+            .write(atomos_config::schema::dyndns::PROGRAM, program, 0o755)
+            .map_err(tree)?,
+        (None, false) => {}
+        (_, keeps) => return Err(Error::Dyndns(keeps)),
+    }
     // Root's alone: the entries are sealed, and the names are nobody else's
     // business either.
     rootfs
@@ -1370,6 +1391,62 @@ mod vault {
             "{unit}"
         );
         assert!(line("ProtectSystem=strict"), "{unit}");
+    }
+}
+
+#[cfg(test)]
+mod dyndns {
+    //! `atomos-dyndns`, put into the image with the vault whose agent gives
+    //! it its secret -- and the build handed one when, and only when, the
+    //! configuration keeps its domain.
+
+    use atomos_config::schema::dyndns::PROGRAM;
+    use atomos_modulekit::Rootfs;
+
+    use super::{Error, deliver, fit_the_vault};
+
+    const KEEPING: &str = "name: gw\ndomain: office.example.com\nnetworks:\n  - name: wan\n    \
+         role: consumer\n    address: dhcp\n    public: true\nvault:\n  unlock: passphrase\n\
+         dyndns:\n  protocol: rfc2136\n  server: ns1.example.net\n  \
+         key_name: office-update.example.net\n  key: vault:tsig\n";
+
+    fn fitted(source: &str, dyndns: Option<&[u8]>) -> Result<Rootfs, Error> {
+        let config = atomos_config::parse("gw.yaml", source).expect("parses");
+        let mut rootfs = Rootfs::new();
+        fit_the_vault(
+            &config,
+            &mut rootfs,
+            deliver::Vaulted {
+                agent: b"the agent",
+                dyndns,
+                vault: "the vault",
+            },
+        )
+        .map(|()| rootfs)
+    }
+
+    #[test]
+    fn the_program_is_where_its_unit_runs_it_and_runs() {
+        let rootfs = fitted(KEEPING, Some(b"the program")).expect("fitted");
+        assert_eq!(rootfs.read(PROGRAM), Some(&b"the program"[..]));
+        assert_eq!(
+            rootfs.entries().get(&PROGRAM[1..]).map(|entry| entry.mode),
+            Some(0o755)
+        );
+    }
+
+    #[test]
+    fn a_build_handed_the_wrong_programs_is_refused() {
+        assert!(matches!(fitted(KEEPING, None), Err(Error::Dyndns(true))));
+        // A vault that opens for a PPPoE password, and no domain kept.
+        let keeping_nothing = "name: gw\nnetworks:\n  - name: wan\n    role: consumer\n    \
+             address: pppoe\n    public: true\n    pppoe:\n      username: atomos\n      \
+             password: vault:isp\nvault:\n  unlock: passphrase\n";
+        assert!(matches!(
+            fitted(keeping_nothing, Some(b"the program")),
+            Err(Error::Dyndns(false))
+        ));
+        assert!(fitted(keeping_nothing, None).is_ok());
     }
 }
 

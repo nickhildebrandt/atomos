@@ -3066,10 +3066,13 @@ fn an_rfc2136_server_is_a_name_or_an_address_and_a_port_where_not_53() {
         ("ns1.example.net:dns", false),
         ("https://ns1.example.net", false),
     ] {
-        let said = expect_invalid(&dyndns(
-            &RFC2136.replace("ns1.example.net\n", &format!("{server}\n")),
-        ));
-        assert_eq!(said.field == "dyndns.server", !fine, "{server}: {said:?}");
+        let body = dyndns(&RFC2136.replace("ns1.example.net\n", &format!("{server}\n")));
+        if fine {
+            parse("test.yaml", &with_preamble(&body))
+                .unwrap_or_else(|error| panic!("{server}: {error}"));
+        } else {
+            assert_eq!(expect_invalid(&body).field, "dyndns.server", "{server}");
+        }
     }
 }
 
@@ -3087,8 +3090,13 @@ fn every_asks_address_from_at_a_period_between_a_minute_and_a_day() {
         ("25h", false),
         ("5", false),
     ] {
-        let said = expect_invalid(&dyndns(&format!("{asked}  every: {every}\n")));
-        assert_eq!(said.field == "dyndns.every", !fine, "{every}: {said:?}");
+        let body = dyndns(&format!("{asked}  every: {every}\n"));
+        if fine {
+            parse("test.yaml", &with_preamble(&body))
+                .unwrap_or_else(|error| panic!("{every}: {error}"));
+        } else {
+            assert_eq!(expect_invalid(&body).field, "dyndns.every", "{every}");
+        }
     }
     let plain = expect_invalid(&dyndns(&format!(
         "{DYNDNS2}  address_from: http://checkip.example.net\n"

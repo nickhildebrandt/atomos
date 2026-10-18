@@ -273,10 +273,12 @@ services:
 
 **Built:** the `dyndns` block and its check —
 [the schema](../schema/README.md#dyndns-keeps-the-domain-pointing-at-the-machine),
-refused until the service is; the program, `atomos-dyndns`
+the program, `atomos-dyndns`
 ([decision 0038](../decisions/0038-the-dyndns-program.md)), its RFC 2136
-update held to `nsupdate`. **Left:** the module and the claims, steps 3 and 4
-of [the plan](dyndns.md).
+update held to `nsupdate`; [the module](../modules/dyndns.md) and the claims a
+machine answers from inside. **Left:** the record asked of the prober,
+standing for the provider (step 4 of [the plan](dyndns.md)), which waits on
+Q-169 and Q-170.
 
 **1a, 2a.** Two protocols, **dyndns2 and RFC 2136** (DNS UPDATE signed with
 TSIG), each held to a test server in the harness. A block of its own; the name

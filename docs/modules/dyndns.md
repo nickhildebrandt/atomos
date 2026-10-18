@@ -1,0 +1,230 @@
+# dyndns
+
+## Summary
+
+The instance's one `domain` kept pointing at this machine's public address
+([Q-019](../QUESTIONS.md#settled), [Q-135](../planning/decided.md#q-135--dyndns)),
+by `atomos-dyndns` — a program of atomos's own, on the machine, that makes
+outbound requests and answers nothing
+([decision 0038](../decisions/0038-the-dyndns-program.md)). Two protocols:
+
+- **dyndns2** — the `nic/update` request of DynDNS and the providers that took
+  it up: HTTPS, an account and its password.
+- **RFC 2136** — a DNS UPDATE to the zone's primary server, signed with the key
+  the two share (TSIG, HMAC-SHA256, RFC 8945), over TCP. The zone is found as
+  `nsupdate` finds it, by asking the server for the domain's SOA.
+
+The address is the public network's own — read from its interface, and read
+again the moment the kernel announces a change, which is how a PPPoE session's
+new address is noticed when it is there — or, behind somebody else's NAT, what
+`address_from` answers, asked every `every`. The record is updated when the
+address differs from the one last kept, never otherwise: a provider counts
+repeated updates of the same address as abuse.
+
+What the build writes for it:
+
+- **Its settings**, `/etc/atomos/dyndns`: the protocol, the server, the account
+  or the key's name, the domain, and where the address comes from. Names only,
+  never a secret.
+- **Its unit**, `atomos-dyndns.service`, through [`systemd-unit`](systemd-unit.md)
+  and so under the baseline every unit carries.
+- **The agent's table** for it, `/etc/atomos/credentials.d/dyndns`: the unit's
+  credential `secret` is the vault entry the block names — the password, or the
+  key — and nothing else is given it.
+- **Debian's certificates** (`ca-certificates`), where it speaks HTTPS — to a
+  dyndns2 provider, or to `address_from` — in a step of its own, so a provider
+  changed is not a package installed again.
+
+The program is one atomos ships beside `atomos-agent`, and the build puts it
+into the image with the vault it needs — beside the `atomos` binary in a
+release, or named with `atomos build --dyndns` ([the CLI](../cli.md)).
+
+## Parameters
+
+The block is the schema's
+([DynDNS keeps the domain pointing at the machine](../schema/README.md#dyndns-keeps-the-domain-pointing-at-the-machine)):
+
+| Field | Type | Default | Meaning |
+| --- | --- | --- | --- |
+| `dyndns.protocol` | `dyndns2` \| `rfc2136` | required | How the record is kept |
+| `dyndns.server` | string | required | dyndns2: the update URL, `https://…/nic/update`. RFC 2136: the zone's primary server, a name or an IPv4 address, and `:port` where it is not 53 |
+| `dyndns.username` | string | with `dyndns2` | The account |
+| `dyndns.password` | `vault:<entry>` | with `dyndns2` | The account's password |
+| `dyndns.key_name` | DNS name | with `rfc2136` | The name the key has on the server |
+| `dyndns.key` | `vault:<entry>` | with `rfc2136` | The key, base64, as `tsig-keygen` prints its secret |
+| `dyndns.address_from` | `https://` URL | none | Behind somebody else's NAT: where to ask what the public address is; the answer is the address alone |
+| `dyndns.every` | `<n>m` \| `<n>h`, 1m–24h | `5m` | How often `address_from` is asked |
+
+Decided here and not offered:
+
+- **The name kept is the instance's `domain`**, one name, and no field.
+- **A record lives a minute** (`TTL 60`) under RFC 2136, so a changed address
+  reaches whoever asks within one. A dyndns2 provider decides its own.
+- **The address is never guessed.** A private address on the public network —
+  this machine behind somebody else's NAT, with no `address_from` — is said in
+  the journal, loudly, and nothing is updated with it. A provider that cannot
+  be reached is asked again a minute later, and the record stays as it was.
+- **A provider that says stop is not asked again** until the service starts
+  anew: `badauth`, `nohost`, `abuse` and the others that need somebody to change
+  something (Dyn's return codes), or a server that refuses the key. One that
+  says wait (`dnserr`, `911`) is waited for, thirty minutes.
+- **HTTPS is checked against the machine's own certificates**, with no
+  exception for a provider and no switch to turn it off.
+
+## Prerequisites
+
+- **Declares** [`system-file`](system-file.md), [`systemd-unit`](systemd-unit.md)
+  and [`apt`](apt.md).
+- **Needs** the instance's `domain`, a `public: true` network or `address_from`,
+  and a `vault:` that opens at boot — the agent gives the program its secret;
+  the check refuses the block without them.
+- **Nothing** without a `dyndns` block: no step, no package, no file.
+
+## Declared ports
+
+None. The program answers nothing: it asks the provider, `address_from` and
+the kernel, and the firewall lets out what the machine starts.
+
+## Hardening
+
+- **Its own unit under the baseline**, as every unit of atomos's: a user
+  systemd makes up for it, no capability, the file system read-only, no
+  privilege to gain. `systemd-analyze security` scores it 1.8 watching the
+  interface and 1.7 asking `address_from`; it is held under 2.1
+  (`hardening:confined/atomos-dyndns.service`).
+- **The secret on no disk.** systemd asks the vault's agent for it as the unit
+  starts, into the unit's own credential directory, in memory; the agent gives
+  it to that unit alone, by the table.
+- **The sockets it needs and no others**: the internet for the provider, local
+  sockets, and netlink only where it watches the interface.
+- **Every answer believed only where it can be**: an RFC 2136 answer only when
+  it is signed with the key over the request it answers, within five minutes of
+  this machine's clock; an HTTPS answer only from a server the certificates
+  vouch for.
+
+## Cut to atomos
+
+**Checked:** 2026-10-18
+
+A program of atomos's own, so the cut is what it was written to: RFC 2136 and
+RFC 8945 (the update, and TSIG with HMAC-SHA256, the algorithm §6 says every
+implementation must have), and Dyn's Remote Access API for dyndns2 — its update
+request and its return codes, which say whether to go on, wait or stop.
+
+| For | Decision | Why |
+| --- | --- | --- |
+| Security | The secret a credential the agent gives the unit | No file on the machine holds it, and no other unit can ask for it |
+| Security | An answer believed only when signed over the request | An unsigned "refused" is as much anybody's as an unsigned "done" |
+| Security | A message id from the system's randomness | Nobody between can make an answer that matches |
+| Stability | Updated only when the address changed | A provider counts repeated updates as abuse and blocks the name |
+| Stability | Stop on the answers that need a person; wait on the ones that need time | Asking again does not mend a wrong password, and makes `abuse` likelier |
+| Speed | Woken by the kernel's announcement, not a poll | A new address is noticed when it is there; the interface is asked again every ten minutes besides, for an announcement missed |
+| Speed | A 2.0 MB static program, one process, no interpreter | What one request every few minutes costs |
+
+## Tests
+
+**The program** (`crates/atomos-dyndns`): the update held to BIND's `nsupdate`
+— the signed update byte for byte, an answer nsupdate refuses refused too — the
+dyndns2 request and every return code against a server on the loopback, the
+kernel asked for the loopback's address, property tests and an afl target over
+what a server answers ([decision 0038](../decisions/0038-the-dyndns-program.md)).
+
+**Mechanism (L1).** `crates/atomos-modules/tests/dyndns.rs`:
+
+| Assertion | Why it is there |
+| --- | --- |
+| The settings the build writes are read by the program's own reader, and every claim of what the program read is in what it says it read — and none of another configuration's | What the build writes is what the program does, and a claim that held whatever it read would prove nothing |
+| The claim of the address learned asks the journal for the line the program says it with | Two halves of one sentence, held together |
+| The unit runs the program, is given the secret from the agent's socket, reaches the internet, and netlink only where it watches the interface | What it needs, and only where it needs it |
+| The agent's table gives the unit the block's entry and nothing else, root's alone | The one secret, to the one unit |
+| `ca-certificates` comes with dyndns2 or `address_from`, and not with RFC 2136 alone | HTTPS needs it; TSIG is all the trust RFC 2136 needs |
+| A machine that keeps no domain has none of it; a step that says nowhere the address comes from, or a protocol the program does not speak, is refused | Nothing without the block, and nothing the planner does not produce |
+| `systemd_analyze_scores_the_unit_under_its_ceiling` (oracle) | Both shapes of the unit under 2.1 |
+
+**Derived claims**, asked on the running machine:
+
+| Claim | Level | What is asked |
+| --- | --- | --- |
+| `dyndns:reads/protocol`, `dyndns:reads/server`, `dyndns:reads/username` or `dyndns:reads/key_name` | L3 | What the program says it read as it starts, in its journal: the domain and the protocol, the server, the account or the key's name — as `sshd -T` is asked for SSH's |
+| `dyndns:reads/interface` | L3 | The address is the public network's own, as the kernel announces it |
+| `dyndns:learns/<network>` | L3 | And what the program learned there is the address the interface has — what `ip` answers, a PPPoE session's included — said once each time it changes |
+| `dyndns:reads/address_from`, `dyndns:reads/every` | L3 | Or what `address_from` answers, asked every `every` |
+| `dyndns:given` | L3 | The unit holds a secret in its credential directory — which only the agent can have given it |
+| `hardening:confined/atomos-dyndns.service`, `hardening:running/atomos-dyndns.service` | L3 | It runs, under its ceiling |
+
+**Not asked yet:** that the record is kept — the provider's answer, which only
+the world can give. That is [the prober](../planning/the-prober.md)'s, standing
+for the provider on the public network: how a test image trusts the prober's
+HTTPS is Q-169, and whether the prober holds the provider's secret to believe
+an update as the provider does is Q-170.
+
+## Pitfalls
+
+**A private address is not kept.** A machine behind somebody else's router
+whose public network has a private address says so in its journal on every
+check; `address_from` is how it learns the public one.
+
+**The key is base64**, as `tsig-keygen` prints its `secret`; anything else
+stops the program as it starts, saying so.
+
+**A stopped provider stays stopped** until the service starts anew: change the
+password in the vault or the account at the provider, rebuild, and the service
+starts with it.
+
+## Example
+
+Kept by RFC 2136, the address the public network's own:
+
+```yaml
+name: gw
+domain: office.example.com
+
+networks:
+  - name: uplink
+    role: consumer
+    address: dhcp
+    public: true
+
+vault:
+  unlock: passphrase
+
+dyndns:
+  protocol: rfc2136
+  server: ns1.example.net
+  key_name: office-update.example.net
+  key: vault:tsig
+```
+
+Before the build: `atomos vault set gw.atomos.yaml tsig`, with the key's
+secret as `tsig-keygen` prints it.
+
+Kept by dyndns2, behind somebody else's NAT:
+
+```yaml
+name: gw
+domain: office.example.com
+
+networks:
+  - name: lan
+    role: consumer
+    address: dhcp
+
+vault:
+  unlock: passphrase
+
+dyndns:
+  protocol: dyndns2
+  server: https://dyndns.example.net/nic/update
+  username: office
+  password: vault:dyndns
+  address_from: https://checkip.example.net
+  every: 10m
+```
+
+## See also
+
+- [the plan](../planning/dyndns.md) — how it is built, step by step
+- [decision 0038](../decisions/0038-the-dyndns-program.md) — the program, and what it is held to
+- [atomos-agent](../boot/atomos-agent.md) — what gives it its secret
+- [systemd-unit](systemd-unit.md) — the baseline its unit is written under
+- [the prober](../planning/the-prober.md) — which is to stand for the provider (Q-169, Q-170)

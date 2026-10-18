@@ -3429,18 +3429,23 @@ fn dyndns_needs_a_public_network_or_somewhere_to_ask() {
         "  password: vault:dyndns\n",
         "  password: vault:dyndns\n  address_from: https://checkip.example.net\n",
     );
-    let refused = expect_invalid(&asking);
-    assert_eq!(refused.problem, "DynDNS is not built yet");
+    accepts(&asking);
 }
 
 #[test]
-fn a_dyndns_block_that_holds_is_refused_until_it_is_built() {
-    let refused = expect_invalid(DYNDNS);
-    assert_eq!(refused.field, "dyndns.protocol");
-    assert!(
-        refused.expected.contains("docs/planning/dyndns.md"),
-        "{refused:?}"
-    );
+fn a_dyndns_block_that_holds_is_built() {
+    accepts(DYNDNS);
+    let keyed = DYNDNS
+        .replace("protocol: dyndns2", "protocol: rfc2136")
+        .replace(
+            "https://dyndns.example.net/nic/update",
+            "ns1.example.net:5353",
+        )
+        .replace(
+            "  username: office\n  password: vault:dyndns\n",
+            "  key_name: office-update.example.net\n  key: vault:tsig\n",
+        );
+    accepts(&keyed);
 }
 
 #[test]

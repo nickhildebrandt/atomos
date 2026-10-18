@@ -62,6 +62,7 @@ them.
 | [`kiosk`](kiosk.md) | One page on the screen, as one account: Weston and Chromium, on Wayland, in a session on the first console, confined as far as a browser goes | `kiosk` |
 | [`journal`](journal.md) | Where everything a machine runs is logged: on the first pool in a subvolume of its own, or in memory at most 64 MiB; ninety days unless `keep` says; no syslog daemon and no `logrotate`, and nothing beside the journal | Nothing — every machine logs, and `journal` only says how long and how much |
 | [`wireguard`](wireguard.md) | What a WireGuard access needs of the machine itself: `wg`, and loose reverse-path filtering on each tunnel; the profile is the networks', the port the firewall's | `wireguard` |
+| [`dyndns`](dyndns.md) | The instance's domain kept pointing at the machine's public address by `atomos-dyndns`: its settings, its unit given the secret by the vault's agent, and Debian's certificates where it speaks HTTPS | `dyndns` |
 
 A base module has two faces and they are deliberately different sizes
 ([§5b](../../CONTRIBUTING.md)): what the configuration can say is small and what

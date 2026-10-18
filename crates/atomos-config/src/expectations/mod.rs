@@ -18,6 +18,7 @@ mod base;
 mod delivery;
 mod dns;
 mod drivers;
+mod dyndns;
 mod files;
 mod firewall;
 mod hardening;
@@ -38,7 +39,8 @@ pub mod wire;
 mod wireguard;
 
 pub use hardening::{
-    AGENT_EXPOSURE, AS_SHIPPED, BACKEND_EXPOSURE, CLOCK_EXPOSURE, RESOLVER_EXPOSURE,
+    AGENT_EXPOSURE, AS_SHIPPED, BACKEND_EXPOSURE, CLOCK_EXPOSURE, DYNDNS_EXPOSURE,
+    RESOLVER_EXPOSURE,
 };
 pub use services::BASELINE_AS_SYSTEMD_SHOWS;
 pub use ssh::{SSH_CIPHERS, SSH_KEX, SSH_MACS};
@@ -551,6 +553,7 @@ pub fn derive(config: &Config) -> Vec<Expectation> {
     out.extend(ssh::derive(config));
     out.extend(wireguard::derive(config));
     out.extend(vault::derive(config));
+    out.extend(dyndns::derive(config));
     out.extend(storage::derive(config));
     out.push(storage::first_boot(config));
     out.extend(mounts::derive(config));

@@ -27,6 +27,19 @@ use crate::error::ConfigError;
 /// How often `address_from` is asked where nobody says: every five minutes.
 pub const EVERY: u32 = 300;
 
+/// Where the program is on the target: shipped beside `atomos` as the vault's
+/// agent is, and put into the image by the build (decision 0038).
+pub const PROGRAM: &str = "/usr/lib/atomos/atomos-dyndns";
+
+/// Where the build writes what the program is told: names, never a secret.
+pub const SETTINGS: &str = "/etc/atomos/dyndns";
+
+/// Its unit.
+pub const UNIT: &str = "atomos-dyndns.service";
+
+/// The credential the vault's agent gives the unit: the password, or the key.
+pub const CREDENTIAL: &str = "secret";
+
 /// The most seldom it may be asked: once a day, past which the record is a
 /// day out of date before anybody notices.
 const SELDOMEST: u32 = 86_400;

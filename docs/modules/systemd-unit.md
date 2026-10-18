@@ -68,6 +68,8 @@ and is pulled in by nothing. A caller then says what the service needs:
 | `restart` | `Never`, `Always` or `OnFailure` |
 | `working_directory`, `environment` | `WorkingDirectory=`, one `Environment=` per variable |
 | `network` | `None` (a namespace of its own), `Unix` (local sockets) or `Internet` |
+| `netlink` | Whether it asks the kernel over netlink — an interface's addresses, and each change of them — which adds `AF_NETLINK` to whatever the network allows |
+| `credentials` | One `LoadCredential=` each: a name, and the file or socket systemd reads it from into the unit's own credential directory as it starts it — the vault's agent's socket for a secret the vault holds ([decision 0033](../decisions/0033-the-runtime-vault.md)) |
 | `capabilities` | A closed list: `BindPrivilegedPort`, `ManageNetwork`, `RawSocket`, `ChangeOwner`, `SwitchUser`, `SetClock`, `OverridePermissions`, `SignalOthers`, `WriteAudit` — `CAP_NET_BIND_SERVICE`, `CAP_NET_ADMIN`, `CAP_NET_RAW`, `CAP_CHOWN`, `CAP_SETUID` with `CAP_SETGID`, `CAP_SYS_TIME`, `CAP_DAC_OVERRIDE`, `CAP_KILL`, `CAP_AUDIT_WRITE` |
 | `devices` | A closed list: `Tunnel` (`/dev/net/tun`), `Virtualisation` (`/dev/kvm`), `Tpm` (`/dev/tpmrm0`), `GraphicsCompute` (`/dev/dri/renderD128`) |
 | `directories` | `state`, `cache`, `logs`, `runtime`, `configuration` — systemd makes them with the right owner |
@@ -85,7 +87,9 @@ unquoted with no C escapes, and a directory's name is split again at a colon.
 What a unit file cannot say at all is refused by `install`, naming the service:
 a NUL byte in a word or a value, an environment variable that is not a name, a
 working directory with a control character or a space at either end, a path
-with a control character, a directory's name with a double quote.
+with a control character, a directory's name with a double quote, a
+credential's name with a slash or a colon or read from a path that is not
+absolute.
 
 Today the `services` block and the [kiosk](kiosk.md) are the callers of
 `install`. `enable` is called
@@ -211,7 +215,7 @@ What is **deliberately absent** ([§12](../../CONTRIBUTING.md#two-directives-dec
 | `the_hardening_baseline_is_there_whatever_the_caller_asked_for` | L1 | A plain service, one reaching the network, and one with a capability, a writable path and a named user all carry the baseline |
 | `nothing_a_caller_can_say_turns_a_baseline_directive_off` | L1 | Granting paths, capabilities and the network leaves `ProtectSystem=strict` in place |
 | `a_service_runs_as_a_user_of_its_own`, `a_named_account_is_rendered_for_a_service_that_owns_files` | L1 | `DynamicUser=yes` by default; `User=` and `Group=` when named, and never both |
-| `a_service_that_reaches_nothing_gets_a_network_of_its_own`, `what_a_service_may_reach_decides_the_families_it_may_open` | L1 | The three network answers and the address families each one allows |
+| `a_service_that_reaches_nothing_gets_a_network_of_its_own`, `what_a_service_may_reach_decides_the_families_it_may_open` | L1 | The three network answers and the address families each one allows; netlink added to them, a service that reaches nothing keeping its network of its own |
 | `a_capability_is_granted_positively_and_never_by_default`, `the_same_capabilities_written_two_ways_are_one_grant` | L1 | An empty bounding set written out; grants sorted and deduplicated |
 | `a_device_is_something_a_service_asks_for_and_nothing_else_reaches`, `the_same_devices_asked_for_twice_are_one_grant`, `every_device_in_the_list_names_a_path_the_kernel_has` | L1 | `DeviceAllow` only for what was asked |
 | `a_runtime_that_compiles_while_it_runs_is_a_named_case_rather_than_a_field` | L1 | Each runtime lifts `MemoryDenyWriteExecute` only, the unit says so, and every other line of the baseline stays |
@@ -222,7 +226,7 @@ What is **deliberately absent** ([§12](../../CONTRIBUTING.md#two-directives-dec
 | `a_mount_that_cannot_be_written_says_which` | L1 | Where the unit or the device's drop-in would go is taken, and the refusal names the file |
 | `systemd_verifies_every_mount_under_the_name_it_insists_on` | oracle | Every name is `systemd-escape --path`'s, and `systemd-analyze verify` loads each unit — it refuses one whose `Where=` is not its name's path. A name with a colon is held to the first and not given to the second, which cannot process such a file at all |
 | `a_session_that_cannot_be_said_is_refused` | L1 | A dynamic user, a PAM name with a slash or none at all, console 0 and console 64 are each refused, and nothing is written |
-| `everything_a_rich_caller_needs_reaches_the_unit`, `every_kind_restart_and_capability_has_a_name_systemd_knows` | L1 | The rich face reaches the unit, with the names systemd uses |
+| `everything_a_rich_caller_needs_reaches_the_unit`, `every_kind_restart_and_capability_has_a_name_systemd_knows` | L1 | The rich face reaches the unit, with the names systemd uses — a credential from the agent's socket among it |
 | `the_same_description_renders_the_same_bytes` | L1 | Determinism |
 | `a_unit_lands_where_systemd_looks_and_is_enabled_by_a_link`, `installing_twice_ends_in_the_same_state` | L1 | The unit carries the system-file header; the enabling link is relative; a second run is not refused |
 | `a_unit_can_be_stopped_from_starting_and_saying_it_was_not_enabled_is_not_an_error` | L1 | `enable` and `disable` make and remove the link |
@@ -230,8 +234,8 @@ What is **deliberately absent** ([§12](../../CONTRIBUTING.md#two-directives-dec
 | `systemd_reads_every_word_the_way_it_was_written` | oracle | The build machine's systemd (`systemd --test`, which loads units without starting anything) reads each of those words back as the word it was |
 | `every_awkward_field_is_written_so_that_systemd_cannot_misread_it` | L1 | A working directory, an environment variable, writable paths and directories holding a specifier, a variable, a space, a quote, a backslash, a colon and a control character are each written the way their directive reads them |
 | `systemd_reads_every_field_the_way_it_was_written` | oracle | systemd reads each of those back as the value it was, without a warning and without taking a colon for a link |
-| `what_a_unit_cannot_say_is_refused_rather_than_misread` | L1 | Each value a unit file has no way to say is refused, and nothing is written |
-| `systemd_reads_every_unit_shape_without_a_complaint` | oracle | Every kind, restart, capability, device, exception, user and network loads without a warning — an ignored directive would be a service running without it — and `systemd-analyze verify` accepts each unit |
+| `what_a_unit_cannot_say_is_refused_rather_than_misread` | L1 | Each value a unit file has no way to say is refused — a credential's name with a slash, a colon or `..`, one read from a relative path or a path with a space among them — and nothing is written |
+| `systemd_reads_every_unit_shape_without_a_complaint` | oracle | Every kind, restart, capability, device, exception, user and network, and a unit given credentials — one read from a path with a `%` — that asks the kernel over netlink, loads without a warning — an ignored directive would be a service running without it — and `systemd-analyze verify` accepts each unit |
 | `a_drop_in_resets_the_conditions_before_it_asks_its_own`, `what_a_drop_in_cannot_say_as_it_was_given_is_refused` | L1 | `condition` writes the reasons, one empty condition, then each condition asked, a `%` doubled; each value a drop-in cannot hold as given is refused, and nothing is written |
 | `systemd_reads_exactly_the_conditions_a_drop_in_lays_over_a_unit` | oracle | With Debian's keygen unit beside the drop-in, systemd lists exactly the conditions asked — the first boot gone, the `%` a `%` |
 | `a_change_replaces_the_command_rather_than_adding_one`, `a_change_of_one_part_writes_that_part_alone`, `what_a_change_cannot_say_as_it_was_given_is_refused` | L1 | `change` writes the reasons, the description with its `%` doubled, the reset and the new command, what runs after it and the credential; a change of credentials alone leaves the command alone, and one of the description alone writes no service part; each value it cannot hold as given is refused, and nothing is written |

@@ -34,9 +34,6 @@ use atomos_dyndns::dyndns2::{self, Outcome};
 use atomos_dyndns::settings::{self, Keeping, Settings, Source};
 use atomos_dyndns::{address, base64, tsig, update};
 
-/// The credential the agent gives the unit: the password, or the key.
-const SECRET: &str = "secret";
-
 /// How often the interface is asked again with nothing announced: what a
 /// missed announcement can cost at most.
 const RECHECK: Duration = Duration::from_secs(600);
@@ -62,6 +59,7 @@ fn run() -> Result<Infallible, String> {
         .map_err(|error| format!("reading {}: {error}", settings::FILE))?;
     let settings = settings::read(&written)?;
     let mut keeper = Keeper::new(&settings, &secret()?)?;
+    eprintln!("<6>atomos-dyndns: {}", settings.said());
     let watch = match &settings.source {
         Source::Interface(_) => Some(
             address::Watch::new()
@@ -71,15 +69,29 @@ fn run() -> Result<Infallible, String> {
     };
     let agent = agent();
     let mut kept: Option<Ipv4Addr> = None;
+    // What was learned last, said once each time it changes.
+    let mut seen: Option<Option<Ipv4Addr>> = None;
     let mut stopped: Option<&'static str> = None;
     let mut not_before: Option<Instant> = None;
     loop {
-        match learn(&settings.source, &agent) {
+        let learned = learn(&settings.source, &agent);
+        if let Ok(now) = learned
+            && seen != Some(now)
+        {
+            match now {
+                Some(address) => {
+                    eprintln!("<6>atomos-dyndns: {}", settings.source.learned(address));
+                }
+                None => eprintln!("<6>atomos-dyndns: the public network has no address yet"),
+            }
+            seen = Some(now);
+        }
+        match learned {
             Err(why) => eprintln!(
                 "<3>atomos-dyndns: the address could not be learned: {why}; the record stays {}",
                 shown(kept)
             ),
-            Ok(None) => eprintln!("<6>atomos-dyndns: the public network has no address yet"),
+            Ok(None) => {}
             Ok(Some(address)) if address::private(address) => eprintln!(
                 "<4>atomos-dyndns: the public network's address {address} is a private one: this \
                  machine is behind somebody else's NAT, and nothing outside can reach it there. \
@@ -163,7 +175,7 @@ fn secret() -> Result<String, String> {
     let directory = std::env::var_os("CREDENTIALS_DIRECTORY").ok_or(
         "systemd handed the service no credentials; its unit loads the secret from the agent",
     )?;
-    let path = std::path::Path::new(&directory).join(SECRET);
+    let path = std::path::Path::new(&directory).join(atomos_dyndns::CREDENTIAL);
     std::fs::read_to_string(&path)
         .map(|secret| secret.trim_end_matches('\n').to_owned())
         .map_err(|error| format!("reading the credential {}: {error}", path.display()))

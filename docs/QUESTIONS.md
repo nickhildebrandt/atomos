@@ -148,7 +148,7 @@ the number meaningful, because code comments and documents refer to them.
 | Q-132 | A `wireguard` block written like `ssh`, each peer's address written; `exposure` names only what is not WireGuard, and without it only WireGuard is reachable from outside; `atomos vault wireguard` makes the server's key, its public half in the keys directory. Decided, not built — [decided](planning/decided.md#q-132--how-wireguard-and-the-exposure-block-are-written) |
 | Q-133 | Debian's Caddy; a proxied thing is `<name>.<domain>`; a public certificate by ACME for what is exposed, the internal CA's for everything else. Decided, not built — [decided](planning/decided.md#q-133--the-reverse-proxy) |
 | Q-134 | A root offline in the keys directory, a server intermediate in the vault for Caddy, a client intermediate in the keys directory for the build; `clients: certificate` with `users` in a `reachable_from` entry. Decided, not built — [decided](planning/decided.md#q-134--the-internal-ca-and-client-certificates) |
-| Q-135 | dyndns2 and RFC 2136, in a `dyndns` block of its own. Decided, not built — [decided](planning/decided.md#q-135--dyndns) |
+| Q-135 | dyndns2 and RFC 2136, in a `dyndns` block of its own. Built but for the prober asking the record (Q-169, Q-170) — [decided](planning/decided.md#q-135--dyndns), [the module](modules/dyndns.md) |
 | Q-136 | The journal on the first pool, in a subvolume `atomos-journal`, in memory at most 64 MiB without one; ninety days unless `keep` says, journald's share unless `size` does; the file forwarder with the first program that needs it — and everything logs to the journal. Built — [`journal`](modules/journal.md), [§12d](../CONTRIBUTING.md#12d-everything-logs-to-the-journal); the forwarder is [decided](planning/decided.md#q-136--the-journal) |
 | Q-137 | The operator's own Secure Boot keys where the firmware allows, Microsoft's beside them; shim and a MOK where it does not, the installer deciding per machine; no dm-verity, since the signature covers the root filesystem. Decided, not built — [decided](planning/decided.md#q-137--secure-boot) |
 | Q-138 | The ESP is max(5 GiB, 3 × 1.5 × the UKI + 2 × the configuration files on it); an update writes only where there is room; a start counts once `multi-user.target` is reached with no image unit failed. Supersedes Q-097. The size is built, for every disk a build writes; the rest comes with updates — [decided](planning/decided.md#q-138--the-esps-size-follows-the-uki-replaces-q-097) |
@@ -1055,3 +1055,65 @@ c. **The hash of each Bun release pinned** in the lock file, the signature
 **My recommendation: a, with c beside it as Q-140 already has** — the lock
 file pins the release (§13); the pinned fingerprint is what a new release is
 checked against before it is pinned.
+
+## Q-169 — Whom a test image trusts for the HTTPS the prober answers
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-10-18 |
+| **Area** | The prober (Q-144) standing for the world; DynDNS (Q-135) over dyndns2 and `address_from` |
+| **Status** | open |
+
+`atomos-dyndns` asks its provider and `address_from` over HTTPS, checked
+against the machine's own trust store — Debian's `ca-certificates`, with no
+exception and no switch (decision 0038). In the acceptance tests the prober is
+the world on the public network, and no CA in that store will sign a
+certificate the prober can present for `dyndns.example.net`. RFC 2136 has no
+such problem: TSIG is the only trust it needs.
+
+a. **A CA of the test's own in the test image's trust store**: the test
+   fitting, which already adds the daemon and the serial console, appends one
+   certificate to `/etc/ssl/certs/ca-certificates.crt` — a CA made for the run
+   — and the prober's HTTPS answers with certificates it signs. Every later
+   service that reaches the world over HTTPS (the reverse proxy's ACME, Q-161)
+   is asked the same way. The test image then trusts one CA more than the
+   image that ships, and says so in its report.
+b. **`SSL_CERT_FILE` in the unit of a test image**, pointing at a bundle with
+   the test's CA beside Debian's: the trust store stays as it ships, the unit
+   under test does not.
+c. **Neither**: dyndns2 and `address_from` are held to the in-process tests
+   (a server on the loopback, plain HTTP) and to nothing booted; the prober
+   asks RFC 2136 alone, and a dyndns2 claim fails as `not asked:`.
+
+**My recommendation: a** — the unit, the program and the store are the ones
+that ship; what differs is one certificate in a file the fitting already
+writes beside, and the same answer serves every HTTPS client after this one.
+An image tested without the fitting (`atomos test` on a shipped image) answers
+these claims `not asked:` and says why.
+
+## Q-170 — Whether the prober holds the provider's secret
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-10-18 |
+| **Area** | The prober (Q-144) as the DynDNS provider; the vault (§12, decision 0033) |
+| **Status** | open |
+
+Standing for the provider, the prober believes an update the way the provider
+does: the dyndns2 account's password, or the TSIG key the update is signed
+with — both entries of the vault. The build never writes a secret outside the
+vault, and the test image carries none the shipped one does not.
+
+a. **Handed to the prober by the harness**: the acceptance test — and
+   `atomos test`, where it is given the vault and its passphrase — reads the
+   entry and hands it to the prober through QEMU's firmware configuration
+   device, beside the claims and the world; never into either image. Without
+   them, the claim is answered from what arrives alone and says that the
+   signature was not checked.
+b. **Never held**: the prober checks that an update for the domain arrived
+   with the machine's public address, and not its signature or password; the
+   signing is held to `nsupdate` in the program's own tests (decision 0038).
+
+**My recommendation: a** — a provider that took any update would pass a
+machine signing with the wrong key, which is the one failure a booted test
+should find; the secret goes from the harness to the prober and nowhere else.

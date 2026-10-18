@@ -334,6 +334,7 @@ fn prober(root: &Path, asked: &Asked<'_>, output: &Output) -> Result<PathBuf> {
             output: Some(&named),
             init: asked.init,
             agent: None,
+            dyndns: None,
             cache: asked.cache,
             keys: None,
             settings: None,

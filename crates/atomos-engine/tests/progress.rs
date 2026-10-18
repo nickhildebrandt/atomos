@@ -251,3 +251,30 @@ fn a_vault_that_opens_at_boot_is_put_in_at_a_stage_of_its_own() {
         }
     }
 }
+
+#[test]
+fn the_program_that_keeps_the_domain_is_put_in_with_the_vault_and_said_to_be() {
+    let config = atomos_config::parse(
+        "gw.yaml",
+        "name: gw\ndomain: office.example.com\nnetworks:\n  - name: wan\n    \
+         role: consumer\n    address: dhcp\n    public: true\nvault:\n  unlock: passphrase\n\
+         dyndns:\n  protocol: rfc2136\n  server: ns1.example.net\n  \
+         key_name: office-update.example.net\n  key: vault:tsig\n",
+    )
+    .expect("it parses");
+    let prepared = atomos_engine::build::prepare(
+        &config,
+        &Registry::new(),
+        &Sources::new("/nonexistent"),
+        &atomos_engine::material::Given::new(),
+    )
+    .expect("a plan");
+    let names = prepared
+        .stages(&config, atomos_engine::deliver::Fitting::Shipped)
+        .names()
+        .to_vec();
+    assert!(
+        names.contains(&"Install the vault, the agent that opens it and atomos-dyndns".to_owned()),
+        "{names:?}"
+    );
+}

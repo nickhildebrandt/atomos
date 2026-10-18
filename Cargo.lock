@@ -449,6 +449,7 @@ name = "atomos-modules"
 version = "0.1.0"
 dependencies = [
  "atomos-config",
+ "atomos-dyndns",
  "atomos-engine",
  "atomos-modulekit",
  "atomos-oci",

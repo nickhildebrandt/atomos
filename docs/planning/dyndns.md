@@ -16,9 +16,7 @@ reached (§13) — and how it is built, step by step.
 1. **The block and its check.** `dyndns:` as Q-135 writes it: `protocol`,
    `server`, the credentials each protocol takes — `username` and a `vault:`
    `password` for dyndns2, `key_name` and a `vault:` `key` for RFC 2136 —
-   `address_from` and `every`. Until the steps below are built, the check
-   refuses the block, naming this page, rather than accepting a configuration
-   it would build without its record kept.
+   `address_from` and `every`. *Built.*
 2. **The program**, `atomos-dyndns`, shipped as `atomos-agent` is: the
    address, from the public network's interface as the kernel announces each
    change, or from `address_from` every `every`; an update when it differs from
@@ -26,15 +24,20 @@ reached (§13) — and how it is built, step by step.
    return codes that say stop, and the ones that say wait; RFC 2136 as a DNS
    UPDATE signed with TSIG (HMAC-SHA256), over TCP, to the server the block
    names, the zone found as `nsupdate` finds it. The last address it knows is
-   kept, and what it could not do is said, never guessed past.
+   kept, and what it could not do is said, never guessed past. *Built*
+   ([decision 0038](../decisions/0038-the-dyndns-program.md)).
 3. **The module**: the program's unit, confined as every unit is, with the
    secret a credential the agent gives it (decision 0033); the system's
    certificate store, which HTTPS is checked against; its settings, written
-   by the build.
+   by the build. *Built* ([the module](../modules/dyndns.md)), with the claims
+   a machine answers from inside: what the program says it read, the secret
+   given, the service confined.
 4. **The claims**: the service running and confined; and, asked by the prober
    standing for the world, the record updated with the machine's public
    address — the prober running the dyndns2 and the RFC 2136 servers there, as
-   it runs the world's resolvers.
+   it runs the world's resolvers. *Waits on* Q-169 (how a test image trusts
+   the prober's HTTPS) and Q-170 (whether the prober holds the provider's
+   secret).
 
 ## Not here
 

@@ -2432,16 +2432,22 @@ stage_effect() {
         skip "L3-L4 tests: the musl target is not installed (rustup target add x86_64-unknown-linux-musl)"
         return
     fi
+    # ring's C in atomos-dyndns, compiled for musl by clang (decision 0038).
+    if ! command -v clang >/dev/null 2>&1; then
+        skip "L3-L4 tests: clang is not installed, which compiles atomos-dyndns's C for musl (apt install clang)"
+        return
+    fi
 
     # atomos-init is built here rather than from inside a test: a cargo build
     # nested in a cargo test waits on the outer run's lock on the target
     # directory, which made the acceptance tests pass most of the time. And
     # atomos-testd with it, which the test images carry: one built by hand
     # some time before is a daemon that answers the claims as it did then.
-    # And atomos-agent, which an image whose vault opens at boot carries.
-    if ! cargo_step "atomos-init, atomos-testd and atomos-agent, the way they ship" cargo \
-         cargo build --quiet -p atomos-init -p atomos-testd -p atomos-agent --release \
-         --target x86_64-unknown-linux-musl; then
+    # And atomos-agent, which an image whose vault opens at boot carries, and
+    # atomos-dyndns, which one that keeps its domain carries beside it.
+    if ! cargo_step "atomos-init, atomos-testd, atomos-agent and atomos-dyndns, the way they ship" cargo \
+         cargo build --quiet -p atomos-init -p atomos-testd -p atomos-agent -p atomos-dyndns \
+         --release --target x86_64-unknown-linux-musl; then
         return
     fi
 

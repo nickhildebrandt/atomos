@@ -154,6 +154,12 @@ enum Command {
         /// hypervisor. Defaults to `atomos-agent` beside this program.
         #[arg(long)]
         agent: Option<PathBuf>,
+
+        /// The program that keeps the instance's domain pointing at the
+        /// machine, for a configuration with a `dyndns` block. Defaults to
+        /// `atomos-dyndns` beside this program.
+        #[arg(long)]
+        dyndns: Option<PathBuf>,
     },
 
     /// Test an image: boot it beside a machine on every one of its networks,
@@ -353,12 +359,14 @@ fn run(cli: &Cli, output: &Output) -> Result<()> {
             for_a_test,
             testd,
             agent,
+            dyndns,
         } => build::build(
             config,
             &Where {
                 output: named.as_ref(),
                 init: init.as_ref(),
                 agent: agent.as_ref(),
+                dyndns: dyndns.as_ref(),
                 cache: cache.as_ref(),
                 keys: keys.as_ref(),
                 settings: settings.as_ref(),
@@ -546,6 +554,8 @@ struct Where<'a> {
     init: Option<&'a PathBuf>,
     /// The agent that opens the vault at boot.
     agent: Option<&'a PathBuf>,
+    /// The program that keeps the domain.
+    dyndns: Option<&'a PathBuf>,
     /// The cache.
     cache: Option<&'a PathBuf>,
     /// The cryptographic material kept between builds.
@@ -618,6 +628,9 @@ const TESTD: &str = "atomos-testd";
 
 /// And the one that opens a machine's vault at boot and holds it.
 const AGENT: &str = "atomos-agent";
+
+/// And the one that keeps the instance's domain pointing at the machine.
+const DYNDNS: &str = "atomos-dyndns";
 
 /// The target `atomos-init` ships for: static, and against musl (§5).
 const MUSL: &str = "x86_64-unknown-linux-musl";

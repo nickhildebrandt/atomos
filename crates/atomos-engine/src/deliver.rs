@@ -145,6 +145,10 @@ const VM_CONSOLE: &str = " console=tty0 console=ttyS0";
 pub struct Vaulted<'a> {
     /// The agent: a static binary, as `atomos-init` is.
     pub agent: &'a [u8],
+    /// `atomos-dyndns`, for a configuration that keeps its domain (Q-135): a
+    /// static binary too, which comes with the vault because the agent gives
+    /// it its secret.
+    pub dyndns: Option<&'a [u8]>,
     /// The vault as it was written: every entry sealed, and only the names in
     /// the clear (decision 0012).
     pub vault: &'a str,
@@ -157,6 +161,10 @@ impl std::fmt::Debug for Vaulted<'_> {
         formatter
             .debug_struct("Vaulted")
             .field("agent", &format_args!("{} bytes", self.agent.len()))
+            .field(
+                "dyndns",
+                &format_args!("{} bytes", self.dyndns.map_or(0, <[u8]>::len)),
+            )
             .field("vault", &format_args!("{} bytes", self.vault.len()))
             .finish()
     }

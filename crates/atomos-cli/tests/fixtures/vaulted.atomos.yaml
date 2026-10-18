@@ -4,10 +4,13 @@
 # password, the kind of thing a vault holds, which the harness's provider
 # lets in and nothing else -- and the server keys of two WireGuard accesses
 # (Q-132), one to a network of its own and one beside an office's wire, which
-# the agent hands NetworkManager as it does the password.
+# the agent hands NetworkManager as it does the password -- and the key its
+# domain is kept with (Q-135), which the agent gives atomos-dyndns, which
+# learns its address from the PPPoE session.
 
 name: vaulted
 target: vm
+domain: office.example.com
 
 networks:
   - name: external
@@ -52,3 +55,9 @@ wireguard:
 
 vault:
   unlock: hypervisor
+
+dyndns:
+  protocol: rfc2136
+  server: ns1.example.net
+  key_name: office-update.example.net
+  key: vault:tsig

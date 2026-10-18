@@ -103,6 +103,13 @@ pub const BACKEND_EXPOSURE: u32 = 35;
 /// ceilings do.
 pub const AGENT_EXPOSURE: u32 = 12;
 
+/// The ceiling for `atomos-dyndns`, in tenths: a unit of atomos's own,
+/// written through the unit module and so under its baseline, scoring 1.8 --
+/// a user systemd makes up for it, the internet, and netlink where it watches
+/// the public network's interface; 1.7 without. 2.1 leaves the room a
+/// systemd update moving a weight needs, as the other ceilings do.
+pub const DYNDNS_EXPOSURE: u32 = 21;
+
 /// The ceiling for the clock, chrony: Debian's unit scores 3.5 already, and the
 /// drop-in brings it to 2.9 -- what is left is setting the clock and answering
 /// for it (Q-091). 3.2 leaves the room a systemd update needs and is still
@@ -252,6 +259,10 @@ fn confined(config: &Config) -> Vec<(&'static str, u32)> {
         .is_some_and(|vault| vault.value.unlock.value.opens_at_boot())
     {
         daemons.push(("atomos-agent.service", AGENT_EXPOSURE));
+    }
+    // And the program that keeps the domain, where one is kept.
+    if config.dyndns.is_some() {
+        daemons.push((crate::schema::dyndns::UNIT, DYNDNS_EXPOSURE));
     }
     if !config.networks.is_empty() {
         daemons.push(("NetworkManager.service", BACKEND_EXPOSURE));

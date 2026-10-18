@@ -63,7 +63,7 @@ accident — which is how ports get left open.
 | `services` | list | `name`, `description`, `command`, `isolated`, `state`, `user`, `runtime` for a program that compiles while it runs, and — when something reaches it — `port` and `reachable_from` |
 | `ssh` | map | `reachable_from`, and `users` with a declared key source. Absent means SSH is off |
 | `wireguard` | list | **Built, but for `generate`, which is refused until it is.** Accesses, each joining one network this machine runs: `network`, `port` (default 51820), and `peers` — `name`, `user`, `address`, `key` (the device's public key, or `generate`) ([WireGuard](#wireguard-joins-a-network-it-never-makes-one)) |
-| `dyndns` | map | **Checked, refused until built.** The instance's `domain` kept pointing at the public address: `protocol` (`dyndns2` or `rfc2136`), `server`, `username` and `password` for dyndns2 or `key_name` and `key` for rfc2136 — the secrets as `vault:` references — and, behind somebody else's NAT, `address_from` and `every` ([DynDNS](#dyndns-keeps-the-domain-pointing-at-the-machine)) |
+| `dyndns` | map | The instance's `domain` kept pointing at the public address: `protocol` (`dyndns2` or `rfc2136`), `server`, `username` and `password` for dyndns2 or `key_name` and `key` for rfc2136 — the secrets as `vault:` references — and, behind somebody else's NAT, `address_from` and `every` ([DynDNS](#dyndns-keeps-the-domain-pointing-at-the-machine)) |
 | `vault` | map | `unlock`: how the vault opens at boot — `passphrase`, `tpm` (an installation's) or `hypervisor` (a virtual machine's). Required once any field references a secret, or the machine has SSH and a pool, whose host key the vault keeps; refused without either ([how the vault opens](#how-the-vault-opens)) |
 | `kiosk` | map | What it shows — `url`, a page, with `allow` for the origins it may go to besides its own, or `command`, any application — on which `display` (`weston`, the default, or `console`), as whom — `user`, a service account `users` declares, or `needs_root: true` — and the `service` that serves it. Absent means the machine shows nothing of its own accord ([a kiosk](#a-kiosk-shows-one-thing)) |
 | `tests` | list | **Planned, refused today.** User-declared test modules, per step or global |
@@ -761,9 +761,10 @@ credentials and not the other's, the secrets as vault references; an update
 URL over HTTPS with no user, password or query in it — the service writes
 those itself — or, for `rfc2136`, a server by name or address and a port where
 it is not 53; `every` only with `address_from`; the instance's `domain`, which
-is the name kept; and a public network, or `address_from`. The service is
-built in the steps [the plan](../planning/dyndns.md) lists; until then, a
-configuration with the block is refused, saying so.
+is the name kept; a public network, or `address_from`; and a vault that opens
+at boot, whose agent gives the service its secret. The service is
+`atomos-dyndns`, a program of atomos's own on the machine
+([the module](../modules/dyndns.md), [decision 0038](../decisions/0038-the-dyndns-program.md)).
 
 ## Storage says how many disks, never which
 

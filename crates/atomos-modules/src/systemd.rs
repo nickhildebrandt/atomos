@@ -82,8 +82,18 @@ pub struct Service {
     pub working_directory: Option<String>,
     /// Variables it is started with.
     pub environment: BTreeMap<String, String>,
+    /// What systemd reads into the unit's own credential directory as it
+    /// starts it: the credential's name, and where it is read from -- a file,
+    /// or a socket that answers with it, as the vault's agent does (decision
+    /// 0033). In memory, the service's alone, and gone when it stops.
+    pub credentials: Vec<(String, String)>,
     /// What it may reach over the network.
     pub network: Network,
+    /// Whether it asks the kernel over netlink (rtnetlink(7)): an interface's
+    /// addresses, and the announcement of each one added or taken away. A
+    /// family of its own rather than a [`Network`], because what it reaches is
+    /// the kernel, whatever the service reaches beside it.
+    pub netlink: bool,
     /// Capabilities it was granted, which is a positive act and never a
     /// default.
     pub capabilities: Vec<Capability>,
@@ -429,7 +439,9 @@ impl Service {
             restart: Restart::OnFailure,
             working_directory: None,
             environment: BTreeMap::new(),
+            credentials: Vec::new(),
             network: Network::None,
+            netlink: false,
             capabilities: Vec::new(),
             devices: Vec::new(),
             directories: Directories::default(),
@@ -667,6 +679,9 @@ fn what_it_does(out: &mut String, service: &Service) {
             "Environment={}",
             quoted(&format!("{name}={value}"), false)
         );
+    }
+    for (name, source) in &service.credentials {
+        let _ = writeln!(out, "LoadCredential={name}:{}", source.replace('%', "%%"));
     }
 
     for (directive, paths) in [
@@ -909,22 +924,35 @@ fn unsayable(service: &Service) -> Option<String> {
              so it has no way to say a control character"
         ));
     }
-    None
+    unloadable(
+        service
+            .credentials
+            .iter()
+            .map(|(name, source)| (name.as_str(), source.as_str())),
+    )
 }
 
 /// The address families a service may open a socket in: what its network
-/// says, and for a session on the screen what a compositor needs whatever it
+/// says; for a session on the screen what a compositor needs whatever it
 /// reaches -- a local socket its clients connect to, and netlink, over which
-/// udev says that a screen or a keyboard came or went.
+/// udev says that a screen or a keyboard came or went; and netlink for a
+/// service that asks the kernel over it.
 fn families(service: &Service) -> String {
     let network = service.network.families();
-    if service.session.is_none() {
+    let mut needed = Vec::new();
+    if service.session.is_some() {
+        needed.extend(["AF_UNIX", "AF_NETLINK"]);
+    }
+    if service.netlink {
+        needed.push("AF_NETLINK");
+    }
+    if needed.is_empty() {
         return network.to_owned();
     }
     let mut families: Vec<&str> = network.split(' ').filter(|f| *f != "none").collect();
-    for needed in ["AF_UNIX", "AF_NETLINK"] {
-        if !families.contains(&needed) {
-            families.push(needed);
+    for family in needed {
+        if !families.contains(&family) {
+            families.push(family);
         }
     }
     families.join(" ")
@@ -1539,7 +1567,14 @@ fn unsayable_change(changed: &Changed<'_>) -> Option<String> {
             ));
         }
     }
-    if let Some((name, source)) = changed.credentials.iter().find(|(name, source)| {
+    unloadable(changed.credentials.iter().copied())
+}
+
+/// What a `LoadCredential=` line cannot say, of the credentials given: a
+/// credential's name is printable without a slash or a colon, and it is read
+/// from an absolute path.
+fn unloadable<'a>(mut credentials: impl Iterator<Item = (&'a str, &'a str)>) -> Option<String> {
+    let (name, source) = credentials.find(|(name, source)| {
         name.is_empty()
             || *name == "."
             || *name == ".."
@@ -1548,13 +1583,11 @@ fn unsayable_change(changed: &Changed<'_>) -> Option<String> {
                 .all(|b| b.is_ascii_graphic() && b != b'/' && b != b':')
             || !source.starts_with('/')
             || source.chars().any(|c| c.is_whitespace() || c.is_control())
-    }) {
-        return Some(format!(
-            "the credential {name:?} from {source:?} cannot be written: a credential's name is \
-             printable without a slash or a colon, and it is read from an absolute path"
-        ));
-    }
-    None
+    })?;
+    Some(format!(
+        "the credential {name:?} from {source:?} cannot be written: a credential's name is \
+         printable without a slash or a colon, and it is read from an absolute path"
+    ))
 }
 
 /// Lay a [`Changed`] over a unit the image already has, in a drop-in of this

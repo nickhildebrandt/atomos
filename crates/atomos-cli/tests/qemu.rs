@@ -131,6 +131,9 @@ fn built(at: &Path, configuration: &str, test: bool, settings: Option<&Path>) ->
     if std::fs::read_to_string(&source).is_ok_and(|text| text.contains("\nvault:")) {
         build.arg("--agent").arg(shipped("atomos-agent"));
     }
+    if std::fs::read_to_string(&source).is_ok_and(|text| text.contains("\ndyndns:")) {
+        build.arg("--dyndns").arg(shipped("atomos-dyndns"));
+    }
     if let Some(settings) = settings {
         build.arg("--settings").arg(settings);
     }
@@ -1583,8 +1586,8 @@ const BEHIND_THE_PROVIDER: &[(&str, &str)] = &[
 ];
 
 /// The vaulted fixture in `at` as `named`, changed as `changed` says, with
-/// its vault made as an operator makes it: the ISP's password set, and the
-/// server key of each `WireGuard` access.
+/// its vault made as an operator makes it: the ISP's password set, the
+/// server key of each `WireGuard` access, and the key its domain is kept with.
 fn vaulted(at: &Path, named: &str, changed: impl FnOnce(String) -> String) -> PathBuf {
     let configuration = at.join(named);
     std::fs::write(
@@ -1612,8 +1615,60 @@ fn vaulted(at: &Path, named: &str, changed: impl FnOnce(String) -> String) -> Pa
             &[PASSPHRASE],
         );
     }
+    // As `tsig-keygen` prints a key's secret: 32 bytes, base64.
+    atomos_typed(
+        &["vault".as_ref(), "set".as_ref(), named, "tsig".as_ref()],
+        &[PASSPHRASE, "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY="],
+    );
     configuration
 }
+
+/// What the vaulted machine answers of what its vault opens, each by its
+/// claim.
+const VAULTED_CLAIMS: &[&str] = &[
+    "vault:held_open/hypervisor",
+    "vault:opened_by/hypervisor",
+    "vault:not_opened_halts/hypervisor",
+    // NetworkManager took the agent, asked it for the PPPoE password once
+    // the provider answered, and was given it (decision 0032) -- and the
+    // session is up, which the provider lets happen with that password
+    // alone.
+    "vault:known_to_networkmanager",
+    "networks:secret_from_vault/external",
+    "networks:pppoe_session/external",
+    // And the WireGuard access's key, which only the agent can have
+    // given NetworkManager: the tunnel is up with its address, answers
+    // on its port, holds a key and lets its peer in (Q-132).
+    "networks:up/vpn",
+    "wireguard:keyed/vpn",
+    "wireguard:listens/vpn",
+    "wireguard:peer/vpn/nick-phone",
+    "wireguard:routed/vpn/nick-phone",
+    "wireguard:loose/vpn",
+    // And beside the office's wire: the tunnel up with the machine's
+    // address there alone, the laptop routed through it, and the wire
+    // answering for the laptop's address.
+    "networks:up/office",
+    "wireguard:up/office",
+    "wireguard:keyed/office",
+    "wireguard:listens/office",
+    "wireguard:peer/office/nick-laptop",
+    "wireguard:routed/office/nick-laptop",
+    "wireguard:loose/office",
+    "wireguard:proxied/office",
+    // And the program that keeps the domain: given its key by the agent,
+    // confined, reading its settings as the build wrote them, and
+    // learning the address the PPPoE session brought -- which it then
+    // fails to keep, past a provider that answers nothing else.
+    "dyndns:given",
+    "dyndns:reads/protocol",
+    "dyndns:reads/server",
+    "dyndns:reads/key_name",
+    "dyndns:reads/interface",
+    "dyndns:learns/external",
+    "hardening:confined/atomos-dyndns.service",
+    "hardening:running/atomos-dyndns.service",
+];
 
 #[test]
 fn a_virtual_machine_opens_its_vault_from_its_hypervisor() {
@@ -1649,38 +1704,7 @@ fn a_virtual_machine_opens_its_vault_from_its_hypervisor() {
         Duration::from_secs(240),
     ));
     it_handed_over(&said);
-    for claim in [
-        "vault:held_open/hypervisor",
-        "vault:opened_by/hypervisor",
-        "vault:not_opened_halts/hypervisor",
-        // NetworkManager took the agent, asked it for the PPPoE password once
-        // the provider answered, and was given it (decision 0032) -- and the
-        // session is up, which the provider lets happen with that password
-        // alone.
-        "vault:known_to_networkmanager",
-        "networks:secret_from_vault/external",
-        "networks:pppoe_session/external",
-        // And the WireGuard access's key, which only the agent can have
-        // given NetworkManager: the tunnel is up with its address, answers
-        // on its port, holds a key and lets its peer in (Q-132).
-        "networks:up/vpn",
-        "wireguard:keyed/vpn",
-        "wireguard:listens/vpn",
-        "wireguard:peer/vpn/nick-phone",
-        "wireguard:routed/vpn/nick-phone",
-        "wireguard:loose/vpn",
-        // And beside the office's wire: the tunnel up with the machine's
-        // address there alone, the laptop routed through it, and the wire
-        // answering for the laptop's address.
-        "networks:up/office",
-        "wireguard:up/office",
-        "wireguard:keyed/office",
-        "wireguard:listens/office",
-        "wireguard:peer/office/nick-laptop",
-        "wireguard:routed/office/nick-laptop",
-        "wireguard:loose/office",
-        "wireguard:proxied/office",
-    ] {
+    for claim in VAULTED_CLAIMS {
         assert!(
             reported(&said)
                 .iter()
