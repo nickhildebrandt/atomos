@@ -61,14 +61,10 @@ never excused by another one that happens to share its last name.
 | `variables.working_directory` | Where a variable's command runs on the build machine. Build-time behaviour with no trace in the artefact: two directories that produce the same value produce the same image, and the value itself is claimed where it was used. It is in the build log because that is where a person traces it. |
 | `variables.timeout` | How long a variable's command may run on the build machine. Build-time behaviour with no trace in the artefact: a command that finished in time produced the value that is claimed where it was used, and one that did not stopped the build. |
 | `variables.parse` | How a variable's output is read on the build machine. Like the rest of a variable it is gone by the time there is an image; what the value became is claimed wherever it was used. |
-| `wireguard` | Refused until it is built: a configuration with the block stops at the check ([the plan](planning/wireguard.md)), so nothing reaches the derivation to assert. Its claims — the interface up with its address and port, each peer with its key and address, a handshake from the public network — come with the machine's side, and every `wireguard` row here goes with them. |
-| `wireguard.network` | As `wireguard`: refused until it is built. |
-| `wireguard.peers` | As `wireguard`: refused until it is built. |
-| `wireguard.peers.address` | As `wireguard`: refused until it is built. |
-| `wireguard.peers.key` | As `wireguard`: refused until it is built. |
-| `wireguard.peers.name` | As `wireguard`: refused until it is built. |
-| `wireguard.peers.user` | As `wireguard`: refused until it is built. |
-| `wireguard.port` | As `wireguard`: refused until it is built. |
+| `wireguard` | A container, not a setting. Every claim comes from the accesses in it, each asserted to answer on its port, to hold a key, to let each peer in from its own address and to filter loosely. |
+| `wireguard.peers` | A container, not a setting: every claim comes from the peers in it, each asserted by its key and its address. |
+| `wireguard.peers.name` | A name for the files the build writes and for the claims' ids: `WireGuard` has no name for a peer, so the machine holds none to ask about. Each peer is asserted by its key and its address (`wireguard:peer/<network>/<name>`). |
+| `wireguard.peers.user` | Whose device it is: the person the build's files for it are for. Nothing on the machine says whose a key is; the key itself is asserted. |
 
 ## Asserted, but named by another field
 
@@ -80,3 +76,4 @@ written down where the check can see it.
 | Field | The claim that asserts it |
 | --- | --- |
 | `firewall.routes.to` | `firewall:routes/<from>-><to>`, which tests that traffic from one network reaches the other. It is a claim about the pair, and it names `firewall.routes.from` — the first line of the entry — as its origin. The narrowing claims on the same entry (`ports`, `only`, `rate`) approach the service on the `to` side, so a wrong destination fails those too. |
+| `wireguard.peers.address` | `wireguard:peer/<network>/<name>`, which asks the kernel that the peer's key is let in from exactly this address. It names `wireguard.peers.key`, the line the peer is known by. |

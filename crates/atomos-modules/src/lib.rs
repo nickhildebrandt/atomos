@@ -41,6 +41,7 @@ pub mod systemfile;
 pub mod time;
 pub mod timezone;
 pub mod users;
+pub mod wireguard;
 
 #[cfg(test)]
 mod reach;
@@ -86,6 +87,7 @@ pub fn registry() -> Result<Registry, atomos_modulekit::registry::Error> {
     registry.add(Box::new(networks::Networks))?;
     registry.add(Box::new(firewall::Firewall))?;
     registry.add(Box::new(ssh::Ssh))?;
+    registry.add(Box::new(wireguard::WireGuard))?;
     registry.add(Box::new(time::Time))?;
     registry.add(Box::new(files::Files))?;
     registry.add(Box::new(kiosk::Kiosk))?;

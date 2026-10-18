@@ -16,9 +16,13 @@ use std::collections::BTreeMap;
 pub const TABLE: &str = "/etc/atomos/secrets";
 
 /// The settings and keys a profile leaves to an agent, by NetworkManager's
-/// names: a PPPoE password, a WLAN's passphrase.
-const LEFT_TO_AN_AGENT: [(&str, &str); 2] =
-    [("pppoe", "password"), ("802-11-wireless-security", "psk")];
+/// names: a PPPoE password, a WLAN's passphrase, a `WireGuard` access's
+/// private key.
+const LEFT_TO_AN_AGENT: [(&str, &str); 3] = [
+    ("pppoe", "password"),
+    ("802-11-wireless-security", "psk"),
+    ("wireguard", "private-key"),
+];
 
 /// One secret NetworkManager may ask for.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -118,10 +122,22 @@ mod tests {
             "# Written by atomos for gateway.\n\
              {UUID}\texternal\tpppoe\tpassword\tisp\n\
              \n\
-             0f4e3c2a-1b2c-8d3e-9f40-aabbccddeeff\tguests\t802-11-wireless-security\tpsk\twlan\n"
+             0f4e3c2a-1b2c-8d3e-9f40-aabbccddeeff\tguests\t802-11-wireless-security\tpsk\twlan\n\
+             0f4e3c2a-1b2c-8d3e-9f40-ffeeddccbbaa\tvpn\twireguard\tprivate-key\twireguard_vpn\n"
         ))
         .unwrap_or_else(|why| panic!("{why}"));
-        assert_eq!(table.len(), 2);
+        assert_eq!(table.len(), 3);
+        assert_eq!(
+            table.get(&(
+                "0f4e3c2a-1b2c-8d3e-9f40-ffeeddccbbaa".to_owned(),
+                "wireguard".to_owned()
+            )),
+            Some(&Secret {
+                network: "vpn".to_owned(),
+                key: "private-key",
+                entry: "wireguard_vpn".to_owned(),
+            })
+        );
         assert_eq!(
             table.get(&(UUID.to_owned(), "pppoe".to_owned())),
             Some(&Secret {

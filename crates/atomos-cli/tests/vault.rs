@@ -370,8 +370,28 @@ fn an_image_whose_vault_opens_at_boot_is_not_built_without_the_vault() {
 #[test]
 fn a_wireguard_server_key_is_made_once_into_the_vault_and_beside_the_keys() {
     let at = workspace("wireguard");
+    std::fs::write(
+        at.join("gw.atomos.yaml"),
+        "name: gw\nnetworks:\n  - name: wan\n    role: consumer\n    address: dhcp\n    \
+         public: true\n  - name: vpn\n    role: provider\n    address: 10.99.0.1/24\n\
+         dns:\n  upstream: [9.9.9.9, 149.112.112.112]\nusers:\n  - name: nick\n\
+         vault:\n  unlock: passphrase\nwireguard:\n  - network: vpn\n    peers:\n      \
+         - name: nick-phone\n        user: nick\n        address: 10.99.0.2\n        \
+         key: AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\n",
+    )
+    .expect("a configuration");
     let (ok, said) = run(&at, &["vault", "init", "gw.atomos.yaml"], &[PHRASE, PHRASE]);
     assert!(ok, "{said}");
+
+    // A vault without it: the access's line, and the command that makes it,
+    // since a key is made rather than typed.
+    let (ok, said) = run(&at, &["validate", "gw.atomos.yaml"], &[]);
+    assert!(!ok, "{said}");
+    assert!(said.contains("no entry called \"wireguard_vpn\""), "{said}");
+    assert!(
+        said.contains("make it with `atomos vault wireguard gw.atomos.yaml vpn`"),
+        "{said}"
+    );
 
     let (ok, said) = run(
         &at,
@@ -379,6 +399,8 @@ fn a_wireguard_server_key_is_made_once_into_the_vault_and_beside_the_keys() {
         &[PHRASE],
     );
     assert!(ok, "{said}");
+    let (ok, validated) = run(&at, &["validate", "gw.atomos.yaml"], &[]);
+    assert!(ok && validated.contains("all in the vault"), "{validated}");
     // The public half beside the other keys, readable, and the one shown.
     let public = std::fs::read_to_string(at.join("gw.atomos.keys/wireguard-vpn.pub"))
         .expect("the public half");

@@ -84,6 +84,9 @@ pub enum Address {
     Manual(String),
     /// Whatever the network's DHCP server hands out.
     Dhcp,
+    /// A `WireGuard` network of its own (Q-132): no socket carries it, and
+    /// its interface is the tunnel's.
+    Tunnel(Tunnel),
     /// A PPPoE session, logged in as this account.
     Pppoe {
         /// The account.
@@ -94,6 +97,21 @@ pub enum Address {
         /// to the vault's agent, which answers with that entry.
         entry: String,
     },
+}
+
+/// A `WireGuard` access to a network of its own, as the image declares it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Tunnel {
+    /// The machine's address on the network, with its prefix length.
+    pub address: String,
+    /// The UDP port it answers on, from the public network.
+    pub port: u16,
+    /// The vault entry its private key is: the profile leaves the key to the
+    /// vault's agent, which answers with that entry.
+    pub entry: String,
+    /// The devices that may join: each one's public key, and the address it
+    /// sends from.
+    pub peers: Vec<(String, String)>,
 }
 
 /// How a `PPPoE` session proves who it is, in the configuration's words.
@@ -183,6 +201,12 @@ pub enum Unbound {
     /// A PPPoE network on a wireless card, which carries no session.
     #[error("{0} is a PPPoE network, which runs over a socket or a bond, not a wireless card")]
     WirelessPppoe(String),
+    /// A `WireGuard` network of its own bound to a socket.
+    #[error(
+        "{0} is a WireGuard network of its own, which no socket carries: leave it out of the \
+         settings"
+    )]
+    TunnelBound(String),
 }
 
 /// Where the keyfiles go.
@@ -213,6 +237,17 @@ pub fn profiles(declared: &[Declared], settings: &Settings) -> Result<Vec<File>,
     }
     let mut files = Vec::new();
     for network in declared {
+        if let Address::Tunnel(tunnel) = &network.address {
+            if settings
+                .networks
+                .iter()
+                .any(|wiring| wiring.name == network.name)
+            {
+                return Err(Unbound::TunnelBound(network.name.clone()));
+            }
+            files.push(tunnelled(&settings.hostname, &network.name, tunnel));
+            continue;
+        }
         let wiring = settings
             .networks
             .iter()
@@ -276,20 +311,26 @@ pub fn profiles(declared: &[Declared], settings: &Settings) -> Result<Vec<File>,
         files.push(keyfile(&settings.hostname, network, &kind));
     }
     files.extend(secrets(&settings.hostname, declared));
+    files.extend(sessions_only(declared, settings));
+    files.sort_by(|one, other| one.path.cmp(&other.path));
+    Ok(files)
+}
 
-    // A socket that carries only PPPoE sessions, each tagged (Q-121): named
-    // after the first, and up, for the VLAN devices on it, with no address of
-    // its own.
-    let mut quiet_ports: Vec<&str> = Vec::new();
+/// A socket that carries only PPPoE sessions, each tagged (Q-121): named
+/// after the first, and up, for the VLAN devices on it, with no address of
+/// its own.
+fn sessions_only(declared: &[Declared], settings: &Settings) -> Vec<File> {
+    let mut ports: Vec<&str> = Vec::new();
     for wiring in &settings.networks {
         if wiring.tagged
             && settings.port_is_called(&wiring.port).is_none()
-            && !quiet_ports.contains(&wiring.port.as_str())
+            && !ports.contains(&wiring.port.as_str())
         {
-            quiet_ports.push(&wiring.port);
+            ports.push(&wiring.port);
         }
     }
-    for port in quiet_ports {
+    let mut files = Vec::new();
+    for port in ports {
         let device = device_of(declared, settings, port);
         if let Some(bond) = settings.bond(port) {
             files.extend(
@@ -303,8 +344,7 @@ pub fn profiles(declared: &[Declared], settings: &Settings) -> Result<Vec<File>,
             files.push(quiet(&settings.hostname, &device, ""));
         }
     }
-    files.sort_by(|one, other| one.path.cmp(&other.path));
-    Ok(files)
+    files
 }
 
 /// The device a port is on this machine: the socket or bond, named after the
@@ -547,7 +587,7 @@ fn keyfile(machine: &str, network: &Declared, kind: &Kind<'_>) -> File {
     }
     contents.push_str("\n[ipv4]\n");
     match &network.address {
-        Address::Manual(address) => {
+        Address::Manual(address) | Address::Tunnel(Tunnel { address, .. }) => {
             let _ = write!(contents, "method=manual\naddress1={address}\n");
         }
         Address::Dhcp | Address::Pppoe { .. } => contents.push_str("method=auto\n"),
@@ -575,6 +615,7 @@ fn secrets(machine: &str, declared: &[Declared]) -> Option<File> {
         .filter_map(|network| {
             let (setting, key, entry) = match (&network.address, &network.wlan) {
                 (Address::Pppoe { entry, .. }, _) => ("pppoe", "password", entry),
+                (Address::Tunnel(tunnel), _) => ("wireguard", "private-key", &tunnel.entry),
                 (_, Some(wlan)) => ("802-11-wireless-security", "psk", &wlan.entry),
                 _ => return None,
             };
@@ -593,6 +634,44 @@ fn secrets(machine: &str, declared: &[Declared]) -> Option<File> {
              # profiles leave to an agent is.\n{lines}"
         ),
     })
+}
+
+/// The keyfile of a `WireGuard` network of its own: the interface is the
+/// tunnel's, of the network's name, with the machine's address on it; its
+/// private key an agent's -- the vault's (decision 0032) -- and each peer let
+/// in with its own address alone.
+fn tunnelled(machine: &str, name: &str, tunnel: &Tunnel) -> File {
+    let mut contents = format!(
+        "# Written by atomos for the network {name} of {machine}: a WireGuard\n\
+         # network of its own (Q-132).\n\
+         [connection]\n\
+         id={name}\n\
+         uuid={}\n\
+         type=wireguard\n\
+         interface-name={name}\n\
+         \n\
+         [wireguard]\n\
+         listen-port={}\n\
+         private-key-flags=1\n",
+        network_uuid(machine, name),
+        tunnel.port
+    );
+    for (public, address) in &tunnel.peers {
+        let _ = write!(
+            contents,
+            "\n[wireguard-peer.{public}]\nallowed-ips={address}/32;\n"
+        );
+    }
+    let _ = write!(
+        contents,
+        "\n[ipv4]\nmethod=manual\naddress1={}\n\n[ipv6]\nmethod=disabled\n",
+        tunnel.address
+    );
+    File {
+        path: format!("{KEYFILES}/{name}.nmconnection"),
+        mode: 0o600,
+        contents,
+    }
 }
 
 /// The uuid of a network's profile.

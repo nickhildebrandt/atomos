@@ -136,7 +136,10 @@ part of it:
   confined, and the running machine is asked.
 - **`rp_filter` is strict** even though asymmetric routing — what WireGuard
   beside an ordinary network produces — needs the loose mode. That exception
-  belongs with WireGuard when it arrives, not as a weakening of this list.
+  is [`wireguard`](wireguard.md)'s, on each tunnel's interface by name: the
+  kernel filters an interface by the larger of `all` and its own value, so a
+  tunnel's `2` loosens that interface and no other, and this list stays as it
+  is.
 
 ## Cut to atomos
 

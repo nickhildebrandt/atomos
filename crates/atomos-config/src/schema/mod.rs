@@ -209,6 +209,19 @@ impl Config {
             .is_some_and(|storage| !storage.pools.is_empty())
     }
 
+    /// Whether `network` is a `WireGuard` network of its own: one an access
+    /// joins that no wire carries, which is a network with no VLAN (Q-132).
+    /// Its interface is the tunnel's, it is bound to no socket, and nothing
+    /// hands out its addresses.
+    #[must_use]
+    pub fn is_tunnel(&self, network: &Network) -> bool {
+        network.vlan.is_none()
+            && self
+                .wireguard
+                .iter()
+                .any(|access| access.network.value == network.name.value)
+    }
+
     /// The pool this machine keeps its runtime vault on (Q-128): its first,
     /// where its vault opens at boot -- the agent that opens it is what keeps
     /// it. None for a stateless machine, and for one whose vault nothing
@@ -587,8 +600,9 @@ pub struct Reference<'a> {
     /// Where it is written, line and column like every other place an error
     /// points at (§6).
     pub at: Location,
-    /// The entry it names.
-    pub entry: &'a str,
+    /// The entry it names: as written, or -- for a `WireGuard` access's key,
+    /// which the file names by its network -- as derived, `wireguard_<network>`.
+    pub entry: std::borrow::Cow<'a, str>,
 }
 
 impl Config {
@@ -606,16 +620,25 @@ impl Config {
                 out.push(Reference {
                     field: "networks.wlan.passphrase",
                     at: at(&wlan.passphrase),
-                    entry: wlan.passphrase.value.entry(),
+                    entry: wlan.passphrase.value.entry().into(),
                 });
             }
             if let Some(pppoe) = &network.pppoe {
                 out.push(Reference {
                     field: "networks.pppoe.password",
                     at: at(&pppoe.password),
-                    entry: pppoe.password.value.entry(),
+                    entry: pppoe.password.value.entry().into(),
                 });
             }
+        }
+        // Each access's server key, which `atomos vault wireguard` puts in
+        // the vault under its network's name (Q-132 3a).
+        for access in &self.wireguard {
+            out.push(Reference {
+                field: "wireguard.network",
+                at: at(&access.network),
+                entry: format!("wireguard_{}", access.network.value).into(),
+            });
         }
         out
     }

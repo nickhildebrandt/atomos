@@ -2164,10 +2164,10 @@ fn every_secret_a_configuration_names_is_collected_in_one_place() {
     );
     let config = parse("t.yaml", &source).expect("it parses");
 
-    let named: Vec<(&str, &str)> = config
-        .references()
+    let references = config.references();
+    let named: Vec<(&str, &str)> = references
         .iter()
-        .map(|reference| (reference.field, reference.entry))
+        .map(|reference| (reference.field, &*reference.entry))
         .collect();
     assert_eq!(
         named,
@@ -2968,10 +2968,20 @@ fn a_wireguard_peer_is_a_name_an_address_and_a_public_key_or_generate() {
         assert_eq!(refused.field, format!("wireguard.peers.{field}"), "{value}");
         assert!(refused.problem.contains(said), "{value}: {refused:?}");
     }
-    // And the two forms of a key it takes reach the rest of the checks.
-    for key in ["generate", "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8="] {
-        let refused = expect_invalid(&wireguard(&peer_with("key", key)));
-        assert_eq!(refused.field, "wireguard", "{key}: {refused:?}");
+    // And the two forms of a key it takes reach the rest of the checks: a
+    // key the build makes is refused as not built yet, and a written one
+    // gets as far as the vault its server key is in.
+    let generated = expect_invalid(&wireguard(&peer_with("key", "generate")));
+    assert!(generated.problem.contains("not built yet"), "{generated:?}");
+    let written = with_preamble(&wireguard(&peer_with(
+        "key",
+        "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=",
+    )));
+    match parse("test.yaml", &written) {
+        Err(ConfigError::Contradiction(unsaid)) => {
+            assert!(unsaid.problem.contains("vault"), "{unsaid:?}");
+        }
+        other => panic!("expected the vault to be asked for: {other:?}"),
     }
 }
 

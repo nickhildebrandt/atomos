@@ -978,6 +978,39 @@ fn a_service_is_reachable_from_where_it_said_and_nowhere_else() {
     );
 }
 
+/// A gateway with a `WireGuard` network of its own on a port of its own.
+const TUNNELLED: &str = "name: gw\nnetworks:\n  - name: external\n    role: consumer\n    \
+     address: dhcp\n    public: true\n  - name: vpn\n    role: provider\n    \
+     address: 10.99.0.1/24\n  - name: private\n    role: provider\n    vlan: 160\n    \
+     address: 192.168.10.1/24\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n\
+     users:\n  - name: nick\nvault:\n  unlock: passphrase\nwireguard:\n  - network: vpn\n    \
+     port: 51821\n    peers:\n      - name: nick-phone\n        user: nick\n        \
+     address: 10.99.0.2\n        key: AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\n";
+
+#[test]
+fn a_wireguard_access_is_reached_from_the_public_network_alone() {
+    let baseline = rules(&build(TUNNELLED, &Recording::default()));
+    for rule in [
+        // Counted by the flows one address starts: a peer's handshakes and
+        // everything its tunnel carries ride the one it started.
+        "iifname \"external\" udp dport 51821 ct state new add @wireguard.vpn { ip saddr limit \
+         rate over 30/minute } drop",
+        "iifname \"external\" udp dport 51821 accept\t# WireGuard into vpn",
+    ] {
+        assert!(baseline.contains(rule), "{rule} is missing:\n{baseline}");
+    }
+    assert_eq!(
+        baseline.matches("dport 51821 accept").count(),
+        1,
+        "from the public network and nowhere else:\n{baseline}"
+    );
+    // The tunnel is a network this machine runs, served as any other is.
+    assert!(
+        baseline.contains("iifname \"vpn\" udp dport 53 accept"),
+        "{baseline}"
+    );
+}
+
 #[test]
 fn a_machine_that_serves_nothing_and_offers_nothing_opens_nothing() {
     let sandbox = Recording::default();
@@ -1206,6 +1239,7 @@ fn nftables_accepts_every_ruleset_this_module_writes() {
             "name: gw\n",
         ),
         ("a machine that serves a network", serving),
+        ("a gateway with a WireGuard network of its own", TUNNELLED),
         ("a router, with groups, limits and translation", ROUTER),
         ("a router whose way out is a PPPoE session", &dialling_router()),
         ("a route narrowed to eight long-named groups", &many_groups()),

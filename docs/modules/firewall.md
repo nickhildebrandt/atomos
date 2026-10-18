@@ -116,6 +116,7 @@ What is opened, and from where. Nothing else is:
 | The clock | `udp/123` | each `provider` network | 60 a minute, a burst of 8, by address | every packet |
 | SSH | `tcp/22` | each network in `ssh.reachable_from` | 30 a minute, by address | new connections |
 | A declared service | `tcp/<port>` | each network in its `reachable_from` | 300 a second, a burst of 50, by address | new connections |
+| A WireGuard access | `udp/<port>`, 51820 unless written | the public network | 30 a minute, by address | new flows |
 
 Why each number is what it is, as the module records it:
 
@@ -139,6 +140,12 @@ Why each number is what it is, as the module records it:
   is one that cannot plausibly be reached by using it. It counts connections
   rather than packets, because the traffic inside a connection is the
   operator's business.
+- **A WireGuard access** ([`wireguard`](wireguard.md)): a peer starts a flow
+  when it comes up, again when its address or its port changes — a phone
+  moving between networks, a NAT that forgot it — and again after lying idle
+  longer than the kernel remembers the flow. Its handshakes, and everything its
+  tunnel carries, ride the flow it started. Thirty a minute leaves room for
+  several peers behind one address coming up together.
 
 Each ceiling counts into a set keyed by the client — up to 65535 clients, an
 entry forgotten after ten idle minutes — so a client that shouts takes the

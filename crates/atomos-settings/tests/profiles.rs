@@ -4,7 +4,8 @@
 //! declares, bound by what the settings say, and nothing else.
 
 use atomos_settings::{
-    Address, Authentication, Declared, File, Settings, Unbound, Wlan, port_of, profiles, vlan_of,
+    Address, Authentication, Declared, File, Settings, Tunnel, Unbound, Wlan, port_of, profiles,
+    vlan_of,
 };
 
 /// Where the profiles go.
@@ -140,6 +141,32 @@ fn dialled(how: &str) -> Settings {
     ))
     .expect("settings")
 }
+
+/// The gateway, with a `WireGuard` network of its own beside its wired ones
+/// (Q-132): two peers, one key with a slash and a plus in it.
+fn tunnelled() -> Vec<Declared> {
+    let mut networks = declared();
+    networks.push(Declared {
+        name: "vpn".to_owned(),
+        address: Address::Tunnel(Tunnel {
+            address: "10.99.0.1/24".to_owned(),
+            port: 51821,
+            entry: "wireguard_vpn".to_owned(),
+            peers: vec![
+                (PHONE.to_owned(), "10.99.0.2".to_owned()),
+                (LAPTOP.to_owned(), "10.99.0.3".to_owned()),
+            ],
+        }),
+        vlan: None,
+        public: false,
+        wlan: None,
+    });
+    networks
+}
+
+/// Two peers' public keys, as `wg pubkey` prints them.
+const PHONE: &str = "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=";
+const LAPTOP: &str = "+/v8/f7/AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBk=";
 
 fn file<'a>(files: &'a [atomos_settings::File], path: &str) -> &'a atomos_settings::File {
     files
@@ -646,6 +673,62 @@ fn an_ssid_is_written_as_networkmanager_writes_it() {
     }
 }
 
+#[test]
+fn a_wireguard_network_of_its_own_is_its_tunnel_and_on_no_socket() {
+    let files = profiles(&tunnelled(), &settings("gw01")).expect("bound");
+    let tunnel = file(&files, &format!("{KEYFILES}/vpn.nmconnection"));
+    assert_eq!(tunnel.mode, 0o600);
+    for line in [
+        "id=vpn\n",
+        "type=wireguard\n",
+        "interface-name=vpn\n",
+        "[wireguard]\nlisten-port=51821\nprivate-key-flags=1\n",
+        &format!("[wireguard-peer.{PHONE}]\nallowed-ips=10.99.0.2/32;\n"),
+        &format!("[wireguard-peer.{LAPTOP}]\nallowed-ips=10.99.0.3/32;\n"),
+        "[ipv4]\nmethod=manual\naddress1=10.99.0.1/24\n",
+        "[ipv6]\nmethod=disabled\n",
+    ] {
+        assert!(
+            tunnel.contents.contains(line),
+            "{line:?} in:\n{}",
+            tunnel.contents
+        );
+    }
+    assert!(
+        !tunnel.contents.contains("private-key="),
+        "no key in it: the vault's agent answers with it"
+    );
+    // No socket: no name given to any, and nothing in the settings for it.
+    assert!(
+        !files
+            .iter()
+            .any(|file| file.path.starts_with("etc/systemd/network")
+                && file.contents.contains("vpn")),
+        "{files:?}"
+    );
+    let table = file(&files, "etc/atomos/secrets");
+    assert!(
+        table
+            .contents
+            .contains("\tvpn\twireguard\tprivate-key\twireguard_vpn\n"),
+        "{}",
+        table.contents
+    );
+
+    // And bound to a socket, as if a wire carried it: refused.
+    let wired = Settings::read(
+        "hostname: gw01\nnetworks:\n  - name: private\n    port: a4:bb:6d:00:1f:02\n    \
+         tagged: false\n  - name: guests\n    port: a4:bb:6d:00:1f:02\n    tagged: true\n  \
+         - name: office\n    port: a4:bb:6d:00:1f:09\n    tagged: false\n  - name: vpn\n    \
+         port: a4:bb:6d:00:1f:0a\n    tagged: false\n",
+    )
+    .expect("settings");
+    assert_eq!(
+        profiles(&tunnelled(), &wired),
+        Err(Unbound::TunnelBound("vpn".to_owned()))
+    );
+}
+
 /// What NetworkManager makes of a keyfile: its own, as `nmcli --offline`
 /// writes it back -- every key and value of ours has to be in it, so that a
 /// value it dropped or changed is one this test does not let through.
@@ -665,6 +748,7 @@ fn nmcli_reads_every_profile_as_written() {
     for (ssid, _) in AWKWARD_SSIDS {
         files.extend(profiles(&joining(ssid), &settings("gw01")).expect("bound"));
     }
+    files.extend(profiles(&tunnelled(), &settings("gw01")).expect("bound"));
     for profile in files
         .iter()
         .filter(|file| file.path.ends_with(".nmconnection"))

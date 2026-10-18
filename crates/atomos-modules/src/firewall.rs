@@ -575,6 +575,31 @@ fn openings(config: &Config) -> Vec<Opening> {
         }
     }
 
+    // Each WireGuard access, from the public network and nowhere else: its
+    // port is what the outside reaches it on (Q-132). The ceiling counts the
+    // flows a peer starts, never what they carry.
+    if let Some(public) = config
+        .networks
+        .iter()
+        .find(|network| network.marked_public().is_some())
+    {
+        for access in &config.wireguard {
+            out.push(Opening {
+                from: public.name.value.clone(),
+                protocol: Protocol::Udp,
+                port: access.port_or_default(),
+                because: format!("WireGuard into {}", access.network.value),
+                flood: Flood {
+                    set: format!("wireguard.{}", access.network.value),
+                    by: Who::Address,
+                    rate: WIREGUARD_RATE,
+                    counting: Counting::NewConnection,
+                    because: "flows started from one address",
+                },
+            });
+        }
+    }
+
     // Sorted, so that two configurations asking for the same thing produce the
     // same ruleset and the same cache key (§13).
     out.sort();
@@ -618,6 +643,16 @@ const NTP_RATE: &str = "60/minute burst 8 packets";
 /// cannot succeed here anyway, since there are no passwords — pointless as well
 /// as slow.
 const SSH_RATE: &str = "30/minute";
+
+/// How often one address may start a `WireGuard` flow.
+///
+/// A peer starts one when it comes up, again when its address or its port
+/// changes -- a phone moving between networks, a NAT that forgot it -- and
+/// again after lying idle longer than the kernel remembers the flow. Its
+/// handshakes, and everything its tunnel carries, ride the flow it started,
+/// which nothing here counts. Thirty a minute leaves room for several peers
+/// behind one address -- an office's NAT -- coming up together.
+const WIREGUARD_RATE: &str = "30/minute";
 
 /// How often one client may open a connection to a service the operator
 /// declared.

@@ -35,6 +35,7 @@ mod time;
 mod users;
 mod vault;
 pub mod wire;
+mod wireguard;
 
 pub use hardening::{AS_SHIPPED, BACKEND_EXPOSURE, CLOCK_EXPOSURE, RESOLVER_EXPOSURE};
 pub use services::BASELINE_AS_SYSTEMD_SHOWS;
@@ -532,6 +533,7 @@ pub fn derive(config: &Config) -> Vec<Expectation> {
     out.extend(services::derive(config));
     out.extend(kiosk::derive(config));
     out.extend(ssh::derive(config));
+    out.extend(wireguard::derive(config));
     out.extend(vault::derive(config));
     out.extend(storage::derive(config));
     out.push(storage::first_boot(config));

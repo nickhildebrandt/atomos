@@ -33,7 +33,7 @@ The build log shows it as these steps, in this order:
 | `Install NetworkManager to manage the interfaces` | `networks` is not empty | One for the machine: a second network does not install the backend again |
 | `Configure DNS forwarding (dnsmasq): <a>, <b>` | A `dns` block exists | Where the machine asks is one fact about the machine |
 | `Configure DHCP and DNS for network <name>` | Once per `provider` network | Adding a second network does not redo the first, because each has its own cache key |
-| `Bind networks to the interfaces of <machine>` | Built with `--settings`, or a network names its `port:` | Every profile is in the step, so a changed binding is a changed key and nothing else runs again |
+| `Bind networks to the interfaces of <machine>` | Built with `--settings`, or a network names its `port:` | Every profile is in the step, so a changed binding is a changed key and nothing else runs again. A WireGuard network of its own is on no socket, and its profile is bound whichever networks the settings put where |
 
 ## Parameters
 
@@ -48,7 +48,7 @@ there is one ([the network phase](../planning/the-network-phase.md)).
 | `networks.name` | string, 1–15 of `a-z`, `0-9`, `_`, starting with a letter | — | yes | The logical name — `private`, never `eth0`. It becomes the interface name, the name in the ruleset and the dnsmasq file, which is why it is short; names are unique | Yes |
 | `networks.role` | `consumer` \| `provider` | — | yes | `consumer`: somebody else runs this network and we are on it. `provider`: we run it — we address it, serve DHCP, answer DNS | Yes |
 | `networks.address` | `dhcp`, `pppoe`, or IPv4 address with prefix length | — | yes | How this machine gets its address. A fixed one is a host's: not the network's own or broadcast address (a `/31` has neither), not loopback, multicast or reserved, and not a `/0`. A `provider` needs a fixed one with room for clients — no `/31` or `/32` | Yes, for a `provider` |
-| `networks.vlan` | integer, 1–4094 | none | for a `provider` | The VLAN id the network is carried under. It belongs to the network, not to this machine's wiring; whether this machine's port carries it tagged or untagged is the settings' question. Unique across networks | Bound |
+| `networks.vlan` | integer, 1–4094 | none | for a `provider`, but a WireGuard network of its own | The VLAN id the network is carried under. A `provider` without one is refused unless a [`wireguard`](wireguard.md) access names it: then it is a network of the VPN's own, whose profile is a tunnel. It belongs to the network, not to this machine's wiring; whether this machine's port carries it tagged or untagged is the settings' question. Unique across networks | Bound |
 | `networks.public` | boolean | `false` | no | The network the public address comes from. At most one, and only a `consumer`. Every other network's profile says `never-default` | Bound |
 | `networks.subdomain` | one DNS label, `a-z`, `0-9`, `-`, at most 63 | none | no | The name this network answers under, below `domain`. Only on a `provider`, only with a `domain`, unique | Yes |
 | `networks.dhcp.range` | `first-last`, two IPv4 addresses | none | no | The addresses handed out. Only on a `provider`; inside the network; not containing this machine's own address, the network's own or its broadcast address | Yes |
@@ -105,8 +105,10 @@ that only joins does not ([`hardening`](hardening.md)).
 
 - **A network we only joined is never served.** No dnsmasq file, no opening,
   and a claim that nothing listens there.
-- **A network we run says which VLAN it is**, two networks never share one, and
-  no two networks overlap: one id is one broadcast domain, and one address must
+- **A network we run says which VLAN it is** — but a WireGuard network of its
+  own, which is on no wire and whose profile is a tunnel
+  ([`wireguard`](wireguard.md)) — two networks never share one, and no two
+  networks overlap: one id is one broadcast domain, and one address must
   belong to one network.
 - **Secrets are references.** A WLAN passphrase and a PPPoE password can only
   be written as `vault:<entry>`; that is the field's type, not a check that

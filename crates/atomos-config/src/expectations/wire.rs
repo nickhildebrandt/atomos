@@ -49,11 +49,16 @@ pub fn write(claims: &[Expectation]) -> String {
 ///
 /// What a claim cannot say: which networks there are, and what this machine
 /// is on each, which a machine standing on the other end of every wire needs
-/// before it can ask anything.
+/// before it can ask anything. A `WireGuard` network of its own is on no
+/// wire, and so not among them: a peer reaches it over the public network.
 #[must_use]
 pub fn networks(config: &Config) -> String {
     let mut out = String::new();
-    for network in &config.networks {
+    for network in config
+        .networks
+        .iter()
+        .filter(|network| !config.is_tunnel(network))
+    {
         let name = network.name.value.as_str();
         // The machine's binding, where the build was given one; the
         // configuration's own, where it names the socket itself (Q-119).

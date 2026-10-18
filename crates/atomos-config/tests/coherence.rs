@@ -3242,13 +3242,40 @@ fn wireguard(old: &str, new: &str) -> String {
 }
 
 #[test]
-fn wireguard_is_checked_as_it_will_be_built_and_refused_until_it_is() {
+fn what_of_wireguard_is_not_built_is_refused_and_the_rest_accepted() {
     // Everything about the two accesses holds -- a VPN network of its own
-    // needs no VLAN -- and the block is refused for what it is: not built.
-    let refused = expect_invalid(WIREGUARD);
-    assert_eq!(refused.field, "wireguard");
-    assert!(refused.problem.contains("not built yet"), "{refused:?}");
-    assert!(refused.remedy.contains("docs/planning/wireguard.md"));
+    // needs no VLAN -- and what is not built yet is refused for what it is.
+    let joined = expect_invalid(WIREGUARD);
+    assert_eq!(joined.field, "wireguard.network");
+    assert!(
+        joined.problem.contains("joining a network with a wire"),
+        "{joined:?}"
+    );
+    assert!(joined.expected.contains("docs/planning/wireguard.md"));
+    // The network of the VPN's own alone, its server key in the vault.
+    let own = wireguard(
+        "  - network: office\n    peers:\n      - name: nick-laptop\n        user: nick\n        \
+         address: 192.168.10.201\n        key: generate\n",
+        "",
+    )
+    .replace(
+        "users:\n  - name: nick\n",
+        "users:\n  - name: nick\nvault:\n  unlock: passphrase\n",
+    );
+    let generated = expect_invalid(&own.replace(
+        "key: AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=",
+        "key: generate",
+    ));
+    assert_eq!(generated.field, "wireguard.peers.key");
+    assert!(
+        generated.problem.contains("a key the build makes"),
+        "{generated:?}"
+    );
+    // And its peers' keys written, it is built.
+    accepts(&own);
+    // Without saying how the vault its server key is in opens, not.
+    let unsaid = expect_contradiction(&own.replace("vault:\n  unlock: passphrase\n", ""));
+    assert_eq!(unsaid.primary.field, "wireguard.network");
 }
 
 #[test]

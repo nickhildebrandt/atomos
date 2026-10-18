@@ -62,7 +62,7 @@ accident — which is how ports get left open.
 | `containers` | list | **Planned, refused today.** `name`, `image`, `pod`, `reachable_from` |
 | `services` | list | `name`, `description`, `command`, `isolated`, `state`, `user`, `runtime` for a program that compiles while it runs, and — when something reaches it — `port` and `reachable_from` |
 | `ssh` | map | `reachable_from`, and `users` with a declared key source. Absent means SSH is off |
-| `wireguard` | list | **Checked, refused until built.** Accesses, each joining one network this machine runs: `network`, `port` (default 51820), and `peers` — `name`, `user`, `address`, `key` (the device's public key, or `generate`) ([WireGuard](#wireguard-joins-a-network-it-never-makes-one)) |
+| `wireguard` | list | **A network of the VPN's own is built; joining a network with a wire, and `generate`, are refused until they are.** Accesses, each joining one network this machine runs: `network`, `port` (default 51820), and `peers` — `name`, `user`, `address`, `key` (the device's public key, or `generate`) ([WireGuard](#wireguard-joins-a-network-it-never-makes-one)) |
 | `vault` | map | `unlock`: how the vault opens at boot — `passphrase`, `tpm` (an installation's) or `hypervisor` (a virtual machine's). Required once any field references a secret, or the machine has SSH and a pool, whose host key the vault keeps; refused without either ([how the vault opens](#how-the-vault-opens)) |
 | `kiosk` | map | What it shows — `url`, a page, with `allow` for the origins it may go to besides its own, or `command`, any application — on which `display` (`weston`, the default, or `console`), as whom — `user`, a service account `users` declares, or `needs_root: true` — and the `service` that serves it. Absent means the machine shows nothing of its own accord ([a kiosk](#a-kiosk-shows-one-thing)) |
 | `tests` | list | **Planned, refused today.** User-declared test modules, per step or global |
@@ -463,8 +463,8 @@ user-written assertions. They arrive with their phases, and their examples
 arrive with them — held to the same rule, that an example which does not
 validate fails the build.
 
-The **WireGuard** block is checked as it will be built and refused until the
-machine's side is ([below](#wireguard-joins-a-network-it-never-makes-one)); the
+The **WireGuard** block is checked as it will be built, and what of it is not
+built yet is refused ([below](#wireguard-joins-a-network-it-never-makes-one)); the
 **exposure** block comes with the reverse proxy it exposes through. What both
 are is settled — WireGuard joins a network and never creates one (Q-017), and
 one global block names what is exposed while `reachable_from` stays internal
@@ -725,9 +725,12 @@ own for each access. One access per network.
 the vault's, made once by `atomos vault wireguard`; a peer's is the person's —
 its public half written here, or `generate`, for a pair the build makes once and
 hands over beside the other keys it generates, never into the image. What the
-file handed over says is asked in Q-158. The machine's side is built in the
-steps [the plan](../planning/wireguard.md) lists; until the last of them, a
-configuration with the block is refused, saying so.
+file handed over says is asked in Q-158.
+
+**Built:** a network of the VPN's own, its peers' keys written
+([`wireguard`](../modules/wireguard.md)). **Refused, saying so, until
+[the plan](../planning/wireguard.md) reaches them:** joining a network with a
+wire, and a key the build makes.
 
 ## Storage says how many disks, never which
 

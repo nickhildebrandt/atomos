@@ -19,7 +19,7 @@ use atomos_config::Config;
 use atomos_config::error::{Anchor, ConfigError, Contradiction, Location};
 use atomos_config::machine::{Bonded, Machine, Profile};
 use atomos_config::schema::{Role, at};
-use atomos_settings::{Address, Bond, Declared, Mode, Settings, Wiring, Wlan};
+use atomos_settings::{Address, Bond, Declared, Mode, Settings, Tunnel, Wiring, Wlan};
 
 /// The settings an image is built with: what the configuration binds itself,
 /// what the settings file binds, or both -- or nothing, when neither binds
@@ -243,9 +243,11 @@ pub(crate) fn every_network_is_bound(
     if config.is_persistent() {
         return Ok(());
     }
+    // A WireGuard network of its own is on no socket by what it is.
     let unbound: Vec<&atomos_config::schema::Network> = config
         .networks
         .iter()
+        .filter(|network| !config.is_tunnel(network))
         .filter(|network| {
             !settings.is_some_and(|settings| {
                 settings
@@ -291,10 +293,13 @@ pub(crate) fn every_network_is_bound(
 /// without one; without a file the configuration binds what it can name, and
 /// the networks it leaves are the installer's.
 pub(crate) fn bind(config: &mut Config, settings: &Settings, every: bool) -> Result<()> {
+    // A WireGuard network of its own is on no socket, so it is bound
+    // whichever networks the settings put where (Q-132).
     let declared: Vec<Declared> = declared(config)
         .into_iter()
         .filter(|network| {
             every
+                || matches!(network.address, Address::Tunnel(_))
                 || settings
                     .networks
                     .iter()
@@ -366,9 +371,10 @@ fn declared(config: &Config) -> Vec<Declared> {
         .iter()
         .map(|network| Declared {
             name: network.name.value.clone(),
-            address: match network.address.value.as_str() {
-                "dhcp" => Address::Dhcp,
-                "pppoe" => Address::Pppoe {
+            address: match (tunnel_of(config, network), network.address.value.as_str()) {
+                (Some(tunnel), _) => Address::Tunnel(tunnel),
+                (None, "dhcp") => Address::Dhcp,
+                (None, "pppoe") => Address::Pppoe {
                     username: network
                         .pppoe
                         .as_ref()
@@ -385,7 +391,7 @@ fn declared(config: &Config) -> Vec<Declared> {
                         .map(|pppoe| pppoe.password.value.entry().to_owned())
                         .unwrap_or_default(),
                 },
-                address => Address::Manual(address.to_owned()),
+                (None, address) => Address::Manual(address.to_owned()),
             },
             vlan: network.vlan.as_ref().map(|vlan| vlan.value),
             // A network this machine runs is never its way out.
@@ -396,6 +402,30 @@ fn declared(config: &Config) -> Vec<Declared> {
             }),
         })
         .collect()
+}
+
+/// A `WireGuard` network of its own, as the profiles need it: the access that
+/// makes it one, with its key the vault's `wireguard_<network>` (Q-132 3a).
+/// None for any other network.
+fn tunnel_of(config: &Config, network: &atomos_config::schema::Network) -> Option<Tunnel> {
+    if !config.is_tunnel(network) {
+        return None;
+    }
+    let access = config
+        .wireguard
+        .iter()
+        .find(|access| access.network.value == network.name.value)?;
+    Some(Tunnel {
+        address: network.address.value.clone(),
+        port: access.port_or_default(),
+        entry: format!("wireguard_{}", network.name.value),
+        peers: access
+            .peers
+            .value
+            .iter()
+            .map(|peer| (peer.key.value.clone(), peer.address.value.clone()))
+            .collect(),
+    })
 }
 
 /// Read a settings file and say what it binds.
@@ -476,7 +506,7 @@ pub(crate) fn check(path: &std::path::Path, output: &atomos_output::Output) -> R
 
 #[cfg(test)]
 mod tests {
-    use atomos_settings::{Address, Mode, Settings, Wlan};
+    use atomos_settings::{Address, Mode, Settings, Tunnel, Wlan};
 
     use super::{bind, declared, every_network_is_bound, settings_for};
 
@@ -717,6 +747,52 @@ mod tests {
         )
         .expect("parses");
         every_network_is_bound("gw.yaml", &persistent, None).expect("the installer's");
+    }
+
+    #[test]
+    fn a_wireguard_network_of_its_own_is_on_no_socket_and_is_declared_a_tunnel() {
+        let config = atomos_config::parse(
+            "gw.yaml",
+            "name: gw\nnetworks:\n  - name: lan\n    role: consumer\n    address: dhcp\n    \
+             public: true\n  - name: vpn\n    role: provider\n    address: 10.99.0.1/24\n\
+             dns:\n  upstream: [9.9.9.9, 149.112.112.112]\nusers:\n  - name: nick\n\
+             vault:\n  unlock: passphrase\nwireguard:\n  - network: vpn\n    port: 51821\n    \
+             peers:\n      - name: nick-phone\n        user: nick\n        address: \
+             10.99.0.2\n        key: AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\n",
+        )
+        .expect("parses");
+        every_network_is_bound("gw.yaml", &config, Some(&settings("gw", "lan")))
+            .expect("the tunnel needs no socket");
+        assert_eq!(
+            declared(&config)[1].address,
+            Address::Tunnel(Tunnel {
+                address: "10.99.0.1/24".to_owned(),
+                port: 51_821,
+                entry: "wireguard_vpn".to_owned(),
+                peers: vec![(
+                    "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=".to_owned(),
+                    "10.99.0.2".to_owned(),
+                )],
+            })
+        );
+        // Bound with only the uplink in the settings, the tunnel's profile is
+        // made beside it.
+        let mut config = config;
+        bind(&mut config, &settings("gw", "lan"), false).expect("bound");
+        let machine = config.machine.as_ref().expect("a machine");
+        assert!(
+            machine
+                .profiles
+                .iter()
+                .any(|profile| profile.path
+                    == "etc/NetworkManager/system-connections/vpn.nmconnection"),
+            "{:?}",
+            machine
+                .profiles
+                .iter()
+                .map(|profile| &profile.path)
+                .collect::<Vec<_>>()
+        );
     }
 
     fn settings(hostname: &str, network: &str) -> Settings {

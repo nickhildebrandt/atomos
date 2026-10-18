@@ -131,7 +131,7 @@ fn secrets(display: &str, config: &atomos_config::Config, path: &Path) -> Result
     // one secret.
     let names = references
         .iter()
-        .map(|reference| reference.entry)
+        .map(|reference| &*reference.entry)
         .collect::<std::collections::BTreeSet<_>>()
         .len();
 
@@ -142,21 +142,29 @@ fn secrets(display: &str, config: &atomos_config::Config, path: &Path) -> Result
 
     let held = crate::vault::names(&vault)?;
     for reference in &references {
-        if held.iter().any(|name| name == reference.entry) {
+        if held.iter().any(|name| *name == *reference.entry) {
             continue;
         }
+        // A WireGuard access's key is made, not typed.
+        let remedy = match reference.entry.strip_prefix("wireguard_") {
+            Some(network) if reference.field == "wireguard.network" => {
+                format!("make it with `atomos vault wireguard {display} {network}`")
+            }
+            _ => format!(
+                "put it in with `atomos vault set {display} {}`, or refer to one that is there",
+                reference.entry
+            ),
+        };
         anyhow::bail!(
             "{display}:{}: {}: the vault holds no entry called {:?}\n  \
              expected: one of the {} entr(ies) in {}\n  \
              found:    nothing of that name\n  \
-             put it in with `atomos vault set {} {}`, or refer to one that is there",
+             {remedy}",
             reference.at,
             reference.field,
             reference.entry,
             held.len(),
             vault.display(),
-            display,
-            reference.entry
         );
     }
     Ok(Secrets::Held { names })

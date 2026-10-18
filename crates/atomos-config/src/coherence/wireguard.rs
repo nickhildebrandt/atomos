@@ -26,27 +26,49 @@ pub(super) fn validate(path: &str, config: &Config) -> Result<(), ConfigError> {
     not_built_yet(path, config)
 }
 
-/// Until the machine's side is built, an access the file holds to is refused
-/// rather than built without its VPN: a configuration that validated and
-/// booted with no `WireGuard` on it would say something untrue about itself.
-/// Last, so that everything else about the block is checked first.
+/// What of the block is not built yet is refused rather than built without
+/// it: a configuration that validated and booted with half its VPN would say
+/// something untrue about itself. A network of the VPN's own, with peers whose
+/// keys are written, is built; joining a network with a wire, and a key the
+/// build makes, come in the steps docs/planning/wireguard.md lists. Last, so
+/// that everything else about the block is checked first.
 fn not_built_yet(path: &str, config: &Config) -> Result<(), ConfigError> {
-    let Some(access) = config.wireguard.first() else {
-        return Ok(());
-    };
-    Err(crate::error::Invalid {
-        path: path.to_owned(),
-        location: location(&access.network),
-        field: "wireguard".to_owned(),
-        problem: "WireGuard is not built yet".to_owned(),
-        expected: "no wireguard block, until the module is there".to_owned(),
-        found: format!("an access to {:?}", access.network.value),
-        remedy: "the block is checked as it will be built; the machine's side comes in the \
-                 steps docs/planning/wireguard.md lists, and this refusal goes with the last \
-                 of them"
-            .to_owned(),
+    for access in &config.wireguard {
+        let joins_a_wire = config
+            .networks
+            .iter()
+            .any(|network| network.name.value == access.network.value && network.vlan.is_some());
+        let (at, field, problem, remedy) = if joins_a_wire {
+            (
+                location(&access.network),
+                "wireguard.network",
+                "joining a network with a wire is not built yet",
+                "for now, give the peers a network of the VPN's own -- a network this machine \
+                 runs with no vlan, which the routes connect to the others",
+            )
+        } else if let Some(peer) = access.peers.value.iter().find(|peer| peer.generated()) {
+            (
+                location(&peer.key),
+                "wireguard.peers.key",
+                "a key the build makes is not built yet",
+                "for now, write the public key the device made; what a generated device's \
+                 file says is asked in Q-158",
+            )
+        } else {
+            continue;
+        };
+        return Err(crate::error::Invalid {
+            path: path.to_owned(),
+            location: at,
+            field: field.to_owned(),
+            problem: problem.to_owned(),
+            expected: "what is built: docs/planning/wireguard.md".to_owned(),
+            found: format!("the access to {:?}", access.network.value),
+            remedy: remedy.to_owned(),
+        }
+        .at());
     }
-    .at())
+    Ok(())
 }
 
 /// The network an access joins: declared, and one this machine runs — the

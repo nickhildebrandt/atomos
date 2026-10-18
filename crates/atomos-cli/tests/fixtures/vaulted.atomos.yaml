@@ -1,8 +1,10 @@
 # A virtual machine that opens its vault at boot, from the passphrase its
 # hypervisor hands it as the credential `atomos.vault` (Q-115, Q-120, Q-123):
-# the acceptance test of the vault's runtime half. Its one secret is a PPPoE
+# the acceptance test of the vault's runtime half. Its secrets are a PPPoE
 # password, the kind of thing a vault holds, which the harness's provider
-# lets in and nothing else.
+# lets in and nothing else -- and the server key of a WireGuard network of
+# its own (Q-132), which the agent hands NetworkManager as it does the
+# password.
 
 name: vaulted
 target: vm
@@ -17,6 +19,23 @@ networks:
     pppoe:
       username: atomos
       password: vault:isp
+  - name: vpn
+    role: provider
+    address: 10.99.0.1/24
+
+dns:
+  upstream: [9.9.9.9, 149.112.112.112]
+
+users:
+  - name: nick
+
+wireguard:
+  - network: vpn
+    peers:
+      - name: nick-phone
+        user: nick
+        address: 10.99.0.2
+        key: AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=
 
 vault:
   unlock: hypervisor

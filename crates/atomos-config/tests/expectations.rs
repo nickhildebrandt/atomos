@@ -3574,3 +3574,84 @@ fn sshd_answers_with_one_ed25519_host_key_where_the_machine_keeps_it() {
         );
     }
 }
+
+#[test]
+fn a_wireguard_network_of_its_own_is_claimed_as_wg_shows_it() {
+    let config = config(indoc! {"
+        name: gw
+        networks:
+          - name: uplink
+            role: consumer
+            address: dhcp
+            public: true
+          - name: vpn
+            role: provider
+            address: 10.99.0.1/24
+        dns:
+          upstream: [9.9.9.9, 149.112.112.112]
+        users:
+          - name: nick
+        vault:
+          unlock: passphrase
+        wireguard:
+          - network: vpn
+            port: 51821
+            peers:
+              - name: nick-phone
+                user: nick
+                address: 10.99.0.2
+                key: AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=
+    "});
+    let claims = derive(&config);
+    assert_eq!(
+        check_of(&claims, "wireguard:listens/vpn"),
+        Check::CommandOutputContains {
+            argv: argv(&["wg", "show", "vpn", "listen-port"]),
+            needle: "51821\n".to_owned(),
+        }
+    );
+    assert_eq!(
+        check_of(&claims, "wireguard:peer/vpn/nick-phone"),
+        Check::CommandOutputContains {
+            argv: argv(&["wg", "show", "vpn", "allowed-ips"]),
+            needle: "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\t10.99.0.2/32\n".to_owned(),
+        }
+    );
+    assert_eq!(
+        check_of(&claims, "wireguard:loose/vpn"),
+        Check::FileEquals {
+            path: "/proc/sys/net/ipv4/conf/vpn/rp_filter".to_owned(),
+            content: "2".to_owned(),
+        }
+    );
+    // The key, asked of a `wg` that answers as the kernel would: one there,
+    // and none -- `wg` prints `(none)` for an interface with no key.
+    let Check::CommandSucceeds { argv: script } = check_of(&claims, "wireguard:keyed/vpn") else {
+        panic!("a script")
+    };
+    let stand_in = std::env::temp_dir().join(format!("atomos-wg-{}", std::process::id()));
+    std::fs::create_dir_all(&stand_in).expect("a directory");
+    for (printed, holds) in [
+        ("C+mfq2hz8HxBpf1a9YDn2LEYTRfUMSLJOBvzIEBXrHU=", true),
+        ("(none)", false),
+        ("", false),
+    ] {
+        let program = stand_in.join("wg");
+        std::fs::write(&program, format!("#!/bin/sh\necho '{printed}'\n")).expect("a stand-in");
+        std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755))
+            .expect("runnable");
+        let ran = std::process::Command::new(&script[0])
+            .args(&script[1..])
+            .env("PATH", format!("{}:/usr/bin:/bin", stand_in.display()))
+            .status()
+            .expect("sh runs");
+        assert_eq!(ran.success(), holds, "{printed:?}");
+    }
+    let _ = std::fs::remove_dir_all(&stand_in);
+    // And a network that is not one, nothing.
+    assert!(
+        !claims
+            .iter()
+            .any(|claim| claim.id.contains("uplink") && claim.id.starts_with("wireguard:"))
+    );
+}
