@@ -37,7 +37,9 @@ mod vault;
 pub mod wire;
 mod wireguard;
 
-pub use hardening::{AS_SHIPPED, BACKEND_EXPOSURE, CLOCK_EXPOSURE, RESOLVER_EXPOSURE};
+pub use hardening::{
+    AGENT_EXPOSURE, AS_SHIPPED, BACKEND_EXPOSURE, CLOCK_EXPOSURE, RESOLVER_EXPOSURE,
+};
 pub use services::BASELINE_AS_SYSTEMD_SHOWS;
 pub use ssh::{SSH_CIPHERS, SSH_KEX, SSH_MACS};
 

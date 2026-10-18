@@ -468,9 +468,10 @@ fn the_clock_is_kept_everywhere_and_answers_where_it_is_served() {
 }
 
 #[test]
-fn every_daemon_of_debian_s_is_measured_where_it_runs() {
-    // chrony on every machine, NetworkManager where there are networks, and
-    // dnsmasq where one is served: each held under its ceiling, and running.
+fn every_daemon_is_measured_where_it_runs() {
+    // chrony on every machine, the vault's agent where the vault opens at
+    // boot, NetworkManager where there are networks, and dnsmasq where one is
+    // served: each held under its ceiling, and running.
     let confined = |source: &str| -> Vec<String> {
         derive(&config(source))
             .into_iter()
@@ -482,6 +483,7 @@ fn every_daemon_of_debian_s_is_measured_where_it_runs() {
         confined(COHERENT),
         [
             "chrony.service",
+            "atomos-agent.service",
             "NetworkManager.service",
             "dnsmasq.service"
         ]

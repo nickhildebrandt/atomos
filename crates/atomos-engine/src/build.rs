@@ -913,6 +913,13 @@ fn agent_unit(way: atomos_config::schema::vault::Unlock, runtime: bool) -> Strin
          PrivateTmp=yes\n\
          PrivateDevices=yes\n\
          PrivateNetwork=yes\n\
+         # And no address at all, said where systemd scores it.\n\
+         IPAddressDeny=any\n\
+         # Of /proc, the processes alone: it reads a caller's cgroup there to\n\
+         # know which unit asks. Not ProtectProc=, which leaves root unaffected\n\
+         # (systemd.exec(5)) and would buy a score and no protection; nor\n\
+         # PrivateUsers=, under which every caller but root reads as nobody.\n\
+         ProcSubset=pid\n\
          ProtectKernelTunables=yes\n\
          ProtectKernelModules=yes\n\
          ProtectKernelLogs=yes\n\
@@ -1276,6 +1283,10 @@ mod vault {
                 "{unit}"
             );
             assert!(line("ProtectSystem=strict"), "{unit}");
+            assert!(
+                line("IPAddressDeny=any") && line("ProcSubset=pid"),
+                "{unit}"
+            );
             // The hypervisor's credential for the one way, the password
             // agents' directory for the other, and neither for both.
             assert_eq!(
@@ -1289,6 +1300,54 @@ mod vault {
                 "{unit}"
             );
             assert!(!unit.contains("atomos\\x2dagent"), "{unit}");
+        }
+    }
+
+    /// The unit as `systemd-analyze security` scores it offline, in tenths.
+    fn scored(unit: &str) -> u32 {
+        let root = std::env::temp_dir().join(format!("atomos-agent-unit-{}", std::process::id()));
+        let units = root.join("etc/systemd/system");
+        std::fs::create_dir_all(&units).expect("a tree");
+        std::fs::write(units.join("atomos-agent.service"), unit).expect("the unit");
+        let program = root.join("usr/lib/atomos/atomos-agent");
+        std::fs::create_dir_all(program.parent().expect("a directory")).expect("a tree");
+        std::fs::write(&program, b"").expect("the program");
+        let out = std::process::Command::new("systemd-analyze")
+            .args(["security", "--offline=true"])
+            .arg(format!("--root={}", root.display()))
+            .arg("atomos-agent.service")
+            .env("LANG", "C")
+            .output()
+            .expect("systemd-analyze is installed; the mechanism stage checks for it");
+        let _ = std::fs::remove_dir_all(&root);
+        let said = String::from_utf8_lossy(&out.stdout);
+        let level = said
+            .lines()
+            .find_map(|line| line.split("atomos-agent.service: ").nth(1))
+            .and_then(|rest| rest.split_whitespace().next())
+            .unwrap_or_else(|| panic!("no overall level in:\n{said}"));
+        let (whole, tenth) = level.split_once('.').expect("one decimal");
+        whole.parse::<u32>().expect("a number") * 10 + tenth.parse::<u32>().expect("a number")
+    }
+
+    #[test]
+    #[ignore = "an oracle: needs systemd-analyze, and the mechanism stage runs it"]
+    fn systemd_analyze_scores_the_agent_under_its_ceiling() {
+        // The same ceiling the booted machine is held to
+        // (`hardening:confined/atomos-agent.service`), asked of every way
+        // the unit is written.
+        use atomos_config::expectations::AGENT_EXPOSURE;
+        for (way, runtime) in [
+            (Unlock::Hypervisor, false),
+            (Unlock::Passphrase, false),
+            (Unlock::Hypervisor, true),
+        ] {
+            let score = scored(&agent_unit(way, runtime));
+            assert!(
+                score <= AGENT_EXPOSURE,
+                "{} {runtime}: {score} over {AGENT_EXPOSURE}",
+                way.as_str()
+            );
         }
     }
 

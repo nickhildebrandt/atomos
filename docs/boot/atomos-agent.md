@@ -1,0 +1,70 @@
+# atomos-agent
+
+The one process on a running machine that holds its vault open (Q-115), in the
+image wherever the vault opens at boot. It starts before anything that needs a
+secret, opens the vault the image carries the way the configuration says — a
+passphrase asked through systemd's password agents, or the credential a
+virtual machine's hypervisor passes (Q-123) — and tells systemd it is ready
+only then. A vault that does not open is never worked around: a wrong
+passphrase is asked again, anything else halts the machine with the reason on
+its console.
+
+Once it is open, the agent opens the machine's runtime vault on the first pool
+— or makes it, on a first boot — and answers: NetworkManager for the secrets
+its profiles leave to an agent ([decision 0032](../decisions/0032-networkmanager-asks-the-agent.md)),
+systemd for the credentials of the units it starts, and the units that hand it
+something to keep ([decision 0033](../decisions/0033-the-runtime-vault.md)) —
+each as the tables the build wrote say, and nobody else.
+
+## Its unit
+
+`/etc/systemd/system/atomos-agent.service`, written by the build: root — what
+it reads and writes is root's, the vault, the runtime vault and the
+credentials systemd keeps — with nothing a root process could otherwise do.
+
+| What | Why |
+| --- | --- |
+| `CapabilityBoundingSet=`, `NoNewPrivileges=yes` | Root without capabilities: it reads and writes files root owns, and nothing else root could |
+| `RestrictAddressFamilies=AF_UNIX`, `PrivateNetwork=yes`, `IPAddressDeny=any` | The system bus and its own socket are all it talks over |
+| `ProtectSystem=strict`, `ReadWritePaths=` the password agents' directory or the runtime vault alone | It writes where its way of opening and keeping needs, and nowhere else |
+| `ProcSubset=pid` | Of `/proc`, the processes alone: it reads a caller's cgroup there to know which unit asks |
+| `SystemCallFilter=@system-service`, without `@privileged` and `@resources` | |
+| `MemoryDenyWriteExecute=yes`, `LockPersonality=yes`, `RestrictNamespaces=yes`, `RestrictRealtime=yes`, `RestrictSUIDSGID=yes`, the kernel and the clock protected, private devices and `/tmp` | The rest of the baseline every unit of atomos's carries |
+| `UMask=0077`, `LimitCORE=0`, its runtime directory at 0700 | Nothing it writes, and no core of it, is anybody else's to read |
+| `FailureAction=halt`, `TimeoutStartSec=infinity` | No machine runs on without its vault; a person at the console may be a while |
+
+## Cut to atomos
+
+**Checked:** 2026-10-18
+
+A program of atomos's own, so there is no package's unit to lay a drop-in over:
+the unit is written confined. What was read: `systemd.exec(5)` as Debian 13's
+systemd 257 ships it, and what `systemd-analyze security` scores the unit at,
+offline.
+
+| For | Decision | Why |
+| --- | --- | --- |
+| Security | `IPAddressDeny=any`, `ProcSubset=pid` added | It has no network to deny and reads no `/proc` file but a caller's: both cost nothing, and say so where systemd measures |
+| Security | Not `ProtectProc=` | `systemd.exec(5)`: "the root user is unaffected by this option" — it would raise the score and protect nothing |
+| Security | Not `PrivateUsers=` | Every caller but root would read as `nobody` inside its namespace, and who asks is what it checks |
+| Security | Root, not a user of its own | What it reads and writes is root's; another user would be a change to the vault's design ([decision 0031](../decisions/0031-the-vault-opened-at-boot.md)), not to its unit |
+| Speed | Nothing to change | It waits on its sockets and answers a handful of requests at boot |
+
+`systemd-analyze security` scores it **0.9** ("SAFE"): 1.1 before the two
+additions. The ceiling is **1.2**, `AGENT_EXPOSURE`, the room a systemd update
+moving a weight needs, as the other daemons' ceilings have. An oracle scores
+the unit as each way of opening writes it, offline, in the mechanism stage.
+
+## Claims
+
+| Claim | Level | What is asked |
+| --- | --- | --- |
+| `vault:held_open/<way>` | L3 | The agent says the vault is open ([decision 0031](../decisions/0031-the-vault-opened-at-boot.md)) |
+| `vault:opened_by/<way>`, `vault:not_opened_halts/<way>` | L2 | Its unit opens it the configured way, and a vault that does not open halts the machine |
+| `hardening:confined/atomos-agent.service` | L3 | `systemd-analyze security --threshold=12 atomos-agent.service` passes on the running machine |
+| `hardening:running/atomos-agent.service` | L3 | `systemctl show --property=ActiveState` says `ActiveState=active` |
+
+## Related
+
+- [the vault at boot](../planning/the-vault-at-boot.md) — how it came to be
+- [atomos-init](atomos-init.md) — what runs before it

@@ -96,6 +96,13 @@ pub const RESOLVER_EXPOSURE: u32 = 30;
 /// 7.8, the drop-in brings it to 3.1 (Q-091).
 pub const BACKEND_EXPOSURE: u32 = 35;
 
+/// The ceiling for the vault's agent, `atomos-agent`, in tenths: a unit of
+/// atomos's own, written confined from the start, scoring 0.9 -- root, as
+/// NetworkManager's secret agent has to be, and on local sockets alone. 1.2
+/// leaves the room a systemd update moving a weight needs, as the other
+/// ceilings do.
+pub const AGENT_EXPOSURE: u32 = 12;
+
 /// The ceiling for the clock, chrony: Debian's unit scores 3.5 already, and the
 /// drop-in brings it to 2.9 -- what is left is setting the clock and answering
 /// for it (Q-091). 3.2 leaves the room a systemd update needs and is still
@@ -238,6 +245,14 @@ fn confinement(config: &Config) -> Vec<Expectation> {
 /// network backend where there are networks, the resolver where one is served.
 fn confined(config: &Config) -> Vec<(&'static str, u32)> {
     let mut daemons = vec![("chrony.service", CLOCK_EXPOSURE)];
+    // The agent runs where the vault opens at boot.
+    if config
+        .vault
+        .as_ref()
+        .is_some_and(|vault| vault.value.unlock.value.opens_at_boot())
+    {
+        daemons.push(("atomos-agent.service", AGENT_EXPOSURE));
+    }
     if !config.networks.is_empty() {
         daemons.push(("NetworkManager.service", BACKEND_EXPOSURE));
     }
