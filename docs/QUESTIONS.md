@@ -1117,3 +1117,61 @@ b. **Never held**: the prober checks that an update for the domain arrived
 **My recommendation: a** — a provider that took any update would pass a
 machine signing with the wrong key, which is the one failure a booted test
 should find; the secret goes from the harness to the prober and nowhere else.
+
+## Q-171 — What the `postgres` block says
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-10-18 |
+| **Area** | PostgreSQL (Q-141, master prompt §20); [the plan](planning/postgresql.md) |
+| **Status** | open |
+
+Q-141 took `version` out of the planned `postgres: version, databases`. What a
+database is, and who reaches it, is not said yet. Debian makes a cluster's
+access `peer` over the socket — the operating system's account is the role,
+and no password exists — and `scram-sha-256` over TCP, which is not offered
+until network access is built.
+
+a. **A database belongs to a service, by name**; the service's account is
+   its role, over the socket, by `peer`:
+
+   ```yaml
+   postgres:
+     subvolume: postgres          # where the cluster is kept, as a service's is
+     databases:
+       - name: intranet
+         owner: intranet          # a service under `services` (later `web_apps`)
+   ```
+
+   The owning service is given local sockets even where it is `isolated`,
+   and nothing else reaches the database. No secret anywhere.
+b. **Roles of their own, with passwords from the vault** (`scram-sha-256` over
+   the socket): `roles: [{name, password: vault:…}]` and `databases: [{name,
+   owner: <role>}]`; any program that knows a password connects.
+c. **Both**: a service by name, or a role with a password for a program that
+   is not a service atomos runs.
+
+**My recommendation: a** — the account systemd runs the service as is already
+its identity, `peer` is how Debian makes a cluster, and a password that does
+not exist cannot leak; b can be added later beside it without changing a.
+
+## Q-172 — PostgreSQL on a machine without a pool
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-10-18 |
+| **Area** | PostgreSQL (Q-141); stateless machines (Q-114) |
+| **Status** | open |
+
+A machine without a pool keeps nothing between boots (Q-114); its root file
+system is the image in memory.
+
+a. **Refused**: a `postgres` block needs a pool to keep its cluster on, and
+   the check says so — a database that is gone at every boot is not what the
+   block says.
+b. **In memory, said so**: the cluster is made at every boot and lost at every
+   stop, and the build's summary says it, as it says a journal kept in
+   memory.
+
+**My recommendation: a** — the one use of b, a scratch database for tests,
+is a service of the test's own rather than a machine's database.

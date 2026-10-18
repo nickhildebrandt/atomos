@@ -397,6 +397,9 @@ time: Q-166, Q-167, and Q-168 for Bun's signing key.
 
 ## Q-141 — PostgreSQL
 
+**Planned:** [how it is built](postgresql.md), which waits on Q-171 (what the
+block says) and Q-172 (a machine without a pool).
+
 **Way a.** **Debian's PostgreSQL, no `version` field**: the major moves with the
 Debian release. An image whose major differs from the cluster's does not start
 PostgreSQL, names both, and leaves the data as it is; the upgrade is designed
