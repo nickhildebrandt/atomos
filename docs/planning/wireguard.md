@@ -51,7 +51,8 @@ the prober becomes a peer to ask what only a peer can (Q-159).
    (`Generated`), for the files to name it.
 6. **The claims.** The interface up, with its address and its port; each peer
    configured and routed to through the tunnel; beside a wire, the wire
-   answering for the peers — built, asked on the machine. Asked by the prober
+   answering for the peers and for nothing else — built, asked on the machine
+   and, as a host on the wire asks, by the prober. Asked by the prober
    as a peer from the public network: a handshake and a connection through the
    tunnel — with which peer's key is Q-159.
 

@@ -1059,6 +1059,16 @@ impl Prober {
                 Ok((from, address)) => audited(&from.namespace, address),
                 Err(why) => unasked(why),
             },
+            // A neighbour, asked for on the wire: answered by the machine,
+            // or by nobody that is the machine.
+            (kind @ ("answers-for" | "answers-not-for"), [network, address]) => {
+                match self.approach(network, network) {
+                    Ok((side, own)) => {
+                        answering(&side.namespace, own, address, kind == "answers-for")
+                    }
+                    Err(why) => unasked(why),
+                }
+            }
             ("no-route" | "forwards-port", [from, to, written]) => {
                 self.crossing(from, to, written, claim.kind == "forwards-port", None)
             }
@@ -1109,6 +1119,64 @@ impl Prober {
             Err(why) => Answer::Failed(why),
         }
     }
+}
+
+/// Whether the machine, at `own` on the wire in `namespace`, answers there
+/// for `address` -- with the hardware address it answers for its own, as a
+/// host on the wire would be told -- and whether it should.
+fn answering(namespace: &str, own: Ipv4Addr, address: &str, should: bool) -> Answer {
+    let machine = match neighbour(namespace, &own.to_string()) {
+        Ok(Some(machine)) => machine,
+        Ok(None) => {
+            return Answer::Failed(format!(
+                "nothing answers for the machine's own address {own}"
+            ));
+        }
+        Err(why) => return Answer::Failed(why),
+    };
+    match neighbour(namespace, address) {
+        Ok(Some(answered)) if answered == machine => {
+            if should {
+                Answer::Ok
+            } else {
+                Answer::Failed(format!("the machine answers for {address}, as {machine}"))
+            }
+        }
+        Ok(answered) if should => Answer::Failed(match answered {
+            Some(other) => {
+                format!("{address} is answered by {other}, and the machine is {machine}")
+            }
+            None => format!("nothing answers for {address}"),
+        }),
+        Ok(_) => Answer::Ok,
+        Err(why) => Answer::Failed(why),
+    }
+}
+
+/// The hardware address that answers for `address` on the wire in
+/// `namespace`, asked as a host there asks for a neighbour -- `arping`, the
+/// first reply -- or None when nothing does. Patient enough for an answer the
+/// kernel delays, as it delays one it gives for a neighbour (`proxy_delay`).
+fn neighbour(namespace: &str, address: &str) -> Result<Option<String>, String> {
+    let ran = output_within(
+        &[
+            "ip", "netns", "exec", namespace, "busybox", "arping", "-f", "-c", "3", "-w", "5",
+            "-I", "wire", address,
+        ],
+        Duration::from_secs(20),
+    )?;
+    Ok(replied(&ran.printed))
+}
+
+/// The hardware address in the first reply `arping` printed: `Unicast reply
+/// from 192.168.10.30 [52:54:0:0:30:2] 0.512ms`.
+fn replied(printed: &str) -> Option<String> {
+    printed.lines().find_map(|line| {
+        let (_, after) = line.split_once(" reply from ")?;
+        let (_, bracketed) = after.split_once('[')?;
+        let (hardware, _) = bracketed.split_once(']')?;
+        Some(hardware.to_ascii_lowercase())
+    })
 }
 
 /// A port as a claim writes it -- `tcp/443`, `udp/5060` -- as its protocol
@@ -1227,7 +1295,8 @@ mod tests {
     use std::net::Ipv4Addr;
 
     use super::{
-        Address, Stand, Wire, beside, findings, listen, networks, open_in, plan, port, wires,
+        Address, Stand, Wire, beside, findings, listen, networks, open_in, plan, port, replied,
+        wires,
     };
 
     /// The networks of a router that joins the world by DHCP and runs one
@@ -1435,6 +1504,21 @@ mod tests {
             "ssh-audit: cannot connect to 10.0.0.1 port 22"
         );
         assert_eq!(findings(""), "ssh-audit found something and said nothing");
+    }
+
+    #[test]
+    fn a_neighbour_is_the_hardware_address_of_the_first_reply() {
+        // As busybox's arping printed it, asked from one namespace for a veth
+        // in another; and as it prints nothing answering.
+        let answered = "ARPING 10.9.0.2 from 10.9.0.1 va\n\
+                        Unicast reply from 10.9.0.2 [BA:09:2b:3d:06:dc] 0.007ms\n\
+                        Sent 1 probe(s) (0 broadcast(s))\n\
+                        Received 1 response(s) (0 request(s), 0 broadcast(s))\n";
+        assert_eq!(replied(answered).as_deref(), Some("ba:09:2b:3d:06:dc"));
+        let unanswered = "ARPING 10.9.0.77 from 10.9.0.1 va\n\
+                          Sent 2 probe(s) (0 broadcast(s))\n\
+                          Received 0 response(s) (0 request(s), 0 broadcast(s))\n";
+        assert_eq!(replied(unanswered), None);
     }
 
     #[test]

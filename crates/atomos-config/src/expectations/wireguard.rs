@@ -15,119 +15,212 @@
 //! answering for the peers' addresses, so that a host on the wire reaches a
 //! peer as it reaches any other.
 //!
-//! Whether a peer gets through, from the public network, is the prober's to
-//! ask as a peer (Q-159).
+//! Whether the wire answers for the peers is asked on it, by the prober, as a
+//! host there asks for a neighbour. Whether a peer gets through, from the
+//! public network, is the prober's to ask as a peer (Q-159).
 
 use super::{Check, Expectation, Level, Origin};
 use crate::schema::Config;
+use crate::schema::networks::{mask, parse_cidr, parse_octets, parse_range};
+use crate::schema::wireguard::WireGuard;
 
-/// What `wg` and the kernel answer about each access.
+/// What `wg` and the kernel answer about each access, and -- beside a
+/// wire -- what is asked of the wire.
 pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     let mut out = Vec::new();
     for access in &config.wireguard {
-        let network = &access.network.value;
         let device = config.tunnel_of(access);
-        let port = access.port_or_default();
-        let joined = Origin::declared("wireguard.network", access.network.defined.line());
+        out.extend(of_the_tunnel(access, &device));
+        if device != access.network.value {
+            out.extend(beside_the_wire(config, access, &device));
+        }
+    }
+    out
+}
+
+/// What `wg` and the kernel answer about an access's tunnel, `device`.
+fn of_the_tunnel(access: &WireGuard, device: &str) -> Vec<Expectation> {
+    let network = &access.network.value;
+    let port = access.port_or_default();
+    let joined = Origin::declared("wireguard.network", access.network.defined.line());
+    let mut out = Vec::new();
+    out.push(Expectation {
+        id: format!("wireguard:listens/{network}"),
+        level: Level::Three,
+        origin: access.port.as_ref().map_or_else(
+            || Origin::defaulted("wireguard.port"),
+            |written| Origin::declared("wireguard.port", written.defined.line()),
+        ),
+        check: Check::CommandOutputContains {
+            argv: wg(device, "listen-port"),
+            needle: format!("{port}\n"),
+        },
+    });
+    out.push(Expectation {
+        id: format!("wireguard:keyed/{network}"),
+        level: Level::Three,
+        origin: joined.clone(),
+        // A key as `wg` prints one: the vault's, handed over by its agent.
+        check: Check::CommandSucceeds {
+            argv: vec![
+                "sh".to_owned(),
+                "-c".to_owned(),
+                format!("wg show '{device}' public-key | grep -qxE '[A-Za-z0-9+/]{{43}}='"),
+            ],
+        },
+    });
+    for peer in &access.peers.value {
+        let address = &peer.address.value;
         out.push(Expectation {
-            id: format!("wireguard:listens/{network}"),
-            level: Level::Three,
-            origin: access.port.as_ref().map_or_else(
-                || Origin::defaulted("wireguard.port"),
-                |written| Origin::declared("wireguard.port", written.defined.line()),
-            ),
+            id: format!("wireguard:peer/{network}/{}", peer.name.value),
+            level: Level::Two,
+            origin: Origin::declared("wireguard.peers.key", peer.key.defined.line()),
+            // The key, and the one address it may send from: the whole
+            // line, so that 10.99.0.2/3 cannot pass on 10.99.0.2/32.
             check: Check::CommandOutputContains {
-                argv: wg(&device, "listen-port"),
-                needle: format!("{port}\n"),
+                argv: wg(device, "allowed-ips"),
+                needle: format!("{}\t{address}/32\n", peer.key.value),
             },
         });
         out.push(Expectation {
-            id: format!("wireguard:keyed/{network}"),
-            level: Level::Three,
-            origin: joined.clone(),
-            // A key as `wg` prints one: the vault's, handed over by its agent.
-            check: Check::CommandSucceeds {
-                argv: vec![
-                    "sh".to_owned(),
-                    "-c".to_owned(),
-                    format!("wg show '{device}' public-key | grep -qxE '[A-Za-z0-9+/]{{43}}='"),
-                ],
-            },
-        });
-        for peer in &access.peers.value {
-            let address = &peer.address.value;
-            out.push(Expectation {
-                id: format!("wireguard:peer/{network}/{}", peer.name.value),
-                level: Level::Two,
-                origin: Origin::declared("wireguard.peers.key", peer.key.defined.line()),
-                // The key, and the one address it may send from: the whole
-                // line, so that 10.99.0.2/3 cannot pass on 10.99.0.2/32.
-                check: Check::CommandOutputContains {
-                    argv: wg(&device, "allowed-ips"),
-                    needle: format!("{}\t{address}/32\n", peer.key.value),
-                },
-            });
-            out.push(Expectation {
-                id: format!("wireguard:routed/{network}/{}", peer.name.value),
-                level: Level::Two,
-                origin: Origin::declared("wireguard.peers.address", peer.address.defined.line()),
-                // What is sent to the peer's address leaves through the
-                // tunnel -- beside a wire, rather than out onto it.
-                check: Check::CommandOutputContains {
-                    argv: ["ip", "-4", "-o", "route", "get", address.as_str()]
-                        .map(str::to_owned)
-                        .to_vec(),
-                    needle: format!(" dev {device} "),
-                },
-            });
-        }
-        out.push(Expectation {
-            id: format!("wireguard:loose/{network}"),
+            id: format!("wireguard:routed/{network}/{}", peer.name.value),
             level: Level::Two,
-            origin: Origin::defaulted("wireguard"),
-            check: Check::FileEquals {
-                path: format!("/proc/sys/net/ipv4/conf/{device}/rp_filter"),
-                content: "2".to_owned(),
+            origin: Origin::declared("wireguard.peers.address", peer.address.defined.line()),
+            // What is sent to the peer's address leaves through the
+            // tunnel -- beside a wire, rather than out onto it.
+            check: Check::CommandOutputContains {
+                argv: ["ip", "-4", "-o", "route", "get", address.as_str()]
+                    .map(str::to_owned)
+                    .to_vec(),
+                needle: format!(" dev {device} "),
             },
         });
-        if device == *network {
-            // A network of the VPN's own is claimed up as every network is.
-            continue;
-        }
-        let address = config
-            .networks
-            .iter()
-            .find(|declared| declared.name.value == *network)
-            .and_then(|declared| declared.address.value.split('/').next())
-            .unwrap_or_default();
+    }
+    out.push(Expectation {
+        id: format!("wireguard:loose/{network}"),
+        level: Level::Two,
+        origin: Origin::defaulted("wireguard"),
+        check: Check::FileEquals {
+            path: format!("/proc/sys/net/ipv4/conf/{device}/rp_filter"),
+            content: "2".to_owned(),
+        },
+    });
+    out
+}
+
+/// What is asked of a tunnel beside a wire, `device`: up with the machine's
+/// address there alone, and the wire answering for each peer -- which a host
+/// on the wire asks -- and for nothing else.
+fn beside_the_wire(config: &Config, access: &WireGuard, device: &str) -> Vec<Expectation> {
+    let network = &access.network.value;
+    let joined = Origin::declared("wireguard.network", access.network.defined.line());
+    let mut out = Vec::new();
+    let address = config
+        .networks
+        .iter()
+        .find(|declared| declared.name.value == *network)
+        .and_then(|declared| declared.address.value.split('/').next())
+        .unwrap_or_default();
+    out.push(Expectation {
+        id: format!("wireguard:up/{network}"),
+        level: Level::Three,
+        origin: joined.clone(),
+        // Up, and holding the machine's address on the network alone --
+        // the network's prefix is the wire's.
+        check: Check::CommandSucceeds {
+            argv: vec![
+                "sh".to_owned(),
+                "-c".to_owned(),
+                format!(
+                    "ip -o link show dev '{device}' | grep -q LOWER_UP && \
+                     ip -4 -o address show dev '{device}' | grep -qF ' inet {address}/32 '"
+                ),
+            ],
+        },
+    });
+    out.push(Expectation {
+        id: format!("wireguard:proxied/{network}"),
+        level: Level::Two,
+        origin: joined.clone(),
+        check: Check::FileEquals {
+            path: format!("/proc/sys/net/ipv4/conf/{network}/proxy_arp"),
+            content: "1".to_owned(),
+        },
+    });
+    // Asked on the wire, as a host there asks for a neighbour: the
+    // machine answers for each peer, and for nothing else on the
+    // network.
+    for peer in &access.peers.value {
         out.push(Expectation {
-            id: format!("wireguard:up/{network}"),
-            level: Level::Three,
-            origin: joined.clone(),
-            // Up, and holding the machine's address on the network alone --
-            // the network's prefix is the wire's.
-            check: Check::CommandSucceeds {
-                argv: vec![
-                    "sh".to_owned(),
-                    "-c".to_owned(),
-                    format!(
-                        "ip -o link show dev '{device}' | grep -q LOWER_UP && \
-                         ip -4 -o address show dev '{device}' | grep -qF ' inet {address}/32 '"
-                    ),
-                ],
+            id: format!("wireguard:answered_for/{network}/{}", peer.name.value),
+            level: Level::Four,
+            origin: Origin::declared("wireguard.peers.address", peer.address.defined.line()),
+            check: Check::AnswersFor {
+                network: network.clone(),
+                address: peer.address.value.clone(),
+                answered: true,
             },
         });
+    }
+    if let Some(nobody) = nobody_s(config, access) {
         out.push(Expectation {
-            id: format!("wireguard:proxied/{network}"),
-            level: Level::Two,
+            id: format!("wireguard:answers_for_peers_alone/{network}"),
+            level: Level::Four,
             origin: joined,
-            check: Check::FileEquals {
-                path: format!("/proc/sys/net/ipv4/conf/{network}/proxy_arp"),
-                content: "1".to_owned(),
+            check: Check::AnswersFor {
+                network: network.clone(),
+                address: nobody,
+                answered: false,
             },
         });
     }
     out
+}
+
+/// An address on the network an access joins that nobody the configuration
+/// knows holds: not the machine's, not a peer's, not a firewall client's,
+/// and not one its pool hands out -- the lowest there is. None on a network
+/// with no room for one.
+fn nobody_s(config: &Config, access: &WireGuard) -> Option<String> {
+    let network = config
+        .networks
+        .iter()
+        .find(|network| network.name.value == access.network.value)?;
+    let (octets, prefix) = parse_cidr(&network.address.value)?;
+    if prefix > 30 {
+        return None;
+    }
+    let mask = mask(prefix);
+    let base = u32::from_be_bytes(octets) & mask;
+    let pool = network
+        .dhcp
+        .as_ref()
+        .and_then(|dhcp| parse_range(&dhcp.range.value));
+    let held: Vec<u32> = std::iter::once(network.address.value.split('/').next())
+        .flatten()
+        .chain(
+            access
+                .peers
+                .value
+                .iter()
+                .map(|peer| peer.address.value.as_str()),
+        )
+        .chain(
+            config
+                .firewall
+                .groups
+                .iter()
+                .filter(|group| group.network.value == network.name.value)
+                .flat_map(|group| group.clients.iter().map(|client| client.ip.value.as_str())),
+        )
+        .filter_map(|address| parse_octets(address).map(u32::from_be_bytes))
+        .collect();
+    (base + 1..base | !mask)
+        .find(|candidate| {
+            !held.contains(candidate)
+                && !pool.is_some_and(|(first, last)| (first..=last).contains(candidate))
+        })
+        .map(|free| std::net::Ipv4Addr::from(free).to_string())
 }
 
 /// `wg show <device> <what>`.

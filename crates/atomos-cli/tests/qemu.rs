@@ -2009,19 +2009,58 @@ const GATEWAY_WIRES: [(&str, &str, u8, &str); 3] = [
 /// network the wire carries untagged.
 const GATEWAY_TRUNKED: [(&str, &str); 1] = [("voice", "private")];
 
-/// Three claims that are not true of the gateway, handed to the prober beside
+/// Four claims that are not true of the gateway, handed to the prober beside
 /// its real ones: a checker that answered everything with yes would pass
 /// every real claim too, and these are what tells the two apart. SSH answers
 /// on the private network alone -- so there is none to audit on the DMZ --
-/// and nothing routes from the DMZ to the private network.
-const UNTRUE: [(&str, &str); 3] = [
+/// nothing routes from the DMZ to the private network, and the private wire
+/// answers for its `WireGuard` peer and not for an address nobody holds.
+const UNTRUE: [(&str, &str); 4] = [
     (
         "untrue:ssh_from_uplink",
         "port-open\tuplink\ttcp/22\tuplink",
     ),
     ("untrue:ssh_audited_on_dmz", "ssh-audited\tdmz\tdmz"),
     ("untrue:dmz_to_private", "routes\tdmz\tprivate"),
+    (
+        "untrue:answered_for_nobody",
+        "answers-for\tprivate\t192.168.10.99",
+    ),
 ];
+
+/// What makes the gateway the prober asks one with a `WireGuard` access beside
+/// its private network's wire (Q-132): its vault, opened at boot from the
+/// hypervisor's credential, and a laptop that joins the network -- whose
+/// address the wire answers for, which only a host on the wire can ask.
+const GATEWAY_WIREGUARD: &str = "\nvault:\n  unlock: hypervisor\n\nwireguard:\n  - network: \
+     private\n    peers:\n      - name: ada-laptop\n        user: ada\n        address: \
+     192.168.10.30\n        key: AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\n";
+
+/// The gateway with its `WireGuard` access, written into `at` with its vault
+/// made as an operator makes it, and what it says.
+fn gateway_with_wireguard(at: &Path) -> (PathBuf, String) {
+    let source =
+        std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join(GATEWAY_CONFIGURATION))
+            .expect("the fixture")
+            + GATEWAY_WIREGUARD;
+    let configuration = at.join("gateway.atomos.yaml");
+    std::fs::write(&configuration, &source).expect("a writable configuration");
+    let named = configuration.as_os_str();
+    atomos_typed(
+        &["vault".as_ref(), "init".as_ref(), named],
+        &[PASSPHRASE, PASSPHRASE],
+    );
+    atomos_typed(
+        &[
+            "vault".as_ref(),
+            "wireguard".as_ref(),
+            named,
+            "private".as_ref(),
+        ],
+        &[PASSPHRASE],
+    );
+    (configuration, source)
+}
 
 /// What the prober is handed, written into `at`: the gateway's claims, its
 /// networks and the world it expects, as its test image carries them, and
@@ -2029,12 +2068,10 @@ const UNTRUE: [(&str, &str); 3] = [
 /// with.
 fn handed_to_the_prober(
     at: &Path,
+    source: &str,
 ) -> (Vec<atomos_config::expectations::Expectation>, [PathBuf; 4]) {
     use atomos_config::expectations::{derive, wire};
-    let source =
-        std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join(GATEWAY_CONFIGURATION))
-            .expect("the fixture is there");
-    let config = atomos_config::parse(GATEWAY_CONFIGURATION, &source).expect("it parses");
+    let config = atomos_config::parse(GATEWAY_CONFIGURATION, source).expect("it parses");
     let claims = derive(&config);
     let handed = |name: &str, text: String| {
         let file = at.join(name);
@@ -2111,6 +2148,7 @@ fn the_prober_asked_every_one(
                     | Check::DoesNotRouteFrom { .. }
                     | Check::ForwardsPort { .. }
                     | Check::SshAudited { .. }
+                    | Check::AnswersFor { .. }
             )
         })
         .map(|claim| claim.id.as_str())
@@ -2137,13 +2175,22 @@ fn a_prober_asks_a_gateway_what_only_its_networks_can_answer() {
     // about traffic crossing between two, that the gateway's own daemon can
     // only say is asked elsewhere, asked by a second machine with a card on
     // each of its wires -- a client where the gateway hands out addresses, the
-    // world where it takes one, a neighbour where it does neither.
+    // world where it takes one, a neighbour where it does neither. The
+    // gateway opens its vault from its hypervisor, and a WireGuard access
+    // joins its private network beside the wire: whether the wire answers for
+    // the peer is asked there too.
     let gateway_at = workspace("built-gateway");
-    built(&gateway_at, GATEWAY_CONFIGURATION, true, None);
+    let (configuration, source) = gateway_with_wireguard(&gateway_at);
+    built(
+        &gateway_at,
+        &configuration.display().to_string(),
+        true,
+        None,
+    );
     let prober_at = workspace("built-prober");
     built(&prober_at, PROBER_CONFIGURATION, true, None);
     let (claims, [claims_file, networks_file, world_file, wires_file]) =
-        handed_to_the_prober(&prober_at);
+        handed_to_the_prober(&prober_at, &source);
 
     // The prober first, listening on every wire; the gateway connects to it.
     let ports: Vec<u16> = GATEWAY_WIRES.iter().map(|_| a_free_port()).collect();
@@ -2194,12 +2241,13 @@ fn a_prober_asks_a_gateway_what_only_its_networks_can_answer() {
             slot: Some(*slot),
         })
         .collect();
-    let gateway = Machine::boot_disk_wired(
+    let gateway = Machine::boot_disk_credited(
         &firmware,
         &output(&gateway_at, "qcow2"),
         &gateway_at,
         2048,
         &gateway_cards,
+        &[("atomos.vault", PASSPHRASE)],
     );
     let gateway_said = gateway.until(&["TESTD summary"], Duration::from_mins(5));
     let prober_said = prober.until(&["TESTD probed summary"], Duration::from_mins(15));

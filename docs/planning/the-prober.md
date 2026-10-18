@@ -17,6 +17,7 @@ these kinds that they are asked elsewhere (testd.md):
 | `routes`, `no-route` | from, to; for `routes`, a client of a group to send as; for `no-route`, a port | From inside `from` — or as the client, where one is named — a host on `to`, through the machine |
 | `forwards-port` | from, to, port, and a client of a group to send as | From inside `from`, or as the client: a host on `to` at that port, through the machine — what a route narrowed to ports allows |
 | `ssh-audited` | network, the network whose address is audited | From inside the network: `ssh-audit` against the machine's SSH server there |
+| `answers-for`, `answers-not-for` | network, an address that is not the machine's | From inside the network: the neighbour asked for, as a host on the wire asks |
 
 The last has a kind of its own because a route narrowed to 443 is a statement
 about a host behind the machine: as `port-open` on the other network's name, as
@@ -78,6 +79,11 @@ the prober's reports as one.
   on that network, from the namespace. It says by its exit status whether it
   found anything to fail or warn about, and a claim that does not hold names
   every line it marked so.
+- `answers-for`/`answers-not-for`: busybox's `arping` for the address on the
+  wire, and for the machine's own address beside it: held when the first reply
+  names the hardware address the machine answers for its own with — or, for
+  `answers-not-for`, when nothing does. What a WireGuard access beside a wire
+  claims: the wire answers for its peers, and for nothing else.
 
 ## What is built, and what is not yet
 
@@ -102,10 +108,16 @@ what the world says of the names the claims ask — `a.root-servers.net`, and
 `rebinding.example`, which it answers with a private address as a rebinding
 attack would — so the gateway's own `dns:reaches/`,
 `dns:answers_for_the_world` and `dns:refuses_rebinding` are asked against it.
-Three claims that are not true of the gateway are handed in beside them — SSH
-from its public network, an SSH audit on a network SSH does not answer on, a
-route from the DMZ to the private network — and the prober has to fail all
-three: a checker that answered everything with yes would otherwise pass.
+The gateway opens its vault from its hypervisor, and a WireGuard access joins
+its private network beside the wire: the prober asks that wire for the peer's
+address and is answered by the gateway, and for an address nobody holds and is
+answered by nobody — which, asked first, found the gateway's own services
+silent on the wire, the kernel having made the network's address local to the
+tunnel (fixed in the firewall's check). Four claims that are not true of the
+gateway are handed in beside them — SSH from its public network, an SSH audit
+on a network SSH does not answer on, a route from the DMZ to the private
+network, an answer for an address nobody holds — and the prober has to fail
+all four: a checker that answered everything with yes would otherwise pass.
 
 **Not yet**, each failing as `not asked:` where a configuration has it rather
 than passing:

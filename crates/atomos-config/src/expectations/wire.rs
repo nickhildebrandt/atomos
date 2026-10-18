@@ -258,23 +258,22 @@ fn check(check: &Check) -> Vec<String> {
             port,
             exempt,
             sets,
-        } => {
-            let mut fields = two("nft-narrowed", from, to);
-            fields.push(port.map_or_else(|| "any".to_owned(), Port::written));
-            fields.push(if exempt.is_empty() {
-                "-".to_owned()
-            } else {
-                exempt
-                    .iter()
-                    .map(|port| port.written())
-                    .collect::<Vec<_>>()
-                    .join(",")
-            });
-            fields.push(sets.join(","));
-            fields
-        }
+        } => narrowed((from, to), *port, exempt, sets),
         Check::DoesNotRouteFrom { from, to, port } => across("no-route", from, to, *port, None),
         Check::SshAudited { network, on } => two("ssh-audited", network, on),
+        Check::AnswersFor {
+            network,
+            address,
+            answered,
+        } => two(
+            if *answered {
+                "answers-for"
+            } else {
+                "answers-not-for"
+            },
+            network,
+            address,
+        ),
         Check::FileMatchesSource { path, source } => two("file-matches-source", path, source),
         Check::FileModeMatchesSource { path, source } => two("mode-matches-source", path, source),
         Check::TreeMatchesSource {
@@ -296,6 +295,33 @@ fn check(check: &Check) -> Vec<String> {
         Check::ArtefactExists { kind } => vec!["artefact".to_owned(), kind.clone()],
         Check::ClockAnswers { address } => vec!["ntp-answers".to_owned(), address.clone()],
     }
+}
+
+/// A route narrowed to sets, as nftables is asked about it: the two
+/// networks, the port or `any`, the exempt ports or `-`, and the sets.
+fn narrowed(
+    (from, to): (&str, &str),
+    port: Option<Port>,
+    exempt: &[Port],
+    sets: &[String],
+) -> Vec<String> {
+    let exempt = if exempt.is_empty() {
+        "-".to_owned()
+    } else {
+        exempt
+            .iter()
+            .map(|port| port.written())
+            .collect::<Vec<_>>()
+            .join(",")
+    };
+    vec![
+        "nft-narrowed".to_owned(),
+        from.to_owned(),
+        to.to_owned(),
+        port.map_or_else(|| "any".to_owned(), Port::written),
+        exempt,
+        sets.join(","),
+    ]
 }
 
 /// What crosses between two networks, and how: the two networks, the port
@@ -736,6 +762,16 @@ mod tests {
             Check::SshAudited {
                 network: String::new(),
                 on: String::new(),
+            },
+            Check::AnswersFor {
+                network: String::new(),
+                address: String::new(),
+                answered: true,
+            },
+            Check::AnswersFor {
+                network: String::new(),
+                address: String::new(),
+                answered: false,
             },
             Check::FileMatchesSource {
                 path: String::new(),

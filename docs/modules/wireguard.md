@@ -181,12 +181,16 @@ interface — the network's, or `<network>-wg` beside a wire:
 | `networks:up/<network>` | L3 | A network of its own: the tunnel came up, as every network's profile is asked |
 | `wireguard:up/<network>` | L3 | Beside a wire: the tunnel has a carrier and the machine's address on the network as a `/32` |
 | `wireguard:proxied/<network>` | L2 | Beside a wire: `/proc/sys/net/ipv4/conf/<network>/proxy_arp` is 1 |
+| `wireguard:answered_for/<network>/<name>` | L4 | Beside a wire, asked on it by [the prober](../planning/the-prober.md) as a host there asks for a neighbour: the peer's address is answered with the hardware address the machine answers for its own |
+| `wireguard:answers_for_peers_alone/<network>` | L4 | Beside a wire, asked on it: the lowest address nobody the configuration knows holds — not the machine's, a peer's, a firewall client's or the pool's — is not answered by the machine |
 
 **Where they stand today.** The QEMU acceptance test that boots a vaulted
 machine (`a_virtual_machine_opens_its_vault_from_its_hypervisor`) makes the
 server's keys with `atomos vault wireguard`, builds a network of its own and an
 office network joined beside its wire, each with a peer, and answers every
-claim above on the running machine.
+claim above it can from inside on the running machine. The prober's gateway
+(`a_prober_asks_a_gateway_what_only_its_networks_can_answer`) has an access
+beside its private network's wire, and the prober asks the two L4 claims there.
 
 What is not asked yet: that a peer gets through — a handshake from the public
 network and a connection through the tunnel. That is the prober's, as a peer,

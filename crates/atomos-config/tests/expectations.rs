@@ -3670,6 +3670,53 @@ fn a_wireguard_network_of_its_own_is_claimed_as_wg_shows_it() {
 }
 
 #[test]
+fn the_address_nobody_holds_is_nobody_s_the_configuration_knows() {
+    // Not the machine's, not a peer's, not a firewall client's, and not one
+    // the pool hands out: the lowest left.
+    let config = config(indoc! {"
+        name: gw
+        networks:
+          - name: uplink
+            role: consumer
+            address: dhcp
+            public: true
+          - name: office
+            role: provider
+            vlan: 10
+            address: 192.168.10.2/24
+            dhcp:
+              range: 192.168.10.5-192.168.10.200
+        dns:
+          upstream: [9.9.9.9, 149.112.112.112]
+        users:
+          - name: nick
+        vault:
+          unlock: passphrase
+        firewall:
+          groups:
+            - name: admins
+              network: office
+              clients:
+                - ip: 192.168.10.1
+        wireguard:
+          - network: office
+            peers:
+              - name: nick-laptop
+                user: nick
+                address: 192.168.10.3
+                key: AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=
+    "});
+    let claims = derive(&config);
+    let Check::AnswersFor {
+        address, answered, ..
+    } = check_of(&claims, "wireguard:answers_for_peers_alone/office")
+    else {
+        panic!("a neighbour asked for");
+    };
+    assert_eq!((address.as_str(), answered), ("192.168.10.4", false));
+}
+
+#[test]
 fn a_network_with_a_wire_is_joined_by_a_tunnel_beside_it() {
     let config = config(indoc! {"
         name: gw
@@ -3737,6 +3784,24 @@ fn a_network_with_a_wire_is_joined_by_a_tunnel_beside_it() {
     assert!(
         script[2].contains("show dev 'headquarters-wg' | grep -qF ' inet 192.168.10.1/32 '"),
         "{script:?}"
+    );
+    // Asked on the wire, as a host there asks: the machine answers for the
+    // peer, and for an address nobody holds it does not.
+    assert_eq!(
+        check_of(&claims, "wireguard:answered_for/headquarters/nick-laptop"),
+        Check::AnswersFor {
+            network: "headquarters".to_owned(),
+            address: "192.168.10.201".to_owned(),
+            answered: true,
+        }
+    );
+    assert_eq!(
+        check_of(&claims, "wireguard:answers_for_peers_alone/headquarters"),
+        Check::AnswersFor {
+            network: "headquarters".to_owned(),
+            address: "192.168.10.2".to_owned(),
+            answered: false,
+        }
     );
     // The wire is claimed as a network is, and nothing claims it a tunnel.
     assert!(

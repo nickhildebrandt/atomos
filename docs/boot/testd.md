@@ -95,6 +95,8 @@ a carriage return is part of the field it is in.
 | `forwards-port` | from, to, `tcp/<port>` or `udp/<port>`, and — sent as a client of a group — its address and its hardware address or `-`; the claim is that a host on `to` answers at that port from `from`, through this machine — what a route narrowed to ports lets through |
 | `no-route` | from, to, and a port where only that port is meant: sent by a host on `from` that is in no group, which a route narrowed to groups does not let through there |
 | `ssh-audited` | network, the network whose address is audited; the claim is that `ssh-audit`, run from that network against this machine's SSH server, fails and warns about nothing |
+| `answers-for` | network, an address that is not this machine's; the claim is that a host on that network's wire asking for the address as a neighbour (ARP) is answered by this machine, with the hardware address it answers for its own there |
+| `answers-not-for` | network, an address that is not this machine's; the claim is that this machine does not answer for it there |
 | `nft-narrowed` | from, to, `tcp/<port>` or `udp/<port>` — or `any` for every port but the exempt ones —, the exempt ports joined by commas or `-` for none, the sets joined by commas; asked of what `nft -j list ruleset` answers: every rule of atomos's forward chain that accepts the port from one network to the other matches one of the sets, and one does. A rule this daemon cannot read fails the claim rather than passing it |
 | `file-matches-source` | path, source |
 | `mode-matches-source` | path, source |
@@ -194,8 +196,9 @@ configuration device — `opt/org.atomos/claims`, `networks`, `wires`, and
 `world` where the machine expects anything of it — the daemon is [the
 prober](../planning/the-prober.md) as well, started by [`atomos
 test`](../cli.md#atomos-test-image) or by an acceptance test: after its own
-machine's report it stands on every wire, says so, and answers the five kinds
-the other machine can only say are asked elsewhere, under that machine's ids:
+machine's report it stands on every wire, says so, and answers the kinds the
+other machine can only say are asked elsewhere — ports, routes, the SSH audit
+and who answers for a neighbour — under that machine's ids:
 
 ```
 TESTD probing: on every wire, waiting for the machine

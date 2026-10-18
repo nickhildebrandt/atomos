@@ -317,6 +317,20 @@ pub enum Check {
         /// The network whose address of this machine is audited.
         on: String,
     },
+    /// Asked on a network's wire as a host there asks for a neighbour:
+    /// whether this machine answers for `address` -- with the hardware
+    /// address it answers for its own there -- or does not.
+    ///
+    /// Asked from the wire because the answer is what a host there gets, and
+    /// what the machine's tables say is only what it was told to say.
+    AnswersFor {
+        /// The network whose wire it is asked on.
+        network: String,
+        /// The address asked for: not this machine's own.
+        address: String,
+        /// Whether this machine is to answer for it.
+        answered: bool,
+    },
     /// Traffic sent from one network does **not** reach the other.
     ///
     /// Derived for every ordered pair of declared networks that no rule
