@@ -1438,40 +1438,67 @@ mod tests {
 
     #[test]
     fn a_listener_takes_a_connection_and_sends_a_datagram_back() {
-        // Ports the loopback has free, given back for the listener to take.
-        let tcp = std::net::TcpListener::bind("127.0.0.1:0")
-            .and_then(|taken| taken.local_addr())
-            .expect("a free port")
-            .port();
-        let udp = std::net::UdpSocket::bind("127.0.0.1:0")
-            .and_then(|taken| taken.local_addr())
-            .expect("a free port")
-            .port();
-        let ports = vec![format!("tcp/{tcp}"), format!("udp/{udp}")];
-        std::thread::spawn(move || listen(Ipv4Addr::LOCALHOST, &ports));
-        let started = std::time::Instant::now();
-        while std::net::TcpStream::connect(("127.0.0.1", tcp)).is_err() {
-            assert!(started.elapsed().as_secs() < 5, "nothing listens on {tcp}");
-            std::thread::sleep(std::time::Duration::from_millis(20));
-        }
-        // The datagram port is taken after the stream port, so a datagram
-        // sent the moment a connection is taken can find nobody yet: it is
-        // sent again until it is answered, as the prober asks a claim that
-        // failed again.
+        use std::time::{Duration, Instant};
+        // Ports the loopback has free, given back for the listener to take --
+        // and taken by another test meanwhile, now and then, the tests of
+        // this binary running side by side. A listener that could not take
+        // its ports says so at once, and is started again on others.
+        let started = Instant::now();
+        let answer = loop {
+            assert!(
+                started.elapsed() < Duration::from_secs(30),
+                "no listener answered"
+            );
+            let tcp = std::net::TcpListener::bind("127.0.0.1:0")
+                .and_then(|taken| taken.local_addr())
+                .expect("a free port")
+                .port();
+            let udp = std::net::UdpSocket::bind("127.0.0.1:0")
+                .and_then(|taken| taken.local_addr())
+                .expect("a free port")
+                .port();
+            let ports = vec![format!("tcp/{tcp}"), format!("udp/{udp}")];
+            let (told, heard) = std::sync::mpsc::channel();
+            std::thread::spawn(move || {
+                let _ = told.send(listen(Ipv4Addr::LOCALHOST, &ports));
+            });
+            if let Some(answer) = asked((tcp, udp), &heard) {
+                break answer;
+            }
+        };
+        assert_eq!(answer, b"atomos");
+        assert!(listen(Ipv4Addr::LOCALHOST, &["sctp/9".to_owned()]).is_err());
+    }
+
+    /// A connection taken on `tcp`, and the datagram sent back from `udp` --
+    /// sent again until it is, the datagram port being taken after the
+    /// stream port -- or nothing, once the listener says it could not take
+    /// them or five seconds have passed.
+    fn asked(
+        (tcp, udp): (u16, u16),
+        heard: &std::sync::mpsc::Receiver<Result<(), String>>,
+    ) -> Option<Vec<u8>> {
+        use std::time::{Duration, Instant};
+        let started = Instant::now();
         let asking = std::net::UdpSocket::bind("127.0.0.1:0").expect("a socket");
         asking
-            .set_read_timeout(Some(std::time::Duration::from_millis(200)))
+            .set_read_timeout(Some(Duration::from_millis(200)))
             .expect("a timeout");
         let mut answer = [0_u8; 16];
-        let length = loop {
+        while started.elapsed() < Duration::from_secs(5) {
+            if heard.try_recv().is_ok() {
+                return None;
+            }
+            if std::net::TcpStream::connect(("127.0.0.1", tcp)).is_err() {
+                std::thread::sleep(Duration::from_millis(20));
+                continue;
+            }
             asking.send_to(b"atomos", ("127.0.0.1", udp)).expect("sent");
             if let Ok((length, _)) = asking.recv_from(&mut answer) {
-                break length;
+                return Some(answer[..length].to_vec());
             }
-            assert!(started.elapsed().as_secs() < 5, "nothing answers on {udp}");
-        };
-        assert_eq!(&answer[..length], b"atomos");
-        assert!(listen(Ipv4Addr::LOCALHOST, &["sctp/9".to_owned()]).is_err());
+        }
+        None
     }
 
     #[test]
