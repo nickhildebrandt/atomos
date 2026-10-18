@@ -203,8 +203,8 @@ impl Config {
             .map_or(Target::Installation, |t| t.value)
     }
 
-    /// Whether anything this machine writes outlives a boot -- and so whether
-    /// first-boot work is remembered. A property of the configuration, not of
+    /// Whether anything this machine writes outlives a boot. A property of the
+    /// configuration, not of
     /// the delivery (Q-063, Q-114): a configuration with pools is persistent
     /// and one without is stateless, whatever it is delivered as. A
     /// network-booted machine has no pools; the check step refuses them.
@@ -295,13 +295,6 @@ impl Config {
     #[must_use]
     pub fn keeps_its_host_key(&self) -> bool {
         self.ssh.is_some() && self.is_persistent()
-    }
-
-    /// Whether first-boot work is remembered: where something outlives a boot
-    /// at all (§14a).
-    #[must_use]
-    pub fn remembers_its_first_boot(&self) -> bool {
-        self.is_persistent()
     }
 
     /// The machine's name, declared or defaulted to the build's.

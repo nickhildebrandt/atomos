@@ -61,7 +61,9 @@ loss there: an ID is no secret.
    is not an ID is left as it is.
 4. **Into the new root**, as `/etc/machine-id`, before systemd starts.
 
-Every boot says which on its console:
+Every boot says which, on its console and in the kernel's log — which journald
+reads in when it starts, so the line is in the journal as everything else is
+(CONTRIBUTING §12d):
 
 ```
 atomos-init: the machine ID is 14c409e2862547bfa1068ade128190ce, made now and kept on /dev/vda1
@@ -74,6 +76,18 @@ systemd makes for the boot, as every machine did before this, and says why. A
 machine booted from no disk, over the network, has no ESP to keep one on, and
 says so. The installer is to write the same file to every ESP it makes, since
 the firmware may boot any of them; it is not built yet.
+
+**Claimed** (Q-149): a machine booted from a disk runs with the ID `atomos-init`
+kept — `boot:machine_id_kept`, asked by the test daemon of that line in the
+journal against `/etc/machine-id`; a line that says the ID was made for this
+boot alone fails it. That it is the same at every boot is the acceptance test's,
+which boots a machine twice.
+
+Everything `atomos-init` says goes both ways, each line with its priority in
+the kernel's log: what it did at `info`, what did not work and the boot goes on
+without at `warning`, and the reason a machine stops at `crit` — where nothing
+will read the journal, but the kernel's log holds it as long as the machine is
+on.
 
 What it costs a boot is within what one boot differs from the next: systemd
 started 1.1 to 1.3 seconds after the kernel on a virtual machine with it, and

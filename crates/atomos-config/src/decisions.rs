@@ -32,8 +32,7 @@ pub struct Decision {
 pub fn derive(config: &Config) -> Vec<Decision> {
     let mut out = Vec::new();
     out.extend(resolver_and_forwarding(config));
-    out.extend(stateless(config));
-    out.push(first_boot(config));
+    out.push(persistence(config));
     out.push(journal(config));
     out.extend(output(config));
     out.extend(wireless_country(config));
@@ -128,11 +127,34 @@ fn resolver_and_forwarding(config: &Config) -> Vec<Decision> {
     ]
 }
 
-/// That an image is stateless, said only of one that is (Q-114): atomos
-/// decides it from the configuration, and a machine nothing outlives a boot on
-/// is one whose operator should know it -- and whose installer's checks of the
-/// hardware it is bound to do not run, because nothing installs it.
-fn stateless(config: &Config) -> Option<Decision> {
+/// Whether anything the machine writes outlives a boot, and where: a property
+/// of the configuration, not of the delivery (Q-063, Q-114) -- its pools.
+fn persistence(config: &Config) -> Decision {
+    let target = config.target_or_default();
+    let named = if config.target.is_some() {
+        format!("`target: {}`", target.as_str())
+    } else {
+        "an installation, which is the default target,".to_owned()
+    };
+    let first = config
+        .storage
+        .as_ref()
+        .and_then(|storage| storage.pools.first());
+    if let Some(pool) = first.filter(|_| config.is_persistent()) {
+        let on = if target == Target::Vm {
+            "a data partition the build makes for it"
+        } else {
+            "a pool"
+        };
+        return Decision {
+            about: "persistence",
+            decided: format!("on the pool {}", pool.name.value),
+            because: format!(
+                "{named} has {on}, so what it keeps there -- its journal, its runtime vault, the \
+                 subvolumes it mounts -- outlives a boot"
+            ),
+        };
+    }
     // What is mounted is somebody else's filesystem, and outlives a boot: the
     // machine keeps nothing of its own, which is not the same as nothing.
     let kept = if config.mounts.is_empty() {
@@ -140,44 +162,13 @@ fn stateless(config: &Config) -> Option<Decision> {
     } else {
         "nothing written while it runs outlives a boot but what goes onto its mounts"
     };
-    (!config.is_persistent()).then(|| Decision {
+    Decision {
         about: "persistence",
         decided: "none: a stateless image".to_owned(),
         because: format!(
-            "no pool is declared, so {kept}, no installer is needed, and the checks an \
+            "{named} declares no pool, so {kept}, no installer is needed, and the checks an \
              installer makes of the hardware do not run"
         ),
-    })
-}
-
-/// Whether first-boot work is remembered or repeats.
-fn first_boot(config: &Config) -> Decision {
-    let target = config.target_or_default();
-    let named = if config.target.is_some() {
-        format!("`target: {}`", target.as_str())
-    } else {
-        "an installation, which is the default target,".to_owned()
-    };
-    let remembered = config.remembers_its_first_boot();
-    let because = match (target, remembered) {
-        (Target::Vm, true) => {
-            format!("{named} has a data partition to remember it on")
-        }
-        (Target::Vm, false) => {
-            format!("{named} has no pool, so its disk has nowhere to remember it")
-        }
-        (_, true) => format!("{named} has a pool to remember it on"),
-        (_, false) => format!("{named} has no pool to remember it on"),
-    };
-    Decision {
-        about: "first boot",
-        decided: if remembered {
-            "remembered"
-        } else {
-            "every boot"
-        }
-        .to_owned(),
-        because,
     }
 }
 

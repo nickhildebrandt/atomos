@@ -220,6 +220,7 @@ fn check(check: &Check) -> Vec<String> {
         }
         Check::TimeZoneIs { zone } => vec!["timezone".to_owned(), zone.clone()],
         Check::ConsoleKeymapIs { layout } => vec!["keymap".to_owned(), layout.clone()],
+        Check::MachineIdKept => vec!["machine-id-kept".to_owned()],
         Check::CommandOutputContains { argv, needle } => {
             let mut fields = vec!["command-contains".to_owned(), needle.clone()];
             fields.extend(argv.iter().cloned());
@@ -700,6 +701,7 @@ mod tests {
                 root: String::new(),
                 excused: Vec::new(),
             },
+            Check::MachineIdKept,
             Check::Unbuilt {
                 why: String::new(),
                 claim: Box::new(Check::PathIs {

@@ -161,7 +161,7 @@ mod tests {
         dns:reaches/9.9.9.9\t4\tdns.upstream:12\tdns-resolves\ta.root-servers.net\n\
         ssh:reachable/private\t4\tssh.reachable_from:20\tport-open\tprivate\ttcp/22\tprivate\n\
         ssh:reachable/uplink\t4\tssh.reachable_from:20\tport-closed\tuplink\ttcp/22\tuplink\n\
-        first_boot:runs_once\t4\tstorage.pools:-\tunbuilt\twhy\tunit-active\tx\n\
+        vault:sealed\t4\tvault.unlock:-\tunbuilt\twhy\tunit-active\tx\n\
         services:ntp/dmz\t4\tnetworks.role:31\tport-open\tdmz\tudp/123\tdmz\n\
         output:built/qcow2\t1\toutput:-\tartefact\tqcow2\n\
         output:built/raw\t1\toutput:-\tartefact\traw\n";
@@ -174,7 +174,7 @@ mod tests {
         TESTD elsewhere ssh:reachable/private [ssh.reachable_from:20]\ta port is answered from a network, not from here\n\
         TESTD elsewhere ssh:reachable/uplink [ssh.reachable_from:20]\ta port is answered from a network, not from here\n\
         TESTD elsewhere services:ntp/dmz [networks.role:31]\ta port is answered from a network, not from here\n\
-        TESTD unbuilt first_boot:runs_once [storage.pools:-]\tthe machine ID on the ESP is not built\n\
+        TESTD unbuilt vault:sealed [vault.unlock:-]\tthe TPM's seal waits for the installer\n\
         TESTD elsewhere output:built/qcow2 [output:-]\twhat the build produced is beside the build\n\
         TESTD elsewhere output:built/raw [output:-]\twhat the build produced is beside the build\n\
         TESTD summary 1 answered, 1 failed, 3 elsewhere, 1 unbuilt\n";
@@ -222,8 +222,8 @@ mod tests {
             &Answer::Failed("udp/123 at 172.16.20.1 does not answer from dmz".to_owned())
         );
         assert_eq!(
-            answer(&claims, "first_boot:runs_once"),
-            &Answer::Unbuilt("the machine ID on the ESP is not built".to_owned())
+            answer(&claims, "vault:sealed"),
+            &Answer::Unbuilt("the TPM's seal waits for the installer".to_owned())
         );
         assert_eq!(
             answer(&claims, "ssh:reachable/uplink"),

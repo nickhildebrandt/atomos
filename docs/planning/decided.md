@@ -688,7 +688,7 @@ machine runs.
 - **The test CA** only in the test image's trust store; the report says so
   (Q-169).
 - **`atomos-first-boot.service` and its claim go** (Q-149): the claim is now
-  that the machine ID is the ESP's and the same at every boot.
+  that the machine ID is the ESP's and the same at every boot. **Built.**
 
 ### The kiosk
 

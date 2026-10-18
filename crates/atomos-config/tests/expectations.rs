@@ -1336,53 +1336,36 @@ fn a_pair_with_no_rule_is_claimed_from_the_default() {
 
 // --- delivery ----------------------------------------------------------
 
-/// The claim inside one that says it is about something not built yet, which
-/// it has to: whether the first boot has a unit at all is Q-149's.
-fn not_built_yet(check: &Check) -> &Check {
-    let Check::Unbuilt { why, claim } = check else {
-        panic!("not said to be unbuilt: {check:?}");
-    };
-    assert!(why.contains("Q-149"), "{why}");
-    claim
-}
-
 #[test]
-fn first_boot_is_claimed_to_run_once_or_every_time() {
-    // An installation that re-ran first-boot work on every boot would
-    // regenerate the machine id and the SSH host keys each time, which looks
-    // like a network fault rather than a configuration one.
-    // Persistent with a pool, and only then (Q-114).
-    let installed = derive(&config(
-        "name: gw\ntarget: installation\nstorage:\n  pools:\n    - name: data\n      \
-         disks: 1\n      enforce_integrity: false\n      subvolumes:\n        - name: srv\n          \
-         mount: /srv\n",
-    ));
-    let claim = installed
-        .iter()
-        .find(|e| e.id == "first_boot:runs_once")
-        .expect("the first-boot claim");
-    assert!(matches!(
-        not_built_yet(&claim.check),
-        Check::CommandOutputContains { .. }
-    ));
-
-    for stateless in [
-        "name: gw\ntarget: network_boot\n",
+fn a_machine_booted_from_a_disk_claims_the_id_it_keeps_on_its_esp() {
+    // Q-149: whatever the pools, a machine booted from a disk runs with the
+    // ID atomos-init kept on its ESP -- asked at L3, of what atomos-init said.
+    for source in [
+        "name: gw\n",
         "name: gw\ntarget: installation\n",
+        "name: runner\ntarget: vm\n",
     ] {
-        let claims = derive(&config(stateless));
+        let claims = derive(&config(source));
         let claim = claims
             .iter()
-            .find(|e| e.id == "first_boot:runs_once")
-            .expect("the first-boot claim");
-        assert!(
-            matches!(
-                not_built_yet(&claim.check),
-                Check::CommandOutputExcludes { .. }
-            ),
-            "{stateless}"
-        );
+            .find(|e| e.id == "boot:machine_id_kept")
+            .unwrap_or_else(|| panic!("no machine ID claim for {source:?}"));
+        assert_eq!(claim.check, Check::MachineIdKept, "{source}");
+        assert_eq!(claim.level, Level::Three);
+        assert_eq!(claim.origin.field, "target");
     }
+    // One booted over the network has no ESP to keep it on.
+    assert!(
+        !derive(&config("name: gw\ntarget: network_boot\n"))
+            .iter()
+            .any(|e| e.id == "boot:machine_id_kept")
+    );
+    // Nothing claims the first-boot unit any more: it never existed.
+    assert!(
+        !derive(&config("name: gw\n"))
+            .iter()
+            .any(|e| e.id.starts_with("first_boot:"))
+    );
 }
 
 #[test]
@@ -2823,7 +2806,7 @@ fn a_wireless_card_claims_the_country_the_kernel_answers() {
 }
 
 #[test]
-fn a_virtual_machine_claims_its_console_its_disk_and_its_first_boot() {
+fn a_virtual_machine_claims_its_console_and_its_disk() {
     let claims = derive(&config(indoc! {"
         name: runner
         target: vm
@@ -2868,12 +2851,6 @@ fn a_virtual_machine_claims_its_console_its_disk_and_its_first_boot() {
     assert_eq!(partition.origin.field, "vm.pools");
     assert_eq!(partition.origin.line, Some(11));
 
-    // With a data partition it remembers its first boot (Q-071).
-    assert!(matches!(
-        not_built_yet(&find("first_boot:runs_once").check),
-        Check::CommandOutputContains { .. }
-    ));
-
     // And it claims no firmware blobs, which a virtual machine is built without
     // (Q-068) -- the booted machine is what found this claim being made of it.
     assert!(!claims.iter().any(|e| e.id == "base:firmware"));
@@ -2881,16 +2858,8 @@ fn a_virtual_machine_claims_its_console_its_disk_and_its_first_boot() {
     let real = derive(&config("name: gw\n"));
     assert!(real.iter().any(|e| e.id == "base:firmware"));
 
-    // A stateless one repeats it, and has no partitions to claim.
+    // A stateless one has no partitions to claim.
     let stateless = derive(&config("name: runner\ntarget: vm\n"));
-    let first_boot = stateless
-        .iter()
-        .find(|e| e.id == "first_boot:runs_once")
-        .expect("the claim");
-    assert!(matches!(
-        not_built_yet(&first_boot.check),
-        Check::CommandOutputExcludes { .. }
-    ));
     assert!(
         !stateless
             .iter()
@@ -3127,16 +3096,6 @@ fn a_claim_looks_for_the_whole_answer_and_not_a_word_inside_another() {
             needle: " dev external ".to_owned(),
         }
     );
-    // Without a pool nothing outlives a boot (Q-114): the condition that would
-    // make it run once is claimed absent, by the whole directive's name.
-    assert_eq!(
-        *not_built_yet(&check_of(&expectations, "first_boot:runs_once")),
-        Check::CommandOutputExcludes {
-            argv: argv(&["systemctl", "cat", "atomos-first-boot.service"]),
-            needle: "ConditionPathExists=".to_owned(),
-        }
-    );
-
     for (integrity, profile) in [(true, "Data, RAID1"), (false, "Data, single")] {
         let expectations = derive(&config(&format!(
             "name: gw\nstorage:\n  pools:\n    - name: data\n      disks: 2\n      \

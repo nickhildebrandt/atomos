@@ -98,9 +98,10 @@ fn start_rescue_shell() {
     // nothing to read ends at once, and PID 1 ending is a kernel panic that
     // scrolls everything above it away.
     if let Err(error) = sys::console_as_standard_streams() {
-        announce(&format!(
-            "atomos-init: the console could not be given to the shell: {error}\n"
-        ));
+        said(
+            &format!("atomos-init: the console could not be given to the shell: {error}\n"),
+            Priority::Warning,
+        );
     }
     for candidate in SHELLS {
         let path = Path::new(candidate);
@@ -155,25 +156,57 @@ fn report(problem: &Failure, rescue: bool) {
     } else {
         "The machine will stop. There is no shell here on purpose."
     };
-    announce(&format!(
-        "\natomos-init: cannot start this system.\n\
-         \n  while: {}\n  because: {}\n\n{ending}\n",
-        problem.doing, problem.because
-    ));
+    said(
+        &format!(
+            "\natomos-init: cannot start this system.\n\
+             \n  while: {}\n  because: {}\n\n{ending}\n",
+            problem.doing, problem.because
+        ),
+        Priority::Critical,
+    );
 }
 
-/// Say something where it will be seen: on the console, once.
+/// How much a line matters, as syslog and the journal count it.
+#[derive(Clone, Copy)]
+pub(crate) enum Priority {
+    /// The machine stops.
+    Critical = 2,
+    /// Something did not work, and the boot goes on without it.
+    Warning = 4,
+    /// What was done.
+    Info = 6,
+}
+
+/// Say what was done, where it will be seen and kept ([`said`]).
+fn announce(message: &str) {
+    said(message, Priority::Info);
+}
+
+/// Say something where it will be seen and where it will be kept: on the
+/// console, once, and in the kernel's log, which journald reads in when it
+/// starts -- so that what the initramfs did is in the journal as everything
+/// else is (CONTRIBUTING §12d), and the machine can be asked about it later
+/// (the machine ID, Q-149).
 ///
 /// The kernel hands PID 1 the console as its standard error when it can open
 /// it, so writing to both would say everything twice. `/dev/console` is asked
 /// for first, because before `/dev` is mounted there may be no console to have
-/// been handed; standard error is what is left when it cannot be opened.
-fn announce(message: &str) {
+/// been handed; standard error is what is left when it cannot be opened. A
+/// log that cannot be opened loses the line there and nowhere else.
+pub(crate) fn said(message: &str, priority: Priority) {
     match std::fs::OpenOptions::new().write(true).open("/dev/console") {
         Ok(mut console) => {
             let _ = console.write_all(message.as_bytes());
         }
         Err(_) => eprint!("{message}"),
+    }
+    let line = message.trim();
+    if line.is_empty() {
+        return;
+    }
+    if let Ok(mut log) = std::fs::OpenOptions::new().write(true).open("/dev/kmsg") {
+        // One write is one record; the number before it its priority.
+        let _ = log.write_all(format!("<{}>{line}", priority as u8).as_bytes());
     }
 }
 
@@ -338,11 +371,14 @@ fn free_the_initramfs() {
             std::fs::remove_file(&path)
         };
         if let Err(error) = freed {
-            announce(&format!(
-                "atomos-init: {} could not be freed ({error}); the machine starts with that \
-                 much less memory\n",
-                path.display()
-            ));
+            said(
+                &format!(
+                    "atomos-init: {} could not be freed ({error}); the machine starts with \
+                     that much less memory\n",
+                    path.display()
+                ),
+                Priority::Warning,
+            );
         }
     }
 }

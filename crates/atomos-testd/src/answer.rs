@@ -204,6 +204,8 @@ fn about_a_file(kind: &str, fields: &[&str]) -> Option<Answer> {
 
         ("keymap", [layout]) => console_holds(layout),
 
+        ("machine-id-kept", []) => id_kept(),
+
         _ => return None,
     })
 }
@@ -528,6 +530,54 @@ fn in_this_zone(zone: &str) -> Answer {
     Answer::Failed(format!(
         "this machine says {here:?} and {zone} is {there:?}"
     ))
+}
+
+/// Whether the machine runs with the ID `atomos-init` kept on the ESP it booted
+/// from (Q-149): what `atomos-init` said of it, which it says in the kernel's
+/// log, against the ID systemd runs with.
+fn id_kept() -> Answer {
+    let said = match output_of(&["journalctl", "--dmesg", "--boot", "--output", "cat"]) {
+        Ok(Ran {
+            worked: true,
+            printed,
+            ..
+        }) => printed,
+        Ok(Ran { said, .. }) => return Answer::Failed(format!("journalctl failed: {said}")),
+        Err(why) => return Answer::Failed(why),
+    };
+    match std::fs::read_to_string("/etc/machine-id") {
+        Ok(id) => kept_as_said(&said, id.trim()),
+        Err(error) => Answer::Failed(format!("/etc/machine-id could not be read: {error}")),
+    }
+}
+
+/// [`id_kept`]'s answer, from what the kernel's log holds and the ID the
+/// machine runs with.
+fn kept_as_said(log: &str, id: &str) -> Answer {
+    let Some(line) = log.lines().rev().find_map(|line| {
+        line.split_once("atomos-init: ")
+            .map(|(_, said)| said)
+            .filter(|said| said.contains("machine ID"))
+    }) else {
+        return Answer::Failed("atomos-init said nothing of the machine ID".to_owned());
+    };
+    let Some(rest) = line.strip_prefix("the machine ID is ") else {
+        return Answer::Failed(format!("atomos-init: {line}"));
+    };
+    match rest.split_once(", ") {
+        Some((kept, how))
+            if how.starts_with("kept on ") || how.starts_with("made now and kept on ") =>
+        {
+            if kept == id {
+                Answer::Ok
+            } else {
+                Answer::Failed(format!(
+                    "atomos-init kept {kept} on the ESP, and the machine runs with {id}"
+                ))
+            }
+        }
+        _ => Answer::Failed(format!("atomos-init: {line}")),
+    }
 }
 
 /// Whether the console's loaded keymap is the one that layout compiles to.
@@ -1627,5 +1677,35 @@ mod tests {
         assert_eq!(Answer::Failed("why".to_owned()).detail(), "why");
         assert_eq!(Answer::Elsewhere("who").word(), "elsewhere");
         assert_eq!(Answer::Elsewhere("who").detail(), "who");
+    }
+
+    #[test]
+    fn the_machine_id_is_kept_where_atomos_init_said_it_kept_it_and_nowhere_else() {
+        use super::kept_as_said;
+        let id = "4f1c2b8a9e7d4c3b8a1f2e3d4c5b6a79";
+        let kept =
+            format!("Linux version 6.12\natomos-init: the machine ID is {id}, kept on vda1\n");
+        assert_eq!(kept_as_said(&kept, id), Answer::Ok);
+        let made = format!("atomos-init: the machine ID is {id}, made now and kept on vda1\n");
+        assert_eq!(kept_as_said(&made, id), Answer::Ok);
+
+        // Its negative counterparts: another ID than the one kept, one made
+        // for this boot alone, and nothing said at all.
+        let Answer::Failed(why) = kept_as_said(&kept, "0123456789abcdef0123456789abcdef") else {
+            panic!("another ID passed");
+        };
+        assert!(why.contains(id) && why.contains("runs with"), "{why}");
+        let this_boot = "atomos-init: the machine ID is made for this boot, because it could not \
+                         be kept on the ESP: no partition\n";
+        let Answer::Failed(why) = kept_as_said(this_boot, id) else {
+            panic!("an ID made for this boot passed");
+        };
+        assert!(why.contains("could not be kept"), "{why}");
+        let no_disk = "atomos-init: booted from no disk, so the machine ID is made for this boot\n";
+        assert!(matches!(kept_as_said(no_disk, id), Answer::Failed(_)));
+        let Answer::Failed(why) = kept_as_said("Linux version 6.12\n", id) else {
+            panic!("silence passed");
+        };
+        assert!(why.contains("said nothing"), "{why}");
     }
 }

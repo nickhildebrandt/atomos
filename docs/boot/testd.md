@@ -84,6 +84,7 @@ a carriage return is part of the field it is in.
 | `unbuilt` | why, then a claim of any other kind and its fields: a claim about something the configuration says and nothing builds yet. It is asked like the claim inside it; where that holds it is `ok`, and where it does not it is `unbuilt`, with why — never `failed` |
 | `timezone` | the zone, as `tzdata` names it |
 | `keymap` | the layout, as the configuration writes it |
+| `machine-id-kept` | none; the claim is that the kernel's log of this boot holds `atomos-init`'s line that it kept the machine ID on the ESP — read or made now — and that it is the ID in `/etc/machine-id` |
 | `path-is` | path, `file`, `directory` or `anything` |
 | `command-contains` | needle, then the argument vector |
 | `command-excludes` | needle, then the argument vector; the command has to have worked, because what a failed command did not print is no answer |
@@ -177,7 +178,7 @@ about it — and a summary:
 TESTD ok system:hostname/live [system.hostname:4]
 TESTD failed dns:reaches/9.9.9.9 [dns.upstream:12]	nothing in the output matched "198.41.0.4"
 TESTD elsewhere ssh:reachable/private [ssh.reachable_from:20]	a port is answered from a network, not from here
-TESTD unbuilt first_boot:runs_once [storage.pools:-]	whether a unit is to record the first boot, now that the machine ID is kept on the ESP and the host key in the vault, is asked in Q-149
+TESTD unbuilt vault:sealed [vault.unlock:-]	the TPM's seal waits for the installer
 TESTD summary 41 answered, 1 failed, 45 elsewhere, 1 unbuilt
 ```
 

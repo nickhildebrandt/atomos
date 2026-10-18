@@ -58,12 +58,11 @@ Validate gateway.atomos.yaml · 6 steps
 ├─ Decisions ──────────────────────────────────────────────────────────────────────────────────────┤
 │ resolver     whatever the network hands out      because it is on no network of its own making   │
 │ forwarding   off                                 because it is on no network of its own making   │
-│ persistence  none: a stateless image             because no pool is declared, so nothing written │
+│ persistence  none: a stateless image             because an installation, which is the default   │
+│                                                  target, declares no pool, so nothing written    │
 │                                                  while it runs outlives a boot, no installer is  │
 │                                                  needed, and the checks an installer makes of    │
 │                                                  the hardware do not run                         │
-│ first boot   every boot                          because an installation, which is the default   │
-│                                                  target, has no pool to remember it on           │
 │ journal      in memory, at most 64 MiB, 90 days  because no pool is declared, so it is lost at   │
 │                                                  every boot; the 90 days are atomos's own, as    │
 │                                                  `journal.keep` is not written                   │
@@ -92,13 +91,14 @@ Validate examples/office-gateway.atomos.yaml · 6 steps
 │ Secrets       1 named; no vault at examples/office-gateway.atomos.vault                          │
 │ Vault         opened by the TPM, sealed by the installer to this machine's boot measurements     │
 ├─ Decisions ──────────────────────────────────────────────────────────────────────────────────────┤
-│ resolver    this machine, on the loopback   because it serves private                            │
-│ forwarding  on                              because it serves private                            │
-│ first boot  remembered                      because `target: installation` has a pool to         │
-│                                             remember it on                                       │
-│ journal     kept on the pool system, 90     because it is the first pool, and the journal has a  │
-│             days, a tenth of the pool at    subvolume of its own there; the 90 days are atomos's │
-│             most                            own, as `journal.keep` is not written                │
+│ resolver     this machine, on the loopback   because it serves private                           │
+│ forwarding   on                              because it serves private                           │
+│ persistence  on the pool system              because `target: installation` has a pool, so what  │
+│                                              it keeps there -- its journal, its runtime vault,   │
+│                                              the subvolumes it mounts -- outlives a boot         │
+│ journal      kept on the pool system, 90     because it is the first pool, and the journal has a │
+│              days, a tenth of the pool at    subvolume of its own there; the 90 days are         │
+│              most                            atomos's own, as `journal.keep` is not written      │
 ├─ Not built yet ──────────────────────────────────────────────────────────────────────────────────┤
 │ storage            each subvolume is mounted from its pool, and no pool is made or encrypted     │
 │                    yet, so each mount fails at boot, a service that keeps its state there does   │
@@ -118,7 +118,7 @@ note: the secrets' names would be checked against a vault without a passphrase; 
 
 **Decisions** are everything the configuration implies without saying so — a
 machine that serves a network asks its own resolver and forwards packets, a
-machine with a pool remembers its first boot, one without is stateless — each
+machine with a pool keeps what it writes there, one without is stateless — each
 with what it was derived from (§6a). They are always in the summary, of
 `validate` and of `build` alike, because a derived decision only somebody who
 asked for it can see is a silent one for everybody else. `build` adds one more:
@@ -361,13 +361,14 @@ Build examples/office-gateway.atomos.yaml · 43 steps
 │ Secrets          1 named; no vault at examples/office-gateway.atomos.vault                       │
 │ Vault            opened by the TPM, sealed by the installer to this machine's boot measurements  │
 ├─ Decisions ──────────────────────────────────────────────────────────────────────────────────────┤
-│ resolver    this machine, on the loopback   because it serves private                            │
-│ forwarding  on                              because it serves private                            │
-│ first boot  remembered                      because `target: installation` has a pool to         │
-│                                             remember it on                                       │
-│ journal     kept on the pool system, 90     because it is the first pool, and the journal has a  │
-│             days, a tenth of the pool at    subvolume of its own there; the 90 days are atomos's │
-│             most                            own, as `journal.keep` is not written                │
+│ resolver     this machine, on the loopback   because it serves private                           │
+│ forwarding   on                              because it serves private                           │
+│ persistence  on the pool system              because `target: installation` has a pool, so what  │
+│                                              it keeps there -- its journal, its runtime vault,   │
+│                                              the subvolumes it mounts -- outlives a boot         │
+│ journal      kept on the pool system, 90     because it is the first pool, and the journal has a │
+│              days, a tenth of the pool at    subvolume of its own there; the 90 days are         │
+│              most                            atomos's own, as `journal.keep` is not written      │
 ├─ Not built yet ──────────────────────────────────────────────────────────────────────────────────┤
 │ storage            each subvolume is mounted from its pool, and no pool is made or encrypted     │
 │                    yet, so each mount fails at boot, a service that keeps its state there does   │
@@ -569,14 +570,10 @@ Test gw.qcow2 · 4 steps
 │ Image      gw.qcow2                                                                              │
 │ Asked      from inside, by its daemon, and from its 3 networks                                   │
 │ Claims     136                                                                                   │
-│ Held       135                                                                                   │
+│ Held       136                                                                                   │
 │ Failed     0                                                                                     │
 │ Not asked  0                                                                                     │
-│ Not built  1                                                                                     │
-├─ Not built ──────────────────────────────────────────────────────────────────────────────────────┤
-│ first_boot:runs_once  storage.pools:-  whether a unit is to record the first boot, now that the  │
-│                                        machine ID is kept on the ESP and the host key in the     │
-│                                        vault, is asked in Q-149                                  │
+│ Not built  0                                                                                     │
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘
 ```
 

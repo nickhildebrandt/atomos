@@ -162,7 +162,7 @@ the number meaningful, because code comments and documents refer to them.
 | Q-146 | `build --test` builds, then tests; without KVM it builds and says why; the test image is derived from the shipped one, lives in the cache, and is never a user's artifact. Decided, not built — [decided](planning/decided.md#the-test-foundation) |
 | Q-147 | A `tests:` block of typed kinds and `command`, run on the machine without a shell. Decided, not built — [decided](planning/decided.md#the-test-foundation) |
 | Q-148 | The disturbed world: the environment disturbed and the recovery checked, what cannot recover recorded with why; pairwise variants in our own suite. Decided, not built — [decided](planning/decided.md#the-test-foundation) |
-| Q-149 | `atomos-first-boot.service` goes; the claim is the machine ID, the ESP's and the same at every boot; a long run that lives weeks. Decided, not built — [decided](planning/decided.md#the-test-foundation) |
+| Q-149 | `atomos-first-boot.service` goes; the claim is the machine ID, the ESP's and the same at every boot; a long run that lives weeks. The claim built — [`atomos-init`](boot/atomos-init.md#the-machines-id); the long run [decided](planning/decided.md#the-test-foundation) |
 | Q-150 | NTS by default from PTB and Netnod, at least three sources; `time:` for others; plain NTP only by an explicit opt-out that warns. Decided, not built — [decided](planning/decided.md#time-and-names) |
 | Q-151 | dnsmasq validates DNSSEC, `dnssec-check-unsigned` off, measured; an opt-out warns. Decided, not built — [decided](planning/decided.md#time-and-names) |
 | Q-152 | The `dbus` crate (Debian's libdbus) replaces `zbus`, synchronous; §15.8's async exception goes. Decided, not built — [decided](planning/decided.md#dependencies) |

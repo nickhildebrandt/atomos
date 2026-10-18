@@ -40,22 +40,30 @@ enum Kept {
 /// Put the machine's ID into the new root, under `root`, and say what came of
 /// it.
 pub(crate) fn keep(lower: &Path, root: &Path) {
-    let said = match kept(lower, root) {
-        Ok(Kept::Read { id, partition }) => {
-            format!("atomos-init: the machine ID is {id}, kept on {partition}\n")
-        }
-        Ok(Kept::Made { id, partition }) => {
-            format!("atomos-init: the machine ID is {id}, made now and kept on {partition}\n")
-        }
-        Ok(Kept::NoDisk) => "atomos-init: booted from no disk, so the machine ID is made for \
-                             this boot\n"
-            .to_owned(),
-        Err(why) => format!(
-            "atomos-init: the machine ID is made for this boot, because it could not be kept \
-             on the ESP: {why}\n"
+    use crate::Priority::{Info, Warning};
+    let (said, priority) = match kept(lower, root) {
+        Ok(Kept::Read { id, partition }) => (
+            format!("atomos-init: the machine ID is {id}, kept on {partition}\n"),
+            Info,
+        ),
+        Ok(Kept::Made { id, partition }) => (
+            format!("atomos-init: the machine ID is {id}, made now and kept on {partition}\n"),
+            Info,
+        ),
+        Ok(Kept::NoDisk) => (
+            "atomos-init: booted from no disk, so the machine ID is made for this boot\n"
+                .to_owned(),
+            Info,
+        ),
+        Err(why) => (
+            format!(
+                "atomos-init: the machine ID is made for this boot, because it could not be \
+                 kept on the ESP: {why}\n"
+            ),
+            Warning,
         ),
     };
-    crate::announce(&said);
+    crate::said(&said, priority);
 }
 
 /// The ID, read or made, written to the new root's `/etc/machine-id`.

@@ -109,15 +109,11 @@ so that `scratch` cannot pass on `myscratch` — `mounts:subvolume/<path>` where
 one is named, held the same way, and `mounts:confined/<path>`,
 `nodev` and `nosuid` among its options.
 
-**Whether the first boot is remembered** is the pools' (Q-114), and claimed
-for every machine, with a pool or without: `first_boot:runs_once` (L2) asks
-`systemctl cat atomos-first-boot.service` — the unit as systemd loaded it — for
-a `ConditionPathExists=` line where there is a pool to record the first boot
-on, and for none where there is not. Its origin is the first pool, or the pools
-that are not there. Not built: whether a unit is to record the first boot at
-all, now that the machine ID is kept on the ESP and the host key in the vault,
-is asked in Q-149 — and the claim says so itself, the daemon reporting it
-`unbuilt` rather than failed.
+**What outlives a boot** is the pools' (Q-114), said at every build as the
+`persistence` decision: on the first pool, or nowhere. The machine ID is not
+among it: `atomos-init` keeps it on the ESP whatever the pools, and claims it
+([its machine ID](../boot/atomos-init.md#the-machines-id), Q-149). There is no
+unit that records a first boot.
 
 **Derived claims** — `storage:exists`, `disks`, `integrity`, `encrypted` per
 pool and `storage:mounted`, `subvol` per mount — are described with

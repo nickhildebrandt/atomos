@@ -404,6 +404,14 @@ pub enum Check {
         layout: String,
     },
 
+    /// The machine runs with the ID `atomos-init` kept on the ESP it booted
+    /// from (Q-149).
+    ///
+    /// Asked of what `atomos-init` said, read back from the kernel's log,
+    /// against the ID systemd runs with: the file under `/etc` alone would say
+    /// the same whether the ID came from the ESP or was made for this boot.
+    MachineIdKept,
+
     /// No file under this directory matches the shape of private key material.
     NoPrivateKeyMaterial {
         /// Absolute path inside the image to search.
@@ -555,7 +563,7 @@ pub fn derive(config: &Config) -> Vec<Expectation> {
     out.extend(vault::derive(config));
     out.extend(dyndns::derive(config));
     out.extend(storage::derive(config));
-    out.push(storage::first_boot(config));
+    out.extend(machine_id(config));
     out.extend(mounts::derive(config));
     out.extend(journal::derive(config));
     out.extend(delivery::derive(config));
@@ -563,6 +571,21 @@ pub fn derive(config: &Config) -> Vec<Expectation> {
     out.extend(manuals::derive());
     out.extend(base::derive(config));
     out
+}
+
+/// That the machine runs with the ID `atomos-init` kept on the ESP it booted
+/// from (Q-149) -- a machine booted over the network has none to keep it on.
+fn machine_id(config: &Config) -> Option<Expectation> {
+    (config.target_or_default() != crate::schema::Target::NetworkBoot).then(|| Expectation {
+        id: "boot:machine_id_kept".to_owned(),
+        // What the machine's own init did, read back from the running machine.
+        level: Level::Three,
+        origin: config.target.as_ref().map_or_else(
+            || Origin::defaulted("target"),
+            |target| Origin::declared("target", target.defined.line()),
+        ),
+        check: Check::MachineIdKept,
+    })
 }
 
 /// `name` and `description` reach `os-release`, which is how an image that

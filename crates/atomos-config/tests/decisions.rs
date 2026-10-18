@@ -72,17 +72,17 @@ const WITH_A_POOL: &str = "name: gw\nstorage:\n  pools:\n    - name: data\n     
                            - name: srv\n          mount: /srv\n";
 
 #[test]
-fn the_first_boot_follows_the_pools_and_says_whether_the_target_was_written() {
+fn persistence_follows_the_pools_and_says_whether_the_target_was_written() {
     // A default is a decision too, and it should read as one: "the default
     // target" rather than a quotation of a line that is not in the file.
     let default = decided(WITH_A_POOL);
-    let first_boot = about(&default, "first boot");
-    assert_eq!(first_boot.decided, "remembered");
-    assert!(first_boot.because.contains("default"), "{first_boot:?}");
+    let kept = about(&default, "persistence");
+    assert_eq!(kept.decided, "on the pool data");
+    assert!(kept.because.contains("default"), "{kept:?}");
 
     let written = decided(&WITH_A_POOL.replace("name: gw\n", "name: gw\ntarget: installation\n"));
     assert!(
-        about(&written, "first boot")
+        about(&written, "persistence")
             .because
             .contains("`target: installation`")
     );
@@ -90,13 +90,19 @@ fn the_first_boot_follows_the_pools_and_says_whether_the_target_was_written() {
     // Persistence is the configuration's, not the delivery's (Q-114): an
     // installation without a pool keeps nothing either.
     let nothing_kept = decided("name: gw\n");
-    assert_eq!(about(&nothing_kept, "first boot").decided, "every boot");
+    assert_eq!(
+        about(&nothing_kept, "persistence").decided,
+        "none: a stateless image"
+    );
     let network = decided("name: gw\ntarget: network_boot\n");
-    assert_eq!(about(&network, "first boot").decided, "every boot");
+    assert_eq!(
+        about(&network, "persistence").decided,
+        "none: a stateless image"
+    );
 }
 
 #[test]
-fn a_stateless_image_says_it_is_one_and_a_persistent_one_says_nothing() {
+fn a_stateless_image_says_it_is_one_and_a_persistent_one_names_its_pool() {
     let stateless = decided("name: gw\n");
     let said = about(&stateless, "persistence");
     assert_eq!(said.decided, "none: a stateless image");
@@ -111,11 +117,9 @@ fn a_stateless_image_says_it_is_one_and_a_persistent_one_says_nothing() {
         said.because.contains("but what goes onto its mounts"),
         "{said:?}"
     );
-    assert!(
-        !decided(WITH_A_POOL)
-            .iter()
-            .any(|d| d.about == "persistence"),
-        "said only of a stateless image"
+    assert_eq!(
+        about(&decided(WITH_A_POOL), "persistence").decided,
+        "on the pool data"
     );
 }
 
@@ -156,14 +160,7 @@ fn the_order_is_settled_so_two_runs_print_the_same_log() {
     let order: Vec<&str> = decided(source).iter().map(|d| d.about).collect();
     assert_eq!(
         order,
-        [
-            "resolver",
-            "forwarding",
-            "persistence",
-            "first boot",
-            "journal",
-            "output"
-        ]
+        ["resolver", "forwarding", "persistence", "journal", "output"]
     );
 }
 
@@ -185,13 +182,13 @@ fn a_wireless_card_says_which_country_it_was_given_and_why() {
 }
 
 #[test]
-fn a_virtual_machine_remembers_its_first_boot_exactly_when_it_has_a_pool() {
-    // Q-071: with a data partition it remembers like an installation, without
-    // one it repeats like a network boot -- derived, and said.
+fn a_virtual_machine_keeps_what_it_writes_exactly_when_it_has_a_pool() {
+    // Q-071: with a data partition it keeps like an installation, without
+    // one nothing outlives a boot -- derived, and said.
     let stateless = decided("name: runner\ntarget: vm\n");
-    let first_boot = about(&stateless, "first boot");
-    assert_eq!(first_boot.decided, "every boot");
-    assert!(first_boot.because.contains("no pool"), "{first_boot:?}");
+    let kept = about(&stateless, "persistence");
+    assert_eq!(kept.decided, "none: a stateless image");
+    assert!(kept.because.contains("no pool"), "{kept:?}");
 
     let stateful = decided(indoc! {"
         name: runner
@@ -208,12 +205,9 @@ fn a_virtual_machine_remembers_its_first_boot_exactly_when_it_has_a_pool() {
           pools:
             data: 8GiB
     "});
-    let first_boot = about(&stateful, "first boot");
-    assert_eq!(first_boot.decided, "remembered");
-    assert!(
-        first_boot.because.contains("data partition"),
-        "{first_boot:?}"
-    );
+    let kept = about(&stateful, "persistence");
+    assert_eq!(kept.decided, "on the pool data");
+    assert!(kept.because.contains("data partition"), "{kept:?}");
 
     // And what it is built as, when the file does not say.
     let output = about(&stateless, "output");

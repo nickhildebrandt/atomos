@@ -31,46 +31,6 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     out
 }
 
-/// Whether first-boot work is remembered, which a pool decides (Q-114): with
-/// one there is somewhere to record that it happened, and the unit runs once;
-/// without one it runs at every boot. An installation that re-ran it would
-/// make a new machine id and new SSH host keys each time, which looks like a
-/// network fault rather than a configuration one.
-pub(super) fn first_boot(config: &Config) -> Expectation {
-    let pool = config
-        .storage
-        .as_ref()
-        .and_then(|storage| storage.pools.first());
-    // The unit as systemd loaded it, drop-ins included. Not `systemctl show -p
-    // ConditionPathExists`: conditions are not properties it prints, and that
-    // answered nothing either way.
-    let argv = vec![
-        "systemctl".to_owned(),
-        "cat".to_owned(),
-        "atomos-first-boot.service".to_owned(),
-    ];
-    let needle = "ConditionPathExists=".to_owned();
-    Expectation {
-        id: "first_boot:runs_once".to_owned(),
-        // What systemd loaded for the unit, which is the manager's report.
-        level: Level::Two,
-        origin: pool.map_or_else(
-            || Origin::defaulted("storage.pools"),
-            |pool| Origin::declared("storage.pools.name", pool.name.defined.line()),
-        ),
-        check: Check::Unbuilt {
-            why: "whether a unit is to record the first boot, now that the machine ID is kept \
-                  on the ESP and the host key in the vault, is asked in Q-149"
-                .to_owned(),
-            claim: Box::new(if config.remembers_its_first_boot() {
-                Check::CommandOutputContains { argv, needle }
-            } else {
-                Check::CommandOutputExcludes { argv, needle }
-            }),
-        },
-    }
-}
-
 fn pool_claims(pool: &Pool, first: Option<&str>) -> Vec<Expectation> {
     let name = &pool.name.value;
     let origin = Origin::declared("storage.pools.name", pool.name.defined.line());
