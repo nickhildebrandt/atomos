@@ -147,6 +147,7 @@ dependencies = [
  "atomos-oci",
  "atomos-template",
  "lzma-rust2",
+ "pem",
  "rcgen",
  "ring",
  "rustix",
@@ -159,6 +160,7 @@ dependencies = [
  "time",
  "tracing",
  "x25519-dalek",
+ "yasna",
  "zeroize",
 ]
 

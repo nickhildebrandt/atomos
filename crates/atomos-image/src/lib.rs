@@ -11,6 +11,7 @@
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
 
+pub mod authenticode;
 pub mod btrfs;
 pub mod disk;
 pub mod fat;

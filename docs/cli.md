@@ -455,6 +455,19 @@ image would trust a key nobody has, and is not put in place.
 `validate` makes no key, which is why it can be run on a machine that is not
 allowed to hold one.
 
+### Signed for Secure Boot
+
+Where that directory holds a **db key** — `secure-boot-db.key`, an RSA key as
+PKCS #8, trusted as every private key there is, and its certificate
+`secure-boot-db.crt` beside it — the build signs the UKI with it, last and
+whole, as Authenticode has firmware check it (Q-137): the signature covers
+every byte the firmware loads, the root filesystem among them, so one changed
+byte of it is an image the firmware refuses. The summary says `Secure Boot:
+signed with the db key in …`, or **`NOT SIGNED: no db key in …`** where there is
+none (Q-164). A key that is not its certificate's, and a certificate without its
+key, stop the build before it starts. How the keys are made is Q-163; until
+then they are the operator's, made with OpenSSL.
+
 | Option | |
 | --- | --- |
 | `--output`, `-o` | What to name the files, before their endings: one per format the configuration's `output` names — `gw.efi`, `gw.qcow2`, `gw.vmdk`, `gw.vhd`, `gw.img` — and the record and bill of materials beside them, `gw.manifest.json` and `gw.spdx.json`. An ending of one of the formats is taken off, so `-o gw.efi` and `-o gw` are the same. Defaults to the configuration's `name` in the current directory. A name that names no file — `dist/`, `.` — is refused before the build starts, with the `--output dist/gw` that puts the files in that directory, and so is a directory where one of the files goes |

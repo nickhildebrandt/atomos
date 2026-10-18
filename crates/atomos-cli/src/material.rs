@@ -98,6 +98,45 @@ pub(crate) fn given(directory: &Path, wanted: &[Want]) -> Result<Given> {
     Ok(found)
 }
 
+/// The Secure Boot db key and its certificate, where the operator has made
+/// them (Q-137): `secure-boot-db.key` read as every private key here is,
+/// `secure-boot-db.crt` beside it. `None` where neither is there -- the build
+/// then signs nothing, and says so (Q-164).
+///
+/// # Errors
+///
+/// If one is there without the other, or the key cannot be trusted or read.
+pub(crate) fn secure_boot(directory: &Path) -> Result<Option<(Zeroizing<String>, String)>> {
+    let (key, certificate) = (
+        directory.join("secure-boot-db.key"),
+        directory.join("secure-boot-db.crt"),
+    );
+    let Some(mut file) = unlinked(&key)? else {
+        if certificate.exists() {
+            bail!(
+                "{} is there and {} is not: a db certificate without its key signs nothing.                  Put the key back, or remove the certificate",
+                certificate.display(),
+                key.display()
+            );
+        }
+        return Ok(None);
+    };
+    let metadata = file
+        .metadata()
+        .with_context(|| format!("reading the key at {}", key.display()))?;
+    trusted(&key, &metadata, rustix::process::geteuid(), 0o077, "read")?;
+    let mut contents = Zeroizing::new(String::new());
+    std::io::Read::read_to_string(&mut file, &mut contents)
+        .with_context(|| format!("reading the key at {}", key.display()))?;
+    let certificate = std::fs::read_to_string(&certificate).with_context(|| {
+        format!(
+            "reading {}, the certificate of the db key beside it",
+            certificate.display()
+        )
+    })?;
+    Ok(Some((contents, certificate)))
+}
+
 /// The file at `path`, opened without following a link, or `None` if nothing
 /// is there.
 ///

@@ -122,6 +122,7 @@ impl Host {
         Firmware {
             code: self.firmware.clone(),
             variables: self.variables.clone(),
+            secure: false,
         }
     }
 

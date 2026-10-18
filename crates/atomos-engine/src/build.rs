@@ -155,6 +155,10 @@ pub enum Error {
     #[error(transparent)]
     Material(#[from] material::Error),
 
+    /// The image could not be signed for Secure Boot.
+    #[error("signing it for Secure Boot")]
+    Signing(#[from] crate::secure_boot::Error),
+
     /// The image carries something no image may.
     #[error(transparent)]
     Carries(#[from] audit::Carries),
@@ -211,6 +215,9 @@ pub struct Delivery<'a> {
     pub variables: &'a [crate::variables::Filled],
     /// Whoever is watching the build happen ([`crate::progress`]).
     pub progress: &'a dyn Progress,
+    /// The Secure Boot db key the UKI is signed with, where the operator has
+    /// made one (Q-137, Q-164).
+    pub signer: Option<&'a crate::secure_boot::Signer>,
 }
 
 impl std::fmt::Debug for Delivery<'_> {
@@ -232,6 +239,7 @@ impl std::fmt::Debug for Delivery<'_> {
             .field("vault", &self.vault)
             .field("given", &self.given.keys().collect::<Vec<_>>())
             .field("variables", &self.variables)
+            .field("signed", &self.signer.is_some())
             .finish_non_exhaustive()
     }
 }
@@ -366,7 +374,13 @@ pub fn build(
         )
     })?;
     let bootable = progress::stage(watching, at.boot, || {
-        unfinished.finish().map_err(Error::from)
+        let bootable = unfinished.finish()?;
+        // Signed last, whole: the signature covers every byte the firmware
+        // loads, the root filesystem among them (Q-137).
+        match delivery.signer {
+            Some(signer) => signer.sign(bootable).map_err(Error::from),
+            None => Ok(bootable),
+        }
     })?;
     tracing::info!(
         "packed: {entries} paths into a root filesystem of {} bytes and an image of {} bytes, in \

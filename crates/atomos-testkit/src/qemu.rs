@@ -23,6 +23,10 @@ pub struct Firmware {
     pub code: PathBuf,
     /// Its variables, which it writes — so each machine gets a copy.
     pub variables: PathBuf,
+    /// Whether it enforces Secure Boot: a build that keeps its variables
+    /// where the operating system cannot write them, which needs the
+    /// processor's system management mode and a machine that has one.
+    pub secure: bool,
 }
 
 /// How every test machine is started.
@@ -47,9 +51,35 @@ impl Firmware {
     /// caught it.
     #[must_use]
     pub fn find() -> Self {
+        Self::at(
+            "/usr/share/OVMF/OVMF_CODE_4M.fd",
+            "/usr/share/OVMF/OVMF_VARS_4M.fd",
+            false,
+        )
+    }
+
+    /// Debian's OVMF with Secure Boot enforced, trusting its "snakeoil" key
+    /// alone -- in PK, KEK and db -- whose private half the package ships
+    /// beside it, at [`SNAKEOIL_KEY`], so that a test can sign what it boots
+    /// (Q-137).
+    ///
+    /// # Panics
+    ///
+    /// As [`Self::find`].
+    #[must_use]
+    pub fn snakeoil() -> Self {
+        Self::at(
+            "/usr/share/OVMF/OVMF_CODE_4M.snakeoil.fd",
+            "/usr/share/OVMF/OVMF_VARS_4M.snakeoil.fd",
+            true,
+        )
+    }
+
+    fn at(code: &str, variables: &str, secure: bool) -> Self {
         let firmware = Self {
-            code: PathBuf::from("/usr/share/OVMF/OVMF_CODE_4M.fd"),
-            variables: PathBuf::from("/usr/share/OVMF/OVMF_VARS_4M.fd"),
+            code: PathBuf::from(code),
+            variables: PathBuf::from(variables),
+            secure,
         };
         for path in [&firmware.code, &firmware.variables] {
             assert!(
@@ -61,6 +91,16 @@ impl Firmware {
         firmware
     }
 }
+
+/// The private half of the key [`Firmware::snakeoil`] trusts, encrypted
+/// with the passphrase [`SNAKEOIL_PASSPHRASE`], and its certificate.
+pub const SNAKEOIL_KEY: &str = "/usr/share/ovmf/PkKek-1-snakeoil.key";
+
+/// The certificate of [`SNAKEOIL_KEY`].
+pub const SNAKEOIL_CERTIFICATE: &str = "/usr/share/ovmf/PkKek-1-snakeoil.pem";
+
+/// What [`SNAKEOIL_KEY`] is encrypted with, as Debian's OVMF documents it.
+pub const SNAKEOIL_PASSPHRASE: &str = "snakeoil";
 
 /// How much memory a machine gets when nobody says, in megabytes.
 ///
@@ -315,8 +355,21 @@ impl Machine {
         // somebody. The line itself is a socket a test can type on; with
         // nobody connected, QEMU takes what the machine says as written, and
         // the file has it all either way.
+        // Secure Boot's variables are written in system management mode
+        // alone, which the default machine does not have.
+        let secure: &[&str] = if firmware.secure {
+            &[
+                "-machine",
+                "q35,smm=on",
+                "-global",
+                "driver=cfi.pflash01,property=secure,value=on",
+            ]
+        } else {
+            &[]
+        };
         let guest = Command::new("qemu-system-x86_64")
             .args(MACHINE)
+            .args(secure)
             .args(["-m", &megabytes.to_string()])
             .arg("-chardev")
             .arg(format!(

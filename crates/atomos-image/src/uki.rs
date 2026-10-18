@@ -653,10 +653,15 @@ impl Pe {
 /// stale checksum is the kind of thing that works everywhere until it meets
 /// the one implementation that checks.
 fn write_checksum(image: &mut [u8], pe: &Pe) {
+    rechecksum(image, pe.optional_header as usize + 64);
+}
+
+/// The checksum at `field` made the image's again: after the UKI is laid
+/// out, and after a signature is appended to it.
+pub(crate) fn rechecksum(image: &mut [u8], field: usize) {
     // Zeroed rather than skipped in the loop: the algorithm is defined as
     // "with the checksum read as zero", and zeroing it says that once instead
     // of once per word.
-    let field = pe.optional_header as usize + 64;
     put32(image, field, 0);
     let checksum = pe_checksum(image);
     put32(image, field, checksum);

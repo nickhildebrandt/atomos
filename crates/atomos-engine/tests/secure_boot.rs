@@ -1,0 +1,216 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! Signing for Secure Boot (Q-137), held to `sbverify`, which checks an
+//! Authenticode signature as firmware does: the hash over the ranges the
+//! format names, and the signature over it by the certificate given.
+//! Whether firmware boots what is signed is the acceptance tests', under
+//! OVMF with Secure Boot on.
+
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+use atomos_engine::secure_boot::{Error, Signer};
+
+/// A small PE32+ image, as a linker lays one out: headers, then two sections
+/// of code and data, each its own bytes.
+fn image() -> Vec<u8> {
+    const PE: u32 = 0x80;
+    const OPTIONAL: u32 = PE + 24;
+    const OPTIONAL_SIZE: u16 = 240;
+    const TABLE: u32 = OPTIONAL + OPTIONAL_SIZE as u32;
+    const HEADERS: u32 = 0x400;
+    const SECTION: u32 = 0x200;
+    let put16 = |image: &mut Vec<u8>, at: u32, value: u16| {
+        let at = at as usize;
+        image[at..at + 2].copy_from_slice(&value.to_le_bytes());
+    };
+    let put32 = |image: &mut Vec<u8>, at: u32, value: u32| {
+        let at = at as usize;
+        image[at..at + 4].copy_from_slice(&value.to_le_bytes());
+    };
+    let mut image = vec![0u8; (HEADERS + 2 * SECTION) as usize];
+    image[0..2].copy_from_slice(b"MZ");
+    put32(&mut image, 0x3C, PE);
+    image[PE as usize..PE as usize + 4].copy_from_slice(b"PE\0\0");
+    put16(&mut image, PE + 4, 0x8664);
+    put16(&mut image, PE + 6, 2);
+    put16(&mut image, PE + 20, OPTIONAL_SIZE);
+    put16(&mut image, PE + 22, 0x0022);
+    put16(&mut image, OPTIONAL, 0x20B);
+    put32(&mut image, OPTIONAL + 16, 0x1000);
+    put32(&mut image, OPTIONAL + 32, 0x1000);
+    put32(&mut image, OPTIONAL + 36, SECTION);
+    put32(&mut image, OPTIONAL + 56, 0x3000);
+    put32(&mut image, OPTIONAL + 60, HEADERS);
+    put16(&mut image, OPTIONAL + 68, 10);
+    put32(&mut image, OPTIONAL + 108, 16);
+    for (index, name, characteristics) in [
+        (0u32, b".text\0\0\0", 0x6000_0020u32),
+        (1, b".data\0\0\0", 0xC000_0040),
+    ] {
+        let at = TABLE + index * 40;
+        image[at as usize..at as usize + 8].copy_from_slice(name);
+        put32(&mut image, at + 8, SECTION);
+        put32(&mut image, at + 12, 0x1000 * (index + 1));
+        put32(&mut image, at + 16, SECTION);
+        put32(&mut image, at + 20, HEADERS + index * SECTION);
+        put32(&mut image, at + 36, characteristics);
+        let data = (HEADERS + index * SECTION) as usize..(HEADERS + (index + 1) * SECTION) as usize;
+        for (byte, value) in image[data].iter_mut().zip((0u8..=255).cycle().step_by(7)) {
+            *byte = value.wrapping_add(u8::try_from(index).unwrap_or(0));
+        }
+    }
+    image
+}
+
+#[test]
+fn what_is_not_a_key_or_a_certificate_is_refused_by_name() {
+    let Err(Error::Unusable { what, .. }) = Signer::new("not pem", "not pem either") else {
+        panic!("text that is not PEM");
+    };
+    assert_eq!(what, "the db key");
+    let Err(Error::Unusable { what, why }) = Signer::new(
+        "-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----\n",
+        "",
+    ) else {
+        panic!("a certificate where the key belongs");
+    };
+    assert_eq!(what, "the db key");
+    assert!(why.contains("CERTIFICATE block"), "{why}");
+}
+
+// --- held to sbverify ------------------------------------------------------
+
+/// A directory of its own, gone again afterwards.
+struct Scratch(PathBuf);
+
+impl Scratch {
+    fn new(name: &str) -> Self {
+        let path =
+            std::env::temp_dir().join(format!("atomos-secure-boot-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&path);
+        std::fs::create_dir_all(&path).expect("a scratch directory");
+        Self(path)
+    }
+
+    fn at(&self, name: &str) -> PathBuf {
+        self.0.join(name)
+    }
+
+    fn read(&self, name: &str) -> String {
+        std::fs::read_to_string(self.at(name)).expect(name)
+    }
+}
+
+impl Drop for Scratch {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+/// A db key and its certificate, as OpenSSL makes them: RSA, 2048 bits.
+fn made(scratch: &Scratch, name: &str) -> (String, String) {
+    let (key, certificate) = (format!("{name}.key"), format!("{name}.crt"));
+    let made = Command::new("openssl")
+        .args([
+            "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "1", "-subj",
+        ])
+        .arg(format!("/CN=atomos test {name}"))
+        .arg("-keyout")
+        .arg(scratch.at(&key))
+        .arg("-out")
+        .arg(scratch.at(&certificate))
+        .output()
+        .expect("openssl is installed; the mechanism stage checks for it");
+    assert!(
+        made.status.success(),
+        "{}",
+        String::from_utf8_lossy(&made.stderr)
+    );
+    (scratch.read(&key), scratch.read(&certificate))
+}
+
+/// What `sbverify` says of `image` against `certificate`, and whether it
+/// believes it.
+fn sbverify(scratch: &Scratch, image: &[u8], certificate: &Path) -> (bool, String) {
+    let file = scratch.at("image.efi");
+    std::fs::write(&file, image).expect("written");
+    let out = Command::new("sbverify")
+        .arg("--cert")
+        .arg(certificate)
+        .arg(&file)
+        .output()
+        .expect("sbverify is installed; the mechanism stage checks for it");
+    (
+        out.status.success(),
+        format!(
+            "{}{}",
+            String::from_utf8_lossy(&out.stdout),
+            String::from_utf8_lossy(&out.stderr)
+        ),
+    )
+}
+
+#[test]
+#[ignore = "an oracle: needs openssl and sbverify, and the mechanism stage runs it"]
+fn sbverify_believes_what_the_db_key_signs_and_nothing_else() {
+    let scratch = Scratch::new("believed");
+    let (key, certificate) = made(&scratch, "db");
+    let db = Signer::new(&key, &certificate).expect("a key and its certificate");
+    let signed = db.sign(image()).expect("signed");
+    let (believed, said) = sbverify(&scratch, &signed, &scratch.at("db.crt"));
+    assert!(believed, "{said}");
+
+    // Signed by somebody else's key: not believed.
+    let _ = made(&scratch, "other");
+    let (believed, said) = sbverify(&scratch, &signed, &scratch.at("other.crt"));
+    assert!(!believed, "{said}");
+
+    // One byte of a section changed after signing: not believed either.
+    let mut changed = signed.clone();
+    changed[0x400 + 0x123] ^= 1;
+    let (believed, said) = sbverify(&scratch, &changed, &scratch.at("db.crt"));
+    assert!(!believed, "{said}");
+
+    // And the same image signed twice is the same bytes (§13).
+    assert_eq!(db.sign(image()).expect("signed"), signed);
+}
+
+#[test]
+#[ignore = "an oracle: needs openssl and sbverify, and the mechanism stage runs it"]
+fn sbverify_believes_an_image_whose_length_is_not_a_multiple_of_eight() {
+    // The format pads what it hashes to eight bytes before the table; an
+    // image that ends on an odd byte is where padding goes wrong.
+    let scratch = Scratch::new("odd");
+    let (key, certificate) = made(&scratch, "db");
+    let mut odd = image();
+    odd.extend_from_slice(b"three");
+    let signed = Signer::new(&key, &certificate)
+        .expect("a key and its certificate")
+        .sign(odd)
+        .expect("signed");
+    let (believed, said) = sbverify(&scratch, &signed, &scratch.at("db.crt"));
+    assert!(believed, "{said}");
+}
+
+#[test]
+#[ignore = "an oracle: needs openssl, and the mechanism stage runs it"]
+fn openssl_made_keys_that_are_not_each_other_s_are_refused_before_anything_is_signed() {
+    let scratch = Scratch::new("mismatched");
+    let (key, _) = made(&scratch, "db");
+    let (_, other) = made(&scratch, "other");
+    assert!(matches!(Signer::new(&key, &other), Err(Error::Mismatched)));
+}
+
+#[test]
+#[ignore = "an oracle: needs openssl, and the mechanism stage runs it"]
+fn openssl_made_db_key_signs_an_image_once() {
+    let scratch = Scratch::new("twice");
+    let (key, certificate) = made(&scratch, "db");
+    let db = Signer::new(&key, &certificate).expect("a key and its certificate");
+    let signed = db.sign(image()).expect("signed");
+    assert!(matches!(
+        db.sign(signed),
+        Err(Error::Image(atomos_image::authenticode::Error::Signed))
+    ));
+}

@@ -284,6 +284,7 @@ fn what_a_build_is_handed_prints_without_the_keys_in_it() {
         given: &given,
         variables: &[],
         progress: &atomos_engine::progress::Silent,
+        signer: None,
     };
     let printed = format!("{delivery:?}");
     assert!(printed.contains("ssh-nick"), "{printed}");

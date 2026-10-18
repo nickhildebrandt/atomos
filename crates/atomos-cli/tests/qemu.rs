@@ -19,7 +19,10 @@ use std::process::Command;
 use std::time::Duration;
 
 use atomos_testkit::pppoe::Concentrator;
-use atomos_testkit::qemu::{Card, Firmware, MEMORY, Machine, NETWORK_CARD, plain, workspace};
+use atomos_testkit::qemu::{
+    Card, Firmware, MEMORY, Machine, NETWORK_CARD, SNAKEOIL_CERTIFICATE, SNAKEOIL_KEY,
+    SNAKEOIL_PASSPHRASE, plain, workspace,
+};
 use atomos_testkit::served::Served;
 
 /// The flagship example: two networks, a firewall with a route, packages, an
@@ -2255,6 +2258,84 @@ fn a_prober_asks_a_gateway_what_only_its_networks_can_answer() {
     every_claim_it_makes_about_itself(&gateway_said, &[], 40);
     every_claim_it_makes_about_itself(&prober_said, &[], 10);
     the_prober_asked_every_one(&claims, &prober_said);
+}
+
+// --- Secure Boot -------------------------------------------------------------
+
+/// A virtual machine with nothing else to it, written as a disk and as its
+/// UKI on its own.
+const SIGNED_CONFIGURATION: &str = "name: signed\ntarget: vm\noutput: [qcow2, uki]\n";
+
+#[test]
+fn a_signed_image_boots_under_secure_boot_and_one_changed_byte_does_not() {
+    // Q-137 end to end: the build signs the UKI with the db key it finds
+    // beside the configuration's other keys -- here the snakeoil key, the one
+    // Debian's OVMF trusts -- and firmware that enforces Secure Boot starts
+    // it. The same UKI with one byte of its root filesystem changed is refused
+    // before a byte of it runs: which is why there is no dm-verity.
+    let at = workspace("built-signed");
+    let keys = at.join("keys");
+    std::fs::create_dir_all(&keys).expect("a keys directory");
+    let key = keys.join("secure-boot-db.key");
+    let unwrapped = Command::new("openssl")
+        .args(["pkey", "-in", SNAKEOIL_KEY, "-passin"])
+        .arg(format!("pass:{SNAKEOIL_PASSPHRASE}"))
+        .arg("-out")
+        .arg(&key)
+        .output()
+        .expect("openssl runs");
+    assert!(
+        unwrapped.status.success(),
+        "{}",
+        String::from_utf8_lossy(&unwrapped.stderr)
+    );
+    {
+        use std::os::unix::fs::PermissionsExt as _;
+        for (path, mode) in [(&keys, 0o700), (&key, 0o600)] {
+            std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode)).expect("its own");
+        }
+    }
+    std::fs::copy(SNAKEOIL_CERTIFICATE, keys.join("secure-boot-db.crt")).expect("the certificate");
+    let configuration = at.join("signed.atomos.yaml");
+    std::fs::write(&configuration, SIGNED_CONFIGURATION).expect("a writable configuration");
+    built(&at, &configuration.display().to_string(), true, None);
+
+    let machine = Machine::boot_disk(&Firmware::snakeoil(), &output(&at, "qcow2"), &at, 2048);
+    let said = plain(&machine.until(&["TESTD summary"], Duration::from_secs(240)));
+    assert!(
+        said.contains("Secure boot enabled"),
+        "the kernel did not find Secure Boot on:\n{}",
+        tail(&said)
+    );
+    every_claim_it_makes_about_itself(&said, &[], 10);
+    // Stopped rather than powered off: a machine with nothing on it has no
+    // D-Bus, so nothing answers its power button (Q-165).
+    drop(machine);
+
+    // The UKI on its own, one byte of the root filesystem at its end changed:
+    // the certificate table follows the root filesystem, and the byte is a
+    // page before it.
+    let mut uki = std::fs::read(output(&at, "efi")).expect("the UKI");
+    let pe = u32::from_le_bytes(uki[0x3C..0x40].try_into().expect("four bytes")) as usize;
+    let entry = pe + 24 + 112 + 4 * 8;
+    let table = u32::from_le_bytes(uki[entry..entry + 4].try_into().expect("four bytes")) as usize;
+    assert!(table > 0, "the UKI carries a signature");
+    uki[table - 4096] ^= 0x01;
+    let esp = at.join("changed");
+    std::fs::create_dir_all(esp.join("EFI/BOOT")).expect("an ESP");
+    std::fs::write(esp.join("EFI/BOOT/BOOTX64.EFI"), &uki).expect("the changed UKI");
+    let changed_at = at.join("changed-machine");
+    std::fs::create_dir_all(&changed_at).expect("a directory for the second machine");
+    let machine = Machine::with_memory(&Firmware::snakeoil(), &esp, &changed_at, 2048);
+    let said = plain(&machine.until_any(
+        &["Linux version", "Access Denied"],
+        Duration::from_secs(120),
+    ));
+    assert!(
+        said.contains("Access Denied") && !said.contains("Linux version"),
+        "a changed UKI was not refused:\n{}",
+        tail(&said)
+    );
 }
 
 // --- atomos test ------------------------------------------------------------

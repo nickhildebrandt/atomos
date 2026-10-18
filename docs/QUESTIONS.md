@@ -871,3 +871,94 @@ update is a routine an operator can keep; the claim makes forgetting it a
 failed test long before it is a failed handshake. The client intermediate
 signs only at build time, from the keys directory, and could live as long as
 the root — kept equal to the server's here so that one renewal does both.
+
+## Q-163 — How the Secure Boot keys are made
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-10-18 |
+| **Area** | `atomos keys secure-boot` (Q-137), §4 |
+| **Status** | open — the build signs with a db key it is given; making the keys waits for it |
+
+Firmware verifies what it boots against X.509 certificates in its db, and
+what every firmware takes is RSA — 2048 bits, the size the UEFI specification
+asks every implementation to support; elliptic curves are optional there, and
+many machines' firmware refuses them. The build signs with `ring`, which signs
+with an RSA key it is handed but makes none. So whatever makes PK, KEK and db
+is new:
+
+a. **`aws-lc-rs`** as `rcgen`'s backend for these three: AWS's fork of
+   BoringSSL, a C library built with its own CMake — rejected for X25519 in
+   decision 0035 as a second build system for one function, and the same here.
+b. **RustCrypto's `rsa`**, pure Rust, for making the keys alone, the signing
+   staying `ring`'s. It carries an advisory (RUSTSEC-2023-0071, the Marvin
+   attack: a timing side channel in its decryption) with no patched release as
+   of 2026-09-12; making a key is not what it is about, and nothing would
+   decrypt or sign with the crate — so `deny.toml` would carry a reasoned
+   exception, as it does for zbus (Q-152).
+c. **The operator's own**: `atomos keys secure-boot --import <directory>` takes
+   keys made with OpenSSL, the command printed beside it, and atomos makes
+   none.
+
+**My recommendation: b**, with the exception written down. The keys are made
+once, on the operator's machine, and no attacker times that; c moves the most
+consequential keys of the machine into a hand-run step that atomos cannot
+check was done well.
+
+## Q-164 — What a build does without Secure Boot keys
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-10-18 |
+| **Area** | the build's UKI (Q-137) |
+| **Status** | open — built as a until answered |
+
+Q-137 says the build signs every UKI with the db key. Until the operator has
+made the keys, there is none.
+
+a. **The build signs when the keys directory holds the db key**, and otherwise
+   writes the UKI unsigned, saying so in its summary; the installer will not
+   turn Secure Boot on for an unsigned image.
+b. **Every build needs the keys**, and stops without them, naming
+   `atomos keys secure-boot`.
+c. **The build makes them** on its first run, as it makes the keys of
+   `keys: generate` (decision 0013).
+
+**My recommendation: a.** A virtual machine and a network-booted machine
+mostly run without Secure Boot, and a first try of atomos should not begin with
+key ceremony; the summary says which it is, every time. The installer is where
+"this machine boots only what I signed" becomes true, and where its absence
+has to stop something.
+
+## Q-165 — What answers the power button on a machine without D-Bus
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-10-18 |
+| **Area** | every image; the `vm` target above all |
+| **Status** | open — found by the Secure Boot acceptance test; nothing changed until answered |
+
+The kernel turns the ACPI power button into an input event, and on a systemd
+machine `systemd-logind` is what acts on it, with `HandlePowerKey=poweroff`.
+logind runs only where there is a D-Bus: its unit's conditions skip it
+otherwise ("no trigger condition checks were met", on a booted image). A
+machine with a network has D-Bus — NetworkManager brings it — and powers off
+when its button is pressed. **A machine with nothing on it does not**: a
+hypervisor's "shut down" (libvirt's, Proxmox's, QEMU's `system_powerdown`)
+presses the button, and the machine goes on running until it is switched off
+hard, journal unflushed.
+
+a. **D-Bus on every image** — Debian's `dbus`, so that logind runs and the
+   button is answered as on any Debian machine: a system bus and its daemon on
+   machines that need nothing else of it.
+b. **A unit of atomos's own** that waits for the power button's key on its
+   input device and starts `poweroff.target`: no bus, a few lines of Rust
+   beside `atomos-agent`, and one more thing of ours where Debian has one.
+c. **Nothing**: a machine without a network is rare, and a hypervisor can stop
+   one hard.
+
+**My recommendation: a.** It is the one way Debian answers the button, already
+on every machine with a network; one more daemon, confined like every other
+(§12), is cheaper than our own reader of input events, and a machine that
+ignores its hypervisor's shutdown is one whose journal is lost on every
+update of the host.

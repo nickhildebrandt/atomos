@@ -314,6 +314,13 @@ journal.
 
 ## Q-137 — Secure Boot
 
+**Built:** the signature — the build signs the UKI with a db key in the keys
+directory, held to `sbverify` and to OVMF enforcing Secure Boot, which refuses
+the UKI with one byte of its root filesystem changed — and CONTRIBUTING's
+reason for no dm-verity ([the plan](secure-boot.md)). **Left:** making the keys
+(Q-163), systemd-boot with the updates, enrolling with the installer, and shim
+with a MOK.
+
 **1c, 2a.**
 
 - **The operator's own keys where the firmware lets them in**: made once by

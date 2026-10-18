@@ -29,6 +29,7 @@ pub mod rescue;
 pub mod run;
 pub mod sandbox;
 pub mod sbom;
+pub mod secure_boot;
 pub mod store;
 pub mod upstream;
 pub mod variables;

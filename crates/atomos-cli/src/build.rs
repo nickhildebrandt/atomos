@@ -34,6 +34,9 @@ struct Ready {
     store: Cache,
     sandbox: atomos_engine::sandbox::Sandbox,
     kept_in: PathBuf,
+    /// The Secure Boot db key the UKI is signed with, where the operator has
+    /// made one (Q-137, Q-164).
+    signer: Option<atomos_engine::secure_boot::Signer>,
     wants: Vec<atomos_engine::material::Want>,
     given: atomos_engine::material::Given,
     sources: atomos_modulekit::Sources,
@@ -152,6 +155,12 @@ fn ready(
         .keys
         .cloned()
         .unwrap_or_else(|| material::beside(path));
+    // The db key, where the operator has made one: the UKI is signed with
+    // it, and without one it is not -- which the summary says (Q-164).
+    let signer = material::secure_boot(&kept_in)?
+        .map(|(key, certificate)| atomos_engine::secure_boot::Signer::new(&key, &certificate))
+        .transpose()
+        .with_context(|| format!("the Secure Boot db key in {}", kept_in.display()))?;
     let wants = atomos_engine::material::Material::wanted(config);
     let given = if wants.is_empty() {
         atomos_engine::material::Given::new()
@@ -191,6 +200,7 @@ fn ready(
         store,
         sandbox,
         kept_in,
+        signer,
         wants,
         given,
         sources,
@@ -230,6 +240,7 @@ pub(crate) fn build(
         store,
         sandbox,
         kept_in,
+        signer,
         wants,
         given,
         sources,
@@ -269,6 +280,7 @@ pub(crate) fn build(
             given: &given,
             variables: &read.variables.how,
             progress: &leg,
+            signer: signer.as_ref(),
         },
         &mut placing::Opening {
             named: &named,
@@ -317,6 +329,7 @@ pub(crate) fn build(
                 read: &read,
                 built: &built,
                 kept_in: &kept_in,
+                signed: signer.is_some(),
                 written: &written,
             },
             &route,
@@ -333,6 +346,8 @@ struct Done<'a> {
     read: &'a Read,
     built: &'a atomos_engine::Built,
     kept_in: &'a Path,
+    /// Whether the UKI was signed for Secure Boot.
+    signed: bool,
     written: &'a [PathBuf],
 }
 
@@ -346,9 +361,17 @@ fn told(output: &Output, done: &Done<'_>, route: &Route) {
         read,
         built,
         kept_in,
+        signed,
         written,
     } = done;
-    output.summary(&summary(display, named, read, built, route));
+    output.summary(&summary(
+        display,
+        named,
+        read,
+        built,
+        (kept_in, *signed),
+        route,
+    ));
     if !built.material.is_empty() {
         output.summary(&kept(kept_in, &built.material, written));
     }
@@ -449,6 +472,7 @@ fn summary(
     named: &placing::Named,
     read: &Read,
     built: &atomos_engine::Built,
+    (kept_in, signed): (&Path, bool),
     route: &Route,
 ) -> Summary {
     let mut summary = Summary::new("Build complete");
@@ -486,6 +510,14 @@ fn summary(
         &format!("{} paths, {}", built.entries, sized(built.root)),
     ]);
     summary.row(["Boot image", &sized(built.bytes)]);
+    summary.row([
+        "Secure Boot",
+        &if signed {
+            format!("signed with the db key in {}", kept_in.display())
+        } else {
+            format!("NOT SIGNED: no db key in {}", kept_in.display())
+        },
+    ]);
     summary.row(["Took", &atomos_output::duration(route.elapsed())]);
     read.told(&mut summary);
 

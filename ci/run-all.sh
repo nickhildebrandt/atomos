@@ -1917,6 +1917,9 @@ stage_mechanism() {
         # The internal CA's certificates, read by OpenSSL: the chain, the names
         # it may vouch for, each intermediate's purpose and lifetime (Q-134).
         "atomos-engine:openssl:openssl_"
+        # A UKI signed for Secure Boot, checked by sbverify as firmware checks
+        # it, against a db key OpenSSL makes for the occasion (Q-137).
+        "atomos-engine:openssl sbverify:sbverify_"
         # Every template the engine's cases record, rendered again by Jinja2
         # itself: Debian's python3-jinja2 (decision 0030).
         "atomos-jinja:python3/jinja2"
@@ -2388,6 +2391,11 @@ stage_effect() {
         "/usr/bin/ssh-keyscan:openssh-client's ssh-keyscan, to ask a machine its host key"
         # An origin a kiosk may go to whose certificate nobody vouches for.
         "/usr/bin/openssl:openssl, to serve a page over TLS with a certificate of its own"
+        # Firmware that enforces Secure Boot and trusts a key a test can sign
+        # with: Debian's OVMF "snakeoil" build, its variables and its key.
+        "/usr/share/OVMF/OVMF_CODE_4M.snakeoil.fd:OVMF with Secure Boot enforced"
+        "/usr/share/OVMF/OVMF_VARS_4M.snakeoil.fd:OVMF's variables with the snakeoil key enrolled"
+        "/usr/share/ovmf/PkKek-1-snakeoil.key:the snakeoil key, to sign a UKI the firmware trusts"
     )
     local entry
     for entry in "${needs[@]}"; do
