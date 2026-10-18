@@ -136,8 +136,8 @@ say:
 | `update-alternatives` | Nowhere | its log is a link to `/dev/null`; what changes is a package being configured, which `dpkg` says |
 | `fontconfig`, when a package is configured | Nowhere | its script sends what `fc-cache` prints into `/var/log/fontconfig.log`, which is a link to `/dev/null` — found by the acceptance test, in a kiosk's image. A failure still fails the step, with fontconfig's own message |
 | `apt` | Nowhere | its three logs are off (`Dir::Log::Terminal`, `History`, `Planner`, set empty); what it installed is in the journal from `dpkg`, and what it printed went to whoever ran it |
-| `agetty` | `/var/log/wtmp` | a login record for each console at every boot — to leave the image ([Q-145](../planning/decided.md#the-system)) |
-| `sshd` | `/var/log/wtmp.db` | a login record at every SSH login, through libwtmpdb — Q-145 |
+| `agetty`, `login`, `systemd-update-utmp` | Nowhere | a login record for each console, login and boot, written only into a file that is there: `wtmp`, `btmp` and `lastlog`, which `base-files`' script makes, are taken out of every image by the package step ([`apt`](apt.md), Q-145) |
+| `sshd` | `/var/log/wtmp.db` | a login record at every SSH login, through libwtmpdb — **the one named exception** to everything logging to the journal (Q-145, CONTRIBUTING §12d) |
 
 During the build, apt's and dpkg's output goes into the build's own log, and
 nothing they would have written reaches the image ([`apt`](apt.md)).
@@ -153,11 +153,11 @@ nothing they would have written reaches the image ([`apt`](apt.md)).
 | The first pool's filesystem holds the subvolume, the second's does not | Made where the pool is made |
 | `keep` that is not days, `size` without a unit or under 64 MiB, `size` without a pool, a mount over `/var/log/journal` are refused | Each says what it would have taken |
 | An installed log daemon or `logrotate` stops the build, naming what depends on it; one removed, recommended or suggested does not | The rule, and nothing a package merely mentions |
-| After a real install, `dpkg.log` and `alternatives.log` are links to `/dev/null` and nothing under `/var/log` is a file the base image did not have | The package step keeps to the rule |
+| After a real install, `dpkg.log` and `alternatives.log` are links to `/dev/null`, `wtmp`, `btmp` and `lastlog` are gone, and nothing under `/var/log` is a file the base image did not have | The package step keeps to the rule |
 
 | Claim | Level | What is asked |
 | --- | --- | --- |
-| `journal:no_log_files` | L3 | No regular file under `/var/log` but the journal's and the four login records of Q-145 — asked by `atomos-testd`, which walks it ([`no-log-files`](../boot/testd.md#the-file-it-reads)) |
+| `journal:no_log_files` | L3 | No regular file under `/var/log` but the journal's and `wtmp.db`, the one exception of Q-145 — asked by `atomos-testd`, which walks it ([`no-log-files`](../boot/testd.md#the-file-it-reads)) |
 | `journal:kept` | L3 | With a pool, journald said it moved the journal to `/var/log/journal/`; without one, that it never kept a journal anywhere but in memory |
 | `journal:read_whole` | L3 | journald never names one of the files in `journald.conf.d`, which it does only to say a line was not read |
 | `journal:subvol`, `journal:noexec` | L3 | `/var/log/journal` is the subvolume `atomos-journal`, mounted `noexec` |

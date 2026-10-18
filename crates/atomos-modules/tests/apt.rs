@@ -131,6 +131,14 @@ fn what_the_package_left(
             !image.exists("/etc/passwd-") && !image.exists("/etc/group-"),
         ),
         (
+            // The login records base-files' script makes (Q-145): with none
+            // there, what would write them writes nothing.
+            "wtmp, btmp and lastlog do not ship",
+            ["/var/log/wtmp", "/var/log/btmp", "/var/log/lastlog"]
+                .iter()
+                .all(|path| !image.exists(path)),
+        ),
+        (
             // Two copies of a one-and-a-half-megabyte template database, for
             // questions nothing will ask again.
             "the answers dpkg asked for while installing do not ship",
@@ -207,8 +215,7 @@ fn what_it_logged(
         ),
         (
             // And no file of anybody's own is left under /var/log by
-            // installing something -- what is there is what the base image
-            // had: the login records Q-145 is about, which base-files made.
+            // installing something -- what is there, the base image had.
             "installing writes no log file",
             image.entries().iter().all(|(path, entry)| {
                 !path.starts_with("var/log/")

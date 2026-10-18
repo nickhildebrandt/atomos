@@ -124,11 +124,22 @@ const EMPTIED: &[&str] = &[
 ];
 
 /// The rest of it: files no package ships, which go whole.
+///
+/// Among them the three login records `base-files`' script makes under
+/// `/var/log` (Q-145): `wtmp`, `btmp` and `lastlog`. Everything logs to the
+/// journal, and what writes them -- `agetty`, `login`, `systemd-update-utmp`,
+/// through the C library -- writes only into a file that is there, so with
+/// none there each is a record nobody keeps rather than a file beside the
+/// journal. `wtmp.db`, `sshd`'s through libwtmpdb, stays: the one named
+/// exception (CONTRIBUTING §12d).
 const NOT_SHIPPED: &[&str] = &[
     "/etc/passwd-",
     "/etc/group-",
     "/etc/shadow-",
     "/etc/gshadow-",
+    "/var/log/wtmp",
+    "/var/log/btmp",
+    "/var/log/lastlog",
 ];
 
 /// The logs `dpkg`, `update-alternatives` and `fontconfig` keep of their own,

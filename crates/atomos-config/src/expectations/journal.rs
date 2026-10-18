@@ -20,16 +20,11 @@ use crate::schema::Config;
 use crate::schema::journal::Journal;
 use crate::schema::journal::{DIRECTORY, SUBVOLUME, for_journald};
 
-/// The login records under `/var/log` (Q-145, open): `agetty` writes `wtmp`
-/// at every boot, `sshd` writes `wtmp.db` at every login, and `base-files`
-/// makes `btmp` and `lastlog`. Excused by name until the owner says whether
-/// they are logs.
-const LOGIN_RECORDS: &[&str] = &[
-    "/var/log/btmp",
-    "/var/log/lastlog",
-    "/var/log/wtmp",
-    "/var/log/wtmp.db",
-];
+/// The one login record a machine keeps under `/var/log` (Q-145): `sshd`'s,
+/// through libwtmpdb, at every login -- the named exception to everything
+/// logging to the journal (CONTRIBUTING §12d). `wtmp`, `btmp` and `lastlog`
+/// are not in the image, and nothing makes them.
+const LOGIN_RECORDS: &[&str] = &["/var/log/wtmp.db"];
 
 /// Where the logs a program keeps of its own would be.
 const LOGS: &str = "/var/log";

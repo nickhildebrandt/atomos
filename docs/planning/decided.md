@@ -744,7 +744,7 @@ machine runs.
 ### The system
 
 - **`wtmp`, `btmp`, `lastlog` leave the image** (Q-145); `wtmp.db` stays, a
-  documented exception to the journal rule.
+  documented exception to the journal rule. **Built.**
 - **Debian's `dbus` on every image** (Q-165).
 - **zRAM on every image**: zstd, about half the memory, measured and tuned.
   The root file system and everything without a pool lives in memory, and

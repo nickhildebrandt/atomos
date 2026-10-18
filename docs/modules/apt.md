@@ -137,6 +137,7 @@ what the base image had — the same whether a cache was used or not (Q-103):
 | `/var/cache/ldconfig` | Records inode numbers and times from a sandbox that will not exist again, which made two identical builds differ ([§13](../../CONTRIBUTING.md#13-reproducibility-and-cache)) |
 | `/var/cache/man`, `/var/cache/debconf` | Indexes and answers nothing on the machine reads |
 | `/etc/passwd-`, `/etc/group-`, `/etc/shadow-`, `/etc/gshadow-` | What `useradd` left when a maintainer script made a service account |
+| `/var/log/wtmp`, `/var/log/btmp`, `/var/log/lastlog` | The login records `base-files`' script makes: everything logs to the journal, and what would write them writes only into a file that is there (Q-145) |
 | `/var/log/journal` | A package's `tmpfiles.d` rule puts an ACL on it, and squashfs cannot store one ([Q-023](../QUESTIONS.md)). On the target it is the journal's subvolume on the first pool, or not there at all, and the journal in memory ([`journal`](journal.md)) |
 
 What it **deliberately keeps**, against the base image's own answer: the manual
