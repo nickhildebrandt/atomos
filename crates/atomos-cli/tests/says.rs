@@ -246,6 +246,7 @@ fn every_command_runs_to_its_end_without_a_person() {
         &["vault", "remove", "gw.atomos.yaml", "entry"],
         &["vault", "list", "gw.atomos.yaml"],
         &["vault", "wireguard", "gw.atomos.yaml", "vpn"],
+        &["vault", "ca", "gw.atomos.yaml"],
         &["completions", "bash"],
         &["settings", "check", "machine.yaml"],
     ];

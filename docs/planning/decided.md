@@ -222,6 +222,10 @@ on a disk.
 
 ## Q-133 — The reverse proxy
 
+**Planned:** [the reverse proxy and the internal CA](reverse-proxy.md), in six
+steps; what a service's `reachable_from` means once the proxy is there is
+Q-161.
+
 **1a, 2a, 3a.**
 
 - **Debian's Caddy** (2.6.2 in Debian 13): the archive's signature and security
@@ -235,6 +239,11 @@ on a disk.
   internal CA (Q-134).
 
 ## Q-134 — The internal CA, and client certificates
+
+**Built:** `atomos vault ca`, step 1 of [the reverse proxy's
+plan](reverse-proxy.md) ([decision 0036](../decisions/0036-rcgen.md)); its
+lifetimes are Q-162. **Left:** the image's half, with Caddy, and the client
+certificates in step 4.
 
 **Way a: a root and two intermediates**, made once by `atomos vault ca
 <configuration>`:

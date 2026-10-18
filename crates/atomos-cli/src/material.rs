@@ -246,6 +246,18 @@ pub(crate) fn keep_public(directory: &Path, name: &str, public: &str) -> Result<
     )
 }
 
+/// One file of `contents` at `mode`, never over one that is there: the
+/// internal CA's certificates and the keys that stay with the operator.
+/// Answers whether it was written.
+///
+/// # Errors
+///
+/// If the directory or the file cannot be made.
+pub(crate) fn keep_file(directory: &Path, file: &str, contents: &str, mode: u32) -> Result<bool> {
+    make(directory)?;
+    write(&directory.join(file), contents.as_bytes(), mode)
+}
+
 /// The directory, at 0700, made if it is not there.
 fn make(directory: &Path) -> Result<()> {
     use std::os::unix::fs::DirBuilderExt as _;

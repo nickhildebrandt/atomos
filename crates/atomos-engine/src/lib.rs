@@ -10,6 +10,7 @@
 #![warn(missing_docs)]
 
 pub mod audit;
+pub mod authority;
 pub mod bootstrap;
 pub mod build;
 pub mod deliver;

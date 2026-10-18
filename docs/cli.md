@@ -228,6 +228,7 @@ secret has been typed too, rather than in the middle of a route.
 | `remove` | Take an entry out |
 | `list` | Show what is in it — **without a passphrase**, because the names are stored in the clear on purpose |
 | `wireguard <network>` | Make the server key of the WireGuard access to `network` (Q-132): its private half into the vault as `wireguard_<network>`, its public half — shown, and no secret — into the configuration's keys directory as `wireguard-<network>.pub`, where a peer configured by hand finds it. Once: every peer trusts it, so a second one is refused, saying how to start again |
+| `ca` | Make the internal CA (Q-134): a root and two intermediates for names under the instance's `domain` and no others. The servers' intermediate's key into the vault as `ca_servers`, for Caddy; into the configuration's keys directory the three certificates and the two keys that never reach a machine — the root's (`ca-root.key`) and the clients' intermediate's (`ca-clients.key`), which signs each person's certificate at build time. The root `ca-root.crt` is what a client is given to trust. Once: every client trusts the root, so a second CA is refused |
 
 **There is no `get`**, and that is a decision rather than an omission: a command
 that prints secrets is one that ends up in a shell history, a terminal

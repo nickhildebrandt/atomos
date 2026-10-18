@@ -20,6 +20,9 @@ lzma-rust2 = { version = "0.21.0", default-features = false, features = ["std", 
 # A Debian package's contents are a tar archive, which the base image's
 # layers already are: the same crate, already in the build (Q-094).
 tar = "0.4.46"
+# The internal CA's certificates, X.509 written by the rustls project's
+# generator over the same ring: decision 0036.
+rcgen = { version = "0.14.10", default-features = false, features = ["ring", "pem", "zeroize"] }
 ring = "0.17"
 rustix = { version = "1.1.5", features = ["thread", "mount", "process", "fs", "rand", "system"] }
 serde = { version = "1.0.229", features = ["derive"] }
@@ -27,6 +30,9 @@ serde_json = "1.0.145"
 sha2 = "0.11.0"
 ssh-key = { version = "0.7.0-rc.11", default-features = false, features = ["alloc", "std"] }
 thiserror = "2.0.20"
+# The dates rcgen takes a certificate's validity as: already in the build
+# beneath it, decision 0036.
+time = { version = "0.3.55", default-features = false, features = ["std"] }
 # What it says about itself, for whoever asks with -v: decision 0023.
 tracing = { version = "0.1.44", default-features = false, features = ["std"] }
 # A WireGuard key is an X25519 pair, whose private half has to be kept: decision 0035.

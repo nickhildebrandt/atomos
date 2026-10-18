@@ -77,3 +77,4 @@ write two sentences.
 | [0033](0033-the-runtime-vault.md) | A machine's runtime vault is the vault's file with its first line saying so, its master key wrapped with HKDF-SHA256 of the build-time vault's (`hkdf`), so a rebuild from the same vault file opens it |
 | [0034](0034-apt-reaches-no-network.md) | apt reaches no network: the build puts the indexes it verified where apt reads them, fetches each package apt names for it — held to the verified index's hash — and the sandbox has a network of its own with nothing in it; each host is looked up once per HTTP client |
 | [0035](0035-x25519-dalek.md) | WireGuard's keys are made with `x25519-dalek` 3.0 — a private key from bytes, which `ring` keeps to itself — clamped as `wg genkey` clamps them, and held to RFC 7748's test vectors |
+| [0036](0036-rcgen.md) | The internal CA's certificates are written by `rcgen` 0.14 over the build's own `ring`, ECDSA P-256, and held to OpenSSL in the tests |

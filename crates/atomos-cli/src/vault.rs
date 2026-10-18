@@ -278,6 +278,119 @@ pub(crate) fn wireguard(
     Ok(())
 }
 
+/// The vault entry the servers' intermediate's key is (Q-134).
+pub(crate) const CA_SERVERS: &str = "ca_servers";
+
+/// The internal CA's files in the keys directory: each certificate, and the
+/// two private keys that never leave it -- the root's, and the clients'
+/// intermediate's, which signs each person's certificate at build time.
+const CA_FILES: [&str; 5] = [
+    "ca-root.crt",
+    "ca-root.key",
+    "ca-servers.crt",
+    "ca-clients.crt",
+    "ca-clients.key",
+];
+
+/// Make the internal CA (Q-134): a root and two intermediates, the servers'
+/// intermediate's key into the vault, everything else beside the
+/// configuration's other keys.
+///
+/// # Errors
+///
+/// If the configuration has no domain, if there is a CA already -- every
+/// client that trusts its root would stop trusting a new one -- or if the
+/// vault or the files cannot be written.
+pub(crate) fn ca(config: &Path, asking: &Asking, output: &Output) -> Result<()> {
+    let path = &existing(config)?;
+    let display = config.display().to_string();
+    let source = crate::reading::hand_written(config)?;
+    let (_, rendered) = crate::reading::resolved(config, &display, &source)?;
+    let parsed = atomos_config::parse(&display, &rendered)?;
+    let Some(domain) = parsed.domain.as_ref().map(|domain| domain.value.clone()) else {
+        anyhow::bail!(
+            "{display} has no domain, and the internal CA vouches for names under the \
+             instance's domain and no others: write `domain:` first"
+        );
+    };
+    let keys = crate::material::beside(config);
+    let there: Vec<String> = CA_FILES
+        .iter()
+        .map(|file| keys.join(file))
+        .filter(|file| file.exists())
+        .map(|file| file.display().to_string())
+        .chain(
+            names(path)?
+                .into_iter()
+                .filter(|entry| entry == CA_SERVERS)
+                .map(|entry| format!("{entry} in {}", path.display())),
+        )
+        .collect();
+    if !there.is_empty() {
+        anyhow::bail!(
+            "{display} has an internal CA already -- {} -- and every client that trusts its \
+             root would refuse a new one",
+            there.join(", ")
+        );
+    }
+    asking.ready(&["the passphrase"])?;
+    let passphrase = Asking::secret("the vault's passphrase")?;
+    let authority = atomos_engine::authority::Authority::made(
+        &parsed.name.value,
+        &domain,
+        std::time::SystemTime::now(),
+    )?;
+
+    let route = output.route(format!("Make the internal CA for {domain}"));
+    let opening = route.add("Open the vault (Argon2id)");
+    let storing = route.add(format!("Store the servers' key as {CA_SERVERS}"));
+    let writing = route.add("Seal and write the vault");
+    let keeping = route.add(format!("Write the rest to {}", keys.display()));
+    route.plan();
+    let mut vault = route.run(opening, || open(path, &passphrase))?;
+    route.run(storing, || {
+        let bytes = SecretBox::new(Box::new(authority.servers.key().as_bytes().to_vec()));
+        vault.put(CA_SERVERS, &bytes).context("putting it in")
+    })?;
+    route.run(writing, || write(path, &vault))?;
+    route.run(keeping, || {
+        for (file, contents, mode) in [
+            ("ca-root.crt", authority.root.certificate(), 0o644),
+            ("ca-root.key", authority.root.key(), 0o600),
+            ("ca-servers.crt", authority.servers.certificate(), 0o644),
+            ("ca-clients.crt", authority.clients.certificate(), 0o644),
+            ("ca-clients.key", authority.clients.key(), 0o600),
+        ] {
+            if !crate::material::keep_file(&keys, file, contents, mode)? {
+                anyhow::bail!(
+                    "{} appeared while the CA was being made; the vault holds the new \
+                     servers' key as {CA_SERVERS}, which nothing else of this CA is kept \
+                     beside: take it out with `atomos vault remove {display} {CA_SERVERS}` \
+                     and make the CA again",
+                    keys.join(file).display()
+                );
+            }
+        }
+        Ok(())
+    })?;
+
+    let mut summary = Summary::new("Internal CA made");
+    summary.row(["Vault", &path.display().to_string()]);
+    summary.row(["Entry", CA_SERVERS]);
+    summary.row(["Names", &format!("{domain} and below")]);
+    summary.row(["Root", &keys.join("ca-root.crt").display().to_string()]);
+    summary.row([
+        "Good for",
+        &format!(
+            "{} days, each intermediate {}",
+            atomos_engine::authority::ROOT_DAYS,
+            atomos_engine::authority::INTERMEDIATE_DAYS
+        ),
+    ]);
+    output.summary(&summary);
+    Ok(())
+}
+
 /// Take an entry out.
 ///
 /// # Errors

@@ -791,3 +791,83 @@ network they joined. A network of the VPN's own is what somebody declares when
 they want the devices kept to themselves — the laptops of the road, each
 reaching the office — and there the stricter answer is the one that does not
 have to be asked for.
+
+## Q-161 — What a service's `reachable_from` means once the reverse proxy exists
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-10-18 |
+| **Area** | `services` (Q-133, master prompt §13), the firewall's openings |
+| **Status** | open — the reverse proxy waits for it; the internal CA (Q-134) does not |
+
+Two places say two things. The master prompt (§13) and the schema's page say
+a thing reachable from a network is reached **through the reverse proxy**, and
+never gets an open port of its own unless the configuration says so
+additionally. The code, built before there was a proxy, does what the services
+page says: `port` is "the TCP port it listens on, for the firewall to open",
+and the firewall opens it on each network in `reachable_from` — the
+acceptance tests ask exactly that (`services:reachable/<name>/from/<network>`
+on the port itself).
+
+Once Caddy is there (Q-133), one of them has to give way, and the proxy cannot
+carry everything: Debian's Caddy proxies HTTP, and a service speaking anything
+else — MQTT, a database's own protocol, a game server over UDP — cannot be put
+behind it.
+
+a. **Through the proxy by default, a port by saying so.** A service with
+   `port` and `reachable_from` is `<name>.<domain>` on 443 from those
+   networks, Caddy forwarding to the port on this machine, and the port itself
+   opened to no network. A service that is not HTTP says `proxied: false` and keeps
+   today's behaviour — its port, from those networks.
+b. **A port by default, through the proxy by saying so**: today's behaviour
+   stays, and `proxied: true` puts a service behind Caddy.
+c. **By protocol**: `protocol: http` (proxied) or `protocol: tcp` (its port),
+   required with `port`, no default.
+
+Either way the instance needs its `domain` for a proxied service, and a
+configuration with a proxied service and no `domain` is refused, naming both.
+
+**My recommendation: a.** It is what §13 and the schema promise — "there is
+no second way to accidentally open a port" — and what most services are: a
+web interface, an exporter, an API. The service's own port is then reached
+by Caddy alone, and the service gets TLS, rate limits, size limits and
+timeouts from Caddy without saying anything, and is named rather than
+numbered. The non-HTTP service is the
+exception, and the exception is the one that says so.
+
+## Q-162 — How long the internal CA's certificates live, and how one is renewed
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-10-18 |
+| **Area** | the internal CA (Q-134), `atomos vault ca` |
+| **Status** | open — the CA is built with b's lifetimes until answered; renewing is not built |
+
+Q-134 settled the shape: a root whose key never leaves the keys directory, a
+server intermediate whose key is in the vault and handed to Caddy, a client
+intermediate whose key signs each person's certificate at build time. It did
+not settle how long each lives. Caddy's own local CA, for comparison, makes a
+root for 3600 days and an intermediate for 7, renewing the intermediate itself
+with the root's key (`modules/caddypki/ca.go` at v2.6.2) — which atomos does
+not give it: the root's key is offline, so an intermediate that expires is
+renewed by the operator, with the keys directory, and a new image.
+
+The server intermediate's key is the one on the machine. Whoever takes it can
+issue certificates for the instance's names — the CA restricts the
+intermediate to the instance's domain (name constraints), so for nothing else
+— until it expires: there is no revocation list anybody would check.
+
+a. **Ten years each** (3600 days, as Caddy's root): nothing to renew within a
+   machine's life; a key taken from the machine is good for the rest of it.
+b. **The root ten years, each intermediate one**, renewed by `atomos vault ca
+   <configuration> --renew` from the root's key, with a claim on the machine
+   that fails sixty days before the server intermediate expires — loud, and
+   early enough for a planned update.
+c. **The root ten years, intermediates two years**, as b otherwise.
+
+**My recommendation: b.** A year bounds what a key taken from a machine is
+worth after the machine is cleaned up, and renewing once a year beside an
+update is a routine an operator can keep; the claim makes forgetting it a
+failed test long before it is a failed handshake. The client intermediate
+signs only at build time, from the keys directory, and could live as long as
+the root — kept equal to the server's here so that one renewal does both.

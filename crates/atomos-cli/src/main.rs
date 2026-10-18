@@ -274,6 +274,13 @@ enum Secrets {
         /// The configuration whose secrets these are.
         config: PathBuf,
     },
+    /// Make the internal CA: a root and two intermediates, the servers'
+    /// intermediate's key into the vault, the rest beside the configuration's
+    /// other keys -- the root's key never anywhere else.
+    Ca {
+        /// The configuration whose CA this is.
+        config: PathBuf,
+    },
     /// Make the server key of a `WireGuard` access: the private half into the
     /// vault, the public half beside the configuration's other keys.
     Wireguard {
@@ -395,6 +402,7 @@ fn run(cli: &Cli, output: &Output) -> Result<()> {
                 Secrets::Wireguard { config, network } => {
                     vault::wireguard(config, network, &asking, output)
                 }
+                Secrets::Ca { config } => vault::ca(config, &asking, output),
             }
         }
         Command::Settings { what } => match what {

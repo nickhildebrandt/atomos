@@ -449,3 +449,66 @@ fn a_wireguard_server_key_is_made_once_into_the_vault_and_beside_the_keys() {
         "{refused}"
     );
 }
+
+#[test]
+fn an_internal_ca_is_made_once_its_servers_key_into_the_vault() {
+    use std::os::unix::fs::PermissionsExt as _;
+
+    let at = workspace("ca");
+    std::fs::write(
+        at.join("gw.atomos.yaml"),
+        "name: gw\ndomain: office.example.com\nvault:\n  unlock: passphrase\nnetworks:\n  - \
+         name: wan\n    role: consumer\n    address: pppoe\n    pppoe:\n      username: \
+         ISP-user\n      password: vault:pppoe_isp\n",
+    )
+    .expect("a configuration");
+    let (ok, said) = run(&at, &["vault", "init", "gw.atomos.yaml"], &[PHRASE, PHRASE]);
+    assert!(ok, "{said}");
+
+    let (ok, said) = run(&at, &["--yes", "vault", "ca", "gw.atomos.yaml"], &[PHRASE]);
+    assert!(ok, "{said}");
+    assert!(said.contains("office.example.com and below"), "{said}");
+    // The servers' key in the vault, by its name.
+    let (ok, listed) = run(&at, &["vault", "list", "gw.atomos.yaml"], &[]);
+    assert!(ok && listed.contains("ca_servers"), "{listed}");
+    // Beside the other keys: the certificates for anybody, the two keys
+    // that never reach a machine for the operator alone -- and no servers'
+    // key, which is the vault's.
+    let kept = at.join("gw.atomos.keys");
+    for (file, mode) in [
+        ("ca-root.crt", 0o644),
+        ("ca-root.key", 0o600),
+        ("ca-servers.crt", 0o644),
+        ("ca-clients.crt", 0o644),
+        ("ca-clients.key", 0o600),
+    ] {
+        let metadata = std::fs::metadata(kept.join(file)).unwrap_or_else(|_| panic!("{file}"));
+        assert_eq!(metadata.permissions().mode() & 0o777, mode, "{file}");
+    }
+    assert!(!kept.join("ca-servers.key").exists());
+    let root = std::fs::read_to_string(kept.join("ca-root.crt")).expect("the root");
+
+    // Once: every client trusts the root.
+    let (ok, again) = run(&at, &["--yes", "vault", "ca", "gw.atomos.yaml"], &[PHRASE]);
+    assert!(
+        !ok && again.contains("has an internal CA already"),
+        "{again}"
+    );
+    assert_eq!(
+        std::fs::read_to_string(kept.join("ca-root.crt")).expect("still there"),
+        root
+    );
+}
+
+#[test]
+fn an_internal_ca_needs_the_domain_it_vouches_for() {
+    let at = workspace("ca-nowhere");
+    let (ok, said) = run(&at, &["vault", "init", "gw.atomos.yaml"], &[PHRASE, PHRASE]);
+    assert!(ok, "{said}");
+    let (ok, said) = run(&at, &["--yes", "vault", "ca", "gw.atomos.yaml"], &[]);
+    assert!(!ok && said.contains("write `domain:` first"), "{said}");
+    assert!(
+        !at.join("gw.atomos.keys").exists(),
+        "nothing was made: {said}"
+    );
+}

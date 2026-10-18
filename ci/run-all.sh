@@ -1914,6 +1914,9 @@ stage_mechanism() {
         "atomos-engine:dpkg:dpkg_orders_versions_as_this_does"
         # The bill of materials, read by SPDX's own tools (Q-084).
         "atomos-engine:pyspdxtools:pyspdxtools_reads_the_sbom_as_valid_spdx"
+        # The internal CA's certificates, read by OpenSSL: the chain, the names
+        # it may vouch for, each intermediate's purpose and lifetime (Q-134).
+        "atomos-engine:openssl:openssl_"
         # Every template the engine's cases record, rendered again by Jinja2
         # itself: Debian's python3-jinja2 (decision 0030).
         "atomos-jinja:python3/jinja2"
