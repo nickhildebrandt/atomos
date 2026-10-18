@@ -1,7 +1,7 @@
 # 0008 — libzstd is linked; we do not write a zstd encoder
 
 **Date:** 2026-09-21
-**Status:** accepted — supersedes [0006](0006-zstd-encoder.md)
+**Status:** accepted — supersedes [0006](0006-zstd-encoder.md); the library is Debian's, linked dynamically, since [0039](0039-linked-against-debian.md)
 **Paragraphs:** §3, §4; D-09
 
 ## Context

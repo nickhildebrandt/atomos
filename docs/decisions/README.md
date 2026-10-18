@@ -66,7 +66,7 @@ write two sentences.
 | [0022](0022-the-order-is-worked-out.md) | The order steps run in is worked out from what each declares it reads and writes, checked when it runs; the expensive first, contradictions an abort |
 | [0023](0023-the-command-line-shows-and-says.md) | The command line completes in every common shell: `clap_complete` *(its progress and its levels superseded by 0028)* |
 | [0024](0024-a-verifier-of-our-own.md) | Debian's signed release files are checked by a narrow OpenPGP verifier of our own on `ring`, held to `sqv` and `gpgv` and fuzzed; no new crate, no exception |
-| [0025](0025-each-package-checksummed-and-an-sbom.md) | Each package's checksum from the archive's signed index, read once per change of it; an SPDX 2.3 bill of materials beside every image; `lzma-rust2` unpacks the index |
+| [0025](0025-each-package-checksummed-and-an-sbom.md) | Each package's checksum from the archive's signed index, read once per change of it; an SPDX 2.3 bill of materials beside every image; xz unpacked by Debian's liblzma since 0039 |
 | [0026](0026-the-accounts-debian-makes.md) | The accounts Debian makes — base-passwd's with ids, the ones packages create by name — carried in atomos and written from the archive by a script, never read off the build machine |
 | [0027](0027-every-disk-from-one-layout.md) | Every disk format — qcow2, vmdk, vhd, raw — written from one layout by writers of our own, each on a thread of its own, named after one stem |
 | [0028](0028-one-way-of-speaking.md) | Every tool shows its route, one line per step with a check mark when done, and a framed summary through `atomos-output`; asks through `atomos-tui`; one `--verbose`, one `--yes` |
@@ -80,3 +80,4 @@ write two sentences.
 | [0036](0036-rcgen.md) | The internal CA's certificates are written by `rcgen` 0.14 over the build's own `ring`, ECDSA P-256, and held to OpenSSL in the tests |
 | [0037](0037-authenticode.md) | The UKI is signed for Secure Boot by atomos itself: the ranges and the certificate table in `atomos-image`, the Authenticode `SignedData` in `atomos-engine` with `ring`, `yasna` and `pem` — no signing time, held to `sbverify` and to OVMF enforcing Secure Boot |
 | [0038](0038-the-dyndns-program.md) | `atomos-dyndns` keeps a domain by dyndns2 over HTTPS (`ureq`, `rustls` on `ring`, the machine's trust store) or by an RFC 2136 update signed with TSIG written here and held to `nsupdate`; the kernel says when the address changes (`rustix`); `ring`'s C compiled by `clang` for musl |
+| [0039](0039-linked-against-debian.md) | Every program links Debian's libraries, dynamically: libzstd, liblzma, zlib, jemalloc, OpenSSL, libdbus and the C library itself, found by `pkg-config`; `atomos-init`'s initramfs carries the image's loader and C library |

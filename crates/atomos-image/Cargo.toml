@@ -9,16 +9,17 @@ repository.workspace = true
 
 [dependencies]
 # Deflate, for a VMDK's grains: the crate the base image's layers are already
-# unpacked with, on its pure-Rust backend (Q-085).
-flate2 = { version = "1.1.10", default-features = false, features = ["rust_backend"] }
+# unpacked with (Q-085), on Debian's zlib, linked dynamically (decision 0039).
+flate2 = { version = "1.1.10", default-features = false, features = ["zlib"] }
 thiserror = "2.0.20"
-# libzstd, linked rather than invoked (decision 0008). Default features off:
-# the ones we drop pull in a threading runtime and a legacy-format decoder that
-# nothing here asks for.
-zstd = { version = "0.13.3", default-features = false }
+# libzstd, linked rather than invoked (decision 0008) -- Debian's, dynamically,
+# found by pkg-config (decision 0039). Default features off: the ones we drop
+# pull in a threading runtime and a legacy-format decoder that nothing here
+# asks for.
+zstd = { version = "0.13.3", default-features = false, features = ["pkg-config"] }
 
 [lints]
 workspace = true
 
 [dev-dependencies]
-zstd = { version = "0.13.3", default-features = false }
+zstd = { version = "0.13.3", default-features = false, features = ["pkg-config"] }

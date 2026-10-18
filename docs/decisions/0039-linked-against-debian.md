@@ -1,0 +1,81 @@
+# 0039 — Every program links Debian's libraries, dynamically
+
+**Date:** 2026-10-19 · **Status:** accepted, being built — libzstd, liblzma
+and zlib are linked; the rest moves with [round 14's W2](../planning/round-14.md#w2--dependencies-and-linking) · **Paragraphs:** §3, §4, §5 ·
+the owner's rule of 2026-10-18 (CONTRIBUTING §3), Q-192, Q-203
+
+## Context
+
+Until now atomos compiled the C it needed into its programs: libzstd from
+`zstd-sys`'s bundled sources, jemalloc from `tikv-jemalloc-sys`'s, `ring`'s
+assembly and C, and the four programs that go into an image — `atomos-init`,
+`atomos-testd`, `atomos-keyring`, `atomos-dyndns` — static against musl, so
+that each carried its own C library. Every one of those copies is a copy
+Debian's security updates do not reach: a flaw in libzstd is fixed in Debian
+the day it is announced, and in atomos only when somebody notices, bumps a
+crate and builds again.
+
+The owner's rule (2026-10-18): **every C library is linked dynamically,
+against the version Debian's official `-dev` package provides — everywhere.**
+One way security updates arrive, and no second place to keep.
+
+## Decision
+
+**Every program is built for `x86_64-unknown-linux-gnu` and links the
+libraries Debian ships, as shared objects:**
+
+| Library | Debian package | Through | Was |
+| --- | --- | --- | --- |
+| The C library and the dynamic loader | `libc6` | the target | musl, static, for the image's programs |
+| libzstd | `libzstd1` (`libzstd-dev`) | `zstd`, feature `pkg-config` | `zstd-sys`'s bundled sources |
+| liblzma | `liblzma5` (`liblzma-dev`) | `liblzma`, which asks `pkg-config` | `lzma-rust2`, in Rust |
+| zlib | `zlib1g` (`zlib1g-dev`) | `flate2`, feature `zlib` | `miniz_oxide`, in Rust |
+| jemalloc | `libjemalloc2` (`libjemalloc-dev`) | the linker, for `atomos` alone | `tikv-jemalloc-sys`'s bundled sources |
+| libcrypto, libssl | `libssl3t64` (`libssl-dev`) | `openssl`, as [W2](../planning/round-14.md#w2--dependencies-and-linking) moves it | `ring`, `rustls`, RustCrypto |
+| libdbus | `libdbus-1-3` (`libdbus-1-dev`) | `dbus`, as W2 moves it | `zbus`, in Rust |
+
+- **The build machine is Debian 13** (§2), with `ci/host-setup.sh`'s packages:
+  `atomos` runs against the libraries it was linked with, and so does every
+  program it puts into an image, since the image is Debian 13 too and holds
+  the same packages — each program's libraries are in the image because the
+  program's module asks for their packages.
+- **`atomos-init` runs before the root file system is there**, from the
+  initramfs. The initramfs carries what it needs beside it: the dynamic
+  loader its `PT_INTERP` names and each library its `DT_NEEDED` lists, copied
+  from the image the same build made — Debian's files, updated whenever the
+  image is.
+- **Nothing falls back to a bundled copy.** `liblzma-sys` and `libz-sys`
+  compile their own sources where `pkg-config` finds no library; the `deps`
+  stage reads every binary's `DT_NEEDED` and fails where a library named here
+  is missing from it, so a fallback is a failure and not a silent copy.
+
+## The alternatives
+
+- **Static, as before**: one file that runs anywhere — and a copy of every
+  library that Debian's updates never touch. Ruled out by the rule.
+- **Static against musl for `atomos-init` alone**, which runs before the root
+  is mounted: the one place a static program is simplest. Ruled out by the
+  same rule — the owner wrote "everywhere" — and unnecessary: the loader and
+  the C library are two files the image has anyway.
+
+## What it costs
+
+- `atomos` runs on Debian 13 and nowhere else without rebuilding — which is
+  what §2 already asks of a build machine.
+- The initramfs grows by the loader and the C library, about 2.5 MiB before
+  compression (measured with the change).
+- jemalloc is Debian's 5.3.0 rather than the crate's 5.3.1; [measurement
+  0025](../measurements/0025-the-allocator-three-ways.md) is repeated with it.
+- libzstd is compiled for every x86-64 rather than for x86-64-v3: the
+  squashfs writer's compression takes about 4 % longer, the output the same
+  ([measurement 0046](../measurements/0046-debians-libzstd.md)).
+- zlib replaces `miniz_oxide` for a VMDK's grains and a layer's gzip, and
+  liblzma replaces `lzma-rust2` for the archive's indexes and the rescue
+  shell's package.
+
+## What checks it
+
+The `deps` stage: no `vendored`, `bundled` or `static` feature of a `*-sys`
+crate in any manifest, and each release binary's `DT_NEEDED` holds the
+libraries this table names for it. The acceptance tests boot every program
+the image carries, `atomos-init` first.

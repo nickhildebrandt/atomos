@@ -31,6 +31,11 @@ disagree, and written beside it: `<image>.spdx.json`. Its namespace is named
 after the image's own hash, so one image is one document; it differs between
 two builds of the same image only in when it was made.
 
+*Superseded in part, 2026-10-19: Debian's liblzma unpacks them, through the
+`liblzma` crate, linked dynamically —
+[decision 0039](0039-linked-against-debian.md). What follows is why xz, and
+the choice as it was made.*
+
 **`lzma-rust2` unpacks the indexes.** The security suite offers its index only
 xz-compressed, so xz cannot be avoided. `lzma-rust2` is pure Rust — no second
 build system for a C library — actively maintained, and in wide use (25 million

@@ -70,3 +70,4 @@ committed because of its size, say precisely how to regenerate it.
 | [0043](0043-firewall.md) | What does a machine whose ruleset fails to load do on its networks, before and after they wait for it, and what does forwarding cost a router? |
 | [0044](0044-dyndns.md) | How much does `atomos-dyndns` hold, what does it cost at rest, and how long after the kernel announces a new address is the record kept? |
 | [0045](0045-the-flowtable-on-veth.md) | What does the flowtable fast path save a router whose forward chain has atomos's shape? |
+| [0046](0046-debians-libzstd.md) | What does compressing with Debian's libzstd cost, against the one compiled for x86-64-v3? |

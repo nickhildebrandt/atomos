@@ -11,7 +11,7 @@ repository.workspace = true
 # Layers arrive as gzip-compressed tar. Neither is something to write: both are
 # specified, universally implemented, and a subtle mistake in either shows up
 # as an image that is almost right.
-flate2 = { version = "1.1.10", default-features = false, features = ["rust_backend"] }
+flate2 = { version = "1.1.10", default-features = false, features = ["zlib"] }
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.145"
 sha2 = "0.11.0"

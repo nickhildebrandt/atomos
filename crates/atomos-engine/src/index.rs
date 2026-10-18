@@ -277,7 +277,7 @@ fn unpacked(index: &Index, fetch: Fetch<'_>) -> Result<Vec<u8>, String> {
         ));
     }
     let mut unpacked = Vec::new();
-    lzma_rust2::XzReader::new(compressed.as_slice(), false)
+    liblzma::read::XzDecoder::new(compressed.as_slice())
         .take(index.size + 1)
         .read_to_end(&mut unpacked)
         .map_err(|error| format!("{url} does not unpack: {error}"))?;

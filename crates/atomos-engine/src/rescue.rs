@@ -85,7 +85,7 @@ pub fn shell(catalogue: &Catalogue, cache: &Cache, fetch: Fetch<'_>) -> Result<S
 /// `data.tar.xz` holds it.
 fn program(deb: &[u8]) -> Result<Vec<u8>, String> {
     let data = member(deb, "data.tar.xz")?;
-    let mut archive = tar::Archive::new(lzma_rust2::XzReader::new(data, false));
+    let mut archive = tar::Archive::new(liblzma::read::XzDecoder::new(data));
     for entry in archive
         .entries()
         .map_err(|error| format!("its contents do not read: {error}"))?
