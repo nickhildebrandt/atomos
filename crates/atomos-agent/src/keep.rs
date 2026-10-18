@@ -60,11 +60,11 @@ pub fn serve(listener: &UnixListener, keeper: &Keeper) {
         };
         let answer = match keep(&mut stream, keeper) {
             Ok(said) => {
-                eprintln!("atomos-agent: {said}");
+                eprintln!("<6>atomos-agent: {said}");
                 "kept\n".to_owned()
             }
             Err(why) => {
-                eprintln!("atomos-agent: something was not kept: {why}");
+                eprintln!("<4>atomos-agent: something was not kept: {why}");
                 format!("refused: {why}\n")
             }
         };

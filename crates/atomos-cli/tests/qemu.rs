@@ -1758,6 +1758,15 @@ fn a_virtual_machine_opens_its_vault_from_its_hypervisor() {
         "a machine whose vault did not open went on to answer its claims:\n{}",
         tail(&said)
     );
+    // The reason, as a person at the console reads it: the line's priority
+    // is the journal's to keep, not the screen's to show.
+    assert!(
+        said.lines()
+            .any(|line| line.contains("atomos-agent: the vault does not open"))
+            && !said.contains("<2>atomos-agent"),
+        "{}",
+        tail(&said)
+    );
 }
 
 /// A virtual machine that keeps its SSH host key in its vault.

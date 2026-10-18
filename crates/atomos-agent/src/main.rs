@@ -117,8 +117,8 @@ fn main() -> ExitCode {
     .and_then(|(vault, status)| hold(&vault, &status, notify_socket.as_deref()));
     let Err(failure) = held;
     // To the console as well as the journal, as the unit sets it up: this is
-    // the reason the machine stops.
-    eprintln!("atomos-agent: {failure}");
+    // the reason the machine stops, and the journal has it as critical.
+    eprintln!("<2>atomos-agent: {failure}");
     ExitCode::FAILURE
 }
 
@@ -129,7 +129,10 @@ fn hand_over(entry: &str, file: &Path) -> ExitCode {
     let secret = match std::fs::read(file) {
         Ok(secret) => zeroize::Zeroizing::new(secret),
         Err(error) => {
-            eprintln!("atomos-agent: {} cannot be read: {error}", file.display());
+            eprintln!(
+                "<3>atomos-agent: {} cannot be read: {error}",
+                file.display()
+            );
             return ExitCode::FAILURE;
         }
     };
@@ -141,25 +144,25 @@ fn hand_over(entry: &str, file: &Path) -> ExitCode {
                     && error.kind() != std::io::ErrorKind::NotFound
                 {
                     eprintln!(
-                        "atomos-agent: {entry} was kept, and {} could not be taken away: {error}",
+                        "<3>atomos-agent: {entry} was kept, and {} could not be taken away: {error}",
                         taken.display()
                     );
                     return ExitCode::FAILURE;
                 }
             }
             eprintln!(
-                "atomos-agent: {entry} is kept, and taken from {}",
+                "<6>atomos-agent: {entry} is kept, and taken from {}",
                 file.display()
             );
             ExitCode::SUCCESS
         }
         Ok(Err(why)) => {
-            eprintln!("atomos-agent: {entry} was not kept: {why}");
+            eprintln!("<3>atomos-agent: {entry} was not kept: {why}");
             ExitCode::FAILURE
         }
         Err(error) => {
             eprintln!(
-                "atomos-agent: the agent at {} did not answer: {error}",
+                "<3>atomos-agent: the agent at {} did not answer: {error}",
                 keep::SOCKET
             );
             ExitCode::FAILURE
@@ -197,7 +200,9 @@ fn open(way: Option<&str>, notify_socket: Option<&str>) -> Result<(Vault, usize)
             match Vault::open(&written, &passphrase) {
                 Ok(vault) => break vault,
                 Err(atomos_vault::Error::Passphrase) => {
-                    eprintln!("atomos-agent: that passphrase does not open the vault; asked again");
+                    eprintln!(
+                        "<4>atomos-agent: that passphrase does not open the vault; asked again"
+                    );
                 }
                 Err(other) => return Err(Failure::Vault(other)),
             }
@@ -225,7 +230,7 @@ fn answer(
         Some(directory) if on_a_pool(directory) => Place::File(directory.join(kept::FILE)),
         Some(directory) => {
             eprintln!(
-                "atomos-agent: the runtime vault's pool is not mounted at {}: what this machine \
+                "<4>atomos-agent: the runtime vault's pool is not mounted at {}: what this machine \
                  keeps -- its SSH host key -- is kept in memory, and is gone when it stops",
                 directory.display()
             );
@@ -331,7 +336,7 @@ fn hold(
         // The system bus is there from early on and stays; if it goes, it
         // is asked for again, and NetworkManager with it.
         let Err(error) = networkmanager::answer(None, Arc::clone(vault), table.clone(), &known);
-        eprintln!("atomos-agent: the system bus: {error}; asked again in a second");
+        eprintln!("<4>atomos-agent: the system bus: {error}; asked again in a second");
         std::thread::sleep(std::time::Duration::from_secs(1));
     }
 }

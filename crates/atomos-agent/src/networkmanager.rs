@@ -115,7 +115,7 @@ impl Agent {
         let value = OwnedValue::try_from(Value::from(text))
             .map_err(|error| Refusal::Failed(error.to_string()))?;
         eprintln!(
-            "atomos-agent: NetworkManager was given the secret of {}, {setting_name}.{}",
+            "<6>atomos-agent: NetworkManager was given the secret of {}, {setting_name}.{}",
             secret.network, secret.key
         );
         Ok(HashMap::from([(
@@ -238,6 +238,6 @@ fn arrived(
         Ok(_) => known(),
         // It may be going again already; whoever holds the name next is
         // asked as well.
-        Err(error) => eprintln!("atomos-agent: NetworkManager did not take the agent: {error}"),
+        Err(error) => eprintln!("<3>atomos-agent: NetworkManager did not take the agent: {error}"),
     }
 }

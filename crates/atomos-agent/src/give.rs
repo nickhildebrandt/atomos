@@ -64,12 +64,12 @@ pub fn serve(listener: &UnixListener, giver: &Giver) {
             Ok(stream)
         }) {
             Ok(mut stream) => match give(&mut stream, giver) {
-                Ok(said) => eprintln!("atomos-agent: {said}"),
+                Ok(said) => eprintln!("<6>atomos-agent: {said}"),
                 // Closed with nothing written: the unit's credential is
                 // empty, never somebody else's.
-                Err(why) => eprintln!("atomos-agent: a credential was not given: {why}"),
+                Err(why) => eprintln!("<4>atomos-agent: a credential was not given: {why}"),
             },
-            Err(error) => eprintln!("atomos-agent: a connection for a credential: {error}"),
+            Err(error) => eprintln!("<4>atomos-agent: a connection for a credential: {error}"),
         }
     }
 }
