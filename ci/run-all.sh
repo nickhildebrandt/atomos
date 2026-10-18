@@ -2138,8 +2138,20 @@ stage_coverage() {
     fi
     have_python "core coverage" || return
 
-    cargo llvm-cov --workspace --fail-under-lines 80 >/dev/null 2>&1 \
-        || fail "workspace line coverage is below the threshold (§7)"
+    # Measured by running every test, so a test that fails here fails the
+    # measurement too -- and is said as what it is, by name, rather than as a
+    # figure below the threshold that nobody can find in the code.
+    local measured; measured="$(mktemp)"
+    if ! cargo llvm-cov --workspace --fail-under-lines 80 >"$measured" 2>&1; then
+        if grep -qE '^test result: FAILED|^error: test failed' "$measured"; then
+            grep -E -- '---- .* stdout ----|^error: test failed' "$measured" >&2
+            fail "a test failed while coverage was measured (§7)"
+            action "the test named above: run it alone; one that fails only under instrumentation is timing on something"
+        else
+            fail "workspace line coverage is below the threshold (§7)"
+        fi
+    fi
+    rm -f "$measured"
 
     # Measured from the lcov export rather than the JSON summary. The summary
     # reports one line per *monomorphised instantiation*, so a generic helper
