@@ -89,8 +89,9 @@ the kernel, and the firewall lets out what the machine starts.
 
 - **Its own unit under the baseline**, as every unit of atomos's: a user
   systemd makes up for it, no capability, the file system read-only, no
-  privilege to gain. `systemd-analyze security` scores it 1.8 watching the
-  interface and 1.7 asking `address_from`; it is held under 2.1
+  privilege to gain, the pseudo devices and no other. `systemd-analyze
+  security` scores it 1.7 watching the interface and 1.6 asking
+  `address_from`; it is held under 2.0
   (`hardening:confined/atomos-dyndns.service`).
 - **The secret on no disk.** systemd asks the vault's agent for it as the unit
   starts, into the unit's own credential directory, in memory; the agent gives
@@ -139,7 +140,7 @@ what a server answers ([decision 0038](../decisions/0038-the-dyndns-program.md))
 | The agent's table gives the unit the block's entry and nothing else, root's alone | The one secret, to the one unit |
 | `ca-certificates` comes with dyndns2 or `address_from`, and not with RFC 2136 alone | HTTPS needs it; TSIG is all the trust RFC 2136 needs |
 | A machine that keeps no domain has none of it; a step that says nowhere the address comes from, or a protocol the program does not speak, is refused | Nothing without the block, and nothing the planner does not produce |
-| `systemd_analyze_scores_the_unit_under_its_ceiling` (oracle) | Both shapes of the unit under 2.1 |
+| `systemd_analyze_scores_the_unit_under_its_ceiling` (oracle) | Both shapes of the unit under 2.0 |
 
 **Derived claims**, asked on the running machine:
 

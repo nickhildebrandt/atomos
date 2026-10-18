@@ -1410,6 +1410,8 @@ handing some back is the shape this paragraph argues against: a blanket the
 caller then fights. Device access is a **positive grant** in the internal
 interface, like a capability — a service says it needs `/dev/net/tun`, that
 appears in its unit, and a reviewer sees which services reach hardware at all.
+Every unit's device policy is `closed`: one that was granted nothing reaches
+the standard pseudo devices and nothing else.
 
 **Enforcement:** the external security scan of §22 of the master prompt runs as
 part of `atomos build --test`, and a failed scan fails the build. Schema

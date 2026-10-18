@@ -3256,7 +3256,10 @@ fn every_service_claims_the_baseline_and_a_runtime_only_its_one_exception() {
             .collect()
     };
     assert_eq!(others(&tool), others(&app), "nothing else moved");
-    assert_eq!(others(&tool).len(), 19, "{tool:?}");
+    assert_eq!(others(&tool).len(), 20, "{tool:?}");
+    // Devices are a positive grant: a service reaches the pseudo devices and
+    // nothing it was not given.
+    assert!(tool.contains(&"DevicePolicy=closed".to_owned()), "{tool:?}");
     assert!(
         format!("{origin:?}").contains("services.runtime"),
         "{origin:?}"

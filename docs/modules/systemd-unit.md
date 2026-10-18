@@ -144,6 +144,7 @@ Every unit gets these, whatever the caller asked for:
 | `SystemCallErrorNumber` | `EPERM` | |
 | `MemoryDenyWriteExecute` | `yes` | No page is both writable and executable, so nothing the service was talked into downloading becomes something it runs |
 | `UMask` | `0077` | What it creates is readable by nobody else |
+| `DevicePolicy` | `closed` | The standard pseudo devices — `/dev/null`, `/dev/zero`, `/dev/full`, `/dev/random`, `/dev/urandom` — and what was granted, nothing else; systemd's default lets a unit that granted nothing reach every device |
 
 And these, decided from what the caller described rather than chosen by it,
 under a comment in the unit that says atomos decided them:
@@ -154,8 +155,8 @@ under a comment in the unit that says atomos decided them:
 - `CapabilityBoundingSet` is always written, and empty unless something was
   granted; `AmbientCapabilities` appears only for what was. Grants are sorted
   and deduplicated, so one set is never written two ways.
-- `DeviceAllow` appears once per device granted, and not at all otherwise:
-  systemd closes its device policy as soon as anything is listed.
+- `DeviceAllow` appears once per device granted, and not at all otherwise,
+  under the closed policy every unit has.
 - A user of its own, always: `DynamicUser=yes`, or a named service account.
 - **A session on a console** (`Session`, Q-109), for a service that draws on the
   screen: `PAMName=` with the caller's PAM service, the console as its terminal
@@ -163,8 +164,8 @@ under a comment in the unit that says atomos decided them:
   `StandardInput=tty-fail` with the output in the journal, a `utmp` entry), the
   console's getty made way for (`Conflicts=` and `After=`, and after logins are
   allowed at all), `RuntimeDirectoryMode=0700`, `DeviceAllow=/dev/ttyN rw` —
-  which closes the device policy for everything else, because the screen and the
-  input are handed over by logind; a policy of the unit's cgroup, which the
+  the one device it opens itself, because the screen and the input are handed
+  over by logind; a policy of the unit's cgroup, which the
   session's processes leave for the scope logind makes for them, so that it
   does not hold for them (Q-154) — and `AF_UNIX AF_NETLINK` added to the socket
   families whatever the network says: a compositor's clients connect locally,
@@ -217,7 +218,7 @@ What is **deliberately absent** ([§12](../../CONTRIBUTING.md#two-directives-dec
 | `a_service_runs_as_a_user_of_its_own`, `a_named_account_is_rendered_for_a_service_that_owns_files` | L1 | `DynamicUser=yes` by default; `User=` and `Group=` when named, and never both |
 | `a_service_that_reaches_nothing_gets_a_network_of_its_own`, `what_a_service_may_reach_decides_the_families_it_may_open` | L1 | The three network answers and the address families each one allows; netlink added to them, a service that reaches nothing keeping its network of its own |
 | `a_capability_is_granted_positively_and_never_by_default`, `the_same_capabilities_written_two_ways_are_one_grant` | L1 | An empty bounding set written out; grants sorted and deduplicated |
-| `a_device_is_something_a_service_asks_for_and_nothing_else_reaches`, `the_same_devices_asked_for_twice_are_one_grant`, `every_device_in_the_list_names_a_path_the_kernel_has` | L1 | `DeviceAllow` only for what was asked |
+| `a_device_is_something_a_service_asks_for_and_nothing_else_reaches`, `the_same_devices_asked_for_twice_are_one_grant`, `every_device_in_the_list_names_a_path_the_kernel_has` | L1 | `DeviceAllow` only for what was asked, under a closed policy whether anything was or not |
 | `a_runtime_that_compiles_while_it_runs_is_a_named_case_rather_than_a_field` | L1 | Each runtime lifts `MemoryDenyWriteExecute` only, the unit says so, and every other line of the baseline stays |
 | `a_browser_is_a_case_with_three_differences_and_one_call_more` | L1 | The browser's case lifts `MemoryDenyWriteExecute` and `ProcSubset`, narrows `RestrictNamespaces` to `user pid net`, adds `chroot` right after the baseline's call set, says so, and every other directive stays |
 | `a_session_on_a_console_is_the_console_s_and_logind_s` | L1 | A session writes its PAM service, its console and everything around it, makes its getty make way, opens only its console of all devices — the render node beside it when granted — and gets `AF_UNIX AF_NETLINK` with whatever its network allows |

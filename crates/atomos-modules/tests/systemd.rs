@@ -649,14 +649,18 @@ fn a_device_is_something_a_service_asks_for_and_nothing_else_reaches() {
     let plain = unit_of(&plain());
     assert!(
         !plain.contains("DeviceAllow"),
-        "a service that asked for no device says nothing about devices: {plain}"
+        "a service that asked for no device is granted none: {plain}"
     );
+    // And reaches the pseudo devices alone, where systemd's own default
+    // would let it reach every device there is.
+    assert!(plain.contains("\nDevicePolicy=closed\n"), "{plain}");
 
     let vpn = unit_of(&Service {
         devices: vec![Device::Tunnel],
         ..plain_service()
     });
     assert!(vpn.contains("DeviceAllow=/dev/net/tun rw"), "{vpn}");
+    assert!(vpn.contains("\nDevicePolicy=closed\n"), "{vpn}");
     assert!(
         !vpn.contains("/dev/kvm"),
         "and nothing it did not ask for: {vpn}"

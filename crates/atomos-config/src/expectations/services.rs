@@ -167,6 +167,7 @@ pub const BASELINE_AS_SYSTEMD_SHOWS: &[(&str, &str)] = &[
     ("SystemCallArchitectures", "native"),
     ("MemoryDenyWriteExecute", "yes"),
     ("UMask", "0077"),
+    ("DevicePolicy", "closed"),
 ];
 
 /// The baseline holds, as systemd reads the unit -- with, for a service that

@@ -240,7 +240,8 @@ fn a_daemon_is_hardened_as_it_is_described() {
     .expect("hardened");
     let written = quiet_drop_in(&image);
     for line in [
-        "DevicePolicy=closed\nDeviceAllow=char-rtc rw\n",
+        "DeviceAllow=\nDeviceAllow=char-rtc rw\n",
+        "DevicePolicy=closed\n",
         "SystemCallFilter=@clock\n",
         "CapabilityBoundingSet=CAP_SYS_TIME\n",
         "# Lifted from the baseline: ProtectClock, because it keeps the clock.\n",

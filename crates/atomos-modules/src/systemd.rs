@@ -545,6 +545,11 @@ const BASELINE: &[(&str, &str)] = &[
     ("MemoryDenyWriteExecute", "yes"),
     // What it creates is readable by nobody else.
     ("UMask", "0077"),
+    // Devices are a positive grant (§12): the standard pseudo devices,
+    // `/dev/null` and `/dev/urandom` among them, and what the caller was
+    // granted -- where systemd's own default lets a unit that listed nothing
+    // reach every device there is.
+    ("DevicePolicy", "closed"),
 ];
 
 impl Capability {
@@ -977,19 +982,16 @@ fn what_was_decided(out: &mut String, service: &Service) {
         let _ = writeln!(out, "AmbientCapabilities={}", granted.join(" "));
     }
 
-    // The same, for devices. Nothing at all is the usual answer, and then the
-    // directive is absent -- systemd's device policy closes as soon as
-    // anything is listed, so an empty list would be a service that may reach
-    // nothing, which is not what "asked for none" means.
+    // The same, for devices, under the baseline's closed policy.
     let mut devices: Vec<Device> = service.devices.clone();
     devices.sort_unstable();
     devices.dedup();
     for device in devices {
         let _ = writeln!(out, "DeviceAllow={}", device.directive());
     }
-    // A session's console is the one device it opens itself, and it closes
-    // the policy for every other: the screen and the input are handed over
-    // by logind, opened by logind, and need no grant. The policy is the
+    // A session's console is the one device it opens itself: the screen and
+    // the input are handed over by logind, opened by logind, and need no
+    // grant. The policy is the
     // unit's cgroup's, which the session's processes leave for logind's scope
     // (Q-154).
     if let Some(session) = &service.session {
@@ -1304,15 +1306,14 @@ pub fn harden(rootfs: &mut Rootfs, daemon: &Daemon<'_>) -> Result<(), Error> {
     if !daemon.writes.is_empty() {
         let _ = writeln!(out, "ReadWritePaths={}", daemon.writes.join(" "));
     }
+    // Under the baseline's closed policy.
     let _ = writeln!(out, "DeviceAllow=");
     if daemon.devices.is_empty() {
         // Nothing a daemon of a package's touches is a device of the machine's.
         let _ = writeln!(out, "PrivateDevices=yes");
-    } else {
-        let _ = writeln!(out, "DevicePolicy=closed");
-        for device in daemon.devices {
-            let _ = writeln!(out, "DeviceAllow={device}");
-        }
+    }
+    for device in daemon.devices {
+        let _ = writeln!(out, "DeviceAllow={device}");
     }
     if let Some(runtime) = daemon.runtime {
         let _ = writeln!(out, "RuntimeDirectory={runtime}");

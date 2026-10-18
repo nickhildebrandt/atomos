@@ -93,6 +93,7 @@ take any of it away:
 | `SystemCallFilter`, `SystemCallErrorNumber` | `@system-service`, `EPERM` |
 | `MemoryDenyWriteExecute` | `yes` |
 | `UMask` | `0077` |
+| `DevicePolicy` | `closed`: the standard pseudo devices — `/dev/null`, `/dev/urandom` and their kind — and no other |
 | `CapabilityBoundingSet` | empty: no capability at all — except `CAP_NET_BIND_SERVICE` for a service whose `port` is below 1024, which it then demonstrably needs, and nothing else |
 
 And a user of its own, never `root` — invented by systemd, or the named service
@@ -101,7 +102,8 @@ user ([§12b](../../CONTRIBUTING.md#12b-a-service-user-is-a-service-user)).
 What is **deliberately absent**: `PrivateDevices`. Taking every device away and
 handing some back is a blanket the caller then fights; device access is a
 positive grant in the unit module's internal interface, and this block grants
-none ([two directives, decided](../../CONTRIBUTING.md#two-directives-decided)).
+none — so a declared service reaches the pseudo devices alone
+([two directives, decided](../../CONTRIBUTING.md#two-directives-decided)).
 
 `MemoryDenyWriteExecute` has a named exception for the runtimes that compile
 while they run — a JVM, Node, .NET — under
