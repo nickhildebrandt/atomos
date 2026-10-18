@@ -441,8 +441,8 @@ first boot. **The summary names what it costs** in memory and in the UKI.
 no socket, no group `atomos-admin`, no addition at run time —
 [round 14](#the-principle).
 
-**Planned:** [how it is built](the-socket.md), which waits on Q-173 (how an
-addition takes effect) and Q-174 (what an addition says).
+**Its plan is deleted** with the decision; what it was is in the history of
+`docs/planning/the-socket.md`.
 
 **1a, 2a, 3**, as recommended.
 
