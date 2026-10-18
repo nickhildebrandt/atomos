@@ -15,6 +15,7 @@ parser boundary):
 | `render_config` | A configuration's variables, rendered into it, and the result parsed | The person writing it, and the files and commands it reads |
 | `read_cmdline` | The kernel command line, read by PID 1 | The bootloader, or the person at it |
 | `read_esp` | What PID 1 reads to find the ESP and the machine's ID: the firmware's variable, a GPT, the ID's file, the kernel's module tables | The firmware, the disk, the image |
+| `read_dns_answer` | What a DNS server answers `atomos-dyndns`: the SOA a zone is found by, and the signed answer to an update | The zone's primary server, over a network anybody between can write to |
 | `render_template` | A template, compiled and rendered against a value of every kind | Whoever writes one: a configuration, a module, a file it ships |
 
 The vault's file is not among them: a vault whose header parses goes on to

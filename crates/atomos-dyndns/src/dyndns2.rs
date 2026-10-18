@@ -1,0 +1,136 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The dyndns2 update: `GET <server>?hostname=<domain>&myip=<address>` over
+//! HTTPS with the account as Basic authentication, and the provider's answer
+//! read as Dyn's Remote Access API documents its return codes -- which say
+//! whether to go on, to wait, or to stop until somebody changes something
+//! (help.dyn.com, "Return Codes").
+
+use std::net::Ipv4Addr;
+use std::time::Duration;
+
+/// How long to wait after an answer that says to try later: Dyn's own
+/// thirty minutes for `dnserr`, and the same for `911`, for which it names
+/// no time.
+pub const LATER: Duration = Duration::from_mins(30);
+
+/// What an answer means for what happens next.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Outcome {
+    /// The record is the address now.
+    Kept,
+    /// The record was the address already (`nochg`): not to be repeated,
+    /// which a provider counts as abuse.
+    Unchanged,
+    /// Nothing more until somebody changes the configuration: why.
+    Stop(&'static str),
+    /// Not now, and why.
+    Later(Duration, &'static str),
+}
+
+/// The update's URL.
+#[must_use]
+pub fn url(server: &str, domain: &str, address: Ipv4Addr) -> String {
+    format!("{server}?hostname={domain}&myip={address}")
+}
+
+/// What the provider's answer means: its first word.
+#[must_use]
+pub fn read(answer: &str) -> Outcome {
+    match answer.split_whitespace().next().unwrap_or_default() {
+        "good" => Outcome::Kept,
+        "nochg" => Outcome::Unchanged,
+        "badauth" => {
+            Outcome::Stop("badauth: the account and password are not one the provider knows")
+        }
+        "!donator" => {
+            Outcome::Stop("!donator: the update asked for what the account does not have")
+        }
+        "notfqdn" => Outcome::Stop("notfqdn: the domain is not a fully qualified name"),
+        "nohost" => Outcome::Stop("nohost: the domain is not this account's to update"),
+        "numhost" => Outcome::Stop("numhost: too many names in one update"),
+        "abuse" => {
+            Outcome::Stop("abuse: the provider has blocked the domain for updating too often")
+        }
+        "badagent" => Outcome::Stop("badagent: the provider refuses this client"),
+        "dnserr" => Outcome::Later(LATER, "dnserr: the provider's DNS failed"),
+        "911" => Outcome::Later(LATER, "911: the provider has a problem of its own"),
+        _ => Outcome::Later(LATER, "an answer this client does not know"),
+    }
+}
+
+/// Ask `server` to make `address` the domain's, as `username` with
+/// `password`.
+///
+/// # Errors
+///
+/// What went wrong asking -- the provider unreachable, or an HTTP error other
+/// than the refusal of the account, which is an [`Outcome::Stop`].
+pub fn send(
+    agent: &ureq::Agent,
+    server: &str,
+    (username, password): (&str, &str),
+    domain: &str,
+    address: Ipv4Addr,
+) -> Result<Outcome, String> {
+    let credentials = crate::base64::encode(format!("{username}:{password}").as_bytes());
+    let answered = agent
+        .get(&url(server, domain, address))
+        .header("User-Agent", crate::USER_AGENT)
+        .header("Authorization", &format!("Basic {credentials}"))
+        .call();
+    let mut answer = match answered {
+        Ok(answer) => answer,
+        Err(ureq::Error::StatusCode(401)) => {
+            return Ok(Outcome::Stop(
+                "HTTP 401: the account and password are not one the provider knows",
+            ));
+        }
+        Err(error) => return Err(format!("asking {server}: {error}")),
+    };
+    let body = answer
+        .body_mut()
+        .with_config()
+        .limit(4096)
+        .read_to_string()
+        .map_err(|error| format!("reading what {server} answered: {error}"))?;
+    Ok(read(&body))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{LATER, Outcome, read, url};
+    use std::net::Ipv4Addr;
+
+    #[test]
+    fn the_update_names_the_domain_and_the_address() {
+        assert_eq!(
+            url(
+                "https://dyndns.example.net/nic/update",
+                "office.example.com",
+                Ipv4Addr::new(203, 0, 113, 7)
+            ),
+            "https://dyndns.example.net/nic/update?hostname=office.example.com&myip=203.0.113.7"
+        );
+    }
+
+    #[test]
+    fn each_answer_says_whether_to_go_on_wait_or_stop() {
+        assert_eq!(read("good 203.0.113.7"), Outcome::Kept);
+        assert_eq!(read("nochg 203.0.113.7\n"), Outcome::Unchanged);
+        for stop in [
+            "badauth", "!donator", "notfqdn", "nohost", "numhost", "abuse", "badagent",
+        ] {
+            assert!(
+                matches!(read(stop), Outcome::Stop(why) if why.starts_with(stop)),
+                "{stop}"
+            );
+        }
+        for later in ["dnserr", "911", "", "something new"] {
+            assert!(
+                matches!(read(later), Outcome::Later(wait, _) if wait == LATER),
+                "{later:?}"
+            );
+        }
+    }
+}

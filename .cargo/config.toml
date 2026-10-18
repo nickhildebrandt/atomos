@@ -18,3 +18,7 @@ rustflags = ["-C", "target-cpu=x86-64-v3"]
 [env]
 CFLAGS_x86_64_unknown_linux_gnu = "-march=x86-64-v3"
 CFLAGS_x86_64_unknown_linux_musl = "-march=x86-64-v3"
+# The C in a static musl program -- ring, in atomos-dyndns -- compiled by
+# clang, which targets musl without a cross toolchain of its own; gcc would
+# want musl-tools' wrapper installed for it (decision 0038).
+CC_x86_64_unknown_linux_musl = "clang"

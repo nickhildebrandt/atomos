@@ -1,0 +1,288 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! Where the public address comes from: the public network's interface, as
+//! the kernel announces each change of it -- or, behind somebody else's NAT,
+//! an HTTPS service that answers with the address alone.
+//!
+//! The interface is asked over a route netlink socket (rtnetlink(7)): a dump
+//! of its IPv4 addresses, and the kernel's announcements of every address
+//! added or taken away, which is how a PPPoE session's new address is noticed
+//! the moment it is there rather than at the next poll.
+
+use std::net::Ipv4Addr;
+use std::os::fd::OwnedFd;
+use std::time::Duration;
+
+use rustix::net::netlink::SocketAddrNetlink;
+use rustix::net::{AddressFamily, RecvFlags, SendFlags, SocketType};
+
+/// `RTM_NEWADDR`: an address added, or one in a dump.
+const NEW_ADDRESS: u16 = 20;
+/// `RTM_GETADDR`: the request for a dump.
+const GET_ADDRESS: u16 = 22;
+/// `NLMSG_DONE` and `NLMSG_ERROR`: the end of a dump, and its failure.
+const DONE: u16 = 3;
+const FAILED: u16 = 2;
+/// `NLM_F_REQUEST | NLM_F_DUMP`.
+const DUMP: u16 = 0x0001 | 0x0300;
+/// `RTMGRP_IPV4_IFADDR`: the announcements of IPv4 addresses.
+const IPV4_ADDRESSES: u32 = 0x10;
+/// `AF_INET`.
+const INET: u8 = 2;
+/// `IFA_ADDRESS` and `IFA_LOCAL`: on a point-to-point link the first is the
+/// other end's, the second this end's.
+const ADDRESS: u16 = 1;
+const LOCAL: u16 = 2;
+
+/// The kernel's announcements of IPv4 addresses, as they come.
+#[derive(Debug)]
+pub struct Watch {
+    socket: OwnedFd,
+}
+
+impl Watch {
+    /// Listening, before the first address is asked for: what changes between
+    /// the two is announced rather than missed.
+    ///
+    /// # Errors
+    ///
+    /// What the kernel said.
+    pub fn new() -> std::io::Result<Self> {
+        let socket = rustix::net::socket(AddressFamily::NETLINK, SocketType::RAW, None)?;
+        rustix::net::bind(&socket, &SocketAddrNetlink::new(0, IPV4_ADDRESSES))?;
+        Ok(Self { socket })
+    }
+
+    /// Wait until an address is added or taken away anywhere, or `patience`
+    /// has passed: whichever it was, what to do next is to ask again.
+    ///
+    /// # Errors
+    ///
+    /// What the kernel said, but that nothing came.
+    pub fn wait(&self, patience: Duration) -> std::io::Result<()> {
+        rustix::net::sockopt::set_socket_timeout(
+            &self.socket,
+            rustix::net::sockopt::Timeout::Recv,
+            Some(patience),
+        )?;
+        let mut buffer = vec![0u8; 16 * 1024];
+        match rustix::net::recv(&self.socket, &mut buffer, RecvFlags::empty()) {
+            Ok(_) | Err(rustix::io::Errno::AGAIN) => Ok(()),
+            Err(error) => Err(error.into()),
+        }
+    }
+}
+
+/// The IPv4 addresses the interface `name` has now: none where it is not
+/// there, or has no address yet.
+///
+/// # Errors
+///
+/// What the kernel said.
+pub fn of_interface(name: &str) -> std::io::Result<Vec<Ipv4Addr>> {
+    // Read each time: a PPPoE session's interface is made anew, under the
+    // same name, with each session.
+    let Some(index) = std::fs::read_to_string(format!("/sys/class/net/{name}/ifindex"))
+        .ok()
+        .and_then(|written| written.trim().parse::<u32>().ok())
+    else {
+        return Ok(Vec::new());
+    };
+    let socket = rustix::net::socket(AddressFamily::NETLINK, SocketType::RAW, None)?;
+    rustix::net::bind(&socket, &SocketAddrNetlink::new(0, 0))?;
+    // nlmsghdr, then ifaddrmsg asking for IPv4.
+    let mut request = Vec::with_capacity(24);
+    request.extend_from_slice(&24u32.to_ne_bytes());
+    request.extend_from_slice(&GET_ADDRESS.to_ne_bytes());
+    request.extend_from_slice(&DUMP.to_ne_bytes());
+    request.extend_from_slice(&1u32.to_ne_bytes());
+    request.extend_from_slice(&0u32.to_ne_bytes());
+    request.extend_from_slice(&[INET, 0, 0, 0]);
+    request.extend_from_slice(&0u32.to_ne_bytes());
+    rustix::net::sendto(
+        &socket,
+        &request,
+        SendFlags::empty(),
+        &SocketAddrNetlink::new(0, 0),
+    )?;
+    rustix::net::sockopt::set_socket_timeout(
+        &socket,
+        rustix::net::sockopt::Timeout::Recv,
+        Some(Duration::from_secs(5)),
+    )?;
+    let mut found = Vec::new();
+    let mut buffer = vec![0u8; 32 * 1024];
+    loop {
+        let (received, _) = rustix::net::recv(&socket, &mut buffer, RecvFlags::empty())?;
+        match addresses(&buffer[..received], index, &mut found) {
+            Ok(true) => return Ok(found),
+            Ok(false) => {}
+            Err(why) => return Err(std::io::Error::other(why)),
+        }
+    }
+}
+
+/// The addresses of `index` in one read of netlink messages, added to
+/// `found`; whether the dump is done.
+///
+/// # Errors
+///
+/// What the kernel answered instead.
+pub fn addresses(messages: &[u8], index: u32, found: &mut Vec<Ipv4Addr>) -> Result<bool, String> {
+    let mut at = 0;
+    while at + 16 <= messages.len() {
+        let length = u32::from_ne_bytes(ne(&messages[at..at + 4])) as usize;
+        let kind = u16::from_ne_bytes([messages[at + 4], messages[at + 5]]);
+        if length < 16 || at + length > messages.len() {
+            return Err("a netlink message cut short".to_owned());
+        }
+        let message = &messages[at..at + length];
+        match kind {
+            DONE => return Ok(true),
+            FAILED => return Err("the kernel refused the request for addresses".to_owned()),
+            NEW_ADDRESS if message.len() >= 24 => {
+                let family = message[16];
+                let interface = u32::from_ne_bytes(ne(&message[20..24]));
+                if family == INET && interface == index {
+                    found.extend(local(&message[24..]));
+                }
+            }
+            _ => {}
+        }
+        at += length.next_multiple_of(4);
+    }
+    Ok(false)
+}
+
+/// This end's address, from an address message's attributes: the local one
+/// where there is one, which a point-to-point link has beside the other end's.
+fn local(mut attributes: &[u8]) -> Option<Ipv4Addr> {
+    let (mut local, mut address) = (None, None);
+    while attributes.len() >= 4 {
+        let length = usize::from(u16::from_ne_bytes([attributes[0], attributes[1]]));
+        let kind = u16::from_ne_bytes([attributes[2], attributes[3]]);
+        if length < 4 || length > attributes.len() {
+            break;
+        }
+        if length == 8 {
+            let value = Ipv4Addr::new(attributes[4], attributes[5], attributes[6], attributes[7]);
+            match kind {
+                LOCAL => local = Some(value),
+                ADDRESS => address = Some(value),
+                _ => {}
+            }
+        }
+        attributes = &attributes[length.next_multiple_of(4).min(attributes.len())..];
+    }
+    local.or(address)
+}
+
+fn ne(bytes: &[u8]) -> [u8; 4] {
+    [bytes[0], bytes[1], bytes[2], bytes[3]]
+}
+
+/// Whether nobody outside can reach `address`: one of the private ranges
+/// (RFC 1918), the carrier's NAT (RFC 6598), link-local, the loopback, or
+/// "this network".
+#[must_use]
+pub fn private(address: Ipv4Addr) -> bool {
+    let [first, second, ..] = address.octets();
+    address.is_private()
+        || address.is_loopback()
+        || address.is_link_local()
+        || first == 0
+        || (first == 100 && (64..128).contains(&second))
+}
+
+/// What `url` says the address is: the body, the address alone.
+///
+/// # Errors
+///
+/// What went wrong asking, or a body that is no address.
+pub fn asked(agent: &ureq::Agent, url: &str) -> Result<Ipv4Addr, String> {
+    let mut answer = agent
+        .get(url)
+        .header("User-Agent", crate::USER_AGENT)
+        .call()
+        .map_err(|error| format!("asking {url}: {error}"))?;
+    let body = answer
+        .body_mut()
+        .with_config()
+        .limit(1024)
+        .read_to_string()
+        .map_err(|error| format!("reading what {url} answered: {error}"))?;
+    body.trim()
+        .parse()
+        .map_err(|_| format!("{url} answered {:?}, which is no IPv4 address", body.trim()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Ipv4Addr, addresses, private};
+
+    /// A netlink read: one `RTM_NEWADDR` for interface 3 on a point-to-point
+    /// link -- the other end's address, then this end's -- one for
+    /// interface 2, and the end of the dump.
+    fn dumped() -> Vec<u8> {
+        let mut out = Vec::new();
+        for (index, attributes) in [
+            (3u32, vec![(1u16, [10, 0, 0, 1]), (2, [203, 0, 113, 7])]),
+            (2, vec![(2, [192, 168, 1, 5])]),
+        ] {
+            let mut message = Vec::new();
+            message.extend_from_slice(&0u32.to_ne_bytes());
+            message.extend_from_slice(&20u16.to_ne_bytes());
+            message.extend_from_slice(&[0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+            message.extend_from_slice(&[2, 32, 0, 0]);
+            message.extend_from_slice(&index.to_ne_bytes());
+            for (kind, value) in attributes {
+                message.extend_from_slice(&8u16.to_ne_bytes());
+                message.extend_from_slice(&kind.to_ne_bytes());
+                message.extend_from_slice(&value);
+            }
+            let length = u32::try_from(message.len()).expect("small");
+            message[0..4].copy_from_slice(&length.to_ne_bytes());
+            out.extend_from_slice(&message);
+        }
+        let mut done = vec![0u8; 20];
+        done[0..4].copy_from_slice(&20u32.to_ne_bytes());
+        done[4..6].copy_from_slice(&3u16.to_ne_bytes());
+        out.extend_from_slice(&done);
+        out
+    }
+
+    #[test]
+    fn an_interface_s_address_is_its_own_end_of_the_link() {
+        let mut found = Vec::new();
+        assert_eq!(addresses(&dumped(), 3, &mut found), Ok(true));
+        assert_eq!(found, [Ipv4Addr::new(203, 0, 113, 7)]);
+        let mut other = Vec::new();
+        assert_eq!(addresses(&dumped(), 2, &mut other), Ok(true));
+        assert_eq!(other, [Ipv4Addr::new(192, 168, 1, 5)]);
+    }
+
+    #[test]
+    fn a_message_cut_short_is_said_rather_than_read_past() {
+        let mut found = Vec::new();
+        let cut = &dumped()[..30];
+        assert!(addresses(cut, 3, &mut found).is_err());
+    }
+
+    #[test]
+    fn what_nobody_outside_can_reach_is_private() {
+        for address in [
+            "10.1.2.3",
+            "172.16.0.1",
+            "192.168.1.1",
+            "100.64.0.1",
+            "169.254.1.1",
+            "127.0.0.1",
+            "0.0.0.0",
+        ] {
+            assert!(private(address.parse().expect("an address")), "{address}");
+        }
+        for address in ["203.0.113.7", "100.128.0.1", "172.32.0.1", "8.8.8.8"] {
+            assert!(!private(address.parse().expect("an address")), "{address}");
+        }
+    }
+}

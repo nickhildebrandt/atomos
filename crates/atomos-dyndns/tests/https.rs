@@ -1,0 +1,157 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The two requests made over HTTP -- the dyndns2 update and the question
+//! for the public address -- asked of a server on the loopback that answers
+//! as a provider does: what the request carries, and what each answer
+//! makes of it. Plain HTTP here, which the configuration check refuses for
+//! a real provider; the TLS is ureq's, on the machine's trust store.
+
+use std::io::{Read as _, Write as _};
+use std::net::{Ipv4Addr, TcpListener};
+use std::thread::JoinHandle;
+use std::time::Duration;
+
+use atomos_dyndns::address;
+use atomos_dyndns::dyndns2::{self, LATER, Outcome};
+
+const DOMAIN: &str = "office.example.com";
+const ADDRESS: Ipv4Addr = Ipv4Addr::new(203, 0, 113, 7);
+
+/// A server that answers one request with `status` and `body`, and hands
+/// back the request's head.
+fn serve(status: &'static str, body: &'static str) -> (String, JoinHandle<String>) {
+    let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("a port");
+    let port = listener.local_addr().expect("its address").port();
+    let handle = std::thread::spawn(move || {
+        let (mut stream, _) = listener.accept().expect("a client");
+        stream
+            .set_read_timeout(Some(Duration::from_secs(20)))
+            .expect("a timeout");
+        let mut head = Vec::new();
+        let mut byte = [0u8; 1];
+        while !head.ends_with(b"\r\n\r\n") {
+            stream.read_exact(&mut byte).expect("the request");
+            head.push(byte[0]);
+        }
+        write!(
+            stream,
+            "HTTP/1.1 {status}\r\nContent-Type: text/plain\r\nContent-Length: {}\r\n\
+             Connection: close\r\n\r\n{body}",
+            body.len()
+        )
+        .expect("answered");
+        String::from_utf8(head).expect("text")
+    });
+    (format!("http://{}:{port}", Ipv4Addr::LOCALHOST), handle)
+}
+
+fn agent() -> ureq::Agent {
+    ureq::Agent::config_builder()
+        .timeout_global(Some(Duration::from_secs(20)))
+        .build()
+        .into()
+}
+
+#[test]
+fn the_update_carries_the_domain_the_address_and_the_account() {
+    let (base, served) = serve("200 OK", "good 203.0.113.7\n");
+    let outcome = dyndns2::send(
+        &agent(),
+        &format!("{base}/nic/update"),
+        ("office", "pass:word"),
+        DOMAIN,
+        ADDRESS,
+    );
+    let head = served.join().expect("served");
+    assert_eq!(outcome, Ok(Outcome::Kept));
+    let lines: Vec<&str> = head.lines().collect();
+    assert_eq!(
+        lines[0],
+        "GET /nic/update?hostname=office.example.com&myip=203.0.113.7 HTTP/1.1"
+    );
+    let header = |name: &str| {
+        lines
+            .iter()
+            .find_map(|line| {
+                let (said, value) = line.split_once(": ")?;
+                said.eq_ignore_ascii_case(name).then_some(value)
+            })
+            .unwrap_or_else(|| panic!("no {name} in {head}"))
+    };
+    // "office:pass:word": Basic splits at the first colon, so a colon in the
+    // password is the password's.
+    assert_eq!(header("Authorization"), "Basic b2ZmaWNlOnBhc3M6d29yZA==");
+    assert_eq!(header("User-Agent"), atomos_dyndns::USER_AGENT);
+    assert!(atomos_dyndns::USER_AGENT.starts_with("atomos atomos-dyndns/"));
+}
+
+#[test]
+fn each_answer_of_the_provider_is_read_as_it_means() {
+    for (status, body, expected) in [
+        ("200 OK", "nochg 203.0.113.7", Outcome::Unchanged),
+        (
+            "200 OK",
+            "badauth",
+            Outcome::Stop("badauth: the account and password are not one the provider knows"),
+        ),
+        (
+            "401 Unauthorized",
+            "",
+            Outcome::Stop("HTTP 401: the account and password are not one the provider knows"),
+        ),
+        (
+            "200 OK",
+            "911",
+            Outcome::Later(LATER, "911: the provider has a problem of its own"),
+        ),
+    ] {
+        let (base, served) = serve(status, body);
+        let outcome = dyndns2::send(&agent(), &base, ("office", "secret"), DOMAIN, ADDRESS);
+        served.join().expect("served");
+        assert_eq!(outcome, Ok(expected), "{status} {body:?}");
+    }
+}
+
+#[test]
+fn a_provider_that_fails_is_asked_again_rather_than_obeyed() {
+    let (base, served) = serve("503 Service Unavailable", "busy");
+    let outcome = dyndns2::send(&agent(), &base, ("office", "secret"), DOMAIN, ADDRESS);
+    served.join().expect("served");
+    let why = outcome.expect_err("an error, which is asked again a minute later");
+    assert!(why.contains("503"), "{why}");
+}
+
+#[test]
+fn the_address_is_the_body_alone_and_nothing_else() {
+    let (base, served) = serve("200 OK", "203.0.113.7\n");
+    assert_eq!(address::asked(&agent(), &base), Ok(ADDRESS));
+    let head = served.join().expect("served");
+    assert!(head.contains(atomos_dyndns::USER_AGENT), "{head}");
+
+    for body in ["<html>203.0.113.7</html>", "2001:db8::1", ""] {
+        let (base, served) = serve("200 OK", body);
+        let why = address::asked(&agent(), &base).expect_err("no address");
+        served.join().expect("served");
+        assert!(why.contains("no IPv4 address"), "{body:?}: {why}");
+    }
+}
+
+#[test]
+fn the_loopback_s_address_is_the_kernel_s_answer() {
+    assert_eq!(
+        address::of_interface("lo").expect("the kernel answers"),
+        [Ipv4Addr::LOCALHOST]
+    );
+    assert_eq!(
+        address::of_interface("no-such-link").expect("the kernel answers"),
+        Vec::<Ipv4Addr>::new()
+    );
+}
+
+#[test]
+fn a_watch_returns_when_its_patience_is_spent() {
+    let watch = address::Watch::new().expect("listening");
+    let started = std::time::Instant::now();
+    watch.wait(Duration::from_millis(200)).expect("waited");
+    assert!(started.elapsed() < Duration::from_secs(10));
+}

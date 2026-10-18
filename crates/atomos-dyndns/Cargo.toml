@@ -8,6 +8,24 @@ license.workspace = true
 repository.workspace = true
 
 [dependencies]
+# HMAC-SHA256 for TSIG, and the randomness of a message's id; the TLS of the
+# HTTPS client below: decision 0038.
+ring = "0.17"
+# The kernel's addresses over route netlink, without unsafe code (§3).
+rustix = { version = "1.1.5", features = ["net", "time"] }
+thiserror = "2.0.20"
+# dyndns2 and `address_from` over HTTPS, as atomos-oci asks registries:
+# rustls on ring, the machine's own trust store. Decision 0038.
+ureq = { version = "3.4.2", default-features = false, features = [
+    "rustls-no-provider",
+    "_ring",
+    "platform-verifier",
+] }
+
+[dev-dependencies]
+# Property tests over what a server answers (§7: every parser boundary); the
+# afl target is fuzz/targets/read_dns_answer.rs.
+proptest = { version = "1.8.0", default-features = false, features = ["std"] }
 
 [lints]
 workspace = true

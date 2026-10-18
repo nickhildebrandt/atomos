@@ -137,6 +137,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-dyndns"
+version = "0.1.0"
+dependencies = [
+ "ring",
+ "rustix",
+ "thiserror",
+ "ureq",
+]
+
+[[package]]
 name = "atomos-engine"
 version = "0.1.0"
 dependencies = [
@@ -170,6 +180,7 @@ version = "0.0.0"
 dependencies = [
  "afl",
  "atomos-config",
+ "atomos-dyndns",
  "atomos-engine",
  "atomos-image",
  "atomos-init",

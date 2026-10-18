@@ -1922,6 +1922,9 @@ stage_mechanism() {
         # A UKI signed for Secure Boot, checked by sbverify as firmware checks
         # it, against a db key OpenSSL makes for the occasion (Q-137).
         "atomos-engine:openssl sbverify:sbverify_"
+        # The update atomos-dyndns signs, and the answers it believes, held to
+        # BIND's nsupdate (decision 0038).
+        "atomos-dyndns:nsupdate:nsupdate_"
         # Every template the engine's cases record, rendered again by Jinja2
         # itself: Debian's python3-jinja2 (decision 0030).
         "atomos-jinja:python3/jinja2"

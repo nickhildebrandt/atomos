@@ -8,19 +8,258 @@
 //! answers nothing. Keeping them apart means the process that talks to the
 //! outside has no reason to be reachable from anywhere (§5).
 //!
-//! It runs under systemd as its own user, with the rights it needs and no
+//! It runs under systemd as a user of its own, with the rights it needs and no
 //! others, and it reaches the vault for **one** secret: the credential for the
-//! service whose record it updates. It cannot enumerate the vault and cannot
-//! read anything else in it. That is the first requirement placed on vault
-//! access by a process that is not the builder, and every later on-target
-//! service takes the same shape.
+//! service whose record it updates, which the agent gives its unit and nobody
+//! else (Q-019, decision 0033).
+//!
+//! What it does, in a loop: learn the address -- from the public network's
+//! interface, woken by the kernel's announcement of each change, or from
+//! `address_from` every so often -- and where it differs from the one last
+//! kept, keep it. A provider that says to stop is not asked again until the
+//! service starts anew; one that says to wait is waited for; one that cannot
+//! be reached is asked again a minute later. The last address kept is kept;
+//! none is guessed (§13). What it says goes to the journal, each line with
+//! its priority.
 
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
 
-fn main() {
-    // The crate exists from day one so the shape is enforced from day one
-    // (§5). Behaviour arrives with the phase that needs it.
-    eprintln!("atomos-dyndns: not implemented yet");
-    std::process::exit(1);
+use std::convert::Infallible;
+use std::net::Ipv4Addr;
+use std::process::ExitCode;
+use std::time::{Duration, Instant, SystemTime};
+
+use atomos_dyndns::dyndns2::{self, Outcome};
+use atomos_dyndns::settings::{self, Keeping, Settings, Source};
+use atomos_dyndns::{address, base64, tsig, update};
+
+/// The credential the agent gives the unit: the password, or the key.
+const SECRET: &str = "secret";
+
+/// How often the interface is asked again with nothing announced: what a
+/// missed announcement can cost at most.
+const RECHECK: Duration = Duration::from_secs(600);
+
+/// How long after a provider that could not be reached it is asked again.
+const RETRY: Duration = Duration::from_secs(60);
+
+/// How long a provider is waited for.
+const PATIENCE: Duration = Duration::from_secs(30);
+
+fn main() -> ExitCode {
+    match run() {
+        Ok(never) => match never {},
+        Err(why) => {
+            eprintln!("<3>atomos-dyndns: {why}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+fn run() -> Result<Infallible, String> {
+    let written = std::fs::read_to_string(settings::FILE)
+        .map_err(|error| format!("reading {}: {error}", settings::FILE))?;
+    let settings = settings::read(&written)?;
+    let mut keeper = Keeper::new(&settings, &secret()?)?;
+    let watch = match &settings.source {
+        Source::Interface(_) => Some(
+            address::Watch::new()
+                .map_err(|error| format!("listening for the kernel's addresses: {error}"))?,
+        ),
+        Source::Asked { .. } => None,
+    };
+    let agent = agent();
+    let mut kept: Option<Ipv4Addr> = None;
+    let mut stopped: Option<&'static str> = None;
+    let mut not_before: Option<Instant> = None;
+    loop {
+        match learn(&settings.source, &agent) {
+            Err(why) => eprintln!(
+                "<3>atomos-dyndns: the address could not be learned: {why}; the record stays {}",
+                shown(kept)
+            ),
+            Ok(None) => eprintln!("<6>atomos-dyndns: the public network has no address yet"),
+            Ok(Some(address)) if address::private(address) => eprintln!(
+                "<4>atomos-dyndns: the public network's address {address} is a private one: this \
+                 machine is behind somebody else's NAT, and nothing outside can reach it there. \
+                 Say where to ask for the public address with address_from"
+            ),
+            Ok(Some(address)) if Some(address) == kept => {}
+            Ok(Some(address)) => {
+                if let Some(why) = stopped {
+                    eprintln!(
+                        "<3>atomos-dyndns: the address is {address}, and the record is not kept \
+                         any more: {why}"
+                    );
+                } else if not_before.is_none_or(|when| Instant::now() >= when) {
+                    not_before = None;
+                    match keeper.keep(&settings.domain, address, &agent) {
+                        Ok(Outcome::Kept | Outcome::Unchanged) => {
+                            eprintln!("<6>atomos-dyndns: {} is {address}", settings.domain);
+                            kept = Some(address);
+                        }
+                        Ok(Outcome::Stop(why)) => {
+                            eprintln!("<3>atomos-dyndns: stopped until it starts anew: {why}");
+                            stopped = Some(why);
+                        }
+                        Ok(Outcome::Later(wait, why)) => {
+                            eprintln!(
+                                "<4>atomos-dyndns: asked again in {} minutes: {why}",
+                                wait.as_secs() / 60
+                            );
+                            not_before = Some(Instant::now() + wait);
+                        }
+                        Err(why) => {
+                            eprintln!(
+                                "<4>atomos-dyndns: {why}; the record stays {}, asked again in a \
+                                 minute",
+                                shown(kept)
+                            );
+                            not_before = Some(Instant::now() + RETRY);
+                        }
+                    }
+                }
+            }
+        }
+        let until_retry = not_before.map(|when| when.saturating_duration_since(Instant::now()));
+        match (&settings.source, &watch) {
+            (Source::Interface(_), Some(watch)) => {
+                let patience = until_retry.map_or(RECHECK, |wait| wait.min(RECHECK));
+                watch
+                    .wait(patience.max(Duration::from_secs(1)))
+                    .map_err(|error| format!("waiting for the kernel's addresses: {error}"))?;
+            }
+            (Source::Asked { every, .. }, _) => {
+                std::thread::sleep(until_retry.map_or(*every, |wait| wait.min(*every)));
+            }
+            (Source::Interface(_), None) => unreachable!("an interface is watched"),
+        }
+    }
+}
+
+/// The address now, where there is one.
+fn learn(source: &Source, agent: &ureq::Agent) -> Result<Option<Ipv4Addr>, String> {
+    match source {
+        Source::Interface(name) => address::of_interface(name)
+            .map(|found| {
+                found
+                    .iter()
+                    .copied()
+                    .find(|address| !address::private(*address))
+                    .or_else(|| found.first().copied())
+            })
+            .map_err(|error| format!("asking the kernel for {name}'s addresses: {error}")),
+        Source::Asked { url, .. } => address::asked(agent, url).map(Some),
+    }
+}
+
+fn shown(kept: Option<Ipv4Addr>) -> String {
+    kept.map_or_else(|| "as it was".to_owned(), |address| address.to_string())
+}
+
+/// The secret, as the agent gave it the unit.
+fn secret() -> Result<String, String> {
+    let directory = std::env::var_os("CREDENTIALS_DIRECTORY").ok_or(
+        "systemd handed the service no credentials; its unit loads the secret from the agent",
+    )?;
+    let path = std::path::Path::new(&directory).join(SECRET);
+    std::fs::read_to_string(&path)
+        .map(|secret| secret.trim_end_matches('\n').to_owned())
+        .map_err(|error| format!("reading the credential {}: {error}", path.display()))
+}
+
+/// An HTTP client with the machine's own trust store.
+fn agent() -> ureq::Agent {
+    ureq::Agent::config_builder()
+        .timeout_global(Some(PATIENCE))
+        .tls_config(
+            ureq::tls::TlsConfig::builder()
+                .root_certs(ureq::tls::RootCerts::PlatformVerifier)
+                .build(),
+        )
+        .build()
+        .into()
+}
+
+/// How the record is kept.
+enum Keeper {
+    Dyndns2 {
+        server: String,
+        account: (String, String),
+    },
+    Rfc2136 {
+        server: update::Server,
+        key: tsig::Key,
+        zone: Option<String>,
+    },
+}
+
+impl Keeper {
+    fn new(settings: &Settings, secret: &str) -> Result<Self, String> {
+        Ok(match &settings.keeping {
+            Keeping::Dyndns2 { server, username } => Self::Dyndns2 {
+                server: server.clone(),
+                account: (username.clone(), secret.to_owned()),
+            },
+            Keeping::Rfc2136 { server, key_name } => Self::Rfc2136 {
+                server: update::Server::parse(server)
+                    .ok_or_else(|| format!("{server:?} is no server"))?,
+                key: tsig::Key::new(
+                    key_name,
+                    &base64::decode(secret).ok_or(
+                        "the key in the vault is not base64, as tsig-keygen prints a key's secret",
+                    )?,
+                ),
+                zone: None,
+            },
+        })
+    }
+
+    /// Make `address` the domain's.
+    fn keep(
+        &mut self,
+        domain: &str,
+        address: Ipv4Addr,
+        agent: &ureq::Agent,
+    ) -> Result<Outcome, String> {
+        match self {
+            Self::Dyndns2 { server, account } => {
+                dyndns2::send(agent, server, (&account.0, &account.1), domain, address)
+            }
+            Self::Rfc2136 { server, key, zone } => {
+                let zone = if let Some(zone) = zone {
+                    zone.clone()
+                } else {
+                    let found = update::zone_of(server, domain, id()?)
+                        .map_err(|error| error.to_string())?;
+                    eprintln!("<6>atomos-dyndns: {domain} is in the zone {found}");
+                    zone.insert(found).clone()
+                };
+                match update::send(server, key, (&zone, domain), address, (id()?, now())) {
+                    Ok(()) => Ok(Outcome::Kept),
+                    Err(update::Error::Refused(why)) => Ok(Outcome::Stop(why)),
+                    Err(update::Error::Unbelieved(tsig::Unbelieved::Refused(why))) => {
+                        Ok(Outcome::Stop(why))
+                    }
+                    Err(error) => Err(error.to_string()),
+                }
+            }
+        }
+    }
+}
+
+/// A message id nobody between can guess.
+fn id() -> Result<u16, String> {
+    let mut bytes = [0u8; 2];
+    ring::rand::SecureRandom::fill(&ring::rand::SystemRandom::new(), &mut bytes)
+        .map_err(|_| "the machine's randomness could not be had".to_owned())?;
+    Ok(u16::from_be_bytes(bytes))
+}
+
+/// Seconds since 1970, as TSIG counts them.
+fn now() -> u64 {
+    SystemTime::now()
+        .duration_since(SystemTime::UNIX_EPOCH)
+        .map_or(0, |since| since.as_secs())
 }
