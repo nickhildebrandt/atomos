@@ -232,7 +232,8 @@ after them, and the cleanup comes first because the disk is.
 - Debian itself, the kernel and every service re-read against current
   recommendations, measured, and re-checked on a schedule; the journal rule
   audited again; performance tests for what is built; nothing that fills up
-  in a machine that runs for ever (P-61).
+  in a machine that runs for ever
+  ([P-52](../PREFLIGHT-QUESTIONS.md#p-52--a-machine-that-runs-for-ever-and-what-can-fill-its-memory)).
 
 ### W15 — The documentation (section 3.10)
 
