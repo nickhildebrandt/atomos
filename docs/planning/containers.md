@@ -9,9 +9,10 @@ prompt (§16): a single container, or several in a pod with a network of their
 own, and no case beyond those two; images from a registry, never built here;
 the units Podman's Quadlet generates rather than written by hand; a
 container reaches the host's PostgreSQL socket only when it is passed in. The
-planned block is `containers: name, image, pod, reachable_from`. Two things
-are open: whose Podman runs them (Q-175), and how their network meets the one
-ruleset atomos writes (Q-176).
+planned block is `containers: name, image, pod, reachable_from`. Three things
+are open: whose Podman runs them (Q-175), how their network meets the one
+ruleset atomos writes (Q-176), and how a layer that takes files away is kept
+(Q-177).
 
 ## The store, as Podman writes one
 
@@ -37,7 +38,9 @@ The same store, read by **another** root as an additional store
 (`--storage-opt additionalimagestore=…`): `podman images` lists both images as
 read-only, and `podman run` starts one. That is what the store atomos writes
 is held to (§7), with an image whose layers take files away (whiteouts) among
-the cases.
+the cases. An image folded into one layer — what Q-177 asks about — runs from
+such a store as well: measured with `redis:7-alpine`, seven layers folded into
+one, the configuration still listing the seven.
 
 atomos already fetches a registry's image and checks every blob against its
 digest (`atomos-oci`, the base image); the store is that image's layers
@@ -48,7 +51,8 @@ file as the base image's is (§13).
 ## The order it is built in
 
 1. **The store**: a writer for the layout above, held to Podman reading it as
-   an additional store and running from it.
+   an additional store and running from it — a layer per image or a layer per
+   layer, as Q-177 answers.
 2. **The block and its check**: `containers` and `pod`, the image by a
    reference the lock file pins by digest.
 3. **The module**: Podman from Debian, the store in the image and named in

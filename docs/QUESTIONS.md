@@ -1282,3 +1282,37 @@ c. **pasta, in user mode**: no kernel rule at all; a published port is a
 **My recommendation: a** — the firewall is the one place what reaches the
 machine is decided, and a published port is a forwarding the ruleset already
 knows how to write and limit (`forwards-port`, the prober's).
+
+## Q-177 — How a layer that takes files away is kept in the store
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-10-18 |
+| **Area** | Containers (Q-142); [the plan](planning/containers.md); the squashfs writer ([decision 0005](decisions/0005-own-squashfs-writer.md)) |
+| **Status** | open |
+
+A layer takes away what a layer under it has with a whiteout. Podman's store
+keeps each layer as a directory overlayfs stacks at run time, and overlayfs
+reads a whiteout as a character device numbered 0:0 in the upper directory.
+The image tree and the squashfs writer hold no device at all: the rootless
+sandbox could not have made one, so an image holding one would describe
+something the build never saw (decision 0005).
+
+a. **One layer per image**: the image's layers folded into one tree, as the
+   base image is folded today — no whiteout is left to keep. Nothing is shared
+   between two images built on the same base; the store's one layer is
+   atomos's own, its digest the folded tree's.
+b. **A layer per layer, whiteouts as the devices overlayfs reads**: the tree
+   and the squashfs writer learn one kind of device, a whiteout, as decision
+   0005's one exception; layers two images share are stored once.
+
+**Measured** (Podman 5.4.2): `redis:7-alpine`, seven layers, folded into one
+and written into a store by hand — `layers.json` with the one layer's id,
+digest and size, its `diff` and short link, the image's configuration and
+manifests as Podman wrote them, still listing the seven — is listed read-only
+by another root and runs (`redis-server --version`). Podman needs neither the
+layer's tar-split nor its work directories to run it.
+
+**My recommendation: a** — it runs, it changes nothing decided, and a
+machine with containers enough on one base for b to matter says so in the
+summary's line of what the images cost.
