@@ -137,16 +137,16 @@ leave behind:
   until it stops` — which systemd says on the console and in the journal at
   every boot that makes one (Q-049).
 - **Kept, where the machine has a pool** and its vault opens at boot (Q-128).
-  The agent marks every entry the vault's runtime half holds, at
-  `/run/atomos-agent/kept/<entry>`, before it says it is ready; the key is made
-  only where `ssh_host_ed25519_key` is not marked, after the agent, and the
-  same unit then runs `atomos-agent keep ssh_host_ed25519_key
-  /etc/ssh/ssh_host_ed25519_key` (`ExecStartPost=`): the agent keeps it,
+  The keyring marks every entry the vault's runtime half holds, at
+  `/run/atomos-keyring/kept/<entry>`, before it says it is ready; the key is made
+  only where `ssh_host_ed25519_key` is not marked, after the keyring, and the
+  same unit then runs `atomos-keyring keep ssh_host_ed25519_key
+  /etc/ssh/ssh_host_ed25519_key` (`ExecStartPost=`): the keyring keeps it,
   written to the pool before it answers, and the file and its public half are
   taken away. `sshd` is never pointed at a disk: a drop-in
   beside Debian's unit, `ssh.service.d/20-atomos-host-key.conf`, says
-  `LoadCredential=ssh_host_ed25519_key:/run/atomos-agent/give`, systemd asks
-  the agent for it whenever `sshd` starts, and `HostKey` names
+  `LoadCredential=ssh_host_ed25519_key:/run/atomos-keyring/give`, systemd asks
+  the keyring for it whenever `sshd` starts, and `HostKey` names
   `/run/credentials/ssh.service/ssh_host_ed25519_key`, which is in memory and
   `sshd`'s alone. Which unit is given and which keeps is the table
   `/etc/atomos/credentials.d/ssh` (`0600`), and nothing else is either.
@@ -240,10 +240,10 @@ about either.
 | No `etc/ssh/ssh_host_*` left in the image | The one thing a host key may never be is shared |
 | `ssh.service.wants/sshd-keygen.service` exists, and the drop-in resets the conditions, asks the packaged unit's other two again, and `ConditionPathExists=!/etc/ssh/ssh_host_ed25519_key` | The machine makes its own keys, on any boot that has none |
 | With a pool or without, the command is replaced — an empty `ExecStart=`, then `ssh-keygen -q -t ed25519` — and the fragment has one `HostKey` | One key, Ed25519 |
-| Without a pool: `HostKey /etc/ssh/ssh_host_ed25519_key`, no keeper, no table, no credential, nothing asked of the agent, and the unit says the key lasts until the machine stops | A machine that keeps nothing hands nothing anywhere, and says so |
-| With a pool and a vault: the unit also asks `!/run/atomos-agent/kept/ssh_host_ed25519_key`, runs after the agent and hands what it made over (`ExecStartPost=`); the table, `0600`, gives `ssh.service` its credential and lets `sshd-keygen.service` keep it | Made once, kept, and by nothing else |
+| Without a pool: `HostKey /etc/ssh/ssh_host_ed25519_key`, no keeper, no table, no credential, nothing asked of the keyring, and the unit says the key lasts until the machine stops | A machine that keeps nothing hands nothing anywhere, and says so |
+| With a pool and a vault: the unit also asks `!/run/atomos-keyring/kept/ssh_host_ed25519_key`, runs after the keyring and hands what it made over (`ExecStartPost=`); the table, `0600`, gives `ssh.service` its credential and lets `sshd-keygen.service` keep it | Made once, kept, and by nothing else |
 | With a pool or without, the keygen's hardening drop-in: `ProtectSystem=strict`, `ReadWritePaths=/etc/ssh`, `AF_UNIX` alone, no capability, no device | Root, but nothing of root's beyond the files it makes |
-| `LoadCredential=ssh_host_ed25519_key:/run/atomos-agent/give` in a drop-in, `HostKey /run/credentials/ssh.service/ssh_host_ed25519_key`, and no `/etc/systemd/system/ssh.service` | Given from the vault, never to a disk; Debian's unit untouched |
+| `LoadCredential=ssh_host_ed25519_key:/run/atomos-keyring/give` in a drop-in, `HostKey /run/credentials/ssh.service/ssh_host_ed25519_key`, and no `/etc/systemd/system/ssh.service` | Given from the vault, never to a disk; Debian's unit untouched |
 | A configuration that gains a pool changes both steps' keys | A machine that starts keeping its key is not served the server that read it from `/etc/ssh` (§13) |
 | `/usr/lib/openssh/sftp-server` and `/etc/ssh/sshd_config` are still there | A file a package installed is not this project's to delete |
 | `/etc/nftables.conf` has `iifname "private" tcp dport 22 accept` with its reason, and no `dport 22` without the block | The port is the block's statement, though the firewall writes it |
@@ -315,7 +315,7 @@ refuses it otherwise, naming the three ways.
 
 **A host key in the vault the build carries is refused.** A name is in one half
 of the vault or the other: an entry `ssh_host_ed25519_key` in the configuration's
-vault is one the agent will not keep beside it, and `sshd-keygen.service`
+vault is one the keyring will not keep beside it, and `sshd-keygen.service`
 fails at every boot saying so. Take it out of the vault; the machine makes its
 own.
 

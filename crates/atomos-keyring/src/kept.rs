@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The machine's runtime vault, where the agent keeps what the machine makes
+//! The machine's runtime vault, where the keyring keeps what the machine makes
 //! itself (Q-128, decision 0033): a file on the first pool, in a subvolume of
 //! its own -- or, where that pool is not there, in memory for this boot
-//! alone, which the agent says.
+//! alone, which the keyring says.
 //!
 //! Beside it, for each entry it holds, an empty file in a directory of
 //! marks: what a unit's condition asks before it makes something the vault
@@ -22,7 +22,7 @@ pub const FILE: &str = "vault";
 
 /// Where an empty file says the runtime vault holds an entry: what a unit's
 /// condition asks before it makes something the vault keeps.
-pub const MARKS: &str = "/run/atomos-agent/kept";
+pub const MARKS: &str = "/run/atomos-keyring/kept";
 
 /// Where the runtime vault lives.
 #[derive(Debug, Clone, PartialEq, Eq)]

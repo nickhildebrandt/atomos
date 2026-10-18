@@ -260,7 +260,7 @@ impl Config {
     }
 
     /// The pool this machine keeps its runtime vault on (Q-128): its first,
-    /// where its vault opens at boot -- the agent that opens it is what keeps
+    /// where its vault opens at boot -- the keyring that opens it is what keeps
     /// it. None for a stateless machine, and for one whose vault nothing
     /// opens at boot yet.
     #[must_use]

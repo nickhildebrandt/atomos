@@ -3,14 +3,14 @@
 //! Determines the public address and keeps the record current.
 //!
 //! A service of its own on the target system, not a thread in
-//! [`atomos-agent`](../atomos_agent/index.html). The agent answers a local
+//! [`atomos-keyring`](../atomos_keyring/index.html). The keyring answers a local
 //! socket and makes no outbound request; this one makes outbound requests and
 //! answers nothing. Keeping them apart means the process that talks to the
 //! outside has no reason to be reachable from anywhere (§5).
 //!
 //! It runs under systemd as a user of its own, with the rights it needs and no
 //! others, and it reaches the vault for **one** secret: the credential for the
-//! service whose record it updates, which the agent gives its unit and nobody
+//! service whose record it updates, which the keyring gives its unit and nobody
 //! else (Q-019, decision 0033).
 //!
 //! What it does, in a loop: learn the address -- from the public network's
@@ -228,10 +228,10 @@ fn shown(kept: Option<Ipv4Addr>) -> String {
     kept.map_or_else(|| "as it was".to_owned(), |address| address.to_string())
 }
 
-/// The secret, as the agent gave it the unit.
+/// The secret, as the keyring gave it the unit.
 fn secret() -> Result<String, String> {
     let directory = std::env::var_os("CREDENTIALS_DIRECTORY").ok_or(
-        "systemd handed the service no credentials; its unit loads the secret from the agent",
+        "systemd handed the service no credentials; its unit loads the secret from the keyring",
     )?;
     let path = std::path::Path::new(&directory).join(atomos_dyndns::CREDENTIAL);
     std::fs::read_to_string(&path)

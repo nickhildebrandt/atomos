@@ -27,7 +27,7 @@ struct Ready {
     read: Read,
     init: Vec<u8>,
     testd: Option<Vec<u8>>,
-    /// The agent and the vault it opens, for a vault that opens at boot.
+    /// The keyring and the vault it opens, for a vault that opens at boot.
     vaulted: Option<Carried>,
     named: placing::Named,
     registry: atomos_modulekit::Registry,
@@ -43,11 +43,11 @@ struct Ready {
     prepared: atomos_engine::build::Prepared,
 }
 
-/// The vault an image carries, and the agent that opens it at boot (Q-115) --
-/// with `atomos-dyndns`, whose secret the agent gives it, where the
+/// The vault an image carries, and the keyring that opens it at boot (Q-115) --
+/// with `atomos-dyndns`, whose secret the keyring gives it, where the
 /// configuration keeps its domain (Q-135).
 struct Carried {
-    agent: Vec<u8>,
+    keyring: Vec<u8>,
     dyndns: Option<Vec<u8>>,
     vault: String,
 }
@@ -56,7 +56,7 @@ impl Carried {
     /// As the engine takes it.
     fn delivered(&self) -> atomos_engine::deliver::Vaulted<'_> {
         atomos_engine::deliver::Vaulted {
-            agent: &self.agent,
+            keyring: &self.keyring,
             dyndns: self.dyndns.as_deref(),
             vault: &self.vault,
         }
@@ -128,7 +128,7 @@ fn ready(
             };
             let vaulted = match config.vault.as_ref().map(|vault| vault.value.unlock.value) {
                 Some(way) if way.opens_at_boot() => Some(Carried {
-                    agent: crate::shipped_program(asked.agent, crate::AGENT)?,
+                    keyring: crate::shipped_program(asked.keyring, crate::KEYRING)?,
                     vault: crate::vault::carried(path, way.as_str())?,
                     dyndns: config
                         .dyndns

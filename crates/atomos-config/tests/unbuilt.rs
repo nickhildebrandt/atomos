@@ -77,7 +77,7 @@ fn a_secret_is_missing_only_where_nothing_opens_the_vault_at_boot() {
 #[test]
 fn a_host_key_is_kept_only_where_the_vault_opens_at_boot() {
     // SSH and a pool: the key is kept in the vault's runtime half, which the
-    // agent that opens the vault keeps (Q-128). Where a TPM opens it, nothing
+    // keyring that opens the vault keeps (Q-128). Where a TPM opens it, nothing
     // does yet, and the machine makes a new key at every boot.
     let with = |machine: &str| {
         about(&format!(

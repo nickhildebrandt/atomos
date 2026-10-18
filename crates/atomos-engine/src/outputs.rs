@@ -382,8 +382,8 @@ vm:
 
     #[test]
     fn the_first_pool_holds_the_runtime_vault_where_the_vault_opens_at_boot() {
-        // Q-128: the agent's subvolume is made where the pool is made, on the
-        // first pool alone, and only for a machine whose vault an agent opens.
+        // Q-128: the keyring's subvolume is made where the pool is made, on the
+        // first pool alone, and only for a machine whose vault the keyring opens.
         let holds = |source: &str, which: usize| {
             layout(&config(source), b"a uki")
                 .expect("laid out")
@@ -393,7 +393,10 @@ vm:
                 .expect("made")
                 .pieces
                 .iter()
-                .any(|(_, bytes)| bytes.windows(12).any(|window| window == b"atomos-agent"))
+                .any(|(_, bytes)| {
+                    let name = atomos_config::schema::vault::RUNTIME_SUBVOLUME.as_bytes();
+                    bytes.windows(name.len()).any(|window| window == name)
+                })
         };
         let opening = format!(
             "{TWO_POOLS}networks:\n  - name: wan\n    role: consumer\n    address: pppoe\n    \

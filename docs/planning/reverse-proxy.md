@@ -24,7 +24,7 @@ service's `reachable_from` means once the proxy is there (Q-161).
    `ca_servers`.
 2. **Caddy, cut to atomos** (§12e). Debian's package, a Caddyfile the build
    writes, the server intermediate's key handed to Caddy as a credential by the
-   agent (decision 0033), the unit confined as every unit is, and §13's
+   keyring (decision 0033), the unit confined as every unit is, and §13's
    defaults: rate limits — the firewall's, per client, before Caddy sees a
    request — size limits, timeouts against slow clients, modern TLS, security
    headers, no directory listing, no version banner.

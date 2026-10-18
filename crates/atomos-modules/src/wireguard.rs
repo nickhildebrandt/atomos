@@ -5,7 +5,7 @@
 //!
 //! An access joins a network; it never creates one. Its tunnel is
 //! NetworkManager's profile, which the profiles' maker writes beside every
-//! other network's -- with its private key left to the vault's agent, which
+//! other network's -- with its private key left to the keyring, which
 //! answers NetworkManager with it, so that no file on the machine holds it
 //! (decision 0032). For a network of the VPN's own the tunnel is the network's
 //! interface; for a network with a wire it is an interface beside the wire's,

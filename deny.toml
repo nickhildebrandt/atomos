@@ -15,7 +15,7 @@ yanked = "deny"
 ignore = [
     # zbus 5's own parts, unmaintained as crates of their own since zbus 6
     # took them in (2026-10-17): not a vulnerability. zbus 6 drops the
-    # blocking API that CONTRIBUTING §15.8 grants zbus for -- the agent's own
+    # blocking API that CONTRIBUTING §15.8 grants zbus for -- the keyring's own
     # code stays synchronous -- so moving to it changes the terms of the
     # exception, which is the owner's to decide: Q-152. zbus 5 is still
     # fixed upstream until then.

@@ -31,9 +31,9 @@
 //!
 //! - **Where the key lives** is the machine's to say. One with a pool keeps it
 //!   ([Q-128](../../../docs/decisions/0033-the-runtime-vault.md)): the first
-//!   boot makes it, and the same unit hands it to the agent once made -- the
-//!   agent keeps it in the vault's runtime half, on the pool, and takes it from
-//!   `/etc/ssh` -- and from then on systemd asks the agent for it whenever
+//!   boot makes it, and the same unit hands it to the keyring once made -- the
+//!   keyring keeps it in the vault's runtime half, on the pool, and takes it from
+//!   `/etc/ssh` -- and from then on systemd asks the keyring for it whenever
 //!   `sshd` starts, into `sshd`'s own credential directory, in memory
 //!   (`LoadCredential=`, a drop-in beside Debian's unit, which stays as it
 //!   is). The unit that makes keys asks whether the vault holds one, so it is
@@ -112,7 +112,7 @@ const MADE: &str = "/etc/ssh/ssh_host_ed25519_key";
 const GIVEN: &str = "/run/credentials/ssh.service/ssh_host_ed25519_key";
 
 /// The table of who is given and who keeps the host key: this module's part
-/// of the agent's.
+/// of the keyring's.
 const TABLE: &str = "/etc/atomos/credentials.d/ssh";
 
 /// What a step says of where its host key is, by whether the machine keeps
@@ -332,7 +332,7 @@ impl Module for Ssh {
 
 /// The server, its host keys taken out again, and the unit that makes a
 /// machine's own key -- Ed25519 alone -- on its first boot, confined; and where
-/// the machine keeps it (Q-128), the same unit handing it to the agent, and
+/// the machine keeps it (Q-128), the same unit handing it to the keyring, and
 /// `sshd` given it from there.
 fn install_the_server(build: &mut Build<'_>, kept: bool) -> Result<(), Error> {
     apt::install(
@@ -409,9 +409,13 @@ fn make_the_key(image: &mut Rootfs, kept: bool) -> Result<(), Error> {
                 "Make this machine's SSH host key, which lasts until it stops"
             }),
             requires: &[],
-            // Asked only once the agent has said whether the vault holds one,
+            // Asked only once the keyring has said whether the vault holds one,
             // and handed to it once made: kept, and taken from /etc/ssh.
-            after: if kept { &["atomos-agent.service"] } else { &[] },
+            after: if kept {
+                &["atomos-keyring.service"]
+            } else {
+                &[]
+            },
             start: &make,
             then: if kept { &once_made } else { &[] },
             credentials: &[],
@@ -424,7 +428,7 @@ fn make_the_key(image: &mut Rootfs, kept: bool) -> Result<(), Error> {
             because: &[
                 "sshd-keygen makes this machine's host key on a boot that has none,",
                 "as root, in /etc/ssh, and -- where the machine keeps it -- hands it",
-                "to the agent over its socket. Nothing else, and no capability.",
+                "to the keyring over its socket. Nothing else, and no capability.",
             ],
             families: &["AF_UNIX"],
             capabilities: &[],
@@ -437,9 +441,9 @@ fn make_the_key(image: &mut Rootfs, kept: bool) -> Result<(), Error> {
     )
 }
 
-/// `sshd` given the key the vault keeps: systemd asks the agent for it
+/// `sshd` given the key the vault keeps: systemd asks the keyring for it
 /// whenever `sshd` starts, into `sshd`'s own credential directory, in memory --
-/// never back into `/etc/ssh` -- and the agent's table lets it, and lets the
+/// never back into `/etc/ssh` -- and the keyring's table lets it, and lets the
 /// unit that makes the key hand it over.
 fn give_the_kept_key(image: &mut Rootfs) -> Result<(), Error> {
     use atomos_config::schema::vault::GIVE;
@@ -449,12 +453,12 @@ fn give_the_kept_key(image: &mut Rootfs) -> Result<(), Error> {
             unit: UNIT,
             name: "20-atomos-host-key",
             because: &[
-                "The host key is the vault's (Q-128): systemd asks the agent for it",
+                "The host key is the vault's (Q-128): systemd asks the keyring for it",
                 "when sshd starts, into sshd's own credential directory.",
             ],
             description: None,
             requires: &[],
-            after: &["atomos-agent.service", KEYGEN],
+            after: &["atomos-keyring.service", KEYGEN],
             start: &[],
             then: &[],
             credentials: &[(ED25519, GIVE)],

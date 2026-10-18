@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The vault's passphrase from a credential systemd hands the agent: on a
+//! The vault's passphrase from a credential systemd hands the keyring: on a
 //! virtual machine, the one the hypervisor passes as `atomos.vault` (Q-123).
 //!
 //! systemd puts a unit's credentials in a directory of their own and names it
@@ -20,9 +20,9 @@ pub(crate) const NAME: &str = "atomos.vault";
 /// Why a credential gave no passphrase.
 #[derive(Debug, thiserror::Error)]
 pub(crate) enum Missing {
-    /// systemd handed the agent no credentials at all.
+    /// systemd handed the keyring no credentials at all.
     #[error(
-        "systemd handed the agent no credentials; the unit imports `{NAME}`, so the hypervisor did not pass it"
+        "systemd handed the keyring no credentials; the unit imports `{NAME}`, so the hypervisor did not pass it"
     )]
     NoDirectory,
     /// The credential is not among them.
@@ -62,7 +62,7 @@ mod tests {
 
     fn holding(name: &str, value: Option<&[u8]>) -> std::path::PathBuf {
         let path =
-            std::env::temp_dir().join(format!("atomos-agent-cred-{name}-{}", std::process::id()));
+            std::env::temp_dir().join(format!("atomos-keyring-cred-{name}-{}", std::process::id()));
         let _ = fs::remove_dir_all(&path);
         fs::create_dir_all(&path).expect("a directory of the test's own");
         if let Some(value) = value {

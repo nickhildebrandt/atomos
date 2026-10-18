@@ -717,7 +717,7 @@ fn a_wireguard_network_of_its_own_is_its_tunnel_and_on_no_socket() {
     }
     assert!(
         !tunnel.contents.contains("private-key="),
-        "no key in it: the vault's agent answers with it"
+        "no key in it: the keyring answers with it"
     );
     // No socket: no name given to any, and nothing in the settings for it.
     assert!(

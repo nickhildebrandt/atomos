@@ -29,14 +29,14 @@ What the build writes for it:
   never a secret.
 - **Its unit**, `atomos-dyndns.service`, through [`systemd-unit`](systemd-unit.md)
   and so under the baseline every unit carries.
-- **The agent's table** for it, `/etc/atomos/credentials.d/dyndns`: the unit's
+- **The keyring's table** for it, `/etc/atomos/credentials.d/dyndns`: the unit's
   credential `secret` is the vault entry the block names — the password, or the
   key — and nothing else is given it.
 - **Debian's certificates** (`ca-certificates`), where it speaks HTTPS — to a
   dyndns2 provider, or to `address_from` — in a step of its own, so a provider
   changed is not a package installed again.
 
-The program is one atomos ships beside `atomos-agent`, and the build puts it
+The program is one atomos ships beside `atomos-keyring`, and the build puts it
 into the image with the vault it needs — beside the `atomos` binary in a
 release, or named with `atomos build --dyndns` ([the CLI](../cli.md)).
 
@@ -82,7 +82,7 @@ Decided here and not offered:
 - **Declares** [`system-file`](system-file.md), [`systemd-unit`](systemd-unit.md)
   and [`apt`](apt.md).
 - **Needs** the instance's `domain`, a `public: true` network or `address_from`,
-  and a `vault:` that opens at boot — the agent gives the program its secret;
+  and a `vault:` that opens at boot — the keyring gives the program its secret;
   the check refuses the block without them.
 - **Nothing** without a `dyndns` block: no step, no package, no file.
 
@@ -99,8 +99,8 @@ the kernel, and the firewall lets out what the machine starts.
   security` scores it 1.7 watching the interface and 1.6 asking
   `address_from`; it is held under 2.0
   (`hardening:confined/atomos-dyndns.service`).
-- **The secret on no disk.** systemd asks the vault's agent for it as the unit
-  starts, into the unit's own credential directory, in memory; the agent gives
+- **The secret on no disk.** systemd asks the keyring for it as the unit
+  starts, into the unit's own credential directory, in memory; the keyring gives
   it to that unit alone, by the table.
 - **The sockets it needs and no others**: the internet for the provider, local
   sockets, and netlink only where it watches the interface.
@@ -120,7 +120,7 @@ request and its return codes, which say whether to go on, wait or stop.
 
 | For | Decision | Why |
 | --- | --- | --- |
-| Security | The secret a credential the agent gives the unit | No file on the machine holds it, and no other unit can ask for it |
+| Security | The secret a credential the keyring gives the unit | No file on the machine holds it, and no other unit can ask for it |
 | Security | An answer believed only when signed over the request | An unsigned "refused" is as much anybody's as an unsigned "done" |
 | Security | A message id from the system's randomness | Nobody between can make an answer that matches |
 | Stability | Updated only when the address changed, and at most once a minute | A provider counts repeated updates as abuse and blocks the name; a link that flaps would otherwise be an update each time |
@@ -146,8 +146,8 @@ as the address they ended with, when the minute is over
 | --- | --- |
 | The settings the build writes are read by the program's own reader, and every claim of what the program read is in what it says it read — and none of another configuration's | What the build writes is what the program does, and a claim that held whatever it read would prove nothing |
 | The claim of the address learned asks the journal for the line the program says it with | Two halves of one sentence, held together |
-| The unit runs the program, is given the secret from the agent's socket, reaches the internet, and netlink only where it watches the interface | What it needs, and only where it needs it |
-| The agent's table gives the unit the block's entry and nothing else, root's alone | The one secret, to the one unit |
+| The unit runs the program, is given the secret from the keyring's socket, reaches the internet, and netlink only where it watches the interface | What it needs, and only where it needs it |
+| The keyring's table gives the unit the block's entry and nothing else, root's alone | The one secret, to the one unit |
 | `ca-certificates` comes with dyndns2 or `address_from`, and not with RFC 2136 alone | HTTPS needs it; TSIG is all the trust RFC 2136 needs |
 | A machine that keeps no domain has none of it; a step that says nowhere the address comes from, or a protocol the program does not speak, is refused | Nothing without the block, and nothing the planner does not produce |
 | `systemd_analyze_scores_the_unit_under_its_ceiling` (oracle) | Both shapes of the unit under 2.0 |
@@ -160,7 +160,7 @@ as the address they ended with, when the minute is over
 | `dyndns:reads/interface` | L3 | The address is the public network's own, as the kernel announces it |
 | `dyndns:learns/<network>` | L3 | And what the program learned there is the address the interface has — what `ip` answers, a PPPoE session's included — said once each time it changes |
 | `dyndns:reads/address_from`, `dyndns:reads/every` | L3 | Or what `address_from` answers, asked every `every` |
-| `dyndns:given` | L3 | The unit holds a secret in its credential directory — which only the agent can have given it |
+| `dyndns:given` | L3 | The unit holds a secret in its credential directory — which only the keyring can have given it |
 | `hardening:confined/atomos-dyndns.service`, `hardening:running/atomos-dyndns.service` | L3 | It runs, under its ceiling |
 
 **Not asked yet:** that the record is kept — the provider's answer, which only
@@ -236,6 +236,6 @@ dyndns:
 
 - [the plan](../planning/dyndns.md) — how it is built, step by step
 - [decision 0038](../decisions/0038-the-dyndns-program.md) — the program, and what it is held to
-- [atomos-agent](../boot/atomos-agent.md) — what gives it its secret
+- [atomos-keyring](../boot/atomos-keyring.md) — what gives it its secret
 - [systemd-unit](systemd-unit.md) — the baseline its unit is written under
 - [the prober](../planning/the-prober.md) — which is to stand for the provider (Q-169, Q-170)

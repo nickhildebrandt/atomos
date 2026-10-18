@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! Telling systemd how the agent is: ready once the vault is open, so that
-//! whatever waits for the agent waits for an open vault, and a status line
+//! Telling systemd how the keyring is: ready once the vault is open, so that
+//! whatever waits for the keyring waits for an open vault, and a status line
 //! `systemctl status` shows in the meantime.
 //!
 //! The protocol is one datagram to the socket systemd names in
@@ -12,7 +12,7 @@ use std::io;
 use std::os::unix::net::{SocketAddr, UnixDatagram};
 
 /// Sends `state` -- lines such as `READY=1` or `STATUS=...` -- to `socket`,
-/// the value of `NOTIFY_SOCKET`. Without one, as when the agent is not run by
+/// the value of `NOTIFY_SOCKET`. Without one, as when the keyring is not run by
 /// systemd, there is nobody to tell and nothing is sent.
 pub(crate) fn notify(socket: Option<&str>, state: &str) -> io::Result<()> {
     let Some(socket) = socket.filter(|socket| !socket.is_empty()) else {
@@ -41,7 +41,8 @@ mod tests {
 
     #[test]
     fn the_state_reaches_a_socket_by_its_path() {
-        let path = std::env::temp_dir().join(format!("atomos-agent-notify-{}", std::process::id()));
+        let path =
+            std::env::temp_dir().join(format!("atomos-keyring-notify-{}", std::process::id()));
         let _ = std::fs::remove_file(&path);
         let listening = UnixDatagram::bind(&path).expect("a socket to tell");
         notify(path.to_str(), "READY=1\nSTATUS=open").expect("told");
@@ -54,7 +55,7 @@ mod tests {
     #[test]
     fn the_state_reaches_a_socket_by_its_abstract_name() {
         use std::os::linux::net::SocketAddrExt as _;
-        let name = format!("atomos-agent-notify-{}", std::process::id());
+        let name = format!("atomos-keyring-notify-{}", std::process::id());
         let listening = UnixDatagram::bind_addr(
             &SocketAddr::from_abstract_name(name.as_bytes()).expect("a name"),
         )

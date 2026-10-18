@@ -1,4 +1,4 @@
-# atomos-agent
+# atomos-keyring
 
 The one process on a running machine that holds its vault open (Q-115), in the
 image wherever the vault opens at boot. It starts before anything that needs a
@@ -9,9 +9,9 @@ only then. A vault that does not open is never worked around: a wrong
 passphrase is asked again, anything else halts the machine with the reason on
 its console.
 
-Once it is open, the agent opens the machine's runtime vault on the first pool
+Once it is open, the keyring opens the machine's runtime vault on the first pool
 — or makes it, on a first boot — and answers: NetworkManager for the secrets
-its profiles leave to an agent ([decision 0032](../decisions/0032-networkmanager-asks-the-agent.md)),
+its profiles leave to an agent ([decision 0032](../decisions/0032-networkmanager-asks-the-keyring.md)),
 systemd for the credentials of the units it starts — `sshd`'s host key,
 [`atomos-dyndns`](../modules/dyndns.md)'s secret — and the units that hand it
 something to keep ([decision 0033](../decisions/0033-the-runtime-vault.md)) —
@@ -19,7 +19,7 @@ each as the tables the build wrote say, and nobody else.
 
 ## Its unit
 
-`/etc/systemd/system/atomos-agent.service`, written by the build: root — what
+`/etc/systemd/system/atomos-keyring.service`, written by the build: root — what
 it reads and writes is root's, the vault, the runtime vault and the
 credentials systemd keeps — with nothing a root process could otherwise do.
 
@@ -52,7 +52,7 @@ offline.
 | Speed | Nothing to change | It waits on its sockets and answers a handful of requests at boot |
 
 `systemd-analyze security` scores it **0.9** ("SAFE"): 1.1 before the two
-additions. The ceiling is **1.2**, `AGENT_EXPOSURE`, the room a systemd update
+additions. The ceiling is **1.2**, `KEYRING_EXPOSURE`, the room a systemd update
 moving a weight needs, as the other daemons' ceilings have. An oracle scores
 the unit as each way of opening writes it, offline, in the mechanism stage.
 
@@ -60,10 +60,10 @@ the unit as each way of opening writes it, offline, in the mechanism stage.
 
 | Claim | Level | What is asked |
 | --- | --- | --- |
-| `vault:held_open/<way>` | L3 | The agent says the vault is open ([decision 0031](../decisions/0031-the-vault-opened-at-boot.md)) |
+| `vault:held_open/<way>` | L3 | The keyring says the vault is open ([decision 0031](../decisions/0031-the-vault-opened-at-boot.md)) |
 | `vault:opened_by/<way>`, `vault:not_opened_halts/<way>` | L2 | Its unit opens it the configured way, and a vault that does not open halts the machine |
-| `hardening:confined/atomos-agent.service` | L3 | `systemd-analyze security --threshold=12 atomos-agent.service` passes on the running machine |
-| `hardening:running/atomos-agent.service` | L3 | `systemctl show --property=ActiveState` says `ActiveState=active` |
+| `hardening:confined/atomos-keyring.service` | L3 | `systemd-analyze security --threshold=12 atomos-keyring.service` passes on the running machine |
+| `hardening:running/atomos-keyring.service` | L3 | `systemctl show --property=ActiveState` says `ActiveState=active` |
 
 ## Related
 

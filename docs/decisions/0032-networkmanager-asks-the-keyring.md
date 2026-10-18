@@ -1,4 +1,4 @@
-# 0032 — NetworkManager asks the agent
+# 0032 — NetworkManager asks the keyring
 
 **Date:** 2026-10-11 · **Status:** accepted · **Questions:** Q-115, Q-120 ·
 **Plan:** [the vault at boot](../planning/the-vault-at-boot.md), piece 2
@@ -10,7 +10,7 @@ reference in the configuration, and its profile leaves it to an agent
 (`password-flags=1`, `psk-flags=1`), never holding it.
 [Decision 0031](0031-the-vault-opened-at-boot.md) opened the vault at boot;
 nothing yet answered NetworkManager when it asked for those secrets. The owner
-decided how the agent speaks to it (Q-120): D-Bus, through `zbus`, under a §14
+decided how the keyring speaks to it (Q-120): D-Bus, through `zbus`, under a §14
 exception as narrow as `atomos-oci`'s — "`zbus` and its executor, in the
 secret agent alone, for the D-Bus traffic with NetworkManager alone".
 
@@ -27,8 +27,8 @@ machine's name and the network's, it is the image's profile's before anything
 else could make a connection with it — so no connection made later can ask for
 this secret by taking its name.
 
-**The agent answers NetworkManager and nobody else.** Once the vault is open
-and systemd told so, an agent with a table connects to the system bus, serves
+**The keyring answers NetworkManager and nobody else.** Once the vault is open
+and systemd told so, the keyring, with a table, connects to the system bus, serves
 `org.freedesktop.NetworkManager.SecretAgent` at
 `/org/freedesktop/NetworkManager/SecretAgent`, and registers with
 NetworkManager's agent manager as `org.atomos.vault` — again whenever
@@ -40,28 +40,28 @@ new one — the one given was refused — it answers the same: the vault holds t
 one there is, and how often a refused password is tried is NetworkManager's
 retry policy. Saving and deleting secrets are refused: the vault is written
 where the configuration is, not on the machine (piece 5). Without a table — no
-profile leaves a secret to an agent — the agent never touches the bus.
+profile leaves a secret to an agent — the keyring never touches the bus.
 
 A table that is not one the profiles' maker writes, or one naming an entry the
-vault does not hold, stops the agent and so the machine, with the reason: the
+vault does not hold, stops the keyring and so the machine, with the reason: the
 build wrote it and checked the names, and anything else is a fault.
 
 Each answer goes to the journal by network and setting — "NetworkManager was
 given the secret of external, pppoe.password" — never with the secret. That
 line is what the claim `networks:secret_from_vault/<name>` (L3) looks for,
-derived where the vault opens at boot. Once NetworkManager accepted the agent,
-the agent's status says so — "NetworkManager asks it for its networks'
+derived where the vault opens at boot. Once NetworkManager accepted the keyring,
+the keyring's status says so — "NetworkManager asks it for its networks'
 secrets" — which is the claim `vault:known_to_networkmanager` (L3). The two are
 apart because NetworkManager asks for a PPPoE password only when the session's
 authentication needs it, after a server answered its discovery: a machine
-whose provider is down knows the agent and has been given nothing.
+whose provider is down knows the keyring and has been given nothing.
 
 **The exception, as narrow as it was granted** — CONTRIBUTING §15.8. `zbus`
 5.19 with no default features and its blocking API, its executor its own
-(`async-io`), never tokio, in `atomos-agent` alone; the agent's own code
+(`async-io`), never tokio, in `atomos-keyring` alone; the keyring's own code
 declares nothing `async`, and §14's check refuses `zbus` and its executor in
 any other crate. The secret passes through zbus's buffers on its way to
-NetworkManager, which the agent cannot wipe, and is in NetworkManager's memory
+NetworkManager, which the keyring cannot wipe, and is in NetworkManager's memory
 afterwards anyway.
 
 `zbus` brings two procedural macros still written against `syn` 2 beside the
@@ -72,7 +72,7 @@ no binary, so the two behaviours §4's rule keeps out of one binary cannot meet
 in one. Any other duplicate still fails.
 
 **A library beside the program**, as `atomos-init` has: the table and the
-D-Bus agent are `atomos-agent`'s library, so that a test can put the agent on
+D-Bus agent are `atomos-keyring`'s library, so that a test can put the keyring on
 a bus of its own; the program's paths are the image's, and only a file under
 `tests/` may start a bus (§3).
 
@@ -80,7 +80,7 @@ a bus of its own; the program's paths are the image's, and only a file under
 
 | Crate | For | Why this one |
 | --- | --- | --- |
-| `zbus` | NetworkManager's secret agent protocol over D-Bus | Pure Rust, the ecosystem's D-Bus, static with musl; its blocking API keeps the agent synchronous. The alternative is the protocol by hand — the wire format, authentication, marshalling, signals — in the one process that holds the keys. Dropping it means writing that, or giving NetworkManager its secrets some other way it does not have |
+| `zbus` | NetworkManager's secret agent protocol over D-Bus | Pure Rust, the ecosystem's D-Bus, static with musl; its blocking API keeps the keyring synchronous. The alternative is the protocol by hand — the wire format, authentication, marshalling, signals — in the one process that holds the keys. Dropping it means writing that, or giving NetworkManager its secrets some other way it does not have |
 
 ## Alternatives
 
@@ -90,7 +90,7 @@ a bus of its own; the program's paths are the image's, and only a file under
 - **Write the secrets into the profiles at boot.** A secret on a file system,
   which `password-flags=1` exists to avoid.
 - **Look the uuid up from the machine's name at boot** instead of a table. The
-  agent would compute what the build already computed, from a name it would
+  keyring would compute what the build already computed, from a name it would
   have to read and trust, and the setting each secret is in would be the
   agent's knowledge of every kind of profile rather than the profiles'.
 
@@ -99,7 +99,7 @@ a bus of its own; the program's paths are the image's, and only a file under
 The table's reader refuses every malformed line by its number. The profiles'
 maker writes the table with the profiles' own uuids, and none where nothing is
 left to an agent. A test starts `dbus-daemon` on a socket of its own and plays
-NetworkManager on it: the agent registers once NetworkManager is there and
+NetworkManager on it: the keyring registers once NetworkManager is there and
 again when it comes back, answers the PPPoE password and the WLAN passphrase,
 refuses a setting or profile the table does not name and an entry that is not
 text, refuses saving and deleting, and refuses a stranger — which, with the
@@ -109,7 +109,7 @@ through a datagram socket — PPPoE discovery, LCP, PAP, IPCP — and lets in th
 fixture's account with the password the test put in the vault, and nothing
 else. Both vault QEMU tests, by the hypervisor's credential and by the
 passphrase, require every claim the image makes but the first boot's:
-NetworkManager took the agent, asked it for the password once the provider
+NetworkManager took the keyring, asked it for the password once the provider
 answered, was given it, and the session came up with it — the public route
 through it and the name servers it handed out with it — and the password never
 reached the console. One machine negotiates its authentication and the other

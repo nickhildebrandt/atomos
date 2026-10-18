@@ -73,8 +73,8 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     out
 }
 
-/// That NetworkManager was given the network's secret by the vault's agent
-/// (decision 0032), as the agent says each time it gives one -- by network
+/// That NetworkManager was given the network's secret by the keyring
+/// (decision 0032), as the keyring says each time it gives one -- by network
 /// and setting, never with the secret. Only where the vault opens at boot: a
 /// vault nothing opens gives nothing.
 fn secret_from_vault(config: &Config, network: &Network) -> Option<Expectation> {
@@ -106,7 +106,7 @@ fn secret_from_vault(config: &Config, network: &Network) -> Option<Expectation> 
         check: Check::CommandOutputContains {
             argv: [
                 "journalctl",
-                "--unit=atomos-agent.service",
+                "--unit=atomos-keyring.service",
                 "--output=cat",
                 "--no-pager",
             ]

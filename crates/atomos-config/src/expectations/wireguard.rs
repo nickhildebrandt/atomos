@@ -4,7 +4,7 @@
 //!
 //! Asked of the kernel with `wg`, which the module installs beside the
 //! access: the interface answers on its port; it holds a key — which only the
-//! vault's agent can have given NetworkManager, since no file holds it; each
+//! keyring can have given NetworkManager, since no file holds it; each
 //! peer is let in with its key and from its own address alone, and is routed
 //! to through the tunnel; and the interface filters what arrives on it
 //! loosely, as what a tunnel carries beside an ordinary network has to be
@@ -60,7 +60,7 @@ fn of_the_tunnel(access: &WireGuard, device: &str) -> Vec<Expectation> {
         id: format!("wireguard:keyed/{network}"),
         level: Level::Three,
         origin: joined.clone(),
-        // A key as `wg` prints one: the vault's, handed over by its agent.
+        // A key as `wg` prints one: the vault's, handed over by the keyring.
         check: Check::CommandSucceeds {
             argv: vec![
                 "sh".to_owned(),

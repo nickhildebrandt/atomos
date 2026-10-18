@@ -147,7 +147,7 @@ program carrying a C library of its own. It follows that:
   Debian ships.
 
 **Status:** the static musl programs (`atomos-init`, `atomos-testd`, the
-agent, `atomos-dyndns`) and the bundled libraries move with
+keyring, `atomos-dyndns`) and the bundled libraries move with
 [round 14's W2](docs/planning/round-14.md#w2--dependencies-and-linking); until then the
 `deps` stage holds the old form.
 
@@ -277,7 +277,7 @@ that of 2026-10-11 that made the template engine atomos's own, decision 0030).
 That
 is the bar: a crate is added because a responsibility is genuinely new, not
 because something was convenient to put somewhere. `atomos-dyndns` is the
-example — it could have gone into `atomos-agent`, and did not, so that the agent
+example — it could have gone into `atomos-keyring`, and did not, so that the keyring
 stays a process that answers a local socket and never makes an outbound request.
 
 The last two came in together and for opposite reasons. **`atomos-settings` is a
@@ -303,7 +303,7 @@ interface in the same crate as a file format is a crate nobody can test.
 | `atomos-init` | PID 1 inside the image |
 | `atomos-testd` | Assertion daemon inside the guest |
 | `atomos-vault` | Secrets, keys, TPM |
-| `atomos-agent` | The open vault on a running machine (Q-115), and the runtime Unix socket: networks, WireGuard profiles, access |
+| `atomos-keyring` | The open vault on a running machine (Q-115), and the runtime Unix socket: networks, WireGuard profiles, access |
 | `atomos-dyndns` | Determines the public address and keeps the record current |
 | `atomos-settings` | The settings file: the machine's own bindings, with a parser and a writer |
 | `atomos-installer` | The program that assigns hardware and writes those bindings, with its terminal interface |
@@ -320,7 +320,7 @@ Dependency direction is a rule the pipeline enforces, not an intention:
   the SDK and its consumers are one unit and third-party modules become
   impossible.
 - `atomos-modules` depends on `atomos-modulekit`, never the other way round.
-- `atomos-init`, `atomos-testd`, `atomos-vault`, `atomos-agent` and
+- `atomos-init`, `atomos-testd`, `atomos-vault`, `atomos-keyring` and
   `atomos-dyndns` depend on nothing from the build side. They run on the target
   system and must stay small and independently auditable.
 - `atomos-settings` depends on nothing at all. It is a file format, and both
@@ -1765,7 +1765,7 @@ same account is one declaration rather than six. Where that declaration sits in
 the schema is [Q-058](docs/QUESTIONS.md).
 
 Our own on-target programs are the reason it matters as much as the operator's
-services: the agent, the dynamic DNS client and whatever comes next each reach
+services: the keyring, the dynamic DNS client and whatever comes next each reach
 for exactly one secret and one socket (Q-019), and an account bounded the same
 way every time is what makes that sentence checkable.
 
@@ -2212,10 +2212,10 @@ nothing else speaks HTTP without the same treatment — no async type crosses th
 crate boundary, and every wait is bounded on purpose. Most of a build's traffic
 is apt's, inside the sandbox, where apt decides.
 
-On a running machine the vault's agent speaks D-Bus with NetworkManager
+On a running machine the keyring speaks D-Bus with NetworkManager
 through `zbus` and its executor, the one other place async runs (§15.8, Q-120).
-Its blocking API keeps the agent's own code synchronous: what is async runs
-inside the library, and nothing async crosses into the agent.
+Its blocking API keeps the keyring's own code synchronous: what is async runs
+inside the library, and nothing async crosses into the keyring.
 
 The build runs **linearly** to begin with. Parallelism arrives only when a
 measurement shows it pays, and then as its own, evidenced step.
@@ -2239,7 +2239,7 @@ gone with the rest.
 
 **Enforcement:** the `contract` stage fails on `async fn`, `.await`, or an async
 runtime dependency outside `atomos-oci`, and on a public `async fn` inside it;
-on `zbus` or its executor in any crate but `atomos-agent`, and on zbus asked
+on `zbus` or its executor in any crate but `atomos-keyring`, and on zbus asked
 for tokio there.
 
 ## §14a Every target is optimised for where it runs
@@ -2421,14 +2421,14 @@ There are exactly **nine** granted exceptions, and all nine are named here:
    therefore
    writes a wrapper script we never see.
 
-8. **The vault's agent may speak D-Bus through `zbus` and its executor** —
-   in `atomos-agent` alone, for its traffic with NetworkManager alone (Q-120).
+8. **The keyring may speak D-Bus through `zbus` and its executor** —
+   in `atomos-keyring` alone, for its traffic with NetworkManager alone (Q-120).
 
    NetworkManager asks for a secret its profile leaves to an agent over
    D-Bus, and only there; `zbus` is that protocol written once, in Rust,
-   static with musl. Its blocking API keeps the agent's own code synchronous:
+   static with musl. Its blocking API keeps the keyring's own code synchronous:
    what is async runs inside the library, on an executor of its own and never
-   tokio, and nothing async crosses into the agent. The narrowness is the
+   tokio, and nothing async crosses into the keyring. The narrowness is the
    point — this is the process that holds the vault's keys as root, and its
    audit surface stays as small as it can be.
 

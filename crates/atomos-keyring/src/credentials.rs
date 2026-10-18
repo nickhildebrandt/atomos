@@ -12,7 +12,7 @@
 //! ```
 //!
 //! `give` a unit a credential -- by the name its `LoadCredential=` asks for
-//! it -- from an entry; `keep` an entry a unit hands the agent, in the
+//! it -- from an entry; `keep` an entry a unit hands the keyring, in the
 //! machine's runtime vault. Names only, never a secret. Nothing not in the
 //! table is given or kept, whoever asks.
 

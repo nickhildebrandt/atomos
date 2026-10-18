@@ -175,7 +175,7 @@ fn the_unit_is_given_the_secret_and_reaches_what_it_needs_to() {
         "DynamicUser=yes".to_owned(),
         // The provider, and the kernel's announcements of the interface.
         "RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK".to_owned(),
-        "After=network-online.target atomos-agent.service".to_owned(),
+        "After=network-online.target atomos-keyring.service".to_owned(),
         "ProtectSystem=strict".to_owned(),
     ] {
         assert!(
@@ -200,7 +200,7 @@ fn the_unit_is_given_the_secret_and_reaches_what_it_needs_to() {
 }
 
 #[test]
-fn the_agent_gives_the_unit_the_entry_the_block_names_and_nothing_else() {
+fn the_keyring_gives_the_unit_the_entry_the_block_names_and_nothing_else() {
     let keyed = build(KEYED, &Recording::default());
     let table = text(&keyed, "/etc/atomos/credentials.d/dyndns");
     let lines: Vec<&str> = table

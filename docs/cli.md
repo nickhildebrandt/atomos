@@ -478,7 +478,7 @@ then they are the operator's, made with OpenSSL.
 | `--fresh` | Do every step again and fetch everything again — the base image and every package. What the steps produce is kept, so the next build is warm; the packages are fetched past the shared package cache and not kept in it ([the sandbox](build/sandbox.md)) |
 | `--test` | The same image with a serial console, the journal on it, and the [daemon](boot/testd.md) that answers this image's own claims |
 | `--testd` | Where that daemon is. Defaults to `atomos-testd` beside this program |
-| `--agent` | The program that opens the machine's vault at boot and holds it, for a vault that opens by its passphrase or by the hypervisor ([the agent](boot/atomos-agent.md)). Defaults to `atomos-agent` beside this program |
+| `--keyring` | The program that opens the machine's vault at boot and holds it, for a vault that opens by its passphrase or by the hypervisor ([the keyring](boot/atomos-keyring.md)). Defaults to `atomos-keyring` beside this program |
 | `--dyndns` | The program that keeps the instance's domain pointing at the machine, for a configuration with a `dyndns` block ([dyndns](modules/dyndns.md)). Defaults to `atomos-dyndns` beside this program |
 
 **What it needs:** a network, once, for the base image and for the packages the
@@ -492,13 +492,13 @@ cannot: it is what says, later, which image this one was built on.
 range in `/etc/subuid`, which is what the [sandbox](build/sandbox.md) runs in.
 A machine without one is told so by name.
 
-**Where `atomos-init` comes from**, and `atomos-testd`, `atomos-agent` and
+**Where `atomos-init` comes from**, and `atomos-testd`, `atomos-keyring` and
 `atomos-dyndns` with it. They are this project's own programs, so they cannot
 come out of a Debian archive the way the kernel and the EFI stub do. A release
 puts them beside the `atomos` binary and that is where this looks; a working
 copy builds them the way they ship — `cargo build -p atomos-init --release
 --target x86_64-unknown-linux-musl` — and passes `--init`, `--testd`,
-`--agent` or `--dyndns`. Each is asked for only by a configuration that needs
+`--keyring` or `--dyndns`. Each is asked for only by a configuration that needs
 it. Each is checked before it is used: there is no
 loader and no library where they run, so a dynamically linked one would fail at
 boot, on somebody else's machine, with no shell and a kernel message that says

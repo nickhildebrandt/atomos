@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The agent on a bus of its own, asked by a NetworkManager of its own: the
+//! The keyring on a bus of its own, asked by a NetworkManager of its own: the
 //! secret agent's protocol from the other end, with no NetworkManager -- and
 //! no machine's bus -- anywhere near.
 //!
@@ -15,8 +15,8 @@ use std::process::{Child, Command, Stdio};
 use std::sync::{Arc, mpsc};
 use std::time::{Duration, Instant};
 
-use atomos_agent::networkmanager::{self, IDENTIFIER};
-use atomos_agent::secrets::{self, Table};
+use atomos_keyring::networkmanager::{self, IDENTIFIER};
+use atomos_keyring::secrets::{self, Table};
 use atomos_vault::{Cost, Vault};
 use secrecy::SecretBox;
 use zbus::blocking::Connection;
@@ -41,7 +41,7 @@ struct Bus {
 impl Bus {
     fn start(name: &str) -> Self {
         let directory =
-            std::env::temp_dir().join(format!("atomos-agent-{name}-{}", std::process::id()));
+            std::env::temp_dir().join(format!("atomos-keyring-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&directory);
         std::fs::create_dir_all(&directory).expect("a directory for the bus");
         let socket = directory.join("bus");
@@ -105,7 +105,7 @@ impl AgentManager {
     }
 }
 
-/// A NetworkManager on `bus`: the name held, the agent manager served.
+/// A NetworkManager on `bus`: the name held, the keyring manager served.
 fn network_manager(bus: &Bus, registered: mpsc::Sender<(String, String)>) -> Connection {
     zbus::blocking::connection::Builder::address(bus.address.as_str())
         .and_then(|builder| {
@@ -146,7 +146,7 @@ fn table() -> Table {
     .expect("a table")
 }
 
-/// The agent, answering on `bus` from its own thread; `known` is told each
+/// The keyring, answering on `bus` from its own thread; `known` is told each
 /// time NetworkManager took it.
 fn agent(bus: &Bus, known: mpsc::Sender<()>) {
     let address = bus.address.clone();
@@ -157,7 +157,7 @@ fn agent(bus: &Bus, known: mpsc::Sender<()>) {
     });
 }
 
-/// What `asker` is answered when it asks the agent at `agent` for the
+/// What `asker` is answered when it asks the keyring at `agent` for the
 /// `setting` secrets of the profile `uuid`.
 fn ask(
     asker: &Connection,
@@ -214,13 +214,13 @@ fn network_manager_is_answered_for_the_secrets_the_table_names() {
     let bus = Bus::start("answered");
     let (known, taken) = mpsc::channel();
     agent(&bus, known);
-    // The agent is there before NetworkManager, as at boot: it waits.
+    // The keyring is there before NetworkManager, as at boot: it waits.
     std::thread::sleep(Duration::from_millis(300));
     let (registered, registrations) = mpsc::channel();
     let nm = network_manager(&bus, registered);
     let (agent_name, identifier) = registrations
         .recv_timeout(PATIENCE)
-        .expect("the agent registers once NetworkManager is there");
+        .expect("the keyring registers once NetworkManager is there");
     assert_eq!(identifier, IDENTIFIER);
     taken.recv_timeout(PATIENCE).expect("and says it was taken");
 
@@ -293,7 +293,7 @@ fn nobody_but_network_manager_is_answered() {
     let _nm = network_manager(&bus, registered);
     let (agent_name, _) = registrations
         .recv_timeout(PATIENCE)
-        .expect("the agent registers");
+        .expect("the keyring registers");
     let stranger = bus.connect();
     assert_eq!(
         ask(&stranger, &agent_name, EXTERNAL, "pppoe").expect_err("a stranger"),
@@ -315,7 +315,7 @@ fn network_manager_coming_back_is_registered_with_again() {
     let gone = first.unique_name().map(ToString::to_string);
     drop(first);
 
-    // Another NetworkManager -- a restart -- knows nothing of the agent until
+    // Another NetworkManager -- a restart -- knows nothing of the keyring until
     // it registers again; the one that went is no longer answered.
     let second = network_manager(&bus, registered);
     let (agent_name, _) = registrations

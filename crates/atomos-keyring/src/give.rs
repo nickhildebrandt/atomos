@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! What the agent gives the units systemd starts (Q-128): an entry of the
+//! What the keyring gives the units systemd starts (Q-128): an entry of the
 //! vault, as a credential.
 //!
-//! A unit says `LoadCredential=<credential>:/run/atomos-agent/give`, and when
+//! A unit says `LoadCredential=<credential>:/run/atomos-keyring/give`, and when
 //! it starts, systemd connects here and reads the credential into that unit's
 //! own credential directory -- in memory, never on a disk, and the unit's
 //! alone. Which unit is asking, systemd says in the name it gives its end of
@@ -28,7 +28,7 @@ use crate::credentials::Table;
 use crate::kept::Kept;
 
 /// Where systemd asks.
-pub const SOCKET: &str = "/run/atomos-agent/give";
+pub const SOCKET: &str = "/run/atomos-keyring/give";
 
 /// How long a credential may take to be read before the connection is let
 /// go: systemd reads at once.
@@ -64,12 +64,12 @@ pub fn serve(listener: &UnixListener, giver: &Giver) {
             Ok(stream)
         }) {
             Ok(mut stream) => match give(&mut stream, giver) {
-                Ok(said) => eprintln!("<6>atomos-agent: {said}"),
+                Ok(said) => eprintln!("<6>atomos-keyring: {said}"),
                 // Closed with nothing written: the unit's credential is
                 // empty, never somebody else's.
-                Err(why) => eprintln!("<4>atomos-agent: a credential was not given: {why}"),
+                Err(why) => eprintln!("<4>atomos-keyring: a credential was not given: {why}"),
             },
-            Err(error) => eprintln!("<4>atomos-agent: a connection for a credential: {error}"),
+            Err(error) => eprintln!("<4>atomos-keyring: a connection for a credential: {error}"),
         }
     }
 }

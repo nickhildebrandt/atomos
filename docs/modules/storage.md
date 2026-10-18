@@ -48,9 +48,9 @@ journal: a subvolume `atomos-journal` — a name with a hyphen, which no
 subvolume a configuration declares can have — that this module mounts at
 `/var/log/journal` with the pool's others, `noexec` as well
 ([`journal`](journal.md)). And where the vault opens at boot, the first pool
-also holds the runtime vault: a subvolume `atomos-agent`, mounted at
-`/var/lib/atomos-agent/vault` for the agent alone, `nodev`, `nosuid` and
-`noexec`. The build writes that mount with the agent's unit
+also holds the runtime vault: a subvolume `atomos-keyring`, mounted at
+`/var/lib/atomos-keyring/vault` for the keyring alone, `nodev`, `nosuid` and
+`noexec`. The build writes that mount with the keyring's unit
 ([decision 0033](../decisions/0033-the-runtime-vault.md)). Both are made where
 the build makes a virtual machine's pool, which is why its first pool holds at
 most fifteen of the configuration's own subvolumes — fourteen where the vault

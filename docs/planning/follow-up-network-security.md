@@ -331,7 +331,7 @@ how. They write interface files throughout; that is exactly what we do through
 NetworkManager. dnsmasq shows that DNS resolution and the DHCP server for the
 internal network belong together.
 
-What the agent should watch for of its own accord:
+What the keyring should watch for of its own accord:
 
 - A simulator that is friendlier than the original is worse than no test.
 - With every new check: does it report the error where the user wrote it, or

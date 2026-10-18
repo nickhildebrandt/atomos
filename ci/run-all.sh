@@ -415,10 +415,10 @@ check_no_async() {
         action "keep the runtime inside; expose blocking functions"
     fi
 
-    # §15.8: zbus and its executor, in the vault's agent alone (Q-120), and
-    # through its blocking API there -- the agent's own code declares nothing
+    # §15.8: zbus and its executor, in the keyring alone (Q-120), and
+    # through its blocking API there -- the keyring's own code declares nothing
     # async, which the check above holds it to like every other crate.
-    local dbus_crate="crates/atomos-agent"
+    local dbus_crate="crates/atomos-keyring"
     while IFS= read -r manifest; do
         local crate_dir; crate_dir="$(dirname "$(rel "$manifest")")"
         if [ "$crate_dir" = "$dbus_crate" ]; then
@@ -428,9 +428,9 @@ check_no_async() {
             continue
         fi
         grep -qE '^[[:space:]]*(zbus|zvariant|async-io|async-executor)[[:space:]]*(=|\.)' "$manifest" || continue
-        fail "$(rel "$manifest") pulls in zbus or its executor (§15.8 grants them to atomos-agent alone)"
+        fail "$(rel "$manifest") pulls in zbus or its executor (§15.8 grants them to atomos-keyring alone)"
     done < <(crate_manifests)
-    note "the tree outside atomos-oci is synchronous, and D-Bus is the agent's alone"
+    note "the tree outside atomos-oci is synchronous, and D-Bus is the keyring's alone"
 }
 
 check_allow_comments() {
@@ -478,9 +478,9 @@ check_dependency_direction() {
         "atomos-init:"
         "atomos-testd:"
         "atomos-vault:"
-        # The agent holds the open vault (Q-115): the vault's own reader, and
+        # The keyring holds the open vault (Q-115): the vault's own reader, and
         # nothing from the build side.
-        "atomos-agent: atomos-vault"
+        "atomos-keyring: atomos-vault"
         "atomos-dyndns:"
         # A file format, read by the installer, by the build for a machine whose
         # wiring is known in advance, and by the target at every boot. It
@@ -1171,7 +1171,7 @@ check_one_way_of_speaking() {
     # an image answer a serial line or a socket rather than a person, and are
     # the named exception; so is the one line the inside of the build sandbox
     # says to the build that started it, which that build says as a warning.
-    local exempt='^crates/atomos-(output|tui|init|testd|agent|dyndns)/'
+    local exempt='^crates/atomos-(output|tui|init|testd|keyring|dyndns)/'
     local printing='(^|[^[:alnum:]_])(e?print(ln)?|dbg)!|std::io::std(out|err)\(\)[[:space:]]*\.(write|lock)|write(ln)?![[:space:]]*\([[:space:]]*(std::)?io::std(out|err)\(\)'
     local notice='writeln!\(std::io::stderr\(\), "\{NOTICE\}\{text\}"\)'
     local inspected=0
@@ -1879,7 +1879,7 @@ stage_mechanism() {
         # And systemd's own measure of what a daemon of Debian's may do once
         # atomos's drop-in is laid over it, held under its ceiling (Q-091).
         "atomos-modules:systemd-analyze:systemd_analyze_scores"
-        # And the vault's agent, whose unit the build writes confined.
+        # And the keyring, whose unit the build writes confined.
         "atomos-engine:systemd-analyze:systemd_analyze_scores"
         # The programs that read the other files a build writes, each asked
         # about its own (§7). sshd also wants a host key to start from, which
@@ -2446,10 +2446,10 @@ stage_effect() {
     # directory, which made the acceptance tests pass most of the time. And
     # atomos-testd with it, which the test images carry: one built by hand
     # some time before is a daemon that answers the claims as it did then.
-    # And atomos-agent, which an image whose vault opens at boot carries, and
+    # And atomos-keyring, which an image whose vault opens at boot carries, and
     # atomos-dyndns, which one that keeps its domain carries beside it.
-    if ! cargo_step "atomos-init, atomos-testd, atomos-agent and atomos-dyndns, the way they ship" cargo \
-         cargo build --quiet -p atomos-init -p atomos-testd -p atomos-agent -p atomos-dyndns \
+    if ! cargo_step "atomos-init, atomos-testd, atomos-keyring and atomos-dyndns, the way they ship" cargo \
+         cargo build --quiet -p atomos-init -p atomos-testd -p atomos-keyring -p atomos-dyndns \
          --release --target x86_64-unknown-linux-musl; then
         return
     fi

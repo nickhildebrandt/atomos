@@ -174,7 +174,7 @@ const SYSTEM_PATHS: &[&str] = &[
     "/sbin",
     "/sys",
     "/usr",
-    "/var/lib/atomos-agent",
+    "/var/lib/atomos-keyring",
     "/var/lib/dpkg",
     "/var/log/journal",
 ];

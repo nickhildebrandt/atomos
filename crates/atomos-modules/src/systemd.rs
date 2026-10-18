@@ -84,7 +84,7 @@ pub struct Service {
     pub environment: BTreeMap<String, String>,
     /// What systemd reads into the unit's own credential directory as it
     /// starts it: the credential's name, and where it is read from -- a file,
-    /// or a socket that answers with it, as the vault's agent does (decision
+    /// or a socket that answers with it, as the keyring does (decision
     /// 0033). In memory, the service's alone, and gone when it stops.
     pub credentials: Vec<(String, String)>,
     /// What it may reach over the network.

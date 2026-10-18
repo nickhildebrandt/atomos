@@ -2,12 +2,12 @@
 
 11 October 2026 · decomposition, not a decision
 
-The owner has decided how a machine opens its vault (Q-115), how the secret
-agent speaks to NetworkManager and how a virtual machine opens unattended
+The owner has decided how a machine opens its vault (Q-115), how the keyring
+speaks to NetworkManager and how a virtual machine opens unattended
 (Q-120), and what the configuration says about it (Q-123, whose configuration
 half is built). The vault's file and cryptography are built too
 ([decision 0012](../decisions/0012-the-vault-format.md), [0019](../decisions/0019-the-vault-sealed-whole.md)).
-When this was written nothing that runs on the machine was: `atomos-agent` was
+When this was written nothing that runs on the machine was: `atomos-keyring` was
 a stub, no image carried a vault, and the two network secrets a configuration
 routes through the vault reached nothing. Pieces 1, 2, 4 and 5 are built.
 
@@ -23,13 +23,13 @@ which.
   at a build, and the check step reads only the names (0012) — so it cannot
   carry a subset. What a stolen image holds is what a stolen vault file holds:
   the names, and entries sealed under a key the image does not have.
-- **The agent asks systemd's password agents itself.** §3 forbids our code to
+- **The keyring asks systemd's password agents itself.** §3 forbids our code to
   call a program, `systemd-ask-password` included; systemd's
   [password agent protocol](https://systemd.io/PASSWORD_AGENTS/) is a file in
-  `/run/systemd/ask-password` and a datagram socket, which the agent speaks
+  `/run/systemd/ask-password` and a datagram socket, which the keyring speaks
   directly. Debian's console agent answers on the console; the image adds the
   same agent on the serial line, which Q-115 names.
-- **The agent runs as root, early, and alone with the keys** (Q-115, Q-120):
+- **The keyring runs as root, early, and alone with the keys** (Q-115, Q-120):
   ordered before NetworkManager, `Type=notify` so that what waits for it waits
   for an open vault, and confined as every unit is (§12).
 - **A vault that does not open stops the machine and says why** (Q-115, §6a):
@@ -39,7 +39,7 @@ which.
 
 ## The pieces
 
-### 1. The image carries the vault, and the agent opens it
+### 1. The image carries the vault, and the keyring opens it
 
 **Built** ([decision 0031](../decisions/0031-the-vault-opened-at-boot.md)), and
 proven on a booted machine both ways: from the credential the harness hands
@@ -48,9 +48,9 @@ it, and with the harness typing at the prompt on the serial line.
 - A step that puts the vault file into the image when the configuration
   references an entry, its content in the step's cache key (the vault beside
   the configuration is a file the build reads, §13).
-- The unit `atomos-agent.service`, and with `passphrase` the serial line's
+- The unit `atomos-keyring.service`, and with `passphrase` the serial line's
   password agent.
-- The agent: the passphrase from the password agents, or — with `hypervisor` —
+- The keyring: the passphrase from the password agents, or — with `hypervisor` —
   the credential `atomos.vault` systemd imports from the hypervisor (SMBIOS
   type 11, Q-123); then `Vault::open`, then ready. `tpm` waits for the
   installer (piece 3).
@@ -61,25 +61,25 @@ it, and with the harness typing at the prompt on the serial line.
 - The `vault.unlock` field gets its claims, and leaves
   [`unassertable-schema-fields.md`](../unassertable-schema-fields.md).
 
-### 2. NetworkManager asks, and the agent answers
+### 2. NetworkManager asks, and the keyring answers
 
-**Built** ([decision 0032](../decisions/0032-networkmanager-asks-the-agent.md)),
+**Built** ([decision 0032](../decisions/0032-networkmanager-asks-the-keyring.md)),
 and proven on a booted machine both ways against a provider in the harness:
-NetworkManager asks the agent for the PPPoE password, is given it, and the
+NetworkManager asks the keyring for the PPPoE password, is given it, and the
 session comes up with it.
 
 - `zbus` and its executor enter as the narrow exception Q-120 names
   (CONTRIBUTING §15.8): in the secret agent alone, for the D-Bus traffic with
   NetworkManager alone, held there by `ci/run-all.sh`.
 - The profiles' maker writes which profile's which secret is which vault
-  entry; the agent answers NetworkManager's `GetSecrets` for those and nothing
+  entry; the keyring answers NetworkManager's `GetSecrets` for those and nothing
   else, and only to NetworkManager.
 - The harness is the provider: a PPPoE concentrator of its own on the card's
   datagram socket, which lets in that account with that password alone.
 
 ### 3. A TPM seals it, with the installer
 
-`LoadCredentialEncrypted=` hands the agent the opening key the installer sealed
+`LoadCredentialEncrypted=` hands the keyring the opening key the installer sealed
 (Q-115). Built with the installer, which is what writes the credential, and
 proven with a software TPM in the harness.
 
@@ -88,9 +88,9 @@ proven with a software TPM in the harness.
 **Built** ([decision 0033](../decisions/0033-the-runtime-vault.md)). The table
 of entries and the units allowed them, the socket, and the kernel's word for
 who is on the other end (Q-115). The way a service is given its entry is
-systemd's own (Q-128): `LoadCredential=` names the agent's socket, systemd asks
+systemd's own (Q-128): `LoadCredential=` names the keyring's socket, systemd asks
 when the unit starts — from the unit's own process, as root, in the unit's
-control group — and the agent answers the unit the table allows, which it
+control group — and the keyring answers the unit the table allows, which it
 knows from the name systemd gives its end and the kernel's word that the
 process is in that unit. Built with its first customer, `sshd`'s host key,
 because a socket with no client is a protocol nobody has held to anything.
@@ -103,7 +103,7 @@ with a pool boots twice from one disk and is shown the same host key from
 outside both times, made once. Writes to the vault on the machine (Q-016): a
 subvolume of its own on the first pool, a master key wrapped by one derived
 from the build-time vault's, and the host key — Ed25519 alone — handed to
-`sshd` as a systemd credential through the agent's socket. An installed
+`sshd` as a systemd credential through the keyring's socket. An installed
 machine's pool waits for the installer.
 
 ## What is blocked on what

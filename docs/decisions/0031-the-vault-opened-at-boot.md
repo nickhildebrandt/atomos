@@ -6,7 +6,7 @@ Q-123 · **Plan:** [the vault at boot](../planning/the-vault-at-boot.md), piece 
 ## Context
 
 The owner decided how a machine opens its vault (Q-115): an early unit of
-atomos's asks, `atomos-agent` holds the open vault, a seal that does not open
+atomos's asks, `atomos-keyring` holds the open vault, a seal that does not open
 stops the machine and says why. A virtual machine may open it from a
 credential its hypervisor passes, holding the passphrase (Q-120, Q-123). The
 vault's file and cryptography were built ([0012](0012-the-vault-format.md),
@@ -22,38 +22,38 @@ names and entries sealed under a key it does not have. A build without the
 vault beside its configuration is refused before anything is fetched: the
 machine would stop at its first boot.
 
-**`atomos-agent` is shipped as `atomos-init` and `atomos-testd` are**, a static
-binary found beside `atomos` or named by `--agent`, put in at
-`/usr/lib/atomos/atomos-agent` by a stage of its own after the kernel is
+**`atomos-keyring` is shipped as `atomos-init` and `atomos-testd` are**, a static
+binary found beside `atomos` or named by `--keyring`, put in at
+`/usr/lib/atomos/atomos-keyring` by a stage of its own after the kernel is
 taken out and before the tree is audited. It opens the vault the one way its
 unit names and tells systemd it is ready only then:
 
 - `passphrase`: it asks systemd's password agents itself — a question file in
   `/run/systemd/ask-password` and a datagram socket for the answer — because
   §3 forbids our code to call `systemd-ask-password`. The answer comes to a
-  socket in the agent's runtime directory, which only root may enter, so
+  socket in the keyring's runtime directory, which only root may enter, so
   nothing else can hand it a passphrase to try. The console's agent asks where
   the kernel's console is; an image whose console is not the serial line runs
   systemd's own agent on `ttyS0` as well (Q-115 names both). A wrong
   passphrase is asked again: the derivation is the delay.
 - `hypervisor`: systemd imports the credential `atomos.vault` from SMBIOS
-  type 11 and hands it to the agent alone (`ImportCredential=`). One line
+  type 11 and hands it to the keyring alone (`ImportCredential=`). One line
   break at its end is not part of the passphrase, which nobody types with one.
 - `tpm`: not yet. The installer seals the key, and is not built; until then
-  the image does not carry the agent, and the summary says the vault is not
+  the image does not carry the keyring, and the summary says the vault is not
   opened at boot.
 
-**The unit is written by hand, as `atomos-testd`'s is**: the agent runs as
+**The unit is written by hand, as `atomos-testd`'s is**: the keyring runs as
 root (Q-120), and the unit module offers no root service, on purpose (§12). It
 is confined by what it is written with — no capability, `AF_UNIX` alone, the
 file system read-only but for the one directory a question goes in, no new
 privileges, a system call filter, no core dump — ordered before NetworkManager,
 `Type=notify`, and **`FailureAction=halt`**: a vault that does not open stops
-the machine with the reason on its console, and so does an agent that dies
+the machine with the reason on its console, and so does a keyring that dies
 holding it. No retry by another way, and no restart that could ask a person
 again behind a machine that already came up without its secrets.
 
-**Its claims**: the agent says the vault is open (L3), its unit opens it the
+**Its claims**: the keyring says the vault is open (L3), its unit opens it the
 configured way and no other (L2), and a failure halts (L2). `vault.unlock` is
 no longer a field the image cannot assert.
 
@@ -64,8 +64,8 @@ no longer a field the image cannot assert.
   the place a vault keeps it from.
 - **Run `systemd-ask-password` from the unit** (`ExecStartPre=`) and hand the
   passphrase over a file or a pipe. A secret on a file system, or a second
-  process holding it; and the agent speaking the protocol is a page of code.
-- **Restart the agent on failure.** A crash after the vault opened would bring
+  process holding it; and the keyring speaking the protocol is a page of code.
+- **Restart the keyring on failure.** A crash after the vault opened would bring
   back a prompt nobody is at, or a credential that has not changed; halting
   says what happened.
 - **The unit module's `Service`, extended by a root user.** Its reason for not
@@ -74,7 +74,7 @@ no longer a field the image cannot assert.
 
 ## What checks it
 
-The agent's own tests play a password agent against the protocol and a
+The keyring's own tests play a password agent against the protocol and a
 credential directory against the reader. The engine's tests hold the unit to
 its lines for each way and the stage to its place. On a booted machine, the
 QEMU test `a_virtual_machine_opens_its_vault_from_its_hypervisor` builds a VM
@@ -84,5 +84,5 @@ reason on its console and answers nothing. And
 `a_machine_asks_for_its_vault_s_passphrase_until_it_is_the_one` builds the
 same VM opening by its passphrase: the harness, which types on the serial line,
 answers the console's password agent first with a wrong passphrase, which is
-asked again, then with the right one. That proof found what the agent's own
+asked again, then with the right one. That proof found what the keyring's own
 tests had not: systemd's agents end every passphrase with a NUL.

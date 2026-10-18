@@ -264,7 +264,7 @@ fn everything_a_rich_caller_needs_reaches_the_unit() {
         after: vec!["network-online.target".to_owned()],
         wants: vec!["network-online.target".to_owned()],
         requires: vec!["postgresql.service".to_owned()],
-        credentials: vec![("secret".to_owned(), "/run/atomos-agent/give".to_owned())],
+        credentials: vec![("secret".to_owned(), "/run/atomos-keyring/give".to_owned())],
         ..plain()
     }
     .wanted_by("multi-user.target");
@@ -282,7 +282,10 @@ fn everything_a_rich_caller_needs_reaches_the_unit() {
     assert_eq!(rendered["After"], "network-online.target");
     assert_eq!(rendered["Requires"], "postgresql.service");
     assert_eq!(rendered["WantedBy"], "multi-user.target");
-    assert_eq!(rendered["LoadCredential"], "secret:/run/atomos-agent/give");
+    assert_eq!(
+        rendered["LoadCredential"],
+        "secret:/run/atomos-keyring/give"
+    );
 }
 
 #[test]
@@ -920,15 +923,15 @@ fn what_a_unit_cannot_say_is_refused_rather_than_misread() {
             "the directory",
         ),
         (
-            credential("a/b", "/run/atomos-agent/give"),
+            credential("a/b", "/run/atomos-keyring/give"),
             "credential \"a/b\"",
         ),
         (
-            credential("a:b", "/run/atomos-agent/give"),
+            credential("a:b", "/run/atomos-keyring/give"),
             "credential \"a:b\"",
         ),
         (
-            credential("..", "/run/atomos-agent/give"),
+            credential("..", "/run/atomos-keyring/give"),
             "credential \"..\"",
         ),
         (credential("secret", "run/give"), "\"run/give\""),
@@ -1173,12 +1176,12 @@ fn every_shape() -> Vec<Service> {
         }
         .wanted_by("multi-user.target"),
         program("unix").reaching(Network::Unix),
-        // A credential the vault's agent gives, read from a socket; one with
+        // A credential the keyring gives, read from a socket; one with
         // a `%`, which systemd would otherwise read as a specifier; and the
         // kernel asked over netlink.
         Service {
             credentials: vec![
-                ("secret".to_owned(), "/run/atomos-agent/give".to_owned()),
+                ("secret".to_owned(), "/run/atomos-keyring/give".to_owned()),
                 ("other".to_owned(), "/etc/credstore/100%".to_owned()),
             ],
             netlink: true,
@@ -1469,7 +1472,12 @@ const MAKE: &[&str] = &[
     "-f",
     "/etc/ssh/a b",
 ];
-const HAND_OVER: &[&str] = &["/usr/lib/atomos/atomos-agent", "keep", "k", "/etc/ssh/a b"];
+const HAND_OVER: &[&str] = &[
+    "/usr/lib/atomos/atomos-keyring",
+    "keep",
+    "k",
+    "/etc/ssh/a b",
+];
 
 fn keygen_changed() -> Changed<'static> {
     Changed {
@@ -1477,11 +1485,11 @@ fn keygen_changed() -> Changed<'static> {
         name: "20-atomos-test",
         because: &["Made otherwise.", "", "And handed over."],
         description: Some("Make it, 100% sure"),
-        requires: &["atomos-agent.service"],
-        after: &["atomos-agent.service"],
+        requires: &["atomos-keyring.service"],
+        after: &["atomos-keyring.service"],
         start: MAKE,
         then: &[HAND_OVER],
-        credentials: &[("k", "/run/atomos-agent/give")],
+        credentials: &[("k", "/run/atomos-keyring/give")],
     }
 }
 
@@ -1516,15 +1524,15 @@ fn a_change_replaces_the_command_rather_than_adding_one() {
             "# And handed over.",
             "[Unit]",
             "Description=Make it, 100%% sure",
-            "Requires=atomos-agent.service",
-            "After=atomos-agent.service",
+            "Requires=atomos-keyring.service",
+            "After=atomos-keyring.service",
             "[Service]",
             // The package's command reset first: a drop-in's is otherwise
             // run after it.
             "ExecStart=",
             "ExecStart=/usr/bin/ssh-keygen -q -N \"\" -C \"it\\'s 100%% $$HOME\" -f \"/etc/ssh/a b\"",
-            "ExecStartPost=/usr/lib/atomos/atomos-agent keep k \"/etc/ssh/a b\"",
-            "LoadCredential=k:/run/atomos-agent/give",
+            "ExecStartPost=/usr/lib/atomos/atomos-keyring keep k \"/etc/ssh/a b\"",
+            "LoadCredential=k:/run/atomos-keyring/give",
         ],
         "{written}"
     );
@@ -1543,7 +1551,7 @@ fn a_change_of_one_part_writes_that_part_alone() {
     assert!(!written.contains("[Unit]"), "{written}");
     assert!(!written.contains("ExecStart"), "{written}");
     assert!(
-        written.contains("[Service]\nLoadCredential=k:/run/atomos-agent/give\n"),
+        written.contains("[Service]\nLoadCredential=k:/run/atomos-keyring/give\n"),
         "{written}"
     );
     // And one of the description alone has no service part at all.
@@ -1567,7 +1575,7 @@ fn a_change_of_one_part_writes_that_part_alone() {
         ..keygen_changed()
     });
     assert!(
-        written.contains("[Unit]\nRequires=atomos-agent.service\n"),
+        written.contains("[Unit]\nRequires=atomos-keyring.service\n"),
         "{written}"
     );
     assert!(!written.contains("After="), "{written}");
@@ -1724,11 +1732,11 @@ fn systemd_reads_a_change_as_it_was_written() {
     let lines: Vec<&str> = unit.lines().map(str::trim).collect();
     assert!(lines.contains(&"Description: Make it, 100% sure"), "{unit}");
     assert!(
-        lines.contains(&"After: atomos-agent.service (origin-file)"),
+        lines.contains(&"After: atomos-keyring.service (origin-file)"),
         "{unit}"
     );
     assert!(
-        lines.contains(&"Requires: atomos-agent.service (origin-file)"),
+        lines.contains(&"Requires: atomos-keyring.service (origin-file)"),
         "{unit}"
     );
     // One command where the package had one, and then the hand-over: each

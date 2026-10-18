@@ -43,7 +43,7 @@
 //!
 //! **Beside the profiles, a table** of which vault entry each secret they
 //! leave to an agent is (decision 0032): the profile's uuid, the setting and
-//! key NetworkManager asks by, and the entry's name -- which the vault's agent
+//! key NetworkManager asks by, and the entry's name -- which the keyring
 //! reads to know what it may answer, and to whom.
 
 use std::fmt::Write as _;
@@ -76,7 +76,7 @@ pub struct Wlan {
     /// Its SSID.
     pub ssid: String,
     /// The vault entry its passphrase is: the profile leaves the passphrase
-    /// to the vault's agent, which answers with that entry.
+    /// to the keyring, which answers with that entry.
     pub entry: String,
 }
 
@@ -97,7 +97,7 @@ pub enum Address {
         /// The one way it proves who it is, or none to negotiate.
         authentication: Option<Authentication>,
         /// The vault entry its password is: the profile leaves the password
-        /// to the vault's agent, which answers with that entry.
+        /// to the keyring, which answers with that entry.
         entry: String,
     },
 }
@@ -116,7 +116,7 @@ pub struct Tunnel {
     /// The UDP port it answers on, from the public network.
     pub port: u16,
     /// The vault entry its private key is: the profile leaves the key to the
-    /// vault's agent, which answers with that entry.
+    /// keyring, which answers with that entry.
     pub entry: String,
     /// The devices that may join: each one's public key, and the address it
     /// sends from.
@@ -222,7 +222,7 @@ pub enum Unbound {
 const KEYFILES: &str = "etc/NetworkManager/system-connections";
 
 /// Where the table of which secret is which vault entry goes: where the
-/// vault's agent reads it (`atomos-agent`'s `secrets::TABLE`).
+/// keyring reads it (`atomos-keyring`'s `secrets::TABLE`).
 const SECRETS: &str = "etc/atomos/secrets";
 
 /// Where the `.link` files go: read by `systemd-udevd` at every boot, before

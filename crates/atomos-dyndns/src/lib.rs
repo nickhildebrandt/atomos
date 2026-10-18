@@ -15,7 +15,7 @@ pub mod tsig;
 pub mod update;
 pub mod wire;
 
-/// The credential the vault's agent gives its unit, in the directory systemd
+/// The credential the keyring gives its unit, in the directory systemd
 /// names in `$CREDENTIALS_DIRECTORY`: the password, or the key.
 pub const CREDENTIAL: &str = "secret";
 

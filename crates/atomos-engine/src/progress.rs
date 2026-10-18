@@ -70,7 +70,7 @@ pub(crate) struct At {
     /// The plan's first step; the rest follow it.
     pub(crate) steps: usize,
     pub(crate) kernel: usize,
-    /// Putting the vault and its agent in, for a vault that opens at boot.
+    /// Putting the vault and the keyring in, for a vault that opens at boot.
     pub(crate) vault: Option<usize>,
     /// Fitting a test image out, for a test.
     pub(crate) fitting: Option<usize>,
@@ -84,7 +84,7 @@ pub(crate) struct At {
 
 impl Stages {
     /// The stages of a build of this plan, carrying a vault or not -- and with
-    /// it `atomos-dyndns`, whose secret the vault's agent gives it, or not --
+    /// it `atomos-dyndns`, whose secret the keyring gives it, or not --
     /// fitted out for a test or not, written in these formats.
     pub(crate) fn of(
         plan: &Plan,
@@ -117,9 +117,9 @@ impl Stages {
         let kernel = next("Extract kernel for boot image".to_owned());
         let vault = vaulted.then(|| {
             next(if dyndns {
-                "Install the vault, the agent that opens it and atomos-dyndns".to_owned()
+                "Install the vault, the keyring that opens it and atomos-dyndns".to_owned()
             } else {
-                "Install the vault and the agent that opens it".to_owned()
+                "Install the vault and the keyring that opens it".to_owned()
             })
         });
         let fitting = test.then(|| next("Install test daemon and expectations".to_owned()));

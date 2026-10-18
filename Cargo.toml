@@ -17,7 +17,7 @@ members = [
     "crates/atomos-init",
     "crates/atomos-testd",
     "crates/atomos-vault",
-    "crates/atomos-agent",
+    "crates/atomos-keyring",
     "crates/atomos-dyndns",
     "crates/atomos-settings",
     "crates/atomos-installer",

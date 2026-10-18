@@ -39,9 +39,9 @@ this whole document is about.
 | 1 | `atomos-init` | Unpacks the image into RAM and hands over to systemd; before that, reads the machine ID from the ESP it booted from, or writes a random one there where there is none ([Q-130](decided.md#q-130--the-machine-id-beside-the-pool-on-the-esp), [how](../boot/atomos-init.md#the-machines-id)). Built |
 | 2 | The data partition is mounted | Storage: the mounts are built; making the pool is **not** |
 | 3 | The vault is unlocked — as the image's `vault.unlock` says: a passphrase on the console, a TPM sealed to the boot PCRs, or a virtual machine's hypervisor credential (Q-014, Q-123) | Built for the passphrase and the hypervisor ([decision 0031](../decisions/0031-the-vault-opened-at-boot.md)); the TPM's waits for the installer |
-| 4 | The runtime vault is opened from the first pool's subvolume `atomos-agent`, or made there on a first boot, and holds what the machine keeps (Q-016, Q-128) | Built ([decision 0033](../decisions/0033-the-runtime-vault.md)) |
-| 5 | The host key is made — Ed25519 alone — and handed to the agent, which keeps it; every boot after, the vault holds one and none is made | Built ([`ssh`](../modules/ssh.md)) |
-| 6 | `sshd` starts, given its host key by systemd from the agent, as a credential | Built |
+| 4 | The runtime vault is opened from the first pool's subvolume `atomos-keyring`, or made there on a first boot, and holds what the machine keeps (Q-016, Q-128) | Built ([decision 0033](../decisions/0033-the-runtime-vault.md)) |
+| 5 | The host key is made — Ed25519 alone — and handed to the keyring, which keeps it; every boot after, the vault holds one and none is made | Built ([`ssh`](../modules/ssh.md)) |
+| 6 | `sshd` starts, given its host key by systemd from the keyring, as a credential | Built |
 
 ### Why the machine ID is not in the vault and the host keys are
 
@@ -57,12 +57,12 @@ grounds that both are "identity".
 ### `sshd` starts after the vault, or not at all
 
 Debian's `sshd-keygen.service` makes the key — Ed25519 alone, its command
-replaced by a drop-in — and asks first whether the vault holds one: the agent
-marks every entry it holds, at `/run/atomos-agent/kept/<entry>`, before it says
+replaced by a drop-in — and asks first whether the vault holds one: the keyring
+marks every entry it holds, at `/run/atomos-keyring/kept/<entry>`, before it says
 it is ready, and the unit is ordered after it. The same unit hands what it made
-to the agent, which takes it from `/etc/ssh`. `sshd` is never told a
+to the keyring, which takes it from `/etc/ssh`. `sshd` is never told a
 path on a disk: `LoadCredential=` in a drop-in beside Debian's unit has systemd
-ask the agent for the key when `sshd` starts, into `sshd`'s own credential
+ask the keyring for the key when `sshd` starts, into `sshd`'s own credential
 directory, in memory, and `HostKey` names that. Three consequences, all of them
 intended:
 
@@ -109,11 +109,11 @@ undone for the other two:
 - **The WLAN passphrase.** `wlan.passphrase` is a `vault:` reference, and the
   NetworkManager keyfile is written without it. Something has to answer
   NetworkManager's request for a secret, which means a secret agent that reads
-  one entry (Q-038, hole 3) — built: the vault's agent answers it ([decision
-  0032](../decisions/0032-networkmanager-asks-the-agent.md)).
-- **The PPPoE password.** The same, through the same agent: the profile carries
+  one entry (Q-038, hole 3) — built: the keyring answers it ([decision
+  0032](../decisions/0032-networkmanager-asks-the-keyring.md)).
+- **The PPPoE password.** The same, through the keyring: the profile carries
   `password-flags=1`, which is NetworkManager's word for "an agent owns this",
-  and the derived expectations assert both that and that the agent gave it.
+  and the derived expectations assert both that and that the keyring gave it.
 - **Every on-target service that has a secret.** Each reaches the vault for its
   own entry and no other (Q-019), which is what the socket is for.
 

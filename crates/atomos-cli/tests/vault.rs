@@ -351,7 +351,7 @@ fn an_image_whose_vault_opens_at_boot_is_not_built_without_the_vault() {
             "vaulted.atomos.yaml",
             "--init",
             "program",
-            "--agent",
+            "--keyring",
             "program",
             "--dyndns",
             "program",
@@ -371,7 +371,7 @@ fn an_image_whose_vault_opens_at_boot_is_not_built_without_the_vault() {
 
 #[test]
 fn an_image_that_keeps_its_domain_is_not_built_without_the_program_that_keeps_it() {
-    // The program comes with the vault, as the agent does; one that is not
+    // The program comes with the vault, as the keyring does; one that is not
     // there is named, with the flag that says where it is, before anything
     // is fetched.
     let at = workspace("dyndns");
@@ -401,7 +401,7 @@ fn an_image_that_keeps_its_domain_is_not_built_without_the_program_that_keeps_it
             "gw.atomos.yaml",
             "--init",
             "program",
-            "--agent",
+            "--keyring",
             "program",
             "--dyndns",
             "not-there",

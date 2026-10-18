@@ -3095,7 +3095,7 @@ fn a_host_key_kept_needs_the_way_its_vault_opens() {
 
 #[test]
 fn the_runtime_vault_s_subvolume_is_one_no_configuration_can_declare() {
-    // The agent's subvolume is named so that no pool's own can be called the
+    // The keyring's subvolume is named so that no pool's own can be called the
     // same: a hyphen, which a configuration's subvolume name has not.
     let name = atomos_config::schema::vault::RUNTIME_SUBVOLUME;
     let refused = expect_invalid(&pool(&format!(

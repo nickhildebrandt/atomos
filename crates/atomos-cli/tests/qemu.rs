@@ -129,7 +129,7 @@ fn built(at: &Path, configuration: &str, test: bool, settings: Option<&Path>) ->
             .arg(shipped("atomos-testd"));
     }
     if std::fs::read_to_string(&source).is_ok_and(|text| text.contains("\nvault:")) {
-        build.arg("--agent").arg(shipped("atomos-agent"));
+        build.arg("--keyring").arg(shipped("atomos-keyring"));
     }
     if std::fs::read_to_string(&source).is_ok_and(|text| text.contains("\ndyndns:")) {
         build.arg("--dyndns").arg(shipped("atomos-dyndns"));
@@ -1629,14 +1629,14 @@ const VAULTED_CLAIMS: &[&str] = &[
     "vault:held_open/hypervisor",
     "vault:opened_by/hypervisor",
     "vault:not_opened_halts/hypervisor",
-    // NetworkManager took the agent, asked it for the PPPoE password once
+    // NetworkManager took the keyring, asked it for the PPPoE password once
     // the provider answered, and was given it (decision 0032) -- and the
     // session is up, which the provider lets happen with that password
     // alone.
     "vault:known_to_networkmanager",
     "networks:secret_from_vault/external",
     "networks:pppoe_session/external",
-    // And the WireGuard access's key, which only the agent can have
+    // And the WireGuard access's key, which only the keyring can have
     // given NetworkManager: the tunnel is up with its address, answers
     // on its port, holds a key and lets its peer in (Q-132).
     "networks:up/vpn",
@@ -1656,7 +1656,7 @@ const VAULTED_CLAIMS: &[&str] = &[
     "wireguard:routed/office/nick-laptop",
     "wireguard:loose/office",
     "wireguard:proxied/office",
-    // And the program that keeps the domain: given its key by the agent,
+    // And the program that keeps the domain: given its key by the keyring,
     // confined, reading its settings as the build wrote them, and
     // learning the address the PPPoE session brought -- which it then
     // fails to keep, past a provider that answers nothing else.
@@ -1674,7 +1674,7 @@ const VAULTED_CLAIMS: &[&str] = &[
 fn a_virtual_machine_opens_its_vault_from_its_hypervisor() {
     // Q-115, Q-120, Q-123 on a booted machine: the image carries the vault,
     // the hypervisor hands the machine its passphrase as the credential
-    // `atomos.vault`, and the agent opens the vault and holds it before
+    // `atomos.vault`, and the keyring opens the vault and holds it before
     // NetworkManager starts. With a credential that does not open it, the
     // machine stops and says why -- never a way around it.
     let at = workspace("built-vaulted");
@@ -1748,7 +1748,7 @@ fn a_virtual_machine_opens_its_vault_from_its_hypervisor() {
     );
     let said = plain(&machine.until(
         &[
-            "atomos-agent: the vault does not open",
+            "atomos-keyring: the vault does not open",
             "reboot: System halted",
         ],
         Duration::from_secs(240),
@@ -1762,8 +1762,8 @@ fn a_virtual_machine_opens_its_vault_from_its_hypervisor() {
     // is the journal's to keep, not the screen's to show.
     assert!(
         said.lines()
-            .any(|line| line.contains("atomos-agent: the vault does not open"))
-            && !said.contains("<2>atomos-agent"),
+            .any(|line| line.contains("atomos-keyring: the vault does not open"))
+            && !said.contains("<2>atomos-keyring"),
         "{}",
         tail(&said)
     );
@@ -1824,7 +1824,7 @@ fn host_keys_at(port: u16, kinds: &str, patience: Duration) -> Vec<String> {
 #[test]
 fn a_machine_keeps_the_host_key_its_first_boot_made() {
     // Q-128 on a booted machine, twice: the first boot makes the host key --
-    // Ed25519 alone -- hands it to the agent, which keeps it in the vault's
+    // Ed25519 alone -- hands it to the keyring, which keeps it in the vault's
     // runtime half on the pool, and sshd is given it as a credential. The
     // second boot makes none, and a client is shown the same key. And Q-130:
     // the first boot makes the machine's ID on the ESP it booted from, the
@@ -1896,7 +1896,7 @@ fn a_machine_keeps_the_host_key_its_first_boot_made() {
     );
     assert!(
         first.contains("ssh_host_ed25519_key was kept for sshd-keygen.service"),
-        "the first boot's key was not handed to the agent:\n{}",
+        "the first boot's key was not handed to the keyring:\n{}",
         tail(&first)
     );
 

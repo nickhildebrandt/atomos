@@ -29,7 +29,7 @@ const LONGEST: usize = 4096;
 pub(crate) enum Answer {
     /// A passphrase.
     Given(SecretBox<str>),
-    /// None: the agent was told to give up asking.
+    /// None: the keyring was told to give up asking.
     Withdrawn,
 }
 
@@ -118,7 +118,7 @@ mod tests {
     impl Scratch {
         fn new(name: &str) -> Self {
             let path =
-                std::env::temp_dir().join(format!("atomos-agent-{name}-{}", std::process::id()));
+                std::env::temp_dir().join(format!("atomos-keyring-{name}-{}", std::process::id()));
             let _ = fs::remove_dir_all(&path);
             fs::create_dir_all(&path).expect("a directory of the test's own");
             Self(path)
@@ -170,7 +170,7 @@ mod tests {
             panic!("withdrawn");
         };
         assert_eq!(passphrase.expose_secret(), "correct horse");
-        let question = playing.join().expect("the agent");
+        let question = playing.join().expect("the keyring");
         assert!(question.starts_with("[Ask]\n"), "{question}");
         assert!(
             question.contains("\nMessage=Passphrase for the vault\n"),
@@ -196,7 +196,7 @@ mod tests {
             panic!("withdrawn");
         };
         assert_eq!(passphrase.expose_secret(), "");
-        playing.join().expect("the agent");
+        playing.join().expect("the keyring");
     }
 
     #[test]
@@ -208,7 +208,7 @@ mod tests {
             panic!("withdrawn");
         };
         assert_eq!(passphrase.expose_secret(), "typed");
-        playing.join().expect("the agent");
+        playing.join().expect("the keyring");
     }
 
     #[test]
@@ -220,7 +220,7 @@ mod tests {
             ask(&questions.0, &private.0, "x").expect("asked"),
             Answer::Withdrawn
         ));
-        playing.join().expect("the agent");
+        playing.join().expect("the keyring");
     }
 
     #[test]

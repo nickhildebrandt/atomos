@@ -151,9 +151,9 @@ enum Command {
 
         /// The program that opens this machine's vault at boot and holds it,
         /// for a configuration whose vault opens by its passphrase or by the
-        /// hypervisor. Defaults to `atomos-agent` beside this program.
+        /// hypervisor. Defaults to `atomos-keyring` beside this program.
         #[arg(long)]
-        agent: Option<PathBuf>,
+        keyring: Option<PathBuf>,
 
         /// The program that keeps the instance's domain pointing at the
         /// machine, for a configuration with a `dyndns` block. Defaults to
@@ -358,14 +358,14 @@ fn run(cli: &Cli, output: &Output) -> Result<()> {
             fresh,
             for_a_test,
             testd,
-            agent,
+            keyring,
             dyndns,
         } => build::build(
             config,
             &Where {
                 output: named.as_ref(),
                 init: init.as_ref(),
-                agent: agent.as_ref(),
+                keyring: keyring.as_ref(),
                 dyndns: dyndns.as_ref(),
                 cache: cache.as_ref(),
                 keys: keys.as_ref(),
@@ -552,8 +552,8 @@ struct Where<'a> {
     output: Option<&'a PathBuf>,
     /// The init that becomes PID 1.
     init: Option<&'a PathBuf>,
-    /// The agent that opens the vault at boot.
-    agent: Option<&'a PathBuf>,
+    /// The keyring that opens the vault at boot.
+    keyring: Option<&'a PathBuf>,
     /// The program that keeps the domain.
     dyndns: Option<&'a PathBuf>,
     /// The cache.
@@ -627,7 +627,7 @@ const INIT: &str = "atomos-init";
 const TESTD: &str = "atomos-testd";
 
 /// And the one that opens a machine's vault at boot and holds it.
-const AGENT: &str = "atomos-agent";
+const KEYRING: &str = "atomos-keyring";
 
 /// And the one that keeps the instance's domain pointing at the machine.
 const DYNDNS: &str = "atomos-dyndns";

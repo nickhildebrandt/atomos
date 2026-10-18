@@ -17,7 +17,7 @@ reached (§13) — and how it is built, step by step.
    `server`, the credentials each protocol takes — `username` and a `vault:`
    `password` for dyndns2, `key_name` and a `vault:` `key` for RFC 2136 —
    `address_from` and `every`. *Built.*
-2. **The program**, `atomos-dyndns`, shipped as `atomos-agent` is: the
+2. **The program**, `atomos-dyndns`, shipped as `atomos-keyring` is: the
    address, from the public network's interface as the kernel announces each
    change, or from `address_from` every `every`; an update when it differs from
    the last one made; dyndns2 over HTTPS as its provider documents it — the
@@ -27,7 +27,7 @@ reached (§13) — and how it is built, step by step.
    kept, and what it could not do is said, never guessed past. *Built*
    ([decision 0038](../decisions/0038-the-dyndns-program.md)).
 3. **The module**: the program's unit, confined as every unit is, with the
-   secret a credential the agent gives it (decision 0033); the system's
+   secret a credential the keyring gives it (decision 0033); the system's
    certificate store, which HTTPS is checked against; its settings, written
    by the build. *Built* ([the module](../modules/dyndns.md)), with the claims
    a machine answers from inside: what the program says it read, the secret

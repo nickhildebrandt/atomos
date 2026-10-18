@@ -5,7 +5,7 @@
 //!
 //! NetworkManager asks over D-Bus, and only there, so this is where `zbus`
 //! comes in -- the §15 exception Q-120 grants, in this crate alone. Its
-//! blocking API keeps the code here synchronous: the agent's object answers on
+//! blocking API keeps the code here synchronous: the keyring's object answers on
 //! zbus's own executor, and the program waits on the bus for NetworkManager to
 //! come and go.
 //!
@@ -38,7 +38,7 @@ const AGENT_MANAGER: &str = "/org/freedesktop/NetworkManager/AgentManager";
 /// The interface it is made known through.
 const AGENT_MANAGER_INTERFACE: &str = "org.freedesktop.NetworkManager.AgentManager";
 
-/// The name the agent is known by: what NetworkManager allows one, three to
+/// The name the keyring is known by: what NetworkManager allows one, three to
 /// 255 letters, digits, dots, dashes and underscores.
 pub const IDENTIFIER: &str = "org.atomos.vault";
 
@@ -115,7 +115,7 @@ impl Agent {
         let value = OwnedValue::try_from(Value::from(text))
             .map_err(|error| Refusal::Failed(error.to_string()))?;
         eprintln!(
-            "<6>atomos-agent: NetworkManager was given the secret of {}, {setting_name}.{}",
+            "<6>atomos-keyring: NetworkManager was given the secret of {}, {setting_name}.{}",
             secret.network, secret.key
         );
         Ok(HashMap::from([(
@@ -172,7 +172,7 @@ impl Agent {
 }
 
 /// Answers NetworkManager on the bus at `address` -- the system bus where
-/// none is named -- for as long as that bus is there: makes the agent known
+/// none is named -- for as long as that bus is there: makes the keyring known
 /// to NetworkManager when it is there, and again each time it comes back,
 /// calling `known` each time it was.
 ///
@@ -214,7 +214,7 @@ pub fn answer(
 }
 
 /// NetworkManager is `holder` now -- or nobody: answered as that, and made
-/// known the agent where it is somebody.
+/// known the keyring where it is somebody.
 fn arrived(
     connection: &Connection,
     network_manager: &Mutex<Option<OwnedUniqueName>>,
@@ -238,6 +238,8 @@ fn arrived(
         Ok(_) => known(),
         // It may be going again already; whoever holds the name next is
         // asked as well.
-        Err(error) => eprintln!("<3>atomos-agent: NetworkManager did not take the agent: {error}"),
+        Err(error) => {
+            eprintln!("<3>atomos-keyring: NetworkManager did not take the keyring: {error}");
+        }
     }
 }

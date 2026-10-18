@@ -140,13 +140,13 @@ const VM_CONSOLE: &str = " console=tty0 console=ttyS0";
 
 /// The vault an image carries, and the program that opens it at boot and
 /// holds it (Q-115): both from outside the configuration -- the vault is the
-/// file beside it, the agent a program this project ships.
+/// file beside it, the keyring a program this project ships.
 #[derive(Clone, Copy)]
 pub struct Vaulted<'a> {
-    /// The agent: a static binary, as `atomos-init` is.
-    pub agent: &'a [u8],
+    /// The keyring: a static binary, as `atomos-init` is.
+    pub keyring: &'a [u8],
     /// `atomos-dyndns`, for a configuration that keeps its domain (Q-135): a
-    /// static binary too, which comes with the vault because the agent gives
+    /// static binary too, which comes with the vault because the keyring gives
     /// it its secret.
     pub dyndns: Option<&'a [u8]>,
     /// The vault as it was written: every entry sealed, and only the names in
@@ -155,12 +155,12 @@ pub struct Vaulted<'a> {
 }
 
 impl std::fmt::Debug for Vaulted<'_> {
-    /// By size: the agent's bytes say nothing to a person, and the vault's
+    /// By size: the keyring's bytes say nothing to a person, and the vault's
     /// names are its own business.
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         formatter
             .debug_struct("Vaulted")
-            .field("agent", &format_args!("{} bytes", self.agent.len()))
+            .field("keyring", &format_args!("{} bytes", self.keyring.len()))
             .field(
                 "dyndns",
                 &format_args!("{} bytes", self.dyndns.map_or(0, <[u8]>::len)),

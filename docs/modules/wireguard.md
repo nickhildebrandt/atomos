@@ -30,9 +30,9 @@ Three parts of the build make an access, and this module is the smallest:
 - **The profile** is written by the profiles' maker beside every other
   network's: NetworkManager's `wireguard` connection, with the port, a peer
   section per peer and the machine's address. Its private key is flagged as an
-  agent's (`private-key-flags=1`): `atomos-agent` answers NetworkManager with
+  agent's (`private-key-flags=1`): `atomos-keyring` answers NetworkManager with
   it from the vault, as it answers for a PPPoE password, and no file on the
-  machine holds it ([decision 0032](../decisions/0032-networkmanager-asks-the-agent.md)).
+  machine holds it ([decision 0032](../decisions/0032-networkmanager-asks-the-keyring.md)).
 - **The port** is opened by [`firewall`](firewall.md) on the public network.
 - **This module** adds what the access needs of the machine itself: `wg`, from
   `wireguard-tools`, which shows what the kernel holds and which the claims ask
@@ -119,7 +119,7 @@ the tunnel too, and hands nothing out there.
 ## Hardening
 
 - **The private key is on no disk.** It reaches NetworkManager from the vault
-  through the agent, at the moment the profile comes up.
+  through the keyring, at the moment the profile comes up.
 - **Loose reverse-path filtering on the tunnel alone**
   ([master prompt §27](../planning/master-prompt.md#27-kernel-hardening)):
   what a tunnel carries beside an ordinary network is routed asymmetrically by
@@ -145,7 +145,7 @@ the `wireguard` setting in `nm-settings-nmcli(5)` as Debian 13 ships it
 
 | For | Decision | Why |
 | --- | --- | --- |
-| Security | `private-key-flags=1`, the key the agent's | No file holds it; NetworkManager asks for it when the profile comes up |
+| Security | `private-key-flags=1`, the key the keyring's | No file holds it; NetworkManager asks for it when the profile comes up |
 | Security | `allowed-ips` a `/32` per peer | A peer is one address, which the network's rules know it by |
 | Stability | Beside a wire, the machine's address as a `/32` on the tunnel | The network's prefix stays the wire's route; the tunnel carries the peers' host routes and the address the machine answers them from. The kernel keeps the address local to one of the two interfaces alone, so the firewall asks the wire and the tunnel together whether a packet is for the network's address |
 | Stability | `listen-port` always written | Left out, the port is chosen at random when the interface comes up |
@@ -174,7 +174,7 @@ interface — the network's, or `<network>-wg` beside a wire:
 | Claim | Level | What is asked |
 | --- | --- | --- |
 | `wireguard:listens/<network>` | L3 | `wg show <tunnel> listen-port` is the access's port |
-| `wireguard:keyed/<network>` | L3 | The interface holds a key — which only the vault's agent can have handed NetworkManager |
+| `wireguard:keyed/<network>` | L3 | The interface holds a key — which only the keyring can have handed NetworkManager |
 | `wireguard:peer/<network>/<name>` | L2 | `wg show <tunnel> allowed-ips` lets the peer's key in from exactly its address, as one whole line |
 | `wireguard:routed/<network>/<name>` | L2 | `ip route get <address>` leaves through the tunnel |
 | `wireguard:loose/<network>` | L2 | `/proc/sys/net/ipv4/conf/<tunnel>/rp_filter` is 2 |

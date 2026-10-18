@@ -50,7 +50,7 @@ The CLI and the documentation move beside every layer. The cleanup came first
 
 ### W1 — Take away
 
-- The agent becomes `atomos-keyring`: crate, unit, claims, pages (Q-182).
+- The keyring becomes `atomos-keyring`: crate, unit, claims, pages (Q-182).
 - The socket interface's plan, `atomos-admin` (Q-173, Q-174).
 - Person-shaped pieces: `wireguard.peers.user`, the person certificates of
   Q-134, the VPN network's separated peers (Q-199), people's devices in the
@@ -309,7 +309,7 @@ claims that must fail.
 
 Today the lock file holds 283 crates from outside the project (tests'
 included). The programs on the target are small already —
-`atomos-dyndns` 33, the agent 93 of which `zbus` alone is 65 — and the
+`atomos-dyndns` 33, the keyring 93 of which `zbus` alone is 65 — and the
 command-line tool 136.
 
 | Dependency | Used by | Brings | For | Proposal |
@@ -319,7 +319,7 @@ command-line tool 136.
 | `rcgen` + `yasna` + `pem` + `time` | engine | 16 + | The internal CA's certificates; Secure Boot's `SignedData` | **OpenSSL** builds the certificates; the Authenticode structure is DER written here — a writer, not cryptography — and signed by OpenSSL |
 | `ssh-key` | engine | 20 | Making Ed25519 keys and writing them in OpenSSH's format | **OpenSSL** makes the key; OpenSSH's format written here |
 | `x25519-dalek` | engine | 12 | WireGuard keys | **OpenSSL** (X25519) |
-| `argon2`, `chacha20poly1305`, `hkdf`, `sha2`, `base64ct` | vault | 36 | The vault's format, on the host and in the agent | **Answered: OpenSSL** (Q-204), whose 3.5 has Argon2id, ChaCha20-Poly1305 and HKDF; the format unchanged, held to vaults written before |
+| `argon2`, `chacha20poly1305`, `hkdf`, `sha2`, `base64ct` | vault | 36 | The vault's format, on the host and in the keyring | **Answered: OpenSSL** (Q-204), whose 3.5 has Argon2id, ChaCha20-Poly1305 and HKDF; the format unchanged, held to vaults written before |
 | `sha2` elsewhere | config, oci, settings, engine | — | Digests | **OpenSSL** on the host |
 | `indicatif` + `console` | output | 6 | Lines that change in place | **Written here**: one way of speaking is ours already; what is left of them is a spinner and a line rewritten |
 | `tracing` + `tracing-subscriber` | engine, oci, modules, output | 7 | What `--verbose` prints | **Written here**: a logger of a hundred lines that prints what the steps say |
@@ -330,7 +330,7 @@ command-line tool 136.
 
 Cryptography is never written here (section 3.11); a structure around it,
 like Authenticode's DER or OpenSSH's key file, is not cryptography and is
-smaller than the crates that do it. If the proposals are taken, the agent
+smaller than the crates that do it. If the proposals are taken, the keyring
 goes from 93 crates to about 30 (counted: what it uses beyond `zbus`'s tree is
 28); the command-line tool loses several dozen, counted exactly once the list is
 decided, since much of what each brings is shared.
@@ -352,7 +352,7 @@ Every opening an image can have, against section 3.5:
 | Postgres from a network | declared | TLS, required | warns as not proxied (Q-161) |
 | A container's published port | as a service's | as a service's | as a service's |
 | A web app | always behind Caddy | yes | — |
-| The agent, D-Bus | local sockets | — | — |
+| The keyring, D-Bus | local sockets | — | — |
 | `atomos-dyndns`, chrony's client, NetworkManager's DHCP client | outgoing only | — | — |
 | The daemon, the prober | test images only | — | — |
 

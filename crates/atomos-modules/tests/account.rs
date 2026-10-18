@@ -307,14 +307,14 @@ fn an_account_can_have_its_home_somewhere_else() {
     let mut rootfs = base::image();
     let ids = install(
         &mut rootfs,
-        &Account::service("atomos-agent").at_home("/var/lib/atomos-agent"),
+        &Account::service("atomos-keyring").at_home("/var/lib/atomos-keyring"),
     );
 
-    let home = rootfs.entry("/var/lib/atomos-agent").expect("a home");
+    let home = rootfs.entry("/var/lib/atomos-keyring").expect("a home");
     assert_eq!((home.mode, home.owner), (0o700, Owner::from(ids)));
     assert_eq!(
-        line(&rootfs, "/etc/passwd", "atomos-agent")[5],
-        "/var/lib/atomos-agent"
+        line(&rootfs, "/etc/passwd", "atomos-keyring")[5],
+        "/var/lib/atomos-keyring"
     );
 }
 

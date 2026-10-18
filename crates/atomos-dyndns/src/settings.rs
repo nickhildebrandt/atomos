@@ -2,7 +2,7 @@
 
 //! What the build tells the service, in the file it writes beside it: a line
 //! for each setting, its name, a space, its value. Names only and never a
-//! secret -- the password or key comes as the credential the agent gives the
+//! secret -- the password or key comes as the credential the keyring gives the
 //! unit (decision 0033).
 
 use std::time::Duration;

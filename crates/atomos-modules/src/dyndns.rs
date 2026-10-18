@@ -13,15 +13,15 @@
 //! - **Its unit**, through the unit module and so under the baseline every unit
 //!   carries: a user systemd makes up for it, the internet to reach the
 //!   provider, netlink where it watches the interface, and the secret as the
-//!   credential the vault's agent gives it as it starts (decision 0033) --
+//!   credential the keyring gives it as it starts (decision 0033) --
 //!   read into the unit's own credential directory, in memory.
-//! - **The agent's table** for it: the unit's credential is the vault's entry
+//! - **The keyring's table** for it: the unit's credential is the vault's entry
 //!   the block names, and nothing else is given it.
 //! - **Debian's certificates**, where it speaks HTTPS -- to a dyndns2 provider,
 //!   or to `address_from` -- which the program checks every server against.
 //!
 //! The program itself is not written here: it is one of the programs atomos
-//! ships for the target, beside the vault's agent, and the build puts it into
+//! ships for the target, beside the keyring, and the build puts it into
 //! the image with the vault it needs.
 
 use atomos_config::Config;
@@ -40,7 +40,7 @@ pub const ID: &str = "dyndns";
 /// Debian's certificate store, which HTTPS is checked against.
 const CERTIFICATES: &str = "ca-certificates";
 
-/// The program's part of the agent's table.
+/// The program's part of the keyring's table.
 fn table() -> String {
     format!("{CREDENTIAL_TABLES}/dyndns")
 }
@@ -208,7 +208,7 @@ impl Module for Dyndns {
                 .as_bytes(),
                 0o600,
             )
-            .map_err(|error| Error::tree(ID, "its part of the agent's table", error))?;
+            .map_err(|error| Error::tree(ID, "its part of the keyring's table", error))?;
         systemd::install(
             build.image,
             &Service {
@@ -217,11 +217,11 @@ impl Module for Dyndns {
                 // `address_from` there is nothing of the kernel's to ask.
                 netlink: step.inputs.contains_key("interface"),
                 credentials: vec![(CREDENTIAL.to_owned(), GIVE.to_owned())],
-                // Asked once there is a way out, and once the agent that
+                // Asked once there is a way out, and once the keyring that
                 // gives the secret answers.
                 after: vec![
                     "network-online.target".to_owned(),
-                    "atomos-agent.service".to_owned(),
+                    "atomos-keyring.service".to_owned(),
                 ],
                 wants: vec!["network-online.target".to_owned()],
                 ..Service::new(

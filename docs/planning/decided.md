@@ -46,11 +46,11 @@ The entries below were answered 2026-10-10.
 
 ## Q-115 — The vault at boot
 
-**Built:** the early unit and `atomos-agent` holding the open vault (points 2
+**Built:** the early unit and `atomos-keyring` holding the open vault (points 2
 and 3, by the passphrase and by a VM's hypervisor credential — [decision
 0031](../decisions/0031-the-vault-opened-at-boot.md)), and NetworkManager's two
-secrets through the agent ([decision
-0032](../decisions/0032-networkmanager-asks-the-agent.md)), and the table of
+secrets through the keyring ([decision
+0032](../decisions/0032-networkmanager-asks-the-keyring.md)), and the table of
 services and their entries with the socket (point 4), with its first customer,
 `sshd`'s host key ([decision 0033](../decisions/0033-the-runtime-vault.md)).
 **Left:** the installer's seal and opening by it (point 1, with the
@@ -69,11 +69,11 @@ All four points as recommended. In what order they can be built:
    with `tpm`, `LoadCredentialEncrypted=` hands it the key. A seal that does not
    open stops the machine and says why — **never** a fallback to the passphrase
    (§6a).
-3. **`atomos-agent` holds the open vault** — the one process with the master
+3. **`atomos-keyring` holds the open vault** — the one process with the master
    keys in memory (`secrecy`, `zeroize`), confined like every unit, answering on
    a Unix socket only.
 4. **The build writes a table** — each entry and the unit allowed it — from the
-   `vault:` references and the modules that consume them. The agent asks the
+   `vault:` references and the modules that consume them. The keyring asks the
    **kernel** which unit is on the other end of the socket (the peer's cgroup),
    **never what it says it is**. NetworkManager's two secrets go through a secret
    agent of atomos's that asks the same way.
@@ -125,8 +125,8 @@ The entries below were answered 2026-10-16.
 **Built:** the runtime vault in a subvolume of its own on the first pool, its
 key derived with HKDF from the build-time vault's master key — [decision
 0033](../decisions/0033-the-runtime-vault.md) — and the host key, Ed25519 alone,
-made by Debian's `sshd-keygen` on the first boot, kept by the agent and given to
-`sshd` as a systemd credential through the agent's socket, Debian's unit
+made by Debian's `sshd-keygen` on the first boot, kept by the keyring and given to
+`sshd` as a systemd credential through the keyring's socket, Debian's unit
 untouched — [`ssh`](../modules/ssh.md) — and the machine id, on the ESP
 (Q-130).
 
@@ -166,7 +166,7 @@ works the same on a machine whose pool is encrypted.
 **Way a.** An encrypted pool's key is derived from the vault's master key with
 HKDF, under a label of its own per pool (`atomos pool <name>`), as the runtime
 vault's key is (decision 0033). It is **stored nowhere**: the installer derives
-it when it makes the pool, the agent at boot, before the pool is mounted. Any
+it when it makes the pool, the keyring at boot, before the pool is mounted. Any
 image built from the same vault file opens the pool; a vault made anew
 (`vault init`) does not, as it does not open the runtime vault either — moving
 to a new vault is the updater's.
@@ -217,7 +217,7 @@ vault as `wireguard_<network>` and writes the public half into the
 configuration's keys directory (decision 0013), where the build reads it to
 hand each `key: generate` peer a configuration file with the endpoint in it. A
 build whose vault lacks the entry stops and names the command. The machine is
-given the private half as a credential through the agent (decision 0033), never
+given the private half as a credential through the keyring (decision 0033), never
 on a disk.
 
 ## Q-133 — The reverse proxy
@@ -261,7 +261,7 @@ certificates in step 4.
 
 - the root's key **in the keys directory alone**, offline (decision 0013);
 - the **server intermediate's** key **in the vault**, given to Caddy as a
-  credential through the agent (decision 0033);
+  credential through the keyring (decision 0033);
 - the **client intermediate's** key in the keys directory, where the build signs
   each person's client certificate and hands it over beside the keys of `keys:
   generate`.
@@ -450,7 +450,7 @@ addition takes effect) and Q-174 (what an addition says).
 - **Additions only, kept on the first pool, never over what the YAML
   declares**: a WireGuard peer, a firewall group's client. A name the YAML
   declares cannot be written; one written that a later image's YAML declares
-  too stops the agent at boot, as a name in both vault halves does. `atomos`
+  too stops the keyring at boot, as a name in both vault halves does. `atomos`
   exports what was added as YAML, to fold back into the file. A machine without
   a pool refuses writes and says why.
 - **Varlink**, systemd's interface description over a Unix socket.
@@ -503,8 +503,8 @@ machine runs.
 
 - **The socket interface is withdrawn** (Q-143, Q-173, Q-174): no Varlink, no
   group `atomos-admin`, no additions at run time, no YAML export, no conflict
-  check at boot, and no access of apps to the agent.
-- **The agent keeps two jobs** — opening the vault and giving systemd
+  check at boot, and no access of apps to the keyring.
+- **The keyring keeps two jobs** — opening the vault and giving systemd
   credentials — and is called **`atomos-keyring`** (Q-182): its crate, unit,
   claims and pages.
 - **`users:` declares every account** (Q-179). Each entry says whether it is a

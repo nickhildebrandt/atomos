@@ -1,6 +1,6 @@
 [package]
-name = "atomos-agent"
-description = "The open vault on a running machine, and the runtime Unix socket"
+name = "atomos-keyring"
+description = "The open vault on a running machine, and the credentials it gives its units"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

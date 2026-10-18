@@ -13,7 +13,7 @@ Three things were asked for together, and they are one feature with three faces:
   all.
 
 The third is the one that shapes the other two, and it is worth being plain
-about why. It is **not** convenience: it is what lets the agent test the whole
+about why. It is **not** convenience: it is what lets the keyring test the whole
 product without a person, and what lets somebody write an image to a stick from
 a script. A feature that exists only behind a menu is a feature no pipeline can
 check.

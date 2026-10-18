@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! Who is on the other end of one of the agent's sockets, as the kernel says
+//! Who is on the other end of one of the keyring's sockets, as the kernel says
 //! (Q-128): the process, the user it runs as, and the unit systemd started it
 //! in -- never what it says it is.
 

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The agent: the one process on a running machine that holds its vault open
+//! The keyring: the one process on a running machine that holds its vault open
 //! (Q-115).
 //!
 //! It starts early, before anything that needs a secret, opens the vault the
@@ -18,9 +18,9 @@
 //! to keep (decision 0033) -- the library beside this program, each as the
 //! tables the build wrote say.
 //!
-//! `atomos-agent keep <entry> <file>` is the other end of the last: what a
+//! `atomos-keyring keep <entry> <file>` is the other end of the last: what a
 //! unit runs to hand a file over, which is taken from where it was once the
-//! agent has kept it.
+//! keyring has kept it.
 //!
 //! This is the thirteenth crate, and it exists because the responsibility is
 //! genuinely new. Folding it into `atomos-vault` would have put a process that
@@ -40,15 +40,15 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::{Arc, Mutex};
 
-use atomos_agent::credentials::{self, TABLES};
-use atomos_agent::kept::{self, Kept, MARKS, Place};
-use atomos_agent::secrets::{self, TABLE};
-use atomos_agent::{VAULT, give, keep, networkmanager, peer};
+use atomos_keyring::credentials::{self, TABLES};
+use atomos_keyring::kept::{self, Kept, MARKS, Place};
+use atomos_keyring::secrets::{self, TABLE};
+use atomos_keyring::{VAULT, give, keep, networkmanager, peer};
 use atomos_vault::Vault;
 
-/// Where the answer to a question for the passphrase comes to: the agent's
+/// Where the answer to a question for the passphrase comes to: the keyring's
 /// runtime directory, which only root may enter -- and its sockets.
-const PRIVATE: &str = "/run/atomos-agent";
+const PRIVATE: &str = "/run/atomos-keyring";
 
 /// The filesystem a pool is, as the kernel calls it: a runtime vault's
 /// directory on anything else is not on the pool.
@@ -57,7 +57,7 @@ const BTRFS: i128 = 0x9123_683E;
 /// Why the vault did not open.
 #[derive(Debug, thiserror::Error)]
 enum Failure {
-    /// The unit names no way, or one this agent does not know.
+    /// The unit names no way, or one this keyring does not know.
     #[error("the unit says to open the vault by {0:?}; the ways are `passphrase` and `hypervisor`")]
     Way(String),
     /// The image carries no vault, or one that cannot be read.
@@ -118,11 +118,11 @@ fn main() -> ExitCode {
     let Err(failure) = held;
     // To the console as well as the journal, as the unit sets it up: this is
     // the reason the machine stops, and the journal has it as critical.
-    eprintln!("<2>atomos-agent: {failure}");
+    eprintln!("<2>atomos-keyring: {failure}");
     ExitCode::FAILURE
 }
 
-/// Hands `file` to the agent to keep as `entry`, and takes it -- and its
+/// Hands `file` to the keyring to keep as `entry`, and takes it -- and its
 /// public half beside it, where there is one -- from where it was once it is
 /// kept: what a unit that makes something the vault keeps runs.
 fn hand_over(entry: &str, file: &Path) -> ExitCode {
@@ -130,7 +130,7 @@ fn hand_over(entry: &str, file: &Path) -> ExitCode {
         Ok(secret) => zeroize::Zeroizing::new(secret),
         Err(error) => {
             eprintln!(
-                "<3>atomos-agent: {} cannot be read: {error}",
+                "<3>atomos-keyring: {} cannot be read: {error}",
                 file.display()
             );
             return ExitCode::FAILURE;
@@ -144,25 +144,25 @@ fn hand_over(entry: &str, file: &Path) -> ExitCode {
                     && error.kind() != std::io::ErrorKind::NotFound
                 {
                     eprintln!(
-                        "<3>atomos-agent: {entry} was kept, and {} could not be taken away: {error}",
+                        "<3>atomos-keyring: {entry} was kept, and {} could not be taken away: {error}",
                         taken.display()
                     );
                     return ExitCode::FAILURE;
                 }
             }
             eprintln!(
-                "<6>atomos-agent: {entry} is kept, and taken from {}",
+                "<6>atomos-keyring: {entry} is kept, and taken from {}",
                 file.display()
             );
             ExitCode::SUCCESS
         }
         Ok(Err(why)) => {
-            eprintln!("<3>atomos-agent: {entry} was not kept: {why}");
+            eprintln!("<3>atomos-keyring: {entry} was not kept: {why}");
             ExitCode::FAILURE
         }
         Err(error) => {
             eprintln!(
-                "<3>atomos-agent: the agent at {} did not answer: {error}",
+                "<3>atomos-keyring: the keyring at {} did not answer: {error}",
                 keep::SOCKET
             );
             ExitCode::FAILURE
@@ -201,7 +201,7 @@ fn open(way: Option<&str>, notify_socket: Option<&str>) -> Result<(Vault, usize)
                 Ok(vault) => break vault,
                 Err(atomos_vault::Error::Passphrase) => {
                     eprintln!(
-                        "<4>atomos-agent: that passphrase does not open the vault; asked again"
+                        "<4>atomos-keyring: that passphrase does not open the vault; asked again"
                     );
                 }
                 Err(other) => return Err(Failure::Vault(other)),
@@ -217,7 +217,7 @@ fn open(way: Option<&str>, notify_socket: Option<&str>) -> Result<(Vault, usize)
 
 /// Opens the machine's runtime vault in `runtime` -- or in memory, where
 /// there is none -- and makes the sockets that give and keep its entries,
-/// then says it is ready: the vault, and what the agent's status says now.
+/// then says it is ready: the vault, and what the keyring's status says now.
 fn answer(
     vault: Vault,
     entries: usize,
@@ -230,7 +230,7 @@ fn answer(
         Some(directory) if on_a_pool(directory) => Place::File(directory.join(kept::FILE)),
         Some(directory) => {
             eprintln!(
-                "<4>atomos-agent: the runtime vault's pool is not mounted at {}: what this machine \
+                "<4>atomos-keyring: the runtime vault's pool is not mounted at {}: what this machine \
                  keeps -- its SSH host key -- is kept in memory, and is gone when it stops",
                 directory.display()
             );
@@ -302,7 +302,7 @@ fn tables() -> Result<credentials::Table, Failure> {
     Ok(table)
 }
 
-/// Holds the open vault until systemd stops the agent, answering
+/// Holds the open vault until systemd stops the keyring, answering
 /// NetworkManager for the secrets the table beside its profiles names -- or,
 /// where there is no table, nobody.
 fn hold(
@@ -336,7 +336,7 @@ fn hold(
         // The system bus is there from early on and stays; if it goes, it
         // is asked for again, and NetworkManager with it.
         let Err(error) = networkmanager::answer(None, Arc::clone(vault), table.clone(), &known);
-        eprintln!("<4>atomos-agent: the system bus: {error}; asked again in a second");
+        eprintln!("<4>atomos-keyring: the system bus: {error}; asked again in a second");
         std::thread::sleep(std::time::Duration::from_secs(1));
     }
 }

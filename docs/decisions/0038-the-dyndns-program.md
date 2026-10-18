@@ -8,7 +8,7 @@
 Q-135 has a machine keep its domain pointing at its public address, by
 dyndns2 over HTTPS or by a DNS UPDATE signed with TSIG (RFC 2136, RFC 8945),
 from a program of its own on the target system that runs under systemd with
-the one secret the agent gives its unit. The program is static against musl,
+the one secret the keyring gives its unit. The program is static against musl,
 as everything atomos puts on a machine is (§5), and is the first such program
 that makes requests to the outside: it needs an HTTP client with TLS, an
 HMAC, randomness for a message's id nobody between can guess, and the
@@ -53,7 +53,7 @@ build machine has only with `musl-tools` installed for it; `clang` targets
 musl from the one installation, with the same `-march=x86-64-v3` the rest of
 the C is compiled with. It is the one C in a static program so far.
 
-The program is 2.0 MB static, stripped, with fat LTO; `atomos-agent` is
+The program is 2.0 MB static, stripped, with fat LTO; `atomos-keyring` is
 2.1 MB.
 
 *Alternatives:* `ddclient` or `nsupdate` run by a timer -- an interpreter or

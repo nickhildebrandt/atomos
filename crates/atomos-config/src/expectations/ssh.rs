@@ -89,7 +89,7 @@ const GIVEN: &str = "/run/credentials/ssh.service/ssh_host_ed25519_key";
 const MADE: &str = "/etc/ssh/ssh_host_ed25519_key";
 
 /// The host key `sshd` answers with: Ed25519 alone, as whatever a machine
-/// makes is as strong as it can be (Q-128) -- given to it by the agent from
+/// makes is as strong as it can be (Q-128) -- given to it by the keyring from
 /// the vault's runtime half where the machine keeps one, with no host key
 /// left in `/etc/ssh`; made at every boot where it does not.
 fn host_key(config: &Config) -> Vec<Expectation> {

@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! What the agent keeps for the machine (Q-016, Q-128): an entry a unit
+//! What the keyring keeps for the machine (Q-016, Q-128): an entry a unit
 //! hands it, in the machine's runtime vault -- the first of them the SSH host
 //! key Debian's `sshd-keygen` makes on the first boot.
 //!
 //! A unit connects, writes the entry's name, a line break and the secret,
-//! and closes its side; the agent answers `kept`, or `refused:` and why. Which
+//! and closes its side; the keyring answers `kept`, or `refused:` and why. Which
 //! unit it is, the kernel says: the process on the other end, and the control
 //! group systemd started it in -- never what the unit says it is. The table
 //! says which unit may keep which entry. An entry is kept once: a machine's
@@ -24,8 +24,8 @@ use secrecy::SecretBox;
 use crate::credentials::Table;
 use crate::kept::Kept;
 
-/// Where a unit hands the agent something to keep.
-pub const SOCKET: &str = "/run/atomos-agent/keep";
+/// Where a unit hands the keyring something to keep.
+pub const SOCKET: &str = "/run/atomos-keyring/keep";
 
 /// The most an entry kept may be: far past a key.
 pub const MOST: usize = 64 << 10;
@@ -60,11 +60,11 @@ pub fn serve(listener: &UnixListener, keeper: &Keeper) {
         };
         let answer = match keep(&mut stream, keeper) {
             Ok(said) => {
-                eprintln!("<6>atomos-agent: {said}");
+                eprintln!("<6>atomos-keyring: {said}");
                 "kept\n".to_owned()
             }
             Err(why) => {
-                eprintln!("<4>atomos-agent: something was not kept: {why}");
+                eprintln!("<4>atomos-keyring: something was not kept: {why}");
                 format!("refused: {why}\n")
             }
         };
@@ -117,12 +117,12 @@ fn keep(stream: &mut UnixStream, keeper: &Keeper) -> Result<String, String> {
     Ok(format!("{entry} was kept for {unit}"))
 }
 
-/// Hands the agent at `socket` `secret` to keep as `entry`: what it answered,
+/// Hands the keyring at `socket` `secret` to keep as `entry`: what it answered,
 /// kept or why not.
 ///
 /// # Errors
 ///
-/// Where the agent could not be reached or did not answer.
+/// Where the keyring could not be reached or did not answer.
 pub fn hand_over(socket: &Path, entry: &str, secret: &[u8]) -> std::io::Result<Result<(), String>> {
     let mut stream = UnixStream::connect(socket)?;
     stream.set_read_timeout(Some(PATIENCE))?;
@@ -136,7 +136,7 @@ pub fn hand_over(socket: &Path, entry: &str, secret: &[u8]) -> std::io::Result<R
         "kept" => Ok(()),
         answer => Err(answer
             .strip_prefix("refused: ")
-            .unwrap_or("the agent said nothing")
+            .unwrap_or("the keyring said nothing")
             .to_owned()),
     })
 }

@@ -171,8 +171,8 @@ pub enum Error {
     #[error("fitting the image out for a test: {0}")]
     Fitting(Box<rootfs::PathError>),
 
-    /// The vault and its agent could not be put into the image.
-    #[error("putting the vault and its agent into the image: {0}")]
+    /// The vault and the keyring could not be put into the image.
+    #[error("putting the vault and the keyring into the image: {0}")]
     Vault(Box<rootfs::PathError>),
 
     /// The configuration keeps its domain by `DynDNS` and the build was handed
@@ -191,7 +191,7 @@ pub enum Error {
     #[error(
         "the configuration's vault {}, and the build was handed {}",
         if *.0 { "opens at boot" } else { "is not opened at boot" },
-        if *.0 { "no vault or agent for it" } else { "a vault and an agent for it" }
+        if *.0 { "no vault or keyring for it" } else { "a vault and a keyring for it" }
     )]
     Vaulting(bool),
 
@@ -213,7 +213,7 @@ pub struct Delivery<'a> {
     pub init: &'a [u8],
     /// Which of the two images this run produces (Q-021).
     pub fitting: deliver::Fitting<'a>,
-    /// The vault and its agent, for a configuration whose vault opens at boot
+    /// The vault and the keyring, for a configuration whose vault opens at boot
     /// (Q-115).
     pub vault: Option<deliver::Vaulted<'a>>,
     /// The private halves the operator already has, from an earlier build of
@@ -747,7 +747,7 @@ fn fit_for_a_test(config: &Config, rootfs: &mut Rootfs, testd: &[u8]) -> Result<
 }
 
 /// What goes into the image once its steps have run and its kernel is out:
-/// the vault and its agent, for a vault that opens at boot, and a test's
+/// the vault and the keyring, for a vault that opens at boot, and a test's
 /// daemon and claims.
 fn fit_out(
     config: &Config,
@@ -772,10 +772,10 @@ fn fit_out(
     Ok(())
 }
 
-/// Puts the vault into the image, with the agent that opens it at boot and
+/// Puts the vault into the image, with the keyring that opens it at boot and
 /// the unit that runs it (Q-115).
 ///
-/// The unit is written here rather than through the unit module: the agent
+/// The unit is written here rather than through the unit module: the keyring
 /// runs as root -- it holds the vault's keys, and answers NetworkManager,
 /// which is root (Q-120) -- and the unit module offers no root service, on
 /// purpose (§12). It is confined by what it is written with instead: no
@@ -791,8 +791,10 @@ fn fit_the_vault(
     let Some(way) = config.vault.as_ref().map(|vault| vault.value.unlock.value) else {
         return Err(Error::Vaulting(false));
     };
-    rootfs.write(AGENT, vaulted.agent, 0o755).map_err(tree)?;
-    // The program that keeps the domain, whose secret the agent gives it.
+    rootfs
+        .write(KEYRING, vaulted.keyring, 0o755)
+        .map_err(tree)?;
+    // The program that keeps the domain, whose secret the keyring gives it.
     match (vaulted.dyndns, config.dyndns.is_some()) {
         (Some(program), true) => rootfs
             .write(atomos_config::schema::dyndns::PROGRAM, program, 0o755)
@@ -811,15 +813,15 @@ fn fit_the_vault(
     }
     rootfs
         .write(
-            AGENT_UNIT,
-            agent_unit(way, runtime.is_some()).as_bytes(),
+            KEYRING_UNIT,
+            keyring_unit(way, runtime.is_some()).as_bytes(),
             0o644,
         )
         .map_err(tree)?;
     rootfs
         .link(
-            "/etc/systemd/system/multi-user.target.wants/atomos-agent.service",
-            AGENT_UNIT,
+            "/etc/systemd/system/multi-user.target.wants/atomos-keyring.service",
+            KEYRING_UNIT,
         )
         .map_err(tree)?;
     if way == atomos_config::schema::vault::Unlock::Passphrase {
@@ -828,7 +830,7 @@ fn fit_the_vault(
             .map_err(tree)?;
         rootfs
             .link(
-                "/etc/systemd/system/atomos-agent.service.wants/atomos-ask-password-serial.service",
+                "/etc/systemd/system/atomos-keyring.service.wants/atomos-ask-password-serial.service",
                 SERIAL_ASKING,
             )
             .map_err(tree)?;
@@ -879,21 +881,21 @@ fn keep_on(rootfs: &mut Rootfs, label: &str) -> Result<(), rootfs::PathError> {
     )
 }
 
-/// The agent's unit, opening the vault `way` -- and the runtime vault where
+/// The keyring's unit, opening the vault `way` -- and the runtime vault where
 /// the machine keeps one.
-fn agent_unit(way: atomos_config::schema::vault::Unlock, runtime: bool) -> String {
+fn keyring_unit(way: atomos_config::schema::vault::Unlock, runtime: bool) -> String {
     use atomos_config::schema::mounts::escaped_path;
     use atomos_config::schema::vault::{RUNTIME_MOUNT, Unlock};
     let (credential, questions) = match way {
         // The passphrase the hypervisor passed, which systemd imports from
-        // it at boot (SMBIOS type 11) and hands the agent alone.
+        // it at boot (SMBIOS type 11) and hands the keyring alone.
         Unlock::Hypervisor => ("ImportCredential=atomos.vault\n", ""),
-        // A question for the password agents, in the one directory the agent
+        // A question for the password agents, in the one directory the keyring
         // may write to.
         _ => ("", "ReadWritePaths=/run/systemd/ask-password\n"),
     };
     // The runtime vault's mount, waited for and wanted -- not required: a
-    // pool that is not there leaves the agent its directory, which it reads
+    // pool that is not there leaves the keyring its directory, which it reads
     // as no pool and says so, rather than a machine that stops.
     let (after, kept, writes) = if runtime {
         let mount = escaped_path(RUNTIME_MOUNT);
@@ -915,7 +917,7 @@ fn agent_unit(way: atomos_config::schema::vault::Unlock, runtime: bool) -> Strin
          [Service]\n\
          Type=notify\n\
          NotifyAccess=main\n\
-         ExecStart={AGENT} {way}{kept}\n\
+         ExecStart={KEYRING} {way}{kept}\n\
          {credential}\
          # A person at the console may be a while.\n\
          TimeoutStartSec=infinity\n\
@@ -923,7 +925,7 @@ fn agent_unit(way: atomos_config::schema::vault::Unlock, runtime: bool) -> Strin
          # with the reason on its console.\n\
          FailureAction=halt\n\
          StandardError=journal+console\n\
-         RuntimeDirectory=atomos-agent\n\
+         RuntimeDirectory=atomos-keyring\n\
          RuntimeDirectoryMode=0700\n\
          UMask=0077\n\
          LimitCORE=0\n\
@@ -993,14 +995,14 @@ const FETCHED_AT_MOST: u64 = 64 << 20;
 /// Where the assertion daemon goes in a test image.
 const DAEMON: &str = "/usr/lib/atomos/atomos-testd";
 
-/// Where the image carries the agent that opens the vault and holds it.
-const AGENT: &str = atomos_config::schema::vault::PROGRAM;
+/// Where the image carries the keyring that opens the vault and holds it.
+const KEYRING: &str = atomos_config::schema::vault::PROGRAM;
 
 /// And the vault, as it was written.
 const VAULT: &str = atomos_config::schema::vault::CARRIED;
 
-/// The agent's unit.
-const AGENT_UNIT: &str = "/etc/systemd/system/atomos-agent.service";
+/// The keyring's unit.
+const KEYRING_UNIT: &str = "/etc/systemd/system/atomos-keyring.service";
 
 /// Where the unit goes that asks for the passphrase on the serial line too.
 const SERIAL_ASKING: &str = "/etc/systemd/system/atomos-ask-password-serial.service";
@@ -1272,17 +1274,17 @@ fn catalogue(
 mod vault {
     //! The unit that opens the vault, as each way writes it.
 
-    use super::agent_unit;
+    use super::keyring_unit;
     use atomos_config::schema::vault::Unlock;
 
     #[test]
-    fn the_agent_opens_the_vault_the_one_way_its_unit_names() {
+    fn the_keyring_opens_the_vault_the_one_way_its_unit_names() {
         for way in [Unlock::Hypervisor, Unlock::Passphrase] {
-            let unit = agent_unit(way, false);
+            let unit = keyring_unit(way, false);
             let line = |line: &str| unit.lines().any(|written| written == line);
             assert!(
                 line(&format!(
-                    "ExecStart=/usr/lib/atomos/atomos-agent {}",
+                    "ExecStart=/usr/lib/atomos/atomos-keyring {}",
                     way.as_str()
                 )),
                 "{unit}"
@@ -1320,23 +1322,23 @@ mod vault {
                 way == Unlock::Passphrase,
                 "{unit}"
             );
-            assert!(!unit.contains("atomos\\x2dagent"), "{unit}");
+            assert!(!unit.contains("atomos\\x2dkeyring"), "{unit}");
         }
     }
 
     /// The unit as `systemd-analyze security` scores it offline, in tenths.
     fn scored(unit: &str) -> u32 {
-        let root = std::env::temp_dir().join(format!("atomos-agent-unit-{}", std::process::id()));
+        let root = std::env::temp_dir().join(format!("atomos-keyring-unit-{}", std::process::id()));
         let units = root.join("etc/systemd/system");
         std::fs::create_dir_all(&units).expect("a tree");
-        std::fs::write(units.join("atomos-agent.service"), unit).expect("the unit");
-        let program = root.join("usr/lib/atomos/atomos-agent");
+        std::fs::write(units.join("atomos-keyring.service"), unit).expect("the unit");
+        let program = root.join("usr/lib/atomos/atomos-keyring");
         std::fs::create_dir_all(program.parent().expect("a directory")).expect("a tree");
         std::fs::write(&program, b"").expect("the program");
         let out = std::process::Command::new("systemd-analyze")
             .args(["security", "--offline=true"])
             .arg(format!("--root={}", root.display()))
-            .arg("atomos-agent.service")
+            .arg("atomos-keyring.service")
             .env("LANG", "C")
             .output()
             .expect("systemd-analyze is installed; the mechanism stage checks for it");
@@ -1344,7 +1346,7 @@ mod vault {
         let said = String::from_utf8_lossy(&out.stdout);
         let level = said
             .lines()
-            .find_map(|line| line.split("atomos-agent.service: ").nth(1))
+            .find_map(|line| line.split("atomos-keyring.service: ").nth(1))
             .and_then(|rest| rest.split_whitespace().next())
             .unwrap_or_else(|| panic!("no overall level in:\n{said}"));
         let (whole, tenth) = level.split_once('.').expect("one decimal");
@@ -1353,41 +1355,49 @@ mod vault {
 
     #[test]
     #[ignore = "an oracle: needs systemd-analyze, and the mechanism stage runs it"]
-    fn systemd_analyze_scores_the_agent_under_its_ceiling() {
+    fn systemd_analyze_scores_the_keyring_under_its_ceiling() {
         // The same ceiling the booted machine is held to
-        // (`hardening:confined/atomos-agent.service`), asked of every way
+        // (`hardening:confined/atomos-keyring.service`), asked of every way
         // the unit is written.
-        use atomos_config::expectations::AGENT_EXPOSURE;
+        use atomos_config::expectations::KEYRING_EXPOSURE;
         for (way, runtime) in [
             (Unlock::Hypervisor, false),
             (Unlock::Passphrase, false),
             (Unlock::Hypervisor, true),
         ] {
-            let score = scored(&agent_unit(way, runtime));
+            let score = scored(&keyring_unit(way, runtime));
             assert!(
-                score <= AGENT_EXPOSURE,
-                "{} {runtime}: {score} over {AGENT_EXPOSURE}",
+                score <= KEYRING_EXPOSURE,
+                "{} {runtime}: {score} over {KEYRING_EXPOSURE}",
                 way.as_str()
             );
         }
     }
 
     #[test]
-    fn where_the_machine_keeps_a_runtime_vault_the_agent_is_told_where_and_waits_for_it() {
-        let unit = agent_unit(Unlock::Hypervisor, true);
+    fn where_the_machine_keeps_a_runtime_vault_the_keyring_is_told_where_and_waits_for_it() {
+        let unit = keyring_unit(Unlock::Hypervisor, true);
         let line = |line: &str| unit.lines().any(|written| written == line);
         assert!(
-            line("ExecStart=/usr/lib/atomos/atomos-agent hypervisor /var/lib/atomos-agent/vault"),
+            line(
+                "ExecStart=/usr/lib/atomos/atomos-keyring hypervisor /var/lib/atomos-keyring/vault"
+            ),
             "{unit}"
         );
         // Wanted and waited for, never required: a pool that is not there
-        // is said by the agent, not a machine that stops.
-        assert!(line("After=var-lib-atomos\\x2dagent-vault.mount"), "{unit}");
-        assert!(line("Wants=var-lib-atomos\\x2dagent-vault.mount"), "{unit}");
+        // is said by the keyring, not a machine that stops.
+        assert!(
+            line("After=var-lib-atomos\\x2dkeyring-vault.mount"),
+            "{unit}"
+        );
+        assert!(
+            line("Wants=var-lib-atomos\\x2dkeyring-vault.mount"),
+            "{unit}"
+        );
         assert!(!unit.contains("Requires="), "{unit}");
         // The one place it writes, beside its own directory.
         assert!(
-            line("ReadWritePaths=-/var/lib/atomos-agent/vault"),
+            line("ReadWritePaths=-/var/lib/atomos-keyring/vault"),
             "{unit}"
         );
         assert!(line("ProtectSystem=strict"), "{unit}");
@@ -1396,7 +1406,7 @@ mod vault {
 
 #[cfg(test)]
 mod dyndns {
-    //! `atomos-dyndns`, put into the image with the vault whose agent gives
+    //! `atomos-dyndns`, put into the image with the vault whose keyring gives
     //! it its secret -- and the build handed one when, and only when, the
     //! configuration keeps its domain.
 
@@ -1417,7 +1427,7 @@ mod dyndns {
             &config,
             &mut rootfs,
             deliver::Vaulted {
-                agent: b"the agent",
+                keyring: b"the keyring",
                 dyndns,
                 vault: "the vault",
             },

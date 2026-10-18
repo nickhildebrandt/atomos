@@ -762,7 +762,7 @@ URL over HTTPS with no user, password or query in it — the service writes
 those itself — or, for `rfc2136`, a server by name or address and a port where
 it is not 53; `every` only with `address_from`; the instance's `domain`, which
 is the name kept; a public network, or `address_from`; and a vault that opens
-at boot, whose agent gives the service its secret. The service is
+at boot, whose keyring gives the service its secret. The service is
 `atomos-dyndns`, a program of atomos's own on the machine
 ([the module](../modules/dyndns.md), [decision 0038](../decisions/0038-the-dyndns-program.md)).
 
@@ -1090,7 +1090,7 @@ places would be two answers.
 **What the machine does with it.** The image carries the vault file beside the
 configuration as it is — every entry sealed, only the names in the clear — and
 the build refuses to go on without one. At boot, before NetworkManager, the
-agent `atomos-agent` opens it the one way the configuration says and holds it
+keyring `atomos-keyring` opens it the one way the configuration says and holds it
 open: with `passphrase` it asks through systemd's password agents, on the
 console and on the serial line; with `hypervisor` it reads the credential. A
 wrong passphrase is asked again; a credential that does not open the vault, or

@@ -10,7 +10,7 @@ build carries, opened with a passphrase, and one the machine keeps — "the
 runtime vault has its own master key, wrapped by the build-time one". It left
 the runtime half for later: where it lives, how its master key is wrapped, how
 it is made on a first boot. Q-128 decided those: a subvolume of its own on the
-first pool, for the agent alone, and a key derived with HKDF, under a label of
+first pool, for the keyring alone, and a key derived with HKDF, under a label of
 its own, from the build-time vault's master key — so that a rebuild from the
 same vault file opens it, its passphrase changed or not. What the machine keeps
 there first is its SSH host key.
@@ -50,13 +50,13 @@ when a vetted one is a dependency away. *To drop it:* the derivation is one
 function; another KDF would make every runtime vault made before it a foreign
 one, so it is replaced only with a way to rewrap.
 
-**The agent holds it.** Given the directory its subvolume is mounted at, the
-agent opens the runtime vault's file there with its vault's runtime key, or —
+**The keyring holds it.** Given the directory its subvolume is mounted at, the
+keyring opens the runtime vault's file there with its vault's runtime key, or —
 on a first boot, where there is none — makes it. It is written whole or not at
 all: to a file beside it, onto the disk, then over it, and the directory onto
 the disk too. A directory that is not on a pool — btrfs, which the image's own
 filesystem is not — is the empty directory a mount that did not happen leaves:
-the runtime vault is then held in memory for this boot, and the agent says on
+the runtime vault is then held in memory for this boot, and the keyring says on
 the console that what the machine keeps is gone when it stops. A machine with
 no pool keeps nothing, as Q-114 has it, and says nothing about it. A name both
 halves hold stops the machine, saying which (Q-128): one of them must give it
@@ -70,8 +70,8 @@ unit hands over, in the runtime half. Names only. Nothing outside the table is
 given or kept, and an entry is kept once — a machine's key is made once, and
 nothing replaces it.
 
-**Two sockets, root's alone, in the agent's runtime directory.** `give` is
-systemd's: a unit says `LoadCredential=<credential>:/run/atomos-agent/give`,
+**Two sockets, root's alone, in the keyring's runtime directory.** `give` is
+systemd's: a unit says `LoadCredential=<credential>:/run/atomos-keyring/give`,
 systemd connects when it starts the unit and reads the credential into that
 unit's own credential directory — in memory, never on a disk. systemd names its
 end of the connection `<random>/unit/<unit>/<credential>`, and connects from the
@@ -85,10 +85,10 @@ systemd, pointed at a socket that wrote down who connected, showed the unit's
 own process, in the unit's control group, before any machine booted.) `keep` takes an
 entry's name and a secret from a unit, and the unit is what the kernel says:
 the process on the other end, and the control group systemd started it in —
-never what it says it is. `atomos-agent keep <entry> <file>` is that unit's end:
+never what it says it is. `atomos-keyring keep <entry> <file>` is that unit's end:
 it hands the file over and takes it, with its public half, from where it was.
 
-**`rustix`** comes into the agent for the kernel's word on a socket's other end
+**`rustix`** comes into the keyring for the kernel's word on a socket's other end
 and the filesystem a directory is on; it is in the build already
 ([0011](0011-rustix-for-the-sandbox.md)).
 
@@ -100,7 +100,7 @@ sealed whole — an entry put back from an older file, a line taken away, the
 seal taken away, none opens; and a vault's file is never read as a runtime
 vault, nor the other way round.
 
-Tests in `atomos-agent`, over real sockets: a first boot makes the runtime
+Tests in `atomos-keyring`, over real sockets: a first boot makes the runtime
 vault and the next opens it; another vault's image refuses it; a name in both
 halves stops the start; systemd — asked as systemd asks, its end named for the
 unit — is given a unit's credential from either half, and a unit the table
@@ -108,30 +108,30 @@ gives nothing, another credential, a process in another unit naming its end
 for this one, one in no unit, or one of another user gets nothing; a unit the
 table names hands over what is kept, once, and not what the vault holds, nor
 more than 64 KiB, nor what it may not keep. A test of the engine's holds the
-agent's sockets, its marks, the vault's file and the tables to the paths the
+keyring's sockets, its marks, the vault's file and the tables to the paths the
 build writes into the image's units.
 
 On a booted machine, the acceptance test `a_machine_keeps_the_host_key_its_first_boot_made`
 starts a virtual machine with a pool, SSH and a vault its hypervisor opens,
-twice from one disk: the first boot makes the host key and the agent keeps it,
+twice from one disk: the first boot makes the host key and the keyring keeps it,
 the second makes none, and `ssh-keyscan` from outside is shown the same
 Ed25519 key both times, and no key of another kind.
 
 ## Consequences
 
 **The subvolume.** Where the vault opens at boot and the machine has a pool,
-the first pool has one subvolume more: `atomos-agent`, a name with a hyphen,
+the first pool has one subvolume more: `atomos-keyring`, a name with a hyphen,
 which no subvolume a configuration declares can have. A virtual machine's is
 made by the build with the pool, so a virtual machine's first pool holds at
 most fifteen of the configuration's own, not sixteen; an installation's is the
-installer's. It is mounted at `/var/lib/atomos-agent/vault` — `nodev`,
-`nosuid`, `noexec`, the directory above it root's alone — and the agent starts
-after it, given that directory. Claims: the agent says it keeps on this
+installer's. It is mounted at `/var/lib/atomos-keyring/vault` — `nodev`,
+`nosuid`, `noexec`, the directory above it root's alone — and the keyring starts
+after it, given that directory. Claims: the keyring says it keeps on this
 machine (`vault:runtime_kept`), and the directory is that pool's subvolume
 (`vault:runtime_on_pool`, `vault:runtime_subvolume`).
 
 **The host key**, the first thing kept, is [`ssh`](../modules/ssh.md)'s: made by
-Debian's unit, Ed25519 alone, where the agent marks no key held, and handed over
+Debian's unit, Ed25519 alone, where the keyring marks no key held, and handed over
 by the same unit once made — confined by the baseline, which Debian's is not;
 given to `sshd` as its credential. **SSH on a machine
 with a pool needs a `vault:` block** — the check step says so — because the key

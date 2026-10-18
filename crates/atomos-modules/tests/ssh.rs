@@ -593,7 +593,7 @@ fn a_machine_that_keeps_nothing_answers_with_the_key_this_boot_made() {
         assert!(!image.exists(absent), "{absent}");
     }
     let made = text(&image, MAKES);
-    assert!(!made.contains("atomos-agent"), "{made}");
+    assert!(!made.contains("atomos-keyring"), "{made}");
     assert!(!made.contains("ExecStartPost"), "{made}");
     // And says so at every boot, where systemd says it has made it (Q-049).
     assert!(
@@ -606,12 +606,12 @@ fn a_machine_that_keeps_nothing_answers_with_the_key_this_boot_made() {
         &image,
         "/etc/systemd/system/sshd-keygen.service.d/10-atomos.conf",
     );
-    assert!(!asked.contains("/run/atomos-agent/"), "{asked}");
+    assert!(!asked.contains("/run/atomos-keyring/"), "{asked}");
 }
 
 #[test]
 fn a_machine_with_a_pool_makes_its_key_once_and_hands_it_to_the_vault() {
-    // The first boot makes it and hands it to the agent, which keeps it on the
+    // The first boot makes it and hands it to the keyring, which keeps it on the
     // pool and takes it from /etc/ssh; every boot after finds it held and
     // makes none.
     let image = build(&keeping(), &Packaging::default());
@@ -621,32 +621,32 @@ fn a_machine_with_a_pool_makes_its_key_once_and_hands_it_to_the_vault() {
         "/etc/systemd/system/sshd-keygen.service.d/10-atomos.conf",
     );
     assert!(
-        asked.contains("\nConditionPathExists=!/run/atomos-agent/kept/ssh_host_ed25519_key\n"),
+        asked.contains("\nConditionPathExists=!/run/atomos-keyring/kept/ssh_host_ed25519_key\n"),
         "made once, never while the vault holds one: {asked}"
     );
     assert!(
         asked.contains("\nConditionPathExists=!/etc/ssh/ssh_host_ed25519_key\n"),
         "{asked}"
     );
-    // Asked only once the agent has said what it holds.
+    // Asked only once the keyring has said what it holds.
     let made = text(&image, MAKES);
-    assert!(made.contains("\nAfter=atomos-agent.service\n"), "{made}");
+    assert!(made.contains("\nAfter=atomos-keyring.service\n"), "{made}");
     assert!(
         made.contains("\nDescription=Make this machine's SSH host key, which its vault keeps\n"),
         "{made}"
     );
 
-    // And handed to the agent by the unit that made it, once made: the agent
+    // And handed to the keyring by the unit that made it, once made: the keyring
     // keeps it, written to the pool, and takes it from /etc/ssh.
     assert!(
         made.contains(
-            "\nExecStartPost=/usr/lib/atomos/atomos-agent keep ssh_host_ed25519_key \
+            "\nExecStartPost=/usr/lib/atomos/atomos-keyring keep ssh_host_ed25519_key \
              /etc/ssh/ssh_host_ed25519_key\n"
         ),
         "{made}"
     );
 
-    // The agent keeps what the table lets it keep, and from that unit alone.
+    // The keyring keeps what the table lets it keep, and from that unit alone.
     let table = image.entry(TABLE).expect("the table");
     assert_eq!(table.mode, 0o600, "names only, and root's alone");
     let lines: Vec<String> = text(&image, TABLE)
@@ -665,7 +665,7 @@ fn a_machine_with_a_pool_makes_its_key_once_and_hands_it_to_the_vault() {
 
 #[test]
 fn sshd_is_given_the_kept_key_by_systemd_from_the_agent() {
-    // Never back into /etc/ssh: systemd asks the agent for it when sshd
+    // Never back into /etc/ssh: systemd asks the keyring for it when sshd
     // starts, into sshd's own credential directory, and sshd is told to read
     // it there. Debian's unit stays as it is -- a drop-in beside it.
     let image = build(&keeping(), &Packaging::default());
@@ -675,11 +675,11 @@ fn sshd_is_given_the_kept_key_by_systemd_from_the_agent() {
     );
     let given = text(&image, GIVEN_BY);
     assert!(
-        given.contains("\nLoadCredential=ssh_host_ed25519_key:/run/atomos-agent/give\n"),
+        given.contains("\nLoadCredential=ssh_host_ed25519_key:/run/atomos-keyring/give\n"),
         "{given}"
     );
     assert!(
-        given.contains("\nAfter=atomos-agent.service sshd-keygen.service\n"),
+        given.contains("\nAfter=atomos-keyring.service sshd-keygen.service\n"),
         "{given}"
     );
     assert!(

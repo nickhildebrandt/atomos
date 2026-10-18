@@ -207,9 +207,9 @@ fn nobody_watching_hears_it_all_and_does_nothing() {
 
 #[test]
 fn a_vault_that_opens_at_boot_is_put_in_at_a_stage_of_its_own() {
-    // The image carries the vault and its agent when the machine opens it at
+    // The image carries the vault and the keyring when the machine opens it at
     // boot (Q-115); a TPM opens what the installer seals, and is not built.
-    let stage = "Install the vault and the agent that opens it".to_owned();
+    let stage = "Install the vault and the keyring that opens it".to_owned();
     for (unlock, target, carried) in [
         ("hypervisor", "vm", true),
         ("passphrase", "vm", true),
@@ -274,7 +274,8 @@ fn the_program_that_keeps_the_domain_is_put_in_with_the_vault_and_said_to_be() {
         .names()
         .to_vec();
     assert!(
-        names.contains(&"Install the vault, the agent that opens it and atomos-dyndns".to_owned()),
+        names
+            .contains(&"Install the vault, the keyring that opens it and atomos-dyndns".to_owned()),
         "{names:?}"
     );
 }

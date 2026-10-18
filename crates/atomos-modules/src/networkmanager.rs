@@ -250,7 +250,7 @@ plugins=keyfile
 # nobody assigned asks DHCP for an address, on a machine whose whole premise is
 # that addressing is declared.
 no-auto-default=*
-# Only root drives NetworkManager: the vault's agent, which answers its
+# Only root drives NetworkManager: the keyring, which answers its
 # requests for secrets, and an administrator through sudo. Every other
 # account's request is refused, and no polkit rule can say otherwise.
 auth-polkit=root-only

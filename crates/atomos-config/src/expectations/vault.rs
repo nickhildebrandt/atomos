@@ -3,7 +3,7 @@
 //! Expectations derived from the `vault` block: the machine opens its vault
 //! the way the configuration says, holds it open, and has no other way to
 //! fall back to (Q-115, Q-120, Q-123); and where a network's secret is the
-//! vault's, NetworkManager knows the agent that gives it (decision 0032).
+//! vault's, NetworkManager knows the keyring that gives it (decision 0032).
 //!
 //! A TPM opens nothing yet -- the installer seals the key, and is not built --
 //! so a configuration that says `tpm` claims nothing here, and its summary says
@@ -14,7 +14,7 @@ use crate::schema::Config;
 use crate::schema::vault::{PROGRAM, RUNTIME_MOUNT, RUNTIME_SUBVOLUME};
 
 /// The unit that opens the vault and holds it.
-const AGENT: &str = "atomos-agent.service";
+const KEYRING: &str = "atomos-keyring.service";
 
 /// The vault is open, opened only the way the configuration says, and a vault
 /// that does not open stops the machine.
@@ -32,13 +32,13 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
             "systemctl".to_owned(),
             "show".to_owned(),
             format!("--property={property}"),
-            AGENT.to_owned(),
+            KEYRING.to_owned(),
         ]
     };
     let mut claims = vec![
         Expectation {
             id: format!("vault:held_open/{}", way.as_str()),
-            // The agent says so once the vault opened, and not before: what
+            // The keyring says so once the vault opened, and not before: what
             // waits for it waits for an open vault.
             level: Level::Three,
             origin: origin(),
@@ -76,8 +76,8 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
             },
         },
     ];
-    // Where a network's secret is the vault's, NetworkManager took the agent
-    // that gives it (decision 0032): the agent says so once NetworkManager
+    // Where a network's secret is the vault's, NetworkManager took the keyring
+    // that gives it (decision 0032): the keyring says so once NetworkManager
     // accepted it, and not before.
     let secret = config
         .networks
@@ -87,7 +87,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
             (_, Some(wlan)) => Some(("networks.wlan.passphrase", wlan.passphrase.defined.line())),
             _ => None,
         });
-    // What the machine keeps is kept on its first pool (Q-128): the agent
+    // What the machine keeps is kept on its first pool (Q-128): the keyring
     // says so once it opened the runtime vault there, and not where the pool
     // was not mounted -- and the pool's subvolume is what is mounted there.
     if let Some(pool) = config.runtime_vault_pool() {

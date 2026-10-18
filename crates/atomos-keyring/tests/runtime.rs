@@ -4,18 +4,18 @@
 //! entries (decision 0033), held to what they say over real sockets: systemd's
 //! way of asking for a credential -- its end named for the unit -- and a unit
 //! handing something over. Who asks is the test itself: the kernel's word on
-//! the other end is what the agent checks, and here that is this process, as
-//! its own user, in whichever unit the test tells the agent the kernel says
+//! the other end is what the keyring checks, and here that is this process, as
+//! its own user, in whichever unit the test tells the keyring the kernel says
 //! it is in.
 
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 
-use atomos_agent::credentials::Table;
-use atomos_agent::give::{self, Giver};
-use atomos_agent::keep::{self, Keeper};
-use atomos_agent::kept::{self, Kept, Place};
+use atomos_keyring::credentials::Table;
+use atomos_keyring::give::{self, Giver};
+use atomos_keyring::keep::{self, Keeper};
+use atomos_keyring::kept::{self, Kept, Place};
 use atomos_vault::{Cost, Runtime, Vault};
 use secrecy::{ExposeSecret as _, SecretBox};
 
@@ -34,7 +34,7 @@ fn a_vault() -> Vault {
 
 /// A directory of the test's own.
 fn directory(name: &str) -> std::path::PathBuf {
-    let path = std::env::temp_dir().join(format!("atomos-agent-{name}-{}", std::process::id()));
+    let path = std::env::temp_dir().join(format!("atomos-keyring-{name}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&path);
     std::fs::create_dir_all(&path).expect("a directory");
     path
@@ -62,7 +62,7 @@ fn the_keeper(_: u32) -> Option<String> {
     Some("keeper.service".to_owned())
 }
 
-/// What the agent gives over a connection whose end is named as systemd
+/// What the keyring gives over a connection whose end is named as systemd
 /// names it, for `unit` and `credential`.
 fn asked_as_systemd(socket: &Path, unit: &str, credential: &str) -> Vec<u8> {
     use std::io::Read as _;
@@ -267,7 +267,7 @@ fn a_unit_the_table_names_hands_over_what_is_kept_once() {
     std::thread::spawn(move || keep::serve(&listener, &keeper));
 
     let handed = |entry: &str, secret: &[u8]| {
-        keep::hand_over(&socket, entry, secret).expect("the agent answered")
+        keep::hand_over(&socket, entry, secret).expect("the keyring answered")
     };
     assert_eq!(handed("ssh_host_ed25519_key", b"the host key"), Ok(()));
     for (entry, secret, why) in [

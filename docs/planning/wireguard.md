@@ -23,7 +23,7 @@ the prober becomes a peer to ask what only a peer can (Q-159).
 3. **The machine's side.** NetworkManager's WireGuard profile, written by the
    profiles' maker beside every other network's: the port, a peer section per
    peer with its address as the one it may send from, and the private key
-   flagged as an agent's (`private-key-flags=1`), which `atomos-agent` hands
+   flagged as an agent's (`private-key-flags=1`), which `atomos-keyring` hands
    over from the vault as it hands over a PPPoE password — a row in its table,
    `wireguard` and `private-key`, and nothing written to a disk.
    - **A network of the VPN's own** — built

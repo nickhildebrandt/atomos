@@ -387,7 +387,7 @@ does, why this one, what the alternative was. `cargo-udeps` removes unused ones,
 All thirteen crates come into being on day one, even if they are empty at
 first. Cutting a grown monolith apart afterwards does not work.
 
-*(Twelve originally. The thirteenth, `atomos-agent`, was added deliberately
+*(Twelve originally. The thirteenth, `atomos-keyring`, was added deliberately
 when the runtime socket turned out to be a genuinely new responsibility rather
 than something to hide in the vault — `Q-015`.)*
 
@@ -405,14 +405,14 @@ than something to hide in the vault — `Q-015`.)*
 | `atomos-init` | PID 1 in the image |
 | `atomos-testd` | Assertion daemon in the guest system |
 | `atomos-vault` | Secrets, keys, TPM |
-| `atomos-agent` | The runtime Unix socket: networks, WireGuard profiles, access |
+| `atomos-keyring` | The runtime Unix socket: networks, WireGuard profiles, access |
 
 The direction of the dependencies is a rule CI enforces, not an intention:
 
 - `atomos-config` does not know `atomos-engine`.
 - `atomos-modulekit` knows not a single concrete module.
 - `atomos-modules` depends on `atomos-modulekit`, never the other way round.
-- `atomos-init`, `atomos-testd`, `atomos-vault` and `atomos-agent` depend on
+- `atomos-init`, `atomos-testd`, `atomos-vault` and `atomos-keyring` depend on
   nothing from the build side; they run on the target system.
 
 A pull request that violates this direction is rejected by the pipeline — not by

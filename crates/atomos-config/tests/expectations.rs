@@ -469,7 +469,7 @@ fn the_clock_is_kept_everywhere_and_answers_where_it_is_served() {
 
 #[test]
 fn every_daemon_is_measured_where_it_runs() {
-    // chrony on every machine, the vault's agent where the vault opens at
+    // chrony on every machine, the keyring where the vault opens at
     // boot, NetworkManager where there are networks, and dnsmasq where one is
     // served: each held under its ceiling, and running.
     let confined = |source: &str| -> Vec<String> {
@@ -483,7 +483,7 @@ fn every_daemon_is_measured_where_it_runs() {
         confined(COHERENT),
         [
             "chrony.service",
-            "atomos-agent.service",
+            "atomos-keyring.service",
             "NetworkManager.service",
             "dnsmasq.service"
         ]
@@ -3415,7 +3415,7 @@ fn a_vault_that_opens_at_boot_is_claimed_open_by_its_one_way() {
                 expectation.id
             );
         }
-        // NetworkManager took the agent, which the agent says once it did;
+        // NetworkManager took the keyring, which the keyring says once it did;
         // pointing at the secret it is there for.
         assert_eq!(vault[3].origin.field, "networks.pppoe.password");
         assert_eq!(vault[3].level, Level::Three);
@@ -3423,14 +3423,14 @@ fn a_vault_that_opens_at_boot_is_claimed_open_by_its_one_way() {
             panic!("{:?}", vault[3].check);
         };
         assert_eq!(needle, "NetworkManager asks it for its networks' secrets");
-        // Held open is what the running agent says, not what a file says.
+        // Held open is what the running keyring says, not what a file says.
         assert_eq!(vault[0].level, Level::Three);
         let Check::CommandOutputContains { needle, .. } = &vault[1].check else {
             panic!("{:?}", vault[1].check);
         };
         assert_eq!(
             needle,
-            &format!("argv[]=/usr/lib/atomos/atomos-agent {unlock} ;")
+            &format!("argv[]=/usr/lib/atomos/atomos-keyring {unlock} ;")
         );
     }
 }
@@ -3459,14 +3459,14 @@ fn a_vault_nothing_opens_at_boot_yet_makes_no_claim_it_could_not_keep() {
 
 #[test]
 fn a_network_s_secret_is_claimed_given_by_the_vault_where_it_opens_at_boot() {
-    // What the agent says each time it answers NetworkManager: the network
+    // What the keyring says each time it answers NetworkManager: the network
     // and the setting, never the secret.
     let derived = derive(&vaulted("vm", "hypervisor"));
     let claim = derived
         .iter()
         .find(|expectation| expectation.id == "networks:secret_from_vault/wan")
         .expect("the PPPoE password's claim");
-    assert_eq!(claim.level, Level::Three, "what the running agent did");
+    assert_eq!(claim.level, Level::Three, "what the running keyring did");
     assert_eq!(claim.origin.field, "networks.pppoe.password");
     let Check::CommandOutputContains { argv, needle } = &claim.check else {
         panic!("{:?}", claim.check);
@@ -3474,7 +3474,7 @@ fn a_network_s_secret_is_claimed_given_by_the_vault_where_it_opens_at_boot() {
     assert_eq!(argv[0], "journalctl");
     assert!(
         argv.iter()
-            .any(|word| word == "--unit=atomos-agent.service"),
+            .any(|word| word == "--unit=atomos-keyring.service"),
         "{argv:?}"
     );
     assert_eq!(
@@ -3499,7 +3499,7 @@ fn a_network_s_secret_is_claimed_given_by_the_vault_where_it_opens_at_boot() {
     let Check::CommandOutputContains { needle, .. } =
         check_of(&wireless, "networks:secret_from_vault/office")
     else {
-        panic!("the passphrase's claim says what the agent says");
+        panic!("the passphrase's claim says what the keyring says");
     };
     assert_eq!(
         needle,
@@ -3530,7 +3530,7 @@ fn a_network_s_secret_is_claimed_given_by_the_vault_where_it_opens_at_boot() {
 
 #[test]
 fn sshd_answers_with_one_ed25519_host_key_where_the_machine_keeps_it() {
-    // Q-128: Ed25519 alone; given by the agent where the machine keeps it, made
+    // Q-128: Ed25519 alone; given by the keyring where the machine keeps it, made
     // at every boot where it has no pool to keep it on. Decided on what `sshd
     // -T` prints, every `hostkey` line of it.
     let machine = |rest: &str| {

@@ -5,7 +5,7 @@ prompt §28): a local Unix socket, never TCP, through which a running machine
 is given **additions** — a WireGuard peer, a firewall group's client — that
 are **kept on the first pool** and **never over what the YAML declares**; a
 name the YAML declares cannot be written, and one written that a later image's
-YAML declares too **stops the agent at boot**, as a name in both vault halves
+YAML declares too **stops the keyring at boot**, as a name in both vault halves
 does. `atomos` exports what was added as YAML, to fold back into the file. A
 machine without a pool refuses writes and says why. It speaks **Varlink**,
 systemd's interface description over a Unix socket; **root and the group
@@ -17,12 +17,12 @@ Two things are open: how an addition takes effect on the running machine
 
 ## What is there to build on
 
-- **The agent** (`atomos-agent`) is root, runs before NetworkManager, already
+- **The keyring** (`atomos-keyring`) is root, runs before NetworkManager, already
   speaks NetworkManager's D-Bus (its secret agent, decision 0032), and keeps
   the machine's runtime vault on the first pool (decision 0033) — the place
   additions are kept — and already stops at boot over a name in both halves.
   Its unit grants it no capability and local sockets alone
-  (`hardening:confined/atomos-agent.service`, 0.9).
+  (`hardening:confined/atomos-keyring.service`, 0.9).
 - **A WireGuard access** is a NetworkManager profile with a section per peer
   ([wireguard](../modules/wireguard.md)). NetworkManager takes a profile
   changed over D-Bus (`Update2`), in memory — such a profile lives under
@@ -46,12 +46,12 @@ Two things are open: how an addition takes effect on the running machine
 
 1. **The interface**: `io.atomos.Additions` — list what was added, add a
    peer, add a client, take an addition back, and export them as YAML — its
-   description in Varlink's own language, served by the agent on
-   `/run/atomos-agent/additions`, `0660`, group `atomos-admin`; who asks is
-   believed only as the kernel says (`SO_PEERCRED`), as the agent already
+   description in Varlink's own language, served by the keyring on
+   `/run/atomos-keyring/additions`, `0660`, group `atomos-admin`; who asks is
+   believed only as the kernel says (`SO_PEERCRED`), as the keyring already
    believes who asks for a credential. Held to `varlinkctl`.
-2. **Kept**: in the agent's subvolume on the first pool, beside the runtime
-   vault; read at boot, before NetworkManager, and refused — the agent
+2. **Kept**: in the keyring's subvolume on the first pool, beside the runtime
+   vault; read at boot, before NetworkManager, and refused — the keyring
    stopping, saying which names — where the image's YAML declares one too.
 3. **Taking effect** — as Q-173 answers.
 4. **The group**: `atomos-admin`, a system group the build makes when an

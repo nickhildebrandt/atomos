@@ -3,7 +3,7 @@
 //! Expectations derived from the `dyndns` block (Q-135): the program keeps
 //! the instance's domain as the block says -- by the protocol, at the server,
 //! as the account or with the key, the address from where the block says --
-//! and holds the secret the vault's agent gave it.
+//! and holds the secret the keyring gave it.
 //!
 //! What the program read, it says once as it starts, every setting on one
 //! line, as `sshd -T` says what SSH's are: each claim asks that line for its
@@ -156,7 +156,7 @@ fn learned(name: &str, line: u64) -> Expectation {
     }
 }
 
-/// Given by the agent as the unit started, into the unit's own credential
+/// Given by the keyring as the unit started, into the unit's own credential
 /// directory: whether it is the provider's is the provider's to say.
 fn given((field, line): (&str, u64)) -> Expectation {
     Expectation {
