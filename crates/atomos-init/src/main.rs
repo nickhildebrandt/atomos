@@ -182,31 +182,40 @@ fn announce(message: &str) {
     said(message, Priority::Info);
 }
 
-/// Say something where it will be seen and where it will be kept: on the
-/// console, once, and in the kernel's log, which journald reads in when it
-/// starts -- so that what the initramfs did is in the journal as everything
-/// else is (CONTRIBUTING §12d), and the machine can be asked about it later
-/// (the machine ID, Q-149).
+/// Say something where it will be seen and where it will be kept: in the
+/// kernel's log, which journald reads in when it starts -- so that what the
+/// initramfs did is in the journal as everything else is (CONTRIBUTING §12d),
+/// and the machine can be asked about it later (the machine ID, Q-149) -- and
+/// on the console, once.
 ///
-/// The kernel hands PID 1 the console as its standard error when it can open
-/// it, so writing to both would say everything twice. `/dev/console` is asked
-/// for first, because before `/dev` is mounted there may be no console to have
-/// been handed; standard error is what is left when it cannot be opened. A
-/// log that cannot be opened loses the line there and nowhere else.
+/// The kernel puts a line of its log on the console itself where the line's
+/// priority is above the console's level, the first number of
+/// `/proc/sys/kernel/printk`; written there too, it would be said twice. Where
+/// the kernel does not, the line goes to `/dev/console` -- and to standard
+/// error, which the kernel hands PID 1 as the console, where there is no
+/// `/dev` to open it in yet.
 pub(crate) fn said(message: &str, priority: Priority) {
+    let line = message.trim();
+    let logged = !line.is_empty()
+        && std::fs::OpenOptions::new()
+            .write(true)
+            .open("/dev/kmsg")
+            // One write is one record; the number before it its priority.
+            .and_then(|mut log| log.write_all(format!("<{}>{line}", priority as u8).as_bytes()))
+            .is_ok();
+    if logged
+        && boot::echoed(
+            priority as u8,
+            &std::fs::read_to_string("/proc/sys/kernel/printk").unwrap_or_default(),
+        )
+    {
+        return;
+    }
     match std::fs::OpenOptions::new().write(true).open("/dev/console") {
         Ok(mut console) => {
             let _ = console.write_all(message.as_bytes());
         }
         Err(_) => eprint!("{message}"),
-    }
-    let line = message.trim();
-    if line.is_empty() {
-        return;
-    }
-    if let Ok(mut log) = std::fs::OpenOptions::new().write(true).open("/dev/kmsg") {
-        // One write is one record; the number before it its priority.
-        let _ = log.write_all(format!("<{}>{line}", priority as u8).as_bytes());
     }
 }
 

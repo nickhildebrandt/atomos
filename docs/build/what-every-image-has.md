@@ -1,0 +1,105 @@
+# What every image has without a line saying so
+
+atomos makes nothing in the shadow (CONTRIBUTING §6a, the owner's rule of
+2026-10-18): everything that comes into being is declared in the
+configuration, or written down and argued. This page is the second half for
+everything a build makes that no line of the configuration names — what
+every image carries, what a block brings beyond its own fields, and what a
+build leaves on the build machine — each with where it is argued. A thing
+made that is neither declared nor on this page is a defect.
+
+What follows from a configuration without being written in it is also said
+on the command line at every build, as a decision with what it was decided
+from ([the command line](../cli.md)).
+
+## On every image
+
+### Packages
+
+| Package | Why | Argued in |
+| --- | --- | --- |
+| `linux-image-amd64`, `systemd-boot-efi` | The kernel, and the stub the UKI is assembled on | [`kernel`](../modules/kernel.md) |
+| `intel-microcode`, `amd64-microcode` | The processor's own fixes, loaded before the kernel starts; not on a virtual machine's image | [`kernel`](../modules/kernel.md) |
+| `firmware-linux-nonfree`, `firmware-misc-nonfree` | The cards' firmware; not on a virtual machine's image (Q-068) | [`kernel`](../modules/kernel.md) |
+| `chrony` | The clock, which TLS, DNSSEC and the journal's times stand on | [`time`](../modules/time.md) |
+| `nftables` | The firewall, which is always on (§12) | [`firewall`](../modules/firewall.md) |
+| `man-db` | The manual, which an administrator on the console reads | [`manuals`](../modules/manuals.md) |
+| `console-setup` | The console's keymap; Debian leaves it to this package | [`keyboard`](../modules/keyboard.md) |
+
+### Accounts
+
+The base image's — `root` and those `base-passwd` fixes — and the ones a
+package's script makes for itself, by name: `_chrony` on every image, and with
+the block that installs their package `sshd`, `dnsmasq`, `messagebus` (D-Bus,
+through NetworkManager), the groups `netdev` and `pipewire`. atomos writes
+their ids from Debian's own lists, never from the build machine
+([the accounts Debian makes](accounts.md), [decision
+0026](../decisions/0026-the-accounts-debian-makes.md)). atomos itself makes no
+account but those `users:` declares; a service that names none runs with
+systemd's `DynamicUser=`, an account that exists only while it runs (Q-232
+asks whether that stays).
+
+### Files atomos writes
+
+| File | What it says | Argued in |
+| --- | --- | --- |
+| `/etc/sysctl.d/90-atomos.conf` | The kernel's hardening: about thirty settings, IPv6 off, strict reverse-path filtering among them | [`hardening`](../modules/hardening.md) |
+| `/etc/modprobe.d/90-atomos-blocklist.conf` | About eighty modules nothing atomos builds needs, refused | [`hardening`](../modules/hardening.md) |
+| `/etc/nftables.conf` | The ruleset: closed, and opened in single named points | [`firewall`](../modules/firewall.md) |
+| `/etc/chrony/conf.d/atomos.conf` | Where the clock comes from and whom it serves | [`time`](../modules/time.md) |
+| `/etc/systemd/journald.conf.d/` `syslog.conf`, `atomos.conf` | Everything in the journal, kept where and as long as decided | [`journal`](../modules/journal.md) |
+| `/etc/default/keyboard`, `/etc/vconsole.conf` | The keymap — `us` unless `system.keyboard` says | [`keyboard`](../modules/keyboard.md) |
+| `/etc/locale.conf`, `/etc/default/locale` | The locale — `C.UTF-8` unless `system.locale` says | [`locale`](../modules/locale.md) |
+| `/etc/localtime` | The zone — UTC unless `system.timezone` says | [`timezone`](../modules/timezone.md) |
+| `/etc/hostname`, `/etc/hosts` | The name — the configuration's `name` unless `system.hostname` says | [`hostname`](../modules/hostname.md) |
+| `/usr/lib/os-release`, `/etc/atomos/target` | What the image is and what it was built for; `/etc/machine-id` emptied, the D-Bus one a link to it | [`identity`](../modules/identity.md) |
+| `/etc/apt/sources.list.d/debian.sources`, `/etc/dpkg/dpkg.cfg.d/99-atomos`, `/etc/apt/apt.conf.d/99-atomos.conf`, `/var/log/{dpkg,alternatives,fontconfig}.log` as links to `/dev/null` | How packages were installed, and logs of nothing | [`apt`](../modules/apt.md) |
+
+A directory a file is written into and that is not there is made too, root's
+and `0755`, as `install -D` makes it: `/etc/atomos/` and the drop-in
+directories of units, among others ([the tree](../../crates/atomos-modulekit/src/rootfs.rs)).
+
+### Units
+
+| Unit | State | Argued in |
+| --- | --- | --- |
+| `nftables.service` | enabled | [`firewall`](../modules/firewall.md) |
+| `chrony.service` | enabled, under a hardening drop-in | [`time`](../modules/time.md) |
+| `fstrim.timer` | left as Debian enables it | [`apt`](../modules/apt.md) |
+| `apt-daily.timer`, `apt-daily-upgrade.timer`, `dpkg-db-backup.timer`, `man-db.timer` | disabled: an image updates by being replaced | [`apt`](../modules/apt.md) |
+
+### The boot
+
+- **The kernel's command line**: `atomos.upper_size=80% lockdown=integrity
+  module.sig_enforce=1`, and the serial console for a virtual machine or a
+  test ([the UKI](../output/uki.md), [`hardening`](../modules/hardening.md)).
+- **The initramfs**: `atomos-init`, the three modules it loads, early
+  microcode for both vendors, and Debian's static busybox as the rescue shell
+  that only `atomos.rescue` opens ([the initramfs](../output/initramfs.md)).
+- **The machine ID** on the ESP the machine booted from, `EFI/atomos/machine-id`,
+  made at the first boot and kept ([`atomos-init`](../boot/atomos-init.md#the-machines-id)).
+
+## What a block brings beyond its fields
+
+| Block | Also brings | Argued in |
+| --- | --- | --- |
+| `networks` | `network-manager` (and `ppp` for PPPoE), `NetworkManager.service` and `NetworkManager-wait-online.service` enabled — the latter so that a unit asking for `network-online.target` waits for the networks — its drop-ins, `/etc/resolv.conf` pointed at the resolver the role decides; interface names nobody wrote: `<network>_port`, `<network>_vlan` for PPPoE, `<network>-wg` beside a wire | [`networkmanager`](../modules/networkmanager.md), [`networks`](../modules/networks.md) |
+| a `provider` network | `dnsmasq` answering DNS on it and DHCP where a range is written, `chrony` serving it the time — the openings for UDP and TCP 53, UDP 123 and UDP 67 with a range, each with a rate per client; the `clients` forwarding (Q-199) | [`dnsmasq`](../modules/dnsmasq.md), [`firewall`](../modules/firewall.md) |
+| `ssh` | `openssh-server`, its units and drop-ins, TCP 22 opened where `reachable_from` says; the host key made at the first boot and kept in the runtime vault where there is a pool | [`ssh`](../modules/ssh.md) |
+| `wireguard` | `wireguard-tools`, UDP 51820 unless written on the public network, loose reverse-path filtering on the tunnel and proxy ARP on the wire beside it | [`wireguard`](../modules/wireguard.md) |
+| `vault` opening at boot | `atomos-keyring` and its unit, the vault file, the runtime vault's subvolume and mount on the first pool; with `unlock: passphrase`, `atomos-ask-password-serial.service` asking on the serial line | [`atomos-keyring`](../boot/atomos-keyring.md), [decision 0031](../decisions/0031-the-vault-opened-at-boot.md) |
+| `storage` | the subvolumes `atomos-keyring` and `atomos-journal` on the first pool, with their mounts | [`storage`](../modules/storage.md), [`journal`](../modules/journal.md) |
+| `kiosk` | `weston` (or nothing, on the console), `chromium` for a page, `libpam-systemd`, its PAM file, `weston.ini`, Chromium's managed policy, `/var/lib/atomos-kiosk` and `/run/atomos-kiosk` | [`kiosk`](../modules/kiosk.md) |
+| `dyndns` | `atomos-dyndns` and its unit, `ca-certificates` for HTTPS | [`dyndns`](../modules/dyndns.md) |
+| `drivers: wifi` | the wireless country, from the time zone or the locale | [`drivers`](../modules/drivers.md) |
+
+## On the build machine
+
+| What | Where | Argued in |
+| --- | --- | --- |
+| The images, their manifest and their SPDX bill of materials | the working directory, written as `.partial` and moved into place | [the command line](../cli.md), [the record](manifest.md) |
+| The cache: steps, blobs, packages, sandboxes and their locks | `${XDG_CACHE_HOME:-~/.cache}/atomos/` | [the cache](cache.md), [the sandbox](sandbox.md) |
+| The prober's image and a test's run directory | under the cache, `prober/` and `test/<pid>/`; the run directory removed when the test passes, and kept with what both machines said when it fails | [`atomos test`](../cli.md#atomos-test-image) |
+| The keys directory | `<configuration>.keys/`, made when a build first generates a key — `0700` | [decision 0013](../decisions/0013-generated-key-material.md) |
+| A probe that the keys directory can be written | `<configuration>.keys/.atomos-probe-<pid>`, made and removed at once | the same |
+| A vault being written | `<configuration>.vault.new`, renamed over the vault when it is whole | [the command line](../cli.md) |

@@ -658,6 +658,10 @@ the configuration without being written in it is said on the command line
 listed where atomos relies on it. An account, a network or a key that nobody
 declared and that no page names is a defect.
 
+What every image has without a line saying so is gathered on one page,
+[docs/build/what-every-image-has.md](docs/build/what-every-image-has.md),
+each with where it is argued.
+
 **Enforcement:** review, until the audit of the finished tree compares an
 image's accounts, groups and units with what its configuration and the pages
 account for ([round 14](docs/planning/round-14.md#w1--take-away)).

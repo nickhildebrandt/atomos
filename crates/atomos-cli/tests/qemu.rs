@@ -2066,10 +2066,10 @@ const UNTRUE: [(&str, &str); 4] = [
 
 /// What makes the gateway the prober asks one with a `WireGuard` access beside
 /// its private network's wire (Q-132): its vault, opened at boot from the
-/// hypervisor's credential, and a laptop that joins the network -- whose
+/// hypervisor's credential, and a camera that joins the network -- whose
 /// address the wire answers for, which only a host on the wire can ask.
 const GATEWAY_WIREGUARD: &str = "\nvault:\n  unlock: hypervisor\n\nwireguard:\n  - network: \
-     private\n    peers:\n      - name: ada-laptop\n        user: ada\n        address: \
+     private\n    peers:\n      - name: camera-lobby\n        address: \
      192.168.10.30\n        key: AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\n";
 
 /// The gateway with its `WireGuard` access, written into `at` with its vault

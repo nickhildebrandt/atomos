@@ -165,6 +165,19 @@ fn as_the_kernel_reads(token: &str, quoted: bool) -> (&str, Option<&str>) {
     (name, Some(value))
 }
 
+/// Whether the kernel puts a line of its log of this `priority` on the
+/// console itself: where the priority's number is below the console's level,
+/// the first number `/proc/sys/kernel/printk` holds. Unread, it is taken as
+/// not -- a line said twice is better than a line not said at all.
+#[must_use]
+pub fn echoed(priority: u8, printk: &str) -> bool {
+    printk
+        .split_whitespace()
+        .next()
+        .and_then(|level| level.parse::<u8>().ok())
+        .is_some_and(|level| priority < level)
+}
+
 /// Whether the command line asks for the rescue shell, by name and as a bare
 /// word.
 ///
@@ -430,5 +443,22 @@ mod tests {
         // rather than the memory the kernel has, and those differ.
         assert_eq!(UpperSize::Percent(80).mount_option(), "size=80%");
         assert_eq!(UpperSize::Bytes(4096).mount_option(), "size=4096");
+    }
+
+    #[test]
+    fn the_kernel_says_a_line_on_the_console_only_above_the_console_s_level() {
+        use super::echoed;
+        // Debian's kernel as it comes: the console at 7, everything but
+        // debugging said there.
+        assert!(echoed(6, "7\t4\t1\t7\n"));
+        assert!(echoed(2, "7\t4\t1\t7\n"));
+        assert!(!echoed(7, "7\t4\t1\t7\n"));
+        // `quiet`: the console at 4, what was done is not said there by the
+        // kernel, and atomos-init says it itself; a machine stopping is.
+        assert!(!echoed(6, "4\t4\t1\t7\n"));
+        assert!(echoed(2, "4\t4\t1\t7\n"));
+        // Nothing read: said by atomos-init, rather than not at all.
+        assert!(!echoed(2, ""));
+        assert!(!echoed(2, "garbage"));
     }
 }

@@ -535,8 +535,19 @@ fn in_this_zone(zone: &str) -> Answer {
 /// Whether the machine runs with the ID `atomos-init` kept on the ESP it booted
 /// from (Q-149): what `atomos-init` said of it, which it says in the kernel's
 /// log, against the ID systemd runs with.
+///
+/// Asked by its identifier: journald takes `atomos-init: ` off the front of a
+/// line a program wrote into the kernel's log and keeps it as the line's
+/// identifier, so the line it shows is what came after.
 fn id_kept() -> Answer {
-    let said = match output_of(&["journalctl", "--dmesg", "--boot", "--output", "cat"]) {
+    let said = match output_of(&[
+        "journalctl",
+        "--boot",
+        "--identifier",
+        "atomos-init",
+        "--output",
+        "cat",
+    ]) {
         Ok(Ran {
             worked: true,
             printed,
@@ -554,11 +565,12 @@ fn id_kept() -> Answer {
 /// [`id_kept`]'s answer, from what the kernel's log holds and the ID the
 /// machine runs with.
 fn kept_as_said(log: &str, id: &str) -> Answer {
-    let Some(line) = log.lines().rev().find_map(|line| {
-        line.split_once("atomos-init: ")
-            .map(|(_, said)| said)
-            .filter(|said| said.contains("machine ID"))
-    }) else {
+    let Some(line) = log
+        .lines()
+        .rev()
+        .map(|line| line.strip_prefix("atomos-init: ").unwrap_or(line))
+        .find(|said| said.contains("machine ID"))
+    else {
         return Answer::Failed("atomos-init said nothing of the machine ID".to_owned());
     };
     let Some(rest) = line.strip_prefix("the machine ID is ") else {
@@ -1683,9 +1695,12 @@ mod tests {
     fn the_machine_id_is_kept_where_atomos_init_said_it_kept_it_and_nowhere_else() {
         use super::kept_as_said;
         let id = "4f1c2b8a9e7d4c3b8a1f2e3d4c5b6a79";
-        let kept =
-            format!("Linux version 6.12\natomos-init: the machine ID is {id}, kept on vda1\n");
+        // As journald shows it, its identifier taken off -- and as the
+        // console shows it, with it.
+        let kept = format!("the machine ID is {id}, kept on vda1\n");
         assert_eq!(kept_as_said(&kept, id), Answer::Ok);
+        let console = format!("atomos-init: the machine ID is {id}, kept on vda1\n");
+        assert_eq!(kept_as_said(&console, id), Answer::Ok);
         let made = format!("atomos-init: the machine ID is {id}, made now and kept on vda1\n");
         assert_eq!(kept_as_said(&made, id), Answer::Ok);
 
@@ -1703,7 +1718,7 @@ mod tests {
         assert!(why.contains("could not be kept"), "{why}");
         let no_disk = "atomos-init: booted from no disk, so the machine ID is made for this boot\n";
         assert!(matches!(kept_as_said(no_disk, id), Answer::Failed(_)));
-        let Answer::Failed(why) = kept_as_said("Linux version 6.12\n", id) else {
+        let Answer::Failed(why) = kept_as_said("", id) else {
             panic!("silence passed");
         };
         assert!(why.contains("said nothing"), "{why}");

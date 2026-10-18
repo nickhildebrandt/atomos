@@ -399,3 +399,40 @@ b. **I start it** at the end of each working day of mine, and you run it
    yourself otherwise.
 
 **My recommendation: a**, written and shown to you before it is enabled.
+
+## Q-236 — The vault's cipher, which OpenSSL does not have
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-10-19 |
+| **Area** | `atomos-vault` ([decision 0012](decisions/0012-the-vault-format.md)), Q-204 |
+| **Status** | open — everything else of the move to OpenSSL goes on; the vault keeps its cipher until this is answered |
+
+Q-204 makes OpenSSL the one cryptography library. Everything the vault does
+OpenSSL does too — Argon2id (since OpenSSL 3.2), HKDF, SHA-256, base64,
+randomness — but one thing: the vault seals each entry and its master key
+with **XChaCha20-Poly1305**, a fresh **192-bit** random nonce each time
+(decision 0012). OpenSSL has ChaCha20-Poly1305 only with RFC 8439's
+**96-bit** nonce, and no XChaCha20 (HChaCha20 is not in its API). Building
+XChaCha20 on top of it would be writing cryptography here, which the rule
+forbids.
+
+So the vault's file cannot stay byte for byte what it is and be sealed by
+OpenSSL. There is no vault in this repository and none on a deployed machine
+yet; the owner's own projects may have one.
+
+a. **A new cipher, AES-256-GCM-SIV** (RFC 8452, OpenSSL 3.2 and later), 96-bit
+   random nonces: misuse-resistant, so a repeated nonce reveals only that the
+   same secret was sealed twice under it, never the key — the property the
+   192-bit nonce was chosen for, by a different road; with AES-NI it is as fast.
+   The old cipher is read once more by `atomos vault check`, which re-seals a
+   vault it finds in the old form — the one place the RustCrypto crate stays,
+   until 1.0 (Q-122: before 1.0 a format may break), then it goes.
+b. **ChaCha20-Poly1305 with 96-bit random nonces**: OpenSSL has it; safe for
+   the few hundred sealings a vault sees in its life, but a repeated nonce
+   loses everything, and the design chose 192 bits to never have to count.
+c. **Keep XChaCha20-Poly1305 on RustCrypto**, as the one named exception to
+   the rule, in `atomos-vault` alone.
+
+**My recommendation: a**, with the conversion in `atomos vault check` and
+the old cipher gone at 1.0.
