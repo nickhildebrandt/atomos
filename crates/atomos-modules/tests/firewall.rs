@@ -298,6 +298,7 @@ fn closing() -> atomos_modulekit::Step {
         .with("limits", "")
         .with("forwarding", "")
         .with("translation", "")
+        .with("arrival", "")
 }
 
 #[test]
@@ -319,7 +320,7 @@ fn a_step_missing_a_slot_the_ruleset_needs_is_refused_by_name() {
             written: &atomos_modulekit::Written::default(),
         },
     ) else {
-        panic!("a step that fills one slot of seven");
+        panic!("a step that fills one slot of eight");
     };
     assert!(error.to_string().contains("named_limits"), "{error}");
 }
@@ -379,6 +380,13 @@ fn joined_router() -> String {
 fn the_peers_beside_a_wire_reach_what_its_clients_reach() {
     let baseline = rules(&build(&joined_router(), &Recording::default()));
     for rule in [
+        // A packet for the machine is for the network's address, whether it
+        // came over the wire or the tunnel: the kernel keeps that address
+        // local to one of the two alone, so the two are asked together.
+        "iifname != { \"private\", \"private-wg\" } fib daddr . iif type != { local, \
+         broadcast, multicast } drop",
+        "iifname { \"private\", \"private-wg\" } fib daddr type local ip daddr != \
+         192.168.10.1 drop",
         // What the machine serves the network, counted in the network's
         // own sets: a peer is one more client of it.
         "iifname \"private-wg\" udp dport 53 add @served.dns.private { ip saddr limit rate over \

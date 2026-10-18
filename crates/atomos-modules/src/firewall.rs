@@ -214,10 +214,12 @@ impl Protocol {
 ///
 /// One table, three chains -- and a fourth for address translation on a
 /// machine that forwards -- and the sets a route narrows itself to. Nothing in
-/// any of them names an address of *this machine's*: a rule that named a public
-/// IP would be stale the moment the address moved, and there would be a window
-/// in which it was wrong (master prompt section 12). A client's address is
-/// another matter — it is the operator's own, and naming it is the point.
+/// any of them names an address this machine is *handed*: a rule that named a
+/// public IP would be stale the moment the address moved, and there would be
+/// a window in which it was wrong (master prompt section 12). An address the
+/// configuration gives it on a network it runs is as fixed as the
+/// configuration, and a client's address is the operator's own -- naming those
+/// is the point.
 const BASELINE: &str = "\
 flush ruleset
 
@@ -247,8 +249,7 @@ table inet atomos {
 \t\t# private network's address through the guests' interface -- past every
 \t\t# opening below, which is written by interface. Broadcast stays, because
 \t\t# that is how a client without an address asks for one.
-\t\tfib daddr . iif type != { local, broadcast, multicast } drop
-
+{{ arrival }}
 \t\t# Nothing else. ICMP from outside is not accepted, and what an
 \t\t# existing conversation needs is already covered above.
 {{ openings }}\t}
@@ -284,6 +285,7 @@ const SLOTS: &[&str] = &[
     "limits",
     "forwarding",
     "translation",
+    "arrival",
 ];
 
 /// The module.
@@ -333,6 +335,7 @@ impl Module for Firewall {
 
         Ok(vec![
             apt::installing(Step::new(ID, summary), [PACKAGE])
+                .with("arrival", arrival(config))
                 .with("openings", written(config, &openings))
                 .with("guards", guards(config, &openings))
                 .with("sets", sets(config, &openings))
@@ -708,6 +711,44 @@ struct Device {
     /// does, a tunnel's does not -- so a client bound to its hardware never
     /// comes over a tunnel, and no rule about one is written there.
     wired: bool,
+}
+
+/// What a packet for this machine has to be for: an address it has on the
+/// interface the packet came in on.
+///
+/// Beside a wire, a `WireGuard` tunnel and the wire are one network, with
+/// the machine's one address on both -- and the kernel keeps an address local
+/// to one interface alone, so that asked by the interface, one of the two
+/// would drop what is for the network's own address. There, the two are
+/// asked together: a packet for any address of this machine's but the
+/// network's is dropped. Broadcast stays on both, as everywhere.
+fn arrival(config: &Config) -> String {
+    let joined: Vec<(&str, String, &str)> = config
+        .networks
+        .iter()
+        .filter_map(|network| {
+            let tunnel = config.beside(network)?;
+            let address = network.address.value.split('/').next()?;
+            Some((network.name.value.as_str(), tunnel, address))
+        })
+        .collect();
+    let every = "fib daddr . iif type != { local, broadcast, multicast } drop";
+    if joined.is_empty() {
+        return format!("\t\t{every}\n");
+    }
+    let named: Vec<String> = joined
+        .iter()
+        .flat_map(|(wire, tunnel, _)| [format!("\"{wire}\""), format!("\"{tunnel}\"")])
+        .collect();
+    let mut out = format!("\t\tiifname != {{ {} }} {every}\n", named.join(", "));
+    for (wire, tunnel, address) in joined {
+        let _ = writeln!(
+            out,
+            "\t\t# {wire} and the WireGuard tunnel beside its wire are one network.\n\
+             \t\tiifname {{ \"{wire}\", \"{tunnel}\" }} fib daddr type local ip daddr != {address} drop"
+        );
+    }
+    out
 }
 
 /// The interfaces a network is on this machine: its own, and the tunnel
