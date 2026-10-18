@@ -4,6 +4,9 @@ A log, not a rulebook. Anyone who hits something while building that is
 missing, unclear, or contradictory records it here and carries on elsewhere —
 nobody waits for an answer.
 
+Round 14's questions, asked before any of it is built, are on a page of their
+own: [the preflight questions](PREFLIGHT-QUESTIONS.md).
+
 Numbers are sequential and never reused. **Answered questions are removed from
 the body** once their decision lives somewhere durable; the index below keeps
 the number meaningful, because code comments and documents refer to them.
