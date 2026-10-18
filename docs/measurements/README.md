@@ -68,3 +68,4 @@ committed because of its size, say precisely how to regenerate it.
 | [0041](0041-kernel.md) | What did the kernel's settings leave open on a machine, and what does closing it cost a boot? |
 | [0042](0042-kiosk.md) | What does a kiosk's browser put in front of a passer-by, let them past, and send to Google on its own, before and after the cut? |
 | [0043](0043-firewall.md) | What does a machine whose ruleset fails to load do on its networks, before and after they wait for it, and what does forwarding cost a router? |
+| [0044](0044-dyndns.md) | How much does `atomos-dyndns` hold, what does it cost at rest, and how long after the kernel announces a new address is the record kept? |

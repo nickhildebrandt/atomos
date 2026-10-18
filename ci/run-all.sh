@@ -1925,6 +1925,9 @@ stage_mechanism() {
         # The update atomos-dyndns signs, and the answers it believes, held to
         # BIND's nsupdate (decision 0038).
         "atomos-dyndns:nsupdate:nsupdate_"
+        # And the program itself in a network of its own, following an address
+        # the kernel announces (measurement 0044).
+        "atomos-dyndns:unshare ip python3:namespace_"
         # Every template the engine's cases record, rendered again by Jinja2
         # itself: Debian's python3-jinja2 (decision 0030).
         "atomos-jinja:python3/jinja2"

@@ -120,7 +120,7 @@ request and its return codes, which say whether to go on, wait or stop.
 | Stability | Updated only when the address changed | A provider counts repeated updates as abuse and blocks the name |
 | Stability | Stop on the answers that need a person; wait on the ones that need time | Asking again does not mend a wrong password, and makes `abuse` likelier |
 | Speed | Woken by the kernel's announcement, not a poll | A new address is noticed when it is there; the interface is asked again every ten minutes besides, for an announcement missed |
-| Speed | A 2.0 MB static program, one process, no interpreter | What one request every few minutes costs |
+| Speed | A 2.0 MB static program, one process, no interpreter: 1.3 MiB resident, no processor time and no wakeup at rest ([measurement 0044](../measurements/0044-dyndns.md)) | What one request every few minutes costs |
 
 ## Tests
 
@@ -128,7 +128,10 @@ request and its return codes, which say whether to go on, wait or stop.
 — the signed update byte for byte, an answer nsupdate refuses refused too — the
 dyndns2 request and every return code against a server on the loopback, the
 kernel asked for the loopback's address, property tests and an afl target over
-what a server answers ([decision 0038](../decisions/0038-the-dyndns-program.md)).
+what a server answers ([decision 0038](../decisions/0038-the-dyndns-program.md));
+and the program itself in a network namespace of its own, an address the
+kernel announces kept once and within milliseconds
+([measurement 0044](../measurements/0044-dyndns.md)).
 
 **Mechanism (L1).** `crates/atomos-modules/tests/dyndns.rs`:
 

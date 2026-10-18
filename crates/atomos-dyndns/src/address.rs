@@ -80,15 +80,17 @@ impl Watch {
 ///
 /// What the kernel said.
 pub fn of_interface(name: &str) -> std::io::Result<Vec<Ipv4Addr>> {
-    // Read each time: a PPPoE session's interface is made anew, under the
-    // same name, with each session.
-    let Some(index) = std::fs::read_to_string(format!("/sys/class/net/{name}/ifindex"))
-        .ok()
-        .and_then(|written| written.trim().parse::<u32>().ok())
-    else {
-        return Ok(Vec::new());
-    };
     let socket = rustix::net::socket(AddressFamily::NETLINK, SocketType::RAW, None)?;
+    // Its index asked of the kernel each time, over the socket at hand
+    // (netdevice(7): any socket answers), in the network the program is in:
+    // a PPPoE session's interface is made anew, under the same name, with
+    // each session -- and `/sys` says what the network it was mounted in
+    // has, which need not be this one.
+    let index = match rustix::net::netdevice::name_to_index(&socket, name) {
+        Ok(index) => index,
+        Err(rustix::io::Errno::NODEV) => return Ok(Vec::new()),
+        Err(error) => return Err(error.into()),
+    };
     rustix::net::bind(&socket, &SocketAddrNetlink::new(0, 0))?;
     // nlmsghdr, then ifaddrmsg asking for IPv4.
     let mut request = Vec::with_capacity(24);
