@@ -43,9 +43,14 @@ pub enum Error {
     /// An answer nobody can say the server signed.
     #[error(transparent)]
     Unbelieved(#[from] Unbelieved),
-    /// The server says no.
+    /// The server says no: nothing mends that but somebody changing the key,
+    /// the zone or the server.
     #[error("the server refused: {0}")]
     Refused(&'static str),
+    /// The server failed in itself (SERVFAIL), which it may not the next
+    /// time.
+    #[error("the server failed to make the update (SERVFAIL)")]
+    Failed,
     /// The server names no zone for the domain.
     #[error("the server names no zone that {0} is in")]
     NoZone(String),
@@ -203,7 +208,7 @@ pub fn send(
             "NOTAUTH: the server is not the zone's primary",
         )),
         10 => Err(Error::Refused("NOTZONE: the domain is not in the zone")),
-        2 => Err(Error::Refused("SERVFAIL")),
+        2 => Err(Error::Failed),
         _ => Err(Error::Refused("an error this client does not know")),
     }
 }

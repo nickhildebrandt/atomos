@@ -63,11 +63,12 @@ Decided here and not offered:
 - **The address is never guessed.** A private address on the public network —
   this machine behind somebody else's NAT, with no `address_from` — is said in
   the journal, loudly, and nothing is updated with it. A provider that cannot
-  be reached is asked again a minute later, and the record stays as it was.
+  be reached, or a DNS server that fails in itself (SERVFAIL), is asked again a
+  minute later, and the record stays as it was.
 - **A provider that says stop is not asked again** until the service starts
   anew: `badauth`, `nohost`, `abuse` and the others that need somebody to change
   something (Dyn's return codes), or a server that refuses the key. One that
-  says wait (`dnserr`, `911`) is waited for, thirty minutes.
+  says wait (`dnserr`, `911`, or HTTP 429) is waited for, thirty minutes.
 - **HTTPS is checked against the machine's own certificates**, with no
   exception for a provider and no switch to turn it off.
 

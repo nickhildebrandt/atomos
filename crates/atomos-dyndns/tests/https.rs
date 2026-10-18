@@ -104,6 +104,11 @@ fn each_answer_of_the_provider_is_read_as_it_means() {
             "911",
             Outcome::Later(LATER, "911: the provider has a problem of its own"),
         ),
+        (
+            "429 Too Many Requests",
+            "",
+            Outcome::Later(LATER, "HTTP 429: the provider asks to be asked less often"),
+        ),
     ] {
         let (base, served) = serve(status, body);
         let outcome = dyndns2::send(&agent(), &base, ("office", "secret"), DOMAIN, ADDRESS);

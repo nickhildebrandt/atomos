@@ -65,7 +65,8 @@ pub fn read(answer: &str) -> Outcome {
 /// # Errors
 ///
 /// What went wrong asking -- the provider unreachable, or an HTTP error other
-/// than the refusal of the account, which is an [`Outcome::Stop`].
+/// than the refusal of the account, which is an [`Outcome::Stop`], and too
+/// many requests, which is an [`Outcome::Later`].
 pub fn send(
     agent: &ureq::Agent,
     server: &str,
@@ -84,6 +85,14 @@ pub fn send(
         Err(ureq::Error::StatusCode(401)) => {
             return Ok(Outcome::Stop(
                 "HTTP 401: the account and password are not one the provider knows",
+            ));
+        }
+        // Asked again a minute later, a provider that is counting would only
+        // count on.
+        Err(ureq::Error::StatusCode(429)) => {
+            return Ok(Outcome::Later(
+                LATER,
+                "HTTP 429: the provider asks to be asked less often",
             ));
         }
         Err(error) => return Err(format!("asking {server}: {error}")),

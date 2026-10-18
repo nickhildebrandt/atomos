@@ -316,17 +316,19 @@ fn a_signed_answer_that_says_done_is_done() {
 
 #[test]
 fn a_signed_refusal_says_why() {
-    for (rcode, why) in [
-        (5, "REFUSED"),
-        (9, "NOTAUTH"),
-        (10, "NOTZONE"),
-        (2, "SERVFAIL"),
-    ] {
+    for (rcode, why) in [(5, "REFUSED"), (9, "NOTAUTH"), (10, "NOTZONE")] {
         match sent(rcode, 0, |time| time) {
             Err(Error::Refused(said)) => assert!(said.starts_with(why), "{said}"),
             other => panic!("rcode {rcode}: {other:?}"),
         }
     }
+}
+
+#[test]
+fn a_server_that_failed_in_itself_is_asked_again_rather_than_left() {
+    // SERVFAIL is the server's own trouble: a refusal stops the program
+    // until it starts anew, and this is not one.
+    assert!(matches!(sent(2, 0, |time| time), Err(Error::Failed)));
 }
 
 #[test]
