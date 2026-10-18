@@ -154,7 +154,8 @@ answers every claim above on the running machine.
 
 What is not asked yet: that a peer gets through — a handshake from the public
 network and a connection through the tunnel. That is the prober's, as a peer,
-in step 6 of [the plan](../planning/wireguard.md).
+in step 6 of [the plan](../planning/wireguard.md); how it comes by a peer's
+private key, which the image never holds, is asked in Q-159.
 
 ## Pitfalls
 

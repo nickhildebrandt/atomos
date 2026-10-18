@@ -4,7 +4,8 @@ What the owner decided — WireGuard joins a network and never creates one
 (Q-017), the block, the exposure block and the server key as Q-132 writes them,
 the server key in the vault (master prompt §26), loose reverse-path filtering on
 its interfaces (§27) — and how it is built, step by step. Asked and not yet
-answered: what a generated peer's configuration file says (Q-158).
+answered: what a generated peer's configuration file says (Q-158), and how
+the prober becomes a peer to ask what only a peer can (Q-159).
 
 ## The order it is built in
 
@@ -50,7 +51,7 @@ answered: what a generated peer's configuration file says (Q-158).
 6. **The claims.** The interface up, with its address and its port; each peer
    configured — built, for a network of the VPN's own. Asked by the prober as
    a peer from the public network: a handshake and a connection through the
-   tunnel.
+   tunnel — with which peer's key is Q-159.
 
 ## Not here
 

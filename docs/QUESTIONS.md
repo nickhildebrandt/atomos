@@ -717,3 +717,42 @@ the office network expects, costs the office no bandwidth for their browsing,
 and still lets the routes out apply to the peer when it sends through the
 tunnel on purpose; a full tunnel, should someone want one, is a change to one
 line of a file that is theirs.
+
+## Q-159 — How the prober becomes a WireGuard peer
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-10-18 |
+| **Area** | the prober (Q-144), the `wireguard` block (Q-132), step 6 of [its plan](planning/wireguard.md) |
+| **Status** | open — the machine's side and its claims are built without it; the claims asked from outside wait for it |
+
+What the machine says about an access is asked on the machine today: the
+tunnel answers on its port, holds a key, lets each peer in from its own
+address. Whether a peer **gets through** — a handshake from the public network,
+then a connection through the tunnel to what the network's routes allow and
+nothing else — can only be asked by a peer, from outside, which is the
+prober's place. A peer is a private key whose public half the image holds, and
+the image holds only public halves: the prober has to be given a private key
+from somewhere.
+
+a. **The file a `generate` peer is handed** (Q-158). `atomos test` is told
+   where the configuration's keys are, and stands as each generated peer with
+   the very file its person gets — so the file is proven as well as the
+   machine. A peer whose key is written has no private half anywhere atomos
+   is; its claims from outside are reported as not asked, saying why.
+b. **A peer of the test build's own.** `atomos build --test` (Q-146) adds
+   to every access one peer more, whose pair the harness makes, at an address
+   it picks outside the pool and every declared one. Every test image is then
+   asked, whatever its peers' keys; the image under test has a peer the
+   production image does not.
+c. **A key handed to the command**, `atomos test <image> --peer
+   <network>/<name>=<private key file>`, for a peer whose key is written:
+   somebody holding a device's private half lends it to the test.
+
+**My recommendation: a, and c beside it.** The prober then asks exactly what a
+person's device would do, with what a person is given, and nothing is added to
+the image for the test. c covers the written keys for whoever wants them
+asked, at no cost to anyone who does not. b tests every image without anybody
+doing anything, which is its strength, but it puts a peer into the image under
+test that the production image does not have — an access whose rules differ
+by one entry from the one being vouched for.
