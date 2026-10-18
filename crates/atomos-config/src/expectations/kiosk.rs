@@ -35,12 +35,12 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         return Vec::new();
     };
     let kiosk = &kiosk.value;
-    let account = kiosk.account();
-    let as_whom = match (&kiosk.user, &kiosk.needs_root) {
-        (Some(user), _) => Origin::declared("kiosk.user", user.defined.line()),
-        (None, Some(root)) => Origin::declared("kiosk.needs_root", root.defined.line()),
-        (None, None) => Origin::defaulted("kiosk"),
+    // A kiosk with no account is refused before anything is derived.
+    let Some(user) = &kiosk.user else {
+        return Vec::new();
     };
+    let account = user.value.as_str();
+    let as_whom = Origin::declared("kiosk.user", user.defined.line());
     let mut out = vec![Expectation {
         id: "kiosk:running".to_owned(),
         level: Level::Three,

@@ -15,9 +15,9 @@
 //!   Wayland -- nothing atomos ships brings an X server (§12c). Or `display:
 //!   console`, no display server at all: a command that draws in text, on the
 //!   first console.
-//! - **As whom.** A declared service account, `user`; or root, with
-//!   `needs_root: true` -- a kiosk that drives hardware, say -- which the build
-//!   warns about every time.
+//! - **As whom.** A declared service account, `user`, and never root (Q-226):
+//!   what a kiosk shows, and whoever gets at it through the screen, would have
+//!   the whole machine.
 //!
 //! Two things are taken from where they already live rather than written here
 //! again: the language the page is shown in is the machine's locale, and the
@@ -39,14 +39,9 @@ pub const UNIT: &str = "atomos-kiosk";
 #[serde(deny_unknown_fields)]
 pub struct Kiosk {
     /// The account it runs as, which must be declared under `users`: a
-    /// requirement, never filled in with an account nobody declared. Absent
-    /// only when the kiosk runs as root.
+    /// requirement, never filled in with an account nobody declared.
     #[serde(default)]
     pub user: Option<Spanned<String>>,
-
-    /// Whether it runs as root instead, which the build warns about.
-    #[serde(default)]
-    pub needs_root: Option<Spanned<bool>>,
 
     /// The page it shows: an absolute `http` or `https` address. This or
     /// `command`.
@@ -84,12 +79,6 @@ pub enum Display {
 }
 
 impl Kiosk {
-    /// Whether it runs as root.
-    #[must_use]
-    pub fn as_root(&self) -> bool {
-        self.needs_root.as_ref().is_some_and(|root| root.value)
-    }
-
     /// What it is shown on, written or defaulted.
     #[must_use]
     pub fn display_or_default(&self) -> Display {
@@ -98,12 +87,11 @@ impl Kiosk {
             .map_or(Display::Weston, |display| display.value)
     }
 
-    /// The account it runs as: the one it names, or root.
+    /// The account it runs as, where it names one; a kiosk that names none
+    /// is refused before anything asks.
     #[must_use]
-    pub fn account(&self) -> &str {
-        self.user
-            .as_ref()
-            .map_or("root", |user| user.value.as_str())
+    pub fn account(&self) -> Option<&str> {
+        self.user.as_ref().map(|user| user.value.as_str())
     }
 
     /// The origin of its page, as a browser compares origins: the scheme, the

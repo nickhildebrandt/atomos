@@ -336,16 +336,7 @@ fn an_application_on_the_console_draws_in_text_with_no_compositor() {
 }
 
 #[test]
-fn a_kiosk_that_needs_root_runs_as_root_and_one_that_waits_waits() {
-    let root = text(
-        &build(
-            "name: lobby\nkiosk:\n  needs_root: true\n  command: [/usr/bin/app]\n  \
-             display: console\n",
-            &Recording::default(),
-        ),
-        UNIT,
-    );
-    assert!(root.contains("User=root\n"), "{root}");
+fn a_kiosk_that_waits_for_its_service_waits() {
     let waiting = text(
         &build(
             &kiosk(

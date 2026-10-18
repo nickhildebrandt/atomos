@@ -65,7 +65,7 @@ accident — which is how ports get left open.
 | `wireguard` | list | **Built, but for `generate`, which is refused until it is.** Accesses, each joining one network this machine runs: `network`, `port` (default 51820), and `peers` — `name`, `user`, `address`, `key` (the device's public key, or `generate`) ([WireGuard](#wireguard-joins-a-network-it-never-makes-one)) |
 | `dyndns` | map | The instance's `domain` kept pointing at the public address: `protocol` (`dyndns2` or `rfc2136`), `server`, `username` and `password` for dyndns2 or `key_name` and `key` for rfc2136 — the secrets as `vault:` references — and, behind somebody else's NAT, `address_from` and `every` ([DynDNS](#dyndns-keeps-the-domain-pointing-at-the-machine)) |
 | `vault` | map | `unlock`: how the vault opens at boot — `passphrase`, `tpm` (an installation's) or `hypervisor` (a virtual machine's). Required once any field references a secret, or the machine has SSH and a pool, whose host key the vault keeps; refused without either ([how the vault opens](#how-the-vault-opens)) |
-| `kiosk` | map | What it shows — `url`, a page, with `allow` for the origins it may go to besides its own, or `command`, any application — on which `display` (`weston`, the default, or `console`), as whom — `user`, a service account `users` declares, or `needs_root: true` — and the `service` that serves it. Absent means the machine shows nothing of its own accord ([a kiosk](#a-kiosk-shows-one-thing)) |
+| `kiosk` | map | What it shows — `url`, a page, with `allow` for the origins it may go to besides its own, or `command`, any application — on which `display` (`weston`, the default, or `console`), as whom — `user`, a service account `users` declares, never root — and the `service` that serves it. Absent means the machine shows nothing of its own accord ([a kiosk](#a-kiosk-shows-one-thing)) |
 | `tests` | list | **Planned, refused today.** User-declared test modules, per step or global |
 | `target` | `installation` \| `network_boot` \| `vm` | How the image reaches its machine. Defaults to `installation`; whether first-boot work is remembered follows from the pools ([pools decide](#pools-decide-what-the-first-boot-remembers)) |
 | `vm` | map | `pools`: each pool's partition size on a virtual machine's disk, `data: 8GiB`. Only with `target: vm` |
@@ -632,11 +632,10 @@ Weston: `url` with `display: console` is refused.
 **As whom.** `user`, a reference and never a declaration: the account is
 declared under `users`, as a service's is — `service: true`, because the kiosk
 is shown to whoever walks past and the account it runs as has no way in. A name
-`users` does not declare, or a person's account, is refused at `kiosk.user`. Or
-`needs_root: true`, for a kiosk that drives hardware only root may touch: it
-runs as root, and **the build warns about it every time**, and the record keeps
-the warning. Both, or neither, is refused — and so is a page shown as root: a
-browser never needs it, and Chromium will not keep its sandbox under it.
+`users` does not declare, or a person's account, is refused at `kiosk.user`, and
+so is a kiosk that names none. **A kiosk never runs as root** (Q-226): what it
+shows, and whoever gets at it through the screen, would have the whole machine;
+the devices it needs are given to its account by name.
 
 **An address is written as an address**: absolute, `http` or `https`, with a
 host, a port — if one is written — from 1 to 65535, and a space or a character

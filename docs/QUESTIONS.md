@@ -239,7 +239,7 @@ the number meaningful, because code comments and documents refer to them.
 | Q-223 | (P-46) What `atomos init` makes; the vault committed, behind a strong passphrase. Decided, not built — [decided](planning/decided.md#the-command-line) |
 | Q-224 | (P-47) The vault's commands, `show --reveal` among them. Decided, not built — [decided](planning/decided.md#the-command-line) |
 | Q-225 | (P-48) A warning acknowledged only with a reason in the configuration. Decided, not built — [decided](planning/decided.md#warnings) |
-| Q-226 | (P-49) A kiosk as root forbidden; `needs_root` goes. Decided, not built — [decided](planning/decided.md#the-kiosk) |
+| Q-226 | (P-49) A kiosk as root forbidden; `needs_root` goes. Built — [the kiosk](modules/kiosk.md) |
 | Q-227 | (P-50) The newer decision stands; the older entries say what replaced them. Decided, not built — [decided](planning/decided.md#modules-and-tests) |
 | Q-228 | (P-51) No `third_party` folder; nothing to delete — [decided](planning/decided.md#modules-and-tests) |
 | Q-229 | (P-52) Bounded writers in memory, claimed and driven to their bounds. Decided, not built — [decided](planning/decided.md#the-system) |

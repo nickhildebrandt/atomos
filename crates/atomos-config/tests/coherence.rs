@@ -2913,27 +2913,23 @@ fn a_kiosk_shows_one_thing_on_what_it_can_be_shown_on() {
 }
 
 #[test]
-fn a_kiosk_runs_as_its_account_or_as_root_said_so_and_never_both() {
-    let root = "name: lobby\nkiosk:\n  needs_root: true\n  command: [/usr/bin/console-app]\n  \
-                display: console\n";
-    accepts(root);
-    let both = expect_contradiction(&root.replace(
-        "kiosk:\n",
-        "users:\n  - name: kiosk\n    service: true\nkiosk:\n  user: kiosk\n",
-    ));
-    assert!(
-        both.problem.contains("as root and as an account"),
-        "{}",
-        both.problem
+fn a_kiosk_runs_as_its_account_and_never_as_root() {
+    accepts(
+        "name: lobby\nusers:\n  - name: kiosk\n    service: true\nkiosk:\n  user: kiosk\n  \
+         command: [/usr/bin/console-app]\n  display: console\n",
     );
-    let a_page_as_root = expect_contradiction(
-        "name: lobby\nkiosk:\n  needs_root: true\n  url: https://example.com/\n",
+    // Root is no account a kiosk may name (Q-226): neither by the field that
+    // once said so, which no longer exists, nor by its name.
+    let said = atomos_config::parse(
+        "lobby.yaml",
+        "name: lobby\nkiosk:\n  needs_root: true\n  command: [/usr/bin/console-app]\n",
+    )
+    .expect_err("needs_root is gone");
+    assert!(said.to_string().contains("needs_root"), "{said}");
+    let as_root = expect_contradiction(
+        "name: lobby\nkiosk:\n  user: root\n  command: [/usr/bin/console-app]\n",
     );
-    assert!(
-        a_page_as_root.problem.contains("a web page shown as root"),
-        "{}",
-        a_page_as_root.problem
-    );
+    assert!(as_root.problem.contains("\"root\""), "{}", as_root.problem);
     let nobody = expect_contradiction("name: lobby\nkiosk:\n  command: [/usr/bin/console-app]\n");
     assert!(
         nobody.problem.contains("as nobody in particular"),

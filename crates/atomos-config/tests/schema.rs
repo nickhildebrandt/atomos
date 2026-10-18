@@ -66,7 +66,7 @@ fn the_network_booted_example_parses_and_is_the_other_end_of_the_range() {
     );
     assert!(config.ssh.is_none(), "nothing logs into a kiosk");
     let kiosk = config.kiosk.expect("and it is one").value;
-    assert_eq!(kiosk.account(), "kiosk");
+    assert_eq!(kiosk.account(), Some("kiosk"));
     assert!(
         kiosk
             .origin()

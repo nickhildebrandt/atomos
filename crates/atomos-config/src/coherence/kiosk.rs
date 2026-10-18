@@ -98,35 +98,17 @@ fn what_it_shows_goes_with_what_it_is_shown_on(
     Ok(())
 }
 
-/// A declared account, or root, said in so many words: one of the two.
+/// A declared account, and never root (Q-226): what a kiosk shows, and
+/// whoever gets at it through the screen, would have the whole machine.
 fn it_runs_as_one_account(path: &str, kiosk: &Kiosk, block: Location) -> Result<(), ConfigError> {
-    if kiosk.as_root()
-        && kiosk.url.is_some()
-        && let Some(root) = &kiosk.needs_root
-    {
-        return Err(refused(
-            path,
-            "a web page shown as root",
-            (location(root), "kiosk.needs_root", "beside `url`"),
-            "a browser never needs root, and Chromium refuses to run as root with its \
-             sandbox: show the page as a service account with `user`",
-        ));
-    }
-    match (&kiosk.user, kiosk.as_root()) {
-        (Some(_), false) | (None, true) => Ok(()),
-        (Some(user), true) => Err(refused(
-            path,
-            "the kiosk runs as root and as an account",
-            (location(user), "kiosk.user", "beside `needs_root: true`"),
-            "a kiosk runs as one of the two: leave `user` out to run it as root, or \
-             `needs_root` out to run it as the account",
-        )),
-        (None, false) => Err(refused(
+    match &kiosk.user {
+        Some(_) => Ok(()),
+        None => Err(refused(
             path,
             "the kiosk runs as nobody in particular",
-            (block, "kiosk", "no `user`, and not `needs_root: true`"),
-            "name the service account it runs as with `user`, or say `needs_root: true` -- \
-             which the build warns about",
+            (block, "kiosk", "no `user`"),
+            "name the service account it runs as with `user`: a kiosk never runs as root \
+             (Q-226), and the devices it needs are given to its account by name",
         )),
     }
 }

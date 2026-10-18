@@ -704,7 +704,7 @@ machine runs.
   `audio`, `microphone`, `camera`, `serial`, `tpm`, `kvm`, `tun`, each
   documented with the device files it opens; the kiosk always has the console
   and input.
-- **A kiosk as root is forbidden**; `kiosk.needs_root` goes (Q-226).
+- **A kiosk as root is forbidden**; `kiosk.needs_root` goes (Q-226). **Built.**
 - **No restart on hotplug** (Q-231): what was there at boot counts; changed
   hardware means a reboot, documented.
 

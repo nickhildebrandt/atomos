@@ -689,8 +689,9 @@ fn a_kiosk_is_claimed_running_showing_its_page_and_confined_as_a_browser() {
 fn an_application_is_claimed_shown_on_what_it_is_shown_on_and_confined_as_any_service() {
     let claims = |kiosk: &str| -> Vec<(String, String)> {
         derive(&config(&format!(
-            "name: lobby\nservices:\n  - name: app\n    description: The app\n    \
-             command: /usr/bin/app\n    isolated: true\nkiosk:\n{kiosk}"
+            "name: lobby\nusers:\n  - name: kiosk\n    service: true\nservices:\n  - name: \
+             app\n    description: The app\n    command: /usr/bin/app\n    isolated: true\n\
+             kiosk:\n{kiosk}"
         )))
         .into_iter()
         .filter(|e| e.id.starts_with("kiosk:"))
@@ -698,7 +699,7 @@ fn an_application_is_claimed_shown_on_what_it_is_shown_on_and_confined_as_any_se
         .collect()
     };
     let console = claims(
-        "  needs_root: true\n  command: [/usr/bin/htop, -d, '10']\n  display: console\n  \
+        "  user: kiosk\n  command: [/usr/bin/htop, -d, '10']\n  display: console\n  \
          service: app\n",
     );
     let said = |id: &str| {
@@ -714,11 +715,11 @@ fn an_application_is_claimed_shown_on_what_it_is_shown_on_and_confined_as_any_se
     );
     assert!(said("kiosk:shows").ends_with(" kiosk.command"));
     assert!(
-        said("kiosk:as").contains("User=root\\n"),
+        said("kiosk:as").contains("User=kiosk\\n"),
         "{}",
         said("kiosk:as")
     );
-    assert!(said("kiosk:as").ends_with(" kiosk.needs_root"));
+    assert!(said("kiosk:as").ends_with(" kiosk.user"));
     assert!(
         said("kiosk:display").contains("/dev/tty1"),
         "{}",

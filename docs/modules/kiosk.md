@@ -14,8 +14,9 @@ freely:
   first console, drawing in text. Weston starts what it shows itself and stops
   when it does, so a program that exits is a unit systemd starts again rather
   than an empty screen.
-- **As a declared service account**, or **as root** with `needs_root: true` —
-  which the build warns about every time.
+- **As a declared service account**, and never as root (Q-226): what a kiosk
+  shows, and whoever gets at it through the screen, would have the whole
+  machine.
 - **Waiting for what it shows**: the network, and the service on the machine
   that serves the page, when the block names one.
 
@@ -39,8 +40,7 @@ atomos's own (§12a).
 | `kiosk.allow` | list of addresses | none | no | The origins the page may go to besides its own: `https://cdn.example.com`, a scheme, a host and a port if not the scheme's, never a path. Only with `url` |
 | `kiosk.command` | list of words | — | this or `url` | An application: its program by its absolute path, then its arguments, run as written — no shell, no `PATH` lookup. Installed with `packages`, put there with `files`. A word with a control character is refused, and so is a program whose path ends in a backslash: the unit's description names it, and systemd would join the next line onto that one |
 | `kiosk.display` | `weston` or `console` | `weston` | no | What it is shown on: Weston's kiosk shell, or the first console with no display server, for a command that draws in text. A page needs Weston |
-| `kiosk.user` | account name | — | this or `needs_root` | The account the kiosk runs as. **A requirement**: it has to be declared under `users`, and as a service account (`service: true`) — the kiosk is shown to whoever walks past, so the account it runs as has no password, shell, home or key that would let somebody in as it. Refused otherwise, at this field, naming the service accounts there are |
-| `kiosk.needs_root` | bool | false | this or `user` | Runs it as root instead — a kiosk that drives hardware only root may touch. The build warns every time, and the record keeps the warning. An application only: a browser never needs root, and Chromium will not keep its sandbox as root, so a page shown as root is refused |
+| `kiosk.user` | account name | — | always | The account the kiosk runs as. **A requirement**: it has to be declared under `users`, and as a service account (`service: true`) — the kiosk is shown to whoever walks past, so the account it runs as has no password, shell, home or key that would let somebody in as it. Refused otherwise, at this field, naming the service accounts there are |
 | `kiosk.service` | service name | none | no | The service on this machine that serves what it shows — a page on `localhost`, say: a reference to `services`, which the kiosk wants and starts after |
 
 Absent, the machine shows nothing of its own accord.
@@ -223,7 +223,7 @@ in-memory image with a stand-in for the sandbox:
 | The policy refuses every address but the page's origin, as this host and not its subdomains, and the allowed ones, lowered | Where a page may go (Q-113) |
 | An application on Weston runs in it as the account, with none of a browser's exceptions, no policy, no `chromium` installed | Any application |
 | An application on the console is the command alone, `simple`, its output the console's, a `tty` session, no `weston` installed | With or without a display |
-| A kiosk that needs root runs as `root`; one that names a service wants it and starts after it | As whom, and what it waits for |
+| A kiosk that names a service wants it and starts after it | What it waits for |
 
 The unit writer's own tests (`crates/atomos-modules/tests/systemd.rs`) hold the
 browser's case to its three differences and one system call, with every other
@@ -237,7 +237,7 @@ that is not one, a console that is not one — is refused.
 | --- | --- | --- |
 | `kiosk:running` | L3 | `systemctl show --property=ActiveState atomos-kiosk.service` says `ActiveState=active`: with Weston telling systemd itself, the compositor has the screen |
 | `kiosk:shows` | L3 | A process of the account's, started as `chromium` with the page's address among its words — or as the command's program — the process, not the unit file. Split at spaces as well as at NULs, because Chromium writes its command line back as one string; not matched by the process's name, which Chromium changes to its main thread's |
-| `kiosk:as` | L3 | `systemctl show --property=User` names the account, or `root` |
+| `kiosk:as` | L3 | `systemctl show --property=User` names the account |
 | `kiosk:display` | L3 | On Weston: a `weston` of the account's runs. On the console: the program's process has `/dev/tty1` as its standard input |
 | `kiosk:waits` | L2 | The unit starts after the service the block names |
 | `kiosk:hardened` | L2 | `systemctl show` for every property of the baseline, compared whole: for a page the browser's three differences, for an application none, and nothing else moved |

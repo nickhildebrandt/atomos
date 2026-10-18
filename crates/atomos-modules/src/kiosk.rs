@@ -189,6 +189,10 @@ impl Module for Kiosk {
             return Ok(Vec::new());
         };
         let kiosk = &kiosk.value;
+        // A kiosk with no account is refused before any module runs.
+        let Some(account) = kiosk.account() else {
+            return Ok(Vec::new());
+        };
         let keyboard = config
             .system
             .as_ref()
@@ -232,12 +236,12 @@ impl Module for Kiosk {
         let mut step = apt::installing(
             Step::new(
                 ID,
-                format!("Configure kiosk session: {summary} as {}", kiosk.account()),
+                format!("Configure kiosk session: {summary} as {account}"),
             ),
             packages.iter().copied(),
         )
         .declared(declared.0, declared.1)
-        .with("user", kiosk.account())
+        .with("user", account)
         .with("shows", shows)
         .with(
             "display",

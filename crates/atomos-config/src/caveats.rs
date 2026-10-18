@@ -3,9 +3,9 @@
 //! What a configuration may say and should not, said every time it is built.
 //!
 //! Not a refusal: the owner of the machine decided it, in so many words, for a
-//! reason this project cannot see -- a kiosk that drives hardware only root
-//! may touch. But not silence either (§6a): `validate` and `build` both say it
-//! as a warning, and the record of every build keeps it.
+//! reason this project cannot see. But not silence either (§6a): `validate`
+//! and `build` both say it as a warning, and the record of every build keeps
+//! it.
 
 use crate::schema::Config;
 
@@ -13,17 +13,6 @@ use crate::schema::Config;
 #[must_use]
 pub fn derive(config: &Config) -> Vec<String> {
     let mut out = Vec::new();
-    if let Some(kiosk) = &config.kiosk
-        && let Some(root) = &kiosk.value.needs_root
-        && root.value
-    {
-        out.push(format!(
-            "the kiosk runs as root (kiosk.needs_root, line {}): what it shows, and whoever gets \
-             at it through the screen, has the whole machine. Only hardware nothing else may \
-             touch needs that; a service account is enough for everything else",
-            root.defined.line()
-        ));
-    }
     // Two names that lead to one id (Q-125): the second by name is given
     // another, and keeps it only while the first is there.
     for (name, own, given, holder) in crate::accounts::displaced(&config.users) {
@@ -40,16 +29,7 @@ pub fn derive(config: &Config) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     #[test]
-    fn a_kiosk_as_root_is_said_and_one_as_an_account_is_not() {
-        let root = crate::parse(
-            "k.yaml",
-            "name: k\nkiosk:\n  needs_root: true\n  command: [/usr/bin/app]\n  \
-             display: console\n",
-        )
-        .expect("parses");
-        let said = super::derive(&root);
-        assert_eq!(said.len(), 1);
-        assert!(said[0].starts_with("the kiosk runs as root (kiosk.needs_root, line 3)"));
+    fn a_kiosk_as_its_account_is_nothing_to_say() {
         let account = crate::parse(
             "k.yaml",
             "name: k\nusers:\n  - name: kiosk\n    service: true\nkiosk:\n  user: \
