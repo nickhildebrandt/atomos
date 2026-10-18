@@ -1175,3 +1175,59 @@ b. **In memory, said so**: the cluster is made at every boot and lost at every
 
 **My recommendation: a** — the one use of b, a scratch database for tests,
 is a service of the test's own rather than a machine's database.
+
+## Q-173 — How an addition takes effect on the running machine
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-10-18 |
+| **Area** | The socket (Q-143, master prompt §28); [the plan](planning/the-socket.md) |
+| **Status** | open |
+
+Q-143 has the agent keep what is added and stop at boot over a clash. A peer
+reaches NetworkManager over D-Bus, which the agent already speaks. A client
+reaches the firewall's set and, bound to its hardware, dnsmasq's
+reservations — neither of which the agent can touch today: it holds no
+capability and opens local sockets alone (0.9).
+
+a. **Files the services read, and systemd asked to reload them.** The
+   ruleset includes `/run/atomos-agent/firewall/*.nft` — nothing there at
+   early boot, which nft takes as no error — and dnsmasq reads
+   `/run/atomos-agent/hosts/` as files appear. The agent writes them, asks
+   systemd over D-Bus to reload `nftables.service`, and gains no capability;
+   at boot it writes them before NetworkManager starts, as it opens the vault
+   before. A reload replaces the ruleset as one transaction; established
+   connections stay.
+b. **The agent changes the running state itself**: the set's element over
+   netlink, which needs `CAP_NET_ADMIN` and netlink sockets in its unit —
+   faster than a reload, and the one root process that holds the keys gains
+   the network's rights.
+c. **A daemon of its own** with those rights, the agent keeping only the
+   record and the clash at boot.
+
+**My recommendation: a** — the agent stays without a capability, the ruleset
+stays one file nft checks as a whole, and what is added is in a file anybody
+can read on the machine.
+
+## Q-174 — What an addition says
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-10-18 |
+| **Area** | The socket (Q-143); WireGuard (Q-132); firewall groups |
+| **Status** | open |
+
+The YAML's own entries say more than an addition needs to.
+
+a. **The YAML's fields, less the limits**: a peer is its access's network, a
+   name, the account it is for, its address and its public key; a client is
+   its group, its address and, where it is bound, its hardware. A rate stays
+   the YAML's. An addition can be taken back over the socket; a declared
+   entry never.
+b. **The same, with rates.**
+c. **The same as a, and nothing taken back** until the machine's YAML is
+   rebuilt with the export folded in.
+
+**My recommendation: a** — a limit is a decision about the network that
+belongs where the rest of them are reviewed; taking back what was added by
+mistake is the other half of adding it.

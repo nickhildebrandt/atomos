@@ -415,6 +415,9 @@ first boot. **The summary names what it costs** in memory and in the UKI.
 
 ## Q-143 — The socket interface
 
+**Planned:** [how it is built](the-socket.md), which waits on Q-173 (how an
+addition takes effect) and Q-174 (what an addition says).
+
 **1a, 2a, 3**, as recommended.
 
 - **Additions only, kept on the first pool, never over what the YAML
