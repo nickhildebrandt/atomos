@@ -166,15 +166,27 @@ pub fn bindings(text: &str) -> Result<Vec<Binding>, String> {
         .collect()
 }
 
-/// What a configuration expects of the world beyond its public network, as
-/// the prober stands for it there: a line for each resolver it forwards to,
-/// `resolver` and the address.
+/// What a configuration expects of the world beyond it: a line for each
+/// resolver it forwards to, `resolver` and the address, which the prober
+/// stands for beyond its public network -- and, for a vault opened at boot,
+/// `vault` and how, `hypervisor` or `passphrase`: what its hypervisor or a
+/// person at its console hands it, which a test hands it instead (Q-170).
 #[must_use]
 pub fn world(config: &Config) -> String {
     let mut out = String::new();
     for upstream in config.dns.iter().flat_map(|dns| &dns.value.upstream) {
         out.push_str("resolver\t");
         out.push_str(&escape(&upstream.value));
+        out.push('\n');
+    }
+    if let Some(way) = config
+        .vault
+        .as_ref()
+        .map(|vault| vault.value.unlock.value)
+        .filter(|way| way.opens_at_boot())
+    {
+        out.push_str("vault\t");
+        out.push_str(way.as_str());
         out.push('\n');
     }
     out
@@ -553,22 +565,35 @@ mod tests {
     }
 
     #[test]
-    fn the_world_is_a_line_for_each_resolver_as_the_document_shows() {
-        let config = crate::parse(
-            "gw.yaml",
-            "name: gw\nnetworks:\n  - name: uplink\n    role: consumer\n    address: dhcp\n    \
-             public: true\n  - name: private\n    role: provider\n    vlan: 10\n    \
-             address: 192.168.10.1/24\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n",
-        )
-        .expect("parses");
+    fn the_world_is_a_line_for_each_resolver_and_the_vault_as_the_document_shows() {
+        let vaulted = |target: &str, unlock: &str| {
+            crate::parse(
+                "gw.yaml",
+                &format!(
+                    "name: gw\ntarget: {target}\nnetworks:\n  - name: uplink\n    role: consumer\n    \
+                     address: pppoe\n    public: true\n    pppoe:\n      username: u\n      \
+                     password: vault:isp\n  - name: private\n    role: provider\n    vlan: 10\n    \
+                     address: 192.168.10.1/24\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n\
+                     vault:\n  unlock: {unlock}\n"
+                ),
+            )
+            .unwrap_or_else(|error| panic!("{unlock}: {error}"))
+        };
         let documented: Vec<&str> = include_str!("../../../../docs/boot/testd.md")
             .lines()
             .skip_while(|line| !line.starts_with("resolver\t"))
             .take_while(|line| !line.starts_with("```"))
             .collect();
-        assert_eq!(super::world(&config), documented.join("\n") + "\n");
+        assert_eq!(
+            super::world(&vaulted("vm", "hypervisor")),
+            documented.join("\n") + "\n"
+        );
         let nothing = crate::parse("gw.yaml", "name: gw\n").expect("parses");
         assert_eq!(super::world(&nothing), "");
+        // A person at its console, or nothing a test can hand: the TPM's
+        // seal is the installer's.
+        assert!(super::world(&vaulted("vm", "passphrase")).ends_with("\nvault\tpassphrase\n"));
+        assert!(!super::world(&vaulted("installation", "tpm")).contains("vault"));
     }
 
     #[test]

@@ -184,7 +184,7 @@ fn an_image_with_everything_in_it_becomes_one_file() {
 fn a_test_image_is_the_shipped_image_with_a_serial_line() {
     let image = bootable(CAPABLE);
     let shipped = uki(&image, b"x", false).expect("an image");
-    let tested = deliver::tested(&shipped, b"a daemon").expect("a test image");
+    let tested = deliver::tested(&shipped, b"a daemon", None).expect("a test image");
     let cmdline = |uki: &[u8]| {
         String::from_utf8(
             carried(uki, Section::Cmdline)
@@ -219,7 +219,7 @@ fn a_test_image_is_the_shipped_image_with_a_serial_line() {
     let virtual_machine = uki(&image, b"x", true).expect("an image");
     assert!(cmdline(&virtual_machine).contains("console=tty0"));
     assert_eq!(
-        cmdline(&deliver::tested(&virtual_machine, b"a daemon").expect("a test image")),
+        cmdline(&deliver::tested(&virtual_machine, b"a daemon", None).expect("a test image")),
         tested
     );
 }
@@ -233,7 +233,7 @@ fn a_test_image_carries_what_the_shipped_one_does_and_its_root_unchanged() {
     let image = bootable(CAPABLE);
     for virtual_machine in [false, true] {
         let shipped = uki(&image, b"the root filesystem", virtual_machine).expect("an image");
-        let tested = deliver::tested(&shipped, b"a daemon").expect("a test image");
+        let tested = deliver::tested(&shipped, b"a daemon", None).expect("a test image");
         for section in Section::ALL {
             if matches!(section, Section::Cmdline | Section::Initrd) {
                 continue;
@@ -270,12 +270,52 @@ fn a_test_image_carries_what_the_shipped_one_does_and_its_root_unchanged() {
         // Made again, the same bytes (§13): a test image is kept in the cache
         // by the digest of the one it was made from.
         assert_eq!(
-            atomos_engine::keys::digest(&deliver::tested(&shipped, b"a daemon").expect("again")),
+            atomos_engine::keys::digest(
+                &deliver::tested(&shipped, b"a daemon", None).expect("again")
+            ),
             atomos_engine::keys::digest(&tested)
         );
     }
     // What is no UKI is refused, not fitted.
-    assert!(deliver::tested(b"#!/bin/sh", b"a daemon").is_err());
+    assert!(deliver::tested(b"#!/bin/sh", b"a daemon", None).is_err());
+}
+
+#[test]
+fn a_shadow_vault_is_laid_over_the_one_the_image_carries_and_is_root_s_alone() {
+    // Q-170: the test opens the operator's vault under a passphrase of its
+    // own, laid where the image carries the vault, as the image's is: 0600.
+    let image = bootable(CAPABLE);
+    let shipped = uki(&image, b"the root", true).expect("an image");
+    let path = format!(
+        "{}{}",
+        deliver::TEST_LAYER,
+        atomos_config::schema::vault::CARRIED
+    );
+    let after = |shadow: Option<&str>| {
+        let tested = deliver::tested(&shipped, b"a daemon", shadow).expect("a test image");
+        let alone = carried(&shipped, Section::Initrd).expect("an initrd").len();
+        carried(&tested, Section::Initrd).expect("an initrd")[alone..].to_vec()
+    };
+    let laid = after(Some("atomos vault\nthe shadow\n"));
+    let named = laid
+        .windows(path.len() + 1)
+        .position(|window| window == format!("{path}\0").as_bytes())
+        .expect("the shadow, where the image carries its vault");
+    let header = &laid[named - 110..named];
+    assert_eq!(&header[..6], b"070701");
+    let mode = u32::from_str_radix(std::str::from_utf8(&header[14..22]).expect("hex"), 16)
+        .expect("a mode");
+    assert_eq!(mode, 0o100_600, "root's alone");
+    assert!(
+        laid.windows(b"the shadow".len())
+            .any(|window| window == b"the shadow")
+    );
+    assert!(
+        !after(None)
+            .windows(path.len())
+            .any(|window| window == path.as_bytes()),
+        "no vault laid over where there is no shadow"
+    );
 }
 
 #[test]
@@ -292,7 +332,7 @@ fn a_test_image_is_told_apart_by_the_command_line_it_carries() {
     for virtual_machine in [false, true] {
         let shipped = uki(&image, b"x", virtual_machine).expect("an image");
         assert!(!fitted(&shipped), "a virtual machine: {virtual_machine}");
-        let tested = deliver::tested(&shipped, b"a daemon").expect("a test image");
+        let tested = deliver::tested(&shipped, b"a daemon", None).expect("a test image");
         assert!(fitted(&tested), "a virtual machine: {virtual_machine}");
     }
 }

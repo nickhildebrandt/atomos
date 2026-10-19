@@ -623,6 +623,24 @@ run's other files when the test passed, and is kept with them when it did not.
 Which of the two a file is, is what it is: a configuration is text, and every
 image has a zero in its first bytes.
 
+### A vault
+
+An image whose vault opens at boot — by its hypervisor, or by a person at its
+console — is tested with a copy of its vault (Q-170). The vault it was built
+with, beside the configuration or named with `--vault <file>` for an image, is
+opened with its passphrase, asked for once — read from standard input under
+`--yes` — and sealed again under a passphrase of the run's own: the same master
+key, so the same entries and the same key the machine's runtime vault is
+wrapped with, under another wrapping. The copy is laid over the vault the image
+carries, in the test's archive, and the machine is handed the run's passphrase
+as its hypervisor would hand it the operator's — the credential `atomos.vault`,
+from a file only this user reads, never on QEMU's command line, which every
+user of the machine can — or typed at its console each time it asks. The
+operator's vault is neither changed nor handed to anything, its passphrase goes
+nowhere, and an image made with a copy is the run's own and is not kept in the
+cache. Which of the two the image expects, it carries in its world
+([the specification](boot/testd.md)).
+
 **What boots is the image made from it for a test** (Q-184): its stub, its
 kernel and its root filesystem as they are, its command line the test
 fitting's — the serial console, the journal on it, the rescue shell — and the
@@ -664,6 +682,7 @@ that is removed.
 | `--cache <dir>` | Where the prober is built and kept, and a run's files; the user cache when not said |
 | `--init <file>`, `--testd <file>` | The init the prober is built with, and the daemon laid over it and over the image; beside this program when not said |
 | `--report junit=<file>` | JUnit's XML of every claim and its answer, for a CI to read |
+| `--vault <file>` | For an image whose vault opens at boot: the vault it was built with, of which the test opens a copy (Q-170) |
 | `--keyring`, `--dyndns`, `--keys`, `--settings` | For a configuration, what [`atomos build`](#atomos-build-config) takes them for |
 
 **What it needs** is QEMU, Debian's OVMF firmware, and KVM — the ninth

@@ -41,8 +41,9 @@ On each wire it stands for what the network is:
   it takes an address by DHCP from the machine, which is itself asked
   (`services:dhcp/<network>`), and probes from there.
 - **A network the machine joins by DHCP**: the prober is its DHCP server in
-  that namespace and hands the machine its address and itself as the way out;
-  where the machine has a static address, the prober takes one beside it.
+  that namespace and hands the machine its address, and itself as the way out
+  and as whom to ask names, answering them as the world does; where the
+  machine has a static address, the prober takes one beside it.
 - **The public network**: the prober is everything outside.
 
 What it needs it is handed through QEMU's firmware configuration device, four

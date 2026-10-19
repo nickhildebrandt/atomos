@@ -151,12 +151,15 @@ know which networks there are and what this machine is on each before it can
 ask anything a claim says.
 
 And a third, `/usr/lib/atomos/world`: what the configuration expects of the
-world beyond its public network, which the prober stands for there — for now
-the resolvers it forwards to, a line each:
+world beyond it — the resolvers it forwards to, a line each, which the prober
+stands for beyond its public network; and, for a vault opened at boot, how,
+`hypervisor` or `passphrase`: what its hypervisor or a person at its console
+hands it, which [`atomos test`](../cli.md#a-vault) hands it instead (Q-170):
 
 ```
 resolver	9.9.9.9
 resolver	149.112.112.112
+vault	hypervisor
 ```
 
 ### Two implementations, one specification

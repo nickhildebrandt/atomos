@@ -164,6 +164,7 @@ fn built(at: &Path, configuration: &str, test: bool, settings: Option<&Path>) ->
     let fitted = atomos_engine::deliver::tested(
         &shipped_uki,
         &std::fs::read(shipped("atomos-testd")).expect("the daemon"),
+        None,
     )
     .unwrap_or_else(|why| panic!("the image made from it for a test: {why}"));
     if first == "efi" {
@@ -2430,6 +2431,7 @@ fn a_signed_image_boots_under_secure_boot_and_one_changed_byte_does_not() {
     let fitted = atomos_engine::deliver::tested(
         &std::fs::read(output(&at, "efi")).expect("the UKI"),
         &std::fs::read(shipped("atomos-testd")).expect("the daemon"),
+        None,
     )
     .unwrap_or_else(|why| panic!("the image made from it for a test: {why}"));
     let signer = atomos_engine::secure_boot::Signer::new(
@@ -2490,7 +2492,14 @@ fn a_signed_image_boots_under_secure_boot_and_one_changed_byte_does_not() {
 /// daemon a release puts beside the program, and a cache of its own, where
 /// the prober is built. What it printed, and whether it passed.
 fn atomos_test(image: &Path, at: &Path) -> (String, bool) {
-    let out = Command::new(env!("CARGO_BIN_EXE_atomos"))
+    atomos_test_told(image, at, &[], &[])
+}
+
+/// The same, with more said on its command line and `typed` on its standard
+/// input, a line each.
+fn atomos_test_told(image: &Path, at: &Path, arguments: &[&str], typed: &[&str]) -> (String, bool) {
+    use std::io::Write as _;
+    let mut child = Command::new(env!("CARGO_BIN_EXE_atomos"))
         .arg("test")
         .arg(image)
         .arg("--cache")
@@ -2499,8 +2508,20 @@ fn atomos_test(image: &Path, at: &Path) -> (String, bool) {
         .arg(shipped("atomos-init"))
         .arg("--testd")
         .arg(shipped("atomos-testd"))
-        .output()
+        .args(arguments)
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .spawn()
         .expect("atomos runs");
+    let mut input = child.stdin.take().expect("a pipe");
+    for line in typed {
+        // A command that needed nothing has stopped listening, which is no
+        // failure of its.
+        let _ = writeln!(input, "{line}");
+    }
+    drop(input);
+    let out = child.wait_with_output().expect("it finishes");
     (
         format!(
             "{}{}",
@@ -2723,4 +2744,48 @@ fn names_in(directory: &Path) -> Vec<String> {
         .collect();
     names.sort();
     names
+}
+
+#[test]
+fn atomos_test_opens_a_copy_of_the_vault_and_never_the_operator_s() {
+    // Q-170 from the command line: a machine whose vault opens at boot,
+    // tested as `atomos test` tests a configuration -- the vault's passphrase
+    // asked for once, given on standard input here, and the machine handed a
+    // copy of the vault under a passphrase of the run's own: as its
+    // hypervisor's credential, or typed at its console when it asks. The
+    // operator's vault is the same file afterwards, and its passphrase is in
+    // nothing that was said.
+    let at = workspace("atomos-test-vault");
+    let fixture = std::fs::read_to_string(KEPT_CONFIGURATION).expect("the fixture");
+    for unlock in ["hypervisor", "passphrase"] {
+        let configuration = at.join(format!("{unlock}.atomos.yaml"));
+        std::fs::write(
+            &configuration,
+            fixture.replace("unlock: hypervisor", &format!("unlock: {unlock}")),
+        )
+        .expect("a writable configuration");
+        atomos_typed(
+            &["vault".as_ref(), "init".as_ref(), configuration.as_os_str()],
+            &[PASSPHRASE, PASSPHRASE],
+        );
+        let vault = configuration.with_extension("vault");
+        let before = std::fs::read(&vault).expect("the vault");
+        let (said, passed) = atomos_test_told(&configuration, &at, &["--yes"], &[PASSPHRASE]);
+        assert!(passed, "{unlock}: the claims did not all hold:\n{said}");
+        for claim in ["vault:held_open", "vault:opened_by"] {
+            assert!(
+                said.contains(&format!("\u{2713} {claim}/{unlock} [")),
+                "{unlock}: {claim} was not answered:\n{said}"
+            );
+        }
+        assert_eq!(
+            std::fs::read(&vault).expect("the vault"),
+            before,
+            "{unlock}: the operator's vault, unchanged"
+        );
+        assert!(
+            !said.contains(PASSPHRASE),
+            "{unlock}: the passphrase was said"
+        );
+    }
 }

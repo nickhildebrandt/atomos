@@ -16,11 +16,14 @@
 //! user can open: the prober's end listens, the image's connects.
 
 use std::fs::File;
+use std::io::Write as _;
+use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
 use anyhow::{Context as _, Result, bail};
+use secrecy::{ExposeSecret as _, SecretBox};
 
 /// QEMU, where Debian's `qemu-system-x86` installs it.
 const QEMU: &str = "/usr/bin/qemu-system-x86_64";
@@ -110,6 +113,49 @@ pub(crate) struct Machine<'a> {
     /// disk ships with, so that the pools on the disk are where the image
     /// expects them (Q-184).
     pub(crate) started_from: Option<Start<'a>>,
+    /// How the vault it opens at boot is opened, where it has one.
+    pub(crate) vault: Option<Opened<'a>>,
+}
+
+/// What a machine's hypervisor or a person at its console would hand its
+/// vault at boot, handed by the test instead: the passphrase of the copy the
+/// test made (Q-170).
+#[derive(Debug, Clone, Copy)]
+pub(crate) enum Opened<'a> {
+    /// The credential `atomos.vault`, from a file in the run's directory,
+    /// which only this user can read -- never on QEMU's command line, which
+    /// every user of the machine can.
+    Credential(&'a Path),
+    /// Typed on its serial line each time it asks.
+    Typed(&'a SecretBox<str>),
+}
+
+/// What systemd's console agent says each time it asks for a password: the
+/// passphrase is typed a second after, once the agent reads the line --
+/// what arrives before it does is lost.
+const ASKED: &str = "Starting password query on /dev/ttyS0";
+
+/// A passphrase typed at a machine's console when it asks for one.
+struct Typing {
+    /// The serial line's socket, connected once it is first typed at.
+    socket: PathBuf,
+    stream: Option<UnixStream>,
+    line: SecretBox<str>,
+    /// How many of its questions were answered.
+    answered: usize,
+    /// Since when a question has waited for its answer.
+    asked: Option<Instant>,
+}
+
+impl std::fmt::Debug for Typing {
+    /// Without what is typed.
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("Typing")
+            .field("socket", &self.socket)
+            .field("answered", &self.answered)
+            .finish_non_exhaustive()
+    }
 }
 
 /// The disk a machine starts from, and the slot it goes in.
@@ -127,6 +173,7 @@ pub(crate) struct Running {
     guest: Child,
     serial: PathBuf,
     errors: PathBuf,
+    typing: Option<Typing>,
 }
 
 impl Machine<'_> {
@@ -140,12 +187,13 @@ impl Machine<'_> {
         std::fs::copy(VARIABLES, &variables)
             .with_context(|| format!("copying the firmware's variables to {}", at.display()))?;
         let serial = at.join(format!("{}.serial.log", self.name));
+        let socket = at.join(format!("{}.serial.sock", self.name));
         let errors = at.join(format!("{}.qemu.log", self.name));
         let said =
             File::create(&errors).with_context(|| format!("creating {}", errors.display()))?;
         let guest = Command::new(QEMU)
             .args(MACHINE)
-            .args(self.arguments(&variables, &serial))
+            .args(self.arguments(&variables, (&serial, &socket)))
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(said)
@@ -156,11 +204,30 @@ impl Machine<'_> {
             guest,
             serial,
             errors,
+            typing: match self.vault {
+                Some(Opened::Typed(line)) => Some(Typing {
+                    socket,
+                    stream: None,
+                    line: SecretBox::new(Box::from(line.expose_secret())),
+                    answered: 0,
+                    asked: None,
+                }),
+                Some(Opened::Credential(_)) | None => None,
+            },
         })
     }
 
-    /// Everything QEMU is told beyond [`MACHINE`].
-    fn arguments(&self, variables: &Path, serial: &Path) -> Vec<String> {
+    /// Everything QEMU is told beyond [`MACHINE`]: what it says on its serial
+    /// line goes to `serial`, and to a socket as well where it is typed at.
+    fn arguments(&self, variables: &Path, (serial, socket): (&Path, &Path)) -> Vec<String> {
+        let line = match self.vault {
+            Some(Opened::Typed(_)) => format!(
+                "socket,id=serial,path={},server=on,wait=off,logfile={}",
+                quoted(socket),
+                quoted(serial)
+            ),
+            Some(Opened::Credential(_)) | None => format!("file,id=serial,path={}", quoted(serial)),
+        };
         let mut arguments = vec![
             "-m".to_owned(),
             self.memory.to_string(),
@@ -169,7 +236,7 @@ impl Machine<'_> {
             "-drive".to_owned(),
             format!("if=pflash,format=raw,unit=1,file={}", quoted(variables)),
             "-chardev".to_owned(),
-            format!("file,id=serial,path={}", quoted(serial)),
+            line,
             "-serial".to_owned(),
             "chardev:serial".to_owned(),
             "-drive".to_owned(),
@@ -228,11 +295,52 @@ impl Machine<'_> {
                 format!("name=opt/org.atomos/{name},file={}", quoted(file)),
             ]);
         }
+        if let Some(Opened::Credential(file)) = self.vault {
+            arguments.extend([
+                "-smbios".to_owned(),
+                format!("type=11,path={}", quoted(file)),
+            ]);
+        }
         arguments
     }
 }
 
 impl Running {
+    /// Type the passphrase where `said` -- everything it said -- asks for it
+    /// and it was not typed yet.
+    fn answer(&mut self, said: &str) -> std::io::Result<()> {
+        let Some(typing) = &mut self.typing else {
+            return Ok(());
+        };
+        let asked = said.matches(ASKED).count();
+        if asked <= typing.answered {
+            typing.asked = None;
+            return Ok(());
+        }
+        let since = *typing.asked.get_or_insert_with(Instant::now);
+        if since.elapsed() < Duration::from_secs(1) {
+            return Ok(());
+        }
+        if typing.stream.is_none() {
+            let stream = UnixStream::connect(&typing.socket)?;
+            // What the machine says goes to whoever is connected as well as
+            // to the log, and a line nobody reads stops it once the socket is
+            // full: read and thrown away, until QEMU closes it.
+            let mut reading = stream.try_clone()?;
+            std::thread::spawn(move || {
+                let _ = std::io::copy(&mut reading, &mut std::io::sink());
+            });
+            typing.stream = Some(stream);
+        }
+        if let Some(stream) = &mut typing.stream {
+            stream.write_all(typing.line.expose_secret().as_bytes())?;
+            stream.write_all(b"\r")?;
+        }
+        typing.answered = asked;
+        typing.asked = None;
+        Ok(())
+    }
+
     /// Everything it has said on its serial line so far.
     pub(crate) fn said(&self) -> String {
         String::from_utf8_lossy(&std::fs::read(&self.serial).unwrap_or_default()).into_owned()
@@ -253,6 +361,8 @@ impl Running {
         let deadline = Instant::now() + patience;
         loop {
             let said = self.said();
+            self.answer(&said)
+                .with_context(|| format!("typing at {}'s console", self.name))?;
             if enough(&said) {
                 return Ok(said);
             }
@@ -313,7 +423,9 @@ fn said_last(said: &str, label: &str) -> String {
 mod tests {
     use std::path::{Path, PathBuf};
 
-    use super::{Card, Machine, Start, said_last};
+    use secrecy::SecretBox;
+
+    use super::{ASKED, Card, Machine, Opened, Running, Start, Typing, said_last};
 
     #[test]
     fn a_machine_s_disk_is_never_written_and_its_bound_cards_go_in_first() {
@@ -342,11 +454,15 @@ mod tests {
                 disk: Path::new("/run/test.qcow2"),
                 slot: 0x1f,
             }),
+            vault: None,
         };
         let arguments = machine
             .arguments(
                 Path::new("/run/gw.vars.fd"),
-                Path::new("/run/gw.serial.log"),
+                (
+                    Path::new("/run/gw.serial.log"),
+                    Path::new("/run/gw.serial.sock"),
+                ),
             )
             .join(" ");
         assert!(
@@ -375,6 +491,97 @@ mod tests {
         );
         assert!(arguments.contains("-fw_cfg name=opt/org.atomos/claims,file=/run/claims"));
         assert!(arguments.contains("-m 1536"));
+        assert!(arguments.contains("-chardev file,id=serial,path=/run/gw.serial.log"));
+        assert!(!arguments.contains("-smbios"));
+    }
+
+    #[test]
+    fn a_vault_s_passphrase_is_a_credential_from_a_file_or_typed_at_its_console() {
+        let machine = |vault| Machine {
+            name: "gw",
+            disk: Path::new("/images/gw.qcow2"),
+            format: "qcow2",
+            disk_slot: 0x02,
+            memory: 1536,
+            cards: Vec::new(),
+            handed: Vec::new(),
+            started_from: None,
+            vault: Some(vault),
+        };
+        let arguments = |vault| {
+            machine(vault)
+                .arguments(
+                    Path::new("/run/gw.vars.fd"),
+                    (
+                        Path::new("/run/gw.serial.log"),
+                        Path::new("/run/gw.serial.sock"),
+                    ),
+                )
+                .join(" ")
+        };
+        // The passphrase in a file only this user reads, never on the
+        // command line every user of the machine can.
+        let credited = arguments(Opened::Credential(Path::new("/run/vault.credential")));
+        assert!(
+            credited.contains("-smbios type=11,path=/run/vault.credential"),
+            "{credited}"
+        );
+        assert!(credited.contains("-chardev file,id=serial,path=/run/gw.serial.log"));
+        let line = SecretBox::new(Box::from("the run's passphrase"));
+        let typed = arguments(Opened::Typed(&line));
+        assert!(
+            typed.contains(
+                "-chardev socket,id=serial,path=/run/gw.serial.sock,server=on,wait=off,\
+                 logfile=/run/gw.serial.log"
+            ),
+            "{typed}"
+        );
+        assert!(!typed.contains("the run's passphrase") && !typed.contains("-smbios"));
+    }
+
+    #[test]
+    fn the_passphrase_is_typed_once_for_each_time_it_is_asked_a_second_after() {
+        use std::io::Read as _;
+        let at = std::env::temp_dir().join(format!("atomos-typing-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&at);
+        std::fs::create_dir_all(&at).expect("a directory");
+        let socket = at.join("serial.sock");
+        let listener = std::os::unix::net::UnixListener::bind(&socket).expect("the serial line");
+        let mut running = Running {
+            name: "gw".to_owned(),
+            // A process to stand for QEMU, stopped when the machine is.
+            guest: std::process::Command::new("sleep")
+                .arg("60")
+                .spawn()
+                .expect("sleep runs"),
+            serial: at.join("serial.log"),
+            errors: at.join("qemu.log"),
+            typing: Some(Typing {
+                socket,
+                stream: None,
+                line: SecretBox::new(Box::from("abc123")),
+                answered: 0,
+                asked: None,
+            }),
+        };
+        let once = format!("booting\n{ASKED}\n");
+        running.answer(&once).expect("nothing typed yet");
+        std::thread::sleep(std::time::Duration::from_millis(1100));
+        running.answer(&once).expect("typed");
+        running.answer(&once).expect("not again");
+        let twice = format!("{once}that passphrase does not open the vault\n{ASKED}\n");
+        running.answer(&twice).expect("nothing typed yet");
+        std::thread::sleep(std::time::Duration::from_millis(1100));
+        running.answer(&twice).expect("typed again");
+        let (mut line, _) = listener.accept().expect("connected");
+        // As much as was typed: the line stays open, as QEMU's does, while
+        // the machine runs.
+        let mut typed = [0u8; 14];
+        line.read_exact(&mut typed).expect("what was typed");
+        drop(running);
+        drop(line);
+        let _ = std::fs::remove_dir_all(&at);
+        assert_eq!(&typed, b"abc123\rabc123\r");
     }
 
     #[test]

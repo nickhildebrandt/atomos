@@ -183,7 +183,7 @@ the number meaningful, because code comments and documents refer to them.
 | Q-167 | An app is fetched and built in a build environment, its artifact's path given; built again only when its source changed. Decided, not built — [decided](planning/decided.md#apps) |
 | Q-168 | Each runtime's signing key fixed in atomos, its releases pinned in the lock file. Decided, not built — [decided](planning/decided.md#apps) |
 | Q-169 | The test CA only in the test image's trust store; the report says so. Decided, not built — [decided](planning/decided.md#the-test-foundation) |
-| Q-170 | A shadow test vault derived from the user's; the user's keys and secrets always tested. Decided, not built — [decided](planning/decided.md#keys) |
+| Q-170 | A shadow test vault derived from the user's; the user's keys and secrets always tested. Built for the image under test — [the command](cli.md#a-vault); the prober's secrets with W7 — [decided](planning/decided.md#keys) |
 | Q-171 | Answered by the PostgreSQL model of round 14. Decided, not built — [decided](planning/decided.md#postgresql) |
 | Q-172 | Without a pool PostgreSQL runs in memory, loudly warned. Decided, not built — [decided](planning/decided.md#postgresql) |
 | Q-173 | Void: the socket interface is withdrawn — [decided](planning/decided.md#the-principle) |

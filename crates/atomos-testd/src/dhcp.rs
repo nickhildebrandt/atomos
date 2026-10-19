@@ -2,7 +2,9 @@
 
 //! The network a machine joins by DHCP, as the prober runs it (Q-144): a DHCP
 //! server (RFC 2131, its options RFC 2132) that hands one address to whoever
-//! asks, and says where the way out is.
+//! asks, and says where the way out is and whom to ask names -- itself, as a
+//! network's router is, which every network a machine is handed an address
+//! on says.
 //!
 //! Written here rather than run from Debian: what is outside the image under
 //! test is simulated by atomos's own software (CONTRIBUTING §7), as the
@@ -33,6 +35,7 @@ const NAK: u8 = 6;
 
 const SUBNET_MASK: u8 = 1;
 const ROUTER: u8 = 3;
+const DOMAIN_NAME_SERVER: u8 = 6;
 const REQUESTED_ADDRESS: u8 = 50;
 const LEASE_TIME: u8 = 51;
 const MESSAGE_TYPE: u8 = 53;
@@ -151,6 +154,7 @@ pub(crate) fn answer(message: &[u8], offer: Offer) -> Option<Vec<u8>> {
         option(LEASE_TIME, &LEASE.to_be_bytes());
         option(SUBNET_MASK, &mask.to_be_bytes());
         option(ROUTER, &offer.own.octets());
+        option(DOMAIN_NAME_SERVER, &offer.own.octets());
     }
     reply.push(END);
     Some(reply)
@@ -237,7 +241,7 @@ mod tests {
     }
 
     #[test]
-    fn a_discover_is_offered_the_address_the_mask_the_way_out_and_how_long() {
+    fn a_discover_is_offered_the_address_the_mask_the_way_out_whom_to_ask_and_how_long() {
         let reply = answer(&client(DISCOVER, &[]), OFFERED).expect("an offer");
         assert_eq!(reply[0], 2, "from a server");
         assert_eq!(
@@ -253,6 +257,11 @@ mod tests {
         assert_eq!(options[&54], [10, 100, 0, 1]);
         assert_eq!(options[&1], [255, 255, 255, 0]);
         assert_eq!(options[&3], [10, 100, 0, 1]);
+        assert_eq!(
+            options[&6],
+            [10, 100, 0, 1],
+            "names are asked of the network"
+        );
         assert_eq!(options[&51], 600u32.to_be_bytes());
     }
 

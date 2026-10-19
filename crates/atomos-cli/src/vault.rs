@@ -62,6 +62,27 @@ impl Asking {
     }
 }
 
+/// The copy of the vault at `path` a test opens in place of it (Q-170): the
+/// vault opened with its passphrase -- asked for, or read from standard input
+/// under `--yes` -- and sealed under one of the run's own, which is answered
+/// with it. The vault itself is neither changed nor handed to anything.
+///
+/// # Errors
+///
+/// A vault that cannot be read or opened with what was given, or randomness
+/// the machine cannot produce.
+pub(crate) fn shadow(path: &Path, asking: &Asking) -> Result<(String, SecretBox<str>)> {
+    asking.ready(&["the vault's passphrase"])?;
+    let passphrase = Asking::secret("the vault's passphrase")?;
+    let vault = open(path, &passphrase)?;
+    let run = atomos_vault::random_passphrase().context("a passphrase for the test's copy")?;
+    let written = vault
+        .under(&run)
+        .and_then(|copy| copy.written())
+        .context("sealing the test's copy of the vault")?;
+    Ok((written, run))
+}
+
 /// What a vault file is called when nobody says.
 ///
 /// Beside the configuration and named after it: a `vault:` reference means

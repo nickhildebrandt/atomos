@@ -20,10 +20,12 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use anyhow::{Context as _, Result, anyhow, bail};
+use atomos_config::schema::vault::Unlock;
 use atomos_config::warnings::{self, Warning};
 use atomos_image::read::{self, Format};
 use atomos_image::uki::{self, Section};
 use atomos_output::{Outcome, Output, Summary};
+use secrecy::{ExposeSecret as _, SecretBox};
 
 use self::report::{Answer, Claim};
 use crate::build::Afterwards;
@@ -63,6 +65,10 @@ pub(crate) struct Asked<'a> {
     pub(crate) testd: Option<&'a PathBuf>,
     /// A report of the test for something else to read.
     pub(crate) report: Option<&'a Report>,
+    /// For an image whose vault opens at boot, the vault it was built with,
+    /// which the test opens a copy of (Q-170); and how its passphrase is had.
+    pub(crate) vault: Option<&'a Path>,
+    pub(crate) asking: &'a crate::vault::Asking,
     /// What a build here is given -- the prober's, and the image's for a
     /// configuration: the cache, where the prober and the runs' files are
     /// kept too, the init, and for a configuration's image the keyring, the
@@ -97,7 +103,18 @@ struct Carried {
     world: String,
     /// Whether it is a test image already, which is booted as it is.
     fitted: bool,
+    /// How its vault is opened at boot, where it opens one: what the test
+    /// hands it in place of its hypervisor or a person at its console.
+    vault: Option<Unlock>,
     wires: Vec<plan::Wire>,
+}
+
+/// The copy of an image's vault a test opens in place of it (Q-170), and
+/// what the machine is handed to open it.
+struct Shadow {
+    written: String,
+    passphrase: SecretBox<str>,
+    way: Unlock,
 }
 
 /// Test the image at `path`.
@@ -157,6 +174,21 @@ fn a_configuration(start: &[u8]) -> bool {
 /// tested. Removed with the run's other files once the test passed; kept
 /// with them, for a second look, when it did not.
 fn built_then_tested(path: &Path, asked: &Asked<'_>, output: &Output) -> Result<()> {
+    // Refused rather than ignored: the vault a configuration's image carries
+    // is the one beside it, which its build reads.
+    if asked.vault.is_some() {
+        bail!(
+            "--vault names the vault of an image; {} is a configuration, whose vault is the one \
+             beside it, {}",
+            path.display(),
+            crate::vault::beside(path).display()
+        );
+    }
+    let beside = crate::vault::beside(path);
+    let asked = &Asked {
+        vault: Some(&beside),
+        ..*asked
+    };
     let run = workspace(&crate::cache_root(asked.building.cache)?)?;
     let named = run.join("image");
     let made = crate::build::build(
@@ -260,13 +292,23 @@ fn tested(
     let wired = !carried.wires.is_empty();
     let root = crate::cache_root(asked.building.cache)?;
     let testd = crate::shipped_program(asked.testd, crate::TESTD)?;
+    // The copy of its vault the image opens instead of the operator's, made
+    // before anything that takes minutes: its passphrase is asked for.
+    let shadow = match carried.vault {
+        Some(way) if !carried.fitted => Some(shadow(asked, way, &display)?),
+        _ => None,
+    };
     // An image that ships is tested as the image made from it for a test:
     // its root, its kernel, everything it carries, with the daemon laid over
-    // it (Q-184). One fitted for a test already is booted as it is.
-    let fitted = if carried.fitted {
-        None
-    } else {
-        Some(fitted_for_a_test(&root, &carried.image.uki, &testd)?)
+    // it (Q-184) -- and that copy of its vault, which is the run's own and
+    // so is not kept. One fitted for a test already is booted as it is.
+    let fitted = match (carried.fitted, &shadow) {
+        (true, _) => None,
+        (false, Some(shadow)) => Some(
+            atomos_engine::deliver::tested(&carried.image.uki, &testd, Some(&shadow.written))
+                .context("making the image a test boots, with the copy of its vault")?,
+        ),
+        (false, None) => Some(fitted_for_a_test(&root, &carried.image.uki, &testd)?),
     };
     let prober = if wired {
         Some(prober(&root, asked, &testd, output)?)
@@ -287,10 +329,15 @@ fn tested(
     let prober = prober
         .map(|(disk, fitted)| Ok::<_, anyhow::Error>((disk, around(run, "prober", &fitted)?)))
         .transpose()?;
+    let credential = run.join("vault.credential");
+    let opened = shadow
+        .as_ref()
+        .map(|shadow| opened(shadow, &credential))
+        .transpose()?;
     let (image, prober) = machines(
         carried,
         run,
-        (&disk, started_from.as_deref()),
+        (&disk, started_from.as_deref(), opened),
         prober
             .as_ref()
             .map(|(disk, started_from)| (disk.as_path(), started_from.as_path())),
@@ -336,14 +383,64 @@ fn tested(
         .with_context(|| format!("removing {}, which the test is done with", run.display()))
 }
 
+/// The copy of the image's vault the test opens (Q-170): from the vault
+/// named for it, opened with its passphrase and sealed under one of the run's
+/// own.
+fn shadow(asked: &Asked<'_>, way: Unlock, display: &str) -> Result<Shadow> {
+    let Some(path) = asked.vault else {
+        bail!(
+            "{display} opens its vault at boot by its {}, and a test opens a copy of it under a \
+             passphrase of its own: name the vault it was built with, --vault <file>, or test \
+             the configuration it is beside",
+            way.as_str()
+        );
+    };
+    let (written, passphrase) = crate::vault::shadow(path, asked.asking)
+        .with_context(|| format!("{display}: the test's copy of its vault"))?;
+    Ok(Shadow {
+        written,
+        passphrase,
+        way,
+    })
+}
+
+/// How the machine is handed the copy's passphrase: as its hypervisor hands
+/// the credential, from `credential` -- a file only this user reads -- or
+/// typed at its console.
+fn opened<'a>(shadow: &'a Shadow, credential: &'a Path) -> Result<qemu::Opened<'a>> {
+    match shadow.way {
+        Unlock::Hypervisor => {
+            use std::os::unix::fs::OpenOptionsExt as _;
+            let mut file = std::fs::OpenOptions::new()
+                .write(true)
+                .create_new(true)
+                .mode(0o600)
+                .open(credential)
+                .with_context(|| format!("creating {}", credential.display()))?;
+            std::io::Write::write_all(
+                &mut file,
+                format!(
+                    "io.systemd.credential:atomos.vault={}",
+                    shadow.passphrase.expose_secret()
+                )
+                .as_bytes(),
+            )
+            .with_context(|| format!("writing {}", credential.display()))?;
+            Ok(qemu::Opened::Credential(credential))
+        }
+        Unlock::Passphrase | Unlock::Tpm => Ok(qemu::Opened::Typed(&shadow.passphrase)),
+    }
+}
+
 /// The image under test, booted from `disk` with a card on each wire, and
 /// the prober booted from its own, with a card on the other end of each and
 /// the image's claims, networks, world and wires handed to it -- each
-/// started from the disk beside its own, where it has one.
+/// started from the disk beside its own, where it has one; the image handed
+/// what opens its vault, where it opens one.
 fn machines<'a>(
     carried: &'a Carried,
     run: &Path,
-    (disk, started_from): (&'a Path, Option<&'a Path>),
+    (disk, started_from, vault): (&'a Path, Option<&'a Path>, Option<qemu::Opened<'a>>),
     prober: Option<(&'a Path, &'a Path)>,
     memory: Option<u64>,
 ) -> Result<(qemu::Machine<'a>, Option<qemu::Machine<'a>>)> {
@@ -378,6 +475,7 @@ fn machines<'a>(
             .collect(),
         handed: Vec::new(),
         started_from,
+        vault,
     };
     let prober = match prober {
         Some((disk, started_from)) => Some(qemu::Machine {
@@ -402,6 +500,7 @@ fn machines<'a>(
                 disk: started_from,
                 slot: plan::start_slot(&[], PROBER_DISK_SLOT).map_err(|why| anyhow!(why))?,
             }),
+            vault: None,
         }),
         None => None,
     };
@@ -569,12 +668,18 @@ fn carried(path: &Path) -> Result<Carried> {
     let bindings = atomos_config::expectations::wire::bindings(&networks)
         .map_err(|why| anyhow!("{display}: its networks, {why}"))?;
     let wires = plan::wires(&bindings).map_err(|why| anyhow!("{display}: {why}"))?;
+    let vault = world.lines().find_map(|line| match line.split_once('\t') {
+        Some(("vault", "hypervisor")) => Some(Unlock::Hypervisor),
+        Some(("vault", "passphrase")) => Some(Unlock::Passphrase),
+        _ => None,
+    });
     Ok(Carried {
         image,
         claims,
         networks,
         world,
         fitted,
+        vault,
         wires,
     })
 }
@@ -696,7 +801,7 @@ fn fitted_for_a_test(root: &Path, shipped: &[u8], testd: &[u8]) -> Result<Vec<u8
     if let Ok(kept) = std::fs::read(&path) {
         return Ok(kept);
     }
-    let fitted = atomos_engine::deliver::tested(shipped, testd)
+    let fitted = atomos_engine::deliver::tested(shipped, testd, None)
         .context("making the image a test boots from the one that ships")?;
     // Whole or not at all: a test image cut short by a full disk would be
     // taken for one the next time.

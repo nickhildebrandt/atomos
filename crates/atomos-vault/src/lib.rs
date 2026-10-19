@@ -120,6 +120,25 @@ impl Cost {
     }
 }
 
+/// A passphrase nobody chose and nobody types: 32 random bytes, as hex. What
+/// a test's copy of a vault is sealed under ([`Vault::under`], Q-170), and
+/// handed to the machine as its hypervisor or its console would hand the
+/// operator's.
+///
+/// # Errors
+///
+/// [`Error::Unusable`] if the machine cannot produce randomness.
+pub fn random_passphrase() -> Result<SecretBox<str>, Error> {
+    use std::fmt::Write as _;
+    let bytes = SecretBox::new(Box::new(seal::random::<32>()?));
+    let mut hex = String::with_capacity(64);
+    for byte in bytes.expose_secret() {
+        // Into a string, which cannot fail to be written to.
+        let _ = write!(hex, "{byte:02x}");
+    }
+    Ok(SecretBox::new(hex.into_boxed_str()))
+}
+
 /// An open vault.
 ///
 /// Holds the master key in memory for as long as it lives, and nothing else in
@@ -243,6 +262,34 @@ impl Vault {
     /// Take an entry out. Answers whether there was one.
     pub fn remove(&mut self, name: &str) -> bool {
         self.keyed.entries.remove(name).is_some()
+    }
+
+    /// The same vault under another passphrase: its master key, and so its
+    /// entries and the key its machine's runtime vault is wrapped with, as
+    /// they are -- wrapped by a key derived from `passphrase` under a salt of
+    /// its own, at the cost this one was written with. What a test opens in
+    /// place of the operator's vault (Q-170), whose passphrase never leaves
+    /// the operator's machine.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Unusable`] if the machine cannot produce randomness or derive
+    /// a key.
+    pub fn under(&self, passphrase: &SecretBox<str>) -> Result<Self, Error> {
+        let (cost, _) = format::parameters(&self.header)?;
+        let header = format::header(cost, &seal::random::<16>()?);
+        let opener = seal::derive(passphrase, &header)?;
+        let master = SecretBox::init_with_mut(|key: &mut [u8; seal::KEY]| {
+            key.copy_from_slice(self.keyed.master.expose_secret());
+        });
+        Ok(Self {
+            header,
+            opener,
+            keyed: Keyed {
+                master,
+                entries: self.keyed.entries.clone(),
+            },
+        })
     }
 
     /// The vault as it is written down.

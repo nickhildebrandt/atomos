@@ -617,6 +617,10 @@ machine runs.
 - **A shadow test vault** (Q-170): derived from the user's real vault plus the
   test's data — the provider's secret for the prober, among others — under a
   passphrase of the run's own. The real vault is neither changed nor used.
+  **Built for the image** ([`atomos test`](../cli.md#a-vault)): the same master
+  key under the run's passphrase, laid over the vault the image carries,
+  handed by credential or typed; the prober's secrets come with the provider
+  it stands for ([W7](round-14.md#w7--wireguard-and-dyndns)).
 
 ### Time and names
 

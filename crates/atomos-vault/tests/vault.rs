@@ -9,7 +9,7 @@
 //! costs a fraction of a second per derivation and is the point rather than
 //! the price.
 
-use atomos_vault::{Cost, Error, Runtime, Vault};
+use atomos_vault::{Cost, Error, Runtime, Vault, random_passphrase};
 use secrecy::SecretBox;
 
 /// A passphrase, as the type that will not print itself.
@@ -523,4 +523,69 @@ fn a_vault_written_before_openssl_opens_as_it_was_written() {
     // is how, never what.
     let again = vault.written().expect("written");
     assert!(Vault::open(&again, &phrase(PASSPHRASE)).is_ok());
+}
+
+#[test]
+fn a_vault_under_another_passphrase_is_the_same_vault_to_everything_but_it() {
+    // The shadow a test opens (Q-170): every entry, and the key the machine's
+    // runtime vault is wrapped with, as the operator's vault has them -- and
+    // only the run's passphrase opens it, never the operator's.
+    let (vault, written) = two_entries();
+    let shadow = vault
+        .under(&phrase("the run's own passphrase"))
+        .expect("a shadow")
+        .written()
+        .expect("written");
+    let opened = Vault::open(&shadow, &phrase("the run's own passphrase")).expect("it opens");
+    assert_eq!(seen(&opened, "wlan_office"), b"the wireless passphrase");
+    assert_eq!(seen(&opened, "pppoe-isp"), b"hunter2");
+    assert_eq!(
+        Vault::names(&shadow).expect("the names"),
+        Vault::names(&written).expect("the names")
+    );
+    assert!(matches!(
+        Vault::open(&shadow, &phrase("a long passphrase")),
+        Err(Error::Passphrase)
+    ));
+    // At the cost the operator's was written with, under a salt of its own.
+    let header = |file: &str| {
+        file.lines()
+            .find(|line| line.starts_with("$argon2id$"))
+            .expect("a header")
+            .to_owned()
+    };
+    let cost = |file: &str| {
+        header(file)
+            .rsplit_once('$')
+            .map(|(cost, _)| cost.to_owned())
+    };
+    assert_eq!(cost(&shadow), cost(&written));
+    assert_ne!(header(&shadow), header(&written));
+
+    // The runtime vault a machine built with the operator's vault keeps is
+    // the one the shadow opens.
+    let mut runtime = Runtime::create(vault.runtime_key().expect("a key")).expect("a vault");
+    runtime
+        .put("ssh_host_ed25519_key", &secret(b"the host key"))
+        .expect("a name and a secret");
+    let kept_file = runtime.written().expect("written");
+    let reopened =
+        Runtime::open(&kept_file, opened.runtime_key().expect("a key")).expect("it opens");
+    assert_eq!(kept(&reopened, "ssh_host_ed25519_key"), b"the host key");
+}
+
+#[test]
+fn a_passphrase_nobody_chose_is_a_new_one_each_time_and_typeable() {
+    use secrecy::ExposeSecret as _;
+    let (one, other) = (
+        random_passphrase().expect("one"),
+        random_passphrase().expect("another"),
+    );
+    assert_eq!(one.expose_secret().len(), 64);
+    assert!(
+        one.expose_secret()
+            .bytes()
+            .all(|byte| byte.is_ascii_hexdigit())
+    );
+    assert_ne!(one.expose_secret(), other.expose_secret());
 }

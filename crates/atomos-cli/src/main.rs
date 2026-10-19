@@ -183,56 +183,7 @@ enum Command {
     /// Nothing is written to the image. Needs QEMU, its firmware and KVM; the
     /// machine on the other end of the wires, the prober, is built the first
     /// time.
-    Test {
-        /// The image, or a configuration: told apart by what the file is,
-        /// never by its name.
-        file: PathBuf,
-
-        /// The image's memory, in mebibytes. Defaults to twice its UKI's size
-        /// and a gibibyte.
-        #[arg(long)]
-        memory: Option<u64>,
-
-        /// Where the prober is built and kept, with every other build's
-        /// results. Defaults to the user cache.
-        #[arg(long)]
-        cache: Option<PathBuf>,
-
-        /// The init the prober is built with. Defaults to `atomos-init`
-        /// beside this program.
-        #[arg(long)]
-        init: Option<PathBuf>,
-
-        /// The daemon laid over the image and over the prober. Defaults to
-        /// `atomos-testd` beside this program.
-        #[arg(long)]
-        testd: Option<PathBuf>,
-
-        /// A report of the test for a CI to read: `junit=<file>` writes
-        /// JUnit's XML to that file, whether every claim held or not.
-        #[arg(long, value_name = "FORMAT=FILE")]
-        report: Option<testing::Report>,
-
-        /// For a configuration: the program that opens its vault at boot.
-        /// Defaults to `atomos-keyring` beside this program.
-        #[arg(long)]
-        keyring: Option<PathBuf>,
-
-        /// For a configuration: the program that keeps its domain pointing at
-        /// the machine. Defaults to `atomos-dyndns` beside this program.
-        #[arg(long)]
-        dyndns: Option<PathBuf>,
-
-        /// For a configuration: where its cryptographic material is kept, as
-        /// for `atomos build`. Defaults to `<configuration>.keys` beside it.
-        #[arg(long)]
-        keys: Option<PathBuf>,
-
-        /// For a configuration: the settings of the one machine its image is
-        /// built for, as for `atomos build`.
-        #[arg(long)]
-        settings: Option<PathBuf>,
-    },
+    Test(TestArguments),
 
     /// Keep the secrets a configuration refers to.
     ///
@@ -410,37 +361,10 @@ fn run(cli: &Cli, output: &Output) -> Result<()> {
                 Wanted::WhatShips
             },
             report.as_ref(),
+            &vault::Asking::new(cli.yes),
             output,
         ),
-        Command::Test {
-            file,
-            memory,
-            cache,
-            init,
-            testd,
-            report,
-            keyring,
-            dyndns,
-            keys,
-            settings,
-        } => testing::test(
-            file,
-            &testing::Asked {
-                memory: *memory,
-                testd: testd.as_ref(),
-                report: report.as_ref(),
-                building: Where {
-                    output: None,
-                    init: init.as_ref(),
-                    keyring: keyring.as_ref(),
-                    dyndns: dyndns.as_ref(),
-                    cache: cache.as_ref(),
-                    keys: keys.as_ref(),
-                    settings: settings.as_ref(),
-                },
-            },
-            output,
-        ),
+        Command::Test(arguments) => test(arguments, cli.yes, output),
         Command::Completions { shell } => {
             completions(*shell);
             Ok(())
@@ -476,6 +400,7 @@ fn build_and_test(
     fresh: bool,
     wanted: Wanted<'_>,
     report: Option<&testing::Report>,
+    asking: &vault::Asking,
     output: &Output,
 ) -> Result<()> {
     let made = build::build(
@@ -494,6 +419,9 @@ fn build_and_test(
                 memory: None,
                 testd,
                 report,
+                // The vault the build carried, beside the configuration.
+                vault: Some(&vault::beside(config)),
+                asking,
                 building: *asked,
             },
             output,
@@ -502,6 +430,44 @@ fn build_and_test(
     };
     reading::warned(output, &made.warnings);
     tested
+}
+
+/// `atomos test <file>`: an image, or a configuration whose image is built
+/// first, booted beside the prober and asked every claim it carries.
+fn test(arguments: &TestArguments, yes: bool, output: &Output) -> Result<()> {
+    let TestArguments {
+        file,
+        memory,
+        cache,
+        init,
+        testd,
+        report,
+        vault,
+        keyring,
+        dyndns,
+        keys,
+        settings,
+    } = arguments;
+    testing::test(
+        file,
+        &testing::Asked {
+            memory: *memory,
+            testd: testd.as_ref(),
+            report: report.as_ref(),
+            vault: vault.as_deref(),
+            asking: &vault::Asking::new(yes),
+            building: Where {
+                output: None,
+                init: init.as_ref(),
+                keyring: keyring.as_ref(),
+                dyndns: dyndns.as_ref(),
+                cache: cache.as_ref(),
+                keys: keys.as_ref(),
+                settings: settings.as_ref(),
+            },
+        },
+        output,
+    )
 }
 
 /// Print the rendered configuration, and nothing else, so it can be piped.
@@ -618,6 +584,66 @@ fn directory_of(config: &Path) -> &Path {
 /// and `office-gateway.atomos.keys`.
 fn beside(configuration: &Path, ending: &str) -> PathBuf {
     configuration.with_extension(ending)
+}
+
+/// What `atomos test` is told.
+#[derive(Debug, clap::Args)]
+struct TestArguments {
+    /// The image, or a configuration: told apart by what the file is,
+    /// never by its name.
+    file: PathBuf,
+
+    /// The image's memory, in mebibytes. Defaults to twice its UKI's size
+    /// and a gibibyte.
+    #[arg(long)]
+    memory: Option<u64>,
+
+    /// Where the prober is built and kept, with every other build's
+    /// results. Defaults to the user cache.
+    #[arg(long)]
+    cache: Option<PathBuf>,
+
+    /// The init the prober is built with. Defaults to `atomos-init`
+    /// beside this program.
+    #[arg(long)]
+    init: Option<PathBuf>,
+
+    /// The daemon laid over the image and over the prober. Defaults to
+    /// `atomos-testd` beside this program.
+    #[arg(long)]
+    testd: Option<PathBuf>,
+
+    /// A report of the test for a CI to read: `junit=<file>` writes
+    /// JUnit's XML to that file, whether every claim held or not.
+    #[arg(long, value_name = "FORMAT=FILE")]
+    report: Option<testing::Report>,
+
+    /// For an image whose vault opens at boot: the vault it was built
+    /// with, which the test opens a copy of under a passphrase of its own
+    /// -- the vault's own is asked for. A configuration's is the one
+    /// beside it.
+    #[arg(long)]
+    vault: Option<PathBuf>,
+
+    /// For a configuration: the program that opens its vault at boot.
+    /// Defaults to `atomos-keyring` beside this program.
+    #[arg(long)]
+    keyring: Option<PathBuf>,
+
+    /// For a configuration: the program that keeps its domain pointing at
+    /// the machine. Defaults to `atomos-dyndns` beside this program.
+    #[arg(long)]
+    dyndns: Option<PathBuf>,
+
+    /// For a configuration: where its cryptographic material is kept, as
+    /// for `atomos build`. Defaults to `<configuration>.keys` beside it.
+    #[arg(long)]
+    keys: Option<PathBuf>,
+
+    /// For a configuration: the settings of the one machine its image is
+    /// built for, as for `atomos build`.
+    #[arg(long)]
+    settings: Option<PathBuf>,
 }
 
 /// Where a build reads from and writes to, where the command line said so:

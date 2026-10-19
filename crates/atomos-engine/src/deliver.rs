@@ -748,7 +748,11 @@ const TESTD_UNIT: &str = "/etc/systemd/system/atomos-testd.service";
 /// # Errors
 ///
 /// [`Error::Initramfs`], which the fixed paths here never meet.
-fn test_layer(testd: &[u8], testable: Testable<'_>) -> Result<Initramfs, Error> {
+fn test_layer(
+    testd: &[u8],
+    testable: Testable<'_>,
+    shadow: Option<&str>,
+) -> Result<Initramfs, Error> {
     let unit = format!(
         "[Unit]\n\
          Description=Answer the claims this image was built from\n\
@@ -794,6 +798,15 @@ fn test_layer(testd: &[u8], testable: Testable<'_>) -> Result<Initramfs, Error> 
     ] {
         layer.add(&format!("{TEST_LAYER}{path}"), mode, content)?;
     }
+    // Where the image carries its vault: the test's copy of it, under the
+    // run's own passphrase, root's alone as the image's own is.
+    if let Some(shadow) = shadow {
+        layer.add(
+            &format!("{TEST_LAYER}{}", atomos_config::schema::vault::CARRIED),
+            0o600,
+            Content::File(shadow.as_bytes().to_vec()),
+        )?;
+    }
     Ok(layer)
 }
 
@@ -808,11 +821,15 @@ fn test_layer(testd: &[u8], testable: Testable<'_>) -> Result<Initramfs, Error> 
 /// Unsigned: a test image is no machine's, and the signature of the one it
 /// was made from covers bytes it no longer has.
 ///
+/// For an image whose vault opens at boot, `shadow` is the vault the test
+/// opens instead (Q-170): the operator's under a passphrase of the run's own,
+/// laid over the one the image carries.
+///
 /// # Errors
 ///
 /// [`Error::Uki`] for a file that is not a UKI this project made, and
 /// [`Error::Initramfs`], which the fixed paths of a test's parts never meet.
-pub fn tested(shipped: &[u8], testd: &[u8]) -> Result<Vec<u8>, Error> {
+pub fn tested(shipped: &[u8], testd: &[u8], shadow: Option<&str>) -> Result<Vec<u8>, Error> {
     let stub = uki::stub_of(shipped)?;
     let carried = |section| uki::carried(shipped, section);
     let text = |section| {
@@ -834,6 +851,7 @@ pub fn tested(shipped: &[u8], testd: &[u8]) -> Result<Vec<u8>, Error> {
             networks: text(Section::Networks)?,
             world: text(Section::World)?,
         },
+        shadow,
     )?;
     // In the order a build lays them out in: the test image differs from the
     // one it was made from in the command line and the archive after the

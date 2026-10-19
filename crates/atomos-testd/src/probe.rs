@@ -336,11 +336,13 @@ pub(crate) fn open_in(greppable: &str, port: u16, protocol: &str) -> Result<bool
 }
 
 /// What the world beyond the public network is to the machine: the resolvers
-/// it forwards to, a line each, `resolver` and the address.
+/// it forwards to, a line each, `resolver` and the address. A `vault` line
+/// says what its hypervisor or its console hands it, which is no network's
+/// and not the prober's to stand for.
 ///
 /// # Errors
 ///
-/// The first line that is not one.
+/// The first line that is neither.
 pub(crate) fn world(text: &str) -> Result<Vec<Ipv4Addr>, String> {
     let mut out = Vec::new();
     for (index, line) in text.split('\n').enumerate() {
@@ -354,9 +356,12 @@ pub(crate) fn world(text: &str) -> Result<Vec<Ipv4Addr>, String> {
                     .parse()
                     .map_err(|_| format!("world, line {}: {address:?} is no address", index + 1))?,
             ),
+            [kind, way]
+                if kind == "vault" && matches!(way.as_str(), "hypervisor" | "passphrase") => {}
             _ => {
                 return Err(format!(
-                    "world, line {}: a line is `resolver` and an address",
+                    "world, line {}: a line is `resolver` and an address, or `vault` and how it \
+                     opens",
                     index + 1
                 ));
             }
@@ -727,6 +732,66 @@ impl Prober {
         Ok(())
     }
 
+    /// The network a machine is handed an address on, served on
+    /// `namespace`'s wire: the prober `own` on it, the DHCP server handing
+    /// `target` out, and the resolver the network says to ask names of.
+    fn serve(
+        &mut self,
+        namespace: &str,
+        name: String,
+        own: Ipv4Addr,
+        target: Ipv4Addr,
+    ) -> Result<(), String> {
+        run(&[
+            "ip",
+            "-n",
+            namespace,
+            "addr",
+            "add",
+            &format!("{own}/24"),
+            "dev",
+            "wire",
+        ])?;
+        // A client with no address yet hears only what is sent to
+        // every address, and that has to go out on the wire.
+        run(&[
+            "ip",
+            "-n",
+            namespace,
+            "route",
+            "add",
+            "255.255.255.255/32",
+            "dev",
+            "wire",
+        ])?;
+        self.running.push(start(&[
+            "ip",
+            "netns",
+            "exec",
+            namespace,
+            &itself()?,
+            "serve-dhcp",
+            &own.to_string(),
+            &target.to_string(),
+            "24",
+            &leases(namespace).to_string_lossy(),
+        ])?);
+        // And names, which the network says to ask of it: answered
+        // as the world answers them.
+        self.running.push(start(&[
+            "ip",
+            "netns",
+            "exec",
+            namespace,
+            &itself()?,
+            "serve-dns",
+            &own.to_string(),
+        ])?);
+        self.own.insert(name.clone(), own);
+        self.targets.insert(name, target);
+        Ok(())
+    }
+
     /// An address on the wire, as the network gives one.
     fn addressed(&mut self, index: usize, bound: &Path) -> Result<(), String> {
         let side = self.sides[index].clone();
@@ -751,44 +816,7 @@ impl Prober {
                 self.targets
                     .extend(side.target().map(|target| (name, target)));
             }
-            Stand::Server { own, target } => {
-                run(&[
-                    "ip",
-                    "-n",
-                    namespace,
-                    "addr",
-                    "add",
-                    &format!("{own}/24"),
-                    "dev",
-                    "wire",
-                ])?;
-                // A client with no address yet hears only what is sent to
-                // every address, and that has to go out on the wire.
-                run(&[
-                    "ip",
-                    "-n",
-                    namespace,
-                    "route",
-                    "add",
-                    "255.255.255.255/32",
-                    "dev",
-                    "wire",
-                ])?;
-                self.running.push(start(&[
-                    "ip",
-                    "netns",
-                    "exec",
-                    namespace,
-                    &itself()?,
-                    "serve-dhcp",
-                    &own.to_string(),
-                    &target.to_string(),
-                    "24",
-                    &leases(namespace).to_string_lossy(),
-                ])?);
-                self.own.insert(name.clone(), own);
-                self.targets.insert(name, target);
-            }
+            Stand::Server { own, target } => self.serve(namespace, name, own, target)?,
             Stand::Client => {
                 let script = bound.to_string_lossy();
                 let started = std::time::Instant::now();
@@ -1335,14 +1363,21 @@ mod tests {
     }
 
     #[test]
-    fn the_world_is_the_resolvers_and_nothing_else_yet() {
+    fn the_world_is_the_resolvers_and_what_the_vault_is_handed() {
+        // The lines of docs/boot/testd.md, as they are written there.
         assert_eq!(
-            super::world("resolver\t9.9.9.9\nresolver\t149.112.112.112\n").expect("read"),
-            [Ipv4Addr::new(9, 9, 9, 9), Ipv4Addr::new(149, 112, 112, 112)]
+            super::world("resolver\t9.9.9.9\nresolver\t149.112.112.112\nvault\thypervisor\n")
+                .expect("read"),
+            [Ipv4Addr::new(9, 9, 9, 9), Ipv4Addr::new(149, 112, 112, 112)],
+            "the vault is not the prober's to stand for"
         );
         assert_eq!(super::world("").expect("nothing"), Vec::<Ipv4Addr>::new());
         assert!(super::world("resolver\tnine").is_err());
         assert!(super::world("clock\t10.0.0.1").is_err());
+        assert!(
+            super::world("vault\ttpm").is_err(),
+            "a TPM is nothing a test hands"
+        );
     }
 
     #[test]
