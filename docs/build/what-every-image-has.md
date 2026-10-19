@@ -79,7 +79,7 @@ directories of units, among others ([the tree](../../crates/atomos-modulekit/src
 
 ### The boot
 
-- **The kernel's command line**: `atomos.upper_size=80% lockdown=integrity
+- **The kernel's command line**: `atomos.upper_size=50% lockdown=integrity
   module.sig_enforce=1`, and the serial console for a virtual machine or a
   test ([the UKI](../output/uki.md), [`hardening`](../modules/hardening.md)).
 - **The initramfs**: `atomos-init`, the three modules it loads, early

@@ -789,7 +789,9 @@ machine runs.
   **And for every service**: its `/tmp` and `/var/tmp` one tmpfs of its own and
   its `/dev/shm` another, a tenth of the memory each, gone when it stops
   (`PrivateTmp=disconnected` in the baseline); and the kiosk's state, a tmpfs
-  of a tenth. Next: a field to raise a service's, and the overlay's.
+  of a tenth; and the overlay's upper layer, half of the memory where it
+  was 80 % — filled, the machine runs on. Next: a field to raise a
+  service's.
 
 ### Dependencies
 

@@ -123,6 +123,14 @@ login's three empty, and every claim of the machine holding again.
   whose tmpfs systemd bounds so itself, and `TemporaryFileSystem=/dev/shm` —
   as a service declared here, NetworkManager and chrony see on a booted
   machine.
+- **The writable layer** was bounded at 80 % of the memory, more than this
+  machine had available at rest. Filled by root from a scope of its own — as
+  a daemon would, outside every login's bound — with 900 MiB that do not
+  compress: at 80 % the kernel, out of memory, killed NetworkManager, logind,
+  chronyd and the sessions, and the machine answered no more; at 50 % the
+  write was refused at 480 MiB, `No space left on device`, 100 MiB stayed
+  available, nothing was killed and every service stayed active. Half of the
+  memory is the bound: below what the machine needs to run.
 - What stays is a login's home on the overlay: counted against its login and
   then `user.slice`, and kept until the next boot. A login that fills its home holds the other
   logins to what is left of the quarter; the services are untouched.

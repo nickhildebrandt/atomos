@@ -40,7 +40,12 @@ its directories go with its namespace, so the next login has them empty. A
 login's bound is less than all of theirs together because the kernel picks
 what to kill among the processes under the bound that was met, by their size:
 a file in memory is no process's, and under a bound the logins shared, the
-biggest might be another login's. **zRAM is no way round it**: a
+biggest might be another login's. **The writable layer holds half of the memory**, which `atomos-init` lays
+under the root with the size the kernel's command line gives it
+(`atomos.upper_size=50%`): filled by root with what does not compress, it left
+a machine of 1 GiB a hundred megabytes and every service running, where the
+80 % it was before left none, and the kernel killed NetworkManager and the
+clock. **zRAM is no way round it**: a
 page swapped there is memory too — no smaller when it does not compress — and
 the kernel counts none of it as the slice's, so a login has none. **Root is
 not bounded by its directories**: the one account that cleans up after the
@@ -83,6 +88,7 @@ machines that runs what somebody types.
 | `memory:zram/swap` | L3 | `swapon --show` lists `/dev/zram0`, whole | The kernel swaps to the compressed device. Broken by stopping systemd's own unit for it, `dev-zram0.swap`, and mended by starting it |
 | `memory:zram/zstd` | L3 | `/sys/block/zram0/comp_algorithm` brackets `zstd` | The device was made with zstd, as the kernel says — not as the file asks. Not broken: only making the device again changes it, which neither the generator's service nor the kernel's reset did on a running machine, and all that was swapped to it would have to come back first |
 | `memory:zram/half` | L3 | `/sys/block/zram0/disksize` is half of `MemTotal`, within a percent either way | The device is half the memory the kernel says the machine has. Not broken, for the same reason |
+| `memory:upper` | L3 | The root is an overlay whose size, as the kernel answers for it, is 49 or 50 percent of `MemTotal` | The writable layer is bounded at half the memory, below what the machine needs to run. Not broken: `atomos-init` mounted its file system before the root it lies under, and no path on the running machine reaches it |
 | `memory:logins/session` | L3 | Inside a login `su` opens for `nobody`, through Debian's own session: `/proc/self/cgroup` is a session's scope under `user.slice` | Each login is a cgroup of its own, which the kernel counts it in. Broken by moving `pam_systemd.so` aside — PAM's `optional` goes on without it — and mended by moving it back |
 | `memory:logins/tmp`, `…/var_tmp`, `…/dev_shm` | L3 | Inside such a login: the directory is a tmpfs of nine or ten percent of `MemTotal` — the machine's own `/tmp` and `/dev/shm` are tmpfs too, of half of it | Each login has its own, bounded. Broken by taking the directory's line out of `/etc/security/namespace.conf`, mended by putting it back |
 | `memory:logins/each` | L3 | Inside such a login: its own scope's `memory.max` is 19 or 20 percent of `MemTotal`, and its `memory.swap.max` is `0` | Each login holds a fifth. Broken by taking the scope's drop-in away and reloading systemd — the next login's scope is made without it — and mended by putting it back |

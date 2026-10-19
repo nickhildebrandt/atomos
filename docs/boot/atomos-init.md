@@ -105,7 +105,7 @@ started 1.1 to 1.3 seconds after the kernel on a virtual machine with it, and
 
 | Parameter | Meaning |
 | --- | --- |
-| `atomos.upper_size=` | How large the writable layer may grow: a share of memory (`80%`) or a size (`4G`, `512M`, `1024K`, or a plain byte count). Defaults to 80 % |
+| `atomos.upper_size=` | How large the writable layer may grow: a share of memory (`50%`) or a size (`4G`, `512M`, `1024K`, or a plain byte count). Defaults to half of the memory, below what the machine needs to run: filled with what does not compress, it leaves a machine of 1 GiB a hundred megabytes and every service running, where 80 % left it none ([measurement 0052](../measurements/0052-what-a-login-can-take.md)) |
 | `atomos.rescue` | Opens the rescue shell. A bare name, not a value |
 
 Both are read the way the kernel reads its own parameters, not by splitting at

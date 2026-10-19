@@ -196,7 +196,7 @@ fn a_test_image_is_the_shipped_image_with_a_serial_line() {
         .expect("text")
     };
     let (shipped, tested) = (cmdline(&shipped), cmdline(&tested));
-    assert!(shipped.contains("atomos.upper_size=80%"));
+    assert!(shipped.contains("atomos.upper_size=50%"));
     assert!(!shipped.contains("console="), "not on a machine in a rack");
     assert!(tested.contains(" console=ttyS0"));
 
@@ -386,7 +386,7 @@ fn an_image_built_before_claims_carried_breakers_is_tested_all_the_same() {
             },
             atomos_image::uki::Payload {
                 section: Section::Cmdline,
-                data: b"atomos.upper_size=80%",
+                data: b"atomos.upper_size=50%",
             },
             atomos_image::uki::Payload {
                 section: Section::Uname,

@@ -56,10 +56,29 @@ pub(super) fn derive() -> Vec<Expectation> {
                 ),
             },
         },
+        Expectation {
+            breaker: Breaker::Unbreakable(LAID_AT_BOOT),
+            id: "memory:upper".to_owned(),
+            level: Level::Three,
+            origin: Origin::defaulted("memory"),
+            // The writable layer, as the kernel answers for the root: half of
+            // what the machine has, within a percent below -- below what it
+            // needs to run (Q-229, measurement 0052).
+            check: Check::CommandSucceeds {
+                argv: shell(
+                    "[ \"$(stat -f -c %T /)\" = overlayfs ] && share=$(( $(stat -f -c '%b * %S' /) * \
+                     100 / $(awk '/^MemTotal:/ { print $2 * 1024 }' /proc/meminfo) )) && [ \
+                     \"$share\" -ge 49 ] && [ \"$share\" -le 50 ]",
+                ),
+            },
+        },
     ];
     out.extend(logins());
     out
 }
+
+/// Why the writable layer's bound is not broken.
+const LAID_AT_BOOT: &str = "what atomos-init mounted the writable layer's own file system with,                             before the root it lies under: no path on the running machine                             reaches it to make it larger";
 
 /// The account a login is opened for, to ask what a login has: every image
 /// has it, and it is no account somebody logs in as.

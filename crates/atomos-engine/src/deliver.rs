@@ -120,7 +120,10 @@ const MICROCODE: &[(&str, &str, &str)] = &[
 ///
 /// The share is written out although it is also the default: a value somebody
 /// can read in the image they are holding is worth more than one they have to
-/// look up in a document about a program.
+/// look up in a document about a program. Half of the memory: the writable
+/// layer filled with what does not compress leaves a machine of 1 GiB a
+/// hundred megabytes and every service running, where 80 % left it none and
+/// the kernel killed NetworkManager and the clock (Q-229, measurement 0052).
 ///
 /// And the two that decide which modules may load (§12). Module loading stays
 /// open, because hot-plug has to work; what is enforced instead is that only a
@@ -129,7 +132,7 @@ const MICROCODE: &[(&str, &str, &str)] = &[
 /// reports it back (`/sys/module/module/parameters/sig_enforce`), so the claim
 /// on a running machine asks the kernel rather than reading this line. Debian
 /// signs every module it builds, so its own kernel loads everything it ships.
-const CMDLINE: &str = "atomos.upper_size=80% lockdown=integrity module.sig_enforce=1";
+const CMDLINE: &str = "atomos.upper_size=50% lockdown=integrity module.sig_enforce=1";
 
 /// What a harness needs and a machine in a rack does not.
 ///

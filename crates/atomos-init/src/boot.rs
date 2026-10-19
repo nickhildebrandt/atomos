@@ -51,8 +51,9 @@ pub struct Options {
 }
 
 /// The share of memory the writable layer may reach when nothing says
-/// otherwise.
-pub const DEFAULT_UPPER_SHARE: u8 = 80;
+/// otherwise: half of it, below what the machine needs to run (Q-229,
+/// measurement 0052).
+pub const DEFAULT_UPPER_SHARE: u8 = 50;
 
 /// The parameter that sets the cap.
 const UPPER_SIZE: &str = "atomos.upper_size";

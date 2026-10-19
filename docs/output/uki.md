@@ -32,7 +32,7 @@ what the firmware would merely ignore ([CONTRIBUTING §11b](../../CONTRIBUTING.m
 | --- | --- |
 | `.linux` | `/boot/vmlinuz-<version>`, **taken out of** the image being built |
 | `.initrd` | Built here: first the processor microcode, where the kernel's early loader looks for it, then `atomos-init`, the rescue shell, the drivers that mount the root, and the squashfs |
-| `.cmdline` | `atomos.upper_size=80% lockdown=integrity module.sig_enforce=1`; for a virtual machine the console on `tty0` and `ttyS0`; and a serial console when the build was told this one is for a test |
+| `.cmdline` | `atomos.upper_size=50% lockdown=integrity module.sig_enforce=1`; for a virtual machine the console on `tty0` and `ttyS0`; and a serial console when the build was told this one is for a test |
 | `.osrel` | `/usr/lib/os-release` in the image, which the [`identity` module](../modules/README.md) wrote |
 | `.uname` | The kernel version, taken from the name of the kernel that was installed |
 | `.claims`, `.nets`, `.world` | Derived from the configuration, in the formats [the test daemon's specification](../boot/testd.md) gives: the same claims a test image carries for its daemon, on every image, because an image is tested where it is, not only where it was built |
