@@ -2585,15 +2585,112 @@ stage_effect() {
             skip "L3-L4: $crate/$name builds an image, and deb.debian.org is not reachable"
             continue
         fi
-        # The crate declares a `qemu` feature guarding its acceptance tests, so
-        # the mechanism stage does not try to boot anything. One at a time:
-        # each of atomos-cli's builds a whole image from the network, and five
-        # at once lost name lookups on a busy machine -- a red stage about the
-        # host rather than the code.
-        cargo_test_step "L3-L4: $crate/$name" "the qemu feature compiled nothing in" \
-            cargo test -p "$crate" --test "$name" --features "$crate/qemu" -- --test-threads=1 \
-            || true
+        acceptance_tests "$crate" "$name" || true
     done
+}
+
+# How many acceptance tests run at once (Q-188). Each boots one or two
+# machines of two gigabytes and most build an image first; five at once lost
+# name lookups on a busy machine -- a red stage about the host rather than the
+# code -- and three keep well inside this one's cores and memory.
+ACCEPTANCE_JOBS="${ATOMOS_ACCEPTANCE_JOBS:-3}"
+
+# The acceptance tests of one target, ACCEPTANCE_JOBS at a time, each a
+# process of its own (Q-188): built once, listed, each run alone with its time
+# kept, and every time said, slowest first -- what the suite costs is a number
+# in the log of every run rather than a guess. One that fails says what it
+# said. Each runs as cargo runs it, in its crate's directory; cargo itself is
+# not run per test, since it holds the target directory while a test runs.
+acceptance_tests() {
+    local crate="$1" name="$2"
+    local what="L3-L4: $crate/$name"
+    # The crate declares a `qemu` feature guarding its acceptance tests, so
+    # the mechanism stage does not try to boot anything.
+    local built binary
+    built="$(mktemp)"
+    if ! cargo test -p "$crate" --test "$name" --features "$crate/qemu" --no-run \
+         --message-format=json >"$built" 2>/dev/null; then
+        rm -f "$built"
+        fail "$what did not build"
+        action "cargo test -p $crate --test $name --features $crate/qemu --no-run says why"
+        return 1
+    fi
+    binary="$(grep -F '"kind":["test"]' "$built" | grep -F "\"name\":\"$name\"" \
+        | sed -n 's/.*"executable":"\([^"]*\)".*/\1/p' | tail -1)"
+    rm -f "$built"
+    if [ -z "$binary" ] || [ ! -x "$binary" ]; then
+        fail "$what: cargo built no test program to run"
+        return 1
+    fi
+    local tests=()
+    mapfile -t tests < <("$binary" --list --format terse 2>/dev/null | sed -n 's/: test$//p')
+    if [ ${#tests[@]} -eq 0 ]; then
+        skip "$what: the qemu feature compiled nothing in"
+        return 0
+    fi
+    # The slowest first, by what each took last time: started last, a test of
+    # five minutes ends five minutes after everything else. One not timed yet
+    # goes first of all, as it may be the slowest.
+    local kept="$REPO_ROOT/target/acceptance-times/$crate-$name.tsv"
+    if [ -f "$kept" ]; then
+        mapfile -t tests < <(printf '%s\n' "${tests[@]}" \
+            | awk -F '\t' 'NR == FNR { took[$2] = $1; next }
+                           { print (($0 in took) ? took[$0] : 1e9) "\t" $0 }' "$kept" - \
+            | LC_ALL=C sort -t "$(printf '\t')" -k1,1gr | cut -f2)
+    fi
+
+    local results started
+    results="$(mktemp -d)"
+    started="$(date +%s.%N)"
+    printf '%s\n' "${tests[@]}" | xargs -P "$ACCEPTANCE_JOBS" -I '{}' \
+        bash -c 'cd "$1" || exit 2
+                 began="$(date +%s.%N)"
+                 "$2" --exact "$3" --test-threads=1 >"$4/$3.log" 2>&1
+                 status=$?
+                 echo "$status $(awk -v a="$(date +%s.%N)" -v b="$began" "BEGIN { print a - b }")" \
+                     >"$4/$3.done"' \
+        _ "$REPO_ROOT/crates/$crate" "$binary" '{}' "$results"
+    local wall
+    wall="$(awk -v a="$(date +%s.%N)" -v b="$started" 'BEGIN { print a - b }')"
+
+    local test status seconds failed=0 sum=0 times=()
+    for test in "${tests[@]}"; do
+        if [ ! -f "$results/$test.done" ]; then
+            fail "$what: $test did not finish"
+            failed=$((failed + 1))
+            continue
+        fi
+        read -r status seconds <"$results/$test.done"
+        sum="$(awk -v a="$sum" -v b="$seconds" 'BEGIN { print a + b }')"
+        # In awk, which writes a point whatever the locale: the shell's printf
+        # reads 12.3 as no number at all under a German one.
+        times+=("$(awk -v s="$seconds" -v t="$test" 'BEGIN { printf "%8.1f s  %s", s, t }')")
+        local reason
+        while IFS= read -r reason; do
+            skip "$what: $test: $reason"
+        done < <(sed -n 's/^skipped: //p' "$results/$test.log")
+        if [ "$status" -ne 0 ]; then
+            cat "$results/$test.log" >&2
+            fail "$what: $test failed after $(awk -v s="$seconds" 'BEGIN { printf "%.1f", s }') s"
+            failed=$((failed + 1))
+        fi
+    done
+    rm -rf "$results"
+    mkdir -p "$(dirname "$kept")"
+    printf '%s\n' "${times[@]}" | awk '{ print $1 "\t" $3 }' >"$kept"
+    note "$what: ${#tests[@]} tests in $(awk -v s="$wall" 'BEGIN { printf "%.0f", s }') s, \
+$ACCEPTANCE_JOBS at a time ($(awk -v s="$sum" 'BEGIN { printf "%.0f", s }') s one after another); \
+each, slowest first:"
+    # Sorted as numbers with a point, which a German locale reads as a
+    # thousands separator.
+    printf '%s\n' "${times[@]}" | LC_ALL=C sort -rn | while IFS= read -r line; do
+        note "  $line"
+    done
+    if [ "$failed" -gt 0 ]; then
+        return 1
+    fi
+    note "$what passed (${#tests[@]} tests)"
+    return 0
 }
 
 # ---------------------------------------------------------------------------

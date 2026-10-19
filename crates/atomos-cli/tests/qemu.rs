@@ -96,6 +96,18 @@ fn build_for(at: &Path, configuration: &str, settings: &str) -> Vec<u8> {
     built(at, configuration, true, Some(&file))
 }
 
+/// A wire between two machines, as QEMU is told of one end: a Unix socket in
+/// `at`, which the machine that starts first listens on and the other
+/// connects to. A file in the test's own directory, where a port on the
+/// loopback is one a test running beside this one could take first.
+fn wire(at: &Path, index: usize, listens: bool) -> String {
+    format!(
+        "stream,server={},addr.type=unix,addr.path={}",
+        if listens { "on" } else { "off" },
+        at.join(format!("wire{index}.sock")).display()
+    )
+}
+
 /// The file of one format, as the build named it after `--output`.
 fn output(at: &Path, ending: &str) -> PathBuf {
     at.join(format!("image.{ending}"))
@@ -1456,20 +1468,8 @@ fn a_router_serves_its_network_to_a_machine_on_it() {
     let client_at = workspace("built-client");
     built(&client_at, CLIENT_CONFIGURATION, true, None);
 
-    // A port for each wire nobody else has: asked of the kernel, and given
-    // back for QEMU to listen on.
-    let free = || {
-        std::net::TcpListener::bind("127.0.0.1:0")
-            .and_then(|listener| listener.local_addr())
-            .expect("a free port")
-            .port()
-    };
-    let wires = [free(), free()];
     let firmware = Firmware::find();
-    let listening: Vec<String> = wires
-        .iter()
-        .map(|port| format!("socket,listen=127.0.0.1:{port}"))
-        .collect();
+    let listening: Vec<String> = (0..2).map(|index| wire(&router_at, index, true)).collect();
     let router = Machine::boot_disk_wired(
         &firmware,
         tested(&output(&router_at, "qcow2"), &started_from(&router_at)),
@@ -1499,10 +1499,7 @@ fn a_router_serves_its_network_to_a_machine_on_it() {
     ));
     // The client once the router answers, so that what it is handed is the
     // router's and not a timeout's.
-    let connecting: Vec<String> = wires
-        .iter()
-        .map(|port| format!("socket,connect=127.0.0.1:{port}"))
-        .collect();
+    let connecting: Vec<String> = (0..2).map(|index| wire(&router_at, index, false)).collect();
     let client = Machine::boot_disk_wired(
         &firmware,
         tested(&output(&client_at, "qcow2"), &started_from(&client_at)),
@@ -2301,14 +2298,11 @@ fn a_prober_asks_a_gateway_what_only_its_networks_can_answer() {
         handed_to_the_prober(&prober_at, &source);
 
     // The prober first, listening on every wire; the gateway connects to it.
-    let ports: Vec<u16> = GATEWAY_WIRES.iter().map(|_| a_free_port()).collect();
-    let listening: Vec<String> = ports
-        .iter()
-        .map(|port| format!("socket,listen=127.0.0.1:{port}"))
+    let listening: Vec<String> = (0..GATEWAY_WIRES.len())
+        .map(|index| wire(&prober_at, index, true))
         .collect();
-    let connecting: Vec<String> = ports
-        .iter()
-        .map(|port| format!("socket,connect=127.0.0.1:{port}"))
+    let connecting: Vec<String> = (0..GATEWAY_WIRES.len())
+        .map(|index| wire(&prober_at, index, false))
         .collect();
     let firmware = Firmware::find();
     let prober_cards: Vec<Card<'_>> = GATEWAY_WIRES

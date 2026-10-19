@@ -322,8 +322,8 @@ impl Machine {
     /// Start a machine from a disk image with network cards in it, each with a
     /// hardware address a settings file binds a network to, and each on the
     /// QEMU network its `netdev` says: `user` for a way out through the host,
-    /// `socket,listen=…` and `socket,connect=…` for a wire between two
-    /// machines.
+    /// `stream,server=on,…` and `stream,server=off,…` on a Unix socket for a
+    /// wire between two machines.
     ///
     /// # Panics
     ///
@@ -587,6 +587,28 @@ impl Machine {
         self.waiting(patience, |said| {
             markers.iter().any(|marker| said.contains(marker))
         })
+    }
+
+    /// Wait until the machine stops at `prompt` -- what it said ends with
+    /// it, on a line it leaves open because it waits for an answer, which no
+    /// wait for whole lines ever sees -- or has said any one of `or_any`;
+    /// and return all it said.
+    #[must_use]
+    pub fn until_asked(&self, prompt: &str, or_any: &[&str], patience: Duration) -> String {
+        let deadline = Instant::now() + patience;
+        loop {
+            let said = self.said();
+            let asked = plain(&said).ends_with(prompt);
+            if asked
+                || or_any
+                    .iter()
+                    .any(|marker| whole_lines(&said).contains(marker))
+                || Instant::now() > deadline
+            {
+                return said;
+            }
+            std::thread::sleep(Duration::from_millis(200));
+        }
     }
 
     /// Wait until the machine has said all of these, and return what it said.

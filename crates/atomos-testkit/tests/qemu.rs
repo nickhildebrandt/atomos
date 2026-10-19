@@ -645,12 +645,14 @@ fn the_rescue_shell_appears_only_when_it_was_asked_for() {
     // Waited for the shell itself, not for init saying it is starting one:
     // init says so before it hands over, and the line was there for years
     // while busybox, started under its own name, printed its help and ended
-    // -- which, as PID 1, is a kernel panic.
-    let said = boot_expecting_failure(
-        &host,
-        &at,
-        &[SHELL_PROMPT, "no shell to start", "Kernel panic"],
-    );
+    // -- which, as PID 1, is a kernel panic. Its prompt ends no line, so it
+    // is waited for at the end of what the machine said.
+    let machine = Machine::with_memory(&host.firmware(), &at.join("esp"), &at, 1024);
+    let said = plain(&machine.until_asked(
+        SHELL_PROMPT,
+        &["no shell to start", "Kernel panic"],
+        std::time::Duration::from_secs(60),
+    ));
     assert!(
         said.contains("A rescue shell was asked for"),
         "the message still says the machine will stop:\n{said}"

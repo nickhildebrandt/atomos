@@ -1168,6 +1168,15 @@ A test therefore lives wherever it can reach what it needs to reach — in the
 module when it needs a private function, in `tests/` when the public surface is
 the point — and its *level* decides which stage runs it.
 
+The `effect` stage runs every acceptance test as a process of its own, three
+at a time — `ATOMOS_ACCEPTANCE_JOBS` says otherwise — the slowest of the last
+run first, and says what each took in every run's log (Q-188,
+[measurement 0050](docs/measurements/0050-acceptance-tests-in-parallel.md)).
+Each runs alone just as well: `cargo test -p atomos-cli --test qemu --features
+atomos-cli/qemu -- --exact <name>`. So an acceptance test keeps to its own
+directory: a wire between two machines is a Unix socket in it, never a port on
+the loopback that a test beside it could take first.
+
 ### Tiers
 
 One list of stages, and tiers deciding which of them run:
