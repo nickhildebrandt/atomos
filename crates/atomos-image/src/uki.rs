@@ -63,6 +63,18 @@ pub enum Section {
 }
 
 impl Section {
+    /// Every section a UKI may carry.
+    pub const ALL: [Self; 8] = [
+        Self::Linux,
+        Self::Initrd,
+        Self::Cmdline,
+        Self::OsRelease,
+        Self::Uname,
+        Self::Claims,
+        Self::Networks,
+        Self::World,
+    ];
+
     /// The name as it appears in the PE section table.
     #[must_use]
     pub fn name(self) -> &'static str {
@@ -224,6 +236,95 @@ pub fn open(
     last: Section,
 ) -> Result<(Vec<u8>, Open), Error> {
     open_within(stub, payloads, last, MAX_IMAGE_SIZE)
+}
+
+/// The stub a UKI was made from: the image without the sections this module
+/// added, and without a signature -- what [`open`] takes to make it again.
+///
+/// The sections added are known by their names, which are [`Section`]'s and
+/// none of the stub's, and are the table's last: what is before the first of
+/// them in the file is the stub's, and the headers are given back what adding
+/// them changed -- the count, the image's size, the initialised data -- with
+/// the certificate table a signature hangs from taken away. Equal to the stub
+/// it was made from but for the zeroes that aligned its end, which [`open`]
+/// lays out the same: made again from the same payloads, the image is the same
+/// bytes.
+///
+/// # Errors
+///
+/// [`Error::Unreadable`] for a file that is not a PE image a stub of
+/// systemd's and sections of this module's make.
+pub fn stub_of(image: &[u8]) -> Result<Vec<u8>, Error> {
+    let bad = |why: &str| Error::Unreadable(why.to_owned());
+    let get16 = |offset: usize| {
+        image
+            .get(offset..offset + 2)
+            .map(|bytes| u16::from_le_bytes([bytes[0], bytes[1]]))
+            .ok_or_else(|| bad("its headers are cut short"))
+    };
+    let get32 = |offset: usize| {
+        image
+            .get(offset..offset + 4)
+            .map(|bytes| u32::from_le_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]))
+            .ok_or_else(|| bad("its headers are cut short"))
+    };
+    if image.get(..2) != Some(b"MZ".as_slice()) {
+        return Err(bad("it is not a PE image"));
+    }
+    let signature = get32(0x3c)? as usize;
+    if image.get(signature..signature + 4) != Some(b"PE\0\0".as_slice()) {
+        return Err(bad("it is not a PE image"));
+    }
+    let coff = signature + 4;
+    let count = usize::from(get16(coff + 2)?);
+    let optional = coff + 20;
+    let optional_size = usize::from(get16(coff + 16)?);
+    if get16(optional)? != 0x20b {
+        return Err(bad("it is not a 64-bit PE image"));
+    }
+    let table = optional + optional_size;
+    let ours: Vec<&str> = Section::ALL.iter().map(|section| section.name()).collect();
+    let name_of = |index: usize| -> Result<String, Error> {
+        let at = table + index * SECTION_HEADER_SIZE as usize;
+        let bytes = image
+            .get(at..at + 8)
+            .ok_or_else(|| bad("its section table is cut short"))?;
+        let end = bytes.iter().position(|byte| *byte == 0).unwrap_or(8);
+        Ok(String::from_utf8_lossy(&bytes[..end]).into_owned())
+    };
+    let first = (0..count)
+        .map(|index| name_of(index).map(|name| ours.contains(&name.as_str())))
+        .collect::<Result<Vec<bool>, Error>>()?
+        .iter()
+        .position(|ours| *ours)
+        .ok_or_else(|| bad("it has no section a UKI carries"))?;
+    for index in first..count {
+        if !ours.contains(&name_of(index)?.as_str()) {
+            return Err(bad("a section of the stub's after the UKI's own"));
+        }
+    }
+    let header = |index: usize| table + index * SECTION_HEADER_SIZE as usize;
+    let start_in_memory = get32(header(first) + 12)?;
+    let start_in_file = get32(header(first) + 20)? as usize;
+    let added: u32 = (first..count)
+        .map(|index| get32(header(index) + 16))
+        .sum::<Result<u32, Error>>()?;
+
+    let mut stub = image
+        .get(..start_in_file)
+        .ok_or_else(|| bad("its first section is past its end"))?
+        .to_vec();
+    stub[header(first)..header(count)].fill(0);
+    let first_count = u16::try_from(first).map_err(|_| bad("too many sections"))?;
+    stub[coff + 2..coff + 4].copy_from_slice(&first_count.to_le_bytes());
+    put32(&mut stub, optional + 56, start_in_memory);
+    let initialised = get32(optional + 8)?.saturating_sub(added);
+    put32(&mut stub, optional + 8, initialised);
+    // The certificate table, the fifth data directory: a signature is over
+    // the whole image, and the image made again is signed again, if at all.
+    stub[optional + 144..optional + 152].fill(0);
+    put32(&mut stub, optional + 64, 0);
+    Ok(stub)
 }
 
 /// Before anything is laid out, not after it is built: an image that cannot

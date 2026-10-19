@@ -728,6 +728,154 @@ pub fn start(
     })
 }
 
+/// Where the assertion daemon goes in a test image.
+const DAEMON: &str = "/usr/lib/atomos/atomos-testd";
+
+/// And the claims it answers: the daemon's own `CLAIMS`.
+const CLAIMS: &str = "/usr/lib/atomos/expectations";
+
+/// And the networks the configuration declares, which the prober on the other
+/// end of the wires reads (Q-144).
+const NETWORKS: &str = "/usr/lib/atomos/networks";
+
+/// And what it expects of the world beyond its public network, which the
+/// prober stands for there.
+const WORLD: &str = "/usr/lib/atomos/world";
+
+/// The daemon's unit.
+const TESTD_UNIT: &str = "/etc/systemd/system/atomos-testd.service";
+
+/// A test's parts: the assertion daemon, the claims it answers and its unit
+/// -- an archive of their own, which the kernel unpacks beside the image's
+/// and `atomos-init` lays over the root before it enters it (Q-184).
+///
+/// Not a module, and deliberately: this is not part of the system the
+/// configuration describes. §5 says a shipped image contains neither this
+/// binary nor anything that talks to it, and neither does the root a test
+/// boots: it is the one that ships, byte for byte, and what is tested is what
+/// ships.
+///
+/// The unit is written here rather than through the unit module for the same
+/// reason, and because the hardening baseline is the wrong thing for it: a
+/// checker confined to what the hardening lets it see would be answering a
+/// different question from the one it was asked.
+///
+/// # Errors
+///
+/// [`Error::Initramfs`], which the fixed paths here never meet.
+pub fn test_layer(testd: &[u8], testable: Testable<'_>) -> Result<Initramfs, Error> {
+    let unit = format!(
+        "[Unit]\n\
+         Description=Answer the claims this image was built from\n\
+         Documentation=file:///usr/share/doc/atomos/testd.md\n\
+         After=multi-user.target\n\
+         \n\
+         [Service]\n\
+         Type=oneshot\n\
+         RemainAfterExit=yes\n\
+         # On the console as well as in the journal: the harness reads a\n\
+         # serial line and cannot log in to ask.\n\
+         StandardOutput=journal+console\n\
+         StandardError=journal+console\n\
+         ExecStart={DAEMON} {CLAIMS}\n\
+         \n\
+         [Install]\n\
+         WantedBy=multi-user.target\n"
+    );
+    let mut layer = Initramfs::new();
+    for (path, mode, content) in [
+        (DAEMON, 0o755, Content::File(testd.to_vec())),
+        (
+            CLAIMS,
+            0o644,
+            Content::File(testable.claims.as_bytes().to_vec()),
+        ),
+        (
+            NETWORKS,
+            0o644,
+            Content::File(testable.networks.as_bytes().to_vec()),
+        ),
+        (
+            WORLD,
+            0o644,
+            Content::File(testable.world.as_bytes().to_vec()),
+        ),
+        (TESTD_UNIT, 0o644, Content::File(unit.into_bytes())),
+        (
+            "/etc/systemd/system/multi-user.target.wants/atomos-testd.service",
+            0o777,
+            Content::Symlink(TESTD_UNIT.to_owned()),
+        ),
+    ] {
+        layer.add(&format!("{TEST_LAYER}{path}"), mode, content)?;
+    }
+    Ok(layer)
+}
+
+/// The image a test boots, made from the image that ships (Q-184): its stub,
+/// its kernel, its root filesystem and everything else it carries, as they
+/// are -- but for the command line, the test fitting's, and the test's parts
+/// in an archive after the image's own. What the test asks it is what the
+/// image carries; the daemon is `testd`, which needs the C library alone and
+/// so starts in every image.
+///
+/// Unsigned: a test image is no machine's, and the signature of the one it
+/// was made from covers bytes it no longer has.
+///
+/// # Errors
+///
+/// [`Error::Uki`] for a file that is not a UKI this project made, and
+/// [`Error::Initramfs`] as [`test_layer`].
+pub fn tested(shipped: &[u8], testd: &[u8]) -> Result<Vec<u8>, Error> {
+    let stub = uki::stub_of(shipped)?;
+    let carried = |section| uki::carried(shipped, section);
+    let text = |section| {
+        carried(section).and_then(|bytes| {
+            std::str::from_utf8(bytes).map_err(|_| {
+                uki::Error::Unreadable(format!("its {} section is not text", section.name()))
+            })
+        })
+    };
+    let cmdline = text(Section::Cmdline)?;
+    let cmdline = format!(
+        "{}{TEST_FITTING}",
+        cmdline.strip_suffix(VM_CONSOLE).unwrap_or(cmdline)
+    );
+    let layer = test_layer(
+        testd,
+        Testable {
+            claims: text(Section::Claims)?,
+            networks: text(Section::Networks)?,
+            world: text(Section::World)?,
+        },
+    )?;
+    // In the order the image's own were laid out, so that the test image is
+    // the one a build fitted for a test would have made.
+    let mut payloads = Vec::new();
+    for section in [
+        Section::OsRelease,
+        Section::Cmdline,
+        Section::Uname,
+        Section::Claims,
+        Section::Networks,
+        Section::World,
+        Section::Linux,
+    ] {
+        payloads.push(Payload {
+            section,
+            data: if section == Section::Cmdline {
+                cmdline.as_bytes()
+            } else {
+                carried(section)?
+            },
+        });
+    }
+    let (mut image, open) = uki::open(&stub, &payloads, Section::Initrd)?;
+    image.extend_from_slice(carried(Section::Initrd)?);
+    layer.write(&mut image)?;
+    Ok(open.close(image)?)
+}
+
 /// The file a machine is started from, waiting for its root filesystem.
 #[derive(Debug)]
 #[must_use = "an image that is not finished has an archive with no end and headers that do not describe it"]

@@ -19,7 +19,7 @@ use atomos_config::Config;
 use atomos_config::expectations;
 use atomos_config::schema::{Artefact, Target};
 use atomos_config::warnings::{self, Said, Warning};
-use atomos_image::initramfs::{Content, Initramfs};
+use atomos_image::initramfs::Initramfs;
 use atomos_image::squashfs::{self, Zstd};
 use atomos_modulekit::rootfs;
 use atomos_modulekit::{Registry, Rootfs, Sandbox, Sources};
@@ -689,77 +689,26 @@ fn codename(rootfs: &Rootfs) -> String {
         .unwrap_or_default()
 }
 
-/// A test's parts: the assertion daemon, the claims it answers and its unit
-/// -- an archive of their own, which the kernel unpacks beside the image's
-/// and `atomos-init` lays over the root before it enters it (Q-184).
-///
-/// Not a module, and deliberately: this is not part of the system the
-/// configuration describes. §5 says a shipped image contains neither this
-/// binary nor anything that talks to it, and neither does the root a test
-/// boots: it is the one that ships, byte for byte, and what is tested is what
-/// ships.
-///
-/// The unit is written here rather than through the unit module for the same
-/// reason, and because the hardening baseline is the wrong thing for it: a
-/// checker confined to what the hardening lets it see would be answering a
-/// different question from the one it was asked.
+/// A test's parts, for the image this build makes: the archive
+/// [`deliver::test_layer`] writes of the daemon and of what the configuration
+/// claims -- once the daemon is known to start in this root, whose libraries
+/// it is linked against.
 fn test_layer(config: &Config, rootfs: &Rootfs, testd: &[u8]) -> Result<Initramfs, Error> {
-    // Linked against the image's own libraries, which the root it is laid
-    // over has.
     deliver::loadable(rootfs, testd, "atomos-testd")?;
-    let at = |path: &str| format!("{}{path}", deliver::TEST_LAYER);
-    let unit = format!(
-        "[Unit]\n\
-         Description=Answer the claims this image was built from\n\
-         Documentation=file:///usr/share/doc/atomos/testd.md\n\
-         After=multi-user.target\n\
-         \n\
-         [Service]\n\
-         Type=oneshot\n\
-         RemainAfterExit=yes\n\
-         # On the console as well as in the journal: the harness reads a\n\
-         # serial line and cannot log in to ask.\n\
-         StandardOutput=journal+console\n\
-         StandardError=journal+console\n\
-         ExecStart={DAEMON} {CLAIMS}\n\
-         \n\
-         [Install]\n\
-         WantedBy=multi-user.target\n"
+    let (claims, networks, world) = (
+        expectations::wire::write(&expectations::derive(config)),
+        expectations::wire::networks(config),
+        expectations::wire::world(config),
     );
-    let mut layer = Initramfs::new();
-    for (path, mode, content) in [
-        (DAEMON, 0o755, Content::File(testd.to_vec())),
-        (
-            CLAIMS,
-            0o644,
-            Content::File(expectations::wire::write(&expectations::derive(config)).into_bytes()),
-        ),
-        (
-            NETWORKS,
-            0o644,
-            Content::File(expectations::wire::networks(config).into_bytes()),
-        ),
-        (
-            WORLD,
-            0o644,
-            Content::File(expectations::wire::world(config).into_bytes()),
-        ),
-        (TESTD_UNIT, 0o644, Content::File(unit.into_bytes())),
-        (
-            "/etc/systemd/system/multi-user.target.wants/atomos-testd.service",
-            0o777,
-            Content::Symlink(TESTD_UNIT.to_owned()),
-        ),
-    ] {
-        layer
-            .add(&at(path), mode, content)
-            .map_err(|error| Error::from(deliver::Error::from(error)))?;
-    }
-    Ok(layer)
+    Ok(deliver::test_layer(
+        testd,
+        deliver::Testable {
+            claims: &claims,
+            networks: &networks,
+            world: &world,
+        },
+    )?)
 }
-
-/// The test daemon's unit.
-const TESTD_UNIT: &str = "/etc/systemd/system/atomos-testd.service";
 
 /// What goes into the image once its steps have run and its kernel is out:
 /// the vault and the keyring, for a vault that opens at boot -- and, apart
@@ -1018,9 +967,6 @@ fn unchecked(plan: &plan::Plan, report: &run::Report, upstream: &Asked) -> Optio
 /// index is ten megabytes compressed.
 const FETCHED_AT_MOST: u64 = 64 << 20;
 
-/// Where the assertion daemon goes in a test image.
-const DAEMON: &str = "/usr/lib/atomos/atomos-testd";
-
 /// Where the image carries the keyring that opens the vault and holds it.
 const KEYRING: &str = atomos_config::schema::vault::PROGRAM;
 
@@ -1044,17 +990,6 @@ const SERIAL_ASKING_UNIT: &str = "[Unit]\n\
      \n\
      [Service]\n\
      ExecStart=/usr/bin/systemd-tty-ask-password-agent --watch --console=/dev/ttyS0\n";
-
-/// And the claims it answers.
-const CLAIMS: &str = "/usr/lib/atomos/expectations";
-
-/// And the networks the configuration declares, which the prober on the other
-/// end of the wires reads (Q-144).
-const NETWORKS: &str = "/usr/lib/atomos/networks";
-
-/// And what it expects of the world beyond its public network, which the
-/// prober stands for there.
-const WORLD: &str = "/usr/lib/atomos/world";
 
 /// Fetch the base image, derive the plan, and run the steps.
 ///

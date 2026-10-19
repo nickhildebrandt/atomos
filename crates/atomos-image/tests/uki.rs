@@ -12,7 +12,7 @@
 //! The real stub is exercised where the claim is about firmware rather than
 //! about bytes: the QEMU acceptance tests, which boot the result.
 
-use atomos_image::uki::{Error, MAX_IMAGE_SIZE, Payload, Section, carried, open};
+use atomos_image::uki::{Error, MAX_IMAGE_SIZE, Payload, Section, carried, open, stub_of};
 
 /// What a build makes of these: every payload but the last laid out by
 /// `open`, the last appended where it was opened, and the headers finished --
@@ -612,4 +612,62 @@ fn what_is_not_an_image_or_not_all_of_one_is_refused_rather_than_read() {
         panic!("a section header cut short");
     };
     assert!(why.contains("cut short"), "{why}");
+}
+
+#[test]
+fn the_stub_comes_back_out_and_makes_the_same_image_again() {
+    // What a test image is made from (Q-184): the stub a UKI was made from,
+    // taken back out of it, and the same payloads laid out again on it, are
+    // the same bytes.
+    let stub = Stub::new(3, 67);
+    let image = assemble(&stub.bytes, &payloads()).expect("a well-formed stub");
+    let recovered = stub_of(&image).expect("its stub");
+    assert_eq!(recovered, stub.bytes, "the stub, byte for byte");
+    assert_eq!(
+        assemble(&recovered, &payloads()).expect("made again"),
+        image
+    );
+}
+
+#[test]
+fn a_signature_does_not_come_back_with_the_stub() {
+    // A signed image carries its certificate table past its last section,
+    // named in the fifth data directory: none of it is the stub's.
+    let stub = Stub::new(3, 67);
+    let mut image = assemble(&stub.bytes, &payloads()).expect("a well-formed stub");
+    let table = u32::try_from(image.len()).expect("small");
+    image.extend_from_slice(&[0x30; 64]);
+    put32(&mut image, OPTIONAL + 144, table);
+    put32(&mut image, OPTIONAL + 148, 64);
+    assert_eq!(stub_of(&image).expect("its stub"), stub.bytes);
+}
+
+#[test]
+fn what_is_no_uki_has_no_stub_to_give() {
+    let stub = Stub::new(3, 67);
+    assert!(matches!(stub_of(b"#!/bin/sh"), Err(Error::Unreadable(_))));
+    let Err(Error::Unreadable(why)) = stub_of(&stub.bytes) else {
+        panic!("a stub alone is no UKI");
+    };
+    assert!(why.contains("no section a UKI carries"), "{why}");
+    // A section of the stub's after the UKI's own: not a UKI this made.
+    let mut image = assemble(&stub.bytes, &payloads()).expect("assembled");
+    let last = SECTION_TABLE + (usize::from(get16(&image, COFF + 2)) - 1) * 40;
+    image[last..last + 8].copy_from_slice(b".text\0\0\0");
+    let Err(Error::Unreadable(why)) = stub_of(&image) else {
+        panic!("refused");
+    };
+    assert!(why.contains("after the UKI's own"), "{why}");
+    // A 32-bit image is no image of a stub this module takes.
+    let mut narrow = assemble(&stub.bytes, &payloads()).expect("assembled");
+    put16(&mut narrow, OPTIONAL, 0x10B);
+    let Err(Error::Unreadable(why)) = stub_of(&narrow) else {
+        panic!("refused");
+    };
+    assert!(why.contains("64-bit"), "{why}");
+    // And every way of cutting the headers short is an answer.
+    let whole = assemble(&stub.bytes, &payloads()).expect("assembled");
+    for length in 0..1024 {
+        let _ = stub_of(&whole[..length]);
+    }
 }

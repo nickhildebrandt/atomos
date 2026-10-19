@@ -655,9 +655,11 @@ check_hardening() {
     local modules="$REPO_ROOT/crates/atomos-modules"
     [ -d "$modules" ] || { note "no modules yet"; return; }
     local writer="crates/atomos-modules/src/systemd.rs"
-    # The one other: the test daemon's unit, written only into a --test image,
-    # which the baseline would stop from answering what it is asked.
-    local excepted="crates/atomos-engine/src/build.rs"
+    # The two others: the keyring's units, which the build writes because the
+    # keyring is root and the unit module offers no root service (§12); and
+    # the test daemon's, in a test image's own layer, which the baseline would
+    # stop from answering what it is asked.
+    local excepted=("crates/atomos-engine/src/build.rs" "crates/atomos-engine/src/deliver.rs")
     # What the baseline is, as a reader is told: the table on the unit module's
     # page. The code is held to it and it to the code, so a directive leaves
     # the baseline only in a diff that says so on the page as well.
@@ -666,7 +668,7 @@ check_hardening() {
     local file relpath
     while IFS= read -r file; do
         relpath="$(rel "$file")"
-        if [ "$relpath" = "$writer" ] || [ "$relpath" = "$excepted" ]; then
+        if [ "$relpath" = "$writer" ] || [[ " ${excepted[*]} " == *" $relpath "* ]]; then
             continue
         fi
         fail "$relpath writes a [Unit], [Service] or [Container] section itself (§5a, §12)"

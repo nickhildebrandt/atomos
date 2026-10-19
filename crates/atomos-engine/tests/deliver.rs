@@ -271,6 +271,51 @@ fn a_test_s_parts_follow_the_image_s_own_archive_and_change_nothing_in_it() {
 }
 
 #[test]
+fn a_test_image_made_from_the_one_that_ships_is_the_one_a_test_fitting_makes() {
+    // Q-184: the image a test boots is derived from the image that ships --
+    // its stub, its kernel, its root, as they are -- and is, byte for byte,
+    // what assembling it for a test makes, on a machine and on a virtual one.
+    let image = bootable(CAPABLE);
+    let testd = b"a daemon";
+    let testable = deliver::Testable {
+        claims: "the claims\n",
+        networks: "the networks\n",
+        world: "the world\n",
+    };
+    for virtual_machine in [false, true] {
+        let shipped = uki(&image, b"the root", Fitting::Shipped, virtual_machine).expect("shipped");
+        let ingredients = deliver::ingredients(&image, &kernel(), &init()).expect("ingredients");
+        let mut unfinished = deliver::start(
+            ingredients,
+            &kernel(),
+            &init(),
+            Some(b"a rescue shell"),
+            Fitting::Test { testd },
+            virtual_machine,
+            testable,
+        )
+        .expect("started");
+        unfinished.root().extend_from_slice(b"the root");
+        let layer = deliver::test_layer(testd, testable).expect("a layer");
+        let fitted = unfinished.finish(Some(&layer)).expect("fitted");
+        let derived = deliver::tested(&shipped, testd).expect("derived");
+        assert!(
+            derived == fitted,
+            "a virtual machine: {virtual_machine}: {} bytes and {} bytes",
+            derived.len(),
+            fitted.len()
+        );
+        let cmdline = atomos_image::uki::carried(&derived, atomos_image::uki::Section::Cmdline)
+            .expect("a command line");
+        assert!(deliver::fitted_for_a_test(
+            std::str::from_utf8(cmdline).expect("text")
+        ));
+    }
+    // What is no UKI is refused, not fitted.
+    assert!(deliver::tested(b"#!/bin/sh", testd).is_err());
+}
+
+#[test]
 fn a_test_image_is_told_apart_by_the_command_line_it_carries() {
     // What `atomos test` asks of an image it is handed, to know whether a
     // daemon in it will answer: nothing but what the UKI carries.
