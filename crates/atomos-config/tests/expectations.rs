@@ -667,9 +667,21 @@ fn a_kiosk_is_claimed_running_showing_its_page_and_confined_as_a_browser() {
             "kiosk:as",
             "kiosk:display",
             "kiosk:hardened",
-            "kiosk:kept"
+            "kiosk:kept",
+            "kiosk:devices"
         ]
     );
+    // What it can open, asked inside its own mount namespace: no block
+    // device, and -- drawing -- the input it is handed.
+    let Check::CommandSucceeds { argv } = &claims[6].check else {
+        panic!("a script: {:?}", claims[6].check);
+    };
+    assert!(
+        argv[2].contains("nsenter") && argv[2].contains("find /dev -type b"),
+        "{}",
+        argv[2]
+    );
+    assert!(argv[2].contains("[ -d /dev/input ]"), "{}", argv[2]);
     // What it keeps, in a file system of its own, a tenth of the memory.
     let Check::CommandSucceeds { argv } = &claims[5].check else {
         panic!("a script: {:?}", claims[5].check);

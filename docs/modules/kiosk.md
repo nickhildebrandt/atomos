@@ -102,6 +102,12 @@ The session:
   policy — does not reach, while everything systemd sets when it starts a
   process (namespaces, the system call filter, capabilities) goes with them
   ([measurement 0042](../measurements/0042-kiosk.md), Q-154).
+- **So a `/dev` of its own** holds what it may open, in the mount namespace
+  the session's processes keep (Q-154): `PrivateDevices=yes` — the pseudo
+  devices and nothing else — with the console bound in, and for a kiosk that
+  draws `/dev/dri` and `/dev/input`, whose nodes Weston names to logind by
+  their numbers to be handed them. Not the machine's disks, its memory, its
+  kernel log or anything else plugged in.
 - **What it keeps is in memory of its own**: its state directory,
   `/var/lib/atomos-kiosk` — the browser's profile and cache, its `HOME` — is a
   tmpfs of a tenth of the memory, mounted at boot before the kiosk starts
@@ -250,6 +256,7 @@ that is not one, a console that is not one — is refused.
 | `kiosk:display` | L3 | On Weston: a `weston` of the account's runs. On the console: the program's process has `/dev/tty1` as its standard input |
 | `kiosk:waits` | L2 | The unit starts after the service the block names |
 | `kiosk:kept` | L3 | `/var/lib/atomos-kiosk` is on a tmpfs of nine or ten percent of `MemTotal`, as the kernel answers for the file system the directory is on | What the kiosk keeps is bounded, and its own. Broken by remounting it at the size of the writable layer, 80 %, and mended at 10 % |
+| `kiosk:devices` | L3 | Inside the kiosk's own mount namespace, by `nsenter`: no block device, no `/dev/mem`, no `/dev/kmsg`; the console there, and for one that draws `/dev/input` | What its processes can open, as they see it. Broken by a drop-in with `PrivateDevices=no` and a restart |
 | `kiosk:hardened` | L2 | `systemctl show` for every property of the baseline, compared whole: for a page the browser's three differences, for an application none, and nothing else moved |
 
 The `kiosk:shows` script is run in the config crate's tests against a real

@@ -1000,8 +1000,20 @@ fn what_was_decided(out: &mut String, service: &Service) {
     // grant. The policy is the
     // unit's cgroup's, which the session's processes leave for logind's scope
     // (Q-154).
+    //
+    // So what they may open is held where they cannot leave it, in their
+    // mount namespace: a `/dev` of their own with nothing in it but the
+    // pseudo devices, the console, and -- for one that draws -- the graphics
+    // card and the input, whose nodes a compositor names to logind by their
+    // numbers. Not the machine's disks, its memory or anything else
+    // plugged in (Q-154).
     if let Some(session) = &service.session {
         let _ = writeln!(out, "DeviceAllow=/dev/tty{} rw", session.console);
+        let _ = writeln!(out, "PrivateDevices=yes");
+        let _ = writeln!(out, "BindPaths=/dev/tty{}", session.console);
+        if !session.text {
+            let _ = writeln!(out, "BindPaths=-/dev/dri -/dev/input");
+        }
     }
 
     for (directive, value) in BASELINE {

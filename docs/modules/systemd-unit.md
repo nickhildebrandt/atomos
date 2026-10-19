@@ -196,10 +196,15 @@ comma, a space or nothing in it, are refused.
 
 What is **deliberately absent** ([§12](../../CONTRIBUTING.md#two-directives-decided)):
 
-- **`PrivateDevices`.** It takes away `/dev/net/tun`, which a VPN needs, and the
-  block devices an installer needs. Taking every device away and handing some
-  back is a blanket the caller then fights; device access is a positive grant
-  instead, visible in the unit.
+- **`PrivateDevices`, for every unit but one with a session.** It takes away
+  `/dev/net/tun`, which a VPN needs, and the block devices an installer needs.
+  Taking every device away and handing some back is a blanket the caller then
+  fights; device access is a positive grant instead, visible in the unit. A
+  unit with a `session` is the one that has it: its processes leave the unit's
+  cgroup for logind's scope, and the device policy with it, so what they may
+  open is held in the mount namespace they keep — `PrivateDevices=yes`, the
+  console bound in, and for a session that draws `/dev/dri` and `/dev/input`
+  (Q-154).
 - **A way to run as `root`.** There is no variant for it. A service that needs
   root is a design conversation, not a field.
 - **A way to lift a directive.** The exceptions are a closed list of *cases*,

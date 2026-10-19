@@ -126,7 +126,54 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     }
     out.push(hardened(as_whom, kiosk.url.is_some()));
     out.push(kept_in_memory_of_its_own());
+    out.push(what_it_may_open(
+        kiosk.display_or_default() == crate::schema::kiosk::Display::Console,
+    ));
     out
+}
+
+/// What the kiosk's processes can open, as they see it from their own mount
+/// namespace, which they keep where they leave the unit's cgroup for
+/// logind's scope (Q-154): no block device -- not the machine's disks --
+/// and no memory of the machine's, and the console they show on. Broken by
+/// giving it the machine's `/dev` back, for a moment; each restart forgets
+/// the ones before it, which systemd would otherwise count against the
+/// unit's starts and refuse the next.
+fn what_it_may_open(text: bool) -> Expectation {
+    let unit = format!("{UNIT}.service");
+    let directory = format!("/run/systemd/system/{unit}.d");
+    let seen = if text {
+        "[ -c /dev/tty1 ]"
+    } else {
+        "[ -c /dev/tty1 ] && [ -d /dev/input ]"
+    };
+    Expectation {
+        breaker: Breaker::Commands {
+            breaks: format!(
+                "mkdir -p {directory} && printf '[Service]\\nPrivateDevices=no\\n' > \
+                 {directory}/atomos-broken.conf && systemctl daemon-reload && systemctl \
+                 reset-failed {unit} && systemctl restart {unit}"
+            ),
+            mends: format!(
+                "rm {directory}/atomos-broken.conf && systemctl daemon-reload && systemctl \
+                 reset-failed {unit} && systemctl restart {unit}"
+            ),
+        },
+        id: "kiosk:devices".to_owned(),
+        level: Level::Three,
+        origin: Origin::defaulted("kiosk"),
+        check: Check::CommandSucceeds {
+            argv: vec![
+                "sh".to_owned(),
+                "-c".to_owned(),
+                format!(
+                    "pid=$(systemctl show --property=MainPID --value {unit}) && [ \"$pid\" -gt 0 ] \
+                     && nsenter --target \"$pid\" --mount sh -c '[ -z \"$(find /dev -type b)\" ] && \
+                     [ ! -e /dev/mem ] && [ ! -e /dev/kmsg ] && {seen}'"
+                ),
+            ],
+        },
+    }
 }
 
 /// What the kiosk keeps -- the browser's profile and cache -- as the kernel
