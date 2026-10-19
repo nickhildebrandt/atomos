@@ -14,8 +14,6 @@
 //! Reachable only by the command line, which Secure Boot makes part of what is
 //! signed: whoever can add `atomos.rescue` could already replace the image.
 
-use std::io::Read as _;
-
 use crate::index::Catalogue;
 use crate::manifest::Package;
 use crate::store::Cache;
@@ -83,25 +81,18 @@ pub fn shell(catalogue: &Catalogue, cache: &Cache, fetch: Fetch<'_>) -> Result<S
 /// `data.tar.xz` holds it.
 fn program(deb: &[u8]) -> Result<Vec<u8>, String> {
     let data = member(deb, "data.tar.xz")?;
-    let mut archive = tar::Archive::new(liblzma::read::XzDecoder::new(data));
-    for entry in archive
-        .entries()
+    let mut archive = atomos_oci::tar::Reader::new(liblzma::read::XzDecoder::new(data));
+    while let Some(member) = archive
+        .next_member()
         .map_err(|error| format!("its contents do not read: {error}"))?
     {
-        let mut entry = entry.map_err(|error| format!("its contents do not read: {error}"))?;
-        let path = entry
-            .path()
-            .map_err(|error| format!("a path that does not read: {error}"))?
-            .into_owned();
-        if path.strip_prefix(".").unwrap_or(&path) != std::path::Path::new(PROGRAM)
-            || !entry.header().entry_type().is_file()
-        {
+        // `dpkg-deb` writes every name under `./`.
+        let name = member.name.strip_prefix(b"./").unwrap_or(&member.name);
+        if name != PROGRAM.as_bytes() || member.kind != atomos_oci::tar::Kind::Regular {
             continue;
         }
-        let mut program = Vec::new();
-        (&mut entry)
-            .take(LARGEST + 1)
-            .read_to_end(&mut program)
+        let program = archive
+            .contents(LARGEST + 1)
             .map_err(|error| format!("{PROGRAM} does not read: {error}"))?;
         if program.len() as u64 > LARGEST {
             return Err(format!("{PROGRAM} is larger than a busybox is"));
@@ -191,7 +182,7 @@ fn hex(bytes: &[u8]) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{is_static, member};
+    use super::{PROGRAM, is_static, member, program};
 
     /// The smallest ELF header with program headers in it: one, of this kind.
     fn elf(kind: u32, machine: u16) -> Vec<u8> {
@@ -219,14 +210,68 @@ mod tests {
         assert!(!is_static(&cut), "a table past the end");
     }
 
+    /// An `ar` member's header, as `dpkg-deb` writes one.
+    fn ar_header(name: &str, size: usize) -> String {
+        format!(
+            "{name:<16}{:<12}{:<6}{:<6}{:<8}{size:<10}`\n",
+            0, 0, 0, "100644"
+        )
+    }
+
+    /// A package whose `data.tar.xz` holds these members, as `dpkg-deb`
+    /// writes them: under `./`, in a POSIX tar.
+    fn package(members: &[(&str, u8, &[u8])]) -> Vec<u8> {
+        use std::io::Write as _;
+        let mut tar = Vec::new();
+        for (name, flag, contents) in members {
+            let mut block = [0u8; 512];
+            block[..name.len()].copy_from_slice(name.as_bytes());
+            block[100..108].copy_from_slice(b"0000755\0");
+            block[124..136].copy_from_slice(format!("{:011o}\0", contents.len()).as_bytes());
+            block[156] = *flag;
+            block[257..265].copy_from_slice(b"ustar\x0000");
+            block[148..156].copy_from_slice(b"        ");
+            let sum: u32 = block.iter().map(|byte| u32::from(*byte)).sum();
+            block[148..156].copy_from_slice(format!("{sum:06o}\0 ").as_bytes());
+            tar.extend_from_slice(&block);
+            tar.extend_from_slice(contents);
+            tar.resize(tar.len().div_ceil(512) * 512, 0);
+        }
+        tar.extend_from_slice(&[0u8; 1024]);
+        let mut xz = liblzma::write::XzEncoder::new(Vec::new(), 6);
+        xz.write_all(&tar).expect("compressed");
+        let data = xz.finish().expect("compressed");
+        let mut deb = b"!<arch>\n".to_vec();
+        deb.extend_from_slice(ar_header("debian-binary", 4).as_bytes());
+        deb.extend_from_slice(b"2.0\n");
+        deb.extend_from_slice(ar_header("data.tar.xz", data.len()).as_bytes());
+        deb.extend_from_slice(&data);
+        if data.len() % 2 == 1 {
+            deb.push(b'\n');
+        }
+        deb
+    }
+
+    #[test]
+    fn the_program_is_the_static_busybox_the_package_holds() {
+        let shell = elf(1, 62);
+        let link = format!("./{PROGRAM}");
+        // A link of that name is not it, and the program after it is.
+        let deb = package(&[
+            ("./usr/share/doc/busybox-static/copyright", b'0', b"text"),
+            (&link, b'2', b""),
+            (&link, b'0', &shell),
+        ]);
+        assert_eq!(program(&deb), Ok(shell));
+        let none = package(&[("./usr/bin/other", b'0', &elf(1, 62))]);
+        assert!(program(&none).is_err_and(|why| why.contains("there is no")));
+        let dynamic = package(&[(&link, b'0', &elf(3, 62))]);
+        assert!(program(&dynamic).is_err_and(|why| why.contains("not a static")));
+    }
+
     #[test]
     fn a_member_is_found_by_its_name_and_nothing_past_the_end_is_read() {
-        let header = |name: &str, size: usize| {
-            format!(
-                "{name:<16}{:<12}{:<6}{:<6}{:<8}{size:<10}`\n",
-                0, 0, 0, "100644"
-            )
-        };
+        let header = ar_header;
         let mut archive = b"!<arch>\n".to_vec();
         archive.extend_from_slice(header("debian-binary", 4).as_bytes());
         archive.extend_from_slice(b"2.0\n");

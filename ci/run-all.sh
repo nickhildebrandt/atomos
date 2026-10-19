@@ -1910,6 +1910,10 @@ stage_mechanism() {
         "atomos-image:qemu-img partx mtype:the_whole_disk_reads_back"
         # What a program needs to start, held to readelf (decision 0039).
         "atomos-image:readelf:readelf_and_the_reader_agree"
+        # The tar reader, held to what Python's tarfile and GNU tar write, as
+        # tarfile reads it (Q-205).
+        "atomos-oci:python3:tarfile_and_this_reader_agree"
+        "atomos-oci:tar python3:gnu_tar_s_archives_read_as_tarfile_reads_them"
         "atomos-engine:ssh-keygen"
         # The archive's signature, checked here and by the two verifiers that
         # check it elsewhere: sqv, which apt runs, and gpgv (Q-083).

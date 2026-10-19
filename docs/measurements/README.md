@@ -73,3 +73,4 @@ committed because of its size, say precisely how to regenerate it.
 | [0046](0046-debians-libzstd.md) | What does compressing with Debian's libzstd cost, against the one compiled for x86-64-v3? |
 | [0047](0047-the-allocator-again.md) | Does Debian's jemalloc still give back what a build frees, and how does glibc's allocator compare today? |
 | [0048](0048-openssls-argon2id.md) | Is the vault's key the same through OpenSSL's Argon2id, and what does a derivation at the shipped cost take? |
+| [0049](0049-the-tar-reader.md) | Does the tar reader written here read a real base image's layer as the formats say, and what does it cost against the `tar` crate? |

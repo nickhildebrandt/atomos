@@ -28,6 +28,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::Read;
 
+use crate::tar;
+
 /// The prefix that marks a deletion.
 const WHITEOUT: &str = ".wh.";
 
@@ -288,50 +290,12 @@ fn within_ceiling(compressed: &[u8], ceiling: u64) -> Result<(Vec<Entry>, u64), 
     Ok((read?, ceiling.saturating_add(1) - stream.limit()))
 }
 
-/// The owner a PAX record gives an entry, where one does.
-fn pax_owner<R: Read>(entry: &mut tar::Entry<'_, R>) -> Result<(Option<u64>, Option<u64>), Error> {
-    let (mut uid, mut gid) = (None, None);
-    if let Some(records) = entry.pax_extensions()? {
-        for record in records {
-            let record = record?;
-            // Not a number is not an owner: refused, rather than the header's
-            // zero taken for one.
-            let number = || {
-                record
-                    .value()
-                    .ok()
-                    .and_then(|value| value.parse::<u64>().ok())
-                    .ok_or_else(|| {
-                        std::io::Error::new(
-                            std::io::ErrorKind::InvalidData,
-                            "a PAX owner record that is not a number",
-                        )
-                    })
-            };
-            match record.key() {
-                Ok("uid") => uid = Some(number()?),
-                Ok("gid") => gid = Some(number()?),
-                _ => {}
-            }
-        }
-    }
-    Ok((uid, gid))
-}
-
 /// The entries of a tar, as they come.
-fn entries(tar: impl Read) -> Result<Vec<Entry>, Error> {
+fn entries(bytes: impl Read) -> Result<Vec<Entry>, Error> {
     let mut out = Vec::new();
-    let mut archive = tar::Archive::new(tar);
-    for entry in archive.entries()? {
-        let mut entry = entry?;
-        let header = entry.header().clone();
-        let path = normalise(&text(&entry.path()?, "name")?)?;
-        // What the entry says about itself beyond the header's fixed fields:
-        // a PAX record for an owner too large for them, as Go's archive/tar
-        // writes one -- the header then says 0, which would make the file
-        // root's.
-        let recorded = pax_owner(&mut entry)?;
-
+    let mut archive = tar::Reader::new(bytes);
+    while let Some(member) = archive.next_member()? {
+        let path = normalise(&text(&member.name, "name")?)?;
         if let Some(entry) = whiteout(&path) {
             out.push(entry);
             continue;
@@ -344,33 +308,19 @@ fn entries(tar: impl Read) -> Result<Vec<Entry>, Error> {
             continue;
         }
 
-        let kind = match header.entry_type() {
-            tar::EntryType::Directory => Kind::Directory,
-            // The entry's own reading of where a link points, which takes a
-            // PAX `linkpath` or a GNU long link over the header's hundred
-            // bytes: a longer target written there is cut short.
-            tar::EntryType::Symlink => Kind::Symlink(
-                entry
-                    .link_name()?
-                    .map(|target| text(&target, "link's target"))
-                    .transpose()?
-                    .unwrap_or_default(),
-            ),
-            tar::EntryType::Link => Kind::HardLink(normalise(
-                &entry
-                    .link_name()?
-                    .map(|target| text(&target, "link's target"))
-                    .transpose()?
-                    .unwrap_or_default(),
-            )?),
-            tar::EntryType::Regular => {
-                let mut contents = Vec::new();
-                entry.read_to_end(&mut contents)?;
-                Kind::File(contents)
+        // A link's target as the reader gives it, which takes a PAX `linkpath`
+        // or a GNU long link over the header's hundred bytes: a longer target
+        // written there is cut short.
+        let kind = match member.kind {
+            tar::Kind::Directory => Kind::Directory,
+            tar::Kind::Symlink => Kind::Symlink(text(&member.link, "link's target")?),
+            tar::Kind::HardLink => {
+                Kind::HardLink(normalise(&text(&member.link, "link's target")?)?)
             }
+            tar::Kind::Regular => Kind::File(archive.contents(u64::MAX)?),
             // A PAX header for one entry never arrives here: the reader applies
             // it to the entry that follows and hands that one over. A global
-            // one does arrive, and is refused below by name.
+            // one does arrive, and is refused by name.
             other => {
                 return Err(Error::Unsupported {
                     path,
@@ -379,54 +329,49 @@ fn entries(tar: impl Read) -> Result<Vec<Entry>, Error> {
             }
         };
 
+        // An owner a PAX record gives, as Go's archive/tar writes one for an
+        // owner too large for the header's fields, is the reader's answer
+        // already; one past what an owner can be is refused, rather than
+        // wrapped to another.
         let owner = |id: u64| {
             u32::try_from(id).map_err(|_| Error::Owner {
                 path: path.clone(),
                 id,
             })
         };
-        let (uid, gid) = (
-            owner(recorded.0.map_or_else(|| header.uid(), Ok)?)?,
-            owner(recorded.1.map_or_else(|| header.gid(), Ok)?)?,
-        );
+        let (uid, gid) = (owner(member.uid)?, owner(member.gid)?);
         out.push(Entry::Present(Present {
             path,
             kind,
-            mode: header.mode()? & 0o7777,
+            mode: member.mode & 0o7777,
             uid,
             gid,
-            xattrs: attributes(&mut entry),
+            xattrs: attributes(&member.records),
         }));
     }
     Ok(out)
 }
 
 /// A name as text, or the refusal that says it is not.
-fn text(path: &std::path::Path, what: &'static str) -> Result<String, Error> {
-    use std::os::unix::ffi::OsStrExt as _;
-    path.to_str()
+fn text(bytes: &[u8], what: &'static str) -> Result<String, Error> {
+    std::str::from_utf8(bytes)
         .map(str::to_owned)
-        .ok_or_else(|| Error::NotText {
+        .map_err(|_| Error::NotText {
             what,
-            shown: path.as_os_str().as_bytes().escape_ascii().to_string(),
+            shown: bytes.escape_ascii().to_string(),
         })
 }
 
-/// The extended attributes a PAX header recorded.
-fn attributes(entry: &mut tar::Entry<'_, impl Read>) -> BTreeMap<String, Vec<u8>> {
-    let mut out = BTreeMap::new();
-    let Ok(Some(extensions)) = entry.pax_extensions() else {
-        return out;
-    };
-    for extension in extensions.flatten() {
-        let Ok(key) = extension.key() else { continue };
-        // `SCHILY.xattr.` is the convention every implementation writes.
-        let Some(name) = key.strip_prefix("SCHILY.xattr.") else {
-            continue;
-        };
-        out.insert(name.to_owned(), extension.value_bytes().to_vec());
-    }
-    out
+/// The extended attributes a PAX header recorded: `SCHILY.xattr.`, the
+/// convention every implementation writes.
+fn attributes(records: &[(String, Vec<u8>)]) -> BTreeMap<String, Vec<u8>> {
+    records
+        .iter()
+        .filter_map(|(key, value)| {
+            key.strip_prefix("SCHILY.xattr.")
+                .map(|name| (name.to_owned(), value.clone()))
+        })
+        .collect()
 }
 
 /// A path as the image stores it: no leading slash, no `.` and no empty
@@ -467,17 +412,17 @@ fn whiteout(path: &str) -> Option<Entry> {
     })
 }
 
-/// What an entry type is, for a message a person reads.
-fn describe(entry_type: tar::EntryType) -> &'static str {
-    match entry_type {
-        tar::EntryType::Block => "block device",
-        tar::EntryType::Char => "character device",
-        tar::EntryType::Fifo => "named pipe",
-        tar::EntryType::XGlobalHeader => {
+/// What a kind of member is, for a message a person reads.
+fn describe(kind: tar::Kind) -> &'static str {
+    match kind {
+        tar::Kind::BlockDevice => "block device",
+        tar::Kind::CharacterDevice => "character device",
+        tar::Kind::Fifo => "named pipe",
+        tar::Kind::GlobalHeader => {
             "global PAX header, whose defaults for every entry after it this reader does not \
              apply"
         }
-        // Continuous files, GNU's long-name records and sparse entries. None
+        // Continuous files, sparse entries and flags no format defines. None
         // of them belongs in a root filesystem, and naming each would be a
         // list that has to be kept up with the format.
         _ => "kind of file atomos does not carry",

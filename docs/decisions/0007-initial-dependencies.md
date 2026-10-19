@@ -1,7 +1,12 @@
 # 0007 — The initial dependency set
 
 **Date:** 2026-09-20
-**Status:** accepted
+**Status:** accepted; `flate2` decompresses through Debian's zlib since
+[0039](0039-linked-against-debian.md), and since 2026-10-19 tar is read by
+`atomos-oci`'s own reader (Q-205) — the hand-written reader this warns of,
+held to Python's `tarfile`, GNU tar and the `tar` crate's writer for the
+long names, PAX records and extended attributes it names, and fuzzed. `tar`
+stays to write the tests' layers
 **Paragraphs:** §3, §4
 
 Every direct dependency needs a paragraph saying what it does, why this one, and

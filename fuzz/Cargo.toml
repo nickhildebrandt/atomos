@@ -37,6 +37,10 @@ name = "read_layer"
 path = "targets/read_layer.rs"
 
 [[bin]]
+name = "read_tar"
+path = "targets/read_tar.rs"
+
+[[bin]]
 name = "read_names"
 path = "targets/read_names.rs"
 

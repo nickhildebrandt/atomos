@@ -15,6 +15,7 @@ pub mod digest;
 pub mod layer;
 pub mod manifest;
 pub mod reference;
+pub mod tar;
 
 pub use client::Client;
 
