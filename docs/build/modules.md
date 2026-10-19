@@ -144,10 +144,14 @@ stop the unit and start it, lay a drop-in over it and take it away, set the
 value and set it back. Where nothing on a running machine changes the
 property, `Breaker::Unbreakable` says why, in a sentence a reviewer reads.
 
-The acceptance test `every_claim_the_flagship_makes_fails_when_broken` boots
-the flagship example with every claim broken in turn: none may hold while
-broken, every breaker must mend what it broke, and the claims without one are
-counted against a number that only goes down.
+A unit test (`atomos-config/tests/breakers.rs`) derives the claims of every
+example and of every configuration a module's page shows, and refuses one
+whose kind the daemon does not break as it is (the table in [the
+specification](../boot/testd.md#how-each-claim-is-broken)) when its module
+gives no commands and no reason. The acceptance test
+`every_claim_the_flagship_makes_fails_when_broken` boots the flagship example
+with every claim broken in turn: none may hold while broken, every breaker
+must mend what it broke, and none may be without one.
 
 ## Related
 

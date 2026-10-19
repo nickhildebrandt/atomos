@@ -161,8 +161,8 @@ nothing they would have written reaches the image ([`apt`](apt.md)).
 | `journal:kept` | L3 | With a pool, journald said it moved the journal to `/var/log/journal/`; without one, that it never kept a journal anywhere but in memory |
 | `journal:read_whole` | L3 | journald never names one of the files in `journald.conf.d`, which it does only to say a line was not read |
 | `journal:subvol`, `journal:noexec` | L3 | `/var/log/journal` is the subvolume `atomos-journal`, mounted `noexec` |
-| `journal:not_forwarded` | L2 | What systemd makes of journald's configuration never says `ForwardToSyslog=yes` |
-| `journal:in_memory_at_most`, `journal:compressed`, `journal:keep`, `journal:size` | L2 | The same view says `RuntimeMaxUse=64M`, `Compress=yes`, the days, and the size |
+| `journal:not_forwarded` | L2 | What systemd makes of journald's configuration has `ForwardToSyslog` in effect as anything but `yes`: the last a file assigns, as later files override earlier ones |
+| `journal:in_memory_at_most`, `journal:compressed`, `journal:keep`, `journal:size` | L2 | The same view has `RuntimeMaxUse=64M`, `Compress=yes`, the days and the size in effect — not only written somewhere in it, where a later file could say otherwise |
 
 Stopped short of, on purpose: journald does not say how long it keeps anything,
 and waiting ninety days is not a test; and the limit it does say is the smaller

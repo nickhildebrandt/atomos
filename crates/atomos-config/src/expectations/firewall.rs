@@ -80,7 +80,16 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
 /// starts after it, as systemd reads the two (measurement 0043).
 fn before_the_network() -> Expectation {
     Expectation {
-        breaker: Breaker::OfItsKind,
+        // The firewall module's ordering of the network after the ruleset,
+        // set aside.
+        breaker: Breaker::Commands {
+            breaks: format!(
+                "mv {ORDERED} /run/atomos-broken-ordering.conf && systemctl daemon-reload"
+            ),
+            mends: format!(
+                "mv /run/atomos-broken-ordering.conf {ORDERED} && systemctl daemon-reload"
+            ),
+        },
         id: "firewall:before_the_network".to_owned(),
         level: Level::Two,
         origin: Origin::defaulted("firewall"),
@@ -476,7 +485,7 @@ fn groups(config: &Config) -> Vec<Expectation> {
             .any(|n| n.name.value == *network && n.role.value == Role::Provider);
 
         out.push(Expectation {
-            breaker: Breaker::OfItsKind,
+            breaker: flushed(),
             id: format!("firewall:group/{name}"),
             level: Level::Two,
             origin: Origin::declared("firewall.groups.name", group.name.defined.line()),
@@ -493,7 +502,7 @@ fn groups(config: &Config) -> Vec<Expectation> {
                 Some(mac) => (bound_set(name), format!("{} . {ip}", mac.value)),
             };
             out.push(Expectation {
-                breaker: Breaker::OfItsKind,
+                breaker: flushed(),
                 id: format!("firewall:member/{name}/{ip}"),
                 level: Level::Two,
                 origin: Origin::declared("firewall.groups.clients.ip", client.ip.defined.line()),
@@ -666,7 +675,17 @@ fn clients(config: &Config) -> Vec<Expectation> {
             let needle = format!("iifname \"{name}\" oifname \"{name}\" accept");
             let argv = nft_ruleset();
             Expectation {
-                breaker: Breaker::OfItsKind,
+                // Together: the accept taken away with the ruleset. Isolated:
+                // one added to it.
+                breaker: match network.clients_or_default() {
+                    crate::schema::Clients::Together => flushed(),
+                    crate::schema::Clients::Isolated => Breaker::Commands {
+                        breaks: format!(
+                            "nft list ruleset > {SAVED} && nft add rule inet atomos forward {needle}"
+                        ),
+                        mends: format!("nft flush ruleset && nft -f {SAVED}"),
+                    },
+                },
                 id: format!("networks:clients/{name}"),
                 // What the kernel holds, which is the operating system having
                 // taken the setting.
@@ -686,6 +705,22 @@ fn clients(config: &Config) -> Vec<Expectation> {
             }
         })
         .collect()
+}
+
+/// Where the firewall module has the network wait for the ruleset
+/// (`atomos-modules`), which a breaker sets aside.
+const ORDERED: &str = "/etc/systemd/system/NetworkManager.service.d/20-atomos-firewall.conf";
+
+/// Where a breaker keeps the loaded ruleset while it is broken.
+const SAVED: &str = "/run/atomos-broken.nft";
+
+/// A breaker that empties the loaded ruleset, and loads it again as it was
+/// (Q-230).
+fn flushed() -> Breaker {
+    Breaker::Commands {
+        breaks: format!("nft list ruleset > {SAVED} && nft flush ruleset"),
+        mends: format!("nft flush ruleset && nft -f {SAVED}"),
+    }
 }
 
 fn nft_ruleset() -> Vec<String> {
@@ -708,7 +743,7 @@ fn bound_only(group: &Group, ip: &str, mac: &serde_saphyr::Spanned<String>) -> E
         format!("! nft list set inet atomos {loose} >/dev/null 2>&1")
     };
     Expectation {
-        breaker: Breaker::OfItsKind,
+        breaker: flushed(),
         id: format!("firewall:member_mac/{name}/{ip}"),
         level: Level::Two,
         origin: Origin::declared("firewall.groups.clients.mac", mac.defined.line()),

@@ -29,12 +29,43 @@ const LOGIN_RECORDS: &[&str] = &["/var/log/wtmp.db"];
 /// Where the logs a program keeps of its own would be.
 const LOGS: &str = "/var/log";
 
-/// What systemd makes of journald's configuration, every file in its place.
-fn journald_conf() -> Vec<String> {
-    ["systemd-analyze", "cat-config", "systemd/journald.conf"]
-        .map(str::to_owned)
-        .to_vec()
+/// What systemd makes of journald's configuration, every file in its place --
+/// the value in effect for `key` the last it assigns, as later files override
+/// earlier ones -- held to `held`: a script that fails where it does not hold.
+fn in_effect(key: &str, held: &str) -> Check {
+    Check::CommandSucceeds {
+        argv: vec![
+            "sh".to_owned(),
+            "-c".to_owned(),
+            format!(
+                "value=$(systemd-analyze cat-config systemd/journald.conf | sed -n 's/^{key}=//p' \
+                 | tail -n 1) && {held}"
+            ),
+        ],
+    }
 }
+
+/// The value in effect for `key` is `value`.
+fn is(key: &str, value: &str) -> Check {
+    in_effect(key, &format!("test \"$value\" = {}", quoted(value)))
+}
+
+/// A breaker that sets `key` to `value` in a file of journald's
+/// configuration read after every other, and takes it away (Q-230).
+fn set(key: &str, value: &str) -> Breaker {
+    let file = "/run/systemd/journald.conf.d/zz-atomos-broken.conf";
+    Breaker::Commands {
+        breaks: format!(
+            "mkdir -p /run/systemd/journald.conf.d && printf %s {} > {file}",
+            quoted(&format!("[Journal]\n{key}={value}\n"))
+        ),
+        mends: format!("rm {file}"),
+    }
+}
+
+/// What journald says when it starts, which stays in the boot's journal.
+const SAID_AT_BOOT: &str = "what journald said when it started, which stays in this boot's journal: \
+                            broken, it could not be mended without a reboot";
 
 /// What journald has said about itself this boot: where it keeps the journal
 /// and how much of it.
@@ -70,19 +101,16 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
             },
         },
         Expectation {
-            breaker: Breaker::OfItsKind,
+            breaker: set("ForwardToSyslog", "yes"),
             id: "journal:not_forwarded".to_owned(),
             // Debian has journald hand every line to a syslog daemon, and an
             // atomos machine has none: what is in effect never says so.
             level: Level::Two,
             origin: Origin::defaulted("journal"),
-            check: Check::CommandOutputExcludes {
-                argv: journald_conf(),
-                needle: "ForwardToSyslog=yes".to_owned(),
-            },
+            check: in_effect("ForwardToSyslog", "test \"$value\" != yes"),
         },
         Expectation {
-            breaker: Breaker::OfItsKind,
+            breaker: Breaker::Unbreakable(SAID_AT_BOOT),
             id: "journal:read_whole".to_owned(),
             // journald names a file of its configuration only to say a line
             // of it was not read: an unknown key, a value it could not parse.
@@ -94,30 +122,31 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
             },
         },
         Expectation {
-            breaker: Breaker::OfItsKind,
+            breaker: set("Compress", "no"),
             id: "journal:compressed".to_owned(),
             level: Level::Two,
             origin: Origin::defaulted("journal"),
-            check: Check::CommandOutputContains {
-                argv: journald_conf(),
-                needle: "Compress=yes".to_owned(),
-            },
+            check: is("Compress", "yes"),
         },
         Expectation {
-            breaker: Breaker::OfItsKind,
+            breaker: set("RuntimeMaxUse", "1G"),
             id: "journal:in_memory_at_most".to_owned(),
             level: Level::Two,
             origin: Origin::defaulted("journal"),
-            check: Check::CommandOutputContains {
-                argv: journald_conf(),
-                needle: format!(
-                    "RuntimeMaxUse={}",
-                    for_journald(crate::schema::journal::IN_MEMORY)
-                ),
-            },
+            check: is(
+                "RuntimeMaxUse",
+                &for_journald(crate::schema::journal::IN_MEMORY),
+            ),
         },
         Expectation {
-            breaker: Breaker::OfItsKind,
+            breaker: set(
+                "MaxRetentionSec",
+                if config.journal_keeps() == 1 {
+                    "2d"
+                } else {
+                    "1d"
+                },
+            ),
             id: "journal:keep".to_owned(),
             level: Level::Two,
             origin: Origin::written(
@@ -126,10 +155,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
                     .and_then(|journal| journal.keep.as_ref())
                     .map(|keep| keep.defined.line()),
             ),
-            check: Check::CommandOutputContains {
-                argv: journald_conf(),
-                needle: format!("MaxRetentionSec={}d", config.journal_keeps()),
-            },
+            check: is("MaxRetentionSec", &format!("{}d", config.journal_keeps())),
         },
     ];
     out.extend(where_kept(config, written));
@@ -144,7 +170,7 @@ fn where_kept(config: &Config, written: Option<&Journal>) -> Vec<Expectation> {
         // Nowhere but in memory: journald never says it moved the journal
         // anywhere.
         out.push(Expectation {
-            breaker: Breaker::OfItsKind,
+            breaker: Breaker::Unbreakable(SAID_AT_BOOT),
             id: "journal:kept".to_owned(),
             level: Level::Three,
             origin: Origin::defaulted("storage.pools"),
@@ -158,7 +184,7 @@ fn where_kept(config: &Config, written: Option<&Journal>) -> Vec<Expectation> {
 
     let on_the_pool = Origin::declared("storage.pools.name", pool.name.defined.line());
     out.push(Expectation {
-        breaker: Breaker::OfItsKind,
+        breaker: Breaker::Unbreakable(SAID_AT_BOOT),
         id: "journal:kept".to_owned(),
         level: Level::Three,
         origin: on_the_pool.clone(),
@@ -174,7 +200,17 @@ fn where_kept(config: &Config, written: Option<&Journal>) -> Vec<Expectation> {
         ("noexec", "noexec".to_owned()),
     ] {
         out.push(Expectation {
-            breaker: Breaker::OfItsKind,
+            breaker: if facet == "noexec" {
+                Breaker::Commands {
+                    breaks: format!("mount -o remount,exec {}", quoted(DIRECTORY)),
+                    mends: format!("mount -o remount,noexec {}", quoted(DIRECTORY)),
+                }
+            } else {
+                Breaker::Unbreakable(
+                    "which subvolume is mounted there is the mount itself: another would move \
+                     the journal from under journald",
+                )
+            },
             id: format!("journal:{facet}"),
             level: Level::Three,
             origin: on_the_pool.clone(),
@@ -196,14 +232,11 @@ fn where_kept(config: &Config, written: Option<&Journal>) -> Vec<Expectation> {
         .zip(written.and_then(Journal::size_bytes))
     {
         out.push(Expectation {
-            breaker: Breaker::OfItsKind,
+            breaker: set("SystemMaxUse", "1"),
             id: "journal:size".to_owned(),
             level: Level::Two,
             origin: Origin::declared("journal.size", size.defined.line()),
-            check: Check::CommandOutputContains {
-                argv: journald_conf(),
-                needle: format!("SystemMaxUse={}", for_journald(bytes)),
-            },
+            check: is("SystemMaxUse", &for_journald(bytes)),
         });
     }
     out

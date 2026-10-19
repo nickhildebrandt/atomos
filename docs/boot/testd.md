@@ -199,10 +199,27 @@ system:hostname/live	commands	hostname broken-by-a-test	hostname 'gw01'
 system:locale/live	unbreakable	the daemon's own environment, which systemd gave it at boot from the configured locale: no command changes it for a process that is running
 ```
 
-A claim on no line is broken as its kind is: a file's content replaced, its
-mode or owner changed, a link pointed elsewhere, a path moved aside, a key or a
-log file put where none may be, another zone, another keymap, another machine
-ID — each put back as it was.
+A claim on no line is broken as its kind is, and put back as it was — a claim
+about something not built yet as the claim inside it:
+
+| Kind | Broken by |
+| --- | --- |
+| `file-equals`, `file-contains` | Its content replaced |
+| `file-mode` | Others' execute flipped |
+| `file-owner`, `file-group` | Made nobody's, or root's where it was nobody's |
+| `path-is` | Moved aside |
+| `symlink-ends-with` | Pointed elsewhere |
+| `no-private-keys` | A key put where none may be |
+| `no-log-files` | A log file put where none may be |
+| `timezone` | Another zone, whose offset is no other zone's |
+| `keymap` | Another keymap |
+| `machine-id-kept` | Another machine ID |
+
+Every other kind it answers needs its module's line. The kinds it [cannot
+answer](#what-it-can-answer-and-what-it-cannot) are not broken here: `port-open`,
+`port-closed`, `routes`, `no-route`, `forwards-port`, `ssh-audited`,
+`answers-for`, `answers-not-for`, `file-matches-source`,
+`mode-matches-source`, `tree-matches-source`, `artefact`.
 
 ### Two implementations, one specification
 

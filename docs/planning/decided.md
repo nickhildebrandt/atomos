@@ -943,9 +943,10 @@ machine runs.
   up to it. **Built so far**: the golden cases; the breakers
   ([breakers](breakers.md)) — every claim carries one, the daemon breaks each
   that held on a boot that asks it to, a claim's kind breaks what a file says,
-  and the `system` and `services` modules break what their commands answer;
-  the flagship's claims without one counted against a number that only goes
-  down.
+  and every module the flagship uses breaks what its commands answer, so that
+  none of the flagship's claims is without a breaker or a reason; a unit test
+  holds every module's claims to it, listing those that hold only on a
+  machine on its wires until the breaking run boots one.
 - **The analyses are taken**: A1's proposals — the module contract, breakers,
   golden files, a pairwise generator over the schema, the environment as
   code, acceptance tests in parallel, test times measured, mutation tests,

@@ -23,7 +23,10 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     // running. Without it every claim below is about a profile nobody read.
     if let Some(first) = config.networks.first() {
         out.push(Expectation {
-            breaker: Breaker::OfItsKind,
+            breaker: Breaker::Commands {
+                breaks: "systemctl stop NetworkManager.service".to_owned(),
+                mends: "systemctl start NetworkManager.service".to_owned(),
+            },
             id: "networks:backend".to_owned(),
             level: Level::Three,
             origin: Origin::declared("networks.name", first.name.defined.line()),
@@ -43,7 +46,16 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         // as `nobody`, it grants nothing -- every permission a plain `no`,
         // not the `auth` a polkit rule could turn into a yes.
         out.push(Expectation {
-            breaker: Breaker::OfItsKind,
+            // Everyone let in: polkit not asked, read after what atomos wrote.
+            breaker: Breaker::Commands {
+                breaks: "printf '[main]\\nauth-polkit=false\\n' > \
+                         /etc/NetworkManager/conf.d/zz-atomos-broken.conf && systemctl restart \
+                         NetworkManager.service"
+                    .to_owned(),
+                mends: "rm /etc/NetworkManager/conf.d/zz-atomos-broken.conf && systemctl restart \
+                        NetworkManager.service"
+                    .to_owned(),
+            },
             id: "networks:root_only".to_owned(),
             level: Level::Three,
             origin: Origin::declared("networks.name", first.name.defined.line()),
@@ -300,7 +312,14 @@ fn role_claims(config: &Config, network: &Network) -> Vec<Expectation> {
         // Serving DHCP on a network we only joined breaks somebody else's
         // network, and nothing on ours would notice.
         Role::Consumer => vec![Expectation {
-            breaker: Breaker::OfItsKind,
+            // A fragment of dnsmasq's for the network after all.
+            breaker: Breaker::Commands {
+                breaks: format!(
+                    "echo {} > /etc/dnsmasq.d/zz-atomos-broken.conf",
+                    super::quoted(&format!("interface={name}"))
+                ),
+                mends: "rm /etc/dnsmasq.d/zz-atomos-broken.conf".to_owned(),
+            },
             id: format!("networks:serves_nothing/{name}"),
             level: Level::One,
             origin,

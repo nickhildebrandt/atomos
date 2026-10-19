@@ -64,7 +64,9 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
 /// `sshd` itself, which prints the lists it would offer, as it has read them.
 fn algorithms() -> Expectation {
     Expectation {
-        breaker: Breaker::OfItsKind,
+        breaker: first_said(
+            "KexAlgorithms curve25519-sha256\nCiphers aes128-ctr\nMACs hmac-sha2-256\n",
+        ),
         id: "ssh:algorithms".to_owned(),
         level: Level::Three,
         origin: Origin::defaulted("ssh"),
@@ -98,7 +100,8 @@ fn host_key(config: &Config) -> Vec<Expectation> {
     let kept = config.runtime_vault_pool().is_some();
     let answered_with = if kept { GIVEN } else { MADE };
     let mut out = vec![Expectation {
-        breaker: Breaker::OfItsKind,
+        // A second host key, which sshd answers with as well.
+        breaker: first_said("HostKey /etc/ssh/ssh_host_rsa_key\n"),
         id: "ssh:host_key_ed25519".to_owned(),
         level: Level::Three,
         origin: Origin::defaulted("ssh"),
@@ -115,7 +118,11 @@ fn host_key(config: &Config) -> Vec<Expectation> {
     }];
     if let (true, Some(vault)) = (kept, &config.vault) {
         out.push(Expectation {
-            breaker: Breaker::OfItsKind,
+            // A host key left in /etc/ssh after all.
+            breaker: Breaker::Commands {
+                breaks: "touch /etc/ssh/ssh_host_rsa_key".to_owned(),
+                mends: "rm /etc/ssh/ssh_host_rsa_key".to_owned(),
+            },
             id: "ssh:host_key_kept".to_owned(),
             level: Level::Three,
             origin: Origin::declared("vault.unlock", vault.value.unlock.defined.line()),
@@ -207,7 +214,7 @@ fn access(config: &Config, ssh: &crate::schema::Ssh) -> Vec<Expectation> {
         // sshd's own reading, and the account's line exactly: `AllowUsers
         // bob` is in `AllowUsers bobby`.
         out.push(Expectation {
-            breaker: Breaker::OfItsKind,
+            breaker: set_aside(),
             id: format!("ssh:allowed/{name}"),
             level: Level::Two,
             origin: Origin::declared("ssh.users.name", granted.name.defined.line()),
@@ -229,7 +236,7 @@ fn access(config: &Config, ssh: &crate::schema::Ssh) -> Vec<Expectation> {
                 .find(|key| key.value.trim_start().starts_with(SECURITY_KEY))
         }) {
             out.push(Expectation {
-                breaker: Breaker::OfItsKind,
+                breaker: set_aside(),
                 id: format!("ssh:security_key/{name}"),
                 level: Level::Two,
                 origin: Origin::declared("users.ssh_keys", key.defined.line()),
@@ -280,7 +287,7 @@ fn access(config: &Config, ssh: &crate::schema::Ssh) -> Vec<Expectation> {
             continue;
         }
         out.push(Expectation {
-            breaker: Breaker::OfItsKind,
+            breaker: first_said(&format!("AllowUsers {}\n", account.name.value)),
             id: format!("ssh:denied/{}", account.name.value),
             // sshd's own reading of its configuration for that account.
             level: Level::Two,
@@ -297,6 +304,31 @@ fn access(config: &Config, ssh: &crate::schema::Ssh) -> Vec<Expectation> {
     // image is the same fault whoever put it there.
 
     out
+}
+
+/// Where the ssh module writes what it decides (`atomos-modules`), which a
+/// breaker sets aside.
+const CONFIGURED: &str = "/etc/ssh/sshd_config.d/10-atomos.conf";
+
+/// Where a breaker says what sshd reads before anything else: the first
+/// value it reads of a setting is the one it keeps.
+const FIRST: &str = "/etc/ssh/sshd_config.d/00-atomos-broken.conf";
+
+/// A breaker that has sshd read `lines` before anything atomos wrote, and
+/// takes them away (Q-230).
+fn first_said(lines: &str) -> Breaker {
+    Breaker::Commands {
+        breaks: format!("printf %s {} > {FIRST}", super::quoted(lines)),
+        mends: format!("rm {FIRST}"),
+    }
+}
+
+/// A breaker that moves what the ssh module wrote aside, and back.
+fn set_aside() -> Breaker {
+    Breaker::Commands {
+        breaks: format!("mv {CONFIGURED} /run/atomos-broken-sshd.conf"),
+        mends: format!("mv /run/atomos-broken-sshd.conf {CONFIGURED}"),
+    }
 }
 
 /// Whether sshd, reading its configuration for a connection by this account,

@@ -17,7 +17,11 @@ use super::{Breaker, Check, Expectation, Level, Origin};
 pub(super) fn derive() -> Vec<Expectation> {
     vec![
         Expectation {
-            breaker: Breaker::OfItsKind,
+            // The page asked for, moved aside.
+            breaker: Breaker::Commands {
+                breaks: "mv /usr/share/man/man8/nft.8.gz /run/atomos-broken-nft.8.gz".to_owned(),
+                mends: "mv /run/atomos-broken-nft.8.gz /usr/share/man/man8/nft.8.gz".to_owned(),
+            },
             id: "manuals:readable".to_owned(),
             level: Level::Three,
             origin: Origin::defaulted("manuals"),
@@ -35,7 +39,10 @@ pub(super) fn derive() -> Vec<Expectation> {
         // timer on a machine that rebuilds nothing: the module unlinks it,
         // and the machine is asked whether that held, as for apt's timers.
         Expectation {
-            breaker: Breaker::OfItsKind,
+            breaker: Breaker::Commands {
+                breaks: "systemctl enable --quiet man-db.timer".to_owned(),
+                mends: "systemctl disable --quiet man-db.timer".to_owned(),
+            },
             id: "manuals:not_periodic/man-db.timer".to_owned(),
             level: Level::Three,
             origin: Origin::defaulted("manuals"),

@@ -8,7 +8,7 @@
 //! is reachable from exactly the networks named — and from no others — is the
 //! claim nothing else makes.
 
-use super::{Breaker, Check, Expectation, Level, Origin, PathKind, quoted};
+use super::{Breaker, Check, Expectation, Level, Origin, PathKind, dropped_in, quoted};
 use crate::schema::{Config, Port, Service};
 
 /// Everything the declared services claim.
@@ -30,20 +30,6 @@ fn shown(name: &str, property: &str, needle: String) -> Check {
             format!("{name}.service"),
         ],
         needle,
-    }
-}
-
-/// A breaker that lays `drop_in` over the service's unit, where systemd
-/// reads it and nothing writes, and takes it away again (Q-230).
-fn overridden(name: &str, drop_in: &str) -> Breaker {
-    let directory = quoted(&format!("/run/systemd/system/{name}.service.d"));
-    Breaker::Commands {
-        breaks: format!(
-            "mkdir -p {directory} && printf %s {} > {directory}/atomos-broken.conf && systemctl \
-             daemon-reload",
-            quoted(drop_in)
-        ),
-        mends: format!("rm {directory}/atomos-broken.conf && systemctl daemon-reload"),
     }
 }
 
@@ -69,7 +55,10 @@ fn one(config: &Config, service: &Service) -> Vec<Expectation> {
         // space, which is why the needle is built from the words and not
         // from the command as written.
         Expectation {
-            breaker: overridden(name, "[Service]\nExecStart=\nExecStart=/bin/true broken\n"),
+            breaker: dropped_in(
+                &format!("{name}.service"),
+                "[Service]\nExecStart=\nExecStart=/bin/true broken\n",
+            ),
             id: format!("services:command/{name}"),
             level: Level::Two,
             origin: Origin::declared("services.command", service.command.defined.line()),
@@ -80,7 +69,10 @@ fn one(config: &Config, service: &Service) -> Vec<Expectation> {
             ),
         },
         Expectation {
-            breaker: overridden(name, "[Unit]\nDescription=broken by a test\n"),
+            breaker: dropped_in(
+                &format!("{name}.service"),
+                "[Unit]\nDescription=broken by a test\n",
+            ),
             id: format!("services:description/{name}"),
             level: Level::Two,
             origin: Origin::declared("services.description", service.description.defined.line()),
@@ -219,7 +211,12 @@ fn hardened(service: &Service) -> Expectation {
             .join(" ")
     );
     Expectation {
-        breaker: Breaker::OfItsKind,
+        // Not `ProtectSystem=no`: `DynamicUser=` implies `strict`, and systemd
+        // overrules a drop-in that turns it off -- the claim would hold.
+        breaker: dropped_in(
+            &format!("{name}.service"),
+            "[Service]\nProtectKernelTunables=no\n",
+        ),
         id: format!("services:hardened/{name}"),
         level: Level::Two,
         origin: service.runtime.as_ref().map_or_else(

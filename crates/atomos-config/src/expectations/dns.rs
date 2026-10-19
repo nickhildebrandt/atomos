@@ -248,7 +248,10 @@ fn itself(config: &Config) -> Vec<Expectation> {
         // running at all. A needle that appears in the failure is a claim that
         // proves nothing.
         Expectation {
-            breaker: Breaker::OfItsKind,
+            breaker: Breaker::Commands {
+                breaks: "systemctl stop dnsmasq.service".to_owned(),
+                mends: "systemctl start dnsmasq.service".to_owned(),
+            },
             id: "dns:resolves_through_itself".to_owned(),
             level: Level::Three,
             origin,

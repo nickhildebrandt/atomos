@@ -23,7 +23,7 @@
 //! fault whoever put it there, and a machine that has to look for it is worth
 //! more than a rule that says nobody should.
 
-use super::{Breaker, Check, Expectation, Level, Origin};
+use super::{Breaker, Check, Expectation, Level, Origin, dropped_in, quoted};
 use crate::schema::{Config, Role};
 
 /// Settings that hold on every image, whatever it is for.
@@ -200,7 +200,11 @@ fn every_daemon(out: &mut Vec<Expectation>) {
          test -z \"$unnamed\" || {{ echo \"neither confined nor named:$unnamed\"; exit 1; }}\n"
     );
     out.push(Expectation {
-        breaker: Breaker::OfItsKind,
+        // A daemon of nobody's: a transient unit, neither confined nor named.
+        breaker: Breaker::Commands {
+            breaks: "systemd-run --quiet --unit=atomos-broken sleep 600".to_owned(),
+            mends: "systemctl stop atomos-broken.service".to_owned(),
+        },
         id: "hardening:every_daemon_confined_or_named".to_owned(),
         level: Level::Three,
         origin: Origin::defaulted("hardening"),
@@ -218,7 +222,7 @@ fn confinement(config: &Config) -> Vec<Expectation> {
     let mut out = Vec::new();
     for (unit, ceiling) in confined(config) {
         out.push(Expectation {
-            breaker: Breaker::OfItsKind,
+            breaker: dropped_in(unit, UNCONFINED),
             id: format!("hardening:confined/{unit}"),
             level: Level::Three,
             origin: Origin::defaulted("hardening"),
@@ -232,7 +236,10 @@ fn confinement(config: &Config) -> Vec<Expectation> {
             },
         });
         out.push(Expectation {
-            breaker: Breaker::OfItsKind,
+            breaker: Breaker::Commands {
+                breaks: format!("systemctl stop {}", quoted(unit)),
+                mends: format!("systemctl start {}", quoted(unit)),
+            },
             id: format!("hardening:running/{unit}"),
             level: Level::Three,
             origin: Origin::defaulted("hardening"),
@@ -285,7 +292,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     let mut out: Vec<Expectation> = ALWAYS
         .iter()
         .map(|(facet, key, value)| Expectation {
-            breaker: Breaker::OfItsKind,
+            breaker: set(key, value),
             id: format!("hardening:{facet}"),
             level: Level::Three,
             origin: Origin::defaulted("hardening"),
@@ -301,7 +308,8 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     // were made before any setting was read. `lo` is always one of them.
     for direction in ["accept", "send", "secure"] {
         out.push(Expectation {
-            breaker: Breaker::OfItsKind,
+            // On one interface of them all: `lo`, which every machine has.
+            breaker: set(&format!("net.ipv4.conf.lo.{direction}_redirects"), "0"),
             id: format!("hardening:redirects/{direction}/everywhere"),
             level: Level::Three,
             origin: Origin::defaulted("hardening"),
@@ -334,7 +342,10 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         "dpkg-db-backup.timer",
     ] {
         out.push(Expectation {
-            breaker: Breaker::OfItsKind,
+            breaker: Breaker::Commands {
+                breaks: format!("systemctl enable --quiet {}", quoted(unit)),
+                mends: format!("systemctl disable --quiet {}", quoted(unit)),
+            },
             id: format!("hardening:not_periodic/{unit}"),
             level: Level::Three,
             origin: Origin::defaulted("hardening"),
@@ -369,7 +380,10 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     every_daemon(&mut out);
 
     out.push(Expectation {
-        breaker: Breaker::OfItsKind,
+        breaker: set(
+            "net.ipv4.ip_forward",
+            if router.is_some() { "1" } else { "0" },
+        ),
         id: "hardening:ip_forward".to_owned(),
         level: Level::Three,
         origin: Origin::written(
@@ -383,6 +397,52 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     });
 
     out
+}
+
+/// Where the hardening module writes the blocklist (`atomos-modules`), which
+/// a breaker moves aside.
+const BLOCKLIST: &str = "/etc/modprobe.d/90-atomos-blocklist.conf";
+
+/// Where a breaker blocks the one module that must stay loadable.
+const SQUASHFS_BLOCKED: &str = "/etc/modprobe.d/zz-atomos-broken.conf";
+
+/// The drop-in that takes a confined daemon's confinement away, for a moment
+/// (Q-230): everything the baseline and Debian's own unit set, set back to
+/// systemd's defaults.
+const UNCONFINED: &str = "[Service]\nProtectSystem=no\nProtectHome=no\nPrivateDevices=no\n\
+    PrivateTmp=no\nPrivateUsers=no\nNoNewPrivileges=no\nCapabilityBoundingSet=~\n\
+    SystemCallFilter=\nRestrictAddressFamilies=\nRestrictNamespaces=no\n\
+    ProtectKernelTunables=no\nProtectKernelModules=no\nProtectKernelLogs=no\n\
+    ProtectControlGroups=no\nProtectClock=no\nProtectHostname=no\nLockPersonality=no\n\
+    MemoryDenyWriteExecute=no\nRestrictRealtime=no\nRestrictSUIDSGID=no\nIPAddressDeny=\n";
+
+/// The kernel settings that latch: set as they are, they cannot be cleared
+/// again but by a reboot.
+const LATCHES: &[&str] = &[
+    "kernel.kexec_load_disabled",
+    "kernel.unprivileged_bpf_disabled",
+];
+
+/// A breaker for a kernel setting held at `value`: another value, and back
+/// (Q-230) -- or none for a setting that latches.
+fn set(key: &str, value: &str) -> Breaker {
+    if LATCHES.contains(&key) {
+        return Breaker::Unbreakable(
+            "a latch the kernel keeps once set: cleared to break the claim, it would not set \
+             again without a reboot",
+        );
+    }
+    let other = match value {
+        "0" | "2" => "1",
+        "1" => "0",
+        "3" => "2",
+        _ => "core",
+    };
+    let assigned = |value: &str| format!("sysctl -q -w {}", quoted(&format!("{key}={value}")));
+    Breaker::Commands {
+        breaks: assigned(other),
+        mends: assigned(value),
+    }
 }
 
 fn sysctl(key: &str) -> Vec<String> {
@@ -402,7 +462,10 @@ fn sysctl(key: &str) -> Vec<String> {
 fn modules() -> Vec<Expectation> {
     let mut out = vec![
         Expectation {
-            breaker: Breaker::OfItsKind,
+            breaker: Breaker::Unbreakable(
+                "the kernel enforces signatures from the boot on, and nothing turns that off \
+                 while it runs",
+            ),
             id: "hardening:modules/signed_only".to_owned(),
             level: Level::Two,
             origin: Origin::defaulted("hardening"),
@@ -412,7 +475,10 @@ fn modules() -> Vec<Expectation> {
             },
         },
         Expectation {
-            breaker: Breaker::OfItsKind,
+            breaker: Breaker::Unbreakable(
+                "lockdown only rises: raised to break the claim, it could not be lowered again \
+                 without a reboot",
+            ),
             id: "hardening:modules/lockdown".to_owned(),
             level: Level::Two,
             origin: Origin::defaulted("hardening"),
@@ -431,7 +497,11 @@ fn modules() -> Vec<Expectation> {
         ("test_drivers", "vivid"),
     ] {
         out.push(Expectation {
-            breaker: Breaker::OfItsKind,
+            // The blocklist moved aside, and back.
+            breaker: Breaker::Commands {
+                breaks: format!("mv {BLOCKLIST} /run/atomos-broken-blocklist.conf"),
+                mends: format!("mv /run/atomos-broken-blocklist.conf {BLOCKLIST}"),
+            },
             id: format!("hardening:blocked/{category}"),
             level: Level::Two,
             origin: Origin::defaulted("hardening"),
@@ -447,7 +517,10 @@ fn modules() -> Vec<Expectation> {
     // `install squashfs /bin/false` line would have passed. What modprobe is
     // configured to do is asked instead, which a loaded module does not hide.
     out.push(Expectation {
-        breaker: Breaker::OfItsKind,
+        breaker: Breaker::Commands {
+            breaks: format!("echo 'blacklist squashfs' > {SQUASHFS_BLOCKED}"),
+            mends: format!("rm {SQUASHFS_BLOCKED}"),
+        },
         id: "hardening:blocked/not_squashfs".to_owned(),
         level: Level::Two,
         origin: Origin::defaulted("hardening"),

@@ -398,7 +398,7 @@ fn asked_for_the_time(server: std::net::SocketAddrV4) -> Result<(), String> {
 ///
 /// Each of these is a real claim and each is checked by something that is not
 /// here, so saying so is the answer rather than an apology for one.
-fn not_from_here(kind: &str) -> Option<Answer> {
+pub(crate) fn not_from_here(kind: &str) -> Option<Answer> {
     Some(match kind {
         "port-open" | "port-closed" => Answer::Elsewhere(
             "a port is approached from a network, and asking this machine whether it is \

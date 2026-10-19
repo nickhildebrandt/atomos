@@ -138,53 +138,53 @@ fn run(script: &str) -> Result<(), String> {
 /// claim asks for.
 const BROKEN: &[u8] = b"broken by a test\n";
 
-/// Break `claim` as its kind says, and how to put it back -- or why its kind
-/// says nothing.
-fn of_its_kind(claim: &Claim) -> Result<Undo, String> {
-    let fields: Vec<&str> = claim.fields.iter().map(String::as_str).collect();
-    let failed = |what: &str, path: &str, error: std::io::Error| format!("{what} {path}: {error}");
-    match (claim.kind.as_str(), &fields[..]) {
-        ("file-equals" | "file-contains", [path, ..]) => {
-            let was = std::fs::read(path).map_err(|error| failed("reading", path, error))?;
-            std::fs::write(path, BROKEN).map_err(|error| failed("writing", path, error))?;
-            Ok(Undo::Write(PathBuf::from(path), was))
+/// How a claim's kind breaks it: what is changed, said before anything is.
+#[derive(Debug, PartialEq, Eq)]
+enum ByItsKind {
+    /// The file's content replaced by this.
+    Replaced(PathBuf, &'static [u8]),
+    /// The path moved aside.
+    MovedAside(PathBuf),
+    /// The link pointed here instead.
+    Relinked(PathBuf, PathBuf),
+    /// Others' execute flipped: a mode no claim asks for and nobody is harmed
+    /// by for a moment.
+    Flipped(PathBuf),
+    /// Made nobody's, or root's where it was nobody's.
+    Reowned(PathBuf),
+    /// A file of this name and content put under the directory.
+    Planted(PathBuf, &'static str, &'static [u8]),
+    /// Another keymap loaded, and the claimed one loaded back.
+    Keymap {
+        other: &'static str,
+        claimed: String,
+    },
+}
+
+/// How `kind` breaks a claim with `fields` -- the table of
+/// [the specification](../../../docs/boot/testd.md#how-each-claim-is-broken)
+/// -- or why it says nothing.
+fn by_its_kind(kind: &str, fields: &[&str]) -> Result<ByItsKind, String> {
+    Ok(match (kind, fields) {
+        // Not built yet, and holding all the same: as the claim inside it.
+        ("unbuilt", [_, inner, rest @ ..]) => return by_its_kind(inner, rest),
+        ("file-equals" | "file-contains", [path, _]) => {
+            ByItsKind::Replaced(PathBuf::from(path), BROKEN)
         }
-        ("path-is", [path, _]) => {
-            let aside = PathBuf::from(format!("{path}.atomos-broken"));
-            std::fs::rename(path, &aside).map_err(|error| failed("moving", path, error))?;
-            Ok(Undo::Rename {
-                aside,
-                back: PathBuf::from(path),
-            })
+        ("path-is", [path, _]) => ByItsKind::MovedAside(PathBuf::from(path)),
+        ("symlink-ends-with", [path, _]) => {
+            ByItsKind::Relinked(PathBuf::from(path), PathBuf::from("/atomos-broken"))
         }
-        ("symlink-ends-with", [path, _]) => relinked(Path::new(path), Path::new("/atomos-broken")),
-        ("file-mode", [path, _]) => {
-            let mode = std::fs::metadata(path)
-                .map_err(|error| failed("reading", path, error))?
-                .permissions()
-                .mode()
-                & 0o7777;
-            // Others' execute, flipped: a mode no claim asks for and nobody
-            // is harmed by for a moment.
-            std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode ^ 0o001))
-                .map_err(|error| failed("changing the mode of", path, error))?;
-            Ok(Undo::Chmod(PathBuf::from(path), mode))
-        }
-        ("file-owner" | "file-group", [path, _]) => {
-            let found = std::fs::metadata(path).map_err(|error| failed("reading", path, error))?;
-            let (uid, gid) = (found.uid(), found.gid());
-            // Nobody's, or root's where it was nobody's.
-            let other = |id: u32| if id == NOBODY { 0 } else { NOBODY };
-            std::os::unix::fs::chown(path, Some(other(uid)), Some(other(gid)))
-                .map_err(|error| failed("changing the owner of", path, error))?;
-            Ok(Undo::Chown(PathBuf::from(path), uid, gid))
-        }
-        ("no-private-keys", [root]) => planted(
-            Path::new(root),
+        ("file-mode", [path, _]) => ByItsKind::Flipped(PathBuf::from(path)),
+        ("file-owner" | "file-group", [path, _]) => ByItsKind::Reowned(PathBuf::from(path)),
+        ("no-private-keys", [root]) => ByItsKind::Planted(
+            PathBuf::from(root),
             "atomos-broken.key",
             b"-----BEGIN PRIVATE KEY-----\nbroken by a test\n-----END PRIVATE KEY-----\n",
         ),
-        ("no-log-files", [root, ..]) => planted(Path::new(root), "atomos-broken.log", BROKEN),
+        ("no-log-files", [root, ..]) => {
+            ByItsKind::Planted(PathBuf::from(root), "atomos-broken.log", BROKEN)
+        }
         ("timezone", [zone]) => {
             // A zone whose offset is no other zone's: Chatham, or Kathmandu
             // where Chatham is the zone claimed.
@@ -193,26 +193,75 @@ fn of_its_kind(claim: &Claim) -> Result<Undo, String> {
             } else {
                 "Pacific/Chatham"
             };
-            relinked(
-                Path::new("/etc/localtime"),
-                &Path::new("/usr/share/zoneinfo").join(other),
+            ByItsKind::Relinked(
+                PathBuf::from("/etc/localtime"),
+                Path::new("/usr/share/zoneinfo").join(other),
             )
         }
-        ("keymap", [layout]) => {
-            let other = if *layout == "us" { "de" } else { "us" };
+        ("keymap", [layout]) => ByItsKind::Keymap {
+            other: if *layout == "us" { "de" } else { "us" },
+            claimed: (*layout).to_owned(),
+        },
+        ("machine-id-kept", []) => ByItsKind::Replaced(
+            PathBuf::from("/etc/machine-id"),
+            b"0123456789abcdef0123456789abcdef\n",
+        ),
+        (kind, _) => {
+            return Err(format!(
+                "no breaker for a {kind} claim: its module says how to break it, or why it \
+                 cannot"
+            ));
+        }
+    })
+}
+
+/// Break `claim` as its kind says, and how to put it back -- or why its kind
+/// says nothing.
+fn of_its_kind(claim: &Claim) -> Result<Undo, String> {
+    let fields: Vec<&str> = claim.fields.iter().map(String::as_str).collect();
+    let failed = |what: &str, path: &Path, error: std::io::Error| {
+        format!("{what} {}: {error}", path.display())
+    };
+    match by_its_kind(&claim.kind, &fields)? {
+        ByItsKind::Replaced(path, content) => {
+            let was = std::fs::read(&path).map_err(|error| failed("reading", &path, error))?;
+            std::fs::write(&path, content).map_err(|error| failed("writing", &path, error))?;
+            Ok(Undo::Write(path, was))
+        }
+        ByItsKind::MovedAside(path) => {
+            let mut aside = path.clone().into_os_string();
+            aside.push(".atomos-broken");
+            let aside = PathBuf::from(aside);
+            std::fs::rename(&path, &aside).map_err(|error| failed("moving", &path, error))?;
+            Ok(Undo::Rename { aside, back: path })
+        }
+        ByItsKind::Relinked(link, elsewhere) => relinked(&link, &elsewhere),
+        ByItsKind::Flipped(path) => {
+            let mode = std::fs::metadata(&path)
+                .map_err(|error| failed("reading", &path, error))?
+                .permissions()
+                .mode()
+                & 0o7777;
+            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(mode ^ 0o001))
+                .map_err(|error| failed("changing the mode of", &path, error))?;
+            Ok(Undo::Chmod(path, mode))
+        }
+        ByItsKind::Reowned(path) => {
+            let found =
+                std::fs::metadata(&path).map_err(|error| failed("reading", &path, error))?;
+            let (uid, gid) = (found.uid(), found.gid());
+            let other = |id: u32| if id == NOBODY { 0 } else { NOBODY };
+            std::os::unix::fs::chown(&path, Some(other(uid)), Some(other(gid)))
+                .map_err(|error| failed("changing the owner of", &path, error))?;
+            Ok(Undo::Chown(path, uid, gid))
+        }
+        ByItsKind::Planted(root, name, content) => planted(&root, name, content),
+        ByItsKind::Keymap { other, claimed } => {
             run(&format!("ckbcomp {other} | loadkeys -q"))?;
-            Ok(Undo::Run(format!("ckbcomp {layout} | loadkeys -q")))
+            // The layout as the build wrote it, quoted: it reaches a shell.
+            let claimed = format!("'{}'", claimed.replace('\'', "'\\''"));
+            Ok(Undo::Run(format!("ckbcomp {claimed} | loadkeys -q")))
         }
-        ("machine-id-kept", []) => {
-            let path = "/etc/machine-id";
-            let was = std::fs::read(path).map_err(|error| failed("reading", path, error))?;
-            std::fs::write(path, b"0123456789abcdef0123456789abcdef\n")
-                .map_err(|error| failed("writing", path, error))?;
-            Ok(Undo::Write(PathBuf::from(path), was))
-        }
-        (kind, _) => Err(format!(
-            "no breaker for a {kind} claim: its module says how to break it, or why it cannot"
-        )),
     }
 }
 
@@ -492,5 +541,81 @@ mod tests {
             Broken::None(_)
         ));
         let _ = std::fs::remove_dir_all(&at);
+    }
+
+    /// The specification, which says which kinds are broken as they are.
+    const SPECIFIED: &str = include_str!("../../../docs/boot/testd.md");
+
+    /// The words in backticks.
+    fn quoted(text: &str) -> Vec<&str> {
+        text.split('`').skip(1).step_by(2).collect()
+    }
+
+    /// The kinds a table of the specification names in its first column,
+    /// below `header`.
+    fn tabled(header: &str) -> Vec<&'static str> {
+        SPECIFIED
+            .lines()
+            .skip_while(|line| *line != header)
+            .skip(2)
+            .take_while(|line| line.starts_with('|'))
+            .flat_map(|line| quoted(line.split('|').nth(1).unwrap_or_default()))
+            .collect()
+    }
+
+    /// The kinds the specification says are not broken here.
+    fn not_broken_here() -> Vec<&'static str> {
+        let from = SPECIFIED
+            .find("are not broken here:")
+            .expect("the specification says which kinds are not broken here");
+        let to = from + SPECIFIED[from..].find(".\n").expect("a sentence");
+        quoted(&SPECIFIED[from..to])
+    }
+
+    #[test]
+    fn a_kind_is_broken_as_it_is_where_the_specification_says_and_nowhere_else() {
+        let broken = tabled("| Kind | Broken by |");
+        let every = tabled("| Kind | Fields |");
+        assert!(
+            broken.len() > 10 && every.len() > 20,
+            "{broken:?} {every:?}"
+        );
+        for kind in every.iter().filter(|kind| **kind != "unbuilt") {
+            // Planned for, as many fields as a claim of any kind has: what
+            // would be done, and nothing is.
+            let planned = (0..=5).any(|count| by_its_kind(kind, &vec!["/nowhere"; count]).is_ok());
+            assert_eq!(
+                planned,
+                broken.contains(kind),
+                "{kind}: broken as it is in the specification, or by its module's line"
+            );
+        }
+        for kind in &broken {
+            assert!(every.contains(kind), "{kind} is not a kind of claim");
+        }
+    }
+
+    #[test]
+    fn the_kinds_not_broken_here_are_those_it_cannot_answer() {
+        let every = tabled("| Kind | Fields |");
+        let elsewhere = not_broken_here();
+        for kind in every {
+            assert_eq!(
+                answer::not_from_here(kind).is_some(),
+                elsewhere.contains(&kind),
+                "{kind}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_claim_about_what_is_not_built_is_broken_as_the_claim_inside_it() {
+        assert_eq!(
+            by_its_kind("unbuilt", &["the installer", "file-mode", "/etc/x", "644"]),
+            Ok(ByItsKind::Flipped(PathBuf::from("/etc/x")))
+        );
+        let none = by_its_kind("unbuilt", &["the installer", "command-succeeds", "true"])
+            .expect_err("a command's claim");
+        assert!(none.contains("a command-succeeds claim"), "{none}");
     }
 }

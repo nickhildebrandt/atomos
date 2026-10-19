@@ -515,6 +515,21 @@ pub enum Breaker {
     Unbreakable(&'static str),
 }
 
+/// A breaker that lays `drop_in` over `unit`, where systemd reads it and
+/// nothing writes, and takes it away again (Q-230): the unit keeps running,
+/// and what systemd says of it changes.
+fn dropped_in(unit: &str, drop_in: &str) -> Breaker {
+    let directory = quoted(&format!("/run/systemd/system/{unit}.d"));
+    Breaker::Commands {
+        breaks: format!(
+            "mkdir -p {directory} && printf %s {} > {directory}/atomos-broken.conf && systemctl \
+             daemon-reload",
+            quoted(drop_in)
+        ),
+        mends: format!("rm {directory}/atomos-broken.conf && systemctl daemon-reload"),
+    }
+}
+
 /// A word as `sh` reads it back: in single quotes, each single quote in it
 /// closed, escaped and opened again -- an address, a path or a network's name
 /// may hold one.
@@ -547,6 +562,22 @@ fn as_nmcli_prints(value: &str) -> String {
 /// The status in brackets, so that the needle is the whole of it:
 /// `deinstall ok installed` -- a package somebody asked to remove -- holds
 /// `install ok installed` as a part.
+/// A breaker that tells dpkg's database `package` is in `status`, and puts
+/// the database back as it was (Q-230).
+fn in_dpkg(package: &str, status: &str) -> Breaker {
+    let database = "/var/lib/dpkg/status";
+    let stanza = package.replace('.', "\\.");
+    Breaker::Commands {
+        breaks: format!(
+            "cp -p {database} /run/atomos-broken-dpkg-status && sed -i {} {database}",
+            quoted(&format!(
+                "/^Package: {stanza}$/,/^$/ s/^Status: .*/Status: {status}/"
+            ))
+        ),
+        mends: format!("mv /run/atomos-broken-dpkg-status {database}"),
+    }
+}
+
 fn installed(package: &str) -> Check {
     Check::CommandOutputContains {
         argv: ["dpkg-query", "-W", "-f=[${Status}]", package]

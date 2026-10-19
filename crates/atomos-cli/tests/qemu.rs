@@ -2853,17 +2853,13 @@ fn atomos_test_stands_a_provider_in_front_of_a_network_the_image_dials() {
     );
 }
 
-/// How many of the flagship's claims are not broken yet, for want of a
-/// breaker of their module's: a number that only goes down, as modules write
-/// theirs (Q-230).
-const UNBROKEN_AT_MOST: usize = 86;
-
 #[test]
 fn every_claim_the_flagship_makes_fails_when_broken() {
     // Q-230: the flagship example booted once with `atomos.break`. Every
     // claim that held is broken, asked again -- it must fail -- mended, and
     // asked a third time -- it must hold again. None may hold while broken,
-    // none be left unmended; those without a breaker are counted.
+    // none be left unmended, and none be without a breaker: a claim its
+    // module says is unbreakable says why.
     let at = workspace("breaking");
     build_the_image(&at);
     let fitted = atomos_engine::deliver::tested(
@@ -2900,10 +2896,12 @@ fn every_claim_the_flagship_makes_fails_when_broken() {
             line.starts_with("TESTD broken held ") || line.starts_with("TESTD broken unmended ")
         })
         .collect();
-    let unbroken = lines
+    let unbroken: Vec<&&str> = lines
         .iter()
-        .filter(|line| line.starts_with("TESTD broken none "))
-        .count();
+        .filter(|line| {
+            line.starts_with("TESTD broken none ") && line.contains("\tno breaker for a ")
+        })
+        .collect();
     assert!(
         wrong.is_empty(),
         "{} claim(s) held while broken, or were not mended:\n{}\nall of it:\n{}",
@@ -2916,8 +2914,12 @@ fn every_claim_the_flagship_makes_fails_when_broken() {
         lines.join("\n")
     );
     assert!(
-        unbroken <= UNBROKEN_AT_MOST,
-        "{unbroken} claims have no breaker, and at most {UNBROKEN_AT_MOST} may: a module took one \
-         away"
+        unbroken.is_empty(),
+        "claims without a breaker, or a reason why none:\n{}",
+        unbroken
+            .iter()
+            .map(|line| format!("  {line}"))
+            .collect::<Vec<_>>()
+            .join("\n")
     );
 }

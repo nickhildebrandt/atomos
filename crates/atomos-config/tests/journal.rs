@@ -27,6 +27,22 @@ fn claim<'a>(claims: &'a [Expectation], id: &str) -> &'a Expectation {
         })
 }
 
+/// What a claim on journald's configuration asks of the value in effect --
+/// the last assigned, as systemd reads every file -- for `key`: the test it
+/// is held to.
+fn in_effect<'a>(claim: &'a Expectation, key: &str) -> &'a str {
+    let Check::CommandSucceeds { argv } = &claim.check else {
+        panic!("{} asks no script: {:?}", claim.id, claim.check);
+    };
+    let script = &argv[2];
+    assert!(
+        script.starts_with("value=$(systemd-analyze cat-config systemd/journald.conf")
+            && script.contains(&format!("s/^{key}=//p' | tail -n 1")),
+        "{script}"
+    );
+    script.rsplit_once(" && ").map_or("", |(_, held)| held)
+}
+
 fn needle(claim: &Expectation) -> &str {
     match &claim.check {
         Check::CommandOutputContains { needle, .. }
@@ -53,13 +69,18 @@ fn every_machine_is_asked_that_nothing_keeps_a_log_beside_the_journal() {
             excused.iter().all(|path| path.starts_with("/var/log/")),
             "{excused:?}"
         );
-        assert!(matches!(&claim(&claims, "journal:not_forwarded").check,
-                Check::CommandOutputExcludes { needle, .. } if needle == "ForwardToSyslog=yes"));
         assert_eq!(
-            needle(claim(&claims, "journal:in_memory_at_most")),
-            "RuntimeMaxUse=64M"
+            in_effect(claim(&claims, "journal:not_forwarded"), "ForwardToSyslog"),
+            "test \"$value\" != yes"
         );
-        assert_eq!(needle(claim(&claims, "journal:compressed")), "Compress=yes");
+        assert_eq!(
+            in_effect(claim(&claims, "journal:in_memory_at_most"), "RuntimeMaxUse"),
+            "test \"$value\" = '64M'"
+        );
+        assert_eq!(
+            in_effect(claim(&claims, "journal:compressed"), "Compress"),
+            "test \"$value\" = 'yes'"
+        );
         let read = claim(&claims, "journal:read_whole");
         assert!(
             matches!(read.check, Check::CommandOutputExcludes { .. }),
@@ -83,7 +104,10 @@ fn a_machine_without_a_pool_keeps_its_journal_nowhere_but_in_memory() {
     }
     // Ninety days, as nobody wrote otherwise, and said to be a default.
     let keep = claim(&claims, "journal:keep");
-    assert_eq!(needle(keep), "MaxRetentionSec=90d");
+    assert_eq!(
+        in_effect(keep, "MaxRetentionSec"),
+        "test \"$value\" = '90d'"
+    );
     assert_eq!(keep.origin.line, None);
 }
 
@@ -117,11 +141,14 @@ fn what_is_written_is_what_is_asked_and_where_it_was_written() {
     let source = format!("{WITH_A_POOL}journal:\n  keep: 30d\n  size: 1536MiB\n");
     let claims = claims(&source);
     let keep = claim(&claims, "journal:keep");
-    assert_eq!(needle(keep), "MaxRetentionSec=30d");
+    assert_eq!(
+        in_effect(keep, "MaxRetentionSec"),
+        "test \"$value\" = '30d'"
+    );
     assert_eq!(keep.origin.field, "journal.keep");
     assert_eq!(keep.origin.line, Some(11));
     let size = claim(&claims, "journal:size");
-    assert_eq!(needle(size), "SystemMaxUse=1536M");
+    assert_eq!(in_effect(size, "SystemMaxUse"), "test \"$value\" = '1536M'");
     assert_eq!(size.origin.line, Some(12));
 }
 

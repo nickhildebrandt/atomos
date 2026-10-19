@@ -27,7 +27,7 @@ use crate::schema::{Config, Target};
 /// Every image, whatever it is for — and the firmware, for a real machine.
 pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     let installed = |facet: &str, package: &str| Expectation {
-        breaker: Breaker::OfItsKind,
+        breaker: super::in_dpkg(package, "deinstall ok config-files"),
         id: format!("base:{facet}"),
         level: Level::Two,
         origin: Origin::defaulted("base"),
@@ -38,7 +38,10 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         installed("microcode/intel", "intel-microcode"),
         installed("microcode/amd", "amd64-microcode"),
         Expectation {
-            breaker: Breaker::OfItsKind,
+            breaker: Breaker::Unbreakable(
+                "the kernel's own report of what the processor runs, which nothing on a running \
+                 machine changes",
+            ),
             id: "base:microcode/revision".to_owned(),
             // What the kernel reports: adopted, in the sense that it is what
             // the processor runs; whether it is our update is said above.

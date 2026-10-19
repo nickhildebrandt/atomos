@@ -19,7 +19,10 @@ use crate::schema::{Config, Role};
 /// That the clock is kept, and answers where it is served.
 pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     let kept = Expectation {
-        breaker: Breaker::OfItsKind,
+        breaker: Breaker::Commands {
+            breaks: "systemctl stop chrony.service".to_owned(),
+            mends: "systemctl start chrony.service".to_owned(),
+        },
         id: "time:kept".to_owned(),
         level: Level::Three,
         origin: Origin::defaulted("time"),
@@ -47,7 +50,14 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     // UDP 323, as the kernel lists every socket bound to it -- in hex, after
     // the address -- for IPv4 and IPv6: there is none.
     let closed = Expectation {
-        breaker: Breaker::OfItsKind,
+        // A socket on the port after all: the test daemon's own listener, in
+        // a unit of its own.
+        breaker: Breaker::Commands {
+            breaks: "systemd-run --quiet --unit=atomos-broken-cmdport \
+                     /usr/lib/atomos/atomos-testd listen 127.0.0.1 udp/323"
+                .to_owned(),
+            mends: "systemctl stop atomos-broken-cmdport.service".to_owned(),
+        },
         id: "time:command_closed".to_owned(),
         level: Level::Three,
         origin: Origin::defaulted("time"),

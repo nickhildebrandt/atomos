@@ -49,11 +49,15 @@ its claims: text, nothing that runs.
 
 ## How it is held
 
-- A unit test in `atomos-config` per module: every claim a module makes that a
-  command answers has its commands or a reason.
+- A unit test in `atomos-config`: every claim of every module, as every
+  example and every configuration a module's page shows makes it, is broken
+  as its kind is — the kinds [the specification](../boot/testd.md#how-each-claim-is-broken)
+  lists, which the daemon is held to as well — or carries its module's
+  commands or a reason. The claims that hold only on a machine on its wires
+  and with its disks are listed until the breaking run boots one; the list
+  only gets shorter.
 - The acceptance tests: the flagship example booted once with `atomos.break`,
-  no claim held while broken and none left unmended, and the claims without a
-  breaker counted against a number that only goes down.
+  no claim held while broken, none left unmended and none without a breaker.
 
 ## In what order
 
@@ -61,5 +65,9 @@ its claims: text, nothing that runs.
    daemon's breaking run, the breakers of each kind; the `system` module's
    commands; the acceptance run with its count.
 2. Module by module, every claim a command answers given its commands, the
-   count going down with each.
-3. The prober's claims, broken while the prober asks.
+   count going down with each. **Done** for every claim the flagship makes
+   that holds without wires.
+3. The breaking run on a machine on its wires, with its disks and the world
+   at the other end — `atomos test` booting it a second time — and the
+   listed claims given their commands.
+4. The prober's claims, broken while the prober asks.
