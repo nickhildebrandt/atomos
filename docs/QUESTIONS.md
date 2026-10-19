@@ -482,3 +482,39 @@ d. **The TLS step written twice**, once in each crate.
 
 **My recommendation: a.** It is the one that keeps both §5 and the rule of
 one trust store; adding a crate changes §5, which is why it is asked.
+
+## Q-238 — Where the logger of our own lives
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-10-19 |
+| **Area** | `atomos-engine`, `atomos-oci`, `atomos-modules`, `atomos-output`, CONTRIBUTING §5, Q-205, [decision 0023](decisions/0023-the-command-line-shows-and-says.md) |
+| **Status** | open — `tracing` stays until this is answered; the rest of W2 goes on |
+
+Q-205 replaces `tracing` and `tracing-subscriber` with a logger written here:
+what `--verbose` prints, and what the running step shows as the line it is
+doing. What says those lines is spread over the build side — the engine (the
+sandbox, the run, the plan, the bootstrap), `atomos-oci` (the registry and the
+archive), `atomos-modules` (apt) — and what hears them is `atomos-output`,
+which lays them out (decision 0028).
+
+The part every crate calls is small: five macros, a level, the module a line
+came from, and one sink a program sets once — about a hundred lines, drafted.
+The question is only where it lives, since `atomos-oci` depends on no crate of
+ours and should not start depending on `atomos-output` (a terminal library)
+to say a line.
+
+a. **A new leaf crate, `atomos-log`**, depending on nothing: the macros and
+   the sink, with `atomos-output` setting the sink and laying the lines out.
+   Every crate that says something may depend on it. The 21st (or, with Q-237's
+   `atomos-https`, the 22nd) crate in §5.
+b. **In `atomos-output`**, with edges from `atomos-engine`, `atomos-oci` and
+   `atomos-modules` to it: no new crate, and three crates depending on the one
+   that draws the terminal.
+c. **The `log` crate as the facade**, and the logger behind it ours, in
+   `atomos-output`: no new crate of ours, a dependency instead (MIT/Apache, no
+   dependencies of its own) — and "written here" only for the half behind the
+   facade.
+
+**My recommendation: a**, for the same reason as Q-237's: a responsibility
+every side shares and none owns.
