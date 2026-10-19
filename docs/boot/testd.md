@@ -177,11 +177,15 @@ routes (RFC 5737):
 | Who | Address |
 | --- | --- |
 | The provider, the far end of the machine's session | `203.0.113.1` |
-| The machine, as the provider hands it out by IPCP | `203.0.113.2` |
+| The machine, as the provider hands it out by IPCP in its first session | `203.0.113.2` |
 | The prober: the world beyond the provider, and the name server it hands out | `203.0.113.254` |
 
-The provider answers for the machine's address on the prober's wire and
-carries IPv4 between the session and the prober, and nothing else. The prober
+Each session after the first is a new one, and the provider hands the next
+address in it (`203.0.113.3`, then `.4`), as a provider hands a new one when
+a line is dialed again; the prober asks the first session's. The provider
+answers for the machine's address on the prober's wire while a session
+carries IP, and carries IPv4 between the session and the prober, and nothing
+else. The prober
 asks from there once something arrives on its wire: the provider puts nothing
 there until the session is up and carries something.
 

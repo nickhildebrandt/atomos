@@ -1,27 +1,34 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The provider's side of one session, frame by frame: discovery, LCP, PAP and
-//! IPCP until the session is up, and then the IP it carries.
+//! The provider's side of its sessions, frame by frame: discovery, LCP, PAP
+//! or CHAP, and IPCP until a session is up, and then the IP it carries -- and
+//! the ugly cases a real one has (Q-157): it hangs up, and every session after
+//! the first is a new one, with a new address.
 
+use std::net::Ipv4Addr;
 use std::sync::PoisonError;
 
+use openssl::hash::{MessageDigest, hash};
 use secrecy::{ExposeSecret as _, SecretBox};
 
 use crate::frame::{
     control, control_packet, ethernet, ethernet_frame, header, option, options, pap, pppoe,
     pppoe_packet, tags,
 };
-use crate::{BEYOND, MACHINE, PROVIDER, Seen};
+use crate::{BEYOND, MACHINE, PROVIDER, Proof, Seen};
 
 /// The concentrator's own hardware address on the machine's wire: locally
 /// administered.
 pub(crate) const OURS: [u8; 6] = [0x52, 0x54, 0x00, 0x00, 0x0f, 0x01];
 
-/// The one session it runs.
+/// The first session's id; each after it is the next.
 pub(crate) const SESSION: u16 = 0x0001;
 
 /// The magic number its LCP says it has.
 const MAGIC: [u8; 4] = *b"ATOM";
+
+/// The name it gives itself in a CHAP challenge.
+const NAME: &[u8] = b"atomos-test";
 
 const DISCOVERY: u16 = 0x8863;
 const SESSION_STAGE: u16 = 0x8864;
@@ -35,6 +42,9 @@ const AC_NAME: u16 = 0x0102;
 const HOST_UNIQ: u16 = 0x0103;
 const LCP: u16 = 0xc021;
 const PAP: u16 = 0xc023;
+const CHAP: u16 = 0xc223;
+/// CHAP's algorithm: MD5 (RFC 1994).
+const CHAP_MD5: u8 = 0x05;
 const IPCP: u16 = 0x8021;
 /// IPv4, carried in the session once IPCP is up.
 const IP: u16 = 0x0021;
@@ -47,6 +57,10 @@ const TERMINATE_ACK: u8 = 6;
 const PROTOCOL_REJECT: u8 = 8;
 const ECHO_REQUEST: u8 = 9;
 const ECHO_REPLY: u8 = 10;
+const CHALLENGE: u8 = 1;
+const RESPONSE: u8 = 2;
+const SUCCESS: u8 = 3;
+const FAILURE: u8 = 4;
 
 /// What the provider sends where: a frame to the machine, or an IP packet the
 /// session carried, for the world beyond.
@@ -56,15 +70,23 @@ pub(crate) enum Out {
     Beyond(Vec<u8>),
 }
 
-/// The provider's side of one session.
+/// The provider's side of the machine's sessions.
 pub(crate) struct Provider {
     account: Vec<u8>,
     password: SecretBox<[u8]>,
+    proof: Proof,
     seen: Seen,
-    /// The machine's card, once it asked for the session.
+    /// The machine's card, once it asked for a session.
     machine: Option<[u8; 6]>,
-    /// Whether the machine took our LCP request: PAP, and our magic.
+    /// The session it runs, once one was asked for: none before the first.
+    session: Option<u16>,
+    /// Whether the machine took our LCP request: how it is to prove who it
+    /// is, and our magic.
     taken: bool,
+    /// Whether we took the machine's.
+    theirs: bool,
+    /// The challenge of ours a CHAP response answers, once it was sent.
+    challenge: Option<(u8, [u8; 16])>,
     /// Whether IPCP is up: the session carries IP.
     up: bool,
     /// The identifier of the next request of ours.
@@ -72,13 +94,17 @@ pub(crate) struct Provider {
 }
 
 impl Provider {
-    pub(crate) fn new(account: &str, password: SecretBox<[u8]>, seen: Seen) -> Self {
+    pub(crate) fn new(account: &str, password: SecretBox<[u8]>, proof: Proof, seen: Seen) -> Self {
         Self {
             account: account.as_bytes().to_vec(),
             password,
+            proof,
             seen,
             machine: None,
+            session: None,
             taken: false,
+            theirs: false,
+            challenge: None,
             up: false,
             next: 1,
         }
@@ -89,6 +115,19 @@ impl Provider {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .push(what);
+    }
+
+    /// The address the session hands the machine: the first session's is
+    /// [`MACHINE`], and each after it the next, as a provider hands a new one
+    /// when a line is dialed again.
+    pub(crate) fn address(&self) -> Ipv4Addr {
+        let after = self.session.map_or(0, |session| session - SESSION);
+        Ipv4Addr::from(u32::from(MACHINE) + u32::from(after))
+    }
+
+    /// The machine's address while a session carries IP.
+    pub(crate) fn carrying(&self) -> Option<Ipv4Addr> {
+        self.up.then(|| self.address())
     }
 
     /// What answers `frame`: nothing, where it is not one of ours.
@@ -107,17 +146,57 @@ impl Provider {
         }
     }
 
+    /// What a provider whose line is dead hears of `frame`: nothing it
+    /// answers, but what it was is seen -- the machine looking for it again,
+    /// or asking whether it is still there.
+    pub(crate) fn unheard(&self, frame: &[u8]) {
+        let Some((_, ethertype, payload)) = ethernet(frame) else {
+            return;
+        };
+        let what = match (ethertype, header(payload)) {
+            (DISCOVERY, Some((PADI, ..))) => "PADI",
+            (DISCOVERY, Some((PADR, ..))) => "PADR",
+            (DISCOVERY, Some((PADT, ..))) => "PADT",
+            (SESSION_STAGE, Some((0, _, ppp))) => match control(ppp) {
+                Some((LCP, ECHO_REQUEST, ..)) => "LCP echo",
+                Some((LCP, TERMINATE_REQUEST, ..)) => "LCP terminate",
+                _ => return,
+            },
+            _ => return,
+        };
+        let line = format!("unanswered: {what}");
+        let mut seen = self.seen.lock().unwrap_or_else(PoisonError::into_inner);
+        if seen.last() != Some(&line) {
+            seen.push(line);
+        }
+    }
+
+    /// The provider ends the session, as one does at night or when its line
+    /// is cut: LCP told, then the session ended. Nothing where none is up.
+    pub(crate) fn hang_up(&mut self) -> Vec<Vec<u8>> {
+        let (Some(machine), Some(session)) = (self.machine, self.session) else {
+            return Vec::new();
+        };
+        self.saw(format!("hung up session {session}"));
+        let terminate = self.ours(machine, LCP, TERMINATE_REQUEST, b"");
+        self.up = false;
+        self.taken = false;
+        self.theirs = false;
+        self.challenge = None;
+        vec![terminate, discovery_frame(machine, PADT, session, &[])]
+    }
+
     /// An IP packet from the world beyond, as the session carries it to the
     /// machine: none while the session is not up.
     pub(crate) fn carried(&self, packet: &[u8]) -> Option<Vec<u8>> {
         let machine = self.machine.filter(|_| self.up)?;
         let mut ppp = IP.to_be_bytes().to_vec();
         ppp.extend(packet);
-        Some(session_frame(machine, &ppp))
+        Some(session_frame(machine, self.session?, &ppp))
     }
 
     fn discovery(&mut self, source: [u8; 6], payload: &[u8]) -> Vec<Vec<u8>> {
-        let Some((code, _session, asked)) = pppoe(payload) else {
+        let Some((code, session, asked)) = pppoe(payload) else {
             return Vec::new();
         };
         // The service asked for and the client's own tag, echoed as asked.
@@ -134,13 +213,20 @@ impl Provider {
                 vec![discovery_frame(source, PADO, 0, &answer)]
             }
             PADR => {
-                self.saw("PADR".to_owned());
+                // A new session each time, as a provider's sessions are.
+                let session = self
+                    .session
+                    .map_or(SESSION, |last| last.wrapping_add(1).max(SESSION));
+                self.saw(format!("PADR: session {session}"));
                 self.machine = Some(source);
+                self.session = Some(session);
                 self.taken = false;
+                self.theirs = false;
+                self.challenge = None;
                 self.up = false;
-                vec![discovery_frame(source, PADS, SESSION, &echoed)]
+                vec![discovery_frame(source, PADS, session, &echoed)]
             }
-            PADT => {
+            PADT if Some(session) == self.session => {
                 self.saw("PADT".to_owned());
                 self.up = false;
                 Vec::new()
@@ -150,9 +236,12 @@ impl Provider {
     }
 
     fn session(&mut self, source: [u8; 6], payload: &[u8]) -> Vec<Out> {
-        let Some((0, SESSION, ppp)) = header(payload) else {
+        let Some((0, session, ppp)) = header(payload) else {
             return Vec::new();
         };
+        if Some(session) != self.session {
+            return Vec::new();
+        }
         if ppp.get(..2) == Some(&IP.to_be_bytes()[..]) {
             return if self.up && self.machine == Some(source) {
                 vec![Out::Beyond(ppp[2..].to_vec())]
@@ -165,89 +254,172 @@ impl Provider {
         };
         let to = |frame: Vec<u8>| Out::Machine(frame);
         match (protocol, code) {
-            (LCP, CONFIGURE_REQUEST) => {
-                self.saw("LCP request".to_owned());
-                let mut answer = vec![to(control_frame(source, LCP, CONFIGURE_ACK, id, data))];
-                // Ours with it, and again while the machine has not taken
-                // it: PAP is how it is to prove who it is.
-                if !self.taken {
-                    answer.push(to(self.ours(
-                        source,
-                        LCP,
-                        CONFIGURE_REQUEST,
-                        &lcp_request(),
-                    )));
-                }
-                answer
-            }
-            (LCP, CONFIGURE_ACK) => {
-                self.saw("LCP acknowledged".to_owned());
-                self.taken = true;
-                Vec::new()
-            }
-            (LCP, CONFIGURE_NAK | CONFIGURE_REJECT) => {
-                // The one thing a refusal of ours can be is PAP: refused,
-                // nothing else would do.
-                self.saw("LCP refused PAP".to_owned());
-                Vec::new()
-            }
-            (LCP, ECHO_REQUEST) => {
-                let mut reply = MAGIC.to_vec();
-                reply.extend(data.get(4..).unwrap_or_default());
-                vec![to(control_frame(source, LCP, ECHO_REPLY, id, &reply))]
-            }
-            (LCP, TERMINATE_REQUEST) => {
-                self.saw("LCP terminated".to_owned());
-                self.up = false;
-                vec![to(control_frame(source, LCP, TERMINATE_ACK, id, &[]))]
-            }
+            (LCP, _) => self.lcp(source, code, id, data),
             (PAP, 1) => self.pap(source, id, data),
+            (CHAP, RESPONSE) => self.chap(source, id, data),
             (IPCP, CONFIGURE_REQUEST) => vec![to(self.ipcp(source, id, data))],
             (IPCP, CONFIGURE_ACK) => {
                 self.saw("IPCP acknowledged".to_owned());
                 Vec::new()
             }
-            (LCP | PAP | IPCP, _) => Vec::new(),
+            (PAP | CHAP | IPCP, _) => Vec::new(),
             // IPv6, compression, anything else: not here.
             (other, _) => {
                 let mut rejected = other.to_be_bytes().to_vec();
                 rejected.extend(&ppp[2..]);
-                let id = self.take();
-                vec![to(control_frame(
-                    source,
-                    LCP,
-                    PROTOCOL_REJECT,
-                    id,
-                    &rejected,
-                ))]
+                vec![to(self.ours(source, LCP, PROTOCOL_REJECT, &rejected))]
             }
         }
     }
 
+    /// The answer to one of the machine's LCP packets, `code` and `id` and
+    /// `data` after them.
+    fn lcp(&mut self, source: [u8; 6], code: u8, id: u8, data: &[u8]) -> Vec<Out> {
+        let to = |frame: Vec<u8>| Out::Machine(frame);
+        match code {
+            CONFIGURE_REQUEST => {
+                self.saw("LCP request".to_owned());
+                let mut answer = vec![to(self.control(source, LCP, CONFIGURE_ACK, id, data))];
+                self.theirs = true;
+                // Ours with it, and again while the machine has not taken
+                // it: how it is to prove who it is.
+                if !self.taken {
+                    let ours = lcp_request(self.proof);
+                    answer.push(to(self.ours(source, LCP, CONFIGURE_REQUEST, &ours)));
+                }
+                answer.extend(self.challenged(source).map(to));
+                answer
+            }
+            CONFIGURE_ACK => {
+                self.saw("LCP acknowledged".to_owned());
+                self.taken = true;
+                self.challenged(source).map(to).into_iter().collect()
+            }
+            CONFIGURE_NAK => {
+                // The one thing of ours the machine can want otherwise is how
+                // to prove who it is: the other way, where it asks for that
+                // one, as a provider's concentrator takes either.
+                let other =
+                    options(data)
+                        .into_iter()
+                        .find_map(|(kind, value)| match (kind, value) {
+                            (3, [0xc0, 0x23]) => Some(Proof::Pap),
+                            (3, [0xc2, 0x23, CHAP_MD5]) => Some(Proof::Chap),
+                            _ => None,
+                        });
+                if let Some(other) = other.filter(|other| *other != self.proof) {
+                    self.saw(format!("LCP asked for {} instead", other.name()));
+                    self.proof = other;
+                    vec![to(self.ours(
+                        source,
+                        LCP,
+                        CONFIGURE_REQUEST,
+                        &lcp_request(other),
+                    ))]
+                } else {
+                    self.saw(format!("LCP refused {}", self.proof.name()));
+                    Vec::new()
+                }
+            }
+            CONFIGURE_REJECT => {
+                // Not to prove who it is at all: nothing else would do.
+                self.saw(format!("LCP refused {}", self.proof.name()));
+                Vec::new()
+            }
+            ECHO_REQUEST => {
+                let mut reply = MAGIC.to_vec();
+                reply.extend(data.get(4..).unwrap_or_default());
+                vec![to(self.control(source, LCP, ECHO_REPLY, id, &reply))]
+            }
+            TERMINATE_REQUEST => {
+                self.saw("LCP terminated".to_owned());
+                self.up = false;
+                vec![to(self.control(source, LCP, TERMINATE_ACK, id, &[]))]
+            }
+            _ => Vec::new(),
+        }
+    }
+
+    /// The challenge, once LCP is open both ways, where the machine proves
+    /// who it is by CHAP: once a session.
+    fn challenged(&mut self, source: [u8; 6]) -> Option<Vec<u8>> {
+        if self.proof != Proof::Chap || !self.taken || !self.theirs || self.challenge.is_some() {
+            return None;
+        }
+        let mut value = [0_u8; 16];
+        // A challenge nobody could have known: a provider's are random.
+        openssl::rand::rand_bytes(&mut value).ok()?;
+        let mut data = vec![16];
+        data.extend(value);
+        data.extend(NAME);
+        let frame = self.ours(source, CHAP, CHALLENGE, &data);
+        self.challenge = Some((frame_id(&frame)?, value));
+        self.saw("CHAP challenged".to_owned());
+        Some(frame)
+    }
+
     /// The answer to the machine's PAP request: in, with the account and the
-    /// password it was told, and out with anything else.
+    /// password it was told, and out with anything else -- or with PAP at all
+    /// where CHAP was asked for.
     fn pap(&mut self, source: [u8; 6], id: u8, data: &[u8]) -> Vec<Out> {
         let (account, password) = pap(data).unwrap_or_default();
-        if account == self.account.as_slice() && password == self.password.expose_secret() {
+        if self.proof == Proof::Pap
+            && account == self.account.as_slice()
+            && password == self.password.expose_secret()
+        {
             self.saw("PAP accepted".to_owned());
-            vec![
-                Out::Machine(control_frame(source, PAP, 2, id, b"\x07welcome")),
-                Out::Machine(self.ours(source, IPCP, CONFIGURE_REQUEST, &ip_option(3, PROVIDER))),
-            ]
-        } else {
-            self.saw(format!(
-                "PAP refused: account {:?}, a password of {} bytes",
-                String::from_utf8_lossy(account),
-                password.len()
-            ));
-            vec![Out::Machine(control_frame(
-                source,
-                PAP,
-                3,
-                id,
-                b"\x05wrong",
-            ))]
+            return self.accepted(source, PAP, id);
         }
+        self.saw(format!(
+            "PAP refused: account {:?}, a password of {} bytes",
+            String::from_utf8_lossy(account),
+            password.len()
+        ));
+        vec![Out::Machine(self.control(source, PAP, 3, id, b"\x05wrong"))]
+    }
+
+    /// The answer to the machine's CHAP response: in, where it is the
+    /// account's and the MD5 of the identifier, the password and the
+    /// challenge -- as RFC 1994 hashes them -- and out with anything else.
+    fn chap(&mut self, source: [u8; 6], id: u8, data: &[u8]) -> Vec<Out> {
+        let size = usize::from(data.first().copied().unwrap_or_default());
+        let (answered, name) = data
+            .get(1..)
+            .map(|rest| rest.split_at(size.min(rest.len())))
+            .unwrap_or_default();
+        let expected = self
+            .challenge
+            .filter(|(challenged, _)| *challenged == id)
+            .and_then(|(_, value)| {
+                let mut hashed = vec![id];
+                hashed.extend(self.password.expose_secret());
+                hashed.extend(value);
+                hash(MessageDigest::md5(), &hashed).ok()
+            });
+        if name == self.account.as_slice() && expected.is_some_and(|md5| &*md5 == answered) {
+            self.saw("CHAP accepted".to_owned());
+            return self.accepted(source, CHAP, id);
+        }
+        self.saw(format!(
+            "CHAP refused: account {:?}",
+            String::from_utf8_lossy(name)
+        ));
+        vec![Out::Machine(
+            self.control(source, CHAP, FAILURE, id, b"wrong"),
+        )]
+    }
+
+    /// In: said so as `protocol` says it, and our IPCP request with it.
+    fn accepted(&mut self, source: [u8; 6], protocol: u16, id: u8) -> Vec<Out> {
+        let (code, message): (u8, &[u8]) = if protocol == PAP {
+            (2, b"\x07welcome")
+        } else {
+            (SUCCESS, b"welcome")
+        };
+        vec![
+            Out::Machine(self.control(source, protocol, code, id, message)),
+            Out::Machine(self.ours(source, IPCP, CONFIGURE_REQUEST, &ip_option(3, PROVIDER))),
+        ]
     }
 
     /// The answer to the machine's IPCP request: its address and the name
@@ -258,7 +430,7 @@ impl Provider {
         let mut unknown = Vec::new();
         for (kind, value) in options(data) {
             let wanted = match kind {
-                3 => MACHINE,
+                3 => self.address(),
                 129 | 131 => BEYOND,
                 _ => {
                     unknown.extend(option(kind, value));
@@ -270,20 +442,32 @@ impl Provider {
             }
         }
         if !unknown.is_empty() {
-            return control_frame(source, IPCP, CONFIGURE_REJECT, id, &unknown);
+            return self.control(source, IPCP, CONFIGURE_REJECT, id, &unknown);
         }
         if !wrong.is_empty() {
-            return control_frame(source, IPCP, CONFIGURE_NAK, id, &wrong);
+            return self.control(source, IPCP, CONFIGURE_NAK, id, &wrong);
         }
-        self.saw("IPCP up".to_owned());
+        self.saw(format!("IPCP up, the machine at {}", self.address()));
         self.up = true;
-        control_frame(source, IPCP, CONFIGURE_ACK, id, data)
+        self.control(source, IPCP, CONFIGURE_ACK, id, data)
+    }
+
+    /// A control packet in the session.
+    fn control(&self, to: [u8; 6], protocol: u16, code: u8, id: u8, data: &[u8]) -> Vec<u8> {
+        control_frame(
+            to,
+            self.session.unwrap_or(SESSION),
+            protocol,
+            code,
+            id,
+            data,
+        )
     }
 
     /// A request of ours, with the next identifier.
     fn ours(&mut self, peer: [u8; 6], protocol: u16, code: u8, data: &[u8]) -> Vec<u8> {
         let id = self.take();
-        control_frame(peer, protocol, code, id, data)
+        self.control(peer, protocol, code, id, data)
     }
 
     fn take(&mut self) -> u8 {
@@ -293,14 +477,25 @@ impl Provider {
     }
 }
 
-/// Our LCP request: PAP, and a magic number.
-fn lcp_request() -> Vec<u8> {
-    let mut data = option(3, &PAP.to_be_bytes());
+/// The identifier of the control packet a session frame carries.
+fn frame_id(frame: &[u8]) -> Option<u8> {
+    let (_, _, payload) = ethernet(frame)?;
+    let (_, _, ppp) = header(payload)?;
+    control(ppp).map(|(_, _, id, _)| id)
+}
+
+/// Our LCP request: how the machine is to prove who it is, and a magic
+/// number.
+fn lcp_request(proof: Proof) -> Vec<u8> {
+    let mut data = match proof {
+        Proof::Pap => option(3, &PAP.to_be_bytes()),
+        Proof::Chap => option(3, &[0xc2, 0x23, CHAP_MD5]),
+    };
     data.extend(option(5, &MAGIC));
     data
 }
 
-fn ip_option(kind: u8, address: std::net::Ipv4Addr) -> Vec<u8> {
+fn ip_option(kind: u8, address: Ipv4Addr) -> Vec<u8> {
     option(kind, &address.octets())
 }
 
@@ -313,14 +508,21 @@ fn discovery_frame(to: [u8; 6], code: u8, session: u16, answer: &[(u16, &[u8])])
     )
 }
 
-/// A control packet in the session.
-fn control_frame(to: [u8; 6], protocol: u16, code: u8, id: u8, data: &[u8]) -> Vec<u8> {
-    session_frame(to, &control_packet(protocol, code, id, data))
+/// A control packet in `session`.
+fn control_frame(
+    to: [u8; 6],
+    session: u16,
+    protocol: u16,
+    code: u8,
+    id: u8,
+    data: &[u8],
+) -> Vec<u8> {
+    session_frame(to, session, &control_packet(protocol, code, id, data))
 }
 
-/// A PPP packet in the session.
-fn session_frame(to: [u8; 6], ppp: &[u8]) -> Vec<u8> {
-    ethernet_frame(to, OURS, SESSION_STAGE, &pppoe_packet(0, SESSION, ppp))
+/// A PPP packet in `session`.
+fn session_frame(to: [u8; 6], session: u16, ppp: &[u8]) -> Vec<u8> {
+    ethernet_frame(to, OURS, SESSION_STAGE, &pppoe_packet(0, session, ppp))
 }
 
 #[cfg(test)]
@@ -329,12 +531,21 @@ mod tests {
 
     const CARD: [u8; 6] = [0x52, 0x54, 0x00, 0x00, 0x03, 0x01];
 
-    fn provider() -> Provider {
+    fn provider(proof: Proof) -> Provider {
         Provider::new(
             "atomos",
             SecretBox::new(Box::from(&b"the ISP's password"[..])),
+            proof,
             Seen::default(),
         )
+    }
+
+    fn seen(provider: &Provider) -> Vec<String> {
+        provider
+            .seen
+            .lock()
+            .map(|seen| seen.clone())
+            .unwrap_or_default()
     }
 
     /// A frame as the machine sends it.
@@ -342,13 +553,18 @@ mod tests {
         ethernet_frame(OURS, CARD, ethertype, &pppoe_packet(code, session, body))
     }
 
-    fn ppp(protocol: u16, code: u8, id: u8, data: &[u8]) -> Vec<u8> {
+    /// A control packet as the machine sends it in `session`.
+    fn ppp_in(session: u16, protocol: u16, code: u8, id: u8, data: &[u8]) -> Vec<u8> {
         from_machine(
             SESSION_STAGE,
             0,
-            SESSION,
+            session,
             &control_packet(protocol, code, id, data),
         )
+    }
+
+    fn ppp(protocol: u16, code: u8, id: u8, data: &[u8]) -> Vec<u8> {
+        ppp_in(SESSION, protocol, code, id, data)
     }
 
     /// The frames among `out` that go to the machine.
@@ -361,21 +577,25 @@ mod tests {
             .collect()
     }
 
-    /// The PPP control packets among `frames`: protocol, code, identifier,
-    /// data.
-    fn controls(out: Vec<Out>) -> Vec<(u16, u8, u8, Vec<u8>)> {
-        to_machine(out)
+    /// The PPP control packets among `frames`, in `session`: protocol, code,
+    /// identifier, data.
+    fn controls_in(session: u16, frames: &[Vec<u8>]) -> Vec<(u16, u8, u8, Vec<u8>)> {
+        frames
             .iter()
             .filter_map(|frame| {
                 let (_, ethertype, payload) = ethernet(frame)?;
                 assert_eq!(&frame[..6], &CARD, "to the machine");
                 (ethertype == SESSION_STAGE).then_some(())?;
-                let (_, session, packet) = header(payload)?;
-                assert_eq!(session, SESSION);
+                let (_, in_session, packet) = header(payload)?;
+                assert_eq!(in_session, session);
                 let (protocol, code, id, data) = control(packet)?;
                 Some((protocol, code, id, data.to_vec()))
             })
             .collect()
+    }
+
+    fn controls(out: Vec<Out>) -> Vec<(u16, u8, u8, Vec<u8>)> {
+        controls_in(SESSION, &to_machine(out))
     }
 
     fn pap_request(account: &[u8], password: &[u8]) -> Vec<u8> {
@@ -386,24 +606,29 @@ mod tests {
         ppp(PAP, 1, 3, &data)
     }
 
-    /// A provider whose session with the machine is up.
-    fn up() -> Provider {
-        let mut provider = provider();
-        let _ = provider.answer(&from_machine(DISCOVERY, PADR, 0, &[]));
-        let _ = provider.answer(&pap_request(b"atomos", b"the ISP's password"));
-        let right = [
-            ip_option(3, MACHINE),
+    /// What the machine asks for by IPCP once it knows: `address`, and the
+    /// world beyond as its name server.
+    fn asked_for(address: Ipv4Addr) -> Vec<u8> {
+        [
+            ip_option(3, address),
             ip_option(129, BEYOND),
             ip_option(131, BEYOND),
         ]
-        .concat();
-        let _ = provider.answer(&ppp(IPCP, CONFIGURE_REQUEST, 6, &right));
+        .concat()
+    }
+
+    /// A provider whose first session with the machine is up.
+    fn up() -> Provider {
+        let mut provider = provider(Proof::Pap);
+        let _ = provider.answer(&from_machine(DISCOVERY, PADR, 0, &[]));
+        let _ = provider.answer(&pap_request(b"atomos", b"the ISP's password"));
+        let _ = provider.answer(&ppp(IPCP, CONFIGURE_REQUEST, 6, &asked_for(MACHINE)));
         provider
     }
 
     #[test]
     fn discovery_offers_and_confirms_one_session_echoing_what_the_machine_sent() {
-        let mut provider = provider();
+        let mut provider = provider(Proof::Pap);
         let body = tags(&[(SERVICE_NAME, &b""[..]), (HOST_UNIQ, &b"\x01\x02"[..])]);
         let offer = to_machine(provider.answer(&from_machine(DISCOVERY, PADI, 0, &body)));
         assert_eq!(offer.len(), 1);
@@ -420,12 +645,13 @@ mod tests {
         let (code, session, tags) = pppoe(payload).expect("a discovery packet");
         assert_eq!((code, session), (PADS, SESSION));
         assert!(tags.contains(&(HOST_UNIQ, &b"\x01\x02"[..])), "{tags:?}");
-        assert_eq!(provider.seen.lock().map_or(0, |seen| seen.len()), 2);
+        assert_eq!(seen(&provider), ["PADI", "PADR: session 1"]);
     }
 
     #[test]
     fn a_session_comes_up_with_the_password_it_was_told_and_no_other() {
-        let mut provider = provider();
+        let mut provider = provider(Proof::Pap);
+        let _ = provider.answer(&from_machine(DISCOVERY, PADR, 0, &[]));
         // LCP: the machine's options taken as they are, ours -- PAP -- asked
         // for with them, and again until the machine takes it.
         let request = [option(1, &1492_u16.to_be_bytes()), option(5, b"mmmm")].concat();
@@ -445,7 +671,8 @@ mod tests {
             provider
                 .answer(&ppp(LCP, CONFIGURE_ACK, answered[1].2, &answered[1].3))
                 .len(),
-            0
+            0,
+            "no challenge where PAP proves who it is"
         );
         assert_eq!(
             controls(provider.answer(&ppp(LCP, CONFIGURE_REQUEST, 9, &request))).len(),
@@ -488,24 +715,98 @@ mod tests {
             options(&rejected[0].3),
             [(2, &[0x00, 0x2d, 0x0f, 0x01][..])]
         );
-        let right = [
-            ip_option(3, MACHINE),
-            ip_option(129, BEYOND),
-            ip_option(131, BEYOND),
-        ]
-        .concat();
-        let taken = controls(provider.answer(&ppp(IPCP, CONFIGURE_REQUEST, 6, &right)));
-        assert_eq!(taken[0], (IPCP, CONFIGURE_ACK, 6, right));
-        let seen = provider
-            .seen
-            .lock()
-            .map(|seen| seen.clone())
-            .unwrap_or_default();
+        let taken =
+            controls(provider.answer(&ppp(IPCP, CONFIGURE_REQUEST, 6, &asked_for(MACHINE))));
+        assert_eq!(taken[0], (IPCP, CONFIGURE_ACK, 6, asked_for(MACHINE)));
+        assert_eq!(provider.carrying(), Some(MACHINE));
+        let seen = seen(&provider);
         assert!(seen.contains(&"PAP accepted".to_owned()), "{seen:?}");
-        assert!(seen.contains(&"IPCP up".to_owned()), "{seen:?}");
+        assert!(
+            seen.contains(&"IPCP up, the machine at 203.0.113.2".to_owned()),
+            "{seen:?}"
+        );
         assert!(
             seen.iter().all(|line| !line.contains("the ISP's password")),
             "what it saw never says the password: {seen:?}"
+        );
+    }
+
+    #[test]
+    fn where_chap_proves_who_it_is_the_password_answers_a_challenge() {
+        let mut provider = provider(Proof::Chap);
+        let _ = provider.answer(&from_machine(DISCOVERY, PADR, 0, &[]));
+        // CHAP with MD5 asked for; the challenge once LCP is open both ways,
+        // and not before.
+        let request = option(5, b"mmmm");
+        let answered = controls(provider.answer(&ppp(LCP, CONFIGURE_REQUEST, 1, &request)));
+        assert_eq!(answered.len(), 2, "acknowledged, and ours: {answered:?}");
+        assert_eq!(
+            options(&answered[1].3),
+            [(3, &[0xc2, 0x23, CHAP_MD5][..]), (5, &MAGIC[..])]
+        );
+        let challenged =
+            controls(provider.answer(&ppp(LCP, CONFIGURE_ACK, answered[1].2, &answered[1].3)));
+        assert_eq!(challenged.len(), 1);
+        let (protocol, code, id, data) = challenged[0].clone();
+        assert_eq!((protocol, code, data[0]), (CHAP, CHALLENGE, 16));
+        assert_eq!(&data[17..], NAME);
+        let value = &data[1..17];
+
+        // PAP is no answer to a challenge.
+        let refused = controls(provider.answer(&pap_request(b"atomos", b"the ISP's password")));
+        assert_eq!((refused[0].0, refused[0].1), (PAP, 3));
+
+        // The response: MD5 of the identifier, the password and the value,
+        // and the account's name after it.
+        let response = |password: &[u8], name: &[u8]| {
+            let mut hashed = vec![id];
+            hashed.extend(password);
+            hashed.extend(value);
+            let mut data = vec![16];
+            data.extend(&*hash(MessageDigest::md5(), &hashed).expect("md5"));
+            data.extend(name);
+            ppp(CHAP, RESPONSE, id, &data)
+        };
+        let wrong = controls(provider.answer(&response(b"not it", b"atomos")));
+        assert_eq!((wrong[0].0, wrong[0].1), (CHAP, FAILURE));
+        let somebody = controls(provider.answer(&response(b"the ISP's password", b"someone")));
+        assert_eq!((somebody[0].0, somebody[0].1), (CHAP, FAILURE));
+        let right = controls(provider.answer(&response(b"the ISP's password", b"atomos")));
+        assert_eq!((right[0].0, right[0].1, right[0].2), (CHAP, SUCCESS, id));
+        assert_eq!((right[1].0, right[1].1), (IPCP, CONFIGURE_REQUEST));
+        let seen = seen(&provider);
+        assert!(seen.contains(&"CHAP accepted".to_owned()), "{seen:?}");
+        assert!(
+            seen.iter().all(|line| !line.contains("the ISP's password")),
+            "{seen:?}"
+        );
+    }
+
+    #[test]
+    fn a_machine_that_will_not_prove_it_one_way_is_asked_the_other() {
+        // PAP asked first, and refused: CHAP asked instead, and challenged
+        // once LCP is open -- as pppd refusing PAP asks for it.
+        let mut asking = provider(Proof::Pap);
+        let _ = asking.answer(&from_machine(DISCOVERY, PADR, 0, &[]));
+        let answered =
+            controls(asking.answer(&ppp(LCP, CONFIGURE_REQUEST, 1, &option(5, b"mmmm"))));
+        let chap = option(3, &[0xc2, 0x23, CHAP_MD5]);
+        let again = controls(asking.answer(&ppp(LCP, CONFIGURE_NAK, answered[1].2, &chap)));
+        assert_eq!((again[0].0, again[0].1), (LCP, CONFIGURE_REQUEST));
+        assert_eq!(options(&again[0].3)[0], (3, &[0xc2, 0x23, CHAP_MD5][..]));
+        let challenged = controls(asking.answer(&ppp(LCP, CONFIGURE_ACK, again[0].2, &again[0].3)));
+        assert_eq!((challenged[0].0, challenged[0].1), (CHAP, CHALLENGE));
+        // Asked for nothing it takes, or refused outright: nothing more.
+        let mut refused = provider(Proof::Chap);
+        let _ = refused.answer(&from_machine(DISCOVERY, PADR, 0, &[]));
+        assert_eq!(
+            refused.answer(&ppp(LCP, CONFIGURE_NAK, 1, &option(3, &[0xc2, 0x27]))),
+            []
+        );
+        assert_eq!(refused.answer(&ppp(LCP, CONFIGURE_REJECT, 2, &chap)), []);
+        assert_eq!(
+            seen(&refused)[1..],
+            ["LCP refused CHAP", "LCP refused CHAP"]
         );
     }
 
@@ -516,10 +817,11 @@ mod tests {
         ip.extend(packet);
         let carried = from_machine(SESSION_STAGE, 0, SESSION, &ip);
         // Not before IPCP is up: nothing goes anywhere.
-        let mut early = provider();
+        let mut early = provider(Proof::Pap);
         let _ = early.answer(&from_machine(DISCOVERY, PADR, 0, &[]));
         assert_eq!(early.answer(&carried), []);
         assert_eq!(early.carried(packet), None);
+        assert_eq!(early.carrying(), None);
 
         let mut provider = up();
         assert_eq!(provider.answer(&carried), [Out::Beyond(packet.to_vec())]);
@@ -531,15 +833,106 @@ mod tests {
         assert_eq!(&ppp[..2], &IP.to_be_bytes());
         assert_eq!(&ppp[2..], packet);
 
-        // Ended: nothing more, either way.
+        // Ended by the machine: nothing more, either way.
         let _ = provider.answer(&from_machine(DISCOVERY, PADT, SESSION, &[]));
         assert_eq!(provider.answer(&carried), []);
         assert_eq!(provider.carried(packet), None);
     }
 
     #[test]
+    fn hung_up_the_session_ends_and_the_next_is_a_new_one_with_the_next_address() {
+        // Nothing to hang up before a session was asked for.
+        assert_eq!(provider(Proof::Pap).hang_up(), Vec::<Vec<u8>>::new());
+        let mut provider = up();
+        let ended = provider.hang_up();
+        assert_eq!(ended.len(), 2);
+        let told = controls_in(SESSION, &ended[..1]);
+        assert_eq!((told[0].0, told[0].1), (LCP, TERMINATE_REQUEST));
+        let (_, ethertype, payload) = ethernet(&ended[1]).expect("a frame");
+        assert_eq!(ethertype, DISCOVERY);
+        assert_eq!(
+            pppoe(payload).map(|(code, session, _)| (code, session)),
+            Some((PADT, SESSION))
+        );
+        assert_eq!(provider.carrying(), None);
+
+        // Dialed again: another session, whose frames are the only ones
+        // answered, and the next address.
+        let confirmed = to_machine(provider.answer(&from_machine(DISCOVERY, PADR, 0, &[])));
+        let (_, _, payload) = ethernet(&confirmed[0]).expect("a frame");
+        let second = SESSION + 1;
+        assert_eq!(
+            pppoe(payload).map(|(code, session, _)| (code, session)),
+            Some((PADS, second))
+        );
+        assert_eq!(
+            provider.answer(&ppp(LCP, ECHO_REQUEST, 1, b"mmmm")),
+            [],
+            "the first session's is over"
+        );
+        let mut pap = vec![6];
+        pap.extend(b"atomos");
+        pap.push(18);
+        pap.extend(b"the ISP's password");
+        let _ = provider.answer(&ppp_in(second, PAP, 1, 3, &pap));
+        let next = Ipv4Addr::new(203, 0, 113, 3);
+        let corrected = controls_in(
+            second,
+            &to_machine(provider.answer(&ppp_in(
+                second,
+                IPCP,
+                CONFIGURE_REQUEST,
+                4,
+                &asked_for(MACHINE),
+            ))),
+        );
+        assert_eq!(corrected[0].1, CONFIGURE_NAK);
+        assert_eq!(options(&corrected[0].3), [(3, &next.octets()[..])]);
+        let _ = provider.answer(&ppp_in(
+            second,
+            IPCP,
+            CONFIGURE_REQUEST,
+            5,
+            &asked_for(next),
+        ));
+        assert_eq!(provider.carrying(), Some(next));
+        let seen = seen(&provider);
+        assert!(seen.contains(&"hung up session 1".to_owned()), "{seen:?}");
+        assert!(
+            seen.contains(&"IPCP up, the machine at 203.0.113.3".to_owned()),
+            "{seen:?}"
+        );
+    }
+
+    #[test]
+    fn a_dead_line_answers_nothing_and_what_reached_it_is_seen_once_in_a_row() {
+        let provider = up();
+        for _ in 0..3 {
+            provider.unheard(&ppp(LCP, ECHO_REQUEST, 1, b"mmmm"));
+        }
+        provider.unheard(&from_machine(DISCOVERY, PADT, SESSION, &[]));
+        provider.unheard(&from_machine(DISCOVERY, PADI, 0, &[]));
+        provider.unheard(&from_machine(DISCOVERY, PADR, 0, &[]));
+        provider.unheard(&ppp(LCP, TERMINATE_REQUEST, 2, b""));
+        provider.unheard(&ppp(IPCP, CONFIGURE_REQUEST, 3, b""));
+        provider.unheard(&[0; 10]);
+        let seen = seen(&provider);
+        assert_eq!(
+            seen[seen.len() - 5..],
+            [
+                "unanswered: LCP echo",
+                "unanswered: PADT",
+                "unanswered: PADI",
+                "unanswered: PADR",
+                "unanswered: LCP terminate"
+            ]
+        );
+    }
+
+    #[test]
     fn echoes_are_answered_and_other_protocols_rejected() {
-        let mut provider = provider();
+        let mut provider = provider(Proof::Pap);
+        let _ = provider.answer(&from_machine(DISCOVERY, PADR, 0, &[]));
         let echoed = controls(provider.answer(&ppp(LCP, ECHO_REQUEST, 11, b"mmmmdata")));
         assert_eq!(
             echoed[0],

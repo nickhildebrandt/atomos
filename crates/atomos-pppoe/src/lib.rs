@@ -2,9 +2,17 @@
 
 //! A provider's access concentrator, for a machine under test that dials one
 //! (Q-157): as much of PPPoE (RFC 2516) and PPP -- LCP (RFC 1661), PAP
-//! (RFC 1334), IPCP (RFC 1332) -- as a session needs to come up, the one
-//! thing a provider checks, the account and its password, and the IP the
-//! session carries, to and from the world beyond the provider.
+//! (RFC 1334) or CHAP (RFC 1994), IPCP (RFC 1332) -- as a session needs to
+//! come up, the one thing a provider checks, the account and its password,
+//! and the IP the session carries, to and from the world beyond the provider.
+//!
+//! ## The ugly cases
+//!
+//! A simulator that behaves more nicely than the original gives green tests
+//! and false confidence, so it does what a provider does to a line: it hangs
+//! up ([`Concentrator::hang_up`]), its line goes dead and comes back
+//! ([`Concentrator::go_silent`], [`Concentrator::speak_again`]), and every
+//! session after the first is a new one, with a new address.
 //!
 //! ## Why it is a crate of its own
 //!
@@ -54,7 +62,8 @@ use crate::provider::{Out, Provider};
 /// link.
 pub const PROVIDER: Ipv4Addr = Ipv4Addr::new(203, 0, 113, 1);
 
-/// The address the provider hands the machine.
+/// The address the provider hands the machine in its first session; each
+/// session after it gets the next.
 pub const MACHINE: Ipv4Addr = Ipv4Addr::new(203, 0, 113, 2);
 
 /// The world beyond the provider, where there is one: the prober, which is
@@ -69,6 +78,39 @@ pub type Seen = Arc<Mutex<Vec<String>>>;
 /// to stop.
 const LOOKING: Duration = Duration::from_millis(100);
 
+/// How the provider has the machine prove who it is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Proof {
+    /// The account and the password, as they are (RFC 1334).
+    Pap,
+    /// The password's MD5 over a challenge of the provider's (RFC 1994).
+    Chap,
+}
+
+impl Proof {
+    /// As PPP names it.
+    pub(crate) fn name(self) -> &'static str {
+        match self {
+            Self::Pap => "PAP",
+            Self::Chap => "CHAP",
+        }
+    }
+}
+
+/// What a provider lets a machine in with.
+#[derive(Debug)]
+pub struct Terms {
+    /// The account it lets in, and nobody else.
+    pub account: String,
+    /// The account's password.
+    pub password: SecretBox<[u8]>,
+    /// How the machine is asked first to prove it is the account's: the
+    /// other way is taken where it asks for that one instead.
+    pub proof: Proof,
+    /// Whether a second card stands for the world beyond the provider.
+    pub beyond: bool,
+}
+
 /// The provider's side of a session and of the world beyond it, which both
 /// wires' threads answer through.
 struct Concentrated {
@@ -77,32 +119,49 @@ struct Concentrated {
 }
 
 /// A concentrator answering one card, for as long as it lives.
-#[derive(Debug)]
 pub struct Concentrator {
     netdev: String,
     beyond_netdev: Option<String>,
     seen: Seen,
     stop: Arc<AtomicBool>,
+    /// Whether its line is dead: nothing the machine sends is answered, and
+    /// nothing reaches it.
+    silent: Arc<AtomicBool>,
+    state: Arc<Mutex<Concentrated>>,
+    /// Its end of the machine's wire, and the card's, for what it says
+    /// unasked.
+    to_machine: UnixDatagram,
+    card: PathBuf,
     workers: Vec<JoinHandle<()>>,
     sockets: Vec<PathBuf>,
 }
 
+impl std::fmt::Debug for Concentrator {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("Concentrator")
+            .field("netdev", &self.netdev)
+            .field("beyond_netdev", &self.beyond_netdev)
+            .finish_non_exhaustive()
+    }
+}
+
 impl Concentrator {
-    /// One for a card whose sockets go into `at`, letting in `account` with
-    /// `password` and nobody else -- and, where `beyond`, with a second card
-    /// for the world beyond the provider to stand on.
+    /// One for a card whose sockets go into `at`, on `terms`.
     ///
     /// # Errors
     ///
     /// Where a socket cannot be made: a provider a machine cannot reach.
-    pub fn start(
-        at: &Path,
-        account: &str,
-        password: SecretBox<[u8]>,
-        beyond: bool,
-    ) -> std::io::Result<Self> {
+    pub fn start(at: &Path, terms: Terms) -> std::io::Result<Self> {
+        let Terms {
+            account,
+            password,
+            proof,
+            beyond,
+        } = terms;
         let seen = Seen::default();
         let stop = Arc::new(AtomicBool::new(false));
+        let silent = Arc::new(AtomicBool::new(false));
         let (ours, card) = (at.join("provider.sock"), at.join("card.sock"));
         let machine_side = bound(&ours, &card)?;
         let mut sockets = vec![ours.clone(), card.clone()];
@@ -118,7 +177,7 @@ impl Concentrator {
         // after this.
         let world_card = world.as_ref().map(|(_, _, theirs)| theirs.clone());
         let state = Arc::new(Mutex::new(Concentrated {
-            provider: Provider::new(account, password, Arc::clone(&seen)),
+            provider: Provider::new(&account, password, proof, Arc::clone(&seen)),
             beyond: Beyond::new(Arc::clone(&seen)),
         }));
 
@@ -128,11 +187,17 @@ impl Concentrator {
             .map(|(socket, _, _)| socket.try_clone())
             .transpose()?;
         let to_machine = machine_side.try_clone()?;
+        let unasked = machine_side.try_clone()?;
         {
-            let (stop, state, card) = (Arc::clone(&stop), Arc::clone(&state), card.clone());
+            let (stop, silent) = (Arc::clone(&stop), Arc::clone(&silent));
+            let (state, card) = (Arc::clone(&state), card.clone());
             workers.push(std::thread::spawn(move || {
                 listen(&machine_side, &stop, |frame| {
                     let mut state = state.lock().unwrap_or_else(PoisonError::into_inner);
+                    if silent.load(Ordering::Relaxed) {
+                        state.provider.unheard(frame);
+                        return;
+                    }
                     for out in state.provider.answer(frame) {
                         match out {
                             Out::Machine(reply) => {
@@ -152,14 +217,20 @@ impl Concentrator {
         }
         let beyond_netdev = match world {
             Some((world_side, ours, theirs)) => {
-                let (stop, state) = (Arc::clone(&stop), Arc::clone(&state));
+                let (stop, silent) = (Arc::clone(&stop), Arc::clone(&silent));
+                let state = Arc::clone(&state);
                 let (card, world_card) = (card.clone(), theirs.clone());
                 workers.push(std::thread::spawn(move || {
                     listen(&world_side, &stop, |frame| {
                         let mut state = state.lock().unwrap_or_else(PoisonError::into_inner);
-                        let (replies, packets) = state.beyond.answer(frame);
+                        let carrying = state.provider.carrying();
+                        let (replies, packets) = state.beyond.answer(frame, carrying);
                         for reply in replies {
                             let _ = world_side.send_to(&reply, &world_card);
+                        }
+                        // Not down a dead line.
+                        if silent.load(Ordering::Relaxed) {
+                            return;
                         }
                         for packet in packets {
                             if let Some(frame) = state.provider.carried(&packet) {
@@ -177,9 +248,49 @@ impl Concentrator {
             beyond_netdev,
             seen,
             stop,
+            silent,
+            state,
+            to_machine: unasked,
+            card,
             workers,
             sockets,
         })
+    }
+
+    /// End the session, as a provider does at night or when it cuts a
+    /// line: LCP told and the session ended. The machine is to dial again,
+    /// and gets the next address.
+    pub fn hang_up(&self) {
+        let ending = self
+            .state
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .provider
+            .hang_up();
+        for frame in ending {
+            let _ = self.to_machine.send_to(&frame, &self.card);
+        }
+    }
+
+    /// The line goes dead: from now on nothing the machine sends is
+    /// answered -- not even whether the line is still there -- and nothing
+    /// reaches it. What reaches the provider is seen all the same.
+    pub fn go_silent(&self) {
+        self.said("the line went dead");
+        self.silent.store(true, Ordering::Relaxed);
+    }
+
+    /// The line is back: what the machine sends from now on is answered.
+    pub fn speak_again(&self) {
+        self.silent.store(false, Ordering::Relaxed);
+        self.said("the line is back");
+    }
+
+    fn said(&self, what: &str) {
+        self.seen
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push(what.to_owned());
     }
 
     /// The QEMU network the machine's card is put on to reach it.

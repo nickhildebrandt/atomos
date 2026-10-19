@@ -86,7 +86,7 @@ Validate examples/office-gateway.atomos.yaml · 6 steps
 │ Description   Gateway and app host for the Berlin office                                         │
 │ Packages      3                                                                                  │
 │ Users         1                                                                                  │
-│ Expectations  167                                                                                │
+│ Expectations  168                                                                                │
 │ Build steps   23                                                                                 │
 │ Secrets       1 named; no vault at examples/office-gateway.atomos.vault                          │
 │ Vault         opened by the TPM, sealed by the installer to this machine's boot measurements     │
@@ -650,6 +650,8 @@ test's copy of the vault, so it needs the vault as [a vault opened at
 boot](#a-vault) does — and nothing else, and it carries what the session
 carries to the prober, which stands beyond it as the world and its name server
 (the addresses are [the specification's](boot/testd.md#a-network-dialed-by-pppoe)).
+It asks for the password by PAP, and by CHAP where the image asks for that
+instead, as a provider's concentrator takes either.
 What the provider saw is kept beside what both machines said when a claim does
 not hold. A network that dials on a wire it shares with another is refused: the
 provider stands on a wire of its own.

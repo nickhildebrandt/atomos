@@ -18,7 +18,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::Duration;
 
-use atomos_pppoe::Concentrator;
+use atomos_pppoe::{Concentrator, Proof, Terms};
 use atomos_testkit::qemu::{
     Card, Disk, Firmware, MEMORY, Machine, NETWORK_CARD, SNAKEOIL_CERTIFICATE, SNAKEOIL_KEY,
     SNAKEOIL_PASSPHRASE, plain, workspace,
@@ -1634,13 +1634,17 @@ const VAULTED_OFFICE: Card<'static> = Card {
 };
 
 /// The provider its PPPoE session dials: the account the fixture names, and
-/// the password the test puts in its vault -- the only ones it lets in.
-fn its_provider(at: &Path) -> Concentrator {
+/// the password the test puts in its vault -- the only ones it lets in, by
+/// `proof` first.
+fn its_provider(at: &Path, proof: Proof) -> Concentrator {
     Concentrator::start(
         at,
-        "atomos",
-        secrecy::SecretBox::new(Box::from(&b"the ISP's password"[..])),
-        false,
+        Terms {
+            account: "atomos".to_owned(),
+            password: secrecy::SecretBox::new(Box::from(&b"the ISP's password"[..])),
+            proof,
+            beyond: false,
+        },
     )
     .unwrap_or_else(|why| panic!("the provider: {why}"))
 }
@@ -1795,7 +1799,7 @@ fn a_virtual_machine_opens_its_vault_from_its_hypervisor() {
     let file = at.join("vaulted.qcow2");
     std::fs::write(&file, &disk).expect("a writable disk file");
 
-    let provider = its_provider(&at);
+    let provider = its_provider(&at, Proof::Pap);
     let mut machine = Machine::boot_disk_credited(
         &Firmware::find(),
         tested(&file, &started_from(&at)),
@@ -2106,7 +2110,7 @@ fn a_machine_asks_for_its_vault_s_passphrase_until_it_is_the_one() {
     let file = at.join("asking.qcow2");
     std::fs::write(&file, &disk).expect("a writable disk file");
 
-    let provider = its_provider(&at);
+    let provider = its_provider(&at, Proof::Pap);
     let machine = Machine::boot_disk_credited(
         &Firmware::find(),
         tested(&file, &started_from(&at)),
@@ -2863,6 +2867,78 @@ fn atomos_test_opens_a_copy_of_the_vault_and_never_the_operator_s() {
 
 /// A machine that dials its provider (Q-157).
 const DIALING_CONFIGURATION: &str = "tests/fixtures/dialing.atomos.yaml";
+
+#[test]
+fn a_machine_dials_again_when_its_provider_hangs_up_or_its_line_dies() {
+    // Q-157's ugly cases on a booted machine: a provider that asks for CHAP,
+    // hangs up, and whose line goes dead and comes back. Each time the
+    // machine dials again, and each session after the first has the next
+    // address, as a provider's do.
+    let at = workspace("dials-again");
+    let configuration = at.join("dialing.atomos.yaml");
+    std::fs::write(
+        &configuration,
+        std::fs::read_to_string(DIALING_CONFIGURATION).expect("the fixture"),
+    )
+    .expect("a writable configuration");
+    let named = configuration.as_os_str();
+    atomos_typed(
+        &["vault".as_ref(), "init".as_ref(), named],
+        &[PASSPHRASE, PASSPHRASE],
+    );
+    atomos_typed(
+        &["vault".as_ref(), "set".as_ref(), named, "isp".as_ref()],
+        &[PASSPHRASE, "the ISP's password"],
+    );
+    let disk = build_from(&at, &configuration.display().to_string());
+    let file = at.join("dialing.qcow2");
+    std::fs::write(&file, &disk).expect("a writable disk file");
+
+    let provider = its_provider(&at, Proof::Chap);
+    let _machine = Machine::boot_disk_credited(
+        &Firmware::find(),
+        tested(&file, &started_from(&at)),
+        &at,
+        2048,
+        &[Card {
+            netdev: provider.netdev(),
+            ..VAULTED_CARD
+        }],
+        &[("atomos.vault", PASSPHRASE)],
+    );
+    let session = |address: &str| format!("IPCP up, the machine at {address}");
+    provider_saw(&provider, &session("203.0.113.2"), Duration::from_mins(4));
+    assert!(
+        provider.seen().contains(&"CHAP accepted".to_owned()),
+        "it proved who it is by CHAP: {:?}",
+        provider.seen()
+    );
+
+    // Hung up: dialed again at once, and handed the next address.
+    provider.hang_up();
+    provider_saw(&provider, &session("203.0.113.3"), Duration::from_mins(2));
+
+    // A dead line: noticed by the machine within its keepalive's half a
+    // minute -- without one it never was -- which goes looking for a
+    // provider again, and once the line is back, dials it.
+    provider.go_silent();
+    provider_saw(&provider, "unanswered: PADI", Duration::from_mins(2));
+    provider.speak_again();
+    provider_saw(&provider, &session("203.0.113.4"), Duration::from_mins(2));
+}
+
+/// Wait until the provider saw `step`, or fail with what it saw.
+fn provider_saw(provider: &Concentrator, step: &str, patience: Duration) {
+    let started = std::time::Instant::now();
+    while !provider.seen().iter().any(|seen| seen == step) {
+        assert!(
+            started.elapsed() < patience,
+            "the provider did not see {step:?} within {patience:?}: {:?}",
+            provider.seen()
+        );
+        std::thread::sleep(Duration::from_secs(1));
+    }
+}
 
 #[test]
 fn atomos_test_stands_a_provider_in_front_of_a_network_the_image_dials() {

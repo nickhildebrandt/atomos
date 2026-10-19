@@ -586,11 +586,16 @@ fn providers(
             })?;
             let at = run.join(format!("provider{index}"));
             std::fs::create_dir_all(&at).with_context(|| format!("creating {}", at.display()))?;
+            // PAP asked for first, and CHAP taken where the image asks for
+            // it instead: an image's configuration may refuse either.
             let concentrator = atomos_pppoe::Concentrator::start(
                 &at,
-                &provider.account,
-                SecretBox::new(Box::from(password.expose_secret().as_slice())),
-                true,
+                atomos_pppoe::Terms {
+                    account: provider.account.clone(),
+                    password: SecretBox::new(Box::from(password.expose_secret().as_slice())),
+                    proof: atomos_pppoe::Proof::Pap,
+                    beyond: true,
+                },
             )
             .with_context(|| format!("standing a provider in front of {network}"))?;
             Ok((wire, concentrator))

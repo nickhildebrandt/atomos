@@ -374,16 +374,16 @@ fn a_pppoe_session_has_the_network_s_name_and_what_it_runs_over_a_name_of_its_ow
     }
     let session = &file(&files, &format!("{KEYFILES}/external.nmconnection")).contents;
     for line in [
-        "type=pppoe\n",
-        "interface-name=external\n",
+        "type=pppoe\ninterface-name=external\nautoconnect-retries=0\n",
         "[pppoe]\nparent=external_port\nusername=isp-user@provider\npassword-flags=1\n",
-        "[ipv4]\nmethod=auto\n",
+        // Asked whether its line is there, and nothing refused: negotiated.
+        "[ppp]\nlcp-echo-interval=10\nlcp-echo-failure=3\n\n[ipv4]\nmethod=auto\n",
         "[ipv6]\nmethod=disabled\n",
     ] {
         assert!(session.contains(line), "{line:?} in {session}");
     }
     assert!(!session.contains("never-default"), "the way out: {session}");
-    assert!(!session.contains("[ppp]"), "negotiated: {session}");
+    assert!(!session.contains("refuse-"), "negotiated: {session}");
     assert!(!session.contains("password="), "no secret: {session}");
 }
 
@@ -470,8 +470,9 @@ fn a_chosen_way_of_proving_it_refuses_every_other() {
     .contents;
     assert!(
         session.ends_with(
-            "[ppp]\nrefuse-eap=true\nrefuse-pap=true\nrefuse-chap=true\nrefuse-mschap=true\n\n\
-             [ipv4]\nmethod=auto\n\n[ipv6]\nmethod=disabled\n"
+            "[ppp]\nlcp-echo-interval=10\nlcp-echo-failure=3\nrefuse-eap=true\nrefuse-pap=true\n\
+             refuse-chap=true\nrefuse-mschap=true\n\n[ipv4]\nmethod=auto\n\n[ipv6]\n\
+             method=disabled\n"
         ),
         "{session}"
     );

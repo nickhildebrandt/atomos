@@ -8,7 +8,7 @@ use std::os::unix::net::UnixDatagram;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use atomos_pppoe::{BEYOND, Concentrator, MACHINE, PROVIDER};
+use atomos_pppoe::{BEYOND, Concentrator, MACHINE, PROVIDER, Proof, Terms};
 use secrecy::SecretBox;
 
 const CARD: [u8; 6] = [0x52, 0x54, 0x00, 0x00, 0x03, 0x01];
@@ -102,6 +102,16 @@ fn arp(operation: u16, sender: [u8; 6], from: [u8; 4], target: [u8; 6], to: [u8;
     .concat()
 }
 
+/// A provider that lets in `atomos` with the ISP's password, by PAP.
+fn terms(beyond: bool) -> Terms {
+    Terms {
+        account: "atomos".to_owned(),
+        password: SecretBox::new(Box::from(&b"the ISP's password"[..])),
+        proof: Proof::Pap,
+        beyond,
+    }
+}
+
 fn at(name: &str) -> PathBuf {
     let at = std::env::temp_dir().join(format!("atomos-pppoe-{name}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&at);
@@ -136,13 +146,7 @@ fn bring_up(machine: &Card) {
 #[test]
 fn a_session_carries_ip_to_the_world_beyond_and_back() {
     let at = at("beyond");
-    let concentrator = Concentrator::start(
-        &at,
-        "atomos",
-        SecretBox::new(Box::from(&b"the ISP's password"[..])),
-        true,
-    )
-    .expect("started");
+    let concentrator = Concentrator::start(&at, terms(true)).expect("started");
     let machine = Card::of(concentrator.netdev());
     let world = Card::of(concentrator.beyond_netdev().expect("a world beyond"));
     bring_up(&machine);
@@ -186,7 +190,10 @@ fn a_session_carries_ip_to_the_world_beyond_and_back() {
     assert_eq!(&into[22..], &back[..]);
 
     let seen = concentrator.seen();
-    assert!(seen.contains(&"IPCP up".to_owned()), "{seen:?}");
+    assert!(
+        seen.contains(&"IPCP up, the machine at 203.0.113.2".to_owned()),
+        "{seen:?}"
+    );
     assert!(
         seen.iter()
             .any(|line| line.starts_with("the world beyond at ")),
@@ -204,13 +211,7 @@ fn a_session_carries_ip_to_the_world_beyond_and_back() {
 #[test]
 fn without_a_world_beyond_the_session_comes_up_and_carries_nothing() {
     let at = at("alone");
-    let concentrator = Concentrator::start(
-        &at,
-        "atomos",
-        SecretBox::new(Box::from(&b"the ISP's password"[..])),
-        false,
-    )
-    .expect("started");
+    let concentrator = Concentrator::start(&at, terms(false)).expect("started");
     assert_eq!(concentrator.beyond_netdev(), None);
     let machine = Card::of(concentrator.netdev());
     bring_up(&machine);
@@ -227,6 +228,60 @@ fn without_a_world_beyond_the_session_comes_up_and_carries_nothing() {
         .expect("a timeout");
     let mut frame = [0u8; 64];
     assert!(machine.socket.recv(&mut frame).is_err(), "nothing back");
+    drop(concentrator);
+    let _ = std::fs::remove_dir_all(&at);
+}
+
+#[test]
+fn a_provider_that_hangs_up_says_so_and_a_dead_line_answers_nothing_until_it_is_back() {
+    let at = at("ugly");
+    let concentrator = Concentrator::start(&at, terms(false)).expect("started");
+    let machine = Card::of(concentrator.netdev());
+    bring_up(&machine);
+
+    // Hung up: LCP told, then the session ended, on the machine's wire.
+    concentrator.hang_up();
+    let told = machine.receive();
+    assert_eq!(
+        (&told[12..14], &told[20..22], told[22]),
+        (&[0x88, 0x64][..], &[0xc0, 0x21][..], 5),
+        "LCP's terminate request"
+    );
+    let ended = machine.receive();
+    assert_eq!(
+        (&ended[12..14], ended[15]),
+        (&[0x88, 0x63][..], 0xa7),
+        "PADT"
+    );
+
+    // A dead line: the machine's question whether it is there goes
+    // unanswered, and is seen; once it is back, it is answered again.
+    concentrator.go_silent();
+    machine.send(&ethernet([0xff; 6], CARD, 0x8863, &pppoe(0x09, 0, &[])));
+    machine
+        .socket
+        .set_read_timeout(Some(Duration::from_millis(300)))
+        .expect("a timeout");
+    let mut frame = [0u8; 64];
+    assert!(machine.socket.recv(&mut frame).is_err(), "nothing back");
+    concentrator.speak_again();
+    machine
+        .socket
+        .set_read_timeout(Some(Duration::from_secs(5)))
+        .expect("a timeout");
+    machine.send(&ethernet([0xff; 6], CARD, 0x8863, &pppoe(0x09, 0, &[])));
+    let offered = machine.until(|frame| frame[12..14] == [0x88, 0x63]);
+    assert_eq!(offered[15], 0x07, "PADO");
+
+    let seen = concentrator.seen();
+    for step in [
+        "hung up session 1",
+        "the line went dead",
+        "unanswered: PADI",
+        "the line is back",
+    ] {
+        assert!(seen.contains(&step.to_owned()), "{step}: {seen:?}");
+    }
     drop(concentrator);
     let _ = std::fs::remove_dir_all(&at);
 }

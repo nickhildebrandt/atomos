@@ -3,18 +3,18 @@
 //! The provider's side towards the world beyond it: the second wire, where
 //! the prober stands for everything outside.
 //!
-//! The concentrator answers there for the machine's address, as a provider's
-//! router answers for its customers' -- ARP (RFC 826) for [`MACHINE`] and for
-//! its own -- and hands what the session carries to the world's card, asking
-//! it by ARP first where it is not known yet. What the world sends the machine
-//! goes into the session. It carries IP as a link does: it forwards nothing
-//! else, and routes nothing.
+//! The concentrator answers there for the machine's address -- the one its
+//! session has now, while it carries IP -- as a provider's router answers for
+//! its customers', ARP (RFC 826), and for its own, and hands what the session
+//! carries to the world's card, asking it by ARP first where it is not known
+//! yet. What the world sends the machine goes into the session. It carries IP
+//! as a link does: it forwards nothing else, and routes nothing.
 
 use std::net::Ipv4Addr;
 use std::sync::PoisonError;
 
 use crate::frame::{ethernet, ethernet_frame};
-use crate::{BEYOND, MACHINE, PROVIDER, Seen};
+use crate::{BEYOND, PROVIDER, Seen};
 
 /// The concentrator's hardware address on the world's wire: locally
 /// administered, and not the one it has on the machine's.
@@ -67,19 +67,24 @@ impl Beyond {
     }
 
     /// What answers `frame`, from the world: the frames to send back on its
-    /// wire, and the IP packets for the session.
-    pub(crate) fn answer(&mut self, frame: &[u8]) -> (Vec<Vec<u8>>, Vec<Vec<u8>>) {
+    /// wire, and the IP packets for the session -- whose machine is at
+    /// `machine` while it carries IP, and nowhere otherwise.
+    pub(crate) fn answer(
+        &mut self,
+        frame: &[u8],
+        machine: Option<Ipv4Addr>,
+    ) -> (Vec<Vec<u8>>, Vec<Vec<u8>>) {
         let Some((source, ethertype, payload)) = ethernet(frame) else {
             return (Vec::new(), Vec::new());
         };
         match ethertype {
-            ARP => (self.arp(source, payload), Vec::new()),
+            ARP => (self.arp(source, payload, machine), Vec::new()),
             IPV4 if frame.get(..6) == Some(&OURS[..]) => {
                 let Some(packet) = ipv4(payload) else {
                     return (Vec::new(), Vec::new());
                 };
                 let learned = self.learn(source);
-                let into = (destination(packet) == Some(MACHINE))
+                let into = (machine.is_some() && destination(packet) == machine)
                     .then(|| packet.to_vec())
                     .into_iter()
                     .collect();
@@ -90,9 +95,9 @@ impl Beyond {
     }
 
     /// An ARP packet from `source`: answered where it asks for an address
-    /// the concentrator stands for; learned from where the world says where
-    /// it is.
-    fn arp(&mut self, source: [u8; 6], payload: &[u8]) -> Vec<Vec<u8>> {
+    /// the concentrator stands for -- its own, and the machine's at
+    /// `machine` -- learned from where the world says where it is.
+    fn arp(&mut self, source: [u8; 6], payload: &[u8], machine: Option<Ipv4Addr>) -> Vec<Vec<u8>> {
         let Some((operation, sender, sender_address, target_address)) = arp_of(payload) else {
             return Vec::new();
         };
@@ -101,7 +106,7 @@ impl Beyond {
         } else {
             Vec::new()
         };
-        if operation == REQUEST && (target_address == MACHINE || target_address == PROVIDER) {
+        if operation == REQUEST && (Some(target_address) == machine || target_address == PROVIDER) {
             out.push(ethernet_frame(
                 source,
                 OURS,
@@ -194,6 +199,7 @@ fn hardware(card: [u8; 6]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::MACHINE;
 
     const WORLD: [u8; 6] = [0x52, 0x54, 0x00, 0x00, 0x31, 0x01];
 
@@ -220,7 +226,7 @@ mod tests {
         );
         // Its answer: what waited goes to it, and what follows straight there.
         let answered = ethernet_frame(OURS, WORLD, ARP, &arp(REPLY, WORLD, BEYOND, OURS, PROVIDER));
-        let (back, into) = beyond.answer(&answered);
+        let (back, into) = beyond.answer(&answered, Some(MACHINE));
         assert_eq!(into, Vec::<Vec<u8>>::new());
         assert_eq!(back, [ethernet_frame(WORLD, OURS, IPV4, &first)]);
         let second = packet(MACHINE, BEYOND);
@@ -239,7 +245,7 @@ mod tests {
             ARP,
             &arp(REQUEST, WORLD, BEYOND, [0; 6], MACHINE),
         );
-        let (replies, into) = beyond.answer(&question);
+        let (replies, into) = beyond.answer(&question, Some(MACHINE));
         assert_eq!(into, Vec::<Vec<u8>>::new());
         let (_, _, reply) = ethernet(&replies[0]).expect("a frame");
         assert_eq!(&replies[0][..6], &WORLD);
@@ -257,29 +263,60 @@ mod tests {
                 Ipv4Addr::new(203, 0, 113, 9),
             ),
         );
-        assert_eq!(beyond.answer(&elsewhere).0, Vec::<Vec<u8>>::new());
+        assert_eq!(
+            beyond.answer(&elsewhere, Some(MACHINE)).0,
+            Vec::<Vec<u8>>::new()
+        );
 
         // A packet for the machine, padded to Ethernet's least: into the
         // session, without the padding; one for anybody else, nowhere.
         let for_it = packet(Ipv4Addr::new(9, 9, 9, 9), MACHINE);
         let mut padded = for_it.clone();
         padded.resize(46, 0);
-        let (_, into) = beyond.answer(&ethernet_frame(OURS, WORLD, IPV4, &padded));
+        let (_, into) = beyond.answer(&ethernet_frame(OURS, WORLD, IPV4, &padded), Some(MACHINE));
         assert_eq!(into, [for_it]);
-        let (_, into) = beyond.answer(&ethernet_frame(
-            OURS,
-            WORLD,
-            IPV4,
-            &packet(BEYOND, Ipv4Addr::new(10, 0, 0, 1)),
-        ));
+        let (_, into) = beyond.answer(
+            &ethernet_frame(
+                OURS,
+                WORLD,
+                IPV4,
+                &packet(BEYOND, Ipv4Addr::new(10, 0, 0, 1)),
+            ),
+            Some(MACHINE),
+        );
         assert_eq!(into, Vec::<Vec<u8>>::new());
         // Not to us: not ours to take.
-        let (_, into) = beyond.answer(&ethernet_frame(
-            WORLD,
-            WORLD,
-            IPV4,
-            &packet(BEYOND, MACHINE),
-        ));
+        let (_, into) = beyond.answer(
+            &ethernet_frame(WORLD, WORLD, IPV4, &packet(BEYOND, MACHINE)),
+            Some(MACHINE),
+        );
+        assert_eq!(into, Vec::<Vec<u8>>::new());
+    }
+
+    #[test]
+    fn it_answers_for_the_address_the_session_has_now_and_for_none_while_none_is_up() {
+        let mut beyond = Beyond::new(Seen::default());
+        let asking = |address| {
+            ethernet_frame(
+                BROADCAST,
+                WORLD,
+                ARP,
+                &arp(REQUEST, WORLD, BEYOND, [0; 6], address),
+            )
+        };
+        let next = Ipv4Addr::new(203, 0, 113, 3);
+        // A second session's: its address answered for, the first's no more.
+        assert_eq!(beyond.answer(&asking(next), Some(next)).0.len(), 1);
+        assert_eq!(
+            beyond.answer(&asking(MACHINE), Some(next)).0,
+            Vec::<Vec<u8>>::new()
+        );
+        let for_it = packet(BEYOND, next);
+        let (_, into) = beyond.answer(&ethernet_frame(OURS, WORLD, IPV4, &for_it), Some(next));
+        assert_eq!(into, std::slice::from_ref(&for_it));
+        // Between sessions: nobody's, and nothing goes into one.
+        assert_eq!(beyond.answer(&asking(next), None).0, Vec::<Vec<u8>>::new());
+        let (_, into) = beyond.answer(&ethernet_frame(OURS, WORLD, IPV4, &for_it), None);
         assert_eq!(into, Vec::<Vec<u8>>::new());
     }
 }

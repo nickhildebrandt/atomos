@@ -447,6 +447,24 @@ fn pppoe(config: &Config, network: &Network) -> Vec<Expectation> {
                 needle: "1".to_owned(),
             },
         },
+        // A line that answers nothing is a line gone, and dialed again
+        // however long it is gone: asked every ten seconds, given up after
+        // three unanswered, retried for ever -- as the profile writer writes
+        // it. That the machine then does is the provider's ugly cases'.
+        Expectation {
+            breaker: modified(name, "ppp.lcp-echo-failure 0"),
+            id: format!("networks:pppoe_keepalive/{name}"),
+            level: Level::Two,
+            origin: Origin::declared("networks.address", network.address.defined.line()),
+            check: answers(
+                &format!(
+                    "nmcli -g ppp.lcp-echo-interval,ppp.lcp-echo-failure,connection.\
+                     autoconnect-retries connection show {}",
+                    quoted(name)
+                ),
+                "10\n3\n0",
+            ),
+        },
         // What was agreed about how to prove it. Absent means negotiate:
         // nothing is refused, and the stronger method wins because the other
         // end offers it.
@@ -564,12 +582,13 @@ fn session(config: &Config, network: &Network) -> Vec<Expectation> {
 
 /// What a chosen method means in the negative, as the lines `nmcli -g` adds
 /// after the profile's name: everything else is refused. Nothing chosen
-/// refuses nothing, which is what negotiating is, and adds no line.
+/// refuses nothing, which is what negotiating is -- and says so, as the
+/// profile always has its `[ppp]`, which asks whether the line is there.
 fn refusals(method: Option<Authentication>) -> String {
-    let Some(chosen) = method else {
-        return String::new();
+    let refused = |this: Authentication| match method {
+        Some(chosen) if chosen != this => "yes",
+        _ => "no",
     };
-    let refused = |this: Authentication| if chosen == this { "no" } else { "yes" };
     format!(
         "\n{}\n{}\n{}",
         refused(Authentication::Pap),

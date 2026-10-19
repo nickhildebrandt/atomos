@@ -2584,15 +2584,24 @@ fn a_pppoe_connection_claims_its_account_and_that_it_holds_no_password() {
         Check::CommandOutputContains { needle, .. } if needle == "1"
     ));
 
-    // Nothing chosen refuses nothing, which is what negotiating is: no
-    // `[ppp]` in the profile, NetworkManager's defaults, and `nmcli -g` with
-    // the profile's name to say and nothing else -- measured on a booted
-    // machine. A profile that is not there says nothing at all.
+    // Nothing chosen refuses nothing, which is what negotiating is: the
+    // profile's `[ppp]` -- which asks whether the line is there -- refusing
+    // nothing, and `nmcli -g` saying so after the profile's name. A profile
+    // that is not there says nothing at all, and an empty line after the
+    // answer is not the answer.
     let negotiated = by_id("networks:pppoe_authentication/wan");
     assert_eq!(negotiated.origin.line, None, "it came from a default");
-    assert!(decides(&negotiated.check, "nmcli", "wan"));
+    assert!(decides(&negotiated.check, "nmcli", "wan\nno\nno\nno"));
+    assert!(!decides(&negotiated.check, "nmcli", "wan"));
     assert!(!decides(&negotiated.check, "nmcli", ""));
     assert!(!decides(&negotiated.check, "nmcli", "wan\nno\nyes\nyes"));
+    assert!(!decides(&negotiated.check, "nmcli", "wan\nno\nno\nno\n"));
+
+    // And the line asked whether it is there, given up when it is not, and
+    // dialed again for ever.
+    let kept = by_id("networks:pppoe_keepalive/wan");
+    assert!(decides(&kept.check, "nmcli", "10\n3\n0"));
+    assert!(!decides(&kept.check, "nmcli", "0\n0\n-1"));
 }
 
 #[test]

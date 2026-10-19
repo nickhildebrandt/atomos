@@ -516,17 +516,33 @@ fn link(name: &str, port: &str) -> File {
     }
 }
 
-/// A chosen way of proving who it is, in the negative: every other way is
-/// refused -- the two older Microsoft and EAP ones included, which the
-/// configuration does not offer. Nothing chosen refuses nothing, which is what
-/// negotiating is.
-fn refusals(chosen: Option<Authentication>) -> String {
+/// How often a session asks whether its line is there, in seconds, and how
+/// many unanswered questions mean it is gone: what the `networks` claims ask
+/// of NetworkManager (`networks:pppoe_keepalive`).
+const KEEPALIVE_INTERVAL: u32 = 10;
+const KEEPALIVE_FAILURES: u32 = 3;
+
+/// A session's PPP: a line that answers nothing is a line gone -- asked
+/// every ten seconds whether it is there, and given up after three
+/// unanswered, so that it is dialed again within half a minute. Without it
+/// pppd asks nothing, and a provider whose line dies without a word leaves
+/// the machine on a session that carries nothing, for good (found by the
+/// provider's ugly cases, Q-157).
+///
+/// And a chosen way of proving who it is, in the negative: every other way
+/// is refused -- the two older Microsoft and EAP ones included, which the
+/// configuration does not offer. Nothing chosen refuses nothing, which is
+/// what negotiating is.
+fn ppp(chosen: Option<Authentication>) -> String {
+    let mut section = format!(
+        "\n[ppp]\nlcp-echo-interval={KEEPALIVE_INTERVAL}\nlcp-echo-failure={KEEPALIVE_FAILURES}\n"
+    );
     let Some(chosen) = chosen else {
-        return String::new();
+        return section;
     };
     // Only what is refused: the rest is NetworkManager's default, which it
     // would not write back.
-    let mut section = "\n[ppp]\nrefuse-eap=true\n".to_owned();
+    section.push_str("refuse-eap=true\n");
     for (method, key) in [
         (Authentication::Pap, "refuse-pap"),
         (Authentication::Chap, "refuse-chap"),
@@ -561,6 +577,11 @@ fn keyfile(machine: &str, network: &Declared, kind: &Kind<'_>) -> File {
             Kind::Pppoe { .. } => "pppoe",
         }
     );
+    // A session dialed again however long its line is gone: NetworkManager
+    // gives up after four tries otherwise, and waits five minutes.
+    if matches!(kind, Kind::Pppoe { .. }) {
+        contents.push_str("autoconnect-retries=0\n");
+    }
     match kind {
         Kind::Ethernet => {}
         Kind::Bond(bond) => {
@@ -578,7 +599,7 @@ fn keyfile(machine: &str, network: &Declared, kind: &Kind<'_>) -> File {
                     contents,
                     "\n[pppoe]\nparent={over}\nusername={username}\npassword-flags=1\n"
                 );
-                contents.push_str(&refusals(*authentication));
+                contents.push_str(&ppp(*authentication));
             }
         }
         Kind::Vlan { id, parent } => {

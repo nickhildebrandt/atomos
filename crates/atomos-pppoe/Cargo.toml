@@ -8,6 +8,9 @@ license.workspace = true
 repository.workspace = true
 
 [dependencies]
+# CHAP's MD5, and its challenges' randomness: OpenSSL, the one cryptography
+# library (Q-204, decision 0040).
+openssl = "0.10.81"
 # The account's password, held where it is wiped when the concentrator stops.
 secrecy = "0.10.3"
 
