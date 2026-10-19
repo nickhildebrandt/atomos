@@ -116,6 +116,13 @@ login's three empty, and every claim of the machine holding again.
   login.
 - Not root: the one account that cleans up after the rest sees the machine's
   own directories.
+- A service is no different: its private `/tmp` was a directory in the
+  machine's, and its `/dev/shm` the machine's own. Every unit's baseline now
+  gives it a tmpfs of its own for `/tmp` and `/var/tmp` together and another
+  for `/dev/shm`, a tenth of the memory each — `PrivateTmp=disconnected`,
+  whose tmpfs systemd bounds so itself, and `TemporaryFileSystem=/dev/shm` —
+  as a service declared here, NetworkManager and chrony see on a booted
+  machine.
 - What stays is a login's home on the overlay: counted against its login and
   then `user.slice`, and kept until the next boot. A login that fills its home holds the other
   logins to what is left of the quarter; the services are untouched.

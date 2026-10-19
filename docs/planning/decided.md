@@ -786,7 +786,10 @@ machine runs.
   which holds a quarter, none of it in swap, with a `/tmp`, `/var/tmp` and
   `/dev/shm` of its own, a tenth each —
   no kernel quota on tmpfs in Debian's kernel, so a tmpfs per login instead.
-  Next: each service's, and the overlay's.
+  **And for every service**: its `/tmp` and `/var/tmp` one tmpfs of its own and
+  its `/dev/shm` another, a tenth of the memory each, gone when it stops
+  (`PrivateTmp=disconnected` in the baseline). Next: a field to raise a
+  service's, and the overlay's.
 
 ### Dependencies
 

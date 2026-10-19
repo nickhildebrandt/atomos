@@ -518,7 +518,13 @@ const BASELINE: &[(&str, &str)] = &[
     // The filesystem is read-only except for what the service was given.
     ("ProtectSystem", "strict"),
     ("ProtectHome", "yes"),
-    ("PrivateTmp", "yes"),
+    // What it writes to its temporary directories is its own, in a file
+    // system in memory of its own -- a tenth of the memory, systemd's own
+    // bound for one -- and gone when it stops; and so is the memory it
+    // shares between its processes. Neither is the machine's, where one
+    // service could fill half the memory for everybody (Q-229).
+    ("PrivateTmp", "disconnected"),
+    ("TemporaryFileSystem", "/dev/shm:mode=1777"),
     // A process table with nothing else in it.
     ("ProtectProc", "invisible"),
     ("ProcSubset", "pid"),
@@ -1845,11 +1851,17 @@ mod tests {
         // show`; it lives with the configuration, which cannot see this list,
         // so the two are held together here. Everything but the system call
         // filter, whose expansion systemd decides.
+        // `PrivateTmp=` is shown as a yes or a no, and the word it was
+        // written with as `PrivateTmpEx=`.
         let written: Vec<(&str, &str)> = BASELINE
             .iter()
             .copied()
             .filter(|(directive, _)| {
                 !directive.starts_with("SystemCall") || *directive == "SystemCallArchitectures"
+            })
+            .map(|(directive, value)| match directive {
+                "PrivateTmp" => ("PrivateTmpEx", value),
+                _ => (directive, value),
             })
             .collect();
         let mut claimed = atomos_config::expectations::BASELINE_AS_SYSTEMD_SHOWS.to_vec();

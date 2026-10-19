@@ -88,7 +88,8 @@ DeviceAllow=/dev/tty1 rw
 NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=yes
-PrivateTmp=yes
+PrivateTmp=disconnected
+TemporaryFileSystem=/dev/shm:mode=1777
 ProtectProc=invisible
 ProtectKernelTunables=yes
 ProtectKernelModules=yes

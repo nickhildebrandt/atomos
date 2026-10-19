@@ -103,6 +103,7 @@ fn one(config: &Config, service: &Service) -> Vec<Expectation> {
     ];
 
     out.push(hardened(service));
+    out.push(temporary(service));
     out.extend(runs_as(service));
     out.extend(isolated(service));
 
@@ -135,6 +136,43 @@ fn one(config: &Config, service: &Service) -> Vec<Expectation> {
     out
 }
 
+/// What the running service writes to its temporary directories and shares
+/// between its processes, as the kernel holds it in the service's own mount
+/// namespace: a file system in memory of its own for each, a tenth of the
+/// memory -- the machine's `/tmp` and `/dev/shm` are half of it (Q-229).
+fn temporary(service: &Service) -> Expectation {
+    let name = &service.name.value;
+    let unit = quoted(&format!("{name}.service"));
+    let script = format!(
+        "pid=$(systemctl show --property=MainPID --value {unit}) && [ \"$pid\" -gt 0 ] && \
+         total=$(awk '/^MemTotal:/ {{ print $2 * 1024 }}' /proc/meminfo) && for directory in \
+         /tmp /var/tmp /dev/shm; do set -- $(nsenter --target \"$pid\" --mount stat -f -c '%T \
+         %b %S' \"$directory\") && [ \"$1\" = tmpfs ] && share=$(( $2 * $3 * 100 / total )) && \
+         [ \"$share\" -ge 9 ] && [ \"$share\" -le 10 ] || exit 1; done"
+    );
+    // Back to the machine's own, and the service started again in it.
+    let directory = quoted(&format!("/run/systemd/system/{name}.service.d"));
+    Expectation {
+        breaker: Breaker::Commands {
+            breaks: format!(
+                "mkdir -p {directory} && printf '[Service]\\nPrivateTmp=yes\\nTemporaryFileSystem=\\n' \
+                 > {directory}/atomos-broken.conf && systemctl daemon-reload && systemctl restart \
+                 {unit}"
+            ),
+            mends: format!(
+                "rm {directory}/atomos-broken.conf && systemctl daemon-reload && systemctl \
+                 restart {unit}"
+            ),
+        },
+        id: format!("services:temporary/{name}"),
+        level: Level::Three,
+        origin: Origin::declared("services.name", service.name.defined.line()),
+        check: Check::CommandSucceeds {
+            argv: vec!["sh".to_owned(), "-c".to_owned(), script],
+        },
+    }
+}
+
 /// The §12 baseline as systemd reads it for every service unit: the values
 /// `systemctl show` reports, one property a line. `SystemCallFilter` is not
 /// among them, because systemd prints the whole set it expands to, and that
@@ -144,7 +182,8 @@ pub const BASELINE_AS_SYSTEMD_SHOWS: &[(&str, &str)] = &[
     ("NoNewPrivileges", "yes"),
     ("ProtectSystem", "strict"),
     ("ProtectHome", "yes"),
-    ("PrivateTmp", "yes"),
+    ("PrivateTmpEx", "disconnected"),
+    ("TemporaryFileSystem", "/dev/shm:mode=1777"),
     ("ProtectProc", "invisible"),
     ("ProcSubset", "pid"),
     ("ProtectKernelTunables", "yes"),

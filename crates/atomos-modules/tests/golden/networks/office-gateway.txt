@@ -106,7 +106,8 @@ nameserver 127.0.0.1
 NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=yes
-PrivateTmp=yes
+PrivateTmp=disconnected
+TemporaryFileSystem=/dev/shm:mode=1777
 ProtectProc=invisible
 ProcSubset=pid
 ProtectKernelTunables=yes
@@ -154,7 +155,8 @@ RuntimeDirectoryPreserve=yes
 NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=yes
-PrivateTmp=yes
+PrivateTmp=disconnected
+TemporaryFileSystem=/dev/shm:mode=1777
 ProtectProc=invisible
 ProcSubset=pid
 ProtectKernelTunables=yes

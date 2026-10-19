@@ -137,7 +137,8 @@ Every unit gets these, whatever the caller asked for:
 | `NoNewPrivileges` | `yes` | No child can gain rights the parent did not have; the one that makes the others hold |
 | `ProtectSystem` | `strict` | The filesystem is read-only except for what the service was given |
 | `ProtectHome` | `yes` | |
-| `PrivateTmp` | `yes` | |
+| `PrivateTmp` | `disconnected` | What it writes to `/tmp` and `/var/tmp` is in a file system in memory of its own — a tenth of the memory, systemd's own bound for one — and gone when it stops; not a directory in the machine's `/tmp`, half of the memory, which one service could fill for everybody (Q-229, [measurement 0052](../measurements/0052-what-a-login-can-take.md)) |
+| `TemporaryFileSystem` | `/dev/shm:mode=1777` | The memory it shares between its processes likewise: a `/dev/shm` of its own, a tenth of the memory |
 | `ProtectProc`, `ProcSubset` | `invisible`, `pid` | A process table with nothing else in it |
 | `ProtectKernelTunables`, `ProtectKernelModules`, `ProtectKernelLogs` | `yes` | The kernel is not the service's business |
 | `ProtectControlGroups`, `ProtectClock`, `ProtectHostname` | `yes` | |
