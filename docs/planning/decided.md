@@ -742,7 +742,9 @@ machine runs.
   connections (about a sixteenth of the connection table) and the rate of new
   ones; on by default, measured, raisable per group. The image sets the
   connection table's size itself, to a measured value, and the ceilings are
-  fixed shares of it in the ruleset: static and claimed.
+  fixed shares of it in the ruleset: static and claimed. **Built**: the table
+  131,072 whatever the memory (measurement 0051), 8,192 connections at once
+  and 256 new a second a client, `connections:` per group.
 
 ### WireGuard
 
@@ -765,10 +767,11 @@ machine runs.
 
 - **`wtmp`, `btmp`, `lastlog` leave the image** (Q-145); `wtmp.db` stays, a
   documented exception to the journal rule. **Built.**
-- **Debian's `dbus` on every image** (Q-165).
+- **Debian's `dbus` on every image** (Q-165). **Built.**
 - **zRAM on every image**: zstd, about half the memory, measured and tuned.
   The root file system and everything without a pool lives in memory, and
-  those are the pages zRAM compresses well.
+  those are the pages zRAM compresses well. **Built**; measured and tuned
+  under load with the long run.
 - **A machine that runs for ever** (Q-229): without a pool, every service gets
   a RAM disk of its own, bounded in size, for what it writes, and the overlay's
   upper layer is bounded below what the machine needs to run. Every bound is a
@@ -778,7 +781,12 @@ machine runs.
   another persistent medium is not bounded by them — and a service that needs
   much raises its bound in the configuration; the default is sensible. Tested
   very thoroughly in both directions: nothing legitimate choked, nothing that
-  endangers the rest let through.
+  endangers the rest let through. **Built for logins** (measurement 0052):
+  each a session of its own holding a fifth of the memory, in `user.slice`,
+  which holds a quarter, none of it in swap, with a `/tmp`, `/var/tmp` and
+  `/dev/shm` of its own, a tenth each —
+  no kernel quota on tmpfs in Debian's kernel, so a tmpfs per login instead.
+  Next: each service's, and the overlay's.
 
 ### Dependencies
 

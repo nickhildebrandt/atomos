@@ -2,7 +2,8 @@
 
 //! The claims about what every image does with its memory: half of it is
 //! compressed swap, zRAM with zstd, which the running kernel is asked about
-//! -- not the file that asks for it (round 14, the system's defaults).
+//! -- not the file that asks for it (round 14, the system's defaults) -- and
+//! every login bounded, asked from inside a login (Q-229).
 
 use super::{Breaker, Check, Expectation, Level, Origin};
 
@@ -11,7 +12,7 @@ const DEVICE: &str = "/dev/zram0";
 
 /// What every image claims about its memory.
 pub(super) fn derive() -> Vec<Expectation> {
-    vec![
+    let mut out = vec![
         Expectation {
             // systemd's own unit for it, stopped and started: what swaps to
             // the device is the unit's to say.
@@ -55,6 +56,112 @@ pub(super) fn derive() -> Vec<Expectation> {
                 ),
             },
         },
+    ];
+    out.extend(logins());
+    out
+}
+
+/// The account a login is opened for, to ask what a login has: every image
+/// has it, and it is no account somebody logs in as.
+const LOGIN: &str = "nobody";
+
+/// Where the slice every login is in is counted.
+const SLICE: &str = "/sys/fs/cgroup/user.slice";
+
+/// What every login has (Q-229), each asked from inside one: a session that
+/// `su` opens, through Debian's own session, as every login's is.
+fn logins() -> Vec<Expectation> {
+    let claim = |id: &str, breaks: String, mends: String, script: String| Expectation {
+        breaker: Breaker::Commands { breaks, mends },
+        id: format!("memory:logins/{id}"),
+        level: Level::Three,
+        origin: Origin::defaulted("memory"),
+        check: Check::CommandSucceeds {
+            argv: vec![
+                "su".to_owned(),
+                "-s".to_owned(),
+                "/bin/sh".to_owned(),
+                "-c".to_owned(),
+                script,
+                LOGIN.to_owned(),
+            ],
+        },
+    };
+    // The share of the memory a number of bytes is, as a whole percentage.
+    let share = |bytes: &str| {
+        format!(
+            "share=$(( ({bytes}) * 100 / $(awk '/^MemTotal:/ {{ print $2 * 1024 }}' \
+             /proc/meminfo) ))"
+        )
+    };
+    // A tmpfs of the login's own on it, a tenth of the memory: the machine's
+    // `/tmp` and `/dev/shm` are tmpfs too, of half of it, under the login's.
+    // The file system the directory is on, as the kernel answers for it --
+    // not the mounts listed there, which are two.
+    let own = |directory: &str| {
+        format!(
+            "[ \"$(stat -f -c %T {directory})\" = tmpfs ] && {} && [ \"$share\" -ge 9 ] && \
+             [ \"$share\" -le 10 ]",
+            share(&format!("$(stat -f -c '%b * %S' {directory})"))
+        )
+    };
+    let library = "/usr/lib/x86_64-linux-gnu/security/pam_systemd.so";
+    let each = "/etc/systemd/system/session-.scope.d/20-atomos-login.conf";
+    let namespaces = "/etc/security/namespace.conf";
+    // Its line taken out of the file and put back: a class, not a tab, which
+    // ends a field of the claims' own lines.
+    let line = |directory: &str| {
+        (
+            format!("sed -i 's|^{directory}[[:space:]]|#&|' {namespaces}"),
+            format!("sed -i 's|^#\\({directory}[[:space:]]\\)|\\1|' {namespaces}"),
+        )
+    };
+    let (tmp_breaks, tmp_mends) = line("/tmp");
+    let (var_breaks, var_mends) = line("/var/tmp");
+    let (shm_breaks, shm_mends) = line("/dev/shm");
+    vec![
+        // Taken away, the session is opened with nobody to tell: PAM's
+        // `optional` goes on without the module.
+        claim(
+            "session",
+            format!("mv {library} {library}.broken"),
+            format!("mv {library}.broken {library}"),
+            "grep -q '^0::/user.slice/user-[0-9]*.slice/session-' /proc/self/cgroup".to_owned(),
+        ),
+        claim("tmp", tmp_breaks, tmp_mends, own("/tmp")),
+        claim("var_tmp", var_breaks, var_mends, own("/var/tmp")),
+        claim("dev_shm", shm_breaks, shm_mends, own("/dev/shm")),
+        // The login's own scope, as the kernel counts it: a fifth, no swap.
+        // Broken by taking the drop-in away, which the next login's scope is
+        // made without.
+        claim(
+            "each",
+            format!("mv {each} {each}.broken && systemctl daemon-reload"),
+            format!("mv {each}.broken {each} && systemctl daemon-reload"),
+            format!(
+                "scope=/sys/fs/cgroup$(sed 's/^0:://' /proc/self/cgroup) && max=$(cat \
+                 \"$scope/memory.max\") && [ \"$max\" != max ] && {} && [ \"$share\" -ge 19 ] && [ \
+                 \"$share\" -le 20 ] && [ \"$(cat \"$scope/memory.swap.max\")\" = 0 ]",
+                share("$max")
+            ),
+        ),
+        // systemd's own word for what the slice may hold, for a moment.
+        claim(
+            "bounded",
+            "systemctl set-property --runtime user.slice MemoryMax=infinity".to_owned(),
+            "systemctl set-property --runtime user.slice MemoryMax=25%".to_owned(),
+            format!(
+                "max=$(cat {SLICE}/memory.max) && [ \"$max\" != max ] && {} && [ \"$share\" -ge 24 ] \
+                 && [ \"$share\" -le 25 ]",
+                share("$max")
+            ),
+        ),
+        claim(
+            "no_swap",
+            "systemctl set-property --runtime user.slice MemorySwapMax=infinity".to_owned(),
+            "systemctl set-property --runtime user.slice MemorySwapMax=0".to_owned(),
+            format!("[ \"$(cat {SLICE}/memory.swap.max)\" = 0 ]"),
+        ),
     ]
 }
 

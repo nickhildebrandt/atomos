@@ -60,9 +60,6 @@ use crate::systemfile::{self, SystemFile};
 /// The name the configuration and the build log use.
 pub const ID: &str = "kiosk";
 
-/// What opens a login session in logind: every kiosk has one.
-const SESSION: &str = "libpam-systemd";
-
 /// The compositor, for a kiosk on Weston.
 const COMPOSITOR: &str = "weston";
 
@@ -181,7 +178,8 @@ impl Module for Kiosk {
     }
 
     fn after(&self) -> &'static [&'static str] {
-        &[systemfile::ID, systemd::ID, apt::ID]
+        // After the memory module, whose package opens the kiosk's session.
+        &[systemfile::ID, systemd::ID, apt::ID, crate::memory::ID]
     }
 
     fn steps(&self, config: &Config, _generated: &Generated) -> Result<Vec<Step>, Error> {
@@ -353,7 +351,9 @@ struct Shown<'a> {
 /// a page the browser -- with its languages, on a machine whose locale is
 /// neither American English nor no language at all.
 fn installed(locale: &str, display: Display, page: bool) -> Vec<&'static str> {
-    let mut packages = vec![SESSION];
+    // What opens its session in logind, `libpam-systemd`, is every image's:
+    // the memory module installs it for every login (Q-229).
+    let mut packages = Vec::new();
     if display == Display::Weston {
         packages.push(COMPOSITOR);
     }

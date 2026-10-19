@@ -12,8 +12,8 @@ use atomos_modulekit::rootfs::Content;
 use atomos_modulekit::sandbox::Refusing;
 use atomos_modulekit::{Rootfs, Sources};
 use atomos_modules::systemd::{
-    self, Capability, Changed, Conditions, Device, Directories, Exception, Kind, Limits, Mount,
-    Network, Restart, Runtime, Service, Session, User,
+    self, Bounded, Capability, Changed, Conditions, Device, Directories, Exception, Kind, Limits,
+    Mount, Network, Restart, Runtime, Service, Session, User,
 };
 
 /// The directives of a rendered unit, by name, with the last value winning —
@@ -1682,6 +1682,202 @@ fn what_a_change_cannot_say_as_it_was_given_is_refused() {
             "nothing is written for a refusal: {said}"
         );
     }
+}
+
+/// The logins' bounds, as the memory module lays them over `user.slice`.
+fn logins_bounded() -> Bounded<'static> {
+    Bounded {
+        unit: "user.slice",
+        name: "20-atomos-logins",
+        because: &["Every login together.", "", "None of it in swap."],
+        memory: 25,
+        swaps: false,
+    }
+}
+
+/// The drop-in `bound` writes.
+fn bounded(bounded: &Bounded<'_>) -> String {
+    let mut rootfs = Rootfs::new();
+    systemd::bound(&mut rootfs, bounded).unwrap_or_else(|error| panic!("{error}"));
+    String::from_utf8(
+        rootfs
+            .read(&format!(
+                "/etc/systemd/system/{}.d/{}.conf",
+                bounded.unit, bounded.name
+            ))
+            .expect("the drop-in is written")
+            .to_vec(),
+    )
+    .expect("a drop-in is text")
+}
+
+#[test]
+fn a_slice_is_bounded_by_a_share_of_the_memory_and_swaps_only_where_it_may() {
+    // A share, which systemd works out on the machine the image boots: the
+    // build does not know how much memory that is (Q-229).
+    let written = bounded(&logins_bounded());
+    assert!(
+        written.ends_with(
+            "# Every login together.\n#\n# None of it in swap.\n[Slice]\nMemoryMax=25%\n\
+             MemorySwapMax=0\n"
+        ),
+        "{written}"
+    );
+    let swapping = bounded(&Bounded {
+        swaps: true,
+        ..logins_bounded()
+    });
+    assert!(swapping.ends_with("[Slice]\nMemoryMax=25%\n"), "{swapping}");
+    // A scope's section is named for it, every login's by its name's start.
+    let each = bounded(&Bounded {
+        unit: "session-.scope",
+        memory: 20,
+        ..logins_bounded()
+    });
+    assert!(
+        each.ends_with("[Scope]\nMemoryMax=20%\nMemorySwapMax=0\n"),
+        "{each}"
+    );
+}
+
+#[test]
+fn what_a_bound_cannot_say_is_refused() {
+    for (refused, named) in [
+        (
+            Bounded {
+                unit: "user.service",
+                ..logins_bounded()
+            },
+            "neither a slice nor a scope",
+        ),
+        (
+            Bounded {
+                unit: "user.Slice",
+                ..logins_bounded()
+            },
+            "neither a slice nor a scope",
+        ),
+        (
+            Bounded {
+                unit: "user slice",
+                ..logins_bounded()
+            },
+            "not a unit's name",
+        ),
+        (
+            Bounded {
+                name: "20 atomos",
+                ..logins_bounded()
+            },
+            "is not a drop-in's name",
+        ),
+        (
+            Bounded {
+                because: &["two\nlines"],
+                ..logins_bounded()
+            },
+            "is not one line",
+        ),
+        (
+            Bounded {
+                memory: 0,
+                ..logins_bounded()
+            },
+            "0% is not a share of memory anything can run in",
+        ),
+        (
+            Bounded {
+                memory: 101,
+                ..logins_bounded()
+            },
+            "101% is not a share of memory anything can run in",
+        ),
+    ] {
+        let mut rootfs = Rootfs::new();
+        let said = systemd::bound(&mut rootfs, &refused)
+            .expect_err(named)
+            .to_string();
+        assert!(
+            said.contains(named) && said.contains(refused.unit),
+            "{named}: {said}"
+        );
+        assert!(
+            rootfs.entries().is_empty(),
+            "nothing is written for a refusal: {said}"
+        );
+    }
+}
+
+#[test]
+#[ignore = "an oracle: needs systemd, and the mechanism stage runs it"]
+fn systemd_reads_a_slice_s_bounds_as_a_share_of_this_machine_s_memory() {
+    use std::process::Command;
+
+    let directory = std::env::temp_dir().join(format!("atomos-bounded-{}", std::process::id()));
+    let drop_ins = directory.join("user.slice.d");
+    std::fs::create_dir_all(&drop_ins).expect("a directory for the units");
+    std::fs::write(
+        directory.join("user.slice"),
+        "[Unit]\nDescription=User and Session Slice\n",
+    )
+    .expect("the slice");
+    std::fs::write(
+        drop_ins.join("20-atomos-logins.conf"),
+        bounded(&logins_bounded()),
+    )
+    .expect("the drop-in");
+    std::fs::write(
+        directory.join("atomos-test.target"),
+        "[Unit]\nWants=user.slice\n",
+    )
+    .expect("the target");
+
+    let out = Command::new("/usr/lib/systemd/systemd")
+        .args([
+            "--test",
+            "--system",
+            "--unit=atomos-test.target",
+            "--no-pager",
+        ])
+        .env("SYSTEMD_UNIT_PATH", &directory)
+        .output()
+        .expect("systemd runs in test mode");
+    let _ = std::fs::remove_dir_all(&directory);
+    let complaints: Vec<String> = String::from_utf8_lossy(&out.stderr)
+        .lines()
+        .filter(|line| line.contains("20-atomos-logins.conf"))
+        .map(str::to_owned)
+        .collect();
+    assert!(complaints.is_empty(), "{complaints:?}");
+
+    let printed = String::from_utf8_lossy(&out.stdout);
+    let slice = printed
+        .split("→ Unit ")
+        .find(|section| section.starts_with("user.slice:"))
+        .unwrap_or_else(|| panic!("systemd did not load the slice:\n{printed}"));
+    let value = |name: &str| -> u64 {
+        slice
+            .lines()
+            .map(str::trim)
+            .find_map(|line| line.strip_prefix(&format!("{name}: ")))
+            .and_then(|value| value.parse().ok())
+            .unwrap_or_else(|| panic!("no {name} in:\n{slice}"))
+    };
+    // A quarter of what this machine has, to the page below it.
+    let total: u64 = std::fs::read_to_string("/proc/meminfo")
+        .expect("the kernel's account")
+        .lines()
+        .find_map(|line| line.strip_prefix("MemTotal:"))
+        .and_then(|kilobytes| kilobytes.trim().trim_end_matches(" kB").parse::<u64>().ok())
+        .expect("MemTotal")
+        * 1024;
+    let quarter = total / 4;
+    let max = value("MemoryMax");
+    assert!(
+        max <= quarter && quarter - max < 4096,
+        "{max} is not a quarter of {total}"
+    );
+    assert_eq!(value("MemorySwapMax"), 0, "{slice}");
 }
 
 #[test]

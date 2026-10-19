@@ -2218,6 +2218,208 @@ fn a_machine_asks_for_its_vault_s_passphrase_until_it_is_the_one() {
     every_claim_it_makes_about_itself(&said, BEHIND_THE_PROVIDER, 20);
 }
 
+// --- what a login may hold ------------------------------------------------
+
+/// A virtual machine somebody logs in to: one network, SSH on it, and in
+/// place of `{key}` a key the test makes for the occasion.
+const BOUNDED_CONFIGURATION: &str = "\
+name: bounded
+target: vm
+output: [qcow2]
+
+networks:
+  - name: lan
+    role: consumer
+    address: dhcp
+    port: pci-0000:00:10.0
+    tagged: false
+
+users:
+  - name: ada
+    ssh_keys:
+      - {key}
+
+ssh:
+  reachable_from: [lan]
+  users:
+    - name: ada
+      keys: declared
+";
+
+/// What `script` says, run by `ada` in a login of her own through `port`
+/// with `key`, and whether the login ended as the script did.
+fn logged_in(port: u16, key: &Path, script: &str) -> (bool, String) {
+    let out = Command::new("ssh")
+        .args(["-q", "-n", "-i"])
+        .arg(key)
+        .args([
+            "-o",
+            "StrictHostKeyChecking=no",
+            "-o",
+            "UserKnownHostsFile=/dev/null",
+            "-o",
+            "BatchMode=yes",
+            "-o",
+            "ConnectTimeout=10",
+            "-p",
+            &port.to_string(),
+            "ada@127.0.0.1",
+            script,
+        ])
+        .output()
+        .expect("ssh runs; the effect stage checks that it is installed");
+    (
+        out.status.success(),
+        format!(
+            "{}{}",
+            String::from_utf8_lossy(&out.stdout),
+            String::from_utf8_lossy(&out.stderr)
+        ),
+    )
+}
+
+/// The machine of [`BOUNDED_CONFIGURATION`], built with a key of its own and
+/// booted with a gibibyte, once every claim it makes held and `ada` can log
+/// in: the machine, the port its SSH is reached at, and the key.
+fn a_machine_to_log_in_to(at: &Path) -> (Machine, u16, PathBuf) {
+    let key = at.join("key");
+    let made = Command::new("ssh-keygen")
+        .args(["-q", "-t", "ed25519", "-N", "", "-C", "bounded@test", "-f"])
+        .arg(&key)
+        .status()
+        .expect("ssh-keygen runs; the effect stage checks that it is installed");
+    assert!(made.success(), "no key was made");
+    let public = std::fs::read_to_string(at.join("key.pub")).expect("its public half");
+    let configuration = at.join("bounded.atomos.yaml");
+    std::fs::write(
+        &configuration,
+        BOUNDED_CONFIGURATION.replace("{key}", public.trim()),
+    )
+    .expect("a writable configuration");
+    let disk = build_from(at, &configuration.display().to_string());
+    let file = at.join("bounded.qcow2");
+    std::fs::write(&file, &disk).expect("a writable disk file");
+
+    let port = a_free_port();
+    // Not restricted: a restricted user network hands out no name server,
+    // and the machine claims it was told one.
+    let netdev = format!("user,ipv6=off,hostfwd=tcp:127.0.0.1:{port}-:22");
+    let machine = Machine::boot_disk_wired(
+        &Firmware::find(),
+        tested(&file, &started_from(at)).asked(at),
+        at,
+        1024,
+        &[Card {
+            mac: "52:54:00:00:04:02",
+            netdev: &netdev,
+            slot: Some(0x10),
+        }],
+    );
+    let said = plain(&machine.until(&["TESTD summary"], Duration::from_secs(240)));
+    it_handed_over(&said);
+    for claim in [
+        "memory:logins/session",
+        "memory:logins/tmp",
+        "memory:logins/var_tmp",
+        "memory:logins/dev_shm",
+        "memory:logins/each",
+        "memory:logins/bounded",
+        "memory:logins/no_swap",
+    ] {
+        assert!(
+            reported(&said)
+                .iter()
+                .any(|line| line.starts_with(&format!("TESTD ok {claim} "))),
+            "{claim} was not answered:\n{}",
+            tail(&said)
+        );
+    }
+    every_claim_it_makes_about_itself(&said, &[], 20);
+
+    let until = std::time::Instant::now() + Duration::from_secs(120);
+    while !logged_in(port, &key, "true").0 {
+        assert!(
+            std::time::Instant::now() < until,
+            "nobody could log in:\n{}",
+            tail(&plain(&machine.said()))
+        );
+        std::thread::sleep(Duration::from_secs(3));
+    }
+    (machine, port, key)
+}
+
+#[test]
+fn a_login_that_fills_memory_takes_itself_down_and_nothing_else() {
+    // Q-229, measurement 0052: on a machine of 1 GiB, a login that wrote what
+    // does not compress to /tmp and /dev/shm -- each within the half of the
+    // memory Debian gives it -- took the machine down, and the kernel killed
+    // NetworkManager and the clock for it. Now each login's /tmp, /var/tmp
+    // and /dev/shm are a tenth of the memory and its own, each login holds a
+    // fifth and every login together a quarter: what fills one is told the
+    // disk is full; what fills them all is killed, and only it -- not even
+    // its account's other processes; and the machine runs on, every claim
+    // holding again.
+    let at = workspace("bounded-login");
+    let (mut machine, port, key) = a_machine_to_log_in_to(&at);
+
+    // What a login legitimately does with its /tmp, it does.
+    let (ended, kept) = logged_in(
+        port,
+        &key,
+        "head -c 50M /dev/urandom > /tmp/kept && echo kept",
+    );
+    assert!(ended && kept.contains("kept"), "{kept}");
+
+    // Past a tenth: the disk is full, for it.
+    let (_, full) = logged_in(
+        port,
+        &key,
+        "head -c 200M /dev/urandom > /tmp/fill; echo \"wrote $?\"",
+    );
+    assert!(
+        full.contains("No space left on device") && full.contains("wrote 1"),
+        "{full}"
+    );
+
+    // Past a fifth, its three together: killed, it alone.
+    let (_, filled) = logged_in(
+        port,
+        &key,
+        "for d in /tmp /var/tmp /dev/shm; do head -c 200M /dev/urandom > $d/fill; done; \
+         echo survived",
+    );
+    assert!(!filled.contains("survived"), "{filled}");
+    let killed = plain(&machine.said());
+    let kills: Vec<&str> = killed
+        .lines()
+        .filter(|line| line.contains("oom-kill:"))
+        .collect();
+    assert!(!kills.is_empty(), "nothing was killed:\n{}", tail(&killed));
+    assert!(
+        kills.iter().all(|kill| {
+            kill.contains("task_memcg=/user.slice/user-") && kill.contains(".slice/session-")
+        }),
+        "the kernel killed outside the login that filled what it may hold:\n{}",
+        kills.join("\n")
+    );
+
+    // And what it wrote went with it: the next login has all of its own,
+    // and the machine runs on -- every claim holding again.
+    let (ended, after) = logged_in(
+        port,
+        &key,
+        "df --output=used -B1M /tmp /var/tmp /dev/shm | tail -n +2 | tr -s ' \n' ' '",
+    );
+    assert!(ended, "nobody could log in after it:\n{after}");
+    assert!(
+        after.split_whitespace().all(|used| used == "0"),
+        "what the login that was killed wrote is still there: {after}"
+    );
+    let again = plain(&machine.ask_again(Duration::from_mins(3)));
+    every_claim_it_makes_about_itself(&again, &[], 20);
+    drop(machine);
+}
+
 // --- the prober ------------------------------------------------------------
 
 /// A gateway with three networks, each on a card of its own, the cards in the

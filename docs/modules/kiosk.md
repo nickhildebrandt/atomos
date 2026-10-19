@@ -55,9 +55,11 @@ What it takes from elsewhere, and what it decides from that:
 
 ## Prerequisites
 
-[`apt`](apt.md) installs `libpam-systemd` for every kiosk, `weston` for one on
-Weston, and `chromium` — with `chromium-l10n` where the locale asks — for a
+[`apt`](apt.md) installs `weston` for a kiosk on Weston, and `chromium` — with `chromium-l10n` where the locale asks — for a
 page, all without their recommendations, which is what keeps `xwayland` out.
+What opens its session in logind, `libpam-systemd`, every image has: the
+[`memory`](memory.md) module installs it for every login, and the kiosk runs
+after it.
 The application a `command` runs is the configuration's to install. [`system-file`](system-file.md) writes Weston's
 configuration, the PAM service and Chromium's policy;
 [`systemd-unit`](systemd-unit.md) writes the unit. The account is
@@ -214,7 +216,7 @@ in-memory image with a stand-in for the sandbox:
 | Assertion | Why it is there |
 | --- | --- |
 | A machine without a `kiosk` block has none of the kiosk's files and installs none of its packages | Absent means nothing |
-| `weston`, `chromium` and `libpam-systemd` are installed, `chromium-l10n` for `de_DE` and `en_GB` and not for `en_US` or the default, and nothing that is an X server | The languages where they are needed, and only there |
+| `weston`, `chromium` and — the memory module's — `libpam-systemd` are installed, `chromium-l10n` for `de_DE` and `en_GB` and not for `en_US` or the default, and nothing that is an X server | The languages where they are needed, and only there |
 | Weston's configuration is the kiosk shell, without X, never idle, not waiting for input, telling systemd when it is up, on the machine's keyboard — `us` when none is written | The keyboard is the machine's |
 | The PAM service registers the session with logind and asks for no password | Nobody types into it |
 | The policy is JSON, with no comment on top, and takes away developer tools, downloads, the password manager, extensions, safe-browsing lookups, metrics, the camera, every device chooser, Cast, the way past a certificate warning and component updates | What a kiosk has no use for |

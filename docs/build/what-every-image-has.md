@@ -27,6 +27,7 @@ from ([the command line](../cli.md)).
 | `console-setup` | The console's keymap; Debian leaves it to this package | [`keyboard`](../modules/keyboard.md) |
 | `dbus` | The system bus every service talks over (Q-165) | [`bus`](../modules/bus.md) |
 | `systemd-zram-generator` | Half the memory as compressed swap, made at every boot | [`memory`](../modules/memory.md) |
+| `libpam-systemd` | Each login a session logind knows, in a cgroup of its own under `user.slice`; its script puts atomos's profile into every login's session | [`memory`](../modules/memory.md) |
 
 ### Accounts
 
@@ -51,6 +52,8 @@ asks whether that stays).
 | `/etc/sysctl.d/80-atomos-connections.conf`, `/etc/modules-load.d/atomos-conntrack.conf` | The connection table, 131072 entries whatever the memory, and its module loaded at boot so that the size is applied | [`firewall`](../modules/firewall.md) |
 | `/etc/chrony/conf.d/atomos.conf` | Where the clock comes from and whom it serves | [`time`](../modules/time.md) |
 | `/etc/systemd/zram-generator.conf` | Half the memory as compressed swap, zstd | [`memory`](../modules/memory.md) |
+| `/etc/systemd/system/user.slice.d/20-atomos-logins.conf`, `/etc/systemd/system/session-.scope.d/20-atomos-login.conf` | Every login together holds a quarter of the memory and each a fifth, none of it in swap (Q-229) | [`memory`](../modules/memory.md) |
+| `/usr/share/pam-configs/atomos-logins`, `/etc/security/namespace.conf` | `pam_namespace` in every login's session, and a `/tmp`, `/var/tmp` and `/dev/shm` of each login's own, a tenth of the memory each | [`memory`](../modules/memory.md) |
 | `/etc/systemd/journald.conf.d/` `syslog.conf`, `atomos.conf` | Everything in the journal, kept where and as long as decided | [`journal`](../modules/journal.md) |
 | `/etc/default/keyboard`, `/etc/vconsole.conf` | The keymap — `us` unless `system.keyboard` says | [`keyboard`](../modules/keyboard.md) |
 | `/etc/locale.conf`, `/etc/default/locale` | The locale — `C.UTF-8` unless `system.locale` says | [`locale`](../modules/locale.md) |

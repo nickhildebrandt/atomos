@@ -176,9 +176,9 @@ const ROWS: &[Row] = &[
     },
     Row {
         id: "memory",
-        oracle: Yet,
-        scenario: Tests(EVERY_IMAGE),
-        faults: Yet,
+        oracle: Tests(&["systemd_reads_a_slice_s_bounds_as_a_share_of_this_machine_s_memory"]),
+        scenario: Tests(&["a_login_that_fills_memory_takes_itself_down_and_nothing_else"]),
+        faults: Tests(&["a_login_that_fills_memory_takes_itself_down_and_nothing_else"]),
     },
     Row {
         id: "networkmanager",

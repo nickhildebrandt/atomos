@@ -1515,36 +1515,49 @@ pub struct Changed<'a> {
     pub credentials: &'a [(&'a str, &'a str)],
 }
 
-/// What a [`Changed`] cannot say as it was given, if anything.
-fn unsayable_change(changed: &Changed<'_>) -> Option<String> {
-    let unit_name = |unit: &str| {
-        unit.contains('.')
-            && !unit.starts_with('.')
-            && unit
-                .bytes()
-                .all(|b| b.is_ascii_alphanumeric() || b":-_.@\\".contains(&b))
-    };
-    if !unit_name(changed.unit) {
+/// Whether `unit` is a unit's name as systemd spells one.
+fn unit_name(unit: &str) -> bool {
+    unit.contains('.')
+        && !unit.starts_with('.')
+        && unit
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b":-_.@\\".contains(&b))
+}
+
+/// What a drop-in of this project's over `unit` cannot say as it was given:
+/// the unit's name, the drop-in's, and the lines said about it, each one
+/// line.
+fn unsayable_drop_in<'a>(
+    unit: &str,
+    name: &str,
+    lines: impl IntoIterator<Item = &'a &'a str>,
+) -> Option<String> {
+    if !unit_name(unit) {
         return Some("not a unit's name".to_owned());
     }
-    if changed.name.is_empty()
-        || !changed
-            .name
+    if name.is_empty()
+        || !name
             .bytes()
             .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
     {
         return Some(format!(
-            "{:?} is not a drop-in's name: lower-case letters, digits and `-`",
-            changed.name
+            "{name:?} is not a drop-in's name: lower-case letters, digits and `-`"
         ));
     }
-    if let Some(line) = changed
-        .because
-        .iter()
-        .chain(changed.description.iter())
+    lines
+        .into_iter()
         .find(|line| line.chars().any(char::is_control) || line.ends_with('\\'))
-    {
-        return Some(format!("{line:?} is not one line"));
+        .map(|line| format!("{line:?} is not one line"))
+}
+
+/// What a [`Changed`] cannot say as it was given, if anything.
+fn unsayable_change(changed: &Changed<'_>) -> Option<String> {
+    if let Some(problem) = unsayable_drop_in(
+        changed.unit,
+        changed.name,
+        changed.because.iter().chain(changed.description.iter()),
+    ) {
+        return Some(problem);
     }
     if let Some(unit) = changed
         .requires
@@ -1656,6 +1669,88 @@ pub fn change(rootfs: &mut Rootfs, changed: &Changed<'_>) -> Result<(), Error> {
             path: format!("{DIRECTORY}/{}.d/{}.conf", changed.unit, changed.name),
             contents: out,
             because: format!("what this image changes of {}", changed.unit),
+        },
+    )
+}
+
+/// What everything in a slice or a scope may hold together, laid over it in
+/// a drop-in of this project's own (Q-229).
+///
+/// Shares of the memory the machine has, as systemd reads `25%`: an image is
+/// built before anybody knows the machine it will run on.
+#[derive(Debug, Clone, Copy)]
+pub struct Bounded<'a> {
+    /// The slice, `user.slice`, or the scope -- by its name's start for every
+    /// scope that starts so, `session-.scope`.
+    pub unit: &'a str,
+    /// The drop-in, without `.conf`: `20-atomos-logins`.
+    pub name: &'a str,
+    /// Why, written into the drop-in, a line each.
+    pub because: &'a [&'a str],
+    /// The most of the machine's memory everything in it may hold, a whole
+    /// percentage of it: what its processes have, and what they wrote to a
+    /// file in memory.
+    pub memory: u8,
+    /// Whether any of that may go to swap. Swap in memory is memory too --
+    /// compressed, but no smaller when what was written does not compress --
+    /// and the kernel counts none of it as the unit's (Q-229).
+    pub swaps: bool,
+}
+
+/// Lay a [`Bounded`] over a slice or a scope.
+///
+/// # Errors
+///
+/// [`Error::Unsupported`] for a unit or drop-in name that is not one, a unit
+/// that is neither a slice nor a scope, a line that is not one line, or a
+/// share of memory that is none or more than all of it; [`Error::Tree`],
+/// naming the drop-in.
+pub fn bound(rootfs: &mut Rootfs, bounded: &Bounded<'_>) -> Result<(), Error> {
+    // The unit's kind as systemd reads it, after its last dot, which is
+    // spelled one way only; its section is named for it.
+    let section = match bounded.unit.rsplit_once('.').map(|(_, kind)| kind) {
+        Some("slice") => Some("Slice"),
+        Some("scope") => Some("Scope"),
+        _ => None,
+    };
+    let problem = unsayable_drop_in(bounded.unit, bounded.name, bounded.because)
+        .or_else(|| {
+            section
+                .is_none()
+                .then(|| "neither a slice nor a scope".to_owned())
+        })
+        .or_else(|| {
+            (!(1..=100).contains(&bounded.memory)).then(|| {
+                format!(
+                    "{}% is not a share of memory anything can run in",
+                    bounded.memory
+                )
+            })
+        });
+    let (Some(section), None) = (section, problem.as_ref()) else {
+        return Err(Error::Unsupported {
+            module: ID,
+            problem: format!(
+                "the bounds of {}: {}",
+                bounded.unit,
+                problem.unwrap_or_default()
+            ),
+        });
+    };
+    let mut out = String::new();
+    for line in bounded.because {
+        let _ = writeln!(out, "#{}{line}", if line.is_empty() { "" } else { " " });
+    }
+    let _ = writeln!(out, "[{section}]\nMemoryMax={}%", bounded.memory);
+    if !bounded.swaps {
+        out.push_str("MemorySwapMax=0\n");
+    }
+    systemfile::install(
+        rootfs,
+        &SystemFile {
+            path: format!("{DIRECTORY}/{}.d/{}.conf", bounded.unit, bounded.name),
+            contents: out,
+            because: format!("what everything in {} may hold together", bounded.unit),
         },
     )
 }
