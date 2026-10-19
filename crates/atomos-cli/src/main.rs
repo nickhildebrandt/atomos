@@ -166,11 +166,13 @@ enum Command {
     /// and ask every claim it carries.
     ///
     /// Any file a build wrote -- the UKI, or a disk in any of its formats --
-    /// built here or elsewhere: what is asked travels in the image. One built
-    /// with `--test` answers what is asked from inside it as well; one built
-    /// without, only what is asked from its networks. Nothing is written to
-    /// the image. Needs QEMU, its firmware and KVM; the machine on the other
-    /// end of the wires, the prober, is built the first time.
+    /// built here or elsewhere: what is asked travels in the image. It is
+    /// booted as the image made from it for a test: its root, its kernel,
+    /// everything it carries, with the daemon that answers from inside laid
+    /// over it, kept in the cache under the image's digest; a disk is beside
+    /// it, with its pools. Nothing is written to the image. Needs QEMU, its
+    /// firmware and KVM; the machine on the other end of the wires, the
+    /// prober, is built the first time.
     Test {
         /// The image.
         image: PathBuf,
@@ -577,7 +579,7 @@ fn init_binary(named: Option<&PathBuf>) -> Result<Vec<u8>> {
 /// for another machine, or not a program at all, is refused here. What it
 /// needs to start -- the loader and the libraries it is linked against,
 /// Debian's (decision 0039) -- the build finds in the image.
-fn shipped_program(named: Option<&PathBuf>, program: &str) -> Result<Vec<u8>> {
+pub(crate) fn shipped_program(named: Option<&PathBuf>, program: &str) -> Result<Vec<u8>> {
     let path = match named {
         Some(named) => named.clone(),
         None => std::env::current_exe()

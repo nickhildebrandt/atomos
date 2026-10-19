@@ -80,15 +80,19 @@ pub(crate) fn test(path: &Path, asked: &Asked<'_>, output: &Output) -> Result<()
         );
     }
     let display = path.display().to_string();
-    let carried = carried(path)?;
+    let mut carried = carried(path)?;
     let wired = !carried.wires.is_empty();
-    if !carried.tested && !wired {
-        bail!(
-            "{display} has no daemon in it and no network to ask it from, so none of its claims \
-             can be asked: build it with --test"
-        );
-    }
     let root = crate::cache_root(asked.cache)?;
+    // An image that ships is tested as the image made from it for a test:
+    // its root, its kernel, everything it carries, with the daemon laid over
+    // it (Q-184). One fitted for a test already is booted as it is.
+    let fitted = if carried.tested {
+        None
+    } else {
+        let testd = crate::shipped_program(asked.testd, "atomos-testd")?;
+        carried.tested = true;
+        Some(fitted_for_a_test(&root, &carried.image.uki, &testd)?)
+    };
     let prober_disk = if wired {
         Some(prober(&root, asked, output)?)
     } else {
@@ -96,12 +100,22 @@ pub(crate) fn test(path: &Path, asked: &Asked<'_>, output: &Output) -> Result<()
     };
 
     let run = workspace(&root)?;
-    let disk = match carried.image.format {
-        Format::Uki => around(&run, &carried.image.uki)?,
-        _ => path.to_owned(),
+    // The test image's UKI, wrapped in a disk of its own -- and, for an image
+    // that is a disk, that disk beside it, with its pools.
+    let (disk, started_from) = match (carried.image.format, &fitted) {
+        (Format::Uki, Some(fitted)) => (around(&run, fitted)?, None),
+        (Format::Uki, None) => (around(&run, &carried.image.uki)?, None),
+        (_, Some(fitted)) => (path.to_owned(), Some(around(&run, fitted)?)),
+        (_, None) => (path.to_owned(), None),
     };
-    let (image, prober) = machines(&carried, &run, &disk, prober_disk.as_deref(), asked.memory)
-        .map_err(|why| anyhow!("{display}: {why}"))?;
+    let (image, prober) = machines(
+        &carried,
+        &run,
+        (&disk, started_from.as_deref()),
+        prober_disk.as_deref(),
+        asked.memory,
+    )
+    .map_err(|why| anyhow!("{display}: {why}"))?;
     let (image_said, prober_said) =
         asked_by_both(output, &display, &carried, &run, &image, prober.as_ref())?;
 
@@ -152,7 +166,7 @@ pub(crate) fn test(path: &Path, asked: &Asked<'_>, output: &Output) -> Result<()
 fn machines<'a>(
     carried: &'a Carried,
     run: &Path,
-    disk: &'a Path,
+    (disk, started_from): (&'a Path, Option<&'a Path>),
     prober_disk: Option<&'a Path>,
     memory: Option<u64>,
 ) -> Result<(qemu::Machine<'a>, Option<qemu::Machine<'a>>)> {
@@ -178,6 +192,7 @@ fn machines<'a>(
             })
             .collect(),
         handed: Vec::new(),
+        started_from,
     };
     let prober = match prober_disk {
         Some(disk) => Some(qemu::Machine {
@@ -198,6 +213,7 @@ fn machines<'a>(
                 })
                 .collect(),
             handed: handed(run, carried)?,
+            started_from: None,
         }),
         None => None,
     };
@@ -395,6 +411,39 @@ fn around(run: &Path, uki: &[u8]) -> Result<PathBuf> {
     )
     .with_context(|| format!("writing a disk around the UKI to {}", path.display()))?;
     Ok(path)
+}
+
+/// The image a test boots, made from the UKI that ships
+/// ([`atomos_engine::deliver::tested`]) and kept in the cache under that UKI's
+/// SHA-256 -- never beside the image or in the project (Q-184): made again
+/// only when it is not there.
+fn fitted_for_a_test(root: &Path, shipped: &[u8], testd: &[u8]) -> Result<Vec<u8>> {
+    let directory = root.join("tests");
+    std::fs::create_dir_all(&directory)
+        .with_context(|| format!("creating {}", directory.display()))?;
+    let hex = |bytes: &[u8]| {
+        bytes.iter().fold(String::new(), |mut out, byte| {
+            use std::fmt::Write as _;
+            let _ = write!(out, "{byte:02x}");
+            out
+        })
+    };
+    let digest = hex(&atomos_engine::keys::digest(shipped));
+    // Named by the daemon too: a newer daemon is a different test image.
+    let daemon = hex(&atomos_engine::keys::digest(testd)[..8]);
+    let path = directory.join(format!("{digest}-{daemon}.efi"));
+    if let Ok(kept) = std::fs::read(&path) {
+        return Ok(kept);
+    }
+    let fitted = atomos_engine::deliver::tested(shipped, testd)
+        .context("making the image a test boots from the one that ships")?;
+    // Whole or not at all: a test image cut short by a full disk would be
+    // taken for one the next time.
+    let partial = directory.join(format!("{digest}-{daemon}.efi.partial"));
+    std::fs::write(&partial, &fitted)
+        .and_then(|()| std::fs::rename(&partial, &path))
+        .with_context(|| format!("keeping the test image in {}", path.display()))?;
+    Ok(fitted)
 }
 
 /// The files the prober is handed: the image's claims, networks and world,

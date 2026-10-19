@@ -2414,13 +2414,14 @@ fn atomos_test(image: &Path, at: &Path) -> (String, bool) {
 
 #[test]
 fn atomos_test_answers_every_claim_an_image_carries_and_fails_on_an_untrue_one() {
-    // Q-144 from the command line: the gateway's test image, handed to
-    // `atomos test` as a file, is booted beside the prober the command builds
-    // for itself -- a card on each wire, in the slots the image's bindings
-    // name -- and every claim it carries is answered, by its own daemon or
-    // from its networks.
+    // Q-144 from the command line: the gateway's image as it ships, handed to
+    // `atomos test` as a file, is booted -- as the image made from it for a
+    // test, its own disk beside it (Q-184) -- beside the prober the command
+    // builds for itself, a card on each wire, in the slots the image's
+    // bindings name, and every claim it carries is answered, by the daemon
+    // laid over it or from its networks.
     let at = workspace("atomos-test");
-    built(&at, GATEWAY_CONFIGURATION, true, None);
+    built(&at, GATEWAY_CONFIGURATION, false, None);
     let image = output(&at, "qcow2");
     let before = std::fs::read(&image).expect("the image");
     let (said, passed) = atomos_test(&image, &at);

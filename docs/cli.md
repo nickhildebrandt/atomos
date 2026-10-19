@@ -574,8 +574,18 @@ carries the claims, its networks and what it expects of the world in sections
 of their own ([the UKI](output/uki.md#reading-a-section-back)), and a disk's
 UKI is read off its ESP ([read back](output/disks.md#read-back)). The format is
 what the file is, never what its name ends in. **Nothing is written to the
-image**: its disk is a snapshot QEMU throws away, and a UKI handed in on its own
-is booted from a disk written around it.
+image**: its disk is a snapshot QEMU throws away, and a UKI is booted from a
+disk written around it.
+
+**What boots is the image made from it for a test** (Q-184): its stub, its
+kernel and its root filesystem as they are, its command line the test
+fitting's — the serial console, the journal on it, the rescue shell — and the
+test's parts in an archive after the image's own, which `atomos-init` lays over
+the root: the [daemon](boot/testd.md) that answers from inside, the claims it
+reads, its unit. It is kept in the cache, under `tests/`, by the image's SHA-256
+and the daemon's, and made again only when it is not there; never beside the
+image. A disk is beside the machine as well, in its slot, with its pools on it,
+and the machine starts from the test image.
 
 **Two machines.** The image gets a card on each socket its bindings look for
 — the hardware address a network is bound to, or the PCI slot — with every
@@ -589,12 +599,10 @@ the first time into `prober/` under the cache — the route before the test's �
 and from the cache after that. A wire is a Unix socket in a directory only the
 user running the command can open.
 
-**Who asks what.** An image built with `--test` has the daemon in it, which
-answers what can be asked from inside: what the kernel reports, which services
-run, which files must not be there. What only a network can answer — which
-ports answer from where, what crosses between two networks — the prober asks.
-An image built without `--test` has no daemon, so only the prober's answers
-count, and what is asked from inside is said to be not asked, in one line.
+**Who asks what.** The daemon laid over the image answers what can be asked
+from inside: what the kernel reports, which services run, which files must not
+be there. What only a network can answer — which ports answer from where, what
+crosses between two networks — the prober asks.
 
 **When a claim fails**, it is listed with the declaration it came from — the
 field and the line of the configuration the image was built from — and what was
@@ -606,7 +614,7 @@ that is removed.
 | --- | --- |
 | `--memory <MiB>` | The image's memory, instead of twice its UKI and a gibibyte |
 | `--cache <dir>` | Where the prober is built and kept, and a run's files; the user cache when not said |
-| `--init <file>`, `--testd <file>` | The init and the daemon the prober is built with; beside this program when not said |
+| `--init <file>`, `--testd <file>` | The init the prober is built with, and the daemon it is built with and the test image is made with; beside this program when not said |
 
 **What it needs** is QEMU, Debian's OVMF firmware, and KVM — the ninth
 exception of [§15](../CONTRIBUTING.md) — and it says what is missing before it
