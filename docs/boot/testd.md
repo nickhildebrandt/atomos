@@ -196,7 +196,7 @@ Handed another machine's claims, networks and wires through QEMU's firmware
 configuration device — `opt/org.atomos/claims`, `networks`, `wires`, and
 `world` where the machine expects anything of it — the daemon is [the
 prober](../planning/the-prober.md) as well, started by [`atomos
-test`](../cli.md#atomos-test-image) or by an acceptance test: after its own
+test`](../cli.md#atomos-test-file) or by an acceptance test: after its own
 machine's report it stands on every wire, says so, and answers the kinds the
 other machine can only say are asked elsewhere — ports, routes, the SSH audit
 and who answers for a neighbour — under that machine's ids:

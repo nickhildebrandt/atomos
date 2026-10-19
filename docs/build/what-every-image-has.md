@@ -99,7 +99,7 @@ directories of units, among others ([the tree](../../crates/atomos-modulekit/src
 | --- | --- | --- |
 | The images, their manifest and their SPDX bill of materials | the working directory, written as `.partial` and moved into place | [the command line](../cli.md), [the record](manifest.md) |
 | The cache: steps, blobs, packages, sandboxes and their locks | `${XDG_CACHE_HOME:-~/.cache}/atomos/` | [the cache](cache.md), [the sandbox](sandbox.md) |
-| The prober's image and a test's run directory | under the cache, `prober/` and `test/<pid>/`; the run directory removed when the test passes, and kept with what both machines said when it fails | [`atomos test`](../cli.md#atomos-test-image) |
+| The prober's image and a test's run directory | under the cache, `prober/` and `test/<pid>/`; the run directory removed when the test passes, and kept with what both machines said when it fails | [`atomos test`](../cli.md#atomos-test-file) |
 | The keys directory | `<configuration>.keys/`, made when a build first generates a key — `0700` | [decision 0013](../decisions/0013-generated-key-material.md) |
 | A probe that the keys directory can be written | `<configuration>.keys/.atomos-probe-<pid>`, made and removed at once | the same |
 | A vault being written | `<configuration>.vault.new`, renamed over the vault when it is whole | [the command line](../cli.md) |

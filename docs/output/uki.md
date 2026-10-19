@@ -78,7 +78,7 @@ line is the test fitting's, a serial console and the journal on it and the
 rescue shell; and its initrd is the shipped one with the test's parts after it:
 the [assertion daemon](../boot/testd.md), the claims it reads — the ones the
 UKI carries — and the unit that starts it. Made again from the same image, it is
-the same bytes; [`atomos test`](../cli.md#atomos-test-image) keeps it in the
+the same bytes; [`atomos test`](../cli.md#atomos-test-file) keeps it in the
 cache by the shipped image's digest.
 
 **The root it boots is the one that ships, byte for byte.** The test's parts

@@ -14,6 +14,7 @@ mod plan;
 mod qemu;
 mod report;
 
+use std::io::Read as _;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -27,16 +28,22 @@ use self::report::{Answer, Claim};
 use crate::build::Afterwards;
 use crate::{Wanted, Where};
 
+/// How much of a file is read to tell a configuration from an image.
+const LOOKED_AT: usize = 4096;
+
 /// What the command line said, beyond the image.
-#[derive(Debug, Clone, Copy)]
+#[derive(Clone, Copy)]
 pub(crate) struct Asked<'a> {
     /// The image's memory, in mebibytes, where the command line says.
     pub(crate) memory: Option<u64>,
-    /// Where the prober is built and kept, and the runs' files.
-    pub(crate) cache: Option<&'a PathBuf>,
-    /// The init and the daemon the prober is built with.
-    pub(crate) init: Option<&'a PathBuf>,
+    /// The daemon laid over the image and over the prober.
     pub(crate) testd: Option<&'a PathBuf>,
+    /// What a build here is given -- the prober's, and the image's for a
+    /// configuration: the cache, where the prober and the runs' files are
+    /// kept too, the init, and for a configuration's image the keyring, the
+    /// program that keeps its domain, its keys and its settings. Where it is
+    /// written is the test's to say.
+    pub(crate) building: Where<'a>,
 }
 
 /// The prober's configuration, compiled into this program: the machine at
@@ -83,9 +90,64 @@ pub(crate) fn test(path: &Path, asked: &Asked<'_>, output: &Output) -> Result<()
             missing.join("\n  ")
         );
     }
+    let mut start = Vec::with_capacity(LOOKED_AT);
+    std::fs::File::open(path)
+        .and_then(|file| file.take(LOOKED_AT as u64).read_to_end(&mut start))
+        .with_context(|| format!("reading {}", path.display()))?;
+    if a_configuration(&start) {
+        return built_then_tested(path, asked, output);
+    }
     let carried = carried(path)?;
     let handed = [artefact(carried.image.format)];
-    tested(path, &carried, &handed, asked, output)
+    let run = workspace(&crate::cache_root(asked.building.cache)?)?;
+    tested(path, &carried, &handed, &run, asked, output)
+}
+
+/// Whether a file that starts with `start` is a configuration rather than an
+/// image: text, which no image is -- each format has a zero in its first
+/// bytes, a UKI's header and a disk's empty boot sector alike. What it is,
+/// never what its name ends in.
+fn a_configuration(start: &[u8]) -> bool {
+    let text = match std::str::from_utf8(start) {
+        Ok(text) => text,
+        // A character cut where the reading stopped is still text.
+        Err(error) if error.error_len().is_none() => {
+            std::str::from_utf8(&start[..error.valid_up_to()]).unwrap_or_default()
+        }
+        Err(_) => return false,
+    };
+    !text.is_empty() && !text.contains('\0')
+}
+
+/// `atomos test <configuration>` (Q-185): the image it describes built as
+/// `atomos build` builds it -- its keys beside it, its route and summary --
+/// into the run's own directory in the cache rather than beside it, then
+/// tested. Removed with the run's other files once the test passed; kept
+/// with them, for a second look, when it did not.
+fn built_then_tested(path: &Path, asked: &Asked<'_>, output: &Output) -> Result<()> {
+    let run = workspace(&crate::cache_root(asked.building.cache)?)?;
+    let named = run.join("image");
+    let made = crate::build::build(
+        path,
+        &Where {
+            output: Some(&named),
+            ..asked.building
+        },
+        false,
+        Wanted::ATest(asked.testd),
+        output,
+        Afterwards::Told,
+    )?;
+    let tested = match made.first.as_deref() {
+        Some(first) => carried(first)
+            .and_then(|carried| tested(first, &carried, &made.written, &run, asked, output)),
+        None => Err(anyhow!(
+            "{}: the build wrote no file a machine starts from, so there is nothing to test",
+            path.display()
+        )),
+    };
+    crate::reading::warned(output, &made.warnings);
+    tested
 }
 
 /// `atomos build --test`: the image a build just placed, tested, with every
@@ -102,7 +164,14 @@ pub(crate) fn after_a_build(
     output: &Output,
 ) -> Result<()> {
     match testable(placed, &qemu::missing()) {
-        Ok(path) => tested(path, &carried(path)?, written, asked, output),
+        Ok(path) => tested(
+            path,
+            &carried(path)?,
+            written,
+            &workspace(&crate::cache_root(asked.building.cache)?)?,
+            asked,
+            output,
+        ),
         Err(untested) => {
             crate::reading::warn(output, &untested);
             Ok(())
@@ -135,17 +204,19 @@ fn testable<'a>(placed: Option<&'a Path>, missing: &[String]) -> Result<&'a Path
 }
 
 /// Boot the image at `path` beside the prober and ask every claim it
-/// carries; the files of `written` are there.
+/// carries; the files of `written` are there. What both machines said is kept
+/// in `run`, which is removed when every claim held.
 fn tested(
     path: &Path,
     carried: &Carried,
     written: &[&str],
+    run: &Path,
     asked: &Asked<'_>,
     output: &Output,
 ) -> Result<()> {
     let display = path.display().to_string();
     let wired = !carried.wires.is_empty();
-    let root = crate::cache_root(asked.cache)?;
+    let root = crate::cache_root(asked.building.cache)?;
     let testd = crate::shipped_program(asked.testd, crate::TESTD)?;
     // An image that ships is tested as the image made from it for a test:
     // its root, its kernel, everything it carries, with the daemon laid over
@@ -161,23 +232,22 @@ fn tested(
         None
     };
 
-    let run = workspace(&root)?;
     // The test image's UKI, wrapped in a disk of its own -- and, for an image
     // that is a disk, that disk beside it, with its pools.
     let (disk, started_from) = match (carried.image.format, &fitted) {
-        (Format::Uki, Some(fitted)) => (around(&run, "image", fitted)?, None),
-        (Format::Uki, None) => (around(&run, "image", &carried.image.uki)?, None),
-        (_, Some(fitted)) => (path.to_owned(), Some(around(&run, "image", fitted)?)),
+        (Format::Uki, Some(fitted)) => (around(run, "image", fitted)?, None),
+        (Format::Uki, None) => (around(run, "image", &carried.image.uki)?, None),
+        (_, Some(fitted)) => (path.to_owned(), Some(around(run, "image", fitted)?)),
         (_, None) => (path.to_owned(), None),
     };
     // And the prober the same way: its disk, beside the one around its test
     // image's UKI.
     let prober = prober
-        .map(|(disk, fitted)| Ok::<_, anyhow::Error>((disk, around(&run, "prober", &fitted)?)))
+        .map(|(disk, fitted)| Ok::<_, anyhow::Error>((disk, around(run, "prober", &fitted)?)))
         .transpose()?;
     let (image, prober) = machines(
         carried,
-        &run,
+        run,
         (&disk, started_from.as_deref()),
         prober
             .as_ref()
@@ -186,7 +256,7 @@ fn tested(
     )
     .map_err(|why| anyhow!("{display}: {why}"))?;
     let (image_said, prober_said) =
-        asked_by_both(output, &display, carried, &run, &image, prober.as_ref())?;
+        asked_by_both(output, &display, carried, run, &image, prober.as_ref())?;
 
     let claims = report::answers(&carried.claims, &image_said, &prober_said, written);
     let failed = claims
@@ -215,7 +285,7 @@ fn tested(
             run.display()
         );
     }
-    std::fs::remove_dir_all(&run)
+    std::fs::remove_dir_all(run)
         .with_context(|| format!("removing {}, which the test is done with", run.display()))
 }
 
@@ -428,10 +498,10 @@ fn prober(
         &config,
         &Where {
             output: Some(&named),
-            init: asked.init,
+            init: asked.building.init,
             keyring: None,
             dyndns: None,
-            cache: asked.cache,
+            cache: asked.building.cache,
             keys: None,
             settings: None,
         },
@@ -637,7 +707,22 @@ mod tests {
 
     use std::path::Path;
 
-    use super::{summary, testable};
+    use super::{a_configuration, summary, testable};
+
+    #[test]
+    fn a_configuration_is_told_from_an_image_by_what_it_is() {
+        assert!(a_configuration(b"name: gw\ntarget: vm\n"));
+        // Cut where the reading stopped, in the middle of a character.
+        let cut = "description: Stra\u{df}e\n".as_bytes();
+        assert!(a_configuration(&cut[..cut.len() - 3]));
+        // A UKI, a qcow2 and a raw disk's empty boot sector: each has a zero
+        // where a configuration never does.
+        assert!(!a_configuration(b"MZ\x90\0\x03\0\0\0"));
+        assert!(!a_configuration(b"QFI\xfb\0\0\0\x03"));
+        assert!(!a_configuration(&[0; 512]));
+        assert!(!a_configuration(b"name: gw\0"));
+        assert!(!a_configuration(b""));
+    }
     use crate::testing::report::{Answer, Claim};
 
     #[test]

@@ -462,7 +462,7 @@ no socket, no group `atomos-admin`, no addition at run time —
 tests — [the prober](the-prober.md), [the daemon as the
 prober](../boot/testd.md#as-the-prober), the world's resolvers on the public
 network among it, `ssh-audit` from every network SSH answers on — and
-[`atomos test <image>`](../cli.md#atomos-test-image), under the ninth
+[`atomos test <image>`](../cli.md#atomos-test-file), under the ninth
 exception of §15 — a trunk among the wires. **Left:** PPPoE, `testssl.sh`
 with the first service that speaks TLS, and `atomos build --test`.
 
@@ -656,10 +656,11 @@ machine runs.
 - **`atomos test` and `build --test`** (Q-146, Q-185): `atomos test` builds or
   fetches the image, derives the test image and tests; `build --test` builds
   and tests right after. Without KVM a build is built and not tested, saying
-  why. No command builds a test image alone. **Built**, but for `atomos test
-  <configuration>`: `atomos test <image>` derives and tests, `build --test`
-  builds what ships and tests it, and the acceptance harness boots images
-  derived by the same function.
+  why. No command builds a test image alone. **Built**: `atomos test <image>`
+  derives and tests, `atomos test <configuration>` builds into the run's
+  directory in the cache and tests, `build --test` builds what ships and
+  tests it, and the acceptance harness boots images derived by the same
+  function.
 - **The user's tests** (Q-147, Q-186): a `tests:` block of typed kinds and
   `command` (run on the machine, no shell). The catalogue, growing as needed:
   network (`port`, `route`, `ping`, `resolves` with `dnssec`, `http`, `tls`,
@@ -888,7 +889,9 @@ machine runs.
   download line too (Q-221): the line shows the bytes in words, "12.3 MiB of
   40.1 MiB", with the spinner.
 - **Every test's result as it comes**, the summary kept.
-- **`atomos test <configuration>`** builds the test image itself.
+- **`atomos test <configuration>`** builds the test image itself. **Built**:
+  it builds the image into the run's directory in the cache and tests the
+  image made from it ([the command](../cli.md#a-configuration)).
 - **The configuration in the working directory** (Q-222): exactly one
   `*.atomos.yaml` is taken; with none or several the command says what it
   found and asks for a name.

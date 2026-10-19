@@ -410,7 +410,7 @@ cache](build/cache.md)).
 
 ### Built, then tested
 
-`--test` is the build and then [`atomos test`](#atomos-test-image) of the first
+`--test` is the build and then [`atomos test`](#atomos-test-file) of the first
 file it placed, in one command (Q-185): the build's route and summary, then
 the test's route and summary, then every warning of both. **What it places is
 what ships**, the same files a build without `--test` places: the image the
@@ -481,7 +481,7 @@ then they are the operator's, made with OpenSSL.
 | `--keys` | Where the cryptographic material this build produces is kept, and read from again. Defaults to `<configuration>.keys` beside the configuration |
 | `--settings <file>` | Build the image for the one machine this [settings file](settings.md) describes, whose wiring is known when it is built — a machine that boots over the network, a virtual machine: its networks are bound to its sockets as the installer would bind them, with the same function (Q-052). The two files have to agree: one name for the machine, every declared network bound and none other |
 | `--fresh` | Do every step again and fetch everything again — the base image and every package. What the steps produce is kept, so the next build is warm; the packages are fetched past the shared package cache and not kept in it ([the sandbox](build/sandbox.md)) |
-| `--test` | Then test what it built, as [`atomos test`](#atomos-test-image) does, on the first file it placed ([built, then tested](#built-then-tested)) |
+| `--test` | Then test what it built, as [`atomos test`](#atomos-test-file) does, on the first file it placed ([built, then tested](#built-then-tested)) |
 | `--testd` | The daemon laid over the image for its test, and over the prober. Defaults to `atomos-testd` beside this program; refused without `--test` |
 | `--keyring` | The program that opens the machine's vault at boot and holds it, for a vault that opens by its passphrase or by the hypervisor ([the keyring](boot/atomos-keyring.md)). Defaults to `atomos-keyring` beside this program |
 | `--dyndns` | The program that keeps the instance's domain pointing at the machine, for a configuration with a `dyndns` block ([dyndns](modules/dyndns.md)). Defaults to `atomos-dyndns` beside this program |
@@ -556,12 +556,13 @@ which is where they are wanted. What the sandbox says itself is apart from that:
 that it is waiting for another build's package step, which is a note, or why
 it failed, which is part of the error.
 
-## `atomos test <image>`
+## `atomos test <file>`
 
 Boots an image beside a machine that stands on every one of its networks, and
 asks every claim it carries (Q-144): the claims its configuration implies, the
 same ones a build lists with `validate --expectations`. Each comes out held,
-failed, not asked or not built; a failed one fails the command.
+failed, not asked or not built; a failed one fails the command. The file is an
+image, or a [configuration](#a-configuration) whose image is built first.
 
 ```
 $ atomos test gw.qcow2
@@ -593,6 +594,17 @@ UKI is read off its ESP ([read back](output/disks.md#read-back)). The format is
 what the file is, never what its name ends in. **Nothing is written to the
 image**: its disk is a snapshot QEMU throws away, and a UKI is booted from a
 disk written around it.
+
+### A configuration
+
+`atomos test gw.yaml` builds the image first, as `atomos build` builds it — its
+route and summary, its keys beside it — but into the run's own directory in the
+cache rather than beside the configuration, and tests the first file it wrote
+(Q-185). Every file the build wrote is there, so every claim that it wrote one
+holds. Nothing is placed beside the configuration; the image goes with the
+run's other files when the test passed, and is kept with them when it did not.
+Which of the two a file is, is what it is: a configuration is text, and every
+image has a zero in its first bytes.
 
 **What boots is the image made from it for a test** (Q-184): its stub, its
 kernel and its root filesystem as they are, its command line the test
@@ -634,6 +646,7 @@ that is removed.
 | `--memory <MiB>` | The image's memory, instead of twice its UKI and a gibibyte |
 | `--cache <dir>` | Where the prober is built and kept, and a run's files; the user cache when not said |
 | `--init <file>`, `--testd <file>` | The init the prober is built with, and the daemon laid over it and over the image; beside this program when not said |
+| `--keyring`, `--dyndns`, `--keys`, `--settings` | For a configuration, what [`atomos build`](#atomos-build-config) takes them for |
 
 **What it needs** is QEMU, Debian's OVMF firmware, and KVM — the ninth
 exception of [§15](../CONTRIBUTING.md) — and it says what is missing before it
@@ -794,6 +807,4 @@ and column are where to look.
 ## Not yet implemented
 
 `install` and the version management commands are named in the [master
-prompt](planning/master-prompt.md) and arrive with their phases. `atomos test
-<configuration>`, which builds the image into the cache and tests it, comes
-with [round 14](planning/round-14.md).
+prompt](planning/master-prompt.md) and arrive with their phases.

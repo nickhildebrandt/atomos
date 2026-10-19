@@ -128,7 +128,7 @@ than passing:
 ## Where it runs
 
 First in the acceptance tests, beside the router test: the router, its client,
-and the prober on every wire. [`atomos test <image>`](../cli.md#atomos-test-image)
+and the prober on every wire. [`atomos test <image>`](../cli.md#atomos-test-file)
 boots it against any image, built here or elsewhere, and `atomos build --test`
 against the image it built (Q-185) — QEMU and the firmware taking an exception
 of their own under §15 (the ninth), for these two commands alone. Both start

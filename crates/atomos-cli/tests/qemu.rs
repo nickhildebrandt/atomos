@@ -2596,6 +2596,8 @@ fn a_build_with_test_places_what_ships_and_then_tests_it() {
     // first file it placed. What it places is the image that ships -- no
     // daemon in it, no test's command line -- every file the one its record
     // names; the image the test boots is made from it and kept in the cache.
+    // And `atomos test` of the configuration builds the same image and tests
+    // it, placing nothing beside the configuration.
     let at = workspace("build-and-test");
     let configuration = at.join("tested.atomos.yaml");
     std::fs::write(&configuration, TESTED_CONFIGURATION).expect("a writable configuration");
@@ -2644,20 +2646,11 @@ fn a_build_with_test_places_what_ships_and_then_tests_it() {
     // Neither written to by the test, nor anything else beside them.
     let record = std::fs::read_to_string(at.join("image.manifest.json")).expect("the record");
     every_file_is_the_one_the_record_names(&record, &at, &said);
-    let mut placed: Vec<String> = std::fs::read_dir(&*at)
-        .expect("the directory")
-        .map(|entry| {
-            entry
-                .expect("an entry")
-                .file_name()
-                .to_string_lossy()
-                .into_owned()
-        })
-        .filter(|name| name.starts_with("image."))
-        .collect();
-    placed.sort();
     assert_eq!(
-        placed,
+        names_in(&at)
+            .into_iter()
+            .filter(|name| name.starts_with("image."))
+            .collect::<Vec<_>>(),
         [
             "image.efi",
             "image.manifest.json",
@@ -2677,4 +2670,43 @@ fn a_build_with_test_places_what_ships_and_then_tests_it() {
         })
         .count();
     assert_eq!(kept, 1, "the image made for the test, in the cache");
+
+    let elsewhere = at.join("elsewhere");
+    std::fs::create_dir_all(&elsewhere).expect("a directory of its own");
+    let moved = elsewhere.join("tested.atomos.yaml");
+    std::fs::copy(&configuration, &moved).expect("the configuration");
+    let (said, passed) = atomos_test(&moved, &at);
+    assert!(passed, "the configuration's image did not pass:\n{said}");
+    assert!(
+        said.contains("Build complete") && said.contains("Test passed"),
+        "{said}"
+    );
+    assert_eq!(
+        names_in(&elsewhere),
+        ["tested.atomos.yaml"],
+        "nothing placed beside it"
+    );
+    // And nothing kept of the run once it passed: the image built for it
+    // was in the run's own directory.
+    assert_eq!(
+        names_in(&at.join("cache/test")),
+        Vec::<String>::new(),
+        "a run that passed leaves nothing behind"
+    );
+}
+
+/// What a directory holds, by name, in order.
+fn names_in(directory: &Path) -> Vec<String> {
+    let mut names: Vec<String> = std::fs::read_dir(directory)
+        .unwrap_or_else(|why| panic!("{}: {why}", directory.display()))
+        .map(|entry| {
+            entry
+                .expect("an entry")
+                .file_name()
+                .to_string_lossy()
+                .into_owned()
+        })
+        .collect();
+    names.sort();
+    names
 }

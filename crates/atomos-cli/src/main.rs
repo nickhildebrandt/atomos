@@ -169,16 +169,19 @@ enum Command {
     /// and ask every claim it carries.
     ///
     /// Any file a build wrote -- the UKI, or a disk in any of its formats --
-    /// built here or elsewhere: what is asked travels in the image. It is
-    /// booted as the image made from it for a test: its root, its kernel,
-    /// everything it carries, with the daemon that answers from inside laid
-    /// over it, kept in the cache under the image's digest; a disk is beside
-    /// it, with its pools. Nothing is written to the image. Needs QEMU, its
-    /// firmware and KVM; the machine on the other end of the wires, the
-    /// prober, is built the first time.
+    /// built here or elsewhere: what is asked travels in the image. Or a
+    /// configuration, whose image is built first, as `atomos build` builds
+    /// it, into the cache rather than beside it. The image is booted as the
+    /// image made from it for a test: its root, its kernel, everything it
+    /// carries, with the daemon that answers from inside laid over it, kept in
+    /// the cache under the image's digest; a disk is beside it, with its pools.
+    /// Nothing is written to the image. Needs QEMU, its firmware and KVM; the
+    /// machine on the other end of the wires, the prober, is built the first
+    /// time.
     Test {
-        /// The image.
-        image: PathBuf,
+        /// The image, or a configuration: told apart by what the file is,
+        /// never by its name.
+        file: PathBuf,
 
         /// The image's memory, in mebibytes. Defaults to twice its UKI's size
         /// and a gibibyte.
@@ -195,10 +198,30 @@ enum Command {
         #[arg(long)]
         init: Option<PathBuf>,
 
-        /// The daemon the prober is built with. Defaults to `atomos-testd`
-        /// beside this program.
+        /// The daemon laid over the image and over the prober. Defaults to
+        /// `atomos-testd` beside this program.
         #[arg(long)]
         testd: Option<PathBuf>,
+
+        /// For a configuration: the program that opens its vault at boot.
+        /// Defaults to `atomos-keyring` beside this program.
+        #[arg(long)]
+        keyring: Option<PathBuf>,
+
+        /// For a configuration: the program that keeps its domain pointing at
+        /// the machine. Defaults to `atomos-dyndns` beside this program.
+        #[arg(long)]
+        dyndns: Option<PathBuf>,
+
+        /// For a configuration: where its cryptographic material is kept, as
+        /// for `atomos build`. Defaults to `<configuration>.keys` beside it.
+        #[arg(long)]
+        keys: Option<PathBuf>,
+
+        /// For a configuration: the settings of the one machine its image is
+        /// built for, as for `atomos build`.
+        #[arg(long)]
+        settings: Option<PathBuf>,
     },
 
     /// Keep the secrets a configuration refers to.
@@ -378,18 +401,29 @@ fn run(cli: &Cli, output: &Output) -> Result<()> {
             output,
         ),
         Command::Test {
-            image,
+            file,
             memory,
             cache,
             init,
             testd,
+            keyring,
+            dyndns,
+            keys,
+            settings,
         } => testing::test(
-            image,
+            file,
             &testing::Asked {
                 memory: *memory,
-                cache: cache.as_ref(),
-                init: init.as_ref(),
                 testd: testd.as_ref(),
+                building: Where {
+                    output: None,
+                    init: init.as_ref(),
+                    keyring: keyring.as_ref(),
+                    dyndns: dyndns.as_ref(),
+                    cache: cache.as_ref(),
+                    keys: keys.as_ref(),
+                    settings: settings.as_ref(),
+                },
             },
             output,
         ),
@@ -443,9 +477,8 @@ fn build_and_test(
             &made.written,
             &testing::Asked {
                 memory: None,
-                cache: asked.cache,
-                init: asked.init,
                 testd,
+                building: *asked,
             },
             output,
         ),
