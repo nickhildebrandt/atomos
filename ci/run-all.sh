@@ -1374,8 +1374,53 @@ check_dependency_docs() {
     note "$documented direct dependency declaration(s), each with a decision entry"
 }
 
+# Decision 0039: every C library is Debian's, linked as a shared object. A
+# `-sys` crate compiles a copy of its own when asked to -- a feature named
+# `vendored`, `bundled` or `static` -- and `zstd-sys` does so unless asked
+# for `pkg-config`. Read from what cargo resolved, so a feature turned on by
+# a crate in between counts as much as one in our manifests. The other way
+# a copy arrives -- `pkg-config` finding nothing, and the crate falling back
+# -- leaves a library out of a program's DT_NEEDED, which each shipped
+# program's tests/linked.rs asks.
+check_linked_from_debian() {
+    have_python "the C libraries' features" || return
+    local found
+    if ! found="$(cd "$REPO_ROOT" && cargo metadata --format-version 1 --locked 2>/dev/null | python3 -c '
+import json, sys
+metadata = json.load(sys.stdin)
+names = {package["id"]: package["name"] for package in metadata["packages"]}
+for node in metadata["resolve"]["nodes"]:
+    name, features = names[node["id"]], node.get("features", [])
+    if not name.endswith("-sys"):
+        continue
+    for feature in features:
+        if any(word in feature for word in ("vendored", "bundled", "static")):
+            print(f"{name} has its feature {feature!r} on, which compiles a copy of its own")
+    if name == "zstd-sys" and "pkg-config" not in features:
+        print("zstd-sys is not asked for pkg-config, and compiles its bundled copy")
+')"; then
+        fail "cargo metadata could not say which features are on (decision 0039)"
+        return
+    fi
+    if [ -n "$found" ]; then
+        while IFS= read -r line; do
+            fail "$line (decision 0039)"
+            action "link Debian's library: its -dev package, found by pkg-config"
+        done <<<"$found"
+        return
+    fi
+    if grep -q '^name = "ring"$' "$REPO_ROOT/Cargo.lock"; then
+        # Not a -sys crate, and C of its own all the same: under rustls, until
+        # HTTPS is OpenSSL's (Q-237).
+        note "no -sys crate compiles a copy of its library; ring still compiles its own C, under rustls until Q-237"
+        return
+    fi
+    note "no -sys crate compiles a copy of its library; every C library is Debian's"
+}
+
 stage_deps() {
     check_dependency_docs
+    check_linked_from_debian
     cargo_step "cargo deny"  cargo-deny  cargo deny check || true
     cargo_step "cargo audit" cargo-audit cargo audit || true
     # cargo-machete rather than cargo-udeps: the latter needs nightly, which §2

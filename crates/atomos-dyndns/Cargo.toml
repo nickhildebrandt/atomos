@@ -24,6 +24,9 @@ ureq = { version = "3.4.2", default-features = false, features = [
 ] }
 
 [dev-dependencies]
+# What the program is linked against, read by the reader the build checks
+# it with (tests/linked.rs, decision 0039).
+atomos-image = { version = "0.1.0", path = "../atomos-image" }
 # Property tests over what a server answers (§7: every parser boundary); the
 # afl target is fuzz/targets/read_dns_answer.rs.
 proptest = { version = "1.8.0", default-features = false, features = ["std"] }

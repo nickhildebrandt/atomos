@@ -146,10 +146,11 @@ program carrying a C library of its own. It follows that:
   the ones its decision record names, and none carries a copy of a library
   Debian ships.
 
-**Status:** libzstd, liblzma, zlib, jemalloc and OpenSSL are Debian's, and
-every program is built for the GNU target; what is left of bundled C — `ring`,
-under `rustls` until [Q-237](docs/QUESTIONS.md#q-237--one-https-client-on-openssl-for-two-crates)
-— libdbus and the check of each binary's libraries come with the rest of
+**Status:** libzstd, liblzma, zlib, jemalloc and OpenSSL are Debian's, every
+program is built for the GNU target, and what each links is checked; what is
+left of bundled C — `ring`, under `rustls` until
+[Q-237](docs/QUESTIONS.md#q-237--one-https-client-on-openssl-for-two-crates) — and
+libdbus come with the rest of
 [round 14's W2](docs/planning/round-14.md#w2--dependencies-and-linking).
 
 ### What the ban is about, and the one module it does not reach

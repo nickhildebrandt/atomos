@@ -87,7 +87,7 @@ Validate examples/office-gateway.atomos.yaml · 6 steps
 │ Packages      3                                                                                  │
 │ Users         1                                                                                  │
 │ Expectations  167                                                                                │
-│ Build steps   22                                                                                 │
+│ Build steps   23                                                                                 │
 │ Secrets       1 named; no vault at examples/office-gateway.atomos.vault                          │
 │ Vault         opened by the TPM, sealed by the installer to this machine's boot measurements     │
 ├─ Decisions ──────────────────────────────────────────────────────────────────────────────────────┤

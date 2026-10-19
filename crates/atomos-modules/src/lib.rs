@@ -28,6 +28,7 @@ pub mod identity;
 pub mod journal;
 pub mod kernel;
 pub mod keyboard;
+pub mod keyring;
 pub mod kiosk;
 pub mod locale;
 pub mod manuals;
@@ -95,6 +96,7 @@ pub fn registry() -> Result<Registry, atomos_modulekit::registry::Error> {
     registry.add(Box::new(storage::Storage))?;
     registry.add(Box::new(journal::Journal))?;
     registry.add(Box::new(dyndns::Dyndns))?;
+    registry.add(Box::new(keyring::Keyring))?;
     Ok(registry)
 }
 

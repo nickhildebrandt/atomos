@@ -268,6 +268,7 @@ dependencies = [
 name = "atomos-dyndns"
 version = "0.1.0"
 dependencies = [
+ "atomos-image",
  "openssl",
  "proptest",
  "rustix",
@@ -310,6 +311,7 @@ dependencies = [
 name = "atomos-init"
 version = "0.1.0"
 dependencies = [
+ "atomos-image",
  "libc",
  "proptest",
 ]
@@ -333,6 +335,7 @@ dependencies = [
 name = "atomos-keyring"
 version = "0.1.0"
 dependencies = [
+ "atomos-image",
  "atomos-vault",
  "rustix",
  "secrecy",
@@ -415,6 +418,7 @@ dependencies = [
 name = "atomos-testd"
 version = "0.1.0"
 dependencies = [
+ "atomos-image",
  "proptest",
 ]
 

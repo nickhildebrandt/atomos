@@ -1,8 +1,11 @@
 # 0039 — Every program links Debian's libraries, dynamically
 
 **Date:** 2026-10-19 · **Status:** accepted, being built — libzstd, liblzma,
-zlib and jemalloc are linked, and every program is built for the GNU target,
-`atomos-init`'s initramfs carrying its loader and libraries; the rest moves with [round 14's W2](../planning/round-14.md#w2--dependencies-and-linking) · **Paragraphs:** §3, §4, §5 ·
+zlib, jemalloc and OpenSSL are linked, every program is built for the GNU
+target, `atomos-init`'s initramfs carrying its loader and libraries, and each
+program's libraries are checked; `ring` goes with
+[Q-237](../QUESTIONS.md#q-237--one-https-client-on-openssl-for-two-crates) and libdbus
+comes with [round 14's W2](../planning/round-14.md#w2--dependencies-and-linking) · **Paragraphs:** §3, §4, §5 ·
 the owner's rule of 2026-10-18 (CONTRIBUTING §3), Q-192, Q-203
 
 ## Context
@@ -46,9 +49,13 @@ libraries Debian ships, as shared objects:**
   from the image the same build made — Debian's files, updated whenever the
   image is.
 - **Nothing falls back to a bundled copy.** `liblzma-sys` and `libz-sys`
-  compile their own sources where `pkg-config` finds no library; the `deps`
-  stage reads every binary's `DT_NEEDED` and fails where a library named here
+  compile their own sources where `pkg-config` finds no library; each shipped
+  program's test reads its `DT_NEEDED` and fails where a library named here
   is missing from it, so a fallback is a failure and not a silent copy.
+- **Each program's module asks for its libraries' packages**, so that the
+  image has them because somebody said so: `dyndns` for `atomos-dyndns`,
+  `keyring` for `atomos-keyring`; `atomos-init` and `atomos-testd` need the C
+  library alone, which every image has.
 
 ## The alternatives
 
@@ -80,6 +87,9 @@ libraries Debian ships, as shared objects:**
 ## What checks it
 
 The `deps` stage: no `vendored`, `bundled` or `static` feature of a `*-sys`
-crate in any manifest, and each release binary's `DT_NEEDED` holds the
-libraries this table names for it. The acceptance tests boot every program
-the image carries, `atomos-init` first.
+crate as cargo resolves the workspace, and `zstd-sys` asked for `pkg-config`.
+Each shipped program's `tests/linked.rs` — `atomos`, `atomos-init`,
+`atomos-testd`, `atomos-keyring`, `atomos-dyndns` — holds its `DT_NEEDED` to
+exactly the libraries this table names for it. The build refuses an image
+that lacks a library a program it carries needs; the acceptance tests boot
+every one of them, `atomos-init` first.

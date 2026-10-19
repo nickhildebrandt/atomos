@@ -1,0 +1,88 @@
+# keyring
+
+## Summary
+
+What [`atomos-keyring`](../boot/atomos-keyring.md) — the one process on a
+running machine that holds its vault open
+([decision 0031](../decisions/0031-the-vault-opened-at-boot.md)) — needs of
+the image: **the libraries it is linked against**, as Debian's packages
+([decision 0039](../decisions/0039-linked-against-debian.md)). Today that is
+OpenSSL, `libssl3t64`, which the vault derives, opens and seals with
+([decision 0040](../decisions/0040-openssl-everywhere.md)); the C library is
+every image's.
+
+The program, the vault file, the runtime vault and the keyring's unit are not
+written here: the build puts them into the image with the vault the
+configuration names, and refuses an image that lacks a library the program
+asks for, before the machine could fail at boot. This module makes sure the
+image has it by asking for the package — rather than counting on a package
+somebody else asked for to bring it along, which is what nothing in the
+shadow rules out (CONTRIBUTING §6a).
+
+## Parameters
+
+None of its own. It acts on the `vault` block: with one, its step runs; without
+one there is no keyring, and nothing of it.
+
+## Prerequisites
+
+- **Declares** [`apt`](apt.md), which installs the packages.
+- **Needs** a `vault` block, which the check refuses unless something
+  references a secret in it.
+
+## Declared ports
+
+None. The keyring answers a Unix socket and the system bus, and never a
+network (its unit: [`atomos-keyring`](../boot/atomos-keyring.md#its-unit)).
+
+## Hardening
+
+Nothing here runs: a package is installed. The program's own confinement is
+its unit's, written by the build and described on
+[its page](../boot/atomos-keyring.md#its-unit).
+
+## Tests
+
+| Assertion | Why it is there |
+| --- | --- |
+| Every package `keyring::LINKS` names is asked of apt with a vault | The library the program is linked against is in the image because this module asked for it |
+| A machine without a vault has no step of this module | Nothing without the block |
+| The build refuses an image without a library the keyring's binary needs (`deliver::loadable`) | What the module asks for is checked against what the program asks for, at every build |
+
+**Derived claims**: none of its own. That the keyring started and opened the
+vault is what every claim of a secret from the vault shows on the booted
+machine — `networks:secret_from_vault`, the SSH host key kept, the DynDNS
+secret given.
+
+## Pitfalls
+
+- **A library added to the keyring is a package added here.** The build stops
+  with the library's name when the image lacks it; the package that holds it
+  goes into `LINKS`.
+
+## Example
+
+A machine that dials its uplink with a password from the vault, and so carries
+the keyring and OpenSSL:
+
+```yaml
+name: gw
+
+networks:
+  - name: external
+    role: consumer
+    address: pppoe
+    pppoe:
+      username: isp
+      password: vault:isp
+    public: true
+
+vault:
+  unlock: passphrase
+```
+
+## See also
+
+- [atomos-keyring](../boot/atomos-keyring.md) — the program, and its unit
+- [decision 0039](../decisions/0039-linked-against-debian.md) — why it links Debian's libraries
+- [dyndns](dyndns.md) — the other program atomos ships for a machine, which does the same for its own
