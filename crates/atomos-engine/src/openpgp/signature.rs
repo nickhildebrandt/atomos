@@ -76,19 +76,11 @@ impl Hash {
         }
     }
 
-    fn digest(self) -> &'static ring::digest::Algorithm {
+    fn digest(self) -> openssl::hash::MessageDigest {
         match self {
-            Self::Sha256 => &ring::digest::SHA256,
-            Self::Sha384 => &ring::digest::SHA384,
-            Self::Sha512 => &ring::digest::SHA512,
-        }
-    }
-
-    fn rsa(self) -> &'static ring::signature::RsaParameters {
-        match self {
-            Self::Sha256 => &ring::signature::RSA_PKCS1_2048_8192_SHA256,
-            Self::Sha384 => &ring::signature::RSA_PKCS1_2048_8192_SHA384,
-            Self::Sha512 => &ring::signature::RSA_PKCS1_2048_8192_SHA512,
+            Self::Sha256 => openssl::hash::MessageDigest::sha256(),
+            Self::Sha384 => openssl::hash::MessageDigest::sha384(),
+            Self::Sha512 => openssl::hash::MessageDigest::sha512(),
         }
     }
 }
@@ -309,8 +301,10 @@ impl Signature {
         };
         message.extend_from_slice(&length.to_be_bytes());
 
-        let digest = ring::digest::digest(hash.digest(), &message);
-        if digest.as_ref()[..2] != self.left {
+        let Ok(digest) = openssl::hash::hash(hash.digest(), &message) else {
+            return false;
+        };
+        if digest[..2] != self.left {
             return false;
         }
         match (key, &self.value) {
@@ -322,9 +316,7 @@ impl Signature {
                 }
                 let mut padded = vec![0; n.len() - signature.len()];
                 padded.extend_from_slice(signature);
-                ring::signature::RsaPublicKeyComponents { n, e }
-                    .verify(hash.rsa(), &message, &padded)
-                    .is_ok()
+                rsa_verifies(hash, (n, e), &message, &padded).unwrap_or(false)
             }
             // EdDSA in a version-4 signature signs the digest, not the data.
             (PublicKey::Ed25519(point), Value::Ed25519 { r, s }) => {
@@ -334,9 +326,7 @@ impl Signature {
                 let mut value = [0u8; 64];
                 value[32 - r.len()..32].copy_from_slice(r);
                 value[64 - s.len()..].copy_from_slice(s);
-                ring::signature::UnparsedPublicKey::new(&ring::signature::ED25519, point)
-                    .verify(digest.as_ref(), &value)
-                    .is_ok()
+                ed25519_verifies(point, &digest, &value).unwrap_or(false)
             }
             _ => false,
         }
@@ -358,6 +348,39 @@ impl Signature {
     pub(super) fn hash(&self) -> Option<Hash> {
         self.hash
     }
+}
+
+/// Whether the RSA key `(n, e)` signed `message` with `signature`, PKCS #1
+/// v1.5 over `hash` -- and is no shorter than 2048 bits, below which a key's
+/// signature vouches for nothing.
+fn rsa_verifies(
+    hash: Hash,
+    (n, e): (&[u8], &[u8]),
+    message: &[u8],
+    signature: &[u8],
+) -> Result<bool, openssl::error::ErrorStack> {
+    use openssl::bn::BigNum;
+    let key =
+        openssl::rsa::Rsa::from_public_components(BigNum::from_slice(n)?, BigNum::from_slice(e)?)?;
+    if key.n().num_bits() < 2048 {
+        return Ok(false);
+    }
+    let key = openssl::pkey::PKey::from_rsa(key)?;
+    let mut verifier = openssl::sign::Verifier::new(hash.digest(), &key)?;
+    verifier.set_rsa_padding(openssl::rsa::Padding::PKCS1)?;
+    verifier.update(message)?;
+    verifier.verify(signature)
+}
+
+/// Whether the ed25519 key `point` signed `digest` with `signature`: a
+/// version-4 signature's `EdDSA` signs the digest, not the data.
+fn ed25519_verifies(
+    point: &[u8],
+    digest: &[u8],
+    signature: &[u8],
+) -> Result<bool, openssl::error::ErrorStack> {
+    let key = openssl::pkey::PKey::public_key_from_raw_bytes(point, openssl::pkey::Id::ED25519)?;
+    openssl::sign::Verifier::new_without_digest(&key)?.verify_oneshot(signature, digest)
 }
 
 fn short(what: &str) -> Error {

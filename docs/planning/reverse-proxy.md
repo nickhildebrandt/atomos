@@ -12,7 +12,7 @@ service's `reachable_from` means once the proxy is there (Q-161).
 
 1. **The internal CA** (Q-134) — the command built, with
    [decision 0036](../decisions/0036-rcgen.md). `atomos vault ca
-   <configuration>` makes a root and two intermediates, ECDSA over P-256, for
+   <configuration>` makes a root and two intermediates, ECDSA over P-384 (Q-202), for
    names under the instance's `domain` and no others (name constraints on the
    root and the servers' intermediate): the root's key into the keys
    directory alone, the servers' intermediate's key into the vault as

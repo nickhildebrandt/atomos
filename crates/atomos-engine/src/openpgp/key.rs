@@ -90,9 +90,10 @@ impl Key {
         let mut framed = vec![0x99];
         framed.extend_from_slice(&length.to_be_bytes());
         framed.extend_from_slice(body);
-        let digest = ring::digest::digest(&ring::digest::SHA1_FOR_LEGACY_USE_ONLY, &framed);
-        let mut fingerprint = [0; 20];
-        fingerprint.copy_from_slice(digest.as_ref());
+        // A version-4 key's fingerprint is SHA-1 of it, by definition (RFC
+        // 9580, 5.5.4.2): a name, not a signature, so SHA-1's collisions do not
+        // reach it.
+        let fingerprint = openssl::sha::sha1(&framed);
         Ok(Self {
             created,
             public,

@@ -1,7 +1,9 @@
 # 0024 — A verifier of our own for the archive's signature
 
 **Date:** 2026-10-07
-**Status:** accepted (Q-083)
+**Status:** accepted (Q-083); since 2026-10-19 the signatures are checked by
+OpenSSL rather than `ring`, the OpenPGP framing still ours
+([0040](0040-openssl-everywhere.md))
 **Paragraphs:** §4, §7, §10, §13
 
 ## Context

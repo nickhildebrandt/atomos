@@ -1,7 +1,8 @@
 # 0013 — A build delivers an image and the operator's key material
 
 **Date:** 2026-09-26
-**Status:** accepted
+**Status:** accepted; since 2026-10-19 the key is OpenSSL's and OpenSSH's file
+format is written here, without `ssh-key` and `ring` ([0040](0040-openssl-everywhere.md))
 **Paragraphs:** §4, §5, §13; [decision 0010](0010-the-tree-is-data.md);
 [decision 0012](0012-the-vault-format.md); Q-039, Q-048
 

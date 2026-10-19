@@ -21,30 +21,17 @@ liblzma = "0.4.8"
 # A Debian package's contents are a tar archive, which the base image's
 # layers already are: the same crate, already in the build (Q-094).
 tar = "0.4.46"
-# The internal CA's certificates, X.509 written by the rustls project's
-# generator over the same ring: decision 0036.
-rcgen = { version = "0.14.10", default-features = false, features = ["ring", "pem", "zeroize"] }
-# A UKI's Secure Boot signature: PKCS #7 written as DER by the writer rcgen
-# already brings, the key and certificate read from PEM by its reader too:
-# decision 0037.
-pem = { version = "4.0.0", default-features = false, features = ["std"] }
-ring = "0.17"
 rustix = { version = "1.1.5", features = ["thread", "mount", "process", "fs", "rand", "system"] }
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.145"
-# Every cache key, every package and output digest, every signature: OpenSSL,
-# the one cryptography library (decision 0040).
+# Every cache key, every package and output digest, every signature, the
+# internal CA, Secure Boot's signature, SSH and WireGuard keys: OpenSSL, the one
+# cryptography library (decision 0040). The structures around them -- DER,
+# OpenSSH's key file -- are written here.
 openssl = "0.10.81"
-ssh-key = { version = "0.7.0-rc.11", default-features = false, features = ["alloc", "std"] }
 thiserror = "2.0.20"
-# The dates rcgen takes a certificate's validity as: already in the build
-# beneath it, decision 0036.
-time = { version = "0.3.55", default-features = false, features = ["std"] }
 # What it says about itself, for whoever asks with -v: decision 0023.
 tracing = { version = "0.1.44", default-features = false, features = ["std"] }
-# A WireGuard key is an X25519 pair, whose private half has to be kept: decision 0035.
-yasna = { version = "0.6.0", default-features = false, features = ["std"] }
-x25519-dalek = { version = "3.0.0", default-features = false, features = ["static_secrets", "zeroize"] }
 zeroize = "1.8.2"
 
 [dev-dependencies]

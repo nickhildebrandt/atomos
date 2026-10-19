@@ -184,18 +184,10 @@ impl Material {
 
 /// A pair from a private key the operator already had.
 fn kept(name: &str, private: &Zeroizing<String>) -> Result<Pair, Error> {
-    let key =
-        ssh_key::PrivateKey::from_openssh(private.as_str()).map_err(|error| Error::NotAKey {
-            name: name.to_owned(),
-            why: error.to_string(),
-        })?;
-    let public = key
-        .public_key()
-        .to_openssh()
-        .map_err(|error| Error::NotAKey {
-            name: name.to_owned(),
-            why: error.to_string(),
-        })?;
+    let public = openssh::public_of(private.as_str()).map_err(|why| Error::NotAKey {
+        name: name.to_owned(),
+        why,
+    })?;
     Ok(Pair {
         public,
         // Written back exactly as it was read. Re-encoding a file the operator
@@ -208,59 +200,188 @@ fn kept(name: &str, private: &Zeroizing<String>) -> Result<Pair, Error> {
 ///
 /// ed25519, and no choice of algorithm: it is what OpenSSH recommends, what
 /// the `ssh` module accepts, and one key type is one thing that can be wrong.
+/// OpenSSL makes the key (decision 0040); the file it is kept in is
+/// OpenSSH's own, written here.
 fn made(comment: &str) -> Result<Pair, Error> {
-    let mut seed = Zeroizing::new([0u8; 32]);
-    rustix::rand::getrandom(seed.as_mut_slice(), rustix::rand::GetRandomFlags::empty()).map_err(
-        |error| Error::Unusable {
-            what: "getrandom(2) for a key seed",
+    let unusable = |what: &'static str| {
+        move |error: openssl::error::ErrorStack| Error::Unusable {
+            what,
             errno: error.to_string(),
-        },
-    )?;
-
-    // The public half is derived rather than stored: `ring` does the scalar
-    // multiplication, `ssh-key` does the encoding, and neither is asked to do
-    // the other's job.
-    let derived =
-        ring::signature::Ed25519KeyPair::from_seed_unchecked(seed.as_slice()).map_err(|error| {
-            Error::Unusable {
-                what: "deriving a public key from a seed",
-                errno: error.to_string(),
-            }
-        })?;
-    let public: [u8; 32] = ring::signature::KeyPair::public_key(&derived)
-        .as_ref()
-        .try_into()
-        .map_err(|_| Error::Unusable {
-            what: "an ed25519 public key that is not 32 bytes",
-            errno: String::new(),
-        })?;
-
-    let keypair = ssh_key::private::Ed25519Keypair {
-        public: ssh_key::public::Ed25519PublicKey(public),
-        private: ssh_key::private::Ed25519PrivateKey::from_bytes(&seed),
+        }
     };
-    let key = ssh_key::PrivateKey::new(ssh_key::private::KeypairData::Ed25519(keypair), comment)
-        .map_err(|error| encoding(&error))?;
-
+    let key = openssl::pkey::PKey::generate_ed25519().map_err(unusable("making an ed25519 key"))?;
+    let seed = Zeroizing::new(
+        key.raw_private_key()
+            .map_err(unusable("reading an ed25519 key's seed"))?,
+    );
+    let public = key
+        .raw_public_key()
+        .map_err(unusable("reading an ed25519 key's public half"))?;
+    let (Ok(seed), Ok(public)) = (
+        <[u8; 32]>::try_from(seed.as_slice()),
+        <[u8; 32]>::try_from(public.as_slice()),
+    ) else {
+        return Err(Error::Unusable {
+            what: "an ed25519 key that is not 32 bytes",
+            errno: String::new(),
+        });
+    };
+    let seed = Zeroizing::new(seed);
+    let mut check = [0u8; 4];
+    openssl::rand::rand_bytes(&mut check).map_err(unusable("randomness for a key file"))?;
     Ok(Pair {
-        public: key
-            .public_key()
-            .to_openssh()
-            .map_err(|error| encoding(&error))?,
-        private: Zeroizing::new(
-            key.to_openssh(ssh_key::LineEnding::LF)
-                .map_err(|error| encoding(&error))?
-                .as_str()
-                .to_owned(),
-        ),
+        public: openssh::public(&public, comment),
+        private: openssh::private(&seed, &public, comment, check),
     })
 }
 
-/// An encoding failure from `ssh-key`, which is a defect rather than an input.
-fn encoding(error: &ssh_key::Error) -> Error {
-    Error::Unusable {
-        what: "writing a key in OpenSSH's own format",
-        errno: error.to_string(),
+/// OpenSSH's own formats for an ed25519 key: the line `authorized_keys` takes,
+/// and the private key file `ssh-keygen` writes, unencrypted
+/// (`PROTOCOL.key` in OpenSSH's sources). Structure, not cryptography, held to
+/// `ssh-keygen` in the tests.
+mod openssh {
+    use zeroize::Zeroizing;
+
+    const MAGIC: &[u8] = b"openssh-key-v1\0";
+    const TYPE: &str = "ssh-ed25519";
+    const BEGIN: &str = "-----BEGIN OPENSSH PRIVATE KEY-----";
+    const END: &str = "-----END OPENSSH PRIVATE KEY-----";
+
+    /// A string as SSH writes one: its length, then it.
+    fn string(out: &mut Vec<u8>, bytes: &[u8]) {
+        out.extend_from_slice(&u32::try_from(bytes.len()).unwrap_or(0).to_be_bytes());
+        out.extend_from_slice(bytes);
+    }
+
+    /// The public key's blob: its type, then its point.
+    fn blob(public: &[u8; 32]) -> Vec<u8> {
+        let mut out = Vec::new();
+        string(&mut out, TYPE.as_bytes());
+        string(&mut out, public);
+        out
+    }
+
+    /// The line `authorized_keys` takes.
+    pub(super) fn public(public: &[u8; 32], comment: &str) -> String {
+        let encoded = openssl::base64::encode_block(&blob(public));
+        if comment.is_empty() {
+            format!("{TYPE} {encoded}")
+        } else {
+            format!("{TYPE} {encoded} {comment}")
+        }
+    }
+
+    /// The private key file, unencrypted: the public blob, then the private
+    /// section -- two copies of one check number, the key, its comment, and
+    /// padding to a block of eight.
+    pub(super) fn private(
+        seed: &[u8; 32],
+        public: &[u8; 32],
+        comment: &str,
+        check: [u8; 4],
+    ) -> Zeroizing<String> {
+        let mut section = Zeroizing::new(Vec::new());
+        section.extend_from_slice(&check);
+        section.extend_from_slice(&check);
+        string(&mut section, TYPE.as_bytes());
+        string(&mut section, public);
+        let mut both = Zeroizing::new(seed.to_vec());
+        both.extend_from_slice(public);
+        string(&mut section, &both);
+        string(&mut section, comment.as_bytes());
+        let mut pad = 1u8;
+        while section.len() % 8 != 0 {
+            section.push(pad);
+            pad += 1;
+        }
+
+        let mut file = Zeroizing::new(MAGIC.to_vec());
+        string(&mut file, b"none");
+        string(&mut file, b"none");
+        string(&mut file, b"");
+        file.extend_from_slice(&1u32.to_be_bytes());
+        string(&mut file, &blob(public));
+        string(&mut file, &section);
+
+        let encoded = Zeroizing::new(openssl::base64::encode_block(&file));
+        let mut out = Zeroizing::new(String::with_capacity(encoded.len() + 80));
+        out.push_str(BEGIN);
+        out.push('\n');
+        for line in encoded.as_bytes().chunks(70) {
+            out.push_str(&String::from_utf8_lossy(line));
+            out.push('\n');
+        }
+        out.push_str(END);
+        out.push('\n');
+        out
+    }
+
+    /// The `authorized_keys` line of the private key file `text`, of any
+    /// type: the public blob is in the file in the clear, the comment where
+    /// the key is not encrypted.
+    pub(super) fn public_of(text: &str) -> Result<String, String> {
+        let body = text
+            .trim()
+            .strip_prefix(BEGIN)
+            .and_then(|rest| rest.strip_suffix(END))
+            .ok_or("not an OpenSSH private key file")?;
+        let joined: String = body.split_whitespace().collect();
+        let file = Zeroizing::new(
+            openssl::base64::decode_block(&joined).map_err(|_| "its body is not base64")?,
+        );
+        let mut at = file.strip_prefix(MAGIC).ok_or("not OpenSSH's key format")?;
+        let cipher = take(&mut at)?;
+        take(&mut at)?;
+        take(&mut at)?;
+        let keys = at.get(..4).ok_or("it stops short")?;
+        if keys != 1u32.to_be_bytes() {
+            return Err("it holds other than one key".to_owned());
+        }
+        at = &at[4..];
+        let blob = take(&mut at)?;
+        let kind = {
+            let mut inside = blob;
+            String::from_utf8_lossy(take(&mut inside)?).into_owned()
+        };
+        let encoded = openssl::base64::encode_block(blob);
+        // The comment is in the private section, which is readable only where
+        // the key is not encrypted.
+        let comment = if cipher == b"none" {
+            let mut section = take(&mut at)?;
+            section = section.get(8..).ok_or("its private section stops short")?;
+            take(&mut section)?;
+            // What follows the type depends on it; the comment is the last
+            // string before the padding, so the fields are walked by type.
+            let fields = match kind.as_str() {
+                "ssh-ed25519" => 2,
+                "ssh-rsa" => 6,
+                "ecdsa-sha2-nistp256" | "ecdsa-sha2-nistp384" | "ecdsa-sha2-nistp521" => 3,
+                _ => return Ok(format!("{kind} {encoded}")),
+            };
+            for _ in 0..fields {
+                take(&mut section)?;
+            }
+            String::from_utf8_lossy(take(&mut section)?).into_owned()
+        } else {
+            String::new()
+        };
+        Ok(if comment.is_empty() {
+            format!("{kind} {encoded}")
+        } else {
+            format!("{kind} {encoded} {comment}")
+        })
+    }
+
+    /// The string at the front of `at`, and `at` moved past it.
+    fn take<'a>(at: &mut &'a [u8]) -> Result<&'a [u8], String> {
+        let length = at
+            .get(..4)
+            .map(|bytes| u32::from_be_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]))
+            .ok_or("it stops short")?;
+        let length = usize::try_from(length).map_err(|_| "a length past this machine's")?;
+        let value = at.get(4..4 + length).ok_or("a field runs past its end")?;
+        *at = &at[4 + length..];
+        Ok(value)
     }
 }
 
@@ -315,23 +436,27 @@ impl std::fmt::Debug for WireGuardPair {
 
 impl WireGuardPair {
     /// A pair nobody has seen before ([decision 0035](../../../docs/decisions/0035-x25519-dalek.md)):
-    /// 32 bytes from `getrandom(2)`, clamped as `wg genkey` clamps them
-    /// (RFC 7748), and the curve's base point multiplied by them.
+    /// 32 bytes of OpenSSL's randomness, clamped as `wg genkey` clamps them
+    /// (RFC 7748), and the curve's base point multiplied by them, by OpenSSL
+    /// (decision 0040).
     ///
     /// # Errors
     ///
     /// [`Error::Unusable`] if the machine cannot produce randomness.
     pub fn made() -> Result<Self, Error> {
         let mut secret = Zeroizing::new([0u8; 32]);
-        rustix::rand::getrandom(secret.as_mut_slice(), rustix::rand::GetRandomFlags::empty())
-            .map_err(|error| Error::Unusable {
-                what: "getrandom(2) for a WireGuard key",
-                errno: error.to_string(),
-            })?;
+        openssl::rand::rand_bytes(secret.as_mut_slice()).map_err(|error| Error::Unusable {
+            what: "randomness for a WireGuard key",
+            errno: error.to_string(),
+        })?;
         clamped(&mut secret);
+        let public = public_of(&secret).map_err(|error| Error::Unusable {
+            what: "the public half of a WireGuard key",
+            errno: error.to_string(),
+        })?;
         Ok(Self {
-            public: base64(&public_of(&secret)),
-            private: Zeroizing::new(base64(secret.as_slice())),
+            public: openssl::base64::encode_block(&public),
+            private: Zeroizing::new(openssl::base64::encode_block(secret.as_slice())),
         })
     }
 
@@ -358,33 +483,19 @@ fn clamped(key: &mut [u8; 32]) {
 }
 
 /// The public half of a private key: the base point multiplied by it.
-fn public_of(private: &[u8; 32]) -> [u8; 32] {
-    x25519_dalek::PublicKey::from(&x25519_dalek::StaticSecret::from(*private)).to_bytes()
-}
-
-/// Standard base64 with its padding (RFC 4648), as `wg` writes a key.
-fn base64(bytes: &[u8]) -> String {
-    const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-    let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
-    for chunk in bytes.chunks(3) {
-        let value = chunk.iter().enumerate().fold(0u32, |value, (index, byte)| {
-            value | u32::from(*byte) << (16 - 8 * index)
-        });
-        for index in 0..4 {
-            if index <= chunk.len() {
-                let digit = value >> (18 - 6 * index) & 0x3f;
-                out.push(char::from(ALPHABET[digit as usize]));
-            } else {
-                out.push('=');
-            }
-        }
+fn public_of(private: &[u8; 32]) -> Result<[u8; 32], openssl::error::ErrorStack> {
+    let key = openssl::pkey::PKey::private_key_from_raw_bytes(private, openssl::pkey::Id::X25519)?;
+    let public = key.raw_public_key()?;
+    let mut out = [0u8; 32];
+    if public.len() == 32 {
+        out.copy_from_slice(&public);
     }
-    out
+    Ok(out)
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{WireGuardPair, base64, clamped, public_of};
+    use super::{WireGuardPair, clamped, public_of};
 
     fn bytes(hex: &str) -> [u8; 32] {
         let mut out = [0u8; 32];
@@ -407,24 +518,8 @@ mod tests {
                 "de9edb7d7b7dc1b4d35b61c2ece435373f8343c85b78674dadfc7e146f882b4f",
             ),
         ] {
-            assert_eq!(public_of(&bytes(private)), bytes(public));
+            assert_eq!(public_of(&bytes(private)).expect("derived"), bytes(public));
         }
-    }
-
-    #[test]
-    fn base64_is_rfc_4648_s() {
-        for (plain, encoded) in [
-            ("", ""),
-            ("f", "Zg=="),
-            ("fo", "Zm8="),
-            ("foo", "Zm9v"),
-            ("foob", "Zm9vYg=="),
-            ("fooba", "Zm9vYmE="),
-            ("foobar", "Zm9vYmFy"),
-        ] {
-            assert_eq!(base64(plain.as_bytes()), encoded, "{plain:?}");
-        }
-        assert_eq!(base64(&[0xfb, 0xff]), "+/8=");
     }
 
     #[test]
@@ -455,7 +550,10 @@ mod tests {
         let mut again = private;
         clamped(&mut again);
         assert_eq!(private, again, "clamped as wg genkey clamps");
-        assert_eq!(base64(&public_of(&private)), pair.public());
+        assert_eq!(
+            openssl::base64::encode_block(&public_of(&private).expect("derived")),
+            pair.public()
+        );
         assert!(
             !format!("{pair:?}").contains(pair.private()),
             "and never shown"

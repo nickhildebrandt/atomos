@@ -1,6 +1,8 @@
 # 0036 — The internal CA's certificates are written by rcgen
 
-**Date:** 2026-10-18 · **Status:** accepted · **Paragraphs:** §4, §6a ·
+**Date:** 2026-10-18 · **Status:** superseded 2026-10-19 by [0040](0040-openssl-everywhere.md): the
+certificates are OpenSSL's X.509, over P-384 with SHA-384 (Q-202), the name
+constraints written as DER here, and `rcgen` is gone · **Paragraphs:** §4, §6a ·
 [decision 0013](0013-generated-key-material.md), [Q-134](../planning/decided.md#q-134--the-internal-ca-and-client-certificates)
 
 ## Context

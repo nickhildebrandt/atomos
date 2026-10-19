@@ -22,11 +22,14 @@
 //!   a key and a certificate that are not each other's make a signature no
 //!   firmware believes, discovered only at a boot that does not happen.
 
+use openssl::hash::MessageDigest;
+use openssl::pkey::{PKey, Private};
+use openssl::rsa::Padding;
 use openssl::sha::Sha256;
-use ring::rand::SystemRandom;
-use ring::signature::{RSA_PKCS1_SHA256, RsaKeyPair};
-use yasna::models::ObjectIdentifier;
-use yasna::{DERWriter, Tag};
+use openssl::sign::Signer as Signing;
+use openssl::x509::X509;
+
+use crate::der;
 
 const SIGNED_DATA: &[u64] = &[1, 2, 840, 113_549, 1, 7, 2];
 const SHA256: &[u64] = &[2, 16, 840, 1, 101, 3, 4, 2, 1];
@@ -64,7 +67,7 @@ pub enum Error {
 
 /// The db key and its certificate, ready to sign with.
 pub struct Signer {
-    key: RsaKeyPair,
+    key: PKey<Private>,
     certificate: Vec<u8>,
     /// The certificate's issuer, as its DER says it.
     issuer: Vec<u8>,
@@ -93,24 +96,54 @@ impl Signer {
     /// [`Error::Unusable`] for a key or certificate that is not one, and
     /// [`Error::Mismatched`] for a key that is not the certificate's.
     pub fn new(key: &str, certificate: &str) -> Result<Self, Error> {
-        let key = pem(key, "PRIVATE KEY", "the db key")?;
-        let key = RsaKeyPair::from_pkcs8(&key).map_err(|rejected| Error::Unusable {
-            what: "the db key",
-            why: format!("not an RSA key as PKCS #8: {rejected}"),
+        let unusable = |what: &'static str, why: String| Error::Unusable { what, why };
+        match label(key) {
+            Some("PRIVATE KEY") => {}
+            Some(other) => {
+                return Err(unusable(
+                    "the db key",
+                    format!("a {other} block where a PRIVATE KEY block belongs"),
+                ));
+            }
+            None => return Err(unusable("the db key", "not PEM".to_owned())),
+        }
+        let key = PKey::private_key_from_pem(key.as_bytes())
+            .map_err(|error| unusable("the db key", format!("not a key in PEM: {error}")))?;
+        if key.rsa().is_err() {
+            return Err(unusable(
+                "the db key",
+                "not an RSA key, which is what firmware verifies".to_owned(),
+            ));
+        }
+        let certificate = X509::from_pem(certificate.as_bytes()).map_err(|error| {
+            unusable("the db certificate", format!("not X.509 in PEM: {error}"))
         })?;
-        let certificate = pem(certificate, "CERTIFICATE", "the db certificate")?;
-        let (serial, issuer, public) = read(&certificate).map_err(|error| Error::Unusable {
-            what: "the db certificate",
-            why: format!("not X.509 as DER: {error}"),
+        let public = certificate.public_key().map_err(|error| {
+            unusable(
+                "the db certificate",
+                format!("its key cannot be read: {error}"),
+            )
         })?;
-        if public != key.public().as_ref() {
+        if !public.public_eq(&key) {
             return Err(Error::Mismatched);
         }
+        let der = |what, result: Result<Vec<u8>, openssl::error::ErrorStack>| {
+            result.map_err(|error| unusable(what, error.to_string()))
+        };
+        let serial = certificate
+            .serial_number()
+            .to_bn()
+            .and_then(|serial| openssl::asn1::Asn1Integer::from_bn(&serial))
+            .map_err(|error| unusable("the db certificate's serial", error.to_string()))?;
         Ok(Self {
+            issuer: der(
+                "the db certificate's issuer",
+                certificate.issuer_name().to_der(),
+            )?,
+            serial: integer(&serial)
+                .map_err(|error| unusable("the db certificate's serial", error.to_string()))?,
+            certificate: der("the db certificate", certificate.to_der())?,
             key,
-            certificate,
-            issuer,
-            serial,
         })
     }
 
@@ -132,173 +165,95 @@ impl Signer {
 
     /// The `SignedData` that vouches for an image of this hash.
     fn signed_data(&self, hash: &[u8; 32]) -> Result<Vec<u8>, Error> {
+        use der::{explicit, implicit, octets, oid, sequence, set_of, small};
         // What is signed is `SpcIndirectDataContent`, and its hash -- in the
         // attributes -- is of its contents without its own header, as
         // Authenticode has it.
         let content = indirect_data(hash);
-        let attributes = yasna::construct_der(|writer| {
-            writer.write_set_of(|set| {
-                set.next().write_sequence(|attribute| {
-                    attribute.next().write_oid(&oid(CONTENT_TYPE));
-                    attribute
-                        .next()
-                        .write_set(|values| values.next().write_oid(&oid(INDIRECT_DATA)));
-                });
-                set.next().write_sequence(|attribute| {
-                    attribute.next().write_oid(&oid(MESSAGE_DIGEST));
-                    attribute.next().write_set(|values| {
-                        values.next().write_bytes(&openssl::sha::sha256(&content));
-                    });
-                });
-            });
-        });
-        let mut signature = vec![0; self.key.public().modulus_len()];
-        self.key
-            .sign(
-                &RSA_PKCS1_SHA256,
-                &SystemRandom::new(),
-                &attributes,
-                &mut signature,
-            )
-            .map_err(|_| Error::Unusable {
+        let attributes = set_of(&[
+            &sequence(&[&oid(CONTENT_TYPE), &set_of(&[&oid(INDIRECT_DATA)])]),
+            &sequence(&[
+                &oid(MESSAGE_DIGEST),
+                &set_of(&[&octets(&openssl::sha::sha256(&content))]),
+            ]),
+        ]);
+        let signature = self
+            .signature(&attributes)
+            .map_err(|error| Error::Unusable {
                 what: "the db key",
-                why: "it could not sign".to_owned(),
+                why: format!("it could not sign: {error}"),
             })?;
         // The attributes are signed as the SET they are, and carried as the
         // signer's [0] IMPLICIT: the same bytes, the first one a context tag.
-        let mut carried = attributes;
-        carried[0] = 0xA0;
+        let carried = implicit(0, &attributes);
 
-        Ok(yasna::construct_der(|writer| {
-            writer.write_sequence(|info| {
-                info.next().write_oid(&oid(SIGNED_DATA));
-                info.next().write_tagged(Tag::context(0), |signed| {
-                    signed.write_sequence(|data| {
-                        data.next().write_u8(1);
-                        data.next()
-                            .write_set_of(|digests| algorithm(digests.next(), SHA256));
-                        data.next().write_sequence(|inner| {
-                            inner.next().write_oid(&oid(INDIRECT_DATA));
-                            inner.next().write_tagged(Tag::context(0), |explicit| {
-                                explicit.write_sequence(|sequence| {
-                                    sequence.next().write_der(&content);
-                                });
-                            });
-                        });
-                        data.next()
-                            .write_tagged_implicit(Tag::context(0), |certificates| {
-                                certificates.write_set_of(|set| {
-                                    set.next().write_der(&self.certificate);
-                                });
-                            });
-                        data.next().write_set_of(|signers| {
-                            signers.next().write_sequence(|signer| {
-                                signer.next().write_u8(1);
-                                signer.next().write_sequence(|who| {
-                                    who.next().write_der(&self.issuer);
-                                    who.next().write_der(&self.serial);
-                                });
-                                algorithm(signer.next(), SHA256);
-                                signer.next().write_der(&carried);
-                                algorithm(signer.next(), RSA_ENCRYPTION);
-                                signer.next().write_bytes(&signature);
-                            });
-                        });
-                    });
-                });
-            });
-        }))
+        let signer = sequence(&[
+            &small(1),
+            &sequence(&[&self.issuer, &self.serial]),
+            &algorithm(SHA256),
+            &carried,
+            &algorithm(RSA_ENCRYPTION),
+            &octets(&signature),
+        ]);
+        let data = sequence(&[
+            &small(1),
+            &set_of(&[&algorithm(SHA256)]),
+            &sequence(&[
+                &oid(INDIRECT_DATA),
+                &explicit(0, &der::tagged(0x30, &content)),
+            ]),
+            &implicit(0, &set_of(&[&self.certificate])),
+            &set_of(&[&signer]),
+        ]);
+        Ok(sequence(&[&oid(SIGNED_DATA), &explicit(0, &data)]))
     }
+
+    /// RSA with SHA-256, PKCS #1 v1.5, over `attributes`.
+    fn signature(&self, attributes: &[u8]) -> Result<Vec<u8>, openssl::error::ErrorStack> {
+        let mut signing = Signing::new(MessageDigest::sha256(), &self.key)?;
+        signing.set_rsa_padding(Padding::PKCS1)?;
+        signing.update(attributes)?;
+        signing.sign_to_vec()
+    }
+}
+
+/// What a PEM block says it is: the label of its first `BEGIN` line.
+fn label(text: &str) -> Option<&str> {
+    text.trim_start()
+        .strip_prefix("-----BEGIN ")?
+        .split_once("-----")
+        .map(|(label, _)| label)
 }
 
 /// `SpcIndirectDataContent`'s contents -- without its own header: a PE
 /// image's hash, as Authenticode says it.
 fn indirect_data(hash: &[u8; 32]) -> Vec<u8> {
-    let data = yasna::construct_der(|writer| {
-        writer.write_sequence(|value| {
-            value.next().write_oid(&oid(PE_IMAGE_DATA));
-            // SpcPeImageData: no flags, and the file named the one way the
-            // format still writes it.
-            value.next().write_sequence(|image| {
-                image.next().write_bitvec_bytes(&[], 0);
-                image.next().write_tagged(Tag::context(0), |link| {
-                    link.write_tagged(Tag::context(2), |file| {
-                        file.write_tagged_implicit(Tag::context(0), |name| {
-                            name.write_bmp_string("<<<Obsolete>>>");
-                        });
-                    });
-                });
-            });
-        });
-    });
-    let digest = yasna::construct_der(|writer| {
-        writer.write_sequence(|info| {
-            algorithm(info.next(), SHA256);
-            info.next().write_bytes(hash);
-        });
-    });
+    use der::{bmp, explicit, implicit, no_bits, octets, oid, sequence};
+    // SpcPeImageData: no flags, and the file named the one way the format
+    // still writes it.
+    let file = explicit(2, &implicit(0, &bmp("<<<Obsolete>>>")));
+    let data = sequence(&[
+        &oid(PE_IMAGE_DATA),
+        &sequence(&[&no_bits(), &explicit(0, &file)]),
+    ]);
+    let digest = sequence(&[&algorithm(SHA256), &octets(hash)]);
     [data, digest].concat()
 }
 
 /// An algorithm identifier with its parameters NULL, as both of these take.
-fn algorithm(writer: DERWriter<'_>, which: &[u64]) {
-    writer.write_sequence(|identifier| {
-        identifier.next().write_oid(&oid(which));
-        identifier.next().write_null();
-    });
+fn algorithm(which: &[u64]) -> Vec<u8> {
+    der::sequence(&[&der::oid(which), &der::null()])
 }
 
-fn oid(arcs: &[u64]) -> ObjectIdentifier {
-    ObjectIdentifier::from_slice(arcs)
-}
-
-/// The one block of `tag` in `text`.
-fn pem(text: &str, tag: &str, what: &'static str) -> Result<Vec<u8>, Error> {
-    let block = ::pem::parse(text).map_err(|error| Error::Unusable {
-        what,
-        why: format!("not PEM: {error}"),
-    })?;
-    if block.tag() != tag {
-        return Err(Error::Unusable {
-            what,
-            why: format!("a {} block where a {tag} block belongs", block.tag()),
-        });
+/// An `INTEGER` as DER writes it, from OpenSSL's.
+fn integer(value: &openssl::asn1::Asn1IntegerRef) -> Result<Vec<u8>, openssl::error::ErrorStack> {
+    let bytes = value.to_bn()?.to_vec();
+    // Positive: a leading zero where the first bit would make it negative,
+    // and zero itself as one byte.
+    let mut contents = Vec::with_capacity(bytes.len() + 1);
+    if bytes.first().is_none_or(|first| *first & 0x80 != 0) {
+        contents.push(0);
     }
-    Ok(block.into_contents())
-}
-
-/// A certificate's serial number and issuer, each as its DER is, and the
-/// public key it certifies, as `ring` holds one.
-#[allow(clippy::redundant_closure_for_method_calls)] // yasna's methods themselves are not general over its readers' lifetimes, and do not compile where these closures stand
-fn read(certificate: &[u8]) -> yasna::ASN1Result<(Vec<u8>, Vec<u8>, Vec<u8>)> {
-    let tbs = yasna::parse_der(certificate, |reader| {
-        reader.read_sequence(|parts| {
-            let tbs = parts.next().read_der()?;
-            parts.next().read_der()?;
-            parts.next().read_der()?;
-            Ok(tbs)
-        })
-    })?;
-    let (serial, issuer, key) = yasna::parse_der(&tbs, |reader| {
-        reader.read_sequence(|fields| {
-            fields.read_optional(|version| {
-                version.read_tagged(Tag::context(0), |number| number.read_i64())
-            })?;
-            let serial = fields.next().read_der()?;
-            fields.next().read_der()?;
-            let issuer = fields.next().read_der()?;
-            fields.next().read_der()?;
-            fields.next().read_der()?;
-            let key = fields.next().read_der()?;
-            while fields.read_optional(|rest| rest.read_der())?.is_some() {}
-            Ok((serial, issuer, key))
-        })
-    })?;
-    let public = yasna::parse_der(&key, |reader| {
-        reader.read_sequence(|info| {
-            info.next().read_der()?;
-            Ok(info.next().read_bitvec_bytes()?.0)
-        })
-    })?;
-    Ok((serial, issuer, public))
+    contents.extend_from_slice(&bytes);
+    Ok(der::tagged(0x02, &contents))
 }
