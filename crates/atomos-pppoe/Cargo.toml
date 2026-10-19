@@ -1,0 +1,15 @@
+[package]
+name = "atomos-pppoe"
+description = "The provider's access concentrator a machine under test dials, and the IP beyond it"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+# The account's password, held where it is wiped when the concentrator stops.
+secrecy = "0.10.3"
+
+[lints]
+workspace = true

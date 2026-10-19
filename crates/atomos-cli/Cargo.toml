@@ -21,6 +21,9 @@ atomos-image = { version = "0.1.0", path = "../atomos-image" }
 atomos-modulekit = { version = "0.1.0", path = "../atomos-modulekit" }
 atomos-modules = { version = "0.1.0", path = "../atomos-modules" }
 atomos-output = { version = "0.1.0", path = "../atomos-output" }
+# The provider `atomos test` stands in front of an image that dials one
+# (Q-157).
+atomos-pppoe = { version = "0.1.0", path = "../atomos-pppoe" }
 atomos-settings = { version = "0.1.0", path = "../atomos-settings" }
 atomos-tui = { version = "0.1.0", path = "../atomos-tui" }
 atomos-vault = { version = "0.1.0", path = "../atomos-vault" }

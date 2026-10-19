@@ -170,7 +170,7 @@ the number meaningful, because code comments and documents refer to them.
 | Q-154 | The kiosk under `PrivateDevices=yes`, the console, `/dev/dri` and `/dev/input` bound in, a claim on what it can open; a `devices:` list. Decided, not built — [decided](planning/decided.md#the-kiosk) |
 | Q-155 | The flowtable fast path, built under conditions where the research says it pays (Q-195). Decided, not built — [decided](planning/decided.md#the-firewall) |
 | Q-156 | Per client, ceilings on concurrent forwarded connections and on the rate of new ones, on by default, raisable per group. Decided, not built — [decided](planning/decided.md#the-firewall) |
-| Q-157 | The PPPoE simulator a host-side crate of its own, with the ugly cases. Decided, not built — [decided](planning/decided.md#the-test-foundation) |
+| Q-157 | The PPPoE simulator a host-side crate of its own, with the ugly cases. `atomos-pppoe`, in front of every network `atomos test` finds dialed, the prober beyond it — [the command](cli.md#a-provider); the ugly cases decided, not built — [decided](planning/decided.md#the-test-foundation) |
 | Q-158 | A peer file's endpoint: the `domain`, else a fixed public address, else refused; split tunnel by default; the sensor case tested. Decided, not built — [decided](planning/decided.md#wireguard) |
 | Q-159 | The prober with the real client files, `--peer`, or keys of the test's own; every key and artifact a build makes is tested. Decided, not built — [decided](planning/decided.md#wireguard) |
 | Q-160 | Whether clients reach each other is a property of the network (Q-199); on a wire, the switch's job. Built — [the networks](modules/networks.md), [WireGuard](modules/wireguard.md) |

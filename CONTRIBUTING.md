@@ -270,15 +270,17 @@ W2](docs/planning/round-14.md#w2--dependencies-and-linking).
 
 ## §5 Workspace and dependency direction
 
-All twenty crates are created on day one, even while empty. Cutting a grown
+All twenty-one crates are created on day one, even while empty. Cutting a grown
 monolith into crates afterwards does not work — by the time you try, everything
 depends on everything.
 
 The list grew from twelve to thirteen, then fourteen, then sixteen, then
-seventeen, then nineteen, then twenty, each time deliberately and with the
-reason written down (`Q-015`, `Q-019`, `Q-054`, the owner's order of
-2026-10-10 that put showing and asking each in a crate of its own, §6b, and
-that of 2026-10-11 that made the template engine atomos's own, decision 0030).
+seventeen, then nineteen, then twenty, then twenty-one, each time deliberately
+and with the reason written down (`Q-015`, `Q-019`, `Q-054`, the owner's order
+of 2026-10-10 that put showing and asking each in a crate of its own, §6b,
+that of 2026-10-11 that made the template engine atomos's own, decision 0030,
+and Q-157, which made the provider a test stands in front of an image a crate
+of its own).
 That
 is the bar: a crate is added because a responsibility is genuinely new, not
 because something was convenient to put somewhere. `atomos-dyndns` is the
@@ -316,6 +318,7 @@ interface in the same crate as a file format is a crate nobody can test.
 | `atomos-jinja` | The template engine: Jinja2's language, atomos's own ([decision 0030](docs/decisions/0030-the-template-engine-is-ours.md)) |
 | `atomos-output` | How every tool shows what it does: the route, its steps, the log and the summary (§6b) |
 | `atomos-tui` | Everything a tool asks a person: a secret, a confirmation, and the installer's screens (§6b) |
+| `atomos-pppoe` | The provider a machine under test dials: PPPoE, PPP and the IP beyond it, run on the host by `atomos test` and the acceptance tests (Q-157) |
 
 Dependency direction is a rule the pipeline enforces, not an intention:
 
@@ -343,6 +346,9 @@ Dependency direction is a rule the pipeline enforces, not an intention:
   do both would put the one dangerous half everywhere the safe half is wanted.
 - `atomos-jinja` depends on nothing at all. It is a language: a template that
   could reach anything through it would reach it through every template.
+- `atomos-pppoe` depends on nothing of this project. It is the world outside an
+  image, simulated (§7): a test stands it in front of a network the image
+  dials, and nothing it does reaches into what it tests.
 - `atomos-testkit` is the exception that proves it, and the only one: **it
   holds the harness** — the QEMU driver and the pieces it boots — so it may
   depend on the crates it boots, `atomos-image` to build one and `atomos-init`

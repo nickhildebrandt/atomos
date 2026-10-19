@@ -1,0 +1,239 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The concentrator as QEMU meets it: its two cards' sockets, frames on them,
+//! and what comes back -- a session brought up as a machine brings one up,
+//! and IP carried between it and the world beyond, both ways.
+
+use std::os::unix::net::UnixDatagram;
+use std::path::{Path, PathBuf};
+use std::time::Duration;
+
+use atomos_pppoe::{BEYOND, Concentrator, MACHINE, PROVIDER};
+use secrecy::SecretBox;
+
+const CARD: [u8; 6] = [0x52, 0x54, 0x00, 0x00, 0x03, 0x01];
+const WORLD: [u8; 6] = [0x52, 0x54, 0x00, 0x00, 0x31, 0x01];
+
+/// A card's end, as QEMU binds it from what the concentrator says its network
+/// is: its own socket, and the concentrator's it sends to.
+struct Card {
+    socket: UnixDatagram,
+    remote: PathBuf,
+}
+
+impl Card {
+    fn of(netdev: &str) -> Self {
+        let field = |name: &str| {
+            netdev
+                .split(',')
+                .find_map(|part| part.strip_prefix(name))
+                .map_or_else(|| panic!("{name} in {netdev}"), PathBuf::from)
+        };
+        let socket = UnixDatagram::bind(field("local.path=")).expect("the card's end");
+        socket
+            .set_read_timeout(Some(Duration::from_secs(5)))
+            .expect("a timeout");
+        Self {
+            socket,
+            remote: field("remote.path="),
+        }
+    }
+
+    fn send(&self, frame: &[u8]) {
+        self.socket.send_to(frame, &self.remote).expect("sent");
+    }
+
+    fn receive(&self) -> Vec<u8> {
+        let mut frame = [0u8; 2048];
+        let length = self.socket.recv(&mut frame).expect("an answer");
+        frame[..length].to_vec()
+    }
+
+    /// Frames until one `wanted` says is it.
+    fn until(&self, wanted: impl Fn(&[u8]) -> bool) -> Vec<u8> {
+        for _ in 0..16 {
+            let frame = self.receive();
+            if wanted(&frame) {
+                return frame;
+            }
+        }
+        panic!("not among sixteen frames");
+    }
+}
+
+fn ethernet(to: [u8; 6], from: [u8; 6], ethertype: u16, payload: &[u8]) -> Vec<u8> {
+    [&to[..], &from, &ethertype.to_be_bytes(), payload].concat()
+}
+
+fn pppoe(code: u8, session: u16, body: &[u8]) -> Vec<u8> {
+    let length = u16::try_from(body.len()).expect("short").to_be_bytes();
+    [&[0x11, code][..], &session.to_be_bytes(), &length, body].concat()
+}
+
+fn ppp(protocol: u16, code: u8, id: u8, data: &[u8]) -> Vec<u8> {
+    let length = u16::try_from(data.len() + 4).expect("short").to_be_bytes();
+    [&protocol.to_be_bytes()[..], &[code, id], &length, data].concat()
+}
+
+/// A frame of the session, from the machine.
+fn session(ppp: &[u8]) -> Vec<u8> {
+    ethernet([0xff; 6], CARD, 0x8864, &pppoe(0, 1, ppp))
+}
+
+fn ipv4(from: [u8; 4], to: [u8; 4]) -> Vec<u8> {
+    [
+        &[0x45, 0, 0, 24, 0, 0, 0, 0, 64, 17, 0, 0][..],
+        &from,
+        &to,
+        b"data",
+    ]
+    .concat()
+}
+
+fn arp(operation: u16, sender: [u8; 6], from: [u8; 4], target: [u8; 6], to: [u8; 4]) -> Vec<u8> {
+    [
+        &[0, 1, 8, 0, 6, 4][..],
+        &operation.to_be_bytes(),
+        &sender,
+        &from,
+        &target,
+        &to,
+    ]
+    .concat()
+}
+
+fn at(name: &str) -> PathBuf {
+    let at = std::env::temp_dir().join(format!("atomos-pppoe-{name}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&at);
+    std::fs::create_dir_all(&at).expect("a directory");
+    at
+}
+
+/// Up: discovery, the account and the password, and IPCP as the provider
+/// wants it.
+fn bring_up(machine: &Card) {
+    machine.send(&ethernet([0xff; 6], CARD, 0x8863, &pppoe(0x19, 0, &[])));
+    let confirmed = machine.until(|frame| frame[12..14] == [0x88, 0x63]);
+    assert_eq!(confirmed[15], 0x65, "PADS");
+    let pap = [&[6][..], b"atomos", &[18], b"the ISP's password"].concat();
+    machine.send(&session(&ppp(0xc023, 1, 1, &pap)));
+    let accepted = machine.until(|frame| frame[20..22] == [0xc0, 0x23]);
+    assert_eq!(accepted[22], 2, "PAP accepted");
+    let ipcp = [
+        &[3, 6][..],
+        &MACHINE.octets(),
+        &[129, 6],
+        &BEYOND.octets(),
+        &[131, 6],
+        &BEYOND.octets(),
+    ]
+    .concat();
+    machine.send(&session(&ppp(0x8021, 1, 2, &ipcp)));
+    let taken = machine.until(|frame| frame[20..22] == [0x80, 0x21] && frame[22] == 2);
+    assert_eq!(taken[23], 2, "IPCP acknowledged");
+}
+
+#[test]
+fn a_session_carries_ip_to_the_world_beyond_and_back() {
+    let at = at("beyond");
+    let concentrator = Concentrator::start(
+        &at,
+        "atomos",
+        SecretBox::new(Box::from(&b"the ISP's password"[..])),
+        true,
+    )
+    .expect("started");
+    let machine = Card::of(concentrator.netdev());
+    let world = Card::of(concentrator.beyond_netdev().expect("a world beyond"));
+    bring_up(&machine);
+
+    // Out: the world asked for first, then the packet to it.
+    let out = ipv4(MACHINE.octets(), [9, 9, 9, 9]);
+    machine.send(&session(&[&0x0021_u16.to_be_bytes()[..], &out].concat()));
+    let asked = world.receive();
+    assert_eq!(&asked[12..14], &[0x08, 0x06], "who is the world beyond");
+    let theirs = asked[6..12].to_vec();
+    world.send(&ethernet(
+        theirs.clone().try_into().expect("six bytes"),
+        WORLD,
+        0x0806,
+        &arp(2, WORLD, BEYOND.octets(), [0; 6], PROVIDER.octets()),
+    ));
+    let carried = world.receive();
+    assert_eq!(&carried[..6], &WORLD);
+    assert_eq!(&carried[14..], &out[..]);
+
+    // Back: the machine's address answered for, and the packet into the
+    // session.
+    world.send(&ethernet(
+        [0xff; 6],
+        WORLD,
+        0x0806,
+        &arp(1, WORLD, BEYOND.octets(), [0; 6], MACHINE.octets()),
+    ));
+    let answered = world.receive();
+    assert_eq!(&answered[12..14], &[0x08, 0x06]);
+    assert_eq!(&answered[22..28], &theirs[..], "the concentrator's card");
+    let back = ipv4([9, 9, 9, 9], MACHINE.octets());
+    world.send(&ethernet(
+        theirs.try_into().expect("six bytes"),
+        WORLD,
+        0x0800,
+        &back,
+    ));
+    let into = machine.until(|frame| frame[20..22] == [0x00, 0x21]);
+    assert_eq!(&into[..6], &CARD);
+    assert_eq!(&into[22..], &back[..]);
+
+    let seen = concentrator.seen();
+    assert!(seen.contains(&"IPCP up".to_owned()), "{seen:?}");
+    assert!(
+        seen.iter()
+            .any(|line| line.starts_with("the world beyond at ")),
+        "{seen:?}"
+    );
+    drop(concentrator);
+    assert!(
+        !socket_left(&at),
+        "its sockets go with it: {:?}",
+        std::fs::read_dir(&at).map(Iterator::count)
+    );
+    let _ = std::fs::remove_dir_all(&at);
+}
+
+#[test]
+fn without_a_world_beyond_the_session_comes_up_and_carries_nothing() {
+    let at = at("alone");
+    let concentrator = Concentrator::start(
+        &at,
+        "atomos",
+        SecretBox::new(Box::from(&b"the ISP's password"[..])),
+        false,
+    )
+    .expect("started");
+    assert_eq!(concentrator.beyond_netdev(), None);
+    let machine = Card::of(concentrator.netdev());
+    bring_up(&machine);
+    machine.send(&session(
+        &[
+            &0x0021_u16.to_be_bytes()[..],
+            &ipv4(MACHINE.octets(), [9, 9, 9, 9]),
+        ]
+        .concat(),
+    ));
+    machine
+        .socket
+        .set_read_timeout(Some(Duration::from_millis(300)))
+        .expect("a timeout");
+    let mut frame = [0u8; 64];
+    assert!(machine.socket.recv(&mut frame).is_err(), "nothing back");
+    drop(concentrator);
+    let _ = std::fs::remove_dir_all(&at);
+}
+
+/// Whether any of the concentrator's own sockets is still in `at`.
+fn socket_left(at: &Path) -> bool {
+    ["provider.sock", "beyond.sock"]
+        .iter()
+        .any(|name| at.join(name).exists())
+}

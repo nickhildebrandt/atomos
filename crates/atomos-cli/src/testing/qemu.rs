@@ -86,10 +86,20 @@ pub(crate) struct Card {
     pub(crate) address: String,
     /// The slot of the first bus it goes in, or wherever QEMU puts it.
     pub(crate) slot: Option<u8>,
-    /// The wire's socket.
-    pub(crate) wire: PathBuf,
-    /// Whether this end listens on it, rather than connecting.
-    pub(crate) listens: bool,
+    /// The QEMU network it is on, as `-netdev` takes one but for its name:
+    /// one end of a wire ([`wire`]), or a provider's card.
+    pub(crate) network: String,
+}
+
+/// One end of a wire between the two machines: a Unix socket in the run's
+/// own directory, which the end that `listens` makes and the other connects
+/// to.
+pub(crate) fn wire(socket: &Path, listens: bool) -> String {
+    format!(
+        "stream,server={},addr.type=unix,addr.path={}",
+        if listens { "on" } else { "off" },
+        quoted(socket)
+    )
 }
 
 /// A machine to start.
@@ -272,11 +282,7 @@ impl Machine<'_> {
         for (index, card) in cards {
             arguments.extend([
                 "-netdev".to_owned(),
-                format!(
-                    "stream,id=card{index},server={},addr.type=unix,addr.path={}",
-                    if card.listens { "on" } else { "off" },
-                    quoted(&card.wire)
-                ),
+                format!("{},id=card{index}", card.network),
                 "-device".to_owned(),
                 // With a speed and a duplex, as a real card has: a bond in
                 // LACP aggregates no link that cannot say either.
@@ -439,14 +445,12 @@ mod tests {
                 Card {
                     address: "52:54:00:00:30:01".to_owned(),
                     slot: None,
-                    wire: PathBuf::from("/run/wire0.sock"),
-                    listens: false,
+                    network: super::wire(Path::new("/run/wire0.sock"), false),
                 },
                 Card {
                     address: "52:54:00:a0:00:00".to_owned(),
                     slot: Some(0x10),
-                    wire: PathBuf::from("/run/wire1.sock"),
-                    listens: false,
+                    network: super::wire(Path::new("/run/wire1.sock"), false),
                 },
             ],
             handed: vec![("claims", PathBuf::from("/run/claims"))],
@@ -487,7 +491,7 @@ mod tests {
         assert!(bound < anywhere, "the card bound to a slot is put in first");
         assert!(
             arguments
-                .contains("stream,id=card1,server=off,addr.type=unix,addr.path=/run/wire1.sock")
+                .contains("stream,server=off,addr.type=unix,addr.path=/run/wire1.sock,id=card1")
         );
         assert!(arguments.contains("-fw_cfg name=opt/org.atomos/claims,file=/run/claims"));
         assert!(arguments.contains("-m 1536"));

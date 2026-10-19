@@ -18,7 +18,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::Duration;
 
-use atomos_testkit::pppoe::Concentrator;
+use atomos_pppoe::Concentrator;
 use atomos_testkit::qemu::{
     Card, Disk, Firmware, MEMORY, Machine, NETWORK_CARD, SNAKEOIL_CERTIFICATE, SNAKEOIL_KEY,
     SNAKEOIL_PASSPHRASE, plain, workspace,
@@ -1606,7 +1606,13 @@ const VAULTED_OFFICE: Card<'static> = Card {
 /// The provider its PPPoE session dials: the account the fixture names, and
 /// the password the test puts in its vault -- the only ones it lets in.
 fn its_provider(at: &Path) -> Concentrator {
-    Concentrator::start(at, "atomos", "the ISP's password")
+    Concentrator::start(
+        at,
+        "atomos",
+        secrecy::SecretBox::new(Box::from(&b"the ISP's password"[..])),
+        false,
+    )
+    .unwrap_or_else(|why| panic!("the provider: {why}"))
 }
 
 /// The vault's passphrase in this test.
@@ -2788,4 +2794,61 @@ fn atomos_test_opens_a_copy_of_the_vault_and_never_the_operator_s() {
             "{unlock}: the passphrase was said"
         );
     }
+}
+
+/// A machine that dials its provider (Q-157).
+const DIALING_CONFIGURATION: &str = "tests/fixtures/dialing.atomos.yaml";
+
+#[test]
+fn atomos_test_stands_a_provider_in_front_of_a_network_the_image_dials() {
+    // Q-157 from the command line: the provider in front of the uplink is
+    // the test's, letting in the account the image's world names with the
+    // password its vault holds -- read from the test's copy of it -- and the
+    // prober is the world beyond it. Every claim the machine makes holds,
+    // from inside and from beyond its provider.
+    let at = workspace("atomos-test-provider");
+    let configuration = at.join("dialing.atomos.yaml");
+    std::fs::write(
+        &configuration,
+        std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join(DIALING_CONFIGURATION))
+            .expect("the fixture"),
+    )
+    .expect("a writable configuration");
+    atomos_typed(
+        &["vault".as_ref(), "init".as_ref(), configuration.as_os_str()],
+        &[PASSPHRASE, PASSPHRASE],
+    );
+    atomos_typed(
+        &[
+            "vault".as_ref(),
+            "set".as_ref(),
+            configuration.as_os_str(),
+            "isp".as_ref(),
+        ],
+        &[PASSPHRASE, "the ISP's password"],
+    );
+    let (said, passed) = atomos_test_told(&configuration, &at, &["--yes"], &[PASSPHRASE]);
+    assert!(passed, "the claims did not all hold:\n{said}");
+    assert!(
+        said.contains("from inside, by its daemon, and from its 1 networks"),
+        "{said}"
+    );
+    assert!(said.contains("Not asked  0"), "{said}");
+    // The session up with what the vault holds; asked from beyond the
+    // provider once it is; and the machine told to ask names of the name
+    // server the provider handed out.
+    for claim in [
+        "networks:pppoe_session/uplink",
+        "ssh:closed/uplink",
+        "dns:the_machine_is_told_where_to_ask",
+    ] {
+        assert!(
+            said.contains(&format!("\u{2713} {claim} [")),
+            "{claim} did not hold:\n{said}"
+        );
+    }
+    assert!(
+        !said.contains("the ISP's password") && !said.contains(PASSPHRASE),
+        "a secret was said"
+    );
 }

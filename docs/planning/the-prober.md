@@ -123,8 +123,14 @@ all four: a checker that answered everything with yes would otherwise pass.
 **Not yet**, each failing as `not asked:` where a configuration has it rather
 than passing:
 
-- a PPPoE session, which needs the prober to be the concentrator;
 - `testssl.sh`, for the first service that speaks TLS.
+
+**A network the machine dials by PPPoE** has a provider in front of it,
+[`atomos-pppoe`](../../crates/atomos-pppoe/src/lib.rs), which `atomos test`
+runs on the host (Q-157): the image's card is on the provider's wire, and the
+prober's on the provider's other side, as the world beyond it — at the
+addresses [the specification](../boot/testd.md#a-network-dialed-by-pppoe)
+gives.
 
 ## Where it runs
 

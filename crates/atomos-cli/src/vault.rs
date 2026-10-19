@@ -65,13 +65,15 @@ impl Asking {
 /// The copy of the vault at `path` a test opens in place of it (Q-170): the
 /// vault opened with its passphrase -- asked for, or read from standard input
 /// under `--yes` -- and sealed under one of the run's own, which is answered
-/// with it. The vault itself is neither changed nor handed to anything.
+/// with it, and the vault itself, open, for what the test stands in for to
+/// read its own secret from: a provider's password. The vault is neither
+/// changed nor handed to anything.
 ///
 /// # Errors
 ///
 /// A vault that cannot be read or opened with what was given, or randomness
 /// the machine cannot produce.
-pub(crate) fn shadow(path: &Path, asking: &Asking) -> Result<(String, SecretBox<str>)> {
+pub(crate) fn shadow(path: &Path, asking: &Asking) -> Result<(String, SecretBox<str>, Vault)> {
     asking.ready(&["the vault's passphrase"])?;
     let passphrase = Asking::secret("the vault's passphrase")?;
     let vault = open(path, &passphrase)?;
@@ -80,7 +82,7 @@ pub(crate) fn shadow(path: &Path, asking: &Asking) -> Result<(String, SecretBox<
         .under(&run)
         .and_then(|copy| copy.written())
         .context("sealing the test's copy of the vault")?;
-    Ok((written, run))
+    Ok((written, run, vault))
 }
 
 /// What a vault file is called when nobody says.

@@ -443,7 +443,7 @@ check_allow_comments() {
 }
 
 check_dependency_direction() {
-    # §5: the direction between the twenty crates. The table lives here, in one
+    # §5: the direction between the twenty-one crates. The table lives here, in one
     # place; adding an edge is a deliberate, reviewable diff.
     local crates_seen=0 edges_seen=0
     local allowed_table=(
@@ -453,7 +453,7 @@ check_dependency_direction() {
         # states is about what the target-side crates may depend on -- nothing
         # from the build side -- and that is unchanged: the edge points the
         # other way.
-        "atomos-cli: atomos-config atomos-engine atomos-modulekit atomos-modules atomos-cache atomos-oci atomos-image atomos-testkit atomos-vault atomos-settings atomos-output atomos-tui"
+        "atomos-cli: atomos-config atomos-engine atomos-modulekit atomos-modules atomos-cache atomos-oci atomos-image atomos-testkit atomos-vault atomos-settings atomos-output atomos-tui atomos-pppoe"
         "atomos-config:"
         "atomos-engine: atomos-config atomos-modulekit atomos-cache atomos-oci atomos-image atomos-template"
         "atomos-modulekit: atomos-config atomos-testkit"
@@ -469,6 +469,10 @@ check_dependency_direction() {
         # nothing from the build side.
         "atomos-keyring: atomos-vault"
         "atomos-dyndns:"
+        # The provider a machine under test dials (Q-157): run by atomos test
+        # and the acceptance tests on the host, and depending on nothing of
+        # this project.
+        "atomos-pppoe:"
         # A file format, read by the installer, by the build for a machine whose
         # wiring is known in advance, and by the target at every boot. It
         # depends on nothing: whoever may read the settings may not inherit half

@@ -152,15 +152,38 @@ ask anything a claim says.
 
 And a third, `/usr/lib/atomos/world`: what the configuration expects of the
 world beyond it — the resolvers it forwards to, a line each, which the prober
-stands for beyond its public network; and, for a vault opened at boot, how,
-`hypervisor` or `passphrase`: what its hypervisor or a person at its console
-hands it, which [`atomos test`](../cli.md#a-vault) hands it instead (Q-170):
+stands for beyond its public network; each provider it dials, the network, the
+account and the vault entry its password is in — never the password — which
+[`atomos test`](../cli.md#a-provider) stands in front of the network (Q-157);
+and, for a vault opened at boot, how, `hypervisor` or `passphrase`: what its
+hypervisor or a person at its console hands it, which
+[`atomos test`](../cli.md#a-vault) hands it instead (Q-170):
 
 ```
 resolver	9.9.9.9
 resolver	149.112.112.112
+provider	uplink	office@isp.example	isp
 vault	hypervisor
 ```
+
+### A network dialed by PPPoE
+
+A network the image dials is the provider's, and the provider is
+[`atomos-pppoe`](../../crates/atomos-pppoe/src/lib.rs), which
+[`atomos test`](../cli.md#a-provider) stands in front of its wire (Q-157). The
+provider and the prober agree on three addresses, in TEST-NET-3, which nothing
+routes (RFC 5737):
+
+| Who | Address |
+| --- | --- |
+| The provider, the far end of the machine's session | `203.0.113.1` |
+| The machine, as the provider hands it out by IPCP | `203.0.113.2` |
+| The prober: the world beyond the provider, and the name server it hands out | `203.0.113.254` |
+
+The provider answers for the machine's address on the prober's wire and
+carries IPv4 between the session and the prober, and nothing else. The prober
+asks from there once something arrives on its wire: the provider puts nothing
+there until the session is up and carries something.
 
 ### Two implementations, one specification
 

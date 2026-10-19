@@ -695,7 +695,10 @@ machine runs.
   failures like any other, fixed before the next merge.
 - **The PPPoE simulator** is a host-side crate of its own (Q-157), used by the
   acceptance tests and `atomos test`, forwarding IP over a second wire to the
-  prober, with the ugly cases.
+  prober, with the ugly cases. **Built** but for the ugly cases:
+  `atomos-pppoe`, the account and the password the image's world and the
+  test's copy of its vault give, IP to the prober and back
+  ([`atomos test`](../cli.md#a-provider)).
 - **The test CA** only in the test image's trust store; the report says so
   (Q-169).
 - **`atomos-first-boot.service` and its claim go** (Q-149): the claim is now

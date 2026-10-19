@@ -103,6 +103,7 @@ dependencies = [
  "atomos-modulekit",
  "atomos-modules",
  "atomos-output",
+ "atomos-pppoe",
  "atomos-settings",
  "atomos-testkit",
  "atomos-tui",
@@ -251,6 +252,13 @@ dependencies = [
  "rustix",
  "tracing",
  "tracing-subscriber",
+]
+
+[[package]]
+name = "atomos-pppoe"
+version = "0.1.0"
+dependencies = [
+ "secrecy",
 ]
 
 [[package]]

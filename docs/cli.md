@@ -641,6 +641,19 @@ nowhere, and an image made with a copy is the run's own and is not kept in the
 cache. Which of the two the image expects, it carries in its world
 ([the specification](boot/testd.md)).
 
+### A provider
+
+A network the image dials by PPPoE is tested with a provider in front of it,
+which the test stands on that network's wire (Q-157): it lets in the account the
+image's world names, with the password the vault holds for it — read from the
+test's copy of the vault, so it needs the vault as [a vault opened at
+boot](#a-vault) does — and nothing else, and it carries what the session
+carries to the prober, which stands beyond it as the world and its name server
+(the addresses are [the specification's](boot/testd.md#a-network-dialed-by-pppoe)).
+What the provider saw is kept beside what both machines said when a claim does
+not hold. A network that dials on a wire it shares with another is refused: the
+provider stands on a wire of its own.
+
 **What boots is the image made from it for a test** (Q-184): its stub, its
 kernel and its root filesystem as they are, its command line the test
 fitting's — the serial console, the journal on it, the rescue shell — and the

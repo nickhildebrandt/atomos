@@ -20,6 +20,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use anyhow::{Context as _, Result, anyhow, bail};
+use atomos_config::expectations::wire::Provider;
 use atomos_config::schema::vault::Unlock;
 use atomos_config::warnings::{self, Warning};
 use atomos_image::read::{self, Format};
@@ -106,15 +107,20 @@ struct Carried {
     /// How its vault is opened at boot, where it opens one: what the test
     /// hands it in place of its hypervisor or a person at its console.
     vault: Option<Unlock>,
+    /// The providers it dials, which the test stands in front of their
+    /// networks (Q-157).
+    providers: Vec<Provider>,
     wires: Vec<plan::Wire>,
 }
 
 /// The copy of an image's vault a test opens in place of it (Q-170), and
-/// what the machine is handed to open it.
+/// what the machine is handed to open it -- and the operator's, open, for a
+/// provider's password.
 struct Shadow {
     written: String,
     passphrase: SecretBox<str>,
     way: Unlock,
+    vault: atomos_vault::Vault,
 }
 
 /// Test the image at `path`.
@@ -334,6 +340,10 @@ fn tested(
         .as_ref()
         .map(|shadow| opened(shadow, &credential))
         .transpose()?;
+    // A provider in front of every network the image dials, the prober
+    // beyond it (Q-157).
+    let providers = providers(carried, shadow.as_ref(), run)
+        .with_context(|| format!("{display}: the providers it dials"))?;
     let (image, prober) = machines(
         carried,
         run,
@@ -341,11 +351,19 @@ fn tested(
         prober
             .as_ref()
             .map(|(disk, started_from)| (disk.as_path(), started_from.as_path())),
-        asked.memory,
+        (&providers, asked.memory),
     )
     .map_err(|why| anyhow!("{display}: {why}"))?;
-    let (image_said, prober_said) =
-        asked_by_both(output, &display, carried, run, &image, prober.as_ref())?;
+    let asked_both = asked_by_both(output, &display, carried, run, &image, prober.as_ref());
+    // What each provider saw, beside what both machines said: why a session
+    // did not come up is the provider's to say.
+    for (index, (_, provider)) in providers.iter().enumerate() {
+        let _ = std::fs::write(
+            run.join(format!("provider{index}.log")),
+            provider.seen().join("\n"),
+        );
+    }
+    let (image_said, prober_said) = asked_both?;
 
     let claims = report::answers(&carried.claims, &image_said, &prober_said, written);
     let failed = claims
@@ -395,12 +413,13 @@ fn shadow(asked: &Asked<'_>, way: Unlock, display: &str) -> Result<Shadow> {
             way.as_str()
         );
     };
-    let (written, passphrase) = crate::vault::shadow(path, asked.asking)
+    let (written, passphrase, vault) = crate::vault::shadow(path, asked.asking)
         .with_context(|| format!("{display}: the test's copy of its vault"))?;
     Ok(Shadow {
         written,
         passphrase,
         way,
+        vault,
     })
 }
 
@@ -432,6 +451,58 @@ fn opened<'a>(shadow: &'a Shadow, credential: &'a Path) -> Result<qemu::Opened<'
     }
 }
 
+/// The providers the image dials, each in front of its network's wire: the
+/// account its world names let in with the password the vault holds for it,
+/// and the prober beyond it. With the wire each stands on, by its index.
+fn providers(
+    carried: &Carried,
+    shadow: Option<&Shadow>,
+    run: &Path,
+) -> Result<Vec<(usize, atomos_pppoe::Concentrator)>> {
+    carried
+        .providers
+        .iter()
+        .enumerate()
+        .map(|(index, provider)| {
+            let network = &provider.network;
+            let wire = carried
+                .wires
+                .iter()
+                .position(|wire| wire.carries.iter().any(|(on, _)| on == network))
+                .ok_or_else(|| anyhow!("{network} dials a provider, and is on no wire"))?;
+            let others = carried.wires[wire].carries.len() - 1;
+            if others > 0 {
+                bail!(
+                    "{network} dials a provider on a wire that carries {others} more network(s): \
+                     the provider stands on a wire of its own"
+                );
+            }
+            let Some(shadow) = shadow else {
+                bail!(
+                    "{network} dials a provider whose password is in a vault the test does not \
+                     open: one a TPM opens, or an image fitted for a test already"
+                );
+            };
+            let password = shadow.vault.get(&provider.entry).with_context(|| {
+                format!(
+                    "the password of {network}'s provider, {:?} in the vault",
+                    provider.entry
+                )
+            })?;
+            let at = run.join(format!("provider{index}"));
+            std::fs::create_dir_all(&at).with_context(|| format!("creating {}", at.display()))?;
+            let concentrator = atomos_pppoe::Concentrator::start(
+                &at,
+                &provider.account,
+                SecretBox::new(Box::from(password.expose_secret().as_slice())),
+                true,
+            )
+            .with_context(|| format!("standing a provider in front of {network}"))?;
+            Ok((wire, concentrator))
+        })
+        .collect()
+}
+
 /// The image under test, booted from `disk` with a card on each wire, and
 /// the prober booted from its own, with a card on the other end of each and
 /// the image's claims, networks, world and wires handed to it -- each
@@ -442,9 +513,17 @@ fn machines<'a>(
     run: &Path,
     (disk, started_from, vault): (&'a Path, Option<&'a Path>, Option<qemu::Opened<'a>>),
     prober: Option<(&'a Path, &'a Path)>,
-    memory: Option<u64>,
+    (providers, memory): (&[(usize, atomos_pppoe::Concentrator)], Option<u64>),
 ) -> Result<(qemu::Machine<'a>, Option<qemu::Machine<'a>>)> {
     let wire = |index: usize| run.join(format!("wire{index}.sock"));
+    // A wire a provider stands on is two: the image's card on the provider's,
+    // the prober's on the world's side of it.
+    let provider = |index: usize| {
+        providers
+            .iter()
+            .find(|(on, _)| *on == index)
+            .map(|(_, provider)| provider)
+    };
     let disk_slot = plan::disk_slot(&carried.wires).map_err(|why| anyhow!(why))?;
     let started_from = started_from
         .map(|disk| {
@@ -469,8 +548,10 @@ fn machines<'a>(
                     plan::Placed::Slot(slot) => Some(slot),
                     plan::Placed::Anywhere => None,
                 },
-                wire: wire(index),
-                listens: false,
+                network: provider(index).map_or_else(
+                    || qemu::wire(&wire(index), false),
+                    |provider| provider.netdev().to_owned(),
+                ),
             })
             .collect(),
         handed: Vec::new(),
@@ -491,8 +572,9 @@ fn machines<'a>(
                 .map(|(index, on)| qemu::Card {
                     address: on.prober.clone(),
                     slot: None,
-                    wire: wire(index),
-                    listens: true,
+                    network: provider(index)
+                        .and_then(atomos_pppoe::Concentrator::beyond_netdev)
+                        .map_or_else(|| qemu::wire(&wire(index), true), str::to_owned),
                 })
                 .collect(),
             handed: handed(run, carried)?,
@@ -668,18 +750,16 @@ fn carried(path: &Path) -> Result<Carried> {
     let bindings = atomos_config::expectations::wire::bindings(&networks)
         .map_err(|why| anyhow!("{display}: its networks, {why}"))?;
     let wires = plan::wires(&bindings).map_err(|why| anyhow!("{display}: {why}"))?;
-    let vault = world.lines().find_map(|line| match line.split_once('\t') {
-        Some(("vault", "hypervisor")) => Some(Unlock::Hypervisor),
-        Some(("vault", "passphrase")) => Some(Unlock::Passphrase),
-        _ => None,
-    });
+    let stood_in = atomos_config::expectations::wire::world_read(&world)
+        .map_err(|why| anyhow!("{display}: its world, {why}"))?;
     Ok(Carried {
         image,
         claims,
         networks,
         world,
         fitted,
-        vault,
+        vault: stood_in.vault,
+        providers: stood_in.providers,
         wires,
     })
 }

@@ -44,6 +44,13 @@ const CROSSING: &str = "tcp/7";
 /// one out: it boots after the prober and may still be settling.
 const ARRIVING: Duration = Duration::from_secs(180);
 
+/// Where the prober stands on a network the machine dials by PPPoE: beyond
+/// the provider `atomos test` stands in front of it, which hands the machine
+/// [`DIALED`] and answers for it there -- the specification's addresses,
+/// which the provider has too (docs/boot/testd.md).
+const BEYOND: Ipv4Addr = Ipv4Addr::new(203, 0, 113, 254);
+const DIALED: Ipv4Addr = Ipv4Addr::new(203, 0, 113, 2);
+
 /// How long a claim that failed is asked again, as the daemon on the machine
 /// does: a service may bind its port a little after the network is up.
 const SETTLING: Duration = Duration::from_secs(60);
@@ -95,6 +102,9 @@ pub(crate) enum Stand {
     /// A neighbour, with an address of its own beside the machine's static
     /// one.
     Beside { own: Ipv4Addr },
+    /// The world beyond the provider the machine dials, at `own`, the
+    /// machine at `target` on the provider's far side.
+    Beyond { own: Ipv4Addr, target: Ipv4Addr },
     /// Not stood on, and why.
     Not(&'static str),
 }
@@ -114,7 +124,7 @@ impl Side {
     /// before anything runs.
     pub(crate) fn target(&self) -> Option<Ipv4Addr> {
         match (self.stand, self.network.address) {
-            (Stand::Server { target, .. }, _) => Some(target),
+            (Stand::Server { target, .. } | Stand::Beyond { target, .. }, _) => Some(target),
             (Stand::Not(_), _) => None,
             (_, Address::Static { address, .. }) => Some(address),
             _ => None,
@@ -124,7 +134,9 @@ impl Side {
     /// The network's addresses, as a route names them.
     pub(crate) fn subnet(&self) -> Option<String> {
         match (self.stand, self.network.address) {
-            (Stand::Server { own, .. }, _) => Some(format!("{}/24", network_of(own, 24))),
+            (Stand::Server { own, .. } | Stand::Beyond { own, .. }, _) => {
+                Some(format!("{}/24", network_of(own, 24)))
+            }
             (Stand::Not(_), _) => None,
             (_, Address::Static { address, prefix }) => {
                 Some(format!("{}/{prefix}", network_of(address, prefix)))
@@ -268,9 +280,10 @@ pub(crate) fn plan(networks: &[Network], wires: &[Wire]) -> Result<Vec<Side>, St
 /// How the prober stands on a network: the `index`th wire.
 fn stand(network: &Network, index: usize) -> Stand {
     match (network.provider, network.address) {
-        (_, Address::Pppoe) => {
-            Stand::Not("a PPPoE session needs a concentrator, and the prober runs none yet")
-        }
+        (_, Address::Pppoe) => Stand::Beyond {
+            own: BEYOND,
+            target: DIALED,
+        },
         (true, Address::Static { .. }) if network.range.is_some() => Stand::Client,
         (_, Address::Static { address, prefix }) => beside(address, prefix, network.range).map_or(
             Stand::Not("the network has no address beside the machine's"),
@@ -336,9 +349,10 @@ pub(crate) fn open_in(greppable: &str, port: u16, protocol: &str) -> Result<bool
 }
 
 /// What the world beyond the public network is to the machine: the resolvers
-/// it forwards to, a line each, `resolver` and the address. A `vault` line
-/// says what its hypervisor or its console hands it, which is no network's
-/// and not the prober's to stand for.
+/// it forwards to, a line each, `resolver` and the address. A `provider` line
+/// names the account a provider lets in, which the provider in front of the
+/// network checks, and a `vault` line what its hypervisor or its console
+/// hands it: neither is the prober's to stand for.
 ///
 /// # Errors
 ///
@@ -358,10 +372,11 @@ pub(crate) fn world(text: &str) -> Result<Vec<Ipv4Addr>, String> {
             ),
             [kind, way]
                 if kind == "vault" && matches!(way.as_str(), "hypervisor" | "passphrase") => {}
+            [kind, _network, _account, _entry] if kind == "provider" => {}
             _ => {
                 return Err(format!(
-                    "world, line {}: a line is `resolver` and an address, or `vault` and how it \
-                     opens",
+                    "world, line {}: a line is `resolver` and an address, `provider` and its \
+                     network, account and entry, or `vault` and how it opens",
                     index + 1
                 ));
             }
@@ -505,6 +520,27 @@ pub(crate) fn listen(address: Ipv4Addr, ports: &[String]) -> Result<(), String> 
     Ok(())
 }
 
+/// How many packets `namespace`'s wire has received, as the kernel counts
+/// them: none where it cannot be asked.
+fn received(namespace: &str) -> u64 {
+    packets_received(
+        &run(&["ip", "-n", namespace, "-s", "link", "show", "dev", "wire"]).unwrap_or_default(),
+    )
+}
+
+/// The packets received, as `ip -s link show` says them: the second count
+/// under its `RX:` heading.
+fn packets_received(shown: &str) -> u64 {
+    let mut lines = shown.lines();
+    lines
+        .by_ref()
+        .find(|line| line.trim_start().starts_with("RX:"))
+        .and_then(|_| lines.next())
+        .and_then(|counts| counts.split_whitespace().nth(1))
+        .and_then(|packets| packets.parse().ok())
+        .unwrap_or(0)
+}
+
 /// Where the DHCP server the prober runs in `namespace` writes the address
 /// once the machine has taken it.
 fn leases(namespace: &str) -> PathBuf {
@@ -561,7 +597,7 @@ impl Prober {
             .filter(|index| {
                 matches!(
                     prober.sides[*index].stand,
-                    Stand::Server { .. } | Stand::Beside { .. }
+                    Stand::Server { .. } | Stand::Beside { .. } | Stand::Beyond { .. }
                 )
             })
             .chain(
@@ -732,6 +768,41 @@ impl Prober {
         Ok(())
     }
 
+    /// The world beyond the provider the machine dials, on `namespace`'s
+    /// wire: the prober `own`, the machine `target` on the provider's far
+    /// side, and the name server the provider hands out answering as the
+    /// world does.
+    fn beyond(
+        &mut self,
+        namespace: &str,
+        name: String,
+        own: Ipv4Addr,
+        target: Ipv4Addr,
+    ) -> Result<(), String> {
+        run(&[
+            "ip",
+            "-n",
+            namespace,
+            "addr",
+            "add",
+            &format!("{own}/24"),
+            "dev",
+            "wire",
+        ])?;
+        self.running.push(start(&[
+            "ip",
+            "netns",
+            "exec",
+            namespace,
+            &itself()?,
+            "serve-dns",
+            &own.to_string(),
+        ])?);
+        self.own.insert(name.clone(), own);
+        self.targets.insert(name, target);
+        Ok(())
+    }
+
     /// The network a machine is handed an address on, served on
     /// `namespace`'s wire: the prober `own` on it, the DHCP server handing
     /// `target` out, and the resolver the network says to ask names of.
@@ -817,6 +888,7 @@ impl Prober {
                     .extend(side.target().map(|target| (name, target)));
             }
             Stand::Server { own, target } => self.serve(namespace, name, own, target)?,
+            Stand::Beyond { own, target } => self.beyond(namespace, name, own, target)?,
             Stand::Client => {
                 let script = bound.to_string_lossy();
                 let started = std::time::Instant::now();
@@ -865,7 +937,10 @@ impl Prober {
         let Some(namespace) = self
             .sides
             .iter()
-            .find(|side| side.network.public && matches!(side.stand, Stand::Server { .. }))
+            .find(|side| {
+                side.network.public
+                    && matches!(side.stand, Stand::Server { .. } | Stand::Beyond { .. })
+            })
             .map(|side| side.namespace.clone())
         else {
             return Ok(());
@@ -897,18 +972,23 @@ impl Prober {
     /// Wait until the machine has taken the address it is handed on every
     /// network the prober runs -- or until it has had long enough, and what
     /// is asked of it there fails saying it is not there.
+    ///
+    /// Beyond a provider, the machine's session is up when anything arrives:
+    /// the provider puts nothing on the world's wire until the session
+    /// carries something, and a machine asks the world for a name or the
+    /// time within seconds of being on it.
     fn taken(&self) {
         let started = std::time::Instant::now();
         for side in &self.sides {
-            if !matches!(side.stand, Stand::Server { .. }) {
-                continue;
-            }
-            while started.elapsed() < ARRIVING
-                && std::fs::read_to_string(leases(&side.namespace))
+            let arrived = || match side.stand {
+                Stand::Server { .. } => !std::fs::read_to_string(leases(&side.namespace))
                     .unwrap_or_default()
                     .trim()
-                    .is_empty()
-            {
+                    .is_empty(),
+                Stand::Beyond { .. } => received(&side.namespace) > 0,
+                _ => true,
+            };
+            while started.elapsed() < ARRIVING && !arrived() {
                 std::thread::sleep(Duration::from_secs(1));
             }
         }
@@ -1366,8 +1446,11 @@ mod tests {
     fn the_world_is_the_resolvers_and_what_the_vault_is_handed() {
         // The lines of docs/boot/testd.md, as they are written there.
         assert_eq!(
-            super::world("resolver\t9.9.9.9\nresolver\t149.112.112.112\nvault\thypervisor\n")
-                .expect("read"),
+            super::world(
+                "resolver\t9.9.9.9\nresolver\t149.112.112.112\nprovider\tuplink\t\
+                 office@isp.example\tisp\nvault\thypervisor\n"
+            )
+            .expect("read"),
             [Ipv4Addr::new(9, 9, 9, 9), Ipv4Addr::new(149, 112, 112, 112)],
             "the vault is not the prober's to stand for"
         );
@@ -1441,11 +1524,36 @@ mod tests {
                 own: Ipv4Addr::new(10, 20, 255, 254)
             }
         );
-        assert!(matches!(sides[4].stand, Stand::Not(_)));
-        assert_eq!(sides[4].target(), None);
+        // Beyond the provider of a network the machine dials: the
+        // specification's addresses, which the provider has too.
+        assert_eq!(
+            sides[4].stand,
+            Stand::Beyond {
+                own: Ipv4Addr::new(203, 0, 113, 254),
+                target: Ipv4Addr::new(203, 0, 113, 2)
+            }
+        );
+        assert_eq!(sides[4].target(), Some(Ipv4Addr::new(203, 0, 113, 2)));
+        assert_eq!(sides[4].subnet().as_deref(), Some("203.0.113.0/24"));
         assert_ne!(sides[0].namespace, sides[1].namespace);
         // A wire on a network nobody declared is a mistake in the wiring.
         assert!(plan(&networks, &[wire("guests")]).is_err());
+    }
+
+    #[test]
+    fn what_a_wire_received_is_the_kernel_s_count() {
+        let shown = "4: wire@if5: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 qdisc noqueue\n    \
+                     link/ether 52:54:00:00:31:01 brd ff:ff:ff:ff:ff:ff\n    \
+                     RX:  bytes packets errors dropped  missed   mcast\n            \
+                     1286      17      0       0       0       0\n    \
+                     TX:  bytes packets errors dropped carrier collsns\n             \
+                     866       9      0       0       0       0\n";
+        assert_eq!(super::packets_received(shown), 17);
+        assert_eq!(
+            super::packets_received(""),
+            0,
+            "nothing said, nothing counted"
+        );
     }
 
     #[test]

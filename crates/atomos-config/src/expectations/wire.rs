@@ -166,11 +166,81 @@ pub fn bindings(text: &str) -> Result<Vec<Binding>, String> {
         .collect()
 }
 
+/// What a world section says that a test stands in for: the providers the
+/// image dials and how its vault opens -- read back by `atomos test`, which
+/// hands both what the world would.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct World {
+    /// The providers it dials.
+    pub providers: Vec<Provider>,
+    /// How its vault opens at boot, where it opens one there.
+    pub vault: Option<crate::schema::vault::Unlock>,
+}
+
+/// A provider a network dials: the account it lets in, and the vault entry
+/// the password is in.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Provider {
+    /// The network that dials it.
+    pub network: String,
+    /// The account it lets in.
+    pub account: String,
+    /// The vault entry the password is in -- never the password.
+    pub entry: String,
+}
+
+/// The world file, as [`world`] writes it, read back for what a test stands
+/// in for; the resolvers are the prober's to read.
+///
+/// # Errors
+///
+/// A line that is none of the three kinds, or a vault that opens in no way a
+/// test can hand it: the line, counted from one, and what is wrong.
+pub fn world_read(text: &str) -> Result<World, String> {
+    use crate::schema::vault::Unlock;
+    let mut read = World::default();
+    for (index, line) in text.lines().enumerate() {
+        let fields: Vec<String> = line.split('\t').map(unescape).collect();
+        match &fields[..] {
+            [kind, _] if kind == "resolver" => {}
+            [kind, network, account, entry] if kind == "provider" => {
+                read.providers.push(Provider {
+                    network: network.clone(),
+                    account: account.clone(),
+                    entry: entry.clone(),
+                });
+            }
+            [kind, way] if kind == "vault" => {
+                read.vault = Some(match way.as_str() {
+                    "hypervisor" => Unlock::Hypervisor,
+                    "passphrase" => Unlock::Passphrase,
+                    other => {
+                        return Err(format!(
+                            "line {}: a vault that opens by {other:?}, which no test hands it",
+                            index + 1
+                        ));
+                    }
+                });
+            }
+            _ => {
+                return Err(format!(
+                    "line {}: neither a resolver, a provider nor a vault",
+                    index + 1
+                ));
+            }
+        }
+    }
+    Ok(read)
+}
+
 /// What a configuration expects of the world beyond it: a line for each
 /// resolver it forwards to, `resolver` and the address, which the prober
-/// stands for beyond its public network -- and, for a vault opened at boot,
-/// `vault` and how, `hypervisor` or `passphrase`: what its hypervisor or a
-/// person at its console hands it, which a test hands it instead (Q-170).
+/// stands for beyond its public network; a line for each provider it dials,
+/// `provider`, the network, the account and the vault entry its password is
+/// in -- never the password -- which a test stands in front of the network
+/// (Q-157); and, for a vault opened at boot, `vault` and how, `hypervisor` or
+/// `passphrase`: what its hypervisor or a person at its console hands it,
+/// which a test hands it instead (Q-170).
 #[must_use]
 pub fn world(config: &Config) -> String {
     let mut out = String::new();
@@ -178,6 +248,24 @@ pub fn world(config: &Config) -> String {
         out.push_str("resolver\t");
         out.push_str(&escape(&upstream.value));
         out.push('\n');
+    }
+    for network in &config.networks {
+        if let Some(pppoe) = &network.pppoe {
+            let fields = [
+                "provider",
+                &network.name.value,
+                &pppoe.username.value,
+                pppoe.password.value.entry(),
+            ];
+            out.push_str(
+                &fields
+                    .iter()
+                    .map(|field| escape(field))
+                    .collect::<Vec<_>>()
+                    .join("\t"),
+            );
+            out.push('\n');
+        }
     }
     if let Some(way) = config
         .vault
@@ -571,7 +659,8 @@ mod tests {
                 "gw.yaml",
                 &format!(
                     "name: gw\ntarget: {target}\nnetworks:\n  - name: uplink\n    role: consumer\n    \
-                     address: pppoe\n    public: true\n    pppoe:\n      username: u\n      \
+                     address: pppoe\n    public: true\n    pppoe:\n      username: \
+                     office@isp.example\n      \
                      password: vault:isp\n  - name: private\n    role: provider\n    vlan: 10\n    \
                      address: 192.168.10.1/24\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n\
                      vault:\n  unlock: {unlock}\n"
@@ -594,6 +683,22 @@ mod tests {
         // seal is the installer's.
         assert!(super::world(&vaulted("vm", "passphrase")).ends_with("\nvault\tpassphrase\n"));
         assert!(!super::world(&vaulted("installation", "tpm")).contains("vault"));
+
+        // And read back as a test reads it: what it stands in for.
+        assert_eq!(
+            super::world_read(&documented.join("\n")),
+            Ok(super::World {
+                providers: vec![super::Provider {
+                    network: "uplink".to_owned(),
+                    account: "office@isp.example".to_owned(),
+                    entry: "isp".to_owned(),
+                }],
+                vault: Some(crate::schema::vault::Unlock::Hypervisor),
+            })
+        );
+        assert_eq!(super::world_read(""), Ok(super::World::default()));
+        assert!(super::world_read("vault\ttpm").is_err());
+        assert!(super::world_read("clock\tnow").is_err());
     }
 
     #[test]
