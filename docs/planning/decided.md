@@ -790,8 +790,8 @@ machine runs.
   its `/dev/shm` another, a tenth of the memory each, gone when it stops
   (`PrivateTmp=disconnected` in the baseline); and the kiosk's state, a tmpfs
   of a tenth; and the overlay's upper layer, half of the memory where it
-  was 80 % — filled, the machine runs on. Next: a field to raise a
-  service's.
+  was 80 % — filled, the machine runs on. Raising one service's bound is not
+  a line of its unit in systemd, and is asked as Q-240.
 
 ### Dependencies
 

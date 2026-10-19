@@ -558,3 +558,46 @@ b. **Only for the acceptance tests**, through a harness of their own that does
 
 **My recommendation: a** — the harness that wires a machine exists once, and a
 user whose image makes a claim that cannot fail learns it the same way we do.
+
+## Q-240 — Raising a service's temporary files above a tenth of the memory
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-10-20 |
+| **Area** | Q-229, [systemd-unit](modules/systemd-unit.md#hardening), [services](modules/services.md), [measurement 0052](measurements/0052-what-a-login-can-take.md) |
+| **Status** | open — built as recommended (a): every service's bound is a tenth, and no field raises it |
+
+Q-229 decided that every service without a pool gets a RAM disk of its own for
+what it writes, and that "a service that needs much raises its bound in the
+configuration". The first half is built: the baseline says
+`PrivateTmp=disconnected`, which systemd 257 backs with a tmpfs of the
+service's own for `/tmp` and `/var/tmp`, and `TemporaryFileSystem=/dev/shm`,
+another; systemd bounds both at a tenth of the memory itself, and no option of
+its sizes them. A service cannot keep state in memory at all — `state: true`
+without a subvolume is refused (Q-093) — so these are all it writes there.
+
+Raising one service's bound is not a line in its unit. A sized
+`TemporaryFileSystem=/tmp` beside the private one is dropped: of two mounts on
+one path systemd keeps the one of the earlier kind, and a private `/tmp` is
+always earlier — seen on a booted machine, where `/tmp:size=30%` beside
+`PrivateTmp=disconnected` left the tenth. And `DynamicUser=`, which every
+service without a named account has, forces a private `/tmp` whatever the unit
+says.
+
+a. **No field.** A tenth of the memory is what a service may write that
+   vanishes when it stops — 100 MiB on the smallest machine, 3 GiB on one of
+   32. A service that needs more writes it where it is kept: a `subvolume`, on
+   a pool, which no memory bound holds (Q-229 itself: "a pool … is not
+   bounded by them"). The decision's "raises its bound" is then read as "keeps
+   it on a pool".
+b. **A field, `services[].temporary: <size>`**, built as a tmpfs mount of that
+   size per service under `/run`, bound over `/tmp` and `/var/tmp` with
+   `BindPaths=` — the one kind systemd keeps over a private `/tmp`. It outlives
+   the service's restarts (systemd does not empty it), it has to be made the
+   service's for an account systemd invents only as the service starts, and
+   it is a second way to the same thing for one case nobody has yet.
+
+**My recommendation: a** — the bound is generous for what is thrown away, a
+pool is the place for what is not, and (b) is machinery for a case that has
+not come up; the first service that needs it is the time to build it, with
+that service's numbers.
