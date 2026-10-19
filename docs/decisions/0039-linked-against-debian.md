@@ -1,7 +1,7 @@
 # 0039 — Every program links Debian's libraries, dynamically
 
-**Date:** 2026-10-19 · **Status:** accepted, being built — libzstd, liblzma
-and zlib are linked; the rest moves with [round 14's W2](../planning/round-14.md#w2--dependencies-and-linking) · **Paragraphs:** §3, §4, §5 ·
+**Date:** 2026-10-19 · **Status:** accepted, being built — libzstd, liblzma,
+zlib and jemalloc are linked; the rest moves with [round 14's W2](../planning/round-14.md#w2--dependencies-and-linking) · **Paragraphs:** §3, §4, §5 ·
 the owner's rule of 2026-10-18 (CONTRIBUTING §3), Q-192, Q-203
 
 ## Context
@@ -64,8 +64,11 @@ libraries Debian ships, as shared objects:**
   what §2 already asks of a build machine.
 - The initramfs grows by the loader and the C library, about 2.5 MiB before
   compression (measured with the change).
-- jemalloc is Debian's 5.3.0 rather than the crate's 5.3.1; [measurement
-  0025](../measurements/0025-the-allocator-three-ways.md) is repeated with it.
+- jemalloc is Debian's 5.3.0 rather than the crate's 5.3.1: about 70 MB more
+  at a build's peak, which is still about 90 MB less than glibc's allocator
+  ([measurement 0047](../measurements/0047-the-allocator-again.md)). It is
+  linked as the program's own library, ahead of the C library, so that
+  `malloc` binds to it — a test asks the loader.
 - libzstd is compiled for every x86-64 rather than for x86-64-v3: the
   squashfs writer's compression takes about 4 % longer, the output the same
   ([measurement 0046](../measurements/0046-debians-libzstd.md)).

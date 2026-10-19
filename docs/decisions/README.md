@@ -61,7 +61,7 @@ write two sentences.
 | [0017](0017-the-whole-template-language.md) | The configuration is rendered with the whole template language; a variable holds any YAML value; output is text unless it prints as a number *(the errors bullet superseded by 0018)* |
 | [0018](0018-what-a-template-error-says.md) | A template error says the file, line, column and the name nobody set, the same in every build, and nothing of the file's text |
 | [0019](0019-the-vault-sealed-whole.md) | The vault ends with a seal over every line above it; a line changed, added, taken away or put back stops it opening |
-| [0020](0020-jemalloc.md) | `atomos` allocates through jemalloc, which gives back what a build has freed: the peak halved, the time unchanged |
+| [0020](0020-jemalloc.md) | `atomos` allocates through jemalloc, which gives back what a build has freed: the peak halved in 2026-10, about 7 % lower today; Debian's, linked dynamically, since 0039 |
 | [0021](0021-a-value-is-one-value.md) | Every value a configuration prints is one YAML value, placed where the configuration's own parser (`granit-parser`) says it lands and read again to prove it, and at most 100,000 of them; no way around it |
 | [0022](0022-the-order-is-worked-out.md) | The order steps run in is worked out from what each declares it reads and writes, checked when it runs; the expensive first, contradictions an abort |
 | [0023](0023-the-command-line-shows-and-says.md) | The command line completes in every common shell: `clap_complete` *(its progress and its levels superseded by 0028)* |

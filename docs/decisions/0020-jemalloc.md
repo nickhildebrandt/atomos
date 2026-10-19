@@ -1,7 +1,10 @@
 # 0020 — jemalloc as the allocator
 
 **Date:** 2026-10-06
-**Status:** accepted (Q-098)
+**Status:** accepted (Q-098); since 2026-10-19 Debian's `libjemalloc2`, linked
+dynamically by `crates/atomos-cli/build.rs` rather than `tikv-jemallocator`
+([decision 0039](0039-linked-against-debian.md)), and worth about 7 % of the
+peak rather than half ([measurement 0047](../measurements/0047-the-allocator-again.md))
 **Paragraphs:** §3, §4, §13
 
 ## Context

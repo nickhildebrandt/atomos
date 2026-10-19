@@ -307,13 +307,6 @@ mod validate;
 mod vault;
 mod write_image;
 
-/// jemalloc rather than glibc's allocator, which kept about half of a build's
-/// peak in memory the build had already freed: a package step frees a whole
-/// tree at once ([decision 0020](../../../docs/decisions/0020-jemalloc.md),
-/// measurement 0025).
-#[global_allocator]
-static ALLOCATOR: tikv_jemallocator::Jemalloc = tikv_jemallocator::Jemalloc;
-
 fn main() -> ExitCode {
     let cli = Cli::parse();
     let output = Output::new(cli.verbose);
