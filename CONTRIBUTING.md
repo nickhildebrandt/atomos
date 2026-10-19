@@ -146,10 +146,10 @@ program carrying a C library of its own. It follows that:
   the ones its decision record names, and none carries a copy of a library
   Debian ships.
 
-**Status:** the static musl programs (`atomos-init`, `atomos-testd`, the
-keyring, `atomos-dyndns`) and the bundled libraries move with
-[round 14's W2](docs/planning/round-14.md#w2--dependencies-and-linking); until then the
-`deps` stage holds the old form.
+**Status:** libzstd, liblzma, zlib and jemalloc are Debian's, and every
+program is built for the GNU target; what is left of bundled C — `ring` in
+`atomos-dyndns` — and the check of each binary's libraries come with the rest of
+[round 14's W2](docs/planning/round-14.md#w2--dependencies-and-linking).
 
 ### What the ban is about, and the one module it does not reach
 
@@ -366,15 +366,17 @@ supports. Where loading costs more than computing — `atomos-init` — size is
 optimised instead of speed. The settings live in `.cargo/config.toml` and the
 release profile, and each one is measured before it stays.
 
-A single binary, to be statically linked against **musl**. `atomos-init` and
-`atomos-testd` are separate files beside the `atomos` binary, found by it and
-never through a shell ([Q-042](docs/QUESTIONS.md#settled)); embedding them is a
-convenience for later. Installation is `cargo install`; no Debian package is
-needed.
+A single binary, linked dynamically against Debian's libraries (§3).
+`atomos-init`, `atomos-testd`, `atomos-keyring` and `atomos-dyndns` are
+separate files beside the `atomos` binary, found by it and never through a
+shell ([Q-042](docs/QUESTIONS.md#settled)), linked the same way against the
+image's own libraries — the build checks the image has them, and
+`atomos-init`'s initramfs carries its loader and C library. Installation is
+`cargo install`; no Debian package is needed.
 
 **Enforcement:** the `contract` stage parses the workspace manifests and fails
 on any forbidden edge, and fails when `.cargo/config.toml` does not name
-`x86-64-v3` for both targets, for Rust and for C. The rules live in one table in `ci/run-all.sh`, so adding
+`x86-64-v3` for the target, for Rust and for C. The rules live in one table in `ci/run-all.sh`, so adding
 a crate means updating the table — a deliberate, reviewable diff.
 
 ## §5a Shared logic is a module, not a copy

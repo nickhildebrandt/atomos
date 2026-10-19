@@ -497,14 +497,14 @@ A machine without one is told so by name.
 `atomos-dyndns` with it. They are this project's own programs, so they cannot
 come out of a Debian archive the way the kernel and the EFI stub do. A release
 puts them beside the `atomos` binary and that is where this looks; a working
-copy builds them the way they ship — `cargo build -p atomos-init --release
---target x86_64-unknown-linux-musl` — and passes `--init`, `--testd`,
-`--keyring` or `--dyndns`. Each is asked for only by a configuration that needs
-it. Each is checked before it is used: there is no
-loader and no library where they run, so a dynamically linked one would fail at
-boot, on somebody else's machine, with no shell and a kernel message that says
-only that `/init` could not be run. (§5 asks for them to be embedded in the
-`atomos` binary instead, which is [Q-042](QUESTIONS.md).)
+copy builds them the way they ship — `cargo build -p atomos-init --release` —
+and passes `--init`, `--testd`, `--keyring` or `--dyndns`. Each is asked for
+only by a configuration that needs it. Each is checked before it is used: a
+program for another machine, or not a program at all, is refused here rather
+than at boot. They are linked against Debian's libraries, as everything is
+([decision 0039](decisions/0039-linked-against-debian.md)): the build checks
+that the image has every library each one names, and carries `atomos-init`'s
+loader and C library into the initramfs, where nothing else is yet.
 
 **What it does not need:** privilege. Ownership is carried as data rather than
 applied to files ([decision 0010](decisions/0010-the-tree-is-data.md)), and where

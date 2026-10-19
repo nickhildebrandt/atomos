@@ -1,6 +1,8 @@
 # 0038 — atomos-dyndns speaks HTTPS and TSIG with the crates the build has
 
-**Date:** 2026-10-18 · **Status:** accepted · **Paragraphs:** §3, §4, §5 ·
+**Date:** 2026-10-18 · **Status:** accepted; since 2026-10-19 built for the GNU target and linked
+against the image's libraries rather than static against musl, so `clang` compiles nothing
+for it ([decision 0039](0039-linked-against-debian.md)) · **Paragraphs:** §3, §4, §5 ·
 [decision 0033](0033-the-runtime-vault.md), [Q-135](../planning/decided.md#q-135--dyndns)
 
 ## Context

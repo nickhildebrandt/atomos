@@ -579,9 +579,10 @@ fn init_binary(named: Option<&PathBuf>) -> Result<Vec<u8>> {
 /// which is where a release puts them, and a flag says otherwise.
 ///
 /// Each is checked before it is used, because the failure it would otherwise
-/// cause happens on somebody else's machine, at boot, with no shell: there is
-/// no loader and no library where these run, so a dynamically linked one
-/// cannot start at all and the kernel says only that it could not run it.
+/// cause happens on somebody else's machine, at boot, with no shell: a program
+/// for another machine, or not a program at all, is refused here. What it
+/// needs to start -- the loader and the libraries it is linked against,
+/// Debian's (decision 0039) -- the build finds in the image.
 fn shipped_program(named: Option<&PathBuf>, program: &str) -> Result<Vec<u8>> {
     let path = match named {
         Some(named) => named.clone(),
@@ -595,18 +596,16 @@ fn shipped_program(named: Option<&PathBuf>, program: &str) -> Result<Vec<u8>> {
     let binary = std::fs::read(&path).with_context(|| {
         format!(
             "cannot read {program} at {}: a release puts it beside this program; a working copy \
-             builds it with `cargo build -p {program} --release --target {MUSL}`, or --{} says \
-             where it is",
+             builds it with `cargo build -p {program} --release`, or --{} says where it is",
             path.display(),
             program.trim_start_matches("atomos-")
         )
     })?;
 
-    if let Some(why) = not_an_init(&binary) {
+    if let Err(why) = atomos_image::elf::read(&binary) {
         anyhow::bail!(
-            "{} is not usable: {why}. It runs where there is no loader and no library, so it \
-             has to be a static binary -- build it with `cargo build -p {program} --release \
-             --target {MUSL}`",
+            "{} is not usable: {why}. It runs on the machine the image is for -- build it with \
+             `cargo build -p {program} --release`",
             path.display()
         );
     }
@@ -625,88 +624,12 @@ const KEYRING: &str = "atomos-keyring";
 /// And the one that keeps the instance's domain pointing at the machine.
 const DYNDNS: &str = "atomos-dyndns";
 
-/// The target `atomos-init` ships for: static, and against musl (§5).
-const MUSL: &str = "x86_64-unknown-linux-musl";
-
-/// Why a file cannot be the init, or `None` if nothing is wrong with it.
-///
-/// Two questions only, and both are about the file rather than about what it
-/// does: is it an ELF executable for x86-64 -- 64-bit, little-endian, a program
-/// rather than a library or an object, for that machine -- and does it ask for
-/// an interpreter. A program that asks for one asks for a file the initramfs
-/// does not have.
-fn not_an_init(binary: &[u8]) -> Option<&'static str> {
-    // Nothing here may read past the end of a file somebody handed us, and
-    // nothing may read a file it could not understand as usable: every way of
-    // running out of bytes is a refusal rather than a shrug.
-    let Some(magic) = binary.get(..4) else {
-        return Some("it is too short to be a binary");
-    };
-    if magic != b"\x7fELF" {
-        return Some("it is not an ELF binary");
-    }
-    if binary.get(4) != Some(&2) {
-        return Some("it is not a 64-bit binary");
-    }
-    if binary.get(5) != Some(&1) {
-        return Some("it is not a little-endian binary");
-    }
-
-    let at = |offset: usize, width: usize| -> Option<u64> {
-        let bytes = binary.get(offset..offset.checked_add(width)?)?;
-        let mut value = 0u64;
-        for (index, byte) in bytes.iter().enumerate() {
-            value |= u64::from(*byte) << (index * 8);
-        }
-        Some(value)
-    };
-
-    // A position-independent program is a shared object by type, which is
-    // what a static-pie build for musl is; an object file or a core is not
-    // something to run.
-    match at(0x10, 2) {
-        Some(2 | 3) => {}
-        Some(_) => return Some("it is not a program: an object file, or a core dump"),
-        None => return Some("its header stops in the middle"),
-    }
-    // EM_X86_64. A binary for another machine is the failure this check is
-    // here for: it would be found only by a machine that does not boot.
-    if at(0x12, 2) != Some(62) {
-        return Some("it is not a binary for x86-64");
-    }
-
-    // Where the program headers are, how large each one is, and how many.
-    let Some(((offset, size), count)) = at(0x20, 8).zip(at(0x36, 2)).zip(at(0x38, 2)) else {
-        return Some("its header stops in the middle");
-    };
-
-    let outside = "its program headers are outside the file";
-    for index in 0..count {
-        let Some(header) = index
-            .checked_mul(size)
-            .and_then(|from_start| offset.checked_add(from_start))
-            .and_then(|at| usize::try_from(at).ok())
-        else {
-            return Some(outside);
-        };
-        // PT_INTERP: the program is asking for a loader by name.
-        match at(header, 4) {
-            Some(3) => {
-                return Some("it asks for a dynamic loader, which an initramfs has none of");
-            }
-            Some(_) => {}
-            None => return Some(outside),
-        }
-    }
-    None
-}
-
 #[cfg(test)]
 mod tests {
     //! The one thing this program reads that is neither a configuration nor
     //! part of the image: the init it puts inside one.
 
-    use super::{cache_root, cache_under, not_an_init};
+    use super::{cache_root, cache_under};
 
     #[test]
     fn a_cache_named_from_here_is_named_from_anywhere() {
@@ -737,107 +660,5 @@ mod tests {
         // one another user can make first.
         let said = format!("{:#}", cache_under(None, given("")).expect_err("refused"));
         assert!(said.contains("--cache"), "{said}");
-    }
-
-    /// The first bytes of a 64-bit ELF, with room for one program header.
-    fn elf(program_headers: &[u32]) -> Vec<u8> {
-        let mut binary = vec![0u8; 0x40 + program_headers.len() * 56];
-        binary[..4].copy_from_slice(b"\x7fELF");
-        binary[4] = 2;
-        binary[5] = 1;
-        // ET_DYN, as a static-pie build is, for x86-64.
-        binary[0x10..0x12].copy_from_slice(&3u16.to_le_bytes());
-        binary[0x12..0x14].copy_from_slice(&62u16.to_le_bytes());
-        binary[0x20..0x28].copy_from_slice(&0x40u64.to_le_bytes());
-        binary[0x36..0x38].copy_from_slice(&56u16.to_le_bytes());
-        let count = u16::try_from(program_headers.len()).expect("a few");
-        binary[0x38..0x3a].copy_from_slice(&count.to_le_bytes());
-        for (index, kind) in program_headers.iter().enumerate() {
-            let at = 0x40 + index * 56;
-            binary[at..at + 4].copy_from_slice(&kind.to_le_bytes());
-        }
-        binary
-    }
-
-    #[test]
-    fn a_static_binary_is_usable() {
-        // PT_LOAD, PT_LOAD, PT_GNU_STACK: what a musl static binary looks like.
-        assert_eq!(not_an_init(&elf(&[1, 1, 0x6474_e551])), None);
-    }
-
-    #[test]
-    fn a_binary_that_asks_for_a_loader_is_not() {
-        // PT_INTERP. An initramfs has no loader and no library in it, so this
-        // fails at boot, on somebody else's machine, with no shell.
-        let why = not_an_init(&elf(&[1, 3, 1])).expect("refused");
-        assert!(why.contains("dynamic loader"), "{why}");
-    }
-
-    #[test]
-    fn something_that_is_not_a_binary_at_all_says_so_first() {
-        assert!(
-            not_an_init(b"#!/bin/sh\n")
-                .expect("refused")
-                .contains("ELF")
-        );
-        assert!(
-            not_an_init(b"").expect("refused").contains("too short"),
-            "running out of bytes is a refusal rather than a shrug"
-        );
-
-        let mut thirty_two = elf(&[1]);
-        thirty_two[4] = 1;
-        assert!(
-            not_an_init(&thirty_two)
-                .expect("refused")
-                .contains("64-bit"),
-            "the stub this goes with is linuxx64"
-        );
-    }
-
-    #[test]
-    fn a_binary_for_another_machine_or_not_a_program_is_refused() {
-        // A static aarch64 build of the init passes every other question and
-        // fails only when a machine does not boot.
-        for (offset, value, said) in [
-            (0x12, 183u16, "x86-64"),
-            (0x10, 1, "not a program"),
-            (0x10, 4, "not a program"),
-        ] {
-            let mut other = elf(&[1]);
-            other[offset..offset + 2].copy_from_slice(&value.to_le_bytes());
-            let why = not_an_init(&other).expect("refused");
-            assert!(why.contains(said), "{why}");
-        }
-        let mut big = elf(&[1]);
-        big[5] = 2;
-        assert!(
-            not_an_init(&big)
-                .expect("refused")
-                .contains("little-endian")
-        );
-        // An ET_EXEC program, as a static build without PIE is, is one.
-        let mut executable = elf(&[1]);
-        executable[0x10..0x12].copy_from_slice(&2u16.to_le_bytes());
-        assert_eq!(not_an_init(&executable), None);
-        // And the header cut off before the type.
-        assert!(
-            not_an_init(&elf(&[1])[..0x11])
-                .expect("refused")
-                .contains("middle")
-        );
-    }
-
-    #[test]
-    fn a_truncated_binary_is_refused_rather_than_read_past() {
-        // A file that claims more program headers than it has. Nothing here
-        // may panic on a file somebody handed it.
-        let mut lying = elf(&[1]);
-        lying[0x38..0x3a].copy_from_slice(&40u16.to_le_bytes());
-        assert!(
-            not_an_init(&lying)
-                .expect("refused")
-                .contains("outside the file")
-        );
     }
 }

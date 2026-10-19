@@ -362,7 +362,7 @@ pub fn build(
     // What else is needed of the tree, taken before it is packed and let go.
     let packing = std::time::Instant::now();
     let (ingredients, release, packages) = progress::stage(watching, at.inventory, || {
-        let ingredients = deliver::ingredients(&assembled.rootfs, &kernel)?;
+        let ingredients = deliver::ingredients(&assembled.rootfs, &kernel, delivery.init)?;
         let release = codename(&assembled.rootfs);
         let packages = manifest::installed(&assembled.rootfs, &assembled.catalogue);
         Ok::<_, Error>((ingredients, release, packages))
@@ -693,6 +693,7 @@ fn codename(rootfs: &Rootfs) -> String {
 fn fit_for_a_test(config: &Config, rootfs: &mut Rootfs, testd: &[u8]) -> Result<(), Error> {
     let tree = |error: rootfs::PathError| Error::Fitting(Box::new(error));
 
+    deliver::loadable(rootfs, testd, "atomos-testd")?;
     rootfs.write(DAEMON, testd, 0o755).map_err(tree)?;
     rootfs
         .write(
@@ -791,14 +792,20 @@ fn fit_the_vault(
     let Some(way) = config.vault.as_ref().map(|vault| vault.value.unlock.value) else {
         return Err(Error::Vaulting(false));
     };
+    // Linked against the image's own libraries (decision 0039): the image has
+    // them, or the build stops here rather than the machine at boot.
+    deliver::loadable(rootfs, vaulted.keyring, "atomos-keyring")?;
     rootfs
         .write(KEYRING, vaulted.keyring, 0o755)
         .map_err(tree)?;
     // The program that keeps the domain, whose secret the keyring gives it.
     match (vaulted.dyndns, config.dyndns.is_some()) {
-        (Some(program), true) => rootfs
-            .write(atomos_config::schema::dyndns::PROGRAM, program, 0o755)
-            .map_err(tree)?,
+        (Some(program), true) => {
+            deliver::loadable(rootfs, program, "atomos-dyndns")?;
+            rootfs
+                .write(atomos_config::schema::dyndns::PROGRAM, program, 0o755)
+                .map_err(tree)?;
+        }
         (None, false) => {}
         (_, keeps) => return Err(Error::Dyndns(keeps)),
     }
@@ -1420,6 +1427,20 @@ mod dyndns {
          dyndns:\n  protocol: rfc2136\n  server: ns1.example.net\n  \
          key_name: office-update.example.net\n  key: vault:tsig\n";
 
+    /// A program that needs nothing to start, as far as anything asks: a
+    /// 64-bit ELF for x86-64 with no program headers.
+    fn program() -> Vec<u8> {
+        let mut out = vec![0u8; 0x40];
+        out[..4].copy_from_slice(b"\x7fELF");
+        out[4] = 2;
+        out[5] = 1;
+        out[0x10..0x12].copy_from_slice(&3u16.to_le_bytes());
+        out[0x12..0x14].copy_from_slice(&62u16.to_le_bytes());
+        out[0x20..0x28].copy_from_slice(&0x40u64.to_le_bytes());
+        out[0x36..0x38].copy_from_slice(&56u16.to_le_bytes());
+        out
+    }
+
     fn fitted(source: &str, dyndns: Option<&[u8]>) -> Result<Rootfs, Error> {
         let config = atomos_config::parse("gw.yaml", source).expect("parses");
         let mut rootfs = Rootfs::new();
@@ -1427,7 +1448,7 @@ mod dyndns {
             &config,
             &mut rootfs,
             deliver::Vaulted {
-                keyring: b"the keyring",
+                keyring: &program(),
                 dyndns,
                 vault: "the vault",
             },
@@ -1437,8 +1458,8 @@ mod dyndns {
 
     #[test]
     fn the_program_is_where_its_unit_runs_it_and_runs() {
-        let rootfs = fitted(KEEPING, Some(b"the program")).expect("fitted");
-        assert_eq!(rootfs.read(PROGRAM), Some(&b"the program"[..]));
+        let rootfs = fitted(KEEPING, Some(&program())).expect("fitted");
+        assert_eq!(rootfs.read(PROGRAM), Some(&program()[..]));
         assert_eq!(
             rootfs.entries().get(&PROGRAM[1..]).map(|entry| entry.mode),
             Some(0o755)
@@ -1453,7 +1474,7 @@ mod dyndns {
              address: pppoe\n    public: true\n    pppoe:\n      username: atomos\n      \
              password: vault:isp\nvault:\n  unlock: passphrase\n";
         assert!(matches!(
-            fitted(keeping_nothing, Some(b"the program")),
+            fitted(keeping_nothing, Some(&program())),
             Err(Error::Dyndns(false))
         ));
         assert!(fitted(keeping_nothing, None).is_ok());

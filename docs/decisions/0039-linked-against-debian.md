@@ -1,7 +1,8 @@
 # 0039 — Every program links Debian's libraries, dynamically
 
 **Date:** 2026-10-19 · **Status:** accepted, being built — libzstd, liblzma,
-zlib and jemalloc are linked; the rest moves with [round 14's W2](../planning/round-14.md#w2--dependencies-and-linking) · **Paragraphs:** §3, §4, §5 ·
+zlib and jemalloc are linked, and every program is built for the GNU target,
+`atomos-init`'s initramfs carrying its loader and libraries; the rest moves with [round 14's W2](../planning/round-14.md#w2--dependencies-and-linking) · **Paragraphs:** §3, §4, §5 ·
 the owner's rule of 2026-10-18 (CONTRIBUTING §3), Q-192, Q-203
 
 ## Context

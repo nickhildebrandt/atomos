@@ -30,20 +30,21 @@ use atomos_testkit::served::Served;
 /// contact with a real kernel, it is in here.
 const CONFIGURATION: &str = "../../examples/office-gateway.atomos.yaml";
 
-/// One of the programs that run on the target, built the way it ships: static,
-/// against musl (§5).
+/// One of the programs that run on the target, built the way it ships: a
+/// release build, linked dynamically against Debian's libraries (decision
+/// 0039).
 ///
 /// Built by the `effect` stage before the tests run, not from inside one: a
 /// `cargo build` nested in a `cargo test` waits on the outer run's lock on the
 /// target directory.
 fn shipped(program: &str) -> PathBuf {
     let path = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../target/x86_64-unknown-linux-musl/release")
+        .join("../../target/release")
         .join(program);
     assert!(
         path.is_file(),
         "{} is not there. The effect stage builds it; running this test by hand needs\n  \
-         cargo build -p {program} --release --target x86_64-unknown-linux-musl",
+         cargo build -p {program} --release",
         path.display()
     );
     path
@@ -555,6 +556,15 @@ fn every_claim_it_makes_about_itself(said: &str, not_built: &[(&str, &str)], at_
             !not_built
                 .iter()
                 .any(|(claim, _)| failure.starts_with(claim))
+        })
+        // A machine booted from QEMU's emulated FAT directory boots from a
+        // disk with no GPT on it, so atomos-init finds no ESP to keep its ID
+        // on, and says so; that one answer is the harness's, not the image's
+        // (Q-149). Every other answer to the claim still fails -- and the
+        // tests that boot a real disk hold it whole.
+        .filter(|failure| {
+            !(failure.starts_with("boot:machine_id_kept")
+                && failure.contains("booted from no disk"))
         })
         .collect();
     assert!(

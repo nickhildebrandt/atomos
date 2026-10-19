@@ -537,14 +537,14 @@ check_dependency_direction() {
 
 check_processor_target() {
     # §5: everything this workspace compiles assumes x86-64-v3, Rust and C
-    # alike, for both targets. One file says so; this keeps it saying so.
+    # alike. One file says so; this keeps it saying so.
     local config="$REPO_ROOT/.cargo/config.toml"
     if [ ! -f "$config" ]; then
         fail ".cargo/config.toml is gone, so nothing says which processor the code assumes (§5)"
         return
     fi
     local target missing=0
-    for target in x86_64-unknown-linux-gnu x86_64-unknown-linux-musl; do
+    for target in x86_64-unknown-linux-gnu; do
         if ! awk -v section="[target.$target]" '
                 $0 == section { inside = 1; next }
                 /^\[/ { inside = 0 }
@@ -1908,6 +1908,8 @@ stage_mechanism() {
         "atomos-image:partx:partx_reads_back_the_partitions"
         "atomos-image:qemu-img:qemu_img"
         "atomos-image:qemu-img partx mtype:the_whole_disk_reads_back"
+        # What a program needs to start, held to readelf (decision 0039).
+        "atomos-image:readelf:readelf_and_the_reader_agree"
         "atomos-engine:ssh-keygen"
         # The archive's signature, checked here and by the two verifiers that
         # check it elsewhere: sqv, which apt runs, and gpgv (Q-083).
@@ -2428,19 +2430,6 @@ stage_effect() {
         skip "L3-L4 tests: no kernel under /lib/modules has its modules"
         return
     fi
-    # atomos-init ships static against musl (§5), and its acceptance test
-    # builds it the way it ships rather than the way this machine builds by
-    # default -- a glibc binary would need a loader the initramfs does not have.
-    if ! rustup target list --installed 2>/dev/null | grep -qx 'x86_64-unknown-linux-musl'; then
-        skip "L3-L4 tests: the musl target is not installed (rustup target add x86_64-unknown-linux-musl)"
-        return
-    fi
-    # ring's C in atomos-dyndns, compiled for musl by clang (decision 0038).
-    if ! command -v clang >/dev/null 2>&1; then
-        skip "L3-L4 tests: clang is not installed, which compiles atomos-dyndns's C for musl (apt install clang)"
-        return
-    fi
-
     # atomos-init is built here rather than from inside a test: a cargo build
     # nested in a cargo test waits on the outer run's lock on the target
     # directory, which made the acceptance tests pass most of the time. And
@@ -2450,7 +2439,7 @@ stage_effect() {
     # atomos-dyndns, which one that keeps its domain carries beside it.
     if ! cargo_step "atomos-init, atomos-testd, atomos-keyring and atomos-dyndns, the way they ship" cargo \
          cargo build --quiet -p atomos-init -p atomos-testd -p atomos-keyring -p atomos-dyndns \
-         --release --target x86_64-unknown-linux-musl; then
+         --release; then
         return
     fi
 
@@ -2516,7 +2505,7 @@ SWEEP_LIMIT_GB=100
 
 gigabytes() { awk -v bytes="$1" 'BEGIN { printf "%.1f", bytes / 1e9 }'; }
 
-# One profile's directory -- target/debug, target/x86_64-unknown-linux-musl/release
+# One profile's directory -- target/debug, target/release
 # -- with what it holds that no build has used for $2 days taken out.
 sweep_profile() {
     local profile="$1" days="$2" entry name hash

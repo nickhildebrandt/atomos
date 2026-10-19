@@ -98,28 +98,27 @@ fn start_rescue_shell() {
     // nothing to read ends at once, and PID 1 ending is a kernel panic that
     // scrolls everything above it away.
     if let Err(error) = sys::console_as_standard_streams() {
-        said(
-            &format!("atomos-init: the console could not be given to the shell: {error}\n"),
-            Priority::Warning,
-        );
+        last_words(&format!(
+            "atomos-init: the console could not be given to the shell: {error}\n"
+        ));
     }
     for candidate in SHELLS {
         let path = Path::new(candidate);
         if !path.exists() {
             continue;
         }
-        announce(&format!(
+        last_words(&format!(
             "atomos-init: starting the rescue shell at {candidate}.\n"
         ));
         // As `sh`: busybox is whatever its first argument names, and under
         // its own name it prints its help and ends -- which, as PID 1, is the
         // same panic.
         let error = sys::exec(path, "sh");
-        announce(&format!(
+        last_words(&format!(
             "atomos-init: {candidate} could not be started: {error}\n"
         ));
     }
-    announce(
+    last_words(
         "atomos-init: atomos.rescue was on the command line and there is no shell to \
          start. The machine will stop.\n",
     );
@@ -156,37 +155,41 @@ fn report(problem: &Failure, rescue: bool) {
     } else {
         "The machine will stop. There is no shell here on purpose."
     };
-    said(
-        &format!(
-            "\natomos-init: cannot start this system.\n\
-             \n  while: {}\n  because: {}\n\n{ending}\n",
-            problem.doing, problem.because
-        ),
-        Priority::Critical,
-    );
+    last_words(&format!(
+        "\natomos-init: cannot start this system.\n\
+         \n  while: {}\n  because: {}\n\n{ending}\n",
+        problem.doing, problem.because
+    ));
 }
 
 /// How much a line matters, as syslog and the journal count it.
 #[derive(Clone, Copy)]
 pub(crate) enum Priority {
-    /// The machine stops.
-    Critical = 2,
     /// Something did not work, and the boot goes on without it.
     Warning = 4,
     /// What was done.
     Info = 6,
 }
 
-/// Say what was done, where it will be seen and kept ([`said`]).
-fn announce(message: &str) {
-    said(message, Priority::Info);
+/// Say something on the console, at once, where nothing comes after it but
+/// a stopped machine or a shell: the reason a boot ends, and the rescue
+/// shell's lines. The kernel puts a line of its log on a console in its own
+/// time, which on 6.12's serial console can be after the shell has already
+/// spoken; and no journal will ever read these.
+fn last_words(message: &str) {
+    match std::fs::OpenOptions::new().write(true).open("/dev/console") {
+        Ok(mut console) => {
+            let _ = console.write_all(message.as_bytes());
+        }
+        Err(_) => eprint!("{message}"),
+    }
 }
 
-/// Say something where it will be seen and where it will be kept: in the
-/// kernel's log, which journald reads in when it starts -- so that what the
-/// initramfs did is in the journal as everything else is (CONTRIBUTING §12d),
-/// and the machine can be asked about it later (the machine ID, Q-149) -- and
-/// on the console, once.
+/// Say something on the way to a boot where it will be seen and where it
+/// will be kept: in the kernel's log, which journald reads in when it starts
+/// -- so that what the initramfs did is in the journal as everything else is
+/// (CONTRIBUTING §12d), and the machine can be asked about it later (the
+/// machine ID, Q-149) -- and on the console, once.
 ///
 /// The kernel puts a line of its log on the console itself where the line's
 /// priority is above the console's level, the first number of
@@ -211,12 +214,7 @@ pub(crate) fn said(message: &str, priority: Priority) {
     {
         return;
     }
-    match std::fs::OpenOptions::new().write(true).open("/dev/console") {
-        Ok(mut console) => {
-            let _ = console.write_all(message.as_bytes());
-        }
-        Err(_) => eprint!("{message}"),
-    }
+    last_words(message);
 }
 
 /// The whole of the boot.

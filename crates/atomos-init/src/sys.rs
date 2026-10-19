@@ -273,14 +273,8 @@ pub(crate) fn move_mount(from: &Path, to: &Path) -> io::Result<()> {
     raw::mount(&from, to, "", libc::MS_MOVE, "")
 }
 
-/// How `ioctl`'s request argument is declared, which is not the same
-/// everywhere: musl says `c_int` and glibc says `c_ulong`. The values are
-/// identical; only the declaration differs, and the shipped binary is musl
-/// (§5) while an ordinary `cargo build` here is not.
-#[cfg(target_env = "musl")]
-type IoctlRequest = libc::c_int;
-/// See the musl form above.
-#[cfg(not(target_env = "musl"))]
+/// How `ioctl`'s request argument is declared by glibc, which the init is
+/// linked against (decision 0039).
 type IoctlRequest = libc::c_ulong;
 
 /// The flag that tells `finit_module` the file is compressed.

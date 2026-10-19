@@ -27,6 +27,20 @@ fn kernel() -> Kernel {
     }
 }
 
+/// An init that needs nothing: a 64-bit ELF program for x86-64 with no
+/// program headers -- static, as far as anything asks.
+fn init() -> Vec<u8> {
+    let mut out = vec![0u8; 0x40];
+    out[..4].copy_from_slice(b"\x7fELF");
+    out[4] = 2;
+    out[5] = 1;
+    out[0x10..0x12].copy_from_slice(&3u16.to_le_bytes());
+    out[0x12..0x14].copy_from_slice(&62u16.to_le_bytes());
+    out[0x20..0x28].copy_from_slice(&0x40u64.to_le_bytes());
+    out[0x36..0x38].copy_from_slice(&56u16.to_le_bytes());
+    out
+}
+
 /// Both halves of delivery, one after the other, as a build does them.
 fn uki(
     image: &Rootfs,
@@ -34,11 +48,11 @@ fn uki(
     fitting: Fitting<'_>,
     virtual_machine: bool,
 ) -> Result<Vec<u8>, deliver::Error> {
-    let ingredients = deliver::ingredients(image, &kernel())?;
+    let ingredients = deliver::ingredients(image, &kernel(), &init())?;
     let mut unfinished = deliver::start(
         ingredients,
         &kernel(),
-        b"an init",
+        &init(),
         Some(b"a rescue shell"),
         fitting,
         virtual_machine,
@@ -153,9 +167,13 @@ fn an_image_with_everything_in_it_becomes_one_file() {
     );
     // The squashfs, the init and the drivers all travel inside it.
     let haystack = String::from_utf8_lossy(&efi);
-    for carried in ["a squashfs", "an init", "rootfs.squashfs", "loop.ko.xz"] {
+    for carried in ["a squashfs", "rootfs.squashfs", "loop.ko.xz"] {
         assert!(haystack.contains(carried), "{carried} did not travel");
     }
+    assert!(
+        efi.windows(init().len()).any(|window| window == init()),
+        "the init did not travel"
+    );
     // And what it says of itself to whoever tests it, each in a section of
     // its own, which `atomos test` reads without booting it.
     for (section, carried) in [
@@ -289,7 +307,7 @@ fn a_kernel_or_a_driver_that_is_not_a_file_of_its_own_is_named_rather_than_left_
     let mut image = bootable(CAPABLE);
     image.remove(&driver_at).expect("taking it out");
     image.link(&driver_at, "/somewhere").expect("a link");
-    let Err(error) = deliver::ingredients(&image, &kernel()) else {
+    let Err(error) = deliver::ingredients(&image, &kernel(), &init()) else {
         panic!("a link is not a driver");
     };
     assert!(error.to_string().contains("driver file"), "{error}");
@@ -319,7 +337,7 @@ fn a_kernel_that_cannot_read_this_image_is_refused_before_anything_is_built() {
     // The image is zstd-compressed. A squashfs driver that cannot read zstd
     // produces a machine that stops before it can say why.
     let image = bootable(&CAPABLE.replace("CONFIG_SQUASHFS_ZSTD=y", ""));
-    let Err(error) = deliver::ingredients(&image, &kernel()) else {
+    let Err(error) = deliver::ingredients(&image, &kernel(), &init()) else {
         panic!("a kernel that cannot read the image is not one to ship with it");
     };
     let said = error.to_string();
@@ -331,7 +349,7 @@ fn a_kernel_that_cannot_read_this_image_is_refused_before_anything_is_built() {
 #[test]
 fn a_kernel_without_the_drivers_at_all_is_refused() {
     let image = bootable(&CAPABLE.replace("CONFIG_OVERLAY_FS=m", ""));
-    let Err(error) = deliver::ingredients(&image, &kernel()) else {
+    let Err(error) = deliver::ingredients(&image, &kernel(), &init()) else {
         panic!("a kernel that cannot stack an overlay cannot boot this");
     };
     let said = error.to_string();
@@ -348,7 +366,7 @@ fn a_driver_the_kernel_says_is_a_module_has_to_be_in_the_image() {
         ))
         .expect("taking it out");
 
-    let Err(error) = deliver::ingredients(&image, &kernel()) else {
+    let Err(error) = deliver::ingredients(&image, &kernel(), &init()) else {
         panic!("a driver that is neither built in nor present is not a boot");
     };
     assert!(error.to_string().contains("squashfs.ko"), "{error}");
@@ -375,7 +393,7 @@ fn an_image_missing_the_stub_says_which_file_and_what_installs_it() {
         .remove("/usr/lib/systemd/boot/efi/linuxx64.efi.stub")
         .expect("taking it out");
 
-    let Err(error) = deliver::ingredients(&image, &kernel()) else {
+    let Err(error) = deliver::ingredients(&image, &kernel(), &init()) else {
         panic!("there is nothing to append the payloads to");
     };
     let said = error.to_string();
@@ -388,7 +406,7 @@ fn an_image_that_does_not_say_what_it_is_says_which_module_writes_that() {
     let mut image = bootable(CAPABLE);
     image.remove("/usr/lib/os-release").expect("taking it out");
 
-    let Err(error) = deliver::ingredients(&image, &kernel()) else {
+    let Err(error) = deliver::ingredients(&image, &kernel(), &init()) else {
         panic!("the boot menu reads it out of the image");
     };
     assert!(error.to_string().contains("identity"), "{error}");
@@ -401,7 +419,7 @@ fn a_kernel_configuration_that_is_not_there_is_named_rather_than_assumed() {
         .remove(&format!("/boot/config-{VERSION}"))
         .expect("taking it out");
 
-    let Err(error) = deliver::ingredients(&image, &kernel()) else {
+    let Err(error) = deliver::ingredients(&image, &kernel(), &init()) else {
         panic!("without it nothing here can be checked");
     };
     assert!(
@@ -481,7 +499,7 @@ fn an_image_without_microcode_is_refused_rather_than_shipped() {
     ] {
         image.remove(path).expect("there to remove");
     }
-    let error = deliver::ingredients(&image, &kernel()).expect_err("no Intel microcode");
+    let error = deliver::ingredients(&image, &kernel(), &init()).expect_err("no Intel microcode");
     let said = error.to_string();
     assert!(said.contains("microcode"), "{said}");
     assert!(said.contains("intel-ucode"), "{said}");
@@ -501,4 +519,88 @@ fn a_virtual_machine_keeps_its_console_on_the_serial_line() {
         String::from_utf8_lossy(&uki(&image, b"x", Fitting::Shipped, false).expect("an image"))
             .into_owned();
     assert!(!real.contains("console=ttyS0"));
+}
+
+#[test]
+fn a_dynamic_init_takes_its_loader_and_its_libraries_out_of_the_image() {
+    // Decision 0039: the init is linked against Debian's C library, so the
+    // initramfs carries what it names, at the paths the image holds it at --
+    // the links on the way to the loader included. This test's own program
+    // stands for it: a dynamic one, built by Rust, as the init is.
+    let program = std::fs::read(std::env::current_exe().expect("this test")).expect("readable");
+    let named = atomos_image::elf::read(&program).expect("a program");
+    let mut image = bootable(CAPABLE);
+    image
+        .link("/lib64", "usr/lib64")
+        .and_then(|()| image.link("/lib", "usr/lib"))
+        .and_then(|()| {
+            image.link(
+                "/usr/lib64/ld-linux-x86-64.so.2",
+                "../lib/x86_64-linux-gnu/ld-linux-x86-64.so.2",
+            )
+        })
+        .and_then(|()| {
+            image.write(
+                "/usr/lib/x86_64-linux-gnu/ld-linux-x86-64.so.2",
+                b"the loader",
+                0o755,
+            )
+        })
+        .expect("a loader");
+    for library in &named.needed {
+        image
+            .write(
+                &format!("/usr/lib/x86_64-linux-gnu/{library}"),
+                library.as_bytes(),
+                0o644,
+            )
+            .expect("a library");
+    }
+    let ingredients = deliver::ingredients(&image, &kernel(), &program).expect("everything there");
+    let mut unfinished = deliver::start(
+        ingredients,
+        &kernel(),
+        &program,
+        None,
+        Fitting::Shipped,
+        false,
+        deliver::Testable {
+            claims: "",
+            networks: "",
+            world: "",
+        },
+    )
+    .expect("started");
+    unfinished.root().extend_from_slice(b"a root");
+    let uki = unfinished.finish().expect("an image");
+    let archive = String::from_utf8_lossy(&uki).into_owned();
+    for path in [
+        "lib64",
+        "usr/lib64/ld-linux-x86-64.so.2",
+        "usr/lib/x86_64-linux-gnu/ld-linux-x86-64.so.2",
+        "lib",
+    ] {
+        assert!(archive.contains(path), "{path} is not in the initramfs");
+    }
+    for library in &named.needed {
+        assert!(
+            archive.contains(&format!("usr/lib/x86_64-linux-gnu/{library}")),
+            "{library} is not in the initramfs"
+        );
+    }
+
+    // And without one of them, the build stops, naming it.
+    let mut missing = bootable(CAPABLE);
+    missing
+        .link("/lib64", "usr/lib64")
+        .expect("a link to nothing");
+    let Err(deliver::Error::Library { program, library }) = deliver::ingredients(
+        &missing,
+        &kernel(),
+        &std::fs::read(std::env::current_exe().expect("this test")).expect("readable"),
+    ) else {
+        panic!("an init without its loader went in");
+    };
+    assert_eq!(program, "atomos-init");
+    assert_eq!(Some(library), named.interpreter);
 }

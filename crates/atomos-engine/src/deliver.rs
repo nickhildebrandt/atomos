@@ -17,7 +17,10 @@
 //! it and the stub are one set that was installed together.
 //!
 //! The exception is `atomos-init`, which is this project's own program and
-//! cannot come from a Debian archive. The caller hands it in.
+//! cannot come from a Debian archive. The caller hands it in -- and what it
+//! needs to start comes out of the image too: it is linked dynamically
+//! against Debian's C library (decision 0039), so the initramfs carries the
+//! loader and the libraries it names, as the image holds them ([`needs`]).
 //!
 //! ## The archive is not compressed, and that is the measured answer
 //!
@@ -143,11 +146,11 @@ const VM_CONSOLE: &str = " console=tty0 console=ttyS0";
 /// file beside it, the keyring a program this project ships.
 #[derive(Clone, Copy)]
 pub struct Vaulted<'a> {
-    /// The keyring: a static binary, as `atomos-init` is.
+    /// The keyring: linked against the image's own libraries, as every
+    /// program atomos ships is (decision 0039).
     pub keyring: &'a [u8],
-    /// `atomos-dyndns`, for a configuration that keeps its domain (Q-135): a
-    /// static binary too, which comes with the vault because the keyring gives
-    /// it its secret.
+    /// `atomos-dyndns`, for a configuration that keeps its domain (Q-135),
+    /// which comes with the vault because the keyring gives it its secret.
     pub dyndns: Option<&'a [u8]>,
     /// The vault as it was written: every entry sealed, and only the names in
     /// the clear (decision 0012).
@@ -277,6 +280,29 @@ pub enum Error {
         version: String,
     },
 
+    /// A program atomos puts into the image is not one this machine runs.
+    #[error("{program} is not usable: {why}")]
+    Unusable {
+        /// Which program.
+        program: &'static str,
+        /// What is wrong with it.
+        why: &'static str,
+    },
+
+    /// A program atomos puts into the image needs a library the image does
+    /// not have.
+    #[error(
+        "{program} needs {library}, and the image has none: the package it comes in is \
+         installed by the module that puts {program} into the image, and Debian's base image \
+         has the C library's -- an image without it is one something took files out of"
+    )]
+    Library {
+        /// Which program.
+        program: &'static str,
+        /// The library, or the loader, by the name the program gives it.
+        library: String,
+    },
+
     /// The archive could not be built.
     #[error("the initramfs")]
     Initramfs(#[from] initramfs::Error),
@@ -374,6 +400,8 @@ pub struct Ingredients {
     os_release: Vec<u8>,
     /// Each vendor's microcode, as the early loader names it.
     microcode: Vec<(&'static str, Vec<u8>)>,
+    /// What `atomos-init` needs to start, as the image holds it.
+    init_needs: Vec<(String, Content)>,
 }
 
 /// Take what else the UKI is made of out of the image, and ask the kernel
@@ -386,7 +414,7 @@ pub struct Ingredients {
 /// # Errors
 ///
 /// [`Error`], naming what the image was missing or what the kernel cannot do.
-pub fn ingredients(rootfs: &Rootfs, kernel: &Kernel) -> Result<Ingredients, Error> {
+pub fn ingredients(rootfs: &Rootfs, kernel: &Kernel, init: &[u8]) -> Result<Ingredients, Error> {
     let version = &kernel.version;
     let settings = read(
         rootfs,
@@ -445,7 +473,151 @@ pub fn ingredients(rootfs: &Rootfs, kernel: &Kernel) -> Result<Ingredients, Erro
         .to_vec(),
         drivers,
         microcode: microcode(rootfs)?,
+        init_needs: needs(rootfs, init, "atomos-init")?,
     })
+}
+
+/// Where Debian's loader looks for a library a program names, with no cache
+/// of its own to ask -- which the initramfs has none of -- in the order it
+/// looks: the multiarch directories first (Debian's glibc).
+const LIBRARIES: &[&str] = &[
+    "usr/lib/x86_64-linux-gnu",
+    "lib/x86_64-linux-gnu",
+    "usr/lib",
+    "lib",
+];
+
+/// What `program` needs to be started, out of `rootfs`: its loader and every
+/// library it names, and every library those name, each at the path the image
+/// holds it at -- with the links on the way there, so that the loader's own
+/// path and the directories it searches resolve in the initramfs as they do in
+/// the image.
+///
+/// # Errors
+///
+/// [`Error::Unusable`] for a file that is not a program this machine runs,
+/// and [`Error::Library`] for a library the image does not have.
+pub fn needs(
+    rootfs: &Rootfs,
+    program: &[u8],
+    name: &'static str,
+) -> Result<Vec<(String, Content)>, Error> {
+    let entries = rootfs.entries();
+    let read =
+        atomos_image::elf::read(program).map_err(|why| Error::Unusable { program: name, why })?;
+    let mut out: BTreeMap<String, Content> = BTreeMap::new();
+    // In the order the loader meets them: itself first, then what the program
+    // names, then what those name.
+    let mut wanted: std::collections::VecDeque<String> = read.interpreter.into_iter().collect();
+    wanted.extend(read.needed);
+    let mut seen = std::collections::BTreeSet::new();
+    while let Some(library) = wanted.pop_front() {
+        if !seen.insert(library.clone()) {
+            continue;
+        }
+        let found = if library.starts_with('/') {
+            followed(entries, &library)
+        } else {
+            LIBRARIES
+                .iter()
+                .find_map(|directory| followed(entries, &format!("/{directory}/{library}")))
+        };
+        let Some((path, bytes, links)) = found else {
+            return Err(Error::Library {
+                program: name,
+                library,
+            });
+        };
+        for (link, target) in links {
+            out.insert(link, Content::Symlink(target));
+        }
+        // A library names what it needs as a program does; the loader itself
+        // names nothing.
+        if let Ok(more) = atomos_image::elf::read(bytes) {
+            wanted.extend(more.needed);
+        }
+        out.insert(path, Content::File(bytes.to_vec()));
+    }
+    // The loader looks in /lib's directories as well as /usr/lib's; where the
+    // image has /lib as a link, so does the archive.
+    if let Some(entry) = entries.get("lib")
+        && let atomos_modulekit::rootfs::Content::Symlink(target) = &entry.content
+    {
+        out.insert("lib".to_owned(), Content::Symlink(target.clone()));
+    }
+    Ok(out.into_iter().collect())
+}
+
+/// Whether the image has what `program` needs to start: the same question
+/// [`needs`] answers, for a program that runs in the image itself.
+///
+/// # Errors
+///
+/// As [`needs`].
+pub fn loadable(rootfs: &Rootfs, program: &[u8], name: &'static str) -> Result<(), Error> {
+    needs(rootfs, program, name).map(|_| ())
+}
+
+/// A file found by its path: where it really is, its bytes, and each link on
+/// the way, by the path it is at and what it says.
+type Found<'a> = (String, &'a [u8], Vec<(String, String)>);
+
+/// The file at `path` in the image, followed through every link on the way.
+fn followed<'a>(
+    entries: &'a BTreeMap<String, atomos_modulekit::rootfs::Entry>,
+    path: &str,
+) -> Option<Found<'a>> {
+    use atomos_modulekit::rootfs::Content as Is;
+    let mut links = Vec::new();
+    let mut left: Vec<String> = path
+        .split('/')
+        .filter(|part| !part.is_empty())
+        .map(str::to_owned)
+        .rev()
+        .collect();
+    let mut at: Vec<String> = Vec::new();
+    // As the kernel bounds it: a chain of links longer than this is a loop.
+    let mut hops = 40;
+    while let Some(part) = left.pop() {
+        match part.as_str() {
+            "." => continue,
+            ".." => {
+                at.pop();
+                continue;
+            }
+            _ => {}
+        }
+        at.push(part);
+        let here = at.join("/");
+        match &entries.get(&here)?.content {
+            Is::Symlink(target) => {
+                hops -= 1;
+                if hops == 0 {
+                    return None;
+                }
+                links.push((here, target.clone()));
+                at.pop();
+                if target.starts_with('/') {
+                    at.clear();
+                }
+                left.extend(
+                    target
+                        .split('/')
+                        .filter(|part| !part.is_empty())
+                        .map(str::to_owned)
+                        .rev(),
+                );
+            }
+            Is::Directory => {}
+            Is::File(bytes) if left.is_empty() => return Some((here, bytes, links)),
+            Is::HardLink(target) if left.is_empty() => match &entries.get(target)?.content {
+                Is::File(bytes) => return Some((here, bytes, links)),
+                _ => return None,
+            },
+            _ => return None,
+        }
+    }
+    None
 }
 
 /// What an image says of itself to whoever tests it: the claims its
@@ -489,6 +661,14 @@ pub fn start(
         archive.add(name, 0o644, Content::File(bytes))?;
     }
     archive.add("init", 0o755, Content::File(init.to_vec()))?;
+    // What it needs to start, at the paths the image holds it at.
+    for (path, content) in parts.init_needs {
+        let mode = match content {
+            Content::File(_) => 0o755,
+            _ => 0o777,
+        };
+        archive.add(&path, mode, content)?;
+    }
     // Where the init looks for a shell when `atomos.rescue` asks for one.
     if let Some(shell) = rescue {
         archive.add(RESCUE_SHELL, 0o755, Content::File(shell.to_vec()))?;

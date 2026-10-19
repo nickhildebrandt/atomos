@@ -83,11 +83,14 @@ journal against `/etc/machine-id`; a line that says the ID was made for this
 boot alone fails it. That it is the same at every boot is the acceptance test's,
 which boots a machine twice.
 
-Everything `atomos-init` says goes both ways, each line with its priority in
-the kernel's log: what it did at `info`, what did not work and the boot goes on
-without at `warning`, and the reason a machine stops at `crit` — where nothing
-will read the journal, but the kernel's log holds it as long as the machine is
-on.
+Everything `atomos-init` says on the way to a boot goes into the kernel's log
+with its priority — what it did at `info`, what did not work and the boot goes
+on without at `warning` — and onto the console once, by the kernel where the
+line's priority is above the console's level and by `atomos-init` itself where
+it is not. Its last words — the reason a boot ends, the rescue shell's lines —
+go straight to the console and nowhere else: no journal will read them, and the
+kernel puts a line of its log on a serial console in its own time, which can
+be after the shell has already spoken.
 
 What it costs a boot is within what one boot differs from the next: systemd
 started 1.1 to 1.3 seconds after the kernel on a virtual machine with it, and
@@ -222,8 +225,9 @@ a later value wins over an earlier one, and that the rescue shell is off unless
 named.
 
 The rest is proven by booting it. A QEMU acceptance test takes `atomos-init`
-the way it ships — static, against musl, built by the `effect` stage before the
-test runs — puts it in an initramfs with a
+the way it ships — a release build, linked against Debian's C library, built by
+the `effect` stage before the test runs — puts it in an initramfs with its
+loader and libraries and a
 squashfs that has a real `/sbin/init` in it, and boots the result under OVMF.
 It then asks the guest: is the handover process PID 1, is the root the one from
 the image, is it an overlay, is it writable, and did `/proc` and `/dev` come

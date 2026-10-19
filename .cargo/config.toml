@@ -7,18 +7,10 @@
 # than behind a check at run time. A machine without AVX2 is not one atomos
 # supports; one that boots an image anyway stops at its init (docs/boot/atomos-init.md).
 #
-# The same for the C that is compiled into the binary (libzstd, ring), through
-# the flags the `cc` crate reads for each target.
+# The same for C a crate compiles itself, through the flags the `cc` crate
+# reads -- what is left of it until every C library is Debian's (decision 0039).
 [target.x86_64-unknown-linux-gnu]
-rustflags = ["-C", "target-cpu=x86-64-v3"]
-
-[target.x86_64-unknown-linux-musl]
 rustflags = ["-C", "target-cpu=x86-64-v3"]
 
 [env]
 CFLAGS_x86_64_unknown_linux_gnu = "-march=x86-64-v3"
-CFLAGS_x86_64_unknown_linux_musl = "-march=x86-64-v3"
-# The C in a static musl program -- ring, in atomos-dyndns -- compiled by
-# clang, which targets musl without a cross toolchain of its own; gcc would
-# want musl-tools' wrapper installed for it (decision 0038).
-CC_x86_64_unknown_linux_musl = "clang"

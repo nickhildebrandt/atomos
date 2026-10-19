@@ -408,22 +408,58 @@ echo PROBE done
 $B poweroff -f
 "#;
 
-/// Where `atomos-init` is, built the way it ships: static, against musl (§5).
+/// Where `atomos-init` is, built the way it ships: a release build, linked
+/// dynamically against Debian's C library (decision 0039).
 ///
 /// Built by the `effect` stage before the tests run, not from inside one. A
 /// `cargo build` nested inside a `cargo test` waits on the outer run's lock on
 /// the target directory, which turned this into a test that passed most of the
 /// time — and a test that fails sometimes is worse than none (§7).
 fn built_init() -> PathBuf {
-    let path = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../target/x86_64-unknown-linux-musl/release/atomos-init");
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/release/atomos-init");
     assert!(
         path.exists(),
         "{} is not there. The effect stage builds it; running this test by hand needs\n  \
-         cargo build -p atomos-init --release --target x86_64-unknown-linux-musl",
+         cargo build -p atomos-init --release",
         path.display()
     );
     path
+}
+
+/// The init the way it ships, with what it needs to start: its loader and
+/// libraries, the build machine's -- Debian 13's, as an image's are -- where
+/// the loader looks for them, as an image's initramfs carries them.
+fn add_the_init(fs: &mut Initramfs) {
+    let init = std::fs::read(built_init()).expect("the init is readable");
+    let program = atomos_image::elf::read(&init).expect("a program");
+    fs.add("init", 0o755, Entry::File(init)).unwrap();
+    let interpreter = program
+        .interpreter
+        .expect("a dynamic init names its loader");
+    fs.add(
+        interpreter.trim_start_matches('/'),
+        0o755,
+        Entry::File(std::fs::read(&interpreter).expect("the loader is readable")),
+    )
+    .unwrap();
+    let mut wanted = program.needed;
+    let mut added = std::collections::BTreeSet::new();
+    while let Some(library) = wanted.pop() {
+        if !added.insert(library.clone()) {
+            continue;
+        }
+        let bytes = std::fs::read(format!("/usr/lib/x86_64-linux-gnu/{library}"))
+            .expect("the library is on the build machine");
+        wanted.extend(atomos_image::elf::read(&bytes).expect("a library").needed);
+        fs.add(
+            &format!("usr/lib/x86_64-linux-gnu/{library}"),
+            0o755,
+            Entry::File(bytes),
+        )
+        .unwrap();
+    }
+    fs.add("lib", 0o777, Entry::Symlink("usr/lib".to_owned()))
+        .unwrap();
 }
 
 /// A root filesystem with a shell and something to run.
@@ -474,12 +510,7 @@ fn root_with_an_init(busybox: &Path) -> Vec<u8> {
 /// filesystem with a shell for an init, on the ESP of a workspace.
 fn image_with_the_shipped_init(host: &Host, at: &Path) {
     let mut fs = Initramfs::new();
-    fs.add(
-        "init",
-        0o755,
-        Entry::File(std::fs::read(built_init()).expect("the init is readable")),
-    )
-    .unwrap();
+    add_the_init(&mut fs);
     for (name, relative) in [
         ("loop.ko.xz", "drivers/block/loop.ko.xz"),
         ("squashfs.ko.xz", "fs/squashfs/squashfs.ko.xz"),
@@ -641,12 +672,7 @@ const SHELL_PROMPT: &str = "~ # ";
 /// find.
 fn build_initless_image(host: &Host, at: &Path, cmdline: &str) {
     let mut fs = Initramfs::new();
-    fs.add(
-        "init",
-        0o755,
-        Entry::File(std::fs::read(built_init()).expect("the init is readable")),
-    )
-    .unwrap();
+    add_the_init(&mut fs);
     let image = uki_of(
         host,
         &fs,

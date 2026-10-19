@@ -14,6 +14,7 @@
 pub mod authenticode;
 pub mod btrfs;
 pub mod disk;
+pub mod elf;
 pub mod fat;
 pub mod gpt;
 pub mod initramfs;
