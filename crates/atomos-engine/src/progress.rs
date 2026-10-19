@@ -72,8 +72,6 @@ pub(crate) struct At {
     pub(crate) kernel: usize,
     /// Putting the vault and the keyring in, for a vault that opens at boot.
     pub(crate) vault: Option<usize>,
-    /// Fitting a test image out, for a test.
-    pub(crate) fitting: Option<usize>,
     pub(crate) audit: usize,
     pub(crate) inventory: usize,
     pub(crate) pack: usize,
@@ -85,13 +83,8 @@ pub(crate) struct At {
 impl Stages {
     /// The stages of a build of this plan, carrying a vault or not -- and with
     /// it `atomos-dyndns`, whose secret the keyring gives it, or not --
-    /// fitted out for a test or not, written in these formats.
-    pub(crate) fn of(
-        plan: &Plan,
-        (vaulted, dyndns): (bool, bool),
-        test: bool,
-        artefacts: &[Artefact],
-    ) -> Self {
+    /// written in these formats.
+    pub(crate) fn of(plan: &Plan, (vaulted, dyndns): (bool, bool), artefacts: &[Artefact]) -> Self {
         let mut names = Vec::new();
         let mut next = |name: String| {
             names.push(name);
@@ -122,7 +115,6 @@ impl Stages {
                 "Install the vault and the keyring that opens it".to_owned()
             })
         });
-        let fitting = test.then(|| next("Install test daemon and expectations".to_owned()));
         let audit = next("Audit root filesystem for shipping".to_owned());
         let inventory = next("Record installed packages".to_owned());
         let pack = next("Compress root filesystem (squashfs, zstd)".to_owned());
@@ -145,7 +137,6 @@ impl Stages {
                 steps,
                 kernel,
                 vault,
-                fitting,
                 audit,
                 inventory,
                 pack,

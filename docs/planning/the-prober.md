@@ -123,14 +123,13 @@ all four: a checker that answered everything with yes would otherwise pass.
 than passing:
 
 - a PPPoE session, which needs the prober to be the concentrator;
-- `testssl.sh`, for the first service that speaks TLS;
-- `atomos build --test`.
+- `testssl.sh`, for the first service that speaks TLS.
 
 ## Where it runs
 
 First in the acceptance tests, beside the router test: the router, its client,
 and the prober on every wire. [`atomos test <image>`](../cli.md#atomos-test-image)
-boots it against any image, built here or elsewhere, and is built; `atomos
-build --test` is to boot it against the image it built — QEMU and the firmware
-taking an exception of their own under §15 (the ninth), for these two commands
-alone.
+boots it against any image, built here or elsewhere, and `atomos build --test`
+against the image it built (Q-185) — QEMU and the firmware taking an exception
+of their own under §15 (the ninth), for these two commands alone. Both start
+it as they start the image: from the image made from it for a test.

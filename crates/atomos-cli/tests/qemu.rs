@@ -20,7 +20,7 @@ use std::time::Duration;
 
 use atomos_testkit::pppoe::Concentrator;
 use atomos_testkit::qemu::{
-    Card, Firmware, MEMORY, Machine, NETWORK_CARD, SNAKEOIL_CERTIFICATE, SNAKEOIL_KEY,
+    Card, Disk, Firmware, MEMORY, Machine, NETWORK_CARD, SNAKEOIL_CERTIFICATE, SNAKEOIL_KEY,
     SNAKEOIL_PASSPHRASE, plain, workspace,
 };
 use atomos_testkit::served::Served;
@@ -76,13 +76,15 @@ fn a_configuration_becomes_a_machine_that_starts() {
     nothing_failed_to_start(&said, NOT_MOUNTED_YET);
 }
 
-/// Build the flagship example the way an operator builds a test image.
+/// Build the flagship example as it ships, and the image made from it for a
+/// test: its UKI.
 fn build_the_image(at: &Path) -> Vec<u8> {
     build_from(at, CONFIGURATION)
 }
 
-/// `atomos build --test`: the program itself, from its arguments to the file
-/// and its record, with the init and the daemon a release puts beside it.
+/// `atomos build`: the program itself, from its arguments to the file and its
+/// record, with the init a release puts beside it -- and the image made from
+/// what it built for a test, by the engine's own function (Q-184).
 fn build_from(at: &Path, configuration: &str) -> Vec<u8> {
     built(at, configuration, true, None)
 }
@@ -99,56 +101,18 @@ fn output(at: &Path, ending: &str) -> PathBuf {
     at.join(format!("image.{ending}"))
 }
 
-/// `atomos build`, with `--test` or as the image ships.
+/// `atomos build`, as the image ships; and, for a test, the image made from it
+/// for one -- what `atomos test` makes, made by the function it makes it with,
+/// [`atomos_engine::deliver::tested`] (Q-184). What a machine here is started
+/// from: for a UKI, the test image's; for a disk, the disk as the build wrote
+/// it, and beside it [`started_from`], around the test image's UKI.
 ///
-/// Into a cache of its own, so every step runs and the base image is folded
-/// again: a build from nothing but its downloads, rather than from whatever
-/// the last one left behind. The downloads are shared across runs and tests,
-/// under `target/` -- the base image's blobs and Debian's packages (Q-081),
-/// linked into that cache. Nothing in either can be stale -- a blob is checked
-/// against its digest, a package against the signed index -- and fetching
-/// them is proved by the network tests of `atomos-oci` and the apt cache test,
-/// not here.
+/// The harness boots what it builds itself, rather than through `atomos
+/// test`: what it asks of a machine -- a passphrase on the serial line, a
+/// credential from the hypervisor, a provider on a wire -- is more than a
+/// test of an image asks.
 fn built(at: &Path, configuration: &str, test: bool, settings: Option<&Path>) -> Vec<u8> {
-    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join(configuration);
-    let downloads = Path::new(env!("CARGO_TARGET_TMPDIR")).join("acceptance-downloads");
-    let cache = at.join("cache");
-    std::fs::create_dir_all(&cache).expect("a cache of its own");
-    for shared in ["blobs", "packages"] {
-        std::fs::create_dir_all(downloads.join(shared)).expect("a place for the downloads");
-        std::os::unix::fs::symlink(downloads.join(shared), cache.join(shared))
-            .expect("the downloads, linked in");
-    }
-
-    let image = at.join("image");
-    let mut build = Command::new(env!("CARGO_BIN_EXE_atomos"));
-    build.arg("build").arg(&source);
-    if test {
-        build
-            .arg("--test")
-            .arg("--testd")
-            .arg(shipped("atomos-testd"));
-    }
-    if std::fs::read_to_string(&source).is_ok_and(|text| text.contains("\nvault:")) {
-        build.arg("--keyring").arg(shipped("atomos-keyring"));
-    }
-    if std::fs::read_to_string(&source).is_ok_and(|text| text.contains("\ndyndns:")) {
-        build.arg("--dyndns").arg(shipped("atomos-dyndns"));
-    }
-    if let Some(settings) = settings {
-        build.arg("--settings").arg(settings);
-    }
-    let out = build
-        .arg("--init")
-        .arg(shipped("atomos-init"))
-        .arg("--cache")
-        .arg(&cache)
-        // The examples ask for no generated key; were one to, the private
-        // halves would go here rather than beside the example.
-        .arg("--keys")
-        .arg(at.join("keys"))
-        .arg("--output")
-        .arg(&image)
+    let out = atomos_build(at, configuration, settings)
         .output()
         .expect("atomos runs");
     let said = format!(
@@ -179,7 +143,101 @@ fn built(at: &Path, configuration: &str, test: bool, settings: Option<&Path>) ->
         the_build_said_what_it_built(&said, &bytes);
         the_rescue_shell_runs(&bytes, at);
     }
+    if !test {
+        return bytes;
+    }
+    let shipped_uki = atomos_image::read::image(&output(at, first))
+        .unwrap_or_else(|why| panic!("the image the build wrote: {why}"))
+        .uki;
+    let fitted = atomos_engine::deliver::tested(
+        &shipped_uki,
+        &std::fs::read(shipped("atomos-testd")).expect("the daemon"),
+    )
+    .unwrap_or_else(|why| panic!("the image made from it for a test: {why}"));
+    if first == "efi" {
+        return fitted;
+    }
+    around(&started_from(at), &fitted);
     bytes
+}
+
+/// The disk a machine [`built`] as a disk for a test starts from: written to
+/// as the machine's own is, so that the ID it keeps on the ESP it started from
+/// is there when it starts again (Q-130).
+fn started_from(at: &Path) -> PathBuf {
+    at.join("started-from.qcow2")
+}
+
+/// A disk around a UKI, as `atomos test` wraps one: an ESP with it where the
+/// firmware looks, written by the build's own disk writer.
+fn around(disk: &Path, uki: &[u8]) {
+    use atomos_image::disk::{Layout, write};
+    use atomos_image::gpt::Guid;
+    let mut file = std::fs::File::create(disk).expect("a writable disk file");
+    write(
+        &Layout {
+            guid: Guid::from_bytes(*b"atomos test disk"),
+            esp: Guid::from_bytes(*b"atomos test esp "),
+            uki,
+            data: Vec::new(),
+        },
+        &mut file,
+    )
+    .expect("a disk around the test image");
+}
+
+/// A machine built as a disk for a test, as it starts: from the disk around
+/// its test image, its own beside it.
+fn tested<'a>(disk: &'a Path, started_from: &'a Path) -> Disk<'a> {
+    Disk::of(disk).started_from(started_from)
+}
+
+/// `atomos build` of `configuration` into `at`, as the image ships, with the
+/// programs a release puts beside it.
+///
+/// Into a cache of its own, so every step runs and the base image is folded
+/// again: a build from nothing but its downloads, rather than from whatever
+/// the last one left behind. The downloads are shared across runs and tests,
+/// under `target/` -- the base image's blobs and Debian's packages (Q-081),
+/// linked into that cache. Nothing in either can be stale -- a blob is checked
+/// against its digest, a package against the signed index -- and fetching
+/// them is proved by the network tests of `atomos-oci` and the apt cache test,
+/// not here.
+fn atomos_build(at: &Path, configuration: &str, settings: Option<&Path>) -> Command {
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join(configuration);
+    let downloads = Path::new(env!("CARGO_TARGET_TMPDIR")).join("acceptance-downloads");
+    let cache = at.join("cache");
+    std::fs::create_dir_all(&cache).expect("a cache of its own");
+    for shared in ["blobs", "packages"] {
+        std::fs::create_dir_all(downloads.join(shared)).expect("a place for the downloads");
+        std::os::unix::fs::symlink(downloads.join(shared), cache.join(shared))
+            .expect("the downloads, linked in");
+    }
+
+    let image = at.join("image");
+    let mut build = Command::new(env!("CARGO_BIN_EXE_atomos"));
+    build.arg("build").arg(&source);
+    if std::fs::read_to_string(&source).is_ok_and(|text| text.contains("\nvault:")) {
+        build.arg("--keyring").arg(shipped("atomos-keyring"));
+    }
+    if std::fs::read_to_string(&source).is_ok_and(|text| text.contains("\ndyndns:")) {
+        build.arg("--dyndns").arg(shipped("atomos-dyndns"));
+    }
+    if let Some(settings) = settings {
+        build.arg("--settings").arg(settings);
+    }
+    build
+        .arg("--init")
+        .arg(shipped("atomos-init"))
+        .arg("--cache")
+        .arg(&cache)
+        // The examples ask for no generated key; were one to, the private
+        // halves would go here rather than beside the example.
+        .arg("--keys")
+        .arg(at.join("keys"))
+        .arg("--output")
+        .arg(&image);
+    build
 }
 
 /// Every file the build wrote is the one its record names, by size and by
@@ -784,8 +842,13 @@ fn a_virtual_machine_boots_from_the_disk_it_was_built_as() {
     // The pool as the build made it: whole, and the generation it starts at.
     let made = the_pool_on(&file, &at);
 
-    let mut machine =
-        Machine::boot_disk_beside(&Firmware::find(), &file, &[&cache, &scratch], &at, 2048);
+    let mut machine = Machine::boot_disk_beside(
+        &Firmware::find(),
+        tested(&file, &started_from(&at)),
+        &[&cache, &scratch],
+        &at,
+        2048,
+    );
     let said = plain(&machine.until(
         &["TESTD summary", "Reached target multi-user.target"],
         Duration::from_secs(180),
@@ -815,14 +878,9 @@ fn a_virtual_machine_boots_from_the_disk_it_was_built_as() {
             tail(&said)
         );
     }
-    let failures: Vec<&str> = said
-        .lines()
-        .filter(|line| line.contains("Failed to start") && !line.contains("atomos-testd"))
-        .collect();
-    assert!(
-        failures.is_empty(),
-        "something failed to start: {failures:?}"
-    );
+    // Nothing failed to start, and every mount was made: the pool's, and
+    // both filesystems somebody else made.
+    nothing_failed_to_start(&said, &[]);
     every_claim_it_makes_about_itself(&said, &[], 30);
 
     // And the pool the build made is one the kernel kept using: shut down by
@@ -1414,7 +1472,7 @@ fn a_router_serves_its_network_to_a_machine_on_it() {
         .collect();
     let router = Machine::boot_disk_wired(
         &firmware,
-        &output(&router_at, "qcow2"),
+        tested(&output(&router_at, "qcow2"), &started_from(&router_at)),
         &router_at,
         2048,
         &[
@@ -1447,7 +1505,7 @@ fn a_router_serves_its_network_to_a_machine_on_it() {
         .collect();
     let client = Machine::boot_disk_wired(
         &firmware,
-        &output(&client_at, "qcow2"),
+        tested(&output(&client_at, "qcow2"), &started_from(&client_at)),
         &client_at,
         2048,
         &[
@@ -1701,7 +1759,7 @@ fn a_virtual_machine_opens_its_vault_from_its_hypervisor() {
     let provider = its_provider(&at);
     let mut machine = Machine::boot_disk_credited(
         &Firmware::find(),
-        &file,
+        tested(&file, &started_from(&at)),
         &at,
         2048,
         &[
@@ -1754,7 +1812,7 @@ fn a_virtual_machine_opens_its_vault_from_its_hypervisor() {
     std::fs::create_dir_all(&wrong).expect("a directory for the second machine");
     let machine = Machine::boot_disk_credited(
         &Firmware::find(),
-        &file,
+        tested(&file, &started_from(&at)),
         &wrong,
         2048,
         &[VAULTED_CARD],
@@ -1865,7 +1923,7 @@ fn a_machine_keeps_the_host_key_its_first_boot_made() {
         let netdev = format!("user,ipv6=off,hostfwd=tcp:127.0.0.1:{port}-:22");
         let mut machine = Machine::boot_disk_credited(
             &Firmware::find(),
-            &file,
+            tested(&file, &started_from(&at)),
             &workspace,
             2048,
             &[Card {
@@ -1989,7 +2047,7 @@ fn a_machine_asks_for_its_vault_s_passphrase_until_it_is_the_one() {
     let provider = its_provider(&at);
     let machine = Machine::boot_disk_credited(
         &Firmware::find(),
-        &file,
+        tested(&file, &started_from(&at)),
         &at,
         2048,
         &[
@@ -2264,7 +2322,7 @@ fn a_prober_asks_a_gateway_what_only_its_networks_can_answer() {
         .collect();
     let prober = Machine::boot_disk_handed(
         &firmware,
-        &output(&prober_at, "qcow2"),
+        tested(&output(&prober_at, "qcow2"), &started_from(&prober_at)),
         &prober_at,
         1536,
         &prober_cards,
@@ -2293,7 +2351,7 @@ fn a_prober_asks_a_gateway_what_only_its_networks_can_answer() {
         .collect();
     let gateway = Machine::boot_disk_credited(
         &firmware,
-        &output(&gateway_at, "qcow2"),
+        tested(&output(&gateway_at, "qcow2"), &started_from(&gateway_at)),
         &gateway_at,
         2048,
         &gateway_cards,
@@ -2345,9 +2403,58 @@ fn a_signed_image_boots_under_secure_boot_and_one_changed_byte_does_not() {
     std::fs::copy(SNAKEOIL_CERTIFICATE, keys.join("secure-boot-db.crt")).expect("the certificate");
     let configuration = at.join("signed.atomos.yaml");
     std::fs::write(&configuration, SIGNED_CONFIGURATION).expect("a writable configuration");
-    built(&at, &configuration.display().to_string(), true, None);
+    built(&at, &configuration.display().to_string(), false, None);
 
-    let machine = Machine::boot_disk(&Firmware::snakeoil(), &output(&at, "qcow2"), &at, 2048);
+    // The disk as the build wrote it, signed: it starts, and comes up.
+    let shipped_at = at.join("shipped-machine");
+    std::fs::create_dir_all(&shipped_at).expect("a directory for the machine");
+    let machine = Machine::boot_disk(
+        &Firmware::snakeoil(),
+        Disk::of(&output(&at, "qcow2")),
+        &shipped_at,
+        2048,
+    );
+    let said = plain(&machine.until(
+        &["Reached target multi-user.target"],
+        Duration::from_secs(240),
+    ));
+    assert!(
+        said.contains("Secure boot enabled") && said.contains("Reached target multi-user.target"),
+        "the signed image did not come up with Secure Boot on:\n{}",
+        tail(&said)
+    );
+    // Stopped rather than powered off: a machine with nothing on it has no
+    // D-Bus, so nothing answers its power button (Q-165).
+    drop(machine);
+
+    // And what it claims about itself, asked under the lockdown Secure Boot
+    // puts it in: from the image made from it for a test, signed here with
+    // the same key. A build never signs a test image -- one with a rescue
+    // shell on its command line and a daemon that runs what it is asked
+    // would start on every machine that trusts the key -- and the snakeoil
+    // key is trusted by nothing but this firmware.
+    let fitted = atomos_engine::deliver::tested(
+        &std::fs::read(output(&at, "efi")).expect("the UKI"),
+        &std::fs::read(shipped("atomos-testd")).expect("the daemon"),
+    )
+    .unwrap_or_else(|why| panic!("the image made from it for a test: {why}"));
+    let signer = atomos_engine::secure_boot::Signer::new(
+        &std::fs::read_to_string(&key).expect("the key"),
+        &std::fs::read_to_string(SNAKEOIL_CERTIFICATE).expect("the certificate"),
+    )
+    .unwrap_or_else(|why| panic!("the snakeoil key: {why}"));
+    around(
+        &started_from(&at),
+        &signer.sign(fitted).expect("the test image, signed"),
+    );
+    let tested_at = at.join("tested-machine");
+    std::fs::create_dir_all(&tested_at).expect("a directory for the machine");
+    let machine = Machine::boot_disk(
+        &Firmware::snakeoil(),
+        tested(&output(&at, "qcow2"), &started_from(&at)),
+        &tested_at,
+        2048,
+    );
     let said = plain(&machine.until(&["TESTD summary"], Duration::from_secs(240)));
     assert!(
         said.contains("Secure boot enabled"),
@@ -2355,8 +2462,6 @@ fn a_signed_image_boots_under_secure_boot_and_one_changed_byte_does_not() {
         tail(&said)
     );
     every_claim_it_makes_about_itself(&said, &[], 10);
-    // Stopped rather than powered off: a machine with nothing on it has no
-    // D-Bus, so nothing answers its power button (Q-165).
     drop(machine);
 
     // The UKI on its own, one byte of the root filesystem at its end changed:
@@ -2479,4 +2584,97 @@ fn atomos_test_answers_every_claim_an_image_carries_and_fails_on_an_untrue_one()
         said.contains("1 of "),
         "one claim failed, and only one:\n{said}"
     );
+}
+
+/// A virtual machine with nothing else to it, built and tested by one
+/// command.
+const TESTED_CONFIGURATION: &str = "name: tested\ntarget: vm\noutput: [qcow2, uki]\n";
+
+#[test]
+fn a_build_with_test_places_what_ships_and_then_tests_it() {
+    // Q-185: `atomos build --test` is a build, then `atomos test` of the
+    // first file it placed. What it places is the image that ships -- no
+    // daemon in it, no test's command line -- every file the one its record
+    // names; the image the test boots is made from it and kept in the cache.
+    let at = workspace("build-and-test");
+    let configuration = at.join("tested.atomos.yaml");
+    std::fs::write(&configuration, TESTED_CONFIGURATION).expect("a writable configuration");
+    let out = atomos_build(&at, &configuration.display().to_string(), None)
+        .arg("--test")
+        .arg("--testd")
+        .arg(shipped("atomos-testd"))
+        .output()
+        .expect("atomos runs");
+    let said = format!(
+        "{}{}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert!(
+        out.status.success(),
+        "the build or its test failed:\n{said}"
+    );
+    assert!(
+        said.contains("Build complete") && said.contains("Test passed"),
+        "{said}"
+    );
+    assert!(said.contains("from inside, by its daemon"), "{said}");
+    assert!(
+        said.contains("Not asked  0"),
+        "every file the build placed is there, the UKI beside the disk tested:\n{said}"
+    );
+    assert!(!said.contains("warning[not-tested]"), "{said}");
+
+    let uki = std::fs::read(output(&at, "efi")).expect("the UKI");
+    let cmdline =
+        atomos_image::uki::carried(&uki, atomos_image::uki::Section::Cmdline).expect("its cmdline");
+    assert!(
+        !atomos_engine::deliver::fitted_for_a_test(std::str::from_utf8(cmdline).expect("text")),
+        "the UKI placed is the one that ships"
+    );
+    let layer = format!(
+        "{}/usr/lib/atomos/atomos-testd",
+        atomos_engine::deliver::TEST_LAYER
+    );
+    assert!(
+        !uki.windows(layer.len())
+            .any(|window| window == layer.as_bytes()),
+        "no test's parts in what ships"
+    );
+    // Neither written to by the test, nor anything else beside them.
+    let record = std::fs::read_to_string(at.join("image.manifest.json")).expect("the record");
+    every_file_is_the_one_the_record_names(&record, &at, &said);
+    let mut placed: Vec<String> = std::fs::read_dir(&*at)
+        .expect("the directory")
+        .map(|entry| {
+            entry
+                .expect("an entry")
+                .file_name()
+                .to_string_lossy()
+                .into_owned()
+        })
+        .filter(|name| name.starts_with("image."))
+        .collect();
+    placed.sort();
+    assert_eq!(
+        placed,
+        [
+            "image.efi",
+            "image.manifest.json",
+            "image.qcow2",
+            "image.spdx.json"
+        ]
+    );
+    let kept = std::fs::read_dir(at.join("cache/tests"))
+        .expect("the test images in the cache")
+        .filter(|entry| {
+            entry.as_ref().is_ok_and(|entry| {
+                entry
+                    .path()
+                    .extension()
+                    .is_some_and(|ending| ending == "efi")
+            })
+        })
+        .count();
+    assert_eq!(kept, 1, "the image made for the test, in the cache");
 }

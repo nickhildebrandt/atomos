@@ -408,6 +408,23 @@ having been checked, or when the archive could not be asked, the build says so
 **as a warning after the summary**, and the record says it too ([the
 cache](build/cache.md)).
 
+### Built, then tested
+
+`--test` is the build and then [`atomos test`](#atomos-test-image) of the first
+file it placed, in one command (Q-185): the build's route and summary, then
+the test's route and summary, then every warning of both. **What it places is
+what ships**, the same files a build without `--test` places: the image the
+test boots is made from it and kept in the cache, never beside it, and no
+command builds a test image alone. Every file the build placed is there, so
+every claim that it wrote one holds.
+
+Without what starting the machines of a test takes — QEMU, its firmware, KVM —
+the image is built and placed and not tested, and the build says so with
+[`warning[not-tested]`](warnings/not-tested.md), naming what is missing: the
+image is fine to ship, and a pass nobody earned is not one. A claim that does
+not hold fails the command, as `atomos test` does, after the files are in
+place.
+
 ### A build delivers two things
 
 For a configuration that asks for a key of its own — `ssh.users.keys: generate`
@@ -464,8 +481,8 @@ then they are the operator's, made with OpenSSL.
 | `--keys` | Where the cryptographic material this build produces is kept, and read from again. Defaults to `<configuration>.keys` beside the configuration |
 | `--settings <file>` | Build the image for the one machine this [settings file](settings.md) describes, whose wiring is known when it is built — a machine that boots over the network, a virtual machine: its networks are bound to its sockets as the installer would bind them, with the same function (Q-052). The two files have to agree: one name for the machine, every declared network bound and none other |
 | `--fresh` | Do every step again and fetch everything again — the base image and every package. What the steps produce is kept, so the next build is warm; the packages are fetched past the shared package cache and not kept in it ([the sandbox](build/sandbox.md)) |
-| `--test` | The same image with a serial console, the journal on it, and the [daemon](boot/testd.md) that answers this image's own claims |
-| `--testd` | Where that daemon is. Defaults to `atomos-testd` beside this program |
+| `--test` | Then test what it built, as [`atomos test`](#atomos-test-image) does, on the first file it placed ([built, then tested](#built-then-tested)) |
+| `--testd` | The daemon laid over the image for its test, and over the prober. Defaults to `atomos-testd` beside this program; refused without `--test` |
 | `--keyring` | The program that opens the machine's vault at boot and holds it, for a vault that opens by its passphrase or by the hypervisor ([the keyring](boot/atomos-keyring.md)). Defaults to `atomos-keyring` beside this program |
 | `--dyndns` | The program that keeps the instance's domain pointing at the machine, for a configuration with a `dyndns` block ([dyndns](modules/dyndns.md)). Defaults to `atomos-dyndns` beside this program |
 
@@ -536,7 +553,7 @@ lines, standard output and standard error in the order they came — is read
 rather than let through: line by line into the log, the newest of them under
 the running step's line, and the last thirty into the error when one of them fails,
 which is where they are wanted. What the sandbox says itself is apart from that:
-that it is waiting for another build's package step, which is a warning, or why
+that it is waiting for another build's package step, which is a note, or why
 it failed, which is part of the error.
 
 ## `atomos test <image>`
@@ -597,7 +614,9 @@ address, a client where it hands them out, the world's resolvers on its public
 network. The prober's configuration is compiled into this program; it is built
 the first time into `prober/` under the cache — the route before the test's —
 and from the cache after that. A wire is a Unix socket in a directory only the
-user running the command can open.
+user running the command can open. The prober is started as the image is:
+from the image made from it for a test, with the daemon that asks laid over
+it.
 
 **Who asks what.** The daemon laid over the image answers what can be asked
 from inside: what the kernel reports, which services run, which files must not
@@ -614,7 +633,7 @@ that is removed.
 | --- | --- |
 | `--memory <MiB>` | The image's memory, instead of twice its UKI and a gibibyte |
 | `--cache <dir>` | Where the prober is built and kept, and a run's files; the user cache when not said |
-| `--init <file>`, `--testd <file>` | The init the prober is built with, and the daemon it is built with and the test image is made with; beside this program when not said |
+| `--init <file>`, `--testd <file>` | The init the prober is built with, and the daemon laid over it and over the image; beside this program when not said |
 
 **What it needs** is QEMU, Debian's OVMF firmware, and KVM — the ninth
 exception of [§15](../CONTRIBUTING.md) — and it says what is missing before it
@@ -775,5 +794,6 @@ and column are where to look.
 ## Not yet implemented
 
 `install` and the version management commands are named in the [master
-prompt](planning/master-prompt.md) and arrive with their phases; a test image is
-`build --test`.
+prompt](planning/master-prompt.md) and arrive with their phases. `atomos test
+<configuration>`, which builds the image into the cache and tests it, comes
+with [round 14](planning/round-14.md).

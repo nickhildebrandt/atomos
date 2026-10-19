@@ -109,7 +109,14 @@ pub(crate) struct Machine<'a> {
     /// slot: a test image's, wrapped around the UKI made from the one the
     /// disk ships with, so that the pools on the disk are where the image
     /// expects them (Q-184).
-    pub(crate) started_from: Option<&'a Path>,
+    pub(crate) started_from: Option<Start<'a>>,
+}
+
+/// The disk a machine starts from, and the slot it goes in.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Start<'a> {
+    pub(crate) disk: &'a Path,
+    pub(crate) slot: u8,
 }
 
 /// A machine running, and stopped when this is dropped: a machine left
@@ -174,17 +181,20 @@ impl Machine<'_> {
             "-device".to_owned(),
             format!("virtio-blk-pci,drive=disk,addr={:#04x}", self.disk_slot),
         ];
-        // First in the firmware's order of what to start from, wherever the
-        // slots put it.
-        if let Some(started_from) = self.started_from {
+        // First in the firmware's order of what to start from, whatever its
+        // slot.
+        if let Some(start) = self.started_from {
             arguments.extend([
                 "-drive".to_owned(),
                 format!(
                     "if=none,id=start,format=qcow2,snapshot=on,file={}",
-                    quoted(started_from)
+                    quoted(start.disk)
                 ),
                 "-device".to_owned(),
-                "virtio-blk-pci,drive=start,bootindex=0".to_owned(),
+                format!(
+                    "virtio-blk-pci,drive=start,bootindex=0,addr={:#04x}",
+                    start.slot
+                ),
             ]);
         }
         // The cards bound to a slot first: QEMU puts a card without one in the
@@ -303,7 +313,7 @@ fn said_last(said: &str, label: &str) -> String {
 mod tests {
     use std::path::{Path, PathBuf};
 
-    use super::{Card, Machine, said_last};
+    use super::{Card, Machine, Start, said_last};
 
     #[test]
     fn a_machine_s_disk_is_never_written_and_its_bound_cards_go_in_first() {
@@ -328,7 +338,10 @@ mod tests {
                 },
             ],
             handed: vec![("claims", PathBuf::from("/run/claims"))],
-            started_from: Some(Path::new("/run/test.qcow2")),
+            started_from: Some(Start {
+                disk: Path::new("/run/test.qcow2"),
+                slot: 0x1f,
+            }),
         };
         let arguments = machine
             .arguments(
@@ -347,7 +360,7 @@ mod tests {
             arguments.contains("if=none,id=start,format=qcow2,snapshot=on,file=/run/test.qcow2"),
             "{arguments}"
         );
-        assert!(arguments.contains("virtio-blk-pci,drive=start,bootindex=0"));
+        assert!(arguments.contains("virtio-blk-pci,drive=start,bootindex=0,addr=0x1f"));
         let bound = arguments
             .find("mac=52:54:00:a0:00:00,speed=1000,duplex=full,addr=0x10")
             .expect("the bound card");

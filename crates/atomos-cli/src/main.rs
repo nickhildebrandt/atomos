@@ -137,15 +137,18 @@ enum Command {
         #[arg(long)]
         fresh: bool,
 
-        /// The same image with a serial console and the assertion daemon in
-        /// it, for a harness that has to read what it says.
+        /// Then test it, as `atomos test` does: boot it as the image made from
+        /// it for a test, beside the prober, and ask every claim it carries.
+        /// The image the build placed is what ships either way; the one made
+        /// for the test stays in the cache. Without QEMU, its firmware and
+        /// KVM, it is built and not tested, and the build says so.
         #[arg(long = "test")]
         for_a_test: bool,
 
-        /// The daemon that answers this image's own claims, for `--test`.
-        /// Defaults to `atomos-testd` beside this program. Refused without
-        /// `--test`, rather than ignored: an image without a daemon is not
-        /// what somebody who named one asked for.
+        /// The daemon that answers the image's own claims in its test, and
+        /// the prober's. Defaults to `atomos-testd` beside this program.
+        /// Refused without `--test`, rather than ignored: a daemon nothing
+        /// tests with is not what somebody who named one asked for.
         #[arg(long, requires = "for_a_test")]
         testd: Option<PathBuf>,
 
@@ -355,7 +358,7 @@ fn run(cli: &Cli, output: &Output) -> Result<()> {
             testd,
             keyring,
             dyndns,
-        } => build::build(
+        } => build_and_test(
             config,
             &Where {
                 output: named.as_ref(),
@@ -373,7 +376,6 @@ fn run(cli: &Cli, output: &Output) -> Result<()> {
                 Wanted::WhatShips
             },
             output,
-            build::Afterwards::Told,
         ),
         Command::Test {
             image,
@@ -415,6 +417,42 @@ fn run(cli: &Cli, output: &Output) -> Result<()> {
             atomos_engine::sandbox::inside(work, command).context("inside the build sandbox")
         }
     }
+}
+
+/// `atomos build`: the image -- and, for `--test`, its test (Q-185). Every
+/// warning of the build at the end of everything the command says, after the
+/// test, whether it passed or not.
+fn build_and_test(
+    config: &Path,
+    asked: &Where<'_>,
+    fresh: bool,
+    wanted: Wanted<'_>,
+    output: &Output,
+) -> Result<()> {
+    let made = build::build(
+        config,
+        asked,
+        fresh,
+        wanted,
+        output,
+        build::Afterwards::Told,
+    )?;
+    let tested = match wanted {
+        Wanted::ATest(testd) => testing::after_a_build(
+            made.first.as_deref(),
+            &made.written,
+            &testing::Asked {
+                memory: None,
+                cache: asked.cache,
+                init: asked.init,
+                testd,
+            },
+            output,
+        ),
+        Wanted::WhatShips => Ok(()),
+    };
+    reading::warned(output, &made.warnings);
+    tested
 }
 
 /// Print the rendered configuration, and nothing else, so it can be piped.
@@ -553,13 +591,14 @@ struct Where<'a> {
     settings: Option<&'a PathBuf>,
 }
 
-/// Which of the two images this run produces (Q-021).
+/// What a build is asked for: always the image that ships, and no other
+/// (Q-185) -- and, for `--test`, its test once it is built.
 #[derive(Debug, Clone, Copy)]
 enum Wanted<'a> {
-    /// What an operator gets.
+    /// The image.
     WhatShips,
-    /// The same, with a serial console and the assertion daemon in it — which
-    /// is where to find that daemon, when it is not beside this program.
+    /// The image, then its test -- with the daemon a test lays over it, when
+    /// it is not beside this program.
     ATest(Option<&'a PathBuf>),
 }
 

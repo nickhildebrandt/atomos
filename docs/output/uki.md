@@ -68,22 +68,31 @@ the image, beside it — so it is asked:
 | `CONFIG_SQUASHFS_ZSTD=y` | The root filesystem is compressed with zstd. A driver that cannot read it fails before it can say why |
 | `CONFIG_BLK_DEV_LOOP`, `CONFIG_SQUASHFS`, `CONFIG_OVERLAY_FS` | Each is either built in — nothing to carry — or a module, and then the module has to be in the image. Neither is the third case, and the third case is the one that produces a machine nobody can start |
 
-## Two fittings, one build
+## A test image is made from the image that ships
 
-The image a harness boots is the image that ships, with a serial console and
-the journal on it, and the [assertion daemon](../boot/testd.md) that answers
-the configuration's claims — the daemon, the claims file it reads and the unit
-that starts it ([Q-021](../QUESTIONS.md)). It is one flag on the build and
-one enumeration in the delivery step rather than a second path through it —
-what a test proves is what an operator gets.
+No build makes a test image (Q-184, Q-185). The image a test boots is made
+from the UKI a build wrote, on whichever machine wrote it
+(`atomos_engine::deliver::tested`): the stub it was made from, recovered from
+its headers, and every section it carries as it is — but for two. Its command
+line is the test fitting's, a serial console and the journal on it and the
+rescue shell; and its initrd is the shipped one with the test's parts after it:
+the [assertion daemon](../boot/testd.md), the claims it reads — the ones the
+UKI carries — and the unit that starts it. Made again from the same image, it is
+the same bytes; [`atomos test`](../cli.md#atomos-test-image) keeps it in the
+cache by the shipped image's digest.
 
-**The root it boots is the one that ships, byte for byte** (Q-184). The test's
-parts are not in it: they are an archive of their own, written after the
-image's archive in the same initrd, below `atomos/test/`. The kernel unpacks
-both, and [`atomos-init`](../boot/atomos-init.md) lays the test's parts over the
-root before it enters it, where they land in the writable layer. The archive
-with the root filesystem in it is the same bytes with them as without
-(`crates/atomos-engine/tests/deliver.rs`).
+**The root it boots is the one that ships, byte for byte.** The test's parts
+are an archive of their own, written after the image's archive in the same
+initrd, below `atomos/test/`. The kernel unpacks both, and
+[`atomos-init`](../boot/atomos-init.md) lays the test's parts over the root
+before it enters it, where they land in the writable layer. Every section but
+those two is the shipped image's, byte for byte, and the shipped initrd is the
+start of the test image's (`crates/atomos-engine/tests/deliver.rs`).
+
+**Unsigned**: a test image is no machine's, and a signature covers bytes it no
+longer has. Signing one with the db key would make an image with a rescue shell
+on its command line and a daemon that runs what it is asked, which every
+machine that trusts the key would start.
 
 ## Why we write the PE ourselves
 

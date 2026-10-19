@@ -122,6 +122,22 @@ pub(crate) fn disk_slot(wires: &[Wire]) -> Result<u8, String> {
         .ok_or_else(|| "every slot of the first bus is a card's, and the disk needs one".to_owned())
 }
 
+/// The slot the disk a machine starts from goes in, beside its own disk in
+/// `disk`: the last one no card is bound to. After the image's own disk,
+/// because the kernel names disks in the order of their slots and the image's
+/// own must be `vda`, the name it has when it is alone, which its claims
+/// about its partitions ask.
+pub(crate) fn start_slot(wires: &[Wire], disk: u8) -> Result<u8, String> {
+    (disk + 1..=LAST_SLOT)
+        .rev()
+        .find(|slot| !wires.iter().any(|wire| wire.placed == Placed::Slot(*slot)))
+        .ok_or_else(|| {
+            "every slot of the first bus after the disk's is a card's, and the disk the test \
+             starts from needs one"
+                .to_owned()
+        })
+}
+
 /// The prober's wires file: a line per network -- the network, the hardware
 /// address of the prober's card on its wire, and whether it is tagged there.
 pub(crate) fn for_the_prober(wires: &[Wire]) -> String {
@@ -195,7 +211,7 @@ fn fresh(taken: &mut Vec<String>, kind: u8) -> String {
 mod tests {
     use atomos_config::expectations::wire::Binding;
 
-    use super::{Placed, disk_slot, for_the_prober, memory, networks, wires};
+    use super::{Placed, disk_slot, for_the_prober, memory, networks, start_slot, wires};
 
     fn bound(network: &str, socket: Option<&str>, tagged: bool) -> Binding {
         Binding {
@@ -303,6 +319,20 @@ mod tests {
         .expect("wired");
         assert_eq!(disk_slot(&wired), Ok(0x04));
         assert_eq!(disk_slot(&[]), Ok(0x02));
+    }
+
+    #[test]
+    fn the_disk_a_test_starts_from_goes_after_the_image_s_own() {
+        // The kernel names disks in the order of their slots: the image's own
+        // is first, and `vda`, as it is when it is alone.
+        assert_eq!(start_slot(&[], 0x02), Ok(0x1f));
+        let wired = wires(&[
+            bound("a", Some("pci-0000:00:1f.0"), false),
+            bound("b", Some("pci-0000:00:1e.0"), false),
+        ])
+        .expect("wired");
+        assert_eq!(start_slot(&wired, 0x02), Ok(0x1d));
+        assert!(start_slot(&wired, 0x1d).is_err());
     }
 
     #[test]

@@ -165,9 +165,9 @@ fn every_stage_is_known_before_the_first_begins() {
         &atomos_engine::material::Given::new(),
     )
     .expect("a plan");
-    let shipped = prepared.stages(&config, atomos_engine::deliver::Fitting::Shipped);
+    let stages = prepared.stages(&config);
     assert_eq!(
-        shipped.names(),
+        stages.names(),
         [
             "Check build sandbox",
             "Fetch base image debian:stable-slim",
@@ -183,17 +183,8 @@ fn every_stage_is_known_before_the_first_begins() {
             "Write unified kernel image",
             "Write raw disk image",
         ],
-        "the installer medium is not built yet, and not a stage"
-    );
-    let tested = prepared.stages(
-        &config,
-        atomos_engine::deliver::Fitting::Test { testd: b"testd" },
-    );
-    assert_eq!(tested.names().len(), shipped.names().len() + 1);
-    assert!(
-        tested
-            .names()
-            .contains(&"Install test daemon and expectations".to_owned())
+        "the installer medium is not built yet, and not a stage; and no build fits a test \
+         image out (Q-185)"
     );
     assert_eq!(prepared.plan().len(), 1);
 }
@@ -231,10 +222,7 @@ fn a_vault_that_opens_at_boot_is_put_in_at_a_stage_of_its_own() {
             &atomos_engine::material::Given::new(),
         )
         .expect("a plan");
-        let names = prepared
-            .stages(&config, atomos_engine::deliver::Fitting::Shipped)
-            .names()
-            .to_vec();
+        let names = prepared.stages(&config).names().to_vec();
         assert_eq!(names.contains(&stage), carried, "{unlock}: {names:?}");
         if carried {
             // After the kernel is out and before the tree is audited: the
@@ -269,10 +257,7 @@ fn the_program_that_keeps_the_domain_is_put_in_with_the_vault_and_said_to_be() {
         &atomos_engine::material::Given::new(),
     )
     .expect("a plan");
-    let names = prepared
-        .stages(&config, atomos_engine::deliver::Fitting::Shipped)
-        .names()
-        .to_vec();
+    let names = prepared.stages(&config).names().to_vec();
     assert!(
         names
             .contains(&"Install the vault, the keyring that opens it and atomos-dyndns".to_owned()),

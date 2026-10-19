@@ -43,6 +43,10 @@ pub(crate) struct Asked<'a> {
 /// the other end of every wire is the same wherever it is built.
 const PROBER: &str = include_str!("prober.atomos.yaml");
 
+/// The slot of the prober's disk: the first, as no card of its is bound to
+/// one.
+const PROBER_DISK_SLOT: u8 = 0x02;
+
 /// The prober's memory: Debian, nmap, and a namespace per wire.
 const PROBER_MEMORY: u64 = 1536;
 
@@ -59,8 +63,8 @@ struct Carried {
     claims: String,
     networks: String,
     world: String,
-    /// Whether a daemon in it answers what is asked from inside.
-    tested: bool,
+    /// Whether it is a test image already, which is booted as it is.
+    fitted: bool,
     wires: Vec<plan::Wire>,
 }
 
@@ -79,22 +83,80 @@ pub(crate) fn test(path: &Path, asked: &Asked<'_>, output: &Output) -> Result<()
             missing.join("\n  ")
         );
     }
+    let carried = carried(path)?;
+    let handed = [artefact(carried.image.format)];
+    tested(path, &carried, &handed, asked, output)
+}
+
+/// `atomos build --test`: the image a build just placed, tested, with every
+/// file it placed there (Q-185) -- or, on a machine that cannot start the
+/// machines a test needs, built and not tested, which is said.
+///
+/// # Errors
+///
+/// As [`test()`], but for what this machine lacks.
+pub(crate) fn after_a_build(
+    placed: Option<&Path>,
+    written: &[&str],
+    asked: &Asked<'_>,
+    output: &Output,
+) -> Result<()> {
+    match testable(placed, &qemu::missing()) {
+        Ok(path) => tested(path, &carried(path)?, written, asked, output),
+        Err(untested) => {
+            crate::reading::warn(output, &untested);
+            Ok(())
+        }
+    }
+}
+
+/// The file a build placed that its test starts, or why there is none to
+/// test here: no such file, or what this machine lacks to start one.
+fn testable<'a>(placed: Option<&'a Path>, missing: &[String]) -> Result<&'a Path, Warning> {
+    let Some(path) = placed else {
+        return Err(Warning::new(
+            &warnings::NOT_TESTED,
+            "the image was built and not tested: the build wrote no file a machine starts from",
+        ));
+    };
+    if missing.is_empty() {
+        Ok(path)
+    } else {
+        Err(Warning::new(
+            &warnings::NOT_TESTED,
+            format!(
+                "{} was built and not tested: this machine cannot start the machines a test \
+                 needs: {}",
+                path.display(),
+                missing.join("; ")
+            ),
+        ))
+    }
+}
+
+/// Boot the image at `path` beside the prober and ask every claim it
+/// carries; the files of `written` are there.
+fn tested(
+    path: &Path,
+    carried: &Carried,
+    written: &[&str],
+    asked: &Asked<'_>,
+    output: &Output,
+) -> Result<()> {
     let display = path.display().to_string();
-    let mut carried = carried(path)?;
     let wired = !carried.wires.is_empty();
     let root = crate::cache_root(asked.cache)?;
+    let testd = crate::shipped_program(asked.testd, crate::TESTD)?;
     // An image that ships is tested as the image made from it for a test:
     // its root, its kernel, everything it carries, with the daemon laid over
     // it (Q-184). One fitted for a test already is booted as it is.
-    let fitted = if carried.tested {
+    let fitted = if carried.fitted {
         None
     } else {
-        let testd = crate::shipped_program(asked.testd, "atomos-testd")?;
-        carried.tested = true;
         Some(fitted_for_a_test(&root, &carried.image.uki, &testd)?)
     };
-    let prober_disk = if wired {
-        Some(prober(&root, asked, output)?)
+    let prober = if wired {
+        Some(prober(&root, asked, &testd, output)?)
     } else {
         None
     };
@@ -103,38 +165,35 @@ pub(crate) fn test(path: &Path, asked: &Asked<'_>, output: &Output) -> Result<()
     // The test image's UKI, wrapped in a disk of its own -- and, for an image
     // that is a disk, that disk beside it, with its pools.
     let (disk, started_from) = match (carried.image.format, &fitted) {
-        (Format::Uki, Some(fitted)) => (around(&run, fitted)?, None),
-        (Format::Uki, None) => (around(&run, &carried.image.uki)?, None),
-        (_, Some(fitted)) => (path.to_owned(), Some(around(&run, fitted)?)),
+        (Format::Uki, Some(fitted)) => (around(&run, "image", fitted)?, None),
+        (Format::Uki, None) => (around(&run, "image", &carried.image.uki)?, None),
+        (_, Some(fitted)) => (path.to_owned(), Some(around(&run, "image", fitted)?)),
         (_, None) => (path.to_owned(), None),
     };
+    // And the prober the same way: its disk, beside the one around its test
+    // image's UKI.
+    let prober = prober
+        .map(|(disk, fitted)| Ok::<_, anyhow::Error>((disk, around(&run, "prober", &fitted)?)))
+        .transpose()?;
     let (image, prober) = machines(
-        &carried,
+        carried,
         &run,
         (&disk, started_from.as_deref()),
-        prober_disk.as_deref(),
+        prober
+            .as_ref()
+            .map(|(disk, started_from)| (disk.as_path(), started_from.as_path())),
         asked.memory,
     )
     .map_err(|why| anyhow!("{display}: {why}"))?;
     let (image_said, prober_said) =
-        asked_by_both(output, &display, &carried, &run, &image, prober.as_ref())?;
+        asked_by_both(output, &display, carried, &run, &image, prober.as_ref())?;
 
-    let claims = report::answers(
-        &carried.claims,
-        image_said.as_deref(),
-        &prober_said,
-        artefact(carried.image.format),
-    );
+    let claims = report::answers(&carried.claims, &image_said, &prober_said, written);
     let failed = claims
         .iter()
         .filter(|claim| matches!(claim.answer, Answer::Failed(_)))
         .count();
-    output.summary(&summary(
-        &display,
-        carried.tested,
-        plan::networks(&carried.wires),
-        &claims,
-    ));
+    output.summary(&summary(&display, plan::networks(&carried.wires), &claims));
     if prober_doubts_itself(&prober_said) {
         crate::reading::warn(
             output,
@@ -162,20 +221,29 @@ pub(crate) fn test(path: &Path, asked: &Asked<'_>, output: &Output) -> Result<()
 
 /// The image under test, booted from `disk` with a card on each wire, and
 /// the prober booted from its own, with a card on the other end of each and
-/// the image's claims, networks, world and wires handed to it.
+/// the image's claims, networks, world and wires handed to it -- each
+/// started from the disk beside its own, where it has one.
 fn machines<'a>(
     carried: &'a Carried,
     run: &Path,
     (disk, started_from): (&'a Path, Option<&'a Path>),
-    prober_disk: Option<&'a Path>,
+    prober: Option<(&'a Path, &'a Path)>,
     memory: Option<u64>,
 ) -> Result<(qemu::Machine<'a>, Option<qemu::Machine<'a>>)> {
     let wire = |index: usize| run.join(format!("wire{index}.sock"));
+    let disk_slot = plan::disk_slot(&carried.wires).map_err(|why| anyhow!(why))?;
+    let started_from = started_from
+        .map(|disk| {
+            plan::start_slot(&carried.wires, disk_slot)
+                .map(|slot| qemu::Start { disk, slot })
+                .map_err(|why| anyhow!(why))
+        })
+        .transpose()?;
     let image = qemu::Machine {
         name: "image",
         disk,
         format: qemu_format(carried.image.format),
-        disk_slot: plan::disk_slot(&carried.wires).map_err(|why| anyhow!(why))?,
+        disk_slot,
         memory: memory.unwrap_or_else(|| plan::memory(carried.image.uki.len() as u64)),
         cards: carried
             .wires
@@ -194,12 +262,12 @@ fn machines<'a>(
         handed: Vec::new(),
         started_from,
     };
-    let prober = match prober_disk {
-        Some(disk) => Some(qemu::Machine {
+    let prober = match prober {
+        Some((disk, started_from)) => Some(qemu::Machine {
             name: "prober",
             disk,
             format: "qcow2",
-            disk_slot: 0x02,
+            disk_slot: PROBER_DISK_SLOT,
             memory: PROBER_MEMORY,
             cards: carried
                 .wires
@@ -213,7 +281,10 @@ fn machines<'a>(
                 })
                 .collect(),
             handed: handed(run, carried)?,
-            started_from: None,
+            started_from: Some(qemu::Start {
+                disk: started_from,
+                slot: plan::start_slot(&[], PROBER_DISK_SLOT).map_err(|why| anyhow!(why))?,
+            }),
         }),
         None => None,
     };
@@ -230,7 +301,7 @@ fn asked_by_both(
     run: &Path,
     image: &qemu::Machine<'_>,
     prober: Option<&qemu::Machine<'_>>,
-) -> Result<(Option<String>, String)> {
+) -> Result<(String, String)> {
     let route = output.route(format!("Test {display}"));
     let standing = prober.map(|_| {
         route.add(format!(
@@ -240,9 +311,7 @@ fn asked_by_both(
         ))
     });
     let starting = route.add(format!("Start {display}"));
-    let answering = carried
-        .tested
-        .then(|| route.add("Wait for its answers to what is asked from inside"));
+    let answering = route.add("Wait for its answers to what is asked from inside");
     let probing = prober.map(|_| route.add("Wait for the prober's answers from every network"));
     route.plan();
 
@@ -262,19 +331,16 @@ fn asked_by_both(
         _ => None,
     };
     let mut running = route.run(starting, || image.start(run))?;
-    let image_said = match answering {
-        Some(step) => Some(route.run(step, || {
-            last_said(
-                &mut running,
-                display,
-                "the summary of its answers",
-                ANSWERING,
-                "TESTD ",
-                |said| report::summed_up(said, "TESTD "),
-            )
-        })?),
-        None => None,
-    };
+    let image_said = route.run(answering, || {
+        last_said(
+            &mut running,
+            display,
+            "the summary of its answers",
+            ANSWERING,
+            "TESTD ",
+            |said| report::summed_up(said, "TESTD "),
+        )
+    })?;
     let prober_said = match (probing, prober_running.as_mut()) {
         (Some(step), Some(prober)) => route.run(step, || {
             last_said(
@@ -325,7 +391,7 @@ fn carried(path: &Path) -> Result<Carried> {
     let networks = section(Section::Networks)?;
     let world = section(Section::World)?;
     let cmdline = section(Section::Cmdline)?;
-    let tested = atomos_engine::deliver::fitted_for_a_test(cmdline.trim_end_matches(['\0', '\n']));
+    let fitted = atomos_engine::deliver::fitted_for_a_test(cmdline.trim_end_matches(['\0', '\n']));
     let bindings = atomos_config::expectations::wire::bindings(&networks)
         .map_err(|why| anyhow!("{display}: its networks, {why}"))?;
     let wires = plan::wires(&bindings).map_err(|why| anyhow!("{display}: {why}"))?;
@@ -334,14 +400,21 @@ fn carried(path: &Path) -> Result<Carried> {
         claims,
         networks,
         world,
-        tested,
+        fitted,
         wires,
     })
 }
 
 /// The prober, built from [`PROBER`] into `prober/` under the cache: quick
-/// once its steps are kept, like any build. Its disk.
-fn prober(root: &Path, asked: &Asked<'_>, output: &Output) -> Result<PathBuf> {
+/// once its steps are kept, like any build. Its disk, and the UKI of the
+/// image made from it for a test, which it is started from: the daemon that
+/// asks is laid over it as over any image tested.
+fn prober(
+    root: &Path,
+    asked: &Asked<'_>,
+    testd: &[u8],
+    output: &Output,
+) -> Result<(PathBuf, Vec<u8>)> {
     let at = root.join("prober");
     std::fs::create_dir_all(&at).with_context(|| format!("creating {}", at.display()))?;
     let config = at.join("prober.atomos.yaml");
@@ -351,7 +424,7 @@ fn prober(root: &Path, asked: &Asked<'_>, output: &Output) -> Result<PathBuf> {
         })?;
     }
     let named = at.join("prober");
-    crate::build::build(
+    let made = crate::build::build(
         &config,
         &Where {
             output: Some(&named),
@@ -363,12 +436,17 @@ fn prober(root: &Path, asked: &Asked<'_>, output: &Output) -> Result<PathBuf> {
             settings: None,
         },
         false,
-        Wanted::ATest(asked.testd),
+        Wanted::WhatShips,
         output,
         Afterwards::Untold,
     )
     .context("building the prober")?;
-    Ok(at.join("prober.qcow2"))
+    let disk = made
+        .first
+        .ok_or_else(|| anyhow!("the prober's build wrote no disk"))?;
+    let shipped = read::image(&disk)?;
+    let fitted = fitted_for_a_test(root, &shipped.uki, testd)?;
+    Ok((disk, fitted))
 }
 
 /// A directory for this run's files -- the firmware's variables, the serial
@@ -392,12 +470,13 @@ fn workspace(root: &Path) -> Result<PathBuf> {
     Ok(run)
 }
 
-/// A disk around a UKI, for a UKI handed in on its own: an ESP with it where
-/// the firmware looks, written by the build's own disk writer.
-fn around(run: &Path, uki: &[u8]) -> Result<PathBuf> {
+/// A disk around a UKI, for a machine to start from: an ESP with it where
+/// the firmware looks, written by the build's own disk writer, and named
+/// after the machine.
+fn around(run: &Path, machine: &str, uki: &[u8]) -> Result<PathBuf> {
     use atomos_image::disk::{self, Layout};
     use atomos_image::gpt::Guid;
-    let path = run.join("image.qcow2");
+    let path = run.join(format!("{machine}.start.qcow2"));
     let mut file =
         std::fs::File::create(&path).with_context(|| format!("creating {}", path.display()))?;
     disk::write(
@@ -495,7 +574,7 @@ fn prober_doubts_itself(said: &str) -> bool {
 /// What the test found: how many claims came out how, and each that did not
 /// hold, was not asked, or is about what is not built, with the declaration
 /// it came from.
-fn summary(display: &str, tested: bool, networks: usize, claims: &[Claim]) -> Summary {
+fn summary(display: &str, networks: usize, claims: &[Claim]) -> Summary {
     let count = |kind: fn(&Answer) -> bool| claims.iter().filter(|c| kind(&c.answer)).count();
     let failed = count(|answer| matches!(answer, Answer::Failed(_)));
     let mut summary = Summary::new(if failed == 0 {
@@ -506,13 +585,9 @@ fn summary(display: &str, tested: bool, networks: usize, claims: &[Claim]) -> Su
     summary.row(["Image", display]);
     summary.row([
         "Asked",
-        &match (tested, networks) {
-            (true, 0) => "from inside, by its daemon".to_owned(),
-            (true, wires) => format!("from inside, by its daemon, and from its {wires} networks"),
-            (false, wires) => format!(
-                "from its {wires} networks only: it was built without --test, so nothing asks \
-                 from inside"
-            ),
+        &match networks {
+            0 => "from inside, by its daemon".to_owned(),
+            wires => format!("from inside, by its daemon, and from its {wires} networks"),
         },
     ]);
     summary.row(["Claims", &claims.len().to_string()]);
@@ -521,10 +596,9 @@ fn summary(display: &str, tested: bool, networks: usize, claims: &[Claim]) -> Su
         &count(|answer| matches!(answer, Answer::Held)).to_string(),
     ]);
     summary.row(["Failed", &failed.to_string()]);
-    let inside = count(|answer| matches!(answer, Answer::Inside));
     let unasked = count(|answer| matches!(answer, Answer::Unasked(_)));
     let unbuilt = count(|answer| matches!(answer, Answer::Unbuilt(_)));
-    summary.row(["Not asked", &(unasked + inside).to_string()]);
+    summary.row(["Not asked", &unasked.to_string()]);
     summary.row(["Not built", &unbuilt.to_string()]);
     let listed = |summary: &mut Summary, which: fn(&Answer) -> Option<&str>| {
         for claim in claims {
@@ -540,24 +614,12 @@ fn summary(display: &str, tested: bool, networks: usize, claims: &[Claim]) -> Su
             _ => None,
         });
     }
-    if unasked + inside > 0 {
+    if unasked > 0 {
         summary.section("Not asked");
         listed(&mut summary, |answer| match answer {
             Answer::Unasked(why) => Some(why),
             _ => None,
         });
-        // Every claim asked from inside an image with nothing inside to ask
-        // it, in one line rather than one each: the reason is the same for
-        // all of them.
-        if inside > 0 {
-            summary.row([
-                format!("{inside} claims"),
-                String::new(),
-                "asked from inside the machine, and an image built without --test has no \
-                 daemon to ask them: build it with --test to ask them too"
-                    .to_owned(),
-            ]);
-        }
     }
     if unbuilt > 0 {
         summary.section("Not built");
@@ -573,8 +635,29 @@ fn summary(display: &str, tested: bool, networks: usize, claims: &[Claim]) -> Su
 mod tests {
     use atomos_output::Summary;
 
-    use super::summary;
+    use std::path::Path;
+
+    use super::{summary, testable};
     use crate::testing::report::{Answer, Claim};
+
+    #[test]
+    fn a_build_is_tested_where_this_machine_can_start_it_and_otherwise_said_untested() {
+        // Q-185: a build asked for its test is built either way; where it
+        // cannot be tested, it says so -- by its warning, naming why.
+        let image = Path::new("gw.qcow2");
+        assert_eq!(testable(Some(image), &[]), Ok(image));
+        let lacking = ["/dev/kvm cannot be opened".to_owned()];
+        let untested = testable(Some(image), &lacking).expect_err("not here");
+        assert_eq!(untested.id(), "not-tested");
+        assert!(
+            untested.text.contains("gw.qcow2") && untested.text.contains("/dev/kvm"),
+            "{}",
+            untested.text
+        );
+        let nothing = testable(None, &[]).expect_err("nothing to start");
+        assert_eq!(nothing.id(), "not-tested");
+        assert!(nothing.text.contains("no file a machine starts from"));
+    }
 
     fn claim(id: &str, answer: Answer) -> Claim {
         Claim {
@@ -585,15 +668,13 @@ mod tests {
     }
 
     #[test]
-    fn what_did_not_hold_comes_first_and_what_nothing_could_ask_is_one_line() {
+    fn what_did_not_hold_comes_first() {
         let claims = [
             claim("a:held", Answer::Held),
             claim(
                 "b:failed",
                 Answer::Failed("tcp/23 does not answer".to_owned()),
             ),
-            claim("c:inside", Answer::Inside),
-            claim("d:inside", Answer::Inside),
             claim("e:unasked", Answer::Unasked("about the raw".to_owned())),
             claim("f:unbuilt", Answer::Unbuilt("Q-130".to_owned())),
         ];
@@ -602,13 +683,12 @@ mod tests {
             .row(["Image", "gw.efi"])
             .row([
                 "Asked",
-                "from its 3 networks only: it was built without --test, so nothing asks from \
-                 inside",
+                "from inside, by its daemon, and from its 3 networks",
             ])
-            .row(["Claims", "6"])
+            .row(["Claims", "4"])
             .row(["Held", "1"])
             .row(["Failed", "1"])
-            .row(["Not asked", "3"])
+            .row(["Not asked", "1"])
             .row(["Not built", "1"])
             .section("Failed")
             .row([
@@ -618,15 +698,9 @@ mod tests {
             ])
             .section("Not asked")
             .row(["e:unasked", "ssh.reachable_from:20", "about the raw"])
-            .row([
-                "2 claims",
-                "",
-                "asked from inside the machine, and an image built without --test has no \
-                 daemon to ask them: build it with --test to ask them too",
-            ])
             .section("Not built")
             .row(["f:unbuilt", "ssh.reachable_from:20", "Q-130"]);
-        assert_eq!(summary("gw.efi", false, 3, &claims), expected);
+        assert_eq!(summary("gw.efi", 3, &claims), expected);
     }
 
     #[test]
@@ -641,7 +715,7 @@ mod tests {
             .row(["Not asked", "0"])
             .row(["Not built", "0"]);
         assert_eq!(
-            summary("gw.qcow2", true, 0, &[claim("a:held", Answer::Held)]),
+            summary("gw.qcow2", 0, &[claim("a:held", Answer::Held)]),
             expected
         );
     }

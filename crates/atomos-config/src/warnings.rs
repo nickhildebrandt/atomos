@@ -162,6 +162,9 @@ entries! {
     /// Something built was not kept in the cache.
     NOT_KEPT = "not-kept", Build, false,
         "Something built was not kept in the cache";
+    /// `build --test` built the image and could not test it (Q-185).
+    NOT_TESTED = "not-tested", Test, false,
+        "The image was built and not tested";
     /// The prober's claims about itself did not all hold.
     PROBER_DOUBTS_ITSELF = "prober-doubts-itself", Test, false,
         "The prober's claims about itself did not all hold";

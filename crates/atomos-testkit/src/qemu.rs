@@ -127,6 +127,76 @@ pub struct Card<'a> {
 /// binds a network to it.
 pub const NETWORK_CARD: &str = "52:54:00:12:34:56";
 
+/// A machine's disk -- and, for an image tested as the image made from it
+/// for a test (Q-184), the disk it starts from instead: a disk around the test
+/// image's UKI, its own beside it in the slot it always has, with its pools.
+/// Both written to, as a machine's disks are, so that what it keeps -- its ID
+/// on the ESP it started from, its pools -- is there when it starts again.
+#[derive(Debug, Clone, Copy)]
+pub struct Disk<'a> {
+    /// The image's own disk.
+    pub image: &'a Path,
+    /// The disk it starts from, where it is tested as its test image.
+    pub starts_from: Option<&'a Path>,
+}
+
+impl<'a> Disk<'a> {
+    /// The image's disk, which it starts from.
+    #[must_use]
+    pub fn of(image: &'a Path) -> Self {
+        Self {
+            image,
+            starts_from: None,
+        }
+    }
+
+    /// The same disk, beside a disk it starts from instead.
+    #[must_use]
+    pub fn started_from(self, disk: &'a Path) -> Self {
+        Self {
+            starts_from: Some(disk),
+            ..self
+        }
+    }
+
+    /// The image's disk, as QEMU is told of it: before every other device,
+    /// in the slot the hypervisor puts the first disk in.
+    fn own(self) -> Vec<String> {
+        vec![
+            "-drive".to_owned(),
+            format!("file={},format=qcow2,if=virtio", self.image.display()),
+        ]
+    }
+
+    /// The disk it starts from, if any: in [`START_SLOT`], and first in the
+    /// firmware's order of what to start from.
+    fn start(self) -> Vec<String> {
+        self.starts_from.map_or_else(Vec::new, |starts_from| {
+            vec![
+                "-drive".to_owned(),
+                format!(
+                    "file={},format=qcow2,if=none,id=start",
+                    starts_from.display()
+                ),
+                "-device".to_owned(),
+                format!("virtio-blk-pci,drive=start,bootindex=0,addr={START_SLOT:#04x}"),
+            ]
+        })
+    }
+}
+
+/// The slot of the disk a machine starts from, when it is not its own.
+///
+/// After the image's own disk, which QEMU puts in the first slot free: the
+/// kernel names disks in the order of their slots, and the image's own must be
+/// `vda`, the name it has when it is alone, which its claims about its
+/// partitions ask. Placed, because QEMU makes a `-drive if=virtio` after every
+/// `-device`: a disk it placed itself would take the first free slot before
+/// the image's own could. The last of the first bus but one, which neither of
+/// the machines here has a device in -- the last is the ISA bridge of the one
+/// with Secure Boot -- and no test binds a card to.
+const START_SLOT: u8 = 0x1e;
+
 /// A running machine. Stopping it is [`Drop`]'s business.
 #[derive(Debug)]
 pub struct Machine {
@@ -184,15 +254,17 @@ impl Machine {
     ///
     /// As [`Self::boot`].
     #[must_use]
-    pub fn boot_disk(firmware: &Firmware, disk: &Path, workspace: &Path, megabytes: u32) -> Self {
+    pub fn boot_disk(
+        firmware: &Firmware,
+        disk: Disk<'_>,
+        workspace: &Path,
+        megabytes: u32,
+    ) -> Self {
         Self::start(
             firmware,
             workspace,
             megabytes,
-            &[
-                "-drive".to_owned(),
-                format!("file={},format=qcow2,if=virtio", disk.display()),
-            ],
+            &[disk.own(), disk.start()].concat(),
         )
     }
 
@@ -207,7 +279,7 @@ impl Machine {
     #[must_use]
     pub fn boot_disk_credited(
         firmware: &Firmware,
-        disk: &Path,
+        disk: Disk<'_>,
         workspace: &Path,
         megabytes: u32,
         cards: &[Card<'_>],
@@ -217,6 +289,7 @@ impl Machine {
         for (name, value) in credentials {
             medium.extend(credential(name, value));
         }
+        medium.extend(disk.start());
         Self::start(firmware, workspace, megabytes, &medium)
     }
 
@@ -230,21 +303,19 @@ impl Machine {
     #[must_use]
     pub fn boot_disk_beside(
         firmware: &Firmware,
-        disk: &Path,
+        disk: Disk<'_>,
         beside: &[&Path],
         workspace: &Path,
         megabytes: u32,
     ) -> Self {
-        let mut drives = vec![
-            "-drive".to_owned(),
-            format!("file={},format=qcow2,if=virtio", disk.display()),
-        ];
+        let mut drives = disk.own();
         for other in beside {
             drives.extend([
                 "-drive".to_owned(),
                 format!("file={},format=raw,if=virtio", other.display()),
             ]);
         }
+        drives.extend(disk.start());
         Self::start(firmware, workspace, megabytes, &drives)
     }
 
@@ -260,12 +331,14 @@ impl Machine {
     #[must_use]
     pub fn boot_disk_wired(
         firmware: &Firmware,
-        disk: &Path,
+        disk: Disk<'_>,
         workspace: &Path,
         megabytes: u32,
         cards: &[Card<'_>],
     ) -> Self {
-        Self::start(firmware, workspace, megabytes, &wired(disk, cards))
+        let mut medium = wired(disk, cards);
+        medium.extend(disk.start());
+        Self::start(firmware, workspace, megabytes, &medium)
     }
 
     /// Start a machine as [`Self::boot_disk_wired`] does, and hand it files
@@ -281,7 +354,7 @@ impl Machine {
     #[must_use]
     pub fn boot_disk_handed(
         firmware: &Firmware,
-        disk: &Path,
+        disk: Disk<'_>,
         workspace: &Path,
         megabytes: u32,
         cards: &[Card<'_>],
@@ -296,6 +369,7 @@ impl Machine {
                 file.display().to_string().replace(',', ",,")
             ));
         }
+        medium.extend(disk.start());
         Self::start(firmware, workspace, megabytes, &medium)
     }
 
@@ -779,12 +853,10 @@ fn connected(socket: &Path) -> std::os::unix::net::UnixStream {
     }
 }
 
-/// A qcow2 disk, and network cards beside it.
-fn wired(disk: &Path, cards: &[Card<'_>]) -> Vec<String> {
-    let mut medium = vec![
-        "-drive".to_owned(),
-        format!("file={},format=qcow2,if=virtio", disk.display()),
-    ];
+/// The image's own disk, and network cards beside it -- the disk it starts
+/// from, if any, the caller's to put after whatever else it adds.
+fn wired(disk: Disk<'_>, cards: &[Card<'_>]) -> Vec<String> {
+    let mut medium = disk.own();
     for (index, card) in cards.iter().enumerate() {
         medium.extend([
             "-netdev".to_owned(),

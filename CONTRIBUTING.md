@@ -2474,9 +2474,10 @@ grants it. Until then, the rule applies.
 allowlist entries and no others — and three more that are test environment,
 never on a build path: `atomos-testkit/src/qemu.rs` starts QEMU for the
 acceptance tests, `atomos-testd/src/answer.rs` runs a command inside a test
-image when a test asks it to, and `atomos-engine/src/build.rs` writes the test
-daemon's unit without the hardening baseline into a `--test` image only,
-because a checker the baseline confines would answer a different question. Adding an allowlist entry is a visible diff in
+image when a test asks it to, and `atomos-engine/src/deliver.rs` writes the
+test daemon's unit without the hardening baseline into a test image's own
+layer only, because a checker the baseline confines would answer a different
+question. Adding an allowlist entry is a visible diff in
 `ci/run-all.sh`, which is the point.
 
 ## §16 Applicability

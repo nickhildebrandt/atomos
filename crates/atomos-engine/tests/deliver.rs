@@ -7,7 +7,8 @@
 //! in the morning, with no shell and no journal — so what this file is mostly
 //! about is the questions asked while there is still somebody at a terminal.
 
-use atomos_engine::deliver::{self, Fitting, Kernel};
+use atomos_engine::deliver::{self, Kernel};
+use atomos_image::uki::{Section, carried};
 use atomos_modulekit::Rootfs;
 
 /// A kernel configuration with everything this system needs in it.
@@ -42,19 +43,13 @@ fn init() -> Vec<u8> {
 }
 
 /// Both halves of delivery, one after the other, as a build does them.
-fn uki(
-    image: &Rootfs,
-    squashfs: &[u8],
-    fitting: Fitting<'_>,
-    virtual_machine: bool,
-) -> Result<Vec<u8>, deliver::Error> {
+fn uki(image: &Rootfs, squashfs: &[u8], virtual_machine: bool) -> Result<Vec<u8>, deliver::Error> {
     let ingredients = deliver::ingredients(image, &kernel(), &init())?;
     let mut unfinished = deliver::start(
         ingredients,
         &kernel(),
         &init(),
         Some(b"a rescue shell"),
-        fitting,
         virtual_machine,
         deliver::Testable {
             claims: "the claims\n",
@@ -63,7 +58,7 @@ fn uki(
         },
     )?;
     unfinished.root().extend_from_slice(squashfs);
-    unfinished.finish(None)
+    unfinished.finish()
 }
 
 /// An image with a kernel in it, its configuration beside it, the stub, the
@@ -156,8 +151,7 @@ fn stub() -> Vec<u8> {
 #[test]
 fn an_image_with_everything_in_it_becomes_one_file() {
     let image = bootable(CAPABLE);
-    let efi = uki(&image, b"a squashfs", Fitting::Shipped, false)
-        .unwrap_or_else(|error| panic!("{error}"));
+    let efi = uki(&image, b"a squashfs", false).unwrap_or_else(|error| panic!("{error}"));
 
     assert_eq!(&efi[..2], b"MZ", "what came out is a PE image");
     assert!(
@@ -187,15 +181,19 @@ fn an_image_with_everything_in_it_becomes_one_file() {
 }
 
 #[test]
-fn the_test_fitting_is_the_shipped_image_with_a_serial_line() {
+fn a_test_image_is_the_shipped_image_with_a_serial_line() {
     let image = bootable(CAPABLE);
-    let shipped = uki(&image, b"x", Fitting::Shipped, false).expect("an image");
-    let tested = uki(&image, b"x", Fitting::Test { testd: b"a daemon" }, false).expect("an image");
-
-    let (shipped, tested) = (
-        String::from_utf8_lossy(&shipped).into_owned(),
-        String::from_utf8_lossy(&tested).into_owned(),
-    );
+    let shipped = uki(&image, b"x", false).expect("an image");
+    let tested = deliver::tested(&shipped, b"a daemon").expect("a test image");
+    let cmdline = |uki: &[u8]| {
+        String::from_utf8(
+            carried(uki, Section::Cmdline)
+                .expect("a command line")
+                .to_vec(),
+        )
+        .expect("text")
+    };
+    let (shipped, tested) = (cmdline(&shipped), cmdline(&tested));
     assert!(shipped.contains("atomos.upper_size=80%"));
     assert!(!shipped.contains("console="), "not on a machine in a rack");
     assert!(tested.contains(" console=ttyS0"));
@@ -204,8 +202,8 @@ fn the_test_fitting_is_the_shipped_image_with_a_serial_line() {
     // module loading after boot (§12, Q-064). A test image that did not would
     // be a test of a different machine.
     for image in [&shipped, &tested] {
-        assert!(image.contains("lockdown=integrity"), "{image:.200}");
-        assert!(image.contains("module.sig_enforce=1"), "{image:.200}");
+        assert!(image.contains("lockdown=integrity"), "{image}");
+        assert!(image.contains("module.sig_enforce=1"), "{image}");
     }
     assert!(
         tested.contains("forward_to_console"),
@@ -213,106 +211,71 @@ fn the_test_fitting_is_the_shipped_image_with_a_serial_line() {
     );
     // And a test boot that fails before the root is up opens the rescue shell
     // (Q-094); a shipped one only when somebody signs that into it.
-    assert!(tested.contains(" atomos.rescue"), "{tested:.300}");
-    assert!(!shipped.contains("atomos.rescue"), "{shipped:.300}");
-}
+    assert!(tested.contains(" atomos.rescue"), "{tested}");
+    assert!(!shipped.contains("atomos.rescue"), "{shipped}");
 
-#[test]
-fn a_test_s_parts_follow_the_image_s_own_archive_and_change_nothing_in_it() {
-    // What is tested is what ships (Q-184): the archive with the root
-    // filesystem in it is the same bytes with a test's parts after it as
-    // without -- they are an archive of their own, which the kernel unpacks
-    // beside it.
-    let image = bootable(CAPABLE);
-    let initrd = |after: Option<&atomos_image::initramfs::Initramfs>| {
-        let ingredients = deliver::ingredients(&image, &kernel(), &init()).expect("ingredients");
-        let mut unfinished = deliver::start(
-            ingredients,
-            &kernel(),
-            &init(),
-            None,
-            Fitting::Test { testd: b"a daemon" },
-            false,
-            deliver::Testable {
-                claims: "",
-                networks: "",
-                world: "",
-            },
-        )
-        .expect("started");
-        unfinished.root().extend_from_slice(b"the root filesystem");
-        let uki = unfinished.finish(after).expect("an image");
-        atomos_image::uki::carried(&uki, atomos_image::uki::Section::Initrd)
-            .expect("an initrd")
-            .to_vec()
-    };
-    let mut layer = atomos_image::initramfs::Initramfs::new();
-    layer
-        .add(
-            &format!("{}/usr/lib/atomos/atomos-testd", deliver::TEST_LAYER),
-            0o755,
-            atomos_image::initramfs::Content::File(b"a daemon".to_vec()),
-        )
-        .expect("added");
-    let (alone, laid) = (initrd(None), initrd(Some(&layer)));
-    assert!(laid.len() > alone.len());
+    // A virtual machine's image has its console on the screen and the serial
+    // line; its test image has the one a test reads, as every test image has.
+    let virtual_machine = uki(&image, b"x", true).expect("an image");
+    assert!(cmdline(&virtual_machine).contains("console=tty0"));
     assert_eq!(
-        laid[..alone.len()],
-        alone[..],
-        "the image's own archive, unchanged"
+        cmdline(&deliver::tested(&virtual_machine, b"a daemon").expect("a test image")),
+        tested
     );
-    let after = String::from_utf8_lossy(&laid[alone.len()..]).into_owned();
-    assert!(
-        after.starts_with("070701"),
-        "an archive of its own: {after:.40}"
-    );
-    assert!(after.contains("atomos/test/usr/lib/atomos/atomos-testd"));
-    assert!(after.contains("TRAILER!!!"));
 }
 
 #[test]
-fn a_test_image_made_from_the_one_that_ships_is_the_one_a_test_fitting_makes() {
-    // Q-184: the image a test boots is derived from the image that ships --
-    // its stub, its kernel, its root, as they are -- and is, byte for byte,
-    // what assembling it for a test makes, on a machine and on a virtual one.
+fn a_test_image_carries_what_the_shipped_one_does_and_its_root_unchanged() {
+    // What is tested is what ships (Q-184): every section of the image a test
+    // boots is the shipped image's, byte for byte, but the command line and
+    // the initrd -- and the initrd is the shipped one, with a test's parts
+    // after it in an archive of their own, which the kernel unpacks beside it.
     let image = bootable(CAPABLE);
-    let testd = b"a daemon";
-    let testable = deliver::Testable {
-        claims: "the claims\n",
-        networks: "the networks\n",
-        world: "the world\n",
-    };
     for virtual_machine in [false, true] {
-        let shipped = uki(&image, b"the root", Fitting::Shipped, virtual_machine).expect("shipped");
-        let ingredients = deliver::ingredients(&image, &kernel(), &init()).expect("ingredients");
-        let mut unfinished = deliver::start(
-            ingredients,
-            &kernel(),
-            &init(),
-            Some(b"a rescue shell"),
-            Fitting::Test { testd },
-            virtual_machine,
-            testable,
-        )
-        .expect("started");
-        unfinished.root().extend_from_slice(b"the root");
-        let layer = deliver::test_layer(testd, testable).expect("a layer");
-        let fitted = unfinished.finish(Some(&layer)).expect("fitted");
-        let derived = deliver::tested(&shipped, testd).expect("derived");
-        assert!(
-            derived == fitted,
-            "a virtual machine: {virtual_machine}: {} bytes and {} bytes",
-            derived.len(),
-            fitted.len()
+        let shipped = uki(&image, b"the root filesystem", virtual_machine).expect("an image");
+        let tested = deliver::tested(&shipped, b"a daemon").expect("a test image");
+        for section in Section::ALL {
+            if matches!(section, Section::Cmdline | Section::Initrd) {
+                continue;
+            }
+            assert_eq!(
+                carried(&tested, section).expect("carried"),
+                carried(&shipped, section).expect("carried"),
+                "{}, a virtual machine: {virtual_machine}",
+                section.name()
+            );
+        }
+        let (alone, laid) = (
+            carried(&shipped, Section::Initrd).expect("an initrd"),
+            carried(&tested, Section::Initrd).expect("an initrd"),
         );
-        let cmdline = atomos_image::uki::carried(&derived, atomos_image::uki::Section::Cmdline)
-            .expect("a command line");
-        assert!(deliver::fitted_for_a_test(
-            std::str::from_utf8(cmdline).expect("text")
-        ));
+        assert!(laid.len() > alone.len());
+        assert_eq!(
+            laid[..alone.len()],
+            alone[..],
+            "the image's own archive, unchanged"
+        );
+        let after = String::from_utf8_lossy(&laid[alone.len()..]).into_owned();
+        assert!(
+            after.starts_with("070701"),
+            "an archive of its own: {after:.40}"
+        );
+        assert!(after.contains(&format!(
+            "{}/usr/lib/atomos/atomos-testd",
+            deliver::TEST_LAYER
+        )));
+        // With what the shipped image says of itself, for the daemon to ask.
+        assert!(after.contains("the claims\n"), "{after}");
+        assert!(after.contains("TRAILER!!!"));
+        // Made again, the same bytes (§13): a test image is kept in the cache
+        // by the digest of the one it was made from.
+        assert_eq!(
+            atomos_engine::keys::digest(&deliver::tested(&shipped, b"a daemon").expect("again")),
+            atomos_engine::keys::digest(&tested)
+        );
     }
     // What is no UKI is refused, not fitted.
-    assert!(deliver::tested(b"#!/bin/sh", testd).is_err());
+    assert!(deliver::tested(b"#!/bin/sh", b"a daemon").is_err());
 }
 
 #[test]
@@ -320,26 +283,23 @@ fn a_test_image_is_told_apart_by_the_command_line_it_carries() {
     // What `atomos test` asks of an image it is handed, to know whether a
     // daemon in it will answer: nothing but what the UKI carries.
     let image = bootable(CAPABLE);
-    for (fitting, virtual_machine, tested) in [
-        (Fitting::Shipped, false, false),
-        (Fitting::Shipped, true, false),
-        (Fitting::Test { testd: b"a daemon" }, false, true),
-        (Fitting::Test { testd: b"a daemon" }, true, true),
-    ] {
-        let made = uki(&image, b"x", fitting, virtual_machine).expect("an image");
-        let cmdline = atomos_image::uki::carried(&made, atomos_image::uki::Section::Cmdline)
-            .expect("a command line");
-        assert_eq!(
-            deliver::fitted_for_a_test(std::str::from_utf8(cmdline).expect("text")),
-            tested,
-            "{fitting:?}, a virtual machine: {virtual_machine}"
-        );
+    let fitted = |uki: &[u8]| {
+        deliver::fitted_for_a_test(
+            std::str::from_utf8(carried(uki, Section::Cmdline).expect("a command line"))
+                .expect("text"),
+        )
+    };
+    for virtual_machine in [false, true] {
+        let shipped = uki(&image, b"x", virtual_machine).expect("an image");
+        assert!(!fitted(&shipped), "a virtual machine: {virtual_machine}");
+        let tested = deliver::tested(&shipped, b"a daemon").expect("a test image");
+        assert!(fitted(&tested), "a virtual machine: {virtual_machine}");
     }
 }
 
 #[test]
 fn the_rescue_shell_is_where_the_init_looks_for_one() {
-    let image = uki(&bootable(CAPABLE), b"x", Fitting::Shipped, false).expect("an image");
+    let image = uki(&bootable(CAPABLE), b"x", false).expect("an image");
     let entries = entries_of(initrd_of(&image));
     let shell = entries
         .iter()
@@ -481,7 +441,7 @@ fn a_driver_built_into_the_kernel_needs_no_file() {
         ))
         .expect("taking it out");
 
-    uki(&image, b"x", Fitting::Shipped, false).expect("nothing to carry, and fine");
+    uki(&image, b"x", false).expect("nothing to carry, and fine");
 }
 
 #[test]
@@ -569,7 +529,7 @@ fn initrd_of(uki: &[u8]) -> &[u8] {
 fn the_microcode_is_the_first_thing_in_the_initrd_under_the_names_the_kernel_wants() {
     // The early loader reads the start of the initrd, from an uncompressed
     // archive, and only finds a file with exactly this name (Q-068).
-    let uki = uki(&bootable(CAPABLE), b"x", Fitting::Shipped, false).expect("an image");
+    let uki = uki(&bootable(CAPABLE), b"x", false).expect("an image");
     let entries = entries_of(initrd_of(&uki));
     let files: Vec<&(String, Vec<u8>)> = entries
         .iter()
@@ -608,14 +568,11 @@ fn a_virtual_machine_keeps_its_console_on_the_serial_line() {
     // Where a pipeline reads it (§14a): the last console named is the one the
     // kernel calls /dev/console, so what systemd says goes to the serial line.
     let image = bootable(CAPABLE);
-    let vm = String::from_utf8_lossy(&uki(&image, b"x", Fitting::Shipped, true).expect("an image"))
-        .into_owned();
+    let vm = String::from_utf8_lossy(&uki(&image, b"x", true).expect("an image")).into_owned();
     assert!(vm.contains("console=tty0 console=ttyS0"), "{vm:.300}");
 
     // And a machine in a rack does not get one it never asked for.
-    let real =
-        String::from_utf8_lossy(&uki(&image, b"x", Fitting::Shipped, false).expect("an image"))
-            .into_owned();
+    let real = String::from_utf8_lossy(&uki(&image, b"x", false).expect("an image")).into_owned();
     assert!(!real.contains("console=ttyS0"));
 }
 
@@ -660,7 +617,6 @@ fn a_dynamic_init_takes_its_loader_and_its_libraries_out_of_the_image() {
         &kernel(),
         &program,
         None,
-        Fitting::Shipped,
         false,
         deliver::Testable {
             claims: "",
@@ -670,7 +626,7 @@ fn a_dynamic_init_takes_its_loader_and_its_libraries_out_of_the_image() {
     )
     .expect("started");
     unfinished.root().extend_from_slice(b"a root");
-    let uki = unfinished.finish(None).expect("an image");
+    let uki = unfinished.finish().expect("an image");
     let archive = String::from_utf8_lossy(&uki).into_owned();
     for path in [
         "lib64",

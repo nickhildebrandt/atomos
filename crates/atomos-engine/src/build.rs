@@ -19,7 +19,6 @@ use atomos_config::Config;
 use atomos_config::expectations;
 use atomos_config::schema::{Artefact, Target};
 use atomos_config::warnings::{self, Said, Warning};
-use atomos_image::initramfs::Initramfs;
 use atomos_image::squashfs::{self, Zstd};
 use atomos_modulekit::rootfs;
 use atomos_modulekit::{Registry, Rootfs, Sandbox, Sources};
@@ -170,10 +169,6 @@ pub enum Error {
     #[error(transparent)]
     Output(#[from] crate::outputs::Error),
 
-    /// A test image could not be fitted out.
-    #[error("fitting the image out for a test: {0}")]
-    Fitting(Box<rootfs::PathError>),
-
     /// The vault and the keyring could not be put into the image.
     #[error("putting the vault and the keyring into the image: {0}")]
     Vault(Box<rootfs::PathError>),
@@ -214,8 +209,6 @@ pub enum Error {
 pub struct Delivery<'a> {
     /// The program that becomes PID 1 inside the image.
     pub init: &'a [u8],
-    /// Which of the two images this run produces (Q-021).
-    pub fitting: deliver::Fitting<'a>,
     /// The vault and the keyring, for a configuration whose vault opens at boot
     /// (Q-115).
     pub vault: Option<deliver::Vaulted<'a>>,
@@ -242,13 +235,6 @@ impl std::fmt::Debug for Delivery<'_> {
         formatter
             .debug_struct("Delivery")
             .field("init", &format_args!("{} bytes", self.init.len()))
-            .field(
-                "fitting",
-                &match self.fitting {
-                    deliver::Fitting::Shipped => "shipped",
-                    deliver::Fitting::Test { .. } => "test",
-                },
-            )
             .field("vault", &self.vault)
             .field("given", &self.given.keys().collect::<Vec<_>>())
             .field("variables", &self.variables)
@@ -279,7 +265,7 @@ impl Prepared {
     /// Every stage a build of this goes through, in order: what [`build`]
     /// says to its [`Progress`] as it goes.
     #[must_use]
-    pub fn stages(&self, config: &Config, fitting: deliver::Fitting<'_>) -> Stages {
+    pub fn stages(&self, config: &Config) -> Stages {
         Stages::of(
             &self.plan,
             (
@@ -289,7 +275,6 @@ impl Prepared {
                     .is_some_and(|vault| vault.value.unlock.value.opens_at_boot()),
                 config.dyndns.is_some(),
             ),
-            matches!(fitting, deliver::Fitting::Test { .. }),
             &config.artefacts(),
         )
     }
@@ -337,7 +322,7 @@ pub fn build(
     delivery: Delivery<'_>,
     outputs: &mut dyn crate::outputs::Outputs,
 ) -> Result<Built, Error> {
-    let at = prepared.stages(config, delivery.fitting).at;
+    let at = prepared.stages(config).at;
     let watching = delivery.progress;
     let mut assembled = assembled(
         (config, registry, sources),
@@ -354,10 +339,10 @@ pub fn build(
         deliver::take_the_kernel(&mut assembled.rootfs).map_err(Error::from)
     })?;
 
-    let laid_over = fit_out(config, &mut assembled.rootfs, &delivery, &at)?;
+    fit_out(config, &mut assembled.rootfs, &delivery, &at)?;
 
     // The last moment at which "this is what will ship" is a true statement:
-    // every step has run, the fitting is on, and nothing has been packed yet.
+    // every step has run, the vault is in, and nothing has been packed yet.
     progress::stage(watching, at.audit, || {
         audit::fit_to_ship(&assembled.rootfs).map_err(Error::from)
     })?;
@@ -390,7 +375,7 @@ pub fn build(
         )
     })?;
     let bootable = progress::stage(watching, at.boot, || {
-        let bootable = unfinished.finish(laid_over.as_ref())?;
+        let bootable = unfinished.finish()?;
         // Signed last, whole: the signature covers every byte the firmware
         // loads, the root filesystem among them (Q-137).
         match delivery.signer {
@@ -497,7 +482,6 @@ fn packed(
             .rescue
             .as_ref()
             .map(|shell| shell.program.as_slice()),
-        delivery.fitting,
         config.target_or_default() == Target::Vm,
         deliver::Testable {
             claims: &claims,
@@ -689,53 +673,20 @@ fn codename(rootfs: &Rootfs) -> String {
         .unwrap_or_default()
 }
 
-/// A test's parts, for the image this build makes: the archive
-/// [`deliver::test_layer`] writes of the daemon and of what the configuration
-/// claims -- once the daemon is known to start in this root, whose libraries
-/// it is linked against.
-fn test_layer(config: &Config, rootfs: &Rootfs, testd: &[u8]) -> Result<Initramfs, Error> {
-    deliver::loadable(rootfs, testd, "atomos-testd")?;
-    let (claims, networks, world) = (
-        expectations::wire::write(&expectations::derive(config)),
-        expectations::wire::networks(config),
-        expectations::wire::world(config),
-    );
-    Ok(deliver::test_layer(
-        testd,
-        deliver::Testable {
-            claims: &claims,
-            networks: &networks,
-            world: &world,
-        },
-    )?)
-}
-
 /// What goes into the image once its steps have run and its kernel is out:
-/// the vault and the keyring, for a vault that opens at boot -- and, apart
-/// from the image, a test's parts, which are answered as the archive laid
-/// over it.
+/// the vault and the keyring, for a vault that opens at boot.
 fn fit_out(
     config: &Config,
     rootfs: &mut Rootfs,
     delivery: &Delivery<'_>,
     at: &progress::At,
-) -> Result<Option<Initramfs>, Error> {
+) -> Result<(), Error> {
     match (delivery.vault, at.vault) {
-        (Some(vaulted), Some(stage)) => {
-            progress::stage(delivery.progress, stage, || {
-                fit_the_vault(config, rootfs, vaulted)
-            })?;
-        }
-        (None, None) => {}
-        (_, stage) => return Err(Error::Vaulting(stage.is_some())),
-    }
-    match (delivery.fitting, at.fitting) {
-        (deliver::Fitting::Test { testd }, Some(fitting)) => {
-            progress::stage(delivery.progress, fitting, || {
-                test_layer(config, rootfs, testd).map(Some)
-            })
-        }
-        _ => Ok(None),
+        (Some(vaulted), Some(stage)) => progress::stage(delivery.progress, stage, || {
+            fit_the_vault(config, rootfs, vaulted)
+        }),
+        (None, None) => Ok(()),
+        (_, stage) => Err(Error::Vaulting(stage.is_some())),
     }
 }
 
@@ -1008,7 +959,7 @@ pub fn assemble(
     progress: &dyn Progress,
 ) -> Result<Assembled, Error> {
     let prepared = prepare(config, registry, sources, given)?;
-    let at = prepared.stages(config, deliver::Fitting::Shipped).at;
+    let at = prepared.stages(config).at;
     assembled(
         (config, registry, sources),
         sandbox,

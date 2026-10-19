@@ -67,4 +67,5 @@ never a warning, and cannot be acknowledged.
 | [`no-rescue-shell`](no-rescue-shell.md) | the build | The initramfs carries no rescue shell | no |
 | [`indexes-unread`](indexes-unread.md) | the build | The archive's package indexes could not be read | no |
 | [`not-kept`](not-kept.md) | the build | Something built was not kept in the cache | no |
+| [`not-tested`](not-tested.md) | the test | The image was built and not tested | no |
 | [`prober-doubts-itself`](prober-doubts-itself.md) | the test | The prober's claims about itself did not all hold | no |

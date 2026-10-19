@@ -41,12 +41,12 @@ built.
 3. Starts the prober, a card on each wire, then the image, its cards where its
    bindings look for them; the image with as much memory as it asks for.
 4. Reads both daemons' reports off their serial lines: the image's own claims,
-   where it is a test image with the daemon in it; and the prober's, always.
+   asked by the daemon laid over it, and the prober's.
 5. Says the result in the §6 form — each failed claim with the declaration it
    came from, what was found, and what to do — and exits non-zero on a failure.
 
-An image built without `--test` has no daemon: what is asked from inside it is
-said to be unasked, and only the prober's answers count.
+Every image has a daemon when it is tested: what boots is the image made from
+it for a test (Q-184), and no build makes one (Q-185).
 
 ### How the two machines are put together
 

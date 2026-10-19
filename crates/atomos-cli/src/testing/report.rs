@@ -24,9 +24,6 @@ pub(crate) enum Answer {
     Failed(String),
     /// Nobody asked it, and why not.
     Unasked(String),
-    /// It is asked from inside the machine, and an image built without
-    /// `--test` has no daemon in it to ask: said once for all of them.
-    Inside,
     /// It is about what is not built, and what.
     Unbuilt(String),
 }
@@ -50,15 +47,15 @@ enum Said {
 }
 
 /// Every claim in `claims` -- the image's claims file -- with its answer from
-/// what the image said and what the prober said; `image` is `None` for an
-/// image with no daemon in it.
+/// what the image said and what the prober said.
 ///
-/// `handed` is the artefact the command was handed, as a configuration names
-/// it in `output`: the claim that the build wrote that one is answered by the
-/// file being there, which is the one claim about the build's files this
-/// command can answer.
-pub(crate) fn answers(claims: &str, image: Option<&str>, prober: &str, handed: &str) -> Vec<Claim> {
-    let from_the_image = image.map(|said| heard(said, "TESTD ")).unwrap_or_default();
+/// `written` are the files known to be there, by their formats as a
+/// configuration names them in `output`: the one `atomos test` was handed,
+/// or every one a build just placed. The claim that the build wrote one of
+/// them is answered by the file being there; the claims about the others are
+/// not asked.
+pub(crate) fn answers(claims: &str, image: &str, prober: &str, written: &[&str]) -> Vec<Claim> {
+    let from_the_image = heard(image, "TESTD ");
     let from_the_prober = heard(prober, "TESTD probed ");
     claims
         .lines()
@@ -76,10 +73,13 @@ pub(crate) fn answers(claims: &str, image: Option<&str>, prober: &str, handed: &
                 _ => from_the_image.get(&id),
             };
             let answer = match (said, artefact) {
-                (Some(Said::Elsewhere(_)) | None, Some(kind)) if kind == handed => Answer::Held,
+                (Some(Said::Elsewhere(_)) | None, Some(kind)) if written.contains(&kind) => {
+                    Answer::Held
+                }
                 (Some(Said::Elsewhere(_)) | None, Some(kind)) => Answer::Unasked(format!(
-                    "about the {kind} the build wrote, and this command was handed the \
-                     {handed}: `atomos build --test` asks it"
+                    "about the {kind} the build wrote, and this command was handed the {}: \
+                     `atomos build --test` asks it",
+                    written.join(" and ")
                 )),
                 (Some(Said::Ok), _) => Answer::Held,
                 (Some(Said::Failed(why)), _) => Answer::Failed(why.clone()),
@@ -87,7 +87,6 @@ pub(crate) fn answers(claims: &str, image: Option<&str>, prober: &str, handed: &
                 (Some(Said::Elsewhere(why)), None) => {
                     Answer::Unasked(format!("{why}, and the prober did not ask it"))
                 }
-                (None, None) if image.is_none() => Answer::Inside,
                 (None, None) => Answer::Unasked("neither daemon answered it".to_owned()),
             };
             Some(Claim { id, origin, answer })
@@ -199,7 +198,7 @@ mod tests {
 
     #[test]
     fn every_claim_has_one_answer_the_prober_s_where_it_asked() {
-        let claims = answers(CLAIMS, Some(IMAGE), PROBER, "qcow2");
+        let claims = answers(CLAIMS, IMAGE, PROBER, &["qcow2"]);
         assert_eq!(claims.len(), 8, "one per claim the image carries");
         assert_eq!(
             answer(&claims, "output:built/qcow2"),
@@ -243,10 +242,12 @@ mod tests {
     }
 
     #[test]
-    fn an_image_without_a_daemon_is_answered_only_from_outside() {
-        let claims = answers(CLAIMS, None, PROBER, "qcow2");
-        assert_eq!(answer(&claims, "ssh:reachable/private"), &Answer::Held);
-        assert_eq!(answer(&claims, "system:hostname/live"), &Answer::Inside);
+    fn after_a_build_every_file_it_placed_is_there() {
+        // `atomos build --test`: the build placed every format the
+        // configuration names, so every claim that it wrote one holds.
+        let claims = answers(CLAIMS, IMAGE, PROBER, &["qcow2", "raw"]);
+        assert_eq!(answer(&claims, "output:built/qcow2"), &Answer::Held);
+        assert_eq!(answer(&claims, "output:built/raw"), &Answer::Held);
     }
 
     #[test]
@@ -255,7 +256,7 @@ mod tests {
                     TESTD ok system:hostname/live [system.hostname:4]\n";
         assert_eq!(
             answer(
-                &answers(CLAIMS, Some(said), "", "qcow2"),
+                &answers(CLAIMS, said, "", &["qcow2"]),
                 "system:hostname/live"
             ),
             &Answer::Held

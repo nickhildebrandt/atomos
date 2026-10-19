@@ -11,7 +11,8 @@ use std::path::{Path, PathBuf};
 use std::sync::{Mutex, PoisonError};
 
 use anyhow::{Context as _, Result};
-use atomos_config::warnings::{self, Warning};
+use atomos_config::schema::Artefact;
+use atomos_config::warnings::{self, Said, Warning};
 use atomos_engine::progress::{Ended, Progress};
 use atomos_engine::store::Cache;
 use atomos_engine::upstream::Asked;
@@ -27,7 +28,6 @@ struct Ready {
     display: String,
     read: Read,
     init: Vec<u8>,
-    testd: Option<Vec<u8>>,
     /// The keyring and the vault it opens, for a vault that opens at boot.
     vaulted: Option<Carried>,
     named: placing::Named,
@@ -62,14 +62,6 @@ impl Carried {
             vault: &self.vault,
         }
     }
-}
-
-/// Which of the two images a build produces: one that ships, or one fitted
-/// out with `testd` for a test (Q-021).
-fn fitting(testd: Option<&[u8]>) -> atomos_engine::deliver::Fitting<'_> {
-    testd.map_or(atomos_engine::deliver::Fitting::Shipped, |testd| {
-        atomos_engine::deliver::Fitting::Test { testd }
-    })
 }
 
 /// The configuration bound to the machine it is built for (Q-052, Q-119):
@@ -120,29 +112,29 @@ fn ready(
         route.step(step, || bound(&display, &mut read, asked.settings))?;
     }
     let config = &read.config;
-    let (init, testd, vaulted, named) =
-        route.step("Check output paths and boot programs", || {
-            let init = crate::init_binary(asked.init)?;
-            let testd = match wanted {
-                Wanted::ATest(named) => Some(crate::shipped_program(named, crate::TESTD)?),
-                Wanted::WhatShips => None,
-            };
-            let vaulted = match config.vault.as_ref().map(|vault| vault.value.unlock.value) {
-                Some(way) if way.opens_at_boot() => Some(Carried {
-                    keyring: crate::shipped_program(asked.keyring, crate::KEYRING)?,
-                    vault: crate::vault::carried(path, way.as_str())?,
-                    dyndns: config
-                        .dyndns
-                        .as_ref()
-                        .map(|_| crate::shipped_program(asked.dyndns, crate::DYNDNS))
-                        .transpose()?,
-                }),
-                _ => None,
-            };
-            let named = placing::Named::new(asked.output.map(PathBuf::as_path), config);
-            named.can_go(config)?;
-            Ok::<_, anyhow::Error>((init, testd, vaulted, named))
-        })?;
+    let (init, vaulted, named) = route.step("Check output paths and boot programs", || {
+        let init = crate::init_binary(asked.init)?;
+        // Here, rather than after minutes of building: the test reads it
+        // again when it lays it over the image.
+        if let Wanted::ATest(named) = wanted {
+            crate::shipped_program(named, crate::TESTD)?;
+        }
+        let vaulted = match config.vault.as_ref().map(|vault| vault.value.unlock.value) {
+            Some(way) if way.opens_at_boot() => Some(Carried {
+                keyring: crate::shipped_program(asked.keyring, crate::KEYRING)?,
+                vault: crate::vault::carried(path, way.as_str())?,
+                dyndns: config
+                    .dyndns
+                    .as_ref()
+                    .map(|_| crate::shipped_program(asked.dyndns, crate::DYNDNS))
+                    .transpose()?,
+            }),
+            _ => None,
+        };
+        let named = placing::Named::new(asked.output.map(PathBuf::as_path), config);
+        named.can_go(config)?;
+        Ok::<_, anyhow::Error>((init, vaulted, named))
+    })?;
     let registry = atomos_modules::registry().context("building the module registry")?;
 
     // A build that is told to be fresh still keeps what it produces: the point
@@ -203,7 +195,6 @@ fn ready(
         display,
         read,
         init,
-        testd,
         vaulted,
         named,
         registry,
@@ -229,6 +220,18 @@ pub(crate) enum Afterwards {
     Untold,
 }
 
+/// What a build placed, for what comes after it.
+pub(crate) struct Made {
+    /// The file of the first format the configuration names that a build
+    /// writes: what a test starts.
+    pub(crate) first: Option<PathBuf>,
+    /// The formats it placed a file of, as a configuration names them.
+    pub(crate) written: Vec<&'static str>,
+    /// Every warning the build raised, for the command to say at the end of
+    /// what it says -- after a test, where one follows.
+    pub(crate) warnings: Vec<Said>,
+}
+
 /// Build the image a configuration describes.
 pub(crate) fn build(
     path: &Path,
@@ -237,13 +240,12 @@ pub(crate) fn build(
     wanted: Wanted<'_>,
     output: &Output,
     afterwards: Afterwards,
-) -> Result<()> {
+) -> Result<Made> {
     let route = output.route(format!("Build {}", path.display()));
     let Ready {
         display,
         read,
         init,
-        testd,
         vaulted,
         named,
         registry,
@@ -258,8 +260,7 @@ pub(crate) fn build(
     } = ready(path, asked, fresh, wanted, &route)?;
     let config = &read.config;
 
-    let fitting = fitting(testd.as_deref());
-    let stages = prepared.stages(config, fitting);
+    let stages = prepared.stages(config);
     let placed: Vec<usize> = stages
         .names()
         .iter()
@@ -285,7 +286,6 @@ pub(crate) fn build(
         prepared,
         atomos_engine::build::Delivery {
             init: &init,
-            fitting,
             vault: vaulted.as_ref().map(Carried::delivered),
             given: &given,
             variables: &read.variables.how,
@@ -345,7 +345,47 @@ pub(crate) fn build(
             &route,
         );
     }
-    Ok(())
+    Ok(Made::of(config, &named, built))
+}
+
+impl Made {
+    /// What a build placed, named as `named` names the files of `config`.
+    fn of(
+        config: &atomos_config::Config,
+        named: &placing::Named,
+        built: atomos_engine::Built,
+    ) -> Self {
+        let written: Vec<Artefact> = config
+            .artefacts()
+            .into_iter()
+            .filter(|artefact| *artefact != Artefact::LiveInstaller)
+            .collect();
+        // Not a failure -- the image is there -- but not silence either: a
+        // build that caches nothing looks exactly like one that is slow for a
+        // reason nobody can see. And an image whose packages are older than
+        // the archive is an image somebody has to know about (Q-082).
+        let warnings = built
+            .report
+            .unstored
+            .iter()
+            .map(|unstored| Said {
+                warning: Warning::new(
+                    &warnings::NOT_KEPT,
+                    format!(
+                        "{:?} was built but not kept: {}",
+                        unstored.summary, unstored.why
+                    ),
+                ),
+                because: None,
+            })
+            .chain(built.warnings)
+            .collect();
+        Self {
+            first: written.first().map(|artefact| named.file(*artefact)),
+            written: written.iter().map(|artefact| artefact.as_str()).collect(),
+            warnings,
+        }
+    }
 }
 
 /// What a build made, for what it says about it.
@@ -361,8 +401,8 @@ struct Done<'a> {
     written: &'a [PathBuf],
 }
 
-/// Say what a build made: the summary, the material it kept, and every
-/// warning.
+/// Say what a build made: the summary and the material it kept. Its warnings
+/// are the command's to say, at the end of everything.
 fn told(output: &Output, done: &Done<'_>, route: &Route) {
     let Done {
         path,
@@ -386,24 +426,6 @@ fn told(output: &Output, done: &Done<'_>, route: &Route) {
         output.summary(&kept(kept_in, &built.material, written));
     }
     read.noted(path, output);
-    // Not a failure -- the image is there -- but not silence either: a build
-    // that caches nothing looks exactly like one that is slow for a reason
-    // nobody can see.
-    for unstored in &built.report.unstored {
-        reading::warn(
-            output,
-            &Warning::new(
-                &warnings::NOT_KEPT,
-                format!(
-                    "{:?} was built but not kept: {}",
-                    unstored.summary, unstored.why
-                ),
-            ),
-        );
-    }
-    // Last, so that it is what a person sees: an image whose packages are
-    // older than the archive is an image somebody has to know about (Q-082).
-    reading::warned(output, &built.warnings);
 }
 
 /// The engine's stages, as steps on the route from `first` on.

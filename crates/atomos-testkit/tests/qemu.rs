@@ -37,7 +37,7 @@ use atomos_image::squashfs::{
     Attribute, Content, Node, Tree, Zstd as SquashfsZstd, write as write_squashfs,
 };
 use atomos_image::uki::{self, Payload, Section};
-use atomos_testkit::qemu::{Firmware, Machine, plain, workspace};
+use atomos_testkit::qemu::{Disk, Firmware, Machine, plain, workspace};
 
 /// What the host has to provide.
 struct Host {
@@ -782,7 +782,7 @@ fn a_vm_disk_boots_through_its_own_partition_table() {
     .expect("a disk");
     drop(file);
 
-    let mut machine = Machine::boot_disk(&host.firmware(), &disk, &at, 1024);
+    let mut machine = Machine::boot_disk(&host.firmware(), Disk::of(&disk), &at, 1024);
     let said = plain(&machine.finished(std::time::Duration::from_secs(120)));
     let probe = reported(&said);
 

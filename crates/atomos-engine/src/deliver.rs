@@ -33,6 +33,15 @@
 //! place: the root filesystem is packed into it where it stays
 //! ([`start`]).
 //!
+//! ## A test image is made from the image that ships
+//!
+//! No build makes a test image (Q-184, Q-185). What a test boots is made from
+//! the UKI a build wrote, whichever machine wrote it ([`tested`]): its
+//! sections as they are, but for a command line with a console on the serial
+//! line, and an archive after the image's own with the daemon that answers
+//! its claims, which `atomos-init` lays over the root. The root a test boots
+//! is the one that ships, byte for byte.
+//!
 //! ## What is checked before anything is assembled
 //!
 //! A kernel that cannot mount the root filesystem produces a machine that
@@ -178,36 +187,13 @@ impl std::fmt::Debug for Vaulted<'_> {
     }
 }
 
-/// Which of the two images this is (Q-021).
-///
-/// **One build, one cache, two fittings.** The test image is the shipped image
-/// with two things added — a serial console, and the daemon that answers the
-/// claims the configuration produced — and the difference is this enumeration
-/// rather than a second path through the build, so what a harness proves is
-/// what an operator gets.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum Fitting<'a> {
-    /// What ships.
-    #[default]
-    Shipped,
-    /// What a test harness boots.
-    Test {
-        /// The assertion daemon, which is in no shipped image (§5).
-        testd: &'a [u8],
-    },
-}
-
-impl Fitting<'_> {
-    /// The command line this fitting boots with, on hardware that is real or
-    /// virtual.
-    fn cmdline(self, virtual_machine: bool) -> String {
-        match (self, virtual_machine) {
-            (Self::Shipped, false) => CMDLINE.to_owned(),
-            (Self::Shipped, true) => format!("{CMDLINE}{VM_CONSOLE}"),
-            // A test image already has its console on the serial line, which
-            // is the one thing a virtual machine's adds.
-            (Self::Test { .. }, _) => format!("{CMDLINE}{TEST_FITTING}"),
-        }
+/// The command line an image boots with, on hardware that is real or
+/// virtual.
+fn cmdline(virtual_machine: bool) -> String {
+    if virtual_machine {
+        format!("{CMDLINE}{VM_CONSOLE}")
+    } else {
+        CMDLINE.to_owned()
     }
 }
 
@@ -654,11 +640,10 @@ pub fn start(
     kernel: &Kernel,
     init: &[u8],
     rescue: Option<&[u8]>,
-    fitting: Fitting<'_>,
     virtual_machine: bool,
     testable: Testable<'_>,
 ) -> Result<Unfinished, Error> {
-    let cmdline = fitting.cmdline(virtual_machine);
+    let cmdline = cmdline(virtual_machine);
 
     let mut archive = Initramfs::new();
     // First, because the early loader reads the start of the initrd.
@@ -763,7 +748,7 @@ const TESTD_UNIT: &str = "/etc/systemd/system/atomos-testd.service";
 /// # Errors
 ///
 /// [`Error::Initramfs`], which the fixed paths here never meet.
-pub fn test_layer(testd: &[u8], testable: Testable<'_>) -> Result<Initramfs, Error> {
+fn test_layer(testd: &[u8], testable: Testable<'_>) -> Result<Initramfs, Error> {
     let unit = format!(
         "[Unit]\n\
          Description=Answer the claims this image was built from\n\
@@ -816,8 +801,9 @@ pub fn test_layer(testd: &[u8], testable: Testable<'_>) -> Result<Initramfs, Err
 /// its kernel, its root filesystem and everything else it carries, as they
 /// are -- but for the command line, the test fitting's, and the test's parts
 /// in an archive after the image's own. What the test asks it is what the
-/// image carries; the daemon is `testd`, which needs the C library alone and
-/// so starts in every image.
+/// image carries; the daemon is `testd`, which needs the C library and the
+/// GCC runtime the C library itself depends on, and so starts in every image
+/// (its `tests/linked.rs`).
 ///
 /// Unsigned: a test image is no machine's, and the signature of the one it
 /// was made from covers bytes it no longer has.
@@ -825,7 +811,7 @@ pub fn test_layer(testd: &[u8], testable: Testable<'_>) -> Result<Initramfs, Err
 /// # Errors
 ///
 /// [`Error::Uki`] for a file that is not a UKI this project made, and
-/// [`Error::Initramfs`] as [`test_layer`].
+/// [`Error::Initramfs`], which the fixed paths of a test's parts never meet.
 pub fn tested(shipped: &[u8], testd: &[u8]) -> Result<Vec<u8>, Error> {
     let stub = uki::stub_of(shipped)?;
     let carried = |section| uki::carried(shipped, section);
@@ -849,8 +835,9 @@ pub fn tested(shipped: &[u8], testd: &[u8]) -> Result<Vec<u8>, Error> {
             world: text(Section::World)?,
         },
     )?;
-    // In the order the image's own were laid out, so that the test image is
-    // the one a build fitted for a test would have made.
+    // In the order a build lays them out in: the test image differs from the
+    // one it was made from in the command line and the archive after the
+    // image's, and nowhere else.
     let mut payloads = Vec::new();
     for section in [
         Section::OsRelease,
@@ -893,25 +880,19 @@ impl Unfinished {
     }
 
     /// The finished file, with what was written to [`Self::root`] as the
-    /// root filesystem -- and, for a test, `after` written after the image's
-    /// own archive: the test's parts, which the kernel unpacks beside it and
-    /// `atomos-init` lays over the root, so that the root filesystem tested is
-    /// byte for byte the one that ships (Q-184).
+    /// root filesystem.
     ///
     /// # Errors
     ///
     /// [`Error`] for a root filesystem the archive cannot describe, or an
     /// image past what an EFI System Partition holds.
-    pub fn finish(self, after: Option<&Initramfs>) -> Result<Vec<u8>, Error> {
+    pub fn finish(self) -> Result<Vec<u8>, Error> {
         let Self {
             mut image,
             archive,
             uki,
         } = self;
         archive.close(&mut image)?;
-        if let Some(after) = after {
-            after.write(&mut image)?;
-        }
         Ok(uki.close(image)?)
     }
 }

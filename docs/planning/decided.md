@@ -656,7 +656,10 @@ machine runs.
 - **`atomos test` and `build --test`** (Q-146, Q-185): `atomos test` builds or
   fetches the image, derives the test image and tests; `build --test` builds
   and tests right after. Without KVM a build is built and not tested, saying
-  why. No command builds a test image alone.
+  why. No command builds a test image alone. **Built**, but for `atomos test
+  <configuration>`: `atomos test <image>` derives and tests, `build --test`
+  builds what ships and tests it, and the acceptance harness boots images
+  derived by the same function.
 - **The user's tests** (Q-147, Q-186): a `tests:` block of typed kinds and
   `command` (run on the machine, no shell). The catalogue, growing as needed:
   network (`port`, `route`, `ping`, `resolves` with `dnssec`, `http`, `tls`,
