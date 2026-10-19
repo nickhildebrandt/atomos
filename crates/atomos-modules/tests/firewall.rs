@@ -313,7 +313,9 @@ fn closing() -> atomos_modulekit::Step {
         .with("named_limits", "")
         .with("guards", "")
         .with("sets", "")
+        .with("ceiling_sets", "")
         .with("limits", "")
+        .with("ceilings", "")
         .with("forwarding", "")
         .with("translation", "")
         .with("arrival", "")
@@ -923,6 +925,139 @@ fn a_limit_counts_every_packet_rather_than_the_first_of_each_conversation() {
 }
 
 #[test]
+fn every_client_has_its_ceiling_and_a_group_that_says_its_own_has_that_instead() {
+    // Q-156, Q-196: a sixteenth of the connection table at once, and 256 new
+    // ones a second, for every client; a group's own, where it says, for its
+    // clients alone -- by their addresses, the one bound to its hardware as
+    // well -- and everyone's ceiling no more for them.
+    let sandbox = Recording::default();
+    let everyone = rules(&build(ROUTER, &sandbox));
+    assert!(
+        everyone.contains(
+            "ct state new add @atomos_concurrent { ip saddr ct count over 8192 } counter drop"
+        ),
+        "{everyone}"
+    );
+    let image = build(
+        &ROUTER.replace(
+            "      rate: 100/minute\n",
+            "      rate: 100/minute\n      connections: { concurrent: 20000 }\n",
+        ),
+        &sandbox,
+    );
+    let raised = rules(&image);
+    for line in [
+        "ct state new ip saddr { 192.168.10.50, 192.168.10.51 } add @atomos_concurrent_printers { ip saddr ct count \
+         over 20000 } counter drop",
+        "ct state new ip saddr != { 192.168.10.50, 192.168.10.51 } add @atomos_concurrent { ip saddr ct count over \
+         8192 } counter drop",
+        // Only what it said: the rate of new ones stays everyone's.
+        "ct state new add @atomos_new { ip saddr limit rate over 256/second burst 1024 packets } \
+         counter drop",
+    ] {
+        assert!(raised.contains(line), "{line}\n{raised}");
+    }
+    // And the table it is a share of, sized by the image, with its module
+    // loaded before the setting is applied.
+    let text = |path: &str| String::from_utf8(image.read(path).expect("written").to_vec());
+    let sized = text("/etc/sysctl.d/80-atomos-connections.conf").expect("text");
+    assert!(
+        sized.ends_with(
+            "net.netfilter.nf_conntrack_max = 131072\nnet.netfilter.nf_conntrack_buckets = 131072\n"
+        ),
+        "{sized}"
+    );
+    let loaded = text("/etc/modules-load.d/atomos-conntrack.conf").expect("text");
+    assert!(loaded.ends_with("\nnf_conntrack\n"), "{loaded}");
+
+    // Two groups that say their own, one client in both: held by each of
+    // theirs, and left out of everyone's once.
+    let two = rules(&build(
+        &ROUTER
+            .replace(
+                "      rate: 100/minute\n",
+                "      rate: 100/minute\n      connections: { concurrent: 20000 }\n",
+            )
+            .replace(
+                "  routes:\n",
+                "    - name: scanners\n      network: private\n      connections: { concurrent: \
+                 100 }\n      clients:\n        - ip: 192.168.10.52\n        - ip: 192.168.10.51\n  \
+                 routes:\n",
+            )
+            .replace("only: [printers]", "only: [printers, scanners]"),
+        &sandbox,
+    ));
+    for line in [
+        "ct state new ip saddr { 192.168.10.51, 192.168.10.52 } add @atomos_concurrent_scanners { ip saddr ct \
+         count over 100 } counter drop",
+        "ct state new ip saddr != { 192.168.10.50, 192.168.10.51, 192.168.10.52 } add @atomos_concurrent { ip \
+         saddr ct count over 8192 } counter drop",
+    ] {
+        assert!(two.contains(line), "{line}\n{two}");
+    }
+
+    // Fewer new ones a second for the printers, four seconds' worth at once,
+    // in a set of their own that forgets them; their count stays everyone's.
+    let fewer = rules(&build(
+        &ROUTER.replace(
+            "      rate: 100/minute\n",
+            "      rate: 100/minute\n      connections: { per_second: 10 }\n",
+        ),
+        &sandbox,
+    ));
+    for line in [
+        "set atomos_new_printers {",
+        "ct state new ip saddr { 192.168.10.50, 192.168.10.51 } add @atomos_new_printers { ip saddr limit rate \
+         over 10/second burst 40 packets } counter drop",
+        "ct state new ip saddr != { 192.168.10.50, 192.168.10.51 } add @atomos_new { ip saddr limit rate over \
+         256/second burst 1024 packets } counter drop",
+        "ct state new add @atomos_concurrent { ip saddr ct count over 8192 } counter drop",
+    ] {
+        assert!(fewer.contains(line), "{line}\n{fewer}");
+    }
+    assert!(!fewer.contains("atomos_concurrent_printers"), "{fewer}");
+}
+
+#[test]
+fn a_tree_that_will_not_take_the_connection_table_s_size_says_so() {
+    // A build that could not say how large the table is would ship the
+    // kernel's, a sixteenth of which is not the ceiling the ruleset says.
+    use atomos_modulekit::rootfs::Owner;
+
+    let config = parse("gw.yaml", ROUTER).expect("the fixture parses");
+    let registry = atomos_modules::registry().expect("it registers");
+    let plan = plan::derive(&config, &registry, &Auxiliary::new()).expect("a plan");
+    let mut image = base::image();
+    image
+        .directory(
+            "/etc/modules-load.d/atomos-conntrack.conf",
+            0o755,
+            Owner::ROOT,
+        )
+        .expect("something else is there");
+    let Err(error) = run::run(
+        &plan,
+        &registry,
+        &mut image,
+        &Sources::new("/nonexistent"),
+        &Recording::default(),
+        &Cache::none(),
+    ) else {
+        panic!("a directory where the file goes is not a file");
+    };
+    // The step, and below it the file it could not write.
+    let said: Vec<String> =
+        std::iter::successors(Some(&error as &dyn std::error::Error), |e| e.source())
+            .map(ToString::to_string)
+            .collect();
+    assert!(
+        said.iter()
+            .any(|line| line.contains("atomos-conntrack.conf")),
+        "{said:?}"
+    );
+}
+
+#[test]
 fn a_route_nobody_limited_carries_no_limit_of_its_own() {
     // What crosses between networks is limited where somebody said so. What is
     // *served* is limited whether or not anybody said so (§12), so the absence
@@ -939,8 +1074,15 @@ fn a_route_nobody_limited_carries_no_limit_of_its_own() {
         .split_once("chain forward")
         .expect("there is one")
         .1;
-    assert!(!forward.contains("limit rate"), "{forward}");
-    assert!(!forward.contains("limit name"), "{forward}");
+    // Every client's ceiling on new connections is no route's limit.
+    let routed: Vec<&str> = forward
+        .lines()
+        .filter(|line| !line.contains("add @atomos_"))
+        .collect();
+    assert!(
+        routed.iter().all(|line| !line.contains("limit")),
+        "{forward}"
+    );
 }
 
 // --- what leaves -------------------------------------------------------
@@ -1369,6 +1511,20 @@ fn nftables_accepts_every_ruleset_this_module_writes() {
         (
             "a group nobody bound to hardware",
             &ROUTER.replace("          mac: \"aa:bb:cc:dd:ee:ff\"\n", ""),
+        ),
+        (
+            "a group whose clients may have more connections, and start more",
+            &ROUTER.replace(
+                "      rate: 100/minute\n",
+                "      rate: 100/minute\n      connections: { concurrent: 20000, per_second: 1000 }\n",
+            ),
+        ),
+        (
+            "a group whose clients may start fewer, and have as many as everyone",
+            &ROUTER.replace(
+                "      rate: 100/minute\n",
+                "      rate: 100/minute\n      connections: { per_second: 10 }\n",
+            ),
         ),
         (
             "rates held each way apart, one way left out",

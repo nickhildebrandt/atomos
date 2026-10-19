@@ -40,6 +40,7 @@ pub(super) fn validate(path: &str, config: &Config) -> Result<(), ConfigError> {
     routes_have_two_ends(path, config)?;
     routes_name_declared_groups(path, config)?;
     a_rate_has_a_route_to_limit(path, config)?;
+    a_ceiling_has_connections_to_hold(path, config)?;
     groups_are_used_from_their_own_network(path, config)?;
     each_permission_is_stated_once(path, config)?;
     no_port_is_open_and_narrowed(path, config)?;
@@ -453,6 +454,47 @@ fn a_rate_has_a_route_to_limit(path: &str, config: &Config) -> Result<(), Config
                  clients' address reservations",
             ));
         }
+    }
+    Ok(())
+}
+
+/// A group's ceilings hold its clients' forwarded connections, which only
+/// a route from their network carries -- one open to all of it, or narrowed
+/// to this group. Without one the ceilings hold nothing, the same kind of
+/// sentence as a rate no route applies (Q-089, Q-156).
+fn a_ceiling_has_connections_to_hold(path: &str, config: &Config) -> Result<(), ConfigError> {
+    for group in &config.firewall.groups {
+        let Some(connections) = &group.connections else {
+            continue;
+        };
+        let name = group.name.value.as_str();
+        let carried = config.firewall.routes.iter().any(|route| {
+            route.from.value == group.network.value
+                && (route.only.is_empty() || route.only.iter().any(|only| only.value == name))
+        });
+        if carried {
+            continue;
+        }
+        return Err(pair(
+            path,
+            format!("ceilings in group {name:?}, whose clients no route carries"),
+            (
+                location(connections),
+                "firewall.groups.connections",
+                "ceilings on forwarded connections, which hold nothing".to_owned(),
+            ),
+            Some((
+                location(&group.network),
+                "firewall.groups.network",
+                format!(
+                    "and no route from {:?} carries this group's clients",
+                    group.network.value
+                ),
+            )),
+            "a group's ceilings hold the connections its clients have forwarded: a route from \
+             its network carries them, or take the ceilings out -- the group may stay for its \
+             clients' address reservations",
+        ));
     }
     Ok(())
 }

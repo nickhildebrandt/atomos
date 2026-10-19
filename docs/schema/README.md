@@ -1244,6 +1244,8 @@ firewall:
     - name: printers
       network: private
       rate: 1000/minute            # the group together
+      connections:                 # optional: what each client may have forwarded
+        per_second: 10             #   new connections a second; or concurrent, at once
       clients:
         - ip: 192.168.10.50
           mac: "aa:bb:cc:dd:ee:ff"
@@ -1304,10 +1306,18 @@ nothing in ordinary use ever meets it. The numbers, and the reasoning for each,
 are in the firewall module's own documentation. What this block does is *change*
 them and add limits of your own; there is nothing here to turn them on with.
 
+**So is what a client has forwarded** (Q-156, Q-196): every client may have
+8192 connections through this machine at once and start 256 new ones a second,
+in a connection table the image sizes to 131072 whatever its memory, so that
+no one client fills it for everybody. A group's `connections` says more or less
+for each of its clients — `concurrent`, at once, and `per_second`, new ones a
+second — and is refused where no route from its network carries what they
+forward.
+
 **A route is one direction.** `from: private, to: external` permits what starts
 on `private`; the answers come back because they belong to a conversation this
 machine already saw, and nothing else does. A group narrows it to some clients
-and becomes a named set in the ruleset, so the rule reads `ip saddr @printers`
+and becomes a named set in the ruleset, so the rule reads `ip saddr @group.printers`
 rather than a list of addresses somebody has to recognise. A client that also
 gave a `mac` is in a second set, of address-and-hardware pairs, and has to
 match both halves — which is the whole point of writing the hardware address

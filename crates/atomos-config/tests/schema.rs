@@ -1604,6 +1604,48 @@ fn a_client_address_must_be_an_address() {
 }
 
 #[test]
+fn a_group_s_connection_ceilings_are_ones_the_table_can_hold() {
+    // A ceiling of none would refuse every client its first connection, and
+    // one above the table's size is a ceiling the table reaches first
+    // (measurement 0051).
+    let with = |connections: &str| {
+        one_group(&format!(
+            "        - ip: 192.168.10.50\n      connections: {connections}\n"
+        ))
+    };
+    for (bad, field) in [
+        ("{}", "firewall.groups.connections"),
+        ("{concurrent: 0}", "firewall.groups.connections.concurrent"),
+        (
+            "{concurrent: 131073}",
+            "firewall.groups.connections.concurrent",
+        ),
+        ("{per_second: 0}", "firewall.groups.connections.per_second"),
+        (
+            "{per_second: 65536}",
+            "firewall.groups.connections.per_second",
+        ),
+        (
+            "{concurrent: 20000, per_second: 0}",
+            "firewall.groups.connections.per_second",
+        ),
+    ] {
+        let invalid = match parse("t.yaml", &with(bad)) {
+            Err(ConfigError::Invalid(invalid)) => *invalid,
+            other => panic!("expected {bad} to be refused, got {other:?}"),
+        };
+        assert_eq!(invalid.field, field, "for {bad}");
+        assert!(
+            invalid.remedy.contains("8192 at once"),
+            "{}",
+            invalid.remedy
+        );
+    }
+    // What the table can hold is accepted where a route carries it, which
+    // is coherence's to say.
+}
+
+#[test]
 fn hardware_addresses_have_one_spelling() {
     // So that two entries for one device cannot look different.
     for bad in [

@@ -70,6 +70,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     out.extend(clients(config));
     out.extend(groups(config));
     out.extend(core_services(config));
+    out.extend(ceilings(config));
     if !config.networks.is_empty() {
         out.push(before_the_network());
     }
@@ -599,6 +600,89 @@ fn pooled(target: &str, address: &str) -> Breaker {
              -f {SAVED}"
         ),
     }
+}
+
+/// The connection table, as the kernel holds it, and every client's ceiling
+/// in it, as nftables holds them (Q-156, Q-196, measurement 0051): the table
+/// the image sized, everyone's ceilings, and a group's own where it says.
+fn ceilings(config: &Config) -> Vec<Expectation> {
+    use crate::schema::firewall::{AT_ONCE, CONCURRENT, CONNECTION_TABLE, PER_SECOND};
+    let held = |setting: &str| Expectation {
+        // Smaller, for a moment, and back.
+        breaker: Breaker::Commands {
+            breaks: format!("sysctl -q -w net.netfilter.{setting}=65536"),
+            mends: format!("sysctl -q -w net.netfilter.{setting}={CONNECTION_TABLE}"),
+        },
+        id: format!("firewall:connection_table/{setting}"),
+        level: Level::Three,
+        origin: Origin::defaulted("firewall"),
+        check: super::answers(
+            &format!("sysctl -n net.netfilter.{setting}"),
+            &CONNECTION_TABLE.to_string(),
+        ),
+    };
+    let ruled = |id: String, origin: Origin, needle: String| Expectation {
+        breaker: flushed(),
+        id,
+        level: Level::Two,
+        origin,
+        check: Check::CommandOutputContains {
+            argv: nft_ruleset(),
+            needle,
+        },
+    };
+    let mut out = vec![
+        held("nf_conntrack_max"),
+        held("nf_conntrack_buckets"),
+        ruled(
+            "firewall:ceiling/concurrent".to_owned(),
+            Origin::defaulted("firewall"),
+            format!("add @atomos_concurrent {{ ip saddr ct count over {CONCURRENT} }}"),
+        ),
+        ruled(
+            "firewall:ceiling/new".to_owned(),
+            Origin::defaulted("firewall"),
+            format!(
+                "add @atomos_new {{ ip saddr limit rate over {PER_SECOND}/second burst {AT_ONCE} \
+                 packets }}"
+            ),
+        ),
+    ];
+    for group in &config.firewall.groups {
+        let Some(connections) = &group.connections else {
+            continue;
+        };
+        let name = &group.name.value;
+        if let Some(concurrent) = &connections.value.concurrent {
+            out.push(ruled(
+                format!("firewall:ceiling/{name}/concurrent"),
+                Origin::declared(
+                    "firewall.groups.connections.concurrent",
+                    concurrent.defined.line(),
+                ),
+                format!(
+                    "add @atomos_concurrent_{name} {{ ip saddr ct count over {} }}",
+                    concurrent.value
+                ),
+            ));
+        }
+        if let Some(per_second) = &connections.value.per_second {
+            out.push(ruled(
+                format!("firewall:ceiling/{name}/new"),
+                Origin::declared(
+                    "firewall.groups.connections.per_second",
+                    per_second.defined.line(),
+                ),
+                format!(
+                    "add @atomos_new_{name} {{ ip saddr limit rate over {}/second burst {} \
+                     packets }}",
+                    per_second.value,
+                    per_second.value.saturating_mul(4)
+                ),
+            ));
+        }
+    }
+    out
 }
 
 /// atomos's own services, claimed in whichever direction the matrix decided.

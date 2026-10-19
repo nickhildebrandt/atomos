@@ -25,7 +25,8 @@ at boot. One table, `inet atomos`, with three chains — and a fourth,
 Every opening is written with the reason it exists beside it, so somebody
 reading a running machine's ruleset finds out *why* a port is open rather than
 only that it is. And every opening has a per-client ceiling above it that
-nobody had to switch on.
+nobody had to switch on, and every client a ceiling on the connections it has
+forwarded, in a connection table the image sizes itself.
 
 The ruleset is one file with one writer
 ([§11c](../../CONTRIBUTING.md#11c-the-home-zone-one-place-per-thing)), so the
@@ -50,6 +51,7 @@ not, and cannot permit more.
 | `clients[].mac` | six lowercase hex octets, `aa:bb:cc:dd:ee:ff` | none | no | The client must also come from this hardware — and on a network with a pool, the address is reserved for it |
 | `clients[].rate` | rate | none | no | A limit on this client alone, each way, on the routes narrowed to its group |
 | `groups[].rate` | rate | none | no | A limit on the group's traffic taken together, each way: one bucket however many routes are narrowed to it |
+| `groups[].connections` | map: `concurrent`, `per_second`, either or both | 8192 at once, 256 new a second | no | What each of the group's clients may have forwarded instead of what every client may: `concurrent` connections at once, 1 to 131072, and `per_second` new ones a second, 1 to 65535, four seconds' worth at once. What it leaves out stays everyone's |
 | `firewall.routes` | list | empty | no | What may cross between networks. Everything else is denied |
 | `routes[].from` | network name | — | yes | Where the traffic starts |
 | `routes[].to` | network name | — | yes | Where it may go — a different network |
@@ -80,6 +82,22 @@ is told by what conntrack recorded when the conversation began — who began it,
 and to which port — because a reply carries neither as its own; a map that holds
 neither way is refused, since a limit that limits nothing is one somebody
 believes in.
+
+**Every client has a ceiling on what it has forwarded** (Q-156, Q-196): each
+address that starts connections through this machine may have 8192 of them at
+once — a sixteenth of the connection table — and start 256 new ones a second,
+1024 at once. Past that its new connections are dropped, and nobody else's.
+Without it, one client — a download manager, a device gone wrong — fills the
+kernel's connection table, and once the table is full the kernel drops every
+new connection of everyone. The image sizes the table itself, 131072 entries
+and as many buckets, rather than leaving it to the kernel, which makes it 8192
+on a machine of 1 GiB — one client's worth — and moves it with the memory,
+where the ceilings are written into the ruleset
+([measurement 0051](../measurements/0051-the-connection-table.md)). A group
+says more, or less, for its clients — `connections: { concurrent: 20000 }` for
+a server that holds many, `{ per_second: 10 }` for printers that have no
+business starting more — and each of its clients is held to it on its own, not
+the group together.
 
 Fields elsewhere in the configuration reach the ruleset too:
 
@@ -188,6 +206,17 @@ And what the rest of the ruleset holds to:
   forwarded packet rather than the first of each conversation — the way out by
   the route's own match, the way back as `ct direction reply`, by
   `ct original ip saddr` and `ct original proto-dst`.
+- **The connection ceilings sit above the state check too**, on a
+  connection's first packet: `ct count` in a set keyed by the client's address,
+  `atomos_concurrent`, and a limit in another, `atomos_new`, forgotten a minute
+  after the client last started one. A group that says its own has sets of its
+  own, `atomos_concurrent_<group>` and `atomos_new_<group>`, and its clients are
+  left out of everyone's.
+- **The connection table is the image's to size.**
+  `/etc/sysctl.d/80-atomos-connections.conf` sets `nf_conntrack_max` and
+  `nf_conntrack_buckets` to 131072, and `/etc/modules-load.d/atomos-conntrack.conf`
+  loads `nf_conntrack` at boot, before `systemd-sysctl` applies them: a
+  setting of a module that is not loaded yet is not there to be set.
 - **Every rate is a named limit each way**: `route.<from>.<to>[.for.<groups>].<way>`,
   `group.<name>.<way>` and `client.<group>.<ip>.<way>`, declared once in the
   table and counted through by every rule that applies it.
@@ -219,7 +248,7 @@ front of it, which is what it did before
 
 ## Cut to atomos
 
-**Checked:** 2026-10-17
+**Checked:** 2026-10-19
 
 What was read:
 
@@ -234,7 +263,10 @@ What was read:
 - `systemd.unit(5)` on `Requires=`, as systemd 257 ships it;
 - [CVE-2020-8558](https://github.com/kubernetes/kubernetes/issues/92315):
   kube-proxy setting `route_localnet=1`, which let neighbours reach services
-  bound to the loopback.
+  bound to the loopback;
+- the kernel's connection tracking, its entry as the kernel's type information
+  describes it and how `nf_conntrack_init_start` sizes the table
+  ([0051](../measurements/0051-the-connection-table.md)).
 
 What was decided:
 
@@ -243,6 +275,7 @@ What was decided:
 | Security | NetworkManager requires `nftables.service` and starts after it | Before, a ruleset that failed to load left the router on every network, serving and routing with no firewall; now it is on none until somebody looks. §12: the firewall is always on |
 | Security | `ip saddr 127.0.0.0/8 drop` after `iif lo accept` | CIS's anti-spoofing rule, which holds whatever a package sets `route_localnet` to |
 | Speed | Nothing to change, yet | 3.2 Gbit/s across a router took a tenth of its processors; the fast path is asked, Q-155 |
+| Security | Every client 8192 forwarded connections at once and 256 new a second; the connection table 131072, whatever the memory | One client filling the table took every new connection from everyone; the kernel's own size is one client's worth on a small machine (Q-156, Q-196) |
 
 What was left, and why:
 
@@ -254,9 +287,7 @@ What was left, and why:
   what this machine sends is its own business, as this module has said from
   the start, and turning that round would need every program's outgoing
   traffic named first.
-- **A flowtable** — asked, with what the measurement found, as Q-155; and **a
-  ceiling on the connections a client may have forwarded**, which nothing
-  limits yet, as Q-156.
+- **A flowtable** — asked, with what the measurement found, as Q-155.
 
 The claim `firewall:before_the_network` asks systemd on the running machine
 what NetworkManager requires and starts after.
@@ -273,18 +304,21 @@ one, and organised by what can go wrong quietly:
 | Closed | Both filtering chains drop by default; replies come back in both; `ct state invalid drop` and `iif lo accept`, and the loopback's addresses dropped from anywhere else after it; no `icmp` anywhere; no rule names this machine's address; a machine that serves and offers nothing has no `iifname` rule at all |
 | Opened | A provider network opens 53 and 123, and 67 where it has a pool, each with its reason; a service opens its port on the network it named and nothing on the others; two orderings of one configuration give the same ruleset |
 | Crossing | Nothing crosses that no route named; a route is one direction; named ports and nothing else, or TCP and UDP and nothing else; groups as named sets, bound clients as `ether saddr . ip saddr @group.<group>.bound` |
-| Limits | Every opening has a per-client ceiling, DHCP's by hardware; ceilings and the operator's limits sit above the state check; TCP counts new connections and UDP every packet; the three operator levels are three rules; a group with no rate gets none invented; byte rates are written as nftables writes them; `hour` is a window |
+| Limits | Every opening has a per-client ceiling, DHCP's by hardware; ceilings and the operator's limits sit above the state check; TCP counts new connections and UDP every packet; the three operator levels are three rules; a group with no rate gets none invented; byte rates are written as nftables writes them; `hour` is a window; every client's forwarded connections have their ceilings, and a group that says its own has those instead, its clients left out of everyone's; the connection table is sized at boot |
 | Translation | A route to a public network masquerades on that interface only; a route between two provided networks translates nothing; a route out over a PPPoE session clamps the segment size on the session's device, and nothing names what it runs over |
 | Refusals | A step missing one of its seven template slots is refused by name, and so is one that does not say what brings the networks up; a directory where the ruleset goes is refused naming the file |
 
 `nftables_accepts_every_ruleset_this_module_writes` is the
 [§7](../../CONTRIBUTING.md#generated-configuration-is-validated-by-the-tool-that-reads-it)
-oracle: nine rulesets — a machine that serves nothing, one that serves a
-network, a router with groups, limits and translation, the same with its way
-out a PPPoE session, with a route narrowed to eight long-named groups, with
-byte rates, with a group no client of which is bound to hardware, with rates
-held each way apart, and with groups named like the ruleset's own sets — each
-put through `nft --check` in a
+oracle: thirteen rulesets — a machine that serves nothing, one that serves a
+network, a gateway with a WireGuard network of its own, a router whose private
+network WireGuard peers join, a router with groups, limits and translation, the
+same with its way out a PPPoE session, with a route narrowed to eight
+long-named groups, with byte rates, with a group no client of which is bound to
+hardware, with a group whose clients may have more connections and start more,
+with one whose clients may start fewer, with rates held each way apart, and
+with groups named like the ruleset's own sets — each put through `nft --check`
+in a
 user and network namespace of its own. The `mechanism` stage runs it, together
 with the claims oracle below.
 
@@ -315,13 +349,20 @@ configuration:
 | `firewall:rate_counts/<pair>[/<groups>]/<way>` | L2 | The entry's rules drop through that limit |
 | `firewall:group_rate/<name>/<way>`, `firewall:member_rate/<name>/<ip>/<way>` | L2 | The group's or the client's named limit that way, as `nft list limit` prints it — one for the group, however many routes are narrowed to it |
 | `firewall:group_rate_counts/<name>/<way>`, `firewall:member_rate_counts/<name>/<ip>/<way>` | L2 | Rules drop through it. Only where a route narrows to the group |
+| `firewall:connection_table/nf_conntrack_max`, `…/nf_conntrack_buckets` | L3 | The kernel holds the connection table at the size the image gave it, as `sysctl -n` says |
+| `firewall:ceiling/concurrent`, `firewall:ceiling/new` | L2 | `nft list ruleset` on the machine holds every client's ceilings |
+| `firewall:ceiling/<name>/concurrent`, `firewall:ceiling/<name>/new` | L2 | And a group's own, for each it says |
+
+The ceilings are claimed as rules and not driven: reaching one from a network
+takes 8193 connections of one client held open, and what `ct count over` does
+with them is nftables' to test. Which addresses each rule holds, and which it
+leaves to everyone's, the module's tests pin.
 
 The L4 claims are approached from the networks, not asked of the machine, so the
 daemon in the image reports them as **elsewhere**
 ([what it can answer](../boot/testd.md#what-it-can-answer-and-what-it-cannot)),
-and the acceptance boot runs without a network card. Until the harness drives
-them from simulated networks, the L1 tests and the oracle above are what pin the
-rules.
+and [the prober](../boot/testd.md#as-the-prober) at the other end of every wire
+answers them, from each network in turn.
 
 Every L2 claim looks for a needle in what `nft` says on the machine, and a
 needle can be wrong in two ways: too loose, so that it passes on something every
@@ -350,6 +391,10 @@ divides it, a set's addresses in ascending order.
   counted twice and a port none of them names is not the group's to count. A
   rate on a group no route uses would limit nothing, and is refused (Q-089). The group itself stays allowed — a client with a `mac` gets its
   address reservation from it — only the rate needs a route to apply to.
+- **A group's ceilings need a route from its network.** They hold what its
+  clients have forwarded, which only a route from their network carries — one
+  open to the whole network, or narrowed to the group. Without one they would
+  hold nothing, and are refused; the group stays.
 - **A group is usable only from its own network.** A route from another network
   narrowed to it would permit nothing, and is refused — so is a group with no
   clients, a route from a network to itself, and the same permission written
@@ -405,7 +450,8 @@ name: appliance
 A router with two networks of its own and an uplink. Each provider network is
 served its resolver, DHCP and clock; `private` reaches SSH and a metrics
 exporter; the printers group — one client bound to its hardware, limited on its
-own and together — may reach the guest network's print port; guests may browse,
+own and together, and each of them starting ten connections a second at most
+— may reach the guest network's print port; guests may browse,
 slowed to ten megabytes a second down and two up; and everything leaving
 through `external` leaves as this machine:
 
@@ -460,6 +506,8 @@ firewall:
           mac: "aa:bb:cc:dd:ee:ff"
           rate: 100/minute
         - ip: 192.168.10.51
+      connections:
+        per_second: 10
 
   routes:
     - from: private
@@ -529,6 +577,30 @@ firewall:
     - name: printers
       network: private
       rate: 100/minute
+      clients:
+        - ip: 192.168.10.50
+```
+
+Ceilings on a group whose clients no route carries:
+
+```yaml refused firewall.groups.connections
+name: gw
+
+networks:
+  - name: private
+    role: provider
+    address: 192.168.10.1/24
+    vlan: 10
+
+dns:
+  upstream: [9.9.9.9, 149.112.112.112]
+
+firewall:
+  groups:
+    - name: printers
+      network: private
+      connections:
+        concurrent: 64
       clients:
         - ip: 192.168.10.50
 ```

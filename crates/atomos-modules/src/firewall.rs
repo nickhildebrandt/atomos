@@ -89,6 +89,9 @@
 use std::fmt::Write as _;
 
 use atomos_config::Config;
+use atomos_config::schema::firewall::{
+    AT_ONCE, CONCURRENT, CONNECTION_TABLE, Connections, PER_SECOND,
+};
 use atomos_config::schema::{
     Client, Clients, Group, Protocol as SchemaProtocol, Rated, Role, Route, Way, bound_set,
     client_limit, group_limit, group_set, nft_named_limit, parse_port, route_limit,
@@ -224,7 +227,7 @@ const BASELINE: &str = "\
 flush ruleset
 
 table inet atomos {
-{{ sets }}{{ named_limits }}\tchain input {
+{{ sets }}{{ ceiling_sets }}{{ named_limits }}\tchain input {
 \t\ttype filter hook input priority filter; policy drop;
 {{ guards }}
 \t\t# A reply to something this machine asked for. nftables has to be
@@ -260,6 +263,7 @@ table inet atomos {
 \t\tct state established,related accept
 \t\tct state invalid drop
 
+{{ ceilings }}
 \t\t# Between networks, nothing -- until a route in the configuration
 \t\t# says otherwise, and then only that route.
 {{ forwarding }}\t}
@@ -282,11 +286,196 @@ const SLOTS: &[&str] = &[
     "named_limits",
     "guards",
     "sets",
+    "ceiling_sets",
     "limits",
+    "ceilings",
     "forwarding",
     "translation",
     "arrival",
 ];
+
+/// Where the image sizes the connection table (measurement 0051).
+const TABLE_SETTINGS: &str = "/etc/sysctl.d/80-atomos-connections.conf";
+
+/// And where it has the table's module loaded before the settings are
+/// applied: a setting of a module not loaded yet is no setting, and the
+/// ruleset would load it only later.
+const TABLE_MODULE: &str = "/etc/modules-load.d/atomos-conntrack.conf";
+
+/// The connection table, sized by the image: as many entries and buckets as
+/// every client's ceiling is a share of, whatever the machine's memory
+/// would have the kernel choose (Q-156, Q-196, measurement 0051).
+fn sized(build: &mut Build<'_>) -> Result<(), Error> {
+    systemfile::install(
+        build.image,
+        &SystemFile {
+            path: TABLE_MODULE.to_owned(),
+            contents: "nf_conntrack\n".to_owned(),
+            because: "the connection table is the image's to size, before anything is \
+                      connected"
+                .to_owned(),
+        },
+    )?;
+    systemfile::install(
+        build.image,
+        &SystemFile {
+            path: TABLE_SETTINGS.to_owned(),
+            contents: format!(
+                "net.netfilter.nf_conntrack_max = {CONNECTION_TABLE}\n\
+                 net.netfilter.nf_conntrack_buckets = {CONNECTION_TABLE}\n"
+            ),
+            because: "the connection table's size, which every client's ceiling is a share of \
+                      (measurement 0051)"
+                .to_owned(),
+        },
+    )
+}
+
+/// The sets the ceilings count in: each client's forwarded connections, and
+/// its new ones a second -- everyone's, and each group's that says its own.
+fn ceiling_sets(config: &Config) -> String {
+    let mut out = String::new();
+    let mut set = |name: String, counted: &str, timeout: bool| {
+        let _ = writeln!(out, "\t# {counted}");
+        let _ = writeln!(out, "\tset {name} {{");
+        let _ = writeln!(out, "\t\ttype ipv4_addr");
+        let _ = writeln!(out, "\t\tsize 65535");
+        if timeout {
+            let _ = writeln!(out, "\t\tflags dynamic,timeout");
+            let _ = writeln!(out, "\t\ttimeout 1m");
+        } else {
+            let _ = writeln!(out, "\t\tflags dynamic");
+        }
+        let _ = writeln!(out, "\t}}");
+    };
+    set(
+        "atomos_concurrent".to_owned(),
+        "Each client's forwarded connections, counted (Q-156).",
+        false,
+    );
+    set(
+        "atomos_new".to_owned(),
+        "Each client's new forwarded connections, a second.",
+        true,
+    );
+    for group in &config.firewall.groups {
+        let Some(connections) = &group.connections else {
+            continue;
+        };
+        let name = &group.name.value;
+        if connections.value.concurrent.is_some() {
+            set(
+                concurrent_set(name),
+                &format!("The {name} group's clients' forwarded connections, counted."),
+                false,
+            );
+        }
+        if connections.value.per_second.is_some() {
+            set(
+                new_set(name),
+                &format!("The {name} group's clients' new forwarded connections, a second."),
+                true,
+            );
+        }
+    }
+    out
+}
+
+/// What each client may have forwarded (Q-156, Q-196, measurement 0051):
+/// connections at once -- a sixteenth of the table, so that no one client
+/// fills it -- and new ones a second, where a page opens a hundred at once;
+/// a group's own where it says, and everyone's for every other client. A
+/// client is its address here, whatever binds it to its hardware.
+fn ceilings(config: &Config) -> String {
+    type Part = fn(&Connections) -> Option<u32>;
+    let raised = |part: Part| -> Vec<(&Group, u32)> {
+        config
+            .firewall
+            .groups
+            .iter()
+            .filter_map(|group| Some((group, part(&group.connections.as_ref()?.value)?)))
+            .collect()
+    };
+    let concurrent = raised(|connections| connections.concurrent.as_ref().map(|n| n.value));
+    let per_second = raised(|connections| connections.per_second.as_ref().map(|n| n.value));
+    let clients = |group: &Group| addresses(&group.clients.iter().collect::<Vec<_>>());
+    // Everyone's ceiling holds nobody a group gives its own; an address in
+    // two such groups is left out once.
+    let except = |groups: &[(&Group, u32)]| -> String {
+        let mut held: Vec<&Client> = groups
+            .iter()
+            .flat_map(|(group, _)| &group.clients)
+            .collect();
+        if held.is_empty() {
+            return String::new();
+        }
+        held.sort_by(|a, b| a.ip.value.cmp(&b.ip.value));
+        held.dedup_by(|a, b| a.ip.value == b.ip.value);
+        format!(" ip saddr != {}", addresses(&held))
+    };
+    let mut out = String::new();
+    for (group, n) in &concurrent {
+        let name = &group.name.value;
+        let _ = writeln!(
+            out,
+            "\t\t# Each client of the {name} group: {n} forwarded connections at once."
+        );
+        let _ = writeln!(
+            out,
+            "\t\tct state new ip saddr {} add @{} {{ ip saddr ct count over {n} }} counter drop",
+            clients(group),
+            concurrent_set(name)
+        );
+    }
+    for (group, n) in &per_second {
+        let name = &group.name.value;
+        let _ = writeln!(
+            out,
+            "\t\t# Each client of the {name} group: {n} new forwarded connections a second."
+        );
+        let _ = writeln!(
+            out,
+            "\t\tct state new ip saddr {} add @{} {{ ip saddr limit rate over {n}/second burst {} \
+             packets }} counter drop",
+            clients(group),
+            new_set(name),
+            n.saturating_mul(4)
+        );
+    }
+    let who = if concurrent.is_empty() && per_second.is_empty() {
+        "Every client"
+    } else {
+        "Every client no group gives its own"
+    };
+    let _ = writeln!(
+        out,
+        "\t\t# {who}: {CONCURRENT} forwarded connections at once, a sixteenth of the\n\
+         \t\t# connection table, and {PER_SECOND} new ones a second, {AT_ONCE} at once."
+    );
+    let _ = writeln!(
+        out,
+        "\t\tct state new{} add @atomos_concurrent {{ ip saddr ct count over {CONCURRENT} }} \
+         counter drop",
+        except(&concurrent)
+    );
+    let _ = writeln!(
+        out,
+        "\t\tct state new{} add @atomos_new {{ ip saddr limit rate over {PER_SECOND}/second burst \
+         {AT_ONCE} packets }} counter drop",
+        except(&per_second)
+    );
+    out
+}
+
+/// The set a group's clients' forwarded connections are counted in.
+fn concurrent_set(group: &str) -> String {
+    format!("atomos_concurrent_{group}")
+}
+
+/// The set a group's clients' new forwarded connections are counted in.
+fn new_set(group: &str) -> String {
+    format!("atomos_new_{group}")
+}
 
 /// The module.
 #[derive(Debug)]
@@ -339,6 +528,8 @@ impl Module for Firewall {
                 .with("openings", written(config, &openings))
                 .with("guards", guards(config, &openings))
                 .with("sets", sets(config, &openings))
+                .with("ceiling_sets", ceiling_sets(config))
+                .with("ceilings", ceilings(config))
                 .with("named_limits", named_limits(config))
                 .with("limits", limits(config))
                 .with("forwarding", forwarding(config))
@@ -391,6 +582,8 @@ impl Module for Firewall {
                 because: "§12: the firewall is always on".to_owned(),
             },
         )?;
+
+        sized(build)?;
 
         // The unit is the package's; whether it starts is ours.
         systemd::enable(build.image, UNIT, "multi-user.target")?;

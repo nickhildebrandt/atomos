@@ -1513,6 +1513,45 @@ fn a_group_with_nobody_in_it_is_refused() {
 }
 
 #[test]
+fn ceilings_no_route_carries_are_refused_and_ones_a_route_carries_are_kept() {
+    // A group's ceilings hold its clients' forwarded connections; with no
+    // route from their network, or only one narrowed to somebody else, they
+    // hold nothing (Q-156).
+    let group = |connections: &str| {
+        format!(
+            "  groups:\n    - name: printers\n      network: private\n      clients:\n        \
+             - ip: 192.168.10.50\n      connections: {connections}\n    - name: admins\n      \
+             network: private\n      clients:\n        - ip: 192.168.10.60\n"
+        )
+    };
+    for routes in [
+        String::new(),
+        "  routes:\n    - from: private\n      to: external\n      only: [admins]\n".to_owned(),
+    ] {
+        let c = expect_contradiction(&fw(&format!("{}{routes}", group("{concurrent: 20000}"))));
+        assert_eq!(c.primary.field, "firewall.groups.connections");
+        assert!(
+            c.remedy.contains("a route from its network"),
+            "{}",
+            c.remedy
+        );
+        assert!(c.remedy.contains("the group may stay"), "{}", c.remedy);
+    }
+    for (connections, only) in [
+        ("{concurrent: 1}", ""),
+        ("{concurrent: 131072}", "      only: [printers]\n"),
+        ("{per_second: 1}", "      only: [admins, printers]\n"),
+        ("{per_second: 65535}", ""),
+        ("{concurrent: 20000, per_second: 1000}", ""),
+    ] {
+        accepts(&fw(&format!(
+            "{}  routes:\n    - from: private\n      to: external\n{only}",
+            group(connections)
+        )));
+    }
+}
+
+#[test]
 fn a_rate_no_route_applies_is_refused_and_the_group_stays_allowed() {
     // A group's rates limit the routes narrowed to it; with none, the rate is
     // a line that does nothing (Q-089) -- on the group or on a client in it.

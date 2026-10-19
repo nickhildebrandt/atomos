@@ -45,6 +45,7 @@ never excused by another one that happens to share its last name.
 | `dns` | A container, not a setting. It holds only `upstream`, and every claim comes from the resolvers in it — each written down, each reached, and that the machine asks nowhere else. |
 | `firewall` | A container, not a setting. Every claim comes from the rules in it — and from the pairs no rule mentions, since everything not written is denied and that is checked too. |
 | `firewall.groups` | A container, not a setting. Every claim comes from the groups in it — that each one's set exists, holds its clients and nothing else, and is held to its rate. |
+| `firewall.groups.connections` | A container, not a setting. Every claim comes from the ceilings in it — `concurrent` and `per_second`, each its group's own rule. |
 | `firewall.groups.clients` | A container, not a setting. Every claim comes from the clients in it — each address, and each hardware address where one is given. |
 | `networks.pppoe` | A container, not a setting. Its fields carry the claims: the user name the connection logs in with, that the password is asked of the keyring rather than stored, and the authentication it insists on. |
 | `networks.wlan` | A container, not a setting. Its two fields carry the claims: the SSID the connection joins, and — the one that matters — that the passphrase never became a literal anywhere in the image. |

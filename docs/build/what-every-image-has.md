@@ -48,6 +48,7 @@ asks whether that stays).
 | `/etc/sysctl.d/90-atomos.conf` | The kernel's hardening: about thirty settings, IPv6 off, strict reverse-path filtering among them | [`hardening`](../modules/hardening.md) |
 | `/etc/modprobe.d/90-atomos-blocklist.conf` | About eighty modules nothing atomos builds needs, refused | [`hardening`](../modules/hardening.md) |
 | `/etc/nftables.conf` | The ruleset: closed, and opened in single named points | [`firewall`](../modules/firewall.md) |
+| `/etc/sysctl.d/80-atomos-connections.conf`, `/etc/modules-load.d/atomos-conntrack.conf` | The connection table, 131072 entries whatever the memory, and its module loaded at boot so that the size is applied | [`firewall`](../modules/firewall.md) |
 | `/etc/chrony/conf.d/atomos.conf` | Where the clock comes from and whom it serves | [`time`](../modules/time.md) |
 | `/etc/systemd/zram-generator.conf` | Half the memory as compressed swap, zstd | [`memory`](../modules/memory.md) |
 | `/etc/systemd/journald.conf.d/` `syslog.conf`, `atomos.conf` | Everything in the journal, kept where and as long as decided | [`journal`](../modules/journal.md) |

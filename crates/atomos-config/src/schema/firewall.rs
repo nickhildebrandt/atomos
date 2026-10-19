@@ -86,6 +86,39 @@ pub struct Group {
     /// A limit on the group's traffic taken together, each way.
     #[serde(default)]
     pub rate: Option<Spanned<Rated>>,
+
+    /// What each of its clients may have forwarded, where it is not what
+    /// every client may (Q-156, Q-196).
+    #[serde(default)]
+    pub connections: Option<Spanned<Connections>>,
+}
+
+/// The connection table's size, which the image sets itself, and every
+/// client's ceiling is a share of (measurement 0051).
+pub const CONNECTION_TABLE: u32 = 131_072;
+
+/// Every client's ceiling: forwarded connections at once, a sixteenth of
+/// the table -- sixteen clients at it fill the table, and no one client can.
+pub const CONCURRENT: u32 = CONNECTION_TABLE / 16;
+
+/// Every client's ceiling: new forwarded connections a second.
+pub const PER_SECOND: u32 = 256;
+
+/// And at once, where a page opens a hundred of them together.
+pub const AT_ONCE: u32 = 1_024;
+
+/// What each client of a group may have forwarded instead of what every
+/// client may: connections at once, new ones a second, or both.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Connections {
+    /// Forwarded connections each client may have at once.
+    #[serde(default)]
+    pub concurrent: Option<Spanned<u32>>,
+    /// New forwarded connections each client may start a second; four
+    /// times as many at once.
+    #[serde(default)]
+    pub per_second: Option<Spanned<u32>>,
 }
 
 /// One client.
@@ -545,6 +578,9 @@ pub(super) fn validate(path: &str, firewall: &Firewall) -> Result<(), ConfigErro
         if let Some(rate) = &group.rate {
             validate_rated(path, rate, "firewall.groups.rate")?;
         }
+        if let Some(connections) = &group.connections {
+            validate_connections(path, connections)?;
+        }
         for client in &group.clients {
             if let Some(rate) = &client.rate {
                 validate_rated(path, rate, "firewall.groups.clients.rate")?;
@@ -558,6 +594,59 @@ pub(super) fn validate(path: &str, firewall: &Firewall) -> Result<(), ConfigErro
         if let Some(rate) = &route.rate {
             validate_rated(path, rate, "firewall.routes.rate")?;
         }
+    }
+    Ok(())
+}
+
+fn validate_connections(path: &str, connections: &Spanned<Connections>) -> Result<(), ConfigError> {
+    let wrong = |field: &str, location, problem: &str, found: String| {
+        Err(crate::error::Invalid {
+            path: path.to_owned(),
+            location,
+            field: format!("firewall.groups.connections{field}"),
+            problem: problem.to_owned(),
+            expected: format!(
+                "concurrent: 1 to {CONNECTION_TABLE}, the connection table's size; per_second: 1 \
+                 to 65535"
+            ),
+            found,
+            remedy: format!(
+                "every client has {CONCURRENT} at once and {PER_SECOND} new a second without \
+                 this; a group says more, or less, for its clients"
+            ),
+        }
+        .at())
+    };
+    let (concurrent, per_second) = (&connections.value.concurrent, &connections.value.per_second);
+    if concurrent.is_none() && per_second.is_none() {
+        return wrong(
+            "",
+            at(connections),
+            "says nothing",
+            "an empty map".to_owned(),
+        );
+    }
+    if let Some(concurrent) = concurrent
+        .as_ref()
+        .filter(|n| !(1..=CONNECTION_TABLE).contains(&n.value))
+    {
+        return wrong(
+            ".concurrent",
+            at(concurrent),
+            "not a ceiling the connection table can hold",
+            concurrent.value.to_string(),
+        );
+    }
+    if let Some(per_second) = per_second
+        .as_ref()
+        .filter(|n| !(1..=65_535).contains(&n.value))
+    {
+        return wrong(
+            ".per_second",
+            at(per_second),
+            "not a rate a client's new connections can be held to",
+            per_second.value.to_string(),
+        );
     }
     Ok(())
 }

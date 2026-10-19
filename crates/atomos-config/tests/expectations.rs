@@ -7,7 +7,7 @@
 
 use std::collections::BTreeSet;
 
-use atomos_config::expectations::{Check, Level, Member, derive};
+use atomos_config::expectations::{Breaker, Check, Level, Member, derive};
 use atomos_config::parse;
 use atomos_config::schema::{Port, Protocol};
 use indoc::indoc;
@@ -1694,6 +1694,72 @@ fn a_narrowed_route_claims_each_of_its_narrowings() {
     assert_eq!(
         needle("firewall:reserved/printers/192.168.10.50"),
         "dhcp-host=aa:bb:cc:dd:ee:ff,192.168.10.50\n"
+    );
+}
+
+#[test]
+fn every_client_s_ceilings_are_claimed_and_a_group_s_own_beside_them() {
+    // Q-156, Q-196: the table as the kernel holds it, everyone's ceilings in
+    // the ruleset, and a group's own, each from the line that said it.
+    let raised = NARROWED.replace(
+        "      rate: 100/minute\n",
+        "      rate: 100/minute\n      connections:\n        concurrent: 20000\n        \
+         per_second: 10\n",
+    );
+    assert_ne!(raised, NARROWED, "the group's rate is where it was");
+    let expectations = derive(&config(&raised));
+    let find = |id: &str| expectations.iter().find(|e| e.id == id).expect(id);
+    let needle = |id: &str| match &find(id).check {
+        Check::CommandOutputContains { needle, .. } => needle.clone(),
+        other => panic!("{id} is {other:?}"),
+    };
+    assert_eq!(
+        needle("firewall:ceiling/concurrent"),
+        "add @atomos_concurrent { ip saddr ct count over 8192 }"
+    );
+    assert_eq!(
+        needle("firewall:ceiling/new"),
+        "add @atomos_new { ip saddr limit rate over 256/second burst 1024 packets }"
+    );
+    assert_eq!(
+        needle("firewall:ceiling/printers/concurrent"),
+        "add @atomos_concurrent_printers { ip saddr ct count over 20000 }"
+    );
+    assert_eq!(
+        needle("firewall:ceiling/printers/new"),
+        "add @atomos_new_printers { ip saddr limit rate over 10/second burst 40 packets }"
+    );
+    for (id, field) in [
+        (
+            "firewall:ceiling/printers/concurrent",
+            "firewall.groups.connections.concurrent",
+        ),
+        (
+            "firewall:ceiling/printers/new",
+            "firewall.groups.connections.per_second",
+        ),
+    ] {
+        assert_eq!(find(id).origin.field, field, "{id}");
+    }
+    // The table's size, as sysctl answers it, on every image.
+    for setting in ["nf_conntrack_max", "nf_conntrack_buckets"] {
+        let held = find(&format!("firewall:connection_table/{setting}"));
+        assert_eq!(held.level, Level::Three);
+        assert!(
+            matches!(&held.breaker, Breaker::Commands { breaks, .. } if breaks.contains(setting)),
+            "{:?}",
+            held.breaker
+        );
+    }
+    // A group that says nothing of its own claims nothing of its own.
+    let ids: Vec<String> = derive(&config(NARROWED))
+        .into_iter()
+        .map(|e| e.id)
+        .collect();
+    assert!(
+        !ids.iter()
+            .any(|id| id.starts_with("firewall:ceiling/printers")),
+        "{ids:?}"
     );
 }
 
