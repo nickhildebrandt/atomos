@@ -436,3 +436,49 @@ c. **Keep XChaCha20-Poly1305 on RustCrypto**, as the one named exception to
 
 **My recommendation: a**, with the conversion in `atomos vault check` and
 the old cipher gone at 1.0.
+
+## Q-237 — One HTTPS client on OpenSSL, for two crates
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-10-19 |
+| **Area** | `atomos-oci`, `atomos-dyndns`, CONTRIBUTING §5, Q-204, [decision 0040](decisions/0040-openssl-everywhere.md) |
+| **Status** | open — HTTPS stays on `rustls` and `ring` until this is answered; TSIG, randomness and base64 are OpenSSL's already |
+
+Decision 0040 planned HTTPS as `ureq` on its `native-tls` backend, which is
+OpenSSL on Linux. That does not work as planned: `ureq` 3.4.2 (the latest)
+compiles its native-tls code only under the feature `native-tls`, and that
+feature also pulls in `webpki-root-certs`, Mozilla's root list compiled into
+the binary. The lean feature `native-tls-no-default` compiles nothing — a
+request panics with "provider is NativeTls but feature is not enabled", which
+the network tests found. A bundled root list is what `atomos-oci`'s manifest
+already rejects: a second trust store that ages on its own schedule, under a
+data licence (CDLA-Permissive-2.0) the dependency policy would have to widen
+for.
+
+What works instead is small: a TLS step of our own in `ureq`'s connector
+chain, on `openssl::ssl::SslConnector` — Debian's libssl, Debian's trust store
+(`/etc/ssl/certs`), the host name checked, TLS 1.2 at the least. A prototype
+of about 70 lines (`ureq`'s public `unversioned::transport` API) fetched
+Debian's Release file and refused an expired certificate, a wrong host name, a
+self-signed certificate and a TLS 1.1 server. It also drops `native-tls`,
+`openssl-probe` and `der` from what `native-tls` would have brought.
+
+Both `atomos-oci` (registries, the archive) and `atomos-dyndns` (the provider,
+`address_from`) need it, and §5 lets the target-side `atomos-dyndns` depend on
+nothing from the build side. Where does it live?
+
+a. **A new leaf crate, `atomos-https`**: the agent with OpenSSL's TLS step, its
+   messages for a refused certificate, and its tests against a local TLS
+   server (`openssl s_server`) — depending on `openssl` and `ureq` alone, so
+   the target side may use it. The twenty-first crate in §5, for a
+   responsibility both sides share and neither owns.
+b. **`ureq`'s full `native-tls` feature**: no code of ours, and Mozilla's list
+   compiled into `atomos` and `atomos-dyndns` (unused, as the platform roots
+   are what is asked for), with the licence allow list widened.
+c. **The TLS step in `atomos-oci`, and `atomos-dyndns` depending on it**:
+   breaks §5's rule for the target side.
+d. **The TLS step written twice**, once in each crate.
+
+**My recommendation: a.** It is the one that keeps both §5 and the rule of
+one trust store; adding a crate changes §5, which is why it is asked.

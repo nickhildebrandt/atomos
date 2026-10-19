@@ -216,15 +216,30 @@ fn the_keyring_gives_the_unit_the_entry_the_block_names_and_nothing_else() {
 }
 
 #[test]
-fn certificates_come_with_https_and_not_without_it() {
-    let asked = |source: &str| {
+fn openssl_comes_always_and_certificates_with_https_alone() {
+    // Whether the program then starts -- every library it needs in the image
+    // -- the build checks of the binary it puts there, and the booted machine
+    // runs it; this is the half the module decides.
+    let asked = |source: &str, package: &str| {
         let sandbox = Recording::default();
         build(source, &sandbox);
         let asked = sandbox.asked.lock().expect("nothing else holds it").clone();
-        asked.contains(&"ca-certificates".to_owned())
+        asked.contains(&package.to_owned())
     };
-    assert!(asked(BEHIND), "dyndns2 and address_from speak HTTPS");
-    assert!(!asked(KEYED), "TSIG is all the trust RFC 2136 needs");
+    for source in [BEHIND, KEYED] {
+        assert!(
+            asked(source, "libssl3t64"),
+            "the program is linked against it"
+        );
+    }
+    assert!(
+        asked(BEHIND, "ca-certificates"),
+        "dyndns2 and address_from speak HTTPS"
+    );
+    assert!(
+        !asked(KEYED, "ca-certificates"),
+        "TSIG is all the trust RFC 2136 needs"
+    );
 }
 
 #[test]

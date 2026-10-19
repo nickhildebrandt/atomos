@@ -7,7 +7,9 @@
 //! HMAC-SHA256 alone: the algorithm RFC 8945 §6 says implementations must
 //! support and the one `tsig-keygen` makes by default.
 
-use ring::hmac;
+use openssl::hash::MessageDigest;
+use openssl::pkey::{PKey, Private};
+use openssl::sign::Signer;
 
 use crate::wire::{self, CLASS_ANY, Malformed, TYPE_TSIG};
 
@@ -22,7 +24,7 @@ pub const FUDGE: u16 = 300;
 /// and the secret.
 pub struct Key {
     name: String,
-    secret: hmac::Key,
+    secret: PKey<Private>,
 }
 
 impl std::fmt::Debug for Key {
@@ -37,12 +39,22 @@ impl std::fmt::Debug for Key {
 
 impl Key {
     /// The key `name`, from the secret's bytes.
-    #[must_use]
-    pub fn new(name: &str, secret: &[u8]) -> Self {
-        Self {
+    ///
+    /// # Errors
+    ///
+    /// What OpenSSL said, where it could not hold the secret as a key.
+    pub fn new(name: &str, secret: &[u8]) -> Result<Self, String> {
+        Ok(Self {
             name: name.trim_end_matches('.').to_ascii_lowercase(),
-            secret: hmac::Key::new(hmac::HMAC_SHA256, secret),
-        }
+            secret: PKey::hmac(secret).map_err(|error| format!("the key: {error}"))?,
+        })
+    }
+
+    /// HMAC-SHA256 of `message` with this key, OpenSSL's (decision 0040).
+    fn mac(&self, message: &[u8]) -> Result<Vec<u8>, openssl::error::ErrorStack> {
+        let mut signer = Signer::new(MessageDigest::sha256(), &self.secret)?;
+        signer.update(message)?;
+        signer.sign_to_vec()
     }
 }
 
@@ -104,8 +116,10 @@ pub fn sign(message: &[u8], key: &Key, now: u64) -> Result<(Vec<u8>, Vec<u8>), M
     variables.extend_from_slice(&FUDGE.to_be_bytes());
     variables.extend_from_slice(&0u16.to_be_bytes());
     variables.extend_from_slice(&0u16.to_be_bytes());
-    let mac = hmac::sign(&key.secret, &[message, &variables].concat());
-    let mac = mac.as_ref();
+    let mac = key
+        .mac(&[message, &variables].concat())
+        .map_err(|_| Malformed("it could not be signed with the key"))?;
+    let mac = mac.as_slice();
 
     let mut data = algorithm;
     data.extend_from_slice(&time);
@@ -207,7 +221,11 @@ pub fn verify(answer: &[u8], key: &Key, request: &[u8], now: u64) -> Result<(), 
     digested.extend_from_slice(&error.to_be_bytes());
     digested.extend_from_slice(&u16::try_from(other.len()).unwrap_or(0).to_be_bytes());
     digested.extend_from_slice(other);
-    hmac::verify(&key.secret, &digested, mac).map_err(|_| Unbelieved::Forged)?;
+    let made = key.mac(&digested).map_err(|_| Unbelieved::Forged)?;
+    // Compared in constant time, as a MAC is.
+    if made.len() != mac.len() || !openssl::memcmp::eq(&made, mac) {
+        return Err(Unbelieved::Forged);
+    }
 
     let signed = time
         .iter()
@@ -235,6 +253,7 @@ mod tests {
             "office-update.example.net",
             b"0123456789abcdef0123456789abcdef",
         )
+        .expect("a key")
     }
 
     /// The update, signed at `now`: its MAC, which an answer is signed over.

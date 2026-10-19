@@ -69,8 +69,11 @@ The CLI and the documentation move beside every layer. The cleanup came first
 - OpenSSL for all cryptography and TLS (Q-204): the vault's Argon2id,
   ChaCha20-Poly1305 and HKDF (OpenSSL 3.5 has all three), the CA and its
   certificates, Secure Boot's keys and signature, SSH and WireGuard keys,
-  digests, randomness, HTTPS through `ureq`'s native TLS. `ring`, `rustls`,
-  RustCrypto, `rcgen`, `x25519-dalek`, `ssh-key` go.
+  digests, randomness, HTTPS through a TLS step of our own on OpenSSL in
+  `ureq`'s connector chain (`ureq`'s native TLS comes only with a bundled root
+  list; where the step lives is
+  [Q-237](../QUESTIONS.md#q-237--one-https-client-on-openssl-for-two-crates)). `ring`,
+  `rustls`, RustCrypto, `rcgen`, `x25519-dalek`, `ssh-key` go.
 - `zbus` replaced by `dbus` (Q-152); `lzma-rust2` by liblzma; libzstd, zlib
   and jemalloc linked from Debian.
 - Written here, with tests (Q-205): the changing terminal lines, the

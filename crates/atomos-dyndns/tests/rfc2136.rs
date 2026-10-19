@@ -19,7 +19,6 @@ use std::time::{Duration, Instant};
 use atomos_dyndns::tsig::{self, ALGORITHM, FUDGE, Key, Unbelieved};
 use atomos_dyndns::update::{self, Error, Server};
 use atomos_dyndns::wire::{self, CLASS_ANY, CLASS_IN, Record, TYPE_A, TYPE_SOA, TYPE_TSIG};
-use ring::hmac;
 
 const KEY_NAME: &str = "office-update.example.net";
 const SECRET: &[u8; 32] = b"0123456789abcdef0123456789abcdef";
@@ -28,7 +27,7 @@ const DOMAIN: &str = "office.example.com";
 const ADDRESS: Ipv4Addr = Ipv4Addr::new(203, 0, 113, 7);
 
 fn key() -> Key {
-    Key::new(KEY_NAME, SECRET)
+    Key::new(KEY_NAME, SECRET).expect("a key")
 }
 
 fn now() -> u64 {
@@ -153,8 +152,12 @@ fn answer(request: &[u8], rcode: u8, error: u16, time: u64) -> Vec<u8> {
         digested.extend_from_slice(&FUDGE.to_be_bytes());
         digested.extend_from_slice(&error.to_be_bytes());
         digested.extend_from_slice(&0u16.to_be_bytes());
-        let secret = hmac::Key::new(hmac::HMAC_SHA256, SECRET);
-        hmac::sign(&secret, &digested).as_ref().to_vec()
+        let secret = openssl::pkey::PKey::hmac(SECRET).expect("a key");
+        let mut signer =
+            openssl::sign::Signer::new(openssl::hash::MessageDigest::sha256(), &secret)
+                .expect("a signer");
+        signer.update(&digested).expect("signed");
+        signer.sign_to_vec().expect("signed")
     };
     let mut data = algorithm;
     data.extend_from_slice(time48);
@@ -202,7 +205,7 @@ fn nsupdate(server: &Server) -> std::process::Output {
             "-y",
             &format!(
                 "hmac-sha256:{KEY_NAME}:{}",
-                atomos_dyndns::base64::encode(SECRET)
+                openssl::base64::encode_block(SECRET)
             ),
         ])
         .stdin(Stdio::piped())
@@ -363,7 +366,7 @@ fn an_answer_signed_too_long_ago_is_not_believed() {
 #[test]
 fn an_answer_signed_with_another_key_or_unsigned_is_not_believed() {
     let (server, listening) = serve(|request| answer(request, 0, 0, signature(request).time));
-    let other = Key::new("someone-else.example.net", SECRET);
+    let other = Key::new("someone-else.example.net", SECRET).expect("a key");
     // The server here signs with KEY_NAME whatever the request was signed
     // with; the answer is then one the other key did not sign.
     let request_mac = {

@@ -8,7 +8,6 @@
 #![warn(missing_docs)]
 
 pub mod address;
-pub mod base64;
 pub mod dyndns2;
 pub mod settings;
 pub mod tsig;

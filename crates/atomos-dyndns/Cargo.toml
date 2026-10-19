@@ -8,14 +8,15 @@ license.workspace = true
 repository.workspace = true
 
 [dependencies]
-# HMAC-SHA256 for TSIG, and the randomness of a message's id; the TLS of the
-# HTTPS client below: decision 0038.
-ring = "0.17"
+# HMAC-SHA256 for TSIG, the randomness of a message's id, and base64:
+# OpenSSL, Debian's (decision 0040).
+openssl = "0.10.81"
 # The kernel's addresses over route netlink, without unsafe code (§3).
 rustix = { version = "1.1.5", features = ["net", "time"] }
 thiserror = "2.0.20"
 # dyndns2 and `address_from` over HTTPS, as atomos-oci asks registries:
-# rustls on ring, the machine's own trust store. Decision 0038.
+# rustls on ring, the machine's own trust store. Decision 0038; on OpenSSL
+# with Q-237.
 ureq = { version = "3.4.2", default-features = false, features = [
     "rustls-no-provider",
     "_ring",

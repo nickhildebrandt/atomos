@@ -74,7 +74,7 @@ pub fn send(
     domain: &str,
     address: Ipv4Addr,
 ) -> Result<Outcome, String> {
-    let credentials = crate::base64::encode(format!("{username}:{password}").as_bytes());
+    let credentials = openssl::base64::encode_block(format!("{username}:{password}").as_bytes());
     let answered = agent
         .get(&url(server, domain, address))
         .header("User-Agent", crate::USER_AGENT)

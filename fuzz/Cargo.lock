@@ -58,7 +58,7 @@ dependencies = [
 name = "atomos-dyndns"
 version = "0.1.0"
 dependencies = [
- "ring",
+ "openssl",
  "rustix",
  "thiserror",
  "ureq",

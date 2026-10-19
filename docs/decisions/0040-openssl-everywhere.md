@@ -1,8 +1,10 @@
 # 0040 — OpenSSL is the one cryptography library
 
 **Date:** 2026-10-19 · **Status:** accepted, being built — SHA-256, the
-internal CA, Secure Boot's signature, SSH and WireGuard keys and the OpenPGP
-verifier are OpenSSL's; the rest moves with [W2](../planning/round-14.md#w2--dependencies-and-linking) · **Paragraphs:** §3, §4 ·
+internal CA, Secure Boot's signature, SSH and WireGuard keys, the OpenPGP
+verifier and TSIG are OpenSSL's; HTTPS waits for
+[Q-237](../QUESTIONS.md#q-237--one-https-client-on-openssl-for-two-crates) —
+`ureq`'s `native-tls` comes only with a bundled root list — and the vault moves with [W2](../planning/round-14.md#w2--dependencies-and-linking) · **Paragraphs:** §3, §4 ·
 Q-163, Q-203, Q-204, Q-205; supersedes the cryptography of
 [0012](0012-the-vault-format.md), [0024](0024-a-verifier-of-our-own.md),
 [0033](0033-the-runtime-vault.md), [0035](0035-x25519-dalek.md),

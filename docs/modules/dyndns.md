@@ -32,9 +32,11 @@ What the build writes for it:
 - **The keyring's table** for it, `/etc/atomos/credentials.d/dyndns`: the unit's
   credential `secret` is the vault entry the block names — the password, or the
   key — and nothing else is given it.
-- **Debian's certificates** (`ca-certificates`), where it speaks HTTPS — to a
-  dyndns2 provider, or to `address_from` — in a step of its own, so a provider
-  changed is not a package installed again.
+- **Debian's OpenSSL** (`libssl3t64`), which the program is linked against for
+  its HMAC, its randomness and its base64, and **Debian's certificates**
+  (`ca-certificates`) where it speaks HTTPS — to a dyndns2 provider, or to
+  `address_from` — in a step of their own, so a provider changed is not a
+  package installed again.
 
 The program is one atomos ships beside `atomos-keyring`, and the build puts it
 into the image with the vault it needs — beside the `atomos` binary in a
@@ -148,7 +150,7 @@ as the address they ended with, when the minute is over
 | The claim of the address learned asks the journal for the line the program says it with | Two halves of one sentence, held together |
 | The unit runs the program, is given the secret from the keyring's socket, reaches the internet, and netlink only where it watches the interface | What it needs, and only where it needs it |
 | The keyring's table gives the unit the block's entry and nothing else, root's alone | The one secret, to the one unit |
-| `ca-certificates` comes with dyndns2 or `address_from`, and not with RFC 2136 alone | HTTPS needs it; TSIG is all the trust RFC 2136 needs |
+| `libssl3t64` comes with every block, `ca-certificates` with dyndns2 or `address_from` and not with RFC 2136 alone | The program is linked against the one; HTTPS needs the other, and TSIG is all the trust RFC 2136 needs |
 | A machine that keeps no domain has none of it; a step that says nowhere the address comes from, or a protocol the program does not speak, is refused | Nothing without the block, and nothing the planner does not produce |
 | `systemd_analyze_scores_the_unit_under_its_ceiling` (oracle) | Both shapes of the unit under 2.0 |
 

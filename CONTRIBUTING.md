@@ -146,9 +146,10 @@ program carrying a C library of its own. It follows that:
   the ones its decision record names, and none carries a copy of a library
   Debian ships.
 
-**Status:** libzstd, liblzma, zlib and jemalloc are Debian's, and every
-program is built for the GNU target; what is left of bundled C — `ring` in
-`atomos-dyndns` — and the check of each binary's libraries come with the rest of
+**Status:** libzstd, liblzma, zlib, jemalloc and OpenSSL are Debian's, and
+every program is built for the GNU target; what is left of bundled C — `ring`,
+under `rustls` until [Q-237](docs/QUESTIONS.md#q-237--one-https-client-on-openssl-for-two-crates)
+— libdbus and the check of each binary's libraries come with the rest of
 [round 14's W2](docs/planning/round-14.md#w2--dependencies-and-linking).
 
 ### What the ban is about, and the one module it does not reach
@@ -259,8 +260,10 @@ The owner's rule (2026-10-18), and not one to argue with:
 - **What OpenSSL can do, OpenSSL does** (Q-205): PEM, base64, DER building
   blocks and digests are taken from it before anything is written here.
 
-**Status:** `ring`, `rustls`, the RustCrypto crates, `rcgen`, `x25519-dalek`
-and `ssh-key` move to OpenSSL with [round 14's
+**Status:** `rcgen`, `x25519-dalek` and `ssh-key` are gone, and `ring` is left
+under `rustls` alone; HTTPS
+([Q-237](docs/QUESTIONS.md#q-237--one-https-client-on-openssl-for-two-crates)) and the
+vault's RustCrypto crates move to OpenSSL with [round 14's
 W2](docs/planning/round-14.md#w2--dependencies-and-linking).
 
 ## §5 Workspace and dependency direction

@@ -29,7 +29,9 @@ fn exercise(data: &[u8]) {
         let _ = update::zone_in(answer, "office.example.com");
         return;
     }
-    let key = tsig::Key::new("office-update.example.net", SECRET);
+    let Ok(key) = tsig::Key::new("office-update.example.net", SECRET) else {
+        return;
+    };
     let Ok(message) = update::message(
         0x4242,
         "example.com",

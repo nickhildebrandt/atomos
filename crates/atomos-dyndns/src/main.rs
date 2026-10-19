@@ -32,7 +32,7 @@ use std::time::{Duration, Instant, SystemTime};
 
 use atomos_dyndns::dyndns2::{self, Outcome};
 use atomos_dyndns::settings::{self, Keeping, Settings, Source};
-use atomos_dyndns::{address, base64, tsig, update};
+use atomos_dyndns::{address, tsig, update};
 
 /// How often the interface is asked again with nothing announced: what a
 /// missed announcement can cost at most.
@@ -277,10 +277,10 @@ impl Keeper {
                     .ok_or_else(|| format!("{server:?} is no server"))?,
                 key: tsig::Key::new(
                     key_name,
-                    &base64::decode(secret).ok_or(
-                        "the key in the vault is not base64, as tsig-keygen prints a key's secret",
-                    )?,
-                ),
+                    &openssl::base64::decode_block(secret.trim()).map_err(|_| {
+                        "the key in the vault is not base64, as tsig-keygen prints a key's secret"
+                    })?,
+                )?,
                 zone: None,
             },
         })
@@ -322,7 +322,7 @@ impl Keeper {
 /// A message id nobody between can guess.
 fn id() -> Result<u16, String> {
     let mut bytes = [0u8; 2];
-    ring::rand::SecureRandom::fill(&ring::rand::SystemRandom::new(), &mut bytes)
+    openssl::rand::rand_bytes(&mut bytes)
         .map_err(|_| "the machine's randomness could not be had".to_owned())?;
     Ok(u16::from_be_bytes(bytes))
 }

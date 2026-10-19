@@ -40,6 +40,10 @@ pub const ID: &str = "dyndns";
 /// Debian's certificate store, which HTTPS is checked against.
 const CERTIFICATES: &str = "ca-certificates";
 
+/// Debian's OpenSSL, which the program is linked against for its HMAC, its
+/// randomness and its base64 (decisions 0039 and 0040).
+const OPENSSL: &str = "libssl3t64";
+
 /// The program's part of the keyring's table.
 fn table() -> String {
     format!("{CREDENTIAL_TABLES}/dyndns")
@@ -114,22 +118,33 @@ impl Module for Dyndns {
         } else {
             return Ok(Vec::new());
         }
-        // The certificates in a step of their own, which the plan can put
-        // first: a provider changed is not a package installed again (Q-106).
+        // The packages in a step of their own, which the plan can put first:
+        // a provider changed is not a package installed again (Q-106). The
+        // library the program is linked against always; the certificates
+        // where it speaks HTTPS.
         let https = protocol == Protocol::Dyndns2 || dyndns.address_from.is_some();
-        Ok(if https {
-            vec![
-                apt::installing(
-                    Step::new(ID, "Install certificates HTTPS is checked against"),
-                    [CERTIFICATES],
-                )
-                .declared("dyndns.protocol", at(&dyndns.protocol))
-                .with("installs", CERTIFICATES),
-                step,
-            ]
+        let packages: Vec<&str> = if https {
+            vec![OPENSSL, CERTIFICATES]
         } else {
-            vec![step]
-        })
+            vec![OPENSSL]
+        };
+        Ok(vec![
+            apt::installing(
+                Step::new(
+                    ID,
+                    if https {
+                        "Install the OpenSSL atomos-dyndns links, and certificates HTTPS is \
+                         checked against"
+                    } else {
+                        "Install the OpenSSL atomos-dyndns links"
+                    },
+                ),
+                packages.iter().copied(),
+            )
+            .declared("dyndns.protocol", at(&dyndns.protocol))
+            .with("installs", packages.join(" ")),
+            step,
+        ])
     }
 
     fn run(&self, step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
@@ -148,7 +163,7 @@ impl Module for Dyndns {
             return apt::install(
                 build,
                 &Request {
-                    packages: vec![packages.clone()],
+                    packages: packages.split_whitespace().map(str::to_owned).collect(),
                 },
             );
         }
