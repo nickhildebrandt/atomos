@@ -1501,9 +1501,9 @@ fn a_router_serves_its_network_to_a_machine_on_it() {
 
     let firmware = Firmware::find();
     let listening: Vec<String> = (0..2).map(|index| wire(&router_at, index, true)).collect();
-    let router = Machine::boot_disk_wired(
+    let mut router = Machine::boot_disk_wired(
         &firmware,
-        tested(&output(&router_at, "qcow2"), &started_from(&router_at)),
+        tested(&output(&router_at, "qcow2"), &started_from(&router_at)).asked(&router_at),
         &router_at,
         2048,
         &[
@@ -1567,7 +1567,63 @@ fn a_router_serves_its_network_to_a_machine_on_it() {
     }
     every_claim_it_makes_about_itself(&router_said, ROUTER_NOT_BUILT_YET, 30);
     every_claim_it_makes_about_itself(&client_said, &[], 20);
-    drop(router);
+    cables_pulled_and_reset(&mut router);
+}
+
+/// The router asked again (docs/boot/testd.md, "Asked again") once the client
+/// is up, with its cables to the client pulled and put back, and after its
+/// reset button (round 14, W3: the environment as code). Once its partner is
+/// up, every claim holds, the bond's agreement with it among them; with the
+/// cables out, the network over them is down; put back, and after a reset,
+/// every claim holds again.
+fn cables_pulled_and_reset(router: &mut Machine) {
+    let settled = plain(&router.ask_again(Duration::from_mins(3)));
+    every_claim_it_makes_about_itself(&settled, &[], 30);
+
+    for card in [1, 2] {
+        router
+            .cable(card, false)
+            .unwrap_or_else(|why| panic!("pulling the cable of card {card}: {why}"));
+    }
+    let pulled = plain(&router.ask_again(Duration::from_mins(3)));
+    assert!(
+        reported(&pulled)
+            .iter()
+            .any(|line| line.starts_with("TESTD failed networks:up/private ")),
+        "with its cables out, the network over them was still up:\n{pulled}"
+    );
+
+    for card in [1, 2] {
+        router
+            .cable(card, true)
+            .unwrap_or_else(|why| panic!("plugging the cable of card {card} in: {why}"));
+    }
+    let back = plain(&router.ask_again(Duration::from_mins(3)));
+    every_claim_it_makes_about_itself(&back, &[], 30);
+
+    // Reset: the machine starts again, nothing shut down, and its daemon
+    // answers on the way up as at its first boot.
+    let from = router.said().len();
+    router
+        .reset()
+        .unwrap_or_else(|why| panic!("pressing the reset button: {why}"));
+    let started = std::time::Instant::now();
+    let again = loop {
+        let said = router.said();
+        let since = said.get(from..).unwrap_or_default();
+        if let Some(at) = since.find("TESTD summary ")
+            && since[at..].contains('\n')
+        {
+            break plain(since);
+        }
+        assert!(
+            started.elapsed() < Duration::from_mins(4),
+            "it did not answer again after its reset:\n{}",
+            tail(since)
+        );
+        std::thread::sleep(Duration::from_millis(500));
+    };
+    every_claim_it_makes_about_itself(&again, &[], 30);
 }
 
 // --- the same bytes twice ---------------------------------------------------

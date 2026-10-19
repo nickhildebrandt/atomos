@@ -138,6 +138,9 @@ pub struct Disk<'a> {
     pub image: &'a Path,
     /// The disk it starts from, where it is tested as its test image.
     pub starts_from: Option<&'a Path>,
+    /// Where the machine's workspace is, when the daemon in it is to be
+    /// asked again: a line to it, on a port of QEMU's virtio console.
+    pub asked: Option<&'a Path>,
 }
 
 impl<'a> Disk<'a> {
@@ -147,6 +150,18 @@ impl<'a> Disk<'a> {
         Self {
             image,
             starts_from: None,
+            asked: None,
+        }
+    }
+
+    /// The same disk, booted with a line to the daemon in it, which
+    /// [`Machine::ask_again`] asks on (docs/boot/testd.md, "Asked again"):
+    /// `workspace` is the machine's.
+    #[must_use]
+    pub fn asked(self, workspace: &'a Path) -> Self {
+        Self {
+            asked: Some(workspace),
+            ..self
         }
     }
 
@@ -169,9 +184,10 @@ impl<'a> Disk<'a> {
     }
 
     /// The disk it starts from, if any: in [`START_SLOT`], and first in the
-    /// firmware's order of what to start from.
+    /// firmware's order of what to start from -- and the line to the daemon,
+    /// where it is asked again, in [`ASKED_SLOT`].
     fn start(self) -> Vec<String> {
-        self.starts_from.map_or_else(Vec::new, |starts_from| {
+        let mut start = self.starts_from.map_or_else(Vec::new, |starts_from| {
             vec![
                 "-drive".to_owned(),
                 format!(
@@ -181,7 +197,21 @@ impl<'a> Disk<'a> {
                 "-device".to_owned(),
                 format!("virtio-blk-pci,drive=start,bootindex=0,addr={START_SLOT:#04x}"),
             ]
-        })
+        });
+        if let Some(workspace) = self.asked {
+            start.extend([
+                "-chardev".to_owned(),
+                format!(
+                    "socket,id=asked,path={},server=on,wait=off",
+                    workspace.join(ASKED).display()
+                ),
+                "-device".to_owned(),
+                format!("virtio-serial-pci,addr={ASKED_SLOT:#04x}"),
+                "-device".to_owned(),
+                format!("virtserialport,chardev=asked,name={ASKED_PORT}"),
+            ]);
+        }
+        start
     }
 }
 
@@ -197,6 +227,16 @@ impl<'a> Disk<'a> {
 /// with Secure Boot -- and no test binds a card to.
 const START_SLOT: u8 = 0x1e;
 
+/// The slot of the console a machine's daemon is asked again on: one no
+/// machine here has a device in, so that no other device moves for it.
+const ASKED_SLOT: u8 = 0x1d;
+
+/// The socket of the line to the daemon, in the machine's workspace.
+const ASKED: &str = "asked.sock";
+
+/// The port's name, which the daemon looks for (docs/boot/testd.md).
+const ASKED_PORT: &str = "org.atomos.testd";
+
 /// A running machine. Stopping it is [`Drop`]'s business.
 #[derive(Debug)]
 pub struct Machine {
@@ -205,8 +245,11 @@ pub struct Machine {
     /// Its serial line, connected for its life: what a test types goes down
     /// it.
     line: std::os::unix::net::UnixStream,
-    /// Its QMP socket, which what is on its screen is asked through.
+    /// Its QMP socket, which what is on its screen is asked through, and
+    /// what is done to its hardware.
     qmp: PathBuf,
+    /// The line to its daemon, where it is asked again.
+    asked: Option<std::os::unix::net::UnixStream>,
     /// Where a picture of its screen is written.
     picture: PathBuf,
 }
@@ -421,8 +464,10 @@ impl Machine {
         let serial = workspace.join("serial.log");
         let typed = workspace.join("serial.sock");
         let qmp = workspace.join("qmp.sock");
+        let asked = workspace.join(ASKED);
         let _ = std::fs::remove_file(&qmp);
         let _ = std::fs::remove_file(&typed);
+        let _ = std::fs::remove_file(&asked);
 
         // What a machine says goes to a file rather than to a pipe: it is read
         // while the machine still runs, and a pipe would have to be drained by
@@ -480,13 +525,72 @@ impl Machine {
             let _ = std::io::copy(&mut reading, &mut std::io::sink());
         });
 
+        // Connected for its life as well, where it is asked again: the daemon
+        // reads nothing from a port with nobody on the other end.
+        let asked = medium
+            .iter()
+            .any(|argument| argument.ends_with(&format!("name={ASKED_PORT}")))
+            .then(|| connected(&asked));
+
         Self {
             guest,
             serial,
             line,
             qmp,
+            asked,
             picture: workspace.join("screen.ppm"),
         }
+    }
+
+    /// Every claim answered again, in a round of its own (docs/boot/testd.md,
+    /// "Asked again"): what the machine said from the round's line to its
+    /// summary's, which the round's answers are in.
+    ///
+    /// # Panics
+    ///
+    /// Where it was not started to be asked again ([`Disk::asked`]), or no
+    /// round ended within `patience`.
+    pub fn ask_again(&mut self, patience: Duration) -> String {
+        let from = self.said().len();
+        std::io::Write::write_all(
+            self.asked
+                .as_mut()
+                .expect("a machine started to be asked again: Disk::asked"),
+            b"ask\n",
+        )
+        .expect("the line to the daemon");
+        let deadline = Instant::now() + patience;
+        loop {
+            let said = self.said();
+            if let Some(round) = said.get(from..).and_then(round_in) {
+                return round.to_owned();
+            }
+            assert!(
+                Instant::now() < deadline,
+                "no round within {patience:?} of asking:\n{}",
+                said.get(from..).unwrap_or_default()
+            );
+            std::thread::sleep(Duration::from_millis(200));
+        }
+    }
+
+    /// Pull the cable of its card `index` -- in the order its cards were
+    /// given -- or plug it back in.
+    ///
+    /// # Errors
+    ///
+    /// When QEMU cannot be asked, or the machine has no such card.
+    pub fn cable(&self, index: usize, plugged: bool) -> Result<(), String> {
+        crate::monitor::cable(&self.qmp, &format!("card{index}"), plugged)
+    }
+
+    /// Press its reset button: started again at once, nothing shut down.
+    ///
+    /// # Errors
+    ///
+    /// When QEMU cannot be asked.
+    pub fn reset(&self) -> Result<(), String> {
+        crate::monitor::reset(&self.qmp)
     }
 
     /// What its screen shows now.
@@ -527,7 +631,7 @@ impl Machine {
     ///
     /// When QEMU cannot be asked, or the machine has not stopped in time.
     pub fn power_off(&mut self, patience: Duration) -> Result<String, String> {
-        crate::screen::power_button(&self.qmp)?;
+        crate::monitor::power_button(&self.qmp)?;
         let said = self.finished(patience);
         match self.guest.try_wait() {
             Ok(Some(_)) => Ok(said),
@@ -898,6 +1002,16 @@ fn wired(disk: Disk<'_>, cards: &[Card<'_>]) -> Vec<String> {
     medium
 }
 
+/// The first round of answers in `said` that has ended: from the line that
+/// starts it to the end of its summary's, wherever on a line of a console
+/// either stands.
+fn round_in(said: &str) -> Option<&str> {
+    let from = said.find("TESTD round ")?;
+    let summary = from + said[from..].find("TESTD summary ")?;
+    let to = summary + said[summary..].find('\n')? + 1;
+    Some(&said[from..to])
+}
+
 /// The hypervisor's way of handing a machine a credential: an SMBIOS type 11
 /// string systemd reads at boot. A comma ends an option for QEMU, so one in
 /// the value is written twice.
@@ -924,5 +1038,26 @@ mod credentials {
                 "type=11,value=io.systemd.credential:atomos.vault=one,, two".to_owned()
             ]
         );
+    }
+}
+
+#[cfg(test)]
+mod rounds {
+    use super::round_in;
+
+    #[test]
+    fn a_round_is_read_from_its_line_to_its_summary_s_once_that_has_ended() {
+        let said = "[ 40.1] boot\n[ 41.0] TESTD round 2\nTESTD ok a:b [c:1]\n\
+                    [ 41.2] atomos-testd[612]: TESTD round 2\nTESTD summary 1 answered";
+        assert_eq!(round_in(said), None, "its summary has not ended");
+        let ended = format!("{said}, 0 failed\nTESTD summary 1 answered, 0 failed\n");
+        assert_eq!(
+            round_in(&ended),
+            Some(
+                "TESTD round 2\nTESTD ok a:b [c:1]\n[ 41.2] atomos-testd[612]: TESTD round \
+                 2\nTESTD summary 1 answered, 0 failed\n"
+            )
+        );
+        assert_eq!(round_in("TESTD summary 1 answered\n"), None, "no round");
     }
 }

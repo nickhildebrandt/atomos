@@ -955,6 +955,13 @@ machine runs.
   wires and with its disks, and the acceptance tests run it on every fixture
   they boot through `atomos test`; a unit test holds every module's claims to
   it ([breakers](breakers.md), with what breaking found).
+- **The environment as code** (W3): a machine's hypervisor asked over QEMU's
+  monitor protocol, and its daemon asked again after something was done to
+  it ([asked again](../boot/testd.md#asked-again)). **Built so far**: a cable
+  pulled and put back, and the reset button, on the router of the acceptance
+  tests — the network over the cables down while they are out, and every
+  claim holding again once they are back and after the reset. Cards and disks
+  added and taken away, and the clock, are next.
 - **The analyses are taken**: A1's proposals — the module contract, breakers,
   golden files, a pairwise generator over the schema, the environment as
   code, acceptance tests in parallel, test times measured, mutation tests,

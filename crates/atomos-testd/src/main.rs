@@ -27,6 +27,7 @@
 #![warn(missing_docs)]
 
 mod answer;
+mod asked;
 mod breaking;
 mod claim;
 mod dhcp;
@@ -41,7 +42,7 @@ use std::process::ExitCode;
 const CLAIMS: &str = "/usr/lib/atomos/expectations";
 
 /// How long a machine is given to settle: a claim about what it does that
-/// fails is asked again, once a second, until this long after the daemon
+/// fails is asked again, once a second, until this long after its round
 /// started. A machine that was just started is still arriving -- a lease on
 /// its way, a socket getting its network's name, a service binding it -- and
 /// what is claimed is the machine it settles into, not the moment before.
@@ -76,9 +77,44 @@ fn main() -> ExitCode {
     };
 
     let (claims, unreadable) = claim::read(&contents);
+    let (held, failed) = round(&claims, &unreadable);
+
+    // Asked for on this boot: every claim that held, broken, asked again, and
+    // mended (Q-230).
+    let broke = !breaking::asked()
+        || breaking::run_over(
+            &claims,
+            &held,
+            &std::fs::read_to_string(breaking::BREAKERS).unwrap_or_default(),
+        );
+
+    // A machine handed another machine's claims, networks and wires is the
+    // prober on the other end of them (Q-144): it asks what that machine
+    // could only say was asked elsewhere.
+    let probed = probe::handed().is_none_or(|handed| probe::run_handed(&handed));
+
+    // Asked again, where whoever runs the machine has a line to the daemon:
+    // a round of its own each time -- the machine after something was done
+    // to it.
+    asked::serve(|number| {
+        println!("TESTD round {number}");
+        let _ = round(&claims, &[]);
+    });
+    if failed == 0 && probed && broke {
+        ExitCode::SUCCESS
+    } else {
+        ExitCode::FAILURE
+    }
+}
+
+/// Answer every claim, a line each and a summary -- asking again what the
+/// machine does, while it fails, until it has settled -- with a line for each
+/// line of the claims file that could not be read. Which claims held, and
+/// how many failed.
+fn round(claims: &[claim::Claim], unreadable: &[claim::Unreadable]) -> (Vec<bool>, usize) {
     let (mut answered, mut failed, mut elsewhere, mut unbuilt) = (0usize, 0usize, 0usize, 0usize);
 
-    for bad in &unreadable {
+    for bad in unreadable {
         failed += 1;
         println!("TESTD failed <line {}>\t{}", bad.line, bad.why);
     }
@@ -136,25 +172,7 @@ fn main() -> ExitCode {
         "TESTD summary {answered} answered, {failed} failed, {elsewhere} elsewhere, {unbuilt} \
          unbuilt"
     );
-
-    // Asked for on this boot: every claim that held, broken, asked again, and
-    // mended (Q-230).
-    let broke = !breaking::asked()
-        || breaking::run_over(
-            &claims,
-            &held,
-            &std::fs::read_to_string(breaking::BREAKERS).unwrap_or_default(),
-        );
-
-    // A machine handed another machine's claims, networks and wires is the
-    // prober on the other end of them (Q-144): it asks what that machine
-    // could only say was asked elsewhere.
-    let probed = probe::handed().is_none_or(|handed| probe::run_handed(&handed));
-    if failed == 0 && probed && broke {
-        ExitCode::SUCCESS
-    } else {
-        ExitCode::FAILURE
-    }
+    (held, failed)
 }
 
 /// `serve-dhcp <own> <address> <prefix> <taken>`.

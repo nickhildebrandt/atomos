@@ -8,13 +8,11 @@
 //! not by what they say, which is what makes the layout the machine has
 //! loaded matter.
 //!
-//! Not a QMP library: the few commands this needs, each written out, and an
-//! answer read as a line that says `return` or `error`. Nothing here asserts.
+//! Nothing here asserts.
 
-use std::io::{BufRead as _, BufReader, Write as _};
-use std::os::unix::net::UnixStream;
 use std::path::Path;
-use std::time::{Duration, Instant};
+
+use crate::monitor::Qmp;
 
 /// What a screen showed: its size, and every pixel, red, green and blue.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -121,67 +119,6 @@ fn count(n: usize) -> f64 {
     f64::from(u32::try_from(n).unwrap_or(u32::MAX))
 }
 
-/// A connection to a machine's QMP socket, ready for commands.
-struct Qmp {
-    writer: UnixStream,
-    reader: BufReader<UnixStream>,
-}
-
-impl Qmp {
-    /// Connect, read the greeting and leave negotiation mode -- waiting for
-    /// the socket while QEMU is still starting.
-    fn connect(socket: &Path) -> Result<Self, String> {
-        let deadline = Instant::now() + Duration::from_secs(10);
-        let stream = loop {
-            match UnixStream::connect(socket) {
-                Ok(stream) => break stream,
-                Err(error) if Instant::now() > deadline => {
-                    return Err(format!("QMP at {}: {error}", socket.display()));
-                }
-                Err(_) => std::thread::sleep(Duration::from_millis(100)),
-            }
-        };
-        stream
-            .set_read_timeout(Some(Duration::from_secs(30)))
-            .map_err(|error| format!("QMP: {error}"))?;
-        let writer = stream
-            .try_clone()
-            .map_err(|error| format!("QMP: {error}"))?;
-        let mut qmp = Self {
-            writer,
-            reader: BufReader::new(stream),
-        };
-        let mut greeting = String::new();
-        qmp.reader
-            .read_line(&mut greeting)
-            .map_err(|error| format!("QMP's greeting: {error}"))?;
-        qmp.execute(r#"{"execute":"qmp_capabilities"}"#)?;
-        Ok(qmp)
-    }
-
-    /// Send one command and wait for its answer, passing over the events QEMU
-    /// sends in between.
-    fn execute(&mut self, command: &str) -> Result<(), String> {
-        writeln!(self.writer, "{command}").map_err(|error| format!("QMP: {error}"))?;
-        loop {
-            let mut line = String::new();
-            let read = self
-                .reader
-                .read_line(&mut line)
-                .map_err(|error| format!("QMP, answering {command}: {error}"))?;
-            if read == 0 {
-                return Err(format!("QMP closed before answering {command}"));
-            }
-            if line.contains("\"return\"") {
-                return Ok(());
-            }
-            if line.contains("\"error\"") {
-                return Err(format!("QMP refused {command}: {}", line.trim()));
-            }
-        }
-    }
-}
-
 /// What the machine's display shows now.
 ///
 /// # Errors
@@ -237,16 +174,6 @@ fn qcode(key: &str) -> Result<String, String> {
         return Err(format!("{key:?} is not a key QEMU names"));
     }
     Ok(format!(r#"{{"type":"qcode","data":"{key}"}}"#))
-}
-
-/// Press the machine's power button: ACPI's, which a guest shuts down
-/// cleanly on -- its filesystems committed and unmounted.
-///
-/// # Errors
-///
-/// When QEMU cannot be asked.
-pub fn power_button(socket: &Path) -> Result<(), String> {
-    Qmp::connect(socket)?.execute(r#"{"execute":"system_powerdown"}"#)
 }
 
 #[cfg(test)]

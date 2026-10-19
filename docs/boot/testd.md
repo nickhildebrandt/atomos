@@ -106,7 +106,7 @@ a carriage return is part of the field it is in.
 
 **A machine is given time to settle.** A claim about what the machine *does* —
 level three or four — that fails is asked again, once a second, until
-forty-five seconds after the daemon started; one about a file is asked once. A
+forty-five seconds after its round started; one about a file is asked once. A
 machine that was just started is still arriving — a lease on its way, a socket
 getting its network's name, a service binding it — and what is claimed is the
 machine it settles into, not the moment before. A claim that holds once holds;
@@ -276,6 +276,31 @@ again once mended. `held` is a claim that proves nothing, and `unmended` a
 breaker that is wrong — one that did not mend what it broke, or could not
 break it, as its kind says or by its module's commands; both make the exit
 status non-zero. `none` is a claim with no breaker, and why.
+
+### Asked again
+
+Where whoever runs the machine gives it a line to the daemon — a port of
+QEMU's virtio console named `org.atomos.testd`, which the machine has as
+`/dev/virtio-ports/org.atomos.testd` — the daemon reads it once it has said
+everything else, and answers this line with a round of its own:
+
+> ask
+
+A round is every claim answered again, with the same lines and the same
+settling as the first, after a line that numbers it from two:
+
+```
+TESTD round 2
+TESTD ok system:hostname/live [system.hostname:4]
+TESTD failed networks:up/private [networks.address:32]	nothing in the output matched "LOWER_UP"
+TESTD summary 40 answered, 1 failed, 45 elsewhere, 1 unbuilt
+```
+
+A claim answered in several rounds is answered by its last line, as one the
+journal says again is. A round is what a test asks for after doing something
+to the machine — a cable pulled and put back, a disk taken away, a restart —
+so that what is claimed is asked of the machine as it is then. Any other line
+is ignored, and a machine without the port answers once.
 
 ### As the prober
 
