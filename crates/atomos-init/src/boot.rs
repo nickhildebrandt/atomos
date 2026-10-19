@@ -241,6 +241,12 @@ pub const MODULE_DIRECTORY: &str = "/modules";
 /// The root filesystem, inside the initramfs.
 pub const IMAGE: &str = "/rootfs.squashfs";
 
+/// A test's parts, where an image fitted for a test carries them: an archive
+/// of their own beside the image's, the root's paths below it -- laid over
+/// the root before it is entered, so that the root tested is the one that
+/// ships (Q-184). The build's `deliver::TEST_LAYER`.
+pub const TEST_LAYER: &str = "/atomos/test";
+
 /// The candidates for the real init, in the order they are tried.
 ///
 /// A list rather than one path because the name differs between distributions

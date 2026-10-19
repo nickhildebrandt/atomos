@@ -68,6 +68,11 @@ const OS_RELEASE: &str = "/usr/lib/os-release";
 /// Where `atomos-init` looks for the image it mounts.
 const IMAGE_IN_THE_ARCHIVE: &str = "rootfs.squashfs";
 
+/// Where a test's parts are, in the archive written after the image's own:
+/// the paths below it are the root's, and `atomos-init` lays them over the
+/// root before it enters it -- its `boot::TEST_LAYER` (Q-184).
+pub const TEST_LAYER: &str = "atomos/test";
+
 /// Where `atomos-init` looks for drivers.
 const DRIVERS_IN_THE_ARCHIVE: &str = "modules";
 
@@ -740,19 +745,25 @@ impl Unfinished {
     }
 
     /// The finished file, with what was written to [`Self::root`] as the
-    /// root filesystem.
+    /// root filesystem -- and, for a test, `after` written after the image's
+    /// own archive: the test's parts, which the kernel unpacks beside it and
+    /// `atomos-init` lays over the root, so that the root filesystem tested is
+    /// byte for byte the one that ships (Q-184).
     ///
     /// # Errors
     ///
     /// [`Error`] for a root filesystem the archive cannot describe, or an
     /// image past what an EFI System Partition holds.
-    pub fn finish(self) -> Result<Vec<u8>, Error> {
+    pub fn finish(self, after: Option<&Initramfs>) -> Result<Vec<u8>, Error> {
         let Self {
             mut image,
             archive,
             uki,
         } = self;
         archive.close(&mut image)?;
+        if let Some(after) = after {
+            after.write(&mut image)?;
+        }
         Ok(uki.close(image)?)
     }
 }

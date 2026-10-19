@@ -411,3 +411,78 @@ fn nothing_can_be_beneath_a_file_or_a_link() {
         assert!(said.contains("not a directory"), "{said}");
     }
 }
+
+/// Every archive of an initramfs, read as the kernel reads them: one after
+/// another, zeros between them skipped, each over what came before.
+fn parse_every(mut bytes: &[u8]) -> (BTreeMap<String, Read>, Vec<usize>) {
+    let mut out = BTreeMap::new();
+    let (mut starts, mut offset) = (Vec::new(), 0);
+    loop {
+        let skipped = bytes.iter().take_while(|byte| **byte == 0).count();
+        bytes = &bytes[skipped..];
+        offset += skipped;
+        if bytes.is_empty() {
+            return (out, starts);
+        }
+        assert_eq!(offset % 4, 0, "a header where the kernel looks for one");
+        starts.push(offset);
+        out.extend(parse(bytes));
+        let trailer = find(bytes, b"TRAILER!!!").expect("an end");
+        let end = (trailer + b"TRAILER!!!\0".len()).div_ceil(4) * 4;
+        bytes = &bytes[end..];
+        offset += end;
+    }
+}
+
+#[test]
+fn an_archive_written_after_another_is_read_over_it() {
+    // A test's parts after the image's own archive: the second starts on a
+    // boundary of its own, and what it holds is there besides the first's.
+    let mut out = Vec::new();
+    let open = with_init()
+        .open(&mut out, "rootfs.squashfs", 0o444)
+        .expect("opened");
+    out.extend_from_slice(b"a root filesystem");
+    open.close(&mut out).expect("closed");
+    let first = out.len();
+    let mut layer = Initramfs::new();
+    layer
+        .add(
+            "atomos/test/usr/lib/atomos/atomos-testd",
+            0o755,
+            Content::File(b"testd".to_vec()),
+        )
+        .expect("added");
+    layer
+        .add(
+            "atomos/test/etc/systemd/system/multi-user.target.wants/atomos-testd.service",
+            0o777,
+            Content::Symlink("/etc/systemd/system/atomos-testd.service".to_owned()),
+        )
+        .expect("added");
+    layer.write(&mut out).expect("written");
+
+    assert_eq!(first % 512, 0, "the first ends on a boundary");
+    let (read, starts) = parse_every(&out);
+    assert_eq!(starts, [0, first]);
+    assert_eq!(read["init"].data, b"#!/init");
+    assert_eq!(read["rootfs.squashfs"].data, b"a root filesystem");
+    assert_eq!(
+        read["atomos/test/usr/lib/atomos/atomos-testd"].data,
+        b"testd"
+    );
+    assert_eq!(
+        read["atomos/test/usr/lib/atomos/atomos-testd"].mode,
+        0o100_755
+    );
+    assert_eq!(
+        read["atomos/test/etc/systemd/system/multi-user.target.wants/atomos-testd.service"].data,
+        b"/etc/systemd/system/atomos-testd.service"
+    );
+    assert_eq!(
+        read["atomos/test/etc"].mode & 0o170_000,
+        0o040_000,
+        "its parents made"
+    );
+    assert_eq!((out.len() - first) % 512, 0, "and it ends on one too");
+}

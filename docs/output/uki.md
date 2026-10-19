@@ -77,6 +77,14 @@ that starts it ([Q-021](../QUESTIONS.md)). It is one flag on the build and
 one enumeration in the delivery step rather than a second path through it —
 what a test proves is what an operator gets.
 
+**The root it boots is the one that ships, byte for byte** (Q-184). The test's
+parts are not in it: they are an archive of their own, written after the
+image's archive in the same initrd, below `atomos/test/`. The kernel unpacks
+both, and [`atomos-init`](../boot/atomos-init.md) lays the test's parts over the
+root before it enters it, where they land in the writable layer. The archive
+with the root filesystem in it is the same bytes with them as without
+(`crates/atomos-engine/tests/deliver.rs`).
+
 ## Why we write the PE ourselves
 
 [§3](../../CONTRIBUTING.md) forbids invoking an external command on any build

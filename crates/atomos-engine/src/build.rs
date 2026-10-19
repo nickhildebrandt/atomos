@@ -19,6 +19,7 @@ use atomos_config::Config;
 use atomos_config::expectations;
 use atomos_config::schema::{Artefact, Target};
 use atomos_config::warnings::{self, Said, Warning};
+use atomos_image::initramfs::{Content, Initramfs};
 use atomos_image::squashfs::{self, Zstd};
 use atomos_modulekit::rootfs;
 use atomos_modulekit::{Registry, Rootfs, Sandbox, Sources};
@@ -353,7 +354,7 @@ pub fn build(
         deliver::take_the_kernel(&mut assembled.rootfs).map_err(Error::from)
     })?;
 
-    fit_out(config, &mut assembled.rootfs, &delivery, &at)?;
+    let laid_over = fit_out(config, &mut assembled.rootfs, &delivery, &at)?;
 
     // The last moment at which "this is what will ship" is a true statement:
     // every step has run, the fitting is on, and nothing has been packed yet.
@@ -389,7 +390,7 @@ pub fn build(
         )
     })?;
     let bootable = progress::stage(watching, at.boot, || {
-        let bootable = unfinished.finish()?;
+        let bootable = unfinished.finish(laid_over.as_ref())?;
         // Signed last, whole: the signature covers every byte the firmware
         // loads, the root filesystem among them (Q-137).
         match delivery.signer {
@@ -688,84 +689,88 @@ fn codename(rootfs: &Rootfs) -> String {
         .unwrap_or_default()
 }
 
-/// Put the assertion daemon and the claims it answers into a test image.
+/// A test's parts: the assertion daemon, the claims it answers and its unit
+/// -- an archive of their own, which the kernel unpacks beside the image's
+/// and `atomos-init` lays over the root before it enters it (Q-184).
 ///
 /// Not a module, and deliberately: this is not part of the system the
 /// configuration describes. §5 says a shipped image contains neither this
-/// binary nor anything that talks to it, so it belongs to the fitting rather
-/// than to the build — and it goes in before the tree is packed, because a
-/// running machine can only read what the image it booted carries.
+/// binary nor anything that talks to it, and neither does the root a test
+/// boots: it is the one that ships, byte for byte, and what is tested is what
+/// ships.
 ///
 /// The unit is written here rather than through the unit module for the same
 /// reason, and because the hardening baseline is the wrong thing for it: a
 /// checker confined to what the hardening lets it see would be answering a
 /// different question from the one it was asked.
-fn fit_for_a_test(config: &Config, rootfs: &mut Rootfs, testd: &[u8]) -> Result<(), Error> {
-    let tree = |error: rootfs::PathError| Error::Fitting(Box::new(error));
-
+fn test_layer(config: &Config, rootfs: &Rootfs, testd: &[u8]) -> Result<Initramfs, Error> {
+    // Linked against the image's own libraries, which the root it is laid
+    // over has.
     deliver::loadable(rootfs, testd, "atomos-testd")?;
-    rootfs.write(DAEMON, testd, 0o755).map_err(tree)?;
-    rootfs
-        .write(
+    let at = |path: &str| format!("{}{path}", deliver::TEST_LAYER);
+    let unit = format!(
+        "[Unit]\n\
+         Description=Answer the claims this image was built from\n\
+         Documentation=file:///usr/share/doc/atomos/testd.md\n\
+         After=multi-user.target\n\
+         \n\
+         [Service]\n\
+         Type=oneshot\n\
+         RemainAfterExit=yes\n\
+         # On the console as well as in the journal: the harness reads a\n\
+         # serial line and cannot log in to ask.\n\
+         StandardOutput=journal+console\n\
+         StandardError=journal+console\n\
+         ExecStart={DAEMON} {CLAIMS}\n\
+         \n\
+         [Install]\n\
+         WantedBy=multi-user.target\n"
+    );
+    let mut layer = Initramfs::new();
+    for (path, mode, content) in [
+        (DAEMON, 0o755, Content::File(testd.to_vec())),
+        (
             CLAIMS,
-            expectations::wire::write(&expectations::derive(config)).as_bytes(),
             0o644,
-        )
-        .map_err(tree)?;
-    rootfs
-        .write(
+            Content::File(expectations::wire::write(&expectations::derive(config)).into_bytes()),
+        ),
+        (
             NETWORKS,
-            expectations::wire::networks(config).as_bytes(),
             0o644,
-        )
-        .map_err(tree)?;
-    rootfs
-        .write(WORLD, expectations::wire::world(config).as_bytes(), 0o644)
-        .map_err(tree)?;
-
-    rootfs
-        .write(
-            "/etc/systemd/system/atomos-testd.service",
-            format!(
-                "[Unit]\n\
-                 Description=Answer the claims this image was built from\n\
-                 Documentation=file:///usr/share/doc/atomos/testd.md\n\
-                 After=multi-user.target\n\
-                 \n\
-                 [Service]\n\
-                 Type=oneshot\n\
-                 RemainAfterExit=yes\n\
-                 # On the console as well as in the journal: the harness reads a\n\
-                 # serial line and cannot log in to ask.\n\
-                 StandardOutput=journal+console\n\
-                 StandardError=journal+console\n\
-                 ExecStart={DAEMON} {CLAIMS}\n\
-                 \n\
-                 [Install]\n\
-                 WantedBy=multi-user.target\n"
-            )
-            .as_bytes(),
+            Content::File(expectations::wire::networks(config).into_bytes()),
+        ),
+        (
+            WORLD,
             0o644,
-        )
-        .map_err(tree)?;
-    rootfs
-        .link(
+            Content::File(expectations::wire::world(config).into_bytes()),
+        ),
+        (TESTD_UNIT, 0o644, Content::File(unit.into_bytes())),
+        (
             "/etc/systemd/system/multi-user.target.wants/atomos-testd.service",
-            "/etc/systemd/system/atomos-testd.service",
-        )
-        .map_err(tree)?;
-    Ok(())
+            0o777,
+            Content::Symlink(TESTD_UNIT.to_owned()),
+        ),
+    ] {
+        layer
+            .add(&at(path), mode, content)
+            .map_err(|error| Error::from(deliver::Error::from(error)))?;
+    }
+    Ok(layer)
 }
 
+/// The test daemon's unit.
+const TESTD_UNIT: &str = "/etc/systemd/system/atomos-testd.service";
+
 /// What goes into the image once its steps have run and its kernel is out:
-/// the vault and the keyring, for a vault that opens at boot, and a test's
-/// daemon and claims.
+/// the vault and the keyring, for a vault that opens at boot -- and, apart
+/// from the image, a test's parts, which are answered as the archive laid
+/// over it.
 fn fit_out(
     config: &Config,
     rootfs: &mut Rootfs,
     delivery: &Delivery<'_>,
     at: &progress::At,
-) -> Result<(), Error> {
+) -> Result<Option<Initramfs>, Error> {
     match (delivery.vault, at.vault) {
         (Some(vaulted), Some(stage)) => {
             progress::stage(delivery.progress, stage, || {
@@ -775,12 +780,14 @@ fn fit_out(
         (None, None) => {}
         (_, stage) => return Err(Error::Vaulting(stage.is_some())),
     }
-    if let (deliver::Fitting::Test { testd }, Some(fitting)) = (delivery.fitting, at.fitting) {
-        progress::stage(delivery.progress, fitting, || {
-            fit_for_a_test(config, rootfs, testd)
-        })?;
+    match (delivery.fitting, at.fitting) {
+        (deliver::Fitting::Test { testd }, Some(fitting)) => {
+            progress::stage(delivery.progress, fitting, || {
+                test_layer(config, rootfs, testd).map(Some)
+            })
+        }
+        _ => Ok(None),
     }
-    Ok(())
 }
 
 /// Puts the vault into the image, with the keyring that opens it at boot and

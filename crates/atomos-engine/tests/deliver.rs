@@ -63,7 +63,7 @@ fn uki(
         },
     )?;
     unfinished.root().extend_from_slice(squashfs);
-    unfinished.finish()
+    unfinished.finish(None)
 }
 
 /// An image with a kernel in it, its configuration beside it, the stub, the
@@ -215,6 +215,59 @@ fn the_test_fitting_is_the_shipped_image_with_a_serial_line() {
     // (Q-094); a shipped one only when somebody signs that into it.
     assert!(tested.contains(" atomos.rescue"), "{tested:.300}");
     assert!(!shipped.contains("atomos.rescue"), "{shipped:.300}");
+}
+
+#[test]
+fn a_test_s_parts_follow_the_image_s_own_archive_and_change_nothing_in_it() {
+    // What is tested is what ships (Q-184): the archive with the root
+    // filesystem in it is the same bytes with a test's parts after it as
+    // without -- they are an archive of their own, which the kernel unpacks
+    // beside it.
+    let image = bootable(CAPABLE);
+    let initrd = |after: Option<&atomos_image::initramfs::Initramfs>| {
+        let ingredients = deliver::ingredients(&image, &kernel(), &init()).expect("ingredients");
+        let mut unfinished = deliver::start(
+            ingredients,
+            &kernel(),
+            &init(),
+            None,
+            Fitting::Test { testd: b"a daemon" },
+            false,
+            deliver::Testable {
+                claims: "",
+                networks: "",
+                world: "",
+            },
+        )
+        .expect("started");
+        unfinished.root().extend_from_slice(b"the root filesystem");
+        let uki = unfinished.finish(after).expect("an image");
+        atomos_image::uki::carried(&uki, atomos_image::uki::Section::Initrd)
+            .expect("an initrd")
+            .to_vec()
+    };
+    let mut layer = atomos_image::initramfs::Initramfs::new();
+    layer
+        .add(
+            &format!("{}/usr/lib/atomos/atomos-testd", deliver::TEST_LAYER),
+            0o755,
+            atomos_image::initramfs::Content::File(b"a daemon".to_vec()),
+        )
+        .expect("added");
+    let (alone, laid) = (initrd(None), initrd(Some(&layer)));
+    assert!(laid.len() > alone.len());
+    assert_eq!(
+        laid[..alone.len()],
+        alone[..],
+        "the image's own archive, unchanged"
+    );
+    let after = String::from_utf8_lossy(&laid[alone.len()..]).into_owned();
+    assert!(
+        after.starts_with("070701"),
+        "an archive of its own: {after:.40}"
+    );
+    assert!(after.contains("atomos/test/usr/lib/atomos/atomos-testd"));
+    assert!(after.contains("TRAILER!!!"));
 }
 
 #[test]
@@ -572,7 +625,7 @@ fn a_dynamic_init_takes_its_loader_and_its_libraries_out_of_the_image() {
     )
     .expect("started");
     unfinished.root().extend_from_slice(b"a root");
-    let uki = unfinished.finish().expect("an image");
+    let uki = unfinished.finish(None).expect("an image");
     let archive = String::from_utf8_lossy(&uki).into_owned();
     for path in [
         "lib64",

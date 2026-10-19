@@ -118,6 +118,25 @@ impl Initramfs {
         Ok(())
     }
 
+    /// Write the whole archive, uncompressed, at the end of `out`, and end
+    /// it.
+    ///
+    /// For an archive after another one: the kernel unpacks each archive of an
+    /// initramfs over what the ones before it left, and this one starts where
+    /// the one before it ended, at a boundary its header can be found on.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Path`] for an entry beneath a file or a link.
+    pub fn write(&self, out: &mut Vec<u8>) -> Result<(), Error> {
+        let mut writing = Writing::new(out);
+        writing.entries(self)?;
+        let start = writing.start;
+        pad_to(out, start, 4);
+        end(out, start);
+        Ok(())
+    }
+
     /// Write the archive, uncompressed, at the end of `out`, followed by the
     /// header of one more file whose contents are whatever the caller appends
     /// to `out` next. [`Open::close`] then records how much that was and ends

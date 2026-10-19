@@ -11,7 +11,12 @@ finds this, and runs it. What it does is short and in one order:
    error — it means the kernel was built with the driver rather than beside it.
 4. Put the [squashfs](../output/squashfs.md) behind a loop device and mount it
    read-only.
-5. Mount a tmpfs over it and stack an overlay, which is the writable layer.
+5. Mount a tmpfs over it and stack an overlay, which is the writable layer. In
+   an image fitted for a test, lay the test's parts over it — the assertion
+   daemon, its claims and its unit, which the initramfs carries in an archive
+   of their own below `/atomos/test` — written through the stack, so that they
+   land in the writable layer and the image stays as it ships
+   ([Q-184](../planning/decided.md#the-test-foundation)).
 6. Put the machine's ID into the new root's `/etc/machine-id`, from the ESP it
    booted from — or made there, where there is none
    ([below](#the-machines-id)).

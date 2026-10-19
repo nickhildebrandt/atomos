@@ -226,6 +226,7 @@ fn run() -> Result<(), Failure> {
 
     load_drivers()?;
     mount_root(options.upper_size)?;
+    lay_over_a_test()?;
     // Before systemd, which reads it first and is the last to whom it
     // matters (`machine-id(5)`); after the root, whose modules find the disk.
     machine_id::keep(Path::new(LOWER), Path::new(MERGED));
@@ -329,6 +330,52 @@ fn mount_root(upper_size: boot::UpperSize) -> Result<(), Failure> {
     .map_err(|error| Failure::new("stacking the writable layer over the image", error))
 }
 
+/// A test's parts over the root, where the image is fitted for a test: each
+/// written through the stack of the two, so that it lands in the writable
+/// layer and the image beneath stays as it ships (Q-184). An image without
+/// them -- every image that ships -- has nothing here.
+fn lay_over_a_test() -> Result<(), Failure> {
+    let layer = Path::new(boot::TEST_LAYER);
+    if !layer.is_dir() {
+        return Ok(());
+    }
+    let laid = lay(layer, Path::new(MERGED))
+        .map_err(|error| Failure::new("laying a test's parts over the root", error))?;
+    said(
+        &format!("atomos-init: a test's parts are laid over the root: {laid} of them\n"),
+        Priority::Info,
+    );
+    Ok(())
+}
+
+/// Everything below `from` written at the same place below `to`: directories
+/// made, files copied with their modes, links made again. How many there
+/// were.
+fn lay(from: &Path, to: &Path) -> std::io::Result<usize> {
+    use std::os::unix::fs::PermissionsExt as _;
+    let mut laid = 0;
+    for entry in std::fs::read_dir(from)? {
+        let entry = entry?;
+        let (source, target) = (entry.path(), to.join(entry.file_name()));
+        let kind = entry.file_type()?;
+        if kind.is_dir() {
+            std::fs::create_dir_all(&target)?;
+            laid += lay(&source, &target)?;
+        } else if kind.is_symlink() {
+            // What was there -- a package's own link -- gives way to the test's.
+            let _ = std::fs::remove_file(&target);
+            std::os::unix::fs::symlink(std::fs::read_link(&source)?, &target)?;
+            laid += 1;
+        } else {
+            std::fs::copy(&source, &target)?;
+            let mode = entry.metadata()?.permissions().mode() & 0o7777;
+            std::fs::set_permissions(&target, std::fs::Permissions::from_mode(mode))?;
+            laid += 1;
+        }
+    }
+    Ok(laid)
+}
+
 /// Move `/proc`, `/sys` and `/dev` into the new root rather than mounting them
 /// again there.
 ///
@@ -409,4 +456,54 @@ fn hand_over() -> Result<(), Failure> {
         "starting the real init",
         format!("none of them could be started -- {}", tried.join("; ")),
     ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::lay;
+
+    #[test]
+    fn a_test_s_parts_are_laid_over_what_is_there() {
+        use std::os::unix::fs::PermissionsExt as _;
+        let at = std::env::temp_dir().join(format!("atomos-init-lay-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&at);
+        let (layer, root) = (at.join("layer"), at.join("root"));
+        let wants = "etc/systemd/system/multi-user.target.wants";
+        std::fs::create_dir_all(layer.join("usr/lib/atomos")).expect("a directory");
+        std::fs::create_dir_all(layer.join(wants)).expect("a directory");
+        std::fs::create_dir_all(root.join(wants)).expect("a directory");
+        std::fs::write(layer.join("usr/lib/atomos/atomos-testd"), "testd").expect("a file");
+        std::fs::set_permissions(
+            layer.join("usr/lib/atomos/atomos-testd"),
+            std::fs::Permissions::from_mode(0o755),
+        )
+        .expect("its mode");
+        std::os::unix::fs::symlink(
+            "/etc/systemd/system/atomos-testd.service",
+            layer.join(wants).join("atomos-testd.service"),
+        )
+        .expect("a link");
+        // What the root has already: a file the layer does not touch, and a
+        // link where the layer has one of its own.
+        std::fs::write(root.join("etc/hostname"), "gw").expect("a file");
+        std::os::unix::fs::symlink("elsewhere", root.join(wants).join("atomos-testd.service"))
+            .expect("a link");
+
+        let laid = lay(&layer, &root).expect("laid");
+        let mode = std::fs::metadata(root.join("usr/lib/atomos/atomos-testd"))
+            .expect("there")
+            .permissions()
+            .mode();
+        let link =
+            std::fs::read_link(root.join(wants).join("atomos-testd.service")).expect("a link");
+        let hostname = std::fs::read_to_string(root.join("etc/hostname")).expect("still there");
+        let _ = std::fs::remove_dir_all(&at);
+        assert_eq!(laid, 2);
+        assert_eq!(mode & 0o7777, 0o755);
+        assert_eq!(
+            link,
+            std::path::Path::new("/etc/systemd/system/atomos-testd.service")
+        );
+        assert_eq!(hostname, "gw");
+    }
 }
