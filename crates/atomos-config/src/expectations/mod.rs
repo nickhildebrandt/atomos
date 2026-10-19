@@ -15,6 +15,7 @@
 //! rule tested only from the side that should succeed is not tested.
 
 mod base;
+mod bus;
 mod delivery;
 mod dns;
 mod drivers;
@@ -25,6 +26,7 @@ mod hardening;
 mod journal;
 mod kiosk;
 mod manuals;
+mod memory;
 mod mounts;
 mod networks;
 mod packages;
@@ -706,6 +708,8 @@ pub fn derive(config: &Config) -> Vec<Expectation> {
     out.extend(delivery::derive(config));
     out.extend(hardening::derive(config));
     out.extend(manuals::derive());
+    out.extend(bus::derive());
+    out.extend(memory::derive());
     out.extend(base::derive(config));
     out
 }

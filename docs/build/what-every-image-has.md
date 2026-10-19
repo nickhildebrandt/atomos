@@ -25,13 +25,15 @@ from ([the command line](../cli.md)).
 | `nftables` | The firewall, which is always on (§12) | [`firewall`](../modules/firewall.md) |
 | `man-db` | The manual, which an administrator on the console reads | [`manuals`](../modules/manuals.md) |
 | `console-setup` | The console's keymap; Debian leaves it to this package | [`keyboard`](../modules/keyboard.md) |
+| `dbus` | The system bus every service talks over (Q-165) | [`bus`](../modules/bus.md) |
+| `systemd-zram-generator` | Half the memory as compressed swap, made at every boot | [`memory`](../modules/memory.md) |
 
 ### Accounts
 
 The base image's — `root` and those `base-passwd` fixes — and the ones a
-package's script makes for itself, by name: `_chrony` on every image, and with
-the block that installs their package `sshd`, `dnsmasq`, `messagebus` (D-Bus,
-through NetworkManager), the groups `netdev` and `pipewire`. atomos writes
+package's script makes for itself, by name: `_chrony` and `messagebus`
+(D-Bus) on every image, and with the block that installs their package `sshd`,
+`dnsmasq`, the groups `netdev` and `pipewire`. atomos writes
 their ids from Debian's own lists, never from the build machine
 ([the accounts Debian makes](accounts.md), [decision
 0026](../decisions/0026-the-accounts-debian-makes.md)). atomos itself makes no
@@ -47,6 +49,7 @@ asks whether that stays).
 | `/etc/modprobe.d/90-atomos-blocklist.conf` | About eighty modules nothing atomos builds needs, refused | [`hardening`](../modules/hardening.md) |
 | `/etc/nftables.conf` | The ruleset: closed, and opened in single named points | [`firewall`](../modules/firewall.md) |
 | `/etc/chrony/conf.d/atomos.conf` | Where the clock comes from and whom it serves | [`time`](../modules/time.md) |
+| `/etc/systemd/zram-generator.conf` | Half the memory as compressed swap, zstd | [`memory`](../modules/memory.md) |
 | `/etc/systemd/journald.conf.d/` `syslog.conf`, `atomos.conf` | Everything in the journal, kept where and as long as decided | [`journal`](../modules/journal.md) |
 | `/etc/default/keyboard`, `/etc/vconsole.conf` | The keymap — `us` unless `system.keyboard` says | [`keyboard`](../modules/keyboard.md) |
 | `/etc/locale.conf`, `/etc/default/locale` | The locale — `C.UTF-8` unless `system.locale` says | [`locale`](../modules/locale.md) |
@@ -65,6 +68,8 @@ directories of units, among others ([the tree](../../crates/atomos-modulekit/src
 | --- | --- | --- |
 | `nftables.service` | enabled | [`firewall`](../modules/firewall.md) |
 | `chrony.service` | enabled, under a hardening drop-in | [`time`](../modules/time.md) |
+| `dbus.service` | as Debian ships and enables it, on every image now | [`bus`](../modules/bus.md) |
+| `systemd-zram-setup@zram0.service`, `dev-zram0.swap` | made at boot by the generator from its file | [`memory`](../modules/memory.md) |
 | `fstrim.timer` | left as Debian enables it | [`apt`](../modules/apt.md) |
 | `apt-daily.timer`, `apt-daily-upgrade.timer`, `dpkg-db-backup.timer`, `man-db.timer` | disabled: an image updates by being replaced | [`apt`](../modules/apt.md) |
 

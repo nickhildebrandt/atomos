@@ -1,0 +1,10 @@
+== /etc/systemd/zram-generator.conf  file, 0644, 0:0
+# Written by atomos: half the memory as compressed swap, zstd (round 14).
+# Changes here are replaced on the next build; change the configuration instead.
+[zram0]
+# Half the memory: what the root, the journal and every service without a
+# pool write is text, which compresses well.
+zram-size = ram / 2
+compression-algorithm = zstd
+# Before any other swap: memory that is compressed is still memory.
+swap-priority = 100

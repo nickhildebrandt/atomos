@@ -230,10 +230,28 @@ fn the_step_is_there_whatever_the_configuration_says() {
 
 // --- what is refused ---------------------------------------------------
 
+/// A sandbox that installs nothing and refuses only the firewall's package:
+/// every other step before it goes by, and the firewall's is asked alone.
+struct RefusingTheFirewall;
+
+impl atomos_modulekit::sandbox::Sandbox for RefusingTheFirewall {
+    fn run(
+        &self,
+        _: &mut atomos_modulekit::rootfs::Rootfs,
+        commands: &[Vec<String>],
+        _: &std::collections::BTreeMap<String, String>,
+    ) -> Result<(), atomos_modulekit::sandbox::Refusal> {
+        if commands.iter().flatten().any(|word| word == "nftables") {
+            return Err(atomos_modulekit::sandbox::Refusal(
+                "nftables could not be installed".to_owned(),
+            ));
+        }
+        Ok(())
+    }
+}
+
 #[test]
 fn a_build_that_cannot_install_the_firewall_fails_rather_than_shipping_without_one() {
-    use atomos_modulekit::sandbox::Refusing;
-
     let config = parse("gw.yaml", "name: gw\n").expect("the fixture parses");
     let registry = atomos_modules::registry().expect("it registers");
     let plan = plan::derive(&config, &registry, &Auxiliary::new()).expect("a plan");
@@ -244,7 +262,7 @@ fn a_build_that_cannot_install_the_firewall_fails_rather_than_shipping_without_o
         &registry,
         &mut image,
         &Sources::new("/nonexistent"),
-        &Refusing,
+        &RefusingTheFirewall,
         &Cache::none(),
     ) else {
         panic!("an image whose firewall could not be installed is not an image");

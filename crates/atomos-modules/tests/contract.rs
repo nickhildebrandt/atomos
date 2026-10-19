@@ -169,6 +169,18 @@ const ROWS: &[Row] = &[
         faults: Tests(BROKEN),
     },
     Row {
+        id: "bus",
+        oracle: Not("it installs Debian's daemon and writes nothing of its own"),
+        scenario: Tests(EVERY_IMAGE),
+        faults: Tests(BROKEN),
+    },
+    Row {
+        id: "memory",
+        oracle: Yet,
+        scenario: Tests(EVERY_IMAGE),
+        faults: Yet,
+    },
+    Row {
         id: "networkmanager",
         oracle: Tests(&["networkmanager_reads_the_settings_this_build_writes_for_it"]),
         scenario: Tests(&["a_router_serves_its_network_to_a_machine_on_it"]),

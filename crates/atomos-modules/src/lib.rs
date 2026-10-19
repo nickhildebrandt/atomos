@@ -17,6 +17,7 @@
 
 pub mod account;
 pub mod apt;
+pub mod bus;
 pub mod dnsmasq;
 pub mod drivers;
 pub mod dyndns;
@@ -32,6 +33,7 @@ pub mod keyring;
 pub mod kiosk;
 pub mod locale;
 pub mod manuals;
+pub mod memory;
 pub mod networkmanager;
 pub mod networks;
 pub mod packages;
@@ -85,6 +87,8 @@ pub fn registry() -> Result<Registry, atomos_modulekit::registry::Error> {
     registry.add(Box::new(users::Users))?;
     registry.add(Box::new(packages::Packages))?;
     registry.add(Box::new(manuals::Manuals))?;
+    registry.add(Box::new(bus::Bus))?;
+    registry.add(Box::new(memory::Memory))?;
     registry.add(Box::new(networkmanager::NetworkManager))?;
     registry.add(Box::new(networks::Networks))?;
     registry.add(Box::new(firewall::Firewall))?;

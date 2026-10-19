@@ -37,6 +37,11 @@ fn timezone() {
 }
 
 #[test]
+fn memory() {
+    built("name: gw\n").golden("memory", "memory/every-image");
+}
+
+#[test]
 fn locale() {
     built("name: gw\nsystem:\n  locale: de_DE.UTF-8\n").golden("locale", "locale/german");
 }
@@ -135,6 +140,7 @@ const WRITE_NOTHING: &[(&str, &str)] = &[
         "it installs packages: the kernel, the stub, the microcode",
     ),
     ("manuals", "it installs the manual's reader"),
+    ("bus", "it installs the system bus"),
     ("packages", "it installs what the configuration lists"),
     ("keyring", "it installs the libraries atomos-keyring links"),
 ];

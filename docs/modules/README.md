@@ -51,6 +51,8 @@ them.
 | [`drivers`](drivers.md) | The hardware a machine has, in five coarse categories: the packages a category needs, and for graphics the video path without a display server | `drivers` |
 | [`dnsmasq`](dnsmasq.md) | The one place a network this machine runs is served: DHCP, DNS, the clock, and where the machine asks about everything else | `networks`, and whatever serves a network later |
 | [`manuals`](manuals.md) | The documentation in the image is documentation somebody can read: the reader, and no nightly rebuild of an index nothing changes | Nothing — a machine where `man nft` does not work is not one this project builds |
+| [`bus`](bus.md) | The system bus every service talks over, Debian's `dbus`, on every image (Q-165) | Nothing — a machine without its bus is not one this project builds |
+| [`memory`](memory.md) | Half the memory as compressed swap, zRAM with zstd, made at every boot by systemd's generator | Nothing — a machine whose memory fills with what it wrote and stops is not one this project builds |
 | [`networkmanager`](networkmanager.md) | The one place the network backend is installed and settled: the keyfile plugin, and never a connection nobody declared | `networks`, and whatever brings up a network later |
 | [`networks`](networks.md) | What this machine is on each network, and — where its wiring is known — the profiles that bind each to its socket | `networks`, `dns` |
 | [`firewall`](firewall.md) | Closed on every machine, and the package that enforces it | Nothing — the firewall is not optional |

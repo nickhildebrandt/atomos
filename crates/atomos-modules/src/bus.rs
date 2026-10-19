@@ -1,0 +1,60 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! `bus` -- the system bus, on every image (Q-165).
+//!
+//! NetworkManager, logind, the keyring and `systemctl` itself talk over
+//! D-Bus, and until now an image had it only where a package that needs it
+//! happened to pull it in -- a machine whose bus is there because something
+//! else is, which is a dependency made in the shadow. Debian's own `dbus`,
+//! the reference daemon, on every image: one bus, one way.
+
+use atomos_config::Config;
+use atomos_modulekit::{Build, Error, Generated, Module, Step};
+
+use crate::apt::{self, Request};
+
+/// The name the configuration and the build log use.
+pub const ID: &str = "bus";
+
+/// Debian's system bus.
+const PACKAGE: &str = "dbus";
+
+/// The module.
+#[derive(Debug)]
+pub struct Bus;
+
+impl Module for Bus {
+    fn id(&self) -> &'static str {
+        ID
+    }
+
+    fn cache_epoch(&self) -> u64 {
+        crate::epochs::of(ID)
+    }
+
+    fn installs_packages(&self) -> bool {
+        crate::epochs::installs(ID)
+    }
+
+    fn after(&self) -> &'static [&'static str] {
+        &[apt::ID]
+    }
+
+    fn steps(&self, _: &Config, _: &Generated) -> Result<Vec<Step>, Error> {
+        // Not a field (§11b): a machine without the bus its services talk
+        // over is not one this project builds.
+        Ok(vec![apt::installing(
+            Step::new(ID, "Install the system bus (dbus)"),
+            [PACKAGE],
+        )])
+    }
+
+    fn run(&self, _: &Step, build: &mut Build<'_>) -> Result<(), Error> {
+        apt::install(
+            build,
+            &Request {
+                packages: vec![PACKAGE.to_owned()],
+            },
+        )
+    }
+}
