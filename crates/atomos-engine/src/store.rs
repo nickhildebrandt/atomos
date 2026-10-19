@@ -35,7 +35,7 @@ use atomos_modulekit::Rootfs;
 use atomos_oci::Digest;
 use atomos_oci::digest;
 
-use sha2::{Digest as _, Sha256};
+use openssl::sha::Sha256;
 
 use crate::keys::{self, Key};
 use crate::layer;
@@ -716,13 +716,13 @@ fn noted(name: &str, entry: &[u8]) -> [u8; NOTED] {
     // The name it is kept under first: an entry that ended up under another
     // name -- moved, or written over by a writer that took the wrong file --
     // is not that name's, however whole its bytes are.
-    whole.update((name.len() as u64).to_le_bytes());
+    whole.update(&(name.len() as u64).to_le_bytes());
     whole.update(name.as_bytes());
-    whole.update((entry.len() as u64).to_le_bytes());
+    whole.update(&(entry.len() as u64).to_le_bytes());
     for hash in &hashes {
         whole.update(hash);
     }
-    whole.finalize().into()
+    whole.finish()
 }
 
 /// How many cores there are, asked once: the answer is read out of the
@@ -787,11 +787,11 @@ fn token_source_under(registry: &str, repository: &str) -> String {
 fn named(fields: &[&[u8]]) -> String {
     let mut hasher = Sha256::new();
     for field in fields {
-        hasher.update((field.len() as u64).to_le_bytes());
+        hasher.update(&(field.len() as u64).to_le_bytes());
         hasher.update(field);
     }
     hasher
-        .finalize()
+        .finish()
         .iter()
         .fold(String::with_capacity(64), |mut out, byte| {
             use std::fmt::Write as _;

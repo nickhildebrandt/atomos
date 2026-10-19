@@ -16,8 +16,8 @@ use std::io::Write;
 use std::time::SystemTime;
 
 use atomos_modulekit::Rootfs;
+use openssl::sha::Sha256;
 use serde::Serialize;
-use sha2::{Digest as _, Sha256};
 
 use crate::upstream::Asked;
 
@@ -252,7 +252,7 @@ impl<'w, W: Write> Hashing<'w, W> {
 
     /// The SHA-256 of everything written, as hexadecimal.
     pub(crate) fn sha256(self) -> String {
-        hex(&self.hasher.finalize().into())
+        hex(&self.hasher.finish())
     }
 }
 
@@ -291,7 +291,7 @@ impl<W: Write> Write for Hashing<'_, W> {
 
 /// The SHA-256 of these bytes, as hexadecimal.
 pub(crate) fn digest(bytes: &[u8]) -> String {
-    hex(&Sha256::digest(bytes).into())
+    hex(&openssl::sha::sha256(bytes))
 }
 
 pub(crate) fn hex(bytes: &[u8; 32]) -> String {
@@ -307,7 +307,6 @@ pub(crate) fn hex(bytes: &[u8; 32]) -> String {
 #[cfg(test)]
 mod tests {
     use super::{Hashing, TOGETHER, hex};
-    use sha2::{Digest as _, Sha256};
     use std::io::Write as _;
 
     #[test]
@@ -322,7 +321,7 @@ mod tests {
         let _ = hashing.write(b"a tail").expect("written");
         let digest = hashing.sha256();
 
-        assert_eq!(digest, hex(&Sha256::digest(&out).into()));
+        assert_eq!(digest, hex(&openssl::sha::sha256(&out)));
         assert_eq!(out.len(), 8 + large.len() + 6);
     }
 }

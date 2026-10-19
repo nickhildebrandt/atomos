@@ -16,8 +16,6 @@
 
 use std::io::Read as _;
 
-use sha2::{Digest as _, Sha256};
-
 use crate::index::Catalogue;
 use crate::manifest::Package;
 use crate::store::Cache;
@@ -67,7 +65,7 @@ pub fn shell(catalogue: &Catalogue, cache: &Cache, fetch: Fetch<'_>) -> Result<S
         return Ok(Shell { program, package });
     }
     let deb = fetch(&entry.url)?;
-    if hex(&Sha256::digest(&deb)) != entry.sha256 {
+    if hex(&openssl::sha::sha256(&deb)) != entry.sha256 {
         return Err(format!(
             "{} is not the package the archive's index names",
             entry.url

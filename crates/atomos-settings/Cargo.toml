@@ -10,9 +10,9 @@ repository.workspace = true
 [dependencies]
 serde = { version = "1.0.229", features = ["derive"] }
 serde-saphyr = "1.3.0"
-# A network profile's uuid, derived rather than drawn (§13): the hash the build
-# already uses everywhere, and nothing of this project's.
-sha2 = "0.11.0"
+# A network profile's uuid, derived rather than drawn (§13): SHA-256,
+# OpenSSL's, the one cryptography library (decision 0040).
+openssl = "0.10.81"
 thiserror = "2.0.20"
 
 [lints]

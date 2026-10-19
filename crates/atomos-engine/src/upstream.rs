@@ -26,7 +26,7 @@ use std::time::SystemTime;
 
 use atomos_modulekit::upstream::{Archive, Release};
 use atomos_modulekit::{Registry, Rootfs};
-use sha2::{Digest as _, Sha256};
+use openssl::sha::Sha256;
 
 use crate::index::Index;
 use crate::openpgp::{Keyring, verify};
@@ -281,7 +281,7 @@ fn digest(
         match heard {
             Ok(one) => {
                 for line in &one.lines {
-                    hasher.update((line.len() as u64).to_le_bytes());
+                    hasher.update(&(line.len() as u64).to_le_bytes());
                     hasher.update(line.as_bytes());
                 }
                 said.add(one);
@@ -290,7 +290,7 @@ fn digest(
         }
     }
     if refused.is_empty() {
-        Ok((hasher.finalize().into(), said))
+        Ok((hasher.finish(), said))
     } else {
         Err(refused)
     }

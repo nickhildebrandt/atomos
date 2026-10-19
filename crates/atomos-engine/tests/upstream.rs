@@ -726,9 +726,8 @@ fn indexes_apt_kept_hold_the_state_established_only_while_they_say_it() {
 
 /// The SHA-256 of `bytes`, in hex.
 fn sha256(bytes: &[u8]) -> String {
-    use sha2::Digest as _;
     use std::fmt::Write as _;
-    sha2::Sha256::digest(bytes)
+    openssl::sha::sha256(bytes)
         .iter()
         .fold(String::with_capacity(64), |mut out, byte| {
             let _ = write!(out, "{byte:02x}");

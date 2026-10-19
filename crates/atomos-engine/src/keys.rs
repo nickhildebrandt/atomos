@@ -27,7 +27,7 @@
 //! module that answers with anything else.
 
 use atomos_modulekit::Step;
-use sha2::{Digest as _, Sha256};
+use openssl::sha::Sha256;
 
 /// The name a step's result is stored under.
 ///
@@ -43,7 +43,7 @@ impl Key {
     /// a root that could be produced by accident is a root that eventually is.
     #[must_use]
     pub fn root() -> Self {
-        Self(Sha256::digest(b"atomos layer 0").into())
+        Self(openssl::sha::sha256(b"atomos layer 0"))
     }
 
     /// The same key, for a step whose result also depends on the state of
@@ -57,9 +57,9 @@ impl Key {
     pub fn beyond(&self, state: &[u8; 32]) -> Self {
         let mut hasher = Sha256::new();
         hasher.update(b"atomos step beyond the build");
-        hasher.update(self.0);
+        hasher.update(&self.0);
         hasher.update(state);
-        Self(hasher.finalize().into())
+        Self(hasher.finish())
     }
 
     /// The bytes, for a caller that needs them rather than the rendering.
@@ -96,7 +96,7 @@ pub struct AuxInput {
 /// The digest of some bytes, for building an [`AuxInput`].
 #[must_use]
 pub fn digest(bytes: &[u8]) -> [u8; 32] {
-    Sha256::digest(bytes).into()
+    openssl::sha::sha256(bytes)
 }
 
 /// The key for one step, given what came before it.
@@ -121,10 +121,10 @@ pub fn derive(parent: Key, epoch: u64, step: &Step, aux: &[AuxInput]) -> Key {
         field(&mut hasher, &input.digest);
     }
 
-    Key(hasher.finalize().into())
+    Key(hasher.finish())
 }
 
 fn field(hasher: &mut Sha256, bytes: &[u8]) {
-    hasher.update((bytes.len() as u64).to_le_bytes());
+    hasher.update(&(bytes.len() as u64).to_le_bytes());
     hasher.update(bytes);
 }

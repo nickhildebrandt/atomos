@@ -12,7 +12,6 @@ use std::path::Path;
 
 use atomos_engine::index::{self, Index};
 use atomos_engine::store::Cache;
-use sha2::{Digest as _, Sha256};
 
 fn fixture(name: &str) -> Vec<u8> {
     std::fs::read(
@@ -25,7 +24,7 @@ fn fixture(name: &str) -> Vec<u8> {
 
 fn hex(bytes: &[u8]) -> String {
     use std::fmt::Write as _;
-    Sha256::digest(bytes)
+    openssl::sha::sha256(bytes)
         .iter()
         .fold(String::new(), |mut out, byte| {
             let _ = write!(out, "{byte:02x}");

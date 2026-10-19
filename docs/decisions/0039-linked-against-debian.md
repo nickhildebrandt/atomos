@@ -31,7 +31,7 @@ libraries Debian ships, as shared objects:**
 | liblzma | `liblzma5` (`liblzma-dev`) | `liblzma`, which asks `pkg-config` | `lzma-rust2`, in Rust |
 | zlib | `zlib1g` (`zlib1g-dev`) | `flate2`, feature `zlib` | `miniz_oxide`, in Rust |
 | jemalloc | `libjemalloc2` (`libjemalloc-dev`) | the linker, for `atomos` alone | `tikv-jemalloc-sys`'s bundled sources |
-| libcrypto, libssl | `libssl3t64` (`libssl-dev`) | `openssl`, as [W2](../planning/round-14.md#w2--dependencies-and-linking) moves it | `ring`, `rustls`, RustCrypto |
+| libcrypto, libssl | `libssl3t64` (`libssl-dev`) | `openssl` ([0040](0040-openssl-everywhere.md)) | `ring`, `rustls`, RustCrypto |
 | libdbus | `libdbus-1-3` (`libdbus-1-dev`) | `dbus`, as W2 moves it | `zbus`, in Rust |
 
 - **The build machine is Debian 13** (§2), with `ci/host-setup.sh`'s packages:

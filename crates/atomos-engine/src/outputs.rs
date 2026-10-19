@@ -18,7 +18,7 @@ use atomos_image::disk;
 /// What a file is to the formats written with holes in them.
 pub use atomos_image::sparse::Sink;
 use atomos_image::sparse::{Disk, Stretch};
-use sha2::{Digest as _, Sha256};
+use openssl::sha::Sha256;
 
 use crate::manifest;
 use crate::progress::{self, Progress};
@@ -242,7 +242,7 @@ fn digest(disk: &Disk<'_>, after: &[u8]) -> String {
         }
     }
     hasher.update(after);
-    manifest::hex(&hasher.finalize().into())
+    manifest::hex(&hasher.finish())
 }
 
 /// How the disk is laid out: the UKI on the ESP, and for a virtual machine a
@@ -496,7 +496,6 @@ vm:
     #[test]
     fn a_disk_with_holes_hashes_as_the_file_that_holds_it() {
         use atomos_image::sparse::{Disk, Extent};
-        use sha2::Digest as _;
         let extents = [
             Extent {
                 at: 0,
@@ -517,7 +516,7 @@ vm:
         whole.extend_from_slice(b"a footer");
         assert_eq!(
             digest(&disk, b"a footer"),
-            crate::manifest::hex(&sha2::Sha256::digest(&whole).into())
+            crate::manifest::hex(&openssl::sha::sha256(&whole))
         );
     }
 

@@ -335,7 +335,7 @@ impl Client {
             Version::Digest(digest) => digest::verified(&Digest::parse(digest)?, body)?,
             Version::Tag(_) => body,
         };
-        let rendered = render(&<sha2::Sha256 as sha2::Digest>::digest(&body));
+        let rendered = render(&openssl::sha::sha256(&body));
         Ok((manifest::read(&media_type, &body)?, rendered))
     }
 

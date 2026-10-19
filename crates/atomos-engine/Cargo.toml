@@ -32,7 +32,9 @@ ring = "0.17"
 rustix = { version = "1.1.5", features = ["thread", "mount", "process", "fs", "rand", "system"] }
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.145"
-sha2 = "0.11.0"
+# Every cache key, every package and output digest, every signature: OpenSSL,
+# the one cryptography library (decision 0040).
+openssl = "0.10.81"
 ssh-key = { version = "0.7.0-rc.11", default-features = false, features = ["alloc", "std"] }
 thiserror = "2.0.20"
 # The dates rcgen takes a certificate's validity as: already in the build

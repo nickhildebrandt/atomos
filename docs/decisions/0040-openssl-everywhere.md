@@ -1,0 +1,81 @@
+# 0040 — OpenSSL is the one cryptography library
+
+**Date:** 2026-10-19 · **Status:** accepted, being built — SHA-256 is
+OpenSSL's; the rest moves with [W2](../planning/round-14.md#w2--dependencies-and-linking) · **Paragraphs:** §3, §4 ·
+Q-163, Q-203, Q-204, Q-205; supersedes the cryptography of
+[0012](0012-the-vault-format.md), [0024](0024-a-verifier-of-our-own.md),
+[0033](0033-the-runtime-vault.md), [0035](0035-x25519-dalek.md),
+[0036](0036-rcgen.md), [0037](0037-authenticode.md) and
+[0038](0038-the-dyndns-program.md)
+
+## Context
+
+atomos had four implementations of cryptography in it: `ring` (signatures,
+HMAC, randomness), RustCrypto (`sha2`, `hkdf`, `argon2`, `chacha20poly1305`,
+`base64ct`), `rustls` for TLS, and the key and certificate writers on top of
+them (`rcgen`, `yasna`, `pem`, `time`, `ssh-key`, `x25519-dalek`). Each is
+good; together they are four places a flaw can be and four release
+schedules to follow, none of which Debian's security updates reach.
+
+The owner decided (Q-204, CONTRIBUTING §4): **OpenSSL, Debian's, is the one
+cryptography library** — in `atomos` and in every program it puts into an
+image; what OpenSSL can do, OpenSSL does (Q-205); and cryptography is never
+written here.
+
+## Decision
+
+**The `openssl` crate (rust-openssl), linked against Debian's libcrypto and
+libssl** ([0039](0039-linked-against-debian.md)), does every cryptographic
+operation:
+
+| What | Where | Was | Now |
+| --- | --- | --- | --- |
+| The vault's key derivation, Argon2id | `atomos-vault` | `argon2` | `openssl::kdf::argon2id` (OpenSSL 3.2 and later), the same parameters, lanes computed on threads |
+| The vault's seal | `atomos-vault` | `chacha20poly1305`, XChaCha20-Poly1305 | open: OpenSSL has no XChaCha20 ([Q-236](../QUESTIONS.md#q-236--the-vaults-cipher-which-openssl-does-not-have)) |
+| The runtime vault's key, HKDF-SHA256 | `atomos-vault` | `hkdf` | OpenSSL's HKDF |
+| base64 | `atomos-vault`, `atomos-dyndns` | `base64ct`, a decoder of our own | `openssl::base64` |
+| SHA-256 | config, settings, oci, engine, vault | `sha2` | `openssl::sha` |
+| The internal CA, X.509 | `atomos-engine` | `rcgen`, `time` | `openssl::x509`, P-384 (Q-202) |
+| Authenticode's signature | `atomos-engine` | `ring`, `yasna`, `pem` | `openssl::sign`, PEM by `openssl`; the `SignedData` structure stays ours |
+| Secure Boot's keys | `atomos keys secure-boot` | made elsewhere | `openssl::rsa`, RSA-2048 (Q-163, Q-202) |
+| The release files' signatures | `atomos-engine`'s OpenPGP verifier | `ring` | `openssl::sign::Verifier`; the packet reader stays ours |
+| SSH keys | `atomos-engine` | `ssh-key` | Ed25519 by `openssl::pkey`; OpenSSH's file written here |
+| WireGuard keys | `atomos-engine` | `x25519-dalek` | X25519 by `openssl::pkey` |
+| TSIG's HMAC-SHA256 and a message id | `atomos-dyndns` | `ring` | `openssl::sign`, `openssl::rand` |
+| HTTPS | `atomos-oci`, `atomos-dyndns` | `ureq` on `rustls` and `ring` | `ureq` on `native-tls`, which is OpenSSL on Linux, with Debian's trust store |
+
+**What stays ours is structure, never cryptography**: the OpenPGP packet
+reader, Authenticode's `SignedData`, OpenSSH's private key file, the vault's
+file format. Each is held to the standard tool that reads it — `gpgv` and
+`sqv`, `sbverify`, `ssh-keygen`, the vault's own vectors — in the tests.
+
+**The vault's key derivation does not change.** Argon2id with the same
+parameters and HKDF with the same labels give the same keys, which the tests
+hold with vaults written by the old code. Its cipher is the one thing OpenSSL
+does not have, XChaCha20-Poly1305's 192-bit nonce: what it becomes is
+[Q-236](../QUESTIONS.md#q-236--the-vaults-cipher-which-openssl-does-not-have),
+and until it is answered the vault keeps `chacha20poly1305` for it alone.
+
+## The alternatives
+
+- **Keep `ring` and RustCrypto, link OpenSSL beside them**: two libraries.
+  The owner ruled it out.
+- **`aws-lc-rs`**: a BoringSSL fork compiled into the binary — a third
+  library, and not Debian's.
+
+## What it costs
+
+- The crates `ring`, `rustls` (and its verifier), `argon2`, `blake2`,
+  `chacha20poly1305`, `hkdf`, `sha2`, `base64ct`, `rcgen`, `yasna`, `pem`,
+  `time`, `ssh-key`, `x25519-dalek` and what they bring leave the lock file;
+  `openssl`, `openssl-sys`, `native-tls` and `foreign-types` come in.
+- A few `unsafe`-free wrappers of our own around OpenSSL's API, where the
+  crate's names are not the ones this project speaks.
+
+## What checks it
+
+The existing tests of every operation, unchanged in what they expect: the
+vault's vectors and old vaults; the OpenPGP verifier against `gpgv` and
+`sqv`; Authenticode against `sbverify` and OVMF; the CA against `openssl
+verify`; SSH keys against `ssh-keygen -y`; WireGuard keys against RFC 7748's
+vectors and `wg pubkey`; TSIG against `nsupdate`.

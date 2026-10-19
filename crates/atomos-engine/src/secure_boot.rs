@@ -22,9 +22,9 @@
 //!   a key and a certificate that are not each other's make a signature no
 //!   firmware believes, discovered only at a boot that does not happen.
 
+use openssl::sha::Sha256;
 use ring::rand::SystemRandom;
 use ring::signature::{RSA_PKCS1_SHA256, RsaKeyPair};
-use sha2::{Digest as _, Sha256};
 use yasna::models::ObjectIdentifier;
 use yasna::{DERWriter, Tag};
 
@@ -126,7 +126,7 @@ impl Signer {
         for range in unsigned.covered() {
             hash.update(range);
         }
-        let signature = self.signed_data(&hash.finalize().into())?;
+        let signature = self.signed_data(&hash.finish())?;
         Ok(unsigned.signed(&signature)?)
     }
 
@@ -147,7 +147,7 @@ impl Signer {
                 set.next().write_sequence(|attribute| {
                     attribute.next().write_oid(&oid(MESSAGE_DIGEST));
                     attribute.next().write_set(|values| {
-                        values.next().write_bytes(&Sha256::digest(&content));
+                        values.next().write_bytes(&openssl::sha::sha256(&content));
                     });
                 });
             });

@@ -12,8 +12,6 @@
 //! An unverified layer is arbitrary code in the image, delivered over a
 //! connection somebody else terminates.
 
-use sha2::{Digest as _, Sha256};
-
 /// A digest as registries write it: `sha256:` and sixty-four hexadecimal
 /// characters.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -114,7 +112,7 @@ impl std::fmt::Display for Digest {
 /// [`Error::Mismatch`], which says nothing about what the bytes are — the
 /// useful fact is that they are not what was expected.
 pub fn verified(expected: &Digest, bytes: Vec<u8>) -> Result<Vec<u8>, Error> {
-    let actual: [u8; 32] = Sha256::digest(&bytes).into();
+    let actual: [u8; 32] = openssl::sha::sha256(&bytes);
     if actual == expected.bytes {
         return Ok(bytes);
     }

@@ -14,7 +14,8 @@ repository.workspace = true
 flate2 = { version = "1.1.10", default-features = false, features = ["zlib"] }
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.145"
-sha2 = "0.11.0"
+# Every blob is held to its SHA-256 digest: OpenSSL's (decision 0040).
+openssl = "0.10.81"
 tar = "0.4.46"
 thiserror = "2.0.20"
 # The one place in the project with network load (§14).
