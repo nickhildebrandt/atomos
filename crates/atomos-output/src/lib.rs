@@ -38,6 +38,21 @@ mod route;
 mod summary;
 
 pub use look::{duration, size};
+
+/// How one thing a command checked came out ([`Output::outcome`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Outcome {
+    /// It holds.
+    Held,
+    /// It does not.
+    Failed,
+    /// It is about what is not built yet.
+    Unbuilt,
+}
+
+/// How far an outcome is in from the edge: under the name of the step that
+/// asked it, past the step's mark and place.
+const OUTCOME_INDENT: usize = 5;
 pub use route::{Ended, Route};
 pub use summary::Summary;
 
@@ -161,6 +176,41 @@ impl Output {
     /// identifier (decision 0042).
     pub fn warning(&self, id: &str, text: &str) {
         self.labelled(&self.shared.look.warn(&format!("warning[{id}]:")), text);
+    }
+
+    /// One thing a command checked, said as soon as it is known -- a test's
+    /// claim as its answer arrives: its mark, what it is, and why where it did
+    /// not hold. Above whatever is drawn, under the step that asked it; on a
+    /// terminal cut where the terminal ends, as the summary at the end says in
+    /// full every one that did not hold.
+    pub fn outcome(&self, outcome: Outcome, what: &str, why: &str) {
+        let look = self.shared.look;
+        let mark = match outcome {
+            Outcome::Held => look.good(look::CHECK),
+            Outcome::Failed => look.bad(look::CROSS),
+            Outcome::Unbuilt => look.dim("-"),
+        };
+        let plain = if why.is_empty() {
+            what.to_owned()
+        } else {
+            format!("{what}: {why}")
+        };
+        let plain = if self.shared.drawn {
+            look::cut(&plain, self.width().saturating_sub(OUTCOME_INDENT + 2))
+        } else {
+            plain
+        };
+        // What it is as it is, why in the colour of how it came out -- what
+        // is left of either once it is cut.
+        let (named, rest) = plain.split_at(what.len().min(plain.len()));
+        let rest = match outcome {
+            Outcome::Failed => look.bad(rest),
+            Outcome::Held | Outcome::Unbuilt => look.dim(rest),
+        };
+        self.emit(&format!(
+            "{}{mark} {named}{rest}",
+            " ".repeat(OUTCOME_INDENT)
+        ));
     }
 
     /// Something worth knowing that is not wrong: a fact the command decided
@@ -329,11 +379,11 @@ fn terminal_width(stream: &impl std::os::fd::AsFd) -> usize {
 mod tests {
     //! What a command shows, read back as a log file would have it.
 
-    use std::sync::{Arc, Mutex};
+    use std::sync::{Arc, Mutex, PoisonError};
 
     use tracing_subscriber::layer::SubscriberExt as _;
 
-    use crate::{Ended, Output, Summary};
+    use crate::{Ended, Outcome, Output, Summary};
 
     /// What was said, as text.
     fn said(kept: &Arc<Mutex<Vec<u8>>>) -> String {
@@ -553,6 +603,44 @@ mod tests {
             lines[2].starts_with("\u{2502}          does not fit"),
             "{framed}"
         );
+    }
+
+    #[test]
+    fn an_outcome_is_its_mark_what_it_is_and_why_where_it_did_not_hold() {
+        let (output, kept) = Output::kept(false);
+        output.outcome(Outcome::Held, "ssh:reachable/private", "");
+        output.outcome(Outcome::Failed, "dns:reaches/9.9.9.9", "nothing matched");
+        output.outcome(Outcome::Unbuilt, "vault:sealed", "the installer seals it");
+        assert_eq!(
+            said(&kept),
+            "     \u{2713} ssh:reachable/private\n     \u{2717} dns:reaches/9.9.9.9: nothing \
+             matched\n     - vault:sealed: the installer seals it\n"
+        );
+    }
+
+    #[test]
+    fn an_outcome_is_cut_where_the_terminal_ends_and_coloured_after() {
+        let kept = Arc::new(Mutex::new(Vec::new()));
+        let output = Output::with(false, true, true, &crate::Sink::Kept(Arc::clone(&kept)));
+        output.outcome(
+            Outcome::Failed,
+            "services:ntp/dmz",
+            &"udp/123 does not answer ".repeat(20),
+        );
+        let drawn = kept.lock().unwrap_or_else(PoisonError::into_inner).clone();
+        let screen = crate::board::tests::screen(&drawn);
+        let line = screen
+            .iter()
+            .find(|line| line.contains("services:ntp/dmz"))
+            .expect("said");
+        assert!(
+            crate::look::width(line.trim_end()) <= output.width(),
+            "{line:?}"
+        );
+        assert!(line.trim_end().ends_with('\u{2026}'), "{line:?}");
+        // Red from the reason on, the claim itself as it is.
+        let text = String::from_utf8_lossy(&drawn);
+        assert!(text.contains("services:ntp/dmz\u{1b}["), "{text:?}");
     }
 
     #[test]

@@ -2051,6 +2051,9 @@ stage_mechanism() {
         # Every template the engine's cases record, rendered again by Jinja2
         # itself: Debian's python3-jinja2 (decision 0030).
         "atomos-jinja:python3/jinja2"
+        # The JUnit report atomos test writes, read by Python's XML parser as
+        # a CI's reader reads it.
+        "atomos-cli:python3:python_s_xml_reader"
     )
     local group
     for group in "${oracle_crates[@]}"; do

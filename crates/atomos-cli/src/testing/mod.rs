@@ -14,6 +14,7 @@ mod plan;
 mod qemu;
 mod report;
 
+use std::collections::BTreeMap;
 use std::io::Read as _;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -22,11 +23,33 @@ use anyhow::{Context as _, Result, anyhow, bail};
 use atomos_config::warnings::{self, Warning};
 use atomos_image::read::{self, Format};
 use atomos_image::uki::{self, Section};
-use atomos_output::{Output, Summary};
+use atomos_output::{Outcome, Output, Summary};
 
 use self::report::{Answer, Claim};
 use crate::build::Afterwards;
 use crate::{Wanted, Where};
+
+/// A report of a test for something else to read, and the file it is written
+/// to (`--report`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum Report {
+    /// JUnit's XML, which a CI reads.
+    Junit(PathBuf),
+}
+
+impl std::str::FromStr for Report {
+    type Err = String;
+
+    fn from_str(text: &str) -> std::result::Result<Self, String> {
+        match text.split_once('=') {
+            Some(("junit", file)) if !file.is_empty() => Ok(Self::Junit(PathBuf::from(file))),
+            _ => Err(format!(
+                "{text:?} is no report: there is one, junit=<file>, JUnit's XML written to that \
+                 file"
+            )),
+        }
+    }
+}
 
 /// How much of a file is read to tell a configuration from an image.
 const LOOKED_AT: usize = 4096;
@@ -38,6 +61,8 @@ pub(crate) struct Asked<'a> {
     pub(crate) memory: Option<u64>,
     /// The daemon laid over the image and over the prober.
     pub(crate) testd: Option<&'a PathBuf>,
+    /// A report of the test for something else to read.
+    pub(crate) report: Option<&'a Report>,
     /// What a build here is given -- the prober's, and the image's for a
     /// configuration: the cache, where the prober and the runs' files are
     /// kept too, the init, and for a configuration's image the keyring, the
@@ -100,7 +125,14 @@ pub(crate) fn test(path: &Path, asked: &Asked<'_>, output: &Output) -> Result<()
     let carried = carried(path)?;
     let handed = [artefact(carried.image.format)];
     let run = workspace(&crate::cache_root(asked.building.cache)?)?;
-    tested(path, &carried, &handed, &run, asked, output)
+    tested(
+        (path, &path.display().to_string()),
+        &carried,
+        &handed,
+        &run,
+        asked,
+        output,
+    )
 }
 
 /// Whether a file that starts with `start` is a configuration rather than an
@@ -139,8 +171,16 @@ fn built_then_tested(path: &Path, asked: &Asked<'_>, output: &Output) -> Result<
         Afterwards::Told,
     )?;
     let tested = match made.first.as_deref() {
-        Some(first) => carried(first)
-            .and_then(|carried| tested(first, &carried, &made.written, &run, asked, output)),
+        Some(first) => carried(first).and_then(|carried| {
+            tested(
+                (first, &path.display().to_string()),
+                &carried,
+                &made.written,
+                &run,
+                asked,
+                output,
+            )
+        }),
         None => Err(anyhow!(
             "{}: the build wrote no file a machine starts from, so there is nothing to test",
             path.display()
@@ -165,7 +205,7 @@ pub(crate) fn after_a_build(
 ) -> Result<()> {
     match testable(placed, &qemu::missing()) {
         Ok(path) => tested(
-            path,
+            (path, &path.display().to_string()),
             &carried(path)?,
             written,
             &workspace(&crate::cache_root(asked.building.cache)?)?,
@@ -205,16 +245,18 @@ fn testable<'a>(placed: Option<&'a Path>, missing: &[String]) -> Result<&'a Path
 
 /// Boot the image at `path` beside the prober and ask every claim it
 /// carries; the files of `written` are there. What both machines said is kept
-/// in `run`, which is removed when every claim held.
+/// in `run`, which is removed when every claim held. What is tested is called
+/// `display`: the image, or the configuration it was built from.
 fn tested(
-    path: &Path,
+    (path, display): (&Path, &str),
     carried: &Carried,
     written: &[&str],
     run: &Path,
     asked: &Asked<'_>,
     output: &Output,
 ) -> Result<()> {
-    let display = path.display().to_string();
+    let started = std::time::Instant::now();
+    let display = display.to_owned();
     let wired = !carried.wires.is_empty();
     let root = crate::cache_root(asked.building.cache)?;
     let testd = crate::shipped_program(asked.testd, crate::TESTD)?;
@@ -264,6 +306,11 @@ fn tested(
         .filter(|claim| matches!(claim.answer, Answer::Failed(_)))
         .count();
     output.summary(&summary(&display, plan::networks(&carried.wires), &claims));
+    // Whether every claim held or not: a CI reads it either way.
+    if let Some(Report::Junit(file)) = asked.report {
+        whole(file, &report::junit(&display, &claims, started.elapsed()))
+            .with_context(|| format!("writing the JUnit report to {}", file.display()))?;
+    }
     if prober_doubts_itself(&prober_said) {
         crate::reading::warn(
             output,
@@ -402,24 +449,32 @@ fn asked_by_both(
     };
     let mut running = route.run(starting, || image.start(run))?;
     let image_said = route.run(answering, || {
+        let mut telling = Telling::new(output, "TESTD ");
         last_said(
             &mut running,
             display,
             "the summary of its answers",
             ANSWERING,
             "TESTD ",
-            |said| report::summed_up(said, "TESTD "),
+            |said| {
+                telling.heard(said);
+                report::summed_up(said, "TESTD ")
+            },
         )
     })?;
     let prober_said = match (probing, prober_running.as_mut()) {
         (Some(step), Some(prober)) => route.run(step, || {
+            let mut telling = Telling::new(output, "TESTD probed ");
             last_said(
                 prober,
                 "the prober",
                 "the summary of what it asked",
                 PROBING,
                 "TESTD probed ",
-                |said| report::summed_up(said, "TESTD probed "),
+                |said| {
+                    telling.heard(said);
+                    report::summed_up(said, "TESTD probed ")
+                },
             )
         })?,
         _ => String::new(),
@@ -427,15 +482,64 @@ fn asked_by_both(
     Ok((image_said, prober_said))
 }
 
+/// What a daemon says, told a line per claim as each answer arrives (round
+/// 14's proposals for the user's side): what holds, what does not and why,
+/// what is not built. The summary at the end is the whole of it again.
+struct Telling<'a> {
+    output: &'a Output,
+    /// What the daemon's answers begin with on its serial line.
+    prefix: &'static str,
+    /// How much of what it said has been read: whole lines, up to here.
+    read: usize,
+    /// Each claim's answer as it was told, so that a line the journal says
+    /// again is told once -- and a claim answered again, differently, is
+    /// told again.
+    told: BTreeMap<String, Answer>,
+}
+
+impl<'a> Telling<'a> {
+    fn new(output: &'a Output, prefix: &'static str) -> Self {
+        Self {
+            output,
+            prefix,
+            read: 0,
+            told: BTreeMap::new(),
+        }
+    }
+
+    /// Tell what is new in `said`, all the daemon has said so far.
+    fn heard(&mut self, said: &str) {
+        let whole = said.rfind('\n').map_or(0, |end| end + 1);
+        for line in said.get(self.read..whole).unwrap_or_default().lines() {
+            let Some(claim) = report::answered(line, self.prefix) else {
+                continue;
+            };
+            if self.told.get(&claim.id) == Some(&claim.answer) {
+                continue;
+            }
+            let what = format!("{} [{}]", claim.id, claim.origin);
+            match &claim.answer {
+                Answer::Held => self.output.outcome(Outcome::Held, &what, ""),
+                Answer::Failed(why) => self.output.outcome(Outcome::Failed, &what, why),
+                Answer::Unbuilt(why) => self.output.outcome(Outcome::Unbuilt, &what, why),
+                Answer::Unasked(_) => {}
+            }
+            self.told.insert(claim.id, claim.answer);
+        }
+        self.read = self.read.max(whole);
+    }
+}
+
 /// Wait until a machine's daemon has said what `done` looks for -- or that it
-/// can ask nothing, which ends what it says as surely and is an error.
+/// can ask nothing, which ends what it says as surely and is an error. `done`
+/// is asked of all it has said each time it has said more.
 fn last_said(
     running: &mut qemu::Running,
     machine: &str,
     waiting_for: &str,
     patience: Duration,
     prefix: &str,
-    done: impl Fn(&str) -> bool,
+    mut done: impl FnMut(&str) -> bool,
 ) -> Result<String> {
     let said = running.until(waiting_for, patience, |said| {
         done(said) || report::could_not(said, prefix).is_some()
@@ -517,6 +621,14 @@ fn prober(
     let shipped = read::image(&disk)?;
     let fitted = fitted_for_a_test(root, &shipped.uki, testd)?;
     Ok((disk, fitted))
+}
+
+/// `text` written to `file` whole or not at all: a report cut short by a full
+/// disk would be read as one whose claims were fewer.
+fn whole(file: &Path, text: &str) -> std::io::Result<()> {
+    let mut partial = file.as_os_str().to_owned();
+    partial.push(".partial");
+    std::fs::write(&partial, text).and_then(|()| std::fs::rename(&partial, file))
 }
 
 /// A directory for this run's files -- the firmware's variables, the serial
@@ -707,7 +819,19 @@ mod tests {
 
     use std::path::Path;
 
-    use super::{a_configuration, summary, testable};
+    use super::{Report, a_configuration, summary, testable};
+
+    #[test]
+    fn a_report_is_its_format_and_the_file_it_goes_to() {
+        assert_eq!(
+            "junit=out/report.xml".parse(),
+            Ok(Report::Junit("out/report.xml".into()))
+        );
+        for refused in ["junit", "junit=", "json=x.json", "report.xml"] {
+            let said = refused.parse::<Report>().expect_err("refused");
+            assert!(said.contains("junit=<file>"), "{refused}: {said}");
+        }
+    }
 
     #[test]
     fn a_configuration_is_told_from_an_image_by_what_it_is() {

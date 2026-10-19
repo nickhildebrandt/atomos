@@ -152,6 +152,11 @@ enum Command {
         #[arg(long, requires = "for_a_test")]
         testd: Option<PathBuf>,
 
+        /// A report of the test for a CI to read, as `atomos test` writes
+        /// one. Refused without `--test`.
+        #[arg(long, value_name = "FORMAT=FILE", requires = "for_a_test")]
+        report: Option<testing::Report>,
+
         /// The program that opens this machine's vault at boot and holds it,
         /// for a configuration whose vault opens by its passphrase or by the
         /// hypervisor. Defaults to `atomos-keyring` beside this program.
@@ -202,6 +207,11 @@ enum Command {
         /// `atomos-testd` beside this program.
         #[arg(long)]
         testd: Option<PathBuf>,
+
+        /// A report of the test for a CI to read: `junit=<file>` writes
+        /// JUnit's XML to that file, whether every claim held or not.
+        #[arg(long, value_name = "FORMAT=FILE")]
+        report: Option<testing::Report>,
 
         /// For a configuration: the program that opens its vault at boot.
         /// Defaults to `atomos-keyring` beside this program.
@@ -379,6 +389,7 @@ fn run(cli: &Cli, output: &Output) -> Result<()> {
             fresh,
             for_a_test,
             testd,
+            report,
             keyring,
             dyndns,
         } => build_and_test(
@@ -398,6 +409,7 @@ fn run(cli: &Cli, output: &Output) -> Result<()> {
             } else {
                 Wanted::WhatShips
             },
+            report.as_ref(),
             output,
         ),
         Command::Test {
@@ -406,6 +418,7 @@ fn run(cli: &Cli, output: &Output) -> Result<()> {
             cache,
             init,
             testd,
+            report,
             keyring,
             dyndns,
             keys,
@@ -415,6 +428,7 @@ fn run(cli: &Cli, output: &Output) -> Result<()> {
             &testing::Asked {
                 memory: *memory,
                 testd: testd.as_ref(),
+                report: report.as_ref(),
                 building: Where {
                     output: None,
                     init: init.as_ref(),
@@ -461,6 +475,7 @@ fn build_and_test(
     asked: &Where<'_>,
     fresh: bool,
     wanted: Wanted<'_>,
+    report: Option<&testing::Report>,
     output: &Output,
 ) -> Result<()> {
     let made = build::build(
@@ -478,6 +493,7 @@ fn build_and_test(
             &testing::Asked {
                 memory: None,
                 testd,
+                report,
                 building: *asked,
             },
             output,

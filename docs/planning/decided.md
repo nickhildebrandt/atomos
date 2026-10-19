@@ -888,7 +888,8 @@ machine runs.
 - **The progress bar at the bottom goes**, and the last small bar in the
   download line too (Q-221): the line shows the bytes in words, "12.3 MiB of
   40.1 MiB", with the spinner.
-- **Every test's result as it comes**, the summary kept.
+- **Every test's result as it comes**, the summary kept. **Built**: a line per
+  claim as its answer arrives ([`atomos test`](../cli.md#atomos-test-file)).
 - **`atomos test <configuration>`** builds the test image itself. **Built**:
   it builds the image into the run's directory in the cache and tests the
   image made from it ([the command](../cli.md#a-configuration)).
@@ -933,7 +934,8 @@ machine runs.
   golden files, a pairwise generator over the schema, the environment as
   code, acceptance tests in parallel, test times measured, mutation tests,
   composition claims, the module author's fast inner loop — and on the user's
-  side the security scan by default and a report for a CI (`--report junit`);
+  side the security scan by default and a report for a CI (`--report junit`,
+  **built** as `--report junit=<file>`);
   A2 as P-15, P-27 and P-28 changed it; A4 with P-02's and P-03's corrections.
   They are kept in [round 14](round-14.md#the-analyses).
 - **Older decisions** (Q-227): the newer stands, and each older entry says what

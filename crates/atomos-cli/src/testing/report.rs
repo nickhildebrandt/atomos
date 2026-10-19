@@ -14,6 +14,7 @@
 //! forwards it. A claim answered twice is answered by its last line.
 
 use std::collections::BTreeMap;
+use std::fmt::Write as _;
 
 /// How a claim came out.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -126,35 +127,136 @@ pub(crate) fn could_not(said: &str, prefix: &str) -> Option<String> {
 /// `prefix` -- the image's `TESTD `, the prober's `TESTD probed ` -- and then
 /// what it found and the claim, `<id> [<origin>]`, and after a tab why.
 fn heard(said: &str, prefix: &str) -> BTreeMap<String, Said> {
-    let mut heard = BTreeMap::new();
-    for line in said.lines() {
-        let Some(at) = line.find(prefix) else {
-            continue;
+    said.lines()
+        .filter_map(|line| one(line, prefix))
+        .map(|(id, _, said)| (id, said))
+        .collect()
+}
+
+/// The claim one line answers, where it is a daemon's answer: its id, its
+/// origin and what was found.
+fn one(line: &str, prefix: &str) -> Option<(String, String, Said)> {
+    let rest = &line[line.find(prefix)? + prefix.len()..];
+    let (found, rest) = rest.split_once(' ')?;
+    let (claim, why) = rest.split_once('\t').unwrap_or((rest, ""));
+    let (id, origin) = claim.split_once(" [")?;
+    let why = why.trim_end().to_owned();
+    let said = match found {
+        "ok" => Said::Ok,
+        "failed" => Said::Failed(why),
+        "elsewhere" => Said::Elsewhere(why),
+        "unbuilt" => Said::Unbuilt(why),
+        _ => return None,
+    };
+    Some((
+        id.to_owned(),
+        origin.trim_end().trim_end_matches(']').to_owned(),
+        said,
+    ))
+}
+
+/// The answer one line of a daemon's gives a claim, as it arrives: none for
+/// a line that is no answer, or says the claim is asked elsewhere -- the
+/// prober answers that one.
+pub(crate) fn answered(line: &str, prefix: &str) -> Option<Claim> {
+    let (id, origin, said) = one(line, prefix)?;
+    let answer = match said {
+        Said::Ok => Answer::Held,
+        Said::Failed(why) => Answer::Failed(why),
+        Said::Unbuilt(why) => Answer::Unbuilt(why),
+        Said::Elsewhere(_) => return None,
+    };
+    Some(Claim { id, origin, answer })
+}
+
+/// The claims and their answers as a JUnit report, which a CI reads (round
+/// 14's proposals for the user's side): one test case per claim, by its id,
+/// in a class of its kind -- the part of its id before the colon. One that
+/// does not hold is a failure with why and where it was declared; one not
+/// asked or about what is not built is skipped, saying which.
+///
+/// A case's name is the claim's id alone, which stays the same from one run to
+/// the next while the line it was declared on moves: a CI keeps a test's
+/// history by its name.
+pub(crate) fn junit(image: &str, claims: &[Claim], took: std::time::Duration) -> String {
+    let count = |kind: fn(&Answer) -> bool| claims.iter().filter(|c| kind(&c.answer)).count();
+    let failures = count(|answer| matches!(answer, Answer::Failed(_)));
+    let skipped = count(|answer| matches!(answer, Answer::Unasked(_) | Answer::Unbuilt(_)));
+    let attributes = format!(
+        "tests=\"{}\" failures=\"{failures}\" errors=\"0\" skipped=\"{skipped}\" time=\"{:.3}\"",
+        claims.len(),
+        took.as_secs_f64()
+    );
+    let mut out = format!(
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<testsuites name=\"atomos test\" \
+         {attributes}>\n  <testsuite name=\"{}\" {attributes}>\n",
+        escaped(image)
+    );
+    for claim in claims {
+        let kind = claim
+            .id
+            .split_once(':')
+            .map_or(claim.id.as_str(), |(kind, _)| kind);
+        let case = format!(
+            "    <testcase classname=\"{}\" name=\"{}\"",
+            escaped(kind),
+            escaped(&claim.id)
+        );
+        let declared = format!("declared at {}", claim.origin);
+        let inside = match &claim.answer {
+            Answer::Held => None,
+            Answer::Failed(why) => Some(format!(
+                "<failure message=\"{}\">{}</failure>",
+                escaped(why),
+                escaped(&declared)
+            )),
+            Answer::Unasked(why) => Some(format!(
+                "<skipped message=\"{}\"/>",
+                escaped(&format!("not asked: {why}"))
+            )),
+            Answer::Unbuilt(why) => Some(format!(
+                "<skipped message=\"{}\"/>",
+                escaped(&format!("not built: {why}"))
+            )),
         };
-        let rest = &line[at + prefix.len()..];
-        let Some((found, rest)) = rest.split_once(' ') else {
-            continue;
+        // Into a string, which cannot fail to be written to.
+        let _ = match inside {
+            None => writeln!(out, "{case}/>"),
+            Some(inside) => writeln!(out, "{case}>\n      {inside}\n    </testcase>"),
         };
-        let (claim, why) = rest.split_once('\t').unwrap_or((rest, ""));
-        let Some((id, _origin)) = claim.split_once(" [") else {
-            continue;
-        };
-        let why = why.trim_end().to_owned();
-        let said = match found {
-            "ok" => Said::Ok,
-            "failed" => Said::Failed(why),
-            "elsewhere" => Said::Elsewhere(why),
-            "unbuilt" => Said::Unbuilt(why),
-            _ => continue,
-        };
-        heard.insert(id.to_owned(), said);
     }
-    heard
+    out.push_str("  </testsuite>\n</testsuites>\n");
+    out
+}
+
+/// Text as XML holds it in an attribute or between tags: the five that mean
+/// something escaped, and what XML 1.0 cannot hold at all -- a control
+/// character but the tab and the line breaks -- as the replacement character.
+fn escaped(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for character in text.chars() {
+        match character {
+            '&' => out.push_str("&amp;"),
+            '<' => out.push_str("&lt;"),
+            '>' => out.push_str("&gt;"),
+            '"' => out.push_str("&quot;"),
+            '\'' => out.push_str("&apos;"),
+            '\t' | '\n' | '\r' => {
+                let _ = write!(out, "&#{};", u32::from(character));
+            }
+            // What XML 1.0 has no character for.
+            control if control.is_control() || matches!(control, '\u{fffe}' | '\u{ffff}') => {
+                out.push('\u{fffd}');
+            }
+            other => out.push(other),
+        }
+    }
+    out
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{Answer, answers, could_not, summed_up};
+    use super::{Answer, Claim, answered, answers, could_not, junit, summed_up};
 
     const CLAIMS: &str = "system:hostname/live\t4\tsystem.hostname:4\tcommand-contains\tgw\thostname\n\
         dns:reaches/9.9.9.9\t4\tdns.upstream:12\tdns-resolves\ta.root-servers.net\n\
@@ -297,6 +399,135 @@ mod tests {
         assert!(
             !summed_up("TESTD ok a [b]\nTESTD summary 72", "TESTD "),
             "a line not yet ended"
+        );
+    }
+
+    #[test]
+    fn each_line_is_an_answer_as_it_arrives_but_one_asked_elsewhere() {
+        let said = |line: &str| answered(line, "TESTD ");
+        assert_eq!(
+            said(
+                "[ 12.0] atomos-testd[431]: TESTD failed dns:reaches/9.9.9.9 [dns.upstream:12]\tnothing matched"
+            ),
+            Some(Claim {
+                id: "dns:reaches/9.9.9.9".to_owned(),
+                origin: "dns.upstream:12".to_owned(),
+                answer: Answer::Failed("nothing matched".to_owned()),
+            })
+        );
+        assert_eq!(
+            said("TESTD ok system:hostname/live [system.hostname:4]").map(|claim| claim.answer),
+            Some(Answer::Held)
+        );
+        assert_eq!(
+            said("TESTD elsewhere ssh:reachable/private [ssh.reachable_from:20]\tfrom a network"),
+            None,
+            "the prober answers it"
+        );
+        assert_eq!(said("TESTD summary 1 answered, 1 failed"), None);
+        assert_eq!(said("Welcome to gw!"), None);
+        assert_eq!(
+            answered(
+                "TESTD probed ok ssh:reachable/private [ssh.reachable_from:20]",
+                "TESTD probed "
+            )
+            .map(|claim| claim.answer),
+            Some(Answer::Held)
+        );
+    }
+
+    /// The claims of [`CLAIMS`] as the image and the prober answered them.
+    fn answered_claims() -> Vec<Claim> {
+        answers(CLAIMS, IMAGE, PROBER, &["qcow2"])
+    }
+
+    #[test]
+    fn a_junit_report_has_a_case_per_claim_and_says_what_did_not_hold() {
+        let report = junit(
+            "gw <1>.qcow2",
+            &answered_claims(),
+            std::time::Duration::from_millis(61_250),
+        );
+        assert!(report.starts_with("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"));
+        assert!(
+            report.contains(
+                "<testsuite name=\"gw &lt;1&gt;.qcow2\" tests=\"8\" failures=\"2\" errors=\"0\" \
+                 skipped=\"3\" time=\"61.250\">"
+            ),
+            "{report}"
+        );
+        assert!(report.contains(
+            "<testcase classname=\"dns\" name=\"dns:reaches/9.9.9.9\">\n      <failure \
+             message=\"nothing matched\">declared at dns.upstream:12</failure>"
+        ));
+        assert!(report.contains("<testcase classname=\"system\" name=\"system:hostname/live\"/>"));
+        assert!(report.contains("<skipped message=\"not built: the TPM&apos;s seal waits"));
+        assert!(report.contains("<skipped message=\"not asked: about the raw"));
+    }
+
+    #[test]
+    fn what_xml_cannot_hold_is_replaced_and_what_it_can_is_escaped() {
+        let claims = [Claim {
+            id: "a:b".to_owned(),
+            origin: "x:1".to_owned(),
+            answer: Answer::Failed("<&\"'>\t\u{1}\u{ffff}".to_owned()),
+        }];
+        let report = junit("gw", &claims, std::time::Duration::ZERO);
+        assert!(
+            report.contains("message=\"&lt;&amp;&quot;&apos;&gt;&#9;\u{fffd}\u{fffd}\""),
+            "{report}"
+        );
+    }
+
+    #[test]
+    #[ignore = "an oracle: needs python3, and the mechanism stage runs it"]
+    fn python_s_xml_reader_reads_the_junit_report_as_it_was_meant() {
+        // What a CI's reader finds in it: Python's own XML parser, asked for
+        // the counts and every case's outcome.
+        let mut claims = answered_claims();
+        claims.push(Claim {
+            id: "odd:text".to_owned(),
+            origin: "x:1".to_owned(),
+            answer: Answer::Failed("<&\"'>\t\u{1}\u{ffff} caf\u{e9}".to_owned()),
+        });
+        let report = junit("gw.qcow2", &claims, std::time::Duration::from_secs(3));
+        let file = std::env::temp_dir().join(format!("atomos-junit-{}.xml", std::process::id()));
+        std::fs::write(&file, &report).expect("written");
+        let out = std::process::Command::new("python3")
+            .arg("-c")
+            .arg(
+                "import sys, xml.etree.ElementTree as t\n\
+                 root = t.parse(sys.argv[1]).getroot()\n\
+                 suite = root.find('testsuite')\n\
+                 print(suite.get('tests'), suite.get('failures'), suite.get('skipped'))\n\
+                 for case in suite:\n\
+                 \x20   kind = 'failure' if case.find('failure') is not None else \
+                 'skipped' if case.find('skipped') is not None else 'held'\n\
+                 \x20   print(case.get('classname'), case.get('name'), kind)\n\
+                 print(repr(suite[-1].find('failure').get('message')))\n",
+            )
+            .arg(&file)
+            .output()
+            .expect("python3 runs");
+        let _ = std::fs::remove_file(&file);
+        let said = String::from_utf8_lossy(&out.stdout).into_owned();
+        assert!(
+            out.status.success(),
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        let lines: Vec<&str> = said.lines().collect();
+        assert_eq!(lines[0], "9 3 3", "{said}");
+        assert!(lines.contains(&"dns dns:reaches/9.9.9.9 failure"), "{said}");
+        assert!(
+            lines.contains(&"system system:hostname/live held"),
+            "{said}"
+        );
+        assert!(lines.contains(&"vault vault:sealed skipped"), "{said}");
+        assert_eq!(
+            lines.last().copied(),
+            Some("'<&\"\\'>\\t\u{fffd}\u{fffd} caf\u{e9}'"),
+            "{said}"
         );
     }
 }

@@ -248,7 +248,7 @@ impl Running {
         &mut self,
         waiting_for: &str,
         patience: Duration,
-        enough: impl Fn(&str) -> bool,
+        mut enough: impl FnMut(&str) -> bool,
     ) -> Result<String> {
         let deadline = Instant::now() + patience;
         loop {

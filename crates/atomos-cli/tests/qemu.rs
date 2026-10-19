@@ -2601,10 +2601,13 @@ fn a_build_with_test_places_what_ships_and_then_tests_it() {
     let at = workspace("build-and-test");
     let configuration = at.join("tested.atomos.yaml");
     std::fs::write(&configuration, TESTED_CONFIGURATION).expect("a writable configuration");
+    let report = at.join("report.xml");
     let out = atomos_build(&at, &configuration.display().to_string(), None)
         .arg("--test")
         .arg("--testd")
         .arg(shipped("atomos-testd"))
+        .arg("--report")
+        .arg(format!("junit={}", report.display()))
         .output()
         .expect("atomos runs");
     let said = format!(
@@ -2626,6 +2629,16 @@ fn a_build_with_test_places_what_ships_and_then_tests_it() {
         "every file the build placed is there, the UKI beside the disk tested:\n{said}"
     );
     assert!(!said.contains("warning[not-tested]"), "{said}");
+    // Each claim as its answer arrived, and the report a CI reads.
+    assert!(
+        said.contains("     \u{2713} hardening:ptrace [hardening:-]\n"),
+        "{said}"
+    );
+    let report = std::fs::read_to_string(&report).expect("the JUnit report");
+    assert!(
+        report.contains("<testsuites name=\"atomos test\"") && report.contains(" failures=\"0\" "),
+        "{report}"
+    );
 
     let uki = std::fs::read(output(&at, "efi")).expect("the UKI");
     let cmdline =
@@ -2671,11 +2684,18 @@ fn a_build_with_test_places_what_ships_and_then_tests_it() {
         .count();
     assert_eq!(kept, 1, "the image made for the test, in the cache");
 
+    tested_elsewhere_it_places_nothing(&at, &configuration);
+}
+
+/// `atomos test` of `configuration`, copied to a directory of its own: the
+/// image it describes built into the cache under `at`, tested, and nothing
+/// placed beside it or left in the cache once it passed.
+fn tested_elsewhere_it_places_nothing(at: &Path, configuration: &Path) {
     let elsewhere = at.join("elsewhere");
     std::fs::create_dir_all(&elsewhere).expect("a directory of its own");
     let moved = elsewhere.join("tested.atomos.yaml");
-    std::fs::copy(&configuration, &moved).expect("the configuration");
-    let (said, passed) = atomos_test(&moved, &at);
+    std::fs::copy(configuration, &moved).expect("the configuration");
+    let (said, passed) = atomos_test(&moved, at);
     assert!(passed, "the configuration's image did not pass:\n{said}");
     assert!(
         said.contains("Build complete") && said.contains("Test passed"),

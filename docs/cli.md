@@ -483,6 +483,7 @@ then they are the operator's, made with OpenSSL.
 | `--fresh` | Do every step again and fetch everything again — the base image and every package. What the steps produce is kept, so the next build is warm; the packages are fetched past the shared package cache and not kept in it ([the sandbox](build/sandbox.md)) |
 | `--test` | Then test what it built, as [`atomos test`](#atomos-test-file) does, on the first file it placed ([built, then tested](#built-then-tested)) |
 | `--testd` | The daemon laid over the image for its test, and over the prober. Defaults to `atomos-testd` beside this program; refused without `--test` |
+| `--report junit=<file>` | The test's report for a CI, as [`atomos test`](#atomos-test-file) writes it; refused without `--test` |
 | `--keyring` | The program that opens the machine's vault at boot and holds it, for a vault that opens by its passphrase or by the hypervisor ([the keyring](boot/atomos-keyring.md)). Defaults to `atomos-keyring` beside this program |
 | `--dyndns` | The program that keeps the instance's domain pointing at the machine, for a configuration with a `dyndns` block ([dyndns](modules/dyndns.md)). Defaults to `atomos-dyndns` beside this program |
 
@@ -573,7 +574,12 @@ Build /home/nick/.cache/atomos/prober/prober.atomos.yaml · 33 steps
 Test gw.qcow2 · 4 steps
  ✓ [1/4] Start the prober on 3 wires                                                           6.0 s
  ✓ [2/4] Start gw.qcow2                                                                        0.0 s
+     ✓ system:hostname/live [system.hostname:4]
+     ✓ hardening:ptrace [hardening:-]
+     ...
  ✓ [3/4] Wait for its answers to what is asked from inside                                    16.8 s
+     ✓ ssh:reachable/private [ssh.reachable_from:20]
+     ...
  ✓ [4/4] Wait for the prober's answers from every network                                     36.6 s
 ┌─ Test passed ────────────────────────────────────────────────────────────────────────────────────┐
 │ Image      gw.qcow2                                                                              │
@@ -585,6 +591,17 @@ Test gw.qcow2 · 4 steps
 │ Not built  0                                                                                     │
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘
 ```
+
+**Each answer as it arrives** is a line of its own, under the step that waits
+for it: `✓` for a claim that holds, `✗` and why for one that does not, `-` and
+why for one about what is not built yet, each with the declaration it came
+from. On a terminal a line is cut where the terminal ends; the summary at the
+end says every claim that did not hold in full, and with `--report
+junit=<file>` the whole of it is written as JUnit's XML for a CI to read —
+a case per claim, named by its id, which stays the same from one run to the
+next; a failure with why and where it was declared; a claim not asked or not
+built skipped, saying which. The report is written whether the test passed or
+not, whole or not at all.
 
 **Any file a build wrote**, built on this machine or another: the UKI, or a
 disk in any of the four formats. What is asked travels in the image — its UKI
@@ -646,6 +663,7 @@ that is removed.
 | `--memory <MiB>` | The image's memory, instead of twice its UKI and a gibibyte |
 | `--cache <dir>` | Where the prober is built and kept, and a run's files; the user cache when not said |
 | `--init <file>`, `--testd <file>` | The init the prober is built with, and the daemon laid over it and over the image; beside this program when not said |
+| `--report junit=<file>` | JUnit's XML of every claim and its answer, for a CI to read |
 | `--keyring`, `--dyndns`, `--keys`, `--settings` | For a configuration, what [`atomos build`](#atomos-build-config) takes them for |
 
 **What it needs** is QEMU, Debian's OVMF firmware, and KVM — the ninth
