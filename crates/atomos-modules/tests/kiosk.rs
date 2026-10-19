@@ -92,6 +92,27 @@ fn a_machine_without_a_kiosk_shows_nothing() {
 }
 
 #[test]
+fn what_the_kiosk_keeps_is_in_memory_of_its_own_mounted_before_it_starts() {
+    // The browser's profile and cache, bounded at a tenth of the memory,
+    // where on the writable layer it would be bounded by the layer (Q-229):
+    // and the kiosk not started on the layer underneath.
+    let image = build(&kiosk(""), &Recording::default());
+    let unit = text(&image, UNIT);
+    assert!(
+        unit.contains("RequiresMountsFor=/var/lib/atomos-kiosk\n"),
+        "{unit}"
+    );
+    let mount = text(&image, "/etc/systemd/system/var-lib-atomos\\x2dkiosk.mount");
+    for line in [
+        "What=tmpfs\n",
+        "Where=/var/lib/atomos-kiosk\n",
+        "Options=nodev,nosuid,size=10%%,mode=0700\n",
+    ] {
+        assert!(mount.contains(line), "{line:?} in:\n{mount}");
+    }
+}
+
+#[test]
 fn the_kiosk_installs_what_shows_it_and_its_languages_only_where_they_are_needed() {
     for (system, languages) in [
         ("system:\n  locale: de_DE.UTF-8\n", true),

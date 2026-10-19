@@ -666,8 +666,18 @@ fn a_kiosk_is_claimed_running_showing_its_page_and_confined_as_a_browser() {
             "kiosk:shows",
             "kiosk:as",
             "kiosk:display",
-            "kiosk:hardened"
+            "kiosk:hardened",
+            "kiosk:kept"
         ]
+    );
+    // What it keeps, in a file system of its own, a tenth of the memory.
+    let Check::CommandSucceeds { argv } = &claims[5].check else {
+        panic!("a script: {:?}", claims[5].check);
+    };
+    assert!(
+        argv[2].contains("stat -f -c %T /var/lib/atomos-kiosk"),
+        "{}",
+        argv[2]
     );
     let hardened = &claims[4];
     let Check::CommandSucceeds { argv } = &hardened.check else {

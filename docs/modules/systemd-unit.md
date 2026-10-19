@@ -55,6 +55,7 @@ says nothing about where it may be reached from.
 | `disable(rootfs, unit, target)` | Removes that link, and says whether there was one — a unit nothing enabled is not an error |
 | `condition(rootfs, &Conditions)` | Replaces the conditions of a unit a package shipped, in a drop-in `<unit>.d/10-atomos.conf`: an empty condition first, which resets every condition the unit had, then each one it is to ask. A caller lists the whole set — there is no way to drop one condition and keep the others by accident |
 | `change(rootfs, &Changed)` | Changes what else of a unit a package shipped this image decides, in a drop-in `<unit>.d/<name>.conf`: its description, what it requires (`Requires=`), what it starts after, the command it runs — the package's reset first with an empty `ExecStart=`, since a drop-in's command is otherwise run after it — what runs once that has (`ExecStartPost=`), and the credentials systemd reads into its credential directory (`LoadCredential=`). Every word escaped as a service's are; nothing here can take anything from the unit's confinement |
+| `in_memory(rootfs, path, share, because)` | A file system in memory of its own at `path`, of `share` percent of the machine's memory at most: a tmpfs mount unit, root's until systemd makes a service's directory of it, enabled for the local file systems, its `%` doubled since a unit reads `%` as a specifier (Q-229). The [kiosk](kiosk.md)'s state |
 | `bound(rootfs, &Bounded)` | Bounds what everything in a slice or a scope may hold together, in a drop-in `<unit>.d/<name>.conf` — `session-.scope.d` for every scope whose name starts so: `MemoryMax=` as a whole share of the machine's memory, which systemd works out on the machine — a build does not know how much it will have — and, for one that may not swap, `MemorySwapMax=0` (Q-229) |
 
 `Service::new(name, description)` starts at the closed end of everything: it
@@ -106,7 +107,9 @@ control character; a `%` is doubled, since systemd reads it as a specifier.
 `change` refuses a name that is not a unit's or a drop-in's, a reason or a
 description that is not one line, a program not named by its path, a word with
 a NUL byte, and a credential whose name holds a slash or a colon or whose
-source is not an absolute path without a space. `bound` refuses what `change`
+source is not an absolute path without a space. `in_memory` refuses what `mount` refuses of
+its path and its reason, and a share of memory of none or more than all of
+it. `bound` refuses what `change`
 refuses of names and reasons, a unit that is neither a slice nor a scope, and
 a share of memory of none or more than all of it.
 
@@ -247,12 +250,14 @@ What is **deliberately absent** ([§12](../../CONTRIBUTING.md#two-directives-dec
 | `a_change_replaces_the_command_rather_than_adding_one`, `a_change_of_one_part_writes_that_part_alone`, `what_a_change_cannot_say_as_it_was_given_is_refused` | L1 | `change` writes the reasons, the description with its `%` doubled, the reset and the new command, what runs after it and the credential; a change of credentials alone leaves the command alone, and one of the description alone writes no service part; each value it cannot hold as given is refused, and nothing is written |
 | `systemd_reads_a_change_as_it_was_written` | oracle | With Debian's keygen unit beside the drop-in, systemd runs one command where the package ran its own, and then the second — each word the word it was, a space, a quote, an empty word, a `%` and a `$` among them — requires and starts it after what was named, calls it what it was called, and complains about no line, the credential's included |
 | `a_slice_is_bounded_by_a_share_of_the_memory_and_swaps_only_where_it_may`, `what_a_bound_cannot_say_is_refused` | L1 | `bound` writes the reasons and the share in the section named for the unit's kind, and the swap's bound only where it may not swap; each value it cannot hold as given is refused, and nothing is written |
+| `a_directory_in_memory_of_its_own_is_a_tmpfs_of_a_share_of_the_memory`, `a_directory_in_memory_that_cannot_be_said_is_refused` | L1 | `in_memory` writes a tmpfs mount at the path, its share with the `%` doubled, and enables it; a path that is not absolute, a reason with a `%` and a share of none or more than all are refused, and nothing is written |
+| `systemd_reads_a_directory_in_memory_as_a_tmpfs_of_its_share` | oracle | systemd, in test mode, reads it as a tmpfs where it was asked, its options with the share as a share, and complains about no line |
 | `systemd_reads_a_slice_s_bounds_as_a_share_of_this_machine_s_memory` | oracle | systemd, in test mode, reads the drop-in over a slice as a quarter of the memory of the machine it runs on, to the page, and no swap, and complains about no line |
 | `a_declared_service_becomes_a_unit_with_the_baseline_in_it`, `one_switch_in_the_configuration_decides_three_things_in_the_unit` | L1 | A `services` entry, planned and run, becomes this unit |
 
 The first group is in `crates/atomos-modules/tests/systemd.rs`, the last in
 `tests/build.rs`. They read the unit back, which is level one and proves only
-that the text is what was meant — except the seven oracles, which ask systemd
+that the text is what was meant — except the eight oracles, which ask systemd
 itself (§7) and run in the mechanism stage. What the machine does with it is
 claimed by the expectations the `services` block derives, answered on the booted
 machine; the office gateway example declares a service, so the acceptance boot

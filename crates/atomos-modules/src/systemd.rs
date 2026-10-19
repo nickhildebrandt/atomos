@@ -1083,28 +1083,21 @@ pub fn mount(rootfs: &mut Rootfs, mount: &Mount) -> Result<(), Error> {
         module: ID,
         problem: format!("the mount at {}: {problem}", mount.path),
     };
-    if !mount.path.starts_with('/') || mount.path.split('/').any(|part| part == "..") {
-        return Err(refused("not an absolute path".to_owned()));
+    if let Some(problem) = unmountable(
+        &mount.path,
+        [
+            mount.what.as_str(),
+            mount.kind.as_str(),
+            mount.because.as_str(),
+        ],
+    ) {
+        return Err(refused(problem));
     }
     if !mount.what.starts_with("/dev/") {
         return Err(refused(format!(
             "{:?} is not a device: what is mounted here is a pool",
             mount.what
         )));
-    }
-    // systemd takes a value to the end of its line, trims it, joins a line
-    // ending in a backslash onto the next, and reads `%` as a specifier: a
-    // value with any of those is read back as something else.
-    if let Some(line) = [&mount.what, &mount.path, &mount.kind, &mount.because]
-        .into_iter()
-        .find(|line| {
-            line.chars().any(char::is_control)
-                || line.contains('%')
-                || line.trim() != line.as_str()
-                || line.ends_with('\\')
-        })
-    {
-        return Err(refused(format!("{line:?} cannot be one line of a unit")));
     }
     if let Some(option) = mount
         .options
@@ -1114,18 +1107,6 @@ pub fn mount(rootfs: &mut Rootfs, mount: &Mount) -> Result<(), Error> {
         return Err(refused(format!("{option:?} is not one mount option")));
     }
 
-    // systemd refuses a mount whose `Where=` is not the path its name says,
-    // so both are the path as systemd writes it: no empty part, no `.`.
-    let path = format!(
-        "/{}",
-        mount
-            .path
-            .split('/')
-            .filter(|part| !part.is_empty() && *part != ".")
-            .collect::<Vec<_>>()
-            .join("/")
-    );
-    let name = format!("{}.mount", escaped_path(&path));
     // The device's own wait as well: one that ran on for its minute and a
     // half after the mount gave up would hold the boot's jobs for nothing.
     let device = format!("{}.device", escaped_path(&mount.what));
@@ -1139,33 +1120,114 @@ pub fn mount(rootfs: &mut Rootfs, mount: &Mount) -> Result<(), Error> {
     )?;
     let mut options: Vec<&str> = MOUNT_OPTIONS.to_vec();
     options.extend(mount.options.iter().map(String::as_str));
+    mount_unit(
+        rootfs,
+        &mount.path,
+        &mount.because,
+        &mount.what,
+        &mount.kind,
+        &options.join(","),
+    )
+}
+
+/// A file system in memory of its own at `path`, of `share` percent of the
+/// machine's memory at most, mounted at boot and for the boot (Q-229): what
+/// a service keeps there is bounded, and nobody else's -- where on the
+/// writable layer it is everybody's.
+///
+/// Root's, and nobody else's but the service whose directory systemd makes
+/// of it.
+///
+/// # Errors
+///
+/// [`Error::Unsupported`] for a path that is not absolute, a reason that is
+/// not one line, or a share of memory that is none or more than all of it;
+/// [`Error::Tree`], naming the unit.
+pub fn in_memory(rootfs: &mut Rootfs, path: &str, share: u8, because: &str) -> Result<(), Error> {
+    let problem = unmountable(path, [because]).or_else(|| {
+        (!(1..=100).contains(&share))
+            .then(|| format!("{share}% is not a share of memory anything can be kept in"))
+    });
+    if let Some(problem) = problem {
+        return Err(Error::Unsupported {
+            module: ID,
+            problem: format!("the mount at {path}: {problem}"),
+        });
+    }
+    // `%%`: a unit reads `%` as the start of a specifier.
+    mount_unit(
+        rootfs,
+        path,
+        because,
+        "tmpfs",
+        "tmpfs",
+        &format!("{},size={share}%%,mode=0700", MOUNT_OPTIONS.join(",")),
+    )
+}
+
+/// What a mount unit cannot say of `path` and the lines beside it, if
+/// anything.
+fn unmountable<'a>(path: &'a str, lines: impl IntoIterator<Item = &'a str>) -> Option<String> {
+    if !path.starts_with('/') || path.split('/').any(|part| part == "..") {
+        return Some("not an absolute path".to_owned());
+    }
+    // systemd takes a value to the end of its line, trims it, joins a line
+    // ending in a backslash onto the next, and reads `%` as a specifier: a
+    // value with any of those is read back as something else.
+    std::iter::once(path)
+        .chain(lines)
+        .find(|line| {
+            line.chars().any(char::is_control)
+                || line.contains('%')
+                || line.trim() != *line
+                || line.ends_with('\\')
+        })
+        .map(|line| format!("{line:?} cannot be one line of a unit"))
+}
+
+/// Write the unit that mounts `what` at `path` and enable it for the local
+/// filesystems.
+fn mount_unit(
+    rootfs: &mut Rootfs,
+    path: &str,
+    because: &str,
+    what: &str,
+    kind: &str,
+    options: &str,
+) -> Result<(), Error> {
+    // systemd refuses a mount whose `Where=` is not the path its name says,
+    // so both are the path as systemd writes it: no empty part, no `.`.
+    let canonical = format!(
+        "/{}",
+        path.split('/')
+            .filter(|part| !part.is_empty() && *part != ".")
+            .collect::<Vec<_>>()
+            .join("/")
+    );
+    let name = format!("{}.mount", escaped_path(&canonical));
     systemfile::install(
         rootfs,
         &SystemFile {
             path: format!("{DIRECTORY}/{name}"),
             contents: format!(
                 "[Unit]\n\
-                 Description={}\n\
+                 Description={because}\n\
                  JobTimeoutSec={MOUNT_PATIENCE}\n\
                  \n\
                  [Mount]\n\
-                 What={}\n\
-                 Where={}\n\
-                 {}Options={}\n\
+                 What={what}\n\
+                 Where={canonical}\n\
+                 {}Options={options}\n\
                  \n\
                  [Install]\n\
                  WantedBy=local-fs.target\n",
-                mount.because,
-                mount.what,
-                path,
-                if mount.kind.is_empty() {
+                if kind.is_empty() {
                     String::new()
                 } else {
-                    format!("Type={}\n", mount.kind)
+                    format!("Type={kind}\n")
                 },
-                options.join(",")
             ),
-            because: format!("the mount at {}", mount.path),
+            because: format!("the mount at {path}"),
         },
     )?;
     rootfs

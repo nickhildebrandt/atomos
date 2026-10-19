@@ -55,6 +55,7 @@ session  required  pam_systemd.so
 Description=The kiosk, showing https://intranet.example.com/lobby
 Wants=network-online.target
 After=network-online.target
+RequiresMountsFor=/var/lib/atomos-kiosk
 Conflicts=getty@tty1.service
 After=getty@tty1.service systemd-user-sessions.service
 
@@ -113,7 +114,23 @@ DevicePolicy=closed
 
 [Install]
 WantedBy=multi-user.target
+== /etc/systemd/system/local-fs.target.wants/var-lib-atomos\x2dkiosk.mount  link to ../var-lib-atomos\x2dkiosk.mount, 0777, 0:0
 == /etc/systemd/system/multi-user.target.wants/atomos-kiosk.service  link to ../atomos-kiosk.service, 0777, 0:0
+== /etc/systemd/system/var-lib-atomos\x2dkiosk.mount  file, 0644, 0:0
+# Written by atomos: the mount at /var/lib/atomos-kiosk.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=What the kiosk keeps, in memory of its own: a tenth of it
+JobTimeoutSec=10s
+
+[Mount]
+What=tmpfs
+Where=/var/lib/atomos-kiosk
+Type=tmpfs
+Options=nodev,nosuid,size=10%%,mode=0700
+
+[Install]
+WantedBy=local-fs.target
 == /etc/xdg/weston/weston.ini  file, 0644, 0:0
 # Written by atomos: the kiosk's compositor, on the machine's keyboard (system.keyboard).
 # Changes here are replaced on the next build; change the configuration instead.

@@ -87,6 +87,11 @@ const POLICY: &str = "/etc/chromium/policies/managed/atomos-kiosk.json";
 /// memory on a machine that keeps nothing (Q-093).
 const STATE: &str = "atomos-kiosk";
 
+/// What the state directory may hold, as a share of the memory: a file
+/// system of its own, like every other writer's in memory (Q-229). The
+/// browser sizes its cache to what it finds there.
+const STATE_SHARE: u8 = 10;
+
 /// The console the session is on.
 const CONSOLE: u8 = 1;
 
@@ -320,6 +325,12 @@ impl Module for Kiosk {
                 },
             )?;
         }
+        systemd::in_memory(
+            build.image,
+            &format!("/var/lib/{STATE}"),
+            STATE_SHARE,
+            "What the kiosk keeps, in memory of its own: a tenth of it",
+        )?;
         systemd::install(build.image, &unit(&shown))
     }
 }
@@ -484,6 +495,9 @@ fn unit(shown: &Shown<'_>) -> Service {
         text: shown.text,
     });
     service.directories.state.push(STATE.to_owned());
+    // Not on the layer underneath: the file system of its own it is bounded
+    // by is mounted first.
+    service.mounts.push(format!("/var/lib/{STATE}"));
     service.directories.runtime.push(STATE.to_owned());
     service.environment = BTreeMap::from([
         // The account has no home: what it keeps lives in the state directory.

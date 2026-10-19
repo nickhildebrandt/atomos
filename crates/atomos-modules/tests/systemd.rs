@@ -1809,6 +1809,126 @@ fn what_a_bound_cannot_say_is_refused() {
     }
 }
 
+/// The unit `in_memory` writes for the kiosk's state.
+fn kept_in_memory() -> String {
+    let mut rootfs = Rootfs::new();
+    systemd::in_memory(
+        &mut rootfs,
+        "/var/lib/atomos-kiosk",
+        10,
+        "What the kiosk keeps, in memory of its own",
+    )
+    .unwrap_or_else(|error| panic!("{error}"));
+    assert!(
+        rootfs.exists("/etc/systemd/system/local-fs.target.wants/var-lib-atomos\\x2dkiosk.mount"),
+        "enabled for the local file systems"
+    );
+    String::from_utf8(
+        rootfs
+            .read("/etc/systemd/system/var-lib-atomos\\x2dkiosk.mount")
+            .expect("the unit is written")
+            .to_vec(),
+    )
+    .expect("a unit is text")
+}
+
+#[test]
+fn a_directory_in_memory_of_its_own_is_a_tmpfs_of_a_share_of_the_memory() {
+    // The share as systemd reads it, its `%` doubled: a unit reads `%` as a
+    // specifier. Root's, until systemd makes it the service's directory.
+    let written = kept_in_memory();
+    for line in [
+        "What=tmpfs\n",
+        "Where=/var/lib/atomos-kiosk\n",
+        "Type=tmpfs\n",
+        "Options=nodev,nosuid,size=10%%,mode=0700\n",
+        "WantedBy=local-fs.target\n",
+    ] {
+        assert!(written.contains(line), "{line:?} in:\n{written}");
+    }
+}
+
+#[test]
+fn a_directory_in_memory_that_cannot_be_said_is_refused() {
+    for (path, share, because, named) in [
+        ("var/lib/kept", 10, "Kept", "not an absolute path"),
+        ("/var/lib/../kept", 10, "Kept", "not an absolute path"),
+        (
+            "/var/lib/kept",
+            10,
+            "Kept, 100%",
+            "cannot be one line of a unit",
+        ),
+        ("/var/lib/kept", 0, "Kept", "0% is not a share of memory"),
+        (
+            "/var/lib/kept",
+            101,
+            "Kept",
+            "101% is not a share of memory",
+        ),
+    ] {
+        let mut rootfs = Rootfs::new();
+        let said = systemd::in_memory(&mut rootfs, path, share, because)
+            .expect_err(named)
+            .to_string();
+        assert!(
+            said.contains(named) && said.contains(path),
+            "{named}: {said}"
+        );
+        assert!(rootfs.entries().is_empty(), "nothing is written: {said}");
+    }
+}
+
+#[test]
+#[ignore = "an oracle: needs systemd, and the mechanism stage runs it"]
+fn systemd_reads_a_directory_in_memory_as_a_tmpfs_of_its_share() {
+    use std::process::Command;
+
+    let directory = std::env::temp_dir().join(format!("atomos-in-memory-{}", std::process::id()));
+    std::fs::create_dir_all(&directory).expect("a directory for the units");
+    std::fs::write(
+        directory.join("var-lib-atomos\\x2dkiosk.mount"),
+        kept_in_memory(),
+    )
+    .expect("the unit");
+    std::fs::write(
+        directory.join("atomos-test.target"),
+        "[Unit]\nWants=var-lib-atomos\\x2dkiosk.mount\n",
+    )
+    .expect("the target");
+    let out = Command::new("/usr/lib/systemd/systemd")
+        .args([
+            "--test",
+            "--system",
+            "--unit=atomos-test.target",
+            "--no-pager",
+        ])
+        .env("SYSTEMD_UNIT_PATH", &directory)
+        .output()
+        .expect("systemd runs in test mode");
+    let _ = std::fs::remove_dir_all(&directory);
+    let complaints: Vec<String> = String::from_utf8_lossy(&out.stderr)
+        .lines()
+        .filter(|line| line.contains("atomos"))
+        .map(str::to_owned)
+        .collect();
+    assert!(complaints.is_empty(), "{complaints:?}");
+    let printed = String::from_utf8_lossy(&out.stdout);
+    let unit = printed
+        .split("→ Unit ")
+        .find(|section| section.starts_with("var-lib-atomos\\x2dkiosk.mount:"))
+        .unwrap_or_else(|| panic!("systemd did not load the mount:\n{printed}"));
+    let lines: Vec<&str> = unit.lines().map(str::trim).collect();
+    for line in [
+        "Where: /var/lib/atomos-kiosk",
+        "What: tmpfs",
+        "File System Type: tmpfs",
+        "Options: nodev,nosuid,size=10%,mode=0700",
+    ] {
+        assert!(lines.contains(&line), "{line} in:\n{unit}");
+    }
+}
+
 #[test]
 #[ignore = "an oracle: needs systemd, and the mechanism stage runs it"]
 fn systemd_reads_a_slice_s_bounds_as_a_share_of_this_machine_s_memory() {

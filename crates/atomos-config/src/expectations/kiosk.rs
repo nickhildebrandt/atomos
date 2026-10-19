@@ -125,7 +125,36 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         });
     }
     out.push(hardened(as_whom, kiosk.url.is_some()));
+    out.push(kept_in_memory_of_its_own());
     out
+}
+
+/// What the kiosk keeps -- the browser's profile and cache -- as the kernel
+/// holds it: a file system in memory of its own, a tenth of the memory,
+/// where on the writable layer it would be bounded by nothing but the layer
+/// (Q-229). Broken by making it as large as the layer, for a moment.
+fn kept_in_memory_of_its_own() -> Expectation {
+    let state = "/var/lib/atomos-kiosk";
+    Expectation {
+        breaker: Breaker::Commands {
+            breaks: format!("mount -o remount,size=80% {state}"),
+            mends: format!("mount -o remount,size=10% {state}"),
+        },
+        id: "kiosk:kept".to_owned(),
+        level: Level::Three,
+        origin: Origin::defaulted("kiosk"),
+        check: Check::CommandSucceeds {
+            argv: vec![
+                "sh".to_owned(),
+                "-c".to_owned(),
+                format!(
+                    "[ \"$(stat -f -c %T {state})\" = tmpfs ] && share=$(( $(stat -f -c '%b * %S' \
+                     {state}) * 100 / $(awk '/^MemTotal:/ {{ print $2 * 1024 }}' /proc/meminfo) )) && \
+                     [ \"$share\" -ge 9 ] && [ \"$share\" -le 10 ]"
+                ),
+            ],
+        },
+    }
 }
 
 /// The script that finds a process of `account`'s started as `program` -- a
