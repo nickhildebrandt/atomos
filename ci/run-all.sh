@@ -1226,8 +1226,24 @@ check_module_golden_cases() {
     note "$covered module(s), each with golden cases or writing nothing of its own"
 }
 
+# Q-230, the rest of the module contract: a row for every module, naming the
+# tests that are its oracle, its virtual-machine scenario and its fault
+# injections -- or why it has none, or that it has none yet -- which the test
+# holds against the registry and the tests that are there.
+check_module_contract() {
+    local contract="$REPO_ROOT/crates/atomos-modules/tests/contract.rs"
+    if [ ! -f "$contract" ]; then
+        fail "crates/atomos-modules/tests/contract.rs is gone, and with it every module's row of the contract (Q-230)"
+        return
+    fi
+    local yet
+    yet="$(grep -cE ': Yet,' "$contract")"
+    note "every module's oracle, scenario and fault injections named, $yet part(s) not yet"
+}
+
 stage_contract() {
     check_module_golden_cases
+    check_module_contract
     check_language
     check_no_unwrap
     check_one_way_of_speaking

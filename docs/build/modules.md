@@ -156,6 +156,26 @@ that run `atomos test` run it with `--break` (Q-239), which breaks what a
 machine claims on its wires and with its disks, and the runner's boots its
 disk a second time to break its mounts and its kiosk.
 
+## The rest of the contract
+
+What else every module ships (Q-230, [CONTRIBUTING](../../CONTRIBUTING.md)) is
+held by one table, `crates/atomos-modules/tests/contract.rs`, a row a module:
+
+- **its oracle** — the tests in which the program that reads what the module
+  writes is asked: `sshd -t`, `nft --check`, `dnsmasq --test`, `chronyd -p`,
+  `systemd-analyze verify`;
+- **its virtual-machine scenario** — the acceptance tests that boot a machine
+  it is part of;
+- **its fault injections** — the acceptance tests that take something away
+  from a running machine and ask the recovery: a cable pulled, the reset
+  button, a provider that hangs up or whose line dies, a vault's wrong
+  passphrase — and the breaking run, which stops what runs and asks it back.
+
+Each part names its tests, which the table's test finds where the tests are;
+or says why a module has none — a base module's are its callers', a module
+that runs nothing loses nothing — or says that it has none yet. The `contract`
+stage refuses the table's absence and counts what is not there yet.
+
 ## Related
 
 - [The plan](plan.md) — what a module's steps become

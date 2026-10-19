@@ -1,0 +1,334 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The module contract (Q-230, CONTRIBUTING "The module contract"): beside
+//! its code, every module has its golden cases, its oracle, its claims each
+//! with a breaker, its virtual-machine scenario, its fault injections and its
+//! page. The golden cases are `golden.rs`'s to hold, the breakers
+//! `atomos-config`'s `breakers.rs`'s; this holds the rest. Each module has a
+//! row naming the tests that are its oracle, its scenario and its fault
+//! injections -- every one a test that is there -- or saying why it has none;
+//! and what a module has not yet is written as such, where a reviewer sees
+//! it. The rows that say so only get fewer.
+
+use std::path::Path;
+
+/// What a module has of one part of the contract.
+#[derive(Debug)]
+enum Part {
+    /// The tests that are it, by their names.
+    Tests(&'static [&'static str]),
+    /// None, and why none is needed.
+    Not(&'static str),
+    /// None yet.
+    Yet,
+}
+
+use Part::{Not, Tests, Yet};
+
+/// One module's row: its id, and its oracle -- the program that reads what
+/// it writes, asked -- its virtual-machine scenario, and its fault
+/// injections, a machine's world taken away and the recovery asked.
+struct Row {
+    id: &'static str,
+    oracle: Part,
+    scenario: Part,
+    faults: Part,
+}
+
+/// Why a base module has neither an oracle nor fault injections of its own.
+const BASE: &str = "a base module: what it writes, and what it does, are its callers'";
+
+/// Why a module that runs nothing has no fault to be injected.
+const RUNS_NOTHING: &str = "it runs nothing a running machine could lose";
+
+/// Every acceptance test that boots a machine is a scenario; these do for
+/// what every image has.
+const EVERY_IMAGE: &[&str] = &["a_configuration_becomes_a_machine_that_starts"];
+
+/// The breaking run stops what runs and asks it back, which is a service
+/// taken away and its recovery asked.
+const BROKEN: &[&str] = &[
+    "every_claim_the_flagship_makes_fails_when_broken",
+    "atomos_test_answers_every_claim_an_image_carries_and_fails_on_an_untrue_one",
+];
+
+const ROWS: &[Row] = &[
+    Row {
+        id: "system-file",
+        oracle: Not(BASE),
+        scenario: Tests(EVERY_IMAGE),
+        faults: Not(BASE),
+    },
+    Row {
+        id: "account",
+        oracle: Not(BASE),
+        scenario: Tests(EVERY_IMAGE),
+        faults: Not(BASE),
+    },
+    Row {
+        id: "apt",
+        oracle: Not(BASE),
+        scenario: Tests(EVERY_IMAGE),
+        faults: Not(BASE),
+    },
+    Row {
+        id: "dnsmasq",
+        oracle: Tests(&["dnsmasq_reads_every_file_this_build_writes_for_it"]),
+        scenario: Tests(&["a_router_serves_its_network_to_a_machine_on_it"]),
+        faults: Tests(&["a_router_serves_its_network_to_a_machine_on_it"]),
+    },
+    Row {
+        id: "drivers",
+        oracle: Tests(&["every_package_a_category_names_is_a_package_debian_has"]),
+        scenario: Yet,
+        faults: Yet,
+    },
+    Row {
+        id: "systemd-unit",
+        oracle: Tests(&[
+            "systemd_reads_every_word_the_way_it_was_written",
+            "systemd_reads_every_unit_shape_without_a_complaint",
+            "systemd_verifies_every_mount_under_the_name_it_insists_on",
+        ]),
+        scenario: Tests(EVERY_IMAGE),
+        faults: Not(BASE),
+    },
+    Row {
+        id: "hostname",
+        oracle: Not("one name on a line, which no program has a grammar for"),
+        scenario: Tests(EVERY_IMAGE),
+        faults: Not(RUNS_NOTHING),
+    },
+    Row {
+        id: "identity",
+        oracle: Tests(&["a_description_a_shell_would_read_differently_is_written_as_it_was_meant"]),
+        scenario: Tests(EVERY_IMAGE),
+        faults: Not(RUNS_NOTHING),
+    },
+    Row {
+        id: "kernel",
+        oracle: Not("it installs packages and writes nothing of its own"),
+        scenario: Tests(EVERY_IMAGE),
+        faults: Not(RUNS_NOTHING),
+    },
+    Row {
+        id: "timezone",
+        oracle: Yet,
+        scenario: Tests(EVERY_IMAGE),
+        faults: Not(RUNS_NOTHING),
+    },
+    Row {
+        id: "keyboard",
+        oracle: Yet,
+        scenario: Tests(EVERY_IMAGE),
+        faults: Not(RUNS_NOTHING),
+    },
+    Row {
+        id: "locale",
+        oracle: Yet,
+        scenario: Tests(EVERY_IMAGE),
+        faults: Not(RUNS_NOTHING),
+    },
+    Row {
+        id: "hardening",
+        oracle: Tests(&[
+            "modprobe_reads_the_blocklist_the_way_it_is_meant",
+            "systemd_analyze_scores_every_hardened_daemon_under_its_ceiling",
+        ]),
+        scenario: Tests(EVERY_IMAGE),
+        faults: Tests(BROKEN),
+    },
+    Row {
+        id: "services",
+        oracle: Tests(&["systemd_reads_every_unit_shape_without_a_complaint"]),
+        scenario: Tests(&[
+            "atomos_test_answers_every_claim_an_image_carries_and_fails_on_an_untrue_one",
+        ]),
+        faults: Tests(BROKEN),
+    },
+    Row {
+        id: "users",
+        oracle: Yet,
+        scenario: Tests(&[
+            "atomos_test_answers_every_claim_an_image_carries_and_fails_on_an_untrue_one",
+        ]),
+        faults: Not(RUNS_NOTHING),
+    },
+    Row {
+        id: "packages",
+        oracle: Not(
+            "the packages a configuration names, which apt finds or refuses as the image is built",
+        ),
+        scenario: Tests(EVERY_IMAGE),
+        faults: Not(RUNS_NOTHING),
+    },
+    Row {
+        id: "manuals",
+        oracle: Not("it writes nothing of its own"),
+        scenario: Tests(EVERY_IMAGE),
+        faults: Tests(BROKEN),
+    },
+    Row {
+        id: "networkmanager",
+        oracle: Tests(&["networkmanager_reads_the_settings_this_build_writes_for_it"]),
+        scenario: Tests(&["a_router_serves_its_network_to_a_machine_on_it"]),
+        faults: Tests(&["a_router_serves_its_network_to_a_machine_on_it"]),
+    },
+    Row {
+        id: "networks",
+        oracle: Tests(&[
+            "dnsmasq_reads_every_file_this_build_writes_for_it",
+            "nmcli_reads_every_profile_as_written",
+        ]),
+        scenario: Tests(&[
+            "a_router_serves_its_network_to_a_machine_on_it",
+            "atomos_test_stands_a_provider_in_front_of_a_network_the_image_dials",
+        ]),
+        faults: Tests(&[
+            "a_router_serves_its_network_to_a_machine_on_it",
+            "a_machine_dials_again_when_its_provider_hangs_up_or_its_line_dies",
+        ]),
+    },
+    Row {
+        id: "firewall",
+        oracle: Tests(&[
+            "nftables_accepts_every_ruleset_this_module_writes",
+            "every_claim_about_the_ruleset_is_answered_by_nftables_itself",
+        ]),
+        scenario: Tests(&["a_prober_asks_a_gateway_what_only_its_networks_can_answer"]),
+        faults: Tests(&["a_router_serves_its_network_to_a_machine_on_it"]),
+    },
+    Row {
+        id: "ssh",
+        oracle: Tests(&["sshd_reads_the_file_this_build_writes_for_it"]),
+        scenario: Tests(&["a_machine_keeps_the_host_key_its_first_boot_made"]),
+        faults: Tests(&["a_machine_keeps_the_host_key_its_first_boot_made"]),
+    },
+    Row {
+        id: "wireguard",
+        oracle: Tests(&["nmcli_reads_every_profile_as_written"]),
+        scenario: Tests(&["a_prober_asks_a_gateway_what_only_its_networks_can_answer"]),
+        faults: Yet,
+    },
+    Row {
+        id: "time",
+        oracle: Tests(&["chronyd_reads_the_file_this_build_writes_for_it"]),
+        scenario: Tests(&[
+            "atomos_test_answers_every_claim_an_image_carries_and_fails_on_an_untrue_one",
+        ]),
+        faults: Yet,
+    },
+    Row {
+        id: "files",
+        oracle: Not("it copies what the configuration names, as it is"),
+        scenario: Tests(&["every_claim_the_flagship_makes_fails_when_broken"]),
+        faults: Not(RUNS_NOTHING),
+    },
+    Row {
+        id: "kiosk",
+        oracle: Tests(&["the_browser_s_policy_is_json_and_takes_away_what_a_kiosk_has_no_use_for"]),
+        scenario: Tests(&[
+            "a_kiosk_boots_over_the_network_into_the_page_it_shows",
+            "a_virtual_machine_boots_from_the_disk_it_was_built_as",
+        ]),
+        faults: Tests(&["a_virtual_machine_boots_from_the_disk_it_was_built_as"]),
+    },
+    Row {
+        id: "storage",
+        oracle: Tests(&["systemd_verifies_every_mount_under_the_name_it_insists_on"]),
+        scenario: Tests(&["a_virtual_machine_boots_from_the_disk_it_was_built_as"]),
+        faults: Yet,
+    },
+    Row {
+        id: "journal",
+        oracle: Yet,
+        scenario: Tests(EVERY_IMAGE),
+        faults: Yet,
+    },
+    Row {
+        id: "dyndns",
+        oracle: Tests(&["what_the_build_writes_is_what_the_program_reads_and_says"]),
+        scenario: Tests(&["a_virtual_machine_opens_its_vault_from_its_hypervisor"]),
+        faults: Yet,
+    },
+    Row {
+        id: "keyring",
+        oracle: Yet,
+        scenario: Tests(&["a_virtual_machine_opens_its_vault_from_its_hypervisor"]),
+        faults: Tests(&[
+            "a_virtual_machine_opens_its_vault_from_its_hypervisor",
+            "a_machine_asks_for_its_vault_s_passphrase_until_it_is_the_one",
+        ]),
+    },
+];
+
+/// Every test's source, where a row's tests are looked for: the modules',
+/// the settings', the acceptance tests'.
+fn sources() -> String {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let mut found = String::new();
+    for directory in [
+        "crates/atomos-modules/tests",
+        "crates/atomos-modules/tests/base",
+        "crates/atomos-settings/tests",
+        "crates/atomos-cli/tests",
+    ] {
+        for entry in std::fs::read_dir(root.join(directory))
+            .expect("a directory of tests")
+            .flatten()
+        {
+            if entry.path().extension().is_some_and(|kind| kind == "rs") {
+                found.push_str(&std::fs::read_to_string(entry.path()).expect("readable"));
+            }
+        }
+    }
+    found
+}
+
+#[test]
+fn every_module_has_its_row_and_every_test_a_row_names_is_there() {
+    let registry = atomos_modules::registry().expect("the registry");
+    let modules: Vec<&str> = registry
+        .ordered()
+        .expect("ordered")
+        .iter()
+        .map(|module| module.id())
+        .collect();
+    let rows: Vec<&str> = ROWS.iter().map(|row| row.id).collect();
+    for module in &modules {
+        assert!(
+            rows.contains(module),
+            "module {module:?} has no row in the contract"
+        );
+    }
+    for row in &rows {
+        assert!(modules.contains(row), "{row:?} is no module any more");
+    }
+    let sources = sources();
+    let mut missing = Vec::new();
+    for row in ROWS {
+        for (part, what) in [
+            ("oracle", &row.oracle),
+            ("scenario", &row.scenario),
+            ("faults", &row.faults),
+        ] {
+            match what {
+                Tests(names) => {
+                    assert_ne!(names.len(), 0, "{} names no {part} test", row.id);
+                    for name in *names {
+                        if !sources.contains(&format!("fn {name}(")) {
+                            missing.push(format!("{}'s {part}: {name}", row.id));
+                        }
+                    }
+                }
+                Not(why) => assert_ne!(*why, "", "{}'s {part}: why none", row.id),
+                Yet => {}
+            }
+        }
+    }
+    assert!(
+        missing.is_empty(),
+        "tests the contract names that are not there:\n{}",
+        missing.join("\n")
+    );
+}

@@ -972,9 +972,13 @@ makes each a few lines.
 **Enforcement:** the `contract` stage refuses a module without golden cases
 in `crates/atomos-modules/tests/golden/<id>/`, unless the golden test lists it
 among the modules that write nothing of their own, which that test holds true
-([golden cases](docs/build/modules.md#golden-cases)). The rest of the contract
-by review, until the test kit takes each part and every module is brought up
-to it ([round 14](docs/planning/round-14.md#w3--foundations)).
+([golden cases](docs/build/modules.md#golden-cases)). Every claim's breaker is
+held by `atomos-config`'s breakers test, and the rest by
+`crates/atomos-modules/tests/contract.rs`: a row for every module naming the
+tests that are its oracle, its virtual-machine scenario and its fault
+injections — each a test that is there — or why it has none, or that it has
+none yet, where a reviewer reads it and a row only gets better
+([the contract](docs/build/modules.md#the-rest-of-the-contract)).
 
 ### Expectations derived from the configuration
 

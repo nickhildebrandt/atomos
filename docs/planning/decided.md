@@ -955,7 +955,10 @@ machine runs.
   wires and with its disks — the prober's claims too, the machine breaking
   each while the prober asks it — and the acceptance tests run it on every
   fixture they boot through `atomos test`; a unit test holds every module's
-  claims to it ([breakers](breakers.md), with what breaking found).
+  claims to it ([breakers](breakers.md), with what breaking found); and
+  every module's oracle, virtual-machine scenario and fault injections are
+  rows of one table its test holds, what is not there yet written as such
+  ([the rest of the contract](../build/modules.md#the-rest-of-the-contract)).
 - **The environment as code** (W3): a machine's hypervisor asked over QEMU's
   monitor protocol, and its daemon asked again after something was done to
   it ([asked on its line](../boot/testd.md#asked-on-its-line)). **Built so far**: a cable
