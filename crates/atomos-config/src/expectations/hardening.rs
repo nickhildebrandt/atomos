@@ -23,7 +23,7 @@
 //! fault whoever put it there, and a machine that has to look for it is worth
 //! more than a rule that says nobody should.
 
-use super::{Check, Expectation, Level, Origin};
+use super::{Breaker, Check, Expectation, Level, Origin};
 use crate::schema::{Config, Role};
 
 /// Settings that hold on every image, whatever it is for.
@@ -200,6 +200,7 @@ fn every_daemon(out: &mut Vec<Expectation>) {
          test -z \"$unnamed\" || {{ echo \"neither confined nor named:$unnamed\"; exit 1; }}\n"
     );
     out.push(Expectation {
+        breaker: Breaker::OfItsKind,
         id: "hardening:every_daemon_confined_or_named".to_owned(),
         level: Level::Three,
         origin: Origin::defaulted("hardening"),
@@ -217,6 +218,7 @@ fn confinement(config: &Config) -> Vec<Expectation> {
     let mut out = Vec::new();
     for (unit, ceiling) in confined(config) {
         out.push(Expectation {
+            breaker: Breaker::OfItsKind,
             id: format!("hardening:confined/{unit}"),
             level: Level::Three,
             origin: Origin::defaulted("hardening"),
@@ -230,6 +232,7 @@ fn confinement(config: &Config) -> Vec<Expectation> {
             },
         });
         out.push(Expectation {
+            breaker: Breaker::OfItsKind,
             id: format!("hardening:running/{unit}"),
             level: Level::Three,
             origin: Origin::defaulted("hardening"),
@@ -282,6 +285,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     let mut out: Vec<Expectation> = ALWAYS
         .iter()
         .map(|(facet, key, value)| Expectation {
+            breaker: Breaker::OfItsKind,
             id: format!("hardening:{facet}"),
             level: Level::Three,
             origin: Origin::defaulted("hardening"),
@@ -297,6 +301,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     // were made before any setting was read. `lo` is always one of them.
     for direction in ["accept", "send", "secure"] {
         out.push(Expectation {
+            breaker: Breaker::OfItsKind,
             id: format!("hardening:redirects/{direction}/everywhere"),
             level: Level::Three,
             origin: Origin::defaulted("hardening"),
@@ -329,6 +334,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         "dpkg-db-backup.timer",
     ] {
         out.push(Expectation {
+            breaker: Breaker::OfItsKind,
             id: format!("hardening:not_periodic/{unit}"),
             level: Level::Three,
             origin: Origin::defaulted("hardening"),
@@ -348,6 +354,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     // there, a package shipped it as an example, or somebody copied it in with
     // `files`. The machine looks, which is the only way any of those is found.
     out.push(Expectation {
+        breaker: Breaker::OfItsKind,
         id: "hardening:no_private_keys".to_owned(),
         level: Level::Two,
         origin: Origin::defaulted("hardening"),
@@ -362,6 +369,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     every_daemon(&mut out);
 
     out.push(Expectation {
+        breaker: Breaker::OfItsKind,
         id: "hardening:ip_forward".to_owned(),
         level: Level::Three,
         origin: Origin::written(
@@ -394,6 +402,7 @@ fn sysctl(key: &str) -> Vec<String> {
 fn modules() -> Vec<Expectation> {
     let mut out = vec![
         Expectation {
+            breaker: Breaker::OfItsKind,
             id: "hardening:modules/signed_only".to_owned(),
             level: Level::Two,
             origin: Origin::defaulted("hardening"),
@@ -403,6 +412,7 @@ fn modules() -> Vec<Expectation> {
             },
         },
         Expectation {
+            breaker: Breaker::OfItsKind,
             id: "hardening:modules/lockdown".to_owned(),
             level: Level::Two,
             origin: Origin::defaulted("hardening"),
@@ -421,6 +431,7 @@ fn modules() -> Vec<Expectation> {
         ("test_drivers", "vivid"),
     ] {
         out.push(Expectation {
+            breaker: Breaker::OfItsKind,
             id: format!("hardening:blocked/{category}"),
             level: Level::Two,
             origin: Origin::defaulted("hardening"),
@@ -436,6 +447,7 @@ fn modules() -> Vec<Expectation> {
     // `install squashfs /bin/false` line would have passed. What modprobe is
     // configured to do is asked instead, which a loaded module does not hide.
     out.push(Expectation {
+        breaker: Breaker::OfItsKind,
         id: "hardening:blocked/not_squashfs".to_owned(),
         level: Level::Two,
         origin: Origin::defaulted("hardening"),

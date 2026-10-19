@@ -21,12 +21,13 @@
 //! given. That the update reaches the kernel early is proved where it can be:
 //! the delivery step's own test finds both files at the start of the initrd.
 
-use super::{Check, Expectation, Level, Origin};
+use super::{Breaker, Check, Expectation, Level, Origin};
 use crate::schema::{Config, Target};
 
 /// Every image, whatever it is for — and the firmware, for a real machine.
 pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     let installed = |facet: &str, package: &str| Expectation {
+        breaker: Breaker::OfItsKind,
         id: format!("base:{facet}"),
         level: Level::Two,
         origin: Origin::defaulted("base"),
@@ -37,6 +38,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         installed("microcode/intel", "intel-microcode"),
         installed("microcode/amd", "amd64-microcode"),
         Expectation {
+            breaker: Breaker::OfItsKind,
             id: "base:microcode/revision".to_owned(),
             // What the kernel reports: adopted, in the sense that it is what
             // the processor runs; whether it is our update is said above.

@@ -20,7 +20,7 @@
 //! against an image on a machine without the build tree, it reports as not
 //! run rather than as passed.
 
-use super::{Check, Expectation, Level, Origin, PathKind};
+use super::{Breaker, Check, Expectation, Level, Origin, PathKind};
 use crate::schema::FileCopy;
 
 /// Five claims per declared copy.
@@ -32,6 +32,7 @@ pub(super) fn derive(files: &[FileCopy]) -> Vec<Expectation> {
         let origin = Origin::declared("files.to", file.to.defined.line());
 
         out.push(Expectation {
+            breaker: Breaker::OfItsKind,
             id: format!("files:present{to}"),
             level: Level::One,
             origin: origin.clone(),
@@ -59,6 +60,7 @@ pub(super) fn derive(files: &[FileCopy]) -> Vec<Expectation> {
             // `dot_files` answers. A failure then points at the line somebody
             // would have to change.
             out.push(Expectation {
+                breaker: Breaker::OfItsKind,
                 id: format!("files:directory{to}"),
                 level: Level::One,
                 origin: Origin::declared("files.recursive", recursive.defined.line()),
@@ -68,6 +70,7 @@ pub(super) fn derive(files: &[FileCopy]) -> Vec<Expectation> {
                 },
             });
             out.push(Expectation {
+                breaker: Breaker::OfItsKind,
                 id: format!("files:tree{to}"),
                 level: Level::One,
                 // Validation refuses `recursive` without `dot_files`, so the
@@ -95,6 +98,7 @@ fn of_one_file(file: &FileCopy) -> Vec<Expectation> {
     let to = &file.to.value;
     let mut out = Vec::with_capacity(5);
     out.push(Expectation {
+        breaker: Breaker::OfItsKind,
         id: format!("files:content{to}"),
         level: Level::One,
         origin: Origin::declared("files.from", file.from.defined.line()),
@@ -113,6 +117,7 @@ fn of_one_file(file: &FileCopy) -> Vec<Expectation> {
         .filter(|replaces| replaces.value)
     {
         out.push(Expectation {
+            breaker: Breaker::OfItsKind,
             id: format!("files:replaced{to}"),
             level: Level::One,
             origin: Origin::declared("files.replaces_atomos", replaces.defined.line()),
@@ -127,6 +132,7 @@ fn of_one_file(file: &FileCopy) -> Vec<Expectation> {
     // nothing changed the source's. Both are checkable, and saying which
     // is which is the difference between a default and a guess (§6a).
     out.push(Expectation {
+        breaker: Breaker::OfItsKind,
         id: format!("files:mode{to}"),
         level: Level::One,
         origin: file.mode.as_ref().map_or_else(
@@ -146,6 +152,7 @@ fn of_one_file(file: &FileCopy) -> Vec<Expectation> {
     });
 
     out.push(Expectation {
+        breaker: Breaker::OfItsKind,
         id: format!("files:owner{to}"),
         level: Level::Two,
         origin: file.owner.as_ref().map_or_else(
@@ -159,6 +166,7 @@ fn of_one_file(file: &FileCopy) -> Vec<Expectation> {
     });
 
     out.push(Expectation {
+        breaker: Breaker::OfItsKind,
         id: format!("files:group{to}"),
         level: Level::Two,
         origin: file.group.as_ref().map_or_else(

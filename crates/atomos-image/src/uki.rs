@@ -60,11 +60,14 @@ pub enum Section {
     /// `.world` — what the configuration expects of the world beyond its
     /// public network.
     World,
+    /// `.breaks` — how each claim is shown able to fail where its kind does
+    /// not say (Q-230), for a test that breaks what it asked.
+    Breakers,
 }
 
 impl Section {
     /// Every section a UKI may carry.
-    pub const ALL: [Self; 8] = [
+    pub const ALL: [Self; 9] = [
         Self::Linux,
         Self::Initrd,
         Self::Cmdline,
@@ -73,6 +76,7 @@ impl Section {
         Self::Claims,
         Self::Networks,
         Self::World,
+        Self::Breakers,
     ];
 
     /// The name as it appears in the PE section table.
@@ -87,6 +91,7 @@ impl Section {
             Self::Claims => ".claims",
             Self::Networks => ".nets",
             Self::World => ".world",
+            Self::Breakers => ".breaks",
         }
     }
 }

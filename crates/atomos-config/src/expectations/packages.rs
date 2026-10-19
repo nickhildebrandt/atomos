@@ -9,7 +9,7 @@
 
 use serde_saphyr::Spanned;
 
-use super::{Check, Expectation, Level, Origin};
+use super::{Breaker, Check, Expectation, Level, Origin};
 
 /// One claim per declared package, plus the claim that nothing was left
 /// half-installed.
@@ -21,6 +21,7 @@ pub(super) fn derive(packages: &[Spanned<String>]) -> Vec<Expectation> {
         let origin = Origin::declared("packages", package.defined.line());
 
         out.push(Expectation {
+            breaker: Breaker::OfItsKind,
             id: format!("packages:installed/{name}"),
             level: Level::Two,
             origin: origin.clone(),
@@ -28,6 +29,7 @@ pub(super) fn derive(packages: &[Spanned<String>]) -> Vec<Expectation> {
         });
 
         out.push(Expectation {
+            breaker: Breaker::OfItsKind,
             id: format!("packages:listed/{name}"),
             level: Level::One,
             origin,
@@ -45,6 +47,7 @@ pub(super) fn derive(packages: &[Spanned<String>]) -> Vec<Expectation> {
     // nobody sees until the machine is in a rack.
     if let Some(first) = packages.first() {
         out.push(Expectation {
+            breaker: Breaker::OfItsKind,
             id: "packages:none_half_installed".to_owned(),
             level: Level::Two,
             origin: Origin::declared("packages", first.defined.line()),

@@ -471,7 +471,9 @@ fn packed(
     delivery: &Delivery<'_>,
     cache: &Cache,
 ) -> Result<(deliver::Unfinished, u64), Error> {
-    let claims = expectations::wire::write(&expectations::derive(config));
+    let derived = expectations::derive(config);
+    let claims = expectations::wire::write(&derived);
+    let breakers = expectations::wire::breakers(&derived);
     let networks = expectations::wire::networks(config);
     let world = expectations::wire::world(config);
     let mut unfinished = deliver::start(
@@ -487,6 +489,7 @@ fn packed(
             claims: &claims,
             networks: &networks,
             world: &world,
+            breakers: &breakers,
         },
     )?;
     let tree = bootstrap::tree(&assembled.rootfs)?;

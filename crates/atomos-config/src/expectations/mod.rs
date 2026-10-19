@@ -489,6 +489,30 @@ pub struct Expectation {
     pub origin: Origin,
     /// What to verify.
     pub check: Check,
+    /// How it is shown able to fail (Q-230).
+    pub breaker: Breaker,
+}
+
+/// How a claim is shown able to fail on a running machine (Q-230,
+/// [breakers](../../../../docs/planning/breakers.md)): a claim that holds
+/// whatever the machine does proves nothing.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Breaker {
+    /// The daemon's own, for what the claim's kind is about: a file's content
+    /// replaced, its mode or owner changed, a link pointed elsewhere, a path
+    /// moved aside -- and put back as it was.
+    OfItsKind,
+    /// The module's, for what only it knows how to break: `breaks` makes the
+    /// property untrue on a running machine and `mends` true again, each a
+    /// script `sh -c` runs as root.
+    Commands {
+        /// What makes it untrue.
+        breaks: String,
+        /// What makes it true again.
+        mends: String,
+    },
+    /// None, and why: a property nothing on a running machine changes.
+    Unbreakable(&'static str),
 }
 
 /// A word as `sh` reads it back: in single quotes, each single quote in it
@@ -577,6 +601,7 @@ pub fn derive(config: &Config) -> Vec<Expectation> {
 /// from (Q-149) -- a machine booted over the network has none to keep it on.
 fn machine_id(config: &Config) -> Option<Expectation> {
     (config.target_or_default() != crate::schema::Target::NetworkBoot).then(|| Expectation {
+        breaker: Breaker::OfItsKind,
         id: "boot:machine_id_kept".to_owned(),
         // What the machine's own init did, read back from the running machine.
         level: Level::Three,
@@ -592,6 +617,7 @@ fn machine_id(config: &Config) -> Option<Expectation> {
 /// nobody has the configuration for can still say what it is.
 fn derive_identity(config: &Config) -> Vec<Expectation> {
     let mut out = vec![Expectation {
+        breaker: Breaker::OfItsKind,
         id: "identity:image_id".to_owned(),
         // The file the module wrote, read back: nothing on the machine reports
         // it any other way without a bus to ask.
@@ -605,6 +631,7 @@ fn derive_identity(config: &Config) -> Vec<Expectation> {
 
     if let Some(description) = &config.description {
         out.push(Expectation {
+            breaker: Breaker::OfItsKind,
             id: "identity:pretty_name".to_owned(),
             level: Level::One,
             origin: Origin::declared("description", description.defined.line()),

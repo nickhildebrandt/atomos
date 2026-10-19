@@ -311,8 +311,15 @@ fn tested(
     let fitted = match (carried.fitted, &shadow) {
         (true, _) => None,
         (false, Some(shadow)) => Some(
-            atomos_engine::deliver::tested(&carried.image.uki, &testd, Some(&shadow.written))
-                .context("making the image a test boots, with the copy of its vault")?,
+            atomos_engine::deliver::tested(
+                &carried.image.uki,
+                &testd,
+                atomos_engine::deliver::TestParts {
+                    shadow: Some(&shadow.written),
+                    breaking: false,
+                },
+            )
+            .context("making the image a test boots, with the copy of its vault")?,
         ),
         (false, None) => Some(fitted_for_a_test(&root, &carried.image.uki, &testd)?),
     };
@@ -881,8 +888,12 @@ fn fitted_for_a_test(root: &Path, shipped: &[u8], testd: &[u8]) -> Result<Vec<u8
     if let Ok(kept) = std::fs::read(&path) {
         return Ok(kept);
     }
-    let fitted = atomos_engine::deliver::tested(shipped, testd, None)
-        .context("making the image a test boots from the one that ships")?;
+    let fitted = atomos_engine::deliver::tested(
+        shipped,
+        testd,
+        atomos_engine::deliver::TestParts::default(),
+    )
+    .context("making the image a test boots from the one that ships")?;
     // Whole or not at all: a test image cut short by a full disk would be
     // taken for one the next time.
     let partial = directory.join(format!("{digest}-{daemon}.efi.partial"));

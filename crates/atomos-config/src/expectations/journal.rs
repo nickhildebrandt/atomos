@@ -15,7 +15,7 @@
 //! given and what the filesystem leaves -- on a machine with little memory,
 //! less than 64 MiB -- so the number it says is not the number it was told.
 
-use super::{Check, Expectation, Level, Origin, quoted};
+use super::{Breaker, Check, Expectation, Level, Origin, quoted};
 use crate::schema::Config;
 use crate::schema::journal::Journal;
 use crate::schema::journal::{DIRECTORY, SUBVOLUME, for_journald};
@@ -55,6 +55,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     let written = config.journal.as_ref().map(|journal| &journal.value);
     let mut out = vec![
         Expectation {
+            breaker: Breaker::OfItsKind,
             id: "journal:no_log_files".to_owned(),
             // What the machine does once it runs: nothing writes a file of
             // its own where logs are kept.
@@ -69,6 +70,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
             },
         },
         Expectation {
+            breaker: Breaker::OfItsKind,
             id: "journal:not_forwarded".to_owned(),
             // Debian has journald hand every line to a syslog daemon, and an
             // atomos machine has none: what is in effect never says so.
@@ -80,6 +82,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
             },
         },
         Expectation {
+            breaker: Breaker::OfItsKind,
             id: "journal:read_whole".to_owned(),
             // journald names a file of its configuration only to say a line
             // of it was not read: an unknown key, a value it could not parse.
@@ -91,6 +94,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
             },
         },
         Expectation {
+            breaker: Breaker::OfItsKind,
             id: "journal:compressed".to_owned(),
             level: Level::Two,
             origin: Origin::defaulted("journal"),
@@ -100,6 +104,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
             },
         },
         Expectation {
+            breaker: Breaker::OfItsKind,
             id: "journal:in_memory_at_most".to_owned(),
             level: Level::Two,
             origin: Origin::defaulted("journal"),
@@ -112,6 +117,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
             },
         },
         Expectation {
+            breaker: Breaker::OfItsKind,
             id: "journal:keep".to_owned(),
             level: Level::Two,
             origin: Origin::written(
@@ -138,6 +144,7 @@ fn where_kept(config: &Config, written: Option<&Journal>) -> Vec<Expectation> {
         // Nowhere but in memory: journald never says it moved the journal
         // anywhere.
         out.push(Expectation {
+            breaker: Breaker::OfItsKind,
             id: "journal:kept".to_owned(),
             level: Level::Three,
             origin: Origin::defaulted("storage.pools"),
@@ -151,6 +158,7 @@ fn where_kept(config: &Config, written: Option<&Journal>) -> Vec<Expectation> {
 
     let on_the_pool = Origin::declared("storage.pools.name", pool.name.defined.line());
     out.push(Expectation {
+        breaker: Breaker::OfItsKind,
         id: "journal:kept".to_owned(),
         level: Level::Three,
         origin: on_the_pool.clone(),
@@ -166,6 +174,7 @@ fn where_kept(config: &Config, written: Option<&Journal>) -> Vec<Expectation> {
         ("noexec", "noexec".to_owned()),
     ] {
         out.push(Expectation {
+            breaker: Breaker::OfItsKind,
             id: format!("journal:{facet}"),
             level: Level::Three,
             origin: on_the_pool.clone(),
@@ -187,6 +196,7 @@ fn where_kept(config: &Config, written: Option<&Journal>) -> Vec<Expectation> {
         .zip(written.and_then(Journal::size_bytes))
     {
         out.push(Expectation {
+            breaker: Breaker::OfItsKind,
             id: "journal:size".to_owned(),
             level: Level::Two,
             origin: Origin::declared("journal.size", size.defined.line()),

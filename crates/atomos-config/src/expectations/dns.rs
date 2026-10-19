@@ -11,7 +11,7 @@
 //! network handed out is a machine that talks to a resolver nobody chose, and
 //! nothing about it looks wrong.
 
-use super::{Check, Expectation, Level, Origin};
+use super::{Breaker, Check, Expectation, Level, Origin};
 use crate::schema::{Config, Role};
 
 /// A name the world answers with an address of a private network, as a
@@ -43,6 +43,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         let origin = Origin::declared("dns.upstream", resolver.defined.line());
 
         out.push(Expectation {
+            breaker: Breaker::OfItsKind,
             id: format!("dns:upstream/{address}"),
             level: Level::One,
             origin: origin.clone(),
@@ -57,6 +58,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         // this machine reach that resolver" is a question about the machine's
         // own network and not about the one the build ran on.
         out.push(Expectation {
+            breaker: Breaker::OfItsKind,
             id: format!("dns:reaches/{address}"),
             level: Level::Four,
             origin,
@@ -78,6 +80,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     // /etc/resolv.conf happens to say, which on a machine with a DHCP uplink
     // is a resolver somebody else chose.
     out.push(Expectation {
+        breaker: Breaker::OfItsKind,
         id: "dns:asks_nowhere_else".to_owned(),
         level: Level::One,
         // The block as a whole rather than one resolver: what is claimed is
@@ -101,6 +104,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     // not exist, which is an answer from the world too.
     if dns.asks_only_the_internet() {
         out.push(Expectation {
+            breaker: Breaker::OfItsKind,
             id: "dns:refuses_rebinding".to_owned(),
             level: Level::Four,
             origin: block.clone(),
@@ -119,6 +123,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     }
 
     out.push(Expectation {
+        breaker: Breaker::OfItsKind,
         id: "dns:answers_for_the_world".to_owned(),
         level: Level::Four,
         origin: block,
@@ -164,6 +169,7 @@ fn itself(config: &Config) -> Vec<Expectation> {
         // which is why its confinement lifts the baseline's umask (Q-091).
         let mut told = vec![
             Expectation {
+                breaker: Breaker::OfItsKind,
                 id: "dns:the_machine_is_told_where_to_ask".to_owned(),
                 level: Level::Three,
                 origin: origin.clone(),
@@ -173,6 +179,7 @@ fn itself(config: &Config) -> Vec<Expectation> {
                 },
             },
             Expectation {
+                breaker: Breaker::OfItsKind,
                 id: "dns:everybody_may_read_where_to_ask".to_owned(),
                 level: Level::Three,
                 origin: origin.clone(),
@@ -189,6 +196,7 @@ fn itself(config: &Config) -> Vec<Expectation> {
             return told;
         };
         told.push(Expectation {
+            breaker: Breaker::OfItsKind,
             id: "dns:the_machine_asks_whoever_answers".to_owned(),
             level: Level::Four,
             origin,
@@ -206,6 +214,7 @@ fn itself(config: &Config) -> Vec<Expectation> {
 
     vec![
         Expectation {
+            breaker: Breaker::OfItsKind,
             id: "dns:the_machine_asks_itself".to_owned(),
             // The file this module wrote, read back: what makes it true is
             // the claim below.
@@ -217,6 +226,7 @@ fn itself(config: &Config) -> Vec<Expectation> {
             },
         },
         Expectation {
+            breaker: Breaker::OfItsKind,
             id: "dns:answers_on_the_loopback".to_owned(),
             level: Level::One,
             origin: origin.clone(),
@@ -238,6 +248,7 @@ fn itself(config: &Config) -> Vec<Expectation> {
         // running at all. A needle that appears in the failure is a claim that
         // proves nothing.
         Expectation {
+            breaker: Breaker::OfItsKind,
             id: "dns:resolves_through_itself".to_owned(),
             level: Level::Three,
             origin,

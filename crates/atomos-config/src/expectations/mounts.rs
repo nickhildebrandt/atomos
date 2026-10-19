@@ -8,7 +8,7 @@
 //! off it -- and the subvolume where one is named, and that it is mounted the
 //! way every mount of atomos's is, with no device nodes and no set-user-ID.
 
-use super::{Check, Expectation, Level, Origin, answers, quoted};
+use super::{Breaker, Check, Expectation, Level, Origin, answers, quoted};
 use crate::schema::{Config, mounts::Found};
 
 /// Four claims at most per mount.
@@ -18,6 +18,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         let path = &mount.path.value;
         let at = Origin::declared("mounts.path", mount.path.defined.line());
         out.push(Expectation {
+            breaker: Breaker::OfItsKind,
             id: format!("mounts:mounted{path}"),
             level: Level::Three,
             origin: at.clone(),
@@ -55,6 +56,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
             ));
         }
         out.push(Expectation {
+            breaker: Breaker::OfItsKind,
             id: format!("mounts:confined{path}"),
             level: Level::Three,
             origin: at,
@@ -102,6 +104,7 @@ pub(super) fn answered(
     value: &str,
 ) -> Expectation {
     Expectation {
+        breaker: Breaker::OfItsKind,
         id,
         level: Level::Three,
         origin,

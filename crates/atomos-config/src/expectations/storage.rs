@@ -12,7 +12,7 @@
 //! devices are LUKS; not declaring it produces the claim that they are not, so
 //! that "we thought this pool was encrypted" is a question a test can answer.
 
-use super::{Check, Expectation, Level, Origin, quoted};
+use super::{Breaker, Check, Expectation, Level, Origin, quoted};
 use crate::schema::{Config, Mounted, Pool};
 
 /// Four claims per pool, plus two per subvolume -- each where it is mounted,
@@ -37,6 +37,7 @@ fn pool_claims(pool: &Pool, first: Option<&str>) -> Vec<Expectation> {
 
     let mut out = vec![
         Expectation {
+            breaker: Breaker::OfItsKind,
             id: format!("storage:exists/{name}"),
             level: Level::Two,
             origin: origin.clone(),
@@ -52,6 +53,7 @@ fn pool_claims(pool: &Pool, first: Option<&str>) -> Vec<Expectation> {
             },
         },
         Expectation {
+            breaker: Breaker::OfItsKind,
             id: format!("storage:disks/{name}"),
             level: Level::Three,
             origin: Origin::declared("storage.pools.disks", pool.disks.defined.line()),
@@ -87,6 +89,7 @@ fn pool_claims(pool: &Pool, first: Option<&str>) -> Vec<Expectation> {
     // step refuses a pool with none, which would have no mount point to ask.
     out.extend(first.map(|first| {
         Expectation {
+            breaker: Breaker::OfItsKind,
             id: format!("storage:integrity/{name}"),
             level: Level::Three,
             origin: integrity_origin,
@@ -109,6 +112,7 @@ fn pool_claims(pool: &Pool, first: Option<&str>) -> Vec<Expectation> {
     }));
 
     out.push(Expectation {
+        breaker: Breaker::OfItsKind,
         id: format!("storage:encrypted/{name}"),
         level: Level::Three,
         origin: Origin::written(
@@ -144,6 +148,7 @@ fn subvolume_claims(one: &Mounted<'_>) -> Vec<Expectation> {
     let (subvolume, mount) = (one.subvolume, &one.path);
     vec![
         Expectation {
+            breaker: Breaker::OfItsKind,
             id: format!("storage:mounted{mount}"),
             level: Level::Three,
             // Where the configuration says where it goes: its own mount, or
@@ -159,6 +164,7 @@ fn subvolume_claims(one: &Mounted<'_>) -> Vec<Expectation> {
             },
         },
         Expectation {
+            breaker: Breaker::OfItsKind,
             id: format!("storage:subvol{mount}"),
             level: Level::Three,
             origin: Origin::declared(

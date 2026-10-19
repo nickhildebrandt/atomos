@@ -21,7 +21,7 @@
 //! port number itself is protected by nothing, because a number is not a
 //! service — a user is free to run their own on 53.
 
-use super::{Check, Expectation, Level, Member, Origin};
+use super::{Breaker, Check, Expectation, Level, Member, Origin};
 use std::collections::{BTreeMap, BTreeSet};
 
 use serde_saphyr::Spanned;
@@ -80,6 +80,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
 /// starts after it, as systemd reads the two (measurement 0043).
 fn before_the_network() -> Expectation {
     Expectation {
+        breaker: Breaker::OfItsKind,
         id: "firewall:before_the_network".to_owned(),
         level: Level::Two,
         origin: Origin::defaulted("firewall"),
@@ -120,6 +121,7 @@ fn routing(config: &Config, from: &str, to: &str) -> Expectation {
     );
 
     Expectation {
+        breaker: Breaker::OfItsKind,
         id: format!(
             "firewall:{}/{from}->{to}",
             if route.is_some() { "routes" } else { "closed" }
@@ -174,6 +176,7 @@ fn narrowing(config: &Config, route: &Route) -> Vec<Expectation> {
     // none of them.
     let member = member_of(config, route);
     let shut_out = |port: Option<Port>, line| Expectation {
+        breaker: Breaker::OfItsKind,
         id: format!(
             "firewall:narrowed_out/{pair}/{}",
             port.map_or_else(|| "any".to_owned(), Port::written)
@@ -188,6 +191,7 @@ fn narrowing(config: &Config, route: &Route) -> Vec<Expectation> {
     };
     for (declared, port) in ports {
         out.push(Expectation {
+            breaker: Breaker::OfItsKind,
             id: format!("firewall:port/{pair}/{}", declared.value),
             level: Level::Four,
             origin: Origin::declared("firewall.routes.ports", declared.defined.line()),
@@ -227,6 +231,7 @@ fn narrowing(config: &Config, route: &Route) -> Vec<Expectation> {
     });
     for (named, group) in named {
         out.push(Expectation {
+            breaker: Breaker::OfItsKind,
             id: format!("firewall:only/{pair}/{}", named.value),
             level: Level::Two,
             origin: Origin::declared("firewall.routes.only", named.defined.line()),
@@ -293,6 +298,7 @@ fn limited(
         let name = name(way);
         let way = way.as_str();
         out.push(Expectation {
+            breaker: Breaker::OfItsKind,
             id: format!("{kind}/{subject}/{way}"),
             level: Level::Two,
             origin: origin.clone(),
@@ -304,6 +310,7 @@ fn limited(
             },
         });
         out.push(Expectation {
+            breaker: Breaker::OfItsKind,
             id: format!("{kind}_counts/{subject}/{way}"),
             level: Level::Two,
             origin,
@@ -353,6 +360,7 @@ fn narrowed(config: &Config) -> Vec<Expectation> {
         let named: BTreeSet<Port> = narrowed.iter().flat_map(|route| ports_of(route)).collect();
         let claim =
             |port: Option<Port>, exempt: Vec<Port>, grantors: &[&Route], origin| Expectation {
+                breaker: Breaker::OfItsKind,
                 id: format!(
                     "firewall:narrowed/{from}->{to}/{}",
                     port.map_or_else(|| "any".to_owned(), Port::written)
@@ -468,6 +476,7 @@ fn groups(config: &Config) -> Vec<Expectation> {
             .any(|n| n.name.value == *network && n.role.value == Role::Provider);
 
         out.push(Expectation {
+            breaker: Breaker::OfItsKind,
             id: format!("firewall:group/{name}"),
             level: Level::Two,
             origin: Origin::declared("firewall.groups.name", group.name.defined.line()),
@@ -484,6 +493,7 @@ fn groups(config: &Config) -> Vec<Expectation> {
                 Some(mac) => (bound_set(name), format!("{} . {ip}", mac.value)),
             };
             out.push(Expectation {
+                breaker: Breaker::OfItsKind,
                 id: format!("firewall:member/{name}/{ip}"),
                 level: Level::Two,
                 origin: Origin::declared("firewall.groups.clients.ip", client.ip.defined.line()),
@@ -499,6 +509,7 @@ fn groups(config: &Config) -> Vec<Expectation> {
                 // on, where this machine hands addresses out.
                 if served {
                     out.push(Expectation {
+                        breaker: Breaker::OfItsKind,
                         id: format!("firewall:reserved/{name}/{ip}"),
                         level: Level::One,
                         origin: Origin::declared(
@@ -573,6 +584,7 @@ fn core_services(config: &Config) -> Vec<Expectation> {
         // pool to hand out, and does not when there is none.
         out.push(match &served.dhcp {
             Some(dhcp) => Expectation {
+                breaker: Breaker::OfItsKind,
                 id: format!("services:dhcp/{target}"),
                 level: Level::Four,
                 origin: Origin::declared("networks.dhcp", dhcp.range.defined.line()),
@@ -583,6 +595,7 @@ fn core_services(config: &Config) -> Vec<Expectation> {
                 },
             },
             None => Expectation {
+                breaker: Breaker::OfItsKind,
                 id: format!("services:dhcp_closed/{target}"),
                 level: Level::Four,
                 origin: Origin::defaulted("networks.dhcp"),
@@ -599,6 +612,7 @@ fn core_services(config: &Config) -> Vec<Expectation> {
                 if from.name.value == *target {
                     // On the network it serves, the service answers.
                     out.push(Expectation {
+                        breaker: Breaker::OfItsKind,
                         id: format!("services:{service}/{target}"),
                         level: Level::Four,
                         origin: Origin::declared("networks.role", served.role.defined.line()),
@@ -619,6 +633,7 @@ fn core_services(config: &Config) -> Vec<Expectation> {
                 // another network's interface. A client there has the
                 // service on its own network's address.
                 out.push(Expectation {
+                    breaker: Breaker::OfItsKind,
                     id: format!(
                         "services:{service}_closed/{target}/from/{}",
                         from.name.value
@@ -651,6 +666,7 @@ fn clients(config: &Config) -> Vec<Expectation> {
             let needle = format!("iifname \"{name}\" oifname \"{name}\" accept");
             let argv = nft_ruleset();
             Expectation {
+                breaker: Breaker::OfItsKind,
                 id: format!("networks:clients/{name}"),
                 // What the kernel holds, which is the operating system having
                 // taken the setting.
@@ -692,6 +708,7 @@ fn bound_only(group: &Group, ip: &str, mac: &serde_saphyr::Spanned<String>) -> E
         format!("! nft list set inet atomos {loose} >/dev/null 2>&1")
     };
     Expectation {
+        breaker: Breaker::OfItsKind,
         id: format!("firewall:member_mac/{name}/{ip}"),
         level: Level::Two,
         origin: Origin::declared("firewall.groups.clients.mac", mac.defined.line()),

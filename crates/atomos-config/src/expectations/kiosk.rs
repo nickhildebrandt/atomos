@@ -15,7 +15,7 @@
 //! cannot look at its own screen from inside.
 
 use super::services::BASELINE_AS_SYSTEMD_SHOWS;
-use super::{Check, Expectation, Level, Origin, quoted};
+use super::{Breaker, Check, Expectation, Level, Origin, quoted};
 use crate::schema::Config;
 use crate::schema::kiosk::{Display, Kiosk, UNIT};
 
@@ -42,6 +42,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     let account = user.value.as_str();
     let as_whom = Origin::declared("kiosk.user", user.defined.line());
     let mut out = vec![Expectation {
+        breaker: Breaker::OfItsKind,
         id: "kiosk:running".to_owned(),
         level: Level::Three,
         origin: Origin::defaulted("kiosk"),
@@ -75,6 +76,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         (None, None) => return out,
     };
     out.push(Expectation {
+        breaker: Breaker::OfItsKind,
         id: "kiosk:shows".to_owned(),
         level: Level::Three,
         origin,
@@ -87,6 +89,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         },
     });
     out.push(Expectation {
+        breaker: Breaker::OfItsKind,
         id: "kiosk:as".to_owned(),
         level: Level::Three,
         origin: as_whom.clone(),
@@ -103,6 +106,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     out.push(shown_on(kiosk, account, &program));
     if let Some(service) = &kiosk.service {
         out.push(Expectation {
+            breaker: Breaker::OfItsKind,
             id: "kiosk:waits".to_owned(),
             level: Level::Two,
             origin: Origin::declared("kiosk.service", service.defined.line()),
@@ -190,6 +194,7 @@ fn shown_on(kiosk: &Kiosk, account: &str, program: &str) -> Expectation {
         }
     };
     Expectation {
+        breaker: Breaker::OfItsKind,
         id: "kiosk:display".to_owned(),
         level: Level::Three,
         origin,
@@ -225,6 +230,7 @@ fn hardened(origin: Origin, browser: bool) -> Expectation {
         expected.join(" ")
     );
     Expectation {
+        breaker: Breaker::OfItsKind,
         id: "kiosk:hardened".to_owned(),
         level: Level::Two,
         origin,

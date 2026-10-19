@@ -142,6 +142,10 @@ const CMDLINE: &str = "atomos.upper_size=80% lockdown=integrity module.sig_enfor
 /// that fails before the root is up is one somebody looks into.
 const TEST_FITTING: &str = " console=ttyS0 systemd.journald.forward_to_console=1 atomos.rescue";
 
+/// What tells the daemon to break what it asked, once it has (Q-230): before
+/// the test fitting, which a test image's command line ends with.
+const BREAKING: &str = " atomos.break";
+
 /// Whether an image's command line is a test image's: what `atomos test` asks
 /// of an image it is handed, to know whether a daemon in it will answer.
 #[must_use]
@@ -623,6 +627,22 @@ pub struct Testable<'a> {
     pub networks: &'a str,
     /// The world beyond the public network.
     pub world: &'a str,
+    /// How each claim is shown able to fail where its kind does not say
+    /// (Q-230).
+    pub breakers: &'a str,
+}
+
+/// What a test image is made with beyond the daemon and what the image
+/// carries.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct TestParts<'a> {
+    /// For an image whose vault opens at boot, the vault the test opens
+    /// instead (Q-170): the operator's under a passphrase of the run's own,
+    /// laid over the one the image carries.
+    pub shadow: Option<&'a str>,
+    /// Whether the daemon, once it has asked every claim, breaks each it can
+    /// and asks again (Q-230): `atomos.break` on the command line.
+    pub breaking: bool,
 }
 
 /// Start the file a machine is started from: everything in it but the root
@@ -699,6 +719,10 @@ pub fn start(
                 data: testable.world.as_bytes(),
             },
             Payload {
+                section: Section::Breakers,
+                data: testable.breakers.as_bytes(),
+            },
+            Payload {
                 section: Section::Linux,
                 data: &kernel.image,
             },
@@ -726,6 +750,9 @@ const NETWORKS: &str = "/usr/lib/atomos/networks";
 /// And what it expects of the world beyond its public network, which the
 /// prober stands for there.
 const WORLD: &str = "/usr/lib/atomos/world";
+
+/// And how each claim is broken where its kind does not say (Q-230).
+const BREAKERS: &str = "/usr/lib/atomos/breakers";
 
 /// The daemon's unit.
 const TESTD_UNIT: &str = "/etc/systemd/system/atomos-testd.service";
@@ -789,6 +816,11 @@ fn test_layer(
             0o644,
             Content::File(testable.world.as_bytes().to_vec()),
         ),
+        (
+            BREAKERS,
+            0o644,
+            Content::File(testable.breakers.as_bytes().to_vec()),
+        ),
         (TESTD_UNIT, 0o644, Content::File(unit.into_bytes())),
         (
             "/etc/systemd/system/multi-user.target.wants/atomos-testd.service",
@@ -821,15 +853,14 @@ fn test_layer(
 /// Unsigned: a test image is no machine's, and the signature of the one it
 /// was made from covers bytes it no longer has.
 ///
-/// For an image whose vault opens at boot, `shadow` is the vault the test
-/// opens instead (Q-170): the operator's under a passphrase of the run's own,
-/// laid over the one the image carries.
+/// With `parts`, what a test stands in for: a copy of the vault, and whether
+/// the daemon breaks what it asked.
 ///
 /// # Errors
 ///
 /// [`Error::Uki`] for a file that is not a UKI this project made, and
 /// [`Error::Initramfs`], which the fixed paths of a test's parts never meet.
-pub fn tested(shipped: &[u8], testd: &[u8], shadow: Option<&str>) -> Result<Vec<u8>, Error> {
+pub fn tested(shipped: &[u8], testd: &[u8], parts: TestParts<'_>) -> Result<Vec<u8>, Error> {
     let stub = uki::stub_of(shipped)?;
     let carried = |section| uki::carried(shipped, section);
     let text = |section| {
@@ -841,17 +872,22 @@ pub fn tested(shipped: &[u8], testd: &[u8], shadow: Option<&str>) -> Result<Vec<
     };
     let cmdline = text(Section::Cmdline)?;
     let cmdline = format!(
-        "{}{TEST_FITTING}",
-        cmdline.strip_suffix(VM_CONSOLE).unwrap_or(cmdline)
+        "{}{}{TEST_FITTING}",
+        cmdline.strip_suffix(VM_CONSOLE).unwrap_or(cmdline),
+        if parts.breaking { BREAKING } else { "" }
     );
+    // An image built before claims carried their breakers has none, and is
+    // tested all the same: its claims are broken as their kinds are.
+    let breakers = text(Section::Breakers).ok();
     let layer = test_layer(
         testd,
         Testable {
             claims: text(Section::Claims)?,
             networks: text(Section::Networks)?,
             world: text(Section::World)?,
+            breakers: breakers.unwrap_or_default(),
         },
-        shadow,
+        parts.shadow,
     )?;
     // In the order a build lays them out in: the test image differs from the
     // one it was made from in the command line and the archive after the
@@ -864,8 +900,12 @@ pub fn tested(shipped: &[u8], testd: &[u8], shadow: Option<&str>) -> Result<Vec<
         Section::Claims,
         Section::Networks,
         Section::World,
+        Section::Breakers,
         Section::Linux,
     ] {
+        if section == Section::Breakers && breakers.is_none() {
+            continue;
+        }
         payloads.push(Payload {
             section,
             data: if section == Section::Cmdline {

@@ -8,7 +8,7 @@
 //! is reachable from exactly the networks named — and from no others — is the
 //! claim nothing else makes.
 
-use super::{Check, Expectation, Level, Origin, PathKind};
+use super::{Breaker, Check, Expectation, Level, Origin, PathKind, quoted};
 use crate::schema::{Config, Port, Service};
 
 /// Everything the declared services claim.
@@ -20,6 +20,33 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     out
 }
 
+/// What systemd shows of the service's `property`, holding `needle`.
+fn shown(name: &str, property: &str, needle: String) -> Check {
+    Check::CommandOutputContains {
+        argv: vec![
+            "systemctl".to_owned(),
+            "show".to_owned(),
+            format!("--property={property}"),
+            format!("{name}.service"),
+        ],
+        needle,
+    }
+}
+
+/// A breaker that lays `drop_in` over the service's unit, where systemd
+/// reads it and nothing writes, and takes it away again (Q-230).
+fn overridden(name: &str, drop_in: &str) -> Breaker {
+    let directory = quoted(&format!("/run/systemd/system/{name}.service.d"));
+    Breaker::Commands {
+        breaks: format!(
+            "mkdir -p {directory} && printf %s {} > {directory}/atomos-broken.conf && systemctl \
+             daemon-reload",
+            quoted(drop_in)
+        ),
+        mends: format!("rm {directory}/atomos-broken.conf && systemctl daemon-reload"),
+    }
+}
+
 fn one(config: &Config, service: &Service) -> Vec<Expectation> {
     let name = &service.name.value;
     let origin = Origin::declared("services.name", service.name.defined.line());
@@ -27,6 +54,7 @@ fn one(config: &Config, service: &Service) -> Vec<Expectation> {
 
     let mut out = vec![
         Expectation {
+            breaker: Breaker::OfItsKind,
             id: format!("services:unit/{name}"),
             level: Level::One,
             origin: origin.clone(),
@@ -41,52 +69,42 @@ fn one(config: &Config, service: &Service) -> Vec<Expectation> {
         // space, which is why the needle is built from the words and not
         // from the command as written.
         Expectation {
+            breaker: overridden(name, "[Service]\nExecStart=\nExecStart=/bin/true broken\n"),
             id: format!("services:command/{name}"),
             level: Level::Two,
             origin: Origin::declared("services.command", service.command.defined.line()),
-            check: Check::CommandOutputContains {
-                argv: vec![
-                    "systemctl".to_owned(),
-                    "show".to_owned(),
-                    "--property=ExecStart".to_owned(),
-                    format!("{name}.service"),
-                ],
-                needle: format!("argv[]={} ;", service.argv().join(" ")),
-            },
+            check: shown(
+                name,
+                "ExecStart",
+                format!("argv[]={} ;", service.argv().join(" ")),
+            ),
         },
         Expectation {
+            breaker: overridden(name, "[Unit]\nDescription=broken by a test\n"),
             id: format!("services:description/{name}"),
             level: Level::Two,
             origin: Origin::declared("services.description", service.description.defined.line()),
-            check: Check::CommandOutputContains {
-                argv: vec![
-                    "systemctl".to_owned(),
-                    "show".to_owned(),
-                    "--property=Description".to_owned(),
-                    format!("{name}.service"),
-                ],
-                // The whole line, so that a description cut short at a `%`
-                // does not pass as its own beginning.
-                needle: format!("Description={}\n", service.description.value.trim()),
-            },
+            // The whole line, so that a description cut short at a `%` does
+            // not pass as its own beginning.
+            check: shown(
+                name,
+                "Description",
+                format!("Description={}\n", service.description.value.trim()),
+            ),
         },
         // The one that says the machine did it rather than that we wrote a
         // file about it (§7).
         Expectation {
+            breaker: Breaker::Commands {
+                breaks: format!("systemctl stop {}", quoted(&format!("{name}.service"))),
+                mends: format!("systemctl start {}", quoted(&format!("{name}.service"))),
+            },
             id: format!("services:running/{name}"),
             level: Level::Three,
             origin: origin.clone(),
             // `ActiveState=active` rather than `is-active` and "active": the
             // word is inside "inactive", so a stopped unit would pass.
-            check: Check::CommandOutputContains {
-                argv: vec![
-                    "systemctl".to_owned(),
-                    "show".to_owned(),
-                    "--property=ActiveState".to_owned(),
-                    format!("{name}.service"),
-                ],
-                needle: "ActiveState=active".to_owned(),
-            },
+            check: shown(name, "ActiveState", "ActiveState=active".to_owned()),
         },
     ];
 
@@ -98,6 +116,7 @@ fn one(config: &Config, service: &Service) -> Vec<Expectation> {
     // interfaces.
     if service.isolated.value {
         out.push(Expectation {
+            breaker: Breaker::OfItsKind,
             id: format!("services:isolated/{name}"),
             level: Level::Three,
             origin: Origin::declared("services.isolated", service.isolated.defined.line()),
@@ -127,6 +146,7 @@ fn one(config: &Config, service: &Service) -> Vec<Expectation> {
         });
     if let Some(origin) = kept {
         out.push(Expectation {
+            breaker: Breaker::OfItsKind,
             id: format!("services:state/{name}"),
             level: Level::Two,
             origin,
@@ -199,6 +219,7 @@ fn hardened(service: &Service) -> Expectation {
             .join(" ")
     );
     Expectation {
+        breaker: Breaker::OfItsKind,
         id: format!("services:hardened/{name}"),
         level: Level::Two,
         origin: service.runtime.as_ref().map_or_else(
@@ -222,6 +243,7 @@ fn runs_as(service: &crate::schema::Service) -> Vec<Expectation> {
     };
     let name = &service.name.value;
     vec![Expectation {
+        breaker: Breaker::OfItsKind,
         id: format!("services:runs_as/{name}"),
         level: Level::Three,
         origin: Origin::declared("services.user", user.defined.line()),
@@ -256,6 +278,7 @@ fn reachability(config: &Config, service: &Service, name: &str) -> Vec<Expectati
             let naming = service.reachable_from.iter().find(|n| &n.value == from);
             let permitted = naming.is_some();
             Expectation {
+                breaker: Breaker::OfItsKind,
                 id: format!(
                     "services:{}/{name}/from/{from}",
                     if permitted { "reachable" } else { "closed" }

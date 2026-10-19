@@ -185,6 +185,25 @@ carries IPv4 between the session and the prober, and nothing else. The prober
 asks from there once something arrives on its wire: the provider puts nothing
 there until the session is up and carries something.
 
+### How each claim is broken
+
+And a fourth, `/usr/lib/atomos/breakers`, from the UKI's `.breaks`: how each
+claim is shown able to fail where its kind does not say (Q-230,
+[breakers](../planning/breakers.md)) — a line for each claim whose module
+breaks it, its id, `commands`, the script that breaks it and the one that
+mends it, each run by `sh -c` as root; and for each that has no breaker, its
+id, `unbreakable` and why:
+
+```
+system:hostname/live	commands	hostname broken-by-a-test	hostname 'gw01'
+system:locale/live	unbreakable	the daemon's own environment, which systemd gave it at boot from the configured locale: no command changes it for a process that is running
+```
+
+A claim on no line is broken as its kind is: a file's content replaced, its
+mode or owner changed, a link pointed elsewhere, a path moved aside, a key or a
+log file put where none may be, another zone, another keymap, another machine
+ID — each put back as it was.
+
 ### Two implementations, one specification
 
 The build writes this format and `atomos-testd` reads it, and **neither depends
@@ -215,6 +234,26 @@ A line of the claims file it cannot read is a failure of its own,
 The exit status is zero when nothing failed. A claim reported as `elsewhere` is
 not a failure here and is not a pass anywhere: the harness that *can* answer it
 is the one that has to.
+
+### Breaking what it asked
+
+On a boot with `atomos.break` on the command line, which a test image is made
+with when a test asks for it, the daemon then breaks every claim it answered as
+holding, asks it again, mends it and asks a third time, a line each, and a
+summary:
+
+```
+TESTD broken failed system:hostname/live [system.hostname:4]
+TESTD broken held services:running/intranet [services.name:31]	it held while it was broken
+TESTD broken unmended system:root/no_password [(always):-]	it does not hold again: nothing in the output matched "root L "
+TESTD broken none dns:forwards [dns.upstream:12]	no breaker for a command-succeeds claim: its module says how to break it, or why it cannot
+TESTD broken summary 61 failed as they should, 2 did not, 30 without a breaker
+```
+
+`failed` is as it should be: the claim failed while it was broken and held
+again once mended. `held` is a claim that proves nothing, and `unmended` a
+breaker that is wrong; both make the exit status non-zero. `none` is a claim
+with no breaker, and why.
 
 ### As the prober
 

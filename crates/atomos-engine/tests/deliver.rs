@@ -55,6 +55,7 @@ fn uki(image: &Rootfs, squashfs: &[u8], virtual_machine: bool) -> Result<Vec<u8>
             claims: "the claims\n",
             networks: "the networks\n",
             world: "the world\n",
+            breakers: "the breakers\n",
         },
     )?;
     unfinished.root().extend_from_slice(squashfs);
@@ -184,7 +185,8 @@ fn an_image_with_everything_in_it_becomes_one_file() {
 fn a_test_image_is_the_shipped_image_with_a_serial_line() {
     let image = bootable(CAPABLE);
     let shipped = uki(&image, b"x", false).expect("an image");
-    let tested = deliver::tested(&shipped, b"a daemon", None).expect("a test image");
+    let tested = deliver::tested(&shipped, b"a daemon", deliver::TestParts::default())
+        .expect("a test image");
     let cmdline = |uki: &[u8]| {
         String::from_utf8(
             carried(uki, Section::Cmdline)
@@ -219,7 +221,10 @@ fn a_test_image_is_the_shipped_image_with_a_serial_line() {
     let virtual_machine = uki(&image, b"x", true).expect("an image");
     assert!(cmdline(&virtual_machine).contains("console=tty0"));
     assert_eq!(
-        cmdline(&deliver::tested(&virtual_machine, b"a daemon", None).expect("a test image")),
+        cmdline(
+            &deliver::tested(&virtual_machine, b"a daemon", deliver::TestParts::default())
+                .expect("a test image")
+        ),
         tested
     );
 }
@@ -233,7 +238,8 @@ fn a_test_image_carries_what_the_shipped_one_does_and_its_root_unchanged() {
     let image = bootable(CAPABLE);
     for virtual_machine in [false, true] {
         let shipped = uki(&image, b"the root filesystem", virtual_machine).expect("an image");
-        let tested = deliver::tested(&shipped, b"a daemon", None).expect("a test image");
+        let tested = deliver::tested(&shipped, b"a daemon", deliver::TestParts::default())
+            .expect("a test image");
         for section in Section::ALL {
             if matches!(section, Section::Cmdline | Section::Initrd) {
                 continue;
@@ -271,13 +277,14 @@ fn a_test_image_carries_what_the_shipped_one_does_and_its_root_unchanged() {
         // by the digest of the one it was made from.
         assert_eq!(
             atomos_engine::keys::digest(
-                &deliver::tested(&shipped, b"a daemon", None).expect("again")
+                &deliver::tested(&shipped, b"a daemon", deliver::TestParts::default())
+                    .expect("again")
             ),
             atomos_engine::keys::digest(&tested)
         );
     }
     // What is no UKI is refused, not fitted.
-    assert!(deliver::tested(b"#!/bin/sh", b"a daemon", None).is_err());
+    assert!(deliver::tested(b"#!/bin/sh", b"a daemon", deliver::TestParts::default()).is_err());
 }
 
 #[test]
@@ -292,7 +299,15 @@ fn a_shadow_vault_is_laid_over_the_one_the_image_carries_and_is_root_s_alone() {
         atomos_config::schema::vault::CARRIED
     );
     let after = |shadow: Option<&str>| {
-        let tested = deliver::tested(&shipped, b"a daemon", shadow).expect("a test image");
+        let tested = deliver::tested(
+            &shipped,
+            b"a daemon",
+            deliver::TestParts {
+                shadow,
+                breaking: false,
+            },
+        )
+        .expect("a test image");
         let alone = carried(&shipped, Section::Initrd).expect("an initrd").len();
         carried(&tested, Section::Initrd).expect("an initrd")[alone..].to_vec()
     };
@@ -319,6 +334,100 @@ fn a_shadow_vault_is_laid_over_the_one_the_image_carries_and_is_root_s_alone() {
 }
 
 #[test]
+fn a_test_image_that_breaks_what_it_asked_says_so_and_carries_how() {
+    // Q-230: `atomos.break` before the test fitting, which a test image's
+    // command line still ends with; and the breakers the image carries, where
+    // the daemon reads them.
+    let image = bootable(CAPABLE);
+    let shipped = uki(&image, b"x", false).expect("an image");
+    let breaking = deliver::tested(
+        &shipped,
+        b"a daemon",
+        deliver::TestParts {
+            shadow: None,
+            breaking: true,
+        },
+    )
+    .expect("a test image");
+    let cmdline =
+        std::str::from_utf8(carried(&breaking, Section::Cmdline).expect("a command line"))
+            .expect("text")
+            .to_owned();
+    assert!(cmdline.contains(" atomos.break console=ttyS0"), "{cmdline}");
+    assert!(deliver::fitted_for_a_test(&cmdline));
+    let alone = carried(&shipped, Section::Initrd).expect("an initrd").len();
+    let after =
+        String::from_utf8_lossy(&carried(&breaking, Section::Initrd).expect("an initrd")[alone..])
+            .into_owned();
+    assert!(
+        after.contains("atomos/test/usr/lib/atomos/breakers"),
+        "{after:.300}"
+    );
+    assert!(after.contains("the breakers\n"));
+    // Without it asked for: no breaking.
+    let asking = deliver::tested(&shipped, b"a daemon", deliver::TestParts::default())
+        .expect("a test image");
+    assert!(
+        !String::from_utf8_lossy(carried(&asking, Section::Cmdline).expect("a command line"))
+            .contains("atomos.break")
+    );
+}
+
+#[test]
+fn an_image_built_before_claims_carried_breakers_is_tested_all_the_same() {
+    // One without `.breaks`, as images were made before: a test image is made
+    // from it, with none either -- the same sections, laid out alike.
+    let (mut image, open) = atomos_image::uki::open(
+        &stub(),
+        &[
+            atomos_image::uki::Payload {
+                section: Section::OsRelease,
+                data: b"ID=atomos\n",
+            },
+            atomos_image::uki::Payload {
+                section: Section::Cmdline,
+                data: b"atomos.upper_size=80%",
+            },
+            atomos_image::uki::Payload {
+                section: Section::Uname,
+                data: VERSION.as_bytes(),
+            },
+            atomos_image::uki::Payload {
+                section: Section::Claims,
+                data: b"the claims\n",
+            },
+            atomos_image::uki::Payload {
+                section: Section::Networks,
+                data: b"",
+            },
+            atomos_image::uki::Payload {
+                section: Section::World,
+                data: b"",
+            },
+            atomos_image::uki::Payload {
+                section: Section::Linux,
+                data: b"a kernel",
+            },
+        ],
+        Section::Initrd,
+    )
+    .expect("opened");
+    image.extend_from_slice(b"an initrd");
+    let older = open.close(image).expect("an image");
+    assert!(
+        carried(&older, Section::Breakers).is_err(),
+        "none, as it was made"
+    );
+    let tested = deliver::tested(&older, b"a daemon", deliver::TestParts::default())
+        .expect("a test image all the same");
+    assert!(carried(&tested, Section::Breakers).is_err());
+    assert_eq!(
+        carried(&tested, Section::Claims).expect("its claims"),
+        b"the claims\n"
+    );
+}
+
+#[test]
 fn a_test_image_is_told_apart_by_the_command_line_it_carries() {
     // What `atomos test` asks of an image it is handed, to know whether a
     // daemon in it will answer: nothing but what the UKI carries.
@@ -332,7 +441,8 @@ fn a_test_image_is_told_apart_by_the_command_line_it_carries() {
     for virtual_machine in [false, true] {
         let shipped = uki(&image, b"x", virtual_machine).expect("an image");
         assert!(!fitted(&shipped), "a virtual machine: {virtual_machine}");
-        let tested = deliver::tested(&shipped, b"a daemon", None).expect("a test image");
+        let tested = deliver::tested(&shipped, b"a daemon", deliver::TestParts::default())
+            .expect("a test image");
         assert!(fitted(&tested), "a virtual machine: {virtual_machine}");
     }
 }
@@ -662,6 +772,7 @@ fn a_dynamic_init_takes_its_loader_and_its_libraries_out_of_the_image() {
             claims: "",
             networks: "",
             world: "",
+            breakers: "",
         },
     )
     .expect("started");

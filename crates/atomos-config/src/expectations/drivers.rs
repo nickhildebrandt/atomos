@@ -19,7 +19,7 @@
 
 use serde_saphyr::Spanned;
 
-use super::{Check, Expectation, Level, Origin};
+use super::{Breaker, Check, Expectation, Level, Origin};
 use crate::schema::Driver;
 
 /// What a category cannot work without, and would therefore be a lie without.
@@ -54,6 +54,7 @@ pub(super) fn derive(
         let origin = Origin::declared("drivers", spanned.defined.line());
 
         out.push(Expectation {
+            breaker: Breaker::OfItsKind,
             id: format!("drivers:{name}/installed"),
             level: Level::Two,
             origin: origin.clone(),
@@ -68,6 +69,7 @@ pub(super) fn derive(
             // happened — a sound server nothing starts is a sound server that
             // is not there.
             Driver::Audio => out.push(Expectation {
+                breaker: Breaker::OfItsKind,
                 id: "drivers:audio/starts_for_a_user".to_owned(),
                 level: Level::One,
                 origin,
@@ -84,6 +86,7 @@ pub(super) fn derive(
             // Its origin is the override where there is one, because that is
             // the line a wrong country is fixed on.
             Driver::Wifi => out.push(Expectation {
+                breaker: Breaker::OfItsKind,
                 id: "drivers:wifi/country".to_owned(),
                 level: Level::Three,
                 origin: overridden.map_or(origin, |written| {

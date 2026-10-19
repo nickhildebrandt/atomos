@@ -13,7 +13,7 @@
 //! against each other. A round trip between them would prove only that this
 //! agrees with itself.
 
-use super::{Check, Expectation, Level, Member};
+use super::{Breaker, Check, Expectation, Level, Member};
 use crate::schema::{Config, Port, Role};
 
 /// Every claim, as the file the daemon reads.
@@ -164,6 +164,34 @@ pub fn bindings(text: &str) -> Result<Vec<Binding>, String> {
             })
         })
         .collect()
+}
+
+/// The breakers of these claims, as a test image carries them for the
+/// daemon's breaking run (Q-230): a line for each claim whose breaker is its
+/// module's -- its id, `commands`, the script that breaks it and the one that
+/// mends it -- or that has none -- its id, `unbreakable`, and why. A claim
+/// broken as its kind is broken is on no line: the daemon knows how.
+#[must_use]
+pub fn breakers(expectations: &[Expectation]) -> String {
+    let mut out = String::new();
+    for expectation in expectations {
+        let fields = match &expectation.breaker {
+            Breaker::OfItsKind => continue,
+            Breaker::Commands { breaks, mends } => {
+                vec![expectation.id.as_str(), "commands", breaks, mends]
+            }
+            Breaker::Unbreakable(why) => vec![expectation.id.as_str(), "unbreakable", why],
+        };
+        out.push_str(
+            &fields
+                .iter()
+                .map(|field| escape(field))
+                .collect::<Vec<_>>()
+                .join("\t"),
+        );
+        out.push('\n');
+    }
+    out
 }
 
 /// What a world section says that a test stands in for: the providers the
@@ -480,11 +508,12 @@ fn unescape(field: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::super::{Check, Expectation, Level, Origin, PathKind};
+    use super::super::{Breaker, Check, Expectation, Level, Origin, PathKind};
     use super::write;
 
     fn claim(check: Check) -> Expectation {
         Expectation {
+            breaker: Breaker::OfItsKind,
             id: "area:facet".to_owned(),
             level: Level::Two,
             origin: Origin::declared("system.hostname", 17),
@@ -543,6 +572,7 @@ mod tests {
     #[test]
     fn a_claim_from_a_default_says_so_rather_than_naming_a_line() {
         let written = write(&[Expectation {
+            breaker: Breaker::OfItsKind,
             origin: Origin::defaulted("ssh"),
             ..claim(Check::ArtefactExists {
                 kind: "uki".to_owned(),
@@ -699,6 +729,34 @@ mod tests {
         assert_eq!(super::world_read(""), Ok(super::World::default()));
         assert!(super::world_read("vault\ttpm").is_err());
         assert!(super::world_read("clock\tnow").is_err());
+    }
+
+    #[test]
+    fn the_breakers_are_a_line_for_each_claim_its_module_breaks_as_the_document_shows() {
+        let config =
+            crate::parse("gw.yaml", "name: gw\nsystem:\n  hostname: gw01\n").expect("parses");
+        let derived: Vec<_> = crate::expectations::derive(&config)
+            .into_iter()
+            .filter(|claim| {
+                matches!(
+                    claim.id.as_str(),
+                    "system:hostname/live" | "system:locale/live"
+                )
+            })
+            .collect();
+        let documented: Vec<&str> = include_str!("../../../../docs/boot/testd.md")
+            .lines()
+            .skip_while(|line| !line.starts_with("system:hostname/live\tcommands\t"))
+            .take_while(|line| !line.starts_with("```"))
+            .collect();
+        assert_eq!(super::breakers(&derived), documented.join("\n") + "\n");
+        // A claim broken as its kind is: on no line.
+        let file = crate::expectations::derive(&config)
+            .into_iter()
+            .filter(|claim| claim.id == "system:hostname/file")
+            .collect::<Vec<_>>();
+        assert_eq!(file[0].breaker, Breaker::OfItsKind);
+        assert_eq!(super::breakers(&file), "");
     }
 
     #[test]

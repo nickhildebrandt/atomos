@@ -11,7 +11,7 @@
 //! nowhere in the image. The configuration cannot hold a secret, and this is
 //! the check that the vault reference stayed a reference all the way through.
 
-use super::{Check, Expectation, Level, Origin, answers, as_nmcli_prints, quoted};
+use super::{Breaker, Check, Expectation, Level, Origin, answers, as_nmcli_prints, quoted};
 use crate::schema::networks::{mask, parse_cidr, pppoe_port, pppoe_vlan};
 use crate::schema::{Authentication, Config, Network, Role};
 
@@ -23,6 +23,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     // running. Without it every claim below is about a profile nobody read.
     if let Some(first) = config.networks.first() {
         out.push(Expectation {
+            breaker: Breaker::OfItsKind,
             id: "networks:backend".to_owned(),
             level: Level::Three,
             origin: Origin::declared("networks.name", first.name.defined.line()),
@@ -42,6 +43,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         // as `nobody`, it grants nothing -- every permission a plain `no`,
         // not the `auth` a polkit rule could turn into a yes.
         out.push(Expectation {
+            breaker: Breaker::OfItsKind,
             id: "networks:root_only".to_owned(),
             level: Level::Three,
             origin: Origin::declared("networks.name", first.name.defined.line()),
@@ -100,6 +102,7 @@ fn secret_from_vault(config: &Config, network: &Network) -> Option<Expectation> 
     };
     let name = &network.name.value;
     Some(Expectation {
+        breaker: Breaker::OfItsKind,
         id: format!("networks:secret_from_vault/{name}"),
         level: Level::Three,
         origin: Origin::declared(field, line),
@@ -125,6 +128,7 @@ fn connection(network: &Network) -> Vec<Expectation> {
 
     vec![
         Expectation {
+            breaker: Breaker::OfItsKind,
             id: format!("networks:configured/{name}"),
             level: Level::Two,
             origin,
@@ -136,6 +140,7 @@ fn connection(network: &Network) -> Vec<Expectation> {
             },
         },
         Expectation {
+            breaker: Breaker::OfItsKind,
             id: format!("networks:address/{name}"),
             // What NetworkManager holds for the profile: adopted, and not yet
             // the address the interface answers on.
@@ -189,6 +194,7 @@ fn up(network: &Network) -> Vec<Expectation> {
         address => format!("ip -4 -o address show dev '{name}' | grep -qF ' inet {address} '"),
     };
     vec![Expectation {
+        breaker: Breaker::OfItsKind,
         id: format!("networks:up/{name}"),
         level: Level::Three,
         origin: Origin::declared("networks.address", network.address.defined.line()),
@@ -225,6 +231,7 @@ fn on_its_port(network: &Network) -> Vec<Expectation> {
             .vlan
             .iter()
             .map(|vlan| Expectation {
+                breaker: Breaker::OfItsKind,
                 id: format!("networks:tagged/{own}"),
                 level: Level::Three,
                 origin: Origin::declared("networks.tagged", tagged.defined.line()),
@@ -262,6 +269,7 @@ fn on_its_port(network: &Network) -> Vec<Expectation> {
         return Vec::new();
     };
     vec![Expectation {
+        breaker: Breaker::OfItsKind,
         id: format!("networks:on_port/{own}"),
         level: Level::Three,
         origin,
@@ -280,6 +288,7 @@ fn role_claims(config: &Config, network: &Network) -> Vec<Expectation> {
     let mut out = match network.role.value {
         // Served: names, the clock, and addresses where there is a pool.
         Role::Provider => vec![Expectation {
+            breaker: Breaker::OfItsKind,
             id: format!("networks:served/{name}"),
             level: Level::One,
             origin,
@@ -291,6 +300,7 @@ fn role_claims(config: &Config, network: &Network) -> Vec<Expectation> {
         // Serving DHCP on a network we only joined breaks somebody else's
         // network, and nothing on ours would notice.
         Role::Consumer => vec![Expectation {
+            breaker: Breaker::OfItsKind,
             id: format!("networks:serves_nothing/{name}"),
             level: Level::One,
             origin,
@@ -311,6 +321,7 @@ fn role_claims(config: &Config, network: &Network) -> Vec<Expectation> {
         Some((dhcp, (first, last)))
     }) {
         out.push(Expectation {
+            breaker: Breaker::OfItsKind,
             id: format!("networks:dhcp_range/{name}"),
             level: Level::One,
             origin: Origin::declared("networks.dhcp.range", dhcp.range.defined.line()),
@@ -327,6 +338,7 @@ fn role_claims(config: &Config, network: &Network) -> Vec<Expectation> {
     if let (Some(subdomain), Some(domain)) = (&network.subdomain, &config.domain) {
         let fqdn = format!("{}.{}", subdomain.value, domain.value);
         out.push(Expectation {
+            breaker: Breaker::OfItsKind,
             id: format!("networks:subdomain/{name}"),
             level: Level::One,
             origin: Origin::declared("networks.subdomain", subdomain.defined.line()),
@@ -353,6 +365,7 @@ fn pppoe(config: &Config, network: &Network) -> Vec<Expectation> {
 
     out.extend([
         Expectation {
+            breaker: Breaker::OfItsKind,
             id: format!("networks:pppoe_user/{name}"),
             level: Level::Two,
             origin: Origin::declared("networks.pppoe.username", pppoe.username.defined.line()),
@@ -368,6 +381,7 @@ fn pppoe(config: &Config, network: &Network) -> Vec<Expectation> {
         // profile. `1` is NetworkManager's flag for a secret an agent owns --
         // anything else means the image is carrying it.
         Expectation {
+            breaker: Breaker::OfItsKind,
             id: format!("networks:pppoe_secret_not_in_image/{name}"),
             level: Level::Two,
             origin: Origin::declared("networks.pppoe.password", pppoe.password.defined.line()),
@@ -380,6 +394,7 @@ fn pppoe(config: &Config, network: &Network) -> Vec<Expectation> {
         // nothing is refused, and the stronger method wins because the other
         // end offers it.
         Expectation {
+            breaker: Breaker::OfItsKind,
             id: format!("networks:pppoe_authentication/{name}"),
             level: Level::Two,
             origin: match &pppoe.authentication {
@@ -418,6 +433,7 @@ fn session(config: &Config, network: &Network) -> Vec<Expectation> {
     let name = &network.name.value;
     let origin = Origin::declared("networks.address", network.address.defined.line());
     let mut out = vec![Expectation {
+        breaker: Breaker::OfItsKind,
         id: format!("networks:pppoe_session/{name}"),
         level: Level::Three,
         origin: origin.clone(),
@@ -452,6 +468,7 @@ fn session(config: &Config, network: &Network) -> Vec<Expectation> {
             pppoe_port(name)
         };
         out.push(Expectation {
+            breaker: Breaker::OfItsKind,
             id: format!("networks:pppoe_runs_over/{name}"),
             level: Level::Three,
             origin,
@@ -508,6 +525,7 @@ fn vlan(config: &Config, network: &Network) -> Vec<Expectation> {
         network.name.value.clone()
     };
     vec![Expectation {
+        breaker: Breaker::OfItsKind,
         id: format!("networks:vlan/{}", network.name.value),
         level: Level::Two,
         origin: Origin::declared("networks.vlan", vlan.defined.line()),
@@ -574,6 +592,7 @@ fn bonded(config: &Config, network: &Network) -> Vec<Expectation> {
         ],
     };
     let mut claims = vec![Expectation {
+        breaker: Breaker::OfItsKind,
         id: format!("networks:bonded/{name}"),
         level: Level::Three,
         origin,
@@ -585,6 +604,7 @@ fn bonded(config: &Config, network: &Network) -> Vec<Expectation> {
     }];
     if bond.mode == "802.3ad" {
         claims.push(Expectation {
+            breaker: Breaker::OfItsKind,
             id: format!("networks:aggregated/{name}"),
             // The switch's answer as much as this machine's.
             level: Level::Four,
@@ -607,6 +627,7 @@ fn public(config: &Config, network: &Network) -> Vec<Expectation> {
     };
     let away = nobodys(config);
     vec![Expectation {
+        breaker: Breaker::OfItsKind,
         id: format!("networks:public/{}", network.name.value),
         level: Level::Three,
         origin: Origin::declared("networks.public", public.defined.line()),
@@ -647,6 +668,7 @@ fn wlan(network: &Network) -> Vec<Expectation> {
     };
     vec![
         Expectation {
+            breaker: Breaker::OfItsKind,
             id: format!("networks:wlan/{}", network.name.value),
             level: Level::Two,
             origin: Origin::declared("networks.wlan.ssid", wlan.ssid.defined.line()),
@@ -665,6 +687,7 @@ fn wlan(network: &Network) -> Vec<Expectation> {
         // configuration, and the plaintext must not have become a literal
         // anywhere on the way into the image.
         Expectation {
+            breaker: Breaker::OfItsKind,
             id: format!("networks:wlan_secret_not_in_image/{}", network.name.value),
             level: Level::One,
             origin: Origin::declared("networks.wlan.passphrase", wlan.passphrase.defined.line()),

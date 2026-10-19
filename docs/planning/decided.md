@@ -940,7 +940,12 @@ machine runs.
   counterpart and a breaker, its fault injections, its virtual-machine
   scenario and its page; the contract stage refuses a module missing any, and
   the module test kit makes each a few lines. Every existing module is brought
-  up to it.
+  up to it. **Built so far**: the golden cases; the breakers
+  ([breakers](breakers.md)) — every claim carries one, the daemon breaks each
+  that held on a boot that asks it to, a claim's kind breaks what a file says,
+  and the `system` and `services` modules break what their commands answer;
+  the flagship's claims without one counted against a number that only goes
+  down.
 - **The analyses are taken**: A1's proposals — the module contract, breakers,
   golden files, a pairwise generator over the schema, the environment as
   code, acceptance tests in parallel, test times measured, mutation tests,

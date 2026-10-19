@@ -132,6 +132,23 @@ caller's, or one that only installs packages — is on the test's list, with its
 reason, and the test holds that it writes nothing in every case it builds. The
 `contract` stage refuses a module that has neither.
 
+## Breakers
+
+Every claim a module makes carries how it is shown able to fail on a running
+machine (Q-230, [breakers](../planning/breakers.md)): the `breaker` beside its
+check. A claim about a file is broken as its kind is, and says so with
+`Breaker::OfItsKind`. A claim a command answers needs the module's own: a
+script that makes the property untrue and one that makes it true again,
+`Breaker::Commands`, each run by `sh -c` as root on the machine under test —
+stop the unit and start it, lay a drop-in over it and take it away, set the
+value and set it back. Where nothing on a running machine changes the
+property, `Breaker::Unbreakable` says why, in a sentence a reviewer reads.
+
+The acceptance test `every_claim_the_flagship_makes_fails_when_broken` boots
+the flagship example with every claim broken in turn: none may hold while
+broken, every breaker must mend what it broke, and the claims without one are
+counted against a number that only goes down.
+
 ## Related
 
 - [The plan](plan.md) — what a module's steps become

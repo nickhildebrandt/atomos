@@ -15,7 +15,7 @@
 //! That the service runs, and under its ceiling, is the hardening's claim
 //! (`hardening:confined/atomos-dyndns.service`).
 
-use super::{Check, Expectation, Level, Origin};
+use super::{Breaker, Check, Expectation, Level, Origin};
 use crate::schema::Config;
 use crate::schema::dyndns::{CREDENTIAL, Dyndns, Protocol, UNIT};
 
@@ -90,6 +90,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
 /// One setting, as the program says it read it.
 fn said(id: &str, (field, line): (&str, u64), needle: String) -> Expectation {
     Expectation {
+        breaker: Breaker::OfItsKind,
         id: format!("dyndns:reads/{id}"),
         level: Level::Three,
         origin: Origin::declared(field, line),
@@ -138,6 +139,7 @@ fn account(dyndns: &Dyndns) -> (Option<Expectation>, Option<(&'static str, u64)>
 /// not a guess.
 fn learned(name: &str, line: u64) -> Expectation {
     Expectation {
+        breaker: Breaker::OfItsKind,
         id: format!("dyndns:learns/{name}"),
         level: Level::Three,
         origin: Origin::declared("networks.public", line),
@@ -160,6 +162,7 @@ fn learned(name: &str, line: u64) -> Expectation {
 /// directory: whether it is the provider's is the provider's to say.
 fn given((field, line): (&str, u64)) -> Expectation {
     Expectation {
+        breaker: Breaker::OfItsKind,
         id: "dyndns:given".to_owned(),
         level: Level::Three,
         origin: Origin::declared(field, line),

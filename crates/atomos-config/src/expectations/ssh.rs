@@ -12,7 +12,7 @@
 //! claim is checked by looking, because a build that got it wrong would put the
 //! same key on every machine made from this file.
 
-use super::{Check, Expectation, Level, Origin};
+use super::{Breaker, Check, Expectation, Level, Origin};
 use crate::schema::{Config, KeySource, Port, SECURITY_KEY};
 
 /// The key exchange the machine's `sshd` offers: post-quantum hybrids alone
@@ -40,6 +40,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
             .networks
             .iter()
             .map(|network| Expectation {
+                breaker: Breaker::OfItsKind,
                 id: format!("ssh:closed/{}", network.name.value),
                 level: Level::Four,
                 origin: Origin::defaulted("ssh"),
@@ -63,6 +64,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
 /// `sshd` itself, which prints the lists it would offer, as it has read them.
 fn algorithms() -> Expectation {
     Expectation {
+        breaker: Breaker::OfItsKind,
         id: "ssh:algorithms".to_owned(),
         level: Level::Three,
         origin: Origin::defaulted("ssh"),
@@ -96,6 +98,7 @@ fn host_key(config: &Config) -> Vec<Expectation> {
     let kept = config.runtime_vault_pool().is_some();
     let answered_with = if kept { GIVEN } else { MADE };
     let mut out = vec![Expectation {
+        breaker: Breaker::OfItsKind,
         id: "ssh:host_key_ed25519".to_owned(),
         level: Level::Three,
         origin: Origin::defaulted("ssh"),
@@ -112,6 +115,7 @@ fn host_key(config: &Config) -> Vec<Expectation> {
     }];
     if let (true, Some(vault)) = (kept, &config.vault) {
         out.push(Expectation {
+            breaker: Breaker::OfItsKind,
             id: "ssh:host_key_kept".to_owned(),
             level: Level::Three,
             origin: Origin::declared("vault.unlock", vault.value.unlock.defined.line()),
@@ -135,6 +139,7 @@ fn reachability(config: &Config, ssh: &crate::schema::Ssh) -> Vec<Expectation> {
 
     for wanted in &ssh.reachable_from.value {
         out.push(Expectation {
+            breaker: Breaker::OfItsKind,
             id: format!("ssh:reachable/{}", wanted.value),
             level: Level::Four,
             origin: Origin::declared("ssh.reachable_from", wanted.defined.line()),
@@ -147,6 +152,7 @@ fn reachability(config: &Config, ssh: &crate::schema::Ssh) -> Vec<Expectation> {
         // And what it answers there holds up to an auditor of SSH servers:
         // the algorithms the cut chose (§12e), as a client is offered them.
         out.push(Expectation {
+            breaker: Breaker::OfItsKind,
             id: format!("ssh:audited/{}", wanted.value),
             level: Level::Four,
             origin: Origin::declared("ssh.reachable_from", wanted.defined.line()),
@@ -176,6 +182,7 @@ fn reachability(config: &Config, ssh: &crate::schema::Ssh) -> Vec<Expectation> {
             continue;
         }
         out.push(Expectation {
+            breaker: Breaker::OfItsKind,
             id: format!("ssh:unreachable/{}", network.name.value),
             level: Level::Four,
             // The list that left it out is what makes it closed.
@@ -200,6 +207,7 @@ fn access(config: &Config, ssh: &crate::schema::Ssh) -> Vec<Expectation> {
         // sshd's own reading, and the account's line exactly: `AllowUsers
         // bob` is in `AllowUsers bobby`.
         out.push(Expectation {
+            breaker: Breaker::OfItsKind,
             id: format!("ssh:allowed/{name}"),
             level: Level::Two,
             origin: Origin::declared("ssh.users.name", granted.name.defined.line()),
@@ -221,6 +229,7 @@ fn access(config: &Config, ssh: &crate::schema::Ssh) -> Vec<Expectation> {
                 .find(|key| key.value.trim_start().starts_with(SECURITY_KEY))
         }) {
             out.push(Expectation {
+                breaker: Breaker::OfItsKind,
                 id: format!("ssh:security_key/{name}"),
                 level: Level::Two,
                 origin: Origin::declared("users.ssh_keys", key.defined.line()),
@@ -240,6 +249,7 @@ fn access(config: &Config, ssh: &crate::schema::Ssh) -> Vec<Expectation> {
 
         if granted.keys.value == KeySource::Generate {
             out.push(Expectation {
+                breaker: Breaker::OfItsKind,
                 id: format!("ssh:generated_key/{name}"),
                 level: Level::One,
                 origin: Origin::declared("ssh.users.keys", granted.keys.defined.line()),
@@ -270,6 +280,7 @@ fn access(config: &Config, ssh: &crate::schema::Ssh) -> Vec<Expectation> {
             continue;
         }
         out.push(Expectation {
+            breaker: Breaker::OfItsKind,
             id: format!("ssh:denied/{}", account.name.value),
             // sshd's own reading of its configuration for that account.
             level: Level::Two,

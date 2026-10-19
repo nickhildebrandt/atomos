@@ -164,7 +164,7 @@ fn built(at: &Path, configuration: &str, test: bool, settings: Option<&Path>) ->
     let fitted = atomos_engine::deliver::tested(
         &shipped_uki,
         &std::fs::read(shipped("atomos-testd")).expect("the daemon"),
-        None,
+        atomos_engine::deliver::TestParts::default(),
     )
     .unwrap_or_else(|why| panic!("the image made from it for a test: {why}"));
     if first == "efi" {
@@ -2437,7 +2437,7 @@ fn a_signed_image_boots_under_secure_boot_and_one_changed_byte_does_not() {
     let fitted = atomos_engine::deliver::tested(
         &std::fs::read(output(&at, "efi")).expect("the UKI"),
         &std::fs::read(shipped("atomos-testd")).expect("the daemon"),
-        None,
+        atomos_engine::deliver::TestParts::default(),
     )
     .unwrap_or_else(|why| panic!("the image made from it for a test: {why}"));
     let signer = atomos_engine::secure_boot::Signer::new(
@@ -2850,5 +2850,74 @@ fn atomos_test_stands_a_provider_in_front_of_a_network_the_image_dials() {
     assert!(
         !said.contains("the ISP's password") && !said.contains(PASSPHRASE),
         "a secret was said"
+    );
+}
+
+/// How many of the flagship's claims are not broken yet, for want of a
+/// breaker of their module's: a number that only goes down, as modules write
+/// theirs (Q-230).
+const UNBROKEN_AT_MOST: usize = 86;
+
+#[test]
+fn every_claim_the_flagship_makes_fails_when_broken() {
+    // Q-230: the flagship example booted once with `atomos.break`. Every
+    // claim that held is broken, asked again -- it must fail -- mended, and
+    // asked a third time -- it must hold again. None may hold while broken,
+    // none be left unmended; those without a breaker are counted.
+    let at = workspace("breaking");
+    build_the_image(&at);
+    let fitted = atomos_engine::deliver::tested(
+        &std::fs::read(output(&at, "efi")).expect("the UKI"),
+        &std::fs::read(shipped("atomos-testd")).expect("the daemon"),
+        atomos_engine::deliver::TestParts {
+            shadow: None,
+            breaking: true,
+        },
+    )
+    .unwrap_or_else(|why| panic!("the image made from it for a test: {why}"));
+    std::fs::write(at.join("esp/EFI/BOOT/BOOTX64.EFI"), &fitted).expect("a writable ESP");
+    let machine = Machine::boot(&Firmware::find(), &at.join("esp"), &at);
+    let said = plain(&machine.until(&["TESTD broken summary"], Duration::from_mins(15)));
+    // Once each: the journal says on the console again what the daemon said.
+    let lines: Vec<&str> = reported(&said)
+        .into_iter()
+        .filter(|line| line.starts_with("TESTD broken "))
+        .collect::<std::collections::BTreeSet<_>>()
+        .into_iter()
+        .collect();
+    assert!(
+        lines
+            .iter()
+            .any(|line| line.starts_with("TESTD broken summary ")),
+        "the breaking run did not end:\n{}",
+        tail(&said)
+    );
+    // For whoever runs it by hand, with --nocapture: what was broken how.
+    println!("{}", lines.join("\n"));
+    let wrong: Vec<&&str> = lines
+        .iter()
+        .filter(|line| {
+            line.starts_with("TESTD broken held ") || line.starts_with("TESTD broken unmended ")
+        })
+        .collect();
+    let unbroken = lines
+        .iter()
+        .filter(|line| line.starts_with("TESTD broken none "))
+        .count();
+    assert!(
+        wrong.is_empty(),
+        "{} claim(s) held while broken, or were not mended:\n{}\nall of it:\n{}",
+        wrong.len(),
+        wrong
+            .iter()
+            .map(|line| format!("  {line}"))
+            .collect::<Vec<_>>()
+            .join("\n"),
+        lines.join("\n")
+    );
+    assert!(
+        unbroken <= UNBROKEN_AT_MOST,
+        "{unbroken} claims have no breaker, and at most {UNBROKEN_AT_MOST} may: a module took one \
+         away"
     );
 }

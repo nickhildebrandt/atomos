@@ -9,7 +9,7 @@
 //! wrote. Whether first-boot work is remembered is not the target's but the
 //! pools' (Q-114), and claimed with the storage.
 
-use super::{Check, Expectation, Level, Origin};
+use super::{Breaker, Check, Expectation, Level, Origin};
 use crate::schema::{Artefact, Config, Target};
 
 /// One claim per artefact, the recorded target, and a virtual machine's
@@ -39,6 +39,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     };
     for (artefact, origin) in asked {
         out.push(Expectation {
+            breaker: Breaker::OfItsKind,
             id: format!("output:built/{}", artefact.as_str()),
             level: Level::One,
             origin,
@@ -55,6 +56,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     );
 
     out.push(Expectation {
+        breaker: Breaker::OfItsKind,
         id: "target:recorded".to_owned(),
         level: Level::One,
         origin: origin.clone(),
@@ -69,6 +71,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     // because that is what the kernel was actually started with.
     if target == Target::Vm {
         out.push(Expectation {
+            breaker: Breaker::OfItsKind,
             id: "target:vm/serial_console".to_owned(),
             level: Level::Two,
             origin,
@@ -103,6 +106,7 @@ fn partitions(config: &Config) -> Vec<Expectation> {
             let bytes = crate::schema::vm::size_of(&size.value)?;
             let number = index + 2;
             Some(Expectation {
+                breaker: Breaker::OfItsKind,
                 id: format!("target:vm/partition/{}", pool.name.value),
                 level: Level::Two,
                 origin: Origin::declared("vm.pools", size.defined.line()),

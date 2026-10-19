@@ -27,6 +27,7 @@
 #![warn(missing_docs)]
 
 mod answer;
+mod breaking;
 mod claim;
 mod dhcp;
 mod dns;
@@ -108,6 +109,10 @@ fn main() -> ExitCode {
         }
     }
 
+    let held: Vec<bool> = answers
+        .iter()
+        .map(|answer| matches!(answer, answer::Answer::Ok))
+        .collect();
     for (claim, answer) in claims.iter().zip(answers) {
         match answer {
             answer::Answer::Ok => answered += 1,
@@ -132,11 +137,20 @@ fn main() -> ExitCode {
          unbuilt"
     );
 
+    // Asked for on this boot: every claim that held, broken, asked again, and
+    // mended (Q-230).
+    let broke = !breaking::asked()
+        || breaking::run_over(
+            &claims,
+            &held,
+            &std::fs::read_to_string(breaking::BREAKERS).unwrap_or_default(),
+        );
+
     // A machine handed another machine's claims, networks and wires is the
     // prober on the other end of them (Q-144): it asks what that machine
     // could only say was asked elsewhere.
     let probed = probe::handed().is_none_or(|handed| probe::run_handed(&handed));
-    if failed == 0 && probed {
+    if failed == 0 && probed && broke {
         ExitCode::SUCCESS
     } else {
         ExitCode::FAILURE

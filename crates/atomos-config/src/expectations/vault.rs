@@ -9,7 +9,7 @@
 //! so a configuration that says `tpm` claims nothing here, and its summary says
 //! the vault is not opened at boot.
 
-use super::{Check, Expectation, Level, Origin};
+use super::{Breaker, Check, Expectation, Level, Origin};
 use crate::schema::Config;
 use crate::schema::vault::{PROGRAM, RUNTIME_MOUNT, RUNTIME_SUBVOLUME};
 
@@ -27,33 +27,34 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         return Vec::new();
     }
     let origin = || Origin::declared("vault.unlock", vault.value.unlock.defined.line());
-    let show = |property: &str| {
-        vec![
+    // What systemd shows of the keyring's `property`, holding `needle`.
+    let shows = |property: &str, needle: String| Check::CommandOutputContains {
+        argv: vec![
             "systemctl".to_owned(),
             "show".to_owned(),
             format!("--property={property}"),
             KEYRING.to_owned(),
-        ]
+        ],
+        needle,
     };
     let mut claims = vec![
         Expectation {
+            breaker: Breaker::OfItsKind,
             id: format!("vault:held_open/{}", way.as_str()),
             // The keyring says so once the vault opened, and not before: what
             // waits for it waits for an open vault.
             level: Level::Three,
             origin: origin(),
-            check: Check::CommandOutputContains {
-                argv: show("StatusText"),
-                needle: "StatusText=The vault is open,".to_owned(),
-            },
+            check: shows("StatusText", "StatusText=The vault is open,".to_owned()),
         },
         Expectation {
+            breaker: Breaker::OfItsKind,
             id: format!("vault:opened_by/{}", way.as_str()),
             level: Level::Two,
             origin: origin(),
-            check: Check::CommandOutputContains {
-                argv: show("ExecStart"),
-                needle: format!(
+            check: shows(
+                "ExecStart",
+                format!(
                     "argv[]={PROGRAM} {}{} ;",
                     way.as_str(),
                     if config.runtime_vault_pool().is_some() {
@@ -62,18 +63,16 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
                         String::new()
                     }
                 ),
-            },
+            ),
         },
         Expectation {
+            breaker: Breaker::OfItsKind,
             // No other way to fall back to: a vault that does not open stops
             // the machine, with the reason on its console (§6a).
             id: format!("vault:not_opened_halts/{}", way.as_str()),
             level: Level::Two,
             origin: origin(),
-            check: Check::CommandOutputContains {
-                argv: show("FailureAction"),
-                needle: "FailureAction=halt\n".to_owned(),
-            },
+            check: shows("FailureAction", "FailureAction=halt\n".to_owned()),
         },
     ];
     // Where a network's secret is the vault's, NetworkManager took the keyring
@@ -93,13 +92,11 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     if let Some(pool) = config.runtime_vault_pool() {
         let origin = || Origin::declared("storage.pools", pool.name.defined.line());
         claims.push(Expectation {
+            breaker: Breaker::OfItsKind,
             id: "vault:runtime_kept".to_owned(),
             level: Level::Three,
             origin: origin(),
-            check: Check::CommandOutputContains {
-                argv: show("StatusText"),
-                needle: "kept on this machine".to_owned(),
-            },
+            check: shows("StatusText", "kept on this machine".to_owned()),
         });
         claims.push(super::mounts::answered(
             "vault:runtime_on_pool".to_owned(),
@@ -118,13 +115,14 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     }
     if let Some((field, line)) = secret {
         claims.push(Expectation {
+            breaker: Breaker::OfItsKind,
             id: "vault:known_to_networkmanager".to_owned(),
             level: Level::Three,
             origin: Origin::declared(field, line),
-            check: Check::CommandOutputContains {
-                argv: show("StatusText"),
-                needle: "NetworkManager asks it for its networks' secrets".to_owned(),
-            },
+            check: shows(
+                "StatusText",
+                "NetworkManager asks it for its networks' secrets".to_owned(),
+            ),
         });
     }
     claims

@@ -12,13 +12,14 @@
 //! nothing on the machine holds chrony's command port, which every account
 //! could reach (§12e, the time module's page).
 
-use super::{Check, Expectation, Level, Origin};
+use super::{Breaker, Check, Expectation, Level, Origin};
 use crate::schema::networks::parse_cidr;
 use crate::schema::{Config, Role};
 
 /// That the clock is kept, and answers where it is served.
 pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     let kept = Expectation {
+        breaker: Breaker::OfItsKind,
         id: "time:kept".to_owned(),
         level: Level::Three,
         origin: Origin::defaulted("time"),
@@ -34,6 +35,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         .filter(|network| network.role.value == Role::Provider)
         .filter_map(|network| {
             parse_cidr(&network.address.value).map(|(octets, _)| Expectation {
+                breaker: Breaker::OfItsKind,
                 id: format!("time:answers/{}", network.name.value),
                 level: Level::Three,
                 origin: Origin::declared("networks.role", network.role.defined.line()),
@@ -45,6 +47,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     // UDP 323, as the kernel lists every socket bound to it -- in hex, after
     // the address -- for IPv4 and IPv6: there is none.
     let closed = Expectation {
+        breaker: Breaker::OfItsKind,
         id: "time:command_closed".to_owned(),
         level: Level::Three,
         origin: Origin::defaulted("time"),

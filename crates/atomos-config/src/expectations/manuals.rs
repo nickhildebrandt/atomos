@@ -11,12 +11,13 @@
 //! firewall is on every machine this project builds (§12), so its manual page is
 //! the one that is always there to find.
 
-use super::{Check, Expectation, Level, Origin};
+use super::{Breaker, Check, Expectation, Level, Origin};
 
 /// What every image promises about its own documentation.
 pub(super) fn derive() -> Vec<Expectation> {
     vec![
         Expectation {
+            breaker: Breaker::OfItsKind,
             id: "manuals:readable".to_owned(),
             level: Level::Three,
             origin: Origin::defaulted("manuals"),
@@ -34,6 +35,7 @@ pub(super) fn derive() -> Vec<Expectation> {
         // timer on a machine that rebuilds nothing: the module unlinks it,
         // and the machine is asked whether that held, as for apt's timers.
         Expectation {
+            breaker: Breaker::OfItsKind,
             id: "manuals:not_periodic/man-db.timer".to_owned(),
             level: Level::Three,
             origin: Origin::defaulted("manuals"),

@@ -14,7 +14,7 @@
 //! password is refused is asked of it, because asking the running system
 //! would need a password to try -- a stop-short, written down here.
 
-use super::{Check, Expectation, Level, Origin};
+use super::{Breaker, Check, Expectation, Level, Origin};
 use crate::schema::User;
 
 /// What every account claims, and what a service account and a key add.
@@ -26,6 +26,7 @@ pub(super) fn derive(users: &[User]) -> Vec<Expectation> {
         let origin = Origin::declared("users.name", user.name.defined.line());
 
         out.push(Expectation {
+            breaker: Breaker::OfItsKind,
             id: format!("users:exists/{name}"),
             level: Level::Two,
             origin: origin.clone(),
@@ -42,6 +43,7 @@ pub(super) fn derive(users: &[User]) -> Vec<Expectation> {
         // A service user's shell is not a choice at all, so its claim is the
         // opposite one: the account refuses a login (§12b).
         out.push(Expectation {
+            breaker: Breaker::OfItsKind,
             id: format!("users:shell/{name}"),
             level: Level::Two,
             origin: if user.is_a_service() {
@@ -69,6 +71,7 @@ pub(super) fn derive(users: &[User]) -> Vec<Expectation> {
         if user.is_a_service() {
             let origin = Origin::declared("users.service", user.service.defined.line());
             out.push(Expectation {
+                breaker: Breaker::OfItsKind,
                 id: format!("users:service_id/{name}"),
                 level: Level::Two,
                 origin: origin.clone(),
@@ -84,6 +87,7 @@ pub(super) fn derive(users: &[User]) -> Vec<Expectation> {
                 },
             });
             out.push(Expectation {
+                breaker: Breaker::OfItsKind,
                 id: format!("users:service_home/{name}"),
                 level: Level::Two,
                 origin,
@@ -99,6 +103,7 @@ pub(super) fn derive(users: &[User]) -> Vec<Expectation> {
         // NP for one with an empty password field -- through which a login
         // with no password at all gets in. Only L is no way in.
         out.push(Expectation {
+            breaker: Breaker::OfItsKind,
             id: format!("users:no_password/{name}"),
             level: Level::Two,
             origin: origin.clone(),
@@ -112,6 +117,7 @@ pub(super) fn derive(users: &[User]) -> Vec<Expectation> {
 
         for (index, key) in user.ssh_keys.iter().enumerate() {
             out.push(Expectation {
+                breaker: Breaker::OfItsKind,
                 id: format!("users:ssh_key/{name}/{index}"),
                 level: Level::One,
                 origin: Origin::declared("users.ssh_keys", key.defined.line()),
@@ -134,6 +140,7 @@ pub(super) fn derive(users: &[User]) -> Vec<Expectation> {
 fn as_a_process(user: &User, origin: &Origin) -> Vec<Expectation> {
     let name = &user.name.value;
     let mut out = vec![Expectation {
+        breaker: Breaker::OfItsKind,
         id: format!("users:runs_as/{name}"),
         level: Level::Three,
         origin: origin.clone(),
@@ -147,6 +154,7 @@ fn as_a_process(user: &User, origin: &Origin) -> Vec<Expectation> {
     // found in `admin`.
     for group in &user.groups {
         out.push(Expectation {
+            breaker: Breaker::OfItsKind,
             id: format!("users:group/{name}/{}", group.value),
             level: Level::Three,
             origin: Origin::declared("users.groups", group.defined.line()),

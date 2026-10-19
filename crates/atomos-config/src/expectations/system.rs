@@ -9,7 +9,7 @@
 
 use serde_saphyr::Spanned;
 
-use super::{Check, Expectation, Level, Origin};
+use super::{Breaker, Check, Expectation, Level, Origin};
 use crate::schema::{Config, System};
 
 /// The `system` block, declared or entirely defaulted.
@@ -41,6 +41,14 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
 /// password to try.
 fn root_cannot_be_logged_into() -> Expectation {
     Expectation {
+        // A password set on the account, and the account database as it was
+        // put back.
+        breaker: Breaker::Commands {
+            breaks: "cp -p /etc/shadow /run/atomos-broken-shadow && usermod -p broken root"
+                .to_owned(),
+            mends: "cp -p /run/atomos-broken-shadow /etc/shadow && rm /run/atomos-broken-shadow"
+                .to_owned(),
+        },
         id: "system:root/no_password".to_owned(),
         level: Level::Two,
         origin: Origin::defaulted("(always)"),
@@ -62,6 +70,7 @@ fn hostname(config: &Config, system: &System) -> Vec<Expectation> {
     };
     vec![
         Expectation {
+            breaker: Breaker::OfItsKind,
             id: "system:hostname/file".to_owned(),
             level: Level::One,
             origin: origin.clone(),
@@ -73,6 +82,7 @@ fn hostname(config: &Config, system: &System) -> Vec<Expectation> {
         // The whole name, not a part of it: `host` is in `localhost`, which
         // is what a machine whose name was never applied answers.
         Expectation {
+            breaker: renamed(&value),
             id: "system:hostname/live".to_owned(),
             level: Level::Three,
             origin,
@@ -95,6 +105,7 @@ fn fully_qualified_name(config: &Config) -> Vec<Expectation> {
     };
     let short = config.hostname_or_default();
     vec![Expectation {
+        breaker: renamed(short),
         id: "system:fqdn".to_owned(),
         level: Level::Three,
         origin: Origin::declared("domain", domain.defined.line()),
@@ -113,6 +124,7 @@ fn timezone(system: &System) -> Vec<Expectation> {
     let origin = origin_of(system.timezone.as_ref(), "system.timezone");
     vec![
         Expectation {
+            breaker: Breaker::OfItsKind,
             id: "system:timezone/link".to_owned(),
             level: Level::One,
             origin: origin.clone(),
@@ -122,6 +134,7 @@ fn timezone(system: &System) -> Vec<Expectation> {
             },
         },
         Expectation {
+            breaker: Breaker::OfItsKind,
             id: "system:timezone/live".to_owned(),
             level: Level::Three,
             origin,
@@ -135,6 +148,7 @@ fn keyboard(system: &System) -> Vec<Expectation> {
     let origin = origin_of(system.keyboard.as_ref(), "system.keyboard");
     vec![
         Expectation {
+            breaker: Breaker::OfItsKind,
             id: "system:keyboard/file".to_owned(),
             level: Level::One,
             origin: origin.clone(),
@@ -146,6 +160,7 @@ fn keyboard(system: &System) -> Vec<Expectation> {
         // systemd's spelling of the same fact, in the same file: Debian points
         // /etc/vconsole.conf at it, and systemd reads KEYMAP from there.
         Expectation {
+            breaker: Breaker::OfItsKind,
             id: "system:keyboard/console".to_owned(),
             level: Level::One,
             origin: origin.clone(),
@@ -158,6 +173,7 @@ fn keyboard(system: &System) -> Vec<Expectation> {
         // what the kernel is holding, against what the named layout compiles
         // to. True whichever service applied it, and false when nothing did.
         Expectation {
+            breaker: Breaker::OfItsKind,
             id: "system:keyboard/live".to_owned(),
             level: Level::Three,
             origin: origin_of(system.keyboard.as_ref(), "system.keyboard"),
@@ -171,6 +187,7 @@ fn locale(system: &System) -> Vec<Expectation> {
     let origin = origin_of(system.locale.as_ref(), "system.locale");
     vec![
         Expectation {
+            breaker: Breaker::OfItsKind,
             id: "system:locale/file".to_owned(),
             level: Level::One,
             origin: origin.clone(),
@@ -180,6 +197,10 @@ fn locale(system: &System) -> Vec<Expectation> {
             },
         },
         Expectation {
+            breaker: Breaker::Unbreakable(
+                "the daemon's own environment, which systemd gave it at boot from the configured \
+                 locale: no command changes it for a process that is running",
+            ),
             id: "system:locale/live".to_owned(),
             level: Level::Three,
             origin: origin.clone(),
@@ -193,6 +214,14 @@ fn locale(system: &System) -> Vec<Expectation> {
         // and `echo $LANG` says the name either way. `locale -a` lists what is
         // compiled, under the C library's spelling of the name.
         Expectation {
+            // The compiled locales moved aside, which is where `locale -a`
+            // finds them, and back.
+            breaker: Breaker::Commands {
+                breaks: "mv /usr/lib/locale/locale-archive /run/atomos-broken-locale-archive"
+                    .to_owned(),
+                mends: "mv /run/atomos-broken-locale-archive /usr/lib/locale/locale-archive"
+                    .to_owned(),
+            },
             id: "system:locale/compiled".to_owned(),
             level: Level::Two,
             origin: origin.clone(),
@@ -207,6 +236,7 @@ fn locale(system: &System) -> Vec<Expectation> {
         // people -- one to change and one to forget (§11c). The claim is that
         // the second is a link to the first.
         Expectation {
+            breaker: Breaker::OfItsKind,
             id: "system:locale/single".to_owned(),
             level: Level::One,
             origin,
@@ -222,6 +252,15 @@ fn locale(system: &System) -> Vec<Expectation> {
 /// its hyphen, and a modifier after it. The check step has made sure the
 /// codeset is UTF-8, so `de_DE.UTF-8` is listed as `de_DE.utf8` and
 /// `sr_RS.UTF-8@latin` as `sr_RS.utf8@latin`.
+/// A breaker for what the machine calls itself: another name, and back to
+/// `name`.
+fn renamed(name: &str) -> Breaker {
+    Breaker::Commands {
+        breaks: "hostname broken-by-a-test".to_owned(),
+        mends: format!("hostname {}", super::quoted(name)),
+    }
+}
+
 fn as_compiled(locale: &str) -> String {
     let language = locale
         .split_once('.')
