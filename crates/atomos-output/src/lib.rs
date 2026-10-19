@@ -29,9 +29,9 @@ use std::io::{IsTerminal as _, Write as _};
 use std::sync::{Arc, Mutex, PoisonError, Weak};
 use std::time::Instant;
 
-use indicatif::{MultiProgress, ProgressDrawTarget};
 use tracing::Level;
 
+mod board;
 mod log;
 mod look;
 mod route;
@@ -68,8 +68,9 @@ struct Shared {
     verbose: bool,
     drawn: bool,
     look: look::Look,
-    bars: MultiProgress,
-    sink: Sink,
+    /// Where every line of status goes: above the running steps' lines,
+    /// where they are drawn.
+    board: board::Board,
     started: Instant,
     /// The route being walked, which a log line is about.
     following: Mutex<Weak<route::Shared>>,
@@ -91,22 +92,27 @@ impl Output {
     #[must_use]
     pub fn new(verbose: bool) -> Self {
         let drawn = std::io::stderr().is_terminal() && !dumb();
-        Self::with(verbose, drawn, drawn && coloured(), Sink::Error)
+        Self::with(verbose, drawn, drawn && coloured(), &Sink::Error)
     }
 
-    fn with(verbose: bool, drawn: bool, colour: bool, sink: Sink) -> Self {
-        let bars = MultiProgress::with_draw_target(if drawn {
-            ProgressDrawTarget::stderr()
+    fn with(verbose: bool, drawn: bool, colour: bool, sink: &Sink) -> Self {
+        let look = look::Look::new(colour);
+        let out: Box<dyn std::io::Write + Send> = match sink {
+            Sink::Error => Box::new(std::io::stderr()),
+            #[cfg(test)]
+            Sink::Kept(kept) => Box::new(board::tests::Kept(Arc::clone(kept))),
+        };
+        let width: Box<dyn Fn() -> usize + Send> = if drawn {
+            Box::new(|| terminal_width(&std::io::stderr()))
         } else {
-            ProgressDrawTarget::hidden()
-        });
+            Box::new(|| look::PLAIN_WIDTH)
+        };
         Self {
             shared: Arc::new(Shared {
                 verbose,
                 drawn,
-                look: look::Look::new(colour),
-                bars,
-                sink,
+                look,
+                board: board::Board::new(drawn, look, out, width),
                 started: Instant::now(),
                 following: Mutex::new(Weak::new()),
             }),
@@ -137,7 +143,7 @@ impl Output {
         let terminal = std::io::stdout().is_terminal() && !dumb();
         let look = look::Look::new(terminal && coloured());
         let width = if terminal {
-            terminal_width(&console::Term::stdout())
+            terminal_width(&std::io::stdout())
         } else {
             look::PLAIN_WIDTH
         };
@@ -147,11 +153,7 @@ impl Output {
     /// Do something with nothing drawn: ask a question, between two steps.
     /// What is drawn comes back afterwards.
     pub fn suspended<R>(&self, work: impl FnOnce() -> R) -> R {
-        if self.shared.drawn {
-            self.shared.bars.suspend(work)
-        } else {
-            work()
-        }
+        self.shared.board.suspended(work)
     }
 
     /// Something a person has to know about what was done, said where they
@@ -187,20 +189,7 @@ impl Output {
 
     /// A line of status, above whatever is drawn.
     pub(crate) fn emit(&self, line: &str) {
-        // A standard error nobody reads is no reason to stop a command.
-        match &self.shared.sink {
-            Sink::Error if self.shared.drawn => self.shared.bars.suspend(|| {
-                let _ = writeln!(std::io::stderr(), "{line}");
-            }),
-            Sink::Error => {
-                let _ = writeln!(std::io::stderr(), "{line}");
-            }
-            #[cfg(test)]
-            Sink::Kept(kept) => {
-                let mut kept = kept.lock().unwrap_or_else(PoisonError::into_inner);
-                let _ = writeln!(kept, "{line}");
-            }
-        }
+        self.shared.board.above(line);
     }
 
     /// A line something logged: laid out between the steps when everything
@@ -229,7 +218,7 @@ impl Output {
                 .unwrap_or_else(PoisonError::into_inner)
                 .upgrade();
             if let Some(route) = following {
-                route.said(look, &self.shared.bars, message);
+                route.said(&self.shared.board, message);
             }
         }
     }
@@ -255,14 +244,14 @@ impl Output {
         self.shared.look
     }
 
-    pub(crate) fn bars(&self) -> &MultiProgress {
-        &self.shared.bars
+    pub(crate) fn board(&self) -> &board::Board {
+        &self.shared.board
     }
 
     /// How wide a status line is.
     pub(crate) fn width(&self) -> usize {
         if self.shared.drawn {
-            terminal_width(&console::Term::stderr())
+            terminal_width(&std::io::stderr())
         } else {
             look::PLAIN_WIDTH
         }
@@ -273,7 +262,7 @@ impl Output {
     pub(crate) fn kept(verbose: bool) -> (Self, Arc<Mutex<Vec<u8>>>) {
         let kept = Arc::new(Mutex::new(Vec::new()));
         (
-            Self::with(verbose, false, false, Sink::Kept(Arc::clone(&kept))),
+            Self::with(verbose, false, false, &Sink::Kept(Arc::clone(&kept))),
             kept,
         )
     }
@@ -321,9 +310,16 @@ fn coloured() -> bool {
     std::env::var_os("NO_COLOR").is_none_or(|value| value.is_empty())
 }
 
-/// The width of a terminal, up to the widest a line gets.
-fn terminal_width(terminal: &console::Term) -> usize {
-    usize::from(terminal.size().1).max(look::NARROWEST)
+/// The width of the terminal `stream` is, as the kernel has it -- or, where
+/// it does not say, the width a terminal has by default -- and never less than
+/// the narrowest a line is laid out for.
+fn terminal_width(stream: &impl std::os::fd::AsFd) -> usize {
+    rustix::termios::tcgetwinsize(stream)
+        .ok()
+        .map(|size| usize::from(size.ws_col))
+        .filter(|columns| *columns > 0)
+        .unwrap_or(80)
+        .max(look::NARROWEST)
 }
 
 #[cfg(test)]

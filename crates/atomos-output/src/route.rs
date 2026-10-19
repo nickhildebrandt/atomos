@@ -21,9 +21,8 @@
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
-use indicatif::{MultiProgress, ProgressBar, ProgressState, ProgressStyle};
-
 use crate::Output;
+use crate::board::{Board, Id, Line};
 use crate::look::{self, CHECK, Look};
 
 /// A route, from the first step to the last.
@@ -71,9 +70,10 @@ enum Phase {
     Waiting,
     Running {
         since: Instant,
-        bar: Option<ProgressBar>,
+        /// Its line on the board, where one is drawn.
+        bar: Option<Id>,
         /// What it is doing now, under it: there once anything is logged.
-        doing: Option<ProgressBar>,
+        doing: Option<Id>,
     },
     Done {
         took: Duration,
@@ -101,7 +101,7 @@ impl Shared {
 
     /// A line the log said, as what the newest running step is doing now:
     /// on a line of its own under the step's, which it never makes longer.
-    pub(crate) fn said(&self, look: Look, bars: &MultiProgress, text: &str) {
+    pub(crate) fn said(&self, board: &Board, text: &str) {
         let mut state = self.state();
         let Some(&index) = state.running.last() else {
             return;
@@ -130,12 +130,10 @@ impl Shared {
         if line.is_empty() {
             return;
         }
-        let doing = doing.get_or_insert_with(|| {
-            let doing = bars.insert_after(bar, ProgressBar::new_spinner());
-            doing.set_style(doing_style(look));
-            doing
-        });
-        doing.set_message(line.to_owned());
+        match doing {
+            Some(doing) => board.update(*doing, |shown| *shown = Line::Doing(line.to_owned())),
+            None => *doing = Some(board.add(Line::Doing(line.to_owned()), Some(*bar))),
+        }
     }
 }
 
@@ -201,22 +199,24 @@ impl Route {
             return;
         }
         let total = state.planned.then_some(state.steps.len());
-        let look = self.output.look();
-        let bar = self.output.drawn().then(|| {
-            let bar = self.output.bars().add(ProgressBar::new_spinner());
-            bar.set_style(running_style(look));
-            bar.set_prefix(look.place(index, total));
-            bar.enable_steady_tick(TICK);
-            bar
-        });
+        let since = Instant::now();
         let Some(step) = state.steps.get_mut(index) else {
             return;
         };
-        if let Some(bar) = &bar {
-            bar.set_message(step.name.clone());
-        }
+        // The place plain: the board puts the colour on.
+        let bar = self.output.drawn().then(|| {
+            self.output.board().add(
+                Line::Step {
+                    place: Look::new(false).place(index, total),
+                    name: step.name.clone(),
+                    since,
+                    bytes: None,
+                },
+                None,
+            )
+        });
         step.phase = Phase::Running {
-            since: Instant::now(),
+            since,
             bar,
             doing: None,
         };
@@ -233,11 +233,11 @@ impl Route {
         else {
             return;
         };
-        if bar.length() != Some(total) {
-            bar.set_length(total);
-            bar.set_style(bytes_style(self.output.look()));
-        }
-        bar.set_position(done);
+        self.output.board().update(*bar, |line| {
+            if let Line::Step { bytes, .. } = line {
+                *bytes = Some((done, total));
+            }
+        });
     }
 
     /// A step ended.
@@ -264,9 +264,8 @@ impl Route {
         };
         let took = match std::mem::replace(&mut step.phase, Phase::Waiting) {
             Phase::Running { since, bar, doing } => {
-                for bar in bar.iter().chain(&doing) {
-                    bar.finish_and_clear();
-                    self.output.bars().remove(bar);
+                for line in bar.iter().chain(&doing) {
+                    self.output.board().remove(*line);
                 }
                 since.elapsed()
             }
@@ -342,17 +341,13 @@ impl Drop for Route {
         }
         for step in &mut state.steps {
             if let Phase::Running { bar, doing, .. } = &step.phase {
-                for bar in bar.iter().chain(doing) {
-                    bar.finish_and_clear();
-                    self.output.bars().remove(bar);
+                for line in bar.iter().chain(doing) {
+                    self.output.board().remove(*line);
                 }
             }
         }
     }
 }
-
-/// How often a running step's indicator and time move.
-const TICK: Duration = Duration::from_millis(100);
 
 /// The line of a step that ended.
 fn line(look: Look, state: &State, index: usize, width: usize) -> String {
@@ -383,71 +378,23 @@ fn line(look: Look, state: &State, index: usize, width: usize) -> String {
     }
 }
 
-/// A running step: the indicator, its place, its name and what it does now,
-/// and the time it has taken.
-fn running_style(look: Look) -> ProgressStyle {
-    let template = if look.colour() {
-        " {spinner:.cyan} {prefix} {wide_msg} {took:.dim}"
-    } else {
-        " {spinner} {prefix} {wide_msg} {took}"
-    };
-    ProgressStyle::with_template(template)
-        .unwrap_or_else(|_| ProgressStyle::default_spinner())
-        .tick_strings(look::SPINNER)
-        .with_key("took", took)
-}
-
-/// What a running step is doing now: the newest line it logged, dim, under
-/// it and set off from it, cut where the terminal ends.
-fn doing_style(look: Look) -> ProgressStyle {
-    let template = if look.colour() {
-        format!("   {} {{wide_msg:.dim}}", look.dim(look::ACTIVITY))
-    } else {
-        format!("   {} {{wide_msg}}", look::ACTIVITY)
-    };
-    ProgressStyle::with_template(&template).unwrap_or_else(|_| ProgressStyle::default_spinner())
-}
-
-/// A running step that moves bytes: how many, how fast, how long still.
-fn bytes_style(look: Look) -> ProgressStyle {
-    let template = if look.colour() {
-        " {spinner:.cyan} {prefix} {wide_msg} {bar:24.green/dim} {binary_bytes:>9} of \
-         {binary_total_bytes:<9} {binary_bytes_per_sec:>11} {eta:>4} {took:.dim}"
-    } else {
-        " {spinner} {prefix} {wide_msg} {bar:24} {binary_bytes:>9} of {binary_total_bytes:<9} \
-         {binary_bytes_per_sec:>11} {eta:>4} {took}"
-    };
-    ProgressStyle::with_template(template)
-        .unwrap_or_else(|_| ProgressStyle::default_bar())
-        .tick_strings(look::SPINNER)
-        .progress_chars(look::BAR)
-        .with_key("took", took)
-}
-
-/// The time a bar has been there, the way every time is written.
-fn took(state: &ProgressState, out: &mut dyn std::fmt::Write) {
-    let _ = out.write_str(&look::duration(state.elapsed()));
-}
-
 #[cfg(test)]
 mod tests {
-    use std::sync::{Arc, Mutex};
+    use std::sync::{Arc, Mutex, PoisonError};
 
     use tracing::Level;
 
     use super::{Ended, Phase};
+    use crate::board::Line;
+    use crate::board::tests::screen;
     use crate::{Output, Sink};
 
     #[test]
     fn what_a_step_does_now_is_a_line_of_its_own_under_it() {
         // Drawn, so that a running step has a line to stay short: the newest
         // logged line goes under it, and the step's own line keeps its name.
-        let output = Output::with(
-            false,
-            true,
-            false,
-            Sink::Kept(Arc::new(Mutex::new(Vec::new()))),
-        );
+        let kept = Arc::new(Mutex::new(Vec::new()));
+        let output = Output::with(false, true, false, &Sink::Kept(Arc::clone(&kept)));
         let route = output.route("Build gw");
         let step = route.add("Install packages: chromium");
         route.plan();
@@ -457,7 +404,7 @@ mod tests {
             "sandbox",
             "Unpacking chromium (140.0-1) ...\nmore",
         );
-        {
+        let (bar, doing) = {
             let state = route.shared.state();
             let Phase::Running {
                 bar: Some(bar),
@@ -467,13 +414,40 @@ mod tests {
             else {
                 panic!("a running step with a line under it");
             };
-            assert_eq!(bar.message(), "Install packages: chromium");
-            assert_eq!(doing.message(), "Unpacking chromium (140.0-1) ...");
-        }
+            (*bar, *doing)
+        };
+        let board = output.board();
+        assert!(
+            matches!(board.line(bar), Some(Line::Step { name, .. }) if name == "Install packages: chromium")
+        );
+        assert_eq!(
+            board.line(doing),
+            Some(Line::Doing("Unpacking chromium (140.0-1) ...".to_owned()))
+        );
+        let shown = screen(&kept.lock().unwrap_or_else(PoisonError::into_inner));
+        assert_eq!(
+            shown.len(),
+            3,
+            "the title, the step, what it does: {shown:?}"
+        );
+        assert!(
+            shown[2].ends_with("Unpacking chromium (140.0-1) ..."),
+            "{shown:?}"
+        );
+
         route.end(step, Ended::Done);
         assert!(matches!(
             route.shared.state().steps[step].phase,
             Phase::Done { .. }
         ));
+        assert_eq!((board.line(bar), board.line(doing)), (None, None));
+        // What is left on the screen is the route's lines, and nothing drawn.
+        let shown = screen(&kept.lock().unwrap_or_else(PoisonError::into_inner));
+        assert!(shown[0].starts_with("Build gw"), "{shown:?}");
+        assert!(
+            shown[1].starts_with(" \u{2713} [1/1] Install packages: chromium"),
+            "{shown:?}"
+        );
+        assert!(shown[2..].iter().all(String::is_empty), "{shown:?}");
     }
 }

@@ -743,9 +743,9 @@ counted flag.
 
 **Everything interactive is one crate**, `atomos-tui` — the installer, asking
 for a secret on a machine without persistence, and whatever comes later — so
-that the look, the keys and the quality cannot drift apart. Both crates rest on
-widely used Rust libraries: `atomos-output` for status that asks nothing,
-`atomos-tui` for questions.
+that the look, the keys and the quality cannot drift apart. `atomos-output`,
+for status that asks nothing, draws its few lines itself (Q-205); `atomos-tui`,
+for questions, rests on widely used Rust libraries.
 
 **Enforcement:** the `contract` stage allows a terminal library — `console`,
 `indicatif`, `ratatui`, `crossterm` and their kind — in `atomos-tui` and

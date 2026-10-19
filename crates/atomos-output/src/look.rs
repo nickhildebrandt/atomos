@@ -11,20 +11,15 @@
 
 use std::time::Duration;
 
-use console::Style;
-
 /// The one symbol a step carries: it finished. Not an emoji -- a character
 /// every terminal font has.
 pub(crate) const CHECK: &str = "\u{2713}";
 
-/// The activity indicator of a running step.
+/// The activity indicator of a running step, frame by frame.
 pub(crate) const SPINNER: &[&str] = &[
     "\u{280b}", "\u{2819}", "\u{2839}", "\u{2838}", "\u{283c}", "\u{2834}", "\u{2826}", "\u{2827}",
-    "\u{2807}", "\u{280f}", " ",
+    "\u{2807}", "\u{280f}",
 ];
-
-/// The bar: done, the edge of done, still to come.
-pub(crate) const BAR: &str = "\u{2501}\u{2578}\u{2500}";
 
 /// How wide a line is when nothing says: a log file, a pipe. Wide enough for
 /// a digest and its label on one line, which is what a script looks for. On
@@ -50,38 +45,44 @@ impl Look {
         Self { colour }
     }
 
-    /// Whether colour is used: an indicatif template is told separately.
-    pub(crate) fn colour(self) -> bool {
-        self.colour
-    }
-
-    fn styled(self, style: Style, text: &str) -> String {
-        style.force_styling(self.colour).apply_to(text).to_string()
+    /// `text` in the terminal's own colours: its select graphic rendition,
+    /// `parameters` and then all of it reset (ECMA-48).
+    fn styled(self, parameters: &str, text: &str) -> String {
+        if self.colour {
+            format!("\u{1b}[{parameters}m{text}\u{1b}[0m")
+        } else {
+            text.to_owned()
+        }
     }
 
     /// Finished: green.
     pub(crate) fn good(self, text: &str) -> String {
-        self.styled(Style::new().green(), text)
+        self.styled("32", text)
     }
 
     /// Failed: red, and bold.
     pub(crate) fn bad(self, text: &str) -> String {
-        self.styled(Style::new().red().bold(), text)
+        self.styled("1;31", text)
     }
 
     /// Something to know: yellow, and bold.
     pub(crate) fn warn(self, text: &str) -> String {
-        self.styled(Style::new().yellow().bold(), text)
+        self.styled("1;33", text)
     }
 
     /// What frames, counts and times: dim.
     pub(crate) fn dim(self, text: &str) -> String {
-        self.styled(Style::new().dim(), text)
+        self.styled("2", text)
     }
 
     /// A title: bold.
     pub(crate) fn strong(self, text: &str) -> String {
-        self.styled(Style::new().bold(), text)
+        self.styled("1", text)
+    }
+
+    /// The activity indicator of a running step: cyan.
+    pub(crate) fn turning(self, text: &str) -> String {
+        self.styled("36", text)
     }
 
     /// A step's place on the route, `[ 9/41]`, dim; `[9]` while the length of
@@ -129,8 +130,73 @@ pub fn size(bytes: u64) -> String {
 }
 
 /// How wide a text is on a terminal, colour codes not counted.
+///
+/// What atomos shows is its own words, names and paths, its symbols, and now
+/// and then a name somebody wrote in another script: a character is one
+/// column, a combining mark none, and the East Asian wide and full-width
+/// characters and the emoji two, as `wcwidth(3)` counts them. A text is never
+/// measured narrower than a terminal draws it, which would wrap a line drawn
+/// to fit.
 pub(crate) fn width(text: &str) -> usize {
-    console::measure_text_width(text)
+    let mut width = 0;
+    let mut characters = text.chars();
+    while let Some(character) = characters.next() {
+        if character == '\u{1b}' {
+            // An escape sequence: `ESC [`, its parameters, and its final
+            // character, which ends it -- none of it drawn.
+            if characters.next() == Some('[') {
+                for inside in characters.by_ref() {
+                    if ('\u{40}'..='\u{7e}').contains(&inside) {
+                        break;
+                    }
+                }
+            }
+            continue;
+        }
+        width += columns(character);
+    }
+    width
+}
+
+/// How many columns a character takes.
+pub(crate) fn columns(character: char) -> usize {
+    let code = u32::from(character);
+    let zero = matches!(code, 0x0300..=0x036f | 0x1ab0..=0x1aff | 0x1dc0..=0x1dff
+        | 0x200b..=0x200f | 0x20d0..=0x20ff | 0xfe00..=0xfe0f | 0xfe20..=0xfe2f)
+        || character.is_control();
+    let wide = matches!(code, 0x1100..=0x115f | 0x2e80..=0x303e | 0x3041..=0x33ff
+        | 0x3400..=0x4dbf | 0x4e00..=0x9fff | 0xa000..=0xa4cf | 0xac00..=0xd7a3
+        | 0xf900..=0xfaff | 0xfe30..=0xfe4f | 0xff00..=0xff60 | 0xffe0..=0xffe6
+        | 0x1f300..=0x1f64f | 0x1f900..=0x1f9ff | 0x20000..=0x2fffd | 0x30000..=0x3fffd);
+    if zero {
+        0
+    } else if wide {
+        2
+    } else {
+        1
+    }
+}
+
+/// `text` cut to at most `width` columns, with `\u{2026}` where it was cut.
+/// Plain text: colour is put on afterwards.
+pub(crate) fn cut(text: &str, width: usize) -> String {
+    if self::width(text) <= width {
+        return text.to_owned();
+    }
+    let mut out = String::new();
+    let mut used = 0;
+    for character in text.chars() {
+        let next = columns(character);
+        if used + next + 1 > width {
+            break;
+        }
+        used += next;
+        out.push(character);
+    }
+    if width > 0 {
+        out.push('\u{2026}');
+    }
+    out
 }
 
 /// A line with `left` at its start and `right` at its end, `width` wide; when
@@ -183,7 +249,7 @@ pub(crate) fn wrap(text: &str, width: usize) -> Vec<String> {
 mod tests {
     use std::time::Duration;
 
-    use super::{Look, duration, size, spread, wrap};
+    use super::{Look, cut, duration, size, spread, width, wrap};
 
     #[test]
     fn a_duration_reads_as_seconds_and_then_as_minutes() {
@@ -225,6 +291,32 @@ mod tests {
             assert_eq!(plain, "x");
             assert!(coloured.contains('\u{1b}') && coloured.contains('x'));
         }
+    }
+
+    #[test]
+    fn a_text_is_as_wide_as_the_terminal_draws_it() {
+        assert_eq!(width("plain"), 5);
+        assert_eq!(
+            width(&Look::new(true).bad("failed")),
+            6,
+            "colour is no column"
+        );
+        assert_eq!(width("\u{2713} [1/5] \u{2570}\u{2500}"), 10);
+        assert_eq!(width("e\u{301}t\u{e9}"), 3, "a combining mark takes none");
+        assert_eq!(width("\u{65e5}\u{672c}"), 4, "two wide characters");
+        assert_eq!(width("\u{1f4e6} box"), 6, "an emoji takes two");
+    }
+
+    #[test]
+    fn a_cut_text_ends_where_it_was_cut() {
+        assert_eq!(cut("short", 10), "short");
+        assert_eq!(cut("a longer name", 6), "a lon\u{2026}");
+        assert_eq!(
+            width(&cut("\u{65e5}\u{672c}\u{8a9e}", 4)),
+            3,
+            "a wide one not split"
+        );
+        assert_eq!(cut("abc", 0), "");
     }
 
     #[test]

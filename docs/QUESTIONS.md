@@ -218,7 +218,7 @@ the number meaningful, because code comments and documents refer to them.
 | Q-202 | (P-25) The key strengths; Caddy the one ACME client; Pebble in tests, ZeroSSL in reserve, an expiry watch, CAA checked. Decided, not built — [decided](planning/decided.md#certificates-and-acme) |
 | Q-203 | (P-26) Debian's OpenSSL, dynamically linked. Decided, not built — [decided](planning/decided.md#dependencies) |
 | Q-204 | (P-27) OpenSSL everywhere; rustls goes. Decided, not built — [decided](planning/decided.md#dependencies) |
-| Q-205 | (P-28) OpenSSL first; the rest written here; Nushell's completions dropped; liblzma. liblzma linked, Nushell's completions dropped, the tar reader written; OpenSSL under way; the rest decided, not built — [decided](planning/decided.md#dependencies) |
+| Q-205 | (P-28) OpenSSL first; the rest written here; Nushell's completions dropped; liblzma. liblzma linked, Nushell's completions dropped, the tar reader and the terminal lines written; OpenSSL under way (Q-236, Q-237) and the logger (Q-238) — [decided](planning/decided.md#dependencies) |
 | Q-206 | (P-29) Node and Bun; Deno struck. Decided, not built — [decided](planning/decided.md#apps) |
 | Q-207 | (P-30) Void with Deno — [decided](planning/decided.md#apps) |
 | Q-208 | (P-31) A port on 127.0.0.1 by default; `listen: socket` where the app can. Decided, not built — [decided](planning/decided.md#apps) |
@@ -234,7 +234,7 @@ the number meaningful, because code comments and documents refer to them.
 | Q-218 | (P-41) Quadlet units under a drop-in of their own; containers hardened by Podman's means. Decided, not built — [decided](planning/decided.md#containers) |
 | Q-219 | (P-42) Container networks declared; addresses derived or set. Decided, not built — [decided](planning/decided.md#containers) |
 | Q-220 | (P-43) The line between forbidden and warned. Decided, not built — [decided](planning/decided.md#exposure) |
-| Q-221 | (P-44) The last bar goes; bytes in words. Decided, not built — [decided](planning/decided.md#the-command-line) |
+| Q-221 | (P-44) The last bar goes; bytes in words. Built: `atomos-output`'s own terminal lines show "12.3 MiB of 40.1 MiB" beside the indicator — [decision 0028](decisions/0028-one-way-of-speaking.md) |
 | Q-222 | (P-45) One `*.atomos.yaml` in the working directory. Decided, not built — [decided](planning/decided.md#the-command-line) |
 | Q-223 | (P-46) What `atomos init` makes; the vault committed, behind a strong passphrase. Decided, not built — [decided](planning/decided.md#the-command-line) |
 | Q-224 | (P-47) The vault's commands, `show --reveal` among them. Decided, not built — [decided](planning/decided.md#the-command-line) |

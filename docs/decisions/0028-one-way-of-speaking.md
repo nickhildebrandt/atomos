@@ -3,7 +3,11 @@
 **Date:** 2026-10-10
 **Status:** accepted (the owner's order of 2026-10-10; supersedes
 [0023](0023-the-command-line-shows-and-says.md) for progress and verbosity —
-its completion scripts stand)
+its completion scripts stand); since 2026-10-19 the drawing, the colours and
+the widths are written here rather than taken from `indicatif` and `console`
+(Q-205): `atomos-output`'s board, a few lines put back in place with three of
+the terminal's controls, and a step that moves bytes says them in words, with
+no bar (Q-221)
 **Paragraphs:** §4, §5, §6b
 
 ## Context

@@ -532,9 +532,13 @@ ends rather than pushing the time off the line. Its place on the route,
    ╰─ Unpacking linux-image-6.12.111+deb13-amd64 (6.12.111-1) ...
 ```
 
+A step that fetches says how much of how much, in words, before its time —
+`12.3 MiB of 40.1 MiB` — and there is no bar.
+
 Every line is as wide as the terminal, whatever that is: the times end at its
-right edge, and so does the summary's frame. Where nothing says how wide — a
-pipe, a log — a line is a hundred columns.
+right edge, and so does the summary's frame — a running step's a column
+short, so that a line put back in place never wraps. Where nothing says how
+wide — a pipe, a log — a line is a hundred columns.
 
 When it ends, the line becomes the check-marked line of a finished step and the
 next one starts below it. Where standard error is not a terminal — a pipe, a CI log — nothing is
