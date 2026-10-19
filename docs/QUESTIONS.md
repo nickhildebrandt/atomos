@@ -218,7 +218,7 @@ the number meaningful, because code comments and documents refer to them.
 | Q-202 | (P-25) The key strengths; Caddy the one ACME client; Pebble in tests, ZeroSSL in reserve, an expiry watch, CAA checked. Decided, not built — [decided](planning/decided.md#certificates-and-acme) |
 | Q-203 | (P-26) Debian's OpenSSL, dynamically linked. Decided, not built — [decided](planning/decided.md#dependencies) |
 | Q-204 | (P-27) OpenSSL everywhere; rustls goes. Decided, not built — [decided](planning/decided.md#dependencies) |
-| Q-205 | (P-28) OpenSSL first; the rest written here; Nushell's completions dropped; liblzma. Decided, not built — [decided](planning/decided.md#dependencies) |
+| Q-205 | (P-28) OpenSSL first; the rest written here; Nushell's completions dropped; liblzma. liblzma linked and Nushell's completions dropped; OpenSSL under way; the rest decided, not built — [decided](planning/decided.md#dependencies) |
 | Q-206 | (P-29) Node and Bun; Deno struck. Decided, not built — [decided](planning/decided.md#apps) |
 | Q-207 | (P-30) Void with Deno — [decided](planning/decided.md#apps) |
 | Q-208 | (P-31) A port on 127.0.0.1 by default; `listen: socket` where the app can. Decided, not built — [decided](planning/decided.md#apps) |

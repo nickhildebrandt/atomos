@@ -1,7 +1,7 @@
 # 0023 — What the command line shows, and how much it says
 
 **Date:** 2026-10-06
-**Status:** progress and verbosity superseded by [0028](0028-one-way-of-speaking.md) (2026-10-10); the completion scripts stand
+**Status:** progress and verbosity superseded by [0028](0028-one-way-of-speaking.md) (2026-10-10); the completion scripts stand, but for Nushell's, dropped with `clap_complete_nushell` (Q-205, 2026-10-19)
 **Paragraphs:** §4, §6
 
 ## Context

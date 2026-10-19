@@ -228,7 +228,8 @@ enum Command {
     },
 }
 
-/// A shell that can complete atomos's commands: every common one.
+/// A shell that can complete atomos's commands: every one `clap_complete`
+/// writes for. Nushell's generator was a crate of its own, dropped (Q-205).
 #[derive(Debug, Clone, Copy, clap::ValueEnum)]
 enum ShellName {
     Bash,
@@ -236,7 +237,6 @@ enum ShellName {
     Fish,
     Elvish,
     Powershell,
-    Nushell,
 }
 
 /// The things that can be done with a settings file.
@@ -452,12 +452,6 @@ fn completions(shell: ShellName) {
         ShellName::Fish => generate(Shell::Fish, &mut command, name, &mut script),
         ShellName::Elvish => generate(Shell::Elvish, &mut command, name, &mut script),
         ShellName::Powershell => generate(Shell::PowerShell, &mut command, name, &mut script),
-        ShellName::Nushell => generate(
-            clap_complete_nushell::Nushell,
-            &mut command,
-            name,
-            &mut script,
-        ),
     }
     say!("{}", String::from_utf8_lossy(&script).trim_end());
 }

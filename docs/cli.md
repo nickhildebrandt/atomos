@@ -711,9 +711,9 @@ never as the only carrier of meaning, and not at all with `NO_COLOR` set.
 ## Completion
 
 `atomos completions <shell>` prints the script a shell needs to complete every
-command, option and value, for `bash`, `zsh`, `fish`, `elvish`, `powershell` and
-`nushell`. It is made from the parser itself, so it never offers what the parser
-would refuse:
+command, option and value, for `bash`, `zsh`, `fish`, `elvish` and
+`powershell`. It is made from the parser itself, so it never offers what the
+parser would refuse:
 
 | Shell | Where the script goes |
 | --- | --- |
@@ -722,7 +722,6 @@ would refuse:
 | fish | `atomos completions fish > ~/.config/fish/completions/atomos.fish` |
 | elvish | `atomos completions elvish >> ~/.config/elvish/rc.elv` |
 | PowerShell | `atomos completions powershell >> $PROFILE` |
-| Nushell | `atomos completions nushell \| save -f ~/.config/nushell/atomos.nu`, then `use ~/.config/nushell/atomos.nu *` in `config.nu` |
 
 ## What it notices but does not refuse
 
