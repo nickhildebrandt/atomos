@@ -9,25 +9,14 @@ repository.workspace = true
 
 [dependencies]
 # Argon2id, with the parameters read from the vault header rather than
-# compiled in (decision 0001). Default features off: the ones left out pull a
-# random-number crate this workspace already has another version of, and the
-# salt is made with the syscall rustix already gives us.
-# `zeroize`, so that what the derivation holds from the passphrase -- its
-# initial hash, its last block -- is wiped rather than freed as it was.
-argon2 = { version = "0.6.0", default-features = false, features = ["alloc", "password-hash", "zeroize"] }
-base64ct = "1.8.3"
+# compiled in (decision 0001); HKDF-SHA256, which derives the key a machine's
+# runtime vault is wrapped with from the build-time vault's master key (Q-128,
+# decision 0033); base64 and randomness. OpenSSL, Debian's (decision 0040),
+# which wipes what its derivation held from the passphrase when it is done.
+openssl = "0.10.81"
 # XChaCha20-Poly1305 for the entries themselves.
 # `zeroize`, so that the copy of the key a cipher holds is wiped when it goes.
 chacha20poly1305 = { version = "0.11.0", default-features = false, features = ["alloc", "zeroize"] }
-# The four syscalls the sandbox uses, plus one: getrandom(2) for salts and
-# nonces. Already in this workspace (decision 0011), so no second version of
-# anything comes with it.
-rustix = { version = "1.1.5", features = ["rand"] }
-# HKDF-SHA256, which derives the key a machine's runtime vault is wrapped
-# with from the build-time vault's master key (Q-128, decision 0033). Over
-# the `sha2` this workspace already has, and `hmac` with it.
-hkdf = "0.13.0"
-sha2 = "0.11.0"
 # Keys leave no copy behind when they go out of scope, and cannot be printed
 # by accident (master prompt section 20).
 secrecy = "0.10.3"

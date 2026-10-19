@@ -260,10 +260,11 @@ The owner's rule (2026-10-18), and not one to argue with:
 - **What OpenSSL can do, OpenSSL does** (Q-205): PEM, base64, DER building
   blocks and digests are taken from it before anything is written here.
 
-**Status:** `rcgen`, `x25519-dalek` and `ssh-key` are gone, and `ring` is left
-under `rustls` alone; HTTPS
+**Status:** `rcgen`, `x25519-dalek`, `ssh-key` and the vault's `argon2`, `hkdf`,
+`sha2` and `base64ct` are gone, and `ring` is left under `rustls` alone; HTTPS
 ([Q-237](docs/QUESTIONS.md#q-237--one-https-client-on-openssl-for-two-crates)) and the
-vault's RustCrypto crates move to OpenSSL with [round 14's
+vault's cipher ([Q-236](docs/QUESTIONS.md#q-236--the-vaults-cipher-which-openssl-does-not-have))
+move to OpenSSL with [round 14's
 W2](docs/planning/round-14.md#w2--dependencies-and-linking).
 
 ## §5 Workspace and dependency direction

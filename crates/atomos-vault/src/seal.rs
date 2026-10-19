@@ -7,7 +7,6 @@
 //! in the library is the *policy*: which algorithm, how long a nonce, and what
 //! travels as associated data.
 
-use argon2::{Algorithm, Argon2, Params, Version};
 use chacha20poly1305::aead::{Aead, KeyInit, Payload};
 use chacha20poly1305::{XChaCha20Poly1305, XNonce};
 use secrecy::{ExposeSecret as _, SecretBox};
@@ -25,11 +24,8 @@ pub(crate) const KEY: usize = 32;
 /// by several tools over years should not have to keep.
 const NONCE: usize = 24;
 
-/// Bytes nobody can predict, from the kernel.
-///
-/// `getrandom(2)` through a crate this workspace already has, rather than the
-/// obvious crate for it — see
-/// [decision 0012](../../../docs/decisions/0012-the-vault-format.md).
+/// Bytes nobody can predict: OpenSSL's generator, which the kernel seeds
+/// ([decision 0040](../../../docs/decisions/0040-openssl-everywhere.md)).
 pub(crate) fn random<const N: usize>() -> Result<[u8; N], Error> {
     let mut bytes = [0u8; N];
     fill(&mut bytes)?;
@@ -39,23 +35,9 @@ pub(crate) fn random<const N: usize>() -> Result<[u8; N], Error> {
 /// [`random`] into a place that is already there -- a key's box, which a
 /// key made on the stack and moved in would leave a copy of behind.
 pub(crate) fn fill(bytes: &mut [u8]) -> Result<(), Error> {
-    let mut filled = 0;
-    while filled < bytes.len() {
-        // Short reads are the documented behaviour, not an error: the call
-        // returns what it could and is asked again for the rest.
-        let got =
-            rustix::rand::getrandom(&mut bytes[filled..], rustix::rand::GetRandomFlags::empty())
-                .map_err(|error| Error::Unusable {
-                    what: format!("this machine would not produce randomness: {error}"),
-                })?;
-        if got == 0 {
-            return Err(Error::Unusable {
-                what: "this machine produced no randomness at all".to_owned(),
-            });
-        }
-        filled += got;
-    }
-    Ok(())
+    openssl::rand::rand_bytes(bytes).map_err(|error| Error::Unusable {
+        what: format!("this machine would not produce randomness: {error}"),
+    })
 }
 
 /// The key a passphrase opens a vault with.
@@ -76,21 +58,26 @@ pub(crate) fn derive(
         return Err(Error::Excessive { asked: cost });
     }
 
-    let parameters =
-        Params::new(cost.m_cost, cost.t_cost, cost.p_cost, Some(KEY)).map_err(|error| {
-            Error::Unusable {
-                what: format!("the key derivation refused those parameters: {error}"),
-            }
-        })?;
-
     // Derived straight into the box: a key made on the stack and moved in
-    // leaves a copy behind wherever the move went through.
+    // leaves a copy behind wherever the move went through. Argon2id version
+    // 0x13, OpenSSL's only one; OpenSSL wipes its memory and its copy of the
+    // passphrase when it is done. The lanes are computed one after another:
+    // threads would need OpenSSL's thread pool set up, a call its Rust
+    // binding offers only as `unsafe` code (§3).
     let mut derived = Ok(());
-    let key =
-        SecretBox::init_with_mut(|key: &mut [u8; KEY]| {
-            derived = Argon2::new(Algorithm::Argon2id, Version::V0x13, parameters)
-                .hash_password_into(passphrase.expose_secret().as_bytes(), &salt, key);
-        });
+    let key = SecretBox::init_with_mut(|key: &mut [u8; KEY]| {
+        derived = openssl::kdf::argon2id(
+            None,
+            passphrase.expose_secret().as_bytes(),
+            &salt,
+            None,
+            None,
+            cost.t_cost,
+            cost.p_cost,
+            cost.m_cost,
+            key,
+        );
+    });
     derived.map_err(|error| Error::Unusable {
         what: format!("the key could not be derived: {error}"),
     })?;

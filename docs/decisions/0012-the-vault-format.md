@@ -2,7 +2,10 @@
 
 **Date:** 2026-09-25
 **Status:** accepted — the file's version and its last line superseded by
-[0019](0019-the-vault-sealed-whole.md), which seals it whole
+[0019](0019-the-vault-sealed-whole.md), which seals it whole; since 2026-10-19
+the derivation, base64 and randomness are OpenSSL's
+([0040](0040-openssl-everywhere.md)), the file unchanged, a derivation 1.40 s
+([measurement 0048](../measurements/0048-openssls-argon2id.md))
 **Paragraphs:** §4, §5, §12; master prompt section 20; [decision 0001](0001-argon2-parameters.md)
 
 ## Context

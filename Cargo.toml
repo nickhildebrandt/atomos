@@ -64,19 +64,6 @@ pedantic = { level = "deny", priority = -1 }
 [profile.dev]
 debug = "line-tables-only"
 
-# The key derivation is deliberately expensive, and an unoptimised build of it
-# is twenty-one times slower again
-# ([measurement 0008](docs/measurements/0008-the-vault-derivation-cost.md)) --
-# which turned six tests that open a vault into a hundred seconds. These two
-# are compiled with optimisation even in a debug build: it is the cost of the
-# *algorithm* that is the security parameter, not the cost of our not having
-# optimised it.
-[profile.dev.package.argon2]
-opt-level = 3
-
-[profile.dev.package.blake2]
-opt-level = 3
-
 # The bound on a template's work is fifty million of the engine's instructions,
 # and the tests that reach it are the bound's tests, not the engine's: with the
 # engine unoptimised, atomos-template's render and YAML tests took 4.6 and 3.3

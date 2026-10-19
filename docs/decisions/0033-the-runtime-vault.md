@@ -1,6 +1,7 @@
 # 0033 — The runtime vault
 
-**Date:** 2026-10-16 · **Status:** accepted · **Questions:** Q-016, Q-128 ·
+**Date:** 2026-10-16 · **Status:** accepted; the HKDF OpenSSL's since 2026-10-19
+([0040](0040-openssl-everywhere.md)), the key the same · **Questions:** Q-016, Q-128 ·
 **Plan:** [the vault at boot](../planning/the-vault-at-boot.md), pieces 4 and 5
 
 ## Context

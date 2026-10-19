@@ -275,17 +275,23 @@ impl Vault {
     /// [`Error::Unusable`] if the derivation refuses, which it does for no
     /// key of this length.
     pub fn runtime_key(&self) -> Result<RuntimeKey, Error> {
-        let derivation =
-            hkdf::Hkdf::<sha2::Sha256>::new(None, self.keyed.master.expose_secret().as_slice());
+        // RFC 5869's both steps, with no salt -- which is a hash's length of
+        // zeros, as the key was derived from the first.
         let mut derived = Ok(());
         let key = SecretBox::init_with_mut(|key: &mut [u8; seal::KEY]| {
-            derived = derivation
-                .expand(RUNTIME_LABEL, key)
-                .map_err(|_| Error::Unusable {
-                    what: "the runtime vault's key could not be derived".to_owned(),
-                });
+            derived = openssl::kdf::hkdf(
+                openssl::md::Md::sha256(),
+                self.keyed.master.expose_secret().as_slice(),
+                None,
+                Some(RUNTIME_LABEL),
+                openssl::kdf::HkdfMode::ExtractAndExpand,
+                None,
+                key,
+            );
         });
-        derived?;
+        derived.map_err(|_| Error::Unusable {
+            what: "the runtime vault's key could not be derived".to_owned(),
+        })?;
         Ok(RuntimeKey(key))
     }
 }

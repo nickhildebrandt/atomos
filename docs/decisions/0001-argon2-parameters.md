@@ -1,7 +1,11 @@
 # 0001 — Argon2 parameters for the vault
 
 **Date:** 2026-09-20
-**Status:** accepted
+**Status:** accepted; since 2026-10-19 derived by OpenSSL
+([0040](0040-openssl-everywhere.md)), which takes 1.40 s at the default rather
+than about a second: the parameters stay, since lowering `m` weakens the
+derivation and §4 changes a strength only by a decision
+([measurement 0048](../measurements/0048-openssls-argon2id.md))
 **Paragraphs:** §12, §13; master prompt section 20
 
 ## Context
