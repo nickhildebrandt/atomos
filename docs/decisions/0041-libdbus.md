@@ -1,0 +1,77 @@
+# 0041 — The keyring speaks D-Bus through Debian's libdbus
+
+**Date:** 2026-10-19 · **Status:** accepted · **Paragraphs:** §3, §4, §11,
+§14, §15 · Q-152, Q-192; supersedes `zbus` in
+[0032](0032-networkmanager-asks-the-keyring.md)
+
+## Context
+
+NetworkManager asks for a secret a profile leaves to an agent over D-Bus,
+and only there ([0032](0032-networkmanager-asks-the-keyring.md)).
+`atomos-keyring` answered it through `zbus`, under an exception of its own in
+CONTRIBUTING §15: `zbus` is async inside, on an executor of its own, and the
+keyring used its blocking API so that its own code stayed synchronous.
+`zbus` 6 dropped that API (Q-152), and the owner decided to leave `zbus` for
+the `dbus` crate over libdbus, synchronous, linked dynamically against
+Debian's (Q-152, Q-192, [0039](0039-linked-against-debian.md)).
+
+## Decision
+
+**`dbus` 0.9 over `libdbus-sys`, linked against Debian's `libdbus-1-3`,** in
+`atomos-keyring` alone. The keyring connects to the system bus — or to the
+address a test hands it — and answers on one thread, in one loop:
+
+- **NetworkManager's questions** — `GetSecrets`, `CancelGetSecrets`,
+  `SaveSecrets`, `DeleteSecrets` on `org.freedesktop.NetworkManager.SecretAgent`
+  at NetworkManager's agent path — are dispatched by a match on the path and
+  the interface, a few lines of our own rather than `dbus-crossroads`'
+  object model for one object with four methods. A method the interface does
+  not have, or a call from anybody but the name NetworkManager holds, is
+  refused by the interface's own error names.
+- **NetworkManager coming and going** is the bus's `NameOwnerChanged` for its
+  name, asked for before the bus is asked who holds the name now, so that
+  nothing in between is missed. Each time it arrives, the keyring asks its
+  `AgentManager` to take it — from the loop, not from inside the callback
+  answering a message of the same connection.
+
+Nothing in it is async, and no executor runs: **§15's eighth exception,
+granted to `zbus`, is withdrawn**, under its number, so that what cites it
+still finds it.
+
+- **The licence**: libdbus is offered under AFL-2.1 or GPL-2.0-or-later and
+  taken under AFL-2.1, which §11's list has (Q-192). The Rust crates are
+  Apache-2.0 or MIT.
+- **What does not change**: whom the keyring answers — NetworkManager alone,
+  by the bus's own word on the sender — and what it answers with, the table
+  beside the profiles.
+- **The image has libdbus because the keyring asks for it**: the
+  [`keyring`](../modules/keyring.md) module installs `libdbus-1-3` with every
+  vault, and the build refuses an image without it.
+
+## The alternatives
+
+- **`zbus` 5, kept**: its blocking API is gone from 6, and 5's own parts are
+  unmaintained crates already (`deny.toml` ignored their advisories).
+- **`zbus` 6, async**: an executor in the process that holds the vault's
+  keys, which is what the exception was written to keep out.
+- **`dbus-crossroads`** for the dispatch: a crate more for one object.
+
+## What it costs
+
+- `zbus` and the crates it brought leave the keyring: its build goes from 115
+  crates to 45, the lock file from 254 to 206, and the release binary from
+  1.96 MB to 0.88 MB. `dbus` and `libdbus-sys` come in, `pkg-config` and
+  `libc` already there.
+- libdbus allocates a message's strings itself: a secret on its way to
+  NetworkManager passes through buffers the keyring cannot wipe, as it passed
+  through `zbus`'s — the bus carries it either way.
+
+## What checks it
+
+The keyring's own tests: a private `dbus-daemon` on a socket of its own, a
+NetworkManager played by the test on the same crate — holding the name,
+taking the registration, asking — every answer and every refusal asked over
+the bus, and NetworkManager restarted and registered with again
+(`crates/atomos-keyring/tests/networkmanager.rs`). Its
+`tests/linked.rs` holds it to the libraries it links, libdbus among them, and
+the acceptance test boots a machine whose PPPoE password comes from the vault.

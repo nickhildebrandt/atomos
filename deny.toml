@@ -3,7 +3,6 @@
 
 [graph]
 targets = [
-    "x86_64-unknown-linux-musl",
     "x86_64-unknown-linux-gnu",
 ]
 all-features = true
@@ -12,17 +11,7 @@ all-features = true
 # §10: known vulnerabilities fail the pipeline. An exception is an entry here
 # with a justification, not a lowered severity.
 yanked = "deny"
-ignore = [
-    # zbus 5's own parts, unmaintained as crates of their own since zbus 6
-    # took them in (2026-10-17): not a vulnerability. zbus 6 drops the
-    # blocking API that CONTRIBUTING §15.8 grants zbus for -- the keyring's own
-    # code stays synchronous -- so moving to it changes the terms of the
-    # exception, which is the owner's to decide: Q-152. zbus 5 is still
-    # fixed upstream until then.
-    { id = "RUSTSEC-2026-0370", reason = "zvariant, merged into zbus 6; Q-152" },
-    { id = "RUSTSEC-2026-0371", reason = "zbus_names, merged into zbus 6; Q-152" },
-    { id = "RUSTSEC-2026-0372", reason = "zvariant_derive, merged into zbus 6; Q-152" },
-]
+ignore = []
 
 [licenses]
 # §11: Apache 2.0 for everything we write, and nothing incompatible pulled in.
@@ -40,6 +29,9 @@ allow = [
     "AFL-2.1",
 ]
 confidence-threshold = 0.93
+# The list is §11's policy, word for word, not what the tree holds today: a
+# licence on it that no crate has at the moment is not a mistake to warn of.
+unused-allowed-license = "allow"
 # Copyleft is not allowed in: the anti-tivoization reasoning in §11 applies to
 # anything linked into a signed, sealed image.
 
@@ -63,14 +55,13 @@ wildcards = "deny"
 # `contract` stage of ci/run-all.sh enforces it against the source directly.
 deny = []
 
-# One second version, and only at build time. `zbus` (Q-120, decision 0032)
-# brings two procedural macros still written against syn 2 beside the
-# workspace's syn 3: enumflags2's derive, which has no release on syn 3, and
-# tracing's attributes, which zbus switches on. A procedural macro runs inside
-# the compiler and is in no binary, so the two behaviours this rule keeps out
-# of one binary cannot meet in one. Anything else in two versions still fails.
+# One second version, and only at build time. `openssl` (decision 0040)
+# brings `openssl-macros`, a procedural macro still written against syn 2
+# beside the workspace's syn 3. A procedural macro runs inside the compiler
+# and is in no binary, so the two behaviours this rule keeps out of one
+# binary cannot meet in one. Anything else in two versions still fails.
 skip = [
-    { crate = "syn@2", reason = "procedural macros zbus brings, compiled for the compiler and in no binary (decision 0032)" },
+    { crate = "syn@2", reason = "openssl-macros, compiled for the compiler and in no binary (decision 0040)" },
 ]
 
 [sources]

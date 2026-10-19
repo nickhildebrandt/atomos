@@ -24,12 +24,15 @@ fn it_links_debian_s_libraries_and_no_others() {
         .collect();
     needed.sort_unstable();
     assert_eq!(loader, Some("ld-linux-x86-64.so.2"));
-    // The C library and OpenSSL, the vault's: the packages the keyring module installs (atomos_modules::keyring::LINKS).
+    // The C library, OpenSSL -- the vault's -- and libdbus, NetworkManager's
+    // way in: the packages the keyring module installs
+    // (atomos_modules::keyring::LINKS).
     assert_eq!(
         needed,
         [
             "libc.so.6",
             "libcrypto.so.3",
+            "libdbus-1.so.3",
             "libgcc_s.so.1",
             "libssl.so.3"
         ]

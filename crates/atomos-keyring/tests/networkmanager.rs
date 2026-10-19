@@ -7,26 +7,35 @@
 //! The bus is `dbus-daemon`, started for each test on a socket in a directory
 //! of its own; the NetworkManager is a connection that holds the name and
 //! answers `RegisterWithCapabilities`, as NetworkManager does, and asks
-//! `GetSecrets`, as it does.
+//! `GetSecrets`, as it does -- on the test's own thread, which waits on the
+//! bus for the keyring to register before it asks.
 
+use std::cell::RefCell;
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
+use std::rc::Rc;
 use std::sync::{Arc, mpsc};
 use std::time::{Duration, Instant};
 
 use atomos_keyring::networkmanager::{self, IDENTIFIER};
 use atomos_keyring::secrets::{self, Table};
 use atomos_vault::{Cost, Vault};
+use dbus::Message;
+use dbus::arg::{RefArg, Variant};
+use dbus::blocking::LocalConnection;
+use dbus::channel::{MatchingReceiver as _, Sender as _};
+use dbus::message::MatchRule;
 use secrecy::SecretBox;
-use zbus::blocking::Connection;
-use zbus::message::Header;
-use zbus::zvariant::{ObjectPath, OwnedValue, Value};
 
 /// The profiles' uuids, as the table names them.
 const EXTERNAL: &str = "0f4e3c2a-1b2c-8d3e-9f40-112233445566";
 const OFFICE: &str = "0f4e3c2a-1b2c-8d3e-9f40-aabbccddeeff";
 const BROKEN: &str = "0f4e3c2a-1b2c-8d3e-9f40-000000000000";
+
+/// Where the keyring is asked, and what.
+const AGENT: &str = "/org/freedesktop/NetworkManager/SecretAgent";
+const AGENT_INTERFACE: &str = "org.freedesktop.NetworkManager.SecretAgent";
 
 /// How long anything here is waited for.
 const PATIENCE: Duration = Duration::from_secs(10);
@@ -66,9 +75,8 @@ impl Bus {
         }
     }
 
-    fn connect(&self) -> Connection {
-        zbus::blocking::connection::Builder::address(self.address.as_str())
-            .and_then(zbus::blocking::connection::Builder::build)
+    fn connect(&self) -> LocalConnection {
+        LocalConnection::new_address(&self.address)
             .unwrap_or_else(|error| panic!("a connection to the bus: {error}"))
     }
 }
@@ -81,44 +89,65 @@ impl Drop for Bus {
     }
 }
 
-/// NetworkManager's agent manager, as much of it as an agent meets: who
-/// registered, under which name.
-struct AgentManager {
-    registered: mpsc::Sender<(String, String)>,
+/// A NetworkManager on `bus`: the name held, and the agent manager as much
+/// as an agent meets of it -- who registered, under which name.
+struct NetworkManager {
+    connection: LocalConnection,
+    registered: Rc<RefCell<Vec<(String, String)>>>,
 }
 
-#[allow(clippy::needless_pass_by_value)] // the interface's arguments, as zbus hands them over
-#[zbus::interface(name = "org.freedesktop.NetworkManager.AgentManager")]
-impl AgentManager {
-    fn register_with_capabilities(
-        &self,
-        #[zbus(header)] header: Header<'_>,
-        identifier: String,
-        capabilities: u32,
-    ) {
-        assert_eq!(
-            capabilities, 0,
-            "an agent with no capabilities beyond secrets"
+impl NetworkManager {
+    fn start(bus: &Bus) -> Self {
+        let connection = bus.connect();
+        connection
+            .request_name("org.freedesktop.NetworkManager", false, true, true)
+            .expect("the name");
+        let registered = Rc::new(RefCell::new(Vec::new()));
+        connection.start_receive(
+            MatchRule::new_method_call()
+                .with_path("/org/freedesktop/NetworkManager/AgentManager")
+                .with_interface("org.freedesktop.NetworkManager.AgentManager"),
+            {
+                let registered = Rc::clone(&registered);
+                Box::new(move |call: Message, connection| {
+                    let (identifier, capabilities) = call
+                        .read2::<String, u32>()
+                        .expect("an identifier and capabilities");
+                    assert_eq!(
+                        capabilities, 0,
+                        "an agent with no capabilities beyond secrets"
+                    );
+                    let sender = call
+                        .sender()
+                        .map(|name| name.to_string())
+                        .unwrap_or_default();
+                    registered.borrow_mut().push((sender, identifier));
+                    let _ = connection.send(call.method_return());
+                    true
+                })
+            },
         );
-        let sender = header.sender().map(ToString::to_string).unwrap_or_default();
-        let _ = self.registered.send((sender, identifier));
+        Self {
+            connection,
+            registered,
+        }
+    }
+
+    /// The next agent to register, by its name on the bus and the identifier
+    /// it gave.
+    fn registration(&self) -> (String, String) {
+        let started = Instant::now();
+        loop {
+            if let Some(registered) = self.registered.borrow_mut().pop() {
+                return registered;
+            }
+            assert!(started.elapsed() < PATIENCE, "the keyring did not register");
+            self.connection
+                .process(Duration::from_millis(100))
+                .expect("the bus");
+        }
     }
 }
-
-/// A NetworkManager on `bus`: the name held, the keyring manager served.
-fn network_manager(bus: &Bus, registered: mpsc::Sender<(String, String)>) -> Connection {
-    zbus::blocking::connection::Builder::address(bus.address.as_str())
-        .and_then(|builder| {
-            builder.serve_at(
-                "/org/freedesktop/NetworkManager/AgentManager",
-                AgentManager { registered },
-            )
-        })
-        .and_then(|builder| builder.name("org.freedesktop.NetworkManager"))
-        .and_then(zbus::blocking::connection::Builder::build)
-        .unwrap_or_else(|error| panic!("a NetworkManager: {error}"))
-}
-
 /// A vault holding a PPPoE password, a WLAN's passphrase, and an entry that
 /// is not text.
 fn vault() -> Arc<Vault> {
@@ -157,56 +186,42 @@ fn agent(bus: &Bus, known: mpsc::Sender<()>) {
     });
 }
 
+/// The secrets of an answer: by setting, then by key.
+type Secrets = HashMap<String, HashMap<String, Variant<String>>>;
+
+/// A connection's settings as NetworkManager sends them: by setting, then by
+/// key, each value as the bus carries it.
+type Settings<'a> = HashMap<&'a str, HashMap<&'a str, Variant<Box<dyn RefArg>>>>;
+
 /// What `asker` is answered when it asks the keyring at `agent` for the
-/// `setting` secrets of the profile `uuid`.
-fn ask(
-    asker: &Connection,
-    agent: &str,
-    uuid: &str,
-    setting: &str,
-) -> Result<HashMap<String, HashMap<String, OwnedValue>>, String> {
-    let connection: HashMap<&str, HashMap<&str, Value<'_>>> = HashMap::from([(
+/// `setting` secrets of the profile `uuid`: the secrets, or the error's name.
+fn ask(asker: &LocalConnection, agent: &str, uuid: &str, setting: &str) -> Result<Secrets, String> {
+    let text = |text: &str| Variant(Box::new(text.to_owned()) as Box<dyn RefArg>);
+    let connection: Settings<'_> = HashMap::from([(
         "connection",
-        HashMap::from([
-            ("uuid", Value::from(uuid)),
-            ("id", Value::from("a profile")),
-        ]),
+        HashMap::from([("uuid", text(uuid)), ("id", text("a profile"))]),
     )]);
-    let path = ObjectPath::try_from("/org/freedesktop/NetworkManager/Settings/1").expect("a path");
+    let path = dbus::Path::new("/org/freedesktop/NetworkManager/Settings/1").expect("a path");
     asker
-        .call_method(
-            Some(agent),
-            "/org/freedesktop/NetworkManager/SecretAgent",
-            Some("org.freedesktop.NetworkManager.SecretAgent"),
+        .with_proxy(agent, AGENT, PATIENCE)
+        .method_call(
+            AGENT_INTERFACE,
             "GetSecrets",
-            &(connection, path, setting, Vec::<String>::new(), 1_u32),
+            (connection, path, setting, Vec::<String>::new(), 1_u32),
         )
-        .map_err(|error| match error {
-            zbus::Error::MethodError(name, ..) => name.to_string(),
-            other => other.to_string(),
-        })
-        .and_then(|reply| {
-            reply
-                .body()
-                .deserialize()
-                .map_err(|error| error.to_string())
-        })
+        .map(|(answer,): (Secrets,)| answer)
+        .map_err(|error: dbus::Error| error.name().unwrap_or_default().to_owned())
 }
 
 /// The one secret an answer holds, as text.
-fn secret(
-    answer: &HashMap<String, HashMap<String, OwnedValue>>,
-    setting: &str,
-    key: &str,
-) -> String {
-    let value = answer
+fn secret(answer: &Secrets, setting: &str, key: &str) -> String {
+    answer
         .get(setting)
         .and_then(|keys| keys.get(key))
-        .unwrap_or_else(|| panic!("no {setting}.{key} in {answer:?}"));
-    value.downcast_ref::<&str>().map_or_else(
-        |error| panic!("{setting}.{key} is not text: {error}"),
-        str::to_owned,
-    )
+        .map_or_else(
+            || panic!("no {setting}.{key} in {answer:?}"),
+            |value| value.0.clone(),
+        )
 }
 
 #[test]
@@ -216,13 +231,11 @@ fn network_manager_is_answered_for_the_secrets_the_table_names() {
     agent(&bus, known);
     // The keyring is there before NetworkManager, as at boot: it waits.
     std::thread::sleep(Duration::from_millis(300));
-    let (registered, registrations) = mpsc::channel();
-    let nm = network_manager(&bus, registered);
-    let (agent_name, identifier) = registrations
-        .recv_timeout(PATIENCE)
-        .expect("the keyring registers once NetworkManager is there");
+    let nm = NetworkManager::start(&bus);
+    let (agent_name, identifier) = nm.registration();
     assert_eq!(identifier, IDENTIFIER);
     taken.recv_timeout(PATIENCE).expect("and says it was taken");
+    let nm = nm.connection;
 
     let answer = ask(&nm, &agent_name, EXTERNAL, "pppoe").expect("the PPPoE password");
     assert_eq!(answer.len(), 1, "that setting alone: {answer:?}");
@@ -256,32 +269,22 @@ fn network_manager_is_answered_for_the_secrets_the_table_names() {
     );
 
     // Saving and deleting are refused; cancelling has nothing to cancel.
-    let path = ObjectPath::try_from("/org/freedesktop/NetworkManager/Settings/1").expect("a path");
-    let empty: HashMap<&str, HashMap<&str, Value<'_>>> = HashMap::new();
+    let path = dbus::Path::new("/org/freedesktop/NetworkManager/Settings/1").expect("a path");
+    let empty: Settings<'_> = HashMap::new();
+    let proxy = nm.with_proxy(agent_name.as_str(), AGENT, PATIENCE);
     for method in ["SaveSecrets", "DeleteSecrets"] {
-        let error = nm
-            .call_method(
-                Some(agent_name.as_str()),
-                "/org/freedesktop/NetworkManager/SecretAgent",
-                Some("org.freedesktop.NetworkManager.SecretAgent"),
-                method,
-                &(&empty, &path),
-            )
-            .expect_err(method);
-        assert!(
-            matches!(&error, zbus::Error::MethodError(name, ..)
-                if name.as_str() == "org.freedesktop.NetworkManager.SecretAgent.Failed"),
+        let refused: Result<(), dbus::Error> =
+            proxy.method_call(AGENT_INTERFACE, method, (&empty, &path));
+        let error = refused.expect_err(method);
+        assert_eq!(
+            error.name(),
+            Some("org.freedesktop.NetworkManager.SecretAgent.Failed"),
             "{method}: {error}"
         );
     }
-    nm.call_method(
-        Some(agent_name.as_str()),
-        "/org/freedesktop/NetworkManager/SecretAgent",
-        Some("org.freedesktop.NetworkManager.SecretAgent"),
-        "CancelGetSecrets",
-        &(&path, "pppoe"),
-    )
-    .expect("nothing to cancel");
+    let cancelled: Result<(), dbus::Error> =
+        proxy.method_call(AGENT_INTERFACE, "CancelGetSecrets", (&path, "pppoe"));
+    cancelled.expect("nothing to cancel");
 }
 
 #[test]
@@ -289,11 +292,8 @@ fn nobody_but_network_manager_is_answered() {
     let bus = Bus::start("stranger");
     let (known, _taken) = mpsc::channel();
     agent(&bus, known);
-    let (registered, registrations) = mpsc::channel();
-    let _nm = network_manager(&bus, registered);
-    let (agent_name, _) = registrations
-        .recv_timeout(PATIENCE)
-        .expect("the keyring registers");
+    let nm = NetworkManager::start(&bus);
+    let (agent_name, _) = nm.registration();
     let stranger = bus.connect();
     assert_eq!(
         ask(&stranger, &agent_name, EXTERNAL, "pppoe").expect_err("a stranger"),
@@ -306,23 +306,19 @@ fn network_manager_coming_back_is_registered_with_again() {
     let bus = Bus::start("restarted");
     let (known, taken) = mpsc::channel();
     agent(&bus, known);
-    let (registered, registrations) = mpsc::channel();
-    let first = network_manager(&bus, registered.clone());
-    registrations
-        .recv_timeout(PATIENCE)
-        .expect("registered the first time");
+    let first = NetworkManager::start(&bus);
+    first.registration();
     taken.recv_timeout(PATIENCE).expect("taken the first time");
-    let gone = first.unique_name().map(ToString::to_string);
+    let gone = first.connection.unique_name().to_string();
     drop(first);
 
     // Another NetworkManager -- a restart -- knows nothing of the keyring until
     // it registers again; the one that went is no longer answered.
-    let second = network_manager(&bus, registered);
-    let (agent_name, _) = registrations
-        .recv_timeout(PATIENCE)
-        .expect("registered again");
+    let second = NetworkManager::start(&bus);
+    let (agent_name, _) = second.registration();
     taken.recv_timeout(PATIENCE).expect("taken again");
-    assert_ne!(second.unique_name().map(ToString::to_string), gone);
-    let answer = ask(&second, &agent_name, EXTERNAL, "pppoe").expect("the PPPoE password");
+    assert_ne!(second.connection.unique_name().to_string(), gone);
+    let answer =
+        ask(&second.connection, &agent_name, EXTERNAL, "pppoe").expect("the PPPoE password");
     assert_eq!(secret(&answer, "pppoe", "password"), "the ISP's password");
 }

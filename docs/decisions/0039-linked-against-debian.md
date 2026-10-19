@@ -3,9 +3,9 @@
 **Date:** 2026-10-19 · **Status:** accepted, being built — libzstd, liblzma,
 zlib, jemalloc and OpenSSL are linked, every program is built for the GNU
 target, `atomos-init`'s initramfs carrying its loader and libraries, and each
-program's libraries are checked; `ring` goes with
-[Q-237](../QUESTIONS.md#q-237--one-https-client-on-openssl-for-two-crates) and libdbus
-comes with [round 14's W2](../planning/round-14.md#w2--dependencies-and-linking) · **Paragraphs:** §3, §4, §5 ·
+program's libraries are checked, libdbus the keyring's
+([0041](0041-libdbus.md)); `ring` goes with
+[Q-237](../QUESTIONS.md#q-237--one-https-client-on-openssl-for-two-crates) · **Paragraphs:** §3, §4, §5 ·
 the owner's rule of 2026-10-18 (CONTRIBUTING §3), Q-192, Q-203
 
 ## Context
@@ -36,7 +36,7 @@ libraries Debian ships, as shared objects:**
 | zlib | `zlib1g` (`zlib1g-dev`) | `flate2`, feature `zlib` | `miniz_oxide`, in Rust |
 | jemalloc | `libjemalloc2` (`libjemalloc-dev`) | the linker, for `atomos` alone | `tikv-jemalloc-sys`'s bundled sources |
 | libcrypto, libssl | `libssl3t64` (`libssl-dev`) | `openssl` ([0040](0040-openssl-everywhere.md)) | `ring`, `rustls`, RustCrypto |
-| libdbus | `libdbus-1-3` (`libdbus-1-dev`) | `dbus`, as W2 moves it | `zbus`, in Rust |
+| libdbus | `libdbus-1-3` (`libdbus-1-dev`) | `dbus` ([0041](0041-libdbus.md)) | `zbus`, in Rust |
 
 - **The build machine is Debian 13** (§2), with `ci/host-setup.sh`'s packages:
   `atomos` runs against the libraries it was linked with, and so does every

@@ -1,6 +1,8 @@
 # 0032 — NetworkManager asks the keyring
 
-**Date:** 2026-10-11 · **Status:** accepted · **Questions:** Q-115, Q-120 ·
+**Date:** 2026-10-11 · **Status:** accepted; `zbus` and its exception superseded
+2026-10-19 by [0041](0041-libdbus.md): the keyring answers through Debian's libdbus,
+synchronous, and §15.8 is withdrawn · **Questions:** Q-115, Q-120 ·
 **Plan:** [the vault at boot](../planning/the-vault-at-boot.md), piece 2
 
 ## Context

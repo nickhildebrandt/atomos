@@ -146,11 +146,11 @@ program carrying a C library of its own. It follows that:
   the ones its decision record names, and none carries a copy of a library
   Debian ships.
 
-**Status:** libzstd, liblzma, zlib, jemalloc and OpenSSL are Debian's, every
-program is built for the GNU target, and what each links is checked; what is
-left of bundled C — `ring`, under `rustls` until
-[Q-237](docs/QUESTIONS.md#q-237--one-https-client-on-openssl-for-two-crates) — and
-libdbus come with the rest of
+**Status:** libzstd, liblzma, zlib, jemalloc, OpenSSL and libdbus are
+Debian's, every program is built for the GNU target, and what each links is
+checked; what is left of bundled C — `ring`, under `rustls` until
+[Q-237](docs/QUESTIONS.md#q-237--one-https-client-on-openssl-for-two-crates) — goes
+with the rest of
 [round 14's W2](docs/planning/round-14.md#w2--dependencies-and-linking).
 
 ### What the ban is about, and the one module it does not reach
@@ -2223,10 +2223,10 @@ nothing else speaks HTTP without the same treatment — no async type crosses th
 crate boundary, and every wait is bounded on purpose. Most of a build's traffic
 is apt's, inside the sandbox, where apt decides.
 
-On a running machine the keyring speaks D-Bus with NetworkManager
-through `zbus` and its executor, the one other place async runs (§15.8, Q-120).
-Its blocking API keeps the keyring's own code synchronous: what is async runs
-inside the library, and nothing async crosses into the keyring.
+On a running machine the keyring speaks D-Bus with NetworkManager through
+Debian's libdbus, synchronous, on a thread of its own
+([decision 0041](docs/decisions/0041-libdbus.md), Q-152): no executor runs
+anywhere but inside `atomos-oci`.
 
 The build runs **linearly** to begin with. Parallelism arrives only when a
 measurement shows it pays, and then as its own, evidenced step.
@@ -2249,9 +2249,8 @@ shell-out to the `unshare` *command* that the design originally specified is
 gone with the rest.
 
 **Enforcement:** the `contract` stage fails on `async fn`, `.await`, or an async
-runtime dependency outside `atomos-oci`, and on a public `async fn` inside it;
-on `zbus` or its executor in any crate but `atomos-keyring`, and on zbus asked
-for tokio there.
+runtime dependency outside `atomos-oci` — `zbus` and its executor among them —
+and on a public `async fn` inside it.
 
 ## §14a Every target is optimised for where it runs
 
@@ -2342,7 +2341,9 @@ from outside (§15.7).
 
 ## §15 Exceptions
 
-There are exactly **nine** granted exceptions, and all nine are named here:
+There are exactly **eight** granted exceptions, and all eight are named here —
+under the numbers they were granted with, so that what cites one by its number
+still finds it; the eighth place is one withdrawn:
 
 1. **The syscall module in `atomos-init` may use `unsafe`** (§3).
 2. **The live installer system logs in automatically without a password** and
@@ -2432,19 +2433,10 @@ There are exactly **nine** granted exceptions, and all nine are named here:
    therefore
    writes a wrapper script we never see.
 
-8. **The keyring may speak D-Bus through `zbus` and its executor** —
-   in `atomos-keyring` alone, for its traffic with NetworkManager alone (Q-120).
-
-   NetworkManager asks for a secret its profile leaves to an agent over
-   D-Bus, and only there; `zbus` is that protocol written once, in Rust,
-   static with musl. Its blocking API keeps the keyring's own code synchronous:
-   what is async runs inside the library, on an executor of its own and never
-   tokio, and nothing async crosses into the keyring. The narrowness is the
-   point — this is the process that holds the vault's keys as root, and its
-   audit surface stays as small as it can be.
-
-   It does not widen: one crate, one peer, and the `contract` stage refuses
-   `zbus` in any other crate.
+8. *Withdrawn 2026-10-19.* The keyring spoke D-Bus through `zbus` and its
+   executor (Q-120). It speaks it through Debian's libdbus now, synchronous,
+   with nothing async in it (Q-152, [decision 0041](docs/decisions/0041-libdbus.md)),
+   and needs no exception.
 
 9. **`atomos test` and `atomos build --test` may start QEMU** -- Debian's
    `qemu-system-x86_64`, on Debian's OVMF firmware, from the paths Debian

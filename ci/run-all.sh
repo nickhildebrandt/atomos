@@ -405,7 +405,9 @@ check_no_async() {
 
     while IFS= read -r manifest; do
         case "$(dirname "$(rel "$manifest")")" in "$async_crate") continue ;; esac
-        grep -qE '^[[:space:]]*(tokio|async-std|smol|futures)[[:space:]]*(=|\.)' "$manifest" || continue
+        # zbus and its executor among them: the keyring speaks D-Bus through
+        # libdbus, synchronous (decision 0041), and §15.8 is withdrawn.
+        grep -qE '^[[:space:]]*(tokio|async-std|smol|futures|zbus|zvariant|async-io|async-executor)[[:space:]]*(=|\.)' "$manifest" || continue
         fail "$(rel "$manifest") pulls in an async runtime (§14 confines that to atomos-oci)"
     done < <(crate_manifests)
 
@@ -415,22 +417,7 @@ check_no_async() {
         action "keep the runtime inside; expose blocking functions"
     fi
 
-    # §15.8: zbus and its executor, in the keyring alone (Q-120), and
-    # through its blocking API there -- the keyring's own code declares nothing
-    # async, which the check above holds it to like every other crate.
-    local dbus_crate="crates/atomos-keyring"
-    while IFS= read -r manifest; do
-        local crate_dir; crate_dir="$(dirname "$(rel "$manifest")")"
-        if [ "$crate_dir" = "$dbus_crate" ]; then
-            if grep -E '^[[:space:]]*zbus[[:space:]]*=' "$manifest" | grep -q tokio; then
-                fail "$(rel "$manifest") asks zbus for tokio (§15.8: zbus's own executor, never tokio)"
-            fi
-            continue
-        fi
-        grep -qE '^[[:space:]]*(zbus|zvariant|async-io|async-executor)[[:space:]]*(=|\.)' "$manifest" || continue
-        fail "$(rel "$manifest") pulls in zbus or its executor (§15.8 grants them to atomos-keyring alone)"
-    done < <(crate_manifests)
-    note "the tree outside atomos-oci is synchronous, and D-Bus is the keyring's alone"
+    note "the tree outside atomos-oci is synchronous"
 }
 
 check_allow_comments() {

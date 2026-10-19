@@ -6,10 +6,12 @@ What [`atomos-keyring`](../boot/atomos-keyring.md) — the one process on a
 running machine that holds its vault open
 ([decision 0031](../decisions/0031-the-vault-opened-at-boot.md)) — needs of
 the image: **the libraries it is linked against**, as Debian's packages
-([decision 0039](../decisions/0039-linked-against-debian.md)). Today that is
-OpenSSL, `libssl3t64`, which the vault derives, opens and seals with
-([decision 0040](../decisions/0040-openssl-everywhere.md)); the C library is
-every image's.
+([decision 0039](../decisions/0039-linked-against-debian.md)): OpenSSL,
+`libssl3t64`, which the vault derives, opens and seals with
+([decision 0040](../decisions/0040-openssl-everywhere.md)), and libdbus,
+`libdbus-1-3`, which NetworkManager is answered through
+([decision 0041](../decisions/0041-libdbus.md)); the C library is every
+image's.
 
 The program, the vault file, the runtime vault and the keyring's unit are not
 written here: the build puts them into the image with the vault the
@@ -63,7 +65,7 @@ secret given.
 ## Example
 
 A machine that dials its uplink with a password from the vault, and so carries
-the keyring and OpenSSL:
+the keyring, OpenSSL and libdbus:
 
 ```yaml
 name: gw

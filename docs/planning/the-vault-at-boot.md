@@ -68,9 +68,10 @@ and proven on a booted machine both ways against a provider in the harness:
 NetworkManager asks the keyring for the PPPoE password, is given it, and the
 session comes up with it.
 
-- `zbus` and its executor enter as the narrow exception Q-120 names
-  (CONTRIBUTING §15.8): in the secret agent alone, for the D-Bus traffic with
-  NetworkManager alone, held there by `ci/run-all.sh`.
+- `zbus` and its executor entered as the narrow exception Q-120 named
+  (CONTRIBUTING §15.8); since 2026-10-19 the keyring speaks D-Bus through
+  Debian's libdbus, synchronous, and the exception is withdrawn
+  ([decision 0041](../decisions/0041-libdbus.md)).
 - The profiles' maker writes which profile's which secret is which vault
   entry; the keyring answers NetworkManager's `GetSecrets` for those and nothing
   else, and only to NetworkManager.

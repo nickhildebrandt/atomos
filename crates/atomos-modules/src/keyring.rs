@@ -23,8 +23,9 @@ pub const ID: &str = "keyring";
 
 /// Debian's packages of the libraries the program is linked against, beside
 /// the C library every image has: OpenSSL, which the vault derives, opens and
-/// seals with (decision 0040).
-pub const LINKS: &[&str] = &["libssl3t64"];
+/// seals with (decision 0040), and libdbus, which NetworkManager is answered
+/// through (decision 0041).
+pub const LINKS: &[&str] = &["libssl3t64", "libdbus-1-3"];
 
 /// The module.
 #[derive(Debug)]
