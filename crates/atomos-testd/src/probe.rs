@@ -1113,6 +1113,14 @@ impl Prober {
 
     /// The answer to one claim, if it is one of the prober's.
     fn answer(&self, claim: &Claim) -> Option<Answer> {
+        self.answered(claim, false)
+    }
+
+    /// The answer to one claim, if it is one of the prober's -- asked
+    /// `afresh` where it would otherwise be answered from what the prober
+    /// learnt standing on the wires: whether the machine hands it an
+    /// address, which a machine broken since may no longer do.
+    fn answered(&self, claim: &Claim, afresh: bool) -> Option<Answer> {
         let fields: Vec<&str> = claim.fields.iter().map(String::as_str).collect();
         let unasked = |why: String| Answer::Failed(format!("not asked: {why}"));
         Some(match (claim.kind.as_str(), &fields[..]) {
@@ -1128,6 +1136,7 @@ impl Prober {
                         .leased
                         .get(*network)
                         .copied()
+                        .filter(|_| !afresh)
                         .unwrap_or_else(|| offered(&from.namespace)))
                 } else {
                     Self::reachable(&from.namespace, address, port)
@@ -1395,6 +1404,29 @@ pub(crate) fn run_handed(handed: &Handed) -> bool {
         "TESTD probed summary {} answered, {failed} failed",
         answers.len() - failed
     );
+    // Asked on its line, where it has one: one claim at a time, once each and
+    // afresh -- what the machine broke, asked while it is broken, and asked
+    // again once it is mended (docs/boot/testd.md, "Asked on its line").
+    crate::asked::serve(|command| {
+        let crate::asked::Command::Ask(id) = command else {
+            return;
+        };
+        match crate::claim::by_id(&claims, &id)
+            .and_then(|claim| Some((claim, prober.answered(claim, true)?)))
+        {
+            Some((claim, answer)) => {
+                let detail = answer.detail();
+                let separator = if detail.is_empty() { "" } else { "\t" };
+                println!(
+                    "TESTD probed {} {} [{}]{separator}{detail}",
+                    answer.word(),
+                    claim.id,
+                    claim.origin
+                );
+            }
+            None => println!("TESTD probed failed {id} [-]\tnot asked: no claim of the prober's"),
+        }
+    });
     // Handed no claims, it is the world and nothing else, for a machine that
     // breaks what it claims meanwhile (Q-239): it stays on the wires, serving
     // what it serves, until it is stopped.

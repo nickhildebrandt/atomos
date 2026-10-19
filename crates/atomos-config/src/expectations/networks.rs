@@ -12,7 +12,8 @@
 //! the check that the vault reference stayed a reference all the way through.
 
 use super::{
-    Breaker, Check, Expectation, Level, Origin, answers, as_nmcli_prints, quoted, unreachable,
+    BROKEN_DNSMASQ, Breaker, Check, Expectation, Level, Origin, answers, as_nmcli_prints, quoted,
+    unreachable,
 };
 use crate::schema::networks::{mask, parse_cidr, pppoe_port, pppoe_vlan};
 use crate::schema::{Authentication, Config, Network, Role};
@@ -350,12 +351,12 @@ fn role_claims(config: &Config, network: &Network) -> Vec<Expectation> {
             // goes with it: where dnsmasq runs, atomos's fragments are there.
             breaker: Breaker::Commands {
                 breaks: format!(
-                    "mkdir -p /etc/dnsmasq.d && echo {} > /etc/dnsmasq.d/zz-atomos-broken.conf",
+                    "mkdir -p /etc/dnsmasq.d && echo {} > {BROKEN_DNSMASQ}",
                     super::quoted(&format!("interface={name}"))
                 ),
-                mends: "rm /etc/dnsmasq.d/zz-atomos-broken.conf && rmdir \
-                        --ignore-fail-on-non-empty /etc/dnsmasq.d"
-                    .to_owned(),
+                mends: format!(
+                    "rm {BROKEN_DNSMASQ} && rmdir --ignore-fail-on-non-empty /etc/dnsmasq.d"
+                ),
             },
             id: format!("networks:serves_nothing/{name}"),
             level: Level::One,

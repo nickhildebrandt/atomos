@@ -203,6 +203,43 @@ pub(crate) fn broken(line: &str) -> Option<BrokenClaim> {
     })
 }
 
+/// The claims a daemon said held, where its lines begin with `prefix`: each
+/// once, by its id, with its origin.
+pub(crate) fn held(said: &str, prefix: &str) -> BTreeMap<String, String> {
+    said.lines()
+        .filter_map(|line| answered(line, prefix))
+        .filter(|claim| claim.answer == Answer::Held)
+        .map(|claim| (claim.id, claim.origin))
+        .collect()
+}
+
+/// A claim, and how it came out of being broken, as the breaking run says
+/// it: the line [`broken`] reads.
+pub(crate) fn broken_line(id: &str, origin: &str, came: &Broken) -> String {
+    let (word, why) = match came {
+        Broken::Failed => ("failed", ""),
+        Broken::Held(why) => ("held", why.as_str()),
+        Broken::Unmended(why) => ("unmended", why.as_str()),
+        Broken::None(why) => ("none", why.as_str()),
+    };
+    let separator = if why.is_empty() { "" } else { "\t" };
+    format!("TESTD broken {word} {id} [{origin}]{separator}{why}")
+}
+
+/// What the daemon's line says it did to the claim `id`, where it is its
+/// answer to that: `TESTD <word> <id>` -- done -- or why it was not, after a
+/// tab.
+pub(crate) fn done(line: &str, word: &str, id: &str) -> Option<Result<(), String>> {
+    let prefix = format!("TESTD {word} ");
+    let rest = line[line.find(&prefix)? + prefix.len()..].trim_end_matches('\r');
+    if rest == id {
+        return Some(Ok(()));
+    }
+    rest.strip_prefix(id)?
+        .strip_prefix('\t')
+        .map(|why| Err(why.to_owned()))
+}
+
 /// Every claim the breaking run said how it came out, each by its last line.
 pub(crate) fn every_broken(said: &str) -> Vec<BrokenClaim> {
     let mut by_id = BTreeMap::new();
@@ -314,8 +351,8 @@ fn escaped(text: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::{
-        Answer, Broken, BrokenClaim, Claim, answered, answers, could_not, every_broken, junit,
-        summed_up,
+        Answer, Broken, BrokenClaim, Claim, answered, answers, broken, broken_line, could_not,
+        done, every_broken, held, junit, summed_up,
     };
 
     const CLAIMS: &str = "system:hostname/live\t4\tsystem.hostname:4\tcommand-contains\tgw\thostname\n\
@@ -647,5 +684,50 @@ mod tests {
             !summed_up(&said, "TESTD "),
             "the breaking run's summary is not the answers'"
         );
+    }
+
+    #[test]
+    fn what_the_prober_held_is_broken_one_claim_at_a_time_and_said_as_the_breaking_run_says_it() {
+        // What held, once each and only that.
+        let said = "TESTD probed ok ssh:reachable/private [ssh.reachable_from:20]\n\
+                    TESTD probed failed ssh:closed/uplink [ssh:-]\twhy\n\
+                    [ 9.1] TESTD probed ok ssh:reachable/private [ssh.reachable_from:20]\n";
+        assert_eq!(
+            held(said, "TESTD probed ").into_iter().collect::<Vec<_>>(),
+            [(
+                "ssh:reachable/private".to_owned(),
+                "ssh.reachable_from:20".to_owned()
+            )]
+        );
+        // What the image's daemon says it did: done, or not and why -- and
+        // nothing about another claim whose id begins the same.
+        assert_eq!(done("TESTD broke a:b", "broke", "a:b"), Some(Ok(())));
+        assert_eq!(
+            done(
+                "[ 3.0] TESTD mended a:b\tit is not broken\r",
+                "mended",
+                "a:b"
+            ),
+            Some(Err("it is not broken".to_owned()))
+        );
+        assert_eq!(done("TESTD broke a:bc", "broke", "a:b"), None);
+        assert_eq!(done("TESTD mended a:b", "broke", "a:b"), None);
+        // Said as the breaking run says it, and read back as it is read.
+        for came in [
+            Broken::Failed,
+            Broken::Held("it held while it was broken".to_owned()),
+            Broken::Unmended("it does not hold again: why".to_owned()),
+            Broken::None("why not".to_owned()),
+        ] {
+            let line = broken_line("ssh:reachable/private", "ssh.reachable_from:20", &came);
+            assert_eq!(
+                broken(&line),
+                Some(BrokenClaim {
+                    id: "ssh:reachable/private".to_owned(),
+                    origin: "ssh.reachable_from:20".to_owned(),
+                    broken: came,
+                })
+            );
+        }
     }
 }

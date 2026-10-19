@@ -552,6 +552,10 @@ fn dropped_on_the_way_out_and(matched: &str, then: Option<&str>) -> Breaker {
     }
 }
 
+/// Where a breaker tells dnsmasq something for a moment: read after what
+/// atomos wrote.
+const BROKEN_DNSMASQ: &str = "/etc/dnsmasq.d/zz-atomos-broken.conf";
+
 /// A breaker that makes `address` one the machine has no way to, by a rule
 /// asked before every table of routes, and takes the rule away again
 /// (Q-230): no route is touched.

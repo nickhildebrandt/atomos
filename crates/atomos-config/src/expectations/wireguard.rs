@@ -181,7 +181,7 @@ fn beside_the_wire(config: &Config, access: &WireGuard, device: &str) -> Vec<Exp
     // network.
     for peer in &access.peers.value {
         out.push(Expectation {
-            breaker: Breaker::OfItsKind,
+            breaker: reassigned(&format!("net/ipv4/conf/{network}/proxy_arp"), "1"),
             id: format!("wireguard:answered_for/{network}/{}", peer.name.value),
             level: Level::Four,
             origin: Origin::declared("wireguard.peers.address", peer.address.defined.line()),

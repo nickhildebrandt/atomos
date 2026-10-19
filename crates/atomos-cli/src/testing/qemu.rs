@@ -125,7 +125,14 @@ pub(crate) struct Machine<'a> {
     pub(crate) started_from: Option<Start<'a>>,
     /// How the vault it opens at boot is opened, where it has one.
     pub(crate) vault: Option<Opened<'a>>,
+    /// The slot of the line to its daemon, where it has one: a port of
+    /// QEMU's virtio console the daemon is asked on (docs/boot/testd.md,
+    /// "Asked on its line").
+    pub(crate) asked: Option<u8>,
 }
+
+/// The port's name, which the daemon looks for.
+const ASKED_PORT: &str = "org.atomos.testd";
 
 /// What a machine's hypervisor or a person at its console would hand its
 /// vault at boot, handed by the test instead: the passphrase of the copy the
@@ -184,6 +191,9 @@ pub(crate) struct Running {
     serial: PathBuf,
     errors: PathBuf,
     typing: Option<Typing>,
+    /// The line to its daemon, where it has one: its socket, connected the
+    /// first time something is said on it.
+    asked: Option<(PathBuf, Option<UnixStream>)>,
 }
 
 impl Machine<'_> {
@@ -198,12 +208,13 @@ impl Machine<'_> {
             .with_context(|| format!("copying the firmware's variables to {}", at.display()))?;
         let serial = at.join(format!("{}.serial.log", self.name));
         let socket = at.join(format!("{}.serial.sock", self.name));
+        let asked = at.join(format!("{}.asked.sock", self.name));
         let errors = at.join(format!("{}.qemu.log", self.name));
         let said =
             File::create(&errors).with_context(|| format!("creating {}", errors.display()))?;
         let guest = Command::new(QEMU)
             .args(MACHINE)
-            .args(self.arguments(&variables, (&serial, &socket)))
+            .args(self.arguments(&variables, (&serial, &socket), &asked))
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(said)
@@ -224,12 +235,18 @@ impl Machine<'_> {
                 }),
                 Some(Opened::Credential(_)) | None => None,
             },
+            asked: self.asked.map(|_| (asked, None)),
         })
     }
 
     /// Everything QEMU is told beyond [`MACHINE`]: what it says on its serial
     /// line goes to `serial`, and to a socket as well where it is typed at.
-    fn arguments(&self, variables: &Path, (serial, socket): (&Path, &Path)) -> Vec<String> {
+    fn arguments(
+        &self,
+        variables: &Path,
+        (serial, socket): (&Path, &Path),
+        asked: &Path,
+    ) -> Vec<String> {
         let line = match self.vault {
             Some(Opened::Typed(_)) => format!(
                 "socket,id=serial,path={},server=on,wait=off,logfile={}",
@@ -307,6 +324,16 @@ impl Machine<'_> {
                 format!("type=11,path={}", quoted(file)),
             ]);
         }
+        if let Some(slot) = self.asked {
+            arguments.extend([
+                "-chardev".to_owned(),
+                format!("socket,id=asked,path={},server=on,wait=off", quoted(asked)),
+                "-device".to_owned(),
+                format!("virtio-serial-pci,addr={slot:#04x}"),
+                "-device".to_owned(),
+                format!("virtserialport,chardev=asked,name={ASKED_PORT}"),
+            ]);
+        }
         arguments
     }
 }
@@ -344,6 +371,55 @@ impl Running {
         }
         typing.answered = asked;
         typing.asked = None;
+        Ok(())
+    }
+
+    /// Say `line` to its daemon, and wait until it says a line `answered`
+    /// recognises, after it was said: that line.
+    ///
+    /// # Errors
+    ///
+    /// It has no line to its daemon, or the line cannot be written; or as
+    /// [`Self::until`].
+    pub(crate) fn told(
+        &mut self,
+        line: &str,
+        patience: Duration,
+        answered: impl Fn(&str) -> bool,
+    ) -> Result<String> {
+        let from = self.said().len();
+        self.tell(line)?;
+        let found = |said: &str| -> Option<String> {
+            let since = said.get(from..)?;
+            let whole = &since[..since.rfind('\n').map_or(0, |end| end + 1)];
+            whole.lines().find(|line| answered(line)).map(str::to_owned)
+        };
+        let said = self.until(&format!("an answer to {line:?}"), patience, |said| {
+            found(said).is_some()
+        })?;
+        found(&said).ok_or_else(|| anyhow::anyhow!("{line:?} was answered and then not"))
+    }
+
+    /// Say `line` to its daemon (docs/boot/testd.md, "Asked on its line").
+    ///
+    /// # Errors
+    ///
+    /// It has no line to its daemon, or the line cannot be written.
+    pub(crate) fn tell(&mut self, line: &str) -> Result<()> {
+        let Some((socket, stream)) = &mut self.asked else {
+            bail!("{} has no line to its daemon", self.name);
+        };
+        if stream.is_none() {
+            *stream = Some(
+                UnixStream::connect(&*socket)
+                    .with_context(|| format!("the line to {}'s daemon", self.name))?,
+            );
+        }
+        if let Some(stream) = stream {
+            stream
+                .write_all(format!("{line}\n").as_bytes())
+                .with_context(|| format!("saying {line:?} to {}'s daemon", self.name))?;
+        }
         Ok(())
     }
 
@@ -459,6 +535,7 @@ mod tests {
                 slot: 0x1f,
             }),
             vault: None,
+            asked: Some(0x1e),
         };
         let arguments = machine
             .arguments(
@@ -467,6 +544,7 @@ mod tests {
                     Path::new("/run/gw.serial.log"),
                     Path::new("/run/gw.serial.sock"),
                 ),
+                Path::new("/run/gw.asked.sock"),
             )
             .join(" ");
         assert!(
@@ -497,6 +575,15 @@ mod tests {
         assert!(arguments.contains("-m 1536"));
         assert!(arguments.contains("-chardev file,id=serial,path=/run/gw.serial.log"));
         assert!(!arguments.contains("-smbios"));
+        // A line to its daemon, in the slot it was given.
+        assert!(
+            arguments.contains(
+                "-chardev socket,id=asked,path=/run/gw.asked.sock,server=on,wait=off -device \
+                 virtio-serial-pci,addr=0x1e -device \
+                 virtserialport,chardev=asked,name=org.atomos.testd"
+            ),
+            "{arguments}"
+        );
     }
 
     #[test]
@@ -511,6 +598,7 @@ mod tests {
             handed: Vec::new(),
             started_from: None,
             vault: Some(vault),
+            asked: None,
         };
         let arguments = |vault| {
             machine(vault)
@@ -520,6 +608,7 @@ mod tests {
                         Path::new("/run/gw.serial.log"),
                         Path::new("/run/gw.serial.sock"),
                     ),
+                    Path::new("/run/gw.asked.sock"),
                 )
                 .join(" ")
         };
@@ -567,6 +656,7 @@ mod tests {
                 answered: 0,
                 asked: None,
             }),
+            asked: None,
         };
         let once = format!("booting\n{ASKED}\n");
         running.answer(&once).expect("nothing typed yet");
@@ -599,5 +689,62 @@ mod tests {
         let last = said_last(&many, "it said last");
         assert!(last.starts_with("\nit said last:\n  line 15\n"), "{last}");
         assert!(last.ends_with("line 29"));
+    }
+
+    #[test]
+    fn a_line_said_to_the_daemon_is_answered_by_what_it_says_after_it() {
+        use std::io::{BufRead as _, Write as _};
+        let at = std::env::temp_dir().join(format!("atomos-told-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&at);
+        std::fs::create_dir_all(&at).expect("a directory");
+        let socket = at.join("asked.sock");
+        let serial = at.join("serial.log");
+        // Said before the line was: not its answer.
+        std::fs::write(&serial, "TESTD broke a:b\n").expect("written");
+        let listener = std::os::unix::net::UnixListener::bind(&socket).expect("the line");
+        let daemon = {
+            let serial = serial.clone();
+            std::thread::spawn(move || {
+                let (stream, _) = listener.accept().expect("connected");
+                let mut heard = String::new();
+                std::io::BufReader::new(stream)
+                    .read_line(&mut heard)
+                    .expect("a line");
+                let mut log = std::fs::OpenOptions::new()
+                    .append(true)
+                    .open(&serial)
+                    .expect("the log");
+                // A line the console cut, and then the whole answer.
+                log.write_all(b"[ 41.2] TESTD broke a:b\tit could not be broken: ")
+                    .expect("written");
+                log.flush().expect("flushed");
+                std::thread::sleep(std::time::Duration::from_millis(300));
+                log.write_all(b"no\n").expect("written");
+                heard
+            })
+        };
+        let mut running = Running {
+            name: "gw".to_owned(),
+            guest: std::process::Command::new("sleep")
+                .arg("60")
+                .spawn()
+                .expect("sleep runs"),
+            serial,
+            errors: at.join("qemu.log"),
+            typing: None,
+            asked: Some((socket, None)),
+        };
+        let answer = running
+            .told("break a:b", std::time::Duration::from_secs(10), |line| {
+                line.contains("TESTD broke a:b")
+            })
+            .expect("answered");
+        assert_eq!(
+            answer,
+            "[ 41.2] TESTD broke a:b\tit could not be broken: no"
+        );
+        assert_eq!(daemon.join().expect("the daemon"), "break a:b\n");
+        drop(running);
+        let _ = std::fs::remove_dir_all(&at);
     }
 }

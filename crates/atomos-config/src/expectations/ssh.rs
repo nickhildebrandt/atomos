@@ -159,7 +159,10 @@ fn reachability(config: &Config, ssh: &crate::schema::Ssh) -> Vec<Expectation> {
         // And what it answers there holds up to an auditor of SSH servers:
         // the algorithms the cut chose (§12e), as a client is offered them.
         out.push(Expectation {
-            breaker: Breaker::OfItsKind,
+            // A weak MAC offered first -- SHA-1's, which an auditor warns of --
+            // and the running server told: what it offers a client is what
+            // it read when it started.
+            breaker: first_said_to_the_server("MACs hmac-sha2-256-etm@openssh.com,hmac-sha1\n"),
             id: format!("ssh:audited/{}", wanted.value),
             level: Level::Four,
             origin: Origin::declared("ssh.reachable_from", wanted.defined.line()),
@@ -320,6 +323,16 @@ fn first_said(lines: &str) -> Breaker {
     Breaker::Commands {
         breaks: format!("printf %s {} > {FIRST}", super::quoted(lines)),
         mends: format!("rm {FIRST}"),
+    }
+}
+
+/// [`first_said`], and the running server told, where what it offers a
+/// client is asked: it offers what it read when it started.
+fn first_said_to_the_server(lines: &str) -> Breaker {
+    let reloaded = "systemctl reload ssh.service";
+    Breaker::Commands {
+        breaks: format!("printf %s {} > {FIRST} && {reloaded}", super::quoted(lines)),
+        mends: format!("rm {FIRST} && {reloaded}"),
     }
 }
 

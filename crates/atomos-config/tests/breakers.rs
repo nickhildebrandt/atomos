@@ -46,8 +46,8 @@ fn needing_no_module() -> BTreeSet<&'static str> {
         .flat_map(|line| quoted(line.split('|').nth(1).unwrap_or_default()))
         .collect();
     let from = SPECIFIED
-        .find("are not broken here:")
-        .expect("the specification says which kinds are not broken here");
+        .find("are not broken at all:")
+        .expect("the specification says which kinds are not broken at all");
     let to = from + SPECIFIED[from..].find(".\n").expect("a sentence");
     kinds.extend(quoted(&SPECIFIED[from..to]));
     kinds

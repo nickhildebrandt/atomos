@@ -12,7 +12,8 @@
 //! nothing about it looks wrong.
 
 use super::{
-    Breaker, Check, Expectation, Level, Origin, dropped_on_the_way_out, dropped_on_the_way_out_and,
+    BROKEN_DNSMASQ, Breaker, Check, Expectation, Level, Origin, dropped_on_the_way_out,
+    dropped_on_the_way_out_and,
 };
 use crate::schema::{Config, Role};
 
@@ -25,10 +26,6 @@ const REBINDING: &str = "rebinding.example";
 
 /// What it answers with.
 const REBINDING_ANSWER: &str = "192.168.1.5";
-
-/// Where a breaker tells dnsmasq something for a moment: read after what
-/// atomos wrote.
-const BROKEN_DNSMASQ: &str = "/etc/dnsmasq.d/zz-atomos-broken.conf";
 
 /// Where this machine asks, and where it does not.
 pub(super) fn derive(config: &Config) -> Vec<Expectation> {

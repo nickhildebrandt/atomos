@@ -465,22 +465,21 @@ impl Boot<'_> {
         // beyond it (Q-157).
         let providers = providers(carried, self.shadow, at)
             .with_context(|| format!("{}: the providers it dials", self.display))?;
-        // Asked nothing on a run that breaks what the image claims: what it
-        // would ask is broken from inside meanwhile, and it stands on its
-        // wires as the world the image is on.
-        let asking = if breaking {
-            ""
-        } else {
-            carried.claims.as_str()
-        };
+        // On a run that breaks what the image claims, each machine has a line
+        // to its daemon, which takes turns on it: the image breaking a claim,
+        // the prober asking it (docs/boot/testd.md, "Asked on its line").
         let (image, prober) = machines(
             carried,
             at,
             (&disk, started_from.as_deref(), opened),
-            prober
-                .as_ref()
-                .map(|(disk, started_from)| (disk.as_path(), started_from.as_path(), asking)),
-            (&providers, self.memory),
+            prober.as_ref().map(|(disk, started_from)| {
+                (
+                    disk.as_path(),
+                    started_from.as_path(),
+                    carried.claims.as_str(),
+                )
+            }),
+            (&providers, self.memory, breaking),
         )
         .map_err(|why| anyhow!("{}: {why}", self.display))?;
         let waited = waited(&image, prober.as_ref());
@@ -613,7 +612,7 @@ fn machines<'a>(
     run: &Path,
     (disk, started_from, vault): (&'a Path, Option<&'a Path>, Option<qemu::Opened<'a>>),
     prober: Option<(&'a Path, &'a Path, &str)>,
-    (providers, memory): (&[(usize, atomos_pppoe::Concentrator)], Option<u64>),
+    (providers, memory, asked): (&[(usize, atomos_pppoe::Concentrator)], Option<u64>, bool),
 ) -> Result<(qemu::Machine<'a>, Option<qemu::Machine<'a>>)> {
     let wire = |index: usize| run.join(format!("wire{index}.sock"));
     // A wire a provider stands on is two: the image's card on the provider's,
@@ -657,6 +656,16 @@ fn machines<'a>(
         handed: Vec::new(),
         started_from,
         vault,
+        asked: asked
+            .then(|| {
+                let disks = [Some(disk_slot), started_from.map(|start| start.slot)];
+                plan::asked_slot(
+                    &carried.wires,
+                    &disks.into_iter().flatten().collect::<Vec<_>>(),
+                )
+            })
+            .transpose()
+            .map_err(|why| anyhow!(why))?,
     };
     let prober = match prober {
         Some((disk, started_from, asking)) => Some(qemu::Machine {
@@ -683,6 +692,13 @@ fn machines<'a>(
                 slot: plan::start_slot(&[], PROBER_DISK_SLOT).map_err(|why| anyhow!(why))?,
             }),
             vault: None,
+            asked: asked
+                .then(|| {
+                    let start = plan::start_slot(&[], PROBER_DISK_SLOT)?;
+                    plan::asked_slot(&[], &[PROBER_DISK_SLOT, start])
+                })
+                .transpose()
+                .map_err(|why| anyhow!(why))?,
         }),
         None => None,
     };
@@ -763,9 +779,15 @@ fn asked_by_both(
     Ok((image_said, prober_said))
 }
 
-/// Wait for the image booted to break what it claims (Q-239): the prober
-/// standing on its wires and asking nothing, the image answering every claim
-/// and then breaking each that held, a line each as it comes.
+/// Wait for the image booted to break what it claims (Q-239), and break it:
+/// both machines answering as at the first boot; then each claim the prober
+/// answered as holding broken by the image and asked by the prober, mended
+/// and asked again; then, told to on its line, the image breaking every claim
+/// it answered as holding, asking it, mending it and asking it again. The
+/// prober's first, while the machine is as it started: a session the inside
+/// run dials again is a new one with a new address, which the prober does
+/// not know. A line each as it comes; all of them, as the image's daemon
+/// says them.
 fn broken_by(
     output: &Output,
     display: &str,
@@ -777,18 +799,20 @@ fn broken_by(
     let route = output.route(format!("Break what {display} claims"));
     let standing = prober.map(|_| {
         route.add(format!(
-            "Start the prober on {} wire{}, asking nothing",
+            "Start the prober on {} wire{}",
             carried.wires.len(),
             if carried.wires.len() == 1 { "" } else { "s" }
         ))
     });
     let starting = route.add(format!("Start {display} again"));
     let answering = route.add("Wait for its answers");
+    let probing = prober.map(|_| route.add("Wait for the prober's answers"));
+    let from_the_networks =
+        prober.map(|_| route.add("Break each the prober asks while it asks, and mend it"));
     let breaking = route.add("Break each claim that held, ask it, mend it and ask it again");
     route.plan();
 
-    // Kept until the image is done: it is the world the image is on.
-    let _prober_running = match (standing, prober) {
+    let mut prober_running = match (standing, prober) {
         (Some(step), Some(prober)) => Some(route.run(step, || {
             let mut running = prober.start(run)?;
             last_said(
@@ -814,20 +838,128 @@ fn broken_by(
             |said| report::summed_up(said, "TESTD "),
         )
     })?;
-    route.run(breaking, || {
+    let prober_said = match (probing, prober_running.as_mut()) {
+        (Some(step), Some(prober)) => route.run(step, || {
+            last_said(
+                prober,
+                "the prober",
+                "the summary of what it asked",
+                PROBING,
+                "TESTD probed ",
+                |said| report::summed_up(said, "TESTD probed "),
+            )
+        })?,
+        _ => String::new(),
+    };
+    let mut asked_from_the_networks = String::new();
+    if let (Some(step), Some(prober)) = (from_the_networks, prober_running.as_mut()) {
+        let asked = report::held(&prober_said, "TESTD probed ");
+        asked_from_the_networks = route.run(step, || {
+            let mut lines = String::new();
+            for (id, origin) in &asked {
+                let came = broken_from_a_network(&mut running, prober, id)?;
+                let line = report::broken_line(id, origin, &came);
+                if let Some(told) = broken_told(&line) {
+                    output.outcome(told.outcome, &told.what, &told.why);
+                }
+                lines.push_str(&line);
+                lines.push('\n');
+            }
+            Ok::<_, anyhow::Error>(lines)
+        })?;
+    }
+    let said = route.run(breaking, || {
+        let from = running.said().len();
+        running.tell("break")?;
         let mut telling = Telling::new(output, broken_told);
-        last_said(
+        let said = last_said(
             &mut running,
             display,
             "the summary of what it broke",
             BREAKING,
             "TESTD broken ",
             |said| {
-                telling.heard(said);
-                report::summed_up(said, "TESTD broken ")
+                let since = said.get(from..).unwrap_or_default();
+                telling.heard(since);
+                report::summed_up(since, "TESTD broken ")
             },
-        )
+        )?;
+        Ok::<_, anyhow::Error>(said.get(from..).unwrap_or_default().to_owned())
+    })?;
+    Ok(said + &asked_from_the_networks)
+}
+
+/// How long one claim's breaker or mender has: a service that takes half a
+/// minute to come back, and the daemon's own patience with it.
+const ONE: Duration = Duration::from_mins(2);
+
+/// How long the prober has to ask one claim once: a port scan's patience.
+const ONCE: Duration = Duration::from_mins(1);
+
+/// How long a claim the prober asks is asked again while it holds after it
+/// was broken, and while it fails after it was mended.
+const WHILE_BROKEN: Duration = Duration::from_secs(10);
+const ONCE_MENDED: Duration = Duration::from_secs(45);
+
+/// The claim `id`, which the prober asks, broken by the image, asked by the
+/// prober -- it must fail -- mended, and asked again -- it must hold.
+fn broken_from_a_network(
+    image: &mut qemu::Running,
+    prober: &mut qemu::Running,
+    id: &str,
+) -> Result<Broken> {
+    let broke = image.told(&format!("break {id}"), ONE, |line| {
+        report::done(line, "broke", id).is_some()
+    })?;
+    if let Some(Err(why)) = report::done(&broke, "broke", id) {
+        // A breaker that would not run is wrong; a claim with none says why.
+        return Ok(match why.strip_prefix(NOT_BROKEN) {
+            Some(_) => Broken::Unmended(why),
+            None => Broken::None(why),
+        });
+    }
+    let broken = asked_until(prober, id, WHILE_BROKEN, false)?;
+    let mended = image.told(&format!("mend {id}"), ONE, |line| {
+        report::done(line, "mended", id).is_some()
+    })?;
+    if let Some(Err(why)) = report::done(&mended, "mended", id) {
+        return Ok(Broken::Unmended(format!("it could not be mended: {why}")));
+    }
+    let again = asked_until(prober, id, ONCE_MENDED, true)?;
+    Ok(match (broken, again) {
+        (_, Some(why)) => Broken::Unmended(format!("it does not hold again: {why}")),
+        (None, None) => Broken::Held("it held while it was broken".to_owned()),
+        (Some(_), None) => Broken::Failed,
     })
+}
+
+/// How the image's daemon begins why a breaker would not run.
+const NOT_BROKEN: &str = "it could not be broken: ";
+
+/// Ask the prober the claim `id` until it holds -- `holding` -- or fails, or
+/// `patience` is over: why it failed the last time it was asked, or nothing
+/// where it held.
+fn asked_until(
+    prober: &mut qemu::Running,
+    id: &str,
+    patience: Duration,
+    holding: bool,
+) -> Result<Option<String>> {
+    let started = std::time::Instant::now();
+    loop {
+        let line = prober.told(&format!("ask {id}"), ONCE, |line| {
+            report::answered(line, "TESTD probed ").is_some_and(|claim| claim.id == id)
+        })?;
+        let why = match report::answered(&line, "TESTD probed ").map(|claim| claim.answer) {
+            Some(Answer::Held) => None,
+            Some(Answer::Failed(why) | Answer::Unasked(why) | Answer::Unbuilt(why)) => Some(why),
+            None => Some(format!("the prober said {line:?}")),
+        };
+        if why.is_none() == holding || started.elapsed() >= patience {
+            return Ok(why);
+        }
+        std::thread::sleep(Duration::from_secs(1));
+    }
 }
 
 /// The breaking run in a few rows (Q-239): how many claims failed while

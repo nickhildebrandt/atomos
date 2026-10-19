@@ -155,7 +155,7 @@ impl<'a> Disk<'a> {
     }
 
     /// The same disk, booted with a line to the daemon in it, which
-    /// [`Machine::ask_again`] asks on (docs/boot/testd.md, "Asked again"):
+    /// [`Machine::ask_again`] asks on (docs/boot/testd.md, "Asked on its line"):
     /// `workspace` is the machine's.
     #[must_use]
     pub fn asked(self, workspace: &'a Path) -> Self {
@@ -543,7 +543,7 @@ impl Machine {
     }
 
     /// Every claim answered again, in a round of its own (docs/boot/testd.md,
-    /// "Asked again"): what the machine said from the round's line to its
+    /// "Asked on its line"): what the machine said from the round's line to its
     /// summary's, which the round's answers are in.
     ///
     /// # Panics

@@ -1570,7 +1570,7 @@ fn a_router_serves_its_network_to_a_machine_on_it() {
     cables_pulled_and_reset(&mut router);
 }
 
-/// The router asked again (docs/boot/testd.md, "Asked again") once the client
+/// The router asked again (docs/boot/testd.md, "Asked on its line") once the client
 /// is up, with its cables to the client pulled and put back, and after its
 /// reset button (round 14, W3: the environment as code). Once its partner is
 /// up, every claim holds, the bond's agreement with it among them; with the

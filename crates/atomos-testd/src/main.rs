@@ -80,30 +80,57 @@ fn main() -> ExitCode {
     let (held, failed) = round(&claims, &unreadable);
 
     // Asked for on this boot: every claim that held, broken, asked again, and
-    // mended (Q-230).
-    let broke = !breaking::asked()
-        || breaking::run_over(
-            &claims,
-            &held,
-            &std::fs::read_to_string(breaking::BREAKERS).unwrap_or_default(),
-        );
+    // mended (Q-230) -- at once, or once told to on the daemon's line, where it
+    // has one, so that a prober can finish asking first.
+    let breakers = std::fs::read_to_string(breaking::BREAKERS).unwrap_or_default();
+    let broke =
+        !breaking::asked() || asked::present() || breaking::run_over(&claims, &held, &breakers);
 
     // A machine handed another machine's claims, networks and wires is the
     // prober on the other end of them (Q-144): it asks what that machine
     // could only say was asked elsewhere.
     let probed = probe::handed().is_none_or(|handed| probe::run_handed(&handed));
 
-    // Asked again, where whoever runs the machine has a line to the daemon:
-    // a round of its own each time -- the machine after something was done
-    // to it.
-    asked::serve(|number| {
-        println!("TESTD round {number}");
-        let _ = round(&claims, &[]);
+    // Asked on its line, where whoever runs the machine has one to the
+    // daemon: a round of its own each time -- the machine after something was
+    // done to it -- the breaking run, and one claim broken and mended while a
+    // prober asks it.
+    let mut rounds = 1;
+    let mut one_by_one = breaking::OneByOne::new(&breakers);
+    asked::serve(|command| match command {
+        asked::Command::Round => {
+            rounds += 1;
+            println!("TESTD round {rounds}");
+            let _ = round(&claims, &[]);
+        }
+        asked::Command::Breaking if breaking::asked() => {
+            let _ = breaking::run_over(&claims, &held, &breakers);
+        }
+        asked::Command::Break(id) => said(
+            "broke",
+            &id,
+            claim::by_id(&claims, &id).map_or_else(
+                || Err("no such claim".to_owned()),
+                |claim| one_by_one.broke(claim),
+            ),
+        ),
+        asked::Command::Mend(id) => said("mended", &id, one_by_one.mended(&id)),
+        asked::Command::Breaking | asked::Command::Ask(_) => {}
     });
     if failed == 0 && probed && broke {
         ExitCode::SUCCESS
     } else {
         ExitCode::FAILURE
+    }
+}
+
+/// What came of breaking or mending the claim `id`, said as the daemon says
+/// it: `TESTD <word> <id>`, and after a tab why nothing was, where nothing
+/// was.
+fn said(word: &str, id: &str, came: Result<(), String>) {
+    match came {
+        Ok(()) => println!("TESTD {word} {id}"),
+        Err(why) => println!("TESTD {word} {id}\t{why}"),
     }
 }
 

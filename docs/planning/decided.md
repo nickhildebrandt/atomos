@@ -952,12 +952,13 @@ machine runs.
   and every module breaks what its commands answer, so that no claim is
   without a breaker or a reason but those about hardware no acceptance test
   boots; `atomos test --break` (Q-239) breaks what a machine claims on its
-  wires and with its disks, and the acceptance tests run it on every fixture
-  they boot through `atomos test`; a unit test holds every module's claims to
-  it ([breakers](breakers.md), with what breaking found).
+  wires and with its disks — the prober's claims too, the machine breaking
+  each while the prober asks it — and the acceptance tests run it on every
+  fixture they boot through `atomos test`; a unit test holds every module's
+  claims to it ([breakers](breakers.md), with what breaking found).
 - **The environment as code** (W3): a machine's hypervisor asked over QEMU's
   monitor protocol, and its daemon asked again after something was done to
-  it ([asked again](../boot/testd.md#asked-again)). **Built so far**: a cable
+  it ([asked on its line](../boot/testd.md#asked-on-its-line)). **Built so far**: a cable
   pulled and put back, and the reset button, on the router of the acceptance
   tests — the network over the cables down while they are out, and every
   claim holding again once they are back and after the reset. Cards and disks

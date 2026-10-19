@@ -7,8 +7,11 @@
 //! session has now, while it carries IP -- as a provider's router answers for
 //! its customers', ARP (RFC 826), and for its own, and hands what the session
 //! carries to the world's card, asking it by ARP first where it is not known
-//! yet. What the world sends the machine goes into the session. It carries IP
-//! as a link does: it forwards nothing else, and routes nothing.
+//! yet. What the world sends its card goes into the session, whoever it is
+//! for: a session is a link, and what the provider sends down it arrives --
+//! an address behind the machine as much as the machine's own, which is what
+//! a firewall there is for. It carries IP as a link does: it forwards nothing
+//! else, and routes nothing.
 
 use std::net::Ipv4Addr;
 use std::sync::PoisonError;
@@ -84,7 +87,8 @@ impl Beyond {
                     return (Vec::new(), Vec::new());
                 };
                 let learned = self.learn(source);
-                let into = (machine.is_some() && destination(packet) == machine)
+                let into = machine
+                    .is_some()
                     .then(|| packet.to_vec())
                     .into_iter()
                     .collect();
@@ -181,13 +185,6 @@ fn ipv4(payload: &[u8]) -> Option<&[u8]> {
     payload.get(..length)
 }
 
-/// Where an IPv4 packet goes.
-fn destination(packet: &[u8]) -> Option<Ipv4Addr> {
-    Some(Ipv4Addr::from(
-        <[u8; 4]>::try_from(packet.get(16..20)?).ok()?,
-    ))
-}
-
 /// A hardware address as people write one.
 fn hardware(card: [u8; 6]) -> String {
     card.iter()
@@ -269,22 +266,17 @@ mod tests {
         );
 
         // A packet for the machine, padded to Ethernet's least: into the
-        // session, without the padding; one for anybody else, nowhere.
+        // session, without the padding.
         let for_it = packet(Ipv4Addr::new(9, 9, 9, 9), MACHINE);
         let mut padded = for_it.clone();
         padded.resize(46, 0);
         let (_, into) = beyond.answer(&ethernet_frame(OURS, WORLD, IPV4, &padded), Some(MACHINE));
         assert_eq!(into, [for_it]);
-        let (_, into) = beyond.answer(
-            &ethernet_frame(
-                OURS,
-                WORLD,
-                IPV4,
-                &packet(BEYOND, Ipv4Addr::new(10, 0, 0, 1)),
-            ),
-            Some(MACHINE),
-        );
-        assert_eq!(into, Vec::<Vec<u8>>::new());
+        // One for an address behind the machine goes down the session too:
+        // whether it gets further is the machine's firewall's to say.
+        let behind = packet(BEYOND, Ipv4Addr::new(192, 168, 10, 1));
+        let (_, into) = beyond.answer(&ethernet_frame(OURS, WORLD, IPV4, &behind), Some(MACHINE));
+        assert_eq!(into, [behind]);
         // Not to us: not ours to take.
         let (_, into) = beyond.answer(
             &ethernet_frame(WORLD, WORLD, IPV4, &packet(BEYOND, MACHINE)),

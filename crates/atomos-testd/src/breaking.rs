@@ -159,6 +159,10 @@ enum ByItsKind {
         other: &'static str,
         claimed: String,
     },
+    /// What the network meets changed by a script, and changed back by
+    /// another: the prober's kinds, which a firewall and the kernel's tables
+    /// decide.
+    Scripted { breaks: String, mends: String },
 }
 
 /// How `kind` breaks a claim with `fields` -- the table of
@@ -206,6 +210,11 @@ fn by_its_kind(kind: &str, fields: &[&str]) -> Result<ByItsKind, String> {
             PathBuf::from("/etc/machine-id"),
             b"0123456789abcdef0123456789abcdef\n",
         ),
+        (
+            kind @ ("port-open" | "port-closed" | "routes" | "forwards-port" | "no-route"
+            | "answers-not-for"),
+            _,
+        ) => return network_s(kind, fields),
         (kind, _) => {
             return Err(format!(
                 "no breaker for a {kind} claim: its module says how to break it, or why it \
@@ -260,7 +269,120 @@ fn applied(planned: ByItsKind) -> Result<Undo, String> {
             let claimed = format!("'{}'", claimed.replace('\'', "'\\''"));
             Ok(Undo::Run(format!("ckbcomp {claimed} | loadkeys -q")))
         }
+        ByItsKind::Scripted { breaks, mends } => {
+            run(&breaks)?;
+            Ok(Undo::Run(mends))
+        }
     }
+}
+
+/// Where a breaker keeps atomos's ruleset while it lets something in ahead
+/// of it.
+const SAVED_RULESET: &str = "/run/atomos-broken.nft";
+
+/// The port a breaker answers on where a closed one is asked: one no service
+/// of atomos's has.
+const ANSWERING: u16 = 47_391;
+
+/// The table of a breaker's own, beside atomos's: what it drops there is
+/// dropped whatever atomos's own chains say, and taking the table away puts
+/// everything back.
+const OWN_TABLE: &str = "inet atomos_broken";
+
+/// How the prober's kinds are broken, from the claim's own fields: a port
+/// or a route dropped in a table of the breaker's own; one atomos refuses let
+/// in ahead of atomos's rules, and the ruleset as it was put back; an
+/// address answered for by a proxy entry.
+fn network_s(kind: &str, fields: &[&str]) -> Result<ByItsKind, String> {
+    // A network's name is its device's -- a word nft takes in quotes.
+    let named = |network: &str| -> Result<String, String> {
+        if network.is_empty()
+            || !network
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b"-_.".contains(&b))
+        {
+            return Err(format!("{network:?} is no network's name"));
+        }
+        Ok(network.to_owned())
+    };
+    let device = |network: &str| named(network).map(|name| format!("'\"{name}\"'"));
+    let port = |port: &str| -> Result<String, String> {
+        match port.split_once('/') {
+            Some((protocol @ ("tcp" | "udp"), number)) if number.parse::<u16>().is_ok() => {
+                Ok(format!("{protocol} dport {number}"))
+            }
+            _ => Err(format!("{port:?} is no port")),
+        }
+    };
+    let dropped = |hook: &str, matched: String| ByItsKind::Scripted {
+        breaks: format!(
+            "nft add table {OWN_TABLE} && nft add chain {OWN_TABLE} {hook} '{{ type filter hook \
+             {hook} priority 0; }}' && nft add rule {OWN_TABLE} {hook} {matched} drop"
+        ),
+        mends: format!("nft delete table {OWN_TABLE}"),
+    };
+    Ok(match (kind, fields) {
+        ("port-open", [network, asked, _]) => dropped(
+            "input",
+            format!("iifname {} {}", device(network)?, port(asked)?),
+        ),
+        ("port-closed", [network, asked, _]) => {
+            // Answered, whatever else listens there: what arrives from the
+            // network at the port is turned to one of the breaker's own, let
+            // in, and answered -- a service that holds the port and answers
+            // nobody from there would leave it closed.
+            let device = device(network)?;
+            let matched = port(asked)?;
+            let protocol = asked
+                .split_once('/')
+                .map_or("tcp", |(protocol, _)| protocol);
+            ByItsKind::Scripted {
+                breaks: format!(
+                    "nft list ruleset > {SAVED_RULESET} && nft add table {OWN_TABLE} && nft add \
+                     chain {OWN_TABLE} prerouting '{{ type nat hook prerouting priority -100; }}' \
+                     && nft add rule {OWN_TABLE} prerouting iifname {device} {matched} redirect \
+                     to :{ANSWERING} && nft insert rule inet atomos input iifname {device} \
+                     {protocol} dport {ANSWERING} accept && systemd-run --quiet \
+                     --unit=atomos-broken-listen /usr/lib/atomos/atomos-testd listen 0.0.0.0 \
+                     {protocol}/{ANSWERING}"
+                ),
+                mends: format!(
+                    "(systemctl stop atomos-broken-listen.service 2>/dev/null || true) && nft \
+                     flush ruleset && nft -f {SAVED_RULESET}"
+                ),
+            }
+        }
+        ("routes" | "forwards-port", [from, to, ..]) => dropped(
+            "forward",
+            format!("iifname {} oifname {}", device(from)?, device(to)?),
+        ),
+        ("no-route", [from, to, ..]) => ByItsKind::Scripted {
+            breaks: format!(
+                "nft list ruleset > {SAVED_RULESET} && nft insert rule inet atomos forward \
+                 iifname {} oifname {} accept",
+                device(from)?,
+                device(to)?
+            ),
+            mends: format!("nft flush ruleset && nft -f {SAVED_RULESET}"),
+        },
+        ("answers-not-for", [network, address]) => {
+            let address: std::net::Ipv4Addr = address
+                .parse()
+                .map_err(|_| format!("{address:?} is no address"))?;
+            // The kernel answers a proxy entry only for an address whose
+            // way is through another device than the question came in on.
+            let network = named(network)?;
+            ByItsKind::Scripted {
+                breaks: format!(
+                    "ip route add {address}/32 dev lo && ip neigh add proxy {address} dev {network}"
+                ),
+                mends: format!(
+                    "ip neigh del proxy {address} dev {network} && ip route del {address}/32 dev lo"
+                ),
+            }
+        }
+        (kind, _) => return Err(format!("a {kind} claim of {} field(s)", fields.len())),
+    })
 }
 
 /// The id nobody has.
@@ -285,6 +407,54 @@ fn planted(root: &Path, name: &str, content: &[u8]) -> Result<Undo, String> {
     std::fs::write(&path, content)
         .map_err(|error| format!("writing {}: {error}", path.display()))?;
     Ok(Undo::Remove(path))
+}
+
+/// Claims broken one at a time, as whoever runs the machine says on its line
+/// (docs/boot/testd.md, "Asked on its line"), each with what mends it, until
+/// it is told to.
+pub(crate) struct OneByOne {
+    declared: BTreeMap<String, Declared>,
+    mending: BTreeMap<String, Undo>,
+}
+
+impl OneByOne {
+    /// With the breakers file the build wrote.
+    pub(crate) fn new(breakers: &str) -> Self {
+        Self {
+            declared: declared(breakers),
+            mending: BTreeMap::new(),
+        }
+    }
+
+    /// Break `claim`, as its module says or its kind is: why not, where it
+    /// was not.
+    pub(crate) fn broke(&mut self, claim: &Claim) -> Result<(), String> {
+        if self.mending.contains_key(&claim.id) {
+            return Err("it is broken already".to_owned());
+        }
+        let undo = match self.declared.get(&claim.id) {
+            Some(Declared::Unbreakable(why)) => return Err(why.clone()),
+            Some(Declared::Commands { breaks, mends }) => {
+                run(breaks).map_err(|why| format!("it could not be broken: {why}"))?;
+                Undo::Run(mends.clone())
+            }
+            None => {
+                let fields: Vec<&str> = claim.fields.iter().map(String::as_str).collect();
+                applied(by_its_kind(&claim.kind, &fields)?)
+                    .map_err(|why| format!("it could not be broken: {why}"))?
+            }
+        };
+        self.mending.insert(claim.id.clone(), undo);
+        Ok(())
+    }
+
+    /// Mend the claim `id` broke: why not, where it was not broken.
+    pub(crate) fn mended(&mut self, id: &str) -> Result<(), String> {
+        self.mending
+            .remove(id)
+            .ok_or_else(|| "it is not broken".to_owned())?
+            .apply()
+    }
 }
 
 /// How one claim came out of being broken.
@@ -569,11 +739,11 @@ mod tests {
             .collect()
     }
 
-    /// The kinds the specification says are not broken here.
-    fn not_broken_here() -> Vec<&'static str> {
+    /// The kinds the specification says are not broken at all.
+    fn not_broken_at_all() -> Vec<&'static str> {
         let from = SPECIFIED
-            .find("are not broken here:")
-            .expect("the specification says which kinds are not broken here");
+            .find("are not broken at all:")
+            .expect("the specification says which kinds are not broken at all");
         let to = from + SPECIFIED[from..].find(".\n").expect("a sentence");
         quoted(&SPECIFIED[from..to])
     }
@@ -586,10 +756,19 @@ mod tests {
             broken.len() > 10 && every.len() > 20,
             "{broken:?} {every:?}"
         );
+        // Fields of every shape a kind's claim has: a path, a network and a
+        // port, a network and an address.
+        let shapes: [&[&str]; 3] = [
+            &["/nowhere"; 5],
+            &["private", "tcp/22", "private", "-", "-"],
+            &["private", "192.0.2.1"],
+        ];
         for kind in every.iter().filter(|kind| **kind != "unbuilt") {
             // Planned for, as many fields as a claim of any kind has: what
             // would be done, and nothing is.
-            let planned = (0..=5).any(|count| by_its_kind(kind, &vec!["/nowhere"; count]).is_ok());
+            let planned = shapes.iter().any(|shape| {
+                (0..=shape.len()).any(|count| by_its_kind(kind, &shape[..count]).is_ok())
+            });
             assert_eq!(
                 planned,
                 broken.contains(kind),
@@ -602,16 +781,105 @@ mod tests {
     }
 
     #[test]
-    fn the_kinds_not_broken_here_are_those_it_cannot_answer() {
-        let every = tabled("| Kind | Fields |");
-        let elsewhere = not_broken_here();
-        for kind in every {
-            assert_eq!(
+    fn the_kinds_not_broken_at_all_are_ones_nobody_asks_on_a_running_machine() {
+        // Asked elsewhere -- by the build, not the prober -- and broken by no
+        // kind's breaker.
+        let broken = tabled("| Kind | Broken by |");
+        let unbroken = not_broken_at_all();
+        assert_ne!(unbroken, Vec::<&str>::new());
+        for kind in unbroken {
+            assert!(
                 answer::not_from_here(kind).is_some(),
-                elsewhere.contains(&kind),
-                "{kind}"
+                "{kind} is answered here"
+            );
+            assert!(!broken.contains(&kind), "{kind} is broken after all");
+            assert_eq!(
+                by_its_kind(kind, &["private", "tcp/22", "private"]).map(|_| ()),
+                Err(format!(
+                    "no breaker for a {kind} claim: its module says how to break it, or why it \
+                     cannot"
+                ))
             );
         }
+    }
+
+    #[test]
+    fn what_the_prober_asks_is_broken_from_the_claim_s_own_fields_and_mended() {
+        let planned = |kind: &str, fields: &[&str]| match by_its_kind(kind, fields) {
+            Ok(ByItsKind::Scripted { breaks, mends }) => (breaks, mends),
+            other => panic!("{kind}: {other:?}"),
+        };
+        let (breaks, mends) = planned("port-open", &["private", "tcp/22", "private"]);
+        assert!(
+            breaks.ends_with(
+                "nft add rule inet atomos_broken input iifname '\"private\"' tcp dport 22 drop"
+            ),
+            "{breaks}"
+        );
+        assert_eq!(mends, "nft delete table inet atomos_broken");
+        let (breaks, mends) = planned("port-closed", &["uplink", "udp/123", "private"]);
+        assert!(
+            breaks.contains(
+                "nft add rule inet atomos_broken prerouting iifname '\"uplink\"' udp dport 123 \
+                 redirect to :47391"
+            ) && breaks.contains(
+                "nft insert rule inet atomos input iifname '\"uplink\"' udp dport 47391 accept"
+            ) && breaks.ends_with("atomos-testd listen 0.0.0.0 udp/47391"),
+            "{breaks}"
+        );
+        assert!(
+            mends.ends_with("nft flush ruleset && nft -f /run/atomos-broken.nft"),
+            "{mends}"
+        );
+        let (breaks, _) = planned("no-route", &["guests", "private"]);
+        assert!(
+            breaks.ends_with("iifname '\"guests\"' oifname '\"private\"' accept"),
+            "{breaks}"
+        );
+        let (breaks, mends) = planned("answers-not-for", &["office", "192.0.2.9"]);
+        assert_eq!(
+            breaks,
+            "ip route add 192.0.2.9/32 dev lo && ip neigh add proxy 192.0.2.9 dev office"
+        );
+        assert_eq!(
+            mends,
+            "ip neigh del proxy 192.0.2.9 dev office && ip route del 192.0.2.9/32 dev lo"
+        );
+        // Nothing that would reach a shell as more than a name, a port or an
+        // address.
+        for (kind, fields) in [
+            ("port-open", &["a b", "tcp/22", "a"][..]),
+            ("port-open", &["private", "tcp/22; reboot", "private"][..]),
+            ("answers-not-for", &["office", "192.0.2.9; reboot"][..]),
+        ] {
+            assert!(by_its_kind(kind, fields).is_err(), "{kind} {fields:?}");
+        }
+    }
+
+    #[test]
+    fn one_claim_is_broken_and_mended_as_it_is_told_and_says_why_not_otherwise() {
+        let at = scratch("one-by-one");
+        let path = at.join("file");
+        std::fs::write(&path, "gw\n").expect("written");
+        let held = claim("file-equals", &[&path.display().to_string(), "gw"]);
+        let mut one_by_one =
+            OneByOne::new("a:b\tunbreakable\twhat nothing on a running machine changes\n");
+        assert_eq!(
+            one_by_one.broke(&held),
+            Err("what nothing on a running machine changes".to_owned()),
+            "its module says why not"
+        );
+        let mut one_by_one = OneByOne::new("");
+        assert_eq!(one_by_one.mended("a:b"), Err("it is not broken".to_owned()));
+        assert_eq!(one_by_one.broke(&held), Ok(()));
+        assert_eq!(std::fs::read(&path).expect("there"), BROKEN);
+        assert_eq!(
+            one_by_one.broke(&held),
+            Err("it is broken already".to_owned())
+        );
+        assert_eq!(one_by_one.mended("a:b"), Ok(()));
+        assert_eq!(std::fs::read_to_string(&path).expect("there"), "gw\n");
+        let _ = std::fs::remove_dir_all(&at);
     }
 
     #[test]

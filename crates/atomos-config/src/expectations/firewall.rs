@@ -21,8 +21,9 @@
 //! port number itself is protected by nothing, because a number is not a
 //! service — a user is free to run their own on 53.
 
-use super::{Breaker, Check, Expectation, Level, Member, Origin};
+use super::{BROKEN_DNSMASQ, Breaker, Check, Expectation, Level, Member, Origin};
 use std::collections::{BTreeMap, BTreeSet};
+use std::net::Ipv4Addr;
 
 use serde_saphyr::Spanned;
 
@@ -574,6 +575,32 @@ fn matched(group: &Group) -> String {
     }
 }
 
+/// A breaker that gives the network `target`, at `address`, a pool after
+/// all, for a moment: ten addresses at the top of its range, which dnsmasq
+/// reads after what atomos wrote and hands out, and the firewall lets asked
+/// for -- an offer is what the claim asks about, and nothing else is one. A
+/// network served is one with an address, which the check step saw to.
+fn pooled(target: &str, address: &str) -> Breaker {
+    let (octets, prefix) = crate::schema::networks::parse_cidr(address).unwrap_or_default();
+    let mask = crate::schema::networks::mask(prefix);
+    let last = (u32::from_be_bytes(octets) | !mask) - 1;
+    let first = last
+        .saturating_sub(9)
+        .max((u32::from_be_bytes(octets) & mask) + 2);
+    let (first, last) = (Ipv4Addr::from(first), Ipv4Addr::from(last));
+    Breaker::Commands {
+        breaks: format!(
+            "nft list ruleset > {SAVED} && nft insert rule inet atomos input iifname '\"{target}\"' \
+             udp dport {DHCP} accept && printf 'dhcp-range={first},{last},1h\\n' > \
+             {BROKEN_DNSMASQ} && systemctl restart dnsmasq.service"
+        ),
+        mends: format!(
+            "rm {BROKEN_DNSMASQ} && systemctl restart dnsmasq.service && nft flush ruleset && nft \
+             -f {SAVED}"
+        ),
+    }
+}
+
 /// atomos's own services, claimed in whichever direction the matrix decided.
 ///
 /// Where a network may reach the one being served, the service answers there;
@@ -604,7 +631,7 @@ fn core_services(config: &Config) -> Vec<Expectation> {
                 },
             },
             None => Expectation {
-                breaker: Breaker::OfItsKind,
+                breaker: pooled(target, &served.address.value),
                 id: format!("services:dhcp_closed/{target}"),
                 level: Level::Four,
                 origin: Origin::defaulted("networks.dhcp"),

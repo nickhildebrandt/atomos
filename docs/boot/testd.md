@@ -184,7 +184,8 @@ Each session after the first is a new one, and the provider hands the next
 address in it (`203.0.113.3`, then `.4`), as a provider hands a new one when
 a line is dialed again; the prober asks the first session's. The provider
 answers for the machine's address on the prober's wire while a session
-carries IP, and carries IPv4 between the session and the prober, and nothing
+carries IP, and carries IPv4 between the session and the prober — whatever
+the prober sends it, whoever it is for, as a link carries it — and nothing
 else. The prober
 asks from there once something arrives on its wire: the provider puts nothing
 there until the session is up and carries something.
@@ -218,11 +219,16 @@ about something not built yet as the claim inside it:
 | `timezone` | Another zone, whose offset is no other zone's |
 | `keymap` | Another keymap |
 | `machine-id-kept` | Another machine ID |
+| `port-open` | Dropped on its way in from the network it is asked from, in a table of the breaker's own |
+| `port-closed` | Let in from that network ahead of atomos's own rules, with something listening on it |
+| `routes`, `forwards-port` | Dropped on its way through, in a table of the breaker's own |
+| `no-route` | Let through ahead of atomos's own rules |
+| `answers-not-for` | Answered for after all, by a proxy entry for the address |
 
-Every other kind it answers needs its module's line. The kinds it [cannot
-answer](#what-it-can-answer-and-what-it-cannot) are not broken here: `port-open`,
-`port-closed`, `routes`, `no-route`, `forwards-port`, `ssh-audited`,
-`answers-for`, `answers-not-for`, `file-matches-source`,
+The kinds the prober asks are broken when the daemon is told to, [on its
+line](#asked-on-its-line), while the prober asks. Every other kind it
+answers or the prober asks needs its module's line. The kinds nobody asks on
+a running machine are not broken at all: `file-matches-source`,
 `mode-matches-source`, `tree-matches-source`, `artefact`.
 
 ### Two implementations, one specification
@@ -277,17 +283,24 @@ breaker that is wrong — one that did not mend what it broke, or could not
 break it, as its kind says or by its module's commands; both make the exit
 status non-zero. `none` is a claim with no breaker, and why.
 
-### Asked again
+### Asked on its line
 
 Where whoever runs the machine gives it a line to the daemon — a port of
 QEMU's virtio console named `org.atomos.testd`, which the machine has as
 `/dev/virtio-ports/org.atomos.testd` — the daemon reads it once it has said
-everything else, and answers this line with a round of its own:
+everything else, and does what each line asks:
 
-> ask
+```
+ask
+break
+break networks:up/private
+mend networks:up/private
+ask ssh:reachable/private
+```
 
-A round is every claim answered again, with the same lines and the same
-settling as the first, after a line that numbers it from two:
+**`ask`** is a round of its own: every claim answered again, with the same
+lines and the same settling as the first, after a line that numbers it from
+two:
 
 ```
 TESTD round 2
@@ -299,8 +312,26 @@ TESTD summary 40 answered, 1 failed, 45 elsewhere, 1 unbuilt
 A claim answered in several rounds is answered by its last line, as one the
 journal says again is. A round is what a test asks for after doing something
 to the machine — a cable pulled and put back, a disk taken away, a restart —
-so that what is claimed is asked of the machine as it is then. Any other line
-is ignored, and a machine without the port answers once.
+so that what is claimed is asked of the machine as it is then.
+
+**`break`** is the [breaking run](#breaking-what-it-asked), on a boot made with
+`atomos.break`: where the daemon has a line, it waits to be told, so that a
+prober can finish asking first. **`break <id>`** and **`mend <id>`** break one
+claim and mend it again — as its module says, or as [its
+kind](#how-each-claim-is-broken) is — which is how a claim the prober asks
+is broken: the machine breaks it, the prober asks it, the machine mends it,
+the prober asks it again. Each says what came of it:
+
+```
+TESTD broke ssh:reachable/private
+TESTD mended ssh:reachable/private
+TESTD broke system:locale/live	the daemon's own environment, which systemd gave it at boot from the configured locale: no command changes it for a process that is running
+```
+
+A line after the id says why nothing was broken, or mended. **`ask <id>`**,
+to the prober, asks that one claim once, as it asked it the first time, and
+says so in a line of its own: `TESTD probed ok ssh:reachable/private [...]`.
+Any other line is ignored, and a machine without the port answers once.
 
 ### As the prober
 

@@ -99,4 +99,7 @@ network of the image's own asks until the prober is one
 3. The breaking run on a machine on its wires, with its disks and the world
    at the other end — `atomos test` booting it a second time — and the
    listed claims given their commands. **Done** but for the hardware's.
-4. The prober's claims, broken while the prober asks.
+4. The prober's claims, broken while the prober asks: the image's daemon
+   breaks one when told to on its line, as its kind is or as its module
+   says, the prober asks it, and the two take turns until each was broken
+   and mended ([asked on its line](../boot/testd.md#asked-on-its-line)).

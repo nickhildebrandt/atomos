@@ -665,25 +665,34 @@ carries `atomos.break` on its command line: its daemon answers every claim as
 before, then breaks each that held — as its kind is, or by the commands its
 module wrote beside it — asks it again, which must fail, mends it, and asks a
 third time, which must hold ([breakers](planning/breakers.md)). The prober
-stands on every wire as the world and asks nothing meanwhile, since what it
-would ask is broken from inside. A line each as it comes, and a summary:
+stands on every wire and answers first. Then each claim it answered as
+holding is broken one at a time — the image breaks it, the prober asks it,
+the image mends it and the prober asks it again — the two taking turns on a
+line each machine has to its daemon ([asked on its
+line](boot/testd.md#asked-on-its-line)); and only then what is asked from
+inside, since that dials a session again, whose new address the prober does
+not know. A line each as it comes, and a summary:
 
 ```
-Break what gw.qcow2 claims · 4 steps
- ✓ [1/4] Start the prober on 3 wires, asking nothing                                           6.1 s
- ✓ [2/4] Start gw.qcow2 again                                                                  0.0 s
- ✓ [3/4] Wait for its answers                                                                 17.2 s
+Break what gw.qcow2 claims · 6 steps
+ ✓ [1/6] Start the prober on 3 wires                                                           6.1 s
+ ✓ [2/6] Start gw.qcow2 again                                                                  0.0 s
+ ✓ [3/6] Wait for its answers                                                                 17.2 s
+ ✓ [4/6] Wait for the prober's answers                                                        31.0 s
+     ✓ ssh:reachable/private [ssh.reachable_from:20]
+     ...
+ ✓ [5/6] Break each the prober asks while it asks, and mend it                              3 min 40 s
      ✓ system:hostname/live [system.hostname:4]
      ✗ services:running/intranet [services.name:31]: it held while it was broken
      - hardening:kexec [hardening:-]: a latch the kernel keeps once set: cleared to break the claim, it would not set again without a reboot
      ...
- ✗ [4/4] Break each claim that held, ask it, mend it and ask it again                       1 min 52 s
+ ✗ [6/6] Break each claim that held, ask it, mend it and ask it again                       1 min 52 s
 ```
 
 `✓` is a claim that failed while broken and held again once mended, as it
 should; `✗` one that held while broken, or did not hold again once mended —
-either fails the command; `-` one nothing broke, and why. The claims the
-prober asks are not broken yet. The JUnit report is the first boot's.
+either fails the command; `-` one nothing broke, and why. The JUnit report
+is the first boot's.
 
 **What boots is the image made from it for a test** (Q-184): its stub, its
 kernel and its root filesystem as they are, its command line the test

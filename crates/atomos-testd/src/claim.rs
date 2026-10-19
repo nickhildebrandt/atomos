@@ -120,6 +120,11 @@ pub(crate) fn unescape(field: &str) -> String {
     out
 }
 
+/// The claim of `id` among `claims`.
+pub(crate) fn by_id<'a>(claims: &'a [Claim], id: &str) -> Option<&'a Claim> {
+    claims.iter().find(|claim| claim.id == id)
+}
+
 #[cfg(test)]
 mod tests {
     use super::{Claim, read};

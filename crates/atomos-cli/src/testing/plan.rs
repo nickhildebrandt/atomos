@@ -138,6 +138,22 @@ pub(crate) fn start_slot(wires: &[Wire], disk: u8) -> Result<u8, String> {
         })
 }
 
+/// The slot of the line to a machine's daemon, where it is asked on one
+/// (docs/boot/testd.md, "Asked on its line"): the last no card is bound to
+/// and no disk is in, so that no device moves for it.
+pub(crate) fn asked_slot(wires: &[Wire], disks: &[u8]) -> Result<u8, String> {
+    (FIRST_SLOT..=LAST_SLOT)
+        .rev()
+        .find(|slot| {
+            !disks.contains(slot) && !wires.iter().any(|wire| wire.placed == Placed::Slot(*slot))
+        })
+        .ok_or_else(|| {
+            "every slot of the first bus is a card's or a disk's, and the line to the daemon \
+             needs one"
+                .to_owned()
+        })
+}
+
 /// The prober's wires file: a line per network -- the network, the hardware
 /// address of the prober's card on its wire, and whether it is tagged there.
 pub(crate) fn for_the_prober(wires: &[Wire]) -> String {
