@@ -1,0 +1,272 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The warnings catalogue (CONTRIBUTING §6a, the owner's rule of
+//! 2026-10-18): every warning an atomos command raises, by an identifier,
+//! in a category, with a page of its own under `docs/warnings/` that says why
+//! it warns and what to do.
+//!
+//! A warning is raised as one of these entries and nothing else -- a
+//! [`Warning`] cannot be made without one -- and said with its identifier,
+//! `warning[clients-isolated-on-a-wire]: ...`, so that a person can look it
+//! up and a configuration can acknowledge it: by the identifier, with a
+//! reason beside it
+//! ([`Acknowledgement`](crate::schema::acknowledge::Acknowledgement), Q-225).
+//! What the configuration did not decide -- the archive's answer, the cache,
+//! the machine the build ran on -- is about one build, and cannot be
+//! acknowledged; neither can an error, which is not a warning.
+
+/// What a warning is about.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Category {
+    /// The machine is less safe than it could be, or than it looks.
+    Security,
+    /// The configuration says something it likely does not mean, or that the
+    /// machine cannot keep.
+    Sense,
+    /// What the configuration says and nothing builds yet.
+    Unbuilt,
+    /// What the build machine could not do for this build: the archive, the
+    /// cache. About the build, not the configuration.
+    Build,
+    /// What a test could not show.
+    Test,
+}
+
+impl Category {
+    /// As a page and the overview name it.
+    #[must_use]
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Security => "security",
+            Self::Sense => "configuration sense",
+            Self::Unbuilt => "not built yet",
+            Self::Build => "the build",
+            Self::Test => "the test",
+        }
+    }
+}
+
+/// One entry of the catalogue.
+#[derive(Debug, PartialEq, Eq)]
+pub struct Entry {
+    /// What it is looked up and acknowledged by: lower case, words joined by
+    /// hyphens, never reused. Its page is `docs/warnings/<id>.md`.
+    pub id: &'static str,
+    /// What it is about.
+    pub category: Category,
+    /// What it warns of, in a few words: its page's title.
+    pub title: &'static str,
+    /// Whether a configuration may acknowledge it: what the configuration
+    /// decides, never what is about one build's machine.
+    pub acknowledgeable: bool,
+}
+
+/// One warning raised: its entry, and what it says this time.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Warning {
+    /// The entry it is.
+    pub entry: &'static Entry,
+    /// What it says, about what.
+    pub text: String,
+}
+
+impl Warning {
+    /// A warning of `entry`, saying `text`.
+    #[must_use]
+    pub fn new(entry: &'static Entry, text: impl Into<String>) -> Self {
+        Self {
+            entry,
+            text: text.into(),
+        }
+    }
+
+    /// Its identifier.
+    #[must_use]
+    pub fn id(&self) -> &'static str {
+        self.entry.id
+    }
+}
+
+/// An entry, declared once: its constant, and its line in [`CATALOGUE`].
+macro_rules! entries {
+    ($($(#[$doc:meta])* $name:ident = $id:literal, $category:ident, $acknowledgeable:literal, $title:literal;)+) => {
+        $(
+            $(#[$doc])*
+            pub static $name: Entry = Entry {
+                id: $id,
+                category: Category::$category,
+                title: $title,
+                acknowledgeable: $acknowledgeable,
+            };
+        )+
+
+        /// Every entry, in the order of their pages.
+        pub static CATALOGUE: &[&Entry] = &[$(&$name),+];
+    };
+}
+
+entries! {
+    /// A provider network's clients kept apart only where they pass this
+    /// machine: on a wire, the switch decides (Q-199).
+    CLIENTS_ISOLATED_ON_A_WIRE = "clients-isolated-on-a-wire", Security, true,
+        "Isolated clients on a wire reach each other through the switch";
+    /// The archive could not be asked, and the packages are as of its last
+    /// answer (decision 0034).
+    ARCHIVE_NOT_ASKED = "archive-not-asked", Security, false,
+        "The archive could not be asked: security updates since may be missing";
+    /// The archive could not be asked and never was on this machine.
+    ARCHIVE_NEVER_ANSWERED = "archive-never-answered", Security, false,
+        "The archive has never answered on this machine";
+    /// A cached step installed packages, and nothing said where from.
+    PACKAGES_NOT_CHECKED = "packages-not-checked", Security, false,
+        "Packages from the cache were not checked against the archive";
+    /// Installed packages the archive's indexes do not name.
+    PACKAGES_WITHOUT_CHECKSUM = "packages-without-checksum", Security, false,
+        "Installed packages are recorded without a checksum";
+    /// Two declared accounts whose names lead to one id (Q-125).
+    ACCOUNT_ID_DISPLACED = "account-id-displaced", Sense, true,
+        "An account has another id than its name leads to";
+    /// A declared account whose id the image already held (Q-125).
+    ACCOUNT_ID_HELD_BY_THE_IMAGE = "account-id-held-by-the-image", Sense, true,
+        "An account's id is held by one the image already had";
+    /// A raw disk of a machine that is not virtual: a boot stick.
+    RAW_IMAGE_IS_ONLY_THE_ESP = "raw-image-is-only-the-esp", Sense, true,
+        "The raw image is a boot stick, not an installed system";
+    /// An acknowledgement of a warning this configuration does not raise.
+    ACKNOWLEDGED_BUT_NOT_RAISED = "acknowledged-but-not-raised", Sense, false,
+        "A warning is acknowledged that nothing raises";
+    /// `output: live_installer`, which nothing builds yet.
+    UNBUILT_LIVE_INSTALLER = "unbuilt-live-installer", Unbuilt, true,
+        "The live installer is not built yet";
+    /// An installation's pools, which nobody makes yet.
+    UNBUILT_STORAGE_POOLS = "unbuilt-storage-pools", Unbuilt, true,
+        "An installation's pools are not made yet";
+    /// A network without `port:`, whose socket only the installer knows.
+    UNBUILT_NETWORK_PORTS = "unbuilt-network-ports", Unbuilt, true,
+        "A network without a port does not come up";
+    /// A vault opened at boot by a TPM, which only the installer seals.
+    UNBUILT_VAULT_AT_BOOT = "unbuilt-vault-at-boot", Unbuilt, true,
+        "The vault is not opened at boot";
+    /// The SSH host key kept in the vault, which is not opened at boot.
+    UNBUILT_SSH_HOST_KEY = "unbuilt-ssh-host-key", Unbuilt, true,
+        "The SSH host key is not kept from one boot to the next";
+    /// The image is another Debian than the accounts the check step knows.
+    RELEASE_NOT_KNOWN = "release-not-known", Build, false,
+        "The image is a Debian release the account check does not know";
+    /// The initramfs carries no rescue shell (Q-094).
+    NO_RESCUE_SHELL = "no-rescue-shell", Build, false,
+        "The initramfs carries no rescue shell";
+    /// The archive's package indexes could not be read.
+    INDEXES_UNREAD = "indexes-unread", Build, false,
+        "The archive's package indexes could not be read";
+    /// Something built was not kept in the cache.
+    NOT_KEPT = "not-kept", Build, false,
+        "Something built was not kept in the cache";
+    /// The prober's claims about itself did not all hold.
+    PROBER_DOUBTS_ITSELF = "prober-doubts-itself", Test, false,
+        "The prober's claims about itself did not all hold";
+}
+
+/// A warning as a command says it: with the reason the configuration
+/// acknowledged it with, where it did.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Said {
+    /// The warning.
+    pub warning: Warning,
+    /// The configuration's reason, where it acknowledged it (Q-225).
+    pub because: Option<String>,
+}
+
+/// The warnings `raised`, each with the reason the configuration
+/// acknowledged it with, if it did -- and, where `raised` is every warning
+/// the build raised, each acknowledgement nothing answered, as a warning of
+/// its own: a reason that answers nothing would silence the warning unread
+/// the day the configuration raises it again.
+#[must_use]
+pub fn said(config: &crate::schema::Config, raised: Vec<Warning>, every: bool) -> Vec<Said> {
+    let reason = |warning: &Warning| {
+        config
+            .acknowledge
+            .iter()
+            .find(|acknowledged| acknowledged.warning.value == warning.id())
+            .filter(|_| warning.entry.acknowledgeable)
+            .map(|acknowledged| acknowledged.because.value.clone())
+    };
+    let unanswered: Vec<Warning> = if every {
+        config
+            .acknowledge
+            .iter()
+            .filter(|acknowledged| {
+                !raised
+                    .iter()
+                    .any(|warning| warning.id() == acknowledged.warning.value)
+            })
+            .map(|acknowledged| {
+                Warning::new(
+                    &ACKNOWLEDGED_BUT_NOT_RAISED,
+                    format!(
+                        "{:?} is acknowledged (acknowledge, line {}), and this build did not \
+                         raise it: take the acknowledgement out",
+                        acknowledged.warning.value,
+                        acknowledged.warning.defined.line()
+                    ),
+                )
+            })
+            .collect()
+    } else {
+        Vec::new()
+    };
+    raised
+        .into_iter()
+        .chain(unanswered)
+        .map(|warning| Said {
+            because: reason(&warning),
+            warning,
+        })
+        .collect()
+}
+
+/// One entry, by its identifier.
+#[must_use]
+pub fn entry(id: &str) -> Option<&'static Entry> {
+    CATALOGUE.iter().copied().find(|entry| entry.id == id)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{CATALOGUE, entry};
+
+    #[test]
+    fn every_identifier_is_one_entry_s_and_written_as_a_page_is_named() {
+        for (index, one) in CATALOGUE.iter().enumerate() {
+            assert!(
+                !one.id.is_empty()
+                    && one.id.split('-').all(|word| !word.is_empty()
+                        && word
+                            .bytes()
+                            .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit())),
+                "{:?}: lower case, words joined by hyphens",
+                one.id
+            );
+            assert!(
+                CATALOGUE[index + 1..]
+                    .iter()
+                    .all(|other| other.id != one.id),
+                "{:?} twice",
+                one.id
+            );
+            assert_eq!(entry(one.id).map(|found| found.id), Some(one.id));
+        }
+        assert_eq!(entry("no-such-warning"), None);
+    }
+
+    #[test]
+    fn what_is_about_one_build_cannot_be_acknowledged() {
+        use super::Category;
+        for one in CATALOGUE {
+            if matches!(one.category, Category::Build | Category::Test) {
+                assert!(!one.acknowledgeable, "{}", one.id);
+            }
+        }
+    }
+}

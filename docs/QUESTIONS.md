@@ -238,7 +238,7 @@ the number meaningful, because code comments and documents refer to them.
 | Q-222 | (P-45) One `*.atomos.yaml` in the working directory. Decided, not built — [decided](planning/decided.md#the-command-line) |
 | Q-223 | (P-46) What `atomos init` makes; the vault committed, behind a strong passphrase. Decided, not built — [decided](planning/decided.md#the-command-line) |
 | Q-224 | (P-47) The vault's commands, `show --reveal` among them. Decided, not built — [decided](planning/decided.md#the-command-line) |
-| Q-225 | (P-48) A warning acknowledged only with a reason in the configuration. Decided, not built — [decided](planning/decided.md#warnings) |
+| Q-225 | (P-48) A warning acknowledged only with a reason in the configuration. Built: `acknowledge`, by the warning's identifier, `because` required — [decision 0042](decisions/0042-the-warnings-catalogue.md), [the warnings](warnings/README.md) |
 | Q-226 | (P-49) A kiosk as root forbidden; `needs_root` goes. Built — [the kiosk](modules/kiosk.md) |
 | Q-227 | (P-50) The newer decision stands; the older entries say what replaced them. Decided, not built — [decided](planning/decided.md#modules-and-tests) |
 | Q-228 | (P-51) No `third_party` folder; nothing to delete — [decided](planning/decided.md#modules-and-tests) |

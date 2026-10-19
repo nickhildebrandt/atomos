@@ -29,7 +29,7 @@ from 1.0 on atomos keeps every field it once wrote meaning what it meant
 | `steps` | Every step of the plan in order: the module, what it did, its whole key, and whether its result came from the cache |
 | `initramfs` | Every package the initramfs carries something of, which no root filesystem installs: `busybox-static`, the rescue shell's (Q-094), with the same fields as a package. Empty when the build could not have it, which it says |
 | `packages` | Every package `dpkg` lists as installed, by name, with its version and architecture, the SHA-256 of its `.deb` and where that is in the archive — as the archive's signed index names them ([decision 0025](../decisions/0025-each-package-checksummed-and-an-sbom.md)). A package the index does not name has neither, and the build says which |
-| `warnings` | What the build had to tell a person about the image — the same lines it printed about what is not built yet, the archive's answer and what was not checked (§6a). Not that the cache could not keep a step's result: that is about the machine the build ran on, and the image is the same either way |
+| `warnings` | What the build had to tell a person about the image — the same warnings it said about what is not built yet, the archive's answer and what was not checked (§6a): each its `id` in [the catalogue](../warnings/README.md), its `text`, and `acknowledged`, the configuration's reason, where it acknowledged it. Not that the cache could not keep a step's result: that is about the machine the build ran on, and the image is the same either way |
 
 The packages are read from the image, not from the configuration: what was
 asked for is a list of names, and what is installed is those and everything they

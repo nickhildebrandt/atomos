@@ -10,7 +10,8 @@
 //! record, written beside the image by whoever writes the image.
 //!
 //! Nothing in it is read back by atomos; it is for a person, and for whatever
-//! that person feeds it to. So it is plain JSON, with a version of its own.
+//! that person feeds it to. So it is plain JSON, which carries no version
+//! (§13a).
 
 use std::io::Write;
 use std::time::SystemTime;
@@ -51,9 +52,21 @@ pub struct Manifest {
     /// Every package the initramfs carries something of, which no root
     /// filesystem has installed: the rescue shell's (Q-094).
     pub initramfs: Vec<Package>,
-    /// What a person had to be told about this build — the same lines the
-    /// build printed (§6a).
-    pub warnings: Vec<String>,
+    /// What a person had to be told about this build — the same warnings the
+    /// build said, each by its identifier (§6a, decision 0042).
+    pub warnings: Vec<Warning>,
+}
+
+/// A warning the build raised.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Warning {
+    /// Its identifier in the catalogue: its page is `docs/warnings/<id>.md`.
+    pub id: &'static str,
+    /// What it said.
+    pub text: String,
+    /// The configuration's reason, where it acknowledged it (Q-225).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub acknowledged: Option<String>,
 }
 
 /// The file a machine boots.

@@ -22,6 +22,7 @@ use std::collections::BTreeMap;
 
 use crate::error::{Anchor, ConfigError, Contradiction, Location};
 mod accounts;
+mod acknowledge;
 mod dyndns;
 mod firewall;
 mod kiosk;
@@ -42,6 +43,7 @@ use crate::schema::{
 ///
 /// Returns the first [`ConfigError::Contradiction`] found.
 pub(crate) fn validate(path: &str, config: &Config) -> Result<(), ConfigError> {
+    acknowledge::validate(path, config)?;
     network::validate(path, config)?;
     firewall::validate(path, config)?;
     wireguard::validate(path, config)?;

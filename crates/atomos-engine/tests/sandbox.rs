@@ -144,7 +144,7 @@ fn main() -> ExitCode {
     }
     // What a sandbox says of its own is logged, from a thread of its own, so
     // whatever listens has to listen everywhere.
-    tracing::subscriber::set_global_default(Warnings).expect("the only listener");
+    tracing::subscriber::set_global_default(Heard).expect("the only listener");
 
     let mut failed = 0;
     let mut passed = 0;
@@ -828,8 +828,9 @@ fn one_at_a_time(work: &Path) {
 }
 
 /// A build whose programs wait for another's to finish with the package cache
-/// says so as a warning -- the one line a person sees without asking for more
-/// -- rather than standing silent for as long as the other build takes.
+/// says so as what its step is doing -- the line a person watching sees under
+/// the step -- rather than standing silent for as long as the other build
+/// takes. Not as a warning: nothing is wrong (decision 0042).
 fn waits_and_says_so(work: &Path) {
     let packages = work.join("packages");
     std::fs::create_dir_all(&packages).expect("a package cache");
@@ -854,24 +855,26 @@ fn waits_and_says_so(work: &Path) {
         run("true");
         first.join().expect("a thread");
     });
-    let warnings = WARNINGS.lock().expect("the warnings").clone();
+    let heard = HEARD.lock().expect("what was heard").clone();
     assert!(
-        warnings
+        heard
             .iter()
-            .any(|warning| warning.contains("another build is using the shared package cache")),
-        "{warnings:?}"
+            .any(|(level, line)| *level == tracing::Level::INFO
+                && line.contains("another build is using the shared package cache")),
+        "{heard:?}"
     );
 }
 
-/// Every warning logged, in the order it was.
-static WARNINGS: Mutex<Vec<String>> = Mutex::new(Vec::new());
+/// Every line logged at `info` or louder, with its level, in the order it
+/// was.
+static HEARD: Mutex<Vec<(tracing::Level, String)>> = Mutex::new(Vec::new());
 
-/// A listener for the log that keeps its warnings and errors.
-struct Warnings;
+/// A listener for the log that keeps what it says at `info` and louder.
+struct Heard;
 
-impl tracing::Subscriber for Warnings {
+impl tracing::Subscriber for Heard {
     fn enabled(&self, metadata: &tracing::Metadata<'_>) -> bool {
-        *metadata.level() <= tracing::Level::WARN
+        *metadata.level() <= tracing::Level::INFO
     }
 
     fn new_span(&self, _: &tracing::span::Attributes<'_>) -> tracing::span::Id {
@@ -892,7 +895,10 @@ impl tracing::Subscriber for Warnings {
                 }
             },
         );
-        WARNINGS.lock().expect("the warnings").push(message);
+        HEARD
+            .lock()
+            .expect("what was heard")
+            .push((*event.metadata().level(), message));
     }
 
     fn enter(&self, _: &tracing::span::Id) {}

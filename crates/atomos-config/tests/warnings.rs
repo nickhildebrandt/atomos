@@ -1,0 +1,126 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The warnings catalogue against a configuration (decision 0042, Q-225): a
+//! warning acknowledged by its identifier with a reason is said as
+//! acknowledged, and an acknowledgement is refused that names no warning,
+//! one that cannot be acknowledged, one twice, or gives no reason.
+
+use atomos_config::warnings::{self, Warning};
+use atomos_config::{ConfigError, parse};
+
+/// A gateway whose clients are isolated on a wire, which raises
+/// `clients-isolated-on-a-wire`, with `acknowledge` as given.
+fn isolated(acknowledge: &str) -> String {
+    format!(
+        "name: gw\nnetworks:\n  - name: lan\n    role: provider\n    vlan: 10\n    address: \
+         192.168.10.1/24\n    clients: isolated\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n\
+         {acknowledge}"
+    )
+}
+
+/// Why `source` is refused.
+fn refused(source: &str) -> String {
+    match parse("gw.yaml", source) {
+        Err(ConfigError::Contradiction(contradiction)) => contradiction.to_string(),
+        Err(other) => panic!("refused, but not as a contradiction:\n{other}"),
+        Ok(_) => panic!("accepted:\n{source}"),
+    }
+}
+
+#[test]
+fn a_warning_acknowledged_with_a_reason_is_said_as_acknowledged() {
+    let config = parse(
+        "gw.yaml",
+        &isolated(
+            "acknowledge:\n  - warning: clients-isolated-on-a-wire\n    because: the switch \
+             keeps every guest port apart\n",
+        ),
+    )
+    .expect("accepted");
+    let said = warnings::said(&config, atomos_config::caveats::derive(&config), true);
+    assert_eq!(said.len(), 1, "{said:?}");
+    assert_eq!(said[0].warning.id(), "clients-isolated-on-a-wire");
+    assert_eq!(
+        said[0].because.as_deref(),
+        Some("the switch keeps every guest port apart")
+    );
+    // Without the acknowledgement, the same warning, said as one.
+    let config = parse("gw.yaml", &isolated("")).expect("accepted");
+    let said = warnings::said(&config, atomos_config::caveats::derive(&config), true);
+    assert_eq!(said[0].because, None);
+}
+
+#[test]
+fn an_acknowledgement_nothing_answers_is_a_warning_once_every_warning_is_known() {
+    let config = parse(
+        "gw.yaml",
+        "name: gw\nacknowledge:\n  - warning: raw-image-is-only-the-esp\n    because: it is a \
+         boot stick and nothing more\n",
+    )
+    .expect("accepted");
+    let said = warnings::said(&config, Vec::new(), true);
+    assert_eq!(said.len(), 1, "{said:?}");
+    assert_eq!(said[0].warning.id(), "acknowledged-but-not-raised");
+    assert!(
+        said[0].warning.text.contains("line 3"),
+        "{}",
+        said[0].warning.text
+    );
+    assert_eq!(said[0].because, None, "and not acknowledged in its turn");
+    // While a command knows only some -- `validate`, before the image says
+    // its own -- nothing is said of it.
+    assert_eq!(warnings::said(&config, Vec::new(), false), Vec::new());
+    // And raised, it is answered.
+    let raised = vec![Warning::new(&warnings::RAW_IMAGE_IS_ONLY_THE_ESP, "said")];
+    let said = warnings::said(&config, raised, true);
+    assert_eq!(said.len(), 1, "{said:?}");
+    assert!(said[0].because.is_some());
+}
+
+#[test]
+fn an_acknowledgement_is_refused_that_names_no_warning() {
+    let said = refused(&isolated(
+        "acknowledge:\n  - warning: clients-isolated\n    because: the switch keeps them apart\n",
+    ));
+    assert!(
+        said.contains("\"clients-isolated\" is no warning"),
+        "{said}"
+    );
+    assert!(said.contains("acknowledge.warning"), "{said}");
+}
+
+#[test]
+fn what_is_about_one_build_cannot_be_acknowledged() {
+    let said = refused(&isolated(
+        "acknowledge:\n  - warning: archive-not-asked\n    because: the mirror is often down\n",
+    ));
+    assert!(said.contains("cannot be acknowledged"), "{said}");
+    assert!(said.contains("security"), "{said}");
+}
+
+#[test]
+fn an_acknowledgement_without_a_sentence_for_its_reason_is_refused() {
+    for because in ["\"\"", "fine", "it is"] {
+        let said = refused(&isolated(&format!(
+            "acknowledge:\n  - warning: clients-isolated-on-a-wire\n    because: {because}\n"
+        )));
+        assert!(said.contains("without a reason"), "{because}: {said}");
+        assert!(said.contains("acknowledge.because"), "{said}");
+    }
+    // And `because` is not optional.
+    assert!(
+        parse(
+            "gw.yaml",
+            &isolated("acknowledge:\n  - warning: clients-isolated-on-a-wire\n")
+        )
+        .is_err()
+    );
+}
+
+#[test]
+fn a_warning_is_acknowledged_once() {
+    let twice = "acknowledge:\n  - warning: clients-isolated-on-a-wire\n    because: the switch \
+                 keeps them apart\n  - warning: clients-isolated-on-a-wire\n    because: and the \
+                 other reason too\n";
+    assert!(refused(&isolated(twice)).contains("acknowledged twice"));
+}

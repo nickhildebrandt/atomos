@@ -16,7 +16,7 @@
 
 use crate::index::Catalogue;
 use crate::manifest::Package;
-use crate::store::Cache;
+use crate::store::{Cache, Unstored};
 use crate::upstream::Fetch;
 
 /// The package it comes from.
@@ -41,14 +41,19 @@ pub struct Shell {
 }
 
 /// The newest `busybox-static` the indexes name: from the store, or fetched,
-/// held to its checksum, taken out of its package and kept.
+/// held to its checksum, taken out of its package and kept -- and, where the
+/// store could not keep it, why.
 ///
 /// # Errors
 ///
 /// Why there is none: the indexes name no such package, it could not be
 /// fetched, it is not what its checksum says, or there is no static program in
 /// it.
-pub fn shell(catalogue: &Catalogue, cache: &Cache, fetch: Fetch<'_>) -> Result<Shell, String> {
+pub fn shell(
+    catalogue: &Catalogue,
+    cache: &Cache,
+    fetch: Fetch<'_>,
+) -> Result<(Shell, Option<Unstored>), String> {
     let (version, entry) = catalogue
         .newest(PACKAGE, ARCHITECTURE)
         .ok_or_else(|| format!("the archive's indexes name no {PACKAGE} for {ARCHITECTURE}"))?;
@@ -60,7 +65,7 @@ pub fn shell(catalogue: &Catalogue, cache: &Cache, fetch: Fetch<'_>) -> Result<S
         url: Some(entry.url.clone()),
     };
     if let Some(program) = cache.rescue_shell(&entry.sha256) {
-        return Ok(Shell { program, package });
+        return Ok((Shell { program, package }, None));
     }
     let deb = fetch(&entry.url)?;
     if hex(&openssl::sha::sha256(&deb)) != entry.sha256 {
@@ -70,11 +75,16 @@ pub fn shell(catalogue: &Catalogue, cache: &Cache, fetch: Fetch<'_>) -> Result<S
         ));
     }
     let program = program(&deb).map_err(|why| format!("{}: {why}", entry.url))?;
-    // A store that cannot keep it costs the next build a download.
-    if let Err(why) = cache.keep_rescue_shell(&entry.sha256, &program) {
-        tracing::warn!("the rescue shell was not kept: {why}");
-    }
-    Ok(Shell { program, package })
+    // A store that cannot keep it costs the next build a download; the build
+    // says why.
+    let unkept = cache
+        .keep_rescue_shell(&entry.sha256, &program)
+        .err()
+        .map(|why| Unstored {
+            summary: "the rescue shell".to_owned(),
+            why,
+        });
+    Ok((Shell { program, package }, unkept))
 }
 
 /// The program, out of a Debian package: an `ar` archive whose

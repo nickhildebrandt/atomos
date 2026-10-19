@@ -99,21 +99,12 @@ Validate examples/office-gateway.atomos.yaml · 6 steps
 │ journal      kept on the pool system, 90     because it is the first pool, and the journal has a │
 │              days, a tenth of the pool at    subvolume of its own there; the 90 days are         │
 │              most                            atomos's own, as `journal.keep` is not written      │
-├─ Not built yet ──────────────────────────────────────────────────────────────────────────────────┤
-│ storage            each subvolume is mounted from its pool, and no pool is made or encrypted     │
-│                    yet, so each mount fails at boot, a service that keeps its state there does   │
-│                    not start and the journal stays in memory; making the pool is the installer   │
-│                    phase                                                                         │
-│ networks           a network without `port:` does not come up: which socket it is on is the      │
-│                    machine's settings', written by the installer, which is not built --          │
-│                    `--settings` builds the image for one machine whose wiring is known           │
-│ vault: references  the vault is not opened at boot: a TPM opens what the installer seals to it,  │
-│                    and the installer is not built                                                │
-│ ssh: host key      it is kept in the vault, which is not opened at boot: a TPM opens what the    │
-│                    installer seals to it, and the installer is not built -- until then the       │
-│                    machine makes a new host key at every boot                                    │
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘
 note: the secrets' names would be checked against a vault without a passphrase; `atomos vault init examples/office-gateway.atomos.yaml` makes one
+warning[unbuilt-storage-pools]: storage is not built yet: each subvolume is mounted from its pool, and no pool is made or encrypted yet, so each mount fails at boot, a service that keeps its state there does not start and the journal stays in memory; making the pool is the installer phase
+warning[unbuilt-network-ports]: networks is not built yet: a network without `port:` does not come up: which socket it is on is the machine's settings', written by the installer, which is not built -- `--settings` builds the image for one machine whose wiring is known
+warning[unbuilt-vault-at-boot]: vault: references is not built yet: the vault is not opened at boot: a TPM opens what the installer seals to it, and the installer is not built
+warning[unbuilt-ssh-host-key]: ssh: host key is not built yet: it is kept in the vault, which is not opened at boot: a TPM opens what the installer seals to it, and the installer is not built -- until then the machine makes a new host key at every boot
 ```
 
 **Decisions** are everything the configuration implies without saying so — a
@@ -124,11 +115,15 @@ with what it was derived from (§6a). They are always in the summary, of
 asked for it can see is a silent one for everybody else. `build` adds one more:
 which Debian release `stable` meant for that build.
 
-**Not built yet** lists the parts of the file that are settled in the schema and
+**Warnings** come last, all of them together, each by its identifier in
+[the catalogue](warnings/README.md), whose page says why it warns and what to
+do. Among them are the parts of the file that are settled in the schema and
 that nothing builds yet — the machine will lack what they say, and a file
-accepted and not acted on is a decision made silently unless it is said.
-`build` says the same in its summary, and the manifest keeps it among its
-warnings. A row goes when the part it names is built.
+accepted and not acted on is a decision made silently unless it is said; one
+such warning goes when the part it names is built. `build` says the same and
+the image's own, and the manifest keeps them. A configuration that knows what
+it is warned of says so, with its reason
+([acknowledging a warning](warnings/README.md#acknowledging-a-warning)).
 
 The count of build steps is the point. Every declaration in the file is a claim about the
 finished system, and validating tells you how many claims you just made — before
@@ -253,7 +248,8 @@ secrets, and refusing there would make `validate` useless. What needs the
 secret is the machine: `build` refuses a configuration whose vault opens at
 boot without the vault beside it, because the image carries it
 ([decision 0031](decisions/0031-the-vault-opened-at-boot.md)). A vault the TPM
-opens waits for the installer, and both commands say so under "not built yet".
+opens waits for the installer, and both commands say so:
+[`unbuilt-vault-at-boot`](warnings/unbuilt-vault-at-boot.md).
 
 ## `atomos settings check <file>`
 
@@ -369,25 +365,16 @@ Build examples/office-gateway.atomos.yaml · 43 steps
 │ journal      kept on the pool system, 90     because it is the first pool, and the journal has a │
 │              days, a tenth of the pool at    subvolume of its own there; the 90 days are         │
 │              most                            atomos's own, as `journal.keep` is not written      │
-├─ Not built yet ──────────────────────────────────────────────────────────────────────────────────┤
-│ storage            each subvolume is mounted from its pool, and no pool is made or encrypted     │
-│                    yet, so each mount fails at boot, a service that keeps its state there does   │
-│                    not start and the journal stays in memory; making the pool is the installer   │
-│                    phase                                                                         │
-│ networks           a network without `port:` does not come up: which socket it is on is the      │
-│                    machine's settings', written by the installer, which is not built --          │
-│                    `--settings` builds the image for one machine whose wiring is known           │
-│ vault: references  the vault is not opened at boot: a TPM opens what the installer seals to it,  │
-│                    and the installer is not built                                                │
-│ ssh: host key      it is kept in the vault, which is not opened at boot: a TPM opens what the    │
-│                    installer seals to it, and the installer is not built -- until then the       │
-│                    machine makes a new host key at every boot                                    │
 ├─ Files ──────────────────────────────────────────────────────────────────────────────────────────┤
 │ uki     272.5 MiB (285754368 bytes)  gw.efi                                                      │
 │ record                               gw.manifest.json                                            │
 │ sbom                                 gw.spdx.json                                                │
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘
 note: the secrets' names would be checked against a vault without a passphrase; `atomos vault init examples/office-gateway.atomos.yaml` makes one
+warning[unbuilt-storage-pools]: storage is not built yet: each subvolume is mounted from its pool, and no pool is made or encrypted yet, so each mount fails at boot, a service that keeps its state there does not start and the journal stays in memory; making the pool is the installer phase
+warning[unbuilt-network-ports]: networks is not built yet: a network without `port:` does not come up: which socket it is on is the machine's settings', written by the installer, which is not built -- `--settings` builds the image for one machine whose wiring is known
+warning[unbuilt-vault-at-boot]: vault: references is not built yet: the vault is not opened at boot: a TPM opens what the installer seals to it, and the installer is not built
+warning[unbuilt-ssh-host-key]: ssh: host key is not built yet: it is kept in the vault, which is not opened at boot: a TPM opens what the installer seals to it, and the installer is not built -- until then the machine makes a new host key at every boot
 ```
 
 The route is worked out before anything is fetched — the reading, the plan, and

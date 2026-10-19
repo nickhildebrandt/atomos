@@ -7,11 +7,12 @@
 //! and `build` both say it as a warning, and the record of every build keeps
 //! it.
 
-use crate::schema::Config;
+use crate::schema::{Artefact, Config, Target};
+use crate::warnings::{self, Warning};
 
 /// Every caveat this configuration carries, in a settled order.
 #[must_use]
-pub fn derive(config: &Config) -> Vec<String> {
+pub fn derive(config: &Config) -> Vec<Warning> {
     let mut out = Vec::new();
     // Isolated clients on a wire are apart only where they pass this machine
     // (Q-199): the switch between them is nobody's configuration here.
@@ -20,23 +21,39 @@ pub fn derive(config: &Config) -> Vec<String> {
             && clients.value == crate::schema::Clients::Isolated
             && !config.is_tunnel(network)
         {
-            out.push(format!(
-                "the clients of {:?} are isolated (networks.clients, line {}), and this machine \
-                 keeps apart only what passes through it: the hosts on its wire reach each \
-                 other through the switch, unless the switch keeps them apart",
-                network.name.value,
-                clients.defined.line()
+            out.push(Warning::new(
+                &warnings::CLIENTS_ISOLATED_ON_A_WIRE,
+                format!(
+                    "the clients of {:?} are isolated (networks.clients, line {}), and this \
+                     machine keeps apart only what passes through it: the hosts on its wire \
+                     reach each other through the switch, unless the switch keeps them apart",
+                    network.name.value,
+                    clients.defined.line()
+                ),
             ));
         }
     }
     // Two names that lead to one id (Q-125): the second by name is given
     // another, and keeps it only while the first is there.
     for (name, own, given, holder) in crate::accounts::displaced(&config.users) {
-        out.push(format!(
-            "the account {name:?} has id {given} rather than {own}, the one its name leads to: \
-             {holder:?} comes before it by name and leads there too. It keeps {given} while \
-             {holder:?} is declared, and moves to {own} -- with its files on a pool now owned \
-             by a number nobody has -- if {holder:?} goes"
+        out.push(Warning::new(
+            &warnings::ACCOUNT_ID_DISPLACED,
+            format!(
+                "the account {name:?} has id {given} rather than {own}, the one its name leads \
+                 to: {holder:?} comes before it by name and leads there too. It keeps {given} \
+                 while {holder:?} is declared, and moves to {own} -- with its files on a pool now \
+                 owned by a number nobody has -- if {holder:?} goes"
+            ),
+        ));
+    }
+    // A raw disk of a machine that is not virtual holds its ESP alone, and
+    // nobody may take it for an installed system (Q-085).
+    if config.target_or_default() != Target::Vm && config.artefacts().contains(&Artefact::Raw) {
+        out.push(Warning::new(
+            &warnings::RAW_IMAGE_IS_ONLY_THE_ESP,
+            "the raw image holds ONLY THE EFI SYSTEM PARTITION, with this system's UKI on it: a \
+             boot stick, NOT AN INSTALLED SYSTEM. The installer, which lays out the pools on the \
+             machine's own disks, is not on it",
         ));
     }
     out
@@ -56,14 +73,19 @@ mod tests {
         .expect("parses");
         let said = super::derive(&wired);
         assert_eq!(said.len(), 1, "{said:?}");
-        assert!(said[0].contains("through the switch"), "{}", said[0]);
+        assert!(
+            said[0].text.contains("through the switch"),
+            "{}",
+            said[0].text
+        );
+        assert_eq!(said[0].id(), "clients-isolated-on-a-wire");
         let together = crate::parse(
             "w.yaml",
             "name: gw\nnetworks:\n  - name: lan\n    role: provider\n    vlan: 10\n    \
              address: 192.168.10.1/24\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n",
         )
         .expect("parses");
-        assert_eq!(super::derive(&together), Vec::<String>::new());
+        assert_eq!(super::derive(&together), Vec::new());
     }
 
     #[test]
@@ -74,7 +96,7 @@ mod tests {
              kiosk\n  command: [/usr/bin/app]\n",
         )
         .expect("parses");
-        assert_eq!(super::derive(&account), Vec::<String>::new());
+        assert_eq!(super::derive(&account), Vec::new());
     }
 
     #[test]
@@ -88,10 +110,36 @@ mod tests {
         let said = super::derive(&config);
         assert_eq!(said.len(), 1, "{said:?}");
         assert!(
-            said[0].starts_with("the account \"svcaal\" has id 506 rather than 505"),
-            "{}",
             said[0]
+                .text
+                .starts_with("the account \"svcaal\" has id 506 rather than 505"),
+            "{}",
+            said[0].text
         );
-        assert!(said[0].contains("\"svcaai\" comes before it by name"));
+        assert!(said[0].text.contains("\"svcaai\" comes before it by name"));
+        assert_eq!(said[0].id(), "account-id-displaced");
+    }
+
+    #[test]
+    fn a_raw_disk_of_a_machine_that_is_not_virtual_is_said_to_be_only_its_esp() {
+        let said = |source: &str| super::derive(&crate::parse("gw.yaml", source).expect("parses"));
+        let raw = said("name: gw\noutput: [uki, raw]\n");
+        assert_eq!(raw.len(), 1, "{raw:?}");
+        assert_eq!(raw[0].id(), "raw-image-is-only-the-esp");
+        assert!(
+            raw[0].text.contains("ONLY THE EFI SYSTEM PARTITION"),
+            "{}",
+            raw[0].text
+        );
+        assert!(
+            raw[0].text.contains("NOT AN INSTALLED SYSTEM"),
+            "{}",
+            raw[0].text
+        );
+        // A virtual machine's raw disk is the whole machine, and the UKI alone
+        // says nothing.
+        for quiet in ["name: vm\ntarget: vm\noutput: [qcow2, raw]\n", "name: gw\n"] {
+            assert_eq!(said(quiet), Vec::new(), "{quiet}");
+        }
     }
 }

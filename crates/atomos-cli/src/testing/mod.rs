@@ -18,6 +18,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use anyhow::{Context as _, Result, anyhow, bail};
+use atomos_config::warnings::{self, Warning};
 use atomos_image::read::{self, Format};
 use atomos_image::uki::{self, Section};
 use atomos_output::{Output, Summary};
@@ -121,11 +122,17 @@ pub(crate) fn test(path: &Path, asked: &Asked<'_>, output: &Output) -> Result<()
         &claims,
     ));
     if prober_doubts_itself(&prober_said) {
-        output.warning(&format!(
-            "the prober's claims about itself did not all hold, so what it answered may be \
-             wrong too: what it said is in {}",
-            run.join("prober.serial.log").display()
-        ));
+        crate::reading::warn(
+            output,
+            &Warning::new(
+                &warnings::PROBER_DOUBTS_ITSELF,
+                format!(
+                    "the prober's claims about itself did not all hold, so what it answered may \
+                     be wrong too: what it said is in {}",
+                    run.join("prober.serial.log").display()
+                ),
+            ),
+        );
     }
     if failed > 0 {
         bail!(

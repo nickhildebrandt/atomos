@@ -20,7 +20,7 @@ use std::io::Read as _;
 
 use atomos_modulekit::Step;
 
-use crate::store::Cache;
+use crate::store::{Cache, Unstored};
 use crate::upstream::Fetch;
 
 /// One package index a verified release file names.
@@ -205,23 +205,35 @@ impl std::fmt::Display for Unknown {
 const LARGEST: u64 = 512 << 20;
 
 /// Read every index into one catalogue, fetching an index only when the store
-/// does not hold what was read of it before.
+/// does not hold what was read of it before -- and say which the store could
+/// not keep.
 ///
 /// # Errors
 ///
 /// Why an index could not be had: not fetched, not the bytes its hash says,
 /// not unpacked, or not an index. A build says so rather than recording
 /// packages without their checksums in silence (§6a).
-pub fn read(indexes: &[Index], cache: &Cache, fetch: Fetch<'_>) -> Result<Catalogue, String> {
+pub fn read(
+    indexes: &[Index],
+    cache: &Cache,
+    fetch: Fetch<'_>,
+) -> Result<(Catalogue, Vec<Unstored>), String> {
     let mut catalogue = Catalogue::default();
+    let mut unkept = Vec::new();
     for index in indexes {
-        catalogue.add(&table(index, cache, fetch)?, &index.archive)?;
+        catalogue.add(&table(index, cache, fetch, &mut unkept)?, &index.archive)?;
     }
-    Ok(catalogue)
+    Ok((catalogue, unkept))
 }
 
-/// What is kept of one index: from the store, or fetched, read and kept.
-fn table(index: &Index, cache: &Cache, fetch: Fetch<'_>) -> Result<Vec<u8>, String> {
+/// What is kept of one index: from the store, or fetched, read and kept --
+/// and, where the store could not keep it, why, for the build to say.
+fn table(
+    index: &Index,
+    cache: &Cache,
+    fetch: Fetch<'_>,
+    unkept: &mut Vec<Unstored>,
+) -> Result<Vec<u8>, String> {
     if let Some(table) = cache.index_table(&index.sha256) {
         return Ok(table);
     }
@@ -230,7 +242,10 @@ fn table(index: &Index, cache: &Cache, fetch: Fetch<'_>) -> Result<Vec<u8>, Stri
     // A store that cannot keep it costs the next build a download; this one
     // has what it needs.
     if let Err(why) = cache.keep_index_table(&index.sha256, &table) {
-        tracing::warn!("{}/{} was not kept: {why}", index.dists, index.path);
+        unkept.push(Unstored {
+            summary: format!("{}/{}", index.dists, index.path),
+            why,
+        });
     }
     Ok(table)
 }

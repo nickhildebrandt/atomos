@@ -61,7 +61,9 @@ fn served(url: &str) -> Result<Vec<u8>, String> {
 
 #[test]
 fn an_index_fetched_by_its_hash_names_each_packages_checksum_and_file() {
-    let catalogue = index::read(&[named()], &Cache::none(), &served).expect("read");
+    let catalogue = index::read(&[named()], &Cache::none(), &served)
+        .expect("read")
+        .0;
     let zlib = catalogue
         .entry("zlib1g", "1:1.3.dfsg+really1.3.1-1+b1", "amd64")
         .expect("named");
@@ -102,11 +104,42 @@ fn an_index_read_once_is_read_from_the_store_after() {
     let directory = std::env::temp_dir().join(format!("atomos-index-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&directory);
     let cache = Cache::at(&directory).expect("a cache");
-    index::read(&[named()], &cache, &served).expect("fetched and kept");
+    let (_, unkept) = index::read(&[named()], &cache, &served).expect("fetched and kept");
+    assert!(unkept.is_empty(), "{unkept:?}");
     let nothing = |url: &str| -> Result<Vec<u8>, String> { panic!("fetched again: {url}") };
-    let again = index::read(&[named()], &cache, &nothing).expect("from the store");
+    let (again, _) = index::read(&[named()], &cache, &nothing).expect("from the store");
     let _ = std::fs::remove_dir_all(&directory);
     assert!(again.names("zlib1g"));
+}
+
+#[test]
+fn an_index_the_store_cannot_keep_is_read_all_the_same_and_said() {
+    use std::os::unix::fs::PermissionsExt as _;
+    let directory =
+        std::env::temp_dir().join(format!("atomos-index-unkept-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&directory);
+    let cache = Cache::at(&directory).expect("a cache");
+    // Nothing may be written under it any more: a full disk, a directory
+    // somebody else owns.
+    let shut = |mode: u32| {
+        for entry in std::fs::read_dir(&directory).expect("the cache's directories") {
+            let path = entry.expect("an entry").path();
+            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(mode))
+                .expect("its mode");
+        }
+    };
+    shut(0o555);
+    let read = index::read(&[named()], &cache, &served);
+    shut(0o755);
+    let _ = std::fs::remove_dir_all(&directory);
+    let (catalogue, unkept) = read.expect("read all the same");
+    assert!(catalogue.names("zlib1g"));
+    assert_eq!(unkept.len(), 1, "{unkept:?}");
+    assert!(
+        unkept[0].summary.ends_with("binary-amd64/Packages"),
+        "{:?}",
+        unkept[0]
+    );
 }
 
 // --- the record and the bill of materials ------------------------------------
@@ -125,7 +158,9 @@ fn record() -> atomos_engine::manifest::Manifest {
             0o644,
         )
         .expect("written");
-    let catalogue = index::read(&[named()], &Cache::none(), &served).expect("read");
+    let catalogue = index::read(&[named()], &Cache::none(), &served)
+        .expect("read")
+        .0;
     let packages = atomos_engine::manifest::installed(&image, &catalogue);
     {
         atomos_engine::manifest::Manifest {
@@ -280,7 +315,9 @@ fn every_name_the_index_does_not_have_is_found_at_once_with_what_was_meant() {
     use atomos_config::Location;
     use atomos_modulekit::Step;
 
-    let catalogue = index::read(&[named()], &Cache::none(), &served).expect("read");
+    let catalogue = index::read(&[named()], &Cache::none(), &served)
+        .expect("read")
+        .0;
     let listed = Step::new(
         "packages",
         "install base-file, nothing-like-it, zlib1, zlib1g",

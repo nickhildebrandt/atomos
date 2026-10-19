@@ -1591,7 +1591,59 @@ check_cut_to_atomos() {
     note "$cut module page(s) cut to atomos, each checked within $RECHECK_DAYS days"
 }
 
+# Decision 0042, CONTRIBUTING §6a: every warning is an entry of the catalogue
+# with a page of its own; every page an entry's; every entry raised by code
+# outside the catalogue -- an entry nothing raises is a page about nothing --
+# and no warning logged where it happens, which the overview at the end would
+# not have. The catalogue's own tests hold the identifiers' form.
+check_warnings_catalogue() {
+    local catalogue="$REPO_ROOT/crates/atomos-config/src/warnings.rs"
+    local pages="$REPO_ROOT/docs/warnings"
+    if [ ! -f "$catalogue" ]; then
+        fail "crates/atomos-config/src/warnings.rs is gone, and with it the warnings catalogue (§6a)"
+        return
+    fi
+    local entries=0 name id
+    while read -r name id; do
+        entries=$((entries + 1))
+        if [ ! -f "$pages/$id.md" ]; then
+            fail "warning \"$id\" has no page at docs/warnings/$id.md (§6a)"
+            action "what it says, why it warns, and what to do"
+        elif ! grep -q "]($id.md)" "$pages/README.md" 2>/dev/null; then
+            fail "docs/warnings/README.md does not list \"$id\" (§6a)"
+        fi
+        # Its constant named in some program's source besides where it is
+        # declared: a test that names it raises nothing.
+        if [ "$(find "$REPO_ROOT"/crates/*/src -name '*.rs' -exec cat {} + 2>/dev/null \
+                | grep -cE "\b$name\b")" -lt 2 ]; then
+            fail "warning \"$id\" is in the catalogue and nothing raises it (§6a)"
+            action "raise it where it is noticed, or take the entry and its page out"
+        fi
+    done < <(sed -nE 's/^[[:space:]]*([A-Z_]+) = "([a-z0-9-]+)",.*/\1 \2/p' "$catalogue")
+    local page
+    for page in "$pages"/*.md; do
+        id="$(basename "$page" .md)"
+        [ "$id" = README ] && continue
+        grep -qE "= \"$id\"," "$catalogue" || {
+            fail "docs/warnings/$id.md is a page about no warning in the catalogue (§6a)"
+            action "take the page out, or put its entry back"
+        }
+    done
+    local logged
+    logged="$(grep -rnE '(tracing::)?\bwarn!\(' --include='*.rs' "$REPO_ROOT/crates"/*/src 2>/dev/null \
+                | grep -v '#\[cfg(test)\]' | grep -v '/atomos-output/src/lib.rs:' || true)"
+    if [ -n "$logged" ]; then
+        while IFS= read -r line; do
+            fail "$(rel "${line%%:*}") logs a warning, which the catalogue raises instead (decision 0042): ${line#*:}"
+        done <<<"$logged"
+        action "return a Warning of the catalogue to the command, which says it at the end"
+    fi
+    note "$entries warning(s) in the catalogue, each with its page and raised by code"
+}
+
 stage_docs() {
+    check_warnings_catalogue
+
     # §8: every module has a page of its own, docs/modules/<id>.md, with the
     # nine sections the index names, and the index links to it. Every YAML block
     # in those pages goes through the check step in the test suite

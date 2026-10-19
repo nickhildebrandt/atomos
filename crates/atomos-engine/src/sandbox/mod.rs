@@ -814,9 +814,10 @@ fn wait_for_the_package_cache(queue: &std::fs::File) -> std::io::Result<()> {
     }
 }
 
-/// Say something to the build that started this sandbox, which it says as a
-/// warning: on this process's standard error, a pipe that build reads, not a
-/// person. The one line atomos writes around `atomos-output` (§6b).
+/// Say something to the build that started this sandbox, which it says as
+/// what the running step is doing: on this process's standard error, a pipe
+/// that build reads, not a person. The one line atomos writes around
+/// `atomos-output` (§6b).
 fn notice(text: &str) {
     use std::io::Write as _;
     let _ = writeln!(std::io::stderr(), "{NOTICE}{text}");
@@ -1945,7 +1946,9 @@ impl Said {
                 let mut said = Vec::new();
                 for line in lines(own) {
                     if let Some(notice) = line.strip_prefix(NOTICE) {
-                        tracing::warn!("{notice}");
+                        // What the step is doing: waiting, which a person
+                        // watching sees under the step rather than nothing.
+                        tracing::info!("{notice}");
                     } else if said.len() < LAST {
                         // How the command line says an error, which is said
                         // again here as part of the build's.

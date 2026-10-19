@@ -7,17 +7,20 @@
 //! today still means the same thing when it does. But a field accepted and
 //! then not acted on is a decision made silently — the machine simply lacks
 //! what the file says it has — and that is what §6a forbids. So every such part
-//! of a configuration is listed here, and both commands say so in their
-//! summaries, under a heading of its own; the manifest keeps it as a warning.
+//! of a configuration is listed here, each a warning of its own in the
+//! catalogue (decision 0042), which both commands say and the manifest keeps.
 //!
 //! An entry goes when the part it names is built; the acceptance test's list
 //! of claims that may fail for the same reason goes with it.
 
 use crate::schema::{Artefact, Config, artefacts};
+use crate::warnings::{self, Entry, Warning};
 
 /// One part of a configuration that nothing builds yet.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Unbuilt {
+    /// The warning it is in the catalogue.
+    pub entry: &'static Entry,
     /// What the configuration says, as it says it.
     pub about: &'static str,
     /// What the image has instead, and what it waits for.
@@ -25,10 +28,13 @@ pub struct Unbuilt {
 }
 
 impl Unbuilt {
-    /// As the build's record keeps it among its warnings.
+    /// As every command says it, and the build's record keeps it.
     #[must_use]
-    pub fn warning(&self) -> String {
-        format!("{} is not built yet: {}", self.about, self.instead)
+    pub fn warning(&self) -> Warning {
+        Warning::new(
+            self.entry,
+            format!("{} is not built yet: {}", self.about, self.instead),
+        )
     }
 }
 
@@ -39,6 +45,7 @@ pub fn derive(config: &Config) -> Vec<Unbuilt> {
     let mut out = Vec::new();
     if artefacts(&config.output, config.target_or_default()).contains(&Artefact::LiveInstaller) {
         out.push(Unbuilt {
+            entry: &warnings::UNBUILT_LIVE_INSTALLER,
             about: "output: live_installer",
             instead: "this build writes the other formats it names and no installer medium: \
                       the installer that would be on it is the installer phase",
@@ -53,6 +60,7 @@ pub fn derive(config: &Config) -> Vec<Unbuilt> {
             .is_some_and(|storage| !storage.pools.is_empty())
     {
         out.push(Unbuilt {
+            entry: &warnings::UNBUILT_STORAGE_POOLS,
             about: "storage",
             instead: "each subvolume is mounted from its pool, and no pool is made or encrypted \
                       yet, so each mount fails at boot, a service that keeps its state there \
@@ -71,6 +79,7 @@ pub fn derive(config: &Config) -> Vec<Unbuilt> {
     });
     if unbound {
         out.push(Unbuilt {
+            entry: &warnings::UNBUILT_NETWORK_PORTS,
             about: "networks",
             instead: if config.is_persistent() {
                 "a network without `port:` does not come up: which socket it is on is the \
@@ -91,6 +100,7 @@ pub fn derive(config: &Config) -> Vec<Unbuilt> {
         .is_some_and(|vault| vault.value.unlock.value.opens_at_boot());
     if !config.references().is_empty() && !opens {
         out.push(Unbuilt {
+            entry: &warnings::UNBUILT_VAULT_AT_BOOT,
             about: "vault: references",
             instead: "the vault is not opened at boot: a TPM opens what the installer seals to \
                       it, and the installer is not built",
@@ -100,6 +110,7 @@ pub fn derive(config: &Config) -> Vec<Unbuilt> {
     // which the keyring that opens the vault at boot keeps (Q-128).
     if config.keeps_its_host_key() && config.runtime_vault_pool().is_none() {
         out.push(Unbuilt {
+            entry: &warnings::UNBUILT_SSH_HOST_KEY,
             about: "ssh: host key",
             instead: "it is kept in the vault, which is not opened at boot: a TPM opens what \
                       the installer seals to it, and the installer is not built -- until then \

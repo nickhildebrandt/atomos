@@ -18,6 +18,7 @@
 use atomos_config::Config;
 use atomos_config::expectations;
 use atomos_config::schema::{Artefact, Target};
+use atomos_config::warnings::{self, Said, Warning};
 use atomos_image::squashfs::{self, Zstd};
 use atomos_modulekit::rootfs;
 use atomos_modulekit::{Registry, Rootfs, Sandbox, Sources};
@@ -52,7 +53,7 @@ pub struct Assembled {
     /// checksum, for the record (Q-084).
     pub catalogue: crate::index::Catalogue,
     /// What a person has to be told about how this build came about (§6a).
-    pub warnings: Vec<String>,
+    pub warnings: Vec<Warning>,
     /// What the steps were, for the record (§13).
     pub plan: plan::Plan,
     /// The system itself.
@@ -82,8 +83,9 @@ pub struct Built {
     /// What the build found out about the archive it installs from (Q-082).
     pub upstream: Asked,
     /// What a person has to be told about how this build came about — said
-    /// last, and written into the record (§6a).
-    pub warnings: Vec<String>,
+    /// last, each with the reason the configuration acknowledged it with
+    /// where it did, and written into the record (§6a, decision 0042).
+    pub warnings: Vec<Said>,
     /// Which Debian release `stable` meant for this build, as the image says.
     ///
     /// A derived decision like the ones the configuration implies (§6a): the
@@ -421,10 +423,13 @@ pub fn build(
         written.elapsed()
     );
 
-    assembled.warnings.extend(about_the_outputs(config));
+    // Every warning is raised by now: each answered with the configuration's
+    // acknowledgement, and each acknowledgement nothing answered said.
+    let said = atomos_config::warnings::said(config, std::mem::take(&mut assembled.warnings), true);
     let manifest = the_record(
         config,
         &assembled,
+        &said,
         &delivery,
         manifest::Image {
             bytes: bootable.len() as u64,
@@ -444,7 +449,7 @@ pub fn build(
         from_base: assembled.from_base,
         report: assembled.report,
         upstream: assembled.upstream,
-        warnings: assembled.warnings,
+        warnings: said,
         release,
         entries,
         root,
@@ -518,9 +523,11 @@ fn packed(
 
 /// The record of a build (§13): what it was built from, every step and whether
 /// it ran, every package, and the image it wrote.
+#[allow(clippy::too_many_arguments)] // every part of the record, and what it was made from
 fn the_record(
     config: &Config,
     assembled: &Assembled,
+    said: &[Said],
     delivery: &Delivery<'_>,
     image: manifest::Image,
     outputs: Vec<manifest::Output>,
@@ -566,28 +573,21 @@ fn the_record(
             .iter()
             .map(|shell| shell.package.clone())
             .collect(),
-        warnings: assembled.warnings.clone(),
+        warnings: said
+            .iter()
+            .map(|said| manifest::Warning {
+                id: said.warning.id(),
+                text: said.warning.text.clone(),
+                acknowledged: said.because.clone(),
+            })
+            .collect(),
     }
-}
-
-/// What a person has to be told about what was written (§6a): a `raw` disk of
-/// a machine that is not virtual is the ESP alone, and nobody may take it for
-/// an installed system (Q-085).
-fn about_the_outputs(config: &Config) -> Option<String> {
-    (config.target_or_default() != Target::Vm && config.artefacts().contains(&Artefact::Raw)).then(
-        || {
-            "the raw image holds ONLY THE EFI SYSTEM PARTITION, with this system's UKI on it: a \
-             boot stick, NOT AN INSTALLED SYSTEM. The installer, which lays out the pools on the \
-             machine's own disks, is not on it"
-                .to_owned()
-        },
-    )
 }
 
 /// What a person has to be told about the finished tree (§6a): packages the
 /// record names without a checksum, when the archive's indexes were read, and
 /// an image of another release than the accounts the check step knew.
-fn about_the_tree(packages: &[manifest::Package], release: &str, read: bool) -> Vec<String> {
+fn about_the_tree(packages: &[manifest::Package], release: &str, read: bool) -> Vec<Warning> {
     let mut told = Vec::new();
     // A package the indexes do not name -- a base image's, superseded since
     // -- is recorded without a checksum.
@@ -597,26 +597,32 @@ fn about_the_tree(packages: &[manifest::Package], release: &str, read: bool) -> 
         .map(|package| package.name.as_str())
         .collect();
     if !unnamed.is_empty() && read {
-        told.push(format!(
-            "{} installed package(s) are not in the archive's current indexes and are recorded \
-             without a checksum: {}",
-            unnamed.len(),
-            unnamed
-                .iter()
-                .take(10)
-                .copied()
-                .collect::<Vec<_>>()
-                .join(", ")
+        told.push(Warning::new(
+            &warnings::PACKAGES_WITHOUT_CHECKSUM,
+            format!(
+                "{} installed package(s) are not in the archive's current indexes and are \
+                 recorded without a checksum: {}",
+                unnamed.len(),
+                unnamed
+                    .iter()
+                    .take(10)
+                    .copied()
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            ),
         ));
     }
     // The check step knew which accounts Debian makes from lists of one
     // release; an image of another may make others (Q-090).
     if !release.is_empty() && release != atomos_config::accounts::release() {
-        told.push(format!(
-            "this image is Debian {release}, and the accounts the check step knows Debian makes \
-             are {}'s: an account a package of {release} creates may have been refused, and one \
-             it no longer creates let through to the build",
-            atomos_config::accounts::release()
+        told.push(Warning::new(
+            &warnings::RELEASE_NOT_KNOWN,
+            format!(
+                "this image is Debian {release}, and the accounts the check step knows Debian \
+                 makes are {}'s: an account a package of {release} creates may have been \
+                 refused, and one it no longer creates let through to the build",
+                atomos_config::accounts::release()
+            ),
         ));
     }
     told
@@ -627,7 +633,7 @@ fn about_the_tree(packages: &[manifest::Package], release: &str, read: bool) -> 
 /// lead to, because an account the image already had -- the base image's, or
 /// one a package made -- held it (Q-125). Said from the finished tree, so that
 /// it is said by every build and not only by the one whose step ran.
-fn about_the_accounts(config: &Config, rootfs: &Rootfs) -> Vec<String> {
+fn about_the_accounts(config: &Config, rootfs: &Rootfs) -> Vec<Warning> {
     let passwd = rootfs
         .read("/etc/passwd")
         .map(String::from_utf8_lossy)
@@ -657,10 +663,14 @@ fn about_the_accounts(config: &Config, rootfs: &Rootfs) -> Vec<String> {
             .iter()
             .find(|(account, id)| *id == *wanted && account != name)
             .map_or("another account", |(account, _)| account);
-        told.push(format!(
-            "the account {name:?} has id {has} rather than {wanted}, the one its name leads to: \
-             {holder:?}, which the image already had, holds {wanted}. It keeps {has} only while \
-             that is so -- files it owns on a pool would belong to another number if it changes"
+        told.push(Warning::new(
+            &warnings::ACCOUNT_ID_HELD_BY_THE_IMAGE,
+            format!(
+                "the account {name:?} has id {has} rather than {wanted}, the one its name leads \
+                 to: {holder:?}, which the image already had, holds {wanted}. It keeps {has} \
+                 only while that is so -- files it owns on a pool would belong to another number \
+                 if it changes"
+            ),
         ));
     }
     told
@@ -981,17 +991,19 @@ fn keyring_unit(way: atomos_config::schema::vault::Unlock, runtime: bool) -> Str
 /// module that installs packages and says nothing about where from leaves a
 /// package step served from the cache as old as the build that kept it, and
 /// that is not something to do quietly (§6a, §13).
-fn unchecked(plan: &plan::Plan, report: &run::Report, upstream: &Asked) -> Option<String> {
+fn unchecked(plan: &plan::Plan, report: &run::Report, upstream: &Asked) -> Option<Warning> {
     let served = plan
         .steps
         .iter()
         .zip(&report.from_cache)
         .any(|(planned, from_cache)| planned.installs && *from_cache);
     (served && *upstream == Asked::Nothing).then(|| {
-        "a step that installs packages was taken from the cache, and no module said what it \
-         installs from, so whether the archive has changed since was not checked. The packages \
-         are as of the build that kept the step; `--fresh` installs today's"
-            .to_owned()
+        Warning::new(
+            &warnings::PACKAGES_NOT_CHECKED,
+            "a step that installs packages was taken from the cache, and no module said what it \
+             installs from, so whether the archive has changed since was not checked. The \
+             packages are as of the build that kept the step; `--fresh` installs today's",
+        )
     })
 }
 
@@ -1114,16 +1126,17 @@ fn assembled(
     let upstream = heard.asked;
     let established = heard.established;
     unkept.extend(heard.unkept);
-    let (catalogue, unread) = progress::stage(progress, at.indexes, || {
+    let (catalogue, unread, index_unkept) = progress::stage(progress, at.indexes, || {
         let read = catalogue(&heard.indexes, &cache, &fetch, &plan)?;
         if let Some(established) = &established {
             given_to_apt(established, sandbox, &heard.indexes, &fetch)?;
         }
         Ok::<_, Error>(read)
     })?;
-    let (rescue, no_rescue) = progress::stage(progress, at.rescue, || {
+    let (rescue, no_rescue, rescue_unkept) = progress::stage(progress, at.rescue, || {
         Ok::<_, Error>(rescue_shell(&catalogue, &cache, &fetch))
     })?;
+    unkept.extend(index_unkept.into_iter().chain(rescue_unkept));
     let cache = match upstream {
         Asked::Nothing => cache,
         _ => cache.beyond(upstream.state()),
@@ -1207,15 +1220,23 @@ fn rescue_shell(
     catalogue: &crate::index::Catalogue,
     cache: &Cache,
     fetch: upstream::Fetch<'_>,
-) -> (Option<crate::rescue::Shell>, Option<String>) {
+) -> (
+    Option<crate::rescue::Shell>,
+    Option<Warning>,
+    Option<crate::store::Unstored>,
+) {
     match crate::rescue::shell(catalogue, cache, fetch) {
-        Ok(shell) => (Some(shell), None),
+        Ok((shell, unkept)) => (Some(shell), None, unkept),
         Err(why) => (
             None,
-            Some(format!(
-                "the initramfs carries no rescue shell ({why}): `atomos.rescue` on this image's \
-                 command line would find nothing to start"
+            Some(Warning::new(
+                &warnings::NO_RESCUE_SHELL,
+                format!(
+                    "the initramfs carries no rescue shell ({why}): `atomos.rescue` on this \
+                     image's command line would find nothing to start"
+                ),
             )),
+            None,
         ),
     }
 }
@@ -1253,25 +1274,36 @@ fn catalogue(
     cache: &Cache,
     fetch: upstream::Fetch<'_>,
     plan: &plan::Plan,
-) -> Result<(crate::index::Catalogue, Option<String>), Error> {
-    let catalogue = match crate::index::read(indexes, cache, fetch) {
-        Ok(catalogue) => catalogue,
+) -> Result<
+    (
+        crate::index::Catalogue,
+        Option<Warning>,
+        Vec<crate::store::Unstored>,
+    ),
+    Error,
+> {
+    let (catalogue, unkept) = match crate::index::read(indexes, cache, fetch) {
+        Ok(read) => read,
         Err(why) => {
             return Ok((
                 crate::index::Catalogue::default(),
-                Some(format!(
-                    "the archive's package indexes could not be read ({why}): the record names \
-                     no package's checksum"
+                Some(Warning::new(
+                    &warnings::INDEXES_UNREAD,
+                    format!(
+                        "the archive's package indexes could not be read ({why}): the record \
+                         names no package's checksum"
+                    ),
                 )),
+                Vec::new(),
             ));
         }
     };
     if catalogue.is_empty() {
-        return Ok((catalogue, None));
+        return Ok((catalogue, None, unkept));
     }
     let unknown = catalogue.unknown(plan.steps.iter().map(|planned| &planned.step));
     if unknown.is_empty() {
-        Ok((catalogue, None))
+        Ok((catalogue, None, unkept))
     } else {
         Err(Error::Unknown(unknown))
     }
@@ -1522,6 +1554,8 @@ mod unchecked {
             &Asked::Nothing,
         )
         .expect("said");
+        assert_eq!(said.id(), "packages-not-checked");
+        let said = said.text;
         assert!(said.contains("not checked"), "{said}");
         assert!(said.contains("--fresh"), "what to do about it: {said}");
     }
@@ -1555,7 +1589,7 @@ mod unchecked {
 mod told {
     //! What a build says about the finished tree.
 
-    use super::{about_the_outputs, about_the_tree};
+    use super::about_the_tree;
     use crate::manifest::Package;
 
     fn package(name: &str, sha256: Option<&str>) -> Package {
@@ -1573,34 +1607,24 @@ mod told {
         let packages = [package("vim", Some("ab")), package("superseded", None)];
         let told = about_the_tree(&packages, "trixie", true);
         assert_eq!(told.len(), 1, "{told:?}");
-        assert!(told[0].contains("1 installed package(s)"), "{}", told[0]);
-        assert!(told[0].ends_with(": superseded"), "{}", told[0]);
-        assert_eq!(
-            about_the_tree(&packages, "trixie", false),
-            Vec::<String>::new()
+        assert_eq!(told[0].id(), "packages-without-checksum");
+        assert!(
+            told[0].text.contains("1 installed package(s)"),
+            "{}",
+            told[0].text
         );
-    }
-
-    #[test]
-    fn a_raw_disk_of_a_machine_that_is_not_virtual_is_said_to_be_only_its_esp() {
-        let config = |source: &str| atomos_config::parse("gw.yaml", source).expect("parses");
-        let said = about_the_outputs(&config("name: gw\noutput: [uki, raw]\n")).expect("said");
-        assert!(said.contains("ONLY THE EFI SYSTEM PARTITION"), "{said}");
-        assert!(said.contains("NOT AN INSTALLED SYSTEM"), "{said}");
-        // A virtual machine's raw disk is the whole machine, and the UKI alone
-        // says nothing.
-        for quiet in ["name: vm\ntarget: vm\noutput: [qcow2, raw]\n", "name: gw\n"] {
-            assert_eq!(about_the_outputs(&config(quiet)), None, "{quiet}");
-        }
+        assert!(told[0].text.ends_with(": superseded"), "{}", told[0].text);
+        assert_eq!(about_the_tree(&packages, "trixie", false), Vec::new());
     }
 
     #[test]
     fn an_image_of_another_release_than_the_accounts_is_said() {
         let told = about_the_tree(&[], "forky", true);
         assert_eq!(told.len(), 1, "{told:?}");
-        assert!(told[0].contains("Debian forky"), "{}", told[0]);
-        assert!(told[0].contains("trixie's"), "{}", told[0]);
-        assert_eq!(about_the_tree(&[], "", true), Vec::<String>::new());
+        assert_eq!(told[0].id(), "release-not-known");
+        assert!(told[0].text.contains("Debian forky"), "{}", told[0].text);
+        assert!(told[0].text.contains("trixie's"), "{}", told[0].text);
+        assert_eq!(about_the_tree(&[], "", true), Vec::new());
     }
 
     #[test]
@@ -1621,21 +1645,21 @@ mod told {
             .expect("a tree");
         let told = super::about_the_accounts(&config, &rootfs);
         assert_eq!(told.len(), 1, "{told:?}");
+        assert_eq!(told[0].id(), "account-id-held-by-the-image");
         assert!(
-            told[0].starts_with("the account \"ada\" has id 36399 rather than 36398"),
-            "{}",
             told[0]
+                .text
+                .starts_with("the account \"ada\" has id 36399 rather than 36398"),
+            "{}",
+            told[0].text
         );
-        assert!(told[0].contains("\"holder\""), "{}", told[0]);
+        assert!(told[0].text.contains("\"holder\""), "{}", told[0].text);
         // Nothing declared, or nothing made yet: nothing to say.
         let none = atomos_config::parse("u.yaml", "name: gw\n").expect("parses");
-        assert_eq!(
-            super::about_the_accounts(&none, &rootfs),
-            Vec::<String>::new()
-        );
+        assert_eq!(super::about_the_accounts(&none, &rootfs), Vec::new());
         assert_eq!(
             super::about_the_accounts(&config, &Rootfs::default()),
-            Vec::<String>::new()
+            Vec::new()
         );
     }
 }

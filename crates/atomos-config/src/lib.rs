@@ -28,6 +28,7 @@ pub mod machine;
 pub mod near;
 pub mod schema;
 pub mod unbuilt;
+pub mod warnings;
 
 pub use error::{ConfigError, Location};
 pub use schema::Config;

@@ -17,6 +17,7 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{Context as _, Result};
 use atomos_config::inputs;
+use atomos_config::warnings::{Said, Warning};
 use atomos_output::{Output, Route, Summary};
 
 /// The four steps of reading a configuration, put on a route before they run.
@@ -213,13 +214,22 @@ impl Read {
                 &format!("because {}", decision.because),
             ]);
         }
-        let unbuilt = atomos_config::unbuilt::derive(&self.config);
-        if !unbuilt.is_empty() {
-            summary.section("Not built yet");
-            for part in &unbuilt {
-                summary.row([part.about, part.instead]);
-            }
-        }
+    }
+
+    /// Every warning the configuration raises by itself -- its caveats, and
+    /// what it says that nothing builds yet -- each with its acknowledgement.
+    /// Not every one a build raises: what the image and the archive say is
+    /// the build's to add.
+    pub(crate) fn warnings(&self) -> Vec<Said> {
+        let raised = atomos_config::caveats::derive(&self.config)
+            .into_iter()
+            .chain(
+                atomos_config::unbuilt::derive(&self.config)
+                    .iter()
+                    .map(atomos_config::unbuilt::Unbuilt::warning),
+            )
+            .collect();
+        atomos_config::warnings::said(&self.config, raised, false)
     }
 
     /// What a person should know about the configuration that is neither its
@@ -318,6 +328,26 @@ pub(crate) fn resolved(
         atomos_engine::variables::resolve(display, &declared, crate::directory_of(path))?;
     let rendered = atomos_engine::variables::rendered(display, source, &resolved)?;
     Ok((resolved, rendered))
+}
+
+/// Every warning a command raised, said together at the end of what it says
+/// (decision 0042): each by its identifier, or, where the configuration
+/// acknowledged it, as acknowledged and why.
+pub(crate) fn warned(output: &Output, warnings: &[Said]) {
+    for said in warnings {
+        match &said.because {
+            Some(because) => output.note(&format!(
+                "warning[{}] is acknowledged: {because}",
+                said.warning.id()
+            )),
+            None => warn(output, &said.warning),
+        }
+    }
+}
+
+/// One warning, said by its identifier.
+pub(crate) fn warn(output: &Output, warning: &Warning) {
+    output.warning(warning.id(), &warning.text);
 }
 
 #[cfg(test)]

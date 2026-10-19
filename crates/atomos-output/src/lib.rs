@@ -157,9 +157,10 @@ impl Output {
     }
 
     /// Something a person has to know about what was done, said where they
-    /// see it whatever they asked for.
-    pub fn warning(&self, text: &str) {
-        self.labelled(&self.shared.look.warn("warning:"), text);
+    /// see it whatever they asked for: a warning of the catalogue, by its
+    /// identifier (decision 0042).
+    pub fn warning(&self, id: &str, text: &str) {
+        self.labelled(&self.shared.look.warn(&format!("warning[{id}]:")), text);
     }
 
     /// Something worth knowing that is not wrong: a fact the command decided
@@ -208,7 +209,9 @@ impl Output {
         } else if level == Level::ERROR {
             self.error(message);
         } else if level == Level::WARN {
-            self.warning(message);
+            // A library's warning: said, and not as one of atomos's, which
+            // are the catalogue's and are never logged (decision 0042).
+            self.note(message);
         }
         if level > Level::WARN {
             let following = self
@@ -555,12 +558,12 @@ mod tests {
     #[test]
     fn a_warning_keeps_its_later_lines_under_its_first() {
         let (output, kept) = Output::kept(false);
-        output.warning("first\nsecond");
+        output.warning("not-kept", "first\nsecond");
         output.note("a fact");
         output.error("why");
         assert_eq!(
             said(&kept),
-            "warning: first\n         second\nnote: a fact\nerror: why\n"
+            "warning[not-kept]: first\n                   second\nnote: a fact\nerror: why\n"
         );
     }
 
@@ -573,7 +576,9 @@ mod tests {
     }
 
     #[test]
-    fn without_verbose_only_warnings_and_errors_are_said() {
+    fn without_verbose_only_what_is_warned_of_and_errors_are_said() {
+        // A warning logged is a library's: said as a note, since atomos's own
+        // are the catalogue's and never logged (decision 0042).
         let text = heard(false, || {
             tracing::trace!("tracing");
             tracing::debug!("debugging");
@@ -582,7 +587,7 @@ mod tests {
             tracing::error!("an error");
         });
         assert_eq!(
-            text, "warning: a warning entry=\"x\"\nerror: an error\n",
+            text, "note: a warning entry=\"x\"\nerror: an error\n",
             "fields after the message"
         );
     }
@@ -621,7 +626,7 @@ mod tests {
             tracing::info!(target: "elsewhere", "theirs");
             tracing::warn!(target: "elsewhere", "theirs too");
         });
-        assert_eq!(text, "warning: theirs too\n");
+        assert_eq!(text, "note: theirs too\n");
     }
 
     #[test]

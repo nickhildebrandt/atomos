@@ -690,8 +690,13 @@ The owner's rule (2026-10-18):
   never be acknowledged (Q-225).
 - A warning without an entry, or an entry no code raises, is a defect.
 
-**Enforcement:** review, until the catalogue and its check are built
-([round 14](docs/planning/round-14.md#w3--foundations)).
+**Enforcement:** a `Warning` is made from a catalogue entry or not at all
+(`crates/atomos-config/src/warnings.rs`, [decision
+0042](docs/decisions/0042-the-warnings-catalogue.md)); the `docs` stage fails on
+an entry without its page in [`docs/warnings/`](docs/warnings/README.md), a page
+without its entry, an entry nothing raises, and a warning logged with `warn!`
+rather than raised. Errors have no identifiers yet; they come with [round 14's
+W11](docs/planning/round-14.md#w11--the-command-line).
 
 ## §6b The command line speaks one way
 

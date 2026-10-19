@@ -24,6 +24,7 @@ use std::fmt::Write as _;
 use std::path::Path;
 use std::time::SystemTime;
 
+use atomos_config::warnings::{self, Warning};
 use atomos_modulekit::upstream::{Archive, Release};
 use atomos_modulekit::{Registry, Rootfs};
 use openssl::sha::Sha256;
@@ -88,22 +89,28 @@ impl Asked {
     /// both of the others, because a build that quietly used yesterday's
     /// archive is the pin §13 rules out (§6a).
     #[must_use]
-    pub fn warning(&self) -> Option<String> {
+    pub fn warning(&self) -> Option<Warning> {
         match self {
             Self::Nothing | Self::Answered { .. } => None,
             Self::Remembered {
                 source, since, why, ..
-            } => Some(format!(
-                "{source} could not be asked ({why}). Steps that install packages were taken \
-                 from the cache as of its last answer, {}: security updates published since \
-                 then are not in this image",
-                crate::moment::readable(*since)
+            } => Some(Warning::new(
+                &warnings::ARCHIVE_NOT_ASKED,
+                format!(
+                    "{source} could not be asked ({why}). Steps that install packages were taken \
+                     from the cache as of its last answer, {}: security updates published since \
+                     then are not in this image",
+                    crate::moment::readable(*since)
+                ),
             )),
-            Self::Unknown { source, why } => Some(format!(
-                "{source} could not be asked ({why}), and has never been answered on this \
-                 machine: no step that installs packages can be taken from the cache, nor run -- \
-                 apt reaches no network, and there is no verified index to fetch its packages \
-                 from"
+            Self::Unknown { source, why } => Some(Warning::new(
+                &warnings::ARCHIVE_NEVER_ANSWERED,
+                format!(
+                    "{source} could not be asked ({why}), and has never been answered on this \
+                     machine: no step that installs packages can be taken from the cache, nor run \
+                     -- apt reaches no network, and there is no verified index to fetch its \
+                     packages from"
+                ),
             )),
         }
     }

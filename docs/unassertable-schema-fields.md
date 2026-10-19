@@ -38,6 +38,9 @@ never excused by another one that happens to share its last name.
 | `bonds` | A container, not a setting. Each bond is claimed through the network on it: its mode and its sockets up (`networks:bonded`, from `bonds.mode`), and in LACP the switch's aggregator (`networks:aggregated`, from `bonds.ports`). |
 | `networks` | A container, not a setting. The list carries no value; every claim comes from the networks in it, each of which is asserted to be configured, to hold the declared address, and — for a consumer — to serve nothing. |
 | `vault` | A container, not a setting: `unlock` is its one field. |
+| `acknowledge` | A container, not a setting: its entries carry what is said. |
+| `acknowledge.warning` | Build-time alone: which warning a command says as acknowledged rather than as a warning, and the build's record keeps as such. Nothing on the machine changes with it; the configuration's coherence tests and the catalogue's hold it (decision 0042). |
+| `acknowledge.because` | Build-time alone: the reason the command says beside the acknowledged warning, and the record keeps. Documentation for whoever reads the configuration next, refused unless it is a sentence (Q-225). |
 | `files` | A container, not a setting. Every claim comes from the copies in it: each is asserted to exist, to hold what its source holds, and to carry the declared mode, owner and group. |
 | `dns` | A container, not a setting. It holds only `upstream`, and every claim comes from the resolvers in it — each written down, each reached, and that the machine asks nowhere else. |
 | `firewall` | A container, not a setting. Every claim comes from the rules in it — and from the pairs no rule mentions, since everything not written is denied and that is checked too. |

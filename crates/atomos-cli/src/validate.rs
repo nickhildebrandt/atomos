@@ -107,9 +107,7 @@ pub(crate) fn validate(
     output.summary(&summary);
 
     read.noted(path, output);
-    for caveat in atomos_config::caveats::derive(config) {
-        output.warning(&caveat);
-    }
+    crate::reading::warned(output, &read.warnings());
     // Never an error, and never silent: whether a resolver answers depends on
     // the network the target will be on, and the build machine is somewhere
     // else. The same question is asked again on the machine itself, where the

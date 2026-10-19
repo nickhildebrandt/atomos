@@ -8,6 +8,7 @@
 //! Every type here rejects unknown fields. A misspelled key is a mistake the
 //! reader wants to hear about immediately, not a setting silently ignored.
 
+pub mod acknowledge;
 pub mod bonds;
 mod delivery;
 pub mod dns;
@@ -181,6 +182,12 @@ pub struct Config {
     /// partition is. Meaningless for any other target, and refused there.
     #[serde(default)]
     pub vm: Option<Spanned<vm::Vm>>,
+
+    /// The warnings the configuration knows it raises, each with the reason
+    /// it is right anyway (Q-225, decision 0042). Absent means none: every
+    /// warning is said as one.
+    #[serde(default)]
+    pub acknowledge: Vec<acknowledge::Acknowledgement>,
 
     /// What a build run produces. Defaults to the UKI alone, and sits last in
     /// the file because it is the last thing worth knowing.

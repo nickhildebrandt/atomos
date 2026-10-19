@@ -11,6 +11,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Mutex, PoisonError};
 
 use anyhow::{Context as _, Result};
+use atomos_config::warnings::{self, Warning};
 use atomos_engine::progress::{Ended, Progress};
 use atomos_engine::store::Cache;
 use atomos_engine::upstream::Asked;
@@ -389,26 +390,20 @@ fn told(output: &Output, done: &Done<'_>, route: &Route) {
     // that caches nothing looks exactly like one that is slow for a reason
     // nobody can see.
     for unstored in &built.report.unstored {
-        output.warning(&format!(
-            "{:?} was built but not kept: {}",
-            unstored.summary, unstored.why
-        ));
+        reading::warn(
+            output,
+            &Warning::new(
+                &warnings::NOT_KEPT,
+                format!(
+                    "{:?} was built but not kept: {}",
+                    unstored.summary, unstored.why
+                ),
+            ),
+        );
     }
     // Last, so that it is what a person sees: an image whose packages are
     // older than the archive is an image somebody has to know about (Q-082).
-    // What nothing builds yet is in the record as a warning too, and the
-    // summary has said it under its own heading already.
-    let unbuilt: Vec<String> = atomos_config::unbuilt::derive(&read.config)
-        .into_iter()
-        .map(|part| part.warning())
-        .collect();
-    for warning in built
-        .warnings
-        .iter()
-        .filter(|warning| !unbuilt.contains(warning))
-    {
-        output.warning(warning);
-    }
+    reading::warned(output, &built.warnings);
 }
 
 /// The engine's stages, as steps on the route from `first` on.

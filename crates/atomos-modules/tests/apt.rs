@@ -249,7 +249,7 @@ impl Archive {
             fetch,
             std::time::SystemTime::now(),
         );
-        let catalogue =
+        let (catalogue, _) =
             atomos_engine::index::read(&heard.indexes, &cache, fetch).expect("the indexes");
         Self {
             established: heard.established.expect("the archive answered"),

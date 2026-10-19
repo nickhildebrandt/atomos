@@ -411,6 +411,8 @@ fn an_answer_is_used_and_remembered_and_stands_in_when_the_next_one_does_not_com
     );
     assert_eq!(why, "the mirror did not answer");
     let warning = offline.warning().expect("said");
+    assert_eq!(warning.id(), "archive-not-asked");
+    let warning = warning.text;
     assert!(
         warning.contains("the test archive could not be asked"),
         "{warning}"
@@ -434,6 +436,8 @@ fn an_answer_that_does_not_verify_is_no_answer() {
     .0;
     assert_eq!(asked.state(), None);
     let warning = asked.warning().expect("said");
+    assert_eq!(warning.id(), "archive-never-answered");
+    let warning = warning.text;
     assert!(warning.contains("not made by it"), "{warning}");
     assert!(warning.contains("never been answered"), "{warning}");
 }
@@ -452,7 +456,7 @@ fn a_release_file_past_its_valid_until_is_no_answer() {
     )
     .0;
     assert_eq!(asked.state(), None);
-    let warning = asked.warning().expect("said");
+    let warning = asked.warning().expect("said").text;
     assert!(warning.contains("was good until 2026-10-14"), "{warning}");
     assert!(warning.contains("served still"), "{warning}");
 }
@@ -465,7 +469,7 @@ fn an_archive_that_cannot_say_what_to_ask_is_unknown_and_says_what_that_costs() 
     }));
     let asked = ask(&registry_of(unable), &Cache::none(), &MORNING_FILE).0;
     assert_eq!(asked.state(), None);
-    let warning = asked.warning().expect("said");
+    let warning = asked.warning().expect("said").text;
     assert!(
         warning.contains("the base image has no keyring"),
         "{warning}"
@@ -585,7 +589,8 @@ fn the_moment_in_a_warning_is_a_date_a_person_reads() {
         let warning = ask(&registry, &workspace.cache(), &Served::Nothing("offline"))
             .0
             .warning()
-            .expect("said");
+            .expect("said")
+            .text;
         assert!(warning.contains(expected), "{expected}: {warning}");
     }
 }

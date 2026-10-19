@@ -404,12 +404,16 @@ fn the_record_is_of_this_build(record: &str, said: &str) {
         "{initramfs:?}"
     );
     // Nothing to warn about but what the configuration declares and nothing
-    // builds yet, which the record keeps as it keeps every warning.
+    // builds yet, which the record keeps as it keeps every warning: by its
+    // identifier in the catalogue, and what it said (decision 0042).
     let warnings = manifest["warnings"].as_array().expect("a list of warnings");
     assert!(
-        warnings.iter().all(|warning| warning
+        warnings.iter().all(|warning| warning["id"]
             .as_str()
-            .is_some_and(|w| w.contains(" is not built yet: "))),
+            .is_some_and(|id| id.starts_with("unbuilt-"))
+            && warning["text"]
+                .as_str()
+                .is_some_and(|text| text.contains(" is not built yet: "))),
         "{warnings:?}"
     );
 }

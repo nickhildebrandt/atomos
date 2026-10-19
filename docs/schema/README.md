@@ -69,6 +69,7 @@ accident — which is how ports get left open.
 | `tests` | list | **Planned, refused today.** User-declared test modules, per step or global |
 | `target` | `installation` \| `network_boot` \| `vm` | How the image reaches its machine. Defaults to `installation`; whether first-boot work is remembered follows from the pools ([pools decide](#pools-decide-what-the-first-boot-remembers)) |
 | `vm` | map | `pools`: each pool's partition size on a virtual machine's disk, `data: 8GiB`. Only with `target: vm` |
+| `acknowledge` | list | Warnings the configuration knows it raises: each a `warning`, the identifier it is said with, and `because`, the reason the configuration is right anyway — required, a sentence. Only a warning about what the configuration decides may be acknowledged ([the warnings](../warnings/README.md#acknowledging-a-warning)) |
 | `output` | list | What is written, as many at once as listed, from one build: `uki`; `raw`, the disk byte for byte — for a machine that is not virtual only its ESP, a boot stick, which the build says loudly; `live_installer` (not built yet); and a virtual machine's disks, `qcow2`, `vmdk` and `vhd`, for `vm` and nothing else — which needs one of them or `raw`. Defaults from the target: `uki`, or `qcow2` for `vm`. Last in the file ([the formats](../output/disks.md)) |
 
 Every block is optional except `name`. A file with only a name builds a
@@ -348,6 +349,33 @@ is not built yet, and every acceptance test excuses `first_boot:runs_once` by
 name. Both are printed when the
 machine is built. Its console is the serial line, where a pipeline reads it, and
 it carries no firmware blobs, because virtual hardware needs none.
+
+## A warning is acknowledged with a reason, or not at all
+
+Every warning atomos raises has an identifier, and a page under
+[`docs/warnings/`](../warnings/README.md) that says why it warns and what to do.
+A configuration that knows what it is warned of, and is right anyway, says so
+by the identifier — and says why, which is required:
+
+```yaml
+name: gw
+networks:
+  - name: guests
+    role: provider
+    vlan: 30
+    address: 192.168.30.1/24
+    clients: isolated
+dns:
+  upstream: [9.9.9.9, 149.112.112.112]
+acknowledge:
+  - warning: clients-isolated-on-a-wire
+    because: the switch keeps every port of the guest VLAN apart
+```
+
+The warning is then said as acknowledged, with the reason, and the build's
+record keeps both. What is about one build rather than the configuration —
+the archive's answer, the cache — cannot be acknowledged, and an
+acknowledgement nothing answers is a warning of its own (Q-225).
 
 ## Why the output block sits last
 
