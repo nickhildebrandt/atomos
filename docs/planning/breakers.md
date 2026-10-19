@@ -50,14 +50,43 @@ its claims: text, nothing that runs.
 ## How it is held
 
 - A unit test in `atomos-config`: every claim of every module, as every
-  example and every configuration a module's page shows makes it, is broken
-  as its kind is — the kinds [the specification](../boot/testd.md#how-each-claim-is-broken)
-  lists, which the daemon is held to as well — or carries its module's
-  commands or a reason. The claims that hold only on a machine on its wires
-  and with its disks are listed until the breaking run boots one; the list
-  only gets shorter.
-- The acceptance tests: the flagship example booted once with `atomos.break`,
-  no claim held while broken, none left unmended and none without a breaker.
+  example, every fixture the acceptance tests boot and every configuration a
+  module's page shows makes it, is broken as its kind is — the kinds [the
+  specification](../boot/testd.md#how-each-claim-is-broken) lists, which the
+  daemon is held to as well, and never a file the kernel keeps, which nothing
+  writes — or carries its module's commands or a reason. The claims that hold
+  only on hardware no acceptance test boots — a graphics card, a sound card,
+  a radio — are listed; the list only gets shorter.
+- The acceptance tests: the flagship example booted from its ESP with
+  `atomos.break`, no claim held while broken, none left unmended and none
+  without a breaker; and on their wires, with their disks and the world at
+  the other end, through [`atomos test --break`](../cli.md#breaking-what-it-claims)
+  (Q-239) — the gateway with four networks, a machine that dials, a vault
+  with its pools in both ways it opens, the vault and its tunnel beside a
+  wire and the program that keeps its domain — and the runner booted again
+  from its disk, with the filesystems somebody else made and its kiosk on the
+  console.
+
+**What breaking found.** A claim that cannot fail is a claim that was never
+looked at closely, and a few were not:
+
+- The services' hardening held with `ProtectSystem=no` laid over it:
+  `DynamicUser=` implies `strict`, and systemd overrules the drop-in.
+- The journal's settings were asked of the file atomos wrote, which an
+  override would not change: they are asked of the value in effect now.
+- A pool's mount, and a subvolume's, held with another filesystem laid over
+  it: `findmnt` lists both, and the claims now ask the one that is seen.
+- An exact answer held with an empty line after it — the shell drops every
+  line break at the end of what a command says: the comparison now counts
+  them.
+- The kernel's own files cannot be written, so a breaker of their kind was
+  no breaker: the claims about them carry their module's.
+
+**Not held yet:** a claim no configuration in the corpus makes — the kiosk's
+`kiosk:waits`, whose ordering a drop-in cannot take away — is not seen by the
+unit test; and `atomos test` cannot ask what only a peer of a WireGuard
+network of the image's own asks until the prober is one
+([W7](round-14.md#w7--wireguard-and-dyndns)).
 
 ## In what order
 
@@ -69,5 +98,5 @@ its claims: text, nothing that runs.
    that holds without wires.
 3. The breaking run on a machine on its wires, with its disks and the world
    at the other end — `atomos test` booting it a second time — and the
-   listed claims given their commands.
+   listed claims given their commands. **Done** but for the hardware's.
 4. The prober's claims, broken while the prober asks.

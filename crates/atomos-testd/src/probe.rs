@@ -1395,6 +1395,14 @@ pub(crate) fn run_handed(handed: &Handed) -> bool {
         "TESTD probed summary {} answered, {failed} failed",
         answers.len() - failed
     );
+    // Handed no claims, it is the world and nothing else, for a machine that
+    // breaks what it claims meanwhile (Q-239): it stays on the wires, serving
+    // what it serves, until it is stopped.
+    if claims.is_empty() {
+        loop {
+            std::thread::park();
+        }
+    }
     failed == 0
 }
 

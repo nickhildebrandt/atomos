@@ -28,7 +28,7 @@ use atomos_image::uki::{self, Section};
 use atomos_output::{Outcome, Output, Summary};
 use secrecy::{ExposeSecret as _, SecretBox};
 
-use self::report::{Answer, Claim};
+use self::report::{Answer, Broken, BrokenClaim, Claim};
 use crate::build::Afterwards;
 use crate::{Wanted, Where};
 
@@ -70,6 +70,9 @@ pub(crate) struct Asked<'a> {
     /// which the test opens a copy of (Q-170); and how its passphrase is had.
     pub(crate) vault: Option<&'a Path>,
     pub(crate) asking: &'a crate::vault::Asking,
+    /// Whether the image is booted once more, once every claim held, to break
+    /// each and ask it again (Q-239).
+    pub(crate) breaking: bool,
     /// What a build here is given -- the prober's, and the image's for a
     /// configuration: the cache, where the prober and the runs' files are
     /// kept too, the init, and for a configuration's image the keyring, the
@@ -95,6 +98,11 @@ const PROBER_MEMORY: u64 = 1536;
 const STANDING: Duration = Duration::from_mins(5);
 const ANSWERING: Duration = Duration::from_mins(10);
 const PROBING: Duration = Duration::from_mins(15);
+
+/// How long the image has to break every claim that held, ask it, mend it
+/// and ask it again (Q-239): a few seconds each, and half a minute for one
+/// whose service takes that to come back.
+const BREAKING: Duration = Duration::from_mins(30);
 
 /// What an image carries that a test asks with.
 struct Carried {
@@ -284,7 +292,8 @@ fn testable<'a>(placed: Option<&'a Path>, missing: &[String]) -> Result<&'a Path
 /// Boot the image at `path` beside the prober and ask every claim it
 /// carries; the files of `written` are there. What both machines said is kept
 /// in `run`, which is removed when every claim held. What is tested is called
-/// `display`: the image, or the configuration it was built from.
+/// `display`: the image, or the configuration it was built from. Asked to,
+/// it is booted once more to break every claim that held (Q-239).
 fn tested(
     (path, display): (&Path, &str),
     carried: &Carried,
@@ -295,7 +304,12 @@ fn tested(
 ) -> Result<()> {
     let started = std::time::Instant::now();
     let display = display.to_owned();
-    let wired = !carried.wires.is_empty();
+    if asked.breaking && carried.fitted {
+        bail!(
+            "{display} is an image made for a test already, which is booted as it is: --break \
+             makes an image that breaks what it claims from one as it ships"
+        );
+    }
     let root = crate::cache_root(asked.building.cache)?;
     let testd = crate::shipped_program(asked.testd, crate::TESTD)?;
     // The copy of its vault the image opens instead of the operator's, made
@@ -304,74 +318,25 @@ fn tested(
         Some(way) if !carried.fitted => Some(shadow(asked, way, &display)?),
         _ => None,
     };
-    // An image that ships is tested as the image made from it for a test:
-    // its root, its kernel, everything it carries, with the daemon laid over
-    // it (Q-184) -- and that copy of its vault, which is the run's own and
-    // so is not kept. One fitted for a test already is booted as it is.
-    let fitted = match (carried.fitted, &shadow) {
-        (true, _) => None,
-        (false, Some(shadow)) => Some(
-            atomos_engine::deliver::tested(
-                &carried.image.uki,
-                &testd,
-                atomos_engine::deliver::TestParts {
-                    shadow: Some(&shadow.written),
-                    breaking: false,
-                },
-            )
-            .context("making the image a test boots, with the copy of its vault")?,
-        ),
-        (false, None) => Some(fitted_for_a_test(&root, &carried.image.uki, &testd)?),
-    };
-    let prober = if wired {
-        Some(prober(&root, asked, &testd, output)?)
-    } else {
+    let prober = if carried.wires.is_empty() {
         None
+    } else {
+        Some(prober(&root, asked, &testd, output)?)
     };
-
-    // The test image's UKI, wrapped in a disk of its own -- and, for an image
-    // that is a disk, that disk beside it, with its pools.
-    let (disk, started_from) = match (carried.image.format, &fitted) {
-        (Format::Uki, Some(fitted)) => (around(run, "image", fitted)?, None),
-        (Format::Uki, None) => (around(run, "image", &carried.image.uki)?, None),
-        (_, Some(fitted)) => (path.to_owned(), Some(around(run, "image", fitted)?)),
-        (_, None) => (path.to_owned(), None),
-    };
-    // And the prober the same way: its disk, beside the one around its test
-    // image's UKI.
-    let prober = prober
-        .map(|(disk, fitted)| Ok::<_, anyhow::Error>((disk, around(run, "prober", &fitted)?)))
-        .transpose()?;
-    let credential = run.join("vault.credential");
-    let opened = shadow
-        .as_ref()
-        .map(|shadow| opened(shadow, &credential))
-        .transpose()?;
-    // A provider in front of every network the image dials, the prober
-    // beyond it (Q-157).
-    let providers = providers(carried, shadow.as_ref(), run)
-        .with_context(|| format!("{display}: the providers it dials"))?;
-    let (image, prober) = machines(
+    let boot = Boot {
+        path,
+        display: &display,
         carried,
-        run,
-        (&disk, started_from.as_deref(), opened),
-        prober
-            .as_ref()
-            .map(|(disk, started_from)| (disk.as_path(), started_from.as_path())),
-        (&providers, asked.memory),
-    )
-    .map_err(|why| anyhow!("{display}: {why}"))?;
-    let asked_both = asked_by_both(output, &display, carried, run, &image, prober.as_ref());
-    // What each provider saw, beside what both machines said: why a session
-    // did not come up is the provider's to say.
-    for (index, (_, provider)) in providers.iter().enumerate() {
-        let _ = std::fs::write(
-            run.join(format!("provider{index}.log")),
-            provider.seen().join("\n"),
-        );
-    }
-    let (image_said, prober_said) = asked_both?;
+        root: &root,
+        testd: &testd,
+        shadow: shadow.as_ref(),
+        prober: prober.as_ref(),
+        memory: asked.memory,
+    };
 
+    let (image_said, prober_said) = boot.booted(run, false, |image, prober| {
+        asked_by_both(output, &display, carried, run, image, prober)
+    })?;
     let claims = report::answers(&carried.claims, &image_said, &prober_said, written);
     let failed = claims
         .iter()
@@ -404,8 +369,131 @@ fn tested(
             run.display()
         );
     }
+    if asked.breaking {
+        let at = run.join("broken");
+        std::fs::create_dir_all(&at).with_context(|| format!("creating {}", at.display()))?;
+        let said = boot.booted(&at, true, |image, prober| {
+            broken_by(output, &display, carried, &at, image, prober)
+        })?;
+        let broken = report::every_broken(&said);
+        output.summary(&broken_summary(&display, &broken));
+        let wrong = broken
+            .iter()
+            .filter(|claim| matches!(claim.broken, Broken::Held(_) | Broken::Unmended(_)))
+            .count();
+        if wrong > 0 {
+            bail!(
+                "{wrong} of the claims about {display} that held were not shown able to fail; \
+                 what both machines said is kept in {}",
+                run.display()
+            );
+        }
+    }
     std::fs::remove_dir_all(run)
         .with_context(|| format!("removing {}, which the test is done with", run.display()))
+}
+
+/// What a boot of the image is made from: the image and what it carries,
+/// the daemon laid over it, the copy of its vault it opens, and the prober.
+struct Boot<'a> {
+    path: &'a Path,
+    display: &'a str,
+    carried: &'a Carried,
+    root: &'a Path,
+    testd: &'a [u8],
+    shadow: Option<&'a Shadow>,
+    /// The prober's disk, and the UKI it is started from.
+    prober: Option<&'a (PathBuf, Vec<u8>)>,
+    memory: Option<u64>,
+}
+
+impl Boot<'_> {
+    /// Boot the image -- made for a test, or one that breaks what it claims
+    /// once it has answered -- beside the prober and the providers it dials,
+    /// their files in `at`, and wait for them as `waited` does.
+    fn booted<T>(
+        &self,
+        at: &Path,
+        breaking: bool,
+        waited: impl FnOnce(&qemu::Machine<'_>, Option<&qemu::Machine<'_>>) -> Result<T>,
+    ) -> Result<T> {
+        let carried = self.carried;
+        // An image that ships is tested as the image made from it for a test:
+        // its root, its kernel, everything it carries, with the daemon laid
+        // over it (Q-184) -- and the copy of its vault, which is the run's
+        // own and so is not kept, as an image that breaks what it claims is
+        // not. One fitted for a test already is booted as it is.
+        let fitted = match (carried.fitted, self.shadow, breaking) {
+            (true, _, _) => None,
+            (false, None, false) => Some(fitted_for_a_test(
+                self.root,
+                &carried.image.uki,
+                self.testd,
+            )?),
+            (false, shadow, breaking) => Some(
+                atomos_engine::deliver::tested(
+                    &carried.image.uki,
+                    self.testd,
+                    atomos_engine::deliver::TestParts {
+                        shadow: shadow.map(|shadow| shadow.written.as_str()),
+                        breaking,
+                    },
+                )
+                .context("making the image a test boots")?,
+            ),
+        };
+        // The test image's UKI, wrapped in a disk of its own -- and, for an
+        // image that is a disk, that disk beside it, with its pools.
+        let (disk, started_from) = match (carried.image.format, &fitted) {
+            (Format::Uki, Some(fitted)) => (around(at, "image", fitted)?, None),
+            (Format::Uki, None) => (around(at, "image", &carried.image.uki)?, None),
+            (_, Some(fitted)) => (self.path.to_owned(), Some(around(at, "image", fitted)?)),
+            (_, None) => (self.path.to_owned(), None),
+        };
+        // And the prober the same way: its disk, beside the one around its
+        // test image's UKI.
+        let prober = self
+            .prober
+            .map(|(disk, fitted)| Ok::<_, anyhow::Error>((disk, around(at, "prober", fitted)?)))
+            .transpose()?;
+        let credential = at.join("vault.credential");
+        let opened = self
+            .shadow
+            .map(|shadow| opened(shadow, &credential))
+            .transpose()?;
+        // A provider in front of every network the image dials, the prober
+        // beyond it (Q-157).
+        let providers = providers(carried, self.shadow, at)
+            .with_context(|| format!("{}: the providers it dials", self.display))?;
+        // Asked nothing on a run that breaks what the image claims: what it
+        // would ask is broken from inside meanwhile, and it stands on its
+        // wires as the world the image is on.
+        let asking = if breaking {
+            ""
+        } else {
+            carried.claims.as_str()
+        };
+        let (image, prober) = machines(
+            carried,
+            at,
+            (&disk, started_from.as_deref(), opened),
+            prober
+                .as_ref()
+                .map(|(disk, started_from)| (disk.as_path(), started_from.as_path(), asking)),
+            (&providers, self.memory),
+        )
+        .map_err(|why| anyhow!("{}: {why}", self.display))?;
+        let waited = waited(&image, prober.as_ref());
+        // What each provider saw, beside what both machines said: why a
+        // session did not come up is the provider's to say.
+        for (index, (_, provider)) in providers.iter().enumerate() {
+            let _ = std::fs::write(
+                at.join(format!("provider{index}.log")),
+                provider.seen().join("\n"),
+            );
+        }
+        waited
+    }
 }
 
 /// The copy of the image's vault the test opens (Q-170): from the vault
@@ -519,7 +607,7 @@ fn machines<'a>(
     carried: &'a Carried,
     run: &Path,
     (disk, started_from, vault): (&'a Path, Option<&'a Path>, Option<qemu::Opened<'a>>),
-    prober: Option<(&'a Path, &'a Path)>,
+    prober: Option<(&'a Path, &'a Path, &str)>,
     (providers, memory): (&[(usize, atomos_pppoe::Concentrator)], Option<u64>),
 ) -> Result<(qemu::Machine<'a>, Option<qemu::Machine<'a>>)> {
     let wire = |index: usize| run.join(format!("wire{index}.sock"));
@@ -566,7 +654,7 @@ fn machines<'a>(
         vault,
     };
     let prober = match prober {
-        Some((disk, started_from)) => Some(qemu::Machine {
+        Some((disk, started_from, asking)) => Some(qemu::Machine {
             name: "prober",
             disk,
             format: "qcow2",
@@ -584,7 +672,7 @@ fn machines<'a>(
                         .map_or_else(|| qemu::wire(&wire(index), true), str::to_owned),
                 })
                 .collect(),
-            handed: handed(run, carried)?,
+            handed: handed(run, carried, asking)?,
             started_from: Some(qemu::Start {
                 disk: started_from,
                 slot: plan::start_slot(&[], PROBER_DISK_SLOT).map_err(|why| anyhow!(why))?,
@@ -637,7 +725,7 @@ fn asked_by_both(
     };
     let mut running = route.run(starting, || image.start(run))?;
     let image_said = route.run(answering, || {
-        let mut telling = Telling::new(output, "TESTD ");
+        let mut telling = Telling::new(output, |line: &str| answer_told(line, "TESTD "));
         last_said(
             &mut running,
             display,
@@ -652,7 +740,7 @@ fn asked_by_both(
     })?;
     let prober_said = match (probing, prober_running.as_mut()) {
         (Some(step), Some(prober)) => route.run(step, || {
-            let mut telling = Telling::new(output, "TESTD probed ");
+            let mut telling = Telling::new(output, |line: &str| answer_told(line, "TESTD probed "));
             last_said(
                 prober,
                 "the prober",
@@ -670,26 +758,157 @@ fn asked_by_both(
     Ok((image_said, prober_said))
 }
 
+/// Wait for the image booted to break what it claims (Q-239): the prober
+/// standing on its wires and asking nothing, the image answering every claim
+/// and then breaking each that held, a line each as it comes.
+fn broken_by(
+    output: &Output,
+    display: &str,
+    carried: &Carried,
+    run: &Path,
+    image: &qemu::Machine<'_>,
+    prober: Option<&qemu::Machine<'_>>,
+) -> Result<String> {
+    let route = output.route(format!("Break what {display} claims"));
+    let standing = prober.map(|_| {
+        route.add(format!(
+            "Start the prober on {} wire{}, asking nothing",
+            carried.wires.len(),
+            if carried.wires.len() == 1 { "" } else { "s" }
+        ))
+    });
+    let starting = route.add(format!("Start {display} again"));
+    let answering = route.add("Wait for its answers");
+    let breaking = route.add("Break each claim that held, ask it, mend it and ask it again");
+    route.plan();
+
+    // Kept until the image is done: it is the world the image is on.
+    let _prober_running = match (standing, prober) {
+        (Some(step), Some(prober)) => Some(route.run(step, || {
+            let mut running = prober.start(run)?;
+            last_said(
+                &mut running,
+                "the prober",
+                "standing on its wires",
+                STANDING,
+                "TESTD probed ",
+                |said| said.contains("TESTD probing"),
+            )?;
+            Ok::<_, anyhow::Error>(running)
+        })?),
+        _ => None,
+    };
+    let mut running = route.run(starting, || image.start(run))?;
+    route.run(answering, || {
+        last_said(
+            &mut running,
+            display,
+            "the summary of its answers",
+            ANSWERING,
+            "TESTD ",
+            |said| report::summed_up(said, "TESTD "),
+        )
+    })?;
+    route.run(breaking, || {
+        let mut telling = Telling::new(output, broken_told);
+        last_said(
+            &mut running,
+            display,
+            "the summary of what it broke",
+            BREAKING,
+            "TESTD broken ",
+            |said| {
+                telling.heard(said);
+                report::summed_up(said, "TESTD broken ")
+            },
+        )
+    })
+}
+
+/// The breaking run in a few rows (Q-239): how many claims failed while
+/// broken and held again once mended, as they should, and each that did not
+/// or that nothing broke, with why.
+fn broken_summary(display: &str, claims: &[BrokenClaim]) -> Summary {
+    let count = |kind: fn(&Broken) -> bool| claims.iter().filter(|c| kind(&c.broken)).count();
+    let held = count(|broken| matches!(broken, Broken::Held(_)));
+    let unmended = count(|broken| matches!(broken, Broken::Unmended(_)));
+    let none = count(|broken| matches!(broken, Broken::None(_)));
+    let mut summary = Summary::new(if held + unmended == 0 {
+        "Breaking passed"
+    } else {
+        "Breaking FAILED"
+    });
+    summary.row(["Image", display]);
+    summary.row(["Broken", &(claims.len() - none).to_string()]);
+    summary.row([
+        "Failed and mended",
+        &count(|broken| matches!(broken, Broken::Failed)).to_string(),
+    ]);
+    summary.row(["Held while broken", &held.to_string()]);
+    summary.row(["Not mended", &unmended.to_string()]);
+    summary.row(["Not broken", &none.to_string()]);
+    for (heading, which) in [
+        (
+            "Held while broken, or not mended",
+            (|broken: &Broken| match broken {
+                Broken::Held(why) | Broken::Unmended(why) => Some(why.as_str()),
+                Broken::Failed | Broken::None(_) => None,
+            }) as fn(&Broken) -> Option<&str>,
+        ),
+        ("Not broken", |broken: &Broken| match broken {
+            Broken::None(why) => Some(why.as_str()),
+            _ => None,
+        }),
+    ] {
+        let rows: Vec<&BrokenClaim> = claims
+            .iter()
+            .filter(|claim| which(&claim.broken).is_some())
+            .collect();
+        if rows.is_empty() {
+            continue;
+        }
+        summary.section(heading);
+        for claim in rows {
+            summary.row([
+                claim.id.as_str(),
+                claim.origin.as_str(),
+                which(&claim.broken).unwrap_or_default(),
+            ]);
+        }
+    }
+    summary
+}
+
 /// What a daemon says, told a line per claim as each answer arrives (round
 /// 14's proposals for the user's side): what holds, what does not and why,
-/// what is not built. The summary at the end is the whole of it again.
-struct Telling<'a> {
+/// what is not built -- or, on a run that breaks them, how each came out of
+/// being broken. The summary at the end is the whole of it again.
+struct Telling<'a, F> {
     output: &'a Output,
-    /// What the daemon's answers begin with on its serial line.
-    prefix: &'static str,
+    /// What one line of the daemon's tells, if anything.
+    told_by: F,
     /// How much of what it said has been read: whole lines, up to here.
     read: usize,
     /// Each claim's answer as it was told, so that a line the journal says
     /// again is told once -- and a claim answered again, differently, is
     /// told again.
-    told: BTreeMap<String, Answer>,
+    told: BTreeMap<String, (Outcome, String)>,
 }
 
-impl<'a> Telling<'a> {
-    fn new(output: &'a Output, prefix: &'static str) -> Self {
+/// What one line tells of one claim: the claim, `<id> [<origin>]`, how it
+/// came out and why.
+struct Told {
+    id: String,
+    what: String,
+    outcome: Outcome,
+    why: String,
+}
+
+impl<'a, F: Fn(&str) -> Option<Told>> Telling<'a, F> {
+    fn new(output: &'a Output, told_by: F) -> Self {
         Self {
             output,
-            prefix,
+            told_by,
             read: 0,
             told: BTreeMap::new(),
         }
@@ -699,23 +918,53 @@ impl<'a> Telling<'a> {
     fn heard(&mut self, said: &str) {
         let whole = said.rfind('\n').map_or(0, |end| end + 1);
         for line in said.get(self.read..whole).unwrap_or_default().lines() {
-            let Some(claim) = report::answered(line, self.prefix) else {
+            let Some(told) = (self.told_by)(line) else {
                 continue;
             };
-            if self.told.get(&claim.id) == Some(&claim.answer) {
+            let now = (told.outcome, told.why);
+            if self.told.get(&told.id) == Some(&now) {
                 continue;
             }
-            let what = format!("{} [{}]", claim.id, claim.origin);
-            match &claim.answer {
-                Answer::Held => self.output.outcome(Outcome::Held, &what, ""),
-                Answer::Failed(why) => self.output.outcome(Outcome::Failed, &what, why),
-                Answer::Unbuilt(why) => self.output.outcome(Outcome::Unbuilt, &what, why),
-                Answer::Unasked(_) => {}
-            }
-            self.told.insert(claim.id, claim.answer);
+            self.output.outcome(now.0, &told.what, &now.1);
+            self.told.insert(told.id, now);
         }
         self.read = self.read.max(whole);
     }
+}
+
+/// What a line of a daemon's answers tells, where it begins with `prefix`:
+/// a claim not asked there is told by whoever asks it.
+fn answer_told(line: &str, prefix: &str) -> Option<Told> {
+    let claim = report::answered(line, prefix)?;
+    let (outcome, why) = match claim.answer {
+        Answer::Held => (Outcome::Held, String::new()),
+        Answer::Failed(why) => (Outcome::Failed, why),
+        Answer::Unbuilt(why) => (Outcome::Unbuilt, why),
+        Answer::Unasked(_) => return None,
+    };
+    Some(Told {
+        what: format!("{} [{}]", claim.id, claim.origin),
+        id: claim.id,
+        outcome,
+        why,
+    })
+}
+
+/// What a line of the breaking run tells (Q-230): a claim that failed while
+/// broken and held again once mended is as it should be.
+fn broken_told(line: &str) -> Option<Told> {
+    let claim = report::broken(line)?;
+    let (outcome, why) = match claim.broken {
+        Broken::Failed => (Outcome::Held, String::new()),
+        Broken::Held(why) | Broken::Unmended(why) => (Outcome::Failed, why),
+        Broken::None(why) => (Outcome::Unbuilt, why),
+    };
+    Some(Told {
+        what: format!("{} [{}]", claim.id, claim.origin),
+        id: claim.id,
+        outcome,
+        why,
+    })
 }
 
 /// Wait until a machine's daemon has said what `done` looks for -- or that it
@@ -903,11 +1152,12 @@ fn fitted_for_a_test(root: &Path, shipped: &[u8], testd: &[u8]) -> Result<Vec<u8
     Ok(fitted)
 }
 
-/// The files the prober is handed: the image's claims, networks and world,
-/// and which of its cards is on which wire.
-fn handed(run: &Path, carried: &Carried) -> Result<Vec<(&'static str, PathBuf)>> {
+/// The files the prober is handed: the claims it asks -- the image's, or
+/// none -- the image's networks and world, and which of its cards is on
+/// which wire.
+fn handed(run: &Path, carried: &Carried, asking: &str) -> Result<Vec<(&'static str, PathBuf)>> {
     [
-        ("claims", carried.claims.clone()),
+        ("claims", asking.to_owned()),
         ("networks", carried.networks.clone()),
         ("world", carried.world.clone()),
         ("wires", plan::for_the_prober(&carried.wires)),

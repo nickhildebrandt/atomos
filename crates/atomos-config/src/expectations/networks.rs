@@ -11,7 +11,9 @@
 //! nowhere in the image. The configuration cannot hold a secret, and this is
 //! the check that the vault reference stayed a reference all the way through.
 
-use super::{Breaker, Check, Expectation, Level, Origin, answers, as_nmcli_prints, quoted};
+use super::{
+    Breaker, Check, Expectation, Level, Origin, answers, as_nmcli_prints, quoted, unreachable,
+};
 use crate::schema::networks::{mask, parse_cidr, pppoe_port, pppoe_vlan};
 use crate::schema::{Authentication, Config, Network, Role};
 
@@ -114,7 +116,10 @@ fn secret_from_vault(config: &Config, network: &Network) -> Option<Expectation> 
     };
     let name = &network.name.value;
     Some(Expectation {
-        breaker: Breaker::OfItsKind,
+        breaker: Breaker::Unbreakable(
+            "what the keyring said in this boot's journal when it handed the secret over, which \
+             the journal keeps until the machine starts again",
+        ),
         id: format!("networks:secret_from_vault/{name}"),
         level: Level::Three,
         origin: Origin::declared(field, line),
@@ -140,7 +145,7 @@ fn connection(network: &Network) -> Vec<Expectation> {
 
     vec![
         Expectation {
-            breaker: Breaker::OfItsKind,
+            breaker: taken_away(name),
             id: format!("networks:configured/{name}"),
             level: Level::Two,
             origin,
@@ -152,7 +157,16 @@ fn connection(network: &Network) -> Vec<Expectation> {
             },
         },
         Expectation {
-            breaker: Breaker::OfItsKind,
+            // Another address, or none asked for; a session's type, which
+            // nothing changes, by the profile gone.
+            breaker: match network.address.value.as_str() {
+                "pppoe" => taken_away(name),
+                "dhcp" => modified(name, "ipv4.method disabled"),
+                address => modified(
+                    name,
+                    &format!("ipv4.addresses {}", another_address(address)),
+                ),
+            },
             id: format!("networks:address/{name}"),
             // What NetworkManager holds for the profile: adopted, and not yet
             // the address the interface answers on.
@@ -206,7 +220,10 @@ fn up(network: &Network) -> Vec<Expectation> {
         address => format!("ip -4 -o address show dev '{name}' | grep -qF ' inet {address} '"),
     };
     vec![Expectation {
-        breaker: Breaker::OfItsKind,
+        breaker: Breaker::Commands {
+            breaks: format!("nmcli device disconnect {}", quoted(name)),
+            mends: format!("nmcli connection up {}", quoted(name)),
+        },
         id: format!("networks:up/{name}"),
         level: Level::Three,
         origin: Origin::declared("networks.address", network.address.defined.line()),
@@ -243,7 +260,12 @@ fn on_its_port(network: &Network) -> Vec<Expectation> {
             .vlan
             .iter()
             .map(|vlan| Expectation {
-                breaker: Breaker::OfItsKind,
+                // Its profile down, which takes the VLAN device of the
+                // kernel's away.
+                breaker: Breaker::Commands {
+                    breaks: format!("nmcli connection down {}", quoted(name)),
+                    mends: format!("nmcli connection up {}", quoted(name)),
+                },
                 id: format!("networks:tagged/{own}"),
                 level: Level::Three,
                 origin: Origin::declared("networks.tagged", tagged.defined.line()),
@@ -281,7 +303,18 @@ fn on_its_port(network: &Network) -> Vec<Expectation> {
         return Vec::new();
     };
     vec![Expectation {
-        breaker: Breaker::OfItsKind,
+        // A card answers to another address for a moment; the slot it sits
+        // in is the machine's, and nothing that runs moves it.
+        breaker: if crate::schema::bonds::is_hardware_address(&port.value) {
+            Breaker::Commands {
+                breaks: format!("ip link set dev {} address {ANOTHER_CARD}", quoted(name)),
+                mends: format!("ip link set dev {} address {}", quoted(name), port.value),
+            }
+        } else {
+            Breaker::Unbreakable(
+                "the slot the card sits in, which nothing on a running machine moves",
+            )
+        },
         id: format!("networks:on_port/{own}"),
         level: Level::Three,
         origin,
@@ -312,13 +345,17 @@ fn role_claims(config: &Config, network: &Network) -> Vec<Expectation> {
         // Serving DHCP on a network we only joined breaks somebody else's
         // network, and nothing on ours would notice.
         Role::Consumer => vec![Expectation {
-            // A fragment of dnsmasq's for the network after all.
+            // A fragment of dnsmasq's for the network after all -- in a
+            // directory of its own on a machine that runs no dnsmasq, which
+            // goes with it: where dnsmasq runs, atomos's fragments are there.
             breaker: Breaker::Commands {
                 breaks: format!(
-                    "echo {} > /etc/dnsmasq.d/zz-atomos-broken.conf",
+                    "mkdir -p /etc/dnsmasq.d && echo {} > /etc/dnsmasq.d/zz-atomos-broken.conf",
                     super::quoted(&format!("interface={name}"))
                 ),
-                mends: "rm /etc/dnsmasq.d/zz-atomos-broken.conf".to_owned(),
+                mends: "rm /etc/dnsmasq.d/zz-atomos-broken.conf && rmdir \
+                        --ignore-fail-on-non-empty /etc/dnsmasq.d"
+                    .to_owned(),
             },
             id: format!("networks:serves_nothing/{name}"),
             level: Level::One,
@@ -384,7 +421,7 @@ fn pppoe(config: &Config, network: &Network) -> Vec<Expectation> {
 
     out.extend([
         Expectation {
-            breaker: Breaker::OfItsKind,
+            breaker: modified(name, "pppoe.username atomos-broken"),
             id: format!("networks:pppoe_user/{name}"),
             level: Level::Two,
             origin: Origin::declared("networks.pppoe.username", pppoe.username.defined.line()),
@@ -400,7 +437,8 @@ fn pppoe(config: &Config, network: &Network) -> Vec<Expectation> {
         // profile. `1` is NetworkManager's flag for a secret an agent owns --
         // anything else means the image is carrying it.
         Expectation {
-            breaker: Breaker::OfItsKind,
+            // The secret the profile's own to keep.
+            breaker: modified(name, "pppoe.password-flags 0"),
             id: format!("networks:pppoe_secret_not_in_image/{name}"),
             level: Level::Two,
             origin: Origin::declared("networks.pppoe.password", pppoe.password.defined.line()),
@@ -413,7 +451,18 @@ fn pppoe(config: &Config, network: &Network) -> Vec<Expectation> {
         // nothing is refused, and the stronger method wins because the other
         // end offers it.
         Expectation {
-            breaker: Breaker::OfItsKind,
+            // MS-CHAPv2 refused where it was not, and let in where it was.
+            breaker: modified(
+                name,
+                if matches!(
+                    pppoe.authentication.as_ref().map(|method| method.value),
+                    None | Some(Authentication::MsChapV2)
+                ) {
+                    "ppp.refuse-mschapv2 yes"
+                } else {
+                    "ppp.refuse-mschapv2 no"
+                },
+            ),
             id: format!("networks:pppoe_authentication/{name}"),
             level: Level::Two,
             origin: match &pppoe.authentication {
@@ -452,7 +501,10 @@ fn session(config: &Config, network: &Network) -> Vec<Expectation> {
     let name = &network.name.value;
     let origin = Origin::declared("networks.address", network.address.defined.line());
     let mut out = vec![Expectation {
-        breaker: Breaker::OfItsKind,
+        breaker: Breaker::Commands {
+            breaks: format!("nmcli connection down {}", quoted(name)),
+            mends: format!("nmcli connection up {}", quoted(name)),
+        },
         id: format!("networks:pppoe_session/{name}"),
         level: Level::Three,
         origin: origin.clone(),
@@ -487,7 +539,11 @@ fn session(config: &Config, network: &Network) -> Vec<Expectation> {
             pppoe_port(name)
         };
         out.push(Expectation {
-            breaker: Breaker::OfItsKind,
+            // An address on the line, which is nobody's to have.
+            breaker: Breaker::Commands {
+                breaks: format!("ip address add {ANOTHER}/32 dev {}", quoted(&over)),
+                mends: format!("ip address del {ANOTHER}/32 dev {}", quoted(&over)),
+            },
             id: format!("networks:pppoe_runs_over/{name}"),
             level: Level::Three,
             origin,
@@ -544,7 +600,10 @@ fn vlan(config: &Config, network: &Network) -> Vec<Expectation> {
         network.name.value.clone()
     };
     vec![Expectation {
-        breaker: Breaker::OfItsKind,
+        breaker: modified(
+            &profile,
+            &format!("vlan.id {}", if vlan.value == 4094 { 4093 } else { 4094 }),
+        ),
         id: format!("networks:vlan/{}", network.name.value),
         level: Level::Two,
         origin: Origin::declared("networks.vlan", vlan.defined.line()),
@@ -646,7 +705,8 @@ fn public(config: &Config, network: &Network) -> Vec<Expectation> {
     };
     let away = nobodys(config);
     vec![Expectation {
-        breaker: Breaker::OfItsKind,
+        // The one address asked about sent nowhere.
+        breaker: unreachable(&away),
         id: format!("networks:public/{}", network.name.value),
         level: Level::Three,
         origin: Origin::declared("networks.public", public.defined.line()),
@@ -724,6 +784,59 @@ fn wlan(network: &Network) -> Vec<Expectation> {
             },
         },
     ]
+}
+
+/// Where NetworkManager keeps a profile: a keyfile of its name.
+fn keyfile(profile: &str) -> String {
+    format!("/etc/NetworkManager/system-connections/{profile}.nmconnection")
+}
+
+/// A profile changed as `nmcli connection modify` takes `changes`, which
+/// NetworkManager writes to its keyfile -- and mended byte for byte: the
+/// keyfile as it was, read again.
+fn modified(profile: &str, changes: &str) -> Breaker {
+    let file = quoted(&keyfile(profile));
+    Breaker::Commands {
+        breaks: format!(
+            "cp -p {file} {SAVED_PROFILE} && nmcli connection modify {} {changes}",
+            quoted(profile)
+        ),
+        mends: format!(
+            "cp -p {SAVED_PROFILE} {file} && rm {SAVED_PROFILE} && nmcli connection load {file}"
+        ),
+    }
+}
+
+/// A profile gone from NetworkManager, and its network down with it -- and
+/// back, and up again.
+fn taken_away(profile: &str) -> Breaker {
+    let file = quoted(&keyfile(profile));
+    Breaker::Commands {
+        breaks: format!("mv {file} {SAVED_PROFILE} && nmcli connection reload"),
+        mends: format!(
+            "mv {SAVED_PROFILE} {file} && nmcli connection load {file} && nmcli connection up {}",
+            quoted(profile)
+        ),
+    }
+}
+
+/// Where a breaker keeps the keyfile it changed or took away.
+const SAVED_PROFILE: &str = "/run/atomos-broken.nmconnection";
+
+/// An address that is nobody's (RFC 5737), for a moment where another was.
+const ANOTHER: &str = "198.51.100.254";
+
+/// A card's address that is nobody's: locally administered, in the block
+/// IANA keeps for documentation (RFC 7042).
+const ANOTHER_CARD: &str = "02:00:5e:00:53:01";
+
+/// An address and prefix other than `address`.
+fn another_address(address: &str) -> String {
+    if address == format!("{ANOTHER}/32") {
+        "198.51.100.253/32".to_owned()
+    } else {
+        format!("{ANOTHER}/32")
+    }
 }
 
 fn nmcli(args: &[&str]) -> Vec<String> {

@@ -8,7 +8,7 @@
 //! off it -- and the subvolume where one is named, and that it is mounted the
 //! way every mount of atomos's is, with no device nodes and no set-user-ID.
 
-use super::{Breaker, Check, Expectation, Level, Origin, answers, quoted};
+use super::{Breaker, Check, Expectation, Level, Origin, answers, covered, quoted};
 use crate::schema::{Config, mounts::Found};
 
 /// Four claims at most per mount.
@@ -18,7 +18,16 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         let path = &mount.path.value;
         let at = Origin::declared("mounts.path", mount.path.defined.line());
         out.push(Expectation {
-            breaker: Breaker::OfItsKind,
+            // Taken away from under whatever holds a file there, and mounted
+            // again by its unit -- a filesystem laid over it would be
+            // something mounted there all the same.
+            breaker: Breaker::Commands {
+                breaks: format!("umount --lazy {}", quoted(path)),
+                mends: format!(
+                    "systemctl start \"$(systemd-escape --path --suffix=mount {})\"",
+                    quoted(path)
+                ),
+            },
             id: format!("mounts:mounted{path}"),
             level: Level::Three,
             origin: at.clone(),
@@ -56,7 +65,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
             ));
         }
         out.push(Expectation {
-            breaker: Breaker::OfItsKind,
+            breaker: covered(path),
             id: format!("mounts:confined{path}"),
             level: Level::Three,
             origin: at,
@@ -64,9 +73,11 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
                 argv: vec![
                     "sh".to_owned(),
                     "-c".to_owned(),
+                    // Of the filesystem seen there, mounted last: one laid
+                    // over it is what a program there meets.
                     format!(
-                        "o=$(findmnt --noheadings --output OPTIONS --mountpoint {}) && \
-                         printf '%s\\n' \"$o\" | tr , '\\n' | grep -qx nodev && \
+                        "o=$(findmnt --noheadings --output OPTIONS --mountpoint {} | tail -n 1) \
+                         && printf '%s\\n' \"$o\" | tr , '\\n' | grep -qx nodev && \
                          printf '%s\\n' \"$o\" | tr , '\\n' | grep -qx nosuid",
                         quoted(path)
                     ),
@@ -104,7 +115,7 @@ pub(super) fn answered(
     value: &str,
 ) -> Expectation {
     Expectation {
-        breaker: Breaker::OfItsKind,
+        breaker: covered(path),
         id,
         level: Level::Three,
         origin,

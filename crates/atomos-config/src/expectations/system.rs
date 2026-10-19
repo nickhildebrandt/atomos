@@ -217,10 +217,10 @@ fn locale(system: &System) -> Vec<Expectation> {
             // The compiled locales moved aside, which is where `locale -a`
             // finds them, and back.
             breaker: Breaker::Commands {
-                breaks: "mv /usr/lib/locale/locale-archive /run/atomos-broken-locale-archive"
-                    .to_owned(),
-                mends: "mv /run/atomos-broken-locale-archive /usr/lib/locale/locale-archive"
-                    .to_owned(),
+                // Every compiled locale, the archive's and those of their own
+                // directory, as C.UTF-8 is.
+                breaks: "mv /usr/lib/locale /usr/lib/atomos-broken-locale".to_owned(),
+                mends: "mv /usr/lib/atomos-broken-locale /usr/lib/locale".to_owned(),
             },
             id: "system:locale/compiled".to_owned(),
             level: Level::Two,

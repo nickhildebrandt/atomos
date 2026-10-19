@@ -19,7 +19,7 @@
 //! host there asks for a neighbour. Whether a peer gets through, from the
 //! public network, is the prober's to ask as a peer (Q-159).
 
-use super::{Breaker, Check, Expectation, Level, Origin};
+use super::{Breaker, Check, Expectation, Level, Origin, quoted, reassigned, unreachable};
 use crate::schema::Config;
 use crate::schema::networks::{mask, parse_cidr, parse_octets, parse_range};
 use crate::schema::wireguard::WireGuard;
@@ -45,7 +45,15 @@ fn of_the_tunnel(access: &WireGuard, device: &str) -> Vec<Expectation> {
     let joined = Origin::declared("wireguard.network", access.network.defined.line());
     let mut out = Vec::new();
     out.push(Expectation {
-        breaker: Breaker::OfItsKind,
+        // Another port for a moment, and the one it was.
+        breaker: Breaker::Commands {
+            breaks: format!(
+                "wg set {} listen-port {}",
+                quoted(device),
+                if port == 65535 { 65534 } else { port + 1 }
+            ),
+            mends: format!("wg set {} listen-port {port}", quoted(device)),
+        },
         id: format!("wireguard:listens/{network}"),
         level: Level::Three,
         origin: access.port.as_ref().map_or_else(
@@ -58,7 +66,11 @@ fn of_the_tunnel(access: &WireGuard, device: &str) -> Vec<Expectation> {
         },
     });
     out.push(Expectation {
-        breaker: Breaker::OfItsKind,
+        // No key; and the profile up again, which hands it over as at boot.
+        breaker: Breaker::Commands {
+            breaks: format!("wg set {} private-key /dev/null", quoted(device)),
+            mends: again(device),
+        },
         id: format!("wireguard:keyed/{network}"),
         level: Level::Three,
         origin: joined.clone(),
@@ -74,7 +86,14 @@ fn of_the_tunnel(access: &WireGuard, device: &str) -> Vec<Expectation> {
     for peer in &access.peers.value {
         let address = &peer.address.value;
         out.push(Expectation {
-            breaker: Breaker::OfItsKind,
+            breaker: Breaker::Commands {
+                breaks: format!(
+                    "wg set {} peer {} remove",
+                    quoted(device),
+                    quoted(&peer.key.value)
+                ),
+                mends: again(device),
+            },
             id: format!("wireguard:peer/{network}/{}", peer.name.value),
             level: Level::Two,
             origin: Origin::declared("wireguard.peers.key", peer.key.defined.line()),
@@ -86,7 +105,7 @@ fn of_the_tunnel(access: &WireGuard, device: &str) -> Vec<Expectation> {
             },
         });
         out.push(Expectation {
-            breaker: Breaker::OfItsKind,
+            breaker: unreachable(address),
             id: format!("wireguard:routed/{network}/{}", peer.name.value),
             level: Level::Two,
             origin: Origin::declared("wireguard.peers.address", peer.address.defined.line()),
@@ -101,7 +120,7 @@ fn of_the_tunnel(access: &WireGuard, device: &str) -> Vec<Expectation> {
         });
     }
     out.push(Expectation {
-        breaker: Breaker::OfItsKind,
+        breaker: reassigned(&format!("net/ipv4/conf/{device}/rp_filter"), "2"),
         id: format!("wireguard:loose/{network}"),
         level: Level::Two,
         origin: Origin::defaulted("wireguard"),
@@ -127,7 +146,10 @@ fn beside_the_wire(config: &Config, access: &WireGuard, device: &str) -> Vec<Exp
         .and_then(|declared| declared.address.value.split('/').next())
         .unwrap_or_default();
     out.push(Expectation {
-        breaker: Breaker::OfItsKind,
+        breaker: Breaker::Commands {
+            breaks: format!("nmcli connection down {}", quoted(device)),
+            mends: again(device),
+        },
         id: format!("wireguard:up/{network}"),
         level: Level::Three,
         origin: joined.clone(),
@@ -145,7 +167,7 @@ fn beside_the_wire(config: &Config, access: &WireGuard, device: &str) -> Vec<Exp
         },
     });
     out.push(Expectation {
-        breaker: Breaker::OfItsKind,
+        breaker: reassigned(&format!("net/ipv4/conf/{network}/proxy_arp"), "1"),
         id: format!("wireguard:proxied/{network}"),
         level: Level::Two,
         origin: joined.clone(),
@@ -235,4 +257,10 @@ fn nobody_s(config: &Config, access: &WireGuard) -> Option<String> {
 /// `wg show <device> <what>`.
 fn wg(device: &str, what: &str) -> Vec<String> {
     ["wg", "show", device, what].map(str::to_owned).to_vec()
+}
+
+/// The tunnel's profile up again, as at boot: its key handed over by the
+/// keyring and every peer let in -- which mends whatever was taken from it.
+fn again(device: &str) -> String {
+    format!("nmcli connection up {}", quoted(device))
 }

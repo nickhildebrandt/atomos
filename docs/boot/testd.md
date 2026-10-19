@@ -269,8 +269,9 @@ TESTD broken summary 61 failed as they should, 2 did not, 30 without a breaker
 
 `failed` is as it should be: the claim failed while it was broken and held
 again once mended. `held` is a claim that proves nothing, and `unmended` a
-breaker that is wrong; both make the exit status non-zero. `none` is a claim
-with no breaker, and why.
+breaker that is wrong — one that did not mend what it broke, or could not
+break it, as its kind says or by its module's commands; both make the exit
+status non-zero. `none` is a claim with no breaker, and why.
 
 ### As the prober
 
@@ -295,6 +296,11 @@ A wire is a line of its own: the network, the hardware address of the card on
 it, and `tagged` or `untagged`. What it could not stand up is
 `TESTD probed nothing` and why; a claim it could not ask fails, saying
 `not asked:` and why, so that an unasked claim is never a pass.
+
+Handed no claims, it is the world and nothing else — for a machine booted to
+break what it claims ([`atomos test --break`](../cli.md#breaking-what-it-claims)),
+whose networks it stays on: after its summary it goes on serving what it
+serves on each wire until it is stopped.
 
 ## Related
 

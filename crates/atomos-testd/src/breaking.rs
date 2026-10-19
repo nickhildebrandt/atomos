@@ -215,14 +215,12 @@ fn by_its_kind(kind: &str, fields: &[&str]) -> Result<ByItsKind, String> {
     })
 }
 
-/// Break `claim` as its kind says, and how to put it back -- or why its kind
-/// says nothing.
-fn of_its_kind(claim: &Claim) -> Result<Undo, String> {
-    let fields: Vec<&str> = claim.fields.iter().map(String::as_str).collect();
+/// Break a claim as its kind says to, and how to put it back.
+fn applied(planned: ByItsKind) -> Result<Undo, String> {
     let failed = |what: &str, path: &Path, error: std::io::Error| {
         format!("{what} {}: {error}", path.display())
     };
-    match by_its_kind(&claim.kind, &fields)? {
+    match planned {
         ByItsKind::Replaced(path, content) => {
             let was = std::fs::read(&path).map_err(|error| failed("reading", &path, error))?;
             std::fs::write(&path, content).map_err(|error| failed("writing", &path, error))?;
@@ -322,10 +320,18 @@ fn broken(claim: &Claim, declared: Option<&Declared>, patience: Patience) -> Bro
             Ok(()) => Undo::Run(mends.clone()),
             Err(why) => return Broken::Unmended(format!("it could not be broken: {why}")),
         },
-        None => match of_its_kind(claim) {
-            Ok(undo) => undo,
-            Err(why) => return Broken::None(why),
-        },
+        // A kind that says how and a breaking that does not work is a
+        // breaker that is wrong, as a module's script that fails is.
+        None => {
+            let fields: Vec<&str> = claim.fields.iter().map(String::as_str).collect();
+            match by_its_kind(&claim.kind, &fields).map(applied) {
+                Ok(Ok(undo)) => undo,
+                Ok(Err(why)) => {
+                    return Broken::Unmended(format!("it could not be broken: {why}"));
+                }
+                Err(why) => return Broken::None(why),
+            }
+        }
     };
     let held = asked_until(claim, patience.breaking, |answer| {
         !matches!(answer, Answer::Ok)
@@ -606,6 +612,20 @@ mod tests {
                 "{kind}"
             );
         }
+    }
+
+    #[test]
+    fn a_kind_that_says_how_and_cannot_is_a_breaker_that_is_wrong() {
+        // A file nothing may write, as the kernel's files are: the claim's
+        // kind says how to break it, and that does not work.
+        let at = scratch("unwritable");
+        let missing = at.join("not/there").display().to_string();
+        let came = broken(&claim("file-equals", &[&missing, "gw"]), None, QUICK);
+        assert!(
+            matches!(&came, Broken::Unmended(why) if why.starts_with("it could not be broken: ")),
+            "{came:?}"
+        );
+        let _ = std::fs::remove_dir_all(&at);
     }
 
     #[test]

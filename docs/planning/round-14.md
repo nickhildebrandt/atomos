@@ -145,7 +145,9 @@ The CLI and the documentation move beside every layer. The cleanup came first
 ### W7 — WireGuard and DynDNS
 
 - Peer files with the `domain` endpoint, split or full per peer (Q-158,
-  Q-197); the prober as a peer; `clients:` per network (Q-199); the sensor case.
+  Q-197); the prober as a peer, so that `atomos test` asks what only a peer
+  of a WireGuard network of the image's own can (it cannot yet, and says so:
+  not asked); `clients:` per network (Q-199); the sensor case.
 - DynDNS asked by the prober as the provider (Q-169, Q-170).
 
 ### W8 — Apps and build environments

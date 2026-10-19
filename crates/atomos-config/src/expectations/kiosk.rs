@@ -15,7 +15,7 @@
 //! cannot look at its own screen from inside.
 
 use super::services::BASELINE_AS_SYSTEMD_SHOWS;
-use super::{Breaker, Check, Expectation, Level, Origin, quoted};
+use super::{Breaker, Check, Expectation, Level, Origin, Section, dropped_in, quoted};
 use crate::schema::Config;
 use crate::schema::kiosk::{Display, Kiosk, UNIT};
 
@@ -42,7 +42,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     let account = user.value.as_str();
     let as_whom = Origin::declared("kiosk.user", user.defined.line());
     let mut out = vec![Expectation {
-        breaker: Breaker::OfItsKind,
+        breaker: stopped(),
         id: "kiosk:running".to_owned(),
         level: Level::Three,
         origin: Origin::defaulted("kiosk"),
@@ -76,7 +76,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         (None, None) => return out,
     };
     out.push(Expectation {
-        breaker: Breaker::OfItsKind,
+        breaker: stopped(),
         id: "kiosk:shows".to_owned(),
         level: Level::Three,
         origin,
@@ -89,7 +89,8 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         },
     });
     out.push(Expectation {
-        breaker: Breaker::OfItsKind,
+        // Root, by its number, which no account's name is a part of.
+        breaker: dropped_in(&format!("{UNIT}.service"), Section::Service, "User=0\n"),
         id: "kiosk:as".to_owned(),
         level: Level::Three,
         origin: as_whom.clone(),
@@ -194,7 +195,7 @@ fn shown_on(kiosk: &Kiosk, account: &str, program: &str) -> Expectation {
         }
     };
     Expectation {
-        breaker: Breaker::OfItsKind,
+        breaker: stopped(),
         id: "kiosk:display".to_owned(),
         level: Level::Three,
         origin,
@@ -230,12 +231,24 @@ fn hardened(origin: Origin, browser: bool) -> Expectation {
         expected.join(" ")
     );
     Expectation {
-        breaker: Breaker::OfItsKind,
+        breaker: dropped_in(
+            &format!("{UNIT}.service"),
+            Section::Service,
+            "ProtectKernelTunables=no\n",
+        ),
         id: "kiosk:hardened".to_owned(),
         level: Level::Two,
         origin,
         check: Check::CommandSucceeds {
             argv: vec!["sh".to_owned(), "-c".to_owned(), script],
         },
+    }
+}
+
+/// The kiosk stopped, and started again: nothing shown, by nobody.
+fn stopped() -> Breaker {
+    Breaker::Commands {
+        breaks: format!("systemctl stop {UNIT}.service"),
+        mends: format!("systemctl start {UNIT}.service"),
     }
 }

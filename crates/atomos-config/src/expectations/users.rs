@@ -26,7 +26,7 @@ pub(super) fn derive(users: &[User]) -> Vec<Expectation> {
         let origin = Origin::declared("users.name", user.name.defined.line());
 
         out.push(Expectation {
-            breaker: accounts(&format!("userdel {}", quoted(name))),
+            breaker: accounts(&removed(name)),
             id: format!("users:exists/{name}"),
             level: Level::Two,
             origin: origin.clone(),
@@ -79,7 +79,7 @@ pub(super) fn derive(users: &[User]) -> Vec<Expectation> {
         if user.is_a_service() {
             let origin = Origin::declared("users.service", user.service.defined.line());
             out.push(Expectation {
-                breaker: accounts(&format!("usermod -u 4242 {}", quoted(name))),
+                breaker: accounts(&with_field(name, 3, "4242")),
                 id: format!("users:service_id/{name}"),
                 level: Level::Two,
                 origin: origin.clone(),
@@ -95,7 +95,7 @@ pub(super) fn derive(users: &[User]) -> Vec<Expectation> {
                 },
             });
             out.push(Expectation {
-                breaker: accounts(&format!("usermod -d /broken {}", quoted(name))),
+                breaker: accounts(&with_field(name, 6, "/broken")),
                 id: format!("users:service_home/{name}"),
                 level: Level::Two,
                 origin,
@@ -148,7 +148,7 @@ pub(super) fn derive(users: &[User]) -> Vec<Expectation> {
 fn as_a_process(user: &User, origin: &Origin) -> Vec<Expectation> {
     let name = &user.name.value;
     let mut out = vec![Expectation {
-        breaker: accounts(&format!("userdel {}", quoted(name))),
+        breaker: accounts(&removed(name)),
         id: format!("users:runs_as/{name}"),
         level: Level::Three,
         origin: origin.clone(),
@@ -180,6 +180,23 @@ fn as_a_process(user: &User, origin: &Origin) -> Vec<Expectation> {
         });
     }
     out
+}
+
+/// The account gone from the files that say it exists -- written there
+/// rather than by `userdel`, which refuses an account a process runs as.
+fn removed(name: &str) -> String {
+    format!("sed -i '/^{name}:/d' /etc/passwd /etc/shadow")
+}
+
+/// The account's line in `/etc/passwd` with field `field` -- counted from
+/// one, as `awk` counts -- changed to `value`: written there rather than by
+/// `usermod`, which refuses an account a process runs as.
+fn with_field(name: &str, field: usize, value: &str) -> String {
+    format!(
+        "awk -F: -v OFS=: '$1 == \"{name}\" {{ ${field} = \"{value}\" }} {{ print }}' \
+         /etc/passwd > /run/atomos-broken-edit && cat /run/atomos-broken-edit > /etc/passwd && rm \
+         /run/atomos-broken-edit"
+    )
 }
 
 /// A breaker that changes the account database with `command`, and puts the

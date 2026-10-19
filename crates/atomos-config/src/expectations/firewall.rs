@@ -240,7 +240,7 @@ fn narrowing(config: &Config, route: &Route) -> Vec<Expectation> {
     });
     for (named, group) in named {
         out.push(Expectation {
-            breaker: Breaker::OfItsKind,
+            breaker: flushed(),
             id: format!("firewall:only/{pair}/{}", named.value),
             level: Level::Two,
             origin: Origin::declared("firewall.routes.only", named.defined.line()),
@@ -307,7 +307,7 @@ fn limited(
         let name = name(way);
         let way = way.as_str();
         out.push(Expectation {
-            breaker: Breaker::OfItsKind,
+            breaker: flushed(),
             id: format!("{kind}/{subject}/{way}"),
             level: Level::Two,
             origin: origin.clone(),
@@ -319,7 +319,7 @@ fn limited(
             },
         });
         out.push(Expectation {
-            breaker: Breaker::OfItsKind,
+            breaker: flushed(),
             id: format!("{kind}_counts/{subject}/{way}"),
             level: Level::Two,
             origin,
@@ -369,7 +369,7 @@ fn narrowed(config: &Config) -> Vec<Expectation> {
         let named: BTreeSet<Port> = narrowed.iter().flat_map(|route| ports_of(route)).collect();
         let claim =
             |port: Option<Port>, exempt: Vec<Port>, grantors: &[&Route], origin| Expectation {
-                breaker: Breaker::OfItsKind,
+                breaker: flushed(),
                 id: format!(
                     "firewall:narrowed/{from}->{to}/{}",
                     port.map_or_else(|| "any".to_owned(), Port::written)

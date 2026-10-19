@@ -17,65 +17,17 @@ use atomos_config::expectations::{Breaker, derive, wire};
 const SPECIFIED: &str = include_str!("../../../docs/boot/testd.md");
 
 /// The claims, by what their id says before its first `/`, that have no
-/// breaker yet: they hold only on a machine on its wires, with its disks,
-/// which the breaking run does not boot yet. A list that only gets shorter --
-/// one that has its breakers now has to come off it.
+/// breaker yet: they hold only on a machine with hardware no acceptance test
+/// boots -- a graphics card, a sound card, a radio. A list that only gets
+/// shorter: one that has its breakers now has to come off it.
 const NOT_YET: &[&str] = &[
-    "dns:answers_for_the_world",
-    "dns:reaches",
-    "dns:refuses_rebinding",
-    "dns:the_machine_asks_whoever_answers",
     "drivers:amd_graphics",
     "drivers:audio",
     "drivers:intel_graphics",
     "drivers:nvidia_graphics",
     "drivers:wifi",
-    "dyndns:given",
-    "dyndns:learns",
-    "dyndns:reads",
-    "firewall:group_rate",
-    "firewall:group_rate_counts",
-    "firewall:member_rate",
-    "firewall:member_rate_counts",
-    "firewall:narrowed",
-    "firewall:only",
-    "firewall:rate",
-    "firewall:rate_counts",
-    "kiosk:as",
-    "kiosk:display",
-    "kiosk:hardened",
-    "kiosk:running",
-    "kiosk:shows",
-    "networks:address",
-    "networks:configured",
-    "networks:pppoe_authentication",
-    "networks:pppoe_secret_not_in_image",
-    "networks:pppoe_session",
-    "networks:pppoe_user",
-    "networks:public",
-    "networks:secret_from_vault",
-    "networks:up",
-    "networks:vlan",
     "networks:wlan",
     "networks:wlan_secret_not_in_image",
-    "services:isolated",
-    "services:runs_as",
-    "storage:disks",
-    "storage:encrypted",
-    "storage:exists",
-    "storage:integrity",
-    "storage:mounted",
-    "storage:subvol",
-    "time:answers",
-    "vault:held_open",
-    "vault:known_to_networkmanager",
-    "vault:not_opened_halts",
-    "vault:opened_by",
-    "wireguard:keyed",
-    "wireguard:listens",
-    "wireguard:peer",
-    "wireguard:routed",
-    "wireguard:up",
 ];
 
 /// The words in backticks.
@@ -101,12 +53,17 @@ fn needing_no_module() -> BTreeSet<&'static str> {
     kinds
 }
 
-/// Every configuration there is to read: each example, and each block a
-/// module's page shows that checks out.
+/// Every configuration there is to read: each example, each the acceptance
+/// tests boot, the prober's, and each block a module's page shows.
 fn configurations() -> Vec<(String, atomos_config::Config)> {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let mut found = Vec::new();
-    for (directory, extension) in [("examples", "yaml"), ("docs/modules", "md")] {
+    for (directory, extension) in [
+        ("examples", "yaml"),
+        ("crates/atomos-cli/tests/fixtures", "yaml"),
+        ("crates/atomos-cli/src/testing", "yaml"),
+        ("docs/modules", "md"),
+    ] {
         let mut files: Vec<PathBuf> = std::fs::read_dir(root.join(directory))
             .expect("a directory of configurations")
             .flatten()
@@ -122,11 +79,13 @@ fn configurations() -> Vec<(String, atomos_config::Config)> {
             } else {
                 yaml_blocks(&text)
             };
+            // Every one checks out: a pitfall a page shows is fenced
+            // `yaml refused`, which is not read here.
             for (line, block) in blocks {
-                // A pitfall a page shows is refused, and makes no claims.
-                if let Ok(config) = atomos_config::parse(&format!("{name}:{line}"), &block) {
-                    found.push((format!("{name}:{line}"), config));
-                }
+                let at = format!("{name}:{line}");
+                let config = atomos_config::parse(&at, &block)
+                    .unwrap_or_else(|error| panic!("{at} does not check out: {error}"));
+                found.push((at, config));
             }
         }
     }
@@ -170,6 +129,20 @@ fn every_claim_of_every_module_is_broken_by_its_kind_by_its_module_or_says_why_n
                 "unbuilt" => fields[5],
                 kind => kind,
             };
+            // A file the kernel keeps is not one anything writes: its kind
+            // says how to break it, and that cannot work.
+            let kept_by_the_kernel =
+                (kind.starts_with("file-") || kind == "path-is" || kind == "symlink-ends-with")
+                    && ["/proc/", "/sys/"]
+                        .iter()
+                        .any(|kernel| fields[fields.len() - 2].starts_with(kernel));
+            if kept_by_the_kernel {
+                wanting.insert(format!(
+                    "{} ({kind} of a file the kernel keeps), as {name} makes it",
+                    claim.id
+                ));
+                continue;
+            }
             if by_the_daemon.contains(kind) {
                 continue;
             }

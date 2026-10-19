@@ -18,6 +18,9 @@ users:
   - name: ada
     ssh_keys:
       - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyDoNotUse ada@prober
+  # The account a service runs as, and nobody logs in as.
+  - name: tidy
+    service: true
 
 networks:
   - name: uplink
@@ -90,3 +93,9 @@ services:
     isolated: false
     port: 8080
     reachable_from: [private]
+  # One that reaches no network at all, as an account of its own.
+  - name: tidy
+    description: Clears what yesterday left behind
+    command: /usr/bin/busybox sleep 86400
+    isolated: true
+    user: tidy

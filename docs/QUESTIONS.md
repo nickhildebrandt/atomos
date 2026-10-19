@@ -518,3 +518,43 @@ c. **The `log` crate as the facade**, and the logger behind it ours, in
 
 **My recommendation: a**, for the same reason as Q-237's: a responsibility
 every side shares and none owns.
+
+## Q-239 — `atomos test --break`: the breaking run on a machine on its wires
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-10-19 |
+| **Area** | `atomos test`, Q-230, [breakers](planning/breakers.md), [the CLI](cli.md#atomos-test-file) |
+| **Status** | open — built as recommended (a) so that the claims a machine makes on its wires are shown able to fail; taken out again if the answer is b |
+
+The breaking run (Q-230) shows each claim able to fail: a test image booted
+with `atomos.break` breaks every claim that held, asks it again, mends it and
+asks a third time. The acceptance test boots the flagship that way from its
+ESP alone — no wires, no disks, no world — so the claims that hold only on a
+machine on its networks and with its pools (55 kinds of them: addresses,
+sessions, VLANs, upstream DNS, pools, subvolumes, WireGuard, the vault's) never
+hold there and are never broken. `atomos test` is what boots a machine with
+all of that: the prober on every wire, a provider in front of what it dials,
+its disks, a copy of its vault.
+
+The breaking run cannot share a boot with the prober's questions: a claim
+broken inside — a network taken down — would fail what the prober is asking
+at that moment, and the two machines have no way yet to agree on when (that is
+the prober's own breaking run, phase 4 of the plan). So it is a second boot,
+after the first passed, with the prober standing on the wires and asking
+nothing.
+
+a. **An option of `atomos test`, `--break`**: after every claim held, the image
+   is booted once more with `atomos.break`, the prober standing on its wires
+   as the world and asking nothing, and every claim that held is broken,
+   asked, mended and asked again, a line each; the test fails when one held
+   while broken or did not hold again once mended. Twice the time, only when
+   asked for. The acceptance tests use it on the flagship, and anyone can on
+   their own image: a claim that holds whatever the machine does is worth
+   knowing about on any machine.
+b. **Only for the acceptance tests**, through a harness of their own that does
+   what `atomos test` does: no option a user sees, and a second copy of the
+   wiring, the providers and the vault's copy.
+
+**My recommendation: a** — the harness that wires a machine exists once, and a
+user whose image makes a claim that cannot fail learns it the same way we do.

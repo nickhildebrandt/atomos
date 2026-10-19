@@ -515,16 +515,89 @@ pub enum Breaker {
     Unbreakable(&'static str),
 }
 
-/// A breaker that lays `drop_in` over `unit`, where systemd reads it and
-/// nothing writes, and takes it away again (Q-230): the unit keeps running,
-/// and what systemd says of it changes.
-fn dropped_in(unit: &str, drop_in: &str) -> Breaker {
+/// A breaker for a kernel setting held at `value`: another value, and back
+/// (Q-230). `key` as `sysctl` takes it, slashes between its parts where a
+/// device's name may hold a dot.
+fn reassigned(key: &str, value: &str) -> Breaker {
+    let other = match value {
+        "0" | "2" => "1",
+        "1" => "0",
+        "3" => "2",
+        _ => "core",
+    };
+    let assigned = |value: &str| format!("sysctl -q -w {}", quoted(&format!("{key}={value}")));
+    Breaker::Commands {
+        breaks: assigned(other),
+        mends: assigned(value),
+    }
+}
+
+/// A breaker that drops what this machine sends that `matched` -- an
+/// `nftables` match -- in a table of its own beside atomos's, and takes the
+/// table away again (Q-230): the firewall atomos wrote is never touched.
+fn dropped_on_the_way_out(matched: &str) -> Breaker {
+    dropped_on_the_way_out_and(matched, None)
+}
+
+/// [`dropped_on_the_way_out`], and `then` run once the table is there.
+fn dropped_on_the_way_out_and(matched: &str, then: Option<&str>) -> Breaker {
+    let then = then.map_or_else(String::new, |then| format!(" && {then}"));
+    Breaker::Commands {
+        breaks: format!(
+            "nft add table inet atomos_broken && nft add chain inet atomos_broken out '{{ type \
+             filter hook output priority 0; }}' && nft add rule inet atomos_broken out {matched} \
+             drop{then}"
+        ),
+        mends: "nft delete table inet atomos_broken".to_owned(),
+    }
+}
+
+/// A breaker that makes `address` one the machine has no way to, by a rule
+/// asked before every table of routes, and takes the rule away again
+/// (Q-230): no route is touched.
+fn unreachable(address: &str) -> Breaker {
+    let rule = format!("to {address}/32 unreachable priority 1");
+    Breaker::Commands {
+        breaks: format!("ip rule add {rule}"),
+        mends: format!("ip rule del {rule}"),
+    }
+}
+
+/// A breaker that lays an empty filesystem over `path`, which hides what is
+/// mounted there from everything that looks, and takes it away again
+/// (Q-230): what is underneath stays mounted, and whoever holds a file there
+/// keeps it.
+fn covered(path: &str) -> Breaker {
+    let path = quoted(path);
+    Breaker::Commands {
+        breaks: format!("mount -t tmpfs atomos-broken {path}"),
+        mends: format!("umount {path}"),
+    }
+}
+
+/// The section of a unit a breaker's drop-in writes `lines` in.
+#[derive(Debug, Clone, Copy)]
+enum Section {
+    Unit,
+    Service,
+}
+
+/// A breaker that lays a drop-in over `unit`, `lines` in `section`, where
+/// systemd reads it and nothing writes, and takes it away again (Q-230): the
+/// unit keeps running, and what systemd says of it changes. The one place a
+/// claim's breaker writes a unit's section, which no image carries: the
+/// hardening check excepts it.
+fn dropped_in(unit: &str, section: Section, lines: &str) -> Breaker {
+    let header = match section {
+        Section::Unit => "[Unit]",
+        Section::Service => "[Service]",
+    };
     let directory = quoted(&format!("/run/systemd/system/{unit}.d"));
     Breaker::Commands {
         breaks: format!(
             "mkdir -p {directory} && printf %s {} > {directory}/atomos-broken.conf && systemctl \
              daemon-reload",
-            quoted(drop_in)
+            quoted(&format!("{header}\n{lines}"))
         ),
         mends: format!("rm {directory}/atomos-broken.conf && systemctl daemon-reload"),
     }
@@ -538,15 +611,20 @@ fn quoted(word: &str) -> String {
 }
 
 /// That a command, run by `sh`, answers `value` and nothing else: the whole of
-/// what it prints but its last line break, so that a value cannot pass on a
-/// longer one holding it, at either end. `command` is quoted where it needs
-/// to be already.
+/// what it prints, a line, so that a value cannot pass on a longer one
+/// holding it, at either end. A line after it is compared too, since `sh`
+/// drops every line break at the end of what a command says: `value` and an
+/// empty line after it -- a second filesystem's label that has none -- is
+/// not `value`. `command` is quoted where it needs to be already.
 fn answers(command: &str, value: &str) -> Check {
     Check::CommandSucceeds {
         argv: vec![
             "sh".to_owned(),
             "-c".to_owned(),
-            format!("test \"$({command})\" = {}", quoted(value)),
+            format!(
+                "test \"$({command}; echo .)\" = {}",
+                quoted(&format!("{value}\n."))
+            ),
         ],
     }
 }

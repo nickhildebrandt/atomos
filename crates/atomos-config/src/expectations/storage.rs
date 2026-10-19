@@ -12,8 +12,13 @@
 //! devices are LUKS; not declaring it produces the claim that they are not, so
 //! that "we thought this pool was encrypted" is a question a test can answer.
 
-use super::{Breaker, Check, Expectation, Level, Origin, quoted};
+use super::{Breaker, Check, Expectation, Level, Origin, answers, covered, quoted};
 use crate::schema::{Config, Mounted, Pool};
+
+/// Why a pool's label is not broken: what is mounted from its disks is
+/// mounted by it, and systemd takes a mount away with its device.
+const LABELLED: &str = "the label the pool's disks carry, which what is mounted from them is \
+                        mounted by: changed to break the claim, systemd would unmount it";
 
 /// Four claims per pool, plus two per subvolume -- each where it is mounted,
 /// by its own `mount` or by the service that keeps its state on it.
@@ -37,7 +42,7 @@ fn pool_claims(pool: &Pool, first: Option<&str>) -> Vec<Expectation> {
 
     let mut out = vec![
         Expectation {
-            breaker: Breaker::OfItsKind,
+            breaker: Breaker::Unbreakable(LABELLED),
             id: format!("storage:exists/{name}"),
             level: Level::Two,
             origin: origin.clone(),
@@ -53,7 +58,10 @@ fn pool_claims(pool: &Pool, first: Option<&str>) -> Vec<Expectation> {
             },
         },
         Expectation {
-            breaker: Breaker::OfItsKind,
+            breaker: Breaker::Unbreakable(
+                "how many disks the pool spans: one taken out of it to break the claim, the pool \
+                 would be rewritten without it",
+            ),
             id: format!("storage:disks/{name}"),
             level: Level::Three,
             origin: Origin::declared("storage.pools.disks", pool.disks.defined.line()),
@@ -89,7 +97,10 @@ fn pool_claims(pool: &Pool, first: Option<&str>) -> Vec<Expectation> {
     // step refuses a pool with none, which would have no mount point to ask.
     out.extend(first.map(|first| {
         Expectation {
-            breaker: Breaker::OfItsKind,
+            breaker: Breaker::Unbreakable(
+                "how the pool keeps its data, mirrored or not: converted to break the claim, \
+                 every block would be written again",
+            ),
             id: format!("storage:integrity/{name}"),
             level: Level::Three,
             origin: integrity_origin,
@@ -112,7 +123,9 @@ fn pool_claims(pool: &Pool, first: Option<&str>) -> Vec<Expectation> {
     }));
 
     out.push(Expectation {
-        breaker: Breaker::OfItsKind,
+        breaker: Breaker::Unbreakable(
+            "whether the pool's disks are encrypted, which only making the pool again changes",
+        ),
         id: format!("storage:encrypted/{name}"),
         level: Level::Three,
         origin: Origin::written(
@@ -148,7 +161,7 @@ fn subvolume_claims(one: &Mounted<'_>) -> Vec<Expectation> {
     let (subvolume, mount) = (one.subvolume, &one.path);
     vec![
         Expectation {
-            breaker: Breaker::OfItsKind,
+            breaker: covered(mount),
             id: format!("storage:mounted{mount}"),
             level: Level::Three,
             // Where the configuration says where it goes: its own mount, or
@@ -158,13 +171,12 @@ fn subvolume_claims(one: &Mounted<'_>) -> Vec<Expectation> {
             } else {
                 Origin::declared("storage.pools.subvolumes.mount", one.said.line)
             },
-            check: Check::CommandOutputContains {
-                argv: findmnt(mount, "FSTYPE"),
-                needle: "btrfs".to_owned(),
-            },
+            // What is mounted there last, which is what everything that
+            // looks there sees: another filesystem laid over the pool hides it.
+            check: answers(&visible(mount, "FSTYPE"), "btrfs"),
         },
         Expectation {
-            breaker: Breaker::OfItsKind,
+            breaker: covered(mount),
             id: format!("storage:subvol{mount}"),
             level: Level::Three,
             origin: Origin::declared(
@@ -178,8 +190,8 @@ fn subvolume_claims(one: &Mounted<'_>) -> Vec<Expectation> {
                     "sh".to_owned(),
                     "-c".to_owned(),
                     format!(
-                        "findmnt -n -o OPTIONS {} | tr , '\\n' | grep -qx {}",
-                        quoted(mount),
+                        "{} | tr , '\\n' | grep -qx {}",
+                        visible(mount, "OPTIONS"),
                         quoted(&format!("subvol=/{}", subvolume.name.value))
                     ),
                 ],
@@ -188,12 +200,11 @@ fn subvolume_claims(one: &Mounted<'_>) -> Vec<Expectation> {
     ]
 }
 
-fn findmnt(mount: &str, field: &str) -> Vec<String> {
-    vec![
-        "findmnt".to_owned(),
-        "-n".to_owned(),
-        "-o".to_owned(),
-        field.to_owned(),
-        mount.to_owned(),
-    ]
+/// What `findmnt` says of the filesystem mounted at `mount` last -- the one
+/// that is seen there -- as a command `sh` runs.
+fn visible(mount: &str, field: &str) -> String {
+    format!(
+        "findmnt --noheadings --output {field} --mountpoint {} | tail -n 1",
+        quoted(mount)
+    )
 }

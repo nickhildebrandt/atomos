@@ -151,7 +151,10 @@ specification](../boot/testd.md#how-each-claim-is-broken)) when its module
 gives no commands and no reason. The acceptance test
 `every_claim_the_flagship_makes_fails_when_broken` boots the flagship example
 with every claim broken in turn: none may hold while broken, every breaker
-must mend what it broke, and none may be without one.
+must mend what it broke, and none may be without one. The acceptance tests
+that run `atomos test` run it with `--break` (Q-239), which breaks what a
+machine claims on its wires and with its disks, and the runner's boots its
+disk a second time to break its mounts and its kiosk.
 
 ## Related
 

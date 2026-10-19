@@ -654,6 +654,35 @@ What the provider saw is kept beside what both machines said when a claim does
 not hold. A network that dials on a wire it shares with another is refused: the
 provider stands on a wire of its own.
 
+### Breaking what it claims
+
+With `--break`, once every claim held, the image is booted a second time to
+show that each could have failed (Q-230, Q-239): a claim that holds whatever
+the machine does costs a boot and proves nothing. The image made for this boot
+carries `atomos.break` on its command line: its daemon answers every claim as
+before, then breaks each that held — as its kind is, or by the commands its
+module wrote beside it — asks it again, which must fail, mends it, and asks a
+third time, which must hold ([breakers](planning/breakers.md)). The prober
+stands on every wire as the world and asks nothing meanwhile, since what it
+would ask is broken from inside. A line each as it comes, and a summary:
+
+```
+Break what gw.qcow2 claims · 4 steps
+ ✓ [1/4] Start the prober on 3 wires, asking nothing                                           6.1 s
+ ✓ [2/4] Start gw.qcow2 again                                                                  0.0 s
+ ✓ [3/4] Wait for its answers                                                                 17.2 s
+     ✓ system:hostname/live [system.hostname:4]
+     ✗ services:running/intranet [services.name:31]: it held while it was broken
+     - hardening:kexec [hardening:-]: a latch the kernel keeps once set: cleared to break the claim, it would not set again without a reboot
+     ...
+ ✗ [4/4] Break each claim that held, ask it, mend it and ask it again                       1 min 52 s
+```
+
+`✓` is a claim that failed while broken and held again once mended, as it
+should; `✗` one that held while broken, or did not hold again once mended —
+either fails the command; `-` one nothing broke, and why. The claims the
+prober asks are not broken yet. The JUnit report is the first boot's.
+
 **What boots is the image made from it for a test** (Q-184): its stub, its
 kernel and its root filesystem as they are, its command line the test
 fitting's — the serial console, the journal on it, the rescue shell — and the
@@ -695,6 +724,7 @@ that is removed.
 | `--cache <dir>` | Where the prober is built and kept, and a run's files; the user cache when not said |
 | `--init <file>`, `--testd <file>` | The init the prober is built with, and the daemon laid over it and over the image; beside this program when not said |
 | `--report junit=<file>` | JUnit's XML of every claim and its answer, for a CI to read |
+| `--break` | Once every claim held, boot the image again and [break each](#breaking-what-it-claims) |
 | `--vault <file>` | For an image whose vault opens at boot: the vault it was built with, of which the test opens a copy (Q-170) |
 | `--keyring`, `--dyndns`, `--keys`, `--settings` | For a configuration, what [`atomos build`](#atomos-build-config) takes them for |
 

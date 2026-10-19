@@ -38,7 +38,11 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         .filter(|network| network.role.value == Role::Provider)
         .filter_map(|network| {
             parse_cidr(&network.address.value).map(|(octets, _)| Expectation {
-                breaker: Breaker::OfItsKind,
+                // Every client refused, and the configuration read again.
+                breaker: Breaker::Commands {
+                    breaks: "chronyc deny all".to_owned(),
+                    mends: "systemctl restart chrony.service".to_owned(),
+                },
                 id: format!("time:answers/{}", network.name.value),
                 level: Level::Three,
                 origin: Origin::declared("networks.role", network.role.defined.line()),

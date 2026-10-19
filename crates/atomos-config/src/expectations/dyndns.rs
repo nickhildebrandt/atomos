@@ -15,7 +15,7 @@
 //! That the service runs, and under its ceiling, is the hardening's claim
 //! (`hardening:confined/atomos-dyndns.service`).
 
-use super::{Breaker, Check, Expectation, Level, Origin};
+use super::{Breaker, Check, Expectation, Level, Origin, covered, quoted};
 use crate::schema::Config;
 use crate::schema::dyndns::{CREDENTIAL, Dyndns, Protocol, UNIT};
 
@@ -90,7 +90,10 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
 /// One setting, as the program says it read it.
 fn said(id: &str, (field, line): (&str, u64), needle: String) -> Expectation {
     Expectation {
-        breaker: Breaker::OfItsKind,
+        breaker: Breaker::Unbreakable(
+            "what the program said in this boot's journal when it started, which the journal \
+             keeps until the machine starts again",
+        ),
         id: format!("dyndns:reads/{id}"),
         level: Level::Three,
         origin: Origin::declared(field, line),
@@ -139,7 +142,13 @@ fn account(dyndns: &Dyndns) -> (Option<Expectation>, Option<(&'static str, u64)>
 /// not a guess.
 fn learned(name: &str, line: u64) -> Expectation {
     Expectation {
-        breaker: Breaker::OfItsKind,
+        // No address on the network at all -- its connection down -- and up
+        // again, which gives it the one it had: a session's address taken
+        // from under it would leave the session half there.
+        breaker: Breaker::Commands {
+            breaks: format!("nmcli connection down {}", quoted(name)),
+            mends: format!("nmcli connection up {}", quoted(name)),
+        },
         id: format!("dyndns:learns/{name}"),
         level: Level::Three,
         origin: Origin::declared("networks.public", line),
@@ -162,7 +171,7 @@ fn learned(name: &str, line: u64) -> Expectation {
 /// directory: whether it is the provider's is the provider's to say.
 fn given((field, line): (&str, u64)) -> Expectation {
     Expectation {
-        breaker: Breaker::OfItsKind,
+        breaker: covered(&format!("/run/credentials/{UNIT}")),
         id: "dyndns:given".to_owned(),
         level: Level::Three,
         origin: Origin::declared(field, line),

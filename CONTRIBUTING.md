@@ -2492,10 +2492,10 @@ acceptance tests, `atomos-testd/src/answer.rs` runs a command inside a test
 image when a test asks it to, and `atomos-engine/src/deliver.rs` writes the
 test daemon's unit without the hardening baseline into a test image's own
 layer only, because a checker the baseline confines would answer a different
-question. And `atomos-config/src/expectations/services.rs` and `hardening.rs`
-write the drop-ins their claims' breakers lay over a unit on a machine under
-test for a moment and take away again (Q-230): a script a test runs, which no
-image carries. Adding an allowlist entry is a visible diff in
+question. And `atomos-config/src/expectations/mod.rs` writes the drop-ins
+every claim's breaker lays over a unit on a machine under test for a moment
+and takes away again (Q-230), in one place for all of them: a script a test
+runs, which no image carries. Adding an allowlist entry is a visible diff in
 `ci/run-all.sh`, which is the point.
 
 ## §16 Applicability

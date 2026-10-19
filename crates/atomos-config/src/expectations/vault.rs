@@ -9,12 +9,17 @@
 //! so a configuration that says `tpm` claims nothing here, and its summary says
 //! the vault is not opened at boot.
 
-use super::{Breaker, Check, Expectation, Level, Origin};
+use super::{Breaker, Check, Expectation, Level, Origin, Section, dropped_in};
 use crate::schema::Config;
 use crate::schema::vault::{PROGRAM, RUNTIME_MOUNT, RUNTIME_SUBVOLUME};
 
 /// The unit that opens the vault and holds it.
 const KEYRING: &str = "atomos-keyring.service";
+
+/// Why what the keyring says of itself is not broken.
+const SAID_ONCE: &str = "what the keyring says once it opened the vault: stopped to break the \
+                         claim, it would want the vault's passphrase again to say it, and \
+                         nothing on the machine has it";
 
 /// The vault is open, opened only the way the configuration says, and a vault
 /// that does not open stops the machine.
@@ -39,7 +44,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     };
     let mut claims = vec![
         Expectation {
-            breaker: Breaker::OfItsKind,
+            breaker: Breaker::Unbreakable(SAID_ONCE),
             id: format!("vault:held_open/{}", way.as_str()),
             // The keyring says so once the vault opened, and not before: what
             // waits for it waits for an open vault.
@@ -48,7 +53,11 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
             check: shows("StatusText", "StatusText=The vault is open,".to_owned()),
         },
         Expectation {
-            breaker: Breaker::OfItsKind,
+            breaker: dropped_in(
+                KEYRING,
+                Section::Service,
+                "ExecStart=\nExecStart=/bin/true broken\n",
+            ),
             id: format!("vault:opened_by/{}", way.as_str()),
             level: Level::Two,
             origin: origin(),
@@ -66,7 +75,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
             ),
         },
         Expectation {
-            breaker: Breaker::OfItsKind,
+            breaker: dropped_in(KEYRING, Section::Unit, "FailureAction=none\n"),
             // No other way to fall back to: a vault that does not open stops
             // the machine, with the reason on its console (§6a).
             id: format!("vault:not_opened_halts/{}", way.as_str()),
@@ -92,7 +101,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     if let Some(pool) = config.runtime_vault_pool() {
         let origin = || Origin::declared("storage.pools", pool.name.defined.line());
         claims.push(Expectation {
-            breaker: Breaker::OfItsKind,
+            breaker: Breaker::Unbreakable(SAID_ONCE),
             id: "vault:runtime_kept".to_owned(),
             level: Level::Three,
             origin: origin(),
@@ -115,7 +124,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     }
     if let Some((field, line)) = secret {
         claims.push(Expectation {
-            breaker: Breaker::OfItsKind,
+            breaker: Breaker::Unbreakable(SAID_ONCE),
             id: "vault:known_to_networkmanager".to_owned(),
             level: Level::Three,
             origin: Origin::declared(field, line),

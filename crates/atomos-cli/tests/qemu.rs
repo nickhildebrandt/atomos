@@ -907,6 +907,36 @@ fn a_virtual_machine_boots_from_the_disk_it_was_built_as() {
         left > made,
         "the kernel committed to the pool: generation {made} when made, {left} when left"
     );
+
+    // Booted once more, made to break what it claims (Q-230): its pool's
+    // mounts, the filesystems somebody else made, the kiosk on its console.
+    broken_again(&file, &[&cache, &scratch], &at);
+}
+
+/// A machine built as a disk, booted once more from a disk around the image
+/// made from it to break what it claims (Q-230), with the disks `beside` it:
+/// each claim that held broken, asked, mended and asked again, as it should.
+fn broken_again(file: &Path, beside: &[&Path], at: &Path) {
+    let breaking = at.join("breaking.qcow2");
+    around(
+        &breaking,
+        &atomos_engine::deliver::tested(
+            &atomos_image::read::image(file)
+                .unwrap_or_else(|why| panic!("the disk: {why}"))
+                .uki,
+            &std::fs::read(shipped("atomos-testd")).expect("the daemon"),
+            atomos_engine::deliver::TestParts {
+                shadow: None,
+                breaking: true,
+            },
+        )
+        .unwrap_or_else(|why| panic!("the image made from it to break it: {why}")),
+    );
+    let machine =
+        Machine::boot_disk_beside(&Firmware::find(), tested(file, &breaking), beside, at, 2048);
+    broke_as_it_should(&plain(
+        &machine.until(&["TESTD broken summary"], Duration::from_mins(15)),
+    ));
 }
 
 /// The second partition of a qcow2 disk -- a virtual machine's first pool --
@@ -1680,7 +1710,12 @@ fn vaulted(at: &Path, named: &str, changed: impl FnOnce(String) -> String) -> Pa
         &["vault".as_ref(), "set".as_ref(), named, "isp".as_ref()],
         &[PASSPHRASE, "the ISP's password"],
     );
-    for network in ["vpn", "office"] {
+    // A server key for each WireGuard access the configuration still has.
+    let written = std::fs::read_to_string(&configuration).expect("the configuration");
+    for network in ["vpn", "office"]
+        .into_iter()
+        .filter(|network| written.contains(&format!("  - network: {network}\n")))
+    {
         atomos_typed(
             &[
                 "vault".as_ref(),
@@ -1843,7 +1878,30 @@ fn a_virtual_machine_opens_its_vault_from_its_hypervisor() {
         "{}",
         tail(&said)
     );
+
+    // And as `atomos test` tests it, booted twice -- the second time to
+    // break what it claims (Q-239): the tunnel beside the office's wire, the
+    // program that keeps its domain, the session and the keyring, each mended
+    // again. Without the network of its own WireGuard makes: the prober is no
+    // peer of it yet, so what only a peer asks would not be asked (W7).
+    let beside = vaulted(&at, "beside.atomos.yaml", |fixture| {
+        assert!(
+            fixture.contains(VPN_NETWORK) && fixture.contains(VPN_ACCESS),
+            "the fixture's network of its own"
+        );
+        fixture.replace(VPN_NETWORK, "").replace(VPN_ACCESS, "")
+    });
+    let (said, passed) = atomos_test_told(&beside, &at, &["--yes", "--break"], &[PASSPHRASE]);
+    assert!(passed, "the claims did not all hold:\n{said}");
+    assert!(said.contains("Breaking passed"), "{said}");
 }
+
+/// The vaulted fixture's own VPN network, and the access to it: taken out
+/// where the prober has to stand on every network.
+const VPN_NETWORK: &str = "  - name: vpn\n    role: provider\n    address: 10.99.0.1/24\n";
+const VPN_ACCESS: &str = "  - network: vpn\n    peers:\n      - name: sensor-hall\n        \
+                          address: 10.99.0.2\n        key: \
+                          AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\n";
 
 /// A virtual machine that keeps its SSH host key in its vault.
 const KEPT_CONFIGURATION: &str = "tests/fixtures/kept.atomos.yaml";
@@ -2550,9 +2608,12 @@ fn atomos_test_answers_every_claim_an_image_carries_and_fails_on_an_untrue_one()
     built(&at, GATEWAY_CONFIGURATION, false, None);
     let image = output(&at, "qcow2");
     let before = std::fs::read(&image).expect("the image");
-    let (said, passed) = atomos_test(&image, &at);
+    let (said, passed) = atomos_test_told(&image, &at, &["--break"], &[]);
     assert!(passed, "the gateway's claims did not all hold:\n{said}");
     assert!(said.contains("Test passed"), "{said}");
+    // And booted again to break each, with the prober as its world (Q-239):
+    // every claim that held fails while broken and holds once mended.
+    assert!(said.contains("Breaking passed"), "{said}");
     assert!(
         said.contains("from inside, by its daemon, and from its 4 networks"),
         "{said}"
@@ -2776,8 +2837,12 @@ fn atomos_test_opens_a_copy_of_the_vault_and_never_the_operator_s() {
         );
         let vault = configuration.with_extension("vault");
         let before = std::fs::read(&vault).expect("the vault");
-        let (said, passed) = atomos_test_told(&configuration, &at, &["--yes"], &[PASSPHRASE]);
+        // Booted twice, the second time to break what it claims: handed the
+        // copy again, its pools and the keyring's claims broken and mended.
+        let (said, passed) =
+            atomos_test_told(&configuration, &at, &["--yes", "--break"], &[PASSPHRASE]);
         assert!(passed, "{unlock}: the claims did not all hold:\n{said}");
+        assert!(said.contains("Breaking passed"), "{unlock}: {said}");
         for claim in ["vault:held_open", "vault:opened_by"] {
             assert!(
                 said.contains(&format!("\u{2713} {claim}/{unlock} [")),
@@ -2827,12 +2892,16 @@ fn atomos_test_stands_a_provider_in_front_of_a_network_the_image_dials() {
         ],
         &[PASSPHRASE, "the ISP's password"],
     );
-    let (said, passed) = atomos_test_told(&configuration, &at, &["--yes"], &[PASSPHRASE]);
+    let (said, passed) =
+        atomos_test_told(&configuration, &at, &["--yes", "--break"], &[PASSPHRASE]);
     assert!(passed, "the claims did not all hold:\n{said}");
     assert!(
         said.contains("from inside, by its daemon, and from its 1 networks"),
         "{said}"
     );
+    // And booted again to break each, the provider in front of it again:
+    // the session taken down fails its claims, and is dialed again.
+    assert!(said.contains("Breaking passed"), "{said}");
     assert!(said.contains("Not asked  0"), "{said}");
     // The session up with what the vault holds; asked from beyond the
     // provider once it is; and the machine told to ask names of the name
@@ -2874,8 +2943,15 @@ fn every_claim_the_flagship_makes_fails_when_broken() {
     std::fs::write(at.join("esp/EFI/BOOT/BOOTX64.EFI"), &fitted).expect("a writable ESP");
     let machine = Machine::boot(&Firmware::find(), &at.join("esp"), &at);
     let said = plain(&machine.until(&["TESTD broken summary"], Duration::from_mins(15)));
+    broke_as_it_should(&said);
+}
+
+/// That a machine booted to break what it claims (Q-230) said so of each, and
+/// as it should: none held while broken, none was left unmended, and none
+/// was without a breaker -- a claim its module says is unbreakable says why.
+fn broke_as_it_should(said: &str) {
     // Once each: the journal says on the console again what the daemon said.
-    let lines: Vec<&str> = reported(&said)
+    let lines: Vec<&str> = reported(said)
         .into_iter()
         .filter(|line| line.starts_with("TESTD broken "))
         .collect::<std::collections::BTreeSet<_>>()
@@ -2886,7 +2962,7 @@ fn every_claim_the_flagship_makes_fails_when_broken() {
             .iter()
             .any(|line| line.starts_with("TESTD broken summary ")),
         "the breaking run did not end:\n{}",
-        tail(&said)
+        tail(said)
     );
     // For whoever runs it by hand, with --nocapture: what was broken how.
     println!("{}", lines.join("\n"));

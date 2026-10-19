@@ -71,7 +71,10 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     // because that is what the kernel was actually started with.
     if target == Target::Vm {
         out.push(Expectation {
-            breaker: Breaker::OfItsKind,
+            breaker: Breaker::Unbreakable(
+                "the command line the kernel was started with, which nothing changes while it \
+                 runs",
+            ),
             id: "target:vm/serial_console".to_owned(),
             level: Level::Two,
             origin,
@@ -106,7 +109,10 @@ fn partitions(config: &Config) -> Vec<Expectation> {
             let bytes = crate::schema::vm::size_of(&size.value)?;
             let number = index + 2;
             Some(Expectation {
-                breaker: Breaker::OfItsKind,
+                breaker: Breaker::Unbreakable(
+                    "the partition its pool is on: made smaller to break the claim, it would \
+                     take the pool's data with it",
+                ),
                 id: format!("target:vm/partition/{}", pool.name.value),
                 level: Level::Two,
                 origin: Origin::declared("vm.pools", size.defined.line()),

@@ -11,7 +11,9 @@
 //! network handed out is a machine that talks to a resolver nobody chose, and
 //! nothing about it looks wrong.
 
-use super::{Breaker, Check, Expectation, Level, Origin};
+use super::{
+    Breaker, Check, Expectation, Level, Origin, dropped_on_the_way_out, dropped_on_the_way_out_and,
+};
 use crate::schema::{Config, Role};
 
 /// A name the world answers with an address of a private network, as a
@@ -23,6 +25,10 @@ const REBINDING: &str = "rebinding.example";
 
 /// What it answers with.
 const REBINDING_ANSWER: &str = "192.168.1.5";
+
+/// Where a breaker tells dnsmasq something for a moment: read after what
+/// atomos wrote.
+const BROKEN_DNSMASQ: &str = "/etc/dnsmasq.d/zz-atomos-broken.conf";
 
 /// Where this machine asks, and where it does not.
 pub(super) fn derive(config: &Config) -> Vec<Expectation> {
@@ -58,7 +64,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         // this machine reach that resolver" is a question about the machine's
         // own network and not about the one the build ran on.
         out.push(Expectation {
-            breaker: Breaker::OfItsKind,
+            breaker: dropped_on_the_way_out(&format!("ip daddr {address} udp dport 53")),
             id: format!("dns:reaches/{address}"),
             level: Level::Four,
             origin,
@@ -104,7 +110,15 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     // not exist, which is an answer from the world too.
     if dns.asks_only_the_internet() {
         out.push(Expectation {
-            breaker: Breaker::OfItsKind,
+            // The name let through as one the resolver may rebind, read
+            // after what atomos wrote.
+            breaker: Breaker::Commands {
+                breaks: format!(
+                    "printf 'rebind-domain-ok=/{REBINDING}/\\n' > {BROKEN_DNSMASQ} && systemctl \
+                     restart dnsmasq.service"
+                ),
+                mends: format!("rm {BROKEN_DNSMASQ} && systemctl restart dnsmasq.service"),
+            },
             id: "dns:refuses_rebinding".to_owned(),
             level: Level::Four,
             origin: block.clone(),
@@ -123,7 +137,12 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     }
 
     out.push(Expectation {
-        breaker: Breaker::OfItsKind,
+        // Nothing asked beyond the machine reaches anyone, and what the
+        // resolver remembers forgotten.
+        breaker: dropped_on_the_way_out_and(
+            "oifname != \"lo\" udp dport 53",
+            Some("systemctl kill --signal=HUP dnsmasq.service"),
+        ),
         id: "dns:answers_for_the_world".to_owned(),
         level: Level::Four,
         origin: block,
@@ -196,7 +215,7 @@ fn itself(config: &Config) -> Vec<Expectation> {
             return told;
         };
         told.push(Expectation {
-            breaker: Breaker::OfItsKind,
+            breaker: dropped_on_the_way_out("udp dport 53"),
             id: "dns:the_machine_asks_whoever_answers".to_owned(),
             level: Level::Four,
             origin,

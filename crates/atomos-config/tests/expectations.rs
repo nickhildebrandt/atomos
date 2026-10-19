@@ -1213,14 +1213,17 @@ fn a_subvolume_claims_both_its_filesystem_and_its_identity() {
         .find(|e| e.id == "storage:subvol/var/lib/postgresql")
         .expect("the subvolume claim");
     // One mount option matched whole: "subvol=/postgres" is inside
-    // "subvol=/postgres_old", and mounting the wrong subvolume is silent.
+    // "subvol=/postgres_old", and mounting the wrong subvolume is silent. Of
+    // the filesystem seen there, mounted last: one laid over the subvolume
+    // hides it.
     assert_eq!(
         subvol.check,
         Check::CommandSucceeds {
             argv: argv(&[
                 "sh",
                 "-c",
-                "findmnt -n -o OPTIONS '/var/lib/postgresql' | tr , '\\n' | grep -qx 'subvol=/postgres'",
+                "findmnt --noheadings --output OPTIONS --mountpoint '/var/lib/postgresql' | tail \
+                 -n 1 | tr , '\\n' | grep -qx 'subvol=/postgres'",
             ]),
         }
     );
@@ -3808,5 +3811,34 @@ fn each_network_this_machine_runs_claims_whether_its_clients_reach_each_other() 
             argv: argv(&["nft", "list", "ruleset"]),
             needle: rule,
         }
+    );
+}
+
+#[test]
+fn a_network_s_address_is_broken_by_another_one_whatever_it_is() {
+    // The address a breaker lays over a profile's (Q-230) is never the one
+    // the profile has: the one it takes otherwise is taken already here.
+    let breaks = |address: &str| {
+        let expectations = derive(&config(&format!(
+            "name: gw\nnetworks:\n  - name: lab\n    role: consumer\n    address: {address}\n"
+        )));
+        let claim = expectations
+            .iter()
+            .find(|e| e.id == "networks:address/lab")
+            .expect("the address claim");
+        match &claim.breaker {
+            atomos_config::expectations::Breaker::Commands { breaks, .. } => breaks.clone(),
+            other => panic!("a breaker of its module's: {other:?}"),
+        }
+    };
+    assert!(
+        breaks("10.1.2.3/24").contains("ipv4.addresses 198.51.100.254/32"),
+        "{}",
+        breaks("10.1.2.3/24")
+    );
+    assert!(
+        breaks("198.51.100.254/32").contains("ipv4.addresses 198.51.100.253/32"),
+        "{}",
+        breaks("198.51.100.254/32")
     );
 }

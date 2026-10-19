@@ -8,7 +8,7 @@
 //! is reachable from exactly the networks named — and from no others — is the
 //! claim nothing else makes.
 
-use super::{Breaker, Check, Expectation, Level, Origin, PathKind, dropped_in, quoted};
+use super::{Breaker, Check, Expectation, Level, Origin, PathKind, Section, dropped_in, quoted};
 use crate::schema::{Config, Port, Service};
 
 /// Everything the declared services claim.
@@ -57,7 +57,8 @@ fn one(config: &Config, service: &Service) -> Vec<Expectation> {
         Expectation {
             breaker: dropped_in(
                 &format!("{name}.service"),
-                "[Service]\nExecStart=\nExecStart=/bin/true broken\n",
+                Section::Service,
+                "ExecStart=\nExecStart=/bin/true broken\n",
             ),
             id: format!("services:command/{name}"),
             level: Level::Two,
@@ -71,7 +72,8 @@ fn one(config: &Config, service: &Service) -> Vec<Expectation> {
         Expectation {
             breaker: dropped_in(
                 &format!("{name}.service"),
-                "[Unit]\nDescription=broken by a test\n",
+                Section::Unit,
+                "Description=broken by a test\n",
             ),
             id: format!("services:description/{name}"),
             level: Level::Two,
@@ -102,27 +104,7 @@ fn one(config: &Config, service: &Service) -> Vec<Expectation> {
 
     out.push(hardened(service));
     out.extend(runs_as(service));
-
-    // An isolated service has no network, which is checkable from inside: a
-    // service with a network namespace of its own cannot see the machine's
-    // interfaces.
-    if service.isolated.value {
-        out.push(Expectation {
-            breaker: Breaker::OfItsKind,
-            id: format!("services:isolated/{name}"),
-            level: Level::Three,
-            origin: Origin::declared("services.isolated", service.isolated.defined.line()),
-            check: Check::CommandOutputExcludes {
-                argv: vec![
-                    "systemctl".to_owned(),
-                    "show".to_owned(),
-                    "--property=PrivateNetwork".to_owned(),
-                    format!("{name}.service"),
-                ],
-                needle: "PrivateNetwork=no".to_owned(),
-            },
-        });
-    }
+    out.extend(isolated(service));
 
     // With no user named, systemd runs the service as one it makes up and
     // keeps the state under /var/lib/private, with /var/lib/<name> a link to
@@ -215,7 +197,8 @@ fn hardened(service: &Service) -> Expectation {
         // overrules a drop-in that turns it off -- the claim would hold.
         breaker: dropped_in(
             &format!("{name}.service"),
-            "[Service]\nProtectKernelTunables=no\n",
+            Section::Service,
+            "ProtectKernelTunables=no\n",
         ),
         id: format!("services:hardened/{name}"),
         level: Level::Two,
@@ -229,6 +212,32 @@ fn hardened(service: &Service) -> Expectation {
     }
 }
 
+/// An isolated service has no network, which is checkable from inside: a
+/// service with a network namespace of its own cannot see the machine's
+/// interfaces.
+fn isolated(service: &Service) -> Option<Expectation> {
+    let name = &service.name.value;
+    service.isolated.value.then(|| Expectation {
+        breaker: dropped_in(
+            &format!("{name}.service"),
+            Section::Service,
+            "PrivateNetwork=no\n",
+        ),
+        id: format!("services:isolated/{name}"),
+        level: Level::Three,
+        origin: Origin::declared("services.isolated", service.isolated.defined.line()),
+        check: Check::CommandOutputExcludes {
+            argv: vec![
+                "systemctl".to_owned(),
+                "show".to_owned(),
+                "--property=PrivateNetwork".to_owned(),
+                format!("{name}.service"),
+            ],
+            needle: "PrivateNetwork=no".to_owned(),
+        },
+    })
+}
+
 /// Who the service runs as, asked of systemd rather than of the unit file.
 ///
 /// A service whose `User=` was written and not applied is a service running as
@@ -240,7 +249,9 @@ fn runs_as(service: &crate::schema::Service) -> Vec<Expectation> {
     };
     let name = &service.name.value;
     vec![Expectation {
-        breaker: Breaker::OfItsKind,
+        // Root, by its number: no account's name begins with a digit, so no
+        // name the claim asks for is a part of it.
+        breaker: dropped_in(&format!("{name}.service"), Section::Service, "User=0\n"),
         id: format!("services:runs_as/{name}"),
         level: Level::Three,
         origin: Origin::declared("services.user", user.defined.line()),

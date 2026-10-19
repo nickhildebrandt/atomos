@@ -943,10 +943,12 @@ machine runs.
   up to it. **Built so far**: the golden cases; the breakers
   ([breakers](breakers.md)) — every claim carries one, the daemon breaks each
   that held on a boot that asks it to, a claim's kind breaks what a file says,
-  and every module the flagship uses breaks what its commands answer, so that
-  none of the flagship's claims is without a breaker or a reason; a unit test
-  holds every module's claims to it, listing those that hold only on a
-  machine on its wires until the breaking run boots one.
+  and every module breaks what its commands answer, so that no claim is
+  without a breaker or a reason but those about hardware no acceptance test
+  boots; `atomos test --break` (Q-239) breaks what a machine claims on its
+  wires and with its disks, and the acceptance tests run it on every fixture
+  they boot through `atomos test`; a unit test holds every module's claims to
+  it ([breakers](breakers.md), with what breaking found).
 - **The analyses are taken**: A1's proposals — the module contract, breakers,
   golden files, a pairwise generator over the schema, the environment as
   code, acceptance tests in parallel, test times measured, mutation tests,

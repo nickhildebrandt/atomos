@@ -422,6 +422,7 @@ fn build_and_test(
                 // The vault the build carried, beside the configuration.
                 vault: Some(&vault::beside(config)),
                 asking,
+                breaking: false,
                 building: *asked,
             },
             output,
@@ -442,6 +443,7 @@ fn test(arguments: &TestArguments, yes: bool, output: &Output) -> Result<()> {
         init,
         testd,
         report,
+        breaking,
         vault,
         keyring,
         dyndns,
@@ -456,6 +458,7 @@ fn test(arguments: &TestArguments, yes: bool, output: &Output) -> Result<()> {
             report: report.as_ref(),
             vault: vault.as_deref(),
             asking: &vault::Asking::new(yes),
+            breaking: *breaking,
             building: Where {
                 output: None,
                 init: init.as_ref(),
@@ -617,6 +620,12 @@ struct TestArguments {
     /// JUnit's XML to that file, whether every claim held or not.
     #[arg(long, value_name = "FORMAT=FILE")]
     report: Option<testing::Report>,
+
+    /// Once every claim held, boot the image again and break each: ask it
+    /// -- it must fail -- mend it, and ask it again -- it must hold. A claim
+    /// that holds whatever the machine does proves nothing.
+    #[arg(long = "break")]
+    breaking: bool,
 
     /// For an image whose vault opens at boot: the vault it was built
     /// with, which the test opens a copy of under a passphrase of its own

@@ -158,6 +158,20 @@ storage:
           mount: /srv
 ```
 
+A runner with no pool, which mounts what its hypervisor attaches — a cache by
+its filesystem's UUID, and a subvolume of a volume labelled `scratch`:
+
+```yaml
+name: runner
+target: vm
+mounts:
+  - path: /srv/cache
+    uuid: 0e5c1d2b-9a7f-4e63-8a1b-2c3d4e5f6a7b
+  - path: /var/lib/builds
+    label: scratch
+    subvolume: data/builds
+```
+
 Realistic: [the office gateway](../../examples/office-gateway.atomos.yaml).
 
 ## See also

@@ -133,14 +133,25 @@ fn heard(said: &str, prefix: &str) -> BTreeMap<String, Said> {
         .collect()
 }
 
+/// A line about one claim that begins with `prefix`, anywhere on it: the
+/// word after the prefix, the claim's id, its origin and why.
+fn parts<'a>(line: &'a str, prefix: &str) -> Option<(&'a str, &'a str, &'a str, String)> {
+    let rest = &line[line.find(prefix)? + prefix.len()..];
+    let (word, rest) = rest.split_once(' ')?;
+    let (claim, why) = rest.split_once('\t').unwrap_or((rest, ""));
+    let (id, origin) = claim.split_once(" [")?;
+    Some((
+        word,
+        id,
+        origin.trim_end().trim_end_matches(']'),
+        why.trim_end().to_owned(),
+    ))
+}
+
 /// The claim one line answers, where it is a daemon's answer: its id, its
 /// origin and what was found.
 fn one(line: &str, prefix: &str) -> Option<(String, String, Said)> {
-    let rest = &line[line.find(prefix)? + prefix.len()..];
-    let (found, rest) = rest.split_once(' ')?;
-    let (claim, why) = rest.split_once('\t').unwrap_or((rest, ""));
-    let (id, origin) = claim.split_once(" [")?;
-    let why = why.trim_end().to_owned();
+    let (found, id, origin, why) = parts(line, prefix)?;
     let said = match found {
         "ok" => Said::Ok,
         "failed" => Said::Failed(why),
@@ -148,11 +159,57 @@ fn one(line: &str, prefix: &str) -> Option<(String, String, Said)> {
         "unbuilt" => Said::Unbuilt(why),
         _ => return None,
     };
-    Some((
-        id.to_owned(),
-        origin.trim_end().trim_end_matches(']').to_owned(),
-        said,
-    ))
+    Some((id.to_owned(), origin.to_owned(), said))
+}
+
+/// How a claim came out of being broken (Q-230): broken, asked, mended and
+/// asked again.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum Broken {
+    /// It failed while broken and held again once mended: as it should.
+    Failed,
+    /// It held while broken, which proves nothing, and that is why.
+    Held(String),
+    /// It did not hold again once mended, or could not be broken: the
+    /// breaker is wrong, and why.
+    Unmended(String),
+    /// Nothing broke it, and why.
+    None(String),
+}
+
+/// One claim, and how it came out of being broken.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct BrokenClaim {
+    pub(crate) id: String,
+    pub(crate) origin: String,
+    pub(crate) broken: Broken,
+}
+
+/// How one line of the breaking run says a claim came out, where it is
+/// one: `TESTD broken <word> <id> [<origin>]`, and after a tab why.
+pub(crate) fn broken(line: &str) -> Option<BrokenClaim> {
+    let (word, id, origin, why) = parts(line, "TESTD broken ")?;
+    let broken = match word {
+        "failed" => Broken::Failed,
+        "held" => Broken::Held(why),
+        "unmended" => Broken::Unmended(why),
+        "none" => Broken::None(why),
+        _ => return None,
+    };
+    Some(BrokenClaim {
+        id: id.to_owned(),
+        origin: origin.to_owned(),
+        broken,
+    })
+}
+
+/// Every claim the breaking run said how it came out, each by its last line.
+pub(crate) fn every_broken(said: &str) -> Vec<BrokenClaim> {
+    let mut by_id = BTreeMap::new();
+    for claim in said.lines().filter_map(broken) {
+        by_id.insert(claim.id.clone(), claim);
+    }
+    by_id.into_values().collect()
 }
 
 /// The answer one line of a daemon's gives a claim, as it arrives: none for
@@ -256,7 +313,10 @@ fn escaped(text: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{Answer, Claim, answered, answers, could_not, junit, summed_up};
+    use super::{
+        Answer, Broken, BrokenClaim, Claim, answered, answers, could_not, every_broken, junit,
+        summed_up,
+    };
 
     const CLAIMS: &str = "system:hostname/live\t4\tsystem.hostname:4\tcommand-contains\tgw\thostname\n\
         dns:reaches/9.9.9.9\t4\tdns.upstream:12\tdns-resolves\ta.root-servers.net\n\
@@ -528,6 +588,64 @@ mod tests {
             lines.last().copied(),
             Some("'<&\"\\'>\\t\u{fffd}\u{fffd} caf\u{e9}'"),
             "{said}"
+        );
+    }
+
+    #[test]
+    fn the_breaking_run_is_read_as_the_specification_shows_it() {
+        // The lines of docs/boot/testd.md, a console's prefix before each and
+        // the journal saying one again.
+        let shown: Vec<&str> = include_str!("../../../../docs/boot/testd.md")
+            .lines()
+            .filter(|line| line.starts_with("TESTD broken "))
+            .collect();
+        assert_eq!(shown.len(), 5, "{shown:?}");
+        let said = format!(
+            "{}\n[   40.1] atomos-testd[612]: {}\n",
+            shown
+                .iter()
+                .map(|line| format!("[   39.0] {line}"))
+                .collect::<Vec<_>>()
+                .join("\n"),
+            shown[1]
+        );
+        let claim = |id: &str, origin: &str, broken| BrokenClaim {
+            id: id.to_owned(),
+            origin: origin.to_owned(),
+            broken,
+        };
+        assert_eq!(
+            every_broken(&said),
+            vec![
+                claim(
+                    "dns:forwards",
+                    "dns.upstream:12",
+                    Broken::None(
+                        "no breaker for a command-succeeds claim: its module says how to break \
+                         it, or why it cannot"
+                            .to_owned()
+                    )
+                ),
+                claim(
+                    "services:running/intranet",
+                    "services.name:31",
+                    Broken::Held("it held while it was broken".to_owned())
+                ),
+                claim("system:hostname/live", "system.hostname:4", Broken::Failed),
+                claim(
+                    "system:root/no_password",
+                    "(always):-",
+                    Broken::Unmended(
+                        "it does not hold again: nothing in the output matched \"root L \""
+                            .to_owned()
+                    )
+                ),
+            ]
+        );
+        assert!(summed_up(&said, "TESTD broken "));
+        assert!(
+            !summed_up(&said, "TESTD "),
+            "the breaking run's summary is not the answers'"
         );
     }
 }

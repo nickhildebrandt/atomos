@@ -23,7 +23,7 @@
 //! fault whoever put it there, and a machine that has to look for it is worth
 //! more than a rule that says nobody should.
 
-use super::{Breaker, Check, Expectation, Level, Origin, dropped_in, quoted};
+use super::{Breaker, Check, Expectation, Level, Origin, Section, dropped_in, quoted, reassigned};
 use crate::schema::{Config, Role};
 
 /// Settings that hold on every image, whatever it is for.
@@ -222,7 +222,7 @@ fn confinement(config: &Config) -> Vec<Expectation> {
     let mut out = Vec::new();
     for (unit, ceiling) in confined(config) {
         out.push(Expectation {
-            breaker: dropped_in(unit, UNCONFINED),
+            breaker: dropped_in(unit, Section::Service, UNCONFINED),
             id: format!("hardening:confined/{unit}"),
             level: Level::Three,
             origin: Origin::defaulted("hardening"),
@@ -236,9 +236,17 @@ fn confinement(config: &Config) -> Vec<Expectation> {
             },
         });
         out.push(Expectation {
-            breaker: Breaker::Commands {
-                breaks: format!("systemctl stop {}", quoted(unit)),
-                mends: format!("systemctl start {}", quoted(unit)),
+            breaker: if unit == KEYRING {
+                Breaker::Unbreakable(
+                    "the keyring holding the vault open: stopped to break the claim, it would \
+                     want the vault's passphrase again to start, and nothing on the machine has \
+                     it",
+                )
+            } else {
+                Breaker::Commands {
+                    breaks: format!("systemctl stop {}", quoted(unit)),
+                    mends: format!("systemctl start {}", quoted(unit)),
+                }
             },
             id: format!("hardening:running/{unit}"),
             level: Level::Three,
@@ -257,6 +265,9 @@ fn confinement(config: &Config) -> Vec<Expectation> {
     out
 }
 
+/// The keyring's unit, which runs where the vault opens at boot.
+const KEYRING: &str = "atomos-keyring.service";
+
 /// The daemons of Debian's this image runs under a drop-in of atomos's, and
 /// the ceiling each is held under (Q-091): the clock on every machine, the
 /// network backend where there are networks, the resolver where one is served.
@@ -268,7 +279,7 @@ fn confined(config: &Config) -> Vec<(&'static str, u32)> {
         .as_ref()
         .is_some_and(|vault| vault.value.unlock.value.opens_at_boot())
     {
-        daemons.push(("atomos-keyring.service", KEYRING_EXPOSURE));
+        daemons.push((KEYRING, KEYRING_EXPOSURE));
     }
     // And the program that keeps the domain, where one is kept.
     if config.dyndns.is_some() {
@@ -408,8 +419,8 @@ const SQUASHFS_BLOCKED: &str = "/etc/modprobe.d/zz-atomos-broken.conf";
 
 /// The drop-in that takes a confined daemon's confinement away, for a moment
 /// (Q-230): everything the baseline and Debian's own unit set, set back to
-/// systemd's defaults.
-const UNCONFINED: &str = "[Service]\nProtectSystem=no\nProtectHome=no\nPrivateDevices=no\n\
+/// systemd's defaults, in its `[Service]` section.
+const UNCONFINED: &str = "ProtectSystem=no\nProtectHome=no\nPrivateDevices=no\n\
     PrivateTmp=no\nPrivateUsers=no\nNoNewPrivileges=no\nCapabilityBoundingSet=~\n\
     SystemCallFilter=\nRestrictAddressFamilies=\nRestrictNamespaces=no\n\
     ProtectKernelTunables=no\nProtectKernelModules=no\nProtectKernelLogs=no\n\
@@ -432,17 +443,7 @@ fn set(key: &str, value: &str) -> Breaker {
              again without a reboot",
         );
     }
-    let other = match value {
-        "0" | "2" => "1",
-        "1" => "0",
-        "3" => "2",
-        _ => "core",
-    };
-    let assigned = |value: &str| format!("sysctl -q -w {}", quoted(&format!("{key}={value}")));
-    Breaker::Commands {
-        breaks: assigned(other),
-        mends: assigned(value),
-    }
+    reassigned(key, value)
 }
 
 fn sysctl(key: &str) -> Vec<String> {

@@ -662,11 +662,11 @@ check_hardening() {
     # The three others: the keyring's units, which the build writes because
     # the keyring is root and the unit module offers no root service (§12);
     # the test daemon's, in a test image's own layer, which the baseline would
-    # stop from answering what it is asked; and the breakers of the services'
-    # and the hardening's claims, which lay a drop-in over a unit on a machine
-    # under test for a moment and take it away again (Q-230) -- no image
+    # stop from answering what it is asked; and the claims' breakers, which
+    # lay a drop-in over a unit on a machine under test for a moment and take
+    # it away again (Q-230), all of them written in one place -- no image
     # carries one.
-    local excepted=("crates/atomos-engine/src/build.rs" "crates/atomos-engine/src/deliver.rs" "crates/atomos-config/src/expectations/services.rs" "crates/atomos-config/src/expectations/hardening.rs")
+    local excepted=("crates/atomos-engine/src/build.rs" "crates/atomos-engine/src/deliver.rs" "crates/atomos-config/src/expectations/mod.rs")
     # What the baseline is, as a reader is told: the table on the unit module's
     # page. The code is held to it and it to the code, so a directive leaves
     # the baseline only in a diff that says so on the page as well.
