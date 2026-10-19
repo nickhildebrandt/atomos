@@ -1,0 +1,57 @@
+== /etc/chrony/conf.d/atomos.conf  file, 0644, 0:0
+# Written by atomos: networks.role, which says which networks are told the clock is here.
+# Changes here are replaced on the next build; change the configuration instead.
+allow 192.168.10.0/24
+
+# Each client is answered at chrony's own rate limit.
+ratelimit
+
+# chronyc reaches chronyd over its Unix socket, as root; no UDP command port.
+cmdport 0
+== /etc/systemd/system/chrony.service.d/90-atomos-hardening.conf  file, 0644, 0:0
+# Written by atomos: the hardening of chrony.service (Q-091).
+# Changes here are replaced on the next build; change the configuration instead.
+[Service]
+# chrony keeps the clock, and answers for it on the networks this machine serves.
+# It starts as root, binds port 123, then becomes _chrony and keeps CAP_SYS_TIME,
+# which setting the clock is; the real-time clock is the one device it opens. As
+# root it writes its pid file into /run/chrony, which belongs to _chrony: a boot
+# test found that takes CAP_DAC_OVERRIDE. Debian's unit lets it open netlink
+# sockets for sendmail, which this unit does not let it start.
+#
+# The unit is the package's; this is the baseline every unit of atomos's carries
+# (§12), and what this daemon is granted on top of it.
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ProtectProc=invisible
+ProcSubset=pid
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RemoveIPC=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallArchitectures=
+SystemCallArchitectures=native
+SystemCallFilter=
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+MemoryDenyWriteExecute=yes
+UMask=0077
+DevicePolicy=closed
+SystemCallFilter=@clock
+RestrictAddressFamilies=
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+CapabilityBoundingSet=
+CapabilityBoundingSet=CAP_NET_BIND_SERVICE CAP_CHOWN CAP_SETUID CAP_SETGID CAP_SYS_TIME CAP_DAC_OVERRIDE
+ReadWritePaths=
+DeviceAllow=
+DeviceAllow=char-rtc rw
+# Lifted from the baseline: ProtectClock, because setting the clock is what chrony is for.
+== /etc/systemd/system/multi-user.target.wants/chrony.service  link to /usr/lib/systemd/system/chrony.service, 0777, 0:0

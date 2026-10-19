@@ -1,0 +1,53 @@
+== /etc/systemd/system/dev-disk-by\x2dlabel-system.device.d/10-atomos-patience.conf  file, 0644, 0:0
+# Written by atomos: how long /dev/disk/by-label/system is waited for.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+JobRunningTimeoutSec=10s
+== /etc/systemd/system/local-fs.target.wants/srv.mount  link to ../srv.mount, 0777, 0:0
+== /etc/systemd/system/local-fs.target.wants/var-lib-postgresql.mount  link to ../var-lib-postgresql.mount, 0777, 0:0
+== /etc/systemd/system/local-fs.target.wants/var-log-journal.mount  link to ../var-log-journal.mount, 0777, 0:0
+== /etc/systemd/system/srv.mount  file, 0644, 0:0
+# Written by atomos: the mount at /srv.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=The subvolume srv of the pool system
+JobTimeoutSec=10s
+
+[Mount]
+What=/dev/disk/by-label/system
+Where=/srv
+Type=btrfs
+Options=nodev,nosuid,subvol=/srv
+
+[Install]
+WantedBy=local-fs.target
+== /etc/systemd/system/var-lib-postgresql.mount  file, 0644, 0:0
+# Written by atomos: the mount at /var/lib/postgresql.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=The subvolume postgres of the pool system
+JobTimeoutSec=10s
+
+[Mount]
+What=/dev/disk/by-label/system
+Where=/var/lib/postgresql
+Type=btrfs
+Options=nodev,nosuid,subvol=/postgres
+
+[Install]
+WantedBy=local-fs.target
+== /etc/systemd/system/var-log-journal.mount  file, 0644, 0:0
+# Written by atomos: the mount at /var/log/journal.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=The journal, in a subvolume of its own on the pool system
+JobTimeoutSec=10s
+
+[Mount]
+What=/dev/disk/by-label/system
+Where=/var/log/journal
+Type=btrfs
+Options=nodev,nosuid,subvol=/atomos-journal,noexec
+
+[Install]
+WantedBy=local-fs.target

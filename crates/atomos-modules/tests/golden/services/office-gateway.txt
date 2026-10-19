@@ -1,0 +1,42 @@
+== /etc/systemd/system/intranet.service  file, 0644, 0:0
+# Written by atomos: the intranet service.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=The office's intranet pages
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/busybox httpd -f -p 8080 -h /srv
+Restart=on-failure
+DynamicUser=yes
+
+# Decided by atomos, not by the service (§12).
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+CapabilityBoundingSet=
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ProtectProc=invisible
+ProcSubset=pid
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RemoveIPC=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+MemoryDenyWriteExecute=yes
+UMask=0077
+DevicePolicy=closed
+
+[Install]
+WantedBy=multi-user.target
+== /etc/systemd/system/multi-user.target.wants/intranet.service  link to ../intranet.service, 0777, 0:0

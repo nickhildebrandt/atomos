@@ -1,0 +1,119 @@
+== /etc/ssh/sshd_config.d/10-atomos.conf  file, 0644, 0:0
+# Written by atomos: ssh.users, and the configuration from master prompt section 20.
+# Changes here are replaced on the next build; change the configuration instead.
+PubkeyAuthentication yes
+AuthenticationMethods publickey
+PasswordAuthentication no
+KbdInteractiveAuthentication no
+PermitEmptyPasswords no
+GSSAPIAuthentication no
+HostbasedAuthentication no
+IgnoreRhosts yes
+UsePAM yes
+RequiredRSASize 3072
+AuthorizedKeysFile .ssh/authorized_keys
+PermitRootLogin no
+DisableForwarding yes
+AllowTcpForwarding no
+AllowAgentForwarding no
+AllowStreamLocalForwarding no
+GatewayPorts no
+PermitTunnel no
+X11Forwarding no
+PermitUserEnvironment no
+KexAlgorithms mlkem768x25519-sha256,sntrup761x25519-sha512,sntrup761x25519-sha512@openssh.com
+Ciphers aes256-gcm@openssh.com,aes128-gcm@openssh.com
+MACs hmac-sha2-512-etm@openssh.com,hmac-sha2-256-etm@openssh.com
+HostKeyAlgorithms ssh-ed25519,ssh-ed25519-cert-v01@openssh.com
+RekeyLimit 1G 1h
+Compression no
+PubkeyAcceptedAlgorithms ssh-ed25519,ssh-ed25519-cert-v01@openssh.com,sk-ssh-ed25519@openssh.com,sk-ssh-ed25519-cert-v01@openssh.com,rsa-sha2-512,rsa-sha2-256
+PubkeyAuthOptions touch-required
+MaxAuthTries 3
+LoginGraceTime 20
+MaxSessions 4
+MaxStartups 10:30:60
+PerSourcePenalties yes
+LogLevel VERBOSE
+ClientAliveInterval 300
+ClientAliveCountMax 2
+
+# Who may log in. Every account that is not named here is refused, whatever
+# keys it has: access is declared, never inherited from a file on an account.
+AllowUsers nick
+
+# The host key: Ed25519 alone (Q-128). This machine keeps nothing, so
+# it is made anew at every boot.
+HostKey /etc/ssh/ssh_host_ed25519_key
+== /etc/systemd/system/multi-user.target.wants/ssh.service  link to /usr/lib/systemd/system/ssh.service, 0777, 0:0
+== /etc/systemd/system/ssh.service.wants/sshd-keygen.service  link to /usr/lib/systemd/system/sshd-keygen.service, 0777, 0:0
+== /etc/systemd/system/sshd-keygen.service.d/10-atomos.conf  file, 0644, 0:0
+# Written by atomos: the conditions of sshd-keygen.service.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+# The packaged unit runs only on a first boot, which is a question
+# about the machine. The question here is about the keys: this image
+# ships none, because a host key made while building would be the
+# same on every machine built from one configuration.
+#
+# An empty condition resets every condition the unit had, of every kind;
+# each one it is to ask is written again after it.
+ConditionPathExists=
+ConditionPathIsReadWrite=/etc/ssh
+ConditionPathIsSymbolicLink=!/etc/ssh
+ConditionPathExists=!/etc/ssh/ssh_host_ed25519_key
+== /etc/systemd/system/sshd-keygen.service.d/20-atomos-ed25519.conf  file, 0644, 0:0
+# Written by atomos: what this image changes of sshd-keygen.service.
+# Changes here are replaced on the next build; change the configuration instead.
+# Ed25519 alone (Q-128): whatever a machine makes is as strong as it can
+# be, and Debian's `ssh-keygen -A` makes RSA and ECDSA keys beside it. What
+# systemd says when it has made one, on the console and in the journal, is
+# whether the key outlives this boot (Q-049).
+[Unit]
+Description=Make this machine's SSH host key, which lasts until it stops
+[Service]
+ExecStart=
+ExecStart=/usr/bin/ssh-keygen -q -t ed25519 -N "" -f /etc/ssh/ssh_host_ed25519_key
+== /etc/systemd/system/sshd-keygen.service.d/90-atomos-hardening.conf  file, 0644, 0:0
+# Written by atomos: the hardening of sshd-keygen.service (Q-091).
+# Changes here are replaced on the next build; change the configuration instead.
+[Service]
+# sshd-keygen makes this machine's host key on a boot that has none,
+# as root, in /etc/ssh, and -- where the machine keeps it -- hands it
+# to the keyring over its socket. Nothing else, and no capability.
+#
+# The unit is the package's; this is the baseline every unit of atomos's carries
+# (§12), and what this daemon is granted on top of it.
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ProtectProc=invisible
+ProcSubset=pid
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RemoveIPC=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallArchitectures=
+SystemCallArchitectures=native
+SystemCallFilter=
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+MemoryDenyWriteExecute=yes
+UMask=0077
+DevicePolicy=closed
+RestrictAddressFamilies=
+RestrictAddressFamilies=AF_UNIX
+CapabilityBoundingSet=
+CapabilityBoundingSet=
+ReadWritePaths=
+ReadWritePaths=/etc/ssh
+DeviceAllow=
+PrivateDevices=yes

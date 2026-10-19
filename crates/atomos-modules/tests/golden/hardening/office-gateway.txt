@@ -1,0 +1,183 @@
+== /etc/modprobe.d/90-atomos-blocklist.conf  file, 0644, 0:0
+# Written by atomos: §12: only signed modules load, and of those only the ones a machine can have a use for.
+# Changes here are replaced on the next build; change the configuration instead.
+
+# network protocols no atomos machine speaks and no hardware needs, and the drivers that exist only to carry them. CAN, ATM, 802.15.4, NFC, Phonet, L2TP and qrtr are not here: each is also how a real device talks
+install dccp /bin/false
+blacklist dccp
+install dccp_diag /bin/false
+blacklist dccp_diag
+install dccp_ipv4 /bin/false
+blacklist dccp_ipv4
+install dccp_ipv6 /bin/false
+blacklist dccp_ipv6
+install sctp /bin/false
+blacklist sctp
+install sctp_diag /bin/false
+blacklist sctp_diag
+install rds /bin/false
+blacklist rds
+install rds_rdma /bin/false
+blacklist rds_rdma
+install rds_tcp /bin/false
+blacklist rds_tcp
+install tipc /bin/false
+blacklist tipc
+install tipc_diag /bin/false
+blacklist tipc_diag
+install kcm /bin/false
+blacklist kcm
+install smc /bin/false
+blacklist smc
+install smc_diag /bin/false
+blacklist smc_diag
+install llc2 /bin/false
+blacklist llc2
+install appletalk /bin/false
+blacklist appletalk
+install psnap /bin/false
+blacklist psnap
+install p8022 /bin/false
+blacklist p8022
+install rxrpc /bin/false
+blacklist rxrpc
+install kafs /bin/false
+blacklist kafs
+install ax25 /bin/false
+blacklist ax25
+install netrom /bin/false
+blacklist netrom
+install rose /bin/false
+blacklist rose
+install 6pack /bin/false
+blacklist 6pack
+install baycom_par /bin/false
+blacklist baycom_par
+install baycom_ser_fdx /bin/false
+blacklist baycom_ser_fdx
+install baycom_ser_hdx /bin/false
+blacklist baycom_ser_hdx
+install bpqether /bin/false
+blacklist bpqether
+install hdlcdrv /bin/false
+blacklist hdlcdrv
+install mkiss /bin/false
+blacklist mkiss
+install yam /bin/false
+blacklist yam
+
+# FireWire: a bus with direct memory access and no use on these machines. Thunderbolt is not here -- docks and displays use it
+install firewire-core /bin/false
+blacklist firewire-core
+install firewire-ohci /bin/false
+blacklist firewire-ohci
+install firewire-sbp2 /bin/false
+blacklist firewire-sbp2
+install firewire-net /bin/false
+blacklist firewire-net
+install sbp_target /bin/false
+blacklist sbp_target
+install firedtv /bin/false
+blacklist firedtv
+install snd-firewire-lib /bin/false
+blacklist snd-firewire-lib
+install snd-bebob /bin/false
+blacklist snd-bebob
+install snd-dice /bin/false
+blacklist snd-dice
+install snd-fireface /bin/false
+blacklist snd-fireface
+install snd-firewire-digi00x /bin/false
+blacklist snd-firewire-digi00x
+install snd-firewire-motu /bin/false
+blacklist snd-firewire-motu
+install snd-firewire-tascam /bin/false
+blacklist snd-firewire-tascam
+install snd-fireworks /bin/false
+blacklist snd-fireworks
+install snd-isight /bin/false
+blacklist snd-isight
+install snd-oxfw /bin/false
+blacklist snd-oxfw
+
+# old filesystems a machine has no reason to mount, and whose parsers are a way in for a crafted disk. squashfs is not here: the image is one
+install cramfs /bin/false
+blacklist cramfs
+install freevxfs /bin/false
+blacklist freevxfs
+install jffs2 /bin/false
+blacklist jffs2
+install hfs /bin/false
+blacklist hfs
+install hfsplus /bin/false
+blacklist hfsplus
+install udf /bin/false
+blacklist udf
+install gfs2 /bin/false
+blacklist gfs2
+install adfs /bin/false
+blacklist adfs
+install affs /bin/false
+blacklist affs
+install befs /bin/false
+blacklist befs
+install bfs /bin/false
+blacklist bfs
+install efs /bin/false
+blacklist efs
+install hpfs /bin/false
+blacklist hpfs
+install minix /bin/false
+blacklist minix
+install nilfs2 /bin/false
+blacklist nilfs2
+install omfs /bin/false
+blacklist omfs
+install qnx4 /bin/false
+blacklist qnx4
+install qnx6 /bin/false
+blacklist qnx6
+install romfs /bin/false
+blacklist romfs
+install sysv /bin/false
+blacklist sysv
+install ufs /bin/false
+blacklist ufs
+
+# a virtual video device for testing drivers, which has been the way in for more than one privilege escalation
+install vivid /bin/false
+blacklist vivid
+== /etc/sysctl.d/90-atomos.conf  file, 0644, 0:0
+# Written by atomos: §12, which is not a block in the configuration.
+# Changes here are replaced on the next build; change the configuration instead.
+net.ipv4.tcp_syncookies = 1
+net.ipv4.conf.all.rp_filter = 1
+net.ipv4.conf.default.rp_filter = 1
+net.ipv4.conf.all.arp_filter = 1
+net.ipv4.conf.default.arp_filter = 1
+net.ipv4.conf.*.accept_redirects = 0
+net.ipv4.conf.*.send_redirects = 0
+net.ipv4.conf.all.accept_source_route = 0
+net.ipv4.conf.default.accept_source_route = 0
+net.ipv4.conf.all.log_martians = 1
+kernel.randomize_va_space = 2
+kernel.kptr_restrict = 2
+kernel.dmesg_restrict = 1
+net.ipv6.conf.all.disable_ipv6 = 1
+net.ipv6.conf.default.disable_ipv6 = 1
+net.ipv4.conf.*.secure_redirects = 0
+net.ipv4.conf.default.log_martians = 1
+net.ipv4.icmp_echo_ignore_broadcasts = 1
+net.ipv4.icmp_ignore_bogus_error_responses = 1
+kernel.yama.ptrace_scope = 2
+kernel.core_pattern = |/bin/false
+fs.suid_dumpable = 0
+dev.tty.ldisc_autoload = 0
+kernel.kexec_load_disabled = 1
+kernel.sysrq = 0
+kernel.unprivileged_bpf_disabled = 1
+net.core.bpf_jit_harden = 2
+kernel.perf_event_paranoid = 3
+fs.protected_fifos = 2
+fs.protected_regular = 2
+net.ipv4.ip_forward = 1

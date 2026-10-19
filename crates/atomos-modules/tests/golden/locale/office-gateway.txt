@@ -1,0 +1,9 @@
+== /etc/default/locale  link to ../locale.conf, 0777, 0:0
+== /etc/locale.conf  file, 0644, 0:0
+# Written by atomos: system.locale.
+# Changes here are replaced on the next build; change the configuration instead.
+LANG=de_DE.UTF-8
+== /etc/locale.gen  file, 0644, 0:0
+# Written by atomos: system.locale.
+# Changes here are replaced on the next build; change the configuration instead.
+de_DE.UTF-8 UTF-8

@@ -1,0 +1,1 @@
+== /etc/localtime  link to /usr/share/zoneinfo/Europe/Berlin, 0777, 0:0

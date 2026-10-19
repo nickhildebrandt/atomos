@@ -1,0 +1,151 @@
+== /etc/nftables.conf  file, 0644, 0:0
+# Written by atomos: §12: the firewall is always on.
+# Changes here are replaced on the next build; change the configuration instead.
+flush ruleset
+
+table inet atomos {
+	# The printers group: clients on private, each of which has to come from the hardware it said.
+	set group.printers.bound {
+		type ether_addr . ipv4_addr
+		elements = { aa:bb:cc:dd:ee:ff . 192.168.10.50 }
+	}
+
+	# On private: attempts from one client, counted per new connection at 30/minute.
+	set ssh.private {
+		type ipv4_addr
+		size 65535
+		flags dynamic,timeout
+		timeout 10m
+	}
+
+	# On private: the same, over TCP, counted per new connection at 200/second burst 100 packets.
+	set served.dns_tcp.private {
+		type ipv4_addr
+		size 65535
+		flags dynamic,timeout
+		timeout 10m
+	}
+
+	# On private: connections from one client, counted per new connection at 300/second burst 50 packets.
+	set service.intranet.private {
+		type ipv4_addr
+		size 65535
+		flags dynamic,timeout
+		timeout 10m
+	}
+
+	# On private: queries from one client, counted per packet at 200/second burst 100 packets.
+	set served.dns.private {
+		type ipv4_addr
+		size 65535
+		flags dynamic,timeout
+		timeout 10m
+	}
+
+	# On private: requests from one piece of hardware, which is what a client has before it has an address, counted per packet at 60/minute.
+	set served.dhcp.private {
+		type ether_addr
+		size 65535
+		flags dynamic,timeout
+		timeout 10m
+	}
+
+	# On private: questions about the time from one client, counted per packet at 60/minute burst 8 packets.
+	set served.ntp.private {
+		type ipv4_addr
+		size 65535
+		flags dynamic,timeout
+		timeout 10m
+	}
+
+	chain input {
+		type filter hook input priority filter; policy drop;
+
+		# How much one client may have of each of these, before what may be
+		# reached at all is decided below. A ceiling one machine can exhaust
+		# would take the service away from everybody else, so each is counted
+		# per client (§12).
+		iifname "private" tcp dport 22 ct state new add @ssh.private { ip saddr limit rate over 30/minute } drop	# attempts from one client
+		iifname "private" tcp dport 53 ct state new add @served.dns_tcp.private { ip saddr limit rate over 200/second burst 100 packets } drop	# the same, over TCP
+		iifname "private" tcp dport 8080 ct state new add @service.intranet.private { ip saddr limit rate over 300/second burst 50 packets } drop	# connections from one client
+		iifname "private" udp dport 53 add @served.dns.private { ip saddr limit rate over 200/second burst 100 packets } drop	# queries from one client
+		iifname "private" udp dport 67 add @served.dhcp.private { ether saddr limit rate over 60/minute } drop	# requests from one piece of hardware, which is what a client has before it has an address
+		iifname "private" udp dport 123 add @served.ntp.private { ip saddr limit rate over 60/minute burst 8 packets } drop	# questions about the time from one client
+
+		# A reply to something this machine asked for. nftables has to be
+		# told this; systems that do it invisibly are systems where nobody
+		# knows it is happening.
+		ct state established,related accept
+
+		# A packet that belongs to no conversation and says it does.
+		ct state invalid drop
+
+		# The machine talking to itself, which is most of what a service does.
+		iif lo accept
+
+		# And only to itself: the loopback's addresses come from the loopback
+		# and from nowhere else. The kernel drops such a packet too, but only
+		# while nothing has set route_localnet.
+		ip saddr 127.0.0.0/8 drop
+
+		# A packet for an address this machine does not have on the interface
+		# it came in on. Linux answers for all its addresses on every
+		# interface, so without this a guest could reach the resolver on the
+		# private network's address through the guests' interface -- past every
+		# opening below, which is written by interface. Broadcast stays, because
+		# that is how a client without an address asks for one.
+		fib daddr . iif type != { local, broadcast, multicast } drop
+
+		# Nothing else. ICMP from outside is not accepted, and what an
+		# existing conversation needs is already covered above.
+
+		# What may be reached from private, and nothing else.
+		iifname "private" tcp dport 22 accept	# ssh, which this file asked for
+		iifname "private" tcp dport 53 accept	# the same, for an answer too long for one packet
+		iifname "private" tcp dport 8080 accept	# the intranet service
+		iifname "private" udp dport 53 accept	# the resolver this machine runs
+		iifname "private" udp dport 67 accept	# the addresses this machine hands out
+		iifname "private" udp dport 123 accept	# the clock this machine keeps
+	}
+
+	chain forward {
+		type filter hook forward priority filter; policy drop;
+
+		ct state established,related accept
+		ct state invalid drop
+
+		# Between networks, nothing -- until a route in the configuration
+		# says otherwise, and then only that route.
+
+		# Out over the PPPoE session external: segments that fit its line.
+		oifname "external" tcp flags syn tcp option maxseg size set rt mtu
+
+		# private to external, and only what this says.
+		iifname "private" oifname "external" meta l4proto { tcp, udp } accept
+
+		# private's clients reach each other.
+		iifname "private" oifname "private" accept
+	}
+
+	chain output {
+		# Outbound is allowed. What this machine says is its own business;
+		# what reaches it is not.
+		type filter hook output priority filter; policy accept;
+	}
+
+	chain translation {
+		type nat hook postrouting priority srcnat; policy accept;
+
+		# What leaves through external leaves as this machine.
+		oifname "external" masquerade
+	}
+}
+== /etc/systemd/system/NetworkManager.service.d/20-atomos-firewall.conf  file, 0644, 0:0
+# Written by atomos: what this image changes of NetworkManager.service.
+# Changes here are replaced on the next build; change the configuration instead.
+# The firewall is always on (§12): the networks come up once the ruleset
+# is loaded, and not at all when it fails to load.
+[Unit]
+Requires=nftables.service
+After=nftables.service
+== /etc/systemd/system/multi-user.target.wants/nftables.service  link to /usr/lib/systemd/system/nftables.service, 0777, 0:0

@@ -110,6 +110,28 @@ down**: a module answers with the number its own sources hash to. It is a
 version of the result rather than of the code; the reasoning is in
 [the plan](plan.md#the-epoch-is-per-module-not-per-release).
 
+## Golden cases
+
+What a module writes is held, case by case, to a golden copy
+(Q-230): `crates/atomos-modules/tests/golden.rs` builds a whole configuration
+in process against a stand-in of the base image — the plan, every step, a
+sandbox that runs nothing and keeps what it was asked — and compares what each
+module wrote **itself** with `tests/golden/<module>/<case>.txt`: every path,
+with its kind, mode and owner, and a file's text. What the programs a step ran
+in the sandbox wrote is the packages', and not in it.
+
+```sh
+ATOMOS_BLESS=1 cargo test -p atomos-modules --test golden   # write them again
+git diff crates/atomos-modules/tests/golden                 # and read what changed
+```
+
+A changed line is a diff somebody reads before it is committed; a copy that
+no longer matches is a failure that names the first lines that differ. A
+module that writes nothing of its own — a base module, whose writes are its
+caller's, or one that only installs packages — is on the test's list, with its
+reason, and the test holds that it writes nothing in every case it builds. The
+`contract` stage refuses a module that has neither.
+
 ## Related
 
 - [The plan](plan.md) — what a module's steps become

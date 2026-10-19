@@ -1,0 +1,57 @@
+== /etc/atomos/credentials.d/dyndns  file, 0600, 0:0
+# Written by atomos: atomos-dyndns is given the account's secret, the
+# vault's entry the dyndns block names (Q-135).
+give	atomos-dyndns.service	secret	tsig
+== /etc/atomos/dyndns  file, 0644, 0:0
+# Written by atomos: what atomos-dyndns keeps, where and how (dyndns).
+# Changes here are replaced on the next build; change the configuration instead.
+protocol rfc2136
+server ns1.example.net:5353
+key_name office-update.example.net
+domain office.example.com
+interface uplink
+== /etc/systemd/system/atomos-dyndns.service  file, 0644, 0:0
+# Written by atomos: the atomos-dyndns service.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=Keep the instance's domain pointing at this machine's public address
+Wants=network-online.target
+After=network-online.target atomos-keyring.service
+
+[Service]
+Type=exec
+ExecStart=/usr/lib/atomos/atomos-dyndns
+Restart=on-failure
+DynamicUser=yes
+LoadCredential=secret:/run/atomos-keyring/give
+
+# Decided by atomos, not by the service (§12).
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+CapabilityBoundingSet=
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ProtectProc=invisible
+ProcSubset=pid
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RemoveIPC=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+MemoryDenyWriteExecute=yes
+UMask=0077
+DevicePolicy=closed
+
+[Install]
+WantedBy=multi-user.target
+== /etc/systemd/system/multi-user.target.wants/atomos-dyndns.service  link to ../atomos-dyndns.service, 0777, 0:0

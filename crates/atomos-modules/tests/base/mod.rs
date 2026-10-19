@@ -14,6 +14,7 @@
 #![allow(dead_code)] // every test binary compiles all of this fixture and none uses all of it
 
 use std::collections::BTreeMap;
+use std::fmt::Write as _;
 
 use atomos_modulekit::rootfs::{Content, Entry, Owner};
 use atomos_modulekit::sandbox::{Refusal, Sandbox};
@@ -165,4 +166,225 @@ pub(crate) fn example(example: &str) -> (atomos_config::Config, Rootfs) {
     )
     .unwrap_or_else(|error| panic!("{example}: {}", atomos_modulekit::said(&error)));
     (config, image)
+}
+
+/// A sandbox that installs nothing and keeps every command it was asked to
+/// run, in order: what a module asked apt for is a question of what it asked.
+#[derive(Default)]
+pub(crate) struct Recording {
+    asked: std::sync::Mutex<Vec<Vec<String>>>,
+}
+
+impl Sandbox for Recording {
+    fn run(
+        &self,
+        _: &mut Rootfs,
+        commands: &[Vec<String>],
+        _: &std::collections::BTreeMap<String, String>,
+    ) -> Result<(), Refusal> {
+        self.asked
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .extend(commands.iter().cloned());
+        Ok(())
+    }
+}
+
+/// A configuration built in process against the stand-in image: its plan, the
+/// tree the modules wrote, what each step's module wrote itself, and what the
+/// sandbox was asked to run.
+pub(crate) struct Built {
+    pub(crate) config: atomos_config::Config,
+    pub(crate) plan: atomos_engine::plan::Plan,
+    pub(crate) report: atomos_engine::run::Report,
+    pub(crate) image: Rootfs,
+    pub(crate) asked: Vec<Vec<String>>,
+}
+
+/// Build `source` -- a whole configuration -- as a build would, but for the
+/// sandbox, which runs nothing.
+pub(crate) fn built(source: &str) -> Built {
+    built_from(source, &nothing_to_read())
+}
+
+/// One of the examples, built as [`built`] builds a case, with what it
+/// copies beside it.
+pub(crate) fn built_example(example: &str) -> Built {
+    let examples = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples");
+    let source = std::fs::read_to_string(examples.join(example)).expect("the example");
+    built_from(&source, &Sources::new(&examples))
+}
+
+fn built_from(source: &str, sources: &Sources) -> Built {
+    let config = atomos_config::parse("case.yaml", source)
+        .unwrap_or_else(|error| panic!("the case parses: {error}"));
+    let registry = atomos_modules::registry().expect("it registers");
+    let auxiliary = atomos_engine::plan::gather(
+        &config,
+        &registry,
+        sources,
+        &atomos_modulekit::Generated::default(),
+    )
+    .expect("what the steps read");
+    let plan = atomos_engine::plan::derive(&config, &registry, &auxiliary).expect("a plan");
+    let mut image = image();
+    let sandbox = Recording::default();
+    let report = atomos_engine::run::run(
+        &plan,
+        &registry,
+        &mut image,
+        sources,
+        &sandbox,
+        &atomos_engine::store::Cache::none(),
+    )
+    .unwrap_or_else(|error| panic!("the case builds: {}", atomos_modulekit::said(&error)));
+    let asked = sandbox
+        .asked
+        .into_inner()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    Built {
+        config,
+        plan,
+        report,
+        image,
+        asked,
+    }
+}
+
+impl Built {
+    /// Whether apt was asked to install `package`.
+    pub(crate) fn installs(&self, package: &str) -> bool {
+        self.asked.iter().flatten().any(|word| word == package)
+    }
+
+    /// Every module that wrote anything itself, once each, in the plan's
+    /// order.
+    pub(crate) fn writers(&self) -> Vec<&'static str> {
+        let mut out: Vec<&'static str> = Vec::new();
+        for (planned, wrote) in self.plan.steps.iter().zip(&self.report.wrote) {
+            if !wrote.is_empty() && !out.contains(&planned.module) {
+                out.push(planned.module);
+            }
+        }
+        out
+    }
+
+    /// Everything `module` wrote itself, as text: each path, with its kind,
+    /// mode and owner, and a file's contents -- not what the programs its
+    /// steps ran in the sandbox wrote, which are the packages'.
+    pub(crate) fn written_by(&self, module: &str) -> String {
+        let paths: std::collections::BTreeSet<&str> = self
+            .plan
+            .steps
+            .iter()
+            .zip(&self.report.wrote)
+            .filter(|(planned, _)| planned.module == module)
+            .flat_map(|(_, wrote)| wrote.iter().map(String::as_str))
+            .collect();
+        let mut out = String::new();
+        for path in paths {
+            match self.image.entries().get(path) {
+                Some(entry) => out.push_str(&describe(path, entry)),
+                None => {
+                    let _ = writeln!(out, "== /{path}  taken away");
+                }
+            }
+        }
+        out
+    }
+
+    /// `module`'s files held to their golden copy, `tests/golden/<case>.txt`:
+    /// a difference is a failure, unless `ATOMOS_BLESS=1` says the new is the
+    /// right one -- and then it is written, for a person to review as a diff.
+    pub(crate) fn golden(&self, module: &str, case: &str) {
+        let written = self.written_by(module);
+        assert!(!written.is_empty(), "{module} wrote nothing for {case}");
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/golden")
+            .join(format!("{case}.txt"));
+        if std::env::var_os("ATOMOS_BLESS").is_some_and(|value| value == "1") {
+            std::fs::create_dir_all(path.parent().expect("a directory"))
+                .expect("the golden directory");
+            std::fs::write(&path, &written).expect("the golden copy");
+            return;
+        }
+        let golden = std::fs::read_to_string(&path).unwrap_or_else(|_| {
+            panic!(
+                "{} is not there: write it with ATOMOS_BLESS=1 and read what it holds",
+                path.display()
+            )
+        });
+        assert!(
+            golden == written,
+            "{module} writes other than {} holds; if the change is meant, ATOMOS_BLESS=1 \
+             writes it again, for the diff to be read\n{}",
+            path.display(),
+            difference(&golden, &written)
+        );
+    }
+}
+
+/// One entry as a golden copy holds it: a line saying what it is, then a
+/// file's text, or the size and digest of what is not text.
+fn describe(path: &str, entry: &Entry) -> String {
+    let what = match &entry.content {
+        Content::Directory => "directory".to_owned(),
+        Content::File(_) => "file".to_owned(),
+        Content::Symlink(target) => format!("link to {target}"),
+        Content::HardLink(other) => format!("another name for /{other}"),
+    };
+    let mut out = format!(
+        "== /{path}  {what}, {:04o}, {}:{}\n",
+        entry.mode, entry.owner.uid, entry.owner.gid
+    );
+    for (name, value) in &entry.xattrs {
+        let _ = writeln!(out, "   {name} = {}", value.escape_ascii());
+    }
+    let Content::File(bytes) = &entry.content else {
+        return out;
+    };
+    if let Ok(text) = std::str::from_utf8(bytes) {
+        out.push_str(text);
+        if !text.is_empty() && !text.ends_with('\n') {
+            out.push_str("\n(no newline at the end)\n");
+        }
+    } else {
+        let digest =
+            atomos_engine::keys::digest(bytes)
+                .iter()
+                .fold(String::new(), |mut hex, byte| {
+                    let _ = write!(hex, "{byte:02x}");
+                    hex
+                });
+        let _ = writeln!(out, "({} bytes, not text, SHA-256 {digest})", bytes.len());
+    }
+    out
+}
+
+/// What differs between two golden copies, line by line: the first lines
+/// that do, with their numbers.
+fn difference(golden: &str, written: &str) -> String {
+    let (golden, written): (Vec<&str>, Vec<&str>) =
+        (golden.lines().collect(), written.lines().collect());
+    let mut out = String::new();
+    let mut shown = 0;
+    for index in 0..golden.len().max(written.len()) {
+        let (was, is) = (golden.get(index), written.get(index));
+        if was == is {
+            continue;
+        }
+        let _ = writeln!(
+            out,
+            "line {}:\n  golden:  {}\n  written: {}",
+            index + 1,
+            was.unwrap_or(&"(nothing)"),
+            is.unwrap_or(&"(nothing)")
+        );
+        shown += 1;
+        if shown == 10 {
+            out.push_str("...\n");
+            break;
+        }
+    }
+    out
 }

@@ -1,0 +1,10 @@
+== /etc/default/keyboard  file, 0644, 0:0
+# Written by atomos: system.keyboard.
+# Changes here are replaced on the next build; change the configuration instead.
+XKBMODEL="pc105"
+XKBLAYOUT="de"
+XKBVARIANT=""
+XKBOPTIONS=""
+BACKSPACE="guess"
+KEYMAP=de
+== /etc/vconsole.conf  link to default/keyboard, 0777, 0:0

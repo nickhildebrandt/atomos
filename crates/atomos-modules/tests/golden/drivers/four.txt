@@ -1,0 +1,4 @@
+== /etc/modprobe.d/90-atomos-wireless.conf  file, 0644, 0:0
+# Written by atomos: the country a wireless card may transmit in, derived from the timezone and the locale unless system.country says otherwise (Q-067).
+# Changes here are replaced on the next build; change the configuration instead.
+options cfg80211 ieee80211_regdom=DE

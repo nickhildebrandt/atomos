@@ -963,9 +963,12 @@ its fault injections, its virtual-machine scenario and its page. The
 `contract` stage refuses a module missing any of them, and the module test kit
 makes each a few lines.
 
-**Enforcement:** review, until the module test kit and the contract check are
-built and every module is brought up to them ([round
-14](docs/planning/round-14.md#w3--foundations)).
+**Enforcement:** the `contract` stage refuses a module without golden cases
+in `crates/atomos-modules/tests/golden/<id>/`, unless the golden test lists it
+among the modules that write nothing of their own, which that test holds true
+([golden cases](docs/build/modules.md#golden-cases)). The rest of the contract
+by review, until the test kit takes each part and every module is brought up
+to it ([round 14](docs/planning/round-14.md#w3--foundations)).
 
 ### Expectations derived from the configuration
 

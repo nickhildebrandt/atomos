@@ -198,6 +198,12 @@ pub struct Report {
     /// the cache. What a manifest records beside each step's key (§13).
     pub from_cache: Vec<bool>,
 
+    /// For every step of the plan, in its order: the paths its module wrote
+    /// itself -- as against what its programs did in the sandbox -- whether
+    /// the step ran or came from the cache. What a module answers for
+    /// (§11c), and what its golden files hold (Q-230).
+    pub wrote: Vec<std::collections::BTreeSet<String>>,
+
     /// The steps whose result could not be kept, and why.
     ///
     /// Not a failure: a build that produced an image and could not write it
@@ -681,6 +687,7 @@ pub fn watched(
             // itself, whether or not the step also ran the sandbox.
             one_writer(step, module, &by_module, image, &written)?;
             written.wrote(module, &by_module);
+            report.wrote.push(by_module);
             let summary = &step.summary;
             tracing::info!("step {position} of {total}, {summary:?}: from the cache");
             tracing::debug!("step {position}: {key}");
@@ -728,6 +735,7 @@ pub fn watched(
         }
         report.ran.push(step.summary.clone());
         report.from_cache.push(false);
+        report.wrote.push(by_module);
         progress.ended(index, Ended::Ran);
     }
     Ok(report)

@@ -1,0 +1,160 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! What each module writes, held to its golden copy (Q-230, analysis A1's
+//! golden files): every path a module's steps declare, its kind, mode and
+//! owner, and a file's text, for each case -- a whole configuration, built in
+//! process against the stand-in image. A line changed is a reviewed diff:
+//! `ATOMOS_BLESS=1 cargo test -p atomos-modules --test golden` writes the
+//! copies again, and `git diff` is what to read before committing them.
+//!
+//! The cases are named `<module>/<case>`, under `tests/golden/`; the `contract`
+//! stage refuses a module that writes files and has none.
+
+mod base;
+
+use base::{built, built_example};
+
+/// Every module that writes something for `built`, each held to its golden
+/// copy as the case `<module>/<case>`.
+fn every_writer(built: &base::Built, case: &str) {
+    for module in built.writers() {
+        built.golden(module, &format!("{module}/{case}"));
+    }
+}
+
+/// A gateway's start: a name, and the domain it answers to.
+const NAMED: &str = "name: gw\ndomain: office.example.com\nsystem:\n  hostname: gate\n";
+
+#[test]
+fn hostname() {
+    built(NAMED).golden("hostname", "hostname/named");
+    built("name: gw\n").golden("hostname", "hostname/unnamed");
+}
+
+#[test]
+fn timezone() {
+    built("name: gw\nsystem:\n  timezone: Europe/Berlin\n").golden("timezone", "timezone/berlin");
+}
+
+#[test]
+fn locale() {
+    built("name: gw\nsystem:\n  locale: de_DE.UTF-8\n").golden("locale", "locale/german");
+}
+
+#[test]
+fn keyboard() {
+    built("name: gw\nsystem:\n  keyboard: de\n").golden("keyboard", "keyboard/german");
+}
+
+#[test]
+fn identity() {
+    built("name: gw\ndescription: The office's gateway\n").golden("identity", "identity/described");
+}
+
+#[test]
+fn dyndns() {
+    let keyed = "name: gw\ndomain: office.example.com\nnetworks:\n  - name: uplink\n    role: \
+                 consumer\n    address: dhcp\n    public: true\nvault:\n  unlock: passphrase\n\
+                 dyndns:\n  protocol: rfc2136\n  server: ns1.example.net:5353\n  key_name: \
+                 office-update.example.net\n  key: vault:tsig\n";
+    built(keyed).golden("dyndns", "dyndns/rfc2136");
+    let behind = "name: gw\ndomain: office.example.com\nnetworks:\n  - name: lan\n    role: \
+                  consumer\n    address: dhcp\nvault:\n  unlock: passphrase\ndyndns:\n  \
+                  protocol: dyndns2\n  server: https://dyndns.example.net/nic/update\n  username: \
+                  office\n  password: vault:dyndns\n  address_from: https://checkip.example.net\n  \
+                  every: 10m\n";
+    built(behind).golden("dyndns", "dyndns/behind-nat");
+}
+
+#[test]
+fn the_office_gateway() {
+    // Everything the example declares: a router with a network of its own, an
+    // uplink by PPPoE, SSH, accounts, a file copied, packages, the firewall
+    // -- and what every image has, the hardening, the journal, the kernel.
+    every_writer(
+        &built_example("office-gateway.atomos.yaml"),
+        "office-gateway",
+    );
+}
+
+#[test]
+fn the_kiosk() {
+    built_example("kiosk.atomos.yaml").golden("kiosk", "kiosk/example");
+}
+
+#[test]
+fn a_service() {
+    let source = "name: gw\nservices:\n  - name: app\n    description: The office's app\n    \
+                  command: /usr/bin/app --serve\n    isolated: true\n";
+    built(source).golden("services", "services/isolated");
+}
+
+#[test]
+fn drivers() {
+    built("name: gw\ndrivers: [amd_graphics, intel_graphics, audio, wifi]\nsystem:\n  timezone: Europe/Berlin\n")
+        .golden("drivers", "drivers/four");
+}
+
+#[test]
+fn wireguard() {
+    let gateway = "name: gw\nnetworks:\n  - name: uplink\n    role: consumer\n    address: dhcp\n    \
+                   public: true\n  - name: vpn\n    role: provider\n    address: 10.99.0.1/24\n  - \
+                   name: office\n    role: provider\n    vlan: 20\n    address: 10.98.0.1/24\ndns:\n  \
+                   upstream: [9.9.9.9, 149.112.112.112]\nvault:\n  unlock: passphrase\nwireguard:\n  - \
+                   network: vpn\n    peers:\n      - name: branch-office\n        address: 10.99.0.2\n        \
+                   key: AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\n  - network: office\n    port: \
+                   51821\n    peers:\n      - name: sensor-hall\n        address: 10.98.0.2\n        key: \
+                   +/v8/f7/AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBk=\n";
+    built(gateway).golden("wireguard", "wireguard/two-networks");
+}
+
+/// The modules that write nothing in their own name, and why: what they
+/// answer for is something else, held elsewhere. The `contract` stage reads
+/// this list beside `tests/golden/`.
+const WRITE_NOTHING: &[(&str, &str)] = &[
+    (
+        "system-file",
+        "a base module: what it writes is its caller's",
+    ),
+    (
+        "systemd-unit",
+        "a base module: what it writes is its caller's",
+    ),
+    ("account", "a base module: what it writes is its caller's"),
+    (
+        "apt",
+        "a base module: what it writes is its caller's, and the packages'",
+    ),
+    ("dnsmasq", "a base module: what it writes is the networks'"),
+    (
+        "networkmanager",
+        "a base module: what it writes is the networks'",
+    ),
+    (
+        "kernel",
+        "it installs packages: the kernel, the stub, the microcode",
+    ),
+    ("manuals", "it installs the manual's reader"),
+    ("packages", "it installs what the configuration lists"),
+    ("keyring", "it installs the libraries atomos-keyring links"),
+];
+
+#[test]
+fn what_writes_nothing_of_its_own_writes_nothing() {
+    // In every case here: a module on the list that started writing would
+    // need golden cases of its own.
+    for built in [
+        built_example("office-gateway.atomos.yaml"),
+        built_example("kiosk.atomos.yaml"),
+    ] {
+        for (module, why) in WRITE_NOTHING {
+            assert_eq!(built.written_by(module), "", "{module}: {why}");
+        }
+        for writer in built.writers() {
+            assert!(
+                WRITE_NOTHING.iter().all(|(module, _)| *module != writer),
+                "{writer} writes"
+            );
+        }
+    }
+}

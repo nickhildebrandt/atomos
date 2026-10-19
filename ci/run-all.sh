@@ -1190,7 +1190,35 @@ check_one_way_of_speaking() {
     note "$inspected source(s) outside the two output crates and the in-image daemons print nothing themselves"
 }
 
+# Q-230, the module contract's golden cases: every module has a directory of
+# them under crates/atomos-modules/tests/golden/, or is on the golden test's
+# list of modules that write nothing of their own -- which that test holds
+# true of every case it builds.
+check_module_golden_cases() {
+    local modules="$REPO_ROOT/crates/atomos-modules"
+    local golden="$modules/tests/golden" listed="$modules/tests/golden.rs"
+    if [ ! -f "$listed" ]; then
+        fail "crates/atomos-modules/tests/golden.rs is gone, and with it every module's golden cases (Q-230)"
+        return
+    fi
+    local covered=0 file id
+    while IFS= read -r file; do
+        id="$(sed -nE 's/^pub const ID: &str = "([^"]+)".*/\1/p' "$file" | head -1)"
+        [ -z "$id" ] && continue
+        if compgen -G "$golden/$id/*.txt" >/dev/null; then
+            covered=$((covered + 1))
+        elif sed -n '/^const WRITE_NOTHING/,/^];/p' "$listed" | grep -qE "^[[:space:]]*\(?\"$id\","; then
+            covered=$((covered + 1))
+        else
+            fail "module \"$id\" has no golden cases in crates/atomos-modules/tests/golden/$id/ (Q-230)"
+            action "a case in tests/golden.rs, written with ATOMOS_BLESS=1 and read before it is committed"
+        fi
+    done < <(tracked_files 'crates/atomos-modules/src/*.rs' | sort)
+    note "$covered module(s), each with golden cases or writing nothing of its own"
+}
+
 stage_contract() {
+    check_module_golden_cases
     check_language
     check_no_unwrap
     check_one_way_of_speaking

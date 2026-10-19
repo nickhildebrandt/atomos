@@ -1,0 +1,128 @@
+== /etc/chromium/policies/managed/atomos-kiosk.json  file, 0644, 0:0
+{
+  "BrowserSignin": 0,
+  "SyncDisabled": true,
+  "DeveloperToolsAvailability": 2,
+  "DownloadRestrictions": 3,
+  "AllowFileSelectionDialogs": false,
+  "PasswordManagerEnabled": false,
+  "AutofillAddressEnabled": false,
+  "AutofillCreditCardEnabled": false,
+  "ExtensionInstallBlocklist": ["*"],
+  "PrintingEnabled": false,
+  "IncognitoModeAvailability": 1,
+  "BrowserGuestModeEnabled": false,
+  "BrowserAddPersonEnabled": false,
+  "DefaultBrowserSettingEnabled": false,
+  "BackgroundModeEnabled": false,
+  "VideoCaptureAllowed": false,
+  "AudioCaptureAllowed": false,
+  "ScreenCaptureAllowed": false,
+  "DefaultNotificationsSetting": 2,
+  "DefaultGeolocationSetting": 2,
+  "MetricsReportingEnabled": false,
+  "SafeBrowsingProtectionLevel": 0,
+  "SearchSuggestEnabled": false,
+  "AlternateErrorPagesEnabled": false,
+  "NetworkPredictionOptions": 2,
+  "TranslateEnabled": false,
+  "SpellcheckEnabled": false,
+  "DefaultWebUsbGuardSetting": 2,
+  "DefaultSerialGuardSetting": 2,
+  "DefaultWebHidGuardSetting": 2,
+  "DefaultWebBluetoothGuardSetting": 2,
+  "EnableMediaRouter": false,
+  "SSLErrorOverrideAllowed": false,
+  "UserFeedbackAllowed": false,
+  "UrlKeyedAnonymizedDataCollectionEnabled": false,
+  "DomainReliabilityAllowed": false,
+  "WebRtcEventLogCollectionAllowed": false,
+  "WebRtcTextLogCollectionAllowed": false,
+  "ComponentUpdatesEnabled": false,
+  "URLBlocklist": ["*"],
+  "URLAllowlist": ["https://.intranet.example.com:443"]
+}
+== /etc/pam.d/atomos-kiosk  file, 0644, 0:0
+# Written by atomos: the session the kiosk runs in (kiosk.user).
+# Changes here are replaced on the next build; change the configuration instead.
+account  required  pam_unix.so
+session  required  pam_unix.so
+session  required  pam_systemd.so
+== /etc/systemd/system/atomos-kiosk.service  file, 0644, 0:0
+# Written by atomos: the atomos-kiosk service.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=The kiosk, showing https://intranet.example.com/lobby
+Wants=network-online.target
+After=network-online.target
+Conflicts=getty@tty1.service
+After=getty@tty1.service systemd-user-sessions.service
+
+[Service]
+Type=notify
+ExecStart=/usr/bin/env XDG_RUNTIME_DIR=/run/atomos-kiosk /usr/bin/weston --config=/etc/xdg/weston/weston.ini -- /usr/lib/chromium/chromium --kiosk --ozone-platform=wayland --no-first-run --no-default-browser-check --noerrdialogs --disable-background-networking --disable-component-update --disable-features=NetworkTimeServiceQuerying --password-store=basic https://intranet.example.com/lobby
+Restart=always
+User=kiosk
+Group=kiosk
+PAMName=atomos-kiosk
+TTYPath=/dev/tty1
+TTYReset=yes
+TTYVHangup=yes
+TTYVTDisallocate=yes
+StandardInput=tty-fail
+RuntimeDirectoryMode=0700
+StandardOutput=journal
+StandardError=journal
+UtmpIdentifier=tty1
+UtmpMode=user
+Environment=HOME=/var/lib/atomos-kiosk
+Environment=XDG_SESSION_CLASS=user
+Environment=XDG_SESSION_TYPE=wayland
+StateDirectory=atomos-kiosk
+RuntimeDirectory=atomos-kiosk
+
+# Decided by atomos, not by the service (§12).
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+CapabilityBoundingSet=
+DeviceAllow=/dev/tty1 rw
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ProtectProc=invisible
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RemoveIPC=yes
+RestrictRealtime=yes
+RestrictNamespaces=user pid net
+LockPersonality=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=chroot
+SystemCallErrorNumber=EPERM
+UMask=0077
+DevicePolicy=closed
+
+# Excepted from the baseline (§12, §5a): this unit runs a web browser and therefore has MemoryDenyWriteExecute lifted, because it compiles the scripts of the pages it shows; ProcSubset lifted, because it reads the processor and the memory the machine has from /proc; RestrictNamespaces narrowed to user, pid and net, which its sandbox confines each page in; and chroot allowed, which it shuts each page out of the file system with.
+
+[Install]
+WantedBy=multi-user.target
+== /etc/systemd/system/multi-user.target.wants/atomos-kiosk.service  link to ../atomos-kiosk.service, 0777, 0:0
+== /etc/xdg/weston/weston.ini  file, 0644, 0:0
+# Written by atomos: the kiosk's compositor, on the machine's keyboard (system.keyboard).
+# Changes here are replaced on the next build; change the configuration instead.
+[core]
+shell=kiosk
+xwayland=false
+idle-time=0
+require-input=false
+modules=systemd-notify.so
+
+[keyboard]
+keymap_model=pc105
+keymap_layout=de
