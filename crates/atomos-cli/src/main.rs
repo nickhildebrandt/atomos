@@ -294,6 +294,7 @@ enum Secrets {
 mod build;
 mod machine;
 mod material;
+mod peers;
 mod placing;
 mod reading;
 mod testing;

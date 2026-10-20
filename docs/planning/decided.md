@@ -808,7 +808,10 @@ machine runs.
   DynDNS), else a fixed public address, else the build refuses. Split tunnel
   by default; `tunnel: full` per peer (Q-197), refused where the network has no
   way out. The Raspberry Pi with sensors, reachable and pingable from the
-  office: tested and documented.
+  office: tested and documented. **Built**, but for `tunnel: full`
+  ([`wireguard`](../modules/wireguard.md#a-device-whose-key-is-generate)): the
+  pair in the keys directory and the file beside it, held to WireGuard's own
+  tools.
 - **The prober as a peer** (Q-159): with the real generated client files;
   `--peer` borrows keys; otherwise the test makes its own in the temporary
   test image.

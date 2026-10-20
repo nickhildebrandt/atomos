@@ -3614,19 +3614,30 @@ fn wireguard(old: &str, new: &str) -> String {
 }
 
 #[test]
-fn what_of_wireguard_is_not_built_is_refused_and_the_rest_accepted() {
-    // Everything about the two accesses holds -- a VPN network of its own
-    // needs no VLAN -- and what is not built yet is refused for what it is.
-    let generated = expect_invalid(WIREGUARD);
-    assert_eq!(generated.field, "wireguard.peers.key");
-    assert!(
-        generated.problem.contains("a key the build makes"),
-        "{generated:?}"
+fn a_generated_peer_needs_a_file_that_says_where_it_reaches_the_machine() {
+    // Q-158: the device's file names the machine by the instance's domain,
+    // else by the public network's fixed address -- and with neither, the
+    // file would lead nowhere, which is refused at the peer's key.
+    let vaulted = WIREGUARD.replace(
+        "users:\n  - name: nick\n",
+        "users:\n  - name: nick\nvault:\n  unlock: passphrase\n",
     );
-    assert!(generated.expected.contains("docs/planning/wireguard.md"));
-    // Its peers' keys written, both are built: the network with a wire the
-    // laptop joins, and the phone's network of its own -- its server key in
-    // the vault, which says how it opens.
+    let nowhere = expect_contradiction(&vaulted);
+    assert_eq!(nowhere.primary.field, "wireguard.peers.key");
+    assert!(
+        nowhere.problem.contains("\"branch-office\" on \"office\""),
+        "{nowhere:?}"
+    );
+    assert!(nowhere.remedy.contains("`domain`"), "{}", nowhere.remedy);
+    // Its domain, or a fixed address on the public network: built.
+    accepts(&vaulted.replace("name: gw\n", "name: gw\ndomain: office.example.com\n"));
+    accepts(&vaulted.replace(
+        "    role: consumer\n    address: dhcp\n",
+        "    role: consumer\n    address: 203.0.113.7/24\n",
+    ));
+    // Its peers' keys written, both are built without either: the network
+    // with a wire the branch office joins, and the sensor's network of its
+    // own -- its server key in the vault, which says how it opens.
     let written = wireguard(
         "key: generate",
         "key: +/v8/f7/AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBk=",

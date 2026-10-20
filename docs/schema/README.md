@@ -64,7 +64,7 @@ accident — which is how ports get left open.
 | `services` | list | `name`, `description`, `command`, `isolated`, `state`, `user`, `runtime` for a program that compiles while it runs, and — when something reaches it — `port` and `reachable_from`, and `proxied: false` for one that does not speak HTTP: every other port is a site, `<name>.<domain>` on 443 through Caddy (Q-161), with a certificate of the internal CA or, by `certificate: public`, of Let's Encrypt's |
 | `exposure` | map | `services`: what the internet reaches besides WireGuard, by name -- a site on 443 and 80, a port opened as it is on that port. Each warns. Absent means nothing ([what the internet reaches](#what-the-internet-reaches)) |
 | `ssh` | map | `reachable_from`, and `users` with a declared key source. Absent means SSH is off |
-| `wireguard` | list | **Built, but for `generate`, which is refused until it is.** Accesses, each joining one network this machine runs: `network`, `port` (default 51820), and `peers` — `name`, `user`, `address`, `key` (the device's public key, or `generate`) ([WireGuard](#wireguard-joins-a-network-it-never-makes-one)) |
+| `wireguard` | list | **Built.** Accesses, each joining one network this machine runs: `network`, `port` (default 51820), and `peers` — `name`, `user`, `address`, `key` (the device's public key, or `generate`) ([WireGuard](#wireguard-joins-a-network-it-never-makes-one)) |
 | `dyndns` | map | The instance's `domain` kept pointing at the public address: `protocol` (`dyndns2` or `rfc2136`), `server`, `username` and `password` for dyndns2 or `key_name` and `key` for rfc2136 — the secrets as `vault:` references — and, behind somebody else's NAT, `address_from` and `every` ([DynDNS](#dyndns-keeps-the-domain-pointing-at-the-machine)) |
 | `vault` | map | `unlock`: how the vault opens at boot — `passphrase`, `tpm` (an installation's) or `hypervisor` (a virtual machine's). Required once any field references a secret, or the machine has SSH and a pool, whose host key the vault keeps; refused without either ([how the vault opens](#how-the-vault-opens)) |
 | `kiosk` | map | What it shows — `url`, a page, with `allow` and `deny` for where it may and may not go besides its own origin, or `command`, any application — on which `display` (`weston`, the default, or `console`), as whom — `user`, a service account `users` declares, never root — and the `service` that serves it. Absent means the machine shows nothing of its own accord ([a kiosk](#a-kiosk-shows-one-thing)) |
@@ -794,14 +794,16 @@ own for each access. One access per network.
 **The keys are stated by whose they are** (master prompt §26): the server's is
 the vault's, made once by `atomos vault wireguard`; a peer's is the device's —
 its public half written here, or `generate`, for a pair the build makes once and
-hands over beside the other keys it generates, never into the image. What the
-file handed over says is asked in Q-158.
+hands over beside the other keys it generates, never into the image, with the
+file the device joins with: where it reaches the machine -- the `domain`, else
+the public network's fixed address, else refused -- and the network alone
+through the tunnel (Q-158, [`wireguard`](../modules/wireguard.md#a-device-whose-key-is-generate)).
 
 **Built:** both kinds of access, their peers' keys written
 ([`wireguard`](../modules/wireguard.md)) — beside a wire, the peers' interface
 is the network's name and `-wg`, so the first twelve characters of two joined
-networks' names differ. **Refused, saying so, until
-[the plan](../planning/wireguard.md) reaches it:** a key the build makes.
+networks' names differ; and a device whose key the build makes, handed its
+file.
 
 ## DynDNS keeps the domain pointing at the machine
 

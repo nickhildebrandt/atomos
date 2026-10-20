@@ -3,8 +3,8 @@
 //! The other thing a build hands over: the cryptographic material.
 //!
 //! A build produces an image **and** the material its operator has to keep —
-//! the private half of a `keys: generate` pair today, a CA certificate and a
-//! `WireGuard` server key on the same route later
+//! the private half of a `keys: generate` pair for an account's SSH, and of a
+//! `WireGuard` peer's whose key is `generate`
 //! ([§13](../../../CONTRIBUTING.md)). The public halves go into the image; the
 //! private halves go to the operator and nowhere else: not into the image, not
 //! into the vault, not into a log.
@@ -43,6 +43,13 @@ fn named_for_an_account(account: &str) -> String {
     format!("ssh-{account}")
 }
 
+/// What a generated `WireGuard` peer's key is called: by its network and its
+/// name, as the operator finds it beside the file the device is given.
+#[must_use]
+pub fn named_for_a_peer(network: &str, peer: &str) -> String {
+    format!("wireguard-{network}-{peer}")
+}
+
 /// Something the configuration asks a build to produce.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Want {
@@ -52,6 +59,17 @@ pub struct Want {
     /// key carries a comment, and a directory of keys with no comments is a
     /// directory nobody can sort out a year later.
     pub comment: String,
+    /// What kind of key it is.
+    pub kind: Kind,
+}
+
+/// The two kinds of key a build makes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Kind {
+    /// An account's SSH key: Ed25519, in OpenSSH's own files.
+    Ssh,
+    /// A `WireGuard` peer's: X25519, each half as `wg` writes it.
+    WireGuard,
 }
 
 /// A key pair: the half that goes into the image, and the half that does not.
@@ -113,18 +131,33 @@ impl Material {
     /// what to look for on disk before anything is made.
     #[must_use]
     pub fn wanted(config: &Config) -> Vec<Want> {
-        let Some(ssh) = &config.ssh else {
-            return Vec::new();
-        };
-        ssh.users
-            .value
-            .iter()
-            .filter(|granted| granted.keys.value == KeySource::Generate)
-            .map(|granted| Want {
-                name: named_for_an_account(&granted.name.value),
-                comment: format!("{}@{}", granted.name.value, config.name.value),
-            })
-            .collect()
+        let accounts = config.ssh.iter().flat_map(|ssh| {
+            ssh.users
+                .value
+                .iter()
+                .filter(|granted| granted.keys.value == KeySource::Generate)
+                .map(|granted| Want {
+                    name: named_for_an_account(&granted.name.value),
+                    comment: format!("{}@{}", granted.name.value, config.name.value),
+                    kind: Kind::Ssh,
+                })
+        });
+        let peers = config.wireguard.iter().flat_map(|access| {
+            access
+                .peers
+                .value
+                .iter()
+                .filter(|peer| peer.generated())
+                .map(|peer| Want {
+                    name: named_for_a_peer(&access.network.value, &peer.name.value),
+                    comment: format!(
+                        "{} on {} of {}",
+                        peer.name.value, access.network.value, config.name.value
+                    ),
+                    kind: Kind::WireGuard,
+                })
+        });
+        accounts.chain(peers).collect()
     }
 
     /// Reuse what was handed in, make what was not.
@@ -139,11 +172,18 @@ impl Material {
         let mut pairs = BTreeMap::new();
         let mut fresh = Vec::new();
         for want in wanted {
-            let pair = if let Some(private) = given.get(&want.name) {
-                kept(&want.name, private)?
-            } else {
-                fresh.push(want.name.clone());
-                made(&want.comment)?
+            let pair = match (given.get(&want.name), want.kind) {
+                (Some(private), Kind::Ssh) => kept(&want.name, private)?,
+                (Some(private), Kind::WireGuard) => {
+                    WireGuardPair::kept(&want.name, private)?.into()
+                }
+                (None, kind) => {
+                    fresh.push(want.name.clone());
+                    match kind {
+                        Kind::Ssh => made(&want.comment)?,
+                        Kind::WireGuard => WireGuardPair::made()?.into(),
+                    }
+                }
             };
             pairs.insert(want.name.clone(), pair);
         }
@@ -471,6 +511,44 @@ impl WireGuardPair {
     #[must_use]
     pub fn private(&self) -> &str {
         &self.private
+    }
+
+    /// A pair from a private half the operator already had, as `wg genkey`
+    /// writes one -- its public half derived again, never trusted from a
+    /// file beside it.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::NotAKey`] for text that is not 32 bytes of base64.
+    pub fn kept(name: &str, private: &str) -> Result<Self, Error> {
+        let not_a_key = |why: &str| Error::NotAKey {
+            name: name.to_owned(),
+            why: why.to_owned(),
+        };
+        let decoded = openssl::base64::decode_block(private.trim())
+            .map_err(|_| not_a_key("not base64, as `wg genkey` writes a key"))?;
+        let secret = Zeroizing::new(
+            <[u8; 32]>::try_from(decoded.as_slice())
+                .map_err(|_| not_a_key("not 32 bytes, as a WireGuard key is"))?,
+        );
+        let public = public_of(&secret).map_err(|error| Error::Unusable {
+            what: "the public half of a WireGuard key",
+            errno: error.to_string(),
+        })?;
+        Ok(Self {
+            public: openssl::base64::encode_block(&public),
+            private: Zeroizing::new(private.trim().to_owned()),
+        })
+    }
+}
+
+impl From<WireGuardPair> for Pair {
+    /// Kept as `wg` keeps one: the private half on a line of its own.
+    fn from(pair: WireGuardPair) -> Self {
+        Self {
+            public: pair.public,
+            private: Zeroizing::new(format!("{}\n", pair.private.as_str())),
+        }
     }
 }
 

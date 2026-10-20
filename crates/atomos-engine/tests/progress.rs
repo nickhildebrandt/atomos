@@ -162,7 +162,7 @@ fn every_stage_is_known_before_the_first_begins() {
         &config,
         &registry,
         &Sources::new("/nonexistent"),
-        &atomos_engine::material::Given::new(),
+        atomos_engine::material::Material::default(),
     )
     .expect("a plan");
     let stages = prepared.stages(&config);
@@ -219,7 +219,7 @@ fn a_vault_that_opens_at_boot_is_put_in_at_a_stage_of_its_own() {
             &config,
             &Registry::new(),
             &Sources::new("/nonexistent"),
-            &atomos_engine::material::Given::new(),
+            atomos_engine::material::Material::default(),
         )
         .expect("a plan");
         let names = prepared.stages(&config).names().to_vec();
@@ -254,7 +254,7 @@ fn the_program_that_keeps_the_domain_is_put_in_with_the_vault_and_said_to_be() {
         &config,
         &Registry::new(),
         &Sources::new("/nonexistent"),
-        &atomos_engine::material::Given::new(),
+        atomos_engine::material::Material::default(),
     )
     .expect("a plan");
     let names = prepared.stages(&config).names().to_vec();

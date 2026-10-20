@@ -3,9 +3,9 @@
 What the owner decided — WireGuard joins a network and never creates one
 (Q-017), the block, the exposure block and the server key as Q-132 writes them,
 the server key in the vault (master prompt §26), loose reverse-path filtering on
-its interfaces (§27) — and how it is built, step by step. Asked and not yet
-answered: what a generated peer's configuration file says (Q-158), and how
-the prober becomes a peer to ask what only a peer can (Q-159).
+its interfaces (§27) — and how it is built, step by step. Answered and built:
+what a generated peer's configuration file says (Q-158); built next: how the
+prober becomes a peer to ask what only a peer can (Q-159).
 
 ## The order it is built in
 
@@ -45,10 +45,16 @@ the prober becomes a peer to ask what only a peer can (Q-159).
    named limits, so that its limits are the peers' limits (Q-017), and the
    tunnel and the wire let through to each other. Whether peers reach each
    other through the tunnel is Q-160; until it is answered they do not.
-5. **The peers' files.** For a peer whose key is `generate`, a pair in the
-   keys directory and a configuration file beside it — what it says is Q-158.
-   The build then reads the server's public half as material a module sees
-   (`Generated`), for the files to name it.
+5. **The peers' files** — built
+   ([`wireguard`](../modules/wireguard.md#a-device-whose-key-is-generate)).
+   For a peer whose key is `generate`, a pair in the keys directory, made
+   before the configuration is bound so that the profile and the claims name
+   its public half, and the file it is handed, `wireguard/<peer>/<network>.conf`:
+   the machine at its `domain`, else its fixed public address, else refused;
+   the network alone through the tunnel; a keepalive. WireGuard's own tools
+   read it in an oracle: `wg-quick` strips it, the kernel's interface takes
+   it, and says the keys, the endpoint and the network back. A whole tunnel
+   per peer is Q-197's.
 6. **The claims.** The interface up, with its address and its port; each peer
    configured and routed to through the tunnel; beside a wire, the wire
    answering for the peers and for nothing else — built, asked on the machine

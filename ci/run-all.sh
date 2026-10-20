@@ -2089,6 +2089,9 @@ stage_mechanism() {
         "atomos-oci:python3:tarfile_and_this_reader_agree"
         "atomos-oci:tar python3:gnu_tar_s_archives_read_as_tarfile_reads_them"
         "atomos-engine:ssh-keygen"
+        # The file a generated WireGuard peer is handed (Q-158), as wg-quick
+        # strips it and the kernel's interface takes it, in a namespace.
+        "atomos-engine:wg wg-quick ip unshare:wireguard_takes_the_file"
         # The archive's signature, checked here and by the two verifiers that
         # check it elsewhere: sqv, which apt runs, and gpgv (Q-083).
         "atomos-engine:sqv gpgv:every_verdict_is_the_one_sqv_and_gpgv_give"

@@ -1908,6 +1908,7 @@ fn a_virtual_machine_opens_its_vault_from_its_hypervisor() {
     let configuration = vaulted(&at, "vaulted.atomos.yaml", |fixture| fixture);
     let disk = build_from(&at, &configuration.display().to_string());
     assert_eq!(&disk[..4], b"QFI\xfb", "what came out is a qcow2 disk");
+    the_sensor_is_handed_its_file(&at);
     let file = at.join("vaulted.qcow2");
     std::fs::write(&file, &disk).expect("a writable disk file");
 
@@ -2028,12 +2029,40 @@ fn the_vaulted_machine_as_atomos_test_tests_it(at: &Path) {
     }
 }
 
+/// The file the build made for the sensor, whose pair is the build's (Q-158):
+/// kept for the operator alone, naming the device's key, the machine's --
+/// the one `atomos vault wireguard` wrote -- and the domain it is reached at.
+/// That the machine lets that key in is `wireguard:peer/vpn/sensor-hall`'s.
+fn the_sensor_is_handed_its_file(at: &Path) {
+    use std::os::unix::fs::PermissionsExt as _;
+
+    let handed = at.join("keys/wireguard/sensor-hall/vpn.conf");
+    let file = std::fs::read_to_string(&handed).expect("the sensor's file");
+    let mode = std::fs::metadata(&handed)
+        .expect("there")
+        .permissions()
+        .mode();
+    assert_eq!(mode & 0o777, 0o600, "the operator's alone");
+    let server = std::fs::read_to_string(at.join("vaulted.atomos.keys/wireguard-vpn.pub"))
+        .expect("the server's public half");
+    for line in [
+        format!("PublicKey = {}\n", server.trim()),
+        "Endpoint = office.example.com:51820\n".to_owned(),
+        "Address = 10.99.0.2/32\n".to_owned(),
+        "AllowedIPs = 10.99.0.0/24\n".to_owned(),
+    ] {
+        assert!(file.contains(&line), "{line:?} in:\n{file}");
+    }
+    let private = std::fs::read_to_string(at.join("keys/wireguard-vpn-sensor-hall"))
+        .expect("the device's key");
+    assert!(file.contains(&format!("PrivateKey = {}\n", private.trim())));
+}
+
 /// The vaulted fixture's own VPN network, and the access to it: taken out
 /// where the prober has to stand on every network.
 const VPN_NETWORK: &str = "  - name: vpn\n    role: provider\n    address: 10.99.0.1/24\n";
 const VPN_ACCESS: &str = "  - network: vpn\n    peers:\n      - name: sensor-hall\n        \
-                          address: 10.99.0.2\n        key: \
-                          AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\n";
+                          address: 10.99.0.2\n        key: generate\n";
 
 /// A virtual machine that keeps its SSH host key in its vault.
 const KEPT_CONFIGURATION: &str = "tests/fixtures/kept.atomos.yaml";

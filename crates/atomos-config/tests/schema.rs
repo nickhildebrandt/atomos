@@ -3090,10 +3090,20 @@ fn a_wireguard_peer_is_a_name_an_address_and_a_public_key_or_generate() {
         assert!(refused.problem.contains(said), "{value}: {refused:?}");
     }
     // And the two forms of a key it takes reach the rest of the checks: a
-    // key the build makes is refused as not built yet, and a written one
-    // gets as far as the vault its server key is in.
-    let generated = expect_invalid(&wireguard(&peer_with("key", "generate")));
-    assert!(generated.problem.contains("not built yet"), "{generated:?}");
+    // key the build makes gets as far as where the device's file says the
+    // machine is reached (Q-158), and a written one as far as the vault its
+    // server key is in.
+    let generated =
+        with_preamble(&wireguard(&peer_with("key", "generate"))) + "vault:\n  unlock: passphrase\n";
+    match parse("test.yaml", &generated) {
+        Err(ConfigError::Contradiction(nowhere)) => {
+            assert!(
+                nowhere.problem.contains("nothing says where"),
+                "{nowhere:?}"
+            );
+        }
+        other => panic!("expected the file's endpoint to be asked for: {other:?}"),
+    }
     let written = with_preamble(&wireguard(&peer_with(
         "key",
         "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=",
@@ -3243,4 +3253,27 @@ fn a_dyndns_period_is_minutes_or_hours() {
     for written in ["", "m", "5", "5s", "-5m", "5 m", "1.5h"] {
         assert_eq!(seconds_of(written), None, "{written:?}");
     }
+}
+
+#[test]
+fn a_machine_is_reached_at_its_domain_else_at_its_fixed_public_address() {
+    // Q-158: where a device's file says the machine is -- and nowhere, where
+    // neither says, or there is no public network to be reached on.
+    let reached = |source: &str| {
+        parse("test.yaml", source)
+            .expect("the fixture parses")
+            .reached_at()
+    };
+    let uplink = "name: gw\nnetworks:\n  - name: uplink\n    role: consumer\n    address: dhcp\n    \
+                  public: true\n";
+    assert_eq!(
+        reached(&uplink.replace("name: gw\n", "name: gw\ndomain: office.example.com\n")),
+        Some("office.example.com".to_owned())
+    );
+    assert_eq!(reached(uplink), None);
+    assert_eq!(
+        reached(&uplink.replace("address: dhcp", "address: 203.0.113.7/24")),
+        Some("203.0.113.7".to_owned())
+    );
+    assert_eq!(reached(&uplink.replace("    public: true\n", "")), None);
 }

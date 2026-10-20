@@ -22,8 +22,8 @@ An access is one of two kinds, by the network it names:
   peer as it reaches any neighbour. Whatever reaches the network's openings and
   routes from the wire reaches them from the tunnel.
 
-A peer key the build makes comes in step 5 of [the plan](../planning/wireguard.md);
-until then the check refuses it, saying so.
+A device whose key is `generate` has its pair made by the build and is handed
+a file to join with ([below](#a-device-whose-key-is-generate)).
 
 Three parts of the build make an access, and this module is the smallest:
 
@@ -53,13 +53,54 @@ The block is the schema's
 | `wireguard.peers` | list, at least one | required | The devices that may join |
 | `wireguard.peers.name` | `a-z`, `0-9`, `-`, 1–32, a letter first | required | What the device is called in the build's files and in the claims |
 | `wireguard.peers.address` | IPv4 address | required | Its one address on the network: the one it may send from, and the one the network's rules know it by |
-| `wireguard.peers.key` | base64 public key, or `generate` | required | The device's public half as `wg pubkey` prints it; `generate` is refused until the build makes keys (Q-158) |
+| `wireguard.peers.key` | base64 public key, or `generate` | required | The device's public half as `wg pubkey` prints it; or `generate`, for a pair the build makes and a file it hands the device (Q-158) |
 
 The server's key is not a field. It is the vault's entry `wireguard_<network>`,
 made once by [`atomos vault wireguard`](../cli.md) — the private half into the
 vault, the public half into the keys directory as `wireguard-<network>.pub`,
 where a peer configured by hand finds it. A build whose vault has no such entry
 stops, naming the command.
+
+### A device whose key is `generate`
+
+The build makes its pair once, with OpenSSL's X25519 as `wg genkey` makes one,
+and keeps it in the keys directory beside the configuration (or `--keys`), as
+it keeps every key it generates (decision 0013): the private half as
+`wireguard-<network>-<peer>`, the public half beside it as `.pub` — the one the
+image's profile and its claims name. A later build reads the private half
+again and keeps it, so the device stays let in.
+
+And at every build it writes the file the device is handed,
+`wireguard/<peer>/<network>.conf`, `0600`, in `wg-quick`'s format, which every
+WireGuard client reads (Q-158):
+
+```
+[Interface]
+PrivateKey = <the device's>
+Address = <its address>/32
+
+[Peer]
+PublicKey = <this machine's, from wireguard-<network>.pub>
+Endpoint = <the domain, else the public network's fixed address>:<port>
+AllowedIPs = <the network>
+PersistentKeepalive = 25
+```
+
+- **Where it reaches the machine**: the instance's `domain`, which
+  [`dyndns`](dyndns.md) keeps pointing here, else the public network's fixed
+  address. A configuration with neither, and a device whose key is
+  `generate`, is refused at that key: the file would lead nowhere.
+- **Split**: the network the device joins goes through the tunnel, and
+  nothing else (Q-158).
+- **Kept open**: a keepalive every 25 seconds, so that a device behind
+  somebody else's NAT is still reached from the network.
+- **Named after the network**: `wg-quick` names the tunnel after the file, in
+  fifteen characters, which a network's name always fits; the device's
+  directory keeps two networks' files apart.
+- **The machine's public half** is read from `wireguard-<network>.pub` in the
+  keys directory, or beside the configuration where `atomos vault wireguard`
+  writes it; a build without it stops before anything is built, naming the
+  command.
 
 Decided here and not offered:
 

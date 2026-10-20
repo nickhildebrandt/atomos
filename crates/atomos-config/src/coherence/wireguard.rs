@@ -23,16 +23,18 @@ pub(super) fn validate(path: &str, config: &Config) -> Result<(), ConfigError> {
     }
     one_access_a_port(path, config)?;
     one_tunnel_an_interface(path, config)?;
-    not_built_yet(path, config)
+    a_generated_peer_knows_where_to_reach(path, config)
 }
 
-/// What of the block is not built yet is refused rather than built without
-/// it: a configuration that validated and booted with half its VPN would say
-/// something untrue about itself. Every access is built, with peers whose keys
-/// are written; a key the build makes comes with step 5 of
-/// docs/planning/wireguard.md. Last, so that everything else about the block
-/// is checked first.
-fn not_built_yet(path: &str, config: &Config) -> Result<(), ConfigError> {
+/// A device whose pair the build makes is handed a file that says where it
+/// reaches this machine (Q-158): the instance's `domain`, which `dyndns` keeps
+/// pointing here, else the public network's fixed address -- and where the
+/// file can say neither, the build refuses rather than hand over a file that
+/// leads nowhere.
+fn a_generated_peer_knows_where_to_reach(path: &str, config: &Config) -> Result<(), ConfigError> {
+    if config.reached_at().is_some() {
+        return Ok(());
+    }
     let generated = config.wireguard.iter().find_map(|access| {
         Some((
             access,
@@ -42,15 +44,22 @@ fn not_built_yet(path: &str, config: &Config) -> Result<(), ConfigError> {
     let Some((access, peer)) = generated else {
         return Ok(());
     };
-    Err(crate::error::Invalid {
+    Err(Contradiction {
         path: path.to_owned(),
-        location: location(&peer.key),
-        field: "wireguard.peers.key".to_owned(),
-        problem: "a key the build makes is not built yet".to_owned(),
-        expected: "what is built: docs/planning/wireguard.md".to_owned(),
-        found: format!("the access to {:?}", access.network.value),
-        remedy: "for now, write the public key the device made; what a generated device's \
-                 file says is asked in Q-158"
+        problem: format!(
+            "the device {:?} on {:?} is to be handed a file that says where it reaches this \
+             machine, and nothing says where",
+            peer.name.value, access.network.value
+        ),
+        primary: Anchor {
+            location: location(&peer.key),
+            field: "wireguard.peers.key".to_owned(),
+            note: "generate: the build makes its pair and its file".to_owned(),
+        },
+        related: Vec::new(),
+        remedy: "write the instance's `domain` -- `dyndns` keeps it pointing here where the \
+                 address changes -- or give the public network a fixed address; or write the \
+                 public key the device made, whose file is the device's own"
             .to_owned(),
     }
     .at())

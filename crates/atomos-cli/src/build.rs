@@ -19,7 +19,7 @@ use atomos_engine::upstream::Asked;
 use atomos_output::{Output, Route, Summary, size};
 
 use crate::reading::{self, Read, Reading};
-use crate::{Wanted, Where, material, placing};
+use crate::{Wanted, Where, material, peers, placing};
 
 /// Everything a build has before its route is known: the configuration read,
 /// the programs and paths checked, the cache open, the material loaded and the
@@ -39,7 +39,10 @@ struct Ready {
     /// made one (Q-137, Q-164).
     signer: Option<atomos_engine::secure_boot::Signer>,
     wants: Vec<atomos_engine::material::Want>,
-    given: atomos_engine::material::Given,
+    /// The devices whose pair the build made, and the public half of each
+    /// one's server, for the files they are handed.
+    handed: Vec<peers::Handed>,
+    servers: std::collections::BTreeMap<String, String>,
     sources: atomos_modulekit::Sources,
     prepared: atomos_engine::build::Prepared,
 }
@@ -104,6 +107,36 @@ fn ready(
 ) -> Result<Ready> {
     let reading = Reading::on(route);
     let (display, mut read) = reading::checked(path, route, &reading)?;
+    // What the operator already has, before anything is built: a second image
+    // of one machine is an update, and an update that rotates the identity
+    // every client trusts is an update that breaks them all (§13). Made
+    // before the configuration is bound, as a generated peer's public half
+    // is in the profiles that binding writes (Q-158).
+    let kept_in = asked
+        .keys
+        .cloned()
+        .unwrap_or_else(|| material::beside(path));
+    let wants = atomos_engine::material::Material::wanted(&read.config);
+    let (made, handed) = if wants.is_empty() {
+        (atomos_engine::material::Material::default(), Vec::new())
+    } else {
+        let given = route.step(
+            format!("Load key material from {}", kept_in.display()),
+            || {
+                let given = material::given(&kept_in, &wants)
+                    .with_context(|| format!("reading the material in {}", kept_in.display()))?;
+                material::ready(&kept_in, &wants)
+                    .with_context(|| format!("keeping the material in {}", kept_in.display()))?;
+                Ok::<_, anyhow::Error>(given)
+            },
+        )?;
+        let made = route.step("Generate key material", || {
+            atomos_engine::material::Material::produced(&wants, &given)
+                .context("generating the key material")
+        })?;
+        let handed = peers::handed(&mut read.config, &made);
+        (made, handed)
+    };
     if asked.settings.is_some() || !read.config.networks.is_empty() {
         let step = match asked.settings {
             Some(settings) => format!("Bind machine settings from {}", settings.display()),
@@ -112,29 +145,34 @@ fn ready(
         route.step(step, || bound(&display, &mut read, asked.settings))?;
     }
     let config = &read.config;
-    let (init, vaulted, named) = route.step("Check output paths and boot programs", || {
-        let init = crate::init_binary(asked.init)?;
-        // Here, rather than after minutes of building: the test reads it
-        // again when it lays it over the image.
-        if let Wanted::ATest(named) = wanted {
-            crate::shipped_program(named, crate::TESTD)?;
-        }
-        let vaulted = match config.vault.as_ref().map(|vault| vault.value.unlock.value) {
-            Some(way) if way.opens_at_boot() => Some(Carried {
-                keyring: crate::shipped_program(asked.keyring, crate::KEYRING)?,
-                vault: crate::vault::carried(path, way.as_str())?,
-                dyndns: config
-                    .dyndns
-                    .as_ref()
-                    .map(|_| crate::shipped_program(asked.dyndns, crate::DYNDNS))
-                    .transpose()?,
-            }),
-            _ => None,
-        };
-        let named = placing::Named::new(asked.output.map(PathBuf::as_path), config);
-        named.can_go(config)?;
-        Ok::<_, anyhow::Error>((init, vaulted, named))
-    })?;
+    let (init, vaulted, named, servers) =
+        route.step("Check output paths and boot programs", || {
+            let init = crate::init_binary(asked.init)?;
+            // Here, rather than after minutes of building: the test reads it
+            // again when it lays it over the image.
+            if let Wanted::ATest(named) = wanted {
+                crate::shipped_program(named, crate::TESTD)?;
+            }
+            let vaulted = match config.vault.as_ref().map(|vault| vault.value.unlock.value) {
+                Some(way) if way.opens_at_boot() => Some(Carried {
+                    keyring: crate::shipped_program(asked.keyring, crate::KEYRING)?,
+                    vault: crate::vault::carried(path, way.as_str())?,
+                    dyndns: config
+                        .dyndns
+                        .as_ref()
+                        .map(|_| crate::shipped_program(asked.dyndns, crate::DYNDNS))
+                        .transpose()?,
+                }),
+                _ => None,
+            };
+            let named = placing::Named::new(asked.output.map(PathBuf::as_path), config);
+            named.can_go(config)?;
+            // The server's public half each generated peer's file names, from
+            // the keys or from beside the configuration, before minutes of
+            // building (Q-158).
+            let servers = material::servers_of_peers(&kept_in, path, &handed)?;
+            Ok::<_, anyhow::Error>((init, vaulted, named, servers))
+        })?;
     let registry = atomos_modules::registry().context("building the module registry")?;
 
     // A build that is told to be fresh still keeps what it produces: the point
@@ -150,47 +188,18 @@ fn ready(
         Ok::<_, anyhow::Error>((store, sandbox_for(&root, fresh)?))
     })?;
 
-    // What the operator already has, before anything is built: a second image
-    // of one machine is an update, and an update that rotates the identity
-    // every client trusts is an update that breaks them all (§13).
-    let kept_in = asked
-        .keys
-        .cloned()
-        .unwrap_or_else(|| material::beside(path));
     // The db key, where the operator has made one: the UKI is signed with
     // it, and without one it is not -- which the summary says (Q-164).
     let signer = material::secure_boot(&kept_in)?
         .map(|(key, certificate)| atomos_engine::secure_boot::Signer::new(&key, &certificate))
         .transpose()
         .with_context(|| format!("the Secure Boot db key in {}", kept_in.display()))?;
-    let wants = atomos_engine::material::Material::wanted(config);
-    let given = if wants.is_empty() {
-        atomos_engine::material::Given::new()
-    } else {
-        route.step(
-            format!("Load key material from {}", kept_in.display()),
-            || {
-                let given = material::given(&kept_in, &wants)
-                    .with_context(|| format!("reading the material in {}", kept_in.display()))?;
-                material::ready(&kept_in, &wants)
-                    .with_context(|| format!("keeping the material in {}", kept_in.display()))?;
-                Ok::<_, anyhow::Error>(given)
-            },
-        )?
-    };
     let sources = crate::sources_beside(path);
-    let prepared = route.step(
-        if wants.is_empty() {
-            "Derive build plan"
-        } else {
-            "Generate key material and derive build plan"
-        },
-        || {
-            atomos_engine::build::prepare(config, &registry, &sources, &given)
-                .with_context(|| format!("{display}: working out what to build"))
-                .map_err(|error| read.lines.of(error))
-        },
-    )?;
+    let prepared = route.step("Derive build plan", || {
+        atomos_engine::build::prepare(config, &registry, &sources, made)
+            .with_context(|| format!("{display}: working out what to build"))
+            .map_err(|error| read.lines.of(error))
+    })?;
     Ok(Ready {
         display,
         read,
@@ -203,7 +212,8 @@ fn ready(
         kept_in,
         signer,
         wants,
-        given,
+        handed,
+        servers,
         sources,
         prepared,
     })
@@ -254,7 +264,8 @@ pub(crate) fn build(
         kept_in,
         signer,
         wants,
-        given,
+        handed,
+        servers,
         sources,
         prepared,
     } = ready(path, asked, fresh, wanted, &route)?;
@@ -287,7 +298,6 @@ pub(crate) fn build(
         atomos_engine::build::Delivery {
             init: &init,
             vault: vaulted.as_ref().map(Carried::delivered),
-            given: &given,
             variables: &read.variables.how,
             progress: &leg,
             signer: signer.as_ref(),
@@ -313,6 +323,15 @@ pub(crate) fn build(
     let written = match keeping {
         Some(keeping) => route.run(keeping, || {
             material::keep(&kept_in, &built.material)
+                .and_then(|mut written| {
+                    written.extend(peers::write(
+                        &kept_in,
+                        (&read.config, &built.material),
+                        &handed,
+                        &servers,
+                    )?);
+                    Ok(written)
+                })
                 .with_context(|| format!("keeping the material in {}", kept_in.display()))
         })?,
         None => Vec::new(),

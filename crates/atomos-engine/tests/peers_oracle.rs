@@ -1,0 +1,115 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The file a generated `WireGuard` peer is handed (Q-158), read by the
+//! programs that are going to read it: `wg-quick`, which takes the file as it
+//! is written, and `wg`, which gives what it strips to the kernel -- in a
+//! network namespace of the test's own, on an interface made for it, and
+//! asked back what the kernel now holds.
+//!
+//! §7: generated configuration is validated by the tool that reads it. That
+//! the device's key and the server's are the ones the file names, that the
+//! machine is where it says and the network what goes through it -- all asked
+//! of the kernel's own interface rather than of the text.
+//!
+//! Marked `#[ignore]`, and run by the `mechanism` stage where `wg`, `wg-quick`,
+//! `ip` and `unshare` are there.
+
+use std::path::PathBuf;
+use std::process::Command;
+
+use atomos_engine::material::{Given, Material, WireGuardPair};
+
+/// A machine whose VPN has a device whose pair the build makes, reached at
+/// its public network's fixed address: an address the test's namespace needs
+/// no resolver for.
+const PEERED: &str = "name: gw\nnetworks:\n  - name: external\n    role: consumer\n    address: \
+                      203.0.113.7/24\n    public: true\n  - name: vpn\n    role: provider\n    \
+                      address: 10.99.0.1/24\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n\
+                      wireguard:\n  - network: vpn\n    port: 51821\n    peers:\n      - name: \
+                      sensor-hall\n        address: 10.99.0.2\n        key: generate\nvault:\n  \
+                      unlock: passphrase\n";
+
+/// A directory of this test's own.
+fn workspace(name: &str) -> PathBuf {
+    let at = std::env::temp_dir().join(format!("atomos-peers-{name}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&at);
+    std::fs::create_dir_all(&at).expect("a writable temporary directory");
+    at
+}
+
+#[test]
+#[ignore = "an oracle: needs wg, wg-quick, ip and unshare, and the mechanism stage runs it"]
+fn wireguard_takes_the_file_a_device_is_handed_as_the_build_meant_it() {
+    let config = atomos_config::parse("gw.yaml", PEERED).expect("the fixture parses");
+    let material = Material::produced(&Material::wanted(&config), &Given::new()).expect("a key");
+    let (_, device) = material.pairs().next().expect("the device's pair");
+    let server = WireGuardPair::made().expect("the server's");
+    let access = &config.wireguard[0];
+    let file = atomos_engine::peers::file(
+        &config,
+        access,
+        &access.peers.value[0],
+        device.private(),
+        server.public(),
+    )
+    .expect("a file");
+
+    // As the build keeps it: named after the network, which is what
+    // `wg-quick` names the tunnel on the device.
+    let at = workspace("handed");
+    let written = at.join("vpn.conf");
+    std::fs::write(&written, &file).expect("written");
+    std::fs::set_permissions(
+        &written,
+        std::os::unix::fs::PermissionsExt::from_mode(0o600),
+    )
+    .expect("its mode");
+    // What `wg-quick up` would do with it, without bringing anything up:
+    // strip what is its own, give the rest to the kernel's interface, and say
+    // what that interface holds.
+    let said = Command::new("unshare")
+        .args([
+            "--map-root-user",
+            "--net",
+            "--pid",
+            "--fork",
+            "--kill-child",
+            "--mount-proc",
+            "sh",
+            "-c",
+            "ip link add wg0 type wireguard && wg-quick strip \"$1\" > \"$1.stripped\" && \
+             wg setconf wg0 \"$1.stripped\" && wg show wg0 dump",
+            "oracle",
+        ])
+        .arg(&written)
+        .output()
+        .expect("unshare runs; the mechanism stage checks it is there");
+    let dump = String::from_utf8_lossy(&said.stdout);
+    assert!(
+        said.status.success(),
+        "WireGuard refused the file:\n{}\n{file}",
+        String::from_utf8_lossy(&said.stderr)
+    );
+    // `wg show dump`: the interface's private key, public key, port and
+    // mark; then each peer's public key, preshared key, endpoint, allowed
+    // addresses, last handshake, bytes in and out, and keepalive.
+    let mut lines = dump.lines();
+    let interface: Vec<&str> = lines.next().expect("the interface").split('\t').collect();
+    assert_eq!(
+        interface[0],
+        device.private().trim(),
+        "the device's own key"
+    );
+    assert_eq!(
+        interface[1],
+        device.public(),
+        "and the public half the build kept"
+    );
+    let peer: Vec<&str> = lines.next().expect("the machine").split('\t').collect();
+    assert_eq!(peer[0], server.public(), "the server's key");
+    assert_eq!(peer[2], "203.0.113.7:51821", "where it is reached");
+    assert_eq!(peer[3], "10.99.0.0/24", "the network alone");
+    assert_eq!(peer[7], "25", "kept open");
+    assert!(lines.next().is_none(), "and no other peer:\n{dump}");
+    let _ = std::fs::remove_dir_all(at);
+}

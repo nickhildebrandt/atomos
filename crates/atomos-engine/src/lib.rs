@@ -23,6 +23,7 @@ mod moment;
 pub mod openpgp;
 mod order;
 pub mod outputs;
+pub mod peers;
 pub mod plan;
 pub mod progress;
 pub mod rescue;

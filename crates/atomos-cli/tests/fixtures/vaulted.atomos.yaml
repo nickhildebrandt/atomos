@@ -51,12 +51,14 @@ services:
     port: 8080
     reachable_from: [office]
 
+# The sensor's pair is the build's to make (Q-158): its key in the keys
+# directory, and the file it is handed beside it.
 wireguard:
   - network: vpn
     peers:
       - name: sensor-hall
         address: 10.99.0.2
-        key: AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=
+        key: generate
   - network: office
     port: 51821
     peers:

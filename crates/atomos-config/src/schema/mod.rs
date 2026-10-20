@@ -360,6 +360,20 @@ impl Config {
             .find(|network| network.marked_public().is_some())
     }
 
+    /// Where a `WireGuard` peer reaches this machine from the internet
+    /// (Q-158): the instance's `domain`, which `dyndns` keeps pointing here,
+    /// else the public network's address where it is fixed -- none where
+    /// neither says.
+    #[must_use]
+    pub fn reached_at(&self) -> Option<String> {
+        if let Some(domain) = &self.domain {
+            return Some(domain.value.clone());
+        }
+        let written = &self.public_network()?.address.value;
+        networks::subnet(written)?;
+        written.split('/').next().map(str::to_owned)
+    }
+
     /// Where the exposure block names `service`, if it does (Q-132): the
     /// internet reaches it.
     #[must_use]

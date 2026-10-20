@@ -212,11 +212,6 @@ pub struct Delivery<'a> {
     /// The vault and the keyring, for a configuration whose vault opens at boot
     /// (Q-115).
     pub vault: Option<deliver::Vaulted<'a>>,
-    /// The private halves the operator already has, from an earlier build of
-    /// this same machine. Used again rather than replaced, so that an update
-    /// does not rotate the identity every client trusts (§13). Empty for a
-    /// first build.
-    pub given: &'a material::Given,
     /// The variables the configuration was rendered with, for the record.
     pub variables: &'a [crate::variables::Filled],
     /// Whoever is watching the build happen ([`crate::progress`]).
@@ -227,16 +222,12 @@ pub struct Delivery<'a> {
 }
 
 impl std::fmt::Debug for Delivery<'_> {
-    /// The keys by name and not by contents: a `dbg!` of what a build was
-    /// handed would otherwise print the operator's private halves, which the
-    /// zeroizing wrapper around each one prints as it is. And the init by its
-    /// size, which is what a person reading it wants.
+    /// The init by its size, which is what a person reading it wants.
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         formatter
             .debug_struct("Delivery")
             .field("init", &format_args!("{} bytes", self.init.len()))
             .field("vault", &self.vault)
-            .field("given", &self.given.keys().collect::<Vec<_>>())
             .field("variables", &self.variables)
             .field("signed", &self.signer.is_some())
             .finish_non_exhaustive()
@@ -282,22 +273,24 @@ impl Prepared {
 
 /// Produce the material and derive the plan.
 ///
-/// The material before the plan, because a module that puts a generated
-/// public key into a step is a module whose step cannot be keyed until the key
-/// exists. Nothing here reaches the network: a configuration no plan can be
-/// derived from should not cost a pull.
+/// The plan, from the material made before it: a module that puts a
+/// generated public key into a step is a module whose step cannot be keyed
+/// until the key exists -- and a generated `WireGuard` peer's public half is
+/// in the configuration's profiles and claims, which is why the material is
+/// made by the caller, before the configuration is bound (Q-158). Nothing
+/// here reaches the network: a configuration no plan can be derived from
+/// should not cost a pull.
 ///
 /// # Errors
 ///
-/// [`Error`]: the material could not be made, or the plan not derived.
+/// [`Error`]: the plan could not be derived.
 pub fn prepare(
     config: &Config,
     registry: &Registry,
     sources: &Sources,
-    given: &material::Given,
+    material: Material,
 ) -> Result<Prepared, Error> {
     let started = std::time::Instant::now();
-    let material = Material::produced(&Material::wanted(config), given)?;
     let generated = material.generated();
     // What the steps read is gathered before the plan, because a plan cannot
     // be keyed without knowing what went into it.
@@ -961,7 +954,8 @@ pub fn assemble(
     given: &material::Given,
     progress: &dyn Progress,
 ) -> Result<Assembled, Error> {
-    let prepared = prepare(config, registry, sources, given)?;
+    let material = Material::produced(&Material::wanted(config), given)?;
+    let prepared = prepare(config, registry, sources, material)?;
     let at = prepared.stages(config).at;
     assembled(
         (config, registry, sources),
