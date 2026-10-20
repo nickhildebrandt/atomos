@@ -111,50 +111,74 @@ fn a_site_s_name_is_one_label(path: &str, config: &Config) -> Result<(), ConfigE
 
 /// Every site is on port 443, which is open wherever one may be reached: a
 /// site is kept from a network that reaches another by its clients'
-/// addresses there, which Caddy refuses. A network whose addresses the
-/// machine does not know -- handed out by somebody else's DHCP server, or by
-/// a provider -- cannot be told apart that way.
+/// addresses there, which Caddy refuses -- or, where the internet reaches
+/// another and not it, by letting in its own networks' addresses alone. A
+/// network whose addresses the machine does not know -- handed out by
+/// somebody else's DHCP server, or by a provider -- cannot be told apart
+/// either way.
 fn sites_tell_their_networks_apart(path: &str, config: &Config) -> Result<(), ConfigError> {
+    let public = config
+        .public_network()
+        .map(|network| network.name.value.as_str());
+    let unknown = |name: &str| {
+        config
+            .networks
+            .iter()
+            .find(|network| network.name.value == name)
+            .is_some_and(|network| subnet(&network.address.value).is_none())
+    };
     let sites: Vec<&Service> = config
         .services
         .iter()
         .filter(|service| service.site())
         .collect();
     for site in &sites {
-        for other in &sites {
-            for reaching in &other.reachable_from {
-                let kept_from = !site
-                    .reachable_from
-                    .iter()
-                    .any(|own| own.value == reaching.value);
-                let unknown = config
-                    .networks
-                    .iter()
-                    .find(|network| network.name.value == reaching.value)
-                    .is_some_and(|network| subnet(&network.address.value).is_none());
-                if !(kept_from && unknown) {
+        let own = config.reaching(site);
+        // Kept from the internet, a site lets its own networks in by their
+        // ranges, which keeps out every other network too; kept from
+        // networks of the machine's alone, it refuses theirs.
+        let shut_out = sites.iter().any(|opener| {
+            openings(config, opener)
+                .iter()
+                .any(|(network, _)| Some(*network) == public && !own.contains(network))
+        });
+        for opener in &sites {
+            for (network, opened) in openings(config, opener) {
+                if own.contains(&network) {
                     continue;
                 }
+                let from_the_internet = Some(network) == public;
+                if shut_out != from_the_internet {
+                    continue;
+                }
+                let blind = if from_the_internet {
+                    own.iter().copied().find(|own| unknown(own))
+                } else {
+                    Some(network).filter(|network| unknown(network))
+                };
+                let Some(blind) = blind else {
+                    continue;
+                };
+                let problem = if from_the_internet {
+                    format!(
+                        "{:?} may not be reached from the internet, which reaches {:?} on port \
+                         443 -- and the addresses on {blind:?}, which reaches {:?}, are \
+                         somebody else's to hand out, so Caddy cannot tell its clients from the \
+                         internet's",
+                        site.name.value, opener.name.value, site.name.value
+                    )
+                } else {
+                    format!(
+                        "{:?} may not be reached from {blind:?}, which reaches {:?} on port 443 \
+                         -- and the addresses on {blind:?} are somebody else's to hand out, so \
+                         Caddy cannot tell its clients from the ones {:?} is for",
+                        site.name.value, opener.name.value, site.name.value
+                    )
+                };
                 return Err(Contradiction {
                     path: path.to_owned(),
-                    problem: format!(
-                        "{:?} may not be reached from {:?}, which reaches {:?} on port 443 -- \
-                         and the addresses on {:?} are somebody else's to hand out, so Caddy \
-                         cannot tell its clients from the ones {:?} is for",
-                        site.name.value,
-                        reaching.value,
-                        other.name.value,
-                        reaching.value,
-                        site.name.value
-                    ),
-                    primary: Anchor {
-                        location: location(reaching),
-                        field: "services.reachable_from".to_owned(),
-                        note: format!(
-                            "opens 443 on {:?} for {:?}",
-                            reaching.value, other.name.value
-                        ),
-                    },
+                    problem,
+                    primary: opened,
                     related: vec![Anchor {
                         location: site
                             .port
@@ -164,9 +188,8 @@ fn sites_tell_their_networks_apart(path: &str, config: &Config) -> Result<(), Co
                         note: format!("{:?} is served on 443 too", site.name.value),
                     }],
                     remedy: format!(
-                        "let both sites be reached from the same networks, or give {:?} an \
-                         address of this machine's own, whose network Caddy then knows",
-                        reaching.value
+                        "let both sites be reached from the same networks, or give {blind:?} an \
+                         address of this machine's own, whose network Caddy then knows"
                     ),
                 }
                 .at());
@@ -174,6 +197,37 @@ fn sites_tell_their_networks_apart(path: &str, config: &Config) -> Result<(), Co
         }
     }
     Ok(())
+}
+
+/// The networks `site` opens 443 on, each with the line that does: its
+/// `reachable_from`, and the public network where the exposure block names
+/// it.
+fn openings<'a>(config: &'a Config, site: &'a Service) -> Vec<(&'a str, Anchor)> {
+    let mut out: Vec<(&str, Anchor)> = site
+        .reachable_from
+        .iter()
+        .map(|network| {
+            (
+                network.value.as_str(),
+                Anchor {
+                    location: location(network),
+                    field: "services.reachable_from".to_owned(),
+                    note: format!("opens 443 on {:?} for {:?}", network.value, site.name.value),
+                },
+            )
+        })
+        .collect();
+    if let Some((public, exposed)) = config.public_network().zip(config.exposed(site)) {
+        out.push((
+            public.name.value.as_str(),
+            Anchor {
+                location: location(exposed),
+                field: "exposure.services".to_owned(),
+                note: format!("opens 443 on the public network for {:?}", site.name.value),
+            },
+        ));
+    }
+    out
 }
 
 /// The first site, and the port that makes it one.

@@ -262,6 +262,41 @@ fn the_sites_are_said_with_their_names_and_a_port_that_is_none_is_not() {
 }
 
 #[test]
+fn what_the_internet_reaches_is_said_where_there_is_an_internet() {
+    // Q-132: WireGuard, what the block names, and in so many words nothing
+    // else -- or nothing at all.
+    let public = "name: gw\ndomain: office.example.com\nnetworks:\n  - name: uplink\n    \
+                  role: consumer\n    address: dhcp\n    public: true\n  - name: lan\n    \
+                  role: provider\n    vlan: 10\n    address: 192.168.10.1/24\ndns:\n  \
+                  upstream: [9.9.9.9, 149.112.112.112]\n";
+    let said = about(&decided(public), "exposure").clone();
+    assert_eq!(said.decided, "nothing");
+    assert!(said.because.contains("no `exposure` block"), "{said:?}");
+    let exposed = format!(
+        "{public}services:\n  - name: shop\n    description: A thing\n    command: \
+         /usr/bin/thing\n    isolated: false\n    port: 8080\n    reachable_from: [lan]\n  \
+         - name: mqtt\n    description: A thing\n    command: /usr/bin/thing\n    isolated: \
+         false\n    port: 8883\n    proxied: false\n    reachable_from: [lan]\nexposure:\n  \
+         services: [shop, mqtt]\nwireguard:\n  - network: lan\n    peers:\n      - name: \
+         phone\n        address: 192.168.10.30\n        key: \
+         AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\nvault:\n  unlock: passphrase\n"
+    );
+    let said = about(&decided(&exposed), "exposure").clone();
+    assert_eq!(
+        said.decided,
+        "WireGuard on udp/51820, shop.office.example.com on 443 and 80, mqtt on tcp/8883, and \
+         nothing else"
+    );
+    assert!(said.because.contains("at line 29"), "{said:?}");
+    // A machine on no internet has nothing to say of it.
+    assert!(
+        !decided("name: gw\n")
+            .iter()
+            .any(|decision| decision.about == "exposure")
+    );
+}
+
+#[test]
 fn the_order_is_settled_so_two_runs_print_the_same_log() {
     let source = "name: gw\n";
     assert_eq!(decided(source), decided(source));

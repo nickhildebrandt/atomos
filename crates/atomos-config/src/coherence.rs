@@ -24,6 +24,7 @@ use crate::error::{Anchor, ConfigError, Contradiction, Location};
 mod accounts;
 mod acknowledge;
 mod dyndns;
+mod exposure;
 mod firewall;
 mod kiosk;
 mod mounts;
@@ -85,6 +86,7 @@ pub(crate) fn validate(path: &str, config: &Config) -> Result<(), ConfigError> {
     an_isolated_service_is_not_also_reachable(path, config)?;
     a_reachable_service_says_on_which_port(path, config)?;
     services_reach_declared_networks(path, config)?;
+    exposure::validate(path, config)?;
     // After the networks a service names are known to be this machine's and
     // not the public one, which sites are told apart by.
     sites::validate(path, config)?;

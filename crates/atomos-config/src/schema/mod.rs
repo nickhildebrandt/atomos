@@ -14,6 +14,7 @@ mod delivery;
 pub mod dns;
 pub mod drivers;
 pub mod dyndns;
+pub mod exposure;
 pub(crate) mod files;
 pub mod firewall;
 pub mod journal;
@@ -134,6 +135,11 @@ pub struct Config {
     /// Services the operator runs.
     #[serde(default)]
     pub services: Vec<Service>,
+
+    /// The services the internet reaches (Q-018, Q-132). Absent means none:
+    /// nothing but `WireGuard` is reached from outside.
+    #[serde(default)]
+    pub exposure: Option<Spanned<exposure::Exposure>>,
 
     /// One page, shown on the machine's screen as one user. Absent means the
     /// machine shows nothing of its own accord.
@@ -331,6 +337,60 @@ impl Config {
     pub fn artefacts(&self) -> Vec<Artefact> {
         artefacts(&self.output, self.target_or_default())
     }
+
+    /// The network the public address comes from, if the machine has one.
+    #[must_use]
+    pub fn public_network(&self) -> Option<&Network> {
+        self.networks
+            .iter()
+            .find(|network| network.marked_public().is_some())
+    }
+
+    /// Where the exposure block names `service`, if it does (Q-132): the
+    /// internet reaches it.
+    #[must_use]
+    pub fn exposed(&self, service: &Service) -> Option<&Spanned<String>> {
+        self.exposure.as_ref().and_then(|exposure| {
+            exposure
+                .value
+                .services
+                .value
+                .iter()
+                .find(|name| name.value == service.name.value)
+        })
+    }
+
+    /// The networks `service` is reached from: those its `reachable_from`
+    /// names, and the public one where the exposure block names it.
+    #[must_use]
+    pub fn reaching<'a>(&'a self, service: &'a Service) -> Vec<&'a str> {
+        let mut out: Vec<&str> = service
+            .reachable_from
+            .iter()
+            .map(|network| network.value.as_str())
+            .collect();
+        if let Some(public) = self
+            .public_network()
+            .filter(|_| self.exposed(service).is_some())
+        {
+            out.push(&public.name.value);
+        }
+        out
+    }
+
+    /// Every network 443 is open on for a site (Q-161), once each, in order.
+    #[must_use]
+    pub fn sited(&self) -> Vec<&str> {
+        let mut out: Vec<&str> = self
+            .services
+            .iter()
+            .filter(|service| service.site())
+            .flat_map(|service| self.reaching(service))
+            .collect();
+        out.sort_unstable();
+        out.dedup();
+        out
+    }
 }
 
 impl Config {
@@ -364,6 +424,9 @@ impl Config {
         packages::validate(path, &self.packages)?;
         files::validate(path, &self.files)?;
         services::validate(path, &self.services)?;
+        if let Some(exposure) = &self.exposure {
+            exposure::validate(path, exposure)?;
+        }
         users::validate(path, &self.users)?;
         bonds::validate(path, &self.bonds)?;
         // A network an access names may be a tunnel of its own, which has no

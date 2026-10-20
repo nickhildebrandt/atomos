@@ -216,11 +216,9 @@ fn given_the_ca(image: &mut Rootfs) -> Result<(), Error> {
         .map_err(|error| Error::tree(ID, "the table of the internal CA", error))
 }
 
-/// The Caddyfile: what every site shares, then each site, kept to its own
-/// networks.
-fn caddyfile(config: &Config, domain: &str) -> String {
-    let mut out = String::from(
-        "{\n\
+/// What every site shares: Caddy's global options, and the snippet each site
+/// imports.
+const SHARED: &str = "{\n\
          \t# Nothing on the machine reconfigures Caddy: the file is the configuration.\n\
          \tadmin off\n\
          \t# The root is the devices' to trust, not this machine's store's.\n\
@@ -268,54 +266,69 @@ fn caddyfile(config: &Config, domain: &str) -> String {
          \t\tStrict-Transport-Security \"max-age=31536000\"\n\
          \t\tX-Content-Type-Options nosniff\n\
          \t}\n\
-         }\n",
-    );
-    let sites: Vec<&atomos_config::schema::Service> = config
-        .services
-        .iter()
-        .filter(|service| service.site())
-        .collect();
-    for site in &sites {
+         }\n";
+
+/// The Caddyfile: what every site shares, then each site, kept to its own
+/// networks.
+fn caddyfile(config: &Config, domain: &str) -> String {
+    let mut out = String::from(SHARED);
+    let sited = config.sited();
+    let public = config
+        .public_network()
+        .map(|network| network.name.value.as_str());
+    let range = |name: &str| {
+        config
+            .networks
+            .iter()
+            .find(|declared| declared.name.value == name)
+            .and_then(|declared| subnet(&declared.address.value))
+    };
+    for site in config.services.iter().filter(|service| service.site()) {
         let Some(port) = &site.port else {
             continue;
         };
-        // The networks 443 is open on for another site and not for this one:
-        // their clients are refused here.
-        let mut kept_from: Vec<String> = sites
+        let own = config.reaching(site);
+        let kept: Vec<&str> = sited
             .iter()
-            .flat_map(|other| other.reachable_from.iter())
-            .filter(|network| {
-                !site
-                    .reachable_from
-                    .iter()
-                    .any(|own| own.value == network.value)
-            })
-            .filter_map(|network| {
-                config
-                    .networks
-                    .iter()
-                    .find(|declared| declared.name.value == network.value)
-                    .and_then(|declared| subnet(&declared.address.value))
-            })
+            .copied()
+            .filter(|network| !own.contains(network))
             .collect();
-        kept_from.sort_unstable();
-        kept_from.dedup();
         let _ = write!(
             out,
             "\n# {}, from {}.\n{} {{\n\timport atomos\n",
             site.name.value,
-            site.reachable_from
-                .iter()
-                .map(|network| network.value.as_str())
+            own.iter()
+                .map(|network| if Some(*network) == public {
+                    "the internet"
+                } else {
+                    network
+                })
                 .collect::<Vec<_>>()
                 .join(", "),
             site.site_name(domain)
         );
-        if !kept_from.is_empty() {
+        if public.is_some_and(|public| kept.contains(&public)) {
+            // Kept from the internet, which 443 is open to for another site:
+            // its own networks let in by their ranges, and the machine itself.
+            let mut ranges: Vec<String> = own.iter().filter_map(|network| range(network)).collect();
+            ranges.sort_unstable();
+            ranges.push("127.0.0.0/8".to_owned());
+            let _ = write!(
+                out,
+                "\t@elsewhere not remote_ip {}\n\tabort @elsewhere\n",
+                ranges.join(" ")
+            );
+        } else if !kept.is_empty() {
+            // Kept from networks of the machine's that 443 is open on for
+            // another site: their clients refused by their ranges.
+            let mut ranges: Vec<String> =
+                kept.iter().filter_map(|network| range(network)).collect();
+            ranges.sort_unstable();
+            ranges.dedup();
             let _ = write!(
                 out,
                 "\t@elsewhere remote_ip {}\n\tabort @elsewhere\n",
-                kept_from.join(" ")
+                ranges.join(" ")
             );
         }
         let _ = write!(out, "\treverse_proxy 127.0.0.1:{}\n}}\n", port.value);

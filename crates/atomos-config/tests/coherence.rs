@@ -2337,6 +2337,94 @@ fn a_site_kept_from_a_network_whose_addresses_are_somebody_else_s_is_refused() {
     accepts(&two_sites("office"));
 }
 
+// --- what the internet reaches (Q-132) ---------------------------------
+
+/// `body`'s service named in the exposure block.
+fn exposing(source: &str) -> String {
+    format!("{source}exposure:\n  services: [metrics]\n")
+}
+
+#[test]
+fn an_exposed_site_and_an_exposed_port_are_accepted() {
+    accepts(&exposing(&site(SITED)));
+    accepts(&exposing(&svc(&format!("{SITED}    proxied: false\n"))));
+}
+
+#[test]
+fn the_exposure_block_names_a_service_on_a_port_of_a_machine_with_a_public_network() {
+    let c = expect_contradiction(&exposing(&site(SITED)).replace("[metrics]", "[shop]"));
+    assert_eq!(c.primary.field, "exposure.services");
+    assert!(c.remedy.contains("metrics"), "{}", c.remedy);
+    let c = expect_contradiction(&exposing(&svc("    isolated: false\n")));
+    assert_eq!(
+        (c.primary.field.as_str(), c.related[0].field.as_str()),
+        ("exposure.services", "services.name")
+    );
+    assert!(c.remedy.contains("port"), "{}", c.remedy);
+    let c = expect_contradiction(&exposing(&site(SITED)).replace("    public: true\n", ""));
+    assert!(c.remedy.contains("`public: true`"), "{}", c.remedy);
+    // A service file with none at all is told so.
+    let c = expect_contradiction("name: gw\nexposure:\n  services: [shop]\n");
+    assert!(
+        c.remedy.contains("no services are declared"),
+        "{}",
+        c.remedy
+    );
+}
+
+#[test]
+fn an_exposure_block_that_exposes_nothing_or_a_service_twice_is_refused() {
+    let invalid = expect_invalid(&format!("{}exposure:\n  services: []\n", site(SITED)));
+    assert_eq!(invalid.field, "exposure.services");
+    assert!(
+        invalid.problem.contains("exposes nothing"),
+        "{}",
+        invalid.problem
+    );
+    let invalid = expect_invalid(&format!(
+        "{}exposure:\n  services: [metrics, metrics]\n",
+        site(SITED)
+    ));
+    assert!(invalid.problem.contains("twice"), "{}", invalid.problem);
+}
+
+/// The wiki the internet reaches, and `wiki` too, and the books from `books`
+/// alone: `lab`'s addresses are this machine's own, `office`'s somebody
+/// else's.
+fn exposed_wiki(wiki: &str, books: &str) -> String {
+    format!(
+        "name: gw\ndomain: office.example.com\nnetworks:\n  - name: private\n    \
+         role: provider\n    vlan: 40\n    address: 192.168.10.1/24\n  - name: lab\n    \
+         role: provider\n    vlan: 50\n    address: 192.168.20.1/24\n  - name: office\n    \
+         role: consumer\n    vlan: 60\n    address: dhcp\n  - name: external\n    \
+         role: consumer\n    address: dhcp\n    public: true\ndns:\n  upstream: [9.9.9.9, \
+         149.112.112.112]\nservices:\n  - name: wiki\n    description: The wiki\n    \
+         command: /usr/bin/wiki\n    isolated: false\n    port: 8080\n    \
+         reachable_from: [{wiki}]\n  - name: books\n    description: The books\n    \
+         command: /usr/bin/books\n    isolated: false\n    port: 8081\n    \
+         reachable_from: [{books}]\nexposure:\n  services: [wiki]\nvault:\n  unlock: \
+         passphrase\n"
+    )
+}
+
+#[test]
+fn a_site_kept_from_the_internet_is_refused_where_its_own_addresses_are_somebody_else_s() {
+    // 443 is open to the internet for the wiki, so the books let in their
+    // own networks' clients by their ranges -- and office's are not known.
+    let c = expect_contradiction(&exposed_wiki("private, office", "office"));
+    assert_eq!(c.primary.field, "exposure.services");
+    assert!(c.primary.note.contains("\"wiki\""), "{}", c.primary.note);
+    assert!(c.problem.contains("from the internet"), "{}", c.problem);
+    assert!(c.problem.contains("\"office\""), "{}", c.problem);
+    assert_eq!(c.related[0].field, "services.port");
+    // Its own networks' ranges known, it is told apart from the internet.
+    accepts(&exposed_wiki("private, office", "lab"));
+    accepts(&exposed_wiki("private", "private, lab"));
+    // And reached from office like the wiki, office is no network it is
+    // kept from -- but the internet still is.
+    expect_contradiction(&exposed_wiki("private, office", "private, office"));
+}
+
 // --- one listener on each port -------------------------------------------
 
 #[test]

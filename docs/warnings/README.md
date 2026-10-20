@@ -51,6 +51,8 @@ never a warning, and cannot be acknowledged.
 | --- | --- | --- | --- |
 | [`clients-isolated-on-a-wire`](clients-isolated-on-a-wire.md) | security | Isolated clients on a wire reach each other through the switch | yes |
 | [`internal-certificate`](internal-certificate.md) | security | A site is served with a certificate of the internal CA | yes |
+| [`public-site`](public-site.md) | security | A site is reachable from the internet | yes |
+| [`service-on-the-internet`](service-on-the-internet.md) | security | A service's own port is reachable from the internet | yes |
 | [`dns-without-dnssec`](dns-without-dnssec.md) | security | Names are passed on without their signatures checked | yes |
 | [`time-without-nts`](time-without-nts.md) | security | The clock is kept over plain NTP, which anybody on the path can answer | yes |
 | [`archive-not-asked`](archive-not-asked.md) | security | The archive could not be asked: security updates since may be missing | no |

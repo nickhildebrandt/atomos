@@ -306,6 +306,26 @@ fn runs_as(service: &crate::schema::Service) -> Vec<Expectation> {
     }]
 }
 
+/// The line that lets `network` reach `service`, if one does: its
+/// `reachable_from`, or -- for the public network -- the exposure block
+/// (Q-132).
+fn named(config: &Config, service: &Service, network: &crate::schema::Network) -> Option<Origin> {
+    if let Some(naming) = service
+        .reachable_from
+        .iter()
+        .find(|naming| naming.value == network.name.value)
+    {
+        return Some(Origin::declared(
+            "services.reachable_from",
+            naming.defined.line(),
+        ));
+    }
+    network.marked_public()?;
+    config
+        .exposed(service)
+        .map(|exposed| Origin::declared("exposure.services", exposed.defined.line()))
+}
+
 /// Reachability, from both sides. The negative half is derived as
 /// systematically as the positive one, which is where most of these come from:
 /// a service is reachable from the networks it named and from no others, and
@@ -325,7 +345,7 @@ fn reachability(config: &Config, service: &Service, name: &str) -> Vec<Expectati
             // A permitted network points at the line that named it; a closed
             // one at the port, since nothing was written about that network
             // and the port is what is being kept from it.
-            let naming = service.reachable_from.iter().find(|n| &n.value == from);
+            let naming = named(config, service, network);
             let permitted = naming.is_some();
             Expectation {
                 breaker: Breaker::OfItsKind,
@@ -334,10 +354,8 @@ fn reachability(config: &Config, service: &Service, name: &str) -> Vec<Expectati
                     if permitted { "reachable" } else { "closed" }
                 ),
                 level: Level::Four,
-                origin: naming.map_or_else(
-                    || Origin::declared("services.port", port.defined.line()),
-                    |n| Origin::declared("services.reachable_from", n.defined.line()),
-                ),
+                origin: naming
+                    .unwrap_or_else(|| Origin::declared("services.port", port.defined.line())),
                 // Approached on the address the service is asked on from that
                 // network: its own.
                 check: if permitted {
@@ -370,29 +388,23 @@ fn site_reachability(
     name: &str,
     port: &crate::schema::Spanned<u16>,
 ) -> Vec<Expectation> {
-    let sited = |network: &str| {
-        config
-            .services
-            .iter()
-            .any(|other| other.site() && other.reachable_from.iter().any(|n| n.value == network))
-    };
+    let sited = config.sited();
     let mut out = Vec::new();
     for network in &config.networks {
         let from = &network.name.value;
-        let naming = service.reachable_from.iter().find(|n| &n.value == from);
-        if let Some(naming) = naming {
+        if let Some(naming) = named(config, service, network) {
             out.push(Expectation {
                 breaker: Breaker::OfItsKind,
                 id: format!("services:reachable/{name}/from/{from}"),
                 level: Level::Four,
-                origin: Origin::declared("services.reachable_from", naming.defined.line()),
+                origin: naming,
                 check: Check::PortReachableFrom {
                     network: from.clone(),
                     on: from.clone(),
                     port: Port::tcp(443),
                 },
             });
-        } else if !sited(from) {
+        } else if !sited.contains(&from.as_str()) {
             out.push(Expectation {
                 breaker: Breaker::OfItsKind,
                 id: format!("services:closed/{name}/from/{from}"),

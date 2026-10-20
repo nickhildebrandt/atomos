@@ -81,7 +81,7 @@ the configuration because a ruleset is one file with one writer:
 | What is opened | TCP 443 and 80, once on each network any site may be reached from; the service's own port from no network | TCP `port`, from each network in `reachable_from`, and from nowhere else |
 | The reason in the ruleset | `the sites, through Caddy`, `the sites' redirect to 443` | `the <name> service` |
 | The rate limit | 300 new connections a second from one client address, each port apart | 300 new connections a second from one client address, counted per connection rather than per packet — the traffic inside a connection is the operator's business. There whether or not anybody asked for it ([§12](../../CONTRIBUTING.md#everything-has-a-rate-limit-and-nobody-has-to-switch-it-on)) |
-| Which networks | Internal ones, as for any service. Caddy refuses a site's clients from a network 443 is open on for another site only | Internal ones. A network marked `public: true` is refused here, because whether anything outside reaches this machine is one decision for the whole machine ([Q-018](../QUESTIONS.md)) |
+| Which networks | Internal ones, as for any service, and the public one where the exposure block names the site. Caddy refuses a site's clients from a network 443 is open on for another site only | Internal ones. A network marked `public: true` is refused here, because whether anything outside reaches this machine is one decision for the whole machine ([Q-018](../QUESTIONS.md)): the exposure block's, which opens the port on the public network too |
 
 A `port` with no `reachable_from` opens nothing: reachable from nowhere is the
 default, and needs no rule.
@@ -151,7 +151,7 @@ services:
 | `services:runs_as/<name>` | L3 | `systemctl show --property=User` says `User=<user>` | The account was applied, not only written — a `User=` that was not is a service running as `root`. Only with `user` |
 | `services:isolated/<name>` | L3 | `systemctl show --property=PrivateNetwork` does **not** say `no` | The service has no network. Only with `isolated: true` |
 | `services:state/<name>` | L2 | Is `/var/lib/<name>` a directory? — asked of the filesystem. For a service with no `user`, `/var/lib/private/<name>`: systemd keeps a made-up user's state there and makes `/var/lib/<name>` a link to it | The directory exists. Only with `state: true` or `subvolume` |
-| `services:reachable/<name>/from/<network>` | L4 | The port answers, approached from that network -- for a site, 443 | Reachable where it was declared. Only with `port` |
+| `services:reachable/<name>/from/<network>` | L4 | The port answers, approached from that network -- for a site, 443 | Reachable where it was declared -- by `reachable_from`, or for the public network by the exposure block. Only with `port` |
 | `services:closed/<name>/from/<network>` | L4 | The port does **not** answer from that network -- for a site, 443, from a network no site may be reached from | Closed everywhere else: one claim for every declared network not in `reachable_from`. Most of the claims are these, and they are the ones that catch an opening nobody asked for |
 | `services:port_closed/<name>/from/<network>` | L4 | A site's own port does **not** answer from that network | It is the loopback's: one claim for every declared network. Only for a site |
 

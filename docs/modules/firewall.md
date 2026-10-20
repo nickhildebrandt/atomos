@@ -108,6 +108,7 @@ Fields elsewhere in the configuration reach the ruleset too:
 | `networks[].dhcp` | DHCP is reachable from that network as well — only where there is a pool to hand out |
 | `networks[].public` | A route *to* this network masquerades on the way out |
 | `services[].port`, `services[].reachable_from` | For a site -- a service on a port, served through Caddy ([`caddy`](caddy.md)) -- 443 and 80, once on each network any site may be reached from, and its own port from none; for a service that says `proxied: false`, its own TCP port, from each network named |
+| `exposure.services` | What the internet reaches besides WireGuard (Q-132): a site's 443 and 80, or a port opened as it is, on the public network |
 | `ssh.reachable_from` | Port 22, from each network named |
 | `wireguard[].network`, `wireguard[].port` | That UDP port, from the public network. Beside a wire, the joined network is on two interfaces — its own and `<network>-wg` — and every rule about it is written for both: its openings but DHCP, its routes from it and to it, in the same sets and named limits; and the two are let through to each other. A group's client bound to its hardware is on the wire alone, so no rule about one is written for the tunnel. The input chain's check that a packet is for an address this machine has where it arrived asks the two together, since the kernel keeps the network's one address local to one of them alone: on either, a packet for any address of this machine's but the network's is dropped ([`wireguard`](wireguard.md)) |
 
@@ -134,8 +135,8 @@ What is opened, and from where. Nothing else is:
 | DHCP | `udp/67` | each `provider` network with a `dhcp` block | 60 a minute, **by hardware address** | every packet |
 | The clock | `udp/123` | each `provider` network | 60 a minute, a burst of 8, by address | every packet |
 | SSH | `tcp/22` | each network in `ssh.reachable_from` | 30 a minute, by address | new connections |
-| A declared service | `tcp/<port>` | each network in its `reachable_from`, for a service that says `proxied: false` | 300 a second, a burst of 50, by address | new connections |
-| The sites | `tcp/443`, and `tcp/80` that redirects there | each network a site may be reached from, once however many sites | 300 a second, a burst of 50, by address, each port apart | new connections |
+| A declared service | `tcp/<port>` | each network in its `reachable_from`, for a service that says `proxied: false` -- and the public network where the exposure block names it | 300 a second, a burst of 50, by address | new connections |
+| The sites | `tcp/443`, and `tcp/80` that redirects there | each network a site may be reached from -- the public one where the exposure block names a site -- once however many sites | 300 a second, a burst of 50, by address, each port apart | new connections |
 | A WireGuard access | `udp/<port>`, 51820 unless written | the public network | 30 a minute, by address | new flows |
 
 Why each number is what it is, as the module records it:
@@ -429,8 +430,9 @@ divides it, a set's addresses in ascending order.
   machine's own resolver, DHCP server and clock, and their reachability follows
   from the roles and the routes.
 - **`public: true` cannot be named in `reachable_from`.** Whether anything
-  outside reaches this machine is one decision for the whole machine, and that
-  block is not written yet ([Q-018](../QUESTIONS.md)).
+  outside reaches this machine is one decision for the whole machine: the
+  exposure block's ([Q-018](../QUESTIONS.md), Q-132), which opens what it
+  names on the public network.
 - **The rules match interface names**, which are the networks' names. Until a
   network is bound to a device — by a settings file, a `port:` or the installer
   — nothing arrives on an interface of that name.

@@ -36,6 +36,7 @@ pub fn derive(config: &Config) -> Vec<Decision> {
     out.push(journal(config));
     out.push(clock(config));
     out.extend(sites(config));
+    out.extend(exposure(config));
     out.extend(output(config));
     out.extend(wireless_country(config));
     out.extend(replaced_by_a_copy(config));
@@ -292,6 +293,53 @@ fn sites(config: &Config) -> Option<Decision> {
         because: "each is a service on a port, which no network reaches itself, and none says \
                   `proxied: false`"
             .to_owned(),
+    })
+}
+
+/// What the internet reaches, on a machine with a public network (Q-132):
+/// `WireGuard`'s ports, which are what an access is for, and what the exposure
+/// block names -- and, said in so many words, nothing else.
+fn exposure(config: &Config) -> Option<Decision> {
+    let public = config.public_network()?;
+    let mut reached: Vec<String> = config
+        .wireguard
+        .iter()
+        .map(|access| format!("WireGuard on udp/{}", access.port_or_default()))
+        .collect();
+    reached.extend(
+        config
+            .services
+            .iter()
+            .filter(|service| config.exposed(service).is_some())
+            .filter_map(|service| {
+                let port = service.port.as_ref()?;
+                Some(match &config.domain {
+                    Some(domain) if service.site() => {
+                        format!("{} on 443 and 80", service.site_name(&domain.value))
+                    }
+                    _ => format!("{} on tcp/{}", service.name.value, port.value),
+                })
+            }),
+    );
+    let decided = if reached.is_empty() {
+        "nothing".to_owned()
+    } else {
+        format!("{}, and nothing else", reached.join(", "))
+    };
+    Some(Decision {
+        about: "exposure",
+        decided,
+        because: match &config.exposure {
+            Some(exposure) => format!(
+                "{} is the public network, and `exposure.services` names the rest at line {}",
+                public.name.value,
+                exposure.value.services.defined.line()
+            ),
+            None => format!(
+                "{} is the public network, and no `exposure` block is written",
+                public.name.value
+            ),
+        },
     })
 }
 

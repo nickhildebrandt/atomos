@@ -49,6 +49,7 @@ None of its own. It reads:
 | `services[].port` | That the service is a site, and the port Caddy proxies to on the loopback |
 | `services[].proxied` | `false`: not a site. Absent or `true`: a site |
 | `services[].reachable_from` | The networks the site is served to; a network 443 is open on for another site and not for this one is refused by its clients' addresses |
+| `exposure.services` | The sites the internet reaches too, on 443 from the public network (Q-132). A site it does not name, where it names another, lets in its own networks' clients by their ranges and the machine itself, and nobody else |
 | `vault` | Where the internal CA's root is; a site without one is refused |
 
 ## Prerequisites
@@ -64,7 +65,9 @@ None of its own. It reads:
   site's clients from a network 443 is open on for another site by the
   network's range, so a network whose addresses somebody else hands out -- a
   `consumer` network by DHCP -- cannot be one, and the configuration is
-  refused naming both sites.
+  refused naming both sites. Where the internet reaches another site and not
+  this one, Caddy lets this one's own networks in by their ranges instead,
+  which every one of them then needs to have.
 - **Ports of their own**: 443 and 80 are Caddy's wherever there is a site, and
   a service on either is refused.
 - It declares [`system-file`](system-file.md), [`systemd-unit`](systemd-unit.md)
@@ -75,7 +78,7 @@ None of its own. It reads:
 
 | Port | Opened on | Limit, per client |
 | --- | --- | --- |
-| 443/tcp | The interface of each network a site may be reached from, once however many sites | 300 new connections a second, a burst of 50, by source address |
+| 443/tcp | The interface of each network a site may be reached from -- the public network's where the exposure block names a site -- once however many sites | 300 new connections a second, a burst of 50, by source address |
 | 80/tcp | The same | The same, in a set of its own |
 
 This module declares nothing itself: [`firewall`](firewall.md) derives both
@@ -151,7 +154,7 @@ and three milliseconds for each new connection
 | `sites:redirects/<service>` | L3 | Port 80 sends the client to `https://<name>/`. Broken by a Caddyfile that disables the redirects |
 | `sites:admin_closed` | L3 | Nothing listens on 2019, the administrator's endpoint. Broken by a listener there |
 | `sites:no_http3` | L3 | Nothing listens on UDP 443. Broken by a Caddyfile that offers HTTP/3 |
-| `services:reachable/<service>/from/<network>` | L4 | 443 answers from each network the site may be reached from |
+| `services:reachable/<service>/from/<network>` | L4 | 443 answers from each network the site may be reached from -- the public one where the exposure block names it |
 | `services:closed/<service>/from/<network>` | L4 | 443 does not answer from a network no site may be reached from |
 | `services:port_closed/<service>/from/<network>` | L4 | The site's own port answers from no network |
 | `hardening:confined/caddy.service`, `hardening:running/caddy.service` | L3 | Caddy runs, under the ceiling |
@@ -165,7 +168,9 @@ The module's tests, `crates/atomos-modules/tests/caddy.rs`:
 
 - **The Caddyfile**: each site served from its own networks, kept from the
   clients of a network 443 is open on for another site, a port with
-  `proxied: false` nowhere in it, and a machine with no site has no Caddy.
+  `proxied: false` nowhere in it, and a machine with no site has no Caddy;
+  where the internet reaches another site, one it does not reach lets in its
+  own networks and the machine alone.
 - **The keyring reads the table** the build wrote, and gives Caddy the three
   credentials its drop-in asks for by the names its Caddyfile reads; and
   issues each from a root a vault holds.
@@ -175,7 +180,11 @@ The module's tests, `crates/atomos-modules/tests/caddy.rs`:
   keyring issued from the table the build wrote, in a user, network and pid
   namespace of its own, with a service behind each site; every claim above is
   asked, broken by its own breaker, asked again -- it fails -- mended, and
-  asked a third time. The `mechanism` stage runs it.
+  asked a third time. And `caddy_keeps_each_site_to_the_clients_it_is_for`:
+  one site for the private network, one for the lab and the internet, each
+  asked from an address of the private network, of the lab, of the internet
+  and of the machine itself -- answered where it is for, cut off without an
+  answer everywhere else. The `mechanism` stage runs both.
 
 The golden copy is `tests/golden/caddy/`; the hardened score is
 `hardened.rs`'s; the firewall's openings are `firewall.rs`'s, and nftables

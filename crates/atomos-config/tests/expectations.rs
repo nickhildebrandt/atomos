@@ -2957,6 +2957,70 @@ fn a_site_whose_vault_a_tpm_opens_is_said_to_be_not_built() {
 }
 
 #[test]
+fn what_the_exposure_block_names_is_claimed_from_the_public_network_and_nothing_else() {
+    // Q-132: the wiki on 443 from the internet; the books, kept from it, not
+    // claimed closed on 443 there -- 443 answers for the wiki -- and a port
+    // opened as it is, on that port.
+    let source = SITES
+        .replace(
+            "  - name: guests\n",
+            "  - name: uplink\n    role: consumer\n    address: dhcp\n    public: true\n  \
+             - name: guests\n",
+        )
+        .replace(
+            "dns:\n",
+            "  - name: postgres\n    description: The database\n    \
+             command: /usr/bin/postgres\n    isolated: false\n    port: 5432\n    \
+             proxied: false\n    reachable_from: [private]\nexposure:\n  \
+             services: [wiki, postgres]\ndns:\n",
+        );
+    assert!(source.contains("exposure:"), "{source}");
+    let expectations = derive(&config(&source));
+    let claimed = |id: &str| {
+        expectations
+            .iter()
+            .find(|e| e.id == id)
+            .unwrap_or_else(|| panic!("{id} is claimed"))
+    };
+    let wiki = claimed("services:reachable/wiki/from/uplink");
+    assert_eq!(
+        wiki.check,
+        Check::PortReachableFrom {
+            network: "uplink".to_owned(),
+            on: "uplink".to_owned(),
+            port: Port::tcp(443),
+        }
+    );
+    assert_eq!(wiki.origin.field, "exposure.services");
+    let postgres = claimed("services:reachable/postgres/from/uplink");
+    assert_eq!(
+        postgres.check,
+        Check::PortReachableFrom {
+            network: "uplink".to_owned(),
+            on: "uplink".to_owned(),
+            port: Port::tcp(5432),
+        }
+    );
+    claimed("services:port_closed/wiki/from/uplink");
+    for id in [
+        "services:closed/books/from/uplink",
+        "services:reachable/books/from/uplink",
+    ] {
+        assert!(!expectations.iter().any(|e| e.id == id), "{id}");
+    }
+    // Without the block, the internet reaches neither.
+    let closed = derive(&config(
+        &source.replace("exposure:\n  services: [wiki, postgres]\n", ""),
+    ));
+    for id in [
+        "services:closed/wiki/from/uplink",
+        "services:closed/postgres/from/uplink",
+    ] {
+        assert!(closed.iter().any(|e| e.id == id), "{id}");
+    }
+}
+
+#[test]
 fn no_port_is_claimed_open_and_closed_at_the_same_address() {
     // Two networks this machine serves, each with its resolver and clock: the
     // same port on two addresses. A claim that did not say which address it

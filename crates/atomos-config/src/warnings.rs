@@ -114,6 +114,14 @@ entries! {
     /// has to be told to trust (Q-202).
     INTERNAL_CERTIFICATE = "internal-certificate", Security, true,
         "A site is served with a certificate of the internal CA";
+    /// A site of the user's own the internet reaches (Q-132, the owner's
+    /// line of 2026-10-18).
+    PUBLIC_SITE = "public-site", Security, true,
+        "A site is reachable from the internet";
+    /// A service's own port the internet reaches, with no proxy in front of
+    /// it (Q-200).
+    SERVICE_ON_THE_INTERNET = "service-on-the-internet", Security, true,
+        "A service's own port is reachable from the internet";
     /// `dns.dnssec: false`: answers passed on unchecked (Q-151, Q-220).
     DNS_WITHOUT_DNSSEC = "dns-without-dnssec", Security, true,
         "Names are passed on without their signatures checked";

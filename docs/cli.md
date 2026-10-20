@@ -113,6 +113,8 @@ Validate examples/office-gateway.atomos.yaml · 6 steps
 │              443 through Caddy, 80           network reaches itself, and none says `proxied:     │
 │              redirecting, with certificates  false`                                              │
 │              of the internal CA                                                                  │
+│ exposure     nothing                         because external is the public network, and no      │
+│                                              `exposure` block is written                         │
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘
 note: the secrets' names would be checked against a vault without a passphrase; `atomos vault init examples/office-gateway.atomos.yaml` makes one
 note: warning[internal-certificate] is acknowledged: the office's laptops are given ca-root.crt by their management
@@ -390,6 +392,8 @@ Build examples/office-gateway.atomos.yaml · 43 steps
 │              443 through Caddy, 80           network reaches itself, and none says `proxied:     │
 │              redirecting, with certificates  false`                                              │
 │              of the internal CA                                                                  │
+│ exposure     nothing                         because external is the public network, and no      │
+│                                              `exposure` block is written                         │
 ├─ Files ──────────────────────────────────────────────────────────────────────────────────────────┤
 │ uki     272.5 MiB (285754368 bytes)  gw.efi                                                      │
 │ record                               gw.manifest.json                                            │

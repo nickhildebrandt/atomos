@@ -176,9 +176,10 @@ to a new vault is the updater's.
 **Built:** the `wireguard` block and its check —
 [the schema](../schema/README.md#wireguard-joins-a-network-it-never-makes-one) —
 the server key's command, a network of the VPN's own and a network with a
-wire joined beside it ([`wireguard`](../modules/wireguard.md)). **Left:** the
-peers' files and the prober as a peer — the rest of [the plan](wireguard.md) —
-and the exposure block with the reverse proxy.
+wire joined beside it ([`wireguard`](../modules/wireguard.md)); the exposure
+block, with the sites it exposes through Caddy
+([the schema](../schema/README.md#what-the-internet-reaches)). **Left:** the
+peers' files and the prober as a peer — the rest of [the plan](wireguard.md).
 
 **1a, 2a, 3a**, as recommended. What they are was settled before: WireGuard
 joins a network and never creates one (Q-017); exposure is one global block,
@@ -552,7 +553,8 @@ machine runs.
   ([`caddy`](../modules/caddy.md)): every service on a port is a site, with a
   certificate of the internal CA, TLS 1.3 alone, kept to its own networks, the
   machine's resolver answering its name on each; a port, 443 and 80 included,
-  is one listener's.
+  is one listener's. The exposure block opens what it names to the internet,
+  each warned of, and says among the decisions what the internet reaches.
 - **The user's own HTTP software reachable without the proxy warns, on every
   network**, pointing at the proxy (Q-200). Another own service reachable only
   on internal networks does not warn; reachable from the internet, it does.

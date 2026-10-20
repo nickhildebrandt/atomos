@@ -741,14 +741,16 @@ fn openings(config: &Config) -> Vec<Opening> {
         if service.site() {
             continue;
         }
-        for network in &service.reachable_from {
+        // The networks it names, and the public one where the exposure block
+        // names it (Q-132).
+        for network in config.reaching(service) {
             out.push(Opening {
-                from: network.value.clone(),
+                from: network.to_owned(),
                 protocol: Protocol::Tcp,
                 port: port.value,
                 because: format!("the {} service", service.name.value),
                 flood: Flood {
-                    set: format!("service.{}.{}", service.name.value, network.value),
+                    set: format!("service.{}.{network}", service.name.value),
                     by: Who::Address,
                     rate: SERVICE_RATE,
                     counting: Counting::NewConnection,
@@ -759,22 +761,10 @@ fn openings(config: &Config) -> Vec<Opening> {
     }
 
     // The sites (Q-161): 443, and 80 to be redirected there, once on each
-    // network any site may be reached from, however many sites that is --
-    // Caddy keeps each to its own networks by its clients' addresses.
-    let mut sited: Vec<&str> = config
-        .services
-        .iter()
-        .filter(|service| service.site())
-        .flat_map(|service| {
-            service
-                .reachable_from
-                .iter()
-                .map(|network| network.value.as_str())
-        })
-        .collect();
-    sited.sort_unstable();
-    sited.dedup();
-    for network in sited {
+    // network any site may be reached from -- the public one where the
+    // exposure block names a site -- however many sites that is: Caddy keeps
+    // each to its own networks by its clients' addresses.
+    for network in config.sited() {
         for (port, because) in [
             (443, "the sites, through Caddy"),
             (80, "the sites' redirect to 443"),

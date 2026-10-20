@@ -95,6 +95,37 @@ fn each_site_is_served_from_its_own_networks_and_a_port_that_is_none_is_not() {
 }
 
 #[test]
+fn a_site_kept_from_the_internet_lets_in_its_own_networks_and_the_machine_alone() {
+    // Q-132: 443 is open to the internet for the books, so the wiki lets in
+    // the private network's clients by their range, and the machine's own
+    // claims -- and every other client is cut off, the lab's included.
+    let built = built(
+        &SITES
+            .replace(
+                "  - name: lab\n",
+                "  - name: uplink\n    role: consumer\n    address: dhcp\n    public: true\n  \
+                 - name: lab\n",
+            )
+            .replace("vault:\n", "exposure:\n  services: [books]\nvault:\n"),
+    );
+    let caddyfile = text(&built.image, CADDYFILE);
+    let wiki = block(&caddyfile, "wiki.office.example.com");
+    assert!(
+        wiki.contains(
+            "\t@elsewhere not remote_ip 192.168.10.0/24 127.0.0.0/8\n\tabort @elsewhere\n"
+        ),
+        "{wiki}"
+    );
+    // The books are for everybody but nobody it is kept from.
+    let books = block(&caddyfile, "books.office.example.com");
+    assert!(!books.contains("@elsewhere"), "{books}");
+    assert!(
+        caddyfile.contains("# books, from private, lab, the internet.\n"),
+        "{caddyfile}"
+    );
+}
+
+#[test]
 fn caddy_is_given_the_ca_the_keyring_issues_and_nothing_else() {
     let built = built(SITES);
     // The keyring reads the table the build wrote, and gives Caddy what it
@@ -295,12 +326,14 @@ fn claims_in(d: &Path, config: &atomos_config::Config) -> Vec<String> {
     claims.into_iter().map(|claim| claim.id).collect()
 }
 
-#[test]
-#[ignore = "an oracle: needs caddy, openssl, python3 and unshare, and the mechanism stage runs it"]
-fn caddy_serves_every_site_as_its_claims_say_and_each_breaker_breaks_its_claim() {
-    let built = built(SITES);
+/// A directory for Caddy to run in, `case` its own -- the oracles run side by
+/// side -- as the build wrote it for `source`: the Caddyfile, what the
+/// keyring gives it, the stand-ins for systemd, a page for each site's
+/// service to serve, and the sites' names and ports.
+fn prepared(case: &str, source: &str) -> (Scratch, atomos_config::Config) {
+    let built = built(source);
     let directory =
-        Scratch(std::env::temp_dir().join(format!("atomos-caddy-{}", std::process::id())));
+        Scratch(std::env::temp_dir().join(format!("atomos-caddy-{case}-{}", std::process::id())));
     let d = &directory.0;
     let _ = std::fs::remove_dir_all(d);
     for sub in ["bin", "creds", "www", "ports", "claims", "home"] {
@@ -311,9 +344,7 @@ fn caddy_serves_every_site_as_its_claims_say_and_each_breaker_breaks_its_claim()
     write(&d.join("bin/systemd-run"), SYSTEMD_RUN, 0o755);
     write(&d.join("www/index.html"), "a site\n", 0o644);
     given(&built.image, &d.join("creds"));
-
-    // The sites' names, and the port behind each, for the stand-ins.
-    let config = atomos_config::parse("caddy.yaml", SITES).expect("parses");
+    let config = atomos_config::parse("caddy.yaml", source).expect("parses");
     let mut names = String::new();
     for service in config.services.iter().filter(|service| service.site()) {
         let _ = writeln!(names, "{}", service.site_name("office.example.com"));
@@ -325,8 +356,13 @@ fn caddy_serves_every_site_as_its_claims_say_and_each_breaker_breaks_its_claim()
         );
     }
     write(&d.join("names"), &names, 0o644);
-    let claims = claims_in(d, &config);
+    (directory, config)
+}
 
+/// `script` run as `sh -c` in a user, network, mount and pid namespace of its
+/// own, with the directory as its first argument: what it printed, and what
+/// it said besides.
+fn inside(d: &Path, script: &str) -> (String, String) {
     let out = std::process::Command::new("unshare")
         .args([
             "--map-root-user",
@@ -338,22 +374,80 @@ fn caddy_serves_every_site_as_its_claims_say_and_each_breaker_breaks_its_claim()
             "--mount-proc",
             "sh",
             "-c",
-            RUN,
+            script,
             "run",
         ])
         .arg(d)
         .output()
         .expect("unshare runs");
-    let said = String::from_utf8_lossy(&out.stdout).into_owned();
+    (
+        String::from_utf8_lossy(&out.stdout).into_owned(),
+        format!(
+            "{}\ncaddy said:\n{}",
+            String::from_utf8_lossy(&out.stderr),
+            std::fs::read_to_string(d.join("caddy.log")).unwrap_or_default()
+        ),
+    )
+}
+
+#[test]
+#[ignore = "an oracle: needs caddy, openssl, python3 and unshare, and the mechanism stage runs it"]
+fn caddy_serves_every_site_as_its_claims_say_and_each_breaker_breaks_its_claim() {
+    let (directory, config) = prepared("claims", SITES);
+    let d = &directory.0;
+    let claims = claims_in(d, &config);
+    let (said, rest) = inside(d, RUN);
     let mut expected = String::new();
     for id in &claims {
         let _ = writeln!(expected, "{id} held failed held");
     }
-    assert_eq!(
-        said,
-        expected,
-        "{}\ncaddy said:\n{}",
-        String::from_utf8_lossy(&out.stderr),
-        std::fs::read_to_string(d.join("caddy.log")).unwrap_or_default()
-    );
+    assert_eq!(said, expected, "{rest}");
+}
+
+/// Each site asked from an address of each network, and of the internet:
+/// what Caddy answered, a status or nothing.
+const ASKED_FROM: &str = r#"D=$1
+ip link set lo up
+for address in 192.168.10.5 192.168.20.5 203.0.113.5; do ip addr add "$address/32" dev lo; done
+export HOME="$D/home" XDG_DATA_HOME="$D/home/data" XDG_CONFIG_HOME="$D/home/config"
+export CREDENTIALS_DIRECTORY="$D/creds" PATH="$D/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+for service in $(ls "$D/ports"); do systemctl start "$service"; done
+systemctl restart caddy.service
+for name in $(cat "$D/names"); do
+  for from in 127.0.0.1 192.168.10.5 192.168.20.5 203.0.113.5; do
+    status=$(curl -s -o /dev/null -w '%{http_code}' --interface "$from" --cacert "$D/creds/ca_root.pem" \
+      --resolve "$name:443:127.0.0.1" "https://$name/")
+    echo "$name $from ${status:-000}"
+  done
+done
+"#;
+
+#[test]
+#[ignore = "an oracle: needs caddy, curl, python3 and unshare, and the mechanism stage runs it"]
+fn caddy_keeps_each_site_to_the_clients_it_is_for() {
+    // The wiki for the private network; the books for the lab and, by the
+    // exposure block, the internet (Q-132): 443 is open to all three, and
+    // Caddy tells them apart by their addresses -- the machine's own asking
+    // for either, as its claims do.
+    let source = SITES
+        .replace(
+            "  - name: lab\n",
+            "  - name: uplink\n    role: consumer\n    address: dhcp\n    public: true\n  \
+             - name: lab\n",
+        )
+        .replace("reachable_from: [private, lab]", "reachable_from: [lab]")
+        .replace("vault:\n", "exposure:\n  services: [books]\nvault:\n");
+    let (directory, _) = prepared("clients", &source);
+    let (said, rest) = inside(&directory.0, ASKED_FROM);
+    // 000: the connection closed with no answer, which is what `abort` is.
+    let expected = "\
+        wiki.office.example.com 127.0.0.1 200\n\
+        wiki.office.example.com 192.168.10.5 200\n\
+        wiki.office.example.com 192.168.20.5 000\n\
+        wiki.office.example.com 203.0.113.5 000\n\
+        books.office.example.com 127.0.0.1 200\n\
+        books.office.example.com 192.168.10.5 000\n\
+        books.office.example.com 192.168.20.5 200\n\
+        books.office.example.com 203.0.113.5 200\n";
+    assert_eq!(said, expected, "{rest}");
 }

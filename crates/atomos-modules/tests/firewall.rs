@@ -1273,6 +1273,42 @@ fn the_sites_are_reached_on_443_and_80_and_their_own_ports_on_none() {
     }
 }
 
+#[test]
+fn what_the_exposure_block_names_is_opened_on_the_public_network_and_nothing_else() {
+    // Q-132: a site on 443 and 80, a port opened as it is on its own port,
+    // each counted per client as everything is; and nothing else on the
+    // public network.
+    let source = SITES
+        .replace(
+            "  - name: guests\n",
+            "  - name: uplink\n    role: consumer\n    address: dhcp\n    public: true\n  \
+             - name: guests\n",
+        )
+        .replace(
+            "vault:\n",
+            "  - name: postgres\n    description: The database\n    \
+             command: /usr/bin/postgres\n    isolated: false\n    port: 5432\n    \
+             proxied: false\n    reachable_from: [private]\nexposure:\n  \
+             services: [wiki, postgres]\nvault:\n",
+        );
+    assert!(source.contains("exposure:"), "{source}");
+    let baseline = rules(&build(&source, &Recording::default()));
+    for rule in [
+        "iifname \"uplink\" tcp dport 443 accept\t# the sites, through Caddy",
+        "iifname \"uplink\" tcp dport 80 accept\t# the sites' redirect to 443",
+        "iifname \"uplink\" tcp dport 5432 accept\t# the postgres service",
+        "add @service.postgres.uplink { ip saddr limit rate over",
+        "add @sites.443.uplink { ip saddr limit rate over",
+    ] {
+        assert!(baseline.contains(rule), "{rule}:\n{baseline}");
+    }
+    assert_eq!(
+        baseline.matches("iifname \"uplink\"").count(),
+        6,
+        "three openings and their limits, and nothing else:\n{baseline}"
+    );
+}
+
 /// A gateway with a `WireGuard` network of its own on a port of its own.
 const TUNNELLED: &str = "name: gw\nnetworks:\n  - name: external\n    role: consumer\n    \
      address: dhcp\n    public: true\n  - name: vpn\n    role: provider\n    \

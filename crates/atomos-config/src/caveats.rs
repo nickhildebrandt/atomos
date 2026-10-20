@@ -33,6 +33,7 @@ pub fn derive(config: &Config) -> Vec<Warning> {
             ));
         }
     }
+    out.extend(on_the_internet(config));
     // A site's certificate is the internal CA's (Q-202): a device that has
     // not been told to trust its root warns its user at every visit.
     if let Some(domain) = &config.domain {
@@ -111,6 +112,45 @@ pub fn derive(config: &Config) -> Vec<Warning> {
             "the raw image holds ONLY THE EFI SYSTEM PARTITION, with this system's UKI on it: a \
              boot stick, NOT AN INSTALLED SYSTEM. The installer, which lays out the pools on the \
              machine's own disks, is not on it",
+        ));
+    }
+    out
+}
+
+/// What the internet reaches besides `WireGuard` (Q-132): the user's own,
+/// which the operator decided and this project cannot vouch for -- a site
+/// behind Caddy, or a port with nothing in front of it (Q-200).
+fn on_the_internet(config: &Config) -> Vec<Warning> {
+    let mut out = Vec::new();
+    for service in &config.services {
+        let Some(exposed) = config.exposed(service) else {
+            continue;
+        };
+        let (entry, what) = match (&config.domain, service.site()) {
+            (Some(domain), true) => (
+                &warnings::PUBLIC_SITE,
+                format!(
+                    "{} is reachable from the internet",
+                    service.site_name(&domain.value)
+                ),
+            ),
+            _ => (
+                &warnings::SERVICE_ON_THE_INTERNET,
+                format!(
+                    "{:?} is reachable from the internet on its own port, {}, with no proxy in \
+                     front of it",
+                    service.name.value,
+                    service.port.as_ref().map_or(0, |port| port.value)
+                ),
+            ),
+        };
+        out.push(Warning::new(
+            entry,
+            format!(
+                "{what} (exposure.services, line {}): everybody can try it, and every flaw \
+                 in it is one the internet finds",
+                exposed.defined.line()
+            ),
         ));
     }
     out
@@ -238,6 +278,42 @@ mod tests {
         for quiet in [gateway.to_owned(), format!("{gateway}  dnssec: true\n")] {
             assert_eq!(said(&quiet), Vec::new(), "{quiet}");
         }
+    }
+
+    #[test]
+    fn what_the_internet_reaches_besides_wireguard_is_said() {
+        // Q-132, Q-200: a site of the user's own, and a port with no proxy
+        // in front of it; what the block does not name, nothing.
+        let config = crate::parse(
+            "gw.yaml",
+            "name: gw\ndomain: office.example.com\nnetworks:\n  - name: uplink\n    role: \
+             consumer\n    address: dhcp\n    public: true\n  - name: lan\n    role: \
+             provider\n    vlan: 10\n    address: 192.168.10.1/24\ndns:\n  upstream: \
+             [9.9.9.9, 149.112.112.112]\nservices:\n  - name: shop\n    description: A \
+             thing\n    command: /usr/bin/thing\n    isolated: false\n    port: 8080\n    \
+             reachable_from: [lan]\n  - name: mqtt\n    description: A thing\n    command: \
+             /usr/bin/thing\n    isolated: false\n    port: 8883\n    proxied: false\n    \
+             reachable_from: [lan]\n  - name: wiki\n    description: A thing\n    command: \
+             /usr/bin/thing\n    isolated: false\n    port: 8081\n    reachable_from: [lan]\n\
+             exposure:\n  services: [shop, mqtt]\nvault:\n  unlock: passphrase\n",
+        )
+        .expect("parses");
+        let said: Vec<(String, String)> = super::derive(&config)
+            .into_iter()
+            .filter(|warning| warning.id() != "internal-certificate")
+            .map(|warning| (warning.id().to_owned(), warning.text))
+            .collect();
+        assert_eq!(said.len(), 2, "{said:?}");
+        assert_eq!(said[0].0, "public-site");
+        assert!(
+            said[0]
+                .1
+                .starts_with("shop.office.example.com is reachable from the internet (exposure.services, line 35)"),
+            "{}",
+            said[0].1
+        );
+        assert_eq!(said[1].0, "service-on-the-internet");
+        assert!(said[1].1.contains("on its own port, 8883"), "{}", said[1].1);
     }
 
     #[test]

@@ -50,7 +50,10 @@ machine, and the keyring issues the intermediates from it at every boot.
    configuration can say yet ([`caddy`](../modules/caddy.md)). The firewall's
    limits per client are what stands before Caddy; size limits on a request
    are each service's to know.*
-4. **Each service's certificate, and ACME** (Q-202): `certificate:` per
+4. **Each service's certificate, and ACME** (Q-202). *Begun: the exposure
+   block (Q-132), which opens a site or a port to the internet and says so
+   among the decisions, each warned of, Caddy letting a site the internet
+   does not reach take its own networks' clients alone.* `certificate:` per
    service — the internal CA's where nothing is said, which warns, as does a
    self-signed one; Let's Encrypt's by TLS-ALPN-01 on 443, HTTP-01 on 80 where
    443 is not reachable from outside. **Pebble is the world's ACME server in
