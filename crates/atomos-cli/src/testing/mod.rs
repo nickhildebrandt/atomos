@@ -1290,14 +1290,18 @@ fn fitted_for_a_test(root: &Path, shipped: &[u8], testd: &[u8]) -> Result<Vec<u8
 }
 
 /// The files the prober is handed: the claims it asks -- the image's, or
-/// none -- the image's networks and world, and which of its cards is on
-/// which wire.
+/// none -- the image's networks and world, which of its cards is on which
+/// wire, and the world's names, signed for the run with a key of its own
+/// (Q-151): the prober serves them and holds no key.
 fn handed(run: &Path, carried: &Carried, asking: &str) -> Result<Vec<(&'static str, PathBuf)>> {
+    let world = atomos_engine::world::signed(std::time::SystemTime::now())
+        .context("signing the world the prober serves")?;
     [
         ("claims", asking.to_owned()),
         ("networks", carried.networks.clone()),
         ("world", carried.world.clone()),
         ("wires", plan::for_the_prober(&carried.wires)),
+        ("zone", world.zone),
     ]
     .into_iter()
     .map(|(name, text)| {

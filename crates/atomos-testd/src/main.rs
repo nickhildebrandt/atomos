@@ -255,11 +255,16 @@ fn listening(arguments: &[String]) -> ExitCode {
 
 /// `serve-dns <address>`.
 fn answering(arguments: &[String]) -> ExitCode {
-    let Some(address) = arguments.first().and_then(|address| address.parse().ok()) else {
-        eprintln!("serve-dns <address>");
+    let (Some(address), Some(zone)) = (
+        arguments.first().and_then(|address| address.parse().ok()),
+        arguments
+            .get(1)
+            .and_then(|file| std::fs::read_to_string(file).ok()),
+    ) else {
+        eprintln!("serve-dns <address> <the world's zone>");
         return ExitCode::FAILURE;
     };
-    match dns::serve(address) {
+    match dns::serve(address, &zone) {
         Ok(()) => ExitCode::SUCCESS,
         Err(why) => {
             eprintln!("serve-dns: {why}");

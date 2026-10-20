@@ -20,6 +20,13 @@ pub(crate) fn recorded(moment: SystemTime) -> String {
     format!("{year:04}-{month:02}-{day:02}T{hour:02}:{minute:02}:{second:02}Z")
 }
 
+/// As a DNSSEC signature's validity is written in a zone file (RFC 4034,
+/// 3.2): `20240229120000`.
+pub(crate) fn compact(moment: SystemTime) -> String {
+    let (year, month, day, hour, minute, second) = parts(moment);
+    format!("{year:04}{month:02}{day:02}{hour:02}{minute:02}{second:02}")
+}
+
 /// A moment as Debian's release files write one: RFC 2822,
 /// `Wed, 07 Oct 2026 08:02:33 UTC`. None for anything else -- another zone, a
 /// day the month does not have -- because a date read wrong is a signature

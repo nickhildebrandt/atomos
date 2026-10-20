@@ -2041,6 +2041,13 @@ stage_mechanism() {
         "atomos-config:dpkg:the_packages_accounts_are_of_the_release"
         # The daemon's reading of what nftables answers, asked of nftables.
         "atomos-testd:/usr/sbin/nft unshare:nftables_answers"
+        # The world the prober serves, signed for the run (Q-151): BIND's own
+        # check of the zone, BIND's validating lookup of what the prober
+        # answers from it, and dnsmasq -- the validator every machine runs --
+        # forwarding to it.
+        "atomos-engine:dnssec-verify:dnssec_verify_finds"
+        "atomos-testd:delv:delv_validates"
+        "atomos-testd:/usr/sbin/dnsmasq dig unshare:dnsmasq_validates"
         "atomos-config:/usr/sbin/mkfs.btrfs:the_smallest_pool"
         # A virtual machine's pool, held to the filesystem mkfs.btrfs makes, but
         # for what the configuration decides (Q-118).

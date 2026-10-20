@@ -385,6 +385,16 @@ pub(crate) fn world(text: &str) -> Result<Vec<Ipv4Addr>, String> {
     Ok(out)
 }
 
+/// Where the world's zone is that the prober was handed beside the rest:
+/// signed by the machine that runs the test, and served as it is.
+fn zone() -> String {
+    Path::new(HANDED)
+        .join("zone")
+        .join("raw")
+        .display()
+        .to_string()
+}
+
 /// What the prober is handed: the other machine's claims, its networks, its
 /// world and the wires.
 #[derive(Debug, Default)]
@@ -797,6 +807,7 @@ impl Prober {
             &itself()?,
             "serve-dns",
             &own.to_string(),
+            &zone(),
         ])?);
         self.own.insert(name.clone(), own);
         self.targets.insert(name, target);
@@ -857,6 +868,7 @@ impl Prober {
             &itself()?,
             "serve-dns",
             &own.to_string(),
+            &zone(),
         ])?);
         self.own.insert(name.clone(), own);
         self.targets.insert(name, target);
@@ -964,6 +976,7 @@ impl Prober {
                 &itself()?,
                 "serve-dns",
                 &resolver.to_string(),
+                &zone(),
             ])?);
         }
         Ok(())

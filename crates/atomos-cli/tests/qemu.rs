@@ -2501,7 +2501,7 @@ fn gateway_with_wireguard(at: &Path) -> (PathBuf, String) {
 fn handed_to_the_prober(
     at: &Path,
     source: &str,
-) -> (Vec<atomos_config::expectations::Expectation>, [PathBuf; 4]) {
+) -> (Vec<atomos_config::expectations::Expectation>, [PathBuf; 5]) {
     use atomos_config::expectations::{derive, wire};
     let config = atomos_config::parse(GATEWAY_CONFIGURATION, source).expect("it parses");
     let claims = derive(&config);
@@ -2529,6 +2529,13 @@ fn handed_to_the_prober(
         handed("networks", wire::networks(&config)),
         handed("world", wire::world(&config)),
         handed("wires", wires.concat()),
+        // The world's names, signed for the run as `atomos test` signs them.
+        handed(
+            "zone",
+            atomos_engine::world::signed(std::time::SystemTime::now())
+                .expect("the world, signed")
+                .zone,
+        ),
     ];
     (claims, files)
 }
@@ -2621,8 +2628,16 @@ fn a_prober_asks_a_gateway_what_only_its_networks_can_answer() {
     );
     let prober_at = workspace("built-prober");
     built(&prober_at, PROBER_CONFIGURATION, true, None);
-    let (claims, [claims_file, networks_file, world_file, wires_file]) =
-        handed_to_the_prober(&prober_at, &source);
+    let (
+        claims,
+        [
+            claims_file,
+            networks_file,
+            world_file,
+            wires_file,
+            zone_file,
+        ],
+    ) = handed_to_the_prober(&prober_at, &source);
 
     // The prober first, listening on every wire; the gateway connects to it.
     let listening: Vec<String> = (0..GATEWAY_WIRES.len())
@@ -2652,6 +2667,7 @@ fn a_prober_asks_a_gateway_what_only_its_networks_can_answer() {
             ("networks", &networks_file),
             ("world", &world_file),
             ("wires", &wires_file),
+            ("zone", &zone_file),
         ],
     );
     let standing = prober.until(&["TESTD probing"], Duration::from_mins(5));

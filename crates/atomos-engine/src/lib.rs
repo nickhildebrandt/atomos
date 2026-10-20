@@ -35,6 +35,7 @@ pub mod store;
 pub mod upstream;
 pub mod variables;
 pub mod version;
+pub mod world;
 
 /// Computed by the build script from the source that folds the base image and
 /// the source that runs a step.

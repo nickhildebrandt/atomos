@@ -10,6 +10,9 @@ repository.workspace = true
 [dependencies]
 
 [dev-dependencies]
+# The world the prober is handed, signed as `atomos test` signs it, for the
+# tests of what it serves.
+atomos-engine = { version = "0.1.0", path = "../atomos-engine" }
 # What the program is linked against, read by the reader the build checks
 # it with (tests/linked.rs, decision 0039).
 atomos-image = { version = "0.1.0", path = "../atomos-image" }

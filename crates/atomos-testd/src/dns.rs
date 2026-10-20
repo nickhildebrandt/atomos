@@ -2,37 +2,34 @@
 
 //! The world's resolvers, as the prober stands for them on the public network
 //! (Q-144): a DNS server (RFC 1035) that answers on the addresses a machine
-//! names as its upstream resolvers, and knows what the world says of the names
-//! a test asks it about.
+//! names as its upstream resolvers, from the world it is handed.
 //!
 //! atomos's own, as every simulator of what is outside the image is
 //! (CONTRIBUTING §7). It answers as a recursive resolver of the world does:
-//! the address of a name it knows, that a name it does not know does not
+//! the address of a name the world has, that a name it does not have does not
 //! exist, and nothing for a question it has no answer of that type to -- not
 //! a guess, and not an answer to every question, which would pass a claim
 //! the world would fail.
+//!
+//! The world is one zone at the root, signed by the machine that runs the
+//! test (Q-151, Q-191): a record a line, signatures among them. This daemon
+//! holds no key and signs nothing; asked with DNSSEC's bit (RFC 3225), it
+//! adds the signatures it was handed, and for a name or a type that is not
+//! there the NSEC records that prove it (RFC 4035, 3.1.3). Asked without, it
+//! answers as a resolver that knows nothing of DNSSEC.
 
+use std::cmp::Ordering;
+use std::collections::BTreeMap;
 use std::net::{Ipv4Addr, UdpSocket};
-
-/// What the world says of the names the claims ask about: the one the
-/// machine's resolver is asked to prove it reaches the world with
-/// (`dns:reaches/`), whose address has stood since 1993; and one that answers
-/// with an address of a private network, as a rebinding attack does, which a
-/// resolver that asks only the internet must not pass on
-/// (`dns:refuses_rebinding`) -- under `.example`, which no real name is.
-const KNOWN: &[(&str, Ipv4Addr)] = &[
-    ("a.root-servers.net", Ipv4Addr::new(198, 41, 0, 4)),
-    ("rebinding.example", Ipv4Addr::new(192, 168, 1, 5)),
-];
 
 /// The header, before the question.
 const HEADER: usize = 12;
 
-const TYPE_A: u16 = 1;
 const CLASS_IN: u16 = 1;
-
-/// How long an answer may be kept: an hour, as the world's would be.
-const TTL: u32 = 3600;
+const SOA: u16 = 6;
+const OPT: u16 = 41;
+const RRSIG: u16 = 46;
+const NSEC: u16 = 47;
 
 /// Not found, as a response code.
 const NXDOMAIN: u8 = 3;
@@ -40,8 +37,105 @@ const NXDOMAIN: u8 = 3;
 /// Cannot be understood, as a response code.
 const FORMERR: u8 = 1;
 
+/// The largest answer sent to a client that did not say it takes more, and
+/// to one that did: what DNS over UDP fits in without fragments (RFC 1035;
+/// the 2020 DNS flag day's 1232).
+const PLAIN: usize = 512;
+const EXTENDED: u16 = 1232;
+
+/// A set of records, by its owner and its type.
+type Owned = (String, u16);
+
+/// How long the records of a set may be kept, and each one's data.
+type Set = (u32, Vec<Vec<u8>>);
+
+/// The world, as the prober is handed it.
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
+pub(crate) struct Zone {
+    /// Each owner's sets, by type.
+    sets: BTreeMap<Owned, Set>,
+    /// The signature over each set, by its owner and the type it covers.
+    signatures: BTreeMap<(String, u16), (u32, Vec<u8>)>,
+    /// Every owner, in DNSSEC's canonical order.
+    owners: Vec<String>,
+}
+
+impl Zone {
+    /// The zone as the machine that signed it writes it: a record a line,
+    /// `<owner> <type> <ttl> <data in hex>`, the owner with its final dot.
+    ///
+    /// # Errors
+    ///
+    /// The first line that is no record.
+    pub(crate) fn read(text: &str) -> Result<Self, String> {
+        let mut zone = Self::default();
+        for (index, line) in text
+            .lines()
+            .enumerate()
+            .filter(|(_, line)| !line.is_empty())
+        {
+            let fields: Vec<&str> = line.split(' ').collect();
+            let record = match fields[..] {
+                [owner, kind, ttl, data] => kind
+                    .parse::<u16>()
+                    .ok()
+                    .zip(ttl.parse::<u32>().ok())
+                    .zip(unhex(data))
+                    .map(|((kind, ttl), data)| (owner.to_ascii_lowercase(), kind, ttl, data)),
+                _ => None,
+            };
+            let Some((owner, kind, ttl, data)) = record else {
+                return Err(format!(
+                    "zone, line {}: a record is its owner, its type, how long it is kept and \
+                     its data in hex",
+                    index + 1
+                ));
+            };
+            if kind == RRSIG {
+                let covered = data
+                    .get(..2)
+                    .map(|covered| u16::from_be_bytes([covered[0], covered[1]]))
+                    .ok_or_else(|| format!("zone, line {}: a signature over nothing", index + 1))?;
+                zone.signatures
+                    .insert((owner.clone(), covered), (ttl, data));
+            } else {
+                zone.sets
+                    .entry((owner.clone(), kind))
+                    .or_insert((ttl, Vec::new()))
+                    .1
+                    .push(data);
+            }
+            zone.owners.push(owner);
+        }
+        zone.owners.sort_by(|a, b| canonical(a, b));
+        zone.owners.dedup();
+        Ok(zone)
+    }
+
+    /// Whether a record is owned by `name` or by a name under it: a name
+    /// with nothing of its own between the root and a name that has
+    /// something exists all the same (RFC 4592, 2.2.2).
+    fn has(&self, name: &str) -> bool {
+        self.owners
+            .iter()
+            .any(|owner| owner == name || owner.ends_with(&format!(".{name}")) || name == ".")
+    }
+
+    /// The NSEC whose span holds `name`: its owner before it and the next
+    /// name after it, in canonical order -- the last one's span running past
+    /// the end to the first.
+    fn covering(&self, name: &str) -> Option<&str> {
+        self.owners
+            .iter()
+            .rev()
+            .find(|owner| canonical(owner, name) == Ordering::Less)
+            .or_else(|| self.owners.last())
+            .map(String::as_str)
+    }
+}
+
 /// The answer to a query, or `None` for a message that is no query at all.
-pub(crate) fn answer(query: &[u8]) -> Option<Vec<u8>> {
+pub(crate) fn answer(query: &[u8], zone: &Zone) -> Option<Vec<u8>> {
     if query.len() < HEADER || query[2] & 0x80 != 0 {
         return None;
     }
@@ -53,36 +147,116 @@ pub(crate) fn answer(query: &[u8]) -> Option<Vec<u8>> {
     // available: what a recursive resolver of the world says.
     reply[2] = 0x80 | (query[2] & 0x79);
     reply[3] = 0x80;
-    reply[6..12].fill(0);
+    reply[4..12].fill(0);
     let Some((name, kind, class, end)) = parsed else {
         reply[3] |= FORMERR;
-        reply[4..6].fill(0);
         return Some(reply);
     };
+    reply[5] = 1;
     reply.extend_from_slice(&query[HEADER..end]);
+    let extended = extension(query, end);
+    let signed = extended.is_some_and(|(_, signed)| signed);
 
-    let known = KNOWN
-        .iter()
-        .find(|(known, _)| known.eq_ignore_ascii_case(&name))
-        .map(|(_, address)| *address);
-    match known {
-        None => reply[3] |= NXDOMAIN,
-        // The name is there; a question of another type gets no answer.
-        Some(address) if kind == TYPE_A && class == CLASS_IN => {
-            reply[7] = 1;
-            reply.extend_from_slice(&[0xc0, 0x0c]);
-            reply.extend_from_slice(&TYPE_A.to_be_bytes());
-            reply.extend_from_slice(&CLASS_IN.to_be_bytes());
-            reply.extend_from_slice(&TTL.to_be_bytes());
-            reply.extend_from_slice(&4u16.to_be_bytes());
-            reply.extend_from_slice(&address.octets());
+    let mut answers: Vec<(String, u16)> = Vec::new();
+    let mut authority: Vec<(String, u16)> = Vec::new();
+    if class == CLASS_IN && zone.sets.contains_key(&(name.clone(), kind)) {
+        answers.push((name.clone(), kind));
+    } else if zone.has(&name) {
+        // There, and nothing of that type: the zone's SOA, which says how
+        // long to remember that (RFC 2308), and -- signed -- the NSEC that
+        // lists what the name has, or that holds a name with nothing of its
+        // own.
+        authority.push((".".to_owned(), SOA));
+        if signed {
+            let nsec = if zone.owners.contains(&name) {
+                Some(name.clone())
+            } else {
+                zone.covering(&name).map(str::to_owned)
+            };
+            authority.extend(nsec.map(|owner| (owner, NSEC)));
         }
-        Some(_) => {}
+    } else {
+        // Not there: and -- signed -- the NSEC whose span holds it, and the
+        // one that holds the wildcard of the name closest above it that is,
+        // which shows nothing stood in for it.
+        reply[3] |= NXDOMAIN;
+        authority.push((".".to_owned(), SOA));
+        if signed {
+            let mut above = name.as_str();
+            while !zone.has(above) {
+                above = above.split_once('.').map_or(".", |(_, rest)| rest);
+                if above.is_empty() {
+                    above = ".";
+                }
+            }
+            let wildcard = if above == "." {
+                "*.".to_owned()
+            } else {
+                format!("*.{above}")
+            };
+            for held in [&name, &wildcard] {
+                if let Some(owner) = zone.covering(held)
+                    && !authority.contains(&(owner.to_owned(), NSEC))
+                {
+                    authority.push((owner.to_owned(), NSEC));
+                }
+            }
+        }
+    }
+
+    let mut count = |sets: &[(String, u16)]| -> u16 {
+        let mut records = 0u16;
+        for (owner, kind) in sets {
+            if let Some((ttl, set)) = zone.sets.get(&(owner.clone(), *kind)) {
+                for data in set {
+                    record(&mut reply, owner, *kind, *ttl, data);
+                    records += 1;
+                }
+                if signed
+                    && let Some((ttl, signature)) = zone.signatures.get(&(owner.clone(), *kind))
+                {
+                    record(&mut reply, owner, RRSIG, *ttl, signature);
+                    records += 1;
+                }
+            }
+        }
+        records
+    };
+    let answered = count(&answers);
+    let authorities = count(&authority);
+    reply[6..8].copy_from_slice(&answered.to_be_bytes());
+    reply[8..10].copy_from_slice(&authorities.to_be_bytes());
+    if extended.is_some() {
+        // EDNS again (RFC 6891): this much over UDP, and DNSSEC's bit as it
+        // was asked.
+        reply.push(0);
+        reply.extend_from_slice(&OPT.to_be_bytes());
+        reply.extend_from_slice(&EXTENDED.to_be_bytes());
+        reply.extend_from_slice(&[0, 0, if signed { 0x80 } else { 0 }, 0, 0, 0]);
+        reply[11] = 1;
+    }
+    // Longer than the client takes: the question alone, and that there was
+    // more, for it to ask again over TCP.
+    let room = extended.map_or(PLAIN, |(size, _)| usize::from(size.max(512)));
+    if reply.len() > room {
+        reply.truncate(end);
+        reply[2] |= 0x02;
+        reply[6..12].fill(0);
     }
     Some(reply)
 }
 
-/// The question of a query: its name, lower case and without the final dot,
+/// One record, as the wire carries it: the owner uncompressed.
+fn record(reply: &mut Vec<u8>, owner: &str, kind: u16, ttl: u32, data: &[u8]) {
+    reply.extend_from_slice(&wire(owner));
+    reply.extend_from_slice(&kind.to_be_bytes());
+    reply.extend_from_slice(&CLASS_IN.to_be_bytes());
+    reply.extend_from_slice(&ttl.to_be_bytes());
+    reply.extend_from_slice(&u16::try_from(data.len()).unwrap_or(u16::MAX).to_be_bytes());
+    reply.extend_from_slice(data);
+}
+
+/// The question of a query: its name, lower case and with its final dot,
 /// its type and class, and where it ends.
 fn question(query: &[u8]) -> Option<(String, u16, u16, usize)> {
     let mut labels = Vec::new();
@@ -103,23 +277,76 @@ fn question(query: &[u8]) -> Option<(String, u16, u16, usize)> {
     }
     let kind = u16::from_be_bytes(query.get(at..at + 2)?.try_into().ok()?);
     let class = u16::from_be_bytes(query.get(at + 2..at + 4)?.try_into().ok()?);
-    Some((labels.join(".").to_ascii_lowercase(), kind, class, at + 4))
+    // With its final dot, as the zone writes owners: the root is `.`.
+    let name = format!("{}.", labels.join(".").to_ascii_lowercase());
+    Some((name, kind, class, at + 4))
 }
 
-/// Answer on port 53 of `address` until stopped.
+/// What the query says of EDNS (RFC 6891), where it says anything: how much
+/// it takes over UDP, and whether it asks for DNSSEC's records. Its OPT is
+/// the one record past the question, owned by the root.
+fn extension(query: &[u8], end: usize) -> Option<(u16, bool)> {
+    let additional = u16::from_be_bytes([query[10], query[11]]);
+    let opt = query.get(end..end + 11)?;
+    (additional == 1 && opt[0] == 0 && u16::from_be_bytes([opt[1], opt[2]]) == OPT)
+        .then(|| (u16::from_be_bytes([opt[3], opt[4]]), opt[7] & 0x80 != 0))
+}
+
+/// A name as the wire carries it: its labels, each after its length, and the
+/// empty label of the root last.
+fn wire(name: &str) -> Vec<u8> {
+    let mut out = Vec::new();
+    for label in name.split('.').filter(|label| !label.is_empty()) {
+        out.push(u8::try_from(label.len()).unwrap_or(u8::MAX));
+        out.extend_from_slice(label.as_bytes());
+    }
+    out.push(0);
+    out
+}
+
+/// Two names in DNSSEC's canonical order (RFC 4034, 6.1): label by label
+/// from the root, each compared in lower case as bytes, the shorter name
+/// first where one ends.
+fn canonical(a: &str, b: &str) -> Ordering {
+    let labels = |name: &str| -> Vec<Vec<u8>> {
+        name.split('.')
+            .filter(|label| !label.is_empty())
+            .rev()
+            .map(|label| label.to_ascii_lowercase().into_bytes())
+            .collect()
+    };
+    labels(a).cmp(&labels(b))
+}
+
+/// Hex, two digits a byte, as the signer writes data.
+fn unhex(text: &str) -> Option<Vec<u8>> {
+    text.len()
+        .is_multiple_of(2)
+        .then(|| {
+            (0..text.len())
+                .step_by(2)
+                .map(|at| u8::from_str_radix(text.get(at..at + 2)?, 16).ok())
+                .collect()
+        })
+        .flatten()
+}
+
+/// Answer on port 53 of `address`, from the world in `zone`, until stopped.
 ///
 /// # Errors
 ///
-/// The address or the port could not be had.
-pub(crate) fn serve(address: Ipv4Addr) -> Result<(), String> {
+/// The world could not be read, or the address or the port could not be
+/// had.
+pub(crate) fn serve(address: Ipv4Addr, zone: &str) -> Result<(), String> {
+    let zone = Zone::read(zone)?;
     let socket =
         UdpSocket::bind((address, 53)).map_err(|error| format!("{address}:53: {error}"))?;
-    let mut query = [0u8; 512];
+    let mut query = [0u8; 4096];
     loop {
         let (length, from) = socket
             .recv_from(&mut query)
             .map_err(|error| format!("reading: {error}"))?;
-        if let Some(reply) = answer(&query[..length]) {
+        if let Some(reply) = answer(&query[..length], &zone) {
             let _ = socket.send_to(&reply, from);
         }
     }
@@ -127,72 +354,347 @@ pub(crate) fn serve(address: Ipv4Addr) -> Result<(), String> {
 
 #[cfg(test)]
 mod tests {
-    use super::answer;
+    use super::{Zone, answer};
 
-    /// A query for one name, of one type, with recursion wished for.
-    fn query(name: &str, kind: u16) -> Vec<u8> {
-        let mut query = vec![0x12, 0x34, 0x01, 0x00, 0, 1, 0, 0, 0, 0, 0, 0];
-        for label in name.split('.') {
+    /// The world as `atomos test` signs it.
+    fn world() -> (Zone, String) {
+        let world = atomos_engine::world::signed(std::time::SystemTime::now()).expect("signed");
+        (Zone::read(&world.zone).expect("read"), world.anchor)
+    }
+
+    /// A query for one name, of one type, with recursion wished for -- and,
+    /// `signed`, EDNS's record asking for DNSSEC's.
+    fn query(name: &str, kind: u16, signed: bool) -> Vec<u8> {
+        let mut query = vec![
+            0x12,
+            0x34,
+            0x01,
+            0x00,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            0,
+            u8::from(signed),
+        ];
+        for label in name.split('.').filter(|label| !label.is_empty()) {
             query.push(u8::try_from(label.len()).expect("short"));
             query.extend_from_slice(label.as_bytes());
         }
         query.push(0);
         query.extend_from_slice(&kind.to_be_bytes());
         query.extend_from_slice(&1u16.to_be_bytes());
+        if signed {
+            query.extend_from_slice(&[0, 0, 41, 0x04, 0xd0, 0, 0, 0x80, 0, 0, 0]);
+        }
         query
+    }
+
+    /// The types of the records in a reply's answer and authority sections,
+    /// in order.
+    fn types(reply: &[u8], question: usize) -> Vec<u16> {
+        let records = usize::from(u16::from_be_bytes([reply[6], reply[7]]))
+            + usize::from(u16::from_be_bytes([reply[8], reply[9]]));
+        let mut at = question;
+        let mut out = Vec::new();
+        for _ in 0..records {
+            while reply[at] != 0 {
+                at += usize::from(reply[at]) + 1;
+            }
+            at += 1;
+            out.push(u16::from_be_bytes([reply[at], reply[at + 1]]));
+            let length = usize::from(u16::from_be_bytes([reply[at + 8], reply[at + 9]]));
+            at += 10 + length;
+        }
+        out
     }
 
     #[test]
     fn a_name_the_world_knows_is_answered_with_its_address() {
-        let asked = query("A.Root-Servers.NET", 1);
-        let reply = answer(&asked).expect("an answer");
+        let (zone, _) = world();
+        let asked = query("A.Root-Servers.NET", 1, false);
+        let reply = answer(&asked, &zone).expect("an answer");
         assert_eq!(&reply[..2], &[0x12, 0x34], "the query's id");
         assert_eq!(reply[2] & 0x80, 0x80, "a response");
         assert_eq!(reply[2] & 0x01, 0x01, "recursion as it was wished for");
         assert_eq!(reply[3], 0x80, "recursion available, no error");
         assert_eq!(&reply[4..8], &[0, 1, 0, 1], "one question, one answer");
-        assert_eq!(&reply[12..asked.len()], &asked[12..], "the question again");
+        assert_eq!(
+            &reply[12..asked.len()],
+            &asked[12..],
+            "the question as it was asked"
+        );
         assert_eq!(&reply[reply.len() - 4..], &[198, 41, 0, 4]);
     }
 
     #[test]
     fn the_world_answers_the_rebinding_name_with_a_private_address() {
-        let reply = answer(&query("rebinding.example", 1)).expect("an answer");
+        let (zone, _) = world();
+        let reply = answer(&query("rebinding.example", 1, false), &zone).expect("an answer");
         assert_eq!(&reply[6..8], &[0, 1], "one answer");
         assert_eq!(&reply[reply.len() - 4..], &[192, 168, 1, 5]);
     }
 
     #[test]
-    fn a_name_the_world_does_not_know_does_not_exist() {
-        let reply = answer(&query("nowhere.invalid", 1)).expect("an answer");
+    fn a_name_the_world_does_not_know_does_not_exist_and_how_long_to_remember() {
+        let (zone, _) = world();
+        let asked = query("nowhere.invalid", 1, false);
+        let reply = answer(&asked, &zone).expect("an answer");
         assert_eq!(reply[3] & 0x0f, 3, "NXDOMAIN");
         assert_eq!(&reply[6..8], &[0, 0], "and no answer");
+        assert_eq!(types(&reply, asked.len()), [6], "the zone's SOA alone");
     }
 
     #[test]
     fn a_known_name_asked_of_another_type_gets_no_answer_and_no_error() {
         // Asked for its IPv6 address, which is not this simulator's to make up.
-        let reply = answer(&query("a.root-servers.net", 28)).expect("an answer");
+        let (zone, _) = world();
+        let reply = answer(&query("a.root-servers.net", 28, false), &zone).expect("an answer");
         assert_eq!(reply[3] & 0x0f, 0);
         assert_eq!(&reply[6..8], &[0, 0]);
+        // And a name with nothing of its own, above one that has: there.
+        let reply = answer(&query("net", 1, false), &zone).expect("an answer");
+        assert_eq!(reply[3] & 0x0f, 0, "no error for a name above a name");
+    }
+
+    #[test]
+    fn asked_for_dnssec_every_answer_is_signed_and_every_absence_proven() {
+        let (zone, _) = world();
+        let types_of = |name: &str, kind: u16| {
+            let asked = query(name, kind, true);
+            let reply = answer(&asked, &zone).expect("an answer");
+            (reply[3] & 0x0f, types(&reply, asked.len() - 11))
+        };
+        // An address and its signature.
+        assert_eq!(types_of("a.root-servers.net", 1), (0, vec![1, 46]));
+        // The key, signed by itself.
+        assert_eq!(types_of(".", 48), (0, vec![48, 46]));
+        // Not there: the SOA, the NSEC around the name and the one around
+        // the wildcard, each signed.
+        assert_eq!(
+            types_of("nowhere.invalid", 1),
+            (3, vec![6, 46, 47, 46, 47, 46])
+        );
+        // There, without that type: the SOA, and the name's own NSEC.
+        assert_eq!(types_of("a.root-servers.net", 28), (0, vec![6, 46, 47, 46]));
+        // A name with nothing of its own, above one with something: the NSEC
+        // whose span holds it, which ends in a name under it.
+        assert_eq!(types_of("root-servers.net", 1), (0, vec![6, 46, 47, 46]));
     }
 
     #[test]
     fn what_is_no_query_is_not_answered_and_what_cannot_be_read_says_so() {
-        let mut response = query("a.root-servers.net", 1);
+        let (zone, _) = world();
+        let mut response = query("a.root-servers.net", 1, false);
         response[2] |= 0x80;
-        assert_eq!(answer(&response), None, "a response is not asked");
-        assert_eq!(answer(&[0x12, 0x34]), None, "nor is half a header");
-        let mut truncated = query("a.root-servers.net", 1);
+        assert_eq!(answer(&response, &zone), None, "a response is not asked");
+        assert_eq!(answer(&[0x12, 0x34], &zone), None, "nor is half a header");
+        let mut truncated = query("a.root-servers.net", 1, false);
         truncated.truncate(20);
-        let reply = answer(&truncated).expect("an answer");
+        let reply = answer(&truncated, &zone).expect("an answer");
         assert_eq!(reply[3] & 0x0f, 1, "FORMERR");
-        let mut two = query("a.root-servers.net", 1);
+        let mut two = query("a.root-servers.net", 1, false);
         two[5] = 2;
         assert_eq!(
-            answer(&two).expect("an answer")[3] & 0x0f,
+            answer(&two, &zone).expect("an answer")[3] & 0x0f,
             1,
             "two questions are one too many"
         );
+    }
+
+    #[test]
+    fn a_zone_that_is_no_zone_is_refused_by_its_line() {
+        for (text, line) in [
+            (". 6 3600\n", 1),
+            (". 6 3600 nothex\n", 1),
+            (". 6 3600 00\n. 46 3600 00\n", 2),
+        ] {
+            let refused = Zone::read(text).expect_err(text);
+            assert!(
+                refused.contains(&format!("line {line}")),
+                "{text}: {refused}"
+            );
+        }
+    }
+
+    /// The world served on the loopback, at a port of its own, on a thread.
+    fn served(zone: Zone) -> u16 {
+        let socket = std::net::UdpSocket::bind("127.0.0.1:0").expect("a port");
+        let port = socket.local_addr().expect("its address").port();
+        std::thread::spawn(move || {
+            let mut query = [0u8; 4096];
+            while let Ok((length, from)) = socket.recv_from(&mut query) {
+                if let Some(reply) = answer(&query[..length], &zone) {
+                    let _ = socket.send_to(&reply, from);
+                }
+            }
+        });
+        port
+    }
+
+    #[test]
+    #[ignore = "an oracle: needs BIND's delv, and the mechanism stage runs it"]
+    fn delv_validates_what_the_world_answers_and_what_it_denies() {
+        // BIND's validating lookup, trusting the run's key and nothing else:
+        // an address, a name that is not there, a type a name does not have
+        // and a name above a name, each proven.
+        let world = atomos_engine::world::signed(std::time::SystemTime::now()).expect("signed");
+        let port = served(Zone::read(&world.zone).expect("read"));
+        // The anchor as BIND writes one: the key itself, from the zone --
+        // its flags, protocol and algorithm, and the key in quotes.
+        let key: Vec<&str> = world
+            .master
+            .lines()
+            .find(|line| line.contains("\tDNSKEY\t"))
+            .and_then(|line| line.rsplit('\t').next())
+            .expect("the key")
+            .split(' ')
+            .collect();
+        let [flags, protocol, algorithm, public] = key[..] else {
+            panic!("a key is four fields: {key:?}");
+        };
+        let anchors = std::env::temp_dir().join(format!("atomos-anchors-{}", std::process::id()));
+        std::fs::write(
+            &anchors,
+            format!(
+                "trust-anchors {{ . static-key {flags} {protocol} {algorithm} \"{public}\"; }};\n"
+            ),
+        )
+        .expect("a writable temporary directory");
+        for (name, kind, said) in [
+            ("a.root-servers.net", "A", "; fully validated"),
+            ("rebinding.example", "A", "; fully validated"),
+            (
+                "nowhere.invalid",
+                "A",
+                "; negative response, fully validated",
+            ),
+            (
+                "a.root-servers.net",
+                "AAAA",
+                "; negative response, fully validated",
+            ),
+            (
+                "root-servers.net",
+                "A",
+                "; negative response, fully validated",
+            ),
+        ] {
+            let out = std::process::Command::new("delv")
+                .arg("@127.0.0.1")
+                .args(["-p", &port.to_string(), "-a"])
+                .arg(&anchors)
+                .args(["+root=.", name, kind])
+                .output()
+                .expect("delv runs; the mechanism stage checks that it is installed");
+            let printed = format!(
+                "{}{}",
+                String::from_utf8_lossy(&out.stdout),
+                String::from_utf8_lossy(&out.stderr)
+            );
+            assert!(printed.contains(said), "{name} {kind}: {printed}");
+        }
+        // And trusting another key, nothing is.
+        let other = atomos_engine::world::signed(std::time::SystemTime::now()).expect("signed");
+        let theirs = other
+            .master
+            .lines()
+            .find(|line| line.contains("\tDNSKEY\t"))
+            .and_then(|line| line.rsplit(' ').next())
+            .expect("their key");
+        std::fs::write(
+            &anchors,
+            format!("trust-anchors {{ . static-key 257 3 15 \"{theirs}\"; }};\n"),
+        )
+        .expect("a writable temporary directory");
+        let out = std::process::Command::new("delv")
+            .args(["@127.0.0.1", "-p", &port.to_string(), "-a"])
+            .arg(&anchors)
+            .args(["+root=.", "a.root-servers.net", "A"])
+            .output()
+            .expect("delv runs");
+        let printed = String::from_utf8_lossy(&out.stdout).into_owned()
+            + &String::from_utf8_lossy(&out.stderr);
+        assert!(!printed.contains("fully validated"), "{printed}");
+        let _ = std::fs::remove_file(&anchors);
+    }
+
+    #[test]
+    #[ignore = "an oracle: needs dnsmasq, dig and a user namespace, and the mechanism stage runs it"]
+    fn dnsmasq_validates_the_world_it_forwards_to_and_refuses_it_under_another_key() {
+        // The validator every machine runs (Q-151, Q-191), forwarding to the
+        // world and trusting the run's key: what it passes on it marks
+        // authenticated -- an address, and a name that is not there -- and
+        // trusting another key it passes on nothing.
+        let world = atomos_engine::world::signed(std::time::SystemTime::now()).expect("signed");
+        let other = atomos_engine::world::signed(std::time::SystemTime::now()).expect("signed");
+        let upstream = served(Zone::read(&world.zone).expect("read"));
+        for (anchor, trusted) in [(&world.anchor, true), (&other.anchor, false)] {
+            let port = std::net::UdpSocket::bind("127.0.0.1:0")
+                .and_then(|socket| socket.local_addr())
+                .expect("a free port")
+                .port();
+            // Root in a user namespace of its own, which is the user who runs
+            // the test: dnsmasq keeps to it rather than giving it up.
+            let mut dnsmasq = std::process::Command::new("unshare")
+                .args([
+                    "--map-root-user",
+                    // By its full path: /usr/sbin need not be on a user's PATH.
+                    "/usr/sbin/dnsmasq",
+                    "--no-daemon",
+                    "--conf-file=/dev/null",
+                    "--no-resolv",
+                    "--no-hosts",
+                    "--bind-interfaces",
+                    "--listen-address=127.0.0.1",
+                    "--user=root",
+                    "--group=root",
+                    "--pid-file=",
+                    "--dnssec",
+                ])
+                .arg(format!("--port={port}"))
+                .arg(format!("--server=127.0.0.1#{upstream}"))
+                .arg(format!("--{}", anchor.trim()))
+                .stdout(std::process::Stdio::null())
+                .stderr(std::process::Stdio::piped())
+                .spawn()
+                .expect(
+                    "unshare and dnsmasq run; the mechanism stage checks that they are installed",
+                );
+            let asked = |name: &str| -> String {
+                let until = std::time::Instant::now() + std::time::Duration::from_secs(10);
+                loop {
+                    let out = std::process::Command::new("dig")
+                        .args(["@127.0.0.1", "-p", &port.to_string(), "+dnssec", "+tries=1"])
+                        .arg("+time=2")
+                        .arg(name)
+                        .output()
+                        .expect("dig runs");
+                    let said = String::from_utf8_lossy(&out.stdout).into_owned();
+                    if said.contains("status:") || std::time::Instant::now() > until {
+                        return said;
+                    }
+                    std::thread::sleep(std::time::Duration::from_millis(200));
+                }
+            };
+            let address = asked("a.root-servers.net");
+            let nowhere = asked("nowhere.invalid");
+            let _ = dnsmasq.kill();
+            let _ = dnsmasq.wait();
+            if trusted {
+                for (said, status) in [(&address, "NOERROR"), (&nowhere, "NXDOMAIN")] {
+                    assert!(said.contains(&format!("status: {status}")), "{said}");
+                    assert!(
+                        said.contains(" ad;") || said.contains(" ad "),
+                        "authenticated: {said}"
+                    );
+                }
+                assert!(address.contains("198.41.0.4"), "{address}");
+            } else {
+                assert!(address.contains("status: SERVFAIL"), "{address}");
+            }
+        }
     }
 }

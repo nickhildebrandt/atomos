@@ -336,9 +336,9 @@ Any other line is ignored, and a machine without the port answers once.
 ### As the prober
 
 Handed another machine's claims, networks and wires through QEMU's firmware
-configuration device — `opt/org.atomos/claims`, `networks`, `wires`, and
-`world` where the machine expects anything of it — the daemon is [the
-prober](../planning/the-prober.md) as well, started by [`atomos
+configuration device — `opt/org.atomos/claims`, `networks`, `wires`, `world`
+where the machine expects anything of it, and `zone`, the world's names — the
+daemon is [the prober](../planning/the-prober.md) as well, started by [`atomos
 test`](../cli.md#atomos-test-file) or by an acceptance test: after its own
 machine's report it stands on every wire, says so, and answers the kinds the
 other machine can only say are asked elsewhere — ports, routes, the SSH audit
@@ -356,6 +356,20 @@ A wire is a line of its own: the network, the hardware address of the card on
 it, and `tagged` or `untagged`. What it could not stand up is
 `TESTD probed nothing` and why; a claim it could not ask fails, saying
 `not asked:` and why, so that an unasked claim is never a pass.
+
+**The world's names are one zone at the root, signed for the run** (Q-151):
+`atomos test` makes an Ed25519 key, signs the names the claims ask about —
+their addresses, the zone's own SOA, NS and key, and an NSEC chain over every
+name — and hands the prober the records, a line each (`<owner> <type> <ttl>
+<data in hex>`), signatures among them. The daemon holds no key and signs
+nothing: asked as a resolver that knows nothing of DNSSEC, it answers as one;
+asked with DNSSEC's bit, it adds the signatures, and for a name or a type
+that is not there the SOA and the NSEC records that prove it. BIND's
+`dnssec-verify` finds the zone fully signed, BIND's `delv` validates what the
+daemon answers from it — an address, a name that is not there, a type a name
+lacks, a name with nothing of its own above one that has — and refuses it
+under another key, and dnsmasq, the validator every machine runs, marks what
+it forwards authenticated and refuses it under another key.
 
 Handed no claims, it is the world and nothing else — for a machine booted to
 break what it claims ([`atomos test --break`](../cli.md#breaking-what-it-claims)),
