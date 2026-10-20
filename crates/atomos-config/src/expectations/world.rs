@@ -21,8 +21,13 @@ pub const REBINDING: (&str, [u8; 4]) = ("rebinding.example", [192, 168, 1, 5]);
 /// (`dns:refuses_forgeries`).
 pub const FORGED: (&str, [u8; 4]) = ("bogus.example", [192, 0, 2, 66]);
 
+/// Let's Encrypt's ACME server, where it stands in the real world: where the
+/// world answers a machine that asks for a certificate every browser trusts
+/// (Q-202), with its own ACME server -- no test asks the real one.
+pub const ACME: (&str, [u8; 4]) = ("acme-v02.api.letsencrypt.org", [172, 65, 32, 248]);
+
 /// Every name the world has.
-pub const NAMES: [(&str, [u8; 4]); 3] = [REACHED, REBINDING, FORGED];
+pub const NAMES: [(&str, [u8; 4]); 4] = [REACHED, REBINDING, FORGED, ACME];
 
 /// Where the time servers every machine keeps time from by default stand
 /// (Q-150): at their addresses in the real world, as the world's names do

@@ -1986,7 +1986,10 @@ The owner's rule (2026-10-18), and not one to argue with:
   the reserve issuer; an expiry watch speaks before a certificate runs out;
   CAA and public DNS are checked at build time.
 
-**Status:** decided, not built ([round 14](docs/planning/round-14.md#w5--caddy-acme-and-the-internal-ca)).
+**Status:** decided; built for sites -- Let's Encrypt's or the internal CA's per
+site, by Caddy alone, tested against Pebble -- and the rest still to come
+([round 14](docs/planning/round-14.md#w5--caddy-acme-and-the-internal-ca),
+[the plan](docs/planning/reverse-proxy.md)).
 
 ## §13 Reproducibility and cache
 

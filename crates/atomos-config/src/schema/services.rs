@@ -79,6 +79,11 @@ pub struct Service {
     #[serde(default)]
     pub proxied: Option<Spanned<bool>>,
 
+    /// Whose certificate the site is served with (Q-202). Absent means the
+    /// internal CA's.
+    #[serde(default)]
+    pub certificate: Option<Spanned<Certificate>>,
+
     /// The networks that may reach it.
     ///
     /// Internal networks only: whether anything outside reaches this machine
@@ -130,6 +135,18 @@ pub struct Service {
     pub subvolume: Option<Spanned<String>>,
 }
 
+/// Whose certificate a site is served with (Q-202).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Certificate {
+    /// The internal CA's: the vault's root, which every device that reaches
+    /// the site has to be told to trust, and which warns.
+    Internal,
+    /// One every browser trusts, from Let's Encrypt by ACME: the challenge
+    /// answered from the internet, which atomos opens the way for itself.
+    Public,
+}
+
 /// A runtime that compiles while it runs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -165,6 +182,14 @@ impl Service {
     #[must_use]
     pub fn site_name(&self, domain: &str) -> String {
         format!("{}.{domain}", self.name.value)
+    }
+
+    /// Whose certificate it is served with, written or the internal CA's.
+    #[must_use]
+    pub fn certificate(&self) -> Certificate {
+        self.certificate
+            .as_ref()
+            .map_or(Certificate::Internal, |certificate| certificate.value)
     }
 
     /// Where `state: true` was written, when it was.

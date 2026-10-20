@@ -53,7 +53,11 @@ machine, and the keyring issues the intermediates from it at every boot.
 4. **Each service's certificate, and ACME** (Q-202). *Begun: the exposure
    block (Q-132), which opens a site or a port to the internet and says so
    among the decisions, each warned of, Caddy letting a site the internet
-   does not reach take its own networks' clients alone.* `certificate:` per
+   does not reach take its own networks' clients alone; `certificate:
+   public` per site, by Let's Encrypt alone, its challenge on 80 opened by
+   atomos itself, proven against Pebble in two namespaces. Left: Pebble in
+   the prober, the certificates kept on the first pool, public DNS and CAA
+   at build time, ZeroSSL (Q-247), self-signed (Q-246).* `certificate:` per
    service — the internal CA's where nothing is said, which warns, as does a
    self-signed one; Let's Encrypt's by TLS-ALPN-01 on 443, HTTP-01 on 80 where
    443 is not reachable from outside. **Pebble is the world's ACME server in

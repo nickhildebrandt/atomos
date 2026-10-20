@@ -61,7 +61,7 @@ accident — which is how ports get left open.
 | `postgres` | map | **Planned, refused today.** `version`, `databases` |
 | `web_apps` | list | **Planned, refused today.** `name`, `framework`, `source`, `domain`, `reachable_from` |
 | `containers` | list | **Planned, refused today.** `name`, `image`, `pod`, `reachable_from` |
-| `services` | list | `name`, `description`, `command`, `isolated`, `state`, `user`, `runtime` for a program that compiles while it runs, and — when something reaches it — `port` and `reachable_from`, and `proxied: false` for one that does not speak HTTP: every other port is a site, `<name>.<domain>` on 443 through Caddy (Q-161) |
+| `services` | list | `name`, `description`, `command`, `isolated`, `state`, `user`, `runtime` for a program that compiles while it runs, and — when something reaches it — `port` and `reachable_from`, and `proxied: false` for one that does not speak HTTP: every other port is a site, `<name>.<domain>` on 443 through Caddy (Q-161), with a certificate of the internal CA or, by `certificate: public`, of Let's Encrypt's |
 | `exposure` | map | `services`: what the internet reaches besides WireGuard, by name -- a site on 443 and 80, a port opened as it is on that port. Each warns. Absent means nothing ([what the internet reaches](#what-the-internet-reaches)) |
 | `ssh` | map | `reachable_from`, and `users` with a declared key source. Absent means SSH is off |
 | `wireguard` | list | **Built, but for `generate`, which is refused until it is.** Accesses, each joining one network this machine runs: `network`, `port` (default 51820), and `peers` — `name`, `user`, `address`, `key` (the device's public key, or `generate`) ([WireGuard](#wireguard-joins-a-network-it-never-makes-one)) |
@@ -554,9 +554,11 @@ services:
     subvolume: metrics
 ```
 
-Eleven fields and no more — the six above; `state`, or `subvolume` to keep it
+Twelve fields and no more — the six above; `state`, or `subvolume` to keep it
 between boots; the `user` it runs as; the `runtime` it is, for a program that
-compiles while it runs; and `proxied: false` for one that does not speak HTTP.
+compiles while it runs; `proxied: false` for one that does not speak HTTP; and
+`certificate` for a site, whose certificate is the internal CA's unless it
+says `public`.
 
 A service on a port is a **site** unless it says that (Q-161): Caddy serves it
 as `metrics.<domain>` on 443 to the networks it names, 80 redirecting, with a

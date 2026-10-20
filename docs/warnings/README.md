@@ -62,6 +62,7 @@ never a warning, and cannot be acknowledged.
 | [`account-id-displaced`](account-id-displaced.md) | configuration sense | An account has another id than its name leads to | yes |
 | [`account-id-held-by-the-image`](account-id-held-by-the-image.md) | configuration sense | An account's id is held by one the image already had | yes |
 | [`raw-image-is-only-the-esp`](raw-image-is-only-the-esp.md) | configuration sense | The raw image is a boot stick, not an installed system | yes |
+| [`certificate-not-kept`](certificate-not-kept.md) | configuration sense | A site's certificate is asked for again at every boot | yes |
 | [`acknowledged-but-not-raised`](acknowledged-but-not-raised.md) | configuration sense | A warning is acknowledged that nothing raises | no |
 | [`unbuilt-live-installer`](unbuilt-live-installer.md) | not built yet | The live installer is not built yet | yes |
 | [`unbuilt-storage-pools`](unbuilt-storage-pools.md) | not built yet | An installation's pools are not made yet | yes |

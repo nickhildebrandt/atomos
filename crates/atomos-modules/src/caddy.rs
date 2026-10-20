@@ -34,6 +34,7 @@
 use std::fmt::Write as _;
 
 use atomos_config::Config;
+use atomos_config::schema::Certificate;
 use atomos_config::schema::networks::subnet;
 use atomos_modulekit::rootfs::Rootfs;
 use atomos_modulekit::{Build, Error, Generated, Module, Step};
@@ -254,24 +255,75 @@ const SHARED: &str = "{\n\
          \t}\n\
          }\n\
          \n\
-         # What every site has: the internal CA's certificate, TLS 1.3 alone, no word\n\
-         # of what serves it, and the two headers no site has a reason to lack.\n\
+         # What every site has: no word of what serves it, and the two headers no site\n\
+         # has a reason to lack.\n\
          (atomos) {\n\
-         \ttls {\n\
-         \t\tissuer internal\n\
-         \t\tprotocols tls1.3\n\
-         \t}\n\
          \theader {\n\
          \t\t-Server\n\
          \t\tStrict-Transport-Security \"max-age=31536000\"\n\
          \t\tX-Content-Type-Options nosniff\n\
          \t}\n\
+         }\n\
+         \n\
+         # A certificate of the internal CA's, and TLS 1.3 alone.\n\
+         (internal) {\n\
+         \ttls {\n\
+         \t\tissuer internal\n\
+         \t\tprotocols tls1.3\n\
+         \t}\n\
          }\n";
+
+/// A certificate every browser trusts, Let's Encrypt's by ACME (Q-202), for a
+/// site the internet reaches: the challenge answered on 443 or on 80.
+const PUBLIC: &str = "\n\
+     # A certificate of Let's Encrypt's, asked for by ACME, and TLS 1.3 alone.\n\
+     (public) {\n\
+     \ttls {\n\
+     \t\tissuer acme\n\
+     \t\tprotocols tls1.3\n\
+     \t}\n\
+     }\n";
+
+/// The same for a site the internet does not reach: 443 is closed to it, so
+/// the challenge is answered on 80 alone, which is open for it (§11d).
+const PUBLIC_BY_80: &str = "\n\
+     # The same, for a site the internet does not reach: the challenge on 80 alone.\n\
+     (public_by_80) {\n\
+     \ttls {\n\
+     \t\tissuer acme {\n\
+     \t\t\tdisable_tlsalpn_challenge\n\
+     \t\t}\n\
+     \t\tprotocols tls1.3\n\
+     \t}\n\
+     }\n";
+
+/// The snippet a site's certificate is in: the internal CA's, or Let's
+/// Encrypt's -- by its challenge on 80 alone where the internet does not
+/// reach the site.
+fn snippet(config: &Config, site: &atomos_config::schema::Service) -> &'static str {
+    match (site.certificate(), config.exposed(site)) {
+        (Certificate::Internal, _) => "internal",
+        (Certificate::Public, Some(_)) => "public",
+        (Certificate::Public, None) => "public_by_80",
+    }
+}
 
 /// The Caddyfile: what every site shares, then each site, kept to its own
 /// networks.
 fn caddyfile(config: &Config, domain: &str) -> String {
     let mut out = String::from(SHARED);
+    // The snippet of each site's certificate, and only those a site imports.
+    let snippets: Vec<&str> = config
+        .services
+        .iter()
+        .filter(|service| service.site())
+        .map(|site| snippet(config, site))
+        .collect();
+    for (name, text) in [("public", PUBLIC), ("public_by_80", PUBLIC_BY_80)] {
+        if snippets.contains(&name) {
+            out.push_str(text);
+        }
+    }
     let sited = config.sited();
     let public = config
         .public_network()
@@ -295,7 +347,7 @@ fn caddyfile(config: &Config, domain: &str) -> String {
             .collect();
         let _ = write!(
             out,
-            "\n# {}, from {}.\n{} {{\n\timport atomos\n",
+            "\n# {}, from {}.\n{} {{\n\timport atomos\n\timport {}\n",
             site.name.value,
             own.iter()
                 .map(|network| if Some(*network) == public {
@@ -305,7 +357,8 @@ fn caddyfile(config: &Config, domain: &str) -> String {
                 })
                 .collect::<Vec<_>>()
                 .join(", "),
-            site.site_name(domain)
+            site.site_name(domain),
+            snippet(config, site)
         );
         if public.is_some_and(|public| kept.contains(&public)) {
             // Kept from the internet, which 443 is open to for another site:

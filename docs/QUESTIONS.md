@@ -822,3 +822,56 @@ c. **The cost follows the machine**: `atomos vault init --memory <size>`, the
 1 GiB is the kind of machine atomos is for, and a vault that keeps one from
 starting is worse than a derivation four times cheaper -- the passphrase's
 length is the defence that matters, and the floor stays where it is.
+
+## Q-246 — What a self-signed certificate is, on a machine that keeps nothing
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-10-20 |
+| **Area** | Q-202, CONTRIBUTING §12f, the [`caddy`](modules/caddy.md) module |
+| **Status** | open — `certificate:` takes `internal` and `public`; `self_signed` waits |
+
+The rule says a self-signed certificate stays selectable, always warned of.
+Caddy has no self-signed issuer of its own: what it calls `tls internal` is a
+CA of its own making, and a certificate signed by it. So "self-signed" can be
+one of three things here, and each costs differently:
+
+a. **A CA Caddy makes on the machine**, kept where Caddy keeps what it makes
+   -- in memory on a machine without a pool, so a new one at every boot,
+   which no device can be told to trust once; on the first pool where there
+   is one, made once.
+b. **A certificate the build makes**, self-signed for the site's name, its key
+   in the vault beside the CA's root, the same on every machine of the
+   configuration and at every boot: a device pins it once.
+c. **No such choice**: the internal CA is what a site without a public
+   certificate gets, and a device trusts its root once for every site of the
+   instance -- which is what a self-signed certificate is for, done once.
+
+**My recommendation: c**, and b if a real device can trust a single
+certificate and not a CA: the internal CA already gives every device one thing
+to trust, for ten years, for every site, and a self-signed certificate per
+site is that, repeated.
+
+## Q-247 — An account for ZeroSSL, the reserve issuer
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-10-20 |
+| **Area** | Q-202, CONTRIBUTING §12f, the [`caddy`](modules/caddy.md) module |
+| **Status** | open — Let's Encrypt alone, which needs no account of the operator's |
+
+ZeroSSL is the reserve issuer for when Let's Encrypt is down. Unlike Let's
+Encrypt, ZeroSSL's ACME server only takes an account bound to one of its own
+(external account binding): Caddy makes that binding from an e-mail address,
+and there is none in the configuration.
+
+a. **A field**, `acme: { email: ... }`: Caddy binds a ZeroSSL account to it
+   and tells Let's Encrypt the same address. Without it, Let's Encrypt alone,
+   and the build says so among its decisions.
+b. **ZeroSSL's API key in the vault** (`vault:zerossl`), which binds the
+   account without an address.
+c. **No reserve**: Let's Encrypt alone, and the expiry watch speaks before a
+   certificate runs out while Let's Encrypt is down.
+
+**My recommendation: a**: an address is what both issuers ask for, it is no
+secret, and the decision about whose it is is the operator's.

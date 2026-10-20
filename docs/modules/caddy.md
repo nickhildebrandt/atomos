@@ -9,13 +9,18 @@ service's port on the loopback, which no network reaches itself, and port 80
 sending every client to 443. A service that does not speak HTTP says
 `proxied: false` beside its port ([`services`](services.md)), and is no site.
 
-Each site's certificate is the internal CA's (Q-201): the root `atomos vault
-ca` made and put in the vault, the servers' intermediate the keyring issues
-from it at every boot, and a certificate for each site that Caddy signs with
-that intermediate and renews itself. A device that is to reach a site without
-a warning trusts the root, which `atomos vault ca` writes beside the
-configuration's keys as `ca-root.crt`; every build says so of every site
-(`internal-certificate`).
+Each site's certificate is the internal CA's (Q-201) unless it says
+`certificate: public`: the root `atomos vault ca` made and put in the vault,
+the servers' intermediate the keyring issues from it at every boot, and a
+certificate for each site that Caddy signs with that intermediate and renews
+itself. A device that is to reach a site without a warning trusts the root,
+which `atomos vault ca` writes beside the configuration's keys as
+`ca-root.crt`; every build says so of every such site
+(`internal-certificate`). A site that says `certificate: public` is served
+with one of Let's Encrypt's, which every browser trusts (Q-202): Caddy asks
+for it by ACME and renews it, the challenge answered from the internet -- on
+443 or 80 where the internet reaches the site, on 80 alone where it does not,
+which atomos opens for it all the same (§11d).
 
 What the build writes for it:
 
@@ -48,6 +53,7 @@ None of its own. It reads:
 | `domain` | The name every site is served under: `<name>.<domain>` |
 | `services[].port` | That the service is a site, and the port Caddy proxies to on the loopback |
 | `services[].proxied` | `false`: not a site. Absent or `true`: a site |
+| `services[].certificate` | `public`: Let's Encrypt's, by ACME. Absent or `internal`: the internal CA's |
 | `services[].reachable_from` | The networks the site is served to; a network 443 is open on for another site and not for this one is refused by its clients' addresses |
 | `exposure.services` | The sites the internet reaches too, on 443 from the public network (Q-132). A site it does not name, where it names another, lets in its own networks' clients by their ranges and the machine itself, and nobody else |
 | `vault` | Where the internal CA's root is; a site without one is refused |
@@ -130,6 +136,7 @@ What was decided:
 | Security | `skip_install_trust` | The root is the devices' to trust, not this machine's trust store's: Caddy would otherwise try to install it there at every start |
 | Security | The internal CA given, not made: `pki { ca local { root, intermediate } }` from Caddy's credential directory | Q-201: the root is the vault's, and its key never leaves it. Caddy 2.6.2 reads a root's key with its certificate and signs with the intermediate alone, so the root's `key` names the intermediate's |
 | Security | `protocols tls1.3`, for every site | Q-202 |
+| Security | Let's Encrypt by ACME, `issuer acme` and nothing else, where a site says `certificate: public`; the TLS-ALPN challenge off where the internet does not reach the site | Q-202: Caddy is the one ACME client. Caddy's own default would add ZeroSSL, which needs an account the configuration does not name (Q-247); a challenge on 443, which only the exposed sites' clients reach, would only ever fail |
 | Security | `@elsewhere remote_ip …` and `abort` in a site kept from a network 443 is open on for another | Each site to its own networks; the firewall's arrival rule and the kernel's reverse-path filter keep a client's address honest |
 | Security | `header -Server`, `Strict-Transport-Security "max-age=31536000"`, `X-Content-Type-Options nosniff` | No word of what serves the site; a browser that has been here does not come back over plain HTTP, and does not guess what a file is |
 | Security | `servers { timeouts { read_header 10s, idle 5m } }` | A client that sends its request's headers slowly holds a connection open for nothing; Caddy's own defaults wait for ever |
@@ -154,6 +161,8 @@ and three milliseconds for each new connection
 | `sites:redirects/<service>` | L3 | Port 80 sends the client to `https://<name>/`. Broken by a Caddyfile that disables the redirects |
 | `sites:admin_closed` | L3 | Nothing listens on 2019, the administrator's endpoint. Broken by a listener there |
 | `sites:no_http3` | L3 | Nothing listens on UDP 443. Broken by a Caddyfile that offers HTTP/3 |
+| `sites:certified/<service>` | L3 | For a site of Let's Encrypt's: the certificate it is served with names it, and is not the internal CA's. Asked as it is, as the root every browser trusts it by is not the machine's to have. Broken by giving the site the internal CA's snippet |
+| `sites:challenge/from/<network>` | L4 | Where a site is of Let's Encrypt's: 80 answers from the public network, where the challenge comes from |
 | `services:reachable/<service>/from/<network>` | L4 | 443 answers from each network the site may be reached from -- the public one where the exposure block names it |
 | `services:closed/<service>/from/<network>` | L4 | 443 does not answer from a network no site may be reached from |
 | `services:port_closed/<service>/from/<network>` | L4 | The site's own port answers from no network |
@@ -184,7 +193,17 @@ The module's tests, `crates/atomos-modules/tests/caddy.rs`:
   one site for the private network, one for the lab and the internet, each
   asked from an address of the private network, of the lab, of the internet
   and of the machine itself -- answered where it is for, cut off without an
-  answer everywhere else. The `mechanism` stage runs both.
+  answer everywhere else. And `caddy_obtains_certificates_every_browser_trusts_by_acme`:
+  the machine and the world in two network namespaces, a pair of cards
+  between them; the world runs Pebble, Let's Encrypt's own test server, at
+  Let's Encrypt's name behind a Caddy of its own that answers `/directory`
+  from Pebble's `/dir`, and a resolver Pebble asks for the sites' names. The
+  machine's Caddy, trusting the world's authority for that server alone, is
+  given a certificate for a site the internet reaches and for one it does not,
+  each trusted by the world by Pebble's root; the first is answered to the
+  world, the second cut off from it, both to the machine itself -- and every
+  claim of theirs is held, broken and mended. The `mechanism` stage runs all
+  three.
 
 The golden copy is `tests/golden/caddy/`; the hardened score is
 `hardened.rs`'s; the firewall's openings are `firewall.rs`'s, and nftables
@@ -192,10 +211,17 @@ reads a ruleset with sites in it.
 
 ## Pitfalls
 
-**A site is a site of the internal CA's**, until a service can say whose
-certificate it wants (the next step of
-[the plan](../planning/reverse-proxy.md)): a device that has not been told to
-trust `ca-root.crt` warns its user at every visit.
+**A site is a site of the internal CA's** unless it says `certificate: public`:
+a device that has not been told to trust `ca-root.crt` warns its user at
+every visit.
+
+**A certificate of Let's Encrypt's is asked for again at every boot**, as
+Caddy keeps it in memory: Let's Encrypt gives the same name five a week, and a
+machine that boots more often goes without one until the week is over
+([`certificate-not-kept`](../warnings/certificate-not-kept.md)). Keeping them
+on the first pool is the next step of [the plan](../planning/reverse-proxy.md).
+And Let's Encrypt only gives a certificate to a name it reaches: the name in
+public DNS, pointing at the machine.
 
 **A site kept from another's network by address** is only as kept as the
 addresses are honest; the firewall's arrival rule drops a packet for this

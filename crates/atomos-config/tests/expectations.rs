@@ -3021,6 +3021,87 @@ fn what_the_exposure_block_names_is_claimed_from_the_public_network_and_nothing_
 }
 
 #[test]
+fn a_site_of_let_s_encrypt_s_is_claimed_certified_and_its_challenge_reached() {
+    // Q-202: the wiki's certificate Let's Encrypt's; the machine asks that
+    // it is an ACME server's for its name, and the prober that 80 answers
+    // from the internet -- where the challenge comes from.
+    let source = SITES
+        .replace(
+            "  - name: guests\n",
+            "  - name: uplink\n    role: consumer\n    address: dhcp\n    public: true\n  \
+             - name: guests\n",
+        )
+        .replace(
+            "    port: 8080\n",
+            "    port: 8080\n    certificate: public\n",
+        );
+    let expectations = derive(&config(&source));
+    let certified = expectations
+        .iter()
+        .find(|e| e.id == "sites:certified/wiki")
+        .expect("claimed");
+    assert_eq!(certified.origin.field, "services.certificate");
+    let Check::CommandSucceeds { argv } = &certified.check else {
+        panic!("{certified:?}");
+    };
+    assert!(
+        argv[2].contains("grep -q 'DNS:wiki.office.example.com'"),
+        "{}",
+        argv[2]
+    );
+    assert!(argv[2].contains("'atomos gw servers'"), "{}", argv[2]);
+    let Breaker::Commands { breaks, mends } = &certified.breaker else {
+        panic!("{certified:?}");
+    };
+    assert!(
+        breaks.contains("import public_by_80$/\\timport internal/"),
+        "{breaks}"
+    );
+    assert!(
+        mends.contains("import internal$/\\timport public_by_80/"),
+        "{mends}"
+    );
+    // Asked as it is, not against the vault's root, which is not its.
+    let serves = expectations
+        .iter()
+        .find(|e| e.id == "sites:serves/wiki")
+        .expect("claimed");
+    let Check::CommandSucceeds { argv } = &serves.check else {
+        panic!("{serves:?}");
+    };
+    assert!(!argv[2].contains("-CAfile"), "{}", argv[2]);
+    assert_eq!(
+        expectations
+            .iter()
+            .find(|e| e.id == "sites:challenge/from/uplink")
+            .expect("claimed")
+            .check,
+        Check::PortReachableFrom {
+            network: "uplink".to_owned(),
+            on: "uplink".to_owned(),
+            port: Port::tcp(80),
+        }
+    );
+    // The books, the internal CA's, are not.
+    assert!(!expectations.iter().any(|e| e.id == "sites:certified/books"));
+    // Exposed, its challenge on 443 as well: the snippet that says so.
+    let exposed = derive(&config(
+        &source.replace("dns:\n", "exposure:\n  services: [wiki]\ndns:\n"),
+    ));
+    let certified = exposed
+        .iter()
+        .find(|e| e.id == "sites:certified/wiki")
+        .expect("claimed");
+    let Breaker::Commands { breaks, .. } = &certified.breaker else {
+        panic!("{certified:?}");
+    };
+    assert!(
+        breaks.contains("import public$/\\timport internal/"),
+        "{breaks}"
+    );
+}
+
+#[test]
 fn no_port_is_claimed_open_and_closed_at_the_same_address() {
     // Two networks this machine serves, each with its resolver and clock: the
     // same port on two addresses. A claim that did not say which address it

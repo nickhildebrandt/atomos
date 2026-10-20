@@ -262,6 +262,35 @@ fn the_sites_are_said_with_their_names_and_a_port_that_is_none_is_not() {
 }
 
 #[test]
+fn the_sites_say_whose_certificates_they_are_served_with() {
+    // Q-202: Let's Encrypt's for some, or for all, and the internal CA's for
+    // the rest.
+    let decided_with = |wiki: &str, books: &str| {
+        let source = format!(
+            "name: gw\ndomain: office.example.com\nnetworks:\n  - name: uplink\n    role: \
+             consumer\n    address: dhcp\n    public: true\nservices:\n  - name: wiki\n    \
+             description: A thing\n    command: /usr/bin/thing\n    isolated: false\n    \
+             port: 8080\n{wiki}  - name: books\n    description: A thing\n    command: \
+             /usr/bin/thing\n    isolated: false\n    port: 8081\n{books}vault:\n  unlock: \
+             passphrase\n"
+        );
+        about(&decided(&source), "sites").decided.clone()
+    };
+    let public = "    certificate: public\n";
+    assert_eq!(
+        decided_with(public, ""),
+        "wiki.office.example.com, books.office.example.com on 443 through Caddy, 80 \
+         redirecting, with certificates of Let's Encrypt's for wiki and of the internal CA for \
+         the rest"
+    );
+    assert_eq!(
+        decided_with(public, public),
+        "wiki.office.example.com, books.office.example.com on 443 through Caddy, 80 \
+         redirecting, with certificates of Let's Encrypt's"
+    );
+}
+
+#[test]
 fn what_the_internet_reaches_is_said_where_there_is_an_internet() {
     // Q-132: WireGuard, what the block names, and in so many words nothing
     // else -- or nothing at all.

@@ -43,13 +43,9 @@ give	caddy.service	ca_servers.key	ca_servers_key
 	}
 }
 
-# What every site has: the internal CA's certificate, TLS 1.3 alone, no word
-# of what serves it, and the two headers no site has a reason to lack.
+# What every site has: no word of what serves it, and the two headers no site
+# has a reason to lack.
 (atomos) {
-	tls {
-		issuer internal
-		protocols tls1.3
-	}
 	header {
 		-Server
 		Strict-Transport-Security "max-age=31536000"
@@ -57,9 +53,18 @@ give	caddy.service	ca_servers.key	ca_servers_key
 	}
 }
 
+# A certificate of the internal CA's, and TLS 1.3 alone.
+(internal) {
+	tls {
+		issuer internal
+		protocols tls1.3
+	}
+}
+
 # wiki, from private.
 wiki.office.example.com {
 	import atomos
+	import internal
 	@elsewhere remote_ip 192.168.20.0/24
 	abort @elsewhere
 	reverse_proxy 127.0.0.1:8080
@@ -68,6 +73,7 @@ wiki.office.example.com {
 # books, from private, lab.
 books.office.example.com {
 	import atomos
+	import internal
 	reverse_proxy 127.0.0.1:8081
 }
 == /etc/systemd/system/caddy.service.d/20-atomos-ca.conf  file, 0644, 0:0

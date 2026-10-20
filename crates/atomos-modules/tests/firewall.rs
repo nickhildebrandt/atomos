@@ -1309,6 +1309,47 @@ fn what_the_exposure_block_names_is_opened_on_the_public_network_and_nothing_els
     );
 }
 
+#[test]
+fn the_challenge_of_a_certificate_every_browser_trusts_is_let_in_from_the_internet() {
+    // Q-202, §11d: 80 on the public network, for Let's Encrypt to ask --
+    // whether the internet reaches the site or not, and once.
+    let source = SITES
+        .replace(
+            "  - name: guests\n",
+            "  - name: uplink\n    role: consumer\n    address: dhcp\n    public: true\n  \
+             - name: guests\n",
+        )
+        .replace(
+            "    port: 8080\n",
+            "    port: 8080\n    certificate: public\n",
+        );
+    let baseline = rules(&build(&source, &Recording::default()));
+    let challenge = "iifname \"uplink\" tcp dport 80 accept\t# the challenge of a certificate \
+                     every browser trusts, which Let's Encrypt asks from the internet";
+    assert!(baseline.contains(challenge), "{baseline}");
+    assert!(
+        baseline.contains("add @acme.80.uplink { ip saddr limit rate over"),
+        "{baseline}"
+    );
+    assert!(
+        !baseline.contains("iifname \"uplink\" tcp dport 443"),
+        "{baseline}"
+    );
+    // Exposed, the site's own 80 answers the challenge; nothing twice.
+    let exposed = rules(&build(
+        &source.replace("vault:\n", "exposure:\n  services: [wiki]\nvault:\n"),
+        &Recording::default(),
+    ));
+    assert!(!exposed.contains("acme.80"), "{exposed}");
+    assert_eq!(
+        exposed
+            .matches("iifname \"uplink\" tcp dport 80 accept")
+            .count(),
+        1,
+        "{exposed}"
+    );
+}
+
 /// A gateway with a `WireGuard` network of its own on a port of its own.
 const TUNNELLED: &str = "name: gw\nnetworks:\n  - name: external\n    role: consumer\n    \
      address: dhcp\n    public: true\n  - name: vpn\n    role: provider\n    \
@@ -1576,6 +1617,17 @@ fn nftables_accepts_every_ruleset_this_module_writes() {
         ),
         ("a machine that serves a network", serving),
         ("a machine with sites on its networks", SITES),
+        (
+            "a site the internet reaches, and the challenge of one it does not",
+            &SITES
+                .replace(
+                    "  - name: guests\n",
+                    "  - name: uplink\n    role: consumer\n    address: dhcp\n    \
+                     public: true\n  - name: guests\n",
+                )
+                .replace("    port: 8080\n", "    port: 8080\n    certificate: public\n")
+                .replace("vault:\n", "exposure:\n  services: [books]\nvault:\n"),
+        ),
         ("a gateway with a WireGuard network of its own", TUNNELLED),
         (
             "a router whose private network WireGuard peers join",

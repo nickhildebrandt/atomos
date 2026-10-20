@@ -87,6 +87,25 @@ fn caddy() {
                  isolated: false\n    port: 5432\n    proxied: false\n    \
                  reachable_from: [private]\nvault:\n  unlock: passphrase\n";
     built(sites).golden("caddy", "caddy/sites");
+    // And on a machine with an uplink: the wiki the internet reaches, with a
+    // certificate of Let's Encrypt's, the books with one too, their
+    // challenge on 80 alone.
+    let public = sites
+        .replace(
+            "  - name: lab\n",
+            "  - name: uplink\n    role: consumer\n    address: dhcp\n    public: true\n  \
+             - name: lab\n",
+        )
+        .replace(
+            "    port: 8080\n",
+            "    port: 8080\n    certificate: public\n",
+        )
+        .replace(
+            "    port: 8081\n",
+            "    port: 8081\n    certificate: public\n",
+        )
+        .replace("vault:\n", "exposure:\n  services: [wiki]\nvault:\n");
+    built(&public).golden("caddy", "caddy/public");
 }
 
 #[test]

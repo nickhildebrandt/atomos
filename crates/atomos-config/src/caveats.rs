@@ -34,10 +34,13 @@ pub fn derive(config: &Config) -> Vec<Warning> {
         }
     }
     out.extend(on_the_internet(config));
+    out.extend(not_kept(config));
     // A site's certificate is the internal CA's (Q-202): a device that has
     // not been told to trust its root warns its user at every visit.
     if let Some(domain) = &config.domain {
-        for site in config.services.iter().filter(|service| service.site()) {
+        for site in config.services.iter().filter(|service| {
+            service.site() && service.certificate() == crate::schema::Certificate::Internal
+        }) {
             out.push(Warning::new(
                 &warnings::INTERNAL_CERTIFICATE,
                 format!(
@@ -115,6 +118,36 @@ pub fn derive(config: &Config) -> Vec<Warning> {
         ));
     }
     out
+}
+
+/// The certificates of Let's Encrypt's nothing on the machine keeps, which
+/// it asks for again at every boot (Q-202).
+fn not_kept(config: &Config) -> Vec<Warning> {
+    let Some(domain) = &config.domain else {
+        return Vec::new();
+    };
+    config
+        .services
+        .iter()
+        .filter(|service| service.site())
+        .filter_map(|service| {
+            let certificate = service
+                .certificate
+                .as_ref()
+                .filter(|certificate| certificate.value == crate::schema::Certificate::Public)?;
+            Some(Warning::new(
+                &warnings::CERTIFICATE_NOT_KEPT,
+                format!(
+                    "{} has a certificate of Let's Encrypt's (services.certificate, line {}), \
+                     and nothing on this machine keeps it: it is asked for again at every \
+                     boot, and Let's Encrypt gives the same name five certificates a week -- a \
+                     machine that boots more often goes without one until the week is over",
+                    service.site_name(&domain.value),
+                    certificate.defined.line()
+                ),
+            ))
+        })
+        .collect()
 }
 
 /// What the internet reaches besides `WireGuard` (Q-132): the user's own,
@@ -314,6 +347,34 @@ mod tests {
         );
         assert_eq!(said[1].0, "service-on-the-internet");
         assert!(said[1].1.contains("on its own port, 8883"), "{}", said[1].1);
+    }
+
+    #[test]
+    fn a_certificate_of_let_s_encrypt_s_nothing_keeps_is_said_and_needs_no_root() {
+        let config = crate::parse(
+            "gw.yaml",
+            "name: gw\ndomain: office.example.com\nnetworks:\n  - name: uplink\n    role: \
+             consumer\n    address: dhcp\n    public: true\nservices:\n  - name: shop\n    \
+             description: A thing\n    command: /usr/bin/thing\n    isolated: false\n    \
+             port: 8080\n    certificate: public\nvault:\n  unlock: passphrase\n",
+        )
+        .expect("parses");
+        let said = super::derive(&config);
+        assert_eq!(said.len(), 1, "{said:?}");
+        assert_eq!(said[0].id(), "certificate-not-kept");
+        assert!(
+            said[0].text.starts_with(
+                "shop.office.example.com has a certificate of Let's Encrypt's \
+                 (services.certificate, line 14)"
+            ),
+            "{}",
+            said[0].text
+        );
+        assert!(
+            said[0].text.contains("five certificates a week"),
+            "{}",
+            said[0].text
+        );
     }
 
     #[test]

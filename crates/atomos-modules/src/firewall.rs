@@ -721,6 +721,65 @@ fn served(config: &Config) -> Vec<Opening> {
     out
 }
 
+/// The sites' openings (Q-161): 443, and 80 to be redirected there, once on
+/// each network a site may be reached from; and the challenge of a
+/// certificate every browser trusts.
+fn sites(config: &Config) -> Vec<Opening> {
+    let mut out = Vec::new();
+    // The sites (Q-161): 443, and 80 to be redirected there, once on each
+    // network any site may be reached from -- the public one where the
+    // exposure block names a site -- however many sites that is: Caddy keeps
+    // each to its own networks by its clients' addresses.
+    for network in config.sited() {
+        for (port, because) in [
+            (443, "the sites, through Caddy"),
+            (80, "the sites' redirect to 443"),
+        ] {
+            out.push(Opening {
+                from: network.to_owned(),
+                protocol: Protocol::Tcp,
+                port,
+                because: because.to_owned(),
+                flood: Flood {
+                    set: format!("sites.{port}.{network}"),
+                    by: Who::Address,
+                    rate: SERVICE_RATE,
+                    counting: Counting::NewConnection,
+                    because: "connections from one client",
+                },
+            });
+        }
+    }
+
+    // The challenge of a certificate every browser trusts (Q-202, §11d):
+    // Let's Encrypt asks for it on 80, from the internet, whether the
+    // internet reaches the site or not -- unless 80 is open there for a site
+    // already.
+    if let Some(public) = config.public_network().filter(|public| {
+        config.services.iter().any(|service| {
+            service.site() && service.certificate() == atomos_config::schema::Certificate::Public
+        }) && !config.sited().contains(&public.name.value.as_str())
+    }) {
+        let network = &public.name.value;
+        out.push(Opening {
+            from: network.clone(),
+            protocol: Protocol::Tcp,
+            port: 80,
+            because: "the challenge of a certificate every browser trusts, which Let's \
+                      Encrypt asks from the internet"
+                .to_owned(),
+            flood: Flood {
+                set: format!("acme.80.{network}"),
+                by: Who::Address,
+                rate: SERVICE_RATE,
+                counting: Counting::NewConnection,
+                because: "connections from one client",
+            },
+        });
+    }
+    out
+}
+
 /// Everything the configuration asks to be reachable, and nothing else.
 ///
 /// Derived here rather than declared by each module, because a ruleset is one
@@ -760,30 +819,7 @@ fn openings(config: &Config) -> Vec<Opening> {
         }
     }
 
-    // The sites (Q-161): 443, and 80 to be redirected there, once on each
-    // network any site may be reached from -- the public one where the
-    // exposure block names a site -- however many sites that is: Caddy keeps
-    // each to its own networks by its clients' addresses.
-    for network in config.sited() {
-        for (port, because) in [
-            (443, "the sites, through Caddy"),
-            (80, "the sites' redirect to 443"),
-        ] {
-            out.push(Opening {
-                from: network.to_owned(),
-                protocol: Protocol::Tcp,
-                port,
-                because: because.to_owned(),
-                flood: Flood {
-                    set: format!("sites.{port}.{network}"),
-                    by: Who::Address,
-                    rate: SERVICE_RATE,
-                    counting: Counting::NewConnection,
-                    because: "connections from one client",
-                },
-            });
-        }
-    }
+    out.extend(sites(config));
 
     if let Some(ssh) = &config.ssh {
         for network in &ssh.reachable_from.value {

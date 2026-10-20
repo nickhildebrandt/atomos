@@ -2048,6 +2048,10 @@ stage_mechanism() {
         # And each site to the clients it is for, asked from an address of each
         # network and of the internet (Q-132).
         "atomos-modules:/usr/bin/caddy curl python3 ip unshare:caddy_keeps_each_site"
+        # And a certificate every browser trusts, by ACME from Pebble -- Let's
+        # Encrypt's own test server -- at Let's Encrypt's name in a world of its
+        # own, every claim of a site of it held, broken and mended (Q-202).
+        "atomos-modules:/usr/bin/caddy /usr/bin/pebble /usr/sbin/dnsmasq curl openssl python3 nsenter ip unshare:caddy_obtains_certificates"
         # Where a kiosk's page may go, asked of Chromium itself under the
         # policy a build writes, in a namespace of its own (Q-153, Q-194).
         "atomos-modules:chromium unshare:chromium_goes_where"

@@ -589,7 +589,9 @@ machine runs.
   services, PostgreSQL, NTS — renews them, and has the services reload.
 - **Per service, Let's Encrypt or the internal CA**; self-signed always
   selectable. Every self-signed or internal certificate warns, for every
-  service and not only web pages: devices must trust it.
+  service and not only web pages: devices must trust it. **Built for sites**:
+  `certificate: public` or the internal CA's, which warns
+  ([`caddy`](../modules/caddy.md)); self-signed asks Q-246.
 - **Let's Encrypt needs** the name in public DNS pointing at the machine and
   port 80 or 443 reachable from outside; the build warns where either is
   missing. CAA is checked at build time; a missing record warns.

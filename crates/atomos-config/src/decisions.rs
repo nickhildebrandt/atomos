@@ -284,11 +284,29 @@ fn sites(config: &Config) -> Option<Decision> {
         .filter(|service| service.site())
         .map(|service| service.site_name(domain))
         .collect();
+    let public: Vec<&str> = config
+        .services
+        .iter()
+        .filter(|service| {
+            service.site() && service.certificate() == crate::schema::Certificate::Public
+        })
+        .map(|service| service.name.value.as_str())
+        .collect();
     (!names.is_empty()).then(|| Decision {
         about: "sites",
         decided: format!(
-            "{} on 443 through Caddy, 80 redirecting, with certificates of the internal CA",
-            names.join(", ")
+            "{} on 443 through Caddy, 80 redirecting, with certificates of {}",
+            names.join(", "),
+            if public.is_empty() {
+                "the internal CA".to_owned()
+            } else if public.len() == names.len() {
+                "Let's Encrypt's".to_owned()
+            } else {
+                format!(
+                    "Let's Encrypt's for {} and of the internal CA for the rest",
+                    public.join(", ")
+                )
+            }
         ),
         because: "each is a service on a port, which no network reaches itself, and none says \
                   `proxied: false`"

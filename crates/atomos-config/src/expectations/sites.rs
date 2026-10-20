@@ -11,7 +11,7 @@
 //! clock's NTS needs (`time`).
 
 use super::{Breaker, Check, Expectation, Level, Origin};
-use crate::schema::{Config, Service};
+use crate::schema::{Certificate, Config, Service};
 
 /// Where Caddy's credential directory holds the root's certificate, which
 /// root reads: what a site's chain is checked against.
@@ -44,6 +44,12 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     let mut out: Vec<Expectation> = sites
         .iter()
         .flat_map(|site| one(site, &site.site_name(domain)))
+        .chain(
+            sites
+                .iter()
+                .filter_map(|site| certified(config, site, &site.site_name(domain))),
+        )
+        .chain(challenged(config))
         .collect();
     // 2019 in the kernel's hex, after an address and before the next column.
     out.push(Expectation {
@@ -107,14 +113,22 @@ pub(super) fn unbuilt(config: &Config) -> Option<&'static str> {
         )
 }
 
-/// A request for `/` of `name`, over TLS to Caddy and checked against the
-/// vault's root, and the lines of the answer's head, without their carriage
-/// returns: `answer` in the claim's script, empty where nothing answered.
-fn asked(name: &str) -> String {
+/// A request for `/` of `name`, over TLS to Caddy, and the lines of the
+/// answer's head, without their carriage returns: `answer` in the claim's
+/// script, empty where nothing answered. A site of the internal CA's is
+/// checked against the vault's root; one of Let's Encrypt's is asked as it is,
+/// as the root every browser trusts it by is not the machine's to have -- and
+/// a test's ACME server's is the world's -- and the prober asks whether the
+/// world trusts it.
+fn asked(name: &str, certificate: Certificate) -> String {
+    let checked = match certificate {
+        Certificate::Internal => format!(" -verify_return_error -CAfile {ROOT}"),
+        Certificate::Public => String::new(),
+    };
     format!(
         "answer=$(printf 'GET / HTTP/1.1\\r\\nHost: {name}\\r\\nConnection: close\\r\\n\\r\\n' \
-         | openssl s_client -quiet -connect 127.0.0.1:443 -servername {name} \
-         -verify_return_error -CAfile {ROOT} 2>/dev/null | tr -d '\\r' | sed '/^$/q')"
+         | openssl s_client -quiet -connect 127.0.0.1:443 -servername {name}{checked} \
+         2>/dev/null | tr -d '\\r' | sed '/^$/q')"
     )
 }
 
@@ -146,7 +160,7 @@ fn one(site: &Service, name: &str) -> Vec<Expectation> {
                  | grep -qE '^HTTP/1\\.1 [0-9]{{3}}' && ! printf '%s\\n' \"$status\" | grep -qE \
                  '^HTTP/1\\.1 50[234]' || {{ printf 'answered: %s\\n' \"${{status:-nothing}}\"; \
                  exit 1; }}",
-                asked(name)
+                asked(name, site.certificate())
             )),
         },
         // The headers every site has, and none that says what serves it.
@@ -168,7 +182,7 @@ fn one(site: &Service, name: &str) -> Vec<Expectation> {
                  'X-Content-Type-Options: nosniff' && ! printf '%s\\n' \"$answer\" | grep -qi \
                  '^Server:' || {{ printf '%s\\n' \"$answer\" | grep -i \
                  '^Server:\\|^Strict\\|^X-Content' | tr '\\n' ' '; exit 1; }}",
-                asked(name)
+                asked(name, site.certificate())
             )),
         },
         // TLS 1.3 answered, TLS 1.2 refused (Q-202).
@@ -214,6 +228,72 @@ fn one(site: &Service, name: &str) -> Vec<Expectation> {
             )),
         },
     ]
+}
+
+/// That a site of Let's Encrypt's is served with a certificate an ACME
+/// server issued for its name, and not with one of the internal CA's --
+/// whether the world trusts it is the prober's to ask. Broken by importing
+/// the internal CA's snippet in its place, for the site alone.
+fn certified(config: &Config, site: &Service, name: &str) -> Option<Expectation> {
+    let certificate = site
+        .certificate
+        .as_ref()
+        .filter(|certificate| certificate.value == Certificate::Public)?;
+    // The caddy module's name for the snippet: the challenge on 80 alone
+    // where the internet does not reach the site.
+    let snippet = if config.exposed(site).is_some() {
+        "public"
+    } else {
+        "public_by_80"
+    };
+    let swapped = |from: &str, to: &str| {
+        format!(
+            "sed -i '/^{name} {{$/,/^}}$/ s/^\\timport {from}$/\\timport {to}/' {CADDYFILE} && \
+             {RESTARTED}"
+        )
+    };
+    Some(Expectation {
+        breaker: Breaker::Commands {
+            breaks: swapped(snippet, "internal"),
+            mends: swapped("internal", snippet),
+        },
+        id: format!("sites:certified/{}", site.name.value),
+        level: Level::Three,
+        origin: Origin::declared("services.certificate", certificate.defined.line()),
+        check: shell(format!(
+            "issued=$(openssl s_client -connect 127.0.0.1:443 -servername {name} </dev/null \
+             2>/dev/null | openssl x509 -noout -issuer -ext subjectAltName 2>/dev/null); \
+             printf '%s\\n' \"$issued\" | grep -q 'DNS:{name}' && ! printf '%s\\n' \"$issued\" \
+             | grep -q 'atomos {} servers' || {{ printf '%s\\n' \"${{issued:-no certificate}}\" \
+             | head -n 1; exit 1; }}",
+            config.name.value
+        )),
+    })
+}
+
+/// That the challenge of a certificate of Let's Encrypt's reaches the
+/// machine (§11d): 80 answers from the public network, whether the internet
+/// reaches the site or not.
+fn challenged(config: &Config) -> Option<Expectation> {
+    let public = config.public_network()?;
+    let certificate = config.services.iter().find_map(|service| {
+        service
+            .certificate
+            .as_ref()
+            .filter(|certificate| service.site() && certificate.value == Certificate::Public)
+    })?;
+    let from = &public.name.value;
+    Some(Expectation {
+        breaker: Breaker::OfItsKind,
+        id: format!("sites:challenge/from/{from}"),
+        level: Level::Four,
+        origin: Origin::declared("services.certificate", certificate.defined.line()),
+        check: Check::PortReachableFrom {
+            network: from.clone(),
+            on: from.clone(),
+            port: crate::schema::Port::tcp(80),
+        },
+    })
 }
 
 /// A claim asked of `sh`.

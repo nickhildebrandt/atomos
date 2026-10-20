@@ -150,6 +150,10 @@ entries! {
     /// A raw disk of a machine that is not virtual: a boot stick.
     RAW_IMAGE_IS_ONLY_THE_ESP = "raw-image-is-only-the-esp", Sense, true,
         "The raw image is a boot stick, not an installed system";
+    /// A site's certificate of Let's Encrypt's, asked for again at every
+    /// boot by a machine that keeps nothing (Q-202).
+    CERTIFICATE_NOT_KEPT = "certificate-not-kept", Sense, true,
+        "A site's certificate is asked for again at every boot";
     /// An acknowledgement of a warning this configuration does not raise.
     ACKNOWLEDGED_BUT_NOT_RAISED = "acknowledged-but-not-raised", Sense, false,
         "A warning is acknowledged that nothing raises";

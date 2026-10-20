@@ -109,6 +109,7 @@ Fields elsewhere in the configuration reach the ruleset too:
 | `networks[].public` | A route *to* this network masquerades on the way out |
 | `services[].port`, `services[].reachable_from` | For a site -- a service on a port, served through Caddy ([`caddy`](caddy.md)) -- 443 and 80, once on each network any site may be reached from, and its own port from none; for a service that says `proxied: false`, its own TCP port, from each network named |
 | `exposure.services` | What the internet reaches besides WireGuard (Q-132): a site's 443 and 80, or a port opened as it is, on the public network |
+| `services[].certificate: public` | 80 on the public network, for Let's Encrypt's challenge, where no exposed site opens it already (§11d) |
 | `ssh.reachable_from` | Port 22, from each network named |
 | `wireguard[].network`, `wireguard[].port` | That UDP port, from the public network. Beside a wire, the joined network is on two interfaces — its own and `<network>-wg` — and every rule about it is written for both: its openings but DHCP, its routes from it and to it, in the same sets and named limits; and the two are let through to each other. A group's client bound to its hardware is on the wire alone, so no rule about one is written for the tunnel. The input chain's check that a packet is for an address this machine has where it arrived asks the two together, since the kernel keeps the network's one address local to one of them alone: on either, a packet for any address of this machine's but the network's is dropped ([`wireguard`](wireguard.md)) |
 
@@ -137,6 +138,7 @@ What is opened, and from where. Nothing else is:
 | SSH | `tcp/22` | each network in `ssh.reachable_from` | 30 a minute, by address | new connections |
 | A declared service | `tcp/<port>` | each network in its `reachable_from`, for a service that says `proxied: false` -- and the public network where the exposure block names it | 300 a second, a burst of 50, by address | new connections |
 | The sites | `tcp/443`, and `tcp/80` that redirects there | each network a site may be reached from -- the public one where the exposure block names a site -- once however many sites | 300 a second, a burst of 50, by address, each port apart | new connections |
+| The challenge of a certificate every browser trusts | `tcp/80` | the public network, where a site says `certificate: public` and 80 is not open there already | 300 a second, a burst of 50, by address | new connections |
 | A WireGuard access | `udp/<port>`, 51820 unless written | the public network | 30 a minute, by address | new flows |
 
 Why each number is what it is, as the module records it:
@@ -315,9 +317,9 @@ one, and organised by what can go wrong quietly:
 
 `nftables_accepts_every_ruleset_this_module_writes` is the
 [§7](../../CONTRIBUTING.md#generated-configuration-is-validated-by-the-tool-that-reads-it)
-oracle: fourteen rulesets — a machine that serves nothing, one that serves a
-network, one with sites on its networks, a gateway with a WireGuard network of
-its own, a router whose private
+oracle: fifteen rulesets — a machine that serves nothing, one that serves a
+network, one with sites on its networks, one with a site the internet reaches
+and a site of Let's Encrypt's, a gateway with a WireGuard network of its own, a router whose private
 network WireGuard peers join, a router with groups, limits and translation, the
 same with its way out a PPPoE session, with a route narrowed to eight
 long-named groups, with byte rates, with a group no client of which is bound to

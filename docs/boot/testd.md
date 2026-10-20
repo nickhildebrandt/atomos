@@ -383,7 +383,10 @@ under another key, and dnsmasq, the validator every machine runs, marks what
 it forwards authenticated and refuses it under another key. One name,
 `bogus.example`, is served with the signature over its address broken, and
 both refuse it: what a validating machine refuses and one that does not
-validate passes on.
+validate passes on. And Let's Encrypt's name, `acme-v02.api.letsencrypt.org`, at its
+real address, where a test's own ACME server is to stand (Q-202): nothing
+answers there yet, and no test of a machine asks yet for a certificate every
+browser trusts.
 
 After its summary it goes on serving what it serves on each wire until it is
 stopped: the machine on the other end still asks it for names, an address and

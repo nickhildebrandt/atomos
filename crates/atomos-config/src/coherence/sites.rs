@@ -6,7 +6,8 @@
 //! port is reached and means nothing without one; and every site shares port
 //! 443, which the firewall opens wherever any site may be reached -- so Caddy
 //! keeps each site to its own networks by its clients' addresses, which it can
-//! only do where the machine knows them.
+//! only do where the machine knows them. A certificate is a site's, and one
+//! every browser trusts comes by a challenge from the internet.
 
 use super::Anchor;
 use crate::error::{ConfigError, Contradiction};
@@ -19,7 +20,9 @@ const LABEL: usize = 63;
 /// Every check about sites.
 pub(super) fn validate(path: &str, config: &Config) -> Result<(), ConfigError> {
     proxied_says_how_a_port_is_reached(path, config)?;
+    a_certificate_is_a_site_s(path, config)?;
     a_site_has_a_domain(path, config)?;
+    a_public_certificate_is_asked_for_from_the_internet(path, config)?;
     a_site_s_name_is_one_label(path, config)?;
     sites_tell_their_networks_apart(path, config)
 }
@@ -49,6 +52,76 @@ fn proxied_says_how_a_port_is_reached(path: &str, config: &Config) -> Result<(),
         },
         related: Vec::new(),
         remedy: "take `proxied` out, or write the port it is about".to_owned(),
+    }
+    .at())
+}
+
+/// Caddy serves a site with its certificate; a service whose port is opened as
+/// it is answers with whatever it has itself.
+fn a_certificate_is_a_site_s(path: &str, config: &Config) -> Result<(), ConfigError> {
+    let Some((service, certificate)) = config.services.iter().find_map(|service| {
+        service
+            .certificate
+            .as_ref()
+            .filter(|_| !service.site())
+            .map(|certificate| (service, certificate))
+    }) else {
+        return Ok(());
+    };
+    Err(Contradiction {
+        path: path.to_owned(),
+        problem: format!(
+            "{:?} says whose certificate it is served with, and it is no site",
+            service.name.value
+        ),
+        primary: Anchor {
+            location: location(certificate),
+            field: "services.certificate".to_owned(),
+            note: "decides the certificate Caddy serves a site with".to_owned(),
+        },
+        related: Vec::new(),
+        remedy: "take `certificate` out: a service on its own port, or on none, is served by \
+                 nobody of atomos's, and a certificate Caddy obtains for it is a step of the \
+                 plan not built yet"
+            .to_owned(),
+    }
+    .at())
+}
+
+/// Let's Encrypt asks for the site's name from the internet, and a machine
+/// with no public network is not on it.
+fn a_public_certificate_is_asked_for_from_the_internet(
+    path: &str,
+    config: &Config,
+) -> Result<(), ConfigError> {
+    if config.public_network().is_some() {
+        return Ok(());
+    }
+    let Some((service, certificate)) = config.services.iter().find_map(|service| {
+        service
+            .certificate
+            .as_ref()
+            .filter(|certificate| certificate.value == crate::schema::Certificate::Public)
+            .map(|certificate| (service, certificate))
+    }) else {
+        return Ok(());
+    };
+    Err(Contradiction {
+        path: path.to_owned(),
+        problem: format!(
+            "{:?} is to have a certificate every browser trusts, and no network is the public \
+             one Let's Encrypt asks for it from",
+            service.name.value
+        ),
+        primary: Anchor {
+            location: location(certificate),
+            field: "services.certificate".to_owned(),
+            note: "asked for by ACME, the challenge answered from the internet".to_owned(),
+        },
+        related: Vec::new(),
+        remedy: "mark the network the public address comes from `public: true`, or take \
+                 `certificate: public` out for the internal CA's"
+            .to_owned(),
     }
     .at())
 }

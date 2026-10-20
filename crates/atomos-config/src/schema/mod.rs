@@ -45,7 +45,7 @@ pub use firewall::{
 pub use kiosk::Kiosk;
 pub use mounts::Mount;
 pub use networks::{Authentication, Clients, Dhcp, Network, Pppoe, Role, Wlan};
-pub use services::{Runtime, Service};
+pub use services::{Certificate, Runtime, Service};
 pub use ssh::{KeySource, Ssh, SshUser};
 pub use storage::{Mounted, Pool, Storage, Subvolume};
 pub use system::{DEFAULT_KEYBOARD, DEFAULT_LOCALE, DEFAULT_TIMEZONE, System};

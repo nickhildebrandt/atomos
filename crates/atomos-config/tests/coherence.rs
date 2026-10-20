@@ -2425,6 +2425,34 @@ fn a_site_kept_from_the_internet_is_refused_where_its_own_addresses_are_somebody
     expect_contradiction(&exposed_wiki("private, office", "private, office"));
 }
 
+// --- whose certificate (Q-202) ------------------------------------------
+
+#[test]
+fn a_site_may_be_served_with_a_certificate_of_let_s_encrypt_s() {
+    accepts(&site(&format!("{SITED}    certificate: public\n")));
+    accepts(&site(&format!("{SITED}    certificate: internal\n")));
+}
+
+#[test]
+fn a_certificate_is_a_site_s_and_a_public_one_is_asked_for_from_the_internet() {
+    // A port opened as it is answers with whatever it has itself.
+    let c = expect_contradiction(&svc(&format!(
+        "{SITED}    proxied: false\n    certificate: public\n"
+    )));
+    assert_eq!(c.primary.field, "services.certificate");
+    assert!(c.remedy.contains("take `certificate` out"), "{}", c.remedy);
+    // Let's Encrypt asks from the internet, which needs a public network.
+    let c = expect_contradiction(
+        &site(&format!("{SITED}    certificate: public\n")).replace("    public: true\n", ""),
+    );
+    assert_eq!(c.primary.field, "services.certificate");
+    assert!(c.remedy.contains("`public: true`"), "{}", c.remedy);
+    // The internal CA's needs no internet.
+    accepts(
+        &site(&format!("{SITED}    certificate: internal\n")).replace("    public: true\n", ""),
+    );
+}
+
 // --- one listener on each port -------------------------------------------
 
 #[test]

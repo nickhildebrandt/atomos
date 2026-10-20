@@ -226,10 +226,14 @@ restart)
   n=0; while listens 443 && [ $n -lt 50 ]; do sleep 0.1; n=$((n + 1)); done
   caddy run --config "$D/Caddyfile" --adapter caddyfile >> "$D/caddy.log" 2>&1 &
   echo $! > "$D/caddy.service.pid"
+  # Until every site answers with a certificate of either root: the
+  # internal CA's, or the test's ACME server's.
+  served() { openssl s_client -connect 127.0.0.1:443 -servername "$1" -CAfile "$2" \
+    -verify_return_error < /dev/null > /dev/null 2>&1; }
   for name in $(cat "$D/names"); do
     n=0
-    until openssl s_client -connect 127.0.0.1:443 -servername "$name" -CAfile "$D/creds/ca_root.pem" \
-      -verify_return_error < /dev/null > /dev/null 2>&1 || [ $n -ge 100 ]; do
+    until served "$name" "$D/creds/ca_root.pem" || served "$name" "${TRUSTED:-/dev/null}" \
+      || [ $n -ge 100 ]; do
       sleep 0.1; n=$((n + 1))
     done
   done ;;
@@ -252,6 +256,11 @@ export HOME="$D/home" XDG_DATA_HOME="$D/home/data" XDG_CONFIG_HOME="$D/home/conf
 export CREDENTIALS_DIRECTORY="$D/creds" PATH="$D/bin:/usr/sbin:/usr/bin:/sbin:/bin"
 for service in $(ls "$D/ports"); do systemctl start "$service"; done
 systemctl restart caddy.service
+"#;
+
+/// Each claim the machine answers itself, held, broken and mended: a line of
+/// its id and the three.
+const CLAIMED: &str = r#"
 asked() { if sh -c "$(cat "$1/check")" > "$1/$2.out" 2>&1; then echo held; else echo failed; fi; }
 for claim in "$D"/claims/*; do
   held=$(asked "$claim" held)
@@ -293,9 +302,10 @@ fn given(image: &atomos_modulekit::Rootfs, creds: &Path) {
     }
 }
 
-/// Every claim about the sites of `config`, written under `d/claims` with
-/// the machine's paths the oracle's: each one's id, check, breaker and mend.
-fn claims_in(d: &Path, config: &atomos_config::Config) -> Vec<String> {
+/// Every claim about the sites of `config` the machine answers itself --
+/// `count` of them -- written under `d/claims` with the machine's paths the
+/// oracle's: each one's id, check, breaker and mend.
+fn claims_in(d: &Path, config: &atomos_config::Config, count: usize) -> Vec<String> {
     let here = |script: &str| {
         script
             .replace(CADDYFILE, &d.join("Caddyfile").display().to_string())
@@ -306,9 +316,11 @@ fn claims_in(d: &Path, config: &atomos_config::Config) -> Vec<String> {
     };
     let claims: Vec<_> = expectations::derive(config)
         .into_iter()
-        .filter(|claim| claim.id.starts_with("sites:"))
+        .filter(|claim| {
+            claim.id.starts_with("sites:") && matches!(claim.check, Check::CommandSucceeds { .. })
+        })
         .collect();
-    assert_eq!(claims.len(), 4 * 2 + 2, "{claims:?}");
+    assert_eq!(claims.len(), count, "{claims:?}");
     for (index, claim) in claims.iter().enumerate() {
         let Check::CommandSucceeds { argv } = &claim.check else {
             panic!("{claim:?}");
@@ -395,8 +407,8 @@ fn inside(d: &Path, script: &str) -> (String, String) {
 fn caddy_serves_every_site_as_its_claims_say_and_each_breaker_breaks_its_claim() {
     let (directory, config) = prepared("claims", SITES);
     let d = &directory.0;
-    let claims = claims_in(d, &config);
-    let (said, rest) = inside(d, RUN);
+    let claims = claims_in(d, &config, 4 * 2 + 2);
+    let (said, rest) = inside(d, &format!("{RUN}{CLAIMED}"));
     let mut expected = String::new();
     for id in &claims {
         let _ = writeln!(expected, "{id} held failed held");
@@ -450,4 +462,162 @@ fn caddy_keeps_each_site_to_the_clients_it_is_for() {
         books.office.example.com 192.168.20.5 200\n\
         books.office.example.com 203.0.113.5 200\n";
     assert_eq!(said, expected, "{rest}");
+}
+
+/// The machine and the world in two network namespaces, a pair of cards
+/// between them. The world runs Pebble, Let's Encrypt's own test server, at
+/// Let's Encrypt's name, behind a Caddy of its own -- which answers
+/// `/directory`, where Let's Encrypt's is, from Pebble's `/dir` -- and a
+/// resolver Pebble asks for the sites' names, which are the machine's. The
+/// machine runs the build's Caddy, trusting the world's authority for that
+/// server and nothing else: what a test image trusts. Each site, once Caddy
+/// has its certificate: whether the world trusts it by Pebble's root, and
+/// what the world and the machine itself are answered.
+const ACME: &str = r#"set -u
+D=$1
+ip link set lo up
+unshare --net sleep 600 &
+world=$!
+sleep 0.2
+w() { nsenter --net=/proc/$world/ns/net "$@"; }
+ip link add m0 type veth peer name w0 netns "$world"
+ip addr add 203.0.113.10/24 dev m0
+ip link set m0 up
+ip route add default via 203.0.113.1
+w ip link set lo up
+w ip addr add 203.0.113.1/24 dev w0
+w ip link set w0 up
+w ip addr add 172.65.32.248/32 dev lo
+w /usr/sbin/dnsmasq --no-daemon --port=8053 --listen-address=127.0.0.1 --bind-interfaces --no-resolv \
+  --no-hosts --address=/office.example.com/203.0.113.10 --pid-file= --conf-file=/dev/null \
+  > "$D/dnsmasq.log" 2>&1 &
+PEBBLE_VA_NOSLEEP=1 PEBBLE_WFE_NONCEREJECT=0 w pebble -config "$D/pebble.json" \
+  -dnsserver 127.0.0.1:8053 > "$D/pebble.log" 2>&1 &
+HOME="$D/front" XDG_DATA_HOME="$D/front/data" XDG_CONFIG_HOME="$D/front/config" \
+  w caddy run --config "$D/Front" --adapter caddyfile > "$D/front.log" 2>&1 &
+n=0
+until w curl -sk -o "$D/pebble-root.pem" https://127.0.0.1:15000/roots/0 && grep -q BEGIN "$D/pebble-root.pem" \
+  || [ $n -ge 100 ]; do sleep 0.1; n=$((n + 1)); done
+mount --bind "$D/hosts" /etc/hosts
+export HOME="$D/home" XDG_DATA_HOME="$D/home/data" XDG_CONFIG_HOME="$D/home/config"
+export CREDENTIALS_DIRECTORY="$D/creds" PATH="$D/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+export SSL_CERT_FILE="$D/authority.pem" TRUSTED="$D/pebble-root.pem"
+for service in $(ls "$D/ports"); do systemctl start "$service"; done
+systemctl restart caddy.service
+for name in $(cat "$D/names"); do
+  n=0
+  until w openssl s_client -connect 203.0.113.10:443 -servername "$name" -CAfile "$TRUSTED" \
+    -verify_return_error < /dev/null > /dev/null 2>&1 || [ $n -ge 300 ]; do sleep 0.1; n=$((n + 1)); done
+done
+for name in $(cat "$D/names"); do
+  if w openssl s_client -connect 203.0.113.10:443 -servername "$name" -CAfile "$TRUSTED" \
+    -verify_return_error < /dev/null > /dev/null 2>&1; then trusted=trusted; else trusted=untrusted; fi
+  world_said=$(w curl -s -o /dev/null -w '%{http_code}' --cacert "$TRUSTED" \
+    --resolve "$name:443:203.0.113.10" "https://$name/")
+  itself_said=$(curl -s -o /dev/null -w '%{http_code}' --cacert "$TRUSTED" \
+    --resolve "$name:443:127.0.0.1" "https://$name/")
+  echo "$name $trusted ${world_said:-000} ${itself_said:-000}"
+done
+"#;
+
+/// The world's Caddy, in front of Pebble at Let's Encrypt's name.
+const FRONT: &str = "{
+\tadmin off
+\tauto_https off
+\tskip_install_trust
+}
+
+https://acme-v02.api.letsencrypt.org {
+\tbind 172.65.32.248
+\ttls WORLD/world.pem WORLD/world.key
+\trewrite /directory /dir
+\treverse_proxy https://127.0.0.1:14000 {
+\t\ttransport http {
+\t\t\ttls_insecure_skip_verify
+\t\t}
+\t}
+}
+";
+
+#[test]
+#[ignore = "an oracle: needs caddy, pebble, dnsmasq, curl, openssl, python3 and unshare, and the \
+            mechanism stage runs it"]
+fn caddy_obtains_certificates_every_browser_trusts_by_acme() {
+    // Q-202: the wiki the internet reaches, its challenge on 443 or 80; the
+    // books it does not, their challenge on 80 alone, which is open for it.
+    let source = SITES
+        .replace(
+            "  - name: lab\n",
+            "  - name: uplink\n    role: consumer\n    address: dhcp\n    public: true\n  \
+             - name: lab\n",
+        )
+        .replace(
+            "    port: 8080\n",
+            "    port: 8080\n    certificate: public\n",
+        )
+        .replace(
+            "    port: 8081\n    reachable_from: [private, lab]\n",
+            "    port: 8081\n    certificate: public\n    reachable_from: [lab]\n",
+        )
+        .replace("vault:\n", "exposure:\n  services: [wiki]\nvault:\n");
+    let (directory, config) = prepared("acme", &source);
+    let d = &directory.0;
+    // Each certified as well as served, as the machine asks it.
+    let claims = claims_in(d, &config, 5 * 2 + 2);
+    let world = atomos_engine::world::signed(
+        SystemTime::now(),
+        &atomos_config::schema::time::SERVERS.map(str::to_owned),
+    )
+    .expect("the world, certified");
+    let key_at = world
+        .clock
+        .find("-----BEGIN PRIVATE KEY-----")
+        .expect("a key");
+    write(&d.join("world.pem"), &world.clock[..key_at], 0o644);
+    write(&d.join("world.key"), &world.clock[key_at..], 0o600);
+    write(
+        &d.join("authority.pem"),
+        &atomos_engine::world::authority().expect("the world's authority"),
+        0o644,
+    );
+    write(
+        &d.join("Front"),
+        &FRONT.replace("WORLD", &d.display().to_string()),
+        0o644,
+    );
+    write(
+        &d.join("pebble.json"),
+        &format!(
+            "{{\"pebble\": {{\"listenAddress\": \"127.0.0.1:14000\", \
+             \"managementListenAddress\": \"127.0.0.1:15000\", \"certificate\": \"{d}/world.pem\", \
+             \"privateKey\": \"{d}/world.key\", \"httpPort\": 80, \"tlsPort\": 443, \
+             \"ocspResponderURL\": \"\", \"externalAccountBindingRequired\": false}}}}\n",
+            d = d.display()
+        ),
+        0o644,
+    );
+    write(
+        &d.join("hosts"),
+        &format!(
+            "127.0.0.1 localhost\n{} {}\n",
+            std::net::Ipv4Addr::from(atomos_config::expectations::world::ACME.1),
+            atomos_config::expectations::world::ACME.0
+        ),
+        0o644,
+    );
+    let (said, rest) = inside(d, &format!("{ACME}{CLAIMED}"));
+    let mut expected = "\
+        wiki.office.example.com trusted 200 200\n\
+        books.office.example.com trusted 000 200\n"
+        .to_owned();
+    for id in &claims {
+        let _ = writeln!(expected, "{id} held failed held");
+    }
+    assert_eq!(
+        said,
+        expected,
+        "{rest}\nthe world's Caddy said:\n{}\nPebble said:\n{}",
+        std::fs::read_to_string(d.join("front.log")).unwrap_or_default(),
+        std::fs::read_to_string(d.join("pebble.log")).unwrap_or_default()
+    );
 }
