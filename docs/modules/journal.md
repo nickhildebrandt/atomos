@@ -129,7 +129,7 @@ say:
 | `sshd`, `login`, `systemd-logind` | The journal | syslog, which on a machine without a syslog daemon is journald's |
 | NetworkManager, `pppd` through it, `wpa_supplicant` | The journal | syslog, at NetworkManager's `INFO` |
 | `dnsmasq` | The journal | syslog: what it starts with, every lease it hands out |
-| `chrony` | The journal | syslog; `logdir /var/log/chrony` is Debian's setting, and with no `log` line nothing is written there — the directory stays empty |
+| `chrony` | The journal | syslog; the file atomos writes for it has no `logdir` and no `log` line, so nothing is written into `/var/log/chrony` — the directory its unit makes stays empty |
 | `atomos-keyring` | The journal, and the console | its standard error, each line with its priority — `<2>` the reason the machine stops, `<3>` an error, `<4>` a warning, `<6>` what it gave or kept — which journald takes as the line's level; the unit hands it to the console as well, where a vault that does not open says why |
 | `atomos-dyndns` | The journal | its standard error, each line with its priority — `<3>` an error, `<4>` a warning, `<6>` what it did — which journald takes as the line's level ([dyndns](dyndns.md)) |
 | `dpkg` | The journal, under the name `dpkg` | its status logger: each package as it is unpacked, configured or removed. Its own log file is named in Debian's `dpkg.cfg`, which `dpkg` reads after every file of ours, so `/var/log/dpkg.log` is a link to `/dev/null` |

@@ -21,10 +21,11 @@ use atomos_engine::store::Cache;
 use atomos_modulekit::sandbox::{Refusal, Sandbox};
 use atomos_modulekit::{Rootfs, Sources};
 
-/// A sandbox that installs nothing and remembers what it was asked for.
+/// A sandbox that installs nothing and remembers what it was asked for, each
+/// step's words apart.
 #[derive(Default)]
 struct Recording {
-    asked: Mutex<Vec<String>>,
+    asked: Mutex<Vec<Vec<String>>>,
 }
 
 impl Sandbox for Recording {
@@ -34,10 +35,10 @@ impl Sandbox for Recording {
         commands: &[Vec<String>],
         _: &BTreeMap<String, String>,
     ) -> Result<(), Refusal> {
-        let mut asked = self.asked.lock().expect("nothing else holds it");
-        for command in commands {
-            asked.extend(command.iter().cloned());
-        }
+        self.asked
+            .lock()
+            .expect("nothing else holds it")
+            .push(commands.iter().flatten().cloned().collect());
         Ok(())
     }
 }
@@ -220,11 +221,17 @@ fn openssl_comes_always_and_certificates_with_https_alone() {
     // Whether the program then starts -- every library it needs in the image
     // -- the build checks of the binary it puts there, and the booted machine
     // runs it; this is the half the module decides.
+    // What the step that installs the program's library asked for: every
+    // image has the authorities for its clock's sake (the time module), and
+    // what is asked here is whether this module needs them.
     let asked = |source: &str, package: &str| {
         let sandbox = Recording::default();
         build(source, &sandbox);
         let asked = sandbox.asked.lock().expect("nothing else holds it").clone();
-        asked.contains(&package.to_owned())
+        asked
+            .iter()
+            .find(|step| step.iter().any(|word| word == "libssl3t64"))
+            .is_some_and(|step| step.contains(&package.to_owned()))
     };
     for source in [BEHIND, KEYED] {
         assert!(

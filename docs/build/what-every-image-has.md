@@ -22,6 +22,7 @@ from ([the command line](../cli.md)).
 | `intel-microcode`, `amd64-microcode` | The processor's own fixes, loaded before the kernel starts; not on a virtual machine's image | [`kernel`](../modules/kernel.md) |
 | `firmware-linux-nonfree`, `firmware-misc-nonfree` | The cards' firmware; not on a virtual machine's image (Q-068) | [`kernel`](../modules/kernel.md) |
 | `chrony` | The clock, which TLS, DNSSEC and the journal's times stand on | [`time`](../modules/time.md) |
+| `ca-certificates` | The authorities a time server's certificate is checked against, for NTS | [`time`](../modules/time.md) |
 | `nftables` | The firewall, which is always on (§12) | [`firewall`](../modules/firewall.md) |
 | `man-db` | The manual, which an administrator on the console reads | [`manuals`](../modules/manuals.md) |
 | `console-setup` | The console's keymap; Debian leaves it to this package | [`keyboard`](../modules/keyboard.md) |
@@ -50,7 +51,7 @@ asks whether that stays).
 | `/etc/modprobe.d/90-atomos-blocklist.conf` | About eighty modules nothing atomos builds needs, refused | [`hardening`](../modules/hardening.md) |
 | `/etc/nftables.conf` | The ruleset: closed, and opened in single named points | [`firewall`](../modules/firewall.md) |
 | `/etc/sysctl.d/80-atomos-connections.conf`, `/etc/modules-load.d/atomos-conntrack.conf` | The connection table, 131072 entries whatever the memory, and its module loaded at boot so that the size is applied | [`firewall`](../modules/firewall.md) |
-| `/etc/chrony/conf.d/atomos.conf` | Where the clock comes from and whom it serves | [`time`](../modules/time.md) |
+| `/etc/chrony/chrony.conf`, whole | Where the clock comes from — PTB's and Netnod's servers over NTS, or `time.servers` — that nothing unproven sets it, and whom it serves | [`time`](../modules/time.md) |
 | `/etc/systemd/zram-generator.conf` | Half the memory as compressed swap, zstd | [`memory`](../modules/memory.md) |
 | `/etc/systemd/system/user.slice.d/20-atomos-logins.conf`, `/etc/systemd/system/session-.scope.d/20-atomos-login.conf` | Every login together holds a quarter of the memory and each a fifth, none of it in swap (Q-229) | [`memory`](../modules/memory.md) |
 | `/usr/share/pam-configs/atomos-logins`, `/etc/security/namespace.conf` | `pam_namespace` in every login's session, and a `/tmp`, `/var/tmp` and `/dev/shm` of each login's own, a tenth of the memory each | [`memory`](../modules/memory.md) |

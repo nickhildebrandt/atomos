@@ -155,6 +155,10 @@ world beyond it — the resolvers it forwards to, a line each, which the prober
 stands for beyond its public network; each provider it dials, the network, the
 account and the vault entry its password is in — never the password — which
 [`atomos test`](../cli.md#a-provider) stands in front of the network (Q-157);
+each time server it keeps its clock from, by name or address, where it has a
+way to one — a network marked `public` for atomos's own, any network for
+those `time.servers` names — which
+the prober stands for too (Q-150, [the world's clock](#the-worlds-clock));
 and, for a vault opened at boot, how, `hypervisor` or `passphrase`: what its
 hypervisor or a person at its console hands it, which
 [`atomos test`](../cli.md#a-vault) hands it instead (Q-170):
@@ -163,6 +167,10 @@ hypervisor or a person at its console hands it, which
 resolver	9.9.9.9
 resolver	149.112.112.112
 provider	uplink	office@isp.example	isp
+clock	ptbtime1.ptb.de
+clock	ptbtime4.ptb.de
+clock	sth1.nts.netnod.se
+clock	sth2.nts.netnod.se
 vault	hypervisor
 ```
 
@@ -377,10 +385,42 @@ it forwards authenticated and refuses it under another key. One name,
 both refuse it: what a validating machine refuses and one that does not
 validate passes on.
 
-Handed no claims, it is the world and nothing else — for a machine booted to
-break what it claims ([`atomos test --break`](../cli.md#breaking-what-it-claims)),
-whose networks it stays on: after its summary it goes on serving what it
-serves on each wire until it is stopped.
+After its summary it goes on serving what it serves on each wire until it is
+stopped: the machine on the other end still asks it for names, an address and
+the time while its own claims settle and while a breaking run breaks and mends
+them. A prober that left with its last answer took the world with it — the
+machine behind a provider, whose prober had one claim to ask, lost its clock
+a second after it first answered. Handed no claims, it is the world and nothing
+else — for a machine booted to break what it claims
+([`atomos test --break`](../cli.md#breaking-what-it-claims)), whose networks it
+stays on.
+
+### The world's clock
+
+The prober is the world's clock as well (Q-150): wherever it is the machine's
+way out — on each network it hands the machine an address on, and beyond each
+provider the machine dials — the time servers the world file's `clock` lines
+name answer at their addresses, over NTS. A server named by its name stands
+where the zone puts it: atomos's four where they stand in the real world
+(`ptbtime1.ptb.de` at `192.53.103.108`, `ptbtime4.ptb.de` at
+`194.94.95.123`, `sth1.nts.netnod.se` at `194.58.207.69`,
+`sth2.nts.netnod.se` at `194.58.207.74`), any other in TEST-NET-2, from
+`198.51.100.1` on; one named by its address at that address. The prober adds
+each to the loopback of the namespace, and one chronyd there — Debian's, the
+program on the machine's end too — answers for all of them with `local
+stratum 1`: the prober's clock, which is its host's, as the world's time. It
+sets none (`-x`).
+
+It serves with a certificate `atomos test` makes for the run: every server's
+name, or its address as an IP address, signed by the test world's authority —
+Ed25519, from a seed in atomos's source as the zone's key is, and so the same
+certificate at every run, its digest held by a test. The prober is handed the
+certificate and its key as one more file, `clock`; a test image carries the
+authority in `/etc/chrony/atomos-test-world.pem`, and a file chrony reads last,
+`/etc/chrony/conf.d/90-atomos-test-world.conf`, which trusts it beside every
+authority the machine trusts. An image that ships trusts none of it. A time
+server on a network the machine runs is that network's, and the prober does
+not stand for it there.
 
 ## Related
 

@@ -224,11 +224,17 @@ const ROWS: &[Row] = &[
     },
     Row {
         id: "time",
-        oracle: Tests(&["chronyd_reads_the_file_this_build_writes_for_it"]),
+        oracle: Tests(&[
+            "chronyd_reads_the_file_this_build_writes_for_it",
+            "chrony_keeps_time_only_from_a_server_that_proves_who_it_is",
+        ]),
         scenario: Tests(&[
             "atomos_test_answers_every_claim_an_image_carries_and_fails_on_an_untrue_one",
         ]),
-        faults: Yet,
+        // Every source taken offline and the clock asked to follow one again,
+        // by the breaking run; and the oracle's world whose certificate the
+        // machine does not trust.
+        faults: Tests(BROKEN),
     },
     Row {
         id: "files",

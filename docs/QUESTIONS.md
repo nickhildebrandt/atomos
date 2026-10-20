@@ -163,7 +163,7 @@ the number meaningful, because code comments and documents refer to them.
 | Q-147 | A `tests:` block of typed kinds and `command`, run on the machine without a shell. Decided, not built — [decided](planning/decided.md#the-test-foundation) |
 | Q-148 | The disturbed world: the environment disturbed and the recovery checked, what cannot recover recorded with why; pairwise variants in our own suite. Decided, not built — [decided](planning/decided.md#the-test-foundation) |
 | Q-149 | `atomos-first-boot.service` goes; the claim is the machine ID, the ESP's and the same at every boot; a long run that lives weeks. The claim built — [`atomos-init`](boot/atomos-init.md#the-machines-id); the long run [decided](planning/decided.md#the-test-foundation) |
-| Q-150 | NTS by default from PTB and Netnod, at least three sources; `time:` for others; plain NTP only by an explicit opt-out that warns. Decided, not built — [decided](planning/decided.md#time-and-names) |
+| Q-150 | NTS by default from PTB and Netnod, at least three sources; `time:` for others; plain NTP only by an explicit opt-out that warns. **Built**: two servers each of PTB's and Netnod's, `time.servers` and `time.nts: false` — [decided](planning/decided.md#time-and-names), [`time`](modules/time.md) |
 | Q-151 | dnsmasq validates DNSSEC, `dnssec-check-unsigned` off, measured; an opt-out warns. Decided, not built — [decided](planning/decided.md#time-and-names) |
 | Q-152 | The `dbus` crate (Debian's libdbus) replaces `zbus`, synchronous; §15.8's async exception goes. Built — [decision 0041](decisions/0041-libdbus.md) |
 | Q-153 | Chromium's connections to Google documented and measured with each version; wildcards in the kiosk's allow and deny. Decided, not built — [decided](planning/decided.md#the-kiosk) |
@@ -203,7 +203,7 @@ the number meaningful, because code comments and documents refer to them.
 | Q-187 | (P-10) Every test and disturbance by default; options leave out tests or categories. Decided, not built — [decided](planning/decided.md#the-test-foundation) |
 | Q-188 | (P-11) The long run with a stepped clock and replayed load, under half an hour; the suite under an hour; sections on their own; load tests. The acceptance tests in parallel, each timed and runnable alone — [CONTRIBUTING](../CONTRIBUTING.md#the-test-stages-follow-the-level-hierarchy-not-cargos-target-kinds); the long run decided, not built — [decided](planning/decided.md#the-test-foundation) |
 | Q-189 | (P-12) A nightly tier, `long`. Decided, not built — [decided](planning/decided.md#the-test-foundation) |
-| Q-190 | (P-13) The network's time server over NTS first, the YAML's as fallback; NTS only to clients; DNSSEC over plain DNS; a captive portal per network. Decided, not built — [decided](planning/decided.md#time-and-names) |
+| Q-190 | (P-13) The network's time server over NTS first, the YAML's as fallback; NTS only to clients; DNSSEC over plain DNS; a captive portal per network. Decided; the network's server waits for Q-243, NTS to clients for W5's certificates — [decided](planning/decided.md#time-and-names) |
 | Q-191 | (P-14) A validating dnsmasq on every machine; a client may fall back, said in the journal, a router or server never. Decided, not built — [decided](planning/decided.md#time-and-names) |
 | Q-192 | (P-15) AFL-2.1 on §11's list; libdbus linked dynamically. Built — [decision 0041](decisions/0041-libdbus.md) |
 | Q-193 | (P-16) One device vocabulary for the kiosk and services. Decided, not built — [decided](planning/decided.md#the-kiosk) |
@@ -693,3 +693,92 @@ c. **No validation on a pure client**: it asks its network's resolver, as now
 **My recommendation: a** — Q-191's decision, with the one moving part it needs
 in a program that does nothing else; until it is answered the image stays at
 **c**, which loses nothing it had.
+
+## Q-243 — The network's time server over NTS: what tells chrony at every change of network
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-10-20 |
+| **Area** | Q-190, Q-242, the [`time`](modules/time.md) module |
+| **Status** | open — every machine keeps time from PTB's and Netnod's servers over NTS, or from those `time.servers` names (Q-150, built); the server a network names by DHCP is not asked until this is answered |
+
+Q-190 decided that every machine first asks the time server its network names
+by DHCP, over NTS, and takes the configuration's servers where that one does
+not prove who it is. chrony does all of that once it is told the address:
+`server <address> iburst nts prefer` — tried on chronyd itself, with a
+certificate whose name is the address, the network's server is the one the
+clock follows, the configuration's are asked beside it, and a server at the
+same place whose certificate does not name its address is refused
+(`The name in the certificate does not match the expected`) while plain NTP
+from it would have answered. What is missing is what tells chrony: DHCP's
+answer reaches NetworkManager, and from there only a dispatcher script hands
+it on. Debian's (`20-chrony-dhcp`) writes the servers for plain NTP into a
+directory atomos's `chrony.conf` no longer reads; a line it writes cannot
+say `nts`.
+
+So something of atomos's has to run at every change of network — as Q-242's
+fallback has to on a pure client. And the place matters: Debian's AppArmor
+profile for chronyd reads servers from `/run/chrony-dhcp` and from
+`/etc/chrony`, nowhere else.
+
+a. **One small program for both**, a new crate — Q-242's `atomos-resolver`,
+   named for what it does then, `atomos-network`: NetworkManager's dispatcher
+   runs it at every change, and it writes the network's time servers for
+   chrony with `nts prefer` (on every machine), and on a pure client turns
+   validation off for a network that cuts what a validator needs (Q-242). One
+   program, one crate (§5), Rust, the DHCP answer read from NetworkManager's
+   environment as Debian's script reads it.
+b. **A script of atomos's own** beside Debian's in
+   `/etc/NetworkManager/dispatcher.d`: twenty lines of `sh` writing
+   `server <address> iburst nts prefer` for each address it is given, and
+   nothing that is not four numbers and three dots. No new crate — but the
+   first script atomos ships into an image, run as root with what a network's
+   DHCP server said, and `system-file` writes no executable today.
+c. **Not at all**: the configuration's servers alone, and a network's own
+   clock is named in `time.servers`. Q-190's "the network's server first" goes.
+
+**My recommendation: a** — the same moving part Q-242 needs, in Rust, and
+both jobs are the network changing under a machine. Until it is answered a
+machine keeps time from its configuration's servers over NTS, and an atomos
+router serves its networks plain NTP until it has a certificate to serve NTS
+with (W5): its clients, atomos's among them, do not ask it.
+
+## Q-244 — A clock far behind at boot cannot check a time server's certificate
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-10-20 |
+| **Area** | Q-150, the [`time`](modules/time.md) module |
+| **Status** | open — built as **a**, chrony's default |
+
+NTS proves who answers with TLS, and TLS checks that a certificate is valid
+*now*. A machine whose clock starts far behind — a dead battery on the board,
+a board without a real-time clock — finds every server's certificate not yet
+valid, and so never learns the time that would make them valid. How far is
+far: the four servers' certificates are Let's Encrypt's, renewed every two
+months — on 2026-10-20 PTB's `ptbtime4` had one from two days before, the
+other three from four to five weeks before. A clock a few days behind loses
+one server and keeps three, and the majority sets it right; one two months
+behind loses them all. systemd starts no clock before the date its own build
+was made, which is months behind by the time a machine runs.
+
+chrony has the remedy, `nocerttimecheck <n>`: the first n updates do not check
+the certificates' dates. Its manual calls it a last resort with important
+security implications: during those updates a server's certificate that has
+expired is believed, so somebody who holds the key of a certificate that once
+named that server, and stands on the path when the machine starts, could set
+its clock once — against a majority of four servers of two operators, and
+so only with old keys of most of them.
+
+a. **As built: never.** The machine says in its journal at every attempt why
+   it has no time, and its claim `time:synchronised` fails; the battery is
+   replaced or the clock set once by hand.
+b. **`nocerttimecheck 1` on every machine**: the first update believes an
+   expired certificate, and every update after it checks.
+c. **A field** — `time.clockless: true` — for a machine known to have no
+   real-time clock, which turns on b for it and warns.
+
+**My recommendation: a**, and c once a real machine needs it: the boards
+atomos runs on have a real-time clock, a virtual machine takes its host's,
+and a dead battery is a fault worth hearing about rather than one to work
+around for everybody.

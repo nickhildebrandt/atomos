@@ -25,6 +25,7 @@ mod services;
 mod ssh;
 pub mod storage;
 mod system;
+pub mod time;
 mod users;
 pub mod variables;
 pub mod vault;
@@ -172,6 +173,11 @@ pub struct Config {
     /// journald's own rule for the size.
     #[serde(default)]
     pub journal: Option<Spanned<journal::Journal>>,
+
+    /// Where the clock comes from (Q-150). Absent means PTB's and Netnod's
+    /// servers, over NTS.
+    #[serde(default)]
+    pub time: Option<Spanned<time::Time>>,
 
     /// How this system reaches the machine it runs on. Defaults to an
     /// installation.
@@ -387,6 +393,9 @@ impl Config {
         if let Some(journal) = &self.journal {
             journal::validate(path, &journal.value)?;
         }
+        if let Some(time) = &self.time {
+            time::validate(path, time)?;
+        }
         if let Some(ssh) = &self.ssh {
             ssh::validate(path, ssh)?;
         }
@@ -534,6 +543,21 @@ fn validate_domain(path: &str, domain: &Spanned<String>) -> Result<(), ConfigErr
             .to_owned(),
     }
     .at())
+}
+
+/// A DNS name: labels of letters, digits and hyphens, dotted, at most 253.
+pub(crate) fn dns_name(name: &str) -> bool {
+    !name.is_empty()
+        && name.len() <= 253
+        && name.split('.').all(|label| {
+            !label.is_empty()
+                && label.len() <= 63
+                && !label.starts_with('-')
+                && !label.ends_with('-')
+                && label
+                    .bytes()
+                    .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-')
+        })
 }
 
 /// An absolute, normalised path inside the image.

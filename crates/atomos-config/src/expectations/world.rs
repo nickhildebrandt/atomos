@@ -23,3 +23,23 @@ pub const FORGED: (&str, [u8; 4]) = ("bogus.example", [192, 0, 2, 66]);
 
 /// Every name the world has.
 pub const NAMES: [(&str, [u8; 4]); 3] = [REACHED, REBINDING, FORGED];
+
+/// Where the time servers every machine keeps time from by default stand
+/// (Q-150): at their addresses in the real world, as the world's names do
+/// where they can. The world adds them to its names for a machine that keeps
+/// time from them, and serves the time there.
+pub const CLOCKS: [(&str, [u8; 4]); 4] = [
+    ("ptbtime1.ptb.de", [192, 53, 103, 108]),
+    ("ptbtime4.ptb.de", [194, 94, 95, 123]),
+    ("sth1.nts.netnod.se", [194, 58, 207, 69]),
+    ("sth2.nts.netnod.se", [194, 58, 207, 74]),
+];
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn the_world_has_a_place_for_every_server_a_machine_keeps_time_from() {
+        let placed: Vec<&str> = super::CLOCKS.iter().map(|(name, _)| *name).collect();
+        assert_eq!(placed, crate::schema::time::SERVERS);
+    }
+}

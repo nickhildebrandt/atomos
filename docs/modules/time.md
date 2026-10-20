@@ -2,58 +2,102 @@
 
 ## Summary
 
-The clock, which nobody should have to configure. Every machine gets `chrony`,
-started at boot and keeping time from the servers Debian's package already names.
-A machine that runs a network also serves time on it, because the DHCP option
+The clock. Every machine gets `chrony`, started at boot and keeping time from
+servers that prove who they are: over NTS (RFC 8915), which proves with TLS who
+answered, from two servers each of PTB's, which keeps Germany's legal time,
+and Netnod's, which keeps Sweden's ([Q-150](../QUESTIONS.md#settled)). A
+machine that runs a network also serves time on it, because the DHCP option
 [`dnsmasq`](dnsmasq.md) hands out says "the clock is here", and something has to
 be there.
 
 It matters more than it sounds. A network of machines that disagree about the
 time is one where every certificate is arguable, every log is unorderable and
 every token expires at a moment nobody agrees on — a fault with a dozen symptoms
-and no obvious cause.
+and no obvious cause. And a clock anybody on the path can set is worse: set
+back, it makes an expired or revoked certificate valid again.
 
-What it writes is one file, `/etc/chrony/conf.d/atomos.conf`, in the directory
-chrony reads, so that the distribution's own `chrony.conf` stays the
-distribution's. It holds one `allow <subnet>` line per network this machine
-provides, or — on a machine that provides none — a comment saying it answers
-nobody. An absent file would be a question about whether anything was decided;
-a file that says so is an answer.
+What it writes is one file, `/etc/chrony/chrony.conf`, whole. Debian's names
+its pool over plain NTP, and the servers each network names by DHCP, over plain
+NTP too, read from the directory its NetworkManager script fills: a fragment
+beside it could only add servers, never take those away, so the file is this
+module's to write ([§12a](../../CONTRIBUTING.md#12a-debians-packages-stay-debians),
+a configuration file of our own). Debian's script still runs, and fills a
+directory nothing reads. The file holds the servers, the rule that nothing
+unproven sets the clock, what chrony keeps between starts, one `allow
+<subnet>` line per network this machine provides — or, on a machine that
+provides none, a comment saying it answers nobody — and, read last, the
+directory a test image adds the authority of its world's clock to.
 
 ## Parameters
 
-None. Time is not a field, and the master prompt says it will not be one: time
-is configured without anybody having to do anything for it. What the module does
-is decided by one thing in the configuration:
+```yaml
+name: lab
+time:
+  servers: [clock1.example.net, clock2.example.net]
+```
+
+The block is optional, and most configurations have none: without it, every
+machine keeps time from these four, each asked over NTS.
+
+| Server | Whose | Where |
+| --- | --- | --- |
+| `ptbtime1.ptb.de` | PTB | Braunschweig |
+| `ptbtime4.ptb.de` | PTB | Berlin |
+| `sth1.nts.netnod.se` | Netnod | Stockholm |
+| `sth2.nts.netnod.se` | Netnod | Stockholm |
+
+Two of each, so that a server that lies is outvoted three to one, and an
+operator whose servers both lie finds no majority — two against two, and chrony
+sets nothing. Netnod's are the names Netnod gives for chrony; its NTS handshake
+hands over another of its addresses for the time itself, which NTS allows.
+
+| Field | What it says |
+| --- | --- |
+| `servers` | The time servers to keep time from **in place of** those four: names or IPv4 addresses, each once, at least one. A network with a clock of its own, or one that does not reach the internet, names it here. Each is asked over NTS; one named by its address needs a certificate that names the address |
+| `nts` | `false`: the servers speak plain NTP. The one way to have a clock anybody on the path can set ([the owner's line](../../CONTRIBUTING.md#forbidden-or-warned)), and every build that has it warns, [`time-without-nts`](../warnings/time-without-nts.md). Only beside `servers`: atomos's own speak NTS |
+
+Where the machine serves time is not a field, and is decided by one thing in
+the configuration:
 
 | What decides | What follows |
 | --- | --- |
 | The `networks` with `role: provider`, through their `address` | One `allow` line each, naming the network around the address with the host part cleared: `192.168.10.1/24` becomes `allow 192.168.10.0/24`, and `10.20.30.1/20` becomes `allow 10.20.16.0/20` |
 | No network with `role: provider` | No `allow` line: the machine keeps its own clock and answers nobody about it |
 
-The build says which of the two it is: `Configure time synchronisation
-(chrony)`, or `Configure time synchronisation (chrony), serving
-192.168.10.0/24, 10.20.16.0/20`.
+The build says which it is: `Configure time synchronisation over NTS
+(chrony)`, `… over plain NTP (chrony)`, or `… over NTS (chrony), serving
+192.168.10.0/24, 10.20.16.0/20`; and it prints, among the decisions, where the
+clock comes from and why.
 
-Two things are decided here and not offered:
+Decided here and not offered:
 
-- **The time comes from the distribution's pool.** chrony ships with one, and
-  choosing somebody else's servers for every atomos machine is not this
-  project's decision; nothing in the configuration asked for a time source.
-  This module writes no `server` and no `pool` line.
+- **Nothing that has not proven who it is sets the clock**, whoever adds it:
+  `authselectmode require` makes chrony refuse to select a source without NTS,
+  one added by hand with `chronyc` included. Over plain NTP, `authselectmode
+  mix`, chrony's own rule, is written instead.
+- **The server a network names by DHCP is not asked**, for now: Q-190 wants it
+  first, over NTS, and what tells chrony at every change of network is asked
+  first ([Q-243](../QUESTIONS.md)). Debian's script, which would hand it on
+  for plain NTP, writes where nothing reads.
+- **A clock far behind at boot stays so** until it is set: NTS checks that a
+  server's certificate is valid now, and chrony's way around that is not
+  taken ([Q-244](../QUESTIONS.md)).
 - **A machine serves time exactly on the networks it runs.** `allow` is per
   network and names a range of addresses rather than an interface, so it needs
   nothing the hardware has not told us yet ([Q-034](../QUESTIONS.md#settled)).
   It is written once per served network and nowhere else, so a machine that
-  serves no network answers no query about the time.
+  serves no network answers no query about the time. What it serves there is
+  plain NTP, until Caddy hands it a certificate to serve NTS with
+  ([W5](../planning/round-14.md#w5--caddy-acme-and-the-internal-ca)).
 
 ## Prerequisites
 
 - **Declares** [`system-file`](system-file.md), [`systemd-unit`](systemd-unit.md)
   and [`apt`](apt.md): the file goes through the first, the service is enabled
-  through the second, and `chrony` is installed through the third. Where its
-  step runs among the others is worked out from what each reads and writes
-  (Q-106).
+  through the second, and `chrony` is installed through the third — with
+  `ca-certificates`, the authorities NTS checks a server's certificate
+  against, which chrony does not depend on. Where its step runs among the
+  others is worked out from what each reads and writes (Q-106).
 - **Nothing to declare.** Every configuration gets this step, including one with
   nothing in it but a `name`.
 
@@ -80,7 +124,8 @@ sixty times that. A machine that provides no network has no opening for 123.
 - **No command port**: `cmdport 0`. `chronyc` as root reaches chronyd over its
   Unix socket; the UDP port on the loopback, which every account could reach,
   is not opened.
-- **No servers of our choosing**, above.
+- **Authenticated time**: every server is asked over NTS, and chrony selects
+  nothing that has not proven who it is (above).
 
 **The daemon runs confined** (Q-091). Debian's unit already confines chrony —
 `systemd-analyze security` scores it 3.5 — and a drop-in of atomos's,
@@ -109,7 +154,7 @@ running machine is asked the same.
 
 ## Cut to atomos
 
-**Checked:** 2026-10-17
+**Checked:** 2026-10-20
 
 What was read:
 
@@ -118,8 +163,10 @@ What was read:
 - the [CIS Debian Linux 13 Benchmark](https://www.cisecurity.org/benchmark/debian_linux)
   1.0.0, sections 2.3.1.1 and 2.3.3.1 to 2.3.3.3, read through
   [ansible-lockdown's DEBIAN13-CIS](https://github.com/ansible-lockdown/DEBIAN13-CIS);
-- RFC 8915, Network Time Security, and the servers that offer it — asked of
-  the owner in Q-150.
+- RFC 8915, Network Time Security, and the servers that offer it: PTB's
+  [list](https://time.ptb.de/) and Netnod's
+  [how-to](https://www.netnod.se/netnod-time/how-to-use-nts) — asked of the
+  owner in Q-150, and built as answered.
 
 What was decided:
 
@@ -130,10 +177,12 @@ What was decided:
 | Security | One time daemon, a configured source, run as `_chrony`, enabled | CIS 2.3.1.1 and 2.3.3.1 to 2.3.3.3 — as Debian's package and this module already had it |
 | Stability | `makestep 1 3`, `rtcsync`, the leap-second list, as Debian ships them | A clock far off at boot is stepped, three times at most, and the hardware clock follows |
 | Speed | Nothing to change | chronyd's two processes hold 3.8 and 2.4 MB and wake when they poll |
+| Security | Every server over NTS, `authselectmode require` | Q-150: a clock anybody on the path can set decides which certificates are valid |
+| Stability | `ntsdumpdir /var/lib/chrony` | What NTS's handshake agreed on is kept, so that a restart asks for none again |
 
-Open, and asked rather than chosen: **authenticated time** (NTS). The pool
-cannot offer it; servers that do are somebody's choice, which this module
-decided not to make — Q-150.
+Debian's `keyfile`, `logdir` and `sourcedir` lines are not written: no
+symmetric key, no log of chrony's own beside the journal, and no directory of
+servers that a script fills for plain NTP.
 
 The claim `time:command_closed` asks the kernel that no socket holds the
 command port. What it costs: [measurement 0038](../measurements/0038-time.md).
@@ -146,18 +195,19 @@ it was asked to install:
 
 | Assertion | Why it is there |
 | --- | --- |
-| A machine that only joins a network still asks for `chrony` | Every machine keeps time, without a field |
+| A machine that only joins a network still asks for `chrony`, and `ca-certificates` | Every machine keeps time, and NTS checks certificates against the authorities |
 | `multi-user.target.wants/chrony.service` links to the packaged unit | What keeps the clock is started |
-| The file has no `server ` and no `pool ` line | The time source is the distribution's |
+| The four servers, each `iburst nts`, `authselectmode require`, and no `pool`, `sourcedir` or `keyfile` line | PTB's and Netnod's over NTS, and nothing that has not proven who it is |
+| `time.servers` in their place, still `nts`; with `nts: false`, plain and `authselectmode mix` | The configuration's own clock, and plain NTP only where it says so |
 | A gateway gets `allow 192.168.10.0/24` and `allow 10.20.16.0/20`, and never `192.168.10.1/24` | Served exactly where addresses are served, as the network and not the address |
-| A machine that serves nothing has no `allow`, and a comment saying it answers nobody | An empty file would be something to interpret |
-| The step's summary names which of the two it is | The build log says what was decided |
-| A step without its `served` input is refused | "Not even none of them" is not what the planner produces |
+| A machine that serves nothing has no `allow`, and a comment saying it answers nobody | No line at all would be something to interpret |
+| The step's summary names how it keeps time and where it serves | The build log says what was decided |
+| A step without its servers, how they are asked or its served networks is refused | Not what the planner produces |
 | When the sandbox refuses to install anything, the step fails | A clock that could not be installed is not a clock |
 
-**Derived claims.** Time has no field, so the claims about it come from the
-roles, through [`firewall`](firewall.md)'s derivation, and are asked from the
-networks:
+**Derived claims.** Serving follows from the roles, through
+[`firewall`](firewall.md)'s derivation, asked from the networks; what the clock
+follows is asked of chrony on the machine:
 
 | Claim | Level | What is asked |
 | --- | --- | --- |
@@ -165,6 +215,8 @@ networks:
 | `services:ntp_closed/<network>/from/<other>` | L4 | The clock on one network's address does not answer from another network, whatever the routes |
 | `time:kept` | L3 | `chronyc -n tracking` works: chrony runs under its drop-in and answers the program that drives it, over the socket it makes in `/run/chrony` |
 | `time:command_closed` | L3 | No socket holds UDP 323, chrony's command port, in the kernel's own lists (`/proc/net/udp`, `udp6`) |
+| `time:authenticated` | L3 | Nothing that has not proven who it is may set the clock: in chrony's own list of what it may select from (`chronyc -c selectdata`), no unauthenticated source it would select. Not where `nts: false`. Broken by a file read last that lets chrony select what it likes, and a server that proves nothing |
+| `time:synchronised` | L4 | The clock follows a server that proved who it is: the source chrony selected, authenticated — any source where `nts: false`. On a machine with a way to its servers: for atomos's, on the internet, a network marked `public`, which its default route is on; for those `time.servers` names, any network. Broken by taking every source offline; a failure says each source's state and reach |
 | `time:answers/<network>` | L3 | A time request sent to this machine's address on each `provider` network gets the clock's answer to it — asked by `atomos-testd` itself, the way a client asks ([`ntp-answers`](../boot/testd.md#the-file-it-reads)) |
 | `hardening:confined/chrony.service` | L3 | `systemd-analyze security --threshold=32 chrony.service` passes on the running machine |
 | `hardening:running/chrony.service` | L3 | `systemctl show --property=ActiveState` says `ActiveState=active` |
@@ -172,28 +224,44 @@ networks:
 **Where they stand today.** The QEMU acceptance tests boot
 [the office gateway](../../examples/office-gateway.atomos.yaml) and a router
 with a client on a wire to it (`a_router_serves_its_network_to_a_machine_on_it`).
-`time:kept` and chrony's confinement are answered on all three, and the
-router's clock answers on the network it serves. The gateway is built without
-its settings, so its served network's address is on no interface and
-`time:answers/` is excused there by name, with the network claims. The port
-claims are answered from a network rather than from inside the machine; the
-daemon in the image reports them as asked elsewhere, and [the prober](../planning/the-prober.md) asks
-them from a card on each network: on the gateway of its acceptance test, the
-clock answers from the network it serves and from no other.
-
-What is not asked: that the clock is synchronised, which depends on whether
-the machine reaches the pool, and that a client takes the clock its network
-hands it. Debian's chrony reads the servers DHCP names from `/run/chrony-dhcp`,
-which NetworkManager's dispatcher fills: the dispatcher is enabled with the
-package, but nothing on the client knows the router's address to ask about.
+`time:kept`, `time:authenticated` and chrony's confinement are answered on
+all three, and the router's clock answers on the network it serves. The
+gateway is built without its settings, so its served network's address is on
+no interface and `time:answers/` is excused there by name, with the network
+claims; and it boots with no network card, so `time:synchronised` is excused
+there too. The router and its client and the kiosk reach the world through
+QEMU's user network, on a network each marks public: their clocks follow PTB's
+and Netnod's real servers, over NTS — a machine built so followed `ptbtime4`
+9.3 seconds after it started, and one whose way out came up forty seconds
+late found its servers 0.02 seconds after and followed one 4.5 seconds later.
+The machines a login and a kept host key are tested on join their network
+without marking it public, so no default route leads anywhere, and claim no
+server. A machine `atomos test` stands the
+prober in front of follows the prober's: it serves the world's clock at the
+time servers' addresses, over NTS, with a certificate for each the run's
+world signs ([the world's clock](../boot/testd.md#the-worlds-clock)), and the
+test image trusts the world's authority beside every other. The port claims
+are answered from a network rather than from inside the machine; the daemon
+in the image reports them as asked elsewhere, and
+[the prober](../planning/the-prober.md) asks them from a card on each network:
+on the gateway of its acceptance test, the clock answers from the network it
+serves and from no other.
 
 chrony itself is asked about the file, by
 `chronyd_reads_the_file_this_build_writes_for_it`
 ([§7](../../CONTRIBUTING.md#generated-configuration-is-validated-by-the-tool-that-reads-it)):
 `chronyd -p` parses it and prints what it read, for a machine serving two
-networks and for one serving none. A copy of the program is what is asked,
-because Debian's `AppArmor` profile confines the installed one to its own
-directories. The `mechanism` stage runs it.
+networks, for one serving none and for one over plain NTP. A copy of the
+program is what is asked, because Debian's `AppArmor` profile confines the
+installed one to its own directories. And chrony as machine and world, by
+`chrony_keeps_time_only_from_a_server_that_proves_who_it_is`: in a namespace
+of their own, the world's chronyd serves the time servers' addresses with the
+certificate a test's world is handed, and the machine's chronyd reads the file
+this build writes. Trusting the world's authority, the machine's clock follows
+one of them within seven seconds and both claims hold; not trusting it, every
+server answers and the clock follows none; told what the breaker tells it, the
+claim that nothing unproven may set the clock fails. The `mechanism` stage
+runs both.
 
 ## Pitfalls
 
@@ -201,14 +269,19 @@ directories. The `mechanism` stage runs it.
 line follows from the role, not from the pool; only the DHCP option that tells
 clients about it needs a pool.
 
-**The servers are not a setting.** There is no field for a time source, by
-decision, and this module adds none to what the package ships.
-
 **A machine built without its wiring may have nobody to ask.** chrony starts on
 every machine, but a network nothing bound is brought up nowhere (see
 [`networks`](networks.md#pitfalls)), and a machine with no network up reaches
-no pool. Where its networks are bound, chrony asks the pool through them — on a
-machine that provides a network, by names its own dnsmasq resolves.
+no server. Where its networks are bound, chrony asks its servers through them
+— on a machine that provides a network, by names its own dnsmasq resolves.
+
+**A network that keeps its clients from the internet keeps them from the
+clock.** A machine on it asks PTB and Netnod and is answered by nobody: name the
+network's own server in `time.servers`, over NTS.
+
+**An NTS server named by its address needs a certificate that names the
+address**, as an IP address in its subject alternative names; one that names
+only the server's host name is refused.
 
 **The address's host part does not matter, the prefix does.** `10.20.30.1/20`
 opens `10.20.16.0/20`, all 4096 addresses of it — the whole network the address
@@ -216,8 +289,8 @@ is on.
 
 ## Example
 
-The smallest configuration there is. It still keeps time; it answers nobody
-about it.
+The smallest configuration there is. It still keeps time, from PTB's and
+Netnod's servers over NTS; it answers nobody about it.
 
 ```yaml
 name: kiosk
@@ -261,6 +334,33 @@ firewall:
       to: external
     - from: guest
       to: external
+```
+
+A machine on a network with a clock of its own, which speaks NTS, and one
+whose clock is an appliance that does not — the second warns at every build:
+
+```yaml
+name: bench
+networks:
+  - name: lab
+    role: consumer
+    address: dhcp
+time:
+  servers: [clock.lab.example]
+```
+
+```yaml
+name: controller
+networks:
+  - name: plant
+    role: consumer
+    address: dhcp
+time:
+  servers: [10.40.0.123]
+  nts: false
+acknowledge:
+  - warning: time-without-nts
+    because: the plant's clock is a GPS appliance that speaks no NTS, on a VLAN of its own
 ```
 
 ## See also

@@ -2023,6 +2023,9 @@ stage_mechanism() {
         # ssh-keygen makes for the occasion.
         "atomos-modules:/usr/sbin/dnsmasq:dnsmasq_reads"
         "atomos-modules:/usr/sbin/chronyd:chronyd_reads"
+        # And chrony as the machine and as the world's clock, in a namespace
+        # of their own, the machine's claims about its clock asked of it.
+        "atomos-modules:/usr/sbin/chronyd chronyc ip unshare:chrony_keeps_time_only"
         "atomos-modules:/usr/sbin/sshd ssh-keygen:sshd_reads"
         "atomos-modules:/usr/sbin/NetworkManager:networkmanager_reads"
         # Where a kiosk's page may go, asked of Chromium itself under the
@@ -2257,6 +2260,7 @@ stage_coverage() {
         "crates/atomos-config/src/schema/vault_ref.rs"
         "crates/atomos-config/src/schema/variables.rs"
         "crates/atomos-config/src/schema/dns.rs"
+        "crates/atomos-config/src/schema/time.rs"
         "crates/atomos-config/src/schema/drivers.rs"
         "crates/atomos-config/src/expectations/dns.rs"
         "crates/atomos-config/src/expectations/drivers.rs"

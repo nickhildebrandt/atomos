@@ -154,13 +154,54 @@ fn the_journal_says_where_it_is_kept_how_long_and_how_much() {
 }
 
 #[test]
+fn the_clock_says_whose_servers_it_keeps_time_from_and_how_they_prove_it() {
+    // Q-150: PTB's and Netnod's over NTS where nothing is written; the
+    // configuration's own where it names them, and plain NTP only where it
+    // says so.
+    let said = about(&decided("name: gw\n"), "clock").clone();
+    assert_eq!(
+        said.decided,
+        "kept from ptbtime1.ptb.de, ptbtime4.ptb.de, sth1.nts.netnod.se, sth2.nts.netnod.se, \
+         over NTS"
+    );
+    assert!(said.because.contains("is not written"), "{said:?}");
+
+    let said = about(
+        &decided("name: gw\ntime:\n  servers: [clock.example.net]\n"),
+        "clock",
+    )
+    .clone();
+    assert_eq!(said.decided, "kept from clock.example.net, over NTS");
+    assert_eq!(said.because, "`time.servers` names them at line 3");
+
+    let said = about(
+        &decided("name: gw\ntime:\n  servers: [10.0.0.123]\n  nts: false\n"),
+        "clock",
+    )
+    .clone();
+    assert_eq!(said.decided, "kept from 10.0.0.123, over plain NTP");
+    assert!(
+        said.because
+            .ends_with("`time.nts` at line 4 says they speak no NTS"),
+        "{said:?}"
+    );
+}
+
+#[test]
 fn the_order_is_settled_so_two_runs_print_the_same_log() {
     let source = "name: gw\n";
     assert_eq!(decided(source), decided(source));
     let order: Vec<&str> = decided(source).iter().map(|d| d.about).collect();
     assert_eq!(
         order,
-        ["resolver", "forwarding", "persistence", "journal", "output"]
+        [
+            "resolver",
+            "forwarding",
+            "persistence",
+            "journal",
+            "clock",
+            "output"
+        ]
     );
 }
 

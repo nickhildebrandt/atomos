@@ -308,6 +308,11 @@ pub enum Error {
     /// The image could not be assembled.
     #[error("the unified kernel image")]
     Uki(#[from] uki::Error),
+
+    /// The authority a test image trusts the world's clock by could not be
+    /// made.
+    #[error("a test's parts")]
+    World(#[from] crate::world::Error),
 }
 
 /// The links a Debian kernel package leaves at the top of the filesystem.
@@ -760,6 +765,12 @@ const BREAKERS: &str = "/usr/lib/atomos/breakers";
 /// The daemon's unit.
 const TESTD_UNIT: &str = "/etc/systemd/system/atomos-testd.service";
 
+/// Where chrony reads a file of a test's, last, and where the authority it
+/// names is: in chrony's own directory, which its packaged confinement lets
+/// it read.
+const CLOCK: &str = "/etc/chrony/conf.d/90-atomos-test-world.conf";
+const CLOCK_AUTHORITY: &str = "/etc/chrony/atomos-test-world.pem";
+
 /// Where each dnsmasq a machine may run reads a file of its own: the one
 /// atomos writes for the networks it serves, and NetworkManager's.
 const RESOLVERS: [&str; 2] = [
@@ -786,11 +797,13 @@ const RESOLVERS: [&str; 2] = [
 /// what it validates in a test is the world the prober serves, signed by
 /// the test world's key, which only a test image trusts (Q-151, Q-169). Beside
 /// the root's own anchors, which the world the prober stands for does not
-/// sign with.
+/// sign with. And the authority the world's clock is certified by, for
+/// chrony, beside every authority the machine trusts (Q-150).
 ///
 /// # Errors
 ///
-/// [`Error::Initramfs`], which the fixed paths here never meet.
+/// [`Error::Initramfs`], which the fixed paths here never meet, and
+/// [`Error::World`] where OpenSSL could not make the world's authority.
 fn test_layer(
     testd: &[u8],
     testable: Testable<'_>,
@@ -855,6 +868,23 @@ fn test_layer(
             &format!("{TEST_LAYER}{path}"),
             0o644,
             Content::File(anchor.as_bytes().to_vec()),
+        )?;
+    }
+    let authority = crate::world::authority()?;
+    for (path, content) in [
+        (
+            CLOCK,
+            format!(
+                "# Written by atomos for a test: the authority the world's clock is certified \
+                 by.\nntstrustedcerts {CLOCK_AUTHORITY}\n"
+            ),
+        ),
+        (CLOCK_AUTHORITY, authority),
+    ] {
+        layer.add(
+            &format!("{TEST_LAYER}{path}"),
+            0o644,
+            Content::File(content.into_bytes()),
         )?;
     }
     // Where the image carries its vault: the test's copy of it, under the

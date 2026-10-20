@@ -203,6 +203,9 @@ pub struct World {
     pub providers: Vec<Provider>,
     /// How its vault opens at boot, where it opens one there.
     pub vault: Option<crate::schema::vault::Unlock>,
+    /// The time servers it keeps its clock from, by name or address, which
+    /// the world's clock is certified for.
+    pub clocks: Vec<String>,
 }
 
 /// A provider a network dials: the account it lets in, and the vault entry
@@ -231,6 +234,7 @@ pub fn world_read(text: &str) -> Result<World, String> {
         let fields: Vec<String> = line.split('\t').map(unescape).collect();
         match &fields[..] {
             [kind, _] if kind == "resolver" => {}
+            [kind, server] if kind == "clock" => read.clocks.push(server.clone()),
             [kind, network, account, entry] if kind == "provider" => {
                 read.providers.push(Provider {
                     network: network.clone(),
@@ -252,7 +256,7 @@ pub fn world_read(text: &str) -> Result<World, String> {
             }
             _ => {
                 return Err(format!(
-                    "line {}: neither a resolver, a provider nor a vault",
+                    "line {}: neither a resolver, a provider, a clock nor a vault",
                     index + 1
                 ));
             }
@@ -266,9 +270,11 @@ pub fn world_read(text: &str) -> Result<World, String> {
 /// stands for beyond its public network; a line for each provider it dials,
 /// `provider`, the network, the account and the vault entry its password is
 /// in -- never the password -- which a test stands in front of the network
-/// (Q-157); and, for a vault opened at boot, `vault` and how, `hypervisor` or
-/// `passphrase`: what its hypervisor or a person at its console hands it,
-/// which a test hands it instead (Q-170).
+/// (Q-157); a line for each time server it keeps its clock from, where it has
+/// a way to one, `clock` and its name or address, which the prober stands
+/// for (Q-150); and, for a vault opened at boot, `vault` and how,
+/// `hypervisor` or `passphrase`: what its hypervisor or a person at its
+/// console hands it, which a test hands it instead (Q-170).
 #[must_use]
 pub fn world(config: &Config) -> String {
     let mut out = String::new();
@@ -294,6 +300,11 @@ pub fn world(config: &Config) -> String {
             );
             out.push('\n');
         }
+    }
+    for server in super::time::reached(config).unwrap_or_default() {
+        out.push_str("clock\t");
+        out.push_str(&escape(server));
+        out.push('\n');
     }
     if let Some(way) = config
         .vault
@@ -724,11 +735,16 @@ mod tests {
                     entry: "isp".to_owned(),
                 }],
                 vault: Some(crate::schema::vault::Unlock::Hypervisor),
+                clocks: crate::schema::time::SERVERS
+                    .iter()
+                    .map(|server| (*server).to_owned())
+                    .collect(),
             })
         );
         assert_eq!(super::world_read(""), Ok(super::World::default()));
         assert!(super::world_read("vault\ttpm").is_err());
-        assert!(super::world_read("clock\tnow").is_err());
+        assert!(super::world_read("clock").is_err());
+        assert!(super::world_read("time\tnow").is_err());
     }
 
     #[test]

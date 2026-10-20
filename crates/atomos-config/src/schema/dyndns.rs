@@ -259,7 +259,7 @@ fn fields(path: &str, dyndns: &Dyndns) -> Result<(), ConfigError> {
         }
     }
     if let Some(key_name) = &dyndns.key_name
-        && !dns_name(key_name.value.trim_end_matches('.'))
+        && !super::dns_name(key_name.value.trim_end_matches('.'))
     {
         return Err(invalid(
             path,
@@ -366,7 +366,7 @@ fn https(url: &str, query: bool) -> bool {
     !url.chars().any(|c| c.is_whitespace() || c.is_control())
         && !rest.contains('@')
         && (query || !rest.contains('?'))
-        && (dns_name(host) || super::networks::parse_octets(host).is_some())
+        && (super::dns_name(host) || super::networks::parse_octets(host).is_some())
 }
 
 /// A name or an IPv4 address, and a port where it is not 53.
@@ -376,20 +376,5 @@ fn server(written: &str) -> bool {
         Some(_) => return false,
         None => written,
     };
-    dns_name(host) || super::networks::parse_octets(host).is_some()
-}
-
-/// A DNS name: labels of letters, digits and hyphens, dotted, at most 253.
-fn dns_name(name: &str) -> bool {
-    !name.is_empty()
-        && name.len() <= 253
-        && name.split('.').all(|label| {
-            !label.is_empty()
-                && label.len() <= 63
-                && !label.starts_with('-')
-                && !label.ends_with('-')
-                && label
-                    .bytes()
-                    .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-')
-        })
+    super::dns_name(host) || super::networks::parse_octets(host).is_some()
 }

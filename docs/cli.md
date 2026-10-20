@@ -50,24 +50,28 @@ Validate gateway.atomos.yaml · 6 steps
 │ Description   gateway 2.4.1 (85b6c9c)                                                            │
 │ Packages      0                                                                                  │
 │ Users         0                                                                                  │
-│ Expectations  62                                                                                 │
+│ Expectations  63                                                                                 │
 │ Build steps   11                                                                                 │
 ├─ Variables ──────────────────────────────────────────────────────────────────────────────────────┤
 │ release   2.4.1    from a literal                                                                │
 │ revision  85b6c9c  from /usr/bin/git rev-parse --short HEAD                                      │
 ├─ Decisions ──────────────────────────────────────────────────────────────────────────────────────┤
-│ resolver     whatever the network hands out      because it is on no network of its own making   │
-│ forwarding   off                                 because it is on no network of its own making   │
-│ persistence  none: a stateless image             because an installation, which is the default   │
-│                                                  target, declares no pool, so nothing written    │
-│                                                  while it runs outlives a boot, no installer is  │
-│                                                  needed, and the checks an installer makes of    │
-│                                                  the hardware do not run                         │
-│ journal      in memory, at most 64 MiB, 90 days  because no pool is declared, so it is lost at   │
-│                                                  every boot; the 90 days are atomos's own, as    │
-│                                                  `journal.keep` is not written                   │
-│ output       uki                                 because `output` is not written, and a machine  │
-│                                                  is booted from that                             │
+│ resolver     whatever the network hands out  because it is on no network of its own making       │
+│ forwarding   off                             because it is on no network of its own making       │
+│ persistence  none: a stateless image         because an installation, which is the default       │
+│                                              target, declares no pool, so nothing written while  │
+│                                              it runs outlives a boot, no installer is needed,    │
+│                                              and the checks an installer makes of the hardware   │
+│                                              do not run                                          │
+│ journal      in memory, at most 64 MiB, 90   because no pool is declared, so it is lost at every │
+│              days                            boot; the 90 days are atomos's own, as              │
+│                                              `journal.keep` is not written                       │
+│ clock        kept from ptbtime1.ptb.de,      because `time.servers` is not written: two servers  │
+│              ptbtime4.ptb.de,                each of PTB's and Netnod's, which keep Germany's    │
+│              sth1.nts.netnod.se,             and Sweden's legal time, so that one that lies is   │
+│              sth2.nts.netnod.se, over NTS    outvoted                                            │
+│ output       uki                             because `output` is not written, and a machine is   │
+│                                              booted from that                                    │
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -86,7 +90,7 @@ Validate examples/office-gateway.atomos.yaml · 6 steps
 │ Description   Gateway and app host for the Berlin office                                         │
 │ Packages      3                                                                                  │
 │ Users         1                                                                                  │
-│ Expectations  188                                                                                │
+│ Expectations  190                                                                                │
 │ Build steps   25                                                                                 │
 │ Secrets       1 named; no vault at examples/office-gateway.atomos.vault                          │
 │ Vault         opened by the TPM, sealed by the installer to this machine's boot measurements     │
@@ -99,6 +103,10 @@ Validate examples/office-gateway.atomos.yaml · 6 steps
 │ journal      kept on the pool system, 90     because it is the first pool, and the journal has a │
 │              days, a tenth of the pool at    subvolume of its own there; the 90 days are         │
 │              most                            atomos's own, as `journal.keep` is not written      │
+│ clock        kept from ptbtime1.ptb.de,      because `time.servers` is not written: two servers  │
+│              ptbtime4.ptb.de,                each of PTB's and Netnod's, which keep Germany's    │
+│              sth1.nts.netnod.se,             and Sweden's legal time, so that one that lies is   │
+│              sth2.nts.netnod.se, over NTS    outvoted                                            │
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘
 note: the secrets' names would be checked against a vault without a passphrase; `atomos vault init examples/office-gateway.atomos.yaml` makes one
 warning[unbuilt-storage-pools]: storage is not built yet: each subvolume is mounted from its pool, and no pool is made or encrypted yet, so each mount fails at boot, a service that keeps its state there does not start and the journal stays in memory; making the pool is the installer phase
@@ -316,7 +324,7 @@ Build examples/office-gateway.atomos.yaml · 43 steps
  ✓ [14/43] Configure firewall (nftables): deny by default, 6 openings, 1 forwarding route      3.1 s
  ✓ [15/43] Install Linux kernel and microcode                                                 16.3 s
  ✓ [16/43] Install manual page viewer (man-db)                                                 3.0 s
- ✓ [17/43] Configure time synchronisation (chrony), serving 192.168.10.0/24                    5.9 s
+ ✓ [17/43] Configure time synchronisation over NTS (chrony), serving 192.168.10.0/24           5.9 s
  ✓ [18/43] Set keyboard layout: de                                                             3.7 s
  ✓ [19/43] Set system locale: de_DE.UTF-8                                                      3.1 s
  ✓ [20/43] Install NetworkManager to manage the interfaces, and pppd to dial                   6.9 s
@@ -365,6 +373,10 @@ Build examples/office-gateway.atomos.yaml · 43 steps
 │ journal      kept on the pool system, 90     because it is the first pool, and the journal has a │
 │              days, a tenth of the pool at    subvolume of its own there; the 90 days are         │
 │              most                            atomos's own, as `journal.keep` is not written      │
+│ clock        kept from ptbtime1.ptb.de,      because `time.servers` is not written: two servers  │
+│              ptbtime4.ptb.de,                each of PTB's and Netnod's, which keep Germany's    │
+│              sth1.nts.netnod.se,             and Sweden's legal time, so that one that lies is   │
+│              sth2.nts.netnod.se, over NTS    outvoted                                            │
 ├─ Files ──────────────────────────────────────────────────────────────────────────────────────────┤
 │ uki     272.5 MiB (285754368 bytes)  gw.efi                                                      │
 │ record                               gw.manifest.json                                            │

@@ -34,6 +34,7 @@ pub fn derive(config: &Config) -> Vec<Decision> {
     out.extend(resolver_and_forwarding(config));
     out.push(persistence(config));
     out.push(journal(config));
+    out.push(clock(config));
     out.extend(output(config));
     out.extend(wireless_country(config));
     out.extend(replaced_by_a_copy(config));
@@ -203,6 +204,49 @@ fn journal(config: &Config) -> Decision {
             about: "journal",
             decided: format!("in memory, at most 64 MiB, {days} days"),
             because: format!("no pool is declared, so it is lost at every boot; {how_long}"),
+        },
+    }
+}
+
+/// Where the clock comes from, and how its servers prove who they are
+/// (Q-150).
+fn clock(config: &Config) -> Decision {
+    let Some(time) = config.time.as_ref().map(|time| &time.value) else {
+        return Decision {
+            about: "clock",
+            decided: format!(
+                "kept from {}, over NTS",
+                crate::schema::time::SERVERS.join(", ")
+            ),
+            because: "`time.servers` is not written: two servers each of PTB's and Netnod's, \
+                      which keep Germany's and Sweden's legal time, so that one that lies is \
+                      outvoted"
+                .to_owned(),
+        };
+    };
+    let servers: Vec<&str> = time
+        .servers
+        .iter()
+        .map(|server| server.value.as_str())
+        .collect();
+    let line = time
+        .servers
+        .first()
+        .map_or(0, |server| server.defined.line());
+    match time.nts.as_ref().filter(|nts| !nts.value) {
+        Some(nts) => Decision {
+            about: "clock",
+            decided: format!("kept from {}, over plain NTP", servers.join(", ")),
+            because: format!(
+                "`time.servers` names them at line {line}, and `time.nts` at line {} says they \
+                 speak no NTS",
+                nts.defined.line()
+            ),
+        },
+        None => Decision {
+            about: "clock",
+            decided: format!("kept from {}, over NTS", servers.join(", ")),
+            because: format!("`time.servers` names them at line {line}"),
         },
     }
 }

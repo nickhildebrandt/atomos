@@ -11,10 +11,31 @@
 //! claims' question, asked from there. And no account but root drives it:
 //! nothing on the machine holds chrony's command port, which every account
 //! could reach (§12e, the time module's page).
+//!
+//! What the clock follows is asked of chrony too (Q-150). On a machine whose
+//! servers speak NTS, no source that has not proven who it is may set the
+//! clock: chrony's own list of what it may select from, read for a source it
+//! holds unauthenticated and would select anyway. And a machine with a way to
+//! its servers -- a network it joins, or servers its configuration names --
+//! follows one that proved who it is: the source chrony selected, and that it
+//! is authenticated. Over plain NTP, which the configuration has to say, only
+//! that it follows one.
 
 use super::{Breaker, Check, Expectation, Level, Origin};
 use crate::schema::networks::parse_cidr;
 use crate::schema::{Config, Role};
+
+/// What chrony says it may select from, a source a line, comma-separated:
+/// its state (`*` for the one the clock follows), its address, whether it is
+/// authenticated (`Y` or `N`), the options configured and those in effect,
+/// five each -- the first of them `N`, noselect. What it says when it cannot
+/// say that is what a failure says.
+const SELECTDATA: &str = "said=$(chronyc -c -n selectdata 2>&1) || { printf '%s\\n' \"$said\"; exit 1; }; \
+     printf '%s\\n' \"$said\"";
+
+/// Where a configuration file of chrony's is read last, and so what it says
+/// stands: the directory the machine's own file names at its end.
+const LAST_WORD: &str = "/etc/chrony/conf.d/99-atomos-broken.conf";
 
 /// That the clock is kept, and answers where it is served.
 pub(super) fn derive(config: &Config) -> Vec<Expectation> {
@@ -73,5 +94,136 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
             ],
         },
     };
-    [kept, closed].into_iter().chain(served).collect()
+    [kept, closed]
+        .into_iter()
+        .chain(authenticated(config))
+        .chain(synchronised(config))
+        .chain(served)
+        .collect()
+}
+
+/// The time servers this machine keeps time from, where it has a way to
+/// them: for atomos's own, on the internet, the network it marks public; for
+/// those its configuration names, any network it has. None on a machine with
+/// no network, or with atomos's servers and no way out: a network it joins
+/// but does not mark public carries no default route.
+pub(crate) fn reached(config: &Config) -> Option<Vec<&str>> {
+    let reaches = if config.time.is_some() {
+        // The servers its configuration names may be on any network it has.
+        !config.networks.is_empty()
+    } else {
+        // atomos's own are on the internet, which a machine reaches through
+        // the network it marks public: the one its default route is on.
+        config
+            .networks
+            .iter()
+            .any(|network| network.marked_public().is_some())
+    };
+    reaches.then(|| {
+        config.time.as_ref().map_or_else(
+            || crate::schema::time::SERVERS.to_vec(),
+            |time| {
+                time.value
+                    .servers
+                    .iter()
+                    .map(|server| server.value.as_str())
+                    .collect()
+            },
+        )
+    })
+}
+
+/// Where the clock comes from, and how its servers prove who they are:
+/// `time.nts` where it is written, which decides how the claims are asked;
+/// otherwise the servers the block names, or atomos's own.
+fn source(config: &Config) -> Origin {
+    let Some(time) = config.time.as_ref() else {
+        return Origin::defaulted("time.servers");
+    };
+    match (&time.value.nts, time.value.servers.first()) {
+        (Some(nts), _) => Origin::declared("time.nts", nts.defined.line()),
+        (None, Some(server)) => Origin::declared("time.servers", server.defined.line()),
+        (None, None) => Origin::declared("time.servers", time.defined.line()),
+    }
+}
+
+/// No source that has not proven who it is may set the clock, where the
+/// servers speak NTS: one chrony holds unauthenticated is one it may not
+/// select. Broken by a word read after the machine's own, which lets chrony
+/// select what it likes, and a server that proves nothing.
+fn authenticated(config: &Config) -> Option<Expectation> {
+    if config
+        .time
+        .as_ref()
+        .is_some_and(|time| !time.value.authenticated())
+    {
+        return None;
+    }
+    Some(Expectation {
+        breaker: Breaker::Commands {
+            breaks: format!(
+                "printf 'authselectmode ignore\\nserver 192.0.2.1 iburst\\n' > {LAST_WORD} && \
+                 systemctl reset-failed chrony.service && systemctl restart chrony.service"
+            ),
+            mends: format!(
+                "rm {LAST_WORD} && systemctl reset-failed chrony.service && systemctl restart \
+                 chrony.service"
+            ),
+        },
+        id: "time:authenticated".to_owned(),
+        level: Level::Three,
+        origin: source(config),
+        check: Check::CommandSucceeds {
+            argv: vec![
+                "sh".to_owned(),
+                "-c".to_owned(),
+                // Each source it would select unproven, said.
+                format!(
+                    "{SELECTDATA} | awk -F, 'NF > 9 && $3 != \"Y\" && $9 != \"N\" {{ print \
+                     \"selectable, and proves nothing: \" $0; found = 1 }} END {{ exit found }}'"
+                ),
+            ],
+        },
+    })
+}
+
+/// The clock follows a server, on a machine with a way to one (`reached`).
+/// One that proved who it is,
+/// where they speak NTS. Broken by taking every source offline, which leaves
+/// chrony nothing to follow.
+fn synchronised(config: &Config) -> Option<Expectation> {
+    reached(config)?;
+    let followed = if config
+        .time
+        .as_ref()
+        .is_none_or(|time| time.value.authenticated())
+    {
+        "'^\\*,[^,]*,Y,'"
+    } else {
+        "'^\\*,'"
+    };
+    Some(Expectation {
+        breaker: Breaker::Commands {
+            breaks: "chronyc offline && chronyc reselect".to_owned(),
+            mends: "chronyc online".to_owned(),
+        },
+        id: "time:synchronised".to_owned(),
+        level: Level::Four,
+        origin: source(config),
+        check: Check::CommandSucceeds {
+            argv: vec![
+                "sh".to_owned(),
+                "-c".to_owned(),
+                // And, where it follows none, what each source is to
+                // chrony -- its state, `?` unreachable and `M` too few
+                // answers among them -- and its reach, which answers came,
+                // in octal: short enough to be read whole in a report.
+                format!(
+                    "{SELECTDATA} | grep -q {followed} || {{ printf 'follows none: states %s, \
+                     reach %s\\n' \"$(printf '%s\\n' \"$said\" | cut -d, -f1 | tr -d '\\n')\" \
+                     \"$(chronyc -c -n sources | cut -d, -f6 | tr '\\n' ' ')\"; exit 1; }}"
+                ),
+            ],
+        },
+    })
 }

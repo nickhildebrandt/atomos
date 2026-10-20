@@ -118,6 +118,9 @@ struct Carried {
     /// The providers it dials, which the test stands in front of their
     /// networks (Q-157).
     providers: Vec<Provider>,
+    /// The time servers it keeps its clock from, which the world's clock is
+    /// certified for (Q-150).
+    clocks: Vec<String>,
     wires: Vec<plan::Wire>,
 }
 
@@ -1153,6 +1156,7 @@ fn carried(path: &Path) -> Result<Carried> {
         fitted,
         vault: stood_in.vault,
         providers: stood_in.providers,
+        clocks: stood_in.clocks,
         wires,
     })
 }
@@ -1292,9 +1296,11 @@ fn fitted_for_a_test(root: &Path, shipped: &[u8], testd: &[u8]) -> Result<Vec<u8
 /// The files the prober is handed: the claims it asks -- the image's, or
 /// none -- the image's networks and world, which of its cards is on which
 /// wire, and the world's names, signed for the run with a key of its own
-/// (Q-151): the prober serves them and holds no key.
+/// (Q-151), and its clock, certified for the run for every time server the
+/// image keeps time from (Q-150): the prober serves them and holds no key
+/// but the clock's.
 fn handed(run: &Path, carried: &Carried, asking: &str) -> Result<Vec<(&'static str, PathBuf)>> {
-    let world = atomos_engine::world::signed(std::time::SystemTime::now())
+    let world = atomos_engine::world::signed(std::time::SystemTime::now(), &carried.clocks)
         .context("signing the world the prober serves")?;
     [
         ("claims", asking.to_owned()),
@@ -1302,6 +1308,7 @@ fn handed(run: &Path, carried: &Carried, asking: &str) -> Result<Vec<(&'static s
         ("world", carried.world.clone()),
         ("wires", plan::for_the_prober(&carried.wires)),
         ("zone", world.zone),
+        ("clock", world.clock),
     ]
     .into_iter()
     .map(|(name, text)| {

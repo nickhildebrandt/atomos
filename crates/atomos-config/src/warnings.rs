@@ -110,6 +110,9 @@ entries! {
     /// machine: on a wire, the switch decides (Q-199).
     CLIENTS_ISOLATED_ON_A_WIRE = "clients-isolated-on-a-wire", Security, true,
         "Isolated clients on a wire reach each other through the switch";
+    /// `time.nts: false`: the clock kept over plain NTP (Q-150, Q-220).
+    TIME_WITHOUT_NTS = "time-without-nts", Security, true,
+        "The clock is kept over plain NTP, which anybody on the path can answer";
     /// The archive could not be asked, and the packages are as of its last
     /// answer (decision 0034).
     ARCHIVE_NOT_ASKED = "archive-not-asked", Security, false,

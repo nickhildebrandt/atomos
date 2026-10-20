@@ -16,11 +16,20 @@
 //!
 //! ## What this module decides, and no caller can
 //!
-//! - **The clock comes from the distribution's pool.** chrony ships with one
-//!   and it is not this project's business to pick somebody else's servers —
-//!   the same argument that makes the DNS resolvers a field makes *not*
-//!   choosing here the right default, because nothing in the configuration
-//!   asked for a time source.
+//! - **The clock comes from servers that prove who they are** (Q-150): over
+//!   NTS (RFC 8915), from two servers each of PTB's and Netnod's, which keep
+//!   Germany's and Sweden's legal time, or from those `time.servers` names;
+//!   over plain NTP only where `time.nts: false` says so, which warns. And
+//!   **nothing that has not proven who it is sets the clock**, whoever adds
+//!   it: `authselectmode require` makes chrony refuse to select such a source.
+//! - **The whole of `chrony.conf` is this module's.** Debian's names its pool
+//!   over plain NTP, and the servers each network names by DHCP, over plain NTP
+//!   too, from the directory its NetworkManager script fills: a fragment beside
+//!   it could only add servers, never take those away, and §12a makes a
+//!   configuration file ours to rewrite where that makes the machine smaller
+//!   and more closed. The script still runs, and fills a directory nothing
+//!   reads. The server a network names is asked over NTS once something does
+//!   that at every change of network ([Q-243](../../../docs/QUESTIONS.md)).
 //! - **A machine serves time on every network it runs**, as it serves names
 //!   there. Where it hands out addresses, the DHCP option says "the clock is
 //!   here", so here is where the clock has to be; where it does not, a client
@@ -35,10 +44,14 @@
 //!   port -- `chronyc` reaches it over its Unix socket, which root and
 //!   `_chrony` alone can open -- and where it serves, it answers each address
 //!   at chrony's own rate limit.
+//! - **What a test adds is read last**, from `/etc/chrony/conf.d`, empty on a
+//!   machine that ships: the authority the test's world signs its clock with,
+//!   which a test image alone trusts.
 
 use std::fmt::Write as _;
 
 use atomos_config::Config;
+use atomos_config::schema::time::SERVERS;
 use atomos_config::schema::{Role, networks::subnet};
 use atomos_modulekit::{Build, Error, Generated, Module, Step};
 
@@ -51,6 +64,10 @@ pub const ID: &str = "time";
 
 /// What keeps the clock, and serves it.
 const PACKAGE: &str = "chrony";
+
+/// The authorities a server's certificate is checked against, which NTS's
+/// handshake needs and chrony does not depend on.
+const AUTHORITIES: &str = "ca-certificates";
 
 /// The unit that comes with the package.
 const UNIT: &str = "chrony.service";
@@ -84,9 +101,9 @@ pub(crate) const HARDENED: systemd::Daemon<'static> = systemd::Daemon {
     lifted: &[("ProtectClock", "setting the clock is what chrony is for")],
 };
 
-/// Where what this project decides goes. chrony reads the directory, so the
-/// distribution's own file stays the distribution's.
-const CONFIGURATION: &str = "/etc/chrony/conf.d/atomos.conf";
+/// Where what this project decides goes: the whole of it (the module's
+/// documentation says why).
+const CONFIGURATION: &str = "/etc/chrony/chrony.conf";
 
 /// The module.
 #[derive(Debug)]
@@ -122,25 +139,45 @@ impl Module for Time {
             .filter_map(|network| subnet(&network.address.value))
             .collect();
 
+        let time = config.time.as_ref().map(|time| &time.value);
+        let servers: Vec<&str> = time.map_or_else(
+            || SERVERS.to_vec(),
+            |time| {
+                time.servers
+                    .iter()
+                    .map(|server| server.value.as_str())
+                    .collect()
+            },
+        );
+        let nts = time.is_none_or(atomos_config::schema::time::Time::authenticated);
+        let how = if nts { "NTS" } else { "plain NTP" };
         let summary = if served.is_empty() {
-            "Configure time synchronisation (chrony)".to_owned()
+            format!("Configure time synchronisation over {how} (chrony)")
         } else {
             format!(
-                "Configure time synchronisation (chrony), serving {}",
+                "Configure time synchronisation over {how} (chrony), serving {}",
                 served.join(", ")
             )
         };
         Ok(vec![
-            apt::installing(Step::new(ID, summary), [PACKAGE]).with("served", served.join(" ")),
+            apt::installing(Step::new(ID, summary), [PACKAGE, AUTHORITIES])
+                .with("served", served.join(" "))
+                .with("servers", servers.join(" "))
+                .with("nts", if nts { "yes" } else { "no" }),
         ])
     }
 
     fn run(&self, step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
-        let Some(served) = step.inputs.get("served") else {
+        let (Some(served), Some(servers), Some(nts)) = (
+            step.inputs.get("served"),
+            step.inputs.get("servers"),
+            step.inputs.get("nts"),
+        ) else {
             return Err(Error::Unsupported {
                 module: ID,
-                problem: "a step with no served networks in it -- not even none of them, which \
-                          is what the planner produces for a machine that serves nothing"
+                problem: "a step without its served networks, its servers or how they are asked \
+                          -- not even no served network, which is what the planner produces for \
+                          a machine that serves nothing"
                     .to_owned(),
             });
         };
@@ -148,18 +185,21 @@ impl Module for Time {
         apt::install(
             build,
             &Request {
-                packages: vec![PACKAGE.to_owned()],
+                packages: vec![PACKAGE.to_owned(), AUTHORITIES.to_owned()],
             },
         )?;
         systemd::enable(build.image, UNIT, "multi-user.target")?;
         systemd::harden(build.image, &HARDENED)?;
 
-        let mut contents = String::new();
-        // A machine that serves nothing still gets a file, and it says so:
-        // "this machine answers nothing about the time" is worth reading, and
-        // an absent file is a question about whether anything was decided.
+        let mut contents = sources(servers, nts == "yes");
+        // A machine that serves nothing says so: "this machine answers
+        // nothing about the time" is worth reading, and no line at all is a
+        // question about whether anything was decided.
+        contents.push('\n');
         if served.trim().is_empty() {
             contents.push_str("# This machine keeps its own clock and answers nobody about it.\n");
+        } else {
+            contents.push_str("# The networks this machine runs are told the clock is here.\n");
         }
         for subnet in served.split(' ').filter(|subnet| !subnet.is_empty()) {
             let _ = writeln!(contents, "allow {subnet}");
@@ -178,15 +218,70 @@ impl Module for Time {
             "\n# chronyc reaches chronyd over its Unix socket, as root; no UDP command port.\n\
              cmdport 0\n",
         );
+        contents.push_str(
+            "\n# Read last, and empty on a machine that ships: where a test image adds the\n\
+             # authority its world's clock is signed by.\n\
+             confdir /etc/chrony/conf.d\n",
+        );
 
         systemfile::install(
             build.image,
             &SystemFile {
                 path: CONFIGURATION.to_owned(),
                 contents,
-                because: "networks.role, which says which networks are told the clock is here"
+                because: "the clock, from servers that prove who they are (time, Q-150), and \
+                          served where networks.role says this machine runs a network"
                     .to_owned(),
             },
         )
     }
+}
+
+/// Where the clock comes from and how, and what chrony keeps of it.
+fn sources(servers: &str, nts: bool) -> String {
+    let mut out = if servers == SERVERS.join(" ") {
+        String::from(
+            "# PTB keeps Germany's legal time and Netnod Sweden's: two servers of each, so that\n\
+             # one that lies is outvoted, and an operator whose servers both lie finds no\n\
+             # majority. Each proves who it is with NTS.\n",
+        )
+    } else if nts {
+        String::from("# The servers time.servers names, each proving who it is with NTS.\n")
+    } else {
+        String::from(
+            "# The servers time.servers names, over plain NTP, as time.nts says: anybody on\n\
+             # the path can answer for them, which every build warns of.\n",
+        )
+    };
+    for server in servers.split(' ').filter(|server| !server.is_empty()) {
+        let _ = writeln!(
+            out,
+            "server {server} iburst{}",
+            if nts { " nts" } else { "" }
+        );
+    }
+    out.push_str(if nts {
+        "\n# Nothing that has not proven who it is sets the clock, whoever adds it.\n\
+         authselectmode require\n"
+    } else {
+        "\n# chrony's own rule: where a source proves who it is, one that does not is\n\
+         # followed only while it agrees with it.\n\
+         authselectmode mix\n"
+    });
+    out.push_str(
+        "\n# Kept from one start to the next: the cookies NTS agreed on, so that a restart\n\
+         # asks for none again, and how fast this machine's clock runs.\n\
+         ntsdumpdir /var/lib/chrony\n\
+         driftfile /var/lib/chrony/chrony.drift\n\
+         # A measurement of the drift this uncertain, in parts per million, is not used.\n\
+         maxupdateskew 100.0\n\
+         # A clock more than a second off is set at once in the first three updates, and\n\
+         # slewed after that.\n\
+         makestep 1 3\n\
+         # The real-time clock follows every eleven minutes, so that the next boot starts\n\
+         # close to the time.\n\
+         rtcsync\n\
+         leapseclist /usr/share/zoneinfo/leap-seconds.list\n",
+    );
+    out
 }

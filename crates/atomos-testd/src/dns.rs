@@ -26,6 +26,7 @@ use std::net::{Ipv4Addr, UdpSocket};
 const HEADER: usize = 12;
 
 const CLASS_IN: u16 = 1;
+const A: u16 = 1;
 const SOA: u16 = 6;
 const OPT: u16 = 41;
 const RRSIG: u16 = 46;
@@ -110,6 +111,16 @@ impl Zone {
         zone.owners.sort_by(|a, b| canonical(a, b));
         zone.owners.dedup();
         Ok(zone)
+    }
+
+    /// The address the zone gives `name`, where it gives one.
+    pub(crate) fn address_of(&self, name: &str) -> Option<Ipv4Addr> {
+        let owner = format!("{}.", name.trim_end_matches('.').to_ascii_lowercase());
+        self.sets
+            .get(&(owner, A))
+            .and_then(|(_, data)| data.first())
+            .and_then(|address| <[u8; 4]>::try_from(address.as_slice()).ok())
+            .map(Ipv4Addr::from)
     }
 
     /// Whether a record is owned by `name` or by a name under it: a name
@@ -358,7 +369,8 @@ mod tests {
 
     /// The world as `atomos test` signs it.
     fn world() -> (Zone, String) {
-        let world = atomos_engine::world::signed(std::time::SystemTime::now()).expect("signed");
+        let world =
+            atomos_engine::world::signed(std::time::SystemTime::now(), &[]).expect("signed");
         (Zone::read(&world.zone).expect("read"), world.anchor)
     }
 
@@ -540,7 +552,8 @@ mod tests {
         // BIND's validating lookup, trusting the run's key and nothing else:
         // an address, a name that is not there, a type a name does not have
         // and a name above a name, each proven.
-        let world = atomos_engine::world::signed(std::time::SystemTime::now()).expect("signed");
+        let world =
+            atomos_engine::world::signed(std::time::SystemTime::now(), &[]).expect("signed");
         let port = served(Zone::read(&world.zone).expect("read"));
         // The anchor as BIND writes one: the key itself, from the zone --
         // its flags, protocol and algorithm, and the key in quotes.
@@ -642,7 +655,8 @@ mod tests {
         // world and trusting the run's key: what it passes on it marks
         // authenticated -- an address, and a name that is not there -- and
         // trusting another key it passes on nothing.
-        let world = atomos_engine::world::signed(std::time::SystemTime::now()).expect("signed");
+        let world =
+            atomos_engine::world::signed(std::time::SystemTime::now(), &[]).expect("signed");
         let other = atomos_engine::world::signed_by(&[7; 32], std::time::SystemTime::now())
             .expect("signed");
         let upstream = served(Zone::read(&world.zone).expect("read"));

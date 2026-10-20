@@ -33,6 +33,29 @@ pub fn derive(config: &Config) -> Vec<Warning> {
             ));
         }
     }
+    // The clock over plain NTP, which the configuration has to say in so
+    // many words (Q-150, Q-220): every build that does is told what it costs.
+    if let Some(time) = &config.time
+        && let Some(nts) = &time.value.nts
+        && !nts.value
+    {
+        let servers: Vec<&str> = time
+            .value
+            .servers
+            .iter()
+            .map(|server| server.value.as_str())
+            .collect();
+        out.push(Warning::new(
+            &warnings::TIME_WITHOUT_NTS,
+            format!(
+                "this machine keeps its clock from {} over plain NTP (time.nts, line {}): \
+                 anybody on the path between it and them can set it, and with it decide which \
+                 certificates are valid and in which order its log was written",
+                servers.join(", "),
+                nts.defined.line()
+            ),
+        ));
+    }
     // Two names that lead to one id (Q-125): the second by name is given
     // another, and keeps it only while the first is there.
     for (name, own, given, holder) in crate::accounts::displaced(&config.users) {
@@ -139,6 +162,28 @@ mod tests {
         // A virtual machine's raw disk is the whole machine, and the UKI alone
         // says nothing.
         for quiet in ["name: vm\ntarget: vm\noutput: [qcow2, raw]\n", "name: gw\n"] {
+            assert_eq!(said(quiet), Vec::new(), "{quiet}");
+        }
+    }
+
+    #[test]
+    fn a_clock_over_plain_ntp_is_said_at_every_build_and_nts_is_not() {
+        let said = |source: &str| super::derive(&crate::parse("gw.yaml", source).expect("parses"));
+        let plain = said("name: gw\ntime:\n  servers: [10.0.0.123, clock.lan]\n  nts: false\n");
+        assert_eq!(plain.len(), 1, "{plain:?}");
+        assert_eq!(plain[0].id(), "time-without-nts");
+        assert!(
+            plain[0]
+                .text
+                .starts_with("this machine keeps its clock from 10.0.0.123, clock.lan over plain NTP (time.nts, line 4)"),
+            "{}",
+            plain[0].text
+        );
+        // NTS, said or not, is nothing to warn of.
+        for quiet in [
+            "name: gw\ntime:\n  servers: [clock.example.net]\n",
+            "name: gw\ntime:\n  servers: [clock.example.net]\n  nts: true\n",
+        ] {
             assert_eq!(said(quiet), Vec::new(), "{quiet}");
         }
     }

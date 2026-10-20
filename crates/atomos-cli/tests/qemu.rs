@@ -597,6 +597,10 @@ const NOT_BUILT_YET: &[(&str, &str)] = &[
         "and so does refusing the world's one forged answer",
     ),
     (
+        "time:synchronised",
+        "and so does following a time server, which only a network reaches",
+    ),
+    (
         "storage:",
         "the image mounts the pool and nothing makes it: the filesystem on the disks is the \
          installer's, which is not built (see NOT_MOUNTED_YET)",
@@ -1778,6 +1782,7 @@ const BEHIND_THE_PROVIDER: &[(&str, &str)] = &[
     ),
     ("dns:validates", "nor any signed answer to check"),
     ("dns:refuses_forgeries", "nor a forged one to refuse"),
+    ("time:synchronised", "nor a time server to follow"),
 ];
 
 /// The vaulted fixture in `at` as `named`, changed as `changed` says, with
@@ -2530,7 +2535,7 @@ fn gateway_with_wireguard(at: &Path) -> (PathBuf, String) {
 fn handed_to_the_prober(
     at: &Path,
     source: &str,
-) -> (Vec<atomos_config::expectations::Expectation>, [PathBuf; 5]) {
+) -> (Vec<atomos_config::expectations::Expectation>, [PathBuf; 6]) {
     use atomos_config::expectations::{derive, wire};
     let config = atomos_config::parse(GATEWAY_CONFIGURATION, source).expect("it parses");
     let claims = derive(&config);
@@ -2553,18 +2558,20 @@ fn handed_to_the_prober(
         .iter()
         .map(|(id, check)| format!("{id}\t4\tthe test:-\t{check}\n"))
         .collect();
+    // The world's names, signed for the run as `atomos test` signs them, and
+    // its clock, certified for the gateway's time servers.
+    let clocks = wire::world_read(&wire::world(&config))
+        .expect("the gateway's world")
+        .clocks;
+    let world = atomos_engine::world::signed(std::time::SystemTime::now(), &clocks)
+        .expect("the world, signed");
     let files = [
         handed("claims", wire::write(&claims) + &untrue.concat()),
         handed("networks", wire::networks(&config)),
         handed("world", wire::world(&config)),
         handed("wires", wires.concat()),
-        // The world's names, signed for the run as `atomos test` signs them.
-        handed(
-            "zone",
-            atomos_engine::world::signed(std::time::SystemTime::now())
-                .expect("the world, signed")
-                .zone,
-        ),
+        handed("zone", world.zone),
+        handed("clock", world.clock),
     ];
     (claims, files)
 }
@@ -2665,6 +2672,7 @@ fn a_prober_asks_a_gateway_what_only_its_networks_can_answer() {
             world_file,
             wires_file,
             zone_file,
+            clock_file,
         ],
     ) = handed_to_the_prober(&prober_at, &source);
 
@@ -2697,6 +2705,7 @@ fn a_prober_asks_a_gateway_what_only_its_networks_can_answer() {
             ("world", &world_file),
             ("wires", &wires_file),
             ("zone", &zone_file),
+            ("clock", &clock_file),
         ],
     );
     let standing = prober.until(&["TESTD probing"], Duration::from_mins(5));

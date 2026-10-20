@@ -415,6 +415,175 @@ fn the_network_is_claimed_to_wait_for_the_firewall_wherever_there_is_one() {
     let _ = std::fs::remove_dir_all(&stand_in);
 }
 
+/// chrony's list of what it may select from, as chronyd 4.6.1 printed it
+/// with four NTS sources, one a network named that could not prove its
+/// address, and a plain one added by hand that `authselectmode require` made
+/// noselect: following the first network's.
+const SELECTED: &str = "\
+P,192.53.103.108,Y,-,-,-,-,-,-,-,-,-,-,18,1.0,-0.000125033,0.000132894,Normal
+P,194.94.95.123,Y,-,-,-,-,-,-,-,-,-,-,18,1.0,-0.000241504,0.000229135,Normal
+*,192.0.2.123,Y,-,P,-,-,-,-,P,-,-,-,18,1.0,-0.000111252,0.000111528,Normal
+M,192.0.2.124,Y,-,P,-,-,-,-,P,-,-,-,0,1.0,0.000000000,0.000000000,Not synchronised
+N,192.0.2.125,N,-,-,-,-,-,N,-,-,-,-,0,1.0,0.000000000,0.000000000,Not synchronised
+";
+
+/// Whether `argv` succeeds with a `chronyc` that prints `said` -- or, where
+/// it is `None`, cannot talk to the daemon.
+fn with_chronyc(argv: &[String], said: Option<&str>) -> bool {
+    // A directory of each call's own: the tests that ask run side by side.
+    static CALLS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    let stand_in = std::env::temp_dir().join(format!(
+        "atomos-chronyc-{}-{}",
+        std::process::id(),
+        CALLS.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+    ));
+    std::fs::create_dir_all(&stand_in).expect("a directory");
+    std::fs::write(stand_in.join("said"), said.unwrap_or_default()).expect("written");
+    let program = stand_in.join("chronyc");
+    std::fs::write(
+        &program,
+        match said {
+            Some(_) => format!("#!/bin/sh\ncat '{}/said'\n", stand_in.display()),
+            None => "#!/bin/sh\necho 506 Cannot talk to daemon >&2\nexit 1\n".to_owned(),
+        },
+    )
+    .expect("a stand-in");
+    std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).expect("runnable");
+    let ran = std::process::Command::new(&argv[0])
+        .args(&argv[1..])
+        .env("PATH", format!("{}:/usr/bin:/bin", stand_in.display()))
+        .status()
+        .expect("sh runs");
+    let _ = std::fs::remove_dir_all(&stand_in);
+    ran.success()
+}
+
+#[test]
+fn the_clock_follows_only_what_proved_who_it_is() {
+    // Q-150: every machine's servers speak NTS, and none that has not proven
+    // who it is may set the clock.
+    let minimal = derive(&config("name: minimal\n"));
+    let Check::CommandSucceeds { argv } = check_of(&minimal, "time:authenticated") else {
+        panic!("a script");
+    };
+    assert!(
+        with_chronyc(&argv, Some(SELECTED)),
+        "noselect where unproven"
+    );
+    // A plain source chrony would select: the line the breaker makes.
+    let selectable = SELECTED.replace(
+        "N,192.0.2.125,N,-,-,-,-,-,N,",
+        "?,192.0.2.125,N,-,-,-,-,-,-,",
+    );
+    assert!(!with_chronyc(&argv, Some(&selectable)));
+    // Nothing chrony says is not an answer.
+    assert!(!with_chronyc(&argv, None));
+    // And with no source at all there is nothing unproven to select.
+    assert!(with_chronyc(&argv, Some("")));
+    let authenticated = minimal
+        .iter()
+        .find(|claim| claim.id == "time:authenticated")
+        .expect("claimed");
+    assert_eq!(authenticated.origin.line, None, "atomos's own servers");
+    let Breaker::Commands { breaks, mends } = &authenticated.breaker else {
+        panic!("commands");
+    };
+    assert!(breaks.contains("authselectmode ignore"), "{breaks}");
+    assert!(
+        breaks.contains("systemctl reset-failed chrony.service && systemctl restart"),
+        "{breaks}"
+    );
+    assert!(mends.starts_with("rm /etc/chrony/conf.d/"), "{mends}");
+
+    // Plain NTP, said in so many words: nothing to claim of authentication.
+    let plain = derive(&config(
+        "name: gw\nnetworks:\n  - name: wan\n    role: consumer\n    address: dhcp\n\
+         time:\n  servers: [10.0.0.123]\n  nts: false\n",
+    ));
+    assert!(!plain.iter().any(|claim| claim.id == "time:authenticated"));
+}
+
+#[test]
+fn a_machine_with_a_way_to_its_servers_follows_one() {
+    // Nothing to follow without a network: the prober, a machine with no
+    // network of its own, keeps its clock and claims no more.
+    let minimal = derive(&config("name: minimal\n"));
+    assert!(!minimal.iter().any(|claim| claim.id == "time:synchronised"));
+    // Nor where it only runs networks and names no server: its way out is
+    // nobody's here.
+    let served = derive(&config(
+        "name: gw\nnetworks:\n  - name: lan\n    role: provider\n    vlan: 10\n    \
+         address: 192.168.10.1/24\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n",
+    ));
+    assert!(!served.iter().any(|claim| claim.id == "time:synchronised"));
+    // Nor where it joins a network it does not mark public: no default
+    // route is on it, and the internet is nowhere.
+    let inward = derive(&config(COHERENT));
+    assert!(!inward.iter().any(|claim| claim.id == "time:synchronised"));
+    // The network it marks public is its way out; servers it names are on
+    // any network it has.
+    let joined = derive(&config(&COHERENT.replace(
+        "    address: pppoe\n",
+        "    address: pppoe\n    public: true\n",
+    )));
+    let Check::CommandSucceeds { argv } = check_of(&joined, "time:synchronised") else {
+        panic!("a script");
+    };
+    let synchronised = joined
+        .iter()
+        .find(|claim| claim.id == "time:synchronised")
+        .expect("claimed");
+    assert_eq!(synchronised.level, Level::Four);
+    assert!(with_chronyc(&argv, Some(SELECTED)));
+    // Following a source that proved nothing is not following one that did.
+    let unproven = SELECTED.replace("*,192.0.2.123,Y,", "*,192.0.2.123,N,");
+    assert!(!with_chronyc(&argv, Some(&unproven)));
+    // Every source offline: the breaker's state, nothing selected.
+    let offline = SELECTED.replace("*,192.0.2.123", "S,192.0.2.123");
+    assert!(!with_chronyc(&argv, Some(&offline)));
+    assert!(!with_chronyc(&argv, None));
+
+    let said = derive(&config(
+        "name: gw\nnetworks:\n  - name: wan\n    role: consumer\n    address: dhcp\n\
+         time:\n  servers: [clock.example.net]\n  nts: true\n",
+    ));
+    let authenticated = said
+        .iter()
+        .find(|claim| claim.id == "time:authenticated")
+        .expect("NTS, said in so many words");
+    assert_eq!(authenticated.origin.field, "time.nts");
+    let named = derive(&config(&format!(
+        "{}time:\n  servers: [192.168.10.5]\n",
+        "name: gw\nnetworks:\n  - name: lan\n    role: provider\n    vlan: 10\n    \
+         address: 192.168.10.1/24\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n"
+    )));
+    let synchronised = named
+        .iter()
+        .find(|claim| claim.id == "time:synchronised")
+        .expect("servers it names are on a network it has");
+    assert_eq!(synchronised.origin.line, Some(10));
+
+    // Over plain NTP, following any of them is what is claimed.
+    let plain = derive(&config(
+        "name: gw\nnetworks:\n  - name: wan\n    role: consumer\n    address: dhcp\n\
+         time:\n  servers: [10.0.0.123]\n  nts: false\n",
+    ));
+    let Check::CommandSucceeds { argv } = check_of(&plain, "time:synchronised") else {
+        panic!("a script");
+    };
+    let followed = plain
+        .iter()
+        .find(|claim| claim.id == "time:synchronised")
+        .expect("claimed");
+    assert_eq!(
+        (followed.origin.field.as_str(), followed.origin.line),
+        ("time.nts", Some(8)),
+        "how the servers prove who they are decides how it is asked"
+    );
+    assert!(with_chronyc(&argv, Some(&unproven)));
+    assert!(!with_chronyc(&argv, Some(&offline)));
+}
+
 #[test]
 fn the_clock_is_kept_everywhere_and_answers_where_it_is_served() {
     // Every machine keeps time; a machine that runs a network serves it, and

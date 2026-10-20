@@ -348,35 +348,49 @@ pub(crate) fn open_in(greppable: &str, port: u16, protocol: &str) -> Result<bool
     }
 }
 
+/// What the world beyond the public network is to the machine.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub(crate) struct Beyond {
+    /// The resolvers it forwards to.
+    pub(crate) resolvers: Vec<Ipv4Addr>,
+    /// The time servers it keeps its clock from, by name or address.
+    pub(crate) clocks: Vec<String>,
+}
+
 /// What the world beyond the public network is to the machine: the resolvers
-/// it forwards to, a line each, `resolver` and the address. A `provider` line
-/// names the account a provider lets in, which the provider in front of the
-/// network checks, and a `vault` line what its hypervisor or its console
-/// hands it: neither is the prober's to stand for.
+/// it forwards to, a line each, `resolver` and the address, and the time
+/// servers it keeps its clock from, `clock` and the name or the address. A
+/// `provider` line names the account a provider lets in, which the provider
+/// in front of the network checks, and a `vault` line what its hypervisor or
+/// its console hands it: neither is the prober's to stand for.
 ///
 /// # Errors
 ///
-/// The first line that is neither.
-pub(crate) fn world(text: &str) -> Result<Vec<Ipv4Addr>, String> {
-    let mut out = Vec::new();
+/// The first line that is none of them.
+pub(crate) fn world(text: &str) -> Result<Beyond, String> {
+    let mut out = Beyond::default();
     for (index, line) in text.split('\n').enumerate() {
         if line.trim().is_empty() {
             continue;
         }
         let fields: Vec<String> = line.split('\t').map(unescape).collect();
         match &fields[..] {
-            [kind, address] if kind == "resolver" => out.push(
+            [kind, address] if kind == "resolver" => out.resolvers.push(
                 address
                     .parse()
                     .map_err(|_| format!("world, line {}: {address:?} is no address", index + 1))?,
             ),
+            [kind, server] if kind == "clock" && !server.is_empty() => {
+                out.clocks.push(server.clone());
+            }
             [kind, way]
                 if kind == "vault" && matches!(way.as_str(), "hypervisor" | "passphrase") => {}
             [kind, _network, _account, _entry] if kind == "provider" => {}
             _ => {
                 return Err(format!(
-                    "world, line {}: a line is `resolver` and an address, `provider` and its \
-                     network, account and entry, or `vault` and how it opens",
+                    "world, line {}: a line is `resolver` and an address, `clock` and a time \
+                     server, `provider` and its network, account and entry, or `vault` and how \
+                     it opens",
                     index + 1
                 ));
             }
@@ -403,6 +417,9 @@ pub(crate) struct Handed {
     pub(crate) networks: String,
     pub(crate) world: String,
     pub(crate) wires: String,
+    /// The world's clock: the certificate for every time server the machine
+    /// keeps time from, and its key.
+    pub(crate) clock: String,
 }
 
 /// What the prober was handed, if it was handed anything. The world may be
@@ -420,6 +437,7 @@ pub(crate) fn handed() -> Option<Handed> {
         networks: read("networks")?,
         world: read("world").unwrap_or_default(),
         wires: read("wires")?,
+        clock: read("clock").unwrap_or_default(),
     })
 }
 
@@ -585,7 +603,12 @@ impl Prober {
     /// Stand on every wire: a namespace for each, the card in it, an address
     /// as the network gives one, routes to every other network through the
     /// machine, and a listener.
-    fn up(sides: Vec<Side>, claims: &[Claim], resolvers: &[Ipv4Addr]) -> Result<Self, String> {
+    fn up(
+        sides: Vec<Side>,
+        claims: &[Claim],
+        beyond: &Beyond,
+        clock: &str,
+    ) -> Result<Self, String> {
         std::fs::create_dir_all(RUN).map_err(|error| format!("{RUN}: {error}"))?;
         let bound = PathBuf::from(RUN).join("bound");
         std::fs::write(&bound, BOUND).map_err(|error| error.to_string())?;
@@ -626,7 +649,8 @@ impl Prober {
         for index in order {
             prober.addressed(index, &bound)?;
         }
-        prober.worldly(resolvers)?;
+        prober.worldly(&beyond.resolvers)?;
+        prober.clocked(&beyond.clocks, clock)?;
         prober.taken();
         prober.routed()?;
         prober.membered(claims)?;
@@ -977,6 +1001,95 @@ impl Prober {
                 "serve-dns",
                 &resolver.to_string(),
                 &zone(),
+            ])?);
+        }
+        Ok(())
+    }
+
+    /// The world's clock, wherever the prober is the machine's way out -- on
+    /// each network it hands the machine an address on, and beyond each
+    /// provider it dials: the time servers the machine keeps time from,
+    /// answering at their addresses -- the world's names' or their own --
+    /// over NTS, with the certificate the run's world was handed. chronyd is
+    /// the server, a namespace's own, which serves this machine's clock and
+    /// sets none.
+    fn clocked(&mut self, clocks: &[String], certified: &str) -> Result<(), String> {
+        if clocks.is_empty() {
+            return Ok(());
+        }
+        let zone = std::fs::read_to_string(zone())
+            .map_err(|error| format!("the world's zone: {error}"))
+            .and_then(|text| crate::dns::Zone::read(&text))?;
+        let addresses = clocks
+            .iter()
+            .map(|clock| {
+                clock
+                    .parse()
+                    .ok()
+                    .or_else(|| zone.address_of(clock))
+                    .ok_or_else(|| format!("the world has no address for the time server {clock}"))
+            })
+            .collect::<Result<Vec<Ipv4Addr>, String>>()?;
+        let key_at = certified
+            .find("-----BEGIN PRIVATE KEY-----")
+            .ok_or("the world's clock was handed no certificate and key")?;
+        let directory = Path::new(RUN).join("clock");
+        let private = |path: &Path| run(&["chmod", "0700", &path.to_string_lossy()]);
+        std::fs::create_dir_all(&directory).map_err(|error| error.to_string())?;
+        private(&directory)?;
+        let (certificate, key) = (directory.join("certificate.pem"), directory.join("key.pem"));
+        std::fs::write(&certificate, &certified[..key_at]).map_err(|error| error.to_string())?;
+        std::fs::write(&key, &certified[key_at..]).map_err(|error| error.to_string())?;
+        run(&["chmod", "0600", &key.to_string_lossy()])?;
+        let ways_out: Vec<String> = self
+            .sides
+            .iter()
+            .filter(|side| matches!(side.stand, Stand::Server { .. } | Stand::Beyond { .. }))
+            .map(|side| side.namespace.clone())
+            .collect();
+        for namespace in ways_out {
+            for address in &addresses {
+                run(&[
+                    "ip",
+                    "-n",
+                    &namespace,
+                    "addr",
+                    "replace",
+                    &format!("{address}/32"),
+                    "dev",
+                    "lo",
+                ])?;
+            }
+            let own = directory.join(&namespace);
+            std::fs::create_dir_all(&own).map_err(|error| error.to_string())?;
+            private(&own)?;
+            let configuration = own.join("chrony.conf");
+            std::fs::write(
+                &configuration,
+                format!(
+                    "local stratum 1\nallow\nntsservercert {}\nntsserverkey {}\n\
+                     ntsdumpdir {own}\npidfile {own}/chronyd.pid\n\
+                     bindcmdaddress {own}/chronyd.sock\ncmdport 0\n",
+                    certificate.display(),
+                    key.display(),
+                    own = own.display()
+                ),
+            )
+            .map_err(|error| error.to_string())?;
+            self.running.push(start(&[
+                "ip",
+                "netns",
+                "exec",
+                &namespace,
+                "/usr/sbin/chronyd",
+                "-d",
+                "-x",
+                "-u",
+                "root",
+                "-f",
+                &configuration.to_string_lossy(),
+                "-l",
+                &own.join("chronyd.log").to_string_lossy(),
             ])?);
         }
         Ok(())
@@ -1363,14 +1476,15 @@ pub(crate) fn findings(said: &str) -> String {
 }
 
 /// Stand on the wires and answer every claim that is asked from a network,
-/// printing each answer as the daemon prints its own, after `probed`. True
-/// when every one held.
+/// printing each answer as the daemon prints its own, after `probed` -- and
+/// then stay there, the world the machine asks, until stopped. False where it
+/// could not stand on them.
 pub(crate) fn run_handed(handed: &Handed) -> bool {
     let (claims, _) = crate::claim::read(&handed.claims);
     let prober = networks(&handed.networks)
         .and_then(|networks| Ok((networks, wires(&handed.wires)?, world(&handed.world)?)))
-        .and_then(|(networks, wires, resolvers)| Ok((plan(&networks, &wires)?, resolvers)))
-        .and_then(|(sides, resolvers)| Prober::up(sides, &claims, &resolvers));
+        .and_then(|(networks, wires, beyond)| Ok((plan(&networks, &wires)?, beyond)))
+        .and_then(|(sides, beyond)| Prober::up(sides, &claims, &beyond, &handed.clock));
     let prober = match prober {
         Ok(prober) => prober,
         Err(why) => {
@@ -1440,15 +1554,16 @@ pub(crate) fn run_handed(handed: &Handed) -> bool {
             None => println!("TESTD probed failed {id} [-]\tnot asked: no claim of the prober's"),
         }
     });
-    // Handed no claims, it is the world and nothing else, for a machine that
-    // breaks what it claims meanwhile (Q-239): it stays on the wires, serving
-    // what it serves, until it is stopped.
-    if claims.is_empty() {
-        loop {
-            std::thread::park();
-        }
+    // And then it stays the world, whatever it was handed: the machine on
+    // the other end of its wires still asks it for names, an address and the
+    // time once the prober's own answers are given -- while its claims
+    // settle, while a breaking run breaks and mends them, and with no claims
+    // at all, for a machine booted to break what it claims (Q-239). It
+    // serves what it serves until it is stopped; what it found is in its
+    // summary above.
+    loop {
+        std::thread::park();
     }
-    failed == 0
 }
 
 #[cfg(test)]
@@ -1501,15 +1616,21 @@ mod tests {
         assert_eq!(
             super::world(
                 "resolver\t9.9.9.9\nresolver\t149.112.112.112\nprovider\tuplink\t\
-                 office@isp.example\tisp\nvault\thypervisor\n"
+                 office@isp.example\tisp\nclock\tptbtime1.ptb.de\nclock\t10.0.0.123\n\
+                 vault\thypervisor\n"
             )
             .expect("read"),
-            [Ipv4Addr::new(9, 9, 9, 9), Ipv4Addr::new(149, 112, 112, 112)],
+            super::Beyond {
+                resolvers: vec![Ipv4Addr::new(9, 9, 9, 9), Ipv4Addr::new(149, 112, 112, 112)],
+                clocks: vec!["ptbtime1.ptb.de".to_owned(), "10.0.0.123".to_owned()],
+            },
             "the vault is not the prober's to stand for"
         );
-        assert_eq!(super::world("").expect("nothing"), Vec::<Ipv4Addr>::new());
+        assert_eq!(super::world("").expect("nothing"), super::Beyond::default());
         assert!(super::world("resolver\tnine").is_err());
-        assert!(super::world("clock\t10.0.0.1").is_err());
+        assert!(super::world("clock").is_err());
+        assert!(super::world("clock\t").is_err());
+        assert!(super::world("time\t10.0.0.1").is_err());
         assert!(
             super::world("vault\ttpm").is_err(),
             "a TPM is nothing a test hands"

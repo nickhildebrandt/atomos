@@ -59,7 +59,7 @@ leads here:
 | `drivers` | [drivers](drivers.md) | What the named categories need, in one install |
 | every image | [kernel](kernel.md) | `linux-image-amd64`, `systemd-boot-efi`, both microcode packages, and on real hardware the general firmware |
 | every image | [firewall](firewall.md) | `nftables` |
-| every image | [manuals](manuals.md), [time](time.md), [keyboard](keyboard.md) | `man-db`, `chrony`, `console-setup` |
+| every image | [manuals](manuals.md), [time](time.md), [keyboard](keyboard.md) | `man-db`, `chrony` and `ca-certificates`, `console-setup` |
 | `networks` | [networkmanager](networkmanager.md), [dnsmasq](dnsmasq.md) | `network-manager`; `dnsmasq` and `bind9-dnsutils` on a machine that runs a network |
 | `ssh` | [ssh](ssh.md) | `openssh-server` |
 | `system.locale` | [locale](locale.md) | `locales`, when the locale is anything but `C.UTF-8` |

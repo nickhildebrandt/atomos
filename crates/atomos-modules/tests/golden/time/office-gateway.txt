@@ -1,6 +1,32 @@
-== /etc/chrony/conf.d/atomos.conf  file, 0644, 0:0
-# Written by atomos: networks.role, which says which networks are told the clock is here.
+== /etc/chrony/chrony.conf  file, 0644, 0:0
+# Written by atomos: the clock, from servers that prove who they are (time, Q-150), and served where networks.role says this machine runs a network.
 # Changes here are replaced on the next build; change the configuration instead.
+# PTB keeps Germany's legal time and Netnod Sweden's: two servers of each, so that
+# one that lies is outvoted, and an operator whose servers both lie finds no
+# majority. Each proves who it is with NTS.
+server ptbtime1.ptb.de iburst nts
+server ptbtime4.ptb.de iburst nts
+server sth1.nts.netnod.se iburst nts
+server sth2.nts.netnod.se iburst nts
+
+# Nothing that has not proven who it is sets the clock, whoever adds it.
+authselectmode require
+
+# Kept from one start to the next: the cookies NTS agreed on, so that a restart
+# asks for none again, and how fast this machine's clock runs.
+ntsdumpdir /var/lib/chrony
+driftfile /var/lib/chrony/chrony.drift
+# A measurement of the drift this uncertain, in parts per million, is not used.
+maxupdateskew 100.0
+# A clock more than a second off is set at once in the first three updates, and
+# slewed after that.
+makestep 1 3
+# The real-time clock follows every eleven minutes, so that the next boot starts
+# close to the time.
+rtcsync
+leapseclist /usr/share/zoneinfo/leap-seconds.list
+
+# The networks this machine runs are told the clock is here.
 allow 192.168.10.0/24
 
 # Each client is answered at chrony's own rate limit.
@@ -8,6 +34,10 @@ ratelimit
 
 # chronyc reaches chronyd over its Unix socket, as root; no UDP command port.
 cmdport 0
+
+# Read last, and empty on a machine that ships: where a test image adds the
+# authority its world's clock is signed by.
+confdir /etc/chrony/conf.d
 == /etc/systemd/system/chrony.service.d/90-atomos-hardening.conf  file, 0644, 0:0
 # Written by atomos: the hardening of chrony.service (Q-091).
 # Changes here are replaced on the next build; change the configuration instead.

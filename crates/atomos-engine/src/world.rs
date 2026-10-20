@@ -16,6 +16,13 @@
 //! Everything a validator asks of a zone is here: the names' addresses, the
 //! zone's own SOA, NS and DNSKEY, and an NSEC chain over every name, so that a
 //! name or a type that is not there is proven not to be (RFC 4034, RFC 4035).
+//!
+//! And the world's clock (Q-150): the time servers a machine keeps time from
+//! are named in the zone where they are names, and served by the prober with
+//! a certificate for every one of them, which the test world's authority
+//! signs for the run. The authority is made from a seed too, Ed25519 again,
+//! and so is the same certificate at every run, which a test image alone
+//! trusts; chrony's TLS checks an Ed25519 chain as it checks any.
 
 use std::cmp::Ordering;
 use std::fmt::Write as _;
@@ -26,11 +33,28 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 /// the claims' own, so that what they ask and what answers are one list.
 pub use atomos_config::expectations::world::NAMES;
 
+/// Where the world stands the time servers every machine keeps time from by
+/// default: where they stand in the real one.
+use atomos_config::expectations::world::CLOCKS;
+
 /// The name served with its signature broken.
 pub const BOGUS: &str = atomos_config::expectations::world::FORGED.0;
 
 /// The seed of the test world's key: 32 bytes, as Ed25519's are.
 const SEED: &[u8; 32] = b"atomos test world: trust nowhere";
+
+/// The seed of the authority the world's clock is certified by.
+const CLOCK_SEED: &[u8; 32] = b"atomos test world: whose clock? ";
+
+/// Where a time server the world serves by a name it has no address for
+/// stands: TEST-NET-2 (RFC 5737), from its first address on.
+const CLOCKS_FROM: Ipv4Addr = Ipv4Addr::new(198, 51, 100, 1);
+
+/// How long the authority's certificate is valid, by the seconds since 1970
+/// it is valid from and to: from the start of 2026 for a hundred years, the
+/// same at every run.
+const AUTHORITY_FROM: i64 = 1_767_225_600;
+const AUTHORITY_TO: i64 = 4_922_899_200;
 
 /// How long an answer may be kept: an hour, as the world's would be.
 const TTL: u32 = 3600;
@@ -63,6 +87,11 @@ pub struct World {
     pub anchor: String,
     /// The zone as an RFC 1035 master file, for the programs that check it.
     pub master: String,
+    /// What the prober serves the world's clock with: a certificate for
+    /// every time server the machine keeps time from, signed by the test
+    /// world's authority ([`authority`]), and its key -- PEM, the certificate
+    /// first. Empty where the machine names none.
+    pub clock: String,
 }
 
 /// What signing could not do.
@@ -85,13 +114,18 @@ struct Record {
 }
 
 /// The world, signed with the test world's key, valid from a little before
-/// `now` to well after it.
+/// `now` to well after it -- with `clocks`, the time servers the machine
+/// keeps time from, by name or by address: each name in the zone, at the
+/// address the claims' world gives it or at one of TEST-NET-2's, and a
+/// certificate for every one.
 ///
 /// # Errors
 ///
 /// [`Error`] where OpenSSL could not read the key or sign with it.
-pub fn signed(now: SystemTime) -> Result<World, Error> {
-    signed_by(SEED, now)
+pub fn signed(now: SystemTime, clocks: &[String]) -> Result<World, Error> {
+    let mut world = signed_with(SEED, now, &placed(clocks))?;
+    world.clock = clock(now, clocks)?;
+    Ok(world)
 }
 
 /// What a validating dnsmasq in a test image is told to trust: the test
@@ -108,6 +142,16 @@ pub const ANCHOR: &str =
 ///
 /// [`Error`] where OpenSSL could not make the key or sign with it.
 pub fn signed_by(seed: &[u8; 32], now: SystemTime) -> Result<World, Error> {
+    signed_with(seed, now, &[])
+}
+
+/// The world, signed with the key `seed` makes, with the time servers'
+/// names at their addresses besides its own.
+fn signed_with(
+    seed: &[u8; 32],
+    now: SystemTime,
+    clocks: &[(String, Ipv4Addr)],
+) -> Result<World, Error> {
     let key = key_of(seed)?;
     let public = key
         .raw_public_key()
@@ -118,7 +162,7 @@ pub fn signed_by(seed: &[u8; 32], now: SystemTime) -> Result<World, Error> {
     let dnskey = [&[1u8, 1, 3, ALGORITHM][..], &public].concat();
     let tag = key_tag(&dnskey);
 
-    let mut records = named(&dnskey, &public);
+    let mut records = named(&dnskey, &public, clocks);
     chained(&mut records);
     signatures(&mut records, &key, tag, now)?;
 
@@ -156,7 +200,185 @@ pub fn signed_by(seed: &[u8; 32], now: SystemTime) -> Result<World, Error> {
         zone,
         anchor: anchored(&dnskey),
         master,
+        clock: String::new(),
     })
+}
+
+/// Where each time server named by a name stands in the world: at the
+/// address the claims' world gives it, or at the next of [`CLOCKS_FROM`]'s.
+/// One named by its address needs no name, and one the world has a name for
+/// already keeps its address.
+fn placed(clocks: &[String]) -> Vec<(String, Ipv4Addr)> {
+    let mut next = u32::from(CLOCKS_FROM);
+    let mut out: Vec<(String, Ipv4Addr)> = Vec::new();
+    for clock in clocks {
+        let name = clock.to_ascii_lowercase();
+        if name.parse::<Ipv4Addr>().is_ok()
+            || NAMES.iter().any(|(known, _)| *known == name)
+            || out.iter().any(|(placed, _)| *placed == name)
+        {
+            continue;
+        }
+        let address = CLOCKS.iter().find(|(known, _)| *known == name).map_or_else(
+            || {
+                next += 1;
+                Ipv4Addr::from(next - 1)
+            },
+            |(_, address)| Ipv4Addr::from(*address),
+        );
+        out.push((name, address));
+    }
+    out
+}
+
+/// The certificate of the test world's authority, PEM: made from its seed,
+/// and so the same at every run -- what a test image trusts the world's
+/// clock by.
+///
+/// # Errors
+///
+/// [`Error`] where OpenSSL could not make the key or the certificate.
+pub fn authority() -> Result<String, Error> {
+    let key = clock_key()?;
+    let certificate = certified(&key, |builder| {
+        let name = issuer()?;
+        builder.set_subject_name(&name)?;
+        builder.set_issuer_name(&name)?;
+        builder.set_pubkey(&key)?;
+        let serial = openssl::bn::BigNum::from_u32(1)?.to_asn1_integer()?;
+        builder.set_serial_number(&serial)?;
+        let (from, to) = (
+            openssl::asn1::Asn1Time::from_unix(AUTHORITY_FROM)?,
+            openssl::asn1::Asn1Time::from_unix(AUTHORITY_TO)?,
+        );
+        builder.set_not_before(&from)?;
+        builder.set_not_after(&to)?;
+        builder.append_extension(
+            openssl::x509::extension::BasicConstraints::new()
+                .critical()
+                .ca()
+                .pathlen(0)
+                .build()?,
+        )?;
+        builder.append_extension(
+            openssl::x509::extension::KeyUsage::new()
+                .critical()
+                .key_cert_sign()
+                .build()?,
+        )?;
+        let identifier = openssl::x509::extension::SubjectKeyIdentifier::new()
+            .build(&builder.x509v3_context(None, None))?;
+        builder.append_extension(identifier)
+    })
+    .map_err(failed("certifying the world's authority"))?;
+    pem_of(&certificate)
+}
+
+/// The certificate the world's clock serves with, and its key: for every
+/// name and address in `clocks`, from a little before `now` to well after
+/// it, signed by the world's authority. Nothing where `clocks` is empty.
+fn clock(now: SystemTime, clocks: &[String]) -> Result<String, Error> {
+    if clocks.is_empty() {
+        return Ok(String::new());
+    }
+    let signer = clock_key()?;
+    let issued_by = openssl::x509::X509::from_pem(authority()?.as_bytes())
+        .map_err(failed("reading the world's authority"))?;
+    let key = openssl::pkey::PKey::generate_ed25519().map_err(failed("making the clock's key"))?;
+    let since = |moment: SystemTime| {
+        i64::try_from(
+            moment
+                .duration_since(UNIX_EPOCH)
+                .map_or(0, |since| since.as_secs()),
+        )
+        .unwrap_or(i64::MAX)
+    };
+    let certificate = certified(&signer, |builder| {
+        let mut subject = openssl::x509::X509NameBuilder::new()?;
+        subject.append_entry_by_nid(openssl::nid::Nid::COMMONNAME, "atomos test world clock")?;
+        builder.set_subject_name(&subject.build())?;
+        builder.set_issuer_name(issued_by.subject_name())?;
+        builder.set_pubkey(&key)?;
+        let mut serial = openssl::bn::BigNum::new()?;
+        serial.rand(64, openssl::bn::MsbOption::MAYBE_ZERO, false)?;
+        let serial = serial.to_asn1_integer()?;
+        builder.set_serial_number(&serial)?;
+        let (from, to) = (
+            openssl::asn1::Asn1Time::from_unix(since(now - BEFORE))?,
+            openssl::asn1::Asn1Time::from_unix(since(now + AFTER))?,
+        );
+        builder.set_not_before(&from)?;
+        builder.set_not_after(&to)?;
+        builder.append_extension(
+            openssl::x509::extension::BasicConstraints::new()
+                .critical()
+                .build()?,
+        )?;
+        builder.append_extension(
+            openssl::x509::extension::KeyUsage::new()
+                .critical()
+                .digital_signature()
+                .build()?,
+        )?;
+        builder.append_extension(
+            openssl::x509::extension::ExtendedKeyUsage::new()
+                .server_auth()
+                .build()?,
+        )?;
+        let mut names = openssl::x509::extension::SubjectAlternativeName::new();
+        for clock in clocks {
+            if clock.parse::<Ipv4Addr>().is_ok() {
+                names.ip(clock);
+            } else {
+                names.dns(clock);
+            }
+        }
+        let names = names.build(&builder.x509v3_context(Some(&issued_by), None))?;
+        builder.append_extension(names)?;
+        let identifier = openssl::x509::extension::AuthorityKeyIdentifier::new()
+            .keyid(true)
+            .build(&builder.x509v3_context(Some(&issued_by), None))?;
+        builder.append_extension(identifier)
+    })
+    .map_err(failed("certifying the world's clock"))?;
+    let key = key
+        .private_key_to_pem_pkcs8()
+        .map_err(failed("writing the clock's key"))?;
+    Ok(pem_of(&certificate)? + &String::from_utf8_lossy(&key))
+}
+
+/// The key of the world's authority, from its seed.
+fn clock_key() -> Result<openssl::pkey::PKey<openssl::pkey::Private>, Error> {
+    openssl::pkey::PKey::private_key_from_raw_bytes(CLOCK_SEED, openssl::pkey::Id::ED25519)
+        .map_err(failed("making the world's authority's key"))
+}
+
+/// Who the world's authority is, by name.
+fn issuer() -> Result<openssl::x509::X509Name, openssl::error::ErrorStack> {
+    let mut name = openssl::x509::X509NameBuilder::new()?;
+    name.append_entry_by_nid(openssl::nid::Nid::COMMONNAME, "atomos test world")?;
+    Ok(name.build())
+}
+
+/// A certificate version 3, as `fill` makes it, signed with `key`: Ed25519,
+/// which hashes nothing first.
+fn certified(
+    key: &openssl::pkey::PKey<openssl::pkey::Private>,
+    fill: impl FnOnce(&mut openssl::x509::X509Builder) -> Result<(), openssl::error::ErrorStack>,
+) -> Result<openssl::x509::X509, openssl::error::ErrorStack> {
+    let mut builder = openssl::x509::X509Builder::new()?;
+    builder.set_version(2)?;
+    fill(&mut builder)?;
+    builder.sign(key, openssl::hash::MessageDigest::null())?;
+    Ok(builder.build())
+}
+
+/// A certificate as PEM.
+fn pem_of(certificate: &openssl::x509::X509) -> Result<String, Error> {
+    certificate
+        .to_pem()
+        .map(|pem| String::from_utf8_lossy(&pem).into_owned())
+        .map_err(failed("writing a certificate"))
 }
 
 /// The Ed25519 key `seed` is.
@@ -185,8 +407,8 @@ fn failed(what: &'static str) -> impl Fn(openssl::error::ErrorStack) -> Error {
 }
 
 /// The zone's own records -- its SOA, its name server and its key -- and the
-/// names' addresses.
-fn named(dnskey: &[u8], public: &[u8]) -> Vec<Record> {
+/// names' addresses, the time servers' among them.
+fn named(dnskey: &[u8], public: &[u8], clocks: &[(String, Ipv4Addr)]) -> Vec<Record> {
     let mut records = vec![
         Record {
             owner: ".".to_owned(),
@@ -218,7 +440,10 @@ fn named(dnskey: &[u8], public: &[u8]) -> Vec<Record> {
             ),
         },
     ];
-    for (name, address) in NAMES {
+    let clocks = clocks
+        .iter()
+        .map(|(name, address)| (name.as_str(), address.octets()));
+    for (name, address) in NAMES.into_iter().chain(clocks) {
         records.push(Record {
             owner: format!("{name}."),
             kind: A,
@@ -408,9 +633,11 @@ fn hex(bytes: &[u8]) -> String {
 #[cfg(test)]
 mod tests {
     use super::{
-        A, ANCHOR, BOGUS, NSEC, RRSIG, bitmap, canonical, key_tag, signed, signed_by, wire,
+        A, ANCHOR, BOGUS, NSEC, RRSIG, authority, bitmap, canonical, key_tag, placed, signed,
+        signed_by, wire,
     };
     use std::cmp::Ordering;
+    use std::net::Ipv4Addr;
 
     #[test]
     fn names_are_ordered_from_the_root_as_dnssec_orders_them() {
@@ -461,7 +688,7 @@ mod tests {
 
     #[test]
     fn the_world_is_every_name_signed_its_chain_closed_and_its_anchor_its_key() {
-        let world = signed(std::time::SystemTime::now()).expect("signed");
+        let world = signed(std::time::SystemTime::now(), &[]).expect("signed");
         // Every name and the zone's own sets, each with its signature.
         for (owner, kind) in [
             (".", "SOA"),
@@ -532,10 +759,144 @@ mod tests {
     }
 
     #[test]
+    fn the_world_s_authority_is_the_same_certificate_at_every_run() {
+        // What a test image trusts is made once and kept: the authority has
+        // to be the same at every run, written down as its digest.
+        let pem = authority().expect("certified");
+        assert_eq!(authority().expect("again"), pem);
+        let certificate = openssl::x509::X509::from_pem(pem.as_bytes()).expect("a certificate");
+        let digest = super::hex(
+            &certificate
+                .digest(openssl::hash::MessageDigest::sha256())
+                .expect("its digest"),
+        );
+        assert_eq!(digest, AUTHORITY_DIGEST, "{pem}");
+        // Its own, and nobody else's: it signed itself.
+        let key = certificate.public_key().expect("its key");
+        assert!(certificate.verify(&key).expect("checked"));
+    }
+
+    /// The SHA-256 of the world's authority's certificate: what its seed and
+    /// its fixed fields make, held to.
+    const AUTHORITY_DIGEST: &str =
+        "32637e4e7f55f9867a07a1633b7556491e89140ee9329e92c0f72bcb4da86f9f";
+
+    #[test]
+    fn the_world_s_clock_is_certified_for_every_time_server_and_by_the_authority() {
+        let clocks = [
+            "ptbtime1.ptb.de".to_owned(),
+            "clock.example.net".to_owned(),
+            "10.0.0.123".to_owned(),
+        ];
+        let world = signed(std::time::SystemTime::now(), &clocks).expect("signed");
+        let at = world
+            .clock
+            .find("-----BEGIN PRIVATE KEY-----")
+            .expect("the key after the certificate");
+        let certificate =
+            openssl::x509::X509::from_pem(&world.clock.as_bytes()[..at]).expect("a certificate");
+        let key = openssl::pkey::PKey::private_key_from_pem(&world.clock.as_bytes()[at..])
+            .expect("a key");
+        assert!(
+            certificate.public_key().expect("its key").public_eq(&key),
+            "the key is the certificate's"
+        );
+        // Every server by the name or the address it is asked by.
+        let names: Vec<String> = certificate
+            .subject_alt_names()
+            .expect("names")
+            .iter()
+            .map(|name| {
+                name.dnsname().map_or_else(
+                    || {
+                        let octets: [u8; 4] = name
+                            .ipaddress()
+                            .expect("an address")
+                            .try_into()
+                            .expect("IPv4");
+                        Ipv4Addr::from(octets).to_string()
+                    },
+                    str::to_owned,
+                )
+            })
+            .collect();
+        assert_eq!(names, clocks);
+        // Signed by the authority a test image trusts, and valid now.
+        let authority =
+            openssl::x509::X509::from_pem(authority().expect("certified").as_bytes()).expect("it");
+        let mut store = openssl::x509::store::X509StoreBuilder::new().expect("a store");
+        store.add_cert(authority).expect("trusted");
+        let store = store.build();
+        let mut context = openssl::x509::X509StoreContext::new().expect("a context");
+        let chain = openssl::stack::Stack::new().expect("a chain");
+        assert!(
+            context
+                .init(
+                    &store,
+                    &certificate,
+                    &chain,
+                    openssl::x509::X509StoreContextRef::verify_cert
+                )
+                .expect("checked"),
+            "{}",
+            world.clock
+        );
+        // The names in the zone, each where the world places it; the address
+        // needs none.
+        for (owner, address) in [
+            ("ptbtime1.ptb.de.", "192.53.103.108"),
+            ("clock.example.net.", "198.51.100.1"),
+        ] {
+            assert!(
+                world
+                    .master
+                    .lines()
+                    .any(|line| line == format!("{owner}\t3600\tIN\tA\t{address}")),
+                "{owner} in:\n{}",
+                world.master
+            );
+        }
+        assert!(!world.master.contains("10.0.0.123"), "{}", world.master);
+        // And a machine that keeps time from nothing has no clock.
+        assert_eq!(
+            signed(std::time::SystemTime::now(), &[])
+                .expect("signed")
+                .clock,
+            ""
+        );
+    }
+
+    #[test]
+    fn a_time_server_is_placed_once_where_the_world_has_it_or_in_test_net_2() {
+        let clocks: Vec<String> = [
+            "sth2.nts.netnod.se",
+            "a.example",
+            "A.Example",
+            "a.root-servers.net",
+            "b.example",
+            "192.0.2.9",
+        ]
+        .iter()
+        .map(|clock| (*clock).to_owned())
+        .collect();
+        assert_eq!(
+            placed(&clocks),
+            [
+                (
+                    "sth2.nts.netnod.se".to_owned(),
+                    Ipv4Addr::new(194, 58, 207, 74)
+                ),
+                ("a.example".to_owned(), Ipv4Addr::new(198, 51, 100, 1)),
+                ("b.example".to_owned(), Ipv4Addr::new(198, 51, 100, 2)),
+            ]
+        );
+    }
+
+    #[test]
     fn what_the_prober_is_handed_breaks_the_bogus_name_s_signature_and_nothing_else() {
         // Every record the same, in the same order, but the one signature,
         // which is the honest one with its last byte turned.
-        let world = signed(std::time::SystemTime::now()).expect("signed");
+        let world = signed(std::time::SystemTime::now(), &[]).expect("signed");
         let served: Vec<&str> = world.zone.lines().collect();
         let broken: Vec<&&str> = served
             .iter()
@@ -588,7 +949,7 @@ mod tests {
         // One key signs it all, a combined signing key, which `-z` tells it
         // to take as the zone's signing key though it is flagged an entry
         // point.
-        let world = signed(std::time::SystemTime::now()).expect("signed");
+        let world = signed(std::time::SystemTime::now(), &[]).expect("signed");
         let file = std::env::temp_dir().join(format!("atomos-world-{}.zone", std::process::id()));
         std::fs::write(&file, &world.master).expect("a writable temporary directory");
         let out = std::process::Command::new("dnssec-verify")

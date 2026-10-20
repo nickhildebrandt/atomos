@@ -60,7 +60,7 @@ each field:
 | `ssh` | [ssh](ssh.md), [systemd-unit](systemd-unit.md) | `/etc/ssh/sshd_config.d/10-atomos.conf`, and a drop-in for `sshd-keygen.service` |
 | `firewall`, and every image | [firewall](firewall.md) | `/etc/nftables.conf` |
 | every image, at each package install | [apt](apt.md) | `/etc/apt/sources.list.d/debian.sources`, `/etc/dpkg/dpkg.cfg.d/99-atomos`, `/etc/apt/apt.conf.d/99-atomos.conf` |
-| every image | [hardening](hardening.md), [time](time.md) | `/etc/sysctl.d/90-atomos.conf`, `/etc/modprobe.d/90-atomos-blocklist.conf`, `/etc/chrony/conf.d/atomos.conf` |
+| every image | [hardening](hardening.md), [time](time.md) | `/etc/sysctl.d/90-atomos.conf`, `/etc/modprobe.d/90-atomos-blocklist.conf`, `/etc/chrony/chrony.conf` |
 
 ## Prerequisites
 

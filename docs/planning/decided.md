@@ -626,12 +626,25 @@ machine runs.
 
 - **NTS by default** (Q-150): PTB and Netnod, at least three sources; a `time:`
   field for others; plain NTP forbidden but for an explicit opt-out, which
-  warns at every build.
+  warns at every build. **Built**: `ptbtime1` and `ptbtime4.ptb.de`,
+  `sth1` and `sth2.nts.netnod.se` — two of each operator, so that one server
+  that lies is outvoted and an operator that lies finds no majority —
+  `time.servers` in their place and `time.nts: false`
+  ([`time-without-nts`](../warnings/time-without-nts.md)); chrony told to
+  select no source that has not proven who it is (`authselectmode require`),
+  whoever adds one; Debian's pool and its plain-NTP DHCP servers gone with
+  Debian's `chrony.conf`. Claimed on the machine and proven by chrony as
+  machine and world, the world's clock served by the prober with a
+  certificate of the test world's authority (Q-243 and Q-244 ask what is
+  left).
 - **The network's own time server first** (Q-190): every machine first tries
   the server its network names by DHCP, over NTS; the YAML's servers are the
   fallback, and the YAML says so. DHCP names an address and not whether it
   speaks NTS: NTS is tried at that address and the YAML's servers taken where
-  it fails. atomos serves its own clients NTS only. Plain NTP is never used.
+  it fails. atomos serves its own clients NTS only. Plain NTP is never used. What
+  tells chrony at every change of network is asked first (Q-243); serving NTS
+  waits for the certificates Caddy hands out (W5), and until then a machine
+  that runs a network serves it plain NTP.
 - **dnsmasq validates DNSSEC** (Q-151): `dnssec-check-unsigned` off, the time
   check after the clock is set, its cost measured; an opt-out warns.
   **Built for a machine that serves networks**: against Debian's root
