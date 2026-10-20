@@ -43,7 +43,7 @@ use std::sync::{Arc, Mutex};
 use atomos_keyring::credentials::{self, TABLES};
 use atomos_keyring::kept::{self, Kept, MARKS, Place};
 use atomos_keyring::secrets::{self, TABLE};
-use atomos_keyring::{VAULT, give, keep, networkmanager, peer};
+use atomos_keyring::{VAULT, give, issue, keep, networkmanager, peer};
 use atomos_vault::Vault;
 
 /// Where the answer to a question for the passphrase comes to: the keyring's
@@ -257,10 +257,29 @@ fn answer(
         UnixListener::bind(give::SOCKET).map_err(|error| Failure::Socket(give::SOCKET, error))?;
     let keeping =
         UnixListener::bind(keep::SOCKET).map_err(|error| Failure::Socket(keep::SOCKET, error))?;
+    // The internal CA's intermediate, issued afresh at every start where a
+    // unit is to be given it (Q-201). Without it that unit is given nothing,
+    // and the rest is answered as ever.
+    let issued = match issue::issued(&table, &vault, std::time::SystemTime::now()) {
+        Ok(issued) => {
+            if !issued.is_empty() {
+                eprintln!(
+                    "<6>atomos-keyring: issued the internal CA's servers' intermediate for this \
+                     boot"
+                );
+            }
+            issued
+        }
+        Err(why) => {
+            eprintln!("<3>atomos-keyring: {why}");
+            issue::Issued::new()
+        }
+    };
     let giver = give::Giver {
         table: table.clone(),
         vault: Arc::clone(&vault),
         kept: Arc::clone(&kept),
+        issued,
         user: give::ROOT,
         unit_of: peer::unit_of,
     };

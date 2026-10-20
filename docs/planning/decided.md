@@ -226,9 +226,9 @@ whether a certificate is Let's Encrypt's or the internal CA's is said per
 service, no longer derived from exposure alone —
 [round 14](#certificates-and-acme).
 
-**Planned:** [the reverse proxy and the internal CA](reverse-proxy.md), in six
-steps; what a service's `reachable_from` means once the proxy is there is
-Q-161.
+**Planned:** [Caddy, ACME and the internal CA](reverse-proxy.md), in seven
+steps, round 14's W5; what a service's `reachable_from` means once the proxy is
+there is Q-161's.
 
 **1a, 2a, 3a.**
 
@@ -598,6 +598,10 @@ machine runs.
   replaces Q-134's offline root. `atomos vault ca --renew` makes a new root
   before the old one ends; a claim fails sixty days before it does. **Set it
   and forget it**: everything sustains itself where it can, and that is tested.
+  **Built**: the root, its certificate and its key in the vault as `ca_root`;
+  the keyring issues the servers' intermediate from it at every start, for the
+  units a table gives it to; `--renew`. The claim comes with Caddy, the first
+  unit given it ([the plan](reverse-proxy.md)).
 - **Key strength** (Q-202): Secure Boot RSA-2048 — UEFI obliges firmware to
   that size only, and a larger one can keep a machine from booting; the
   internal CA P-384 instead of P-256; TLS 1.3 only for Caddy and PostgreSQL;

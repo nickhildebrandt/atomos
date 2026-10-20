@@ -202,6 +202,7 @@ dependencies = [
  "atomos-image",
  "atomos-vault",
  "dbus",
+ "openssl",
  "rustix",
  "secrecy",
  "thiserror",

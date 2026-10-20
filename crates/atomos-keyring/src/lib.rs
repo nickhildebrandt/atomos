@@ -32,6 +32,7 @@ pub const LINKED: [&str; 5] = [
 
 pub mod credentials;
 pub mod give;
+pub mod issue;
 pub mod keep;
 pub mod kept;
 pub mod networkmanager;

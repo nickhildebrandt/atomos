@@ -1,0 +1,315 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The internal CA (Q-134, as Q-201 changed it), held to what OpenSSL makes of
+//! it: a root kept in the vault whole, a servers' intermediate issued from it
+//! that verifies against it, names under the instance's domain and no others,
+//! and the lifetimes Q-162 and Q-201 give them.
+
+use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::time::{Duration, SystemTime};
+
+use atomos_vault::authority::{INTERMEDIATE_DAYS, Issued, ROOT_DAYS, Root};
+use openssl::asn1::Asn1Time;
+use openssl::ec::{EcGroup, EcKey};
+use openssl::hash::MessageDigest;
+use openssl::nid::Nid;
+use openssl::pkey::PKey;
+use openssl::x509::extension::{ExtendedKeyUsage, SubjectAlternativeName};
+use openssl::x509::{X509, X509Builder, X509NameBuilder};
+use secrecy::ExposeSecret as _;
+
+const DOMAIN: &str = "office.example.com";
+
+fn made() -> Root {
+    Root::made("gateway", DOMAIN, SystemTime::now()).expect("a root")
+}
+
+#[test]
+fn the_root_is_kept_whole_and_read_back_as_it_was() {
+    let root = made();
+    let entry = root.entry().expect("written");
+    let text = String::from_utf8(entry.expose_secret().clone()).expect("text");
+    assert!(text.starts_with(&format!("domain {DOMAIN}\n-----BEGIN CERTIFICATE-----\n")));
+    assert!(text.contains("-----BEGIN PRIVATE KEY-----\n"), "PKCS #8");
+    let read = Root::read(entry.expose_secret()).expect("read");
+    assert_eq!(read.domain(), DOMAIN);
+    assert_eq!(
+        read.certificate().expect("its certificate"),
+        root.certificate().expect("its certificate")
+    );
+    // Nothing printed of either key.
+    for shown in [
+        format!("{root:?}"),
+        format!("{:?}", read.servers(SystemTime::now()).expect("issued")),
+    ] {
+        assert!(!shown.contains("PRIVATE KEY"), "{shown}");
+    }
+}
+
+#[test]
+fn what_is_not_a_root_is_refused_with_what_is_wrong() {
+    let (one, other) = (made(), made());
+    let entry =
+        String::from_utf8(one.entry().expect("written").expose_secret().clone()).expect("text");
+    let other_key = String::from_utf8(other.entry().expect("written").expose_secret().clone())
+        .expect("text")
+        .split_once("-----BEGIN PRIVATE KEY-----")
+        .map(|(_, key)| format!("-----BEGIN PRIVATE KEY-----{key}"))
+        .expect("a key");
+    let with_another_key = format!(
+        "{}{other_key}",
+        entry
+            .split_once("-----BEGIN PRIVATE KEY-----")
+            .map(|(head, _)| head)
+            .expect("a head")
+    );
+    for (what, bytes, says) in [
+        ("not text", vec![0xff, 0xfe], "not text"),
+        (
+            "one line",
+            b"domain office.example.com".to_vec(),
+            "one line",
+        ),
+        (
+            "no domain",
+            entry.replacen("domain ", "realm ", 1).into_bytes(),
+            "names no domain",
+        ),
+        (
+            "no key",
+            entry
+                .split_once("-----BEGIN PRIVATE KEY-----")
+                .map(|(head, _)| head.as_bytes().to_vec())
+                .expect("a head"),
+            "the root's key",
+        ),
+        (
+            "another root's key",
+            with_another_key.into_bytes(),
+            "not its certificate's",
+        ),
+    ] {
+        let error = Root::read(&bytes).expect_err(what).to_string();
+        assert!(error.contains(says), "{what}: {error}");
+    }
+}
+
+#[test]
+fn two_roots_share_nothing_and_each_boot_issues_another_intermediate() {
+    let (one, other) = (made(), made());
+    assert_ne!(
+        one.certificate().expect("one"),
+        other.certificate().expect("other")
+    );
+    let (first, second) = (
+        one.servers(SystemTime::now()).expect("issued"),
+        one.servers(SystemTime::now()).expect("issued again"),
+    );
+    assert_ne!(first.certificate(), second.certificate());
+    assert_ne!(first.key().expose_secret(), second.key().expose_secret());
+}
+
+// --- what OpenSSL makes of it ----------------------------------------------
+
+/// A directory of its own, gone again afterwards.
+struct Scratch(PathBuf);
+
+impl Scratch {
+    fn new(name: &str) -> Self {
+        let path =
+            std::env::temp_dir().join(format!("atomos-authority-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&path);
+        std::fs::create_dir_all(&path).expect("a scratch directory");
+        Self(path)
+    }
+
+    fn file(&self, name: &str, contents: &str) -> PathBuf {
+        let path = self.0.join(name);
+        std::fs::write(&path, contents).expect("written");
+        path
+    }
+}
+
+impl Drop for Scratch {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+/// What `openssl` says, and whether it was content.
+fn openssl(arguments: &[&str], files: &[&Path]) -> (bool, String) {
+    let out = Command::new("openssl")
+        .args(arguments)
+        .args(files)
+        .output()
+        .expect("openssl is installed; the mechanism stage checks for it");
+    (
+        out.status.success(),
+        format!(
+            "{}{}",
+            String::from_utf8_lossy(&out.stdout),
+            String::from_utf8_lossy(&out.stderr)
+        ),
+    )
+}
+
+/// A server's leaf for `name`, signed by the intermediate `by`, as Caddy
+/// signs one: its name as the name it serves.
+fn leaf(by: &Issued, name: &str) -> String {
+    let issuing = PKey::private_key_from_pem(by.key().expose_secret().as_bytes())
+        .expect("the intermediate's key");
+    let issuer = X509::from_pem(by.certificate().as_bytes()).expect("its certificate");
+    let key = PKey::from_ec_key(
+        EcKey::generate(&EcGroup::from_curve_name(Nid::X9_62_PRIME256V1).expect("P-256"))
+            .expect("a key"),
+    )
+    .expect("a key");
+    let mut subject = X509NameBuilder::new().expect("a name");
+    subject
+        .append_entry_by_nid(Nid::COMMONNAME, name)
+        .expect("a name");
+    let subject = subject.build();
+    let mut builder = X509Builder::new().expect("a builder");
+    builder.set_version(2).expect("v3");
+    builder.set_subject_name(&subject).expect("named");
+    builder
+        .set_issuer_name(issuer.subject_name())
+        .expect("issued");
+    builder.set_pubkey(&key).expect("its key");
+    let (before, after) = (
+        Asn1Time::days_from_now(0).expect("now"),
+        Asn1Time::days_from_now(30).expect("later"),
+    );
+    builder.set_not_before(&before).expect("from");
+    builder.set_not_after(&after).expect("until");
+    let names = SubjectAlternativeName::new()
+        .dns(name)
+        .build(&builder.x509v3_context(Some(&issuer), None))
+        .expect("a name");
+    builder.append_extension(names).expect("named");
+    builder
+        .append_extension(
+            ExtendedKeyUsage::new()
+                .server_auth()
+                .build()
+                .expect("a purpose"),
+        )
+        .expect("for it");
+    builder
+        .sign(&issuing, MessageDigest::sha384())
+        .expect("signed");
+    String::from_utf8(builder.build().to_pem().expect("PEM")).expect("text")
+}
+
+#[test]
+#[ignore = "an oracle: needs openssl, and the mechanism stage runs it"]
+fn openssl_verifies_the_servers_against_the_root_read_back_from_the_vault() {
+    // What the keyring does at boot: the root read from its entry, the
+    // servers' intermediate issued from it.
+    let root = Root::read(made().entry().expect("written").expose_secret()).expect("read");
+    let servers = root.servers(SystemTime::now()).expect("issued");
+    let scratch = Scratch::new("chain");
+    let root_file = scratch.file("root.pem", &root.certificate().expect("its certificate"));
+    let intermediate = scratch.file("servers.pem", servers.certificate());
+    let (ok, said) = openssl(&["verify", "-CAfile"], &[&root_file, &intermediate]);
+    assert!(ok, "{said}");
+    // P-384 and SHA-384 throughout (Q-202), each key its certificate's.
+    for (name, certificate, key) in [
+        (
+            "root",
+            root.certificate().expect("its certificate"),
+            String::from_utf8(root.entry().expect("written").expose_secret().clone())
+                .expect("text"),
+        ),
+        (
+            "servers",
+            servers.certificate().to_owned(),
+            servers.key().expose_secret().to_owned(),
+        ),
+    ] {
+        let certificate = scratch.file(&format!("{name}.crt"), &certificate);
+        let (_, text) = openssl(&["x509", "-noout", "-text", "-in"], &[&certificate]);
+        assert!(text.contains("ASN1 OID: secp384r1"), "{name}: {text}");
+        assert!(
+            text.contains("Signature Algorithm: ecdsa-with-SHA384"),
+            "{name}: {text}"
+        );
+        let key = scratch.file(&format!("{name}.key"), &key);
+        let (_, of_certificate) = openssl(&["x509", "-noout", "-pubkey", "-in"], &[&certificate]);
+        let (_, of_key) = openssl(&["pkey", "-pubout", "-in"], &[&key]);
+        assert_eq!(of_certificate, of_key, "{name}");
+    }
+    let (_, text) = openssl(&["x509", "-noout", "-subject", "-in"], &[&intermediate]);
+    assert!(text.contains("atomos gateway servers"), "{text}");
+}
+
+#[test]
+#[ignore = "an oracle: needs openssl, and the mechanism stage runs it"]
+fn openssl_holds_the_servers_to_the_domain() {
+    let root = made();
+    let servers = root.servers(SystemTime::now()).expect("issued");
+    let scratch = Scratch::new("names");
+    let root_file = scratch.file("root.pem", &root.certificate().expect("its certificate"));
+    let by = scratch.file("servers.pem", servers.certificate());
+    let verify = |file: &str, name: &str| {
+        let leaf = scratch.file(file, &leaf(&servers, name));
+        openssl(
+            &["verify", "-purpose", "sslserver", "-CAfile"],
+            &[&root_file, Path::new("-untrusted"), &by, &leaf],
+        )
+    };
+    let (ok, said) = verify("ours.pem", "grafana.office.example.com");
+    assert!(ok, "a name under the domain: {said}");
+    let (ok, said) = verify("theirs.pem", "bank.example.net");
+    assert!(
+        !ok && said.contains("permitted subtree violation"),
+        "{said}"
+    );
+}
+
+#[test]
+#[ignore = "an oracle: needs openssl, and the mechanism stage runs it"]
+fn openssl_reads_the_lifetimes_q_162_and_q_201_give() {
+    let day = 86_400;
+    let scratch = Scratch::new("lifetimes");
+    // `-checkend n` succeeds when the certificate is still good n seconds
+    // from now.
+    let good_for = |name: &str, certificate: &str, days: i64| {
+        let file = scratch.file(&format!("{name}.pem"), certificate);
+        let check = |seconds: i64| {
+            openssl(
+                &["x509", "-noout", "-checkend", &seconds.to_string(), "-in"],
+                &[&file],
+            )
+            .0
+        };
+        assert!(check((days - 1) * day), "{name} is good for {days} days");
+        assert!(!check((days + 1) * day), "{name} is good for no longer");
+    };
+    let root = made();
+    good_for(
+        "root",
+        &root.certificate().expect("its certificate"),
+        ROOT_DAYS,
+    );
+    good_for(
+        "servers",
+        root.servers(SystemTime::now())
+            .expect("issued")
+            .certificate(),
+        INTERMEDIATE_DAYS,
+    );
+    // An intermediate never outlives its root: one made ten years less a
+    // hundred days ago ends in a hundred days, and so does what it issues.
+    let made_long_ago = SystemTime::now()
+        - Duration::from_secs(u64::try_from((ROOT_DAYS - 100) * day).expect("positive"));
+    let old = Root::made("gateway", DOMAIN, made_long_ago).expect("an old root");
+    good_for(
+        "servers of an old root",
+        old.servers(SystemTime::now())
+            .expect("issued")
+            .certificate(),
+        100,
+    );
+}

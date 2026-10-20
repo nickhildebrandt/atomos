@@ -22,7 +22,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use atomos_vault::Vault;
-use secrecy::ExposeSecret as _;
+use secrecy::{ExposeSecret as _, SecretBox};
 
 use crate::credentials::Table;
 use crate::kept::Kept;
@@ -43,6 +43,9 @@ pub struct Giver {
     pub vault: Arc<Vault>,
     /// The machine's runtime vault.
     pub kept: Arc<Mutex<Kept>>,
+    /// What the keyring issued when it started: the internal CA's
+    /// intermediate, where the table gives it.
+    pub issued: crate::issue::Issued,
     /// The user systemd sets a unit's credentials up as: [`ROOT`] -- or,
     /// where a test is the one asking, the test's.
     pub user: u32,
@@ -113,15 +116,22 @@ fn give(stream: &mut UnixStream, giver: &Giver) -> Result<String, String> {
     let entry = giver.table.given(unit, credential).ok_or_else(|| {
         format!("{unit} asked for its credential {credential}, which no entry is for")
     })?;
-    let secret = {
+    let secret = if let Some(issued) = giver.issued.get(entry) {
+        SecretBox::new(Box::new(issued.expose_secret().clone()))
+    } else if crate::issue::issues(entry) {
+        return Err(format!(
+            "{unit}'s credential {credential} is the internal CA's {entry}, which was not \
+             issued: the journal said why when the keyring started"
+        ));
+    } else {
         let kept = giver.kept.lock().unwrap_or_else(PoisonError::into_inner);
         if kept.holds(entry) {
             kept.get(entry)
         } else {
             giver.vault.get(entry)
         }
-    }
-    .map_err(|error| format!("{unit}'s credential {credential}: {error}"))?;
+        .map_err(|error| format!("{unit}'s credential {credential}: {error}"))?
+    };
     stream
         .write_all(secret.expose_secret())
         .map_err(|error| format!("{unit}'s credential {credential} was not taken: {error}"))?;

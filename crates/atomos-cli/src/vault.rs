@@ -185,6 +185,14 @@ pub(crate) fn set(config: &Path, entry: &str, asking: &Asking, output: &Output) 
     // passphrase, the key derived from it and the secret, is a person asked
     // for all three for nothing.
     atomos_vault::usable_name(entry).context("naming the entry")?;
+    // The CA's names are made by `vault ca` alone: a root set by hand is one
+    // nothing checked is a root.
+    if entry.starts_with("ca_") {
+        anyhow::bail!(
+            "{entry:?} begins with ca_, and every such name is the internal CA's: `atomos vault \
+             ca` makes its root, and the keyring issues the rest from it"
+        );
+    }
     asking.ready(&["the passphrase", &format!("the secret for {entry:?}")])?;
     let passphrase = Asking::secret("the vault's passphrase")?;
     let secret = Asking::secret(&format!("the secret for {entry:?}"))?;
@@ -301,30 +309,24 @@ pub(crate) fn wireguard(
     Ok(())
 }
 
-/// The vault entry the servers' intermediate's key is (Q-134).
-pub(crate) const CA_SERVERS: &str = "ca_servers";
+/// Where the root's certificate goes beside the configuration's other keys:
+/// what a device is given to trust.
+const CA_ROOT_FILE: &str = "ca-root.crt";
 
-/// The internal CA's files in the keys directory: each certificate, and the
-/// two private keys that never leave it -- the root's, and the clients'
-/// intermediate's, which signs each person's certificate at build time.
-const CA_FILES: [&str; 5] = [
-    "ca-root.crt",
-    "ca-root.key",
-    "ca-servers.crt",
-    "ca-clients.crt",
-    "ca-clients.key",
-];
-
-/// Make the internal CA (Q-134): a root and two intermediates, the servers'
-/// intermediate's key into the vault, everything else beside the
-/// configuration's other keys.
+/// Make the internal CA's root (Q-134, as Q-201 changed it): its certificate
+/// and key into the vault as one entry, from which the keyring issues the
+/// intermediates at every boot, and its certificate beside the
+/// configuration's other keys -- or, with `renew`, a new one in place of the
+/// one the vault holds.
 ///
 /// # Errors
 ///
-/// If the configuration has no domain, if there is a CA already -- every
-/// client that trusts its root would stop trusting a new one -- or if the
-/// vault or the files cannot be written.
-pub(crate) fn ca(config: &Path, asking: &Asking, output: &Output) -> Result<()> {
+/// If the configuration has no domain, if there is a root already and
+/// `renew` was not asked -- every device that trusts it would refuse a new
+/// one -- or if the vault or the file cannot be written.
+pub(crate) fn ca(config: &Path, renew: bool, asking: &Asking, output: &Output) -> Result<()> {
+    use atomos_vault::authority::{ENTRY, INTERMEDIATE_DAYS, ROOT_DAYS, Root};
+
     let path = &existing(config)?;
     let display = config.display().to_string();
     let source = crate::reading::hand_written(config)?;
@@ -337,77 +339,69 @@ pub(crate) fn ca(config: &Path, asking: &Asking, output: &Output) -> Result<()> 
         );
     };
     let keys = crate::material::beside(config);
-    let there: Vec<String> = CA_FILES
-        .iter()
-        .map(|file| keys.join(file))
-        .filter(|file| file.exists())
-        .map(|file| file.display().to_string())
-        .chain(
-            names(path)?
-                .into_iter()
-                .filter(|entry| entry == CA_SERVERS)
-                .map(|entry| format!("{entry} in {}", path.display())),
-        )
-        .collect();
-    if !there.is_empty() {
-        anyhow::bail!(
-            "{display} has an internal CA already -- {} -- and every client that trusts its \
-             root would refuse a new one",
-            there.join(", ")
-        );
+    let there = names(path)?.into_iter().any(|entry| entry == ENTRY);
+    match (there, renew) {
+        (true, false) => anyhow::bail!(
+            "{display} has an internal CA already -- {ENTRY} in {} -- and every device that \
+             trusts its root would refuse a new one: `--renew` makes one in its place, before \
+             the old one ends, and every device has to trust the new one then",
+            path.display()
+        ),
+        (false, true) => anyhow::bail!(
+            "{display} has no internal CA to renew -- there is no {ENTRY} in {}: `atomos vault \
+             ca {display}` makes one",
+            path.display()
+        ),
+        _ => {}
     }
     asking.ready(&["the passphrase"])?;
     let passphrase = Asking::secret("the vault's passphrase")?;
-    let authority = atomos_engine::authority::Authority::made(
-        &parsed.name.value,
-        &domain,
-        std::time::SystemTime::now(),
-    )?;
+    let root = Root::made(&parsed.name.value, &domain, std::time::SystemTime::now())?;
 
-    let route = output.route(format!("Make the internal CA for {domain}"));
+    let route = output.route(if renew {
+        format!("Renew the internal CA for {domain}")
+    } else {
+        format!("Make the internal CA for {domain}")
+    });
     let opening = route.add("Open the vault (Argon2id)");
-    let storing = route.add(format!("Store the servers' key as {CA_SERVERS}"));
+    let storing = route.add(format!("Store the root as {ENTRY}"));
     let writing = route.add("Seal and write the vault");
-    let keeping = route.add(format!("Write the rest to {}", keys.display()));
+    let keeping = route.add(format!("Write its certificate to {}", keys.display()));
     route.plan();
     let mut vault = route.run(opening, || open(path, &passphrase))?;
     route.run(storing, || {
-        let bytes = SecretBox::new(Box::new(authority.servers.key().as_bytes().to_vec()));
-        vault.put(CA_SERVERS, &bytes).context("putting it in")
+        vault.put(ENTRY, &root.entry()?).context("putting it in")
     })?;
     route.run(writing, || write(path, &vault))?;
     route.run(keeping, || {
-        for (file, contents, mode) in [
-            ("ca-root.crt", authority.root.certificate(), 0o644),
-            ("ca-root.key", authority.root.key(), 0o600),
-            ("ca-servers.crt", authority.servers.certificate(), 0o644),
-            ("ca-clients.crt", authority.clients.certificate(), 0o644),
-            ("ca-clients.key", authority.clients.key(), 0o600),
-        ] {
-            if !crate::material::keep_file(&keys, file, contents, mode)? {
-                anyhow::bail!(
-                    "{} appeared while the CA was being made; the vault holds the new \
-                     servers' key as {CA_SERVERS}, which nothing else of this CA is kept \
-                     beside: take it out with `atomos vault remove {display} {CA_SERVERS}` \
-                     and make the CA again",
-                    keys.join(file).display()
-                );
-            }
+        let certificate = root.certificate()?;
+        if renew {
+            crate::material::replace_file(&keys, CA_ROOT_FILE, &certificate, 0o644)
+        } else if crate::material::keep_file(&keys, CA_ROOT_FILE, &certificate, 0o644)? {
+            Ok(())
+        } else {
+            anyhow::bail!(
+                "{} is there already, and the vault holds a new root as {ENTRY}, which it is \
+                 not the certificate of: take it away and run this again with `--renew`",
+                keys.join(CA_ROOT_FILE).display()
+            )
         }
-        Ok(())
     })?;
 
-    let mut summary = Summary::new("Internal CA made");
+    let mut summary = Summary::new(if renew {
+        "Internal CA renewed"
+    } else {
+        "Internal CA made"
+    });
     summary.row(["Vault", &path.display().to_string()]);
-    summary.row(["Entry", CA_SERVERS]);
+    summary.row(["Entry", ENTRY]);
     summary.row(["Names", &format!("{domain} and below")]);
-    summary.row(["Root", &keys.join("ca-root.crt").display().to_string()]);
+    summary.row(["Root", &keys.join(CA_ROOT_FILE).display().to_string()]);
     summary.row([
         "Good for",
         &format!(
-            "{} days, each intermediate {}",
-            atomos_engine::authority::ROOT_DAYS,
-            atomos_engine::authority::INTERMEDIATE_DAYS
+            "{ROOT_DAYS} days; each machine issues its intermediates at every boot, for \
+             {INTERMEDIATE_DAYS} days at most"
         ),
     ]);
     output.summary(&summary);

@@ -269,12 +269,17 @@ enum Secrets {
         /// The configuration whose secrets these are.
         config: PathBuf,
     },
-    /// Make the internal CA: a root and two intermediates, the servers'
-    /// intermediate's key into the vault, the rest beside the configuration's
-    /// other keys -- the root's key never anywhere else.
+    /// Make the internal CA's root: its certificate and key into the vault,
+    /// where the keyring issues the intermediates from it at every boot, and
+    /// its certificate beside the configuration's other keys, for the devices
+    /// that are to trust it.
     Ca {
         /// The configuration whose CA this is.
         config: PathBuf,
+        /// Replace the root the vault holds with a new one, before the old one
+        /// ends: every device then has to trust the new one.
+        #[arg(long)]
+        renew: bool,
     },
     /// Make the server key of a `WireGuard` access: the private half into the
     /// vault, the public half beside the configuration's other keys.
@@ -379,7 +384,7 @@ fn run(cli: &Cli, output: &Output) -> Result<()> {
                 Secrets::Wireguard { config, network } => {
                     vault::wireguard(config, network, &asking, output)
                 }
-                Secrets::Ca { config } => vault::ca(config, &asking, output),
+                Secrets::Ca { config, renew } => vault::ca(config, *renew, &asking, output),
             }
         }
         Command::Settings { what } => match what {

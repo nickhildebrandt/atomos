@@ -297,6 +297,22 @@ pub(crate) fn keep_file(directory: &Path, file: &str, contents: &str, mode: u32)
     write(&directory.join(file), contents.as_bytes(), mode)
 }
 
+/// One file of `contents` at `mode`, in place of the one that is there: the
+/// internal CA's root certificate when it is renewed. Whole or not at all --
+/// written beside it and renamed over it.
+///
+/// # Errors
+///
+/// If the directory or the file cannot be made, or the rename fails.
+pub(crate) fn replace_file(directory: &Path, file: &str, contents: &str, mode: u32) -> Result<()> {
+    make(directory)?;
+    let partial = directory.join(format!("{file}.partial"));
+    let _ = std::fs::remove_file(&partial);
+    write(&partial, contents.as_bytes(), mode)?;
+    std::fs::rename(&partial, directory.join(file))
+        .with_context(|| format!("putting {} in place", directory.join(file).display()))
+}
+
 /// The directory, at 0700, made if it is not there.
 fn make(directory: &Path) -> Result<()> {
     use std::os::unix::fs::DirBuilderExt as _;

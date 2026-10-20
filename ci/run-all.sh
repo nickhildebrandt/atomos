@@ -2085,9 +2085,12 @@ stage_mechanism() {
         "atomos-engine:dpkg:dpkg_orders_versions_as_this_does"
         # The bill of materials, read by SPDX's own tools (Q-084).
         "atomos-engine:pyspdxtools:pyspdxtools_reads_the_sbom_as_valid_spdx"
-        # The internal CA's certificates, read by OpenSSL: the chain, the names
-        # it may vouch for, each intermediate's purpose and lifetime (Q-134).
+        # Secure Boot's keys as OpenSSL makes them: a pair that is not one is
+        # refused before anything is signed, and an image is signed once (Q-163).
         "atomos-engine:openssl:openssl_"
+        # The internal CA's root and the intermediates the keyring issues
+        # from it, held to what OpenSSL makes of them (Q-201).
+        "atomos-vault:openssl:openssl_"
         # A UKI signed for Secure Boot, checked by sbverify as firmware checks
         # it, against a db key OpenSSL makes for the occasion (Q-137).
         "atomos-engine:openssl sbverify:sbverify_"

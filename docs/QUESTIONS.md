@@ -175,7 +175,7 @@ the number meaningful, because code comments and documents refer to them.
 | Q-159 | The prober with the real client files, `--peer`, or keys of the test's own; every key and artifact a build makes is tested. Decided, not built — [decided](planning/decided.md#wireguard) |
 | Q-160 | Whether clients reach each other is a property of the network (Q-199); on a wire, the switch's job. Built — [the networks](modules/networks.md), [WireGuard](modules/wireguard.md) |
 | Q-161 | Web services through Caddy on 443, 80 redirecting, their own port closed; `proxied: false` for an own service that is not HTTP. Decided, not built — [decided](planning/decided.md#exposure) |
-| Q-162 | The root ten years, the intermediates a year at most; `atomos vault ca --renew`; a claim sixty days before; set it and forget it. Decided, not built — [decided](planning/decided.md#certificates-and-acme) |
+| Q-162 | The root ten years, the intermediates a year at most; `atomos vault ca --renew`; a claim sixty days before; set it and forget it. **Built** but for the claim, which comes with Caddy — [decided](planning/decided.md#certificates-and-acme) |
 | Q-163 | Secure Boot keys made with OpenSSL; the crypto rule: the widespread standard, never home-made. Decided, not built — [decided](planning/decided.md#keys) |
 | Q-164 | Unsigned without keys, warned at every build; keys only by `atomos keys secure-boot`. Decided, not built — [decided](planning/decided.md#keys) |
 | Q-165 | Debian's `dbus` on every image. Decided, not built — [decided](planning/decided.md#the-system) |
@@ -214,7 +214,7 @@ the number meaningful, because code comments and documents refer to them.
 | Q-198 | (P-21) The keys beside the configuration; `--keys` for an image; what could not be checked named. Decided, not built — [decided](planning/decided.md#keys) |
 | Q-199 | (P-22) `clients: together \| isolated` per network, `together` by default; no VPN network. Built — [the networks](modules/networks.md) |
 | Q-200 | (P-23) No `tls: own`; the exposure rules instead. Decided, not built — [decided](planning/decided.md#exposure) |
-| Q-201 | (P-24) The CA's root in the vault on the machine; the intermediates issued at every boot. Decided, not built — [decided](planning/decided.md#certificates-and-acme) |
+| Q-201 | (P-24) The CA's root in the vault on the machine; the intermediates issued at every boot. **Built**: `atomos vault ca` makes the root into the vault as `ca_root`, the keyring issues the servers' intermediate at every start for the units a table gives it to; Caddy takes it with W5's step 2 — [decided](planning/decided.md#certificates-and-acme), [the plan](planning/reverse-proxy.md) |
 | Q-202 | (P-25) The key strengths; Caddy the one ACME client; Pebble in tests, ZeroSSL in reserve, an expiry watch, CAA checked. Decided, not built — [decided](planning/decided.md#certificates-and-acme) |
 | Q-203 | (P-26) Debian's OpenSSL, dynamically linked. Decided, not built — [decided](planning/decided.md#dependencies) |
 | Q-204 | (P-27) OpenSSL everywhere; rustls goes. Decided, not built — [decided](planning/decided.md#dependencies) |

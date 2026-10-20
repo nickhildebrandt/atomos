@@ -14,6 +14,7 @@ use std::sync::{Arc, Mutex};
 
 use atomos_keyring::credentials::Table;
 use atomos_keyring::give::{self, Giver};
+use atomos_keyring::issue::{self, Issued};
 use atomos_keyring::keep::{self, Keeper};
 use atomos_keyring::kept::{self, Kept, Place};
 use atomos_vault::{Cost, Runtime, Vault};
@@ -194,6 +195,7 @@ fn systemd_is_given_a_unit_s_credential_and_nobody_else_is() {
             table: table(),
             vault: Arc::clone(&vault),
             kept: Arc::clone(&kept),
+            issued: Issued::new(),
             user,
             unit_of,
         };
@@ -302,4 +304,96 @@ fn a_unit_the_table_names_hands_over_what_is_kept_once() {
         b"the host key"
     );
     let _ = std::fs::remove_dir_all(at);
+}
+
+#[test]
+fn a_unit_the_table_names_is_given_the_intermediate_issued_at_start() {
+    // Q-201: from the root in the vault, at every start, and to the unit the
+    // table gives it -- the root's certificate beside it.
+    use atomos_vault::authority::{ENTRY, Root};
+
+    let mut vault = a_vault();
+    let root =
+        Root::made("gw", "office.example.com", std::time::SystemTime::now()).expect("a root");
+    vault
+        .put(ENTRY, &root.entry().expect("written"))
+        .expect("put");
+    let mut table = Table::default();
+    table
+        .read(
+            "caddy",
+            "give\tcaddy.service\troot.pem\tca_root_certificate\n\
+             give\tcaddy.service\tservers.pem\tca_servers_certificate\n\
+             give\tcaddy.service\tservers.key\tca_servers_key\n",
+        )
+        .expect("a table");
+    let issued = issue::issued(&table, &vault, std::time::SystemTime::now()).expect("issued");
+    assert_eq!(issued.len(), 3);
+
+    let at = directory("issued");
+    let socket = at.join("give");
+    let listener = UnixListener::bind(&socket).expect("bound");
+    let vault = Arc::new(vault);
+    let giver = Giver {
+        table,
+        vault: Arc::clone(&vault),
+        kept: Arc::new(Mutex::new(
+            Kept::open(
+                Place::Memory,
+                vault.runtime_key().expect("a key"),
+                &vault,
+                None,
+            )
+            .expect("a runtime vault"),
+        )),
+        issued,
+        user: rustix::process::getuid().as_raw(),
+        unit_of: |_| Some("caddy.service".to_owned()),
+    };
+    std::thread::spawn(move || give::serve(&listener, &giver));
+    let caddy_has = |credential: &str| {
+        String::from_utf8(asked_as_systemd(&socket, "caddy.service", credential)).expect("text")
+    };
+    let (root_pem, servers_pem, key_pem) = (
+        caddy_has("root.pem"),
+        caddy_has("servers.pem"),
+        caddy_has("servers.key"),
+    );
+    assert_eq!(root_pem, root.certificate().expect("its certificate"));
+    let root_certificate = openssl::x509::X509::from_pem(root_pem.as_bytes()).expect("a root");
+    let servers = openssl::x509::X509::from_pem(servers_pem.as_bytes()).expect("an intermediate");
+    assert!(
+        servers
+            .verify(&root_certificate.public_key().expect("its key"))
+            .expect("checked"),
+        "signed by the root"
+    );
+    let key = openssl::pkey::PKey::private_key_from_pem(key_pem.as_bytes()).expect("a key");
+    assert!(servers.public_key().expect("its key").public_eq(&key));
+    let _ = std::fs::remove_dir_all(at);
+}
+
+#[test]
+fn nothing_is_issued_for_nobody_and_nothing_from_no_root() {
+    use atomos_vault::authority::SERVERS_KEY;
+
+    // A table that gives none of the CA's names: no key made.
+    let vault = a_vault();
+    assert!(
+        issue::issued(&table(), &vault, std::time::SystemTime::now())
+            .expect("nothing to issue")
+            .is_empty()
+    );
+    // One that does, and a vault with no root: said, with what to do.
+    let mut asking = Table::default();
+    asking
+        .read(
+            "caddy",
+            &format!("give\tcaddy.service\tservers.key\t{SERVERS_KEY}\n"),
+        )
+        .expect("a table");
+    let why = issue::issued(&asking, &vault, std::time::SystemTime::now())
+        .expect_err("no root to issue from");
+    assert!(why.contains("`atomos vault ca`"), "{why}");
+    assert!(issue::issues(SERVERS_KEY) && !issue::issues("api_token"));
 }

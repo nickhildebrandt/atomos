@@ -503,7 +503,7 @@ fn a_wireguard_server_key_is_made_once_into_the_vault_and_beside_the_keys() {
 }
 
 #[test]
-fn an_internal_ca_is_made_once_its_servers_key_into_the_vault() {
+fn an_internal_ca_is_a_root_in_the_vault_made_once_and_renewed_on_purpose() {
     use std::os::unix::fs::PermissionsExt as _;
 
     let at = workspace("ca");
@@ -516,40 +516,58 @@ fn an_internal_ca_is_made_once_its_servers_key_into_the_vault() {
     .expect("a configuration");
     let (ok, said) = run(&at, &["vault", "init", "gw.atomos.yaml"], &[PHRASE, PHRASE]);
     assert!(ok, "{said}");
+    // Renewing what is not there is not making it.
+    let (ok, said) = run(
+        &at,
+        &["--yes", "vault", "ca", "gw.atomos.yaml", "--renew"],
+        &[PHRASE],
+    );
+    assert!(
+        !ok && said.contains("has no internal CA to renew"),
+        "{said}"
+    );
 
     let (ok, said) = run(&at, &["--yes", "vault", "ca", "gw.atomos.yaml"], &[PHRASE]);
     assert!(ok, "{said}");
     assert!(said.contains("office.example.com and below"), "{said}");
-    // The servers' key in the vault, by its name.
+    // The root in the vault, its key with it: the keyring issues the
+    // intermediates from it at every boot (Q-201).
     let (ok, listed) = run(&at, &["vault", "list", "gw.atomos.yaml"], &[]);
-    assert!(ok && listed.contains("ca_servers"), "{listed}");
-    // Beside the other keys: the certificates for anybody, the two keys
-    // that never reach a machine for the operator alone -- and no servers'
-    // key, which is the vault's.
+    assert!(ok && listed.contains("ca_root"), "{listed}");
+    // Beside the other keys its certificate alone, for the devices that are
+    // to trust it -- no key.
     let kept = at.join("gw.atomos.keys");
-    for (file, mode) in [
-        ("ca-root.crt", 0o644),
-        ("ca-root.key", 0o600),
-        ("ca-servers.crt", 0o644),
-        ("ca-clients.crt", 0o644),
-        ("ca-clients.key", 0o600),
-    ] {
-        let metadata = std::fs::metadata(kept.join(file)).unwrap_or_else(|_| panic!("{file}"));
-        assert_eq!(metadata.permissions().mode() & 0o777, mode, "{file}");
-    }
-    assert!(!kept.join("ca-servers.key").exists());
+    let metadata = std::fs::metadata(kept.join("ca-root.crt")).expect("the root's certificate");
+    assert_eq!(metadata.permissions().mode() & 0o777, 0o644);
+    let names: Vec<String> = std::fs::read_dir(&kept)
+        .expect("the keys")
+        .flatten()
+        .map(|entry| entry.file_name().to_string_lossy().into_owned())
+        .collect();
+    assert_eq!(names, ["ca-root.crt"], "nothing else, and no key");
     let root = std::fs::read_to_string(kept.join("ca-root.crt")).expect("the root");
+    assert!(root.starts_with("-----BEGIN CERTIFICATE-----\n"), "{root}");
 
-    // Once: every client trusts the root.
+    // Once: every device trusts the root.
     let (ok, again) = run(&at, &["--yes", "vault", "ca", "gw.atomos.yaml"], &[PHRASE]);
     assert!(
-        !ok && again.contains("has an internal CA already"),
+        !ok && again.contains("has an internal CA already") && again.contains("--renew"),
         "{again}"
     );
     assert_eq!(
         std::fs::read_to_string(kept.join("ca-root.crt")).expect("still there"),
         root
     );
+    // Renewed on purpose: another root, in the vault and beside the keys.
+    let (ok, said) = run(
+        &at,
+        &["--yes", "vault", "ca", "gw.atomos.yaml", "--renew"],
+        &[PHRASE],
+    );
+    assert!(ok && said.contains("Internal CA renewed"), "{said}");
+    let renewed = std::fs::read_to_string(kept.join("ca-root.crt")).expect("the new root");
+    assert_ne!(renewed, root);
+    assert!(!kept.join("ca-root.crt.partial").exists());
 }
 
 #[test]

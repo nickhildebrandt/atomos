@@ -17,6 +17,16 @@ systemd for the credentials of the units it starts — `sshd`'s host key,
 something to keep ([decision 0033](../decisions/0033-the-runtime-vault.md)) —
 each as the tables the build wrote say, and nobody else.
 
+And it is the internal CA on the machine (Q-201). Where a table gives a unit one
+of the CA's names — `ca_root_certificate`, `ca_servers_certificate`,
+`ca_servers_key` — the keyring reads the root from the vault's `ca_root` when
+it starts and issues the servers' intermediate from it afresh: a year at most
+and never past the root, a new key at every start, nothing stored and nothing
+renewed by hand. A vault with no root is said in the journal, at error level,
+naming `atomos vault ca`, and the unit asking for those names is given nothing;
+everything else is answered as ever. The code that issues is the vault crate's
+(`atomos_vault::authority`), which `atomos vault ca` makes the root with too.
+
 ## Its unit
 
 `/etc/systemd/system/atomos-keyring.service`, written by the build: root — what
