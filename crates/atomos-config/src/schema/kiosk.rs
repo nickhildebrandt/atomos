@@ -8,8 +8,8 @@
 //!
 //! - **What.** A web page, `url` -- on the network, or served on the machine
 //!   itself by a service it names with `service` -- shown by Chromium in kiosk
-//!   mode, which goes nowhere but the page's own origin and the ones `allow`
-//!   lists. Or **any application**, `command`, installed as `packages` and
+//!   mode, which goes nowhere but the page's own origin and what `allow`
+//!   lists, and not to what `deny` lists (Q-153, Q-194). Or **any application**, `command`, installed as `packages` and
 //!   `files` put it there.
 //! - **On what.** `display: weston`, the default: Weston's kiosk shell, on
 //!   Wayland -- nothing atomos ships brings an X server (§12c). Or `display:
@@ -53,10 +53,17 @@ pub struct Kiosk {
     #[serde(default)]
     pub command: Option<Spanned<Vec<String>>>,
 
-    /// The origins a page may go to besides its own: absolute `http` or
-    /// `https` addresses, without a path.
+    /// Where a page may go besides its own origin: `https://intranet.example.com`,
+    /// `https://*.example.com` for a domain and every name under it,
+    /// `https://example.com/docs/` for the addresses whose path starts so.
     #[serde(default)]
     pub allow: Vec<Spanned<String>>,
+
+    /// Where it may not go, though `allow` or its own origin would let it:
+    /// the same form. The entry that says the most about an address decides
+    /// it, and where an allowing and a denying one say as much, it is denied.
+    #[serde(default)]
+    pub deny: Vec<Spanned<String>>,
 
     /// What it is shown on.
     #[serde(default)]
@@ -102,6 +109,179 @@ impl Kiosk {
     }
 }
 
+/// An entry of `allow` or `deny`, read: what it says about which addresses,
+/// and how much (Q-153, Q-194).
+///
+/// Its meanings are Chromium's own, so that the browser's policy says what
+/// the list says, entry for entry: a host with `*.` is that host and every
+/// name under it; one without is that host alone; a path is a prefix of the
+/// address's, character for character -- `/docs` is `/docs2` too, and
+/// `/docs/` the directory. The port is the scheme's own where none is written.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Listed {
+    /// `http` or `https`.
+    pub scheme: String,
+    /// The host, in lower case, without `*.`.
+    pub host: String,
+    /// Whether every name under the host is meant as well: `*.example.com`.
+    pub below: bool,
+    /// The port.
+    pub port: u16,
+    /// The prefix of the path; empty for every path.
+    pub path: String,
+}
+
+impl Listed {
+    /// An entry as the configuration writes it, which the check step has let
+    /// through as an address; or what it cannot say.
+    ///
+    /// # Errors
+    ///
+    /// What the entry cannot be, in a phrase: a wildcard anywhere but before
+    /// the host, or before a host that is a single name or an address; a
+    /// query or a fragment; who logs in.
+    pub fn read(text: &str) -> Result<Self, &'static str> {
+        let (scheme, rest) = text
+            .split_once("://")
+            .ok_or("not an http or https address")?;
+        if rest.contains(['?', '#']) {
+            return Err("a query or a fragment, which no entry can say");
+        }
+        let (authority, path) = rest.find('/').map_or((rest, ""), |at| rest.split_at(at));
+        if authority.contains('@') {
+            return Err("who logs in, which is not where a page goes");
+        }
+        let (host, port) = match authority.rsplit_once(':') {
+            Some((host, port)) if !port.contains(']') => {
+                (host, port.parse::<u16>().map_err(|_| "not a port")?)
+            }
+            _ => (authority, if scheme == "https" { 443 } else { 80 }),
+        };
+        let (below, host) = host
+            .strip_prefix("*.")
+            .map_or((false, host), |rest| (true, rest));
+        if host.contains('*') || path.contains('*') {
+            return Err("a wildcard anywhere but before the host");
+        }
+        if below
+            && (!host.contains('.')
+                || host.starts_with('[')
+                || host.parse::<std::net::Ipv4Addr>().is_ok())
+        {
+            return Err("a wildcard before a single name or an address");
+        }
+        Ok(Self {
+            scheme: scheme.to_ascii_lowercase(),
+            host: host.to_ascii_lowercase(),
+            below,
+            port,
+            // `/` alone is every path, as nothing after the host is.
+            path: if path == "/" {
+                String::new()
+            } else {
+                path.to_owned()
+            },
+        })
+    }
+
+    /// Whether it says anything about `address`, read the same way.
+    fn covers(&self, address: &Self) -> bool {
+        self.scheme == address.scheme
+            && self.port == address.port
+            && (self.host == address.host
+                || (self.below
+                    && address
+                        .host
+                        .strip_suffix(&self.host)
+                        .is_some_and(|name| name.ends_with('.'))))
+            && address.path.starts_with(&self.path)
+    }
+
+    /// How much it says, as Chromium weighs it: the longer host first, a
+    /// host alone before the same host with what is under it, then the longer
+    /// path.
+    fn weight(&self) -> (usize, bool, usize) {
+        (self.host.len(), !self.below, self.path.len())
+    }
+
+    /// The entry as Chromium's address filter writes it: a leading dot is
+    /// the host alone, and the port is always written, so that no other port
+    /// is meant.
+    #[must_use]
+    pub fn as_filter(&self) -> String {
+        format!(
+            "{}://{}{}:{}{}",
+            self.scheme,
+            if self.below { "" } else { "." },
+            self.host,
+            self.port,
+            self.path
+        )
+    }
+}
+
+impl Listed {
+    /// The host as Chromium's list of hosts it does not upgrade to `https`
+    /// writes it: `[*.]` before it for every name under it too.
+    #[must_use]
+    pub fn as_plain_host(&self) -> String {
+        format!("{}{}", if self.below { "[*.]" } else { "" }, self.host)
+    }
+}
+
+/// Where a kiosk's page may go: its own origin and `allow`, less `deny`, and
+/// nothing else.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Rules {
+    /// What allows, its own origin first.
+    pub allow: Vec<Listed>,
+    /// What denies.
+    pub deny: Vec<Listed>,
+}
+
+impl Rules {
+    /// The kiosk's, where it shows a page. Entries the check step refused are
+    /// not among them.
+    #[must_use]
+    pub fn of(kiosk: &Kiosk) -> Option<Self> {
+        let origin = kiosk.origin()?;
+        let read = |entries: &[Spanned<String>]| -> Vec<Listed> {
+            entries
+                .iter()
+                .filter_map(|entry| Listed::read(&entry.value).ok())
+                .collect()
+        };
+        Some(Self {
+            allow: Listed::read(&origin)
+                .into_iter()
+                .chain(read(&kiosk.allow))
+                .collect(),
+            deny: read(&kiosk.deny),
+        })
+    }
+
+    /// Whether the page may go to `address`: the entry that says the most
+    /// about it decides, a denying one where an allowing one says as much,
+    /// and with none it may not.
+    #[must_use]
+    pub fn allows(&self, address: &str) -> bool {
+        let Ok(address) = Listed::read(address.split(['?', '#']).next().unwrap_or_default()) else {
+            return false;
+        };
+        let most = |entries: &[Listed]| {
+            entries
+                .iter()
+                .filter(|entry| entry.covers(&address))
+                .map(Listed::weight)
+                .max()
+        };
+        match (most(&self.allow), most(&self.deny)) {
+            (Some(allowing), Some(denying)) => allowing > denying,
+            (allowing, _) => allowing.is_some(),
+        }
+    }
+}
+
 /// The origin of an address the check step has let through: everything before
 /// its path, query or fragment.
 #[must_use]
@@ -133,24 +313,26 @@ pub(super) fn validate(path: &str, kiosk: &Kiosk) -> Result<(), ConfigError> {
     if let Some(url) = &kiosk.url {
         address(path, url, "kiosk.url")?;
     }
-    for allowed in &kiosk.allow {
-        address(path, allowed, "kiosk.allow")?;
-        let rest = allowed.value.split_once("://").map_or("", |(_, rest)| rest);
-        let after = rest.find(['/', '?', '#']).map_or("", |at| &rest[at..]);
-        if !after.is_empty() && after != "/" {
-            return Err(crate::error::Invalid {
-                path: path.to_owned(),
-                location: at(allowed),
-                field: "kiosk.allow".to_owned(),
-                problem: "an address with a path, where an origin is allowed".to_owned(),
-                expected: "a scheme, a host and a port if not the scheme's: \
-                           https://cdn.example.com"
-                    .to_owned(),
-                found: format!("{:?}", allowed.value),
-                remedy: "a kiosk is allowed whole sites, not parts of them; write the origin"
-                    .to_owned(),
+    for (entries, field) in [(&kiosk.allow, "kiosk.allow"), (&kiosk.deny, "kiosk.deny")] {
+        for entry in entries {
+            address(path, entry, field)?;
+            if let Err(problem) = Listed::read(&entry.value) {
+                return Err(crate::error::Invalid {
+                    path: path.to_owned(),
+                    location: at(entry),
+                    field: field.to_owned(),
+                    problem: problem.to_owned(),
+                    expected: "a scheme, a host -- `*.` before it for every name under it \
+                               too -- a port if not the scheme's, and the start of a path: \
+                               https://*.example.com/docs/"
+                        .to_owned(),
+                    found: format!("{:?}", entry.value),
+                    remedy: "an entry says which addresses, by their host and the start of \
+                             their path, and nothing else"
+                        .to_owned(),
+                }
+                .at());
             }
-            .at());
         }
     }
     if let Some(command) = &kiosk.command {

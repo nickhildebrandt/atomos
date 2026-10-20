@@ -378,3 +378,202 @@ fn a_kiosk_that_waits_for_its_service_waits() {
         "{waiting}"
     );
 }
+
+// --- where the page may go, asked of Chromium ---------------------------
+
+/// What answers every address the browser is sent to in the oracle below:
+/// a page that says it is this one, or -- at `/redirect?to=` -- a redirect
+/// to another address.
+const ORACLE_PAGE: &str = "atomos-kiosk-oracle-page";
+
+/// Serve [`ORACLE_PAGE`] and redirects on the loopback until the test ends.
+fn served() -> u16 {
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("a port on the loopback");
+    let port = listener.local_addr().expect("its address").port();
+    // A thread a connection, and none waited on for long: the browser opens
+    // connections it sends nothing on.
+    std::thread::spawn(move || {
+        for stream in listener.incoming().flatten() {
+            std::thread::spawn(move || answer(&stream));
+        }
+    });
+    port
+}
+
+/// Answer one request on `stream`, as [`served`] says -- and anything that
+/// is no request, a TLS handshake for an `https` address among it, with a
+/// refusal, which the browser fails on at once.
+fn answer(stream: &std::net::TcpStream) {
+    use std::io::{Read as _, Write as _};
+    let _ = stream.set_read_timeout(Some(std::time::Duration::from_secs(2)));
+    let mut reading = stream;
+    let mut request = Vec::new();
+    let mut buffer = [0_u8; 4096];
+    while !request.windows(4).any(|end| end == b"\r\n\r\n") {
+        match reading.read(&mut buffer) {
+            Ok(0) | Err(_) => break,
+            Ok(read) => request.extend_from_slice(&buffer[..read]),
+        }
+        if !request.starts_with(b"GET ") {
+            break;
+        }
+    }
+    let head = String::from_utf8_lossy(&request);
+    let target = head
+        .strip_prefix("GET ")
+        .and_then(|rest| rest.split_whitespace().next());
+    let answer = match target.map(|target| target.split_once("/redirect?to=")) {
+        None => {
+            "HTTP/1.1 400 Bad Request\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".to_owned()
+        }
+        Some(Some((_, to))) => format!(
+            "HTTP/1.1 302 Found\r\nLocation: {to}\r\nContent-Length: 0\r\nConnection: \
+             close\r\n\r\n"
+        ),
+        Some(None) => format!(
+            "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: {}\r\nConnection: \
+             close\r\n\r\n{ORACLE_PAGE}",
+            ORACLE_PAGE.len()
+        ),
+    };
+    let mut writing = stream;
+    let _ = writing.write_all(answer.as_bytes());
+}
+
+/// What the browser made of each address, under `policy`, every name it
+/// looks up answered by the loopback at `port`: `blocked`, `loaded`, or the
+/// error it failed with. In a user and mount namespace of the test's own,
+/// with a file system in memory laid over `/etc/chromium`, where Debian's
+/// build reads the administrator's policies, and a home of its own, where
+/// it keeps its profile and its crash reports: nothing of the machine's own
+/// browser is touched. The policy is the build's but for one line: headless
+/// Chromium hands back the page it loaded through its developer tools,
+/// which the kiosk's policy takes away -- without them it waits for ever.
+fn asked_of_chromium(policy: &str, port: u16, addresses: &[&str]) -> Vec<String> {
+    let file =
+        std::env::temp_dir().join(format!("atomos-kiosk-policy-{}.json", std::process::id()));
+    std::fs::write(&file, policy).expect("a writable temporary directory");
+    let script = format!(
+        "set -u\n\
+         mount -t tmpfs tmpfs /etc/chromium\n\
+         mkdir -p /etc/chromium/policies/managed\n\
+         grep -v '\"DeveloperToolsAvailability\"' \"$0\" > /etc/chromium/policies/managed/atomos-kiosk.json\n\
+         home=$(mktemp -d)\n\
+         export HOME=\"$home\" XDG_CONFIG_HOME=\"$home/config\" XDG_CACHE_HOME=\"$home/cache\"\n\
+         for address in \"$@\"; do\n\
+           dom=$(timeout 20 chromium --headless=new --no-sandbox --user-data-dir=\"$home/profile\" \
+             --host-resolver-rules='MAP * 127.0.0.1:{port}' --disable-background-networking \
+             --disable-breakpad --disable-crash-reporter --no-first-run --disable-gpu \
+             --dump-dom \"$address\" 2>\"$home/said\" </dev/null)\n\
+           failed=$(grep -o 'Page load failed: net::[A-Z_]*' \"$home/said\" | sed 's/.*net:://')\n\
+           case \"$failed:$dom\" in\n\
+             ERR_BLOCKED_BY_ADMINISTRATOR:*) echo blocked ;;\n\
+             :*{ORACLE_PAGE}*) echo loaded ;;\n\
+             *) echo \"${{failed:-nothing}}\" ;;\n\
+           esac\n\
+         done\n\
+         rm -rf \"$home\"\n"
+    );
+    let out = std::process::Command::new("unshare")
+        .args([
+            "--map-root-user",
+            "--mount",
+            "--pid",
+            "--fork",
+            "--kill-child",
+            "--mount-proc",
+            "sh",
+            "-c",
+            &script,
+        ])
+        .arg(&file)
+        .args(addresses)
+        .output()
+        .expect("unshare and chromium are installed; the mechanism stage checks for them");
+    let _ = std::fs::remove_file(&file);
+    String::from_utf8(out.stdout)
+        .expect("text")
+        .lines()
+        .map(str::to_owned)
+        .collect()
+}
+
+#[test]
+#[ignore = "an oracle: needs Chromium and a user namespace, and the mechanism stage runs it"]
+fn chromium_goes_where_the_kiosk_s_list_says_and_nowhere_else() {
+    // Q-153, Q-194: the list's precedence is Chromium's own, entry for entry,
+    // but for one thing -- where an allowing and a denying entry say as much,
+    // the list denies and Chromium would allow, so the build leaves the
+    // allowing one out. Every address below is asked of the browser itself
+    // under the policy the build wrote, and what it does is what
+    // `Rules::allows` says: blocked where denied, reached where allowed --
+    // an `https` address reaches the loopback's plain server and fails on
+    // its handshake, which is past every check of the policy -- and a
+    // redirect blocked where it leads somewhere denied.
+    use atomos_config::schema::kiosk::Rules;
+    let port = served();
+    for rest in [
+        "  allow: ['https://*.example.com', https://cdn.other.org/assets/, \
+         'http://*.example.com']\n  deny: [https://intranet.example.com/admin/, \
+         'https://*.ads.example.com', https://example.com, http://www.example.com/private/]\n",
+        "  allow: [https://tie.example.com, http://tie.example.com]\n  deny: \
+         [https://tie.example.com/, http://tie.example.com/]\n",
+    ] {
+        let source = format!(
+            "name: lobby\nusers:\n  - name: kiosk\n    service: true\nkiosk:\n  user: kiosk\n  \
+             url: https://intranet.example.com/lobby\n{rest}"
+        );
+        let image = build(&source, &Recording::default());
+        let policy = text(&image, POLICY);
+        let rules = Rules::of(
+            &parse("kiosk.yaml", &source)
+                .expect("the case parses")
+                .kiosk
+                .expect("a kiosk")
+                .value,
+        )
+        .expect("a page");
+        let addresses = [
+            "https://intranet.example.com/lobby",
+            "https://intranet.example.com/admin/users",
+            "https://intranet.example.com/administrator",
+            "https://www.example.com/",
+            "https://a.b.example.com/x",
+            "https://example.com/",
+            "https://ads.example.com/",
+            "https://x.ads.example.com/",
+            "https://cdn.other.org/assets/app.js",
+            "https://cdn.other.org/other",
+            "https://www.example.com:8443/",
+            "https://unlisted.org/",
+            "https://intranet.example.com/admin/?page=2",
+            "https://tie.example.com/page",
+            "http://tie.example.com/page",
+            "http://www.example.com/page",
+            "http://www.example.com/private/x",
+            "http://www.example.com/redirect?to=http://www.example.com/page",
+            "http://www.example.com/redirect?to=http://www.example.com/private/x",
+            "http://www.example.com/redirect?to=http://unlisted.org/",
+        ];
+        let said = asked_of_chromium(&policy, port, &addresses);
+        assert_eq!(said.len(), addresses.len(), "{said:?}");
+        for (address, what) in addresses.iter().zip(&said) {
+            // Through a redirect, both ends.
+            let allowed = rules.allows(address)
+                && address
+                    .split_once("/redirect?to=")
+                    .is_none_or(|(_, to)| rules.allows(to));
+            let reached = matches!(what.as_str(), "loaded" | "ERR_SSL_PROTOCOL_ERROR");
+            assert!(
+                what == "blocked" || reached,
+                "{address}: Chromium neither blocked nor reached it: {what}\n{policy}"
+            );
+            assert_eq!(
+                reached,
+                allowed,
+                "{address}: the list says {}, Chromium {what}\n{policy}",
+                if allowed { "allowed" } else { "denied" }
+            );
+        }
+    }
+}

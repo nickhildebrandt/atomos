@@ -2025,6 +2025,9 @@ stage_mechanism() {
         "atomos-modules:/usr/sbin/chronyd:chronyd_reads"
         "atomos-modules:/usr/sbin/sshd ssh-keygen:sshd_reads"
         "atomos-modules:/usr/sbin/NetworkManager:networkmanager_reads"
+        # Where a kiosk's page may go, asked of Chromium itself under the
+        # policy a build writes, in a namespace of its own (Q-153, Q-194).
+        "atomos-modules:chromium unshare:chromium_goes_where"
         # The profiles a machine's networks become, read back by NetworkManager's
         # own tool, which needs neither root nor a daemon (Q-052).
         "atomos-settings:nmcli:nmcli_reads_every_profile_as_written"

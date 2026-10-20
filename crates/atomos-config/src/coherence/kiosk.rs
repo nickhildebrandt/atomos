@@ -5,7 +5,7 @@
 
 use super::Anchor;
 use crate::error::{ConfigError, Contradiction, Location};
-use crate::schema::kiosk::{Display, Kiosk};
+use crate::schema::kiosk::{Display, Kiosk, Rules};
 use crate::schema::{Config, Spanned, at as location};
 
 /// Every check about the kiosk.
@@ -17,12 +17,32 @@ pub(super) fn validate(path: &str, config: &Config) -> Result<(), ConfigError> {
     let kiosk = &kiosk.value;
     it_shows_one_thing(path, kiosk, block)?;
     what_it_shows_goes_with_what_it_is_shown_on(path, kiosk)?;
+    its_own_page_is_allowed(path, kiosk)?;
     it_runs_as_one_account(path, kiosk, block)?;
     if let Some(user) = &kiosk.user {
         it_runs_as_a_service_user(path, config, user)?;
     }
     what_it_waits_for_is_declared(path, config, kiosk)?;
     Ok(())
+}
+
+/// The page a kiosk shows is one it may go to: a `deny` that covers it
+/// leaves a kiosk that shows nothing but the browser's refusal.
+fn its_own_page_is_allowed(path: &str, kiosk: &Kiosk) -> Result<(), ConfigError> {
+    let (Some(url), Some(rules)) = (&kiosk.url, Rules::of(kiosk)) else {
+        return Ok(());
+    };
+    if rules.allows(&url.value) {
+        return Ok(());
+    }
+    Err(refused(
+        path,
+        "the page the kiosk shows is one `deny` keeps it from",
+        (location(url), "kiosk.url", "the page it shows"),
+        "the entry of `deny` that says the most about an address decides it, and here one \
+         says more about the page than its own origin does; narrow it, or allow the page's \
+         path in `allow`",
+    ))
 }
 
 /// One contradiction about the kiosk, at one place.
@@ -72,16 +92,18 @@ fn what_it_shows_goes_with_what_it_is_shown_on(
     path: &str,
     kiosk: &Kiosk,
 ) -> Result<(), ConfigError> {
-    if kiosk.url.is_none()
-        && let Some(allowed) = kiosk.allow.first()
-    {
-        return Err(refused(
-            path,
-            "origins are allowed to a kiosk that shows no page",
-            (location(allowed), "kiosk.allow", "where a page may go"),
-            "`allow` lists where a page may go besides its own origin; an application goes \
-             where it goes. Leave it out, or show a page with `url`",
-        ));
+    for (entries, field) in [(&kiosk.allow, "kiosk.allow"), (&kiosk.deny, "kiosk.deny")] {
+        if kiosk.url.is_none()
+            && let Some(listed) = entries.first()
+        {
+            return Err(refused(
+                path,
+                "where a page may go, for a kiosk that shows no page",
+                (location(listed), field, "where a page may go"),
+                "`allow` and `deny` say where a page may go besides its own origin; an \
+                 application goes where it goes. Leave them out, or show a page with `url`",
+            ));
+        }
     }
     if kiosk.url.is_some()
         && let Some(display) = &kiosk.display

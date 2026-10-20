@@ -2931,7 +2931,21 @@ fn a_kiosk_shows_one_thing_on_what_it_can_be_shown_on() {
         ("  display: weston\n", "the kiosk shows nothing"),
         (
             "  command: [/usr/bin/foot]\n  allow: [https://cdn.example.com]\n",
-            "origins are allowed to a kiosk that shows no page",
+            "where a page may go, for a kiosk that shows no page",
+        ),
+        (
+            "  command: [/usr/bin/foot]\n  deny: [https://cdn.example.com]\n",
+            "where a page may go, for a kiosk that shows no page",
+        ),
+        // Its own page denied: by a wildcard over its domain that says no
+        // less than its origin, and by a path that says more.
+        (
+            "  url: https://intranet.example.com/lobby\n  deny: [\"https://intranet.example.com\"]\n",
+            "the page the kiosk shows is one `deny` keeps it from",
+        ),
+        (
+            "  url: https://intranet.example.com/lobby\n  deny: [\"https://intranet.example.com/lob\"]\n",
+            "the page the kiosk shows is one `deny` keeps it from",
         ),
         (
             "  url: https://example.com/\n  display: console\n",

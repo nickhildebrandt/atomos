@@ -8,8 +8,8 @@ freely:
 
 - **A page**: **Weston**, in its kiosk shell, runs from a unit of atomos's as the
   account, in a login session on the first console; in it **Chromium**, in kiosk
-  mode, shows the page — and goes nowhere but the page's origin and the ones
-  `allow` lists. **Or an application**: Weston again, with the command in it
+  mode, shows the page — and goes nowhere but the page's origin and what
+  `allow` lists, and not to what `deny` lists. **Or an application**: Weston again, with the command in it
   instead of the browser; or, on `display: console`, the command alone on the
   first console, drawing in text. Weston starts what it shows itself and stops
   when it does, so a program that exits is a unit systemd starts again rather
@@ -37,7 +37,8 @@ atomos's own (§12a).
 | Field | Type | Default | Required | Meaning |
 | --- | --- | --- | --- | --- |
 | `kiosk.url` | address | — | this or `command` | A page: an absolute `http` or `https` address with a host, written as RFC 3986 writes it — a space or a character beyond ASCII percent-encoded, as a browser's address bar would |
-| `kiosk.allow` | list of addresses | none | no | The origins the page may go to besides its own: `https://cdn.example.com`, a scheme, a host and a port if not the scheme's, never a path. Only with `url` |
+| `kiosk.allow` | list of entries | none | no | Where the page may go besides its own origin. An entry is a scheme, a host — with `*.` before it for the host and every name under it — a port if not the scheme's, and the start of a path: `https://cdn.example.com`, `https://*.example.com`, `https://example.com/docs/`. Only with `url` |
+| `kiosk.deny` | list of entries | none | no | Where it may not go, though `allow` or its own origin would let it: the same form, `https://intranet.example.com/admin/`. The entry that says the most about an address decides it ([below](#where-the-page-may-go)). Only with `url` |
 | `kiosk.command` | list of words | — | this or `url` | An application: its program by its absolute path, then its arguments, run as written — no shell, no `PATH` lookup. Installed with `packages`, put there with `files`. A word with a control character is refused, and so is a program whose path ends in a backslash: the unit's description names it, and systemd would join the next line onto that one |
 | `kiosk.display` | `weston` or `console` | `weston` | no | What it is shown on: Weston's kiosk shell, or the first console with no display server, for a command that draws in text. A page needs Weston |
 | `kiosk.user` | account name | — | always | The account the kiosk runs as. **A requirement**: it has to be declared under `users`, and as a service account (`service: true`) — the kiosk is shown to whoever walks past, so the account it runs as has no password, shell, home or key that would let somebody in as it. Refused otherwise, at this field, naming the service accounts there are |
@@ -154,11 +155,65 @@ its command line:
 Weston: its kiosk shell, **its X support off** (`xwayland=false`), a screen
 that never blanks or locks, and no requirement that a keyboard be plugged in.
 
-**Nowhere but where it may go** (Q-113): the policy refuses every address
-(`URLBlocklist: ["*"]`) and allows the page's own origin and the ones `allow`
-lists (`URLAllowlist`), each as this host and not its subdomains, and this
-port — the scheme's own where the address names none — and not every other: a
-link to anywhere else is shown the browser's own refusal, and never asked for.
+### Where the page may go
+
+**Nowhere but where it may go** (Q-113, Q-153, Q-194): the policy refuses every
+address (`URLBlocklist: ["*"]`), allows the page's own origin and what `allow`
+lists (`URLAllowlist`), and refuses again what `deny` lists — a link anywhere
+else is shown the browser's own refusal, and never asked for. An entry says:
+
+| Written | Means |
+| --- | --- |
+| `https://intranet.example.com` | That host alone, every path, on the scheme's own port |
+| `https://*.example.com` | `example.com` **and** every name under it, `www.example.com` and `a.b.example.com` — not only what is under it: Chromium has no way to say that, and a list that meant something its browser does not would be one nobody can check. Leave the domain itself out with a `deny` of it |
+| `https://example.com/docs/` | That host, the addresses whose path starts `/docs/`. A path is the start of the address's, character for character: `/docs` is `/docs2` too, so write `/docs/` for the directory |
+| `http://10.0.2.2:8080` | Another scheme or port is another entry |
+
+**The entry that says the most about an address decides it**, the way
+Chromium decides between its filters: the longer host first — a host alone
+saying more than the same host with what is under it — then the longer path.
+**Where an allowing and a denying entry say as much, the address is denied**;
+Chromium would allow it, so the build leaves such an allowing entry out of the
+policy. Nothing else the two could differ in: with these meanings an entry is
+one of Chromium's filters, and the precedence is the browser's own. And the
+page the kiosk shows has to be one it may go to: a `deny` that covers it is
+refused. A query, a fragment, who logs in and a wildcard anywhere but before
+the host are not an entry's to say; a wildcard before a single name —
+`https://*.com` — or an address is refused.
+
+**An `http` entry is plain HTTP to its host.** Chromium upgrades an address to
+`https` of its own accord, which nothing allowed, and would show its refusal
+instead; the host of every `http` entry is in `HttpAllowlist`, which it does
+not upgrade.
+
+```yaml
+name: lobby
+
+users:
+  - name: kiosk
+    service: true
+
+kiosk:
+  user: kiosk
+  url: https://intranet.example.com/lobby
+  allow:
+    - https://*.example.com            # the domain and every name under it
+    - https://cdn.other.org/assets/    # these paths of another host
+  deny:
+    - https://intranet.example.com/admin/
+    - https://*.ads.example.com
+```
+
+`chromium_goes_where_the_kiosk_s_list_says_and_nowhere_else` asks Chromium
+itself — Debian's, on the build machine, in a user and mount namespace of the
+test's own with the build's policy laid over `/etc/chromium` and a home of its
+own — about twenty addresses under two lists, every name answered by a server
+of the test's on the loopback: a host and its domain, paths that start alike,
+schemes and ports, a tie, plain HTTP, and redirects to where the page may and
+may not go. What the browser blocks is what the list denies, and what it
+reaches is what it allows. Left out of its copy of the policy is one line,
+`DeveloperToolsAvailability`: headless Chromium hands back what it loaded
+through the developer tools, which the kiosk's policy takes away.
 
 On the console, `display: console`: the command has the first console as its
 terminal and writes to it (`StandardOutput=tty`), in a session logind knows; no

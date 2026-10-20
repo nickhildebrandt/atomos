@@ -50,7 +50,7 @@ use std::collections::BTreeMap;
 
 use atomos_config::Config;
 use atomos_config::schema::at;
-use atomos_config::schema::kiosk::{Display, UNIT};
+use atomos_config::schema::kiosk::{Display, Listed, UNIT};
 use atomos_modulekit::{Build, Error, Generated, Module, Step};
 
 use crate::apt::{self, Request};
@@ -226,16 +226,34 @@ impl Module for Kiosk {
             ),
             (None, None) => return Ok(Vec::new()),
         };
-        let allowed: Vec<String> = kiosk
-            .origin()
-            .into_iter()
-            .chain(
-                kiosk
+        // Where the page may go, as Chromium's filters write it: entry for
+        // entry, the browser's precedence being the list's (Q-153, Q-194).
+        // Where an allowing entry and a denying one are the same, the list
+        // denies and the browser would allow, so the allowing one is left
+        // out: nothing else says as much as either.
+        //
+        // And an `http` entry is plain HTTP to its host: Chromium upgrades a
+        // page to `https` of its own accord, which nothing allowed, and shows
+        // the refusal instead -- unless the host is one it is told not to.
+        let (allowed, denied, plain): (Vec<String>, Vec<String>, Vec<String>) =
+            atomos_config::schema::kiosk::Rules::of(kiosk).map_or_else(Default::default, |rules| {
+                let denied: Vec<String> = rules.deny.iter().map(Listed::as_filter).collect();
+                let allowed = rules
                     .allow
                     .iter()
-                    .map(|allowed| atomos_config::schema::kiosk::origin_of(&allowed.value)),
-            )
-            .collect();
+                    .map(Listed::as_filter)
+                    .filter(|filter| !denied.contains(filter))
+                    .collect();
+                let mut plain: Vec<String> = rules
+                    .allow
+                    .iter()
+                    .filter(|entry| entry.scheme == "http")
+                    .map(Listed::as_plain_host)
+                    .collect();
+                plain.sort();
+                plain.dedup();
+                (allowed, denied, plain)
+            });
         let mut step = apt::installing(
             Step::new(
                 ID,
@@ -254,6 +272,8 @@ impl Module for Kiosk {
             },
         )
         .with("allowed", allowed.join(" "))
+        .with("denied", denied.join(" "))
+        .with("plain", plain.join(" "))
         .with("keyboard", keyboard)
         .with("graphics", if graphics { "yes" } else { "no" })
         .with("packages", packages.join(" "));
@@ -315,12 +335,14 @@ impl Module for Kiosk {
         }
         if let What::Page(_) = shown.what {
             let allowed: Vec<&str> = input("allowed")?.split_whitespace().collect();
+            let denied: Vec<&str> = input("denied")?.split_whitespace().collect();
+            let plain: Vec<&str> = input("plain")?.split_whitespace().collect();
             // JSON has no comments, so the file is the policy and nothing else.
             systemfile::install_value(
                 build.image,
                 &SystemFile {
                     path: POLICY.to_owned(),
-                    contents: policy(&allowed),
+                    contents: policy(&allowed, &denied, &plain),
                     because: "what the kiosk's browser may do, and where it may go".to_owned(),
                 },
             )?;
@@ -406,34 +428,34 @@ fn weston(keyboard: &str) -> String {
 }
 
 /// The policy, one line each, in a fixed order: what the browser may do, and
-/// -- every address refused but these origins' -- where it may go.
-fn policy(allowed: &[&str]) -> String {
-    let origins: Vec<String> = allowed.iter().map(|origin| filter(origin)).collect();
+/// where it may go -- every address refused, but what these filters allow,
+/// and not what these deny -- and the hosts it goes to over plain HTTP
+/// without upgrading. A filter is an address, which holds no quote or
+/// backslash to escape in JSON (the check step held it to RFC 3986).
+fn policy(allowed: &[&str], denied: &[&str], plain: &[&str]) -> String {
+    let quoted = |filters: &[&str]| -> Vec<String> {
+        filters
+            .iter()
+            .map(|filter| format!("\"{filter}\""))
+            .collect()
+    };
     let mut lines: Vec<String> = POLICIES
         .iter()
         .map(|(name, value)| format!("  \"{name}\": {value}"))
         .collect();
-    lines.push("  \"URLBlocklist\": [\"*\"]".to_owned());
-    lines.push(format!("  \"URLAllowlist\": [{}]", origins.join(", ")));
+    let blocked: Vec<String> = std::iter::once("\"*\"".to_owned())
+        .chain(quoted(denied))
+        .collect();
+    lines.push(format!("  \"URLBlocklist\": [{}]", blocked.join(", ")));
+    lines.push(format!(
+        "  \"URLAllowlist\": [{}]",
+        quoted(allowed).join(", ")
+    ));
+    lines.push(format!(
+        "  \"HttpAllowlist\": [{}]",
+        quoted(plain).join(", ")
+    ));
     format!("{{\n{}\n}}\n", lines.join(",\n"))
-}
-
-/// An origin as Chromium's address filter writes one, in JSON: the leading dot
-/// makes it this host and not its subdomains, and the port -- the scheme's own
-/// where the address says none -- this port and not every other.
-fn filter(origin: &str) -> String {
-    let (scheme, host) = origin.split_once("://").unwrap_or(("", origin));
-    let port = if host
-        .rsplit_once(':')
-        .is_some_and(|(_, port)| !port.is_empty() && port.bytes().all(|b| b.is_ascii_digit()))
-    {
-        ""
-    } else if scheme == "https" {
-        ":443"
-    } else {
-        ":80"
-    };
-    format!("\"{scheme}://.{host}{port}\"")
 }
 
 /// The unit: what the kiosk shows, as its account, in a session on the

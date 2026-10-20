@@ -26,7 +26,7 @@ env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
     iperf3 netsniff-ng conntrack tcpdump tshark nghttp2-client hyperfine \
     linux-perf \
     ssh-audit testssl.sh bind9-utils wireguard-tools python3-virt-firmware \
-    pebble caddy \
+    pebble caddy chromium \
     cargo-mutants
 
 # Caddy is installed only so the tests can ask it about the configuration a
