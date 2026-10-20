@@ -322,7 +322,10 @@ fn a_site_that_asks_let_s_encrypt_is_told_the_world_s_acme_server_in_a_test_alon
     }
     let not_asking = layer("clock\tptbtime1.ptb.de\n");
     assert!(!not_asking.contains("caddy.service.d"), "no site asks");
-    assert!(not_asking.contains("ntstrustedcerts"), "the clock is told all the same");
+    assert!(
+        not_asking.contains("ntstrustedcerts"),
+        "the clock is told all the same"
+    );
 }
 
 #[test]
