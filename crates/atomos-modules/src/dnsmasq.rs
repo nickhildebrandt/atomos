@@ -173,6 +173,9 @@ pub struct Upstream {
     /// where every resolver is on the internet, which never answers with one
     /// honestly (`atomos_config::schema::Dns::asks_only_the_internet`).
     pub refuse_rebinding: bool,
+    /// Whether every answer's signatures are checked before it is passed on:
+    /// unless `dns.dnssec: false` says otherwise (Q-151).
+    pub validate: bool,
 }
 
 /// Write down where queries go that this machine cannot answer.
@@ -249,14 +252,25 @@ pub fn ask(build: &mut Build<'_>, upstream: &Upstream) -> Result<(), Error> {
                 .to_owned(),
         },
     )?;
+    // Off, the file says so: no line at all would be a question about
+    // whether anything was decided.
+    let (contents, because) = if upstream.validate {
+        (
+            VALIDATING,
+            "every answer checked against the root's keys before it is passed on (Q-151)",
+        )
+    } else {
+        (
+            "# DNSSEC is off, as the configuration says: answers are passed on unchecked.\n",
+            "dns.dnssec, which turns the checking of every answer off and warns (Q-151)",
+        )
+    };
     systemfile::install(
         build.image,
         &SystemFile {
             path: format!("{DIRECTORY}/02-validating.conf"),
-            contents: VALIDATING.to_owned(),
-            because: "every answer checked against the root's keys before it is passed on \
-                      (Q-151)"
-                .to_owned(),
+            contents: contents.to_owned(),
+            because: because.to_owned(),
         },
     )
 }

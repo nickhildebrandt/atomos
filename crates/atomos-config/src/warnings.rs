@@ -110,6 +110,9 @@ entries! {
     /// machine: on a wire, the switch decides (Q-199).
     CLIENTS_ISOLATED_ON_A_WIRE = "clients-isolated-on-a-wire", Security, true,
         "Isolated clients on a wire reach each other through the switch";
+    /// `dns.dnssec: false`: answers passed on unchecked (Q-151, Q-220).
+    DNS_WITHOUT_DNSSEC = "dns-without-dnssec", Security, true,
+        "Names are passed on without their signatures checked";
     /// `time.nts: false`: the clock kept over plain NTP (Q-150, Q-220).
     TIME_WITHOUT_NTS = "time-without-nts", Security, true,
         "The clock is kept over plain NTP, which anybody on the path can answer";

@@ -399,6 +399,28 @@ fn an_answer_from_the_internet_naming_a_private_address_is_refused() {
 }
 
 #[test]
+fn every_answer_is_checked_unless_the_configuration_says_not() {
+    // Q-151: against the root's keys, before it is passed on; and where
+    // `dns.dnssec: false` says otherwise, the file says that, and nothing of
+    // the checking is left in it.
+    let checked = text(&build(GATEWAY), "/etc/dnsmasq.d/02-validating.conf");
+    assert!(checked.contains("\ndnssec\n"), "{checked}");
+    let off = text(
+        &build(&GATEWAY.replace(
+            "upstream: [9.9.9.9, 149.112.112.112]\n",
+            "upstream: [9.9.9.9, 149.112.112.112]\n  dnssec: false\n",
+        )),
+        "/etc/dnsmasq.d/02-validating.conf",
+    );
+    assert!(off.contains("answers are passed on unchecked"), "{off}");
+    assert!(
+        off.lines()
+            .all(|line| line.is_empty() || line.starts_with('#')),
+        "{off}"
+    );
+}
+
+#[test]
 fn a_machine_that_serves_nothing_asks_nothing() {
     // The check step refuses resolvers on a machine that serves no network, so
     // this is the other side of that: nothing is written either.
@@ -481,6 +503,7 @@ fn a_resolver_that_cannot_be_installed_is_not_a_resolver() {
         &atomos_modules::dnsmasq::Upstream {
             resolvers: vec!["9.9.9.9".to_owned(), "149.112.112.112".to_owned()],
             refuse_rebinding: true,
+            validate: true,
         },
     ) else {
         panic!("a resolver that could not be installed is not a resolver");
@@ -523,6 +546,7 @@ fn a_tree_that_will_not_take_what_the_resolver_reads_says_which_file() {
             &atomos_modules::dnsmasq::Upstream {
                 resolvers: vec!["9.9.9.9".to_owned()],
                 refuse_rebinding: true,
+                validate: true,
             },
         ) else {
             panic!("a directory where {path} goes is not that file");

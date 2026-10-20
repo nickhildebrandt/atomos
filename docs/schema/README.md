@@ -56,7 +56,7 @@ accident — which is how ports get left open.
 | `networks` | list | `name`, `role` (`consumer` or `provider`), `address`, and what the role implies: `vlan`, `public`, `subdomain`, `dhcp`, `wlan`; and `port` with `tagged`, where every machine has the same socket ([naming the socket](#naming-the-socket-when-every-machine-has-the-same-one)) |
 | `bonds` | list | Sockets bundled into one port a network's `port` names: `name`, `mode` (`lacp`, the default, `active-backup`, `balance-rr`, `balance-xor`, `balance-tlb`, `balance-alb`), `ports` |
 | `drivers` | list | Coarse hardware categories: `amd_graphics`, `intel_graphics`, `nvidia_graphics`, `audio`, `wifi`. Everything here adds; nothing is on by default |
-| `dns` | map | `upstream`: where this machine asks about names it does not serve. Needed once it serves a network |
+| `dns` | map | `upstream`: where this machine asks about names it does not serve. Needed once it serves a network. Every answer is checked against the root's keys before it is passed on; `dnssec: false` passes them on unchecked, which warns at every build ([dnsmasq](../modules/dnsmasq.md)) |
 | `firewall` | map | `groups` naming clients, and `routes` saying what is permitted |
 | `postgres` | map | **Planned, refused today.** `version`, `databases` |
 | `web_apps` | list | **Planned, refused today.** `name`, `framework`, `source`, `domain`, `reachable_from` |

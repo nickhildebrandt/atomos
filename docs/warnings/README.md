@@ -50,6 +50,7 @@ never a warning, and cannot be acknowledged.
 | Identifier | Category | What it warns of | Acknowledgeable |
 | --- | --- | --- | --- |
 | [`clients-isolated-on-a-wire`](clients-isolated-on-a-wire.md) | security | Isolated clients on a wire reach each other through the switch | yes |
+| [`dns-without-dnssec`](dns-without-dnssec.md) | security | Names are passed on without their signatures checked | yes |
 | [`time-without-nts`](time-without-nts.md) | security | The clock is kept over plain NTP, which anybody on the path can answer | yes |
 | [`archive-not-asked`](archive-not-asked.md) | security | The archive could not be asked: security updates since may be missing | no |
 | [`archive-never-answered`](archive-never-answered.md) | security | The archive has never answered on this machine | no |

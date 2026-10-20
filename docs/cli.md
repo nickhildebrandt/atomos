@@ -97,6 +97,8 @@ Validate examples/office-gateway.atomos.yaml · 6 steps
 ├─ Decisions ──────────────────────────────────────────────────────────────────────────────────────┤
 │ resolver     this machine, on the loopback   because it serves private                           │
 │ forwarding   on                              because it serves private                           │
+│ dnssec       every answer checked against    because it serves private, and its clients ask it   │
+│              the root's keys                                                                     │
 │ persistence  on the pool system              because `target: installation` has a pool, so what  │
 │                                              it keeps there -- its journal, its runtime vault,   │
 │                                              the subvolumes it mounts -- outlives a boot         │
@@ -367,6 +369,8 @@ Build examples/office-gateway.atomos.yaml · 43 steps
 ├─ Decisions ──────────────────────────────────────────────────────────────────────────────────────┤
 │ resolver     this machine, on the loopback   because it serves private                           │
 │ forwarding   on                              because it serves private                           │
+│ dnssec       every answer checked against    because it serves private, and its clients ask it   │
+│              the root's keys                                                                     │
 │ persistence  on the pool system              because `target: installation` has a pool, so what  │
 │                                              it keeps there -- its journal, its runtime vault,   │
 │                                              the subvolumes it mounts -- outlives a boot         │

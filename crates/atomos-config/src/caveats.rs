@@ -33,6 +33,24 @@ pub fn derive(config: &Config) -> Vec<Warning> {
             ));
         }
     }
+    // Answers passed on unchecked, which the configuration has to say in
+    // so many words too (Q-151, Q-220).
+    if let Some(dnssec) = config
+        .dns
+        .as_ref()
+        .and_then(|dns| dns.value.dnssec.as_ref())
+        .filter(|dnssec| !dnssec.value)
+    {
+        out.push(Warning::new(
+            &warnings::DNS_WITHOUT_DNSSEC,
+            format!(
+                "this machine passes every answer on without checking its signatures \
+                 (dns.dnssec, line {}): a forged address reaches it and every client it \
+                 serves as the true one would",
+                dnssec.defined.line()
+            ),
+        ));
+    }
     // The clock over plain NTP, which the configuration has to say in so
     // many words (Q-150, Q-220): every build that does is told what it costs.
     if let Some(time) = &config.time
@@ -185,6 +203,24 @@ mod tests {
             "name: gw\ntime:\n  servers: [clock.example.net]\n  nts: true\n",
         ] {
             assert_eq!(said(quiet), Vec::new(), "{quiet}");
+        }
+    }
+
+    #[test]
+    fn answers_passed_on_unchecked_are_said_at_every_build() {
+        let said = |source: &str| super::derive(&crate::parse("gw.yaml", source).expect("parses"));
+        let gateway = "name: gw\nnetworks:\n  - name: lan\n    role: provider\n    vlan: 10\n    \
+                       address: 192.168.10.1/24\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n";
+        let unchecked = said(&format!("{gateway}  dnssec: false\n"));
+        assert_eq!(unchecked.len(), 1, "{unchecked:?}");
+        assert_eq!(unchecked[0].id(), "dns-without-dnssec");
+        assert!(
+            unchecked[0].text.contains("(dns.dnssec, line 9)"),
+            "{}",
+            unchecked[0].text
+        );
+        for quiet in [gateway.to_owned(), format!("{gateway}  dnssec: true\n")] {
+            assert_eq!(said(&quiet), Vec::new(), "{quiet}");
         }
     }
 }

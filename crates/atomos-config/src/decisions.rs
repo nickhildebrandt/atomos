@@ -114,6 +114,25 @@ fn resolver_and_forwarding(config: &Config) -> Vec<Decision> {
     }
 
     let because = format!("it serves {}", served.join(", "));
+    // What the resolver checks: every answer's signatures, unless the
+    // configuration says otherwise in so many words (Q-151).
+    let dnssec = match config
+        .dns
+        .as_ref()
+        .and_then(|dns| dns.value.dnssec.as_ref())
+        .filter(|dnssec| !dnssec.value)
+    {
+        Some(off) => Decision {
+            about: "dnssec",
+            decided: "answers passed on unchecked".to_owned(),
+            because: format!("`dns.dnssec` at line {} says so", off.defined.line()),
+        },
+        None => Decision {
+            about: "dnssec",
+            decided: "every answer checked against the root's keys".to_owned(),
+            because: format!("{because}, and its clients ask it"),
+        },
+    };
     vec![
         Decision {
             about: "resolver",
@@ -125,6 +144,7 @@ fn resolver_and_forwarding(config: &Config) -> Vec<Decision> {
             decided: "on".to_owned(),
             because,
         },
+        dnssec,
     ]
 }
 

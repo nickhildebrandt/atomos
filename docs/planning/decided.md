@@ -652,8 +652,12 @@ machine runs.
   `dnssec-check-unsigned` on as Q-234 recommends; tested against a world the
   prober serves signed, whose one forged name the machine refuses. A pure
   client validating behind a network that cuts what a validator needs
-  resolves nothing, so its fallback is asked first, Q-242; the cost and the
-  opt-out are next. dnsmasq
+  resolves nothing, so its fallback is asked first, Q-242. The opt-out is
+  `dns.dnssec: false`, warned at every build
+  ([`dns-without-dnssec`](../warnings/dns-without-dnssec.md)); the cost is
+  six milliseconds for a name not yet cached and nothing after, three times
+  the questions and two megabytes
+  ([measurement 0053](../measurements/0053-what-checking-names-costs.md)). dnsmasq
   stays — no second resolver, no DNS server of our own — and caches on every
   level where it helps. DNSSEC is signature checking over plain DNS: the
   served networks get plain DNS with the signatures passed through, so

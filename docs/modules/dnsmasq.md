@@ -40,6 +40,7 @@ and in [the schema](../schema/README.md#networks-say-what-this-machine-is-not-wh
 | `networks.subdomain`, with `domain` | `domain=<subdomain>.<domain>,<the network>`, given to this network's clients only; `local=/<subdomain>.<domain>/`, `expand-hosts`, and `interface-name=<host>.<subdomain>.<domain>,<network>` |
 | `system.hostname`, or the build's name | `interface-name=` lines: `/etc/hosts` gives this machine's name as `127.0.1.1`, which is right for the machine and, answered to a client, is the client |
 | `dns.upstream` | One `server=` line each, in the order written |
+| `dns.dnssec` | `false`: `02-validating.conf` says DNSSEC is off and checks nothing; every answer is passed on unchecked, the claims `dns:validates` and `dns:refuses_forgeries` are not made, and every build warns, [`dns-without-dnssec`](../warnings/dns-without-dnssec.md). The one way to turn the checking off, a field and never a mode (Q-151, Q-220); `true` or absent, every answer is checked |
 | `firewall.groups.clients.ip` with `mac`, in a group on that network | `dhcp-host=<mac>,<ip>`: an address written down in a firewall rule is kept for the machine it was written for. A client with only an `ip` gets no reservation |
 
 Four things are decided here and are not fields, because none of them has an
@@ -184,7 +185,11 @@ What was decided:
 | Speed | `cache-size=10000` | Debian's 150 forgot all of 2,000 names between two rounds of asking; 10,000 answered every one of them the second time, for 1.1 MB |
 
 **Validating DNSSEC** was asked first (Q-151) and is built: the time check
-waits for the clock, as above. Q-234 asks again about `dnssec-check-unsigned`,
+waits for the clock, as above, and `dns.dnssec: false` turns it off with a
+warning at every build. It costs about six milliseconds for a name not yet
+cached and nothing after
+([measurement 0053](../measurements/0053-what-checking-names-costs.md)).
+Q-234 asks again about `dnssec-check-unsigned`,
 which the first answer turned off on a recommendation of mine that the manual
 contradicts; it is on, as recommended there.
 

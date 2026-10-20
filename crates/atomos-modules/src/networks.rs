@@ -148,6 +148,45 @@ fn serves_a_network(config: &Config) -> bool {
         .any(|network| network.role.value == Role::Provider)
 }
 
+/// The step that says where this machine asks about names it does not
+/// serve, and what it checks of the answers before it passes them on.
+fn forwarding(block: &atomos_config::schema::Spanned<atomos_config::schema::Dns>) -> Step {
+    let resolvers: Vec<&str> = block
+        .value
+        .upstream
+        .iter()
+        .map(|resolver| resolver.value.as_str())
+        .collect();
+    apt::installing(
+        Step::new(
+            ID,
+            format!(
+                "Configure DNS forwarding (dnsmasq): {}",
+                resolvers.join(", ")
+            ),
+        ),
+        dnsmasq::PACKAGES.iter().copied(),
+    )
+    .with("upstream", resolvers.join(" "))
+    .with(
+        "rebinding",
+        if block.value.asks_only_the_internet() {
+            "refused"
+        } else {
+            "allowed"
+        },
+    )
+    .with(
+        "dnssec",
+        if block.value.validates() {
+            "checked"
+        } else {
+            "off"
+        },
+    )
+    .declared("dns", at(block))
+}
+
 /// The module.
 #[derive(Debug)]
 pub struct Networks;
@@ -162,6 +201,7 @@ fn upstream(step: &Step, resolvers: &str) -> Upstream {
             .map(str::to_owned)
             .collect(),
         refuse_rebinding: step.inputs.get("rebinding").map(String::as_str) == Some("refused"),
+        validate: step.inputs.get("dnssec").map(String::as_str) != Some("off"),
     }
 }
 
@@ -201,34 +241,7 @@ impl Module for Networks {
         // has nowhere to forward to is a network that answers only for the
         // names it already knows.
         if let Some(block) = &config.dns {
-            let resolvers: Vec<&str> = block
-                .value
-                .upstream
-                .iter()
-                .map(|resolver| resolver.value.as_str())
-                .collect();
-            steps.push(
-                apt::installing(
-                    Step::new(
-                        ID,
-                        format!(
-                            "Configure DNS forwarding (dnsmasq): {}",
-                            resolvers.join(", ")
-                        ),
-                    ),
-                    dnsmasq::PACKAGES.iter().copied(),
-                )
-                .with("upstream", resolvers.join(" "))
-                .with(
-                    "rebinding",
-                    if block.value.asks_only_the_internet() {
-                        "refused"
-                    } else {
-                        "allowed"
-                    },
-                )
-                .declared("dns", at(block)),
-            );
+            steps.push(forwarding(block));
         }
 
         steps.extend(

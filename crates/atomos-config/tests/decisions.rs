@@ -38,6 +38,34 @@ fn a_machine_that_serves_a_network_asks_itself_and_forwards() {
     assert_eq!(resolver.decided, "this machine, on the loopback");
     assert!(resolver.because.contains("private"), "{resolver:?}");
     assert_eq!(about(&decisions, "forwarding").decided, "on");
+    // And what its resolver passes on is checked (Q-151), unless the
+    // configuration says otherwise -- which is said, with its line.
+    let dnssec = about(&decisions, "dnssec");
+    assert_eq!(
+        dnssec.decided,
+        "every answer checked against the root's keys"
+    );
+    assert!(dnssec.because.contains("its clients ask it"), "{dnssec:?}");
+    let unchecked = decided(indoc! {"
+        name: gw
+        networks:
+          - name: private
+            role: provider
+            vlan: 130
+            address: 192.168.10.1/24
+        dns:
+          upstream: [9.9.9.9, 149.112.112.112]
+          dnssec: false
+    "});
+    let dnssec = about(&unchecked, "dnssec");
+    assert_eq!(dnssec.decided, "answers passed on unchecked");
+    assert_eq!(dnssec.because, "`dns.dnssec` at line 9 says so");
+    // A machine that runs no resolver decides nothing about it.
+    assert!(
+        !decided("name: gw\n")
+            .iter()
+            .any(|decision| decision.about == "dnssec")
+    );
 }
 
 #[test]

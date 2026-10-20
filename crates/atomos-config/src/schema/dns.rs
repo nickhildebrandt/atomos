@@ -16,6 +16,12 @@
 //! takes every name with it when it goes, and the failure looks like "the
 //! internet is broken" rather than like a resolver being down. Two is not a
 //! recommendation here; a list with one entry is refused.
+//!
+//! **Every answer checked** (Q-151): the resolver checks each answer's
+//! signatures against the root's keys before it passes it on, to the machine
+//! and to every client it serves. `dnssec: false` is the one way to pass
+//! answers on unchecked -- a field, never a mode -- and every build that has
+//! it warns ([`crate::warnings::DNS_WITHOUT_DNSSEC`]).
 
 use serde::Deserialize;
 use serde_saphyr::Spanned;
@@ -36,9 +42,21 @@ pub struct Dns {
     /// The resolvers to forward to, in the order they are asked. At least
     /// [`RESILIENT`] of them.
     pub upstream: Vec<Spanned<String>>,
+
+    /// `false`: answers are passed on without their signatures checked, and
+    /// the build warns (Q-151, Q-220). Absent means every answer is checked
+    /// against the root's keys before this machine passes it on.
+    #[serde(default)]
+    pub dnssec: Option<Spanned<bool>>,
 }
 
 impl Dns {
+    /// Whether every answer is checked before it is passed on.
+    #[must_use]
+    pub fn validates(&self) -> bool {
+        self.dnssec.as_ref().is_none_or(|dnssec| dnssec.value)
+    }
+
     /// Whether every resolver is on the internet rather than on a network of
     /// somebody's own. Then no answer that comes back may name an address of
     /// a private network -- which is how a page in a browser on a served

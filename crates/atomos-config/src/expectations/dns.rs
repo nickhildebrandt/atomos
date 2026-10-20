@@ -163,8 +163,20 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         },
     });
 
-    out.extend(validated(block));
+    out.extend(checked(dns, block));
     out
+}
+
+/// What the resolver checks, unless the configuration says otherwise in so
+/// many words (Q-151): where `dns.dnssec` says it does, the claims point
+/// there; where it says not, nothing is claimed of the answers' signatures,
+/// and the build says what that costs (the warning `dns-without-dnssec`).
+fn checked(dns: &crate::schema::Dns, block: Origin) -> Vec<Expectation> {
+    match &dns.dnssec {
+        Some(dnssec) if !dnssec.value => Vec::new(),
+        Some(dnssec) => validated(Origin::declared("dns.dnssec", dnssec.defined.line())),
+        None => validated(block),
+    }
 }
 
 /// What the machine's resolver checks before it passes an answer on (Q-151,

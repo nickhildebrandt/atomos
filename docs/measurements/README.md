@@ -75,3 +75,6 @@ committed because of its size, say precisely how to regenerate it.
 | [0048](0048-openssls-argon2id.md) | Is the vault's key the same through OpenSSL's Argon2id, and what does a derivation at the shipped cost take? |
 | [0049](0049-the-tar-reader.md) | Does the tar reader written here read a real base image's layer as the formats say, and what does it cost against the `tar` crate? |
 | [0050](0050-acceptance-tests-in-parallel.md) | Run as processes of their own, three at a time, what do the acceptance tests cost, and what does each? |
+| [0051](0051-the-connection-table.md) | What does one entry of the connection table cost, what does the kernel choose on its own, and what should the image choose? |
+| [0052](0052-what-a-login-can-take.md) | Can somebody who merely logs in take the machine down by writing, and what bounds a login? |
+| [0053](0053-what-checking-names-costs.md) | What does checking every name's DNSSEC signatures cost a router, and is the opt-out worth its warning? |

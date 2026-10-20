@@ -459,6 +459,56 @@ fn with_chronyc(argv: &[String], said: Option<&str>) -> bool {
 }
 
 #[test]
+fn what_the_resolver_passes_on_is_checked_unless_the_configuration_says_not() {
+    // Q-151: every answer checked, and claimed so -- that one checked is
+    // marked so, and the world's forged one refused.
+    let checked = derive(&config(COHERENT));
+    let validates = checked
+        .iter()
+        .find(|claim| claim.id == "dns:validates")
+        .expect("claimed");
+    assert_eq!(validates.origin.field, "dns.upstream");
+    assert!(
+        checked
+            .iter()
+            .any(|claim| claim.id == "dns:refuses_forgeries")
+    );
+    // Said in so many words: the claims point there.
+    let said = derive(&config(&COHERENT.replace(
+        "  upstream: [9.9.9.9, 149.112.112.112]\n",
+        "  upstream: [9.9.9.9, 149.112.112.112]\n  dnssec: true\n",
+    )));
+    let validates = said
+        .iter()
+        .find(|claim| claim.id == "dns:validates")
+        .expect("claimed");
+    assert_eq!(
+        (
+            validates.origin.field.as_str(),
+            validates.origin.line.is_some()
+        ),
+        ("dns.dnssec", true)
+    );
+    // Off: nothing is claimed of the signatures; the warning says the rest.
+    let unchecked = derive(&config(&COHERENT.replace(
+        "  upstream: [9.9.9.9, 149.112.112.112]\n",
+        "  upstream: [9.9.9.9, 149.112.112.112]\n  dnssec: false\n",
+    )));
+    assert!(
+        !unchecked
+            .iter()
+            .any(|claim| claim.id == "dns:validates" || claim.id == "dns:refuses_forgeries"),
+        "{:?}",
+        unchecked.iter().map(|claim| &claim.id).collect::<Vec<_>>()
+    );
+    assert!(
+        unchecked
+            .iter()
+            .any(|claim| claim.id == "dns:answers_for_the_world")
+    );
+}
+
+#[test]
 fn the_clock_follows_only_what_proved_who_it_is() {
     // Q-150: every machine's servers speak NTS, and none that has not proven
     // who it is may set the clock.
