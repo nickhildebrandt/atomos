@@ -27,10 +27,9 @@ its input chain, not its forwarding.
 ## The prober machine
 
 An image atomos builds, like any other: Debian, with `nmap`, `ssh-audit`,
-busybox's DHCP client and `iproute2` from the archive, Pebble — Let's
-Encrypt's own test server — and `curl` to ask it which root it issues under
-— `testssl.sh` with the first service that speaks TLS — and the test daemon in
-a prober's role. What it simulates of the world
+`testssl.sh`, busybox's DHCP client and `iproute2` from the archive, Pebble —
+Let's Encrypt's own test server — and `curl` to ask it which root it issues
+under — and the test daemon in a prober's role. What it simulates of the world
 is atomos's own, as §7 has every simulator be: the daemon is also the DHCP
 server of a network the machine joins and the listener a probe reaches. It has one card for each network the
 machine under test declares, on a wire of its own, and at boot moves each card
@@ -124,10 +123,9 @@ on a network SSH does not answer on, a route from the DMZ to the private
 network, an answer for an address nobody holds — and the prober has to fail
 all four: a checker that answered everything with yes would otherwise pass.
 
-**Not yet**, each failing as `not asked:` where a configuration has it rather
-than passing:
-
-- `testssl.sh`, for the first service that speaks TLS.
+**`testssl.sh`** audits every site from the network a client meets it on
+(`tls-audited`, W5): about forty seconds a site against a Caddy beside it on
+the build machine.
 
 **A network the machine dials by PPPoE** has a provider in front of it,
 [`atomos-pppoe`](../../crates/atomos-pppoe/src/lib.rs), which `atomos test`

@@ -307,11 +307,13 @@ pub(crate) fn digest(bytes: &[u8]) -> String {
     hex(&openssl::sha::sha256(bytes))
 }
 
-pub(crate) fn hex(bytes: &[u8; 32]) -> String {
+/// Bytes as lower-case hex: how the manifest, and every sum the build writes
+/// down or compares, spells a digest.
+pub(crate) fn hex(bytes: &[u8]) -> String {
     use std::fmt::Write as _;
     bytes
         .iter()
-        .fold(String::with_capacity(64), |mut out, byte| {
+        .fold(String::with_capacity(bytes.len() * 2), |mut out, byte| {
             let _ = write!(out, "{byte:02x}");
             out
         })

@@ -464,8 +464,8 @@ tests — [the prober](the-prober.md), [the daemon as the
 prober](../boot/testd.md#as-the-prober), the world's resolvers on the public
 network among it, `ssh-audit` from every network SSH answers on — and
 [`atomos test <image>`](../cli.md#atomos-test-file), under the ninth
-exception of §15 — a trunk among the wires. **Left:** PPPoE, `testssl.sh`
-with the first service that speaks TLS, and `atomos build --test`.
+exception of §15 — a trunk among the wires; `testssl.sh` against every site
+(W5). **Left:** PPPoE and `atomos build --test`.
 
 **1a, 2 as described, 3a** — the first piece of "unit test your operating
 system".

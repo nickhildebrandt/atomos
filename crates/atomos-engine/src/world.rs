@@ -187,7 +187,7 @@ fn signed_with(
             "{} {} {TTL} {}",
             record.owner,
             record.kind,
-            hex(&data)
+            crate::manifest::hex(&data)
         );
         let _ = writeln!(
             master,
@@ -397,7 +397,7 @@ fn anchored(dnskey: &[u8]) -> String {
     format!(
         "trust-anchor=.,{},{ALGORITHM},2,{}\n",
         key_tag(dnskey),
-        hex(&digest)
+        crate::manifest::hex(&digest)
     )
 }
 
@@ -625,14 +625,6 @@ fn name_of(kind: u16) -> &'static str {
     }
 }
 
-/// Bytes as lower-case hex.
-fn hex(bytes: &[u8]) -> String {
-    bytes.iter().fold(String::new(), |mut out, byte| {
-        let _ = write!(out, "{byte:02x}");
-        out
-    })
-}
-
 #[cfg(test)]
 mod tests {
     use super::{
@@ -771,7 +763,7 @@ mod tests {
         let pem = authority().expect("certified");
         assert_eq!(authority().expect("again"), pem);
         let certificate = openssl::x509::X509::from_pem(pem.as_bytes()).expect("a certificate");
-        let digest = super::hex(
+        let digest = crate::manifest::hex(
             &certificate
                 .digest(openssl::hash::MessageDigest::sha256())
                 .expect("its digest"),
@@ -931,7 +923,7 @@ mod tests {
             world.zone
         );
         // Its NSEC's signature is the honest one, as it is in the zone file.
-        let honest_nsec = super::hex(
+        let honest_nsec = crate::manifest::hex(
             &world
                 .master
                 .lines()

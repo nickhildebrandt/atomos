@@ -416,16 +416,22 @@ fn check(check: &Check) -> Vec<String> {
         Check::DoesNotRouteFrom { from, to, port } => across("no-route", from, to, *port, None),
         Check::SshAudited { network, on } => two("ssh-audited", network, on),
         Check::Trusted { network, on, name } => three("trusted", network, name, on),
+        Check::TlsAudited {
+            network,
+            on,
+            name,
+            public,
+        } => {
+            let mut fields = three("tls-audited", network, name, on);
+            fields.push(either(*public, "public", "internal"));
+            fields
+        }
         Check::AnswersFor {
             network,
             address,
             answered,
         } => two(
-            if *answered {
-                "answers-for"
-            } else {
-                "answers-not-for"
-            },
+            &either(*answered, "answers-for", "answers-not-for"),
             network,
             address,
         ),
@@ -437,19 +443,17 @@ fn check(check: &Check) -> Vec<String> {
             dot_files,
         } => {
             let mut fields = two("tree-matches-source", path, source);
-            fields.push(
-                if *dot_files {
-                    "dotfiles"
-                } else {
-                    "no-dotfiles"
-                }
-                .to_owned(),
-            );
+            fields.push(either(*dot_files, "dotfiles", "no-dotfiles"));
             fields
         }
         Check::ArtefactExists { kind } => vec!["artefact".to_owned(), kind.clone()],
         Check::ClockAnswers { address } => vec!["ntp-answers".to_owned(), address.clone()],
     }
+}
+
+/// A flag, as the one of its two words it is written as.
+fn either(flag: bool, yes: &str, no: &str) -> String {
+    if flag { yes } else { no }.to_owned()
 }
 
 /// A route narrowed to sets, as nftables is asked about it: the two
@@ -825,6 +829,24 @@ mod tests {
     }
 
     #[test]
+    fn an_audited_site_is_its_network_its_name_where_and_whose_certificate() {
+        for (public, whose) in [(true, "public"), (false, "internal")] {
+            let written = write(&[claim(Check::TlsAudited {
+                network: "uplink".to_owned(),
+                on: "uplink".to_owned(),
+                name: "wiki.office.example.com".to_owned(),
+                public,
+            })]);
+            assert!(
+                written.ends_with(&format!(
+                    "\ttls-audited\tuplink\twiki.office.example.com\tuplink\t{whose}\n"
+                )),
+                "{written}"
+            );
+        }
+    }
+
+    #[test]
     fn a_crossing_as_a_client_of_a_group_ends_with_the_client() {
         let printer = super::Member {
             ip: "192.168.10.50".to_owned(),
@@ -1004,6 +1026,12 @@ mod tests {
                 network: String::new(),
                 on: String::new(),
                 name: String::new(),
+            },
+            Check::TlsAudited {
+                network: String::new(),
+                on: String::new(),
+                name: String::new(),
+                public: true,
             },
             Check::SshAudited {
                 network: String::new(),

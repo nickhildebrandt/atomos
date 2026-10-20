@@ -341,6 +341,28 @@ pub enum Check {
         /// The site's name.
         name: String,
     },
+    /// The site `name`, on 443 at this machine's address on `on`, audited
+    /// from `network` by `testssl.sh`: nothing it counts medium or worse,
+    /// but what the design answers for -- no address to ask whether a
+    /// certificate was revoked, which one that lives hours or days has no use
+    /// for, and, for a site of the internal CA's (`public` false), the chain
+    /// of trust, whose root the prober does not hold and which the machine's
+    /// own claim checks against the vault's. A certificate that has ended is
+    /// counted; one about to end is the expiry watch's (Q-202).
+    ///
+    /// Asked from outside, as a client meets the site: what is served is what
+    /// an auditor sees, not what a configuration says.
+    TlsAudited {
+        /// The logical network to audit from.
+        network: String,
+        /// The network whose address of this machine is audited.
+        on: String,
+        /// The site's name.
+        name: String,
+        /// Whether its certificate is Let's Encrypt's, which the world's
+        /// root vouches for -- else the internal CA's.
+        public: bool,
+    },
     /// Asked on a network's wire as a host there asks for a neighbour:
     /// whether this machine answers for `address` -- with the hardware
     /// address it answers for its own there -- or does not.

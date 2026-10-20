@@ -45,9 +45,10 @@ machine, and the keyring issues the intermediates from it at every boot.
    name on every network it serves. Claims: the chain each name is served with
    ends at the root, TLS below 1.3 is refused, the redirect, the headers, the
    service's own port closed — and from outside, by the prober, `testssl.sh`
-   against every name it can reach. *Built, but for `testssl.sh` and the
-   warning where the internet reaches a `proxied: false` port, which no
-   configuration can say yet ([`caddy`](../modules/caddy.md)). The firewall's
+   against every name it can reach. *Built, `testssl.sh` among it (the claim
+   `sites:audited`), but for the warning where the internet reaches a
+   `proxied: false` port, which no configuration can say yet
+   ([`caddy`](../modules/caddy.md)). The firewall's
    limits per client are what stands before Caddy; size limits on a request
    are each service's to know.*
 4. **Each service's certificate, and ACME** (Q-202). *Begun: the exposure

@@ -62,6 +62,11 @@ const PATIENCE: Duration = Duration::from_secs(30);
 /// zone has it, at Let's Encrypt's real address.
 const ACME: &str = "acme-v02.api.letsencrypt.org";
 
+/// How long a certificate of Let's Encrypt's lasts, in seconds: ninety days,
+/// which the world's ACME server issues for as well -- Pebble's own five
+/// years are longer than any browser accepts, and an audit says so.
+const LETS_ENCRYPT_LIFETIME: u64 = 90 * 24 * 60 * 60;
+
 /// A network the machine under test declares, as its test image says.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Network {
@@ -1177,7 +1182,8 @@ impl Prober {
                 "{{\"pebble\": {{\"listenAddress\": \"{address}:443\", \
                  \"managementListenAddress\": \"127.0.0.1:15000\", \"certificate\": \"{}\", \
                  \"privateKey\": \"{}\", \"httpPort\": 80, \"tlsPort\": 443, \
-                 \"ocspResponderURL\": \"\", \"externalAccountBindingRequired\": false}}}}\n",
+                 \"ocspResponderURL\": \"\", \"externalAccountBindingRequired\": false, \
+                 \"certificateValidityPeriod\": {LETS_ENCRYPT_LIFETIME}}}}}\n",
                 certificate.display(),
                 key.display()
             ),
@@ -1430,6 +1436,22 @@ impl Prober {
                 Ok((from, address)) => audited(&from.namespace, address),
                 Err(why) => unasked(why),
             },
+            ("tls-audited", [network, name, on, whose @ ("public" | "internal")]) => {
+                match (self.approach(network, on), *whose, &self.acme_root) {
+                    (Ok((from, address)), "internal", _) => {
+                        tls_audited(&from.namespace, address, name, None)
+                    }
+                    (Ok((from, address)), _, Some(root)) => {
+                        tls_audited(&from.namespace, address, name, Some(root))
+                    }
+                    (Err(why), _, _) => unasked(why),
+                    (Ok(_), _, None) => unasked(
+                        "the world runs no ACME server, as the machine's world names no site of \
+                         Let's Encrypt's"
+                            .to_owned(),
+                    ),
+                }
+            }
             ("trusted", [network, name, on]) => match (self.approach(network, on), &self.acme_root)
             {
                 (Ok((from, address)), Some(root)) => trusted(&from.namespace, address, name, root),
@@ -1592,6 +1614,111 @@ fn audited(namespace: &str, address: Ipv4Addr) -> Answer {
         Ok(ran) => Answer::Failed(findings(&ran.said)),
         Err(why) => Answer::Failed(why),
     }
+}
+
+/// How long `testssl.sh` is given for one site: about forty seconds on the
+/// build machine, against a Caddy beside it.
+const AUDITING: Duration = Duration::from_mins(5);
+
+/// What `testssl.sh` finds of the site `name` at `address`, asked from
+/// inside `namespace` as a client meets it -- trusting `root`, the world's,
+/// where the site's certificate is Let's Encrypt's: held when it finished
+/// and found nothing medium or worse but what [`excused`] says the design
+/// answers for. A certificate about to end is not counted, as how long one
+/// lasts is the expiry watch's to say; one that has ended is.
+fn tls_audited(namespace: &str, address: Ipv4Addr, name: &str, root: Option<&Path>) -> Answer {
+    let directory = Path::new(RUN).join("audits");
+    if let Err(error) = std::fs::create_dir_all(&directory) {
+        return Answer::Failed(format!("{}: {error}", directory.display()));
+    }
+    let csv = directory.join(format!("{name}.csv"));
+    let target = address.to_string();
+    let url = format!("https://{name}/");
+    let written = csv.to_string_lossy();
+    let trusted = root.map(|root| root.to_string_lossy().into_owned());
+    let mut argv = vec![
+        "ip",
+        "netns",
+        "exec",
+        namespace,
+        "env",
+        "DAYS2WARN1=0",
+        "DAYS2WARN2=0",
+        "testssl",
+        "--quiet",
+        "--color",
+        "0",
+        "--warnings",
+        "off",
+        "--nodns",
+        "none",
+        "--ip",
+        &target,
+        "--connect-timeout",
+        "10",
+        "--openssl-timeout",
+        "10",
+        "--disable-rating",
+        "--severity",
+        "MEDIUM",
+        "--overwrite",
+        "--csvfile",
+        &written,
+    ];
+    if let Some(root) = &trusted {
+        argv.extend(["--add-ca", root]);
+    }
+    argv.push(&url);
+    let ran = match output_within(&argv, AUDITING) {
+        Ok(ran) => ran,
+        Err(why) => return Answer::Failed(why),
+    };
+    let found = std::fs::read_to_string(&csv).unwrap_or_default();
+    let counted = tls_findings(&found, root.is_some());
+    if !counted.is_empty() {
+        Answer::Failed(counted.join("; "))
+    } else if ran.worked {
+        Answer::Ok
+    } else {
+        Answer::Failed(format!(
+            "testssl.sh did not finish: {}",
+            ran.said
+                .lines()
+                .map(str::trim)
+                .rfind(|line| !line.is_empty())
+                .unwrap_or("and said nothing")
+        ))
+    }
+}
+
+/// What `testssl.sh` found, from the CSV file it wrote with `--severity
+/// MEDIUM`: each finding medium or worse, by its identifier, that the
+/// design does not answer for. Its own warnings are about the client, not
+/// the site, and what stopped it is counted.
+fn tls_findings(csv: &str, trusted: bool) -> Vec<String> {
+    csv.lines()
+        .skip(1)
+        .filter_map(|line| {
+            let fields: Vec<&str> = line.trim().trim_matches('"').split("\",\"").collect();
+            let [id, _, _, severity, finding, ..] = fields[..] else {
+                return Some(format!(
+                    "a line testssl.sh wrote that is no finding: {line}"
+                ));
+            };
+            (matches!(severity, "MEDIUM" | "HIGH" | "CRITICAL" | "FATAL") && !excused(id, trusted))
+                .then(|| format!("{id} ({severity}): {finding}"))
+        })
+        .collect()
+}
+
+/// Whether a finding is what the design answers for: no address to ask
+/// whether a certificate was revoked -- the internal CA's live twelve hours,
+/// and a test's ACME server writes none -- and the grade, which sums up the
+/// findings each counted on its own; and, where the prober does not hold the
+/// root the site is trusted by, the chain of trust, which the machine checks
+/// against the vault's root itself (`sites:serves`).
+fn excused(id: &str, trusted: bool) -> bool {
+    matches!(id, "cert_revocation" | "overall_grade") || (!trusted && id == "cert_chain_of_trust")
 }
 
 /// The root the world's ACME server in `namespace` issues under, once it
@@ -1779,7 +1906,7 @@ mod tests {
 
     use super::{
         Address, Stand, Wire, beside, findings, listen, networks, open_in, plan, port, replied,
-        wires,
+        tls_findings, wires,
     };
 
     /// The networks of a router that joins the world by DHCP and runs one
@@ -2077,6 +2204,50 @@ mod tests {
             "ssh-audit: cannot connect to 10.0.0.1 port 22"
         );
         assert_eq!(findings(""), "ssh-audit found something and said nothing");
+    }
+
+    #[test]
+    fn a_site_s_audit_counts_what_is_medium_or_worse_and_not_the_design_s() {
+        // As testssl.sh 3.2 wrote it against Caddy with the build's Caddyfile,
+        // the site's certificate the internal CA's, its root not given.
+        let internal = "\"id\",\"fqdn/ip\",\"port\",\"severity\",\"finding\",\"cve\",\"cwe\"\n\
+            \"engine_problem\",\"/\",\"443\",\"WARN\",\"No engine or GOST support via \
+            engine with your /usr/bin/openssl\",\"\",\"\"\n\
+            \"NPN\",\"wiki.office.example.com/127.0.0.1\",\"443\",\"WARN\",\"not possible for \
+            TLS 1.3-only hosts\",\"\",\"\"\n\
+            \"cert_chain_of_trust\",\"wiki.office.example.com/127.0.0.1\",\"443\",\"CRITICAL\",\
+            \"failed (chain incomplete).\",\"\",\"\"\n\
+            \"cert_revocation\",\"wiki.office.example.com/127.0.0.1\",\"443\",\"HIGH\",\
+            \"Neither CRL nor OCSP URI provided\",\"\",\"\"\n\
+            \"overall_grade\",\"wiki.office.example.com/127.0.0.1\",\"443\",\"CRITICAL\",\"T\",\
+            \"\",\"\"\n";
+        assert_eq!(tls_findings(internal, false), Vec::<String>::new());
+        // Trusting a root the chain does not reach is a finding.
+        assert_eq!(
+            tls_findings(internal, true),
+            vec!["cert_chain_of_trust (CRITICAL): failed (chain incomplete).".to_owned()]
+        );
+        // Served with a certificate that ended -- the breaker's -- and
+        // nothing to connect to.
+        let ended = "\"id\",\"fqdn/ip\",\"port\",\"severity\",\"finding\",\"cve\",\"cwe\"\n\
+            \"cert_expirationStatus\",\"wiki.office.example.com/127.0.0.1\",\"443\",\
+            \"CRITICAL\",\"expired\",\"\",\"\"\n\
+            \"cert_notAfter\",\"wiki.office.example.com/127.0.0.1\",\"443\",\"CRITICAL\",\
+            \"2020-01-02 00:00\",\"\",\"\"\n\
+            \"scanProblem\",\"wiki.office.example.com/127.0.0.1\",\"443\",\"FATAL\",\"Can't \
+            connect to '127.0.0.1:443'\",\"\",\"\"\n";
+        assert_eq!(
+            tls_findings(ended, false),
+            vec![
+                "cert_expirationStatus (CRITICAL): expired".to_owned(),
+                "cert_notAfter (CRITICAL): 2020-01-02 00:00".to_owned(),
+                "scanProblem (FATAL): Can't connect to '127.0.0.1:443'".to_owned(),
+            ]
+        );
+        assert_eq!(
+            tls_findings("\"id\"\nnot a finding\n", false),
+            vec!["a line testssl.sh wrote that is no finding: not a finding".to_owned()]
+        );
     }
 
     #[test]

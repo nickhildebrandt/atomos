@@ -2660,6 +2660,7 @@ fn the_prober_asked_every_one(
                     | Check::ForwardsPort { .. }
                     | Check::SshAudited { .. }
                     | Check::Trusted { .. }
+                    | Check::TlsAudited { .. }
                     | Check::AnswersFor { .. }
             )
         })

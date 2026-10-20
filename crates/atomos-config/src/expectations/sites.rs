@@ -50,6 +50,11 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
                 .iter()
                 .flat_map(|site| certified(config, site, &site.site_name(domain))),
         )
+        .chain(
+            sites
+                .iter()
+                .filter_map(|site| audited(config, site, &site.site_name(domain))),
+        )
         .chain(challenged(config))
         .chain(kept(config))
         .collect();
@@ -246,13 +251,7 @@ fn certified(config: &Config, site: &Service, name: &str) -> Vec<Expectation> {
     else {
         return Vec::new();
     };
-    // The caddy module's name for the snippet: the challenge on 80 alone
-    // where the internet does not reach the site.
-    let snippet = if config.exposed(site).is_some() {
-        "public"
-    } else {
-        "public_by_80"
-    };
+    let snippet = snippet(config, site);
     let swapped = |from: &str, to: &str| {
         format!(
             "sed -i '/^{name} {{$/,/^}}$/ s/^\\timport {from}$/\\timport {to}/' {CADDYFILE} && \
@@ -264,12 +263,7 @@ fn certified(config: &Config, site: &Service, name: &str) -> Vec<Expectation> {
         mends: swapped("internal", snippet),
     };
     let origin = Origin::declared("services.certificate", certificate.defined.line());
-    let reaching = config.reaching(site);
-    let asked_from = config
-        .public_network()
-        .map(|public| public.name.value.as_str())
-        .filter(|public| reaching.contains(public))
-        .or_else(|| reaching.first().copied());
+    let asked_from = asked_from(config, site);
     let mut out = vec![Expectation {
         breaker: breaker.clone(),
         id: format!("sites:certified/{}", site.name.value),
@@ -298,6 +292,68 @@ fn certified(config: &Config, site: &Service, name: &str) -> Vec<Expectation> {
         });
     }
     out
+}
+
+/// That the site holds up to `testssl.sh` as a client meets it, asked by the
+/// prober from where `sites:trusted` is (W5). Broken by serving it with a
+/// certificate that ended in 2020, in place of its snippet.
+fn audited(config: &Config, site: &Service, name: &str) -> Option<Expectation> {
+    const ENDED: &str = "/run/atomos-ended";
+    let network = asked_from(config, site)?;
+    let snippet = snippet(config, site);
+    let swapped = |from: &str, to: &str| {
+        format!("sed -i '/^{name} {{$/,/^}}$/ s|^\\t{from}$|\\t{to}|' {CADDYFILE} && {RESTARTED}")
+    };
+    let served = format!("tls {ENDED}.crt {ENDED}.key");
+    Some(Expectation {
+        breaker: Breaker::Commands {
+            breaks: format!(
+                "openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -keyout \
+                 {ENDED}.key -subj /CN=ended -addext subjectAltName=DNS:{name} -not_before \
+                 20200101000000Z -not_after 20200102000000Z -out {ENDED}.crt 2>/dev/null && chmod \
+                 0644 {ENDED}.key && {}",
+                swapped(&format!("import {snippet}"), &served)
+            ),
+            mends: format!(
+                "{} && rm -f {ENDED}.crt {ENDED}.key",
+                swapped(&served, &format!("import {snippet}"))
+            ),
+        },
+        id: format!("sites:audited/{}/from/{network}", site.name.value),
+        level: Level::Four,
+        origin: Origin::declared(
+            "services.port",
+            site.port.as_ref().map_or(0, |port| port.defined.line()),
+        ),
+        check: Check::TlsAudited {
+            network: network.to_owned(),
+            on: network.to_owned(),
+            name: name.to_owned(),
+            public: site.certificate() == Certificate::Public,
+        },
+    })
+}
+
+/// The network a site is asked for from outside: the internet's, where it
+/// reaches the site, else the first network that does.
+fn asked_from<'a>(config: &'a Config, site: &'a Service) -> Option<&'a str> {
+    let reaching = config.reaching(site);
+    config
+        .public_network()
+        .map(|public| public.name.value.as_str())
+        .filter(|public| reaching.contains(public))
+        .or_else(|| reaching.first().copied())
+}
+
+/// The caddy module's name for the snippet a site imports: the internal CA's,
+/// or Let's Encrypt's -- by the challenge on 80 alone where the internet does
+/// not reach the site.
+fn snippet(config: &Config, site: &Service) -> &'static str {
+    match site.certificate() {
+        Certificate::Internal => "internal",
+        Certificate::Public if config.exposed(site).is_some() => "public",
+        Certificate::Public => "public_by_80",
+    }
 }
 
 /// That the challenge of a certificate of Let's Encrypt's reaches the

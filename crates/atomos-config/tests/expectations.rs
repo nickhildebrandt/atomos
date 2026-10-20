@@ -2952,7 +2952,7 @@ fn a_site_whose_vault_a_tpm_opens_is_said_to_be_not_built() {
         .iter()
         .filter(|e| e.id.starts_with("sites:") || e.id == "hardening:running/caddy.service")
         .collect();
-    assert_eq!(caddy.len(), 4 * 2 + 3 + 1, "{caddy:?}");
+    assert_eq!(caddy.len(), 5 * 2 + 3 + 1, "{caddy:?}");
     for claim in caddy {
         let Check::Unbuilt { why, .. } = &claim.check else {
             panic!("{claim:?}");
@@ -3113,6 +3113,82 @@ fn a_site_of_let_s_encrypt_s_is_claimed_certified_and_its_challenge_reached() {
         breaks.contains("import public$/\\timport internal/"),
         "{breaks}"
     );
+}
+
+#[test]
+fn every_site_is_audited_from_where_a_client_meets_it() {
+    // W5: testssl.sh, from the first network a site of the internal CA's is
+    // reached from, without the root the prober does not hold; and from the
+    // internet for a site of Let's Encrypt's the exposure block names.
+    let expectations = derive(&config(SITES));
+    for (site, network) in [("wiki", "private"), ("books", "lab")] {
+        let id = format!("sites:audited/{site}/from/{network}");
+        let name = format!("{site}.office.example.com");
+        let audited = expectations
+            .iter()
+            .find(|e| e.id == id)
+            .unwrap_or_else(|| panic!("{id} claimed"));
+        assert_eq!(
+            audited.check,
+            Check::TlsAudited {
+                network: network.to_owned(),
+                on: network.to_owned(),
+                name: name.clone(),
+                public: false,
+            }
+        );
+        assert_eq!(audited.level, Level::Four);
+        let Breaker::Commands { breaks, mends } = &audited.breaker else {
+            panic!("{audited:?}");
+        };
+        // Served with a certificate that ended, in place of the snippet.
+        for said in [
+            "-not_after 20200102000000Z",
+            &format!("subjectAltName=DNS:{name}"),
+            &format!(
+                "/^{name} {{$/,/^}}$/ s|^\\timport internal$|\\ttls /run/atomos-ended.crt \
+                 /run/atomos-ended.key|"
+            ),
+        ] {
+            assert!(breaks.contains(said), "{said} in {breaks}");
+        }
+        assert!(
+            mends.contains(
+                "s|^\\ttls /run/atomos-ended.crt /run/atomos-ended.key$|\\timport internal|"
+            ),
+            "{mends}"
+        );
+    }
+    let public = derive(&config(
+        &SITES
+            .replace(
+                "  - name: guests\n",
+                "  - name: uplink\n    role: consumer\n    address: dhcp\n    public: true\n  \
+                 - name: guests\n",
+            )
+            .replace(
+                "    port: 8080\n",
+                "    port: 8080\n    certificate: public\n",
+            )
+            .replace("dns:\n", "exposure:\n  services: [wiki]\ndns:\n"),
+    ));
+    let audited = public
+        .iter()
+        .find(|e| e.id == "sites:audited/wiki/from/uplink")
+        .expect("claimed");
+    assert_eq!(
+        audited.check,
+        Check::TlsAudited {
+            network: "uplink".to_owned(),
+            on: "uplink".to_owned(),
+            name: "wiki.office.example.com".to_owned(),
+            public: true,
+        }
+    );
+    let Breaker::Commands { breaks, .. } = &audited.breaker else {
+        panic!("{audited:?}");
+    };
+    assert!(breaks.contains("s|^\\timport public$|"), "{breaks}");
 }
 
 #[test]

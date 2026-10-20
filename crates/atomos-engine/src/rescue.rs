@@ -68,7 +68,7 @@ pub fn shell(
         return Ok((Shell { program, package }, None));
     }
     let deb = fetch(&entry.url)?;
-    if hex(&openssl::sha::sha256(&deb)) != entry.sha256 {
+    if crate::manifest::hex(&openssl::sha::sha256(&deb)) != entry.sha256 {
         return Err(format!(
             "{} is not the package the archive's index names",
             entry.url
@@ -178,16 +178,6 @@ fn is_static(program: &[u8]) -> bool {
             .and_then(|at| number(at, 4))
             .is_some_and(|kind| kind != 3)
     })
-}
-
-fn hex(bytes: &[u8]) -> String {
-    bytes
-        .iter()
-        .fold(String::with_capacity(bytes.len() * 2), |mut out, byte| {
-            use std::fmt::Write as _;
-            let _ = write!(out, "{byte:02x}");
-            out
-        })
 }
 
 #[cfg(test)]

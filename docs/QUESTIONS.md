@@ -912,3 +912,38 @@ watching, it keeps the keyring to the vault, and the step-5 certificates need
 a watcher outside Caddy too. Until it is answered, the internal CA is watched
 and Let's Encrypt's certificates are renewed by Caddy with nobody watching
 loudly.
+
+## Q-249 — A package that ships keys nobody keeps secret
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-10-20 |
+| **Area** | the audit of the finished tree ([what an image may not carry](build/modules.md#what-the-finished-image-may-not-carry)), the [prober](planning/the-prober.md), W5 |
+| **Status** | decided as recommended, for the owner to overrule — built |
+
+The prober runs `testssl.sh` against every site (W5). Debian's package ships
+`/etc/testssl/tls_data.txt`, which holds a handful of EC private keys: the
+client key shares testssl.sh makes its own handshakes with, the same in every
+copy, published with its source. The audit of the finished tree refuses any
+image that carries a private key, so the prober could not be built. Without
+the file, testssl.sh asks whether to go on and warns that what it finds may be
+incomplete and wrong.
+
+a. **A list of published keys in the audit**, each a path and its package,
+   passed only while dpkg's own record says the file is as the package
+   shipped it (its MD5 sum, in the status file for a configuration file and
+   in the package's sums for any other). A changed byte, the package gone, or
+   the same words anywhere else, and the image is refused as before.
+b. **No testssl.sh**: the plan's line goes, and nothing audits a site from
+   outside.
+c. **The file handed to the prober at test time** instead of carried: a
+   private key in the test daemon's binary or the world file, which is the
+   same key, hidden where the audit does not look -- what "nothing in the
+   shadow" rules out.
+
+**My recommendation, and what is built: a.** The audit is there for keys that
+are somebody's secret; a key that is by design the same everywhere is not, and
+dpkg's record keeps the exception from passing anything else. The running
+machine's claim `hardening:no_private_keys` holds the same list, which a test
+keeps equal to the audit's, and asks dpkg on the machine: the package
+installed, and `dpkg --verify` naming no change to the file.

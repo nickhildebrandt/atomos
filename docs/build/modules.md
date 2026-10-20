@@ -312,10 +312,22 @@ about its beginning alone, because a library that reads keys carries the same
 words as a constant. It does not look for a secret somebody is hiding — it
 guards against one somebody forgot.
 
+One kind of key is nobody's secret: one a program needs to work and its
+authors publish with it, the same everywhere by design — testssl.sh's client
+key shares, which the [prober](../planning/the-prober.md) carries (Q-249). Such
+a file is named in the audit's list with its package and why, and passes only
+while dpkg's own record of the package says it is as it shipped — its MD5 sum,
+in the status file for a configuration file and beside the package's list of
+files for any other. A byte changed, the package gone, or the same words
+anywhere else, and it is refused like any other.
+
 The running machine is asked the same question, by the
-[assertion daemon](../boot/testd.md), with exactly one exemption: the host keys
-`sshd` made for itself on first boot, which the image does not ship and the
-machine is supposed to have.
+[assertion daemon](../boot/testd.md), with the same list — dpkg asked on the
+machine whether each file is as shipped — and two exemptions of its own: the
+host keys `sshd` made for itself on first boot, which the image does not ship
+and the machine is supposed to have, and what Caddy keeps for the sites on the
+pool — the keys of the certificates Let's Encrypt gave it, made on the
+machine.
 
 **Nothing anybody may write to.** A file or directory with the world-write bit
 is one any account on the machine can replace: a configuration somebody else

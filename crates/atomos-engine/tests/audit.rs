@@ -553,3 +553,91 @@ fn what_only_resembles_a_log_daemon_is_not_refused() {
 fn an_image_without_a_package_database_holds_no_log_daemon() {
     assert!(audit::fit_to_ship(&holding("etc/hostname", "gw01\n")).is_ok());
 }
+
+/// testssl.sh's data file, holding `contents`, and dpkg's record of the
+/// package: `status` its status line, and `recorded` the MD5 sum its
+/// `Conffiles:` field gives the file.
+fn testssl(contents: &str, status: &str, recorded: &str) -> Rootfs {
+    let mut entries = std::collections::BTreeMap::new();
+    for directory in ["etc", "etc/testssl", "var", "var/lib", "var/lib/dpkg"] {
+        entries.insert(directory.to_owned(), Entry::directory(0o755));
+    }
+    entries.insert(
+        "etc/testssl/tls_data.txt".to_owned(),
+        Entry::file(contents, 0o644),
+    );
+    entries.insert(
+        "var/lib/dpkg/status".to_owned(),
+        Entry::file(
+            format!(
+                "Package: busybox\nStatus: install ok installed\n\n\
+                 Package: testssl.sh\nStatus: {status}\nVersion: 3.2.1+dfsg-1\n\
+                 Conffiles:\n /etc/testssl/Mozilla.pem 0123456789abcdef0123456789abcdef\n \
+                 /etc/testssl/tls_data.txt {recorded}\n\
+                 Description: command line tool to check TLS/SSL ciphers\n"
+            ),
+            0o644,
+        ),
+    );
+    Rootfs::seeded(entries).expect("a tree the image can hold")
+}
+
+/// The MD5 sum of `contents`, as dpkg writes one.
+fn md5(contents: &str) -> String {
+    use std::fmt::Write as _;
+    openssl::hash::hash(openssl::hash::MessageDigest::md5(), contents.as_bytes())
+        .expect("a sum")
+        .iter()
+        .fold(String::new(), |mut out, byte| {
+            let _ = write!(out, "{byte:02x}");
+            out
+        })
+}
+
+/// What testssl.sh's data file looks like where it holds a key.
+const PUBLISHED: &str = "\"-----BEGIN EC PARAMETERS-----\nBggqhkjOPQMBBw==\n\
+    -----END EC PARAMETERS-----\n-----BEGIN EC PRIVATE KEY-----\n\
+    MHcCAQEEIA==\n-----END EC PRIVATE KEY-----\"\n";
+
+#[test]
+fn a_key_its_package_publishes_passes_while_it_is_as_dpkg_recorded_it() {
+    let installed = "install ok installed";
+    assert!(audit::fit_to_ship(&testssl(PUBLISHED, installed, &md5(PUBLISHED))).is_ok());
+    // A byte changed is a file somebody wrote, whatever its name.
+    let changed = PUBLISHED.replace("MHcCAQEEIA==", "MHcCAQEEIB==");
+    assert!(matches!(
+        audit::fit_to_ship(&testssl(&changed, installed, &md5(PUBLISHED))),
+        Err(audit::Carries::Secret { path }) if path == "/etc/testssl/tls_data.txt"
+    ));
+    // Nor where the package is gone, its configuration kept.
+    assert!(matches!(
+        audit::fit_to_ship(&testssl(
+            PUBLISHED,
+            "deinstall ok config-files",
+            &md5(PUBLISHED)
+        )),
+        Err(audit::Carries::Secret { .. })
+    ));
+    // The same words anywhere else are anybody's key.
+    assert!(matches!(
+        audit::fit_to_ship(&holding("etc/tls_data.txt", PUBLISHED)),
+        Err(audit::Carries::Secret { path }) if path == "/etc/tls_data.txt"
+    ));
+}
+
+#[test]
+fn a_published_key_that_is_no_configuration_file_is_held_to_the_package_s_sums() {
+    let mut image = testssl(PUBLISHED, "install ok installed", "-");
+    assert!(matches!(
+        audit::fit_to_ship(&image),
+        Err(audit::Carries::Secret { .. })
+    ));
+    image
+        .write(
+            "/var/lib/dpkg/info/testssl.sh.md5sums",
+            format!("{}  etc/testssl/tls_data.txt\n", md5(PUBLISHED)).as_bytes(),
+            0o644,
+        )
+        .expect("written");
+    assert!(audit::fit_to_ship(&image).is_ok());
+}
