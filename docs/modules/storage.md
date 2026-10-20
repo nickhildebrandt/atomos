@@ -43,7 +43,7 @@ the mounts (`systemd::mount`), which is where everything below is decided. The
 pool itself, its disks and its encryption are the installer's
 ([the installer](../planning/the-installer.md), step 2), not this module's.
 
-**Two subvolumes more, which are atomos's.** The first pool always holds the
+**Subvolumes more, which are atomos's.** The first pool always holds the
 journal: a subvolume `atomos-journal` — a name with a hyphen, which no
 subvolume a configuration declares can have — that this module mounts at
 `/var/log/journal` with the pool's others, `noexec` as well
@@ -51,10 +51,14 @@ subvolume a configuration declares can have — that this module mounts at
 also holds the runtime vault: a subvolume `atomos-keyring`, mounted at
 `/var/lib/atomos-keyring/vault` for the keyring alone, `nodev`, `nosuid` and
 `noexec`. The build writes that mount with the keyring's unit
-([decision 0033](../decisions/0033-the-runtime-vault.md)). Both are made where
-the build makes a virtual machine's pool, which is why its first pool holds at
-most fifteen of the configuration's own subvolumes — fourteen where the vault
-opens at boot — and every other pool sixteen. Neither mount point can be a
+([decision 0033](../decisions/0033-the-runtime-vault.md)). And where a site is
+of Let's Encrypt's, the first pool holds what Caddy is given for it: a
+subvolume `atomos-caddy`, which this module mounts at `/var/lib/caddy`,
+`noexec`, so that a boot finds the certificates the last one was given
+([`caddy`](caddy.md)). Each is made where the build makes a virtual machine's
+pool, which is why its first pool holds at most fifteen of the configuration's
+own subvolumes — one fewer for each of atomos's beside the journal's — and
+every other pool sixteen. None of their mount points can be a
 configuration's.
 
 ## Declared ports

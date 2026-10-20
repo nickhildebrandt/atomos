@@ -130,6 +130,28 @@ fn persistence_follows_the_pools_and_says_whether_the_target_was_written() {
 }
 
 #[test]
+fn a_pool_keeps_the_certificates_let_s_encrypt_gives_the_sites() {
+    // Q-202: said among what the pool keeps, where a site asks for one.
+    let source = format!(
+        "{WITH_A_POOL}domain: office.example.com\nnetworks:\n  - name: uplink\n    role: \
+         consumer\n    address: dhcp\n    public: true\nservices:\n  - name: shop\n    \
+         description: A thing\n    command: /usr/bin/thing\n    isolated: false\n    port: \
+         8080\n    certificate: public\nvault:\n  unlock: passphrase\n"
+    );
+    let kept = about(&decided(&source), "persistence").clone();
+    assert!(
+        kept.because
+            .contains("the certificates Let's Encrypt gives its sites"),
+        "{kept:?}"
+    );
+    assert!(
+        !about(&decided(WITH_A_POOL), "persistence")
+            .because
+            .contains("certificates")
+    );
+}
+
+#[test]
 fn a_stateless_image_says_it_is_one_and_a_persistent_one_names_its_pool() {
     let stateless = decided("name: gw\n");
     let said = about(&stateless, "persistence");

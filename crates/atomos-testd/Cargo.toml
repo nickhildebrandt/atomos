@@ -10,6 +10,9 @@ repository.workspace = true
 [dependencies]
 
 [dev-dependencies]
+# Where the build has Caddy keep what it is given, which the claim that no
+# private key is left anywhere excuses: one name for both.
+atomos-config = { version = "0.1.0", path = "../atomos-config" }
 # The world the prober is handed, signed as `atomos test` signs it, for the
 # tests of what it serves.
 atomos-engine = { version = "0.1.0", path = "../atomos-engine" }

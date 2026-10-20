@@ -3484,6 +3484,23 @@ fn a_virtual_machine_s_first_pool_makes_room_for_the_journal_and_the_runtime_vau
         "at most 14: of the 16 the pool is made with, the journal's and the runtime vault's \
          are atomos's"
     );
+    // And Caddy's, where a site is of Let's Encrypt's (Q-202).
+    let site = format!(
+        "{dialled}domain: office.example.com\nservices:\n  - name: shop\n    description: A \
+         thing\n    command: /usr/bin/thing\n    isolated: false\n    port: 8080\n    \
+         certificate: public\n"
+    )
+    .replace(
+        "    address: pppoe\n",
+        "    address: pppoe\n    public: true\n",
+    );
+    accepts(&machine(13, &site));
+    let refused = expect_invalid(&machine(14, &site));
+    assert_eq!(
+        refused.expected,
+        "at most 13: of the 16 the pool is made with, the journal's, the runtime vault's and \
+         Caddy's are atomos's"
+    );
     // The second pool is the configuration's alone.
     let second = |count: usize| {
         format!(

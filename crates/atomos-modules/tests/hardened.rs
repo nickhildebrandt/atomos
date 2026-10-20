@@ -201,6 +201,7 @@ const QUIET: Daemon = Daemon {
     capabilities: &[],
     writes: &[],
     runtime: None,
+    state: None,
     devices: &[],
     system_calls: &[],
     lifted: &[],
@@ -248,6 +249,7 @@ fn a_daemon_is_hardened_as_it_is_described() {
             lifted: &[("ProtectClock", "it keeps the clock")],
             capabilities: &[Capability::SetClock],
             runtime: Some("quiet"),
+            state: Some("quiet"),
             ..QUIET
         },
     )
@@ -261,6 +263,8 @@ fn a_daemon_is_hardened_as_it_is_described() {
         "# Lifted from the baseline: ProtectClock, because it keeps the clock.\n",
         // Kept when it stops, as the directory it made itself would be.
         "RuntimeDirectory=quiet\nRuntimeDirectoryPreserve=yes\n",
+        // And one that outlives it, its account's.
+        "StateDirectory=quiet\n",
     ] {
         assert!(written.contains(line), "{line:?} in:\n{written}");
     }
@@ -305,6 +309,20 @@ fn a_daemon_is_refused_where_its_description_cannot_be_said() {
                 ..QUIET
             },
             "is not a device and its access",
+        ),
+        (
+            Daemon {
+                state: Some("../elsewhere"),
+                ..QUIET
+            },
+            "is not a directory's name",
+        ),
+        (
+            Daemon {
+                runtime: Some(""),
+                ..QUIET
+            },
+            "is not a directory's name",
         ),
         (
             Daemon {

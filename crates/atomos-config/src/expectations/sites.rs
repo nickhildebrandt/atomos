@@ -50,6 +50,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
                 .flat_map(|site| certified(config, site, &site.site_name(domain))),
         )
         .chain(challenged(config))
+        .chain(kept(config))
         .collect();
     // 2019 in the kernel's hex, after an address and before the next column.
     out.push(Expectation {
@@ -320,6 +321,53 @@ fn challenged(config: &Config) -> Option<Expectation> {
             port: crate::schema::Port::tcp(80),
         },
     })
+}
+
+/// That what Let's Encrypt gives Caddy is kept on the first pool, where the
+/// machine has one (Q-202): the pool's subvolume mounted at Caddy's home, and
+/// nothing on it that runs. Not built where the installer makes the pool.
+fn kept(config: &Config) -> Vec<Expectation> {
+    use crate::schema::sites::{DIRECTORY, SUBVOLUME};
+    let Some(pool) = config.sites_pool() else {
+        return Vec::new();
+    };
+    let on_the_pool = Origin::declared("storage.pools.name", pool.name.defined.line());
+    [
+        ("kept", format!("subvol=/{SUBVOLUME}")),
+        ("kept_noexec", "noexec".to_owned()),
+    ]
+    .into_iter()
+    .map(|(facet, option)| {
+        let claim = shell(format!(
+            "findmnt -n -o OPTIONS {DIRECTORY} | tr , '\\n' | grep -qx '{option}'"
+        ));
+        Expectation {
+            breaker: if facet == "kept_noexec" {
+                Breaker::Commands {
+                    breaks: format!("mount -o remount,exec {DIRECTORY}"),
+                    mends: format!("mount -o remount,noexec {DIRECTORY}"),
+                }
+            } else {
+                Breaker::Unbreakable(
+                    "which subvolume is mounted there is the mount itself: another would move \
+                     the certificates from under Caddy",
+                )
+            },
+            id: format!("sites:{facet}"),
+            level: Level::Three,
+            origin: on_the_pool.clone(),
+            check: if config.target_or_default() == crate::schema::Target::Installation {
+                Check::Unbuilt {
+                    why: "the pool is the installer's to make, and the installer is not built"
+                        .to_owned(),
+                    claim: Box::new(claim),
+                }
+            } else {
+                claim
+            },
+        }
+    })
+    .collect()
 }
 
 /// A claim asked of `sh`.

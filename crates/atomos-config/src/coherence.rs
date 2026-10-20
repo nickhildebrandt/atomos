@@ -1649,14 +1649,15 @@ fn every_vm_pool_is_one_the_build_can_make(path: &str, config: &Config) -> Resul
             .at());
         }
         // The first pool holds atomos's own beside them: the journal's
-        // (Q-136), and the runtime vault's where the vault opens at boot
-        // (Q-128).
+        // (Q-136), the runtime vault's where the vault opens at boot
+        // (Q-128), and Caddy's where a site is of Let's Encrypt's (Q-202).
         let first = |kept: Option<&crate::schema::Pool>| {
             kept.is_some_and(|first| std::ptr::eq(first, pool))
         };
         let ours: Vec<&str> = [
             first(config.journal_pool()).then_some("the journal's"),
             first(config.runtime_vault_pool()).then_some("the runtime vault's"),
+            first(config.sites_pool()).then_some("Caddy's"),
         ]
         .into_iter()
         .flatten()
@@ -1674,7 +1675,12 @@ fn every_vm_pool_is_one_the_build_can_make(path: &str, config: &Config) -> Resul
                     format!(
                         "at most {most}: of the {VM_SUBVOLUMES} the pool is made with, {} {} \
                          atomos's",
-                        ours.join(" and "),
+                        match ours.split_last() {
+                            Some((last, before)) if !before.is_empty() => {
+                                format!("{} and {last}", before.join(", "))
+                            }
+                            _ => ours.join(""),
+                        },
                         if ours.len() == 1 { "is" } else { "are" }
                     )
                 },

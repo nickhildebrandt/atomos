@@ -23,6 +23,7 @@ pub mod mounts;
 pub mod networks;
 mod packages;
 mod services;
+pub mod sites;
 mod ssh;
 pub mod storage;
 mod system;
@@ -298,6 +299,19 @@ impl Config {
         self.storage
             .as_ref()
             .and_then(|storage| storage.pools.first())
+    }
+
+    /// The pool Caddy keeps the sites' certificates on (Q-202): the first,
+    /// where a site asks Let's Encrypt for one. None for a stateless machine,
+    /// and for one whose sites are all the internal CA's, whose certificates
+    /// are made anew at every boot anyway.
+    #[must_use]
+    pub fn sites_pool(&self) -> Option<&storage::Pool> {
+        self.services
+            .iter()
+            .any(|service| service.site() && service.certificate() == Certificate::Public)
+            .then(|| self.storage.as_ref()?.pools.first())
+            .flatten()
     }
 
     /// How many days the journal keeps an entry.

@@ -158,6 +158,7 @@ pub(crate) const HARDENED: systemd::Daemon<'static> = systemd::Daemon {
     ],
     writes: &["/var/lib/misc", TIMESTAMPS],
     runtime: Some("dnsmasq"),
+    state: None,
     devices: &[],
     system_calls: &[],
     lifted: &[],

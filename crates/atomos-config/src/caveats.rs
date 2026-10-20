@@ -121,9 +121,13 @@ pub fn derive(config: &Config) -> Vec<Warning> {
 }
 
 /// The certificates of Let's Encrypt's nothing on the machine keeps, which
-/// it asks for again at every boot (Q-202).
+/// it asks for again at every boot (Q-202): on a machine with no pool.
 fn not_kept(config: &Config) -> Vec<Warning> {
-    let Some(domain) = &config.domain else {
+    let Some(domain) = config
+        .domain
+        .as_ref()
+        .filter(|_| config.sites_pool().is_none())
+    else {
         return Vec::new();
     };
     config
@@ -374,6 +378,22 @@ mod tests {
             said[0].text.contains("five certificates a week"),
             "{}",
             said[0].text
+        );
+        // A machine with a pool keeps it there, and asks for it once.
+        let kept = crate::parse(
+            "gw.yaml",
+            "name: gw\ndomain: office.example.com\nnetworks:\n  - name: uplink\n    role: \
+             consumer\n    address: dhcp\n    public: true\nservices:\n  - name: shop\n    \
+             description: A thing\n    command: /usr/bin/thing\n    isolated: false\n    \
+             port: 8080\n    certificate: public\nvault:\n  unlock: passphrase\nstorage:\n  \
+             pools:\n    - name: data\n      disks: 1\n      enforce_integrity: false\n      \
+             subvolumes:\n        - name: srv\n          mount: /srv\n",
+        )
+        .expect("parses");
+        assert!(
+            !super::derive(&kept)
+                .iter()
+                .any(|warning| warning.id() == "certificate-not-kept")
         );
     }
 

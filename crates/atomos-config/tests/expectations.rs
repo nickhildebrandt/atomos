@@ -3102,6 +3102,71 @@ fn a_site_of_let_s_encrypt_s_is_claimed_certified_and_its_challenge_reached() {
 }
 
 #[test]
+fn what_let_s_encrypt_gives_is_claimed_kept_on_the_pool_and_not_built_where_the_installer_makes_it()
+{
+    // Q-202: the subvolume mounted at Caddy's home, and nothing there that
+    // runs -- on a virtual machine, whose pool the build makes; said to be
+    // not built on an installation, whose pool the installer makes.
+    let public = SITES
+        .replace(
+            "  - name: guests\n",
+            "  - name: uplink\n    role: consumer\n    address: dhcp\n    public: true\n  \
+             - name: guests\n",
+        )
+        .replace(
+            "    port: 8080\n",
+            "    port: 8080\n    certificate: public\n",
+        );
+    let pooled = |on: &str| {
+        public.replace(
+            "vault:\n  unlock: passphrase\n",
+            &format!(
+                "{on}storage:\n  pools:\n    - name: data\n      disks: 1\n      \
+                 enforce_integrity: false\n      subvolumes:\n        - name: srv\n          \
+                 mount: /srv\n"
+            ),
+        )
+    };
+    let expectations = derive(&config(&pooled(
+        "vault:\n  unlock: hypervisor\ntarget: vm\nvm:\n  pools:\n    data: 8GiB\n",
+    )));
+    let kept = expectations
+        .iter()
+        .find(|e| e.id == "sites:kept")
+        .expect("claimed");
+    let Check::CommandSucceeds { argv } = &kept.check else {
+        panic!("{kept:?}");
+    };
+    assert!(
+        argv[2].contains("findmnt -n -o OPTIONS /var/lib/caddy"),
+        "{}",
+        argv[2]
+    );
+    assert!(argv[2].contains("'subvol=/atomos-caddy'"), "{}", argv[2]);
+    assert_eq!(kept.origin.field, "storage.pools.name");
+    let noexec = expectations
+        .iter()
+        .find(|e| e.id == "sites:kept_noexec")
+        .expect("claimed");
+    assert!(
+        matches!(noexec.breaker, Breaker::Commands { .. }),
+        "{noexec:?}"
+    );
+    let installed = derive(&config(&pooled("vault:\n  unlock: passphrase\n")));
+    let kept = installed
+        .iter()
+        .find(|e| e.id == "sites:kept")
+        .expect("claimed");
+    assert!(matches!(kept.check, Check::Unbuilt { .. }), "{kept:?}");
+    // No pool, nothing kept.
+    assert!(
+        !derive(&config(&public))
+            .iter()
+            .any(|e| e.id.starts_with("sites:kept"))
+    );
+}
+
+#[test]
 fn no_port_is_claimed_open_and_closed_at_the_same_address() {
     // Two networks this machine serves, each with its resolver and clock: the
     // same port on two addresses. A claim that did not say which address it

@@ -2516,7 +2516,8 @@ const UNTRUE: [(&str, &str); 4] = [
 
 /// What makes the gateway the prober asks one with a vault (Q-132, Q-161):
 /// a site, `wiki.office.example.com`, served through Caddy with a certificate
-/// of Let's Encrypt's -- the prober's ACME server's -- to the private network
+/// of Let's Encrypt's -- the prober's ACME server's, kept on the machine's pool
+/// -- to the private network
 /// and, by the exposure block, to the internet the prober is on the uplink,
 /// the internal CA's root in the vault all the same -- appended to the services,
 /// which the fixture keeps last -- the vault, opened at boot from the
@@ -2528,9 +2529,10 @@ const GATEWAY_WIREGUARD: &str = "  - name: wiki\n    description: The private ne
      false\n    port: 8081\n    certificate: public\n    reachable_from: [private]\n\nexposure:\n  services: [wiki]\n\n\
      domain: office.example.com\n\nvault:\n  unlock: hypervisor\n\nwireguard:\n  - network: private\n    peers:\n      \
      - name: camera-lobby\n        address: 192.168.10.30\n        \
-     key: AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\n\nacknowledge:\n  - warning: \
-     public-site\n    because: the internet it is reached from is the test's prober\n  \
-     - warning: certificate-not-kept\n    because: a test boots it once, and asks the prober's own ACME server\n";
+     key: AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\n\nvm:\n  pools:\n    data: 1GiB\n\n\
+     storage:\n  pools:\n    - name: data\n      disks: 1\n      enforce_integrity: false\n      \
+     subvolumes:\n        - name: srv\n          mount: /srv\n\nacknowledge:\n  - warning: \
+     public-site\n    because: the internet it is reached from is the test's prober\n";
 
 /// The gateway with its site and its `WireGuard` access, written into `at`
 /// with its vault made as an operator makes it -- its internal CA too -- and

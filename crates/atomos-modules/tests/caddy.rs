@@ -169,6 +169,72 @@ fn caddy_is_given_the_ca_the_keyring_issues_and_nothing_else() {
 }
 
 #[test]
+fn what_let_s_encrypt_gives_is_kept_on_the_first_pool_where_there_is_one() {
+    // Q-202: the pool's subvolume mounted at Caddy's home, Caddy waiting for
+    // it, writing there and told to keep its data there; without a pool, in
+    // memory.
+    let public = SITES
+        .replace(
+            "  - name: lab\n",
+            "  - name: uplink\n    role: consumer\n    address: dhcp\n    public: true\n  \
+             - name: lab\n",
+        )
+        .replace(
+            "    port: 8080\n",
+            "    port: 8080\n    certificate: public\n",
+        );
+    let pooled = built(&public.replace(
+        "vault:\n  unlock: passphrase\n",
+        "vault:\n  unlock: hypervisor\ntarget: vm\nvm:\n  pools:\n    data: 8GiB\nstorage:\n  \
+         pools:\n    - name: data\n      disks: 1\n      enforce_integrity: false\n      \
+         subvolumes:\n        - name: srv\n          mount: /srv\n",
+    ));
+    let mount = text(&pooled.image, "/etc/systemd/system/var-lib-caddy.mount");
+    for line in [
+        "What=/dev/disk/by-label/data\n",
+        "Where=/var/lib/caddy\n",
+        "Options=nodev,nosuid,subvol=/atomos-caddy,noexec\n",
+    ] {
+        assert!(mount.contains(line), "{line:?} in:\n{mount}");
+    }
+    let drop_in = text(&pooled.image, DROP_IN);
+    for line in [
+        "Requires=atomos-keyring.service var-lib-caddy.mount\n",
+        "After=atomos-keyring.service var-lib-caddy.mount\n",
+        "Environment=XDG_DATA_HOME=/var/lib/caddy\n",
+        "Environment=XDG_CONFIG_HOME=/run/caddy\n",
+    ] {
+        assert!(drop_in.contains(line), "{line:?} in:\n{drop_in}");
+    }
+    let hardening = text(
+        &pooled.image,
+        "/etc/systemd/system/caddy.service.d/90-atomos-hardening.conf",
+    );
+    // Made the account's by systemd at every start: the subvolume is root's.
+    assert!(hardening.contains("StateDirectory=caddy\n"), "{hardening}");
+    // The mount's unit is the name the drop-in waits for.
+    assert_eq!(
+        atomos_modules::systemd::escaped_path(atomos_config::schema::sites::DIRECTORY),
+        "var-lib-caddy"
+    );
+    let stateless = built(&public);
+    assert!(
+        !stateless
+            .image
+            .exists("/etc/systemd/system/var-lib-caddy.mount")
+    );
+    let drop_in = text(&stateless.image, DROP_IN);
+    assert!(
+        drop_in.contains("Environment=XDG_DATA_HOME=/run/caddy\n"),
+        "{drop_in}"
+    );
+    assert!(
+        drop_in.contains("Requires=atomos-keyring.service\n"),
+        "{drop_in}"
+    );
+}
+
+#[test]
 fn a_machine_whose_ports_are_no_sites_has_no_caddy() {
     let built = built(
         &SITES

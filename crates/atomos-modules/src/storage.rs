@@ -59,6 +59,9 @@ const MOUNT: &str = "mount:";
 /// first, which keeps the journal in a subvolume of its own (Q-136).
 const JOURNAL: &str = "journal";
 
+/// The input the pool Caddy keeps the sites' certificates on is under.
+const SITES: &str = "sites";
+
 /// The module.
 #[derive(Debug)]
 pub struct Storage;
@@ -110,10 +113,12 @@ fn pools(config: &Config) -> Option<Step> {
     let mounted = storage.mounted(&config.services);
     let first = mounted.first()?;
     let journal = config.journal_pool();
+    let sites = config.sites_pool();
     let paths: Vec<&str> = mounted
         .iter()
         .map(|one| one.path.as_str())
         .chain(journal.map(|_| journal::DIRECTORY))
+        .chain(sites.map(|_| atomos_config::schema::sites::DIRECTORY))
         .collect();
     let mut step = apt::installing(
         Step::new(ID, format!("Configure mounts: {}", paths.join(", "))),
@@ -128,6 +133,9 @@ fn pools(config: &Config) -> Option<Step> {
     }
     if let Some(pool) = journal {
         step = step.with(JOURNAL, pool.name.value.clone());
+    }
+    if let Some(pool) = sites {
+        step = step.with(SITES, pool.name.value.clone());
     }
     Some(step)
 }
@@ -257,6 +265,22 @@ fn mount_the_pools(step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
                     "noexec".to_owned(),
                 ],
                 because: format!("The journal, in a subvolume of its own on the pool {pool}"),
+            },
+        )?;
+    }
+    if let Some(pool) = step.inputs.get(SITES) {
+        use atomos_config::schema::sites;
+        systemd::mount(
+            build.image,
+            &Mount {
+                what: format!("/dev/disk/by-label/{pool}"),
+                path: sites::DIRECTORY.to_owned(),
+                kind: "btrfs".to_owned(),
+                options: vec![format!("subvol=/{}", sites::SUBVOLUME), "noexec".to_owned()],
+                because: format!(
+                    "What Caddy is given for the sites, in a subvolume of its own on the pool \
+                     {pool}"
+                ),
             },
         )?;
     }

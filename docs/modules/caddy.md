@@ -105,7 +105,8 @@ baseline every unit of atomos's carries, keeping what serving the sites takes:
 - **a directory under `/run`**, `/run/caddy`, which systemd makes for it and
   where it keeps the certificates it signs and renews and its copy of its
   configuration -- in memory, as the intermediate they come from is made anew
-  at every boot; its home it does not write;
+  at every boot; its home it writes only where it is a pool's subvolume, for
+  the certificates Let's Encrypt gives it;
 - **`AF_UNIX`, `AF_INET`, `AF_INET6`**, and no device.
 
 That scores 1.6 under a ceiling of 2.0: room for a systemd update moving a
@@ -164,6 +165,7 @@ and three milliseconds for each new connection
 | `sites:no_http3` | L3 | Nothing listens on UDP 443. Broken by a Caddyfile that offers HTTP/3 |
 | `sites:certified/<service>` | L3 | For a site of Let's Encrypt's: the certificate it is served with names it, and is not the internal CA's. Asked as it is, as the root every browser trusts it by is not the machine's to have. Broken by giving the site the internal CA's snippet |
 | `sites:challenge/from/<network>` | L4 | Where a site is of Let's Encrypt's: 80 answers from the public network, where the challenge comes from |
+| `sites:kept`, `sites:kept_noexec` | L3 | Where a site is of Let's Encrypt's and the machine has a pool: the pool's subvolume `atomos-caddy` mounted at `/var/lib/caddy`, and nothing there that runs. Not built where the installer makes the pool |
 | `sites:trusted/<service>/from/<network>` | L4 | For a site of Let's Encrypt's, asked by the prober from the internet where the site is exposed, else from the first network it is reached from: it is served with a certificate for its name that chains to the root the world trusts -- in a test, the root the world's ACME server, Pebble, issues under. Broken by giving the site the internal CA's snippet |
 | `services:reachable/<service>/from/<network>` | L4 | 443 answers from each network the site may be reached from -- the public one where the exposure block names it |
 | `services:closed/<service>/from/<network>` | L4 | 443 does not answer from a network no site may be reached from |
@@ -224,11 +226,13 @@ reads a ruleset with sites in it.
 a device that has not been told to trust `ca-root.crt` warns its user at
 every visit.
 
-**A certificate of Let's Encrypt's is asked for again at every boot**, as
-Caddy keeps it in memory: Let's Encrypt gives the same name five a week, and a
+**A certificate of Let's Encrypt's is kept on the first pool**, where the
+machine has one: a subvolume of Caddy's own, `atomos-caddy`, mounted at its
+home, `/var/lib/caddy`, with the account it asks with; a boot finds what the
+last one was given. On a machine with no pool it is in memory, and asked for
+again at every boot: Let's Encrypt gives the same name five a week, and a
 machine that boots more often goes without one until the week is over
-([`certificate-not-kept`](../warnings/certificate-not-kept.md)). Keeping them
-on the first pool is the next step of [the plan](../planning/reverse-proxy.md).
+([`certificate-not-kept`](../warnings/certificate-not-kept.md)).
 And Let's Encrypt only gives a certificate to a name it reaches: the name in
 public DNS, pointing at the machine, with no CAA record that names other
 authorities alone. The build asks public DNS for both, from the resolver the

@@ -1279,6 +1279,10 @@ pub struct Daemon<'a> {
     /// when the daemon stops, as the directory it made itself would be, so
     /// that a restart finds what it left there.
     pub runtime: Option<&'a str>,
+    /// The directory under `/var/lib` systemd makes for it and gives its
+    /// account, if it has one: where it keeps what outlives a restart -- and,
+    /// where a pool's subvolume is mounted there, a boot.
+    pub state: Option<&'a str>,
     /// The devices it opens, as `DeviceAllow=` takes them; none at all is
     /// `PrivateDevices`, which is the usual answer.
     pub devices: &'a [&'a str],
@@ -1326,6 +1330,15 @@ fn unsayable_daemon(daemon: &Daemon<'_>) -> Option<String> {
         .find(|(directive, _)| !BASELINE.iter().any(|(baseline, _)| baseline == directive))
     {
         return Some(format!("{directive} is not the baseline's to lift"));
+    }
+    // A directory systemd makes is one name under its parent.
+    if let Some(name) = daemon.runtime.iter().chain(&daemon.state).find(|name| {
+        name.is_empty()
+            || !name
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b"-_.".contains(&b))
+    }) {
+        return Some(format!("{name:?} is not a directory's name"));
     }
     None
 }
@@ -1398,6 +1411,9 @@ pub fn harden(rootfs: &mut Rootfs, daemon: &Daemon<'_>) -> Result<(), Error> {
     if let Some(runtime) = daemon.runtime {
         let _ = writeln!(out, "RuntimeDirectory={runtime}");
         let _ = writeln!(out, "RuntimeDirectoryPreserve=yes");
+    }
+    if let Some(state) = daemon.state {
+        let _ = writeln!(out, "StateDirectory={state}");
     }
     for (directive, why) in daemon.lifted {
         let _ = writeln!(

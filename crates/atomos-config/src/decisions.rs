@@ -169,12 +169,17 @@ fn persistence(config: &Config) -> Decision {
         } else {
             "a pool"
         };
+        let certificates = if config.sites_pool().is_some() {
+            ", the certificates Let's Encrypt gives its sites"
+        } else {
+            ""
+        };
         return Decision {
             about: "persistence",
             decided: format!("on the pool {}", pool.name.value),
             because: format!(
                 "{named} has {on}, so what it keeps there -- its journal, its runtime vault, the \
-                 subvolumes it mounts -- outlives a boot"
+                 subvolumes it mounts{certificates} -- outlives a boot"
             ),
         };
     }

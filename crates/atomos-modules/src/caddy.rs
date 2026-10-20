@@ -63,6 +63,10 @@ const TABLE: &str = "/etc/atomos/credentials.d/caddy";
 /// directory systemd makes for it under /run.
 const RUNTIME: &str = "/run/caddy";
 const DATA: &str = "XDG_DATA_HOME";
+
+/// The mount of the pool's subvolume Caddy keeps what it is given on, as
+/// systemd names it from its path.
+const KEPT_MOUNT: &str = "var-lib-caddy.mount";
 const CONFIGURATION: &str = "XDG_CONFIG_HOME";
 
 /// The internal CA's three files, by the names Caddy's credential directory
@@ -97,10 +101,32 @@ pub(crate) const HARDENED: systemd::Daemon<'static> = systemd::Daemon {
     capabilities: &[systemd::Capability::BindPrivilegedPort],
     writes: &[],
     runtime: Some("caddy"),
+    state: None,
     devices: &[],
     system_calls: &[],
     lifted: &[],
 };
+
+/// The same, where Caddy keeps what Let's Encrypt gives it on the first pool
+/// (Q-202): its home, the subvolume mounted there, made its account's by
+/// systemd at every start -- a subvolume the build or the installer makes is
+/// root's -- and written by it.
+const KEEPING: systemd::Daemon<'static> = systemd::Daemon {
+    because: &[
+        "Caddy serves the sites, as the account caddy: it binds 443 and 80, which",
+        "Debian's unit lets it with CAP_NET_BIND_SERVICE as its one ambient capability,",
+        "and keeps the certificates Let's Encrypt gives it, and the account it asks with,",
+        "on the first pool, mounted at its home, /var/lib/caddy; the rest in memory, under",
+        "/run/caddy. Its administrator's endpoint is off, so nothing on the machine",
+        "reconfigures it.",
+    ],
+    state: Some("caddy"),
+    ..HARDENED
+};
+
+/// The step's input that says Caddy keeps what it is given, on the pool it
+/// names.
+const KEPT: &str = "kept_on";
 
 /// The module.
 #[derive(Debug)]
@@ -136,13 +162,15 @@ impl Module for Caddy {
         if names.is_empty() {
             return Ok(Vec::new());
         }
-        Ok(vec![
-            apt::installing(
-                Step::new(ID, format!("Serve {} through Caddy", names.join(", "))),
-                [PACKAGE],
-            )
-            .with("caddyfile", caddyfile(config, domain)),
-        ])
+        let step = apt::installing(
+            Step::new(ID, format!("Serve {} through Caddy", names.join(", "))),
+            [PACKAGE],
+        )
+        .with("caddyfile", caddyfile(config, domain));
+        Ok(vec![match config.sites_pool() {
+            Some(pool) => step.with(KEPT, pool.name.value.clone()),
+            None => step,
+        }])
     }
 
     fn run(&self, step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
@@ -160,8 +188,9 @@ impl Module for Caddy {
             },
         )?;
         systemd::enable(build.image, UNIT, "multi-user.target")?;
-        systemd::harden(build.image, &HARDENED)?;
-        given_the_ca(build.image)?;
+        let kept = step.inputs.contains_key(KEPT);
+        systemd::harden(build.image, if kept { &KEEPING } else { &HARDENED })?;
+        given_the_ca(build.image, kept)?;
         systemfile::install(
             build.image,
             &SystemFile {
@@ -178,7 +207,9 @@ impl Module for Caddy {
 /// Caddy given the internal CA: systemd asks the keyring for the root's
 /// certificate and the servers' intermediate whenever Caddy starts, into its
 /// own credential directory, in memory -- and the keyring's table lets it.
-fn given_the_ca(image: &mut Rootfs) -> Result<(), Error> {
+/// And where it keeps what it makes: in memory, or -- `kept` -- what Let's
+/// Encrypt gives it on the first pool, which it waits for.
+fn given_the_ca(image: &mut Rootfs, kept: bool) -> Result<(), Error> {
     use atomos_config::schema::vault::GIVE;
     let credentials: Vec<(&str, &str)> = CREDENTIALS
         .iter()
@@ -189,20 +220,49 @@ fn given_the_ca(image: &mut Rootfs) -> Result<(), Error> {
         &Changed {
             unit: UNIT,
             name: "20-atomos-ca",
-            because: &[
-                "The internal CA is the vault's (Q-201): systemd asks the keyring for its root's",
-                "certificate and the servers' intermediate it issued at this boot, into Caddy's",
-                "own credential directory, when Caddy starts. What Caddy makes of them -- a",
-                "certificate for each site, and its copy of its configuration -- it keeps in",
-                "memory, under /run/caddy, as it is made anew at every boot.",
-            ],
+            because: if kept {
+                &[
+                    "The internal CA is the vault's (Q-201): systemd asks the keyring for its root's",
+                    "certificate and the servers' intermediate it issued at this boot, into Caddy's",
+                    "own credential directory, when Caddy starts. What Let's Encrypt gives Caddy,",
+                    "and the account it asks with, it keeps on the first pool, mounted at its home",
+                    "(Q-202): a boot finds what the last was given. Its copy of its configuration",
+                    "it keeps in memory, under /run/caddy.",
+                ]
+            } else {
+                &[
+                    "The internal CA is the vault's (Q-201): systemd asks the keyring for its root's",
+                    "certificate and the servers' intermediate it issued at this boot, into Caddy's",
+                    "own credential directory, when Caddy starts. What Caddy makes of them -- a",
+                    "certificate for each site, and its copy of its configuration -- it keeps in",
+                    "memory, under /run/caddy, as it is made anew at every boot.",
+                ]
+            },
             description: None,
-            requires: &["atomos-keyring.service"],
-            after: &["atomos-keyring.service"],
+            requires: if kept {
+                &["atomos-keyring.service", KEPT_MOUNT]
+            } else {
+                &["atomos-keyring.service"]
+            },
+            after: if kept {
+                &["atomos-keyring.service", KEPT_MOUNT]
+            } else {
+                &["atomos-keyring.service"]
+            },
             start: &[],
             then: &[],
             credentials: &credentials,
-            environment: &[(DATA, RUNTIME), (CONFIGURATION, RUNTIME)],
+            environment: &[
+                (
+                    DATA,
+                    if kept {
+                        atomos_config::schema::sites::DIRECTORY
+                    } else {
+                        RUNTIME
+                    },
+                ),
+                (CONFIGURATION, RUNTIME),
+            ],
         },
     )?;
     let mut table = String::from(

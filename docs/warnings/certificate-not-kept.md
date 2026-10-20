@@ -7,9 +7,10 @@ warning](README.md#acknowledging-a-warning).
 ## What it says
 
 A site says `certificate: public` (Q-202): Caddy asks Let's Encrypt for a
-certificate every browser trusts, by ACME. Caddy keeps what it is given in
-memory, under `/run/caddy`, and so asks again at every boot. Said once for
-each such site, naming its line.
+certificate every browser trusts, by ACME. On a machine with no pool, Caddy
+keeps what it is given in memory, under `/run/caddy`, and so asks again at
+every boot. Said once for each such site, naming its line; a machine with a
+pool keeps it there, and is not warned.
 
 ## Why it warns
 
@@ -22,8 +23,8 @@ boot before.
 
 ## What to do
 
-Boot the machine as seldom as a router is booted, or give the site the
-internal CA's certificate until it runs for good. Keeping the certificates
-on the machine's first pool, so that a boot finds what the last one was
-given, is the next step of [the plan](../planning/reverse-proxy.md); until
-it is built, acknowledge the warning with how often the machine boots.
+Give the machine a pool: Caddy keeps the certificates on the first one, and
+a boot finds what the last one was given. Where it has none, boot it as
+seldom as a router is booted, or give the site the internal CA's certificate
+until it runs for good -- and acknowledge the warning with how often it
+boots.
