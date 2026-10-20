@@ -51,6 +51,7 @@ never a warning, and cannot be acknowledged.
 | --- | --- | --- | --- |
 | [`clients-isolated-on-a-wire`](clients-isolated-on-a-wire.md) | security | Isolated clients on a wire reach each other through the switch | yes |
 | [`internal-certificate`](internal-certificate.md) | security | A site is served with a certificate of the internal CA | yes |
+| [`caa-missing`](caa-missing.md) | security | No CAA record says who may issue a site's certificate | yes |
 | [`public-site`](public-site.md) | security | A site is reachable from the internet | yes |
 | [`service-on-the-internet`](service-on-the-internet.md) | security | A service's own port is reachable from the internet | yes |
 | [`dns-without-dnssec`](dns-without-dnssec.md) | security | Names are passed on without their signatures checked | yes |
@@ -63,6 +64,8 @@ never a warning, and cannot be acknowledged.
 | [`account-id-held-by-the-image`](account-id-held-by-the-image.md) | configuration sense | An account's id is held by one the image already had | yes |
 | [`raw-image-is-only-the-esp`](raw-image-is-only-the-esp.md) | configuration sense | The raw image is a boot stick, not an installed system | yes |
 | [`certificate-not-kept`](certificate-not-kept.md) | configuration sense | A site's certificate is asked for again at every boot | yes |
+| [`public-name-unknown`](public-name-unknown.md) | configuration sense | A site of Let's Encrypt's has no address in public DNS | yes |
+| [`caa-refuses-lets-encrypt`](caa-refuses-lets-encrypt.md) | configuration sense | A CAA record keeps Let's Encrypt from issuing a site's certificate | yes |
 | [`acknowledged-but-not-raised`](acknowledged-but-not-raised.md) | configuration sense | A warning is acknowledged that nothing raises | no |
 | [`unbuilt-live-installer`](unbuilt-live-installer.md) | not built yet | The live installer is not built yet | yes |
 | [`unbuilt-storage-pools`](unbuilt-storage-pools.md) | not built yet | An installation's pools are not made yet | yes |

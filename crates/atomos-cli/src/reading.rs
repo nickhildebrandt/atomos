@@ -221,10 +221,11 @@ impl Read {
         }
     }
 
-    /// Every warning the configuration raises by itself -- its caveats, and
-    /// what it says that nothing builds yet -- each with its acknowledgement.
-    /// Not every one a build raises: what the image and the archive say is
-    /// the build's to add.
+    /// Every warning the configuration raises by itself -- its caveats, what
+    /// it says that nothing builds yet, and what public DNS says of its sites
+    /// of Let's Encrypt's -- each with its acknowledgement. Not every one a
+    /// build raises: what the image and the archive say is the build's to
+    /// add.
     pub(crate) fn warnings(&self) -> Vec<Said> {
         let raised = atomos_config::caveats::derive(&self.config)
             .into_iter()
@@ -233,6 +234,7 @@ impl Read {
                     .iter()
                     .map(atomos_config::unbuilt::Unbuilt::warning),
             )
+            .chain(atomos_config::public::checked(&self.config))
             .collect();
         atomos_config::warnings::said(&self.config, raised, false)
     }

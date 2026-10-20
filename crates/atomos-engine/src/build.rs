@@ -1083,6 +1083,9 @@ fn assembled(
     let warnings = atomos_config::caveats::derive(config)
         .into_iter()
         .chain(unbuilt)
+        // What public DNS says, as the build runs, of each site that asks
+        // Let's Encrypt for a certificate (Q-202).
+        .chain(atomos_config::public::checked(config))
         .chain(upstream.warning())
         .chain(unread)
         .chain(no_rescue)

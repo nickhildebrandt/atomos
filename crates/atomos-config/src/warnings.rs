@@ -114,6 +114,10 @@ entries! {
     /// has to be told to trust (Q-202).
     INTERNAL_CERTIFICATE = "internal-certificate", Security, true,
         "A site is served with a certificate of the internal CA";
+    /// No CAA record says who may issue for a site of Let's Encrypt's, as
+    /// public DNS told the build (Q-202).
+    CAA_MISSING = "caa-missing", Security, true,
+        "No CAA record says who may issue a site's certificate";
     /// A site of the user's own the internet reaches (Q-132, the owner's
     /// line of 2026-10-18).
     PUBLIC_SITE = "public-site", Security, true,
@@ -154,6 +158,14 @@ entries! {
     /// boot by a machine that keeps nothing (Q-202).
     CERTIFICATE_NOT_KEPT = "certificate-not-kept", Sense, true,
         "A site's certificate is asked for again at every boot";
+    /// A site of Let's Encrypt's whose name public DNS does not have, as it
+    /// told the build (Q-202).
+    PUBLIC_NAME_UNKNOWN = "public-name-unknown", Sense, true,
+        "A site of Let's Encrypt's has no address in public DNS";
+    /// A CAA record that does not let Let's Encrypt issue for a site of its,
+    /// as public DNS told the build (Q-202).
+    CAA_REFUSES_LETS_ENCRYPT = "caa-refuses-lets-encrypt", Sense, true,
+        "A CAA record keeps Let's Encrypt from issuing a site's certificate";
     /// An acknowledgement of a warning this configuration does not raise.
     ACKNOWLEDGED_BUT_NOT_RAISED = "acknowledged-but-not-raised", Sense, false,
         "A warning is acknowledged that nothing raises";

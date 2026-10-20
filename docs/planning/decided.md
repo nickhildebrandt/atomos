@@ -594,7 +594,11 @@ machine runs.
   ([`caddy`](../modules/caddy.md)); self-signed asks Q-246.
 - **Let's Encrypt needs** the name in public DNS pointing at the machine and
   port 80 or 443 reachable from outside; the build warns where either is
-  missing. CAA is checked at build time; a missing record warns.
+  missing. CAA is checked at build time; a missing record warns. **Built**:
+  both asked of public DNS by the build, each warned of
+  ([`public-name-unknown`](../warnings/public-name-unknown.md),
+  [`caa-missing`](../warnings/caa-missing.md)); the reachability is the
+  exposure block's and the firewall's.
 - **Tests never reach the real Let's Encrypt**, only a local Pebble. ZeroSSL is
   the second issuer, for when Let's Encrypt is down. **An expiry watch**: a
   certificate not renewed in time raises a loud journal line before it

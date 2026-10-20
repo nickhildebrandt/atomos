@@ -230,7 +230,13 @@ machine that boots more often goes without one until the week is over
 ([`certificate-not-kept`](../warnings/certificate-not-kept.md)). Keeping them
 on the first pool is the next step of [the plan](../planning/reverse-proxy.md).
 And Let's Encrypt only gives a certificate to a name it reaches: the name in
-public DNS, pointing at the machine.
+public DNS, pointing at the machine, with no CAA record that names other
+authorities alone. The build asks public DNS for both, from the resolver the
+build machine asks, and says what it found
+([`public-name-unknown`](../warnings/public-name-unknown.md),
+[`caa-missing`](../warnings/caa-missing.md),
+[`caa-refuses-lets-encrypt`](../warnings/caa-refuses-lets-encrypt.md)) --
+never for a name under the domains reserved for examples and tests.
 
 **A site kept from another's network by address** is only as kept as the
 addresses are honest; the firewall's arrival rule drops a packet for this
