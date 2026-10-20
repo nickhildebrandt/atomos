@@ -284,3 +284,75 @@ fn an_account_joins_the_group_of_one_declared_after_it() {
     let group = line(&image, "/etc/group", "backups");
     assert_eq!(group[3], "ada", "{group:?}");
 }
+
+/// The account files as shadow's own checkers read them (§7): `pwck` and
+/// `grpck`, read-only, in a copy of the image's `/etc` -- inside it, `-R`,
+/// which a namespace of their own allows, so that a group's members are
+/// looked up among the image's accounts rather than the build machine's.
+/// A person, a service user, and the person in a group the image has: the
+/// checkers find nothing to say.
+#[test]
+#[ignore = "an oracle: needs pwck, grpck and unshare, and the mechanism stage runs it"]
+fn shadow_s_own_checkers_find_nothing_wrong_with_the_accounts() {
+    // The account's own entry, the first: `ssh.users` names it too.
+    let image = build(&A_SERVICE_AND_ITS_USER.replacen(
+        "  - name: ada\n",
+        "  - name: ada\n    groups: [sudo, audio]\n",
+        1,
+    ));
+    let root = std::env::temp_dir().join(format!("atomos-accounts-{}", std::process::id()));
+    std::fs::create_dir_all(root.join("etc")).expect("a directory");
+    let file = |name: &str| {
+        String::from_utf8(
+            image
+                .read(&format!("/etc/{name}"))
+                .unwrap_or_else(|| panic!("{name} is in the image"))
+                .to_vec(),
+        )
+        .expect("text")
+    };
+    for name in ["passwd", "group", "shadow", "gshadow"] {
+        std::fs::write(root.join("etc").join(name), file(name)).expect("written");
+    }
+    let checked = || {
+        let out = std::process::Command::new("unshare")
+            .args([
+                "--map-root-user",
+                "--mount",
+                "--pid",
+                "--fork",
+                "--kill-child",
+                "--mount-proc",
+                "sh",
+                "-c",
+                "/usr/sbin/pwck -r -q -R \"$1\" > /dev/null; echo \"pwck $?\"; \
+                 /usr/sbin/grpck -r -R \"$1\" > /dev/null; echo \"grpck $?\"",
+                "sh",
+            ])
+            .arg(&root)
+            .env("LANG", "C")
+            .output()
+            .expect("unshare runs; the mechanism stage checks that it is installed");
+        String::from_utf8_lossy(&out.stdout)
+            .lines()
+            .map(str::to_owned)
+            .collect::<Vec<String>>()
+    };
+    let said = checked();
+    // And a checker that can find something: the account's line cut short.
+    let cut: String = file("passwd")
+        .lines()
+        .map(|line| {
+            if line.starts_with("ada:") {
+                "ada:x:1000\n".to_owned()
+            } else {
+                format!("{line}\n")
+            }
+        })
+        .collect();
+    std::fs::write(root.join("etc/passwd"), cut).expect("written");
+    let broken = checked();
+    let _ = std::fs::remove_dir_all(&root);
+    assert_eq!(said, ["pwck 0", "grpck 0"]);
+    assert_eq!(broken[0], "pwck 2", "{broken:?}");
+}

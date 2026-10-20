@@ -56,6 +56,13 @@ link is the absolute path the C library follows, the default is UTC and
 replaces what the base image had, `/etc/timezone` is not written, and a zone
 the image does not have is refused with a message naming it.
 
+**The program that reads it** ([§7](../../CONTRIBUTING.md#generated-configuration-is-validated-by-the-tool-that-reads-it)):
+`the_c_library_reads_the_zone_the_link_names` gives the C library the zone the
+link names — the build machine's zone data at the same path — and asks `date`
+for a moment in summer and one in winter: `CEST+0200` and `CET+0100` for
+`Europe/Berlin`, `-03-0300` twice for `America/Sao_Paulo`, which keeps no
+summer time since 2019. The `mechanism` stage runs it.
+
 ## Pitfalls
 
 **A misspelt zone is noted by the check and refused by the build.**

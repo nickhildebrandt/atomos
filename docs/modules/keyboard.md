@@ -96,6 +96,15 @@ file carries the quoted XKB fields, `BACKSPACE="guess"` and `KEYMAP`;
 `/etc/vconsole.conf` is the link `default/keyboard` and not a file; and the
 default is `us`, with a header saying it came from `system.keyboard`.
 
+**The program that reads it** ([§7](../../CONTRIBUTING.md#generated-configuration-is-validated-by-the-tool-that-reads-it)):
+`the_console_compiles_the_keymap_the_file_names` sources `/etc/default/keyboard`
+as Debian does, hands its variables to `ckbcomp`, which builds the console's
+keymap from the X keyboard data, and has `loadkeys -u -m` compile that into
+the kernel's table without loading it. A German keyboard has Z on keycode 21
+(`U+007a`), an American one Y (`U+0079`). `ckbcomp` exits 2 for symbols it
+cannot map on every layout, so its status is not what is asked. The
+`mechanism` stage runs it.
+
 ## Pitfalls
 
 **There is no variant.** A variant appended to the layout is refused, in either

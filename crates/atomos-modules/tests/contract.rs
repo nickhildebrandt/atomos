@@ -113,19 +113,19 @@ const ROWS: &[Row] = &[
     },
     Row {
         id: "timezone",
-        oracle: Yet,
+        oracle: Tests(&["the_c_library_reads_the_zone_the_link_names"]),
         scenario: Tests(EVERY_IMAGE),
         faults: Not(RUNS_NOTHING),
     },
     Row {
         id: "keyboard",
-        oracle: Yet,
+        oracle: Tests(&["the_console_compiles_the_keymap_the_file_names"]),
         scenario: Tests(EVERY_IMAGE),
         faults: Not(RUNS_NOTHING),
     },
     Row {
         id: "locale",
-        oracle: Yet,
+        oracle: Tests(&["the_c_library_compiles_and_reads_the_locale_the_files_name"]),
         scenario: Tests(EVERY_IMAGE),
         faults: Not(RUNS_NOTHING),
     },
@@ -148,7 +148,7 @@ const ROWS: &[Row] = &[
     },
     Row {
         id: "users",
-        oracle: Yet,
+        oracle: Tests(&["shadow_s_own_checkers_find_nothing_wrong_with_the_accounts"]),
         scenario: Tests(&[
             "atomos_test_answers_every_claim_an_image_carries_and_fails_on_an_untrue_one",
         ]),
@@ -259,7 +259,7 @@ const ROWS: &[Row] = &[
     },
     Row {
         id: "journal",
-        oracle: Yet,
+        oracle: Tests(&["journald_reads_the_drop_ins_this_build_writes_without_a_word_about_them"]),
         scenario: Tests(EVERY_IMAGE),
         faults: Yet,
     },
@@ -271,7 +271,9 @@ const ROWS: &[Row] = &[
     },
     Row {
         id: "keyring",
-        oracle: Yet,
+        oracle: Tests(&[
+            "debian_says_the_keyring_s_libraries_come_with_the_packages_its_module_installs",
+        ]),
         scenario: Tests(&["a_virtual_machine_opens_its_vault_from_its_hypervisor"]),
         faults: Tests(&[
             "a_virtual_machine_opens_its_vault_from_its_hypervisor",

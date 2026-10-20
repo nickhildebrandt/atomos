@@ -148,3 +148,81 @@ fn a_journal_left_unsized_takes_journald_s_own_share() {
         "{configuration}"
     );
 }
+
+/// journald itself, reading the drop-ins this build writes (§7): it has no
+/// way to check a file but to start with it, so it is started -- in a
+/// namespace of its own, `/etc/systemd`, `/run` and `/var/log` its own too --
+/// with a
+/// machine's drop-ins in its directory, and stopped two seconds later. What
+/// it does not understand it names, the file and the line: of a machine
+/// without a pool and of one with a pool and a size, nothing; of a line
+/// journald does not know, that line.
+#[test]
+#[ignore = "an oracle: needs systemd-journald and unshare, and the mechanism stage runs it"]
+fn journald_reads_the_drop_ins_this_build_writes_without_a_word_about_them() {
+    let said = |files: &[(&str, String)]| -> String {
+        let directory =
+            std::env::temp_dir().join(format!("atomos-journald-{}", std::process::id()));
+        std::fs::create_dir_all(&directory).expect("a directory");
+        for (name, text) in files {
+            std::fs::write(directory.join(name), text).expect("written");
+        }
+        let out = std::process::Command::new("unshare")
+            .args([
+                "--map-root-user",
+                "--mount",
+                "--pid",
+                "--fork",
+                "--kill-child",
+                "--mount-proc",
+                "sh",
+                "-c",
+                // /var/log its own as well: a journal kept on a pool is
+                // written there, and never into the build machine's.
+                "mount -t tmpfs atomos /run && mount -t tmpfs atomos /var/log && mount -t tmpfs \
+                 atomos /etc/systemd && mkdir /etc/systemd/journald.conf.d && cp \"$1\"/*.conf \
+                 /etc/systemd/journald.conf.d/ && { /usr/lib/systemd/systemd-journald 2>&1 & \
+                 sleep 2; kill $!; wait; }",
+                "sh",
+            ])
+            .arg(&directory)
+            .env("SYSTEMD_LOG_TARGET", "console")
+            .env("LANG", "C")
+            .output()
+            .expect("unshare runs; the mechanism stage checks that it is installed");
+        let _ = std::fs::remove_dir_all(&directory);
+        String::from_utf8_lossy(&out.stdout).into_owned() + &String::from_utf8_lossy(&out.stderr)
+    };
+    let drop_ins = |source: &str| -> Vec<(&str, String)> {
+        let image = build(source);
+        vec![
+            ("atomos.conf", text(&image, CONFIGURATION)),
+            ("syslog.conf", text(&image, NOT_TO_SYSLOG)),
+        ]
+    };
+    for (what, source) in [
+        ("in memory", "name: gw\n".to_owned()),
+        (
+            "on a pool, sized",
+            format!("{WITH_A_POOL}journal:\n  keep: 30d\n  size: 2GiB\n"),
+        ),
+    ] {
+        let read = said(&drop_ins(&source));
+        assert!(
+            read.contains("Received SIGTERM"),
+            "{what}: journald did not start and stop as asked:\n{read}"
+        );
+        assert!(
+            !read.contains("journald.conf.d/"),
+            "{what}: journald had something to say about the files:\n{read}"
+        );
+    }
+    // And a reader that says something when there is something to say.
+    let mut broken = drop_ins("name: gw\n");
+    broken[0].1.push_str("NoSuchSetting=1\n");
+    let read = said(&broken);
+    assert!(
+        read.contains("journald.conf.d/atomos.conf:") && read.contains("NoSuchSetting"),
+        "{read}"
+    );
+}

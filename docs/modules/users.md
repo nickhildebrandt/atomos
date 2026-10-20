@@ -118,6 +118,14 @@ somebody can log into. `crates/atomos-modules/tests/account.rs` and
 `crates/atomos-modules/tests/build.rs` cover the files, the modes, the keys and
 the ids.
 
+**The program that reads it** ([§7](../../CONTRIBUTING.md#generated-configuration-is-validated-by-the-tool-that-reads-it)):
+`shadow_s_own_checkers_find_nothing_wrong_with_the_accounts` runs `pwck -r`
+and `grpck -r` inside a copy of the image's `/etc` (`-R`, in a namespace of
+their own, so that a group's members are looked up among the image's accounts
+rather than the build machine's), for a person in two of Debian's groups and
+a service user beside it: both find nothing; and `pwck` speaks up for a line
+cut short. The `mechanism` stage runs it.
+
 ## Pitfalls
 
 **Keys with nothing to serve them.** A key on an account no `ssh` block names

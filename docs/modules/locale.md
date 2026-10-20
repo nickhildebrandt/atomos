@@ -63,6 +63,13 @@ The module's own tests (`crates/atomos-modules/tests/settings.rs`) are L1:
 a locale that has to be compiled is declared in `locale.gen` as
 `<locale> UTF-8` and brings the `locales` package, and `C.UTF-8` brings neither.
 
+**The program that reads it** ([§7](../../CONTRIBUTING.md#generated-configuration-is-validated-by-the-tool-that-reads-it)):
+`the_c_library_compiles_and_reads_the_locale_the_files_name` compiles what
+`/etc/locale.gen` lists with the C library's own `localedef`, from the build
+machine's locale sources, and asks `locale` under the `LANG` that
+`/etc/locale.conf` sets for the currency: `€` for `de_DE.UTF-8`, `R$` for
+`pt_BR.UTF-8`. The `mechanism` stage runs it.
+
 ## Pitfalls
 
 **A modifier goes last.** glibc spells a locale with a modifier

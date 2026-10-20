@@ -32,11 +32,15 @@ const GROUP: &str = "root:x:0:\nadm:x:4:\nsudo:x:27:\naudio:x:29:\nshadow:x:42:\
                      nogroup:x:65534:\n";
 
 /// `*` rather than `!`: a distribution's own accounts are not locked, they
-/// have no password at all, and the two are written differently.
-const SHADOW: &str = "root:*:20714:0:99999:7:::\ndaemon:*:20714:0:99999:7:::\n";
+/// have no password at all, and the two are written differently. A line for
+/// every account, as Debian's has: shadow's own checker reads the two files
+/// together.
+const SHADOW: &str = "root:*:20714:0:99999:7:::\ndaemon:*:20714:0:99999:7:::\n\
+                      _apt:*:20714:0:99999:7:::\nnobody:*:20714:0:99999:7:::\n";
 
-/// The group half of the same.
-const GSHADOW: &str = "root:*::\nadm:*::\n";
+/// The group half of the same, a line for every group.
+const GSHADOW: &str =
+    "root:*::\nadm:*::\nsudo:*::\naudio:*::\nshadow:*::\nvideo:*::\nnogroup:*::\n";
 
 /// The zones a test is likely to ask for. The real image has a few hundred.
 const ZONES: &[&str] = &["UTC", "Etc/UTC", "Europe/Berlin", "America/Sao_Paulo"];

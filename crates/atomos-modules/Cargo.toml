@@ -19,6 +19,9 @@ tracing = { version = "0.1.44", default-features = false, features = ["std"] }
 # module writes: the two are held together without the build linking it.
 atomos-dyndns = { version = "0.1.0", path = "../atomos-dyndns" }
 atomos-engine = { version = "0.1.0", path = "../atomos-engine" }
+# The libraries the keyring is linked against, which the keyring module's
+# oracle asks Debian about: held in one place with the program's own test.
+atomos-keyring = { version = "0.1.0", path = "../atomos-keyring" }
 # The network test fetches what a build gives its package steps (§15.5) the
 # way a build does: through the archive client.
 atomos-oci = { version = "0.1.0", path = "../atomos-oci" }

@@ -82,3 +82,31 @@ fn a_machine_without_a_vault_has_no_keyring_and_none_of_its_libraries() {
     let (_, steps) = built("name: gw\n");
     assert_eq!(steps, 0);
 }
+
+/// Debian's own package database, asked which package carries each library
+/// the keyring is linked against (§7): every one comes with a package the
+/// module installs, or with the C library's, which every image has. The
+/// build machine's database, which is Debian 13's as the image is; a library
+/// the program comes to link that no package here brings is one the image
+/// would lack.
+#[test]
+#[ignore = "an oracle: needs dpkg, and the mechanism stage runs it"]
+fn debian_says_the_keyring_s_libraries_come_with_the_packages_its_module_installs() {
+    /// The C library's own packages, in every image Debian's base is.
+    const EVERY_IMAGE: [&str; 2] = ["libc6", "libgcc-s1"];
+    for library in atomos_keyring::LINKED {
+        let out = std::process::Command::new("dpkg")
+            .args(["-S", &format!("/usr/lib/x86_64-linux-gnu/{library}")])
+            .env("LANG", "C")
+            .output()
+            .expect("dpkg runs; the mechanism stage checks that it is installed");
+        let said = String::from_utf8_lossy(&out.stdout);
+        let package = said.split(':').next().unwrap_or_default().trim().to_owned();
+        assert!(out.status.success(), "{library}: {said}");
+        assert!(
+            atomos_modules::keyring::LINKS.contains(&package.as_str())
+                || EVERY_IMAGE.contains(&package.as_str()),
+            "{library} comes with {package}, which nothing installs"
+        );
+    }
+}

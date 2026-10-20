@@ -2026,6 +2026,19 @@ stage_mechanism() {
         # And chrony as the machine and as the world's clock, in a namespace
         # of their own, the machine's claims about its clock asked of it.
         "atomos-modules:/usr/sbin/chronyd chronyc ip unshare:chrony_keeps_time_only"
+        # The C library reading the zone the timezone module links, compiling
+        # and reading the locale the locale module names -- locale-gen stands
+        # for the locale sources, which come with it -- and the console's
+        # keymap as Debian compiles it from the keyboard module's file.
+        "atomos-modules:date:the_c_library_reads_the_zone"
+        "atomos-modules:localedef locale /usr/sbin/locale-gen:the_c_library_compiles_and_reads_the_locale"
+        "atomos-modules:ckbcomp loadkeys:the_console_compiles_the_keymap"
+        # shadow's own checkers inside the image's accounts; journald started
+        # with the drop-ins it is given; Debian's package database asked who
+        # carries the keyring's libraries.
+        "atomos-modules:/usr/sbin/pwck /usr/sbin/grpck unshare:shadow_s_own_checkers"
+        "atomos-modules:/usr/lib/systemd/systemd-journald unshare:journald_reads_the_drop_ins"
+        "atomos-modules:dpkg:debian_says_the_keyring_s_libraries"
         "atomos-modules:/usr/sbin/sshd ssh-keygen:sshd_reads"
         "atomos-modules:/usr/sbin/NetworkManager:networkmanager_reads"
         # Where a kiosk's page may go, asked of Chromium itself under the

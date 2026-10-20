@@ -27,14 +27,5 @@ fn it_links_debian_s_libraries_and_no_others() {
     // The C library, OpenSSL -- the vault's -- and libdbus, NetworkManager's
     // way in: the packages the keyring module installs
     // (atomos_modules::keyring::LINKS).
-    assert_eq!(
-        needed,
-        [
-            "libc.so.6",
-            "libcrypto.so.3",
-            "libdbus-1.so.3",
-            "libgcc_s.so.1",
-            "libssl.so.3"
-        ]
-    );
+    assert_eq!(needed, atomos_keyring::LINKED);
 }

@@ -171,6 +171,15 @@ little memory it reports less than 64 MiB — which is the bound, and not the
 number it was told. Both are asked of systemd's own view of the configuration
 instead.
 
+**The program that reads it** ([§7](../../CONTRIBUTING.md#generated-configuration-is-validated-by-the-tool-that-reads-it)):
+journald has no way to check a file but to start with it, so
+`journald_reads_the_drop_ins_this_build_writes_without_a_word_about_them`
+starts it — in a namespace of its own, with `/etc/systemd`, `/run` and
+`/var/log` its own too — with a machine's drop-ins, and stops it two seconds
+later. Of a machine without a pool and of one with a pool and a size it says
+nothing about the files; of a line it does not know, it names the file and the
+line. The `mechanism` stage runs it.
+
 ## Pitfalls
 
 **Every boot of an installation built today keeps its journal in memory.** Its

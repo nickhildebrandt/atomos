@@ -56,6 +56,15 @@ vault is what every claim of a secret from the vault shows on the booted
 machine — `networks:secret_from_vault`, the SSH host key kept, the DynDNS
 secret given.
 
+**Who carries what it asks for** ([§7](../../CONTRIBUTING.md#generated-configuration-is-validated-by-the-tool-that-reads-it)):
+the module writes nothing a program reads; it installs the packages of the
+libraries the keyring is linked against. `atomos_keyring::LINKED` names those
+libraries, and the program's own test holds it to them;
+`debian_says_the_keyring_s_libraries_come_with_the_packages_its_module_installs`
+asks Debian's package database, `dpkg -S`, which package carries each: every
+one is in `keyring::LINKS` or the C library's own, which every image has. The
+`mechanism` stage runs it.
+
 ## Pitfalls
 
 - **A library added to the keyring is a package added here.** The build stops

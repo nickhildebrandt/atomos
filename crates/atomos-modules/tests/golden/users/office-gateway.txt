@@ -10,6 +10,11 @@ nick:x:40907:
 == /etc/gshadow  file, 0640, 0:42
 root:*::
 adm:*::
+sudo:*::nick
+audio:*::
+shadow:*::
+video:*::
+nogroup:*::
 nick:!::
 == /etc/passwd  file, 0644, 0:0
 root:x:0:0:root:/root:/bin/bash
@@ -20,6 +25,8 @@ nick:x:40907:40907:nick:/home/nick:/bin/bash
 == /etc/shadow  file, 0640, 0:42
 root:*:20714:0:99999:7:::
 daemon:*:20714:0:99999:7:::
+_apt:*:20714:0:99999:7:::
+nobody:*:20714:0:99999:7:::
 nick:!:::::::
 == /home/nick  directory, 0700, 40907:40907
 == /home/nick/.ssh  directory, 0700, 40907:40907

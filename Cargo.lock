@@ -223,6 +223,7 @@ dependencies = [
  "atomos-config",
  "atomos-dyndns",
  "atomos-engine",
+ "atomos-keyring",
  "atomos-modulekit",
  "atomos-oci",
  "atomos-template",

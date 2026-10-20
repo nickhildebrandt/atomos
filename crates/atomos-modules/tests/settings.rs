@@ -361,3 +361,139 @@ fn a_tree_that_refuses_the_hostname_says_which_file() {
     };
     assert!(error.to_string().contains("/etc/hostname"), "{error}");
 }
+
+// --- what reads them (§7) -----------------------------------------------
+
+/// What `program` prints with `arguments` and `environment`, and whether it
+/// ran to the end.
+fn asked(program: &str, arguments: &[&str], environment: &[(&str, &str)]) -> (bool, String) {
+    let out = std::process::Command::new(program)
+        .args(arguments)
+        .envs(environment.iter().copied())
+        .env("LANG", "C")
+        .output()
+        .unwrap_or_else(|error| {
+            panic!("{program} runs; the mechanism stage checks it is installed: {error}")
+        });
+    (
+        out.status.success(),
+        String::from_utf8_lossy(&out.stdout).into_owned(),
+    )
+}
+
+/// The C library, reading the zone the link names: the build machine's zone
+/// data at the same path, for a moment in summer and one in winter -- Berlin
+/// keeps summer time, Sao Paulo has not since 2019.
+#[test]
+#[ignore = "an oracle: needs date and the build machine's zone data, and the mechanism stage runs it"]
+fn the_c_library_reads_the_zone_the_link_names() {
+    let (summer, winter) = ("@1782043200", "@1768478400");
+    for (zone, expected) in [
+        ("Europe/Berlin", ["CEST+0200", "CET+0100"]),
+        ("America/Sao_Paulo", ["-03-0300", "-03-0300"]),
+    ] {
+        let rootfs = build(&format!("name: gw\nsystem:\n  timezone: {zone}\n"));
+        let zone_file = target(&rootfs, "/etc/localtime");
+        let read: Vec<String> = [summer, winter]
+            .into_iter()
+            .map(|moment| {
+                let (worked, said) = asked(
+                    "date",
+                    &["-d", moment, "+%Z%z"],
+                    &[("TZ", &format!(":{zone_file}"))],
+                );
+                assert!(worked, "{zone}: {said}");
+                said.trim().to_owned()
+            })
+            .collect();
+        assert_eq!(read, expected, "{zone} through {zone_file}");
+    }
+}
+
+/// The console's keymap as Debian compiles it from what the file says:
+/// `ckbcomp` reads the file's own variables -- it is a shell fragment, and
+/// sourced as one -- and `loadkeys` turns its keymap into the kernel's
+/// table without loading it. A German keyboard has Z where an American one
+/// has Y, keycode 21: U+007A and U+0079, as ckbcomp writes them.
+#[test]
+#[ignore = "an oracle: needs ckbcomp, loadkeys and the X keyboard data, and the mechanism stage runs it"]
+fn the_console_compiles_the_keymap_the_file_names() {
+    for (keyboard, letter) in [("de", "U+007a"), ("us", "U+0079")] {
+        let rootfs = build(&format!("name: gw\nsystem:\n  keyboard: {keyboard}\n"));
+        let file =
+            std::env::temp_dir().join(format!("atomos-keyboard-{}-{keyboard}", std::process::id()));
+        std::fs::write(&file, text(&rootfs, "/etc/default/keyboard")).expect("written");
+        let (worked, said) = asked(
+            "sh",
+            &[
+                "-c",
+                // ckbcomp says what it could not map and exits 2 for it on
+                // every layout; what it made is what loadkeys is asked.
+                // An empty variant or option is not one, and not passed.
+                ". \"$1\" && { ckbcomp -model \"$XKBMODEL\" -layout \"$XKBLAYOUT\" \
+                 ${XKBVARIANT:+-variant \"$XKBVARIANT\"} ${XKBOPTIONS:+-option \"$XKBOPTIONS\"} \
+                 2>/dev/null > \"$1.map\"; loadkeys -u -m \"$1.map\" > /dev/null; } && grep \
+                 '^keycode 21 = ' \"$1.map\"",
+                "sh",
+                &file.to_string_lossy(),
+            ],
+            &[],
+        );
+        let _ = std::fs::remove_file(&file);
+        let _ = std::fs::remove_file(format!("{}.map", file.display()));
+        assert!(worked, "{keyboard}: {said}");
+        assert!(
+            said.starts_with(&format!("keycode 21 = +{letter}")),
+            "{keyboard}: {said}"
+        );
+    }
+}
+
+/// The C library's own compiler, given what `locale.gen` lists, and the C
+/// library reading what it compiled for the name `locale.conf` sets: the
+/// currency of the country the locale is for.
+#[test]
+#[ignore = "an oracle: needs localedef, locale and the locale sources, and the mechanism stage runs it"]
+fn the_c_library_compiles_and_reads_the_locale_the_files_name() {
+    for (locale, currency) in [("de_DE.UTF-8", "€"), ("pt_BR.UTF-8", "R$")] {
+        let rootfs = build(&format!("name: gw\nsystem:\n  locale: {locale}\n"));
+        let listed = text(&rootfs, "/etc/locale.gen");
+        let line = listed
+            .lines()
+            .find(|line| !line.starts_with('#') && !line.is_empty())
+            .expect("a locale to compile");
+        let (name, charmap) = line.split_once(' ').expect("a locale and its charset");
+        let (source, _) = name.split_once('.').expect("a locale with its charset");
+        let set = text(&rootfs, "/etc/locale.conf");
+        let lang = set
+            .lines()
+            .find_map(|line| line.strip_prefix("LANG="))
+            .expect("LANG set");
+        let directory =
+            std::env::temp_dir().join(format!("atomos-locale-{}-{source}", std::process::id()));
+        std::fs::create_dir_all(&directory).expect("a directory");
+        let (compiled, said) = asked(
+            "localedef",
+            &[
+                "-i",
+                source,
+                "-f",
+                charmap,
+                &directory.join(name).to_string_lossy(),
+            ],
+            &[],
+        );
+        assert!(compiled, "{line}: {said}");
+        let (read, said) = asked(
+            "locale",
+            &["-k", "LC_MONETARY"],
+            &[("LOCPATH", &directory.to_string_lossy()), ("LC_ALL", lang)],
+        );
+        let _ = std::fs::remove_dir_all(&directory);
+        assert!(read, "{lang}: {said}");
+        assert!(
+            said.contains(&format!("currency_symbol=\"{currency}\"")),
+            "{lang}: {said}"
+        );
+    }
+}
