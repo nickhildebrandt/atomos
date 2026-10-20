@@ -647,3 +647,49 @@ b. **Grant the streams by name at boot**: a program run as each unit starts —
 **My recommendation: a** — the words say what the machine actually enforces,
 the page (where a microphone is usually wanted) gets the real difference from
 its browser, and nothing new runs at every start.
+
+## Q-242 — A pure client that validates, on a network that does not let it
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-10-20 |
+| **Area** | Q-191, Q-234, [dnsmasq](modules/dnsmasq.md), [networkmanager](modules/networkmanager.md) |
+| **Status** | open — a machine that serves networks validates (Q-151, built); a pure client asks its network's resolver as before (Q-053) until this is answered |
+
+Q-191 decided a validating resolver on every machine, and that a pure client
+may fall back to resolving without DNSSEC where nothing else works, every
+fallback a journal line. The validating half is easy to have: NetworkManager's
+own dnsmasq plugin (`dns=dnsmasq`) starts dnsmasq on the loopback, hands it the
+servers DHCP names over D-Bus, and validates against Debian's root anchors with
+a file in `/etc/NetworkManager/dnsmasq.d` — tried on a booted client, it starts
+as `nobody`, says `DNSSEC validation enabled` and loads both root keys.
+
+But behind QEMU's user network, on the build machine's own router, **every name
+failed** — a signed one (`isc.org`), an unsigned one (`example.org`) and the
+deliberately broken `dnssec-failed.org` alike: `SERVFAIL`. The router hands back
+signatures over UDP, the root's keys whole (1139 bytes), and answers nothing
+over TCP; something on the way cuts the answers a validator needs, and the
+validator then has nothing it may pass on. A hotel's network or a cheap router
+does the same. So a client that validates is one that, on such a network, has
+no names at all — which is why Q-191 allows the fallback. And the fallback is
+not a line of configuration: something has to notice that nothing validates on
+this network, switch validation off for it, say so in the journal, and switch it
+back on at the next network that answers.
+
+a. **A small program of its own** — a new crate, `atomos-resolver` — run on a
+   pure client beside NetworkManager: at every change of network it asks the
+   network's resolver for the root's keys with DNSSEC; where it cannot get them
+   whole, it turns NetworkManager's dnsmasq to not validating (a file and a
+   reload), says so in the journal, and turns it back at the next network.
+   One more program, and one more crate (§5), for exactly what Q-191 asks.
+b. **The same inside an existing program**: the keyring already speaks to
+   NetworkManager over D-Bus. No new crate, but the vault's program would gain
+   a job that has nothing to do with the vault, on machines that have none.
+c. **No validation on a pure client**: it asks its network's resolver, as now
+   (Q-053). Where atomos runs the network the router validates for it (built);
+   on a foreign network the client takes what it is told, as every machine
+   without a resolver of its own does.
+
+**My recommendation: a** — Q-191's decision, with the one moving part it needs
+in a program that does nothing else; until it is answered the image stays at
+**c**, which loses nothing it had.
