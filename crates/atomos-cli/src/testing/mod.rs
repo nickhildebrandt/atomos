@@ -202,8 +202,17 @@ fn built_then_tested(path: &Path, asked: &Asked<'_>, output: &Output) -> Result<
         );
     }
     let beside = crate::vault::beside(path);
+    let keys = asked
+        .building
+        .keys
+        .cloned()
+        .unwrap_or_else(|| crate::material::beside(path));
     let asked = &Asked {
         vault: Some(&beside),
+        building: Where {
+            keys: Some(&keys),
+            ..asked.building
+        },
         ..*asked
     };
     let run = workspace(&crate::cache_root(asked.building.cache)?)?;
@@ -326,6 +335,7 @@ fn tested(
     } else {
         Some(prober(&root, asked, &testd, output)?)
     };
+    let authority = instance_root(asked.building.keys)?;
     let boot = Boot {
         path,
         display: &display,
@@ -334,6 +344,7 @@ fn tested(
         testd: &testd,
         shadow: shadow.as_ref(),
         prober: prober.as_ref(),
+        authority: authority.as_deref(),
         memory: asked.memory,
     };
 
@@ -407,6 +418,9 @@ struct Boot<'a> {
     shadow: Option<&'a Shadow>,
     /// The prober's disk, and the UKI it is started from.
     prober: Option<&'a (PathBuf, Vec<u8>)>,
+    /// The instance's root, which the prober asks a site of the internal
+    /// CA's by, where the keys directory holds it (Q-198).
+    authority: Option<&'a str>,
     memory: Option<u64>,
 }
 
@@ -480,6 +494,7 @@ impl Boot<'_> {
                     disk.as_path(),
                     started_from.as_path(),
                     carried.claims.as_str(),
+                    self.authority,
                 )
             }),
             (&providers, self.memory, breaking),
@@ -495,6 +510,21 @@ impl Boot<'_> {
             );
         }
         waited
+    }
+}
+
+/// The instance's root, as `atomos vault ca` keeps it in the keys directory
+/// `keys` -- what the operator gives the devices, and what the prober asks a
+/// site of the internal CA's by (Q-198). None where there is no directory
+/// or no root in it: what is asked by it is then not asked, and said so.
+fn instance_root(keys: Option<&PathBuf>) -> Result<Option<String>> {
+    let Some(file) = keys.map(|keys| keys.join(crate::vault::CA_ROOT_FILE)) else {
+        return Ok(None);
+    };
+    match std::fs::read_to_string(&file) {
+        Ok(root) => Ok(Some(root)),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(error).with_context(|| format!("reading {}", file.display())),
     }
 }
 
@@ -614,7 +644,7 @@ fn machines<'a>(
     carried: &'a Carried,
     run: &Path,
     (disk, started_from, vault): (&'a Path, Option<&'a Path>, Option<qemu::Opened<'a>>),
-    prober: Option<(&'a Path, &'a Path, &str)>,
+    prober: Option<(&'a Path, &'a Path, &str, Option<&str>)>,
     (providers, memory, asked): (&[(usize, atomos_pppoe::Concentrator)], Option<u64>, bool),
 ) -> Result<(qemu::Machine<'a>, Option<qemu::Machine<'a>>)> {
     let wire = |index: usize| run.join(format!("wire{index}.sock"));
@@ -671,7 +701,7 @@ fn machines<'a>(
             .map_err(|why| anyhow!(why))?,
     };
     let prober = match prober {
-        Some((disk, started_from, asking)) => Some(qemu::Machine {
+        Some((disk, started_from, asking, authority)) => Some(qemu::Machine {
             name: "prober",
             disk,
             format: "qcow2",
@@ -689,7 +719,7 @@ fn machines<'a>(
                         .map_or_else(|| qemu::wire(&wire(index), true), str::to_owned),
                 })
                 .collect(),
-            handed: handed(run, carried, asking)?,
+            handed: handed(run, carried, asking, authority)?,
             started_from: Some(qemu::Start {
                 disk: started_from,
                 slot: plan::start_slot(&[], PROBER_DISK_SLOT).map_err(|why| anyhow!(why))?,
@@ -1299,7 +1329,12 @@ fn fitted_for_a_test(root: &Path, shipped: &[u8], testd: &[u8]) -> Result<Vec<u8
 /// (Q-151), and its clock, certified for the run for every time server the
 /// image keeps time from (Q-150): the prober serves them and holds no key
 /// but the clock's.
-fn handed(run: &Path, carried: &Carried, asking: &str) -> Result<Vec<(&'static str, PathBuf)>> {
+fn handed(
+    run: &Path,
+    carried: &Carried,
+    asking: &str,
+    authority: Option<&str>,
+) -> Result<Vec<(&'static str, PathBuf)>> {
     let world = atomos_engine::world::signed(std::time::SystemTime::now(), &carried.clocks)
         .context("signing the world the prober serves")?;
     [
@@ -1311,6 +1346,7 @@ fn handed(run: &Path, carried: &Carried, asking: &str) -> Result<Vec<(&'static s
         ("clock", world.clock),
     ]
     .into_iter()
+    .chain(authority.map(|root| ("authority", root.to_owned())))
     .map(|(name, text)| {
         let file = run.join(name);
         std::fs::write(&file, text).with_context(|| format!("writing {}", file.display()))?;
@@ -1413,7 +1449,7 @@ mod tests {
 
     use std::path::Path;
 
-    use super::{Report, a_configuration, summary, testable};
+    use super::{Report, a_configuration, instance_root, summary, testable};
 
     #[test]
     fn a_report_is_its_format_and_the_file_it_goes_to() {
@@ -1425,6 +1461,28 @@ mod tests {
             let said = refused.parse::<Report>().expect_err("refused");
             assert!(said.contains("junit=<file>"), "{refused}: {said}");
         }
+    }
+
+    #[test]
+    fn the_instance_s_root_is_read_from_the_keys_directory_where_it_is() {
+        // Q-198: none where there is no directory or no root in it; a root
+        // that cannot be read is said, not taken for none.
+        let at = std::env::temp_dir().join(format!("atomos-cli-root-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&at);
+        std::fs::create_dir_all(&at).expect("a writable temporary directory");
+        assert_eq!(instance_root(None).expect("nothing to read"), None);
+        assert_eq!(instance_root(Some(&at)).expect("nothing there"), None);
+        let root = "-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----\n";
+        std::fs::write(at.join("ca-root.crt"), root).expect("written");
+        assert_eq!(
+            instance_root(Some(&at)).expect("read").as_deref(),
+            Some(root)
+        );
+        let elsewhere = at.join("elsewhere");
+        std::fs::create_dir_all(elsewhere.join("ca-root.crt")).expect("a directory");
+        let said = instance_root(Some(&elsewhere)).expect_err("not a file");
+        assert!(format!("{said:#}").contains("ca-root.crt"), "{said:#}");
+        let _ = std::fs::remove_dir_all(&at);
     }
 
     #[test]

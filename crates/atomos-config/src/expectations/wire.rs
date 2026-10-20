@@ -415,17 +415,8 @@ fn check(check: &Check) -> Vec<String> {
         } => narrowed((from, to), *port, exempt, sets),
         Check::DoesNotRouteFrom { from, to, port } => across("no-route", from, to, *port, None),
         Check::SshAudited { network, on } => two("ssh-audited", network, on),
-        Check::Trusted { network, on, name } => three("trusted", network, name, on),
-        Check::TlsAudited {
-            network,
-            on,
-            name,
-            public,
-        } => {
-            let mut fields = three("tls-audited", network, name, on);
-            fields.push(either(*public, "public", "internal"));
-            fields
-        }
+        Check::Trusted(site) => from_outside("trusted", site),
+        Check::TlsAudited(site) => from_outside("tls-audited", site),
         Check::AnswersFor {
             network,
             address,
@@ -449,6 +440,18 @@ fn check(check: &Check) -> Vec<String> {
         Check::ArtefactExists { kind } => vec!["artefact".to_owned(), kind.clone()],
         Check::ClockAnswers { address } => vec!["ntp-answers".to_owned(), address.clone()],
     }
+}
+
+/// A site asked for from a network: the kind, the network, the site's name,
+/// the network whose address is asked, and whose certificate it is.
+fn from_outside(kind: &str, site: &super::SiteFrom) -> Vec<String> {
+    vec![
+        kind.to_owned(),
+        site.network.clone(),
+        site.name.clone(),
+        site.on.clone(),
+        either(site.public, "public", "internal"),
+    ]
 }
 
 /// A flag, as the one of its two words it is written as.
@@ -829,20 +832,41 @@ mod tests {
     }
 
     #[test]
-    fn an_audited_site_is_its_network_its_name_where_and_whose_certificate() {
+    fn a_site_asked_from_outside_is_its_network_its_name_where_and_whose_certificate() {
         for (public, whose) in [(true, "public"), (false, "internal")] {
-            let written = write(&[claim(Check::TlsAudited {
-                network: "uplink".to_owned(),
-                on: "uplink".to_owned(),
-                name: "wiki.office.example.com".to_owned(),
-                public,
-            })]);
-            assert!(
-                written.ends_with(&format!(
-                    "\ttls-audited\tuplink\twiki.office.example.com\tuplink\t{whose}\n"
-                )),
-                "{written}"
+            let (network, on, name) = (
+                "uplink".to_owned(),
+                "uplink".to_owned(),
+                "wiki.office.example.com".to_owned(),
             );
+            for (check, kind) in [
+                (
+                    Check::TlsAudited(crate::expectations::SiteFrom {
+                        network: network.clone(),
+                        on: on.clone(),
+                        name: name.clone(),
+                        public,
+                    }),
+                    "tls-audited",
+                ),
+                (
+                    Check::Trusted(crate::expectations::SiteFrom {
+                        network,
+                        on,
+                        name,
+                        public,
+                    }),
+                    "trusted",
+                ),
+            ] {
+                let written = write(&[claim(check)]);
+                assert!(
+                    written.ends_with(&format!(
+                        "\t{kind}\tuplink\twiki.office.example.com\tuplink\t{whose}\n"
+                    )),
+                    "{written}"
+                );
+            }
         }
     }
 
@@ -1022,17 +1046,18 @@ mod tests {
                 to: String::new(),
                 port: None,
             },
-            Check::Trusted {
-                network: String::new(),
-                on: String::new(),
-                name: String::new(),
-            },
-            Check::TlsAudited {
+            Check::Trusted(crate::expectations::SiteFrom {
                 network: String::new(),
                 on: String::new(),
                 name: String::new(),
                 public: true,
-            },
+            }),
+            Check::TlsAudited(crate::expectations::SiteFrom {
+                network: String::new(),
+                on: String::new(),
+                name: String::new(),
+                public: true,
+            }),
             Check::SshAudited {
                 network: String::new(),
                 on: String::new(),

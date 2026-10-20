@@ -7,7 +7,7 @@
 
 use std::collections::BTreeSet;
 
-use atomos_config::expectations::{Breaker, Check, Level, Member, derive};
+use atomos_config::expectations::{Breaker, Check, Level, Member, SiteFrom, derive};
 use atomos_config::parse;
 use atomos_config::schema::{Port, Protocol};
 use indoc::indoc;
@@ -2952,7 +2952,7 @@ fn a_site_whose_vault_a_tpm_opens_is_said_to_be_not_built() {
         .iter()
         .filter(|e| e.id.starts_with("sites:") || e.id == "hardening:running/caddy.service")
         .collect();
-    assert_eq!(caddy.len(), 5 * 2 + 3 + 1, "{caddy:?}");
+    assert_eq!(caddy.len(), 6 * 2 + 3 + 1, "{caddy:?}");
     for claim in caddy {
         let Check::Unbuilt { why, .. } = &claim.check else {
             panic!("{claim:?}");
@@ -3116,6 +3116,71 @@ fn a_site_of_let_s_encrypt_s_is_claimed_certified_and_its_challenge_reached() {
 }
 
 #[test]
+fn every_site_is_claimed_trusted_by_the_root_its_clients_have() {
+    // Q-198: a site of the internal CA's by the instance's root, which the
+    // prober is handed from the keys directory; one of Let's Encrypt's by
+    // the world's.
+    let expectations = derive(&config(SITES));
+    let trusted = expectations
+        .iter()
+        .find(|e| e.id == "sites:trusted/wiki/from/private")
+        .expect("claimed");
+    assert_eq!(
+        trusted.check,
+        Check::Trusted(SiteFrom {
+            network: "private".to_owned(),
+            on: "private".to_owned(),
+            name: "wiki.office.example.com".to_owned(),
+            public: false,
+        })
+    );
+    let Breaker::Commands { breaks, mends } = &trusted.breaker else {
+        panic!("{trusted:?}");
+    };
+    // Served with a certificate of its own making, which chains to nothing.
+    for said in [
+        "-days 1",
+        "subjectAltName=DNS:wiki.office.example.com",
+        "s|^\\timport internal$|\\ttls /run/atomos-own.crt /run/atomos-own.key|",
+    ] {
+        assert!(breaks.contains(said), "{said} in {breaks}");
+    }
+    assert!(
+        mends.contains("rm -f /run/atomos-own.crt /run/atomos-own.key"),
+        "{mends}"
+    );
+    assert_eq!(trusted.origin.field, "services.port");
+    // Of Let's Encrypt's, by the world's root, broken as `certified` is.
+    let public = derive(&config(
+        &SITES
+            .replace(
+                "  - name: guests\n",
+                "  - name: uplink\n    role: consumer\n    address: dhcp\n    public: true\n  \
+         - name: guests\n",
+            )
+            .replace(
+                "    port: 8080\n",
+                "    port: 8080\n    certificate: public\n",
+            ),
+    ));
+    let trusted = public
+        .iter()
+        .find(|e| e.id == "sites:trusted/wiki/from/private")
+        .expect("claimed");
+    let Check::Trusted(SiteFrom { public, .. }) = trusted.check else {
+        panic!("{trusted:?}");
+    };
+    assert!(public);
+    let Breaker::Commands { breaks, .. } = &trusted.breaker else {
+        panic!("{trusted:?}");
+    };
+    assert!(
+        breaks.contains("import public_by_80$/\\timport internal/"),
+        "{breaks}"
+    );
+}
+
+#[test]
 fn every_site_is_audited_from_where_a_client_meets_it() {
     // W5: testssl.sh, from the first network a site of the internal CA's is
     // reached from, without the root the prober does not hold; and from the
@@ -3130,12 +3195,12 @@ fn every_site_is_audited_from_where_a_client_meets_it() {
             .unwrap_or_else(|| panic!("{id} claimed"));
         assert_eq!(
             audited.check,
-            Check::TlsAudited {
+            Check::TlsAudited(SiteFrom {
                 network: network.to_owned(),
                 on: network.to_owned(),
                 name: name.clone(),
                 public: false,
-            }
+            })
         );
         assert_eq!(audited.level, Level::Four);
         let Breaker::Commands { breaks, mends } = &audited.breaker else {
@@ -3178,12 +3243,12 @@ fn every_site_is_audited_from_where_a_client_meets_it() {
         .expect("claimed");
     assert_eq!(
         audited.check,
-        Check::TlsAudited {
+        Check::TlsAudited(SiteFrom {
             network: "uplink".to_owned(),
             on: "uplink".to_owned(),
             name: "wiki.office.example.com".to_owned(),
             public: true,
-        }
+        })
     );
     let Breaker::Commands { breaks, .. } = &audited.breaker else {
         panic!("{audited:?}");

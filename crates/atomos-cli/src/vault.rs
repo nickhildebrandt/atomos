@@ -311,7 +311,7 @@ pub(crate) fn wireguard(
 
 /// Where the root's certificate goes beside the configuration's other keys:
 /// what a device is given to trust.
-const CA_ROOT_FILE: &str = "ca-root.crt";
+pub(crate) const CA_ROOT_FILE: &str = "ca-root.crt";
 
 /// Make the internal CA's root (Q-134, as Q-201 changed it): its certificate
 /// and key into the vault as one entry, from which the keyring issues the

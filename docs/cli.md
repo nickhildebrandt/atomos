@@ -90,7 +90,7 @@ Validate examples/office-gateway.atomos.yaml · 6 steps
 │ Description   Gateway and app host for the Berlin office                                         │
 │ Packages      3                                                                                  │
 │ Users         1                                                                                  │
-│ Expectations  202                                                                                │
+│ Expectations  203                                                                                │
 │ Build steps   26                                                                                 │
 │ Secrets       2 named; no vault at examples/office-gateway.atomos.vault                          │
 │ Vault         opened by the TPM, sealed by the installer to this machine's boot measurements     │
@@ -767,7 +767,8 @@ that is removed.
 | `--report junit=<file>` | JUnit's XML of every claim and its answer, for a CI to read |
 | `--break` | Once every claim held, boot the image again and [break each](#breaking-what-it-claims) |
 | `--vault <file>` | For an image whose vault opens at boot: the vault it was built with, of which the test opens a copy (Q-170) |
-| `--keyring`, `--dyndns`, `--keys`, `--settings` | For a configuration, what [`atomos build`](#atomos-build-config) takes them for |
+| `--keys <dir>` | The keys directory: for a configuration, the one its build keeps its material in, beside it unless said; for an image, the one it was built with. The instance's root there, `ca-root.crt`, is handed to the prober, which asks every site of the internal CA's by it, as a device given it does (Q-198); without it those claims are not asked, and the summary says why |
+| `--keyring`, `--dyndns`, `--settings` | For a configuration, what [`atomos build`](#atomos-build-config) takes them for |
 
 **What it needs** is QEMU, Debian's OVMF firmware, and KVM — the ninth
 exception of [§15](../CONTRIBUTING.md) — and it says what is missing before it

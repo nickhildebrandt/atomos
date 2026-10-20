@@ -634,7 +634,10 @@ machine runs.
   Q-170): the generated WireGuard files, the CA's certificates, the SSH keys.
 - **The keys directory** (Q-198): `atomos test <configuration>` reads it beside
   the configuration, as the build does; `atomos test <image>` is given it with
-  `--keys`, and without it the report names what it could not check.
+  `--keys`, and without it the report names what it could not check. **Built
+  for the instance's root**: the prober is handed `ca-root.crt` and asks every
+  site of the internal CA's by it (`sites:trusted`, `sites:audited`) as a
+  device that was given it does.
 - **A shadow test vault** (Q-170): derived from the user's real vault plus the
   test's data — the provider's secret for the prober, among others — under a
   passphrase of the run's own. The real vault is neither changed nor used.

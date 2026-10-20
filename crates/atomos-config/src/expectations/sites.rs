@@ -11,7 +11,7 @@
 //! `openssl` is on every machine: `ca-certificates` depends on it, which the
 //! clock's NTS needs (`time`).
 
-use super::{Breaker, Check, Expectation, Level, Origin};
+use super::{Breaker, Check, Expectation, Level, Origin, SiteFrom};
 use crate::schema::{Certificate, Config, Service};
 
 /// Where Caddy's credential directory holds the root's certificate, which
@@ -48,7 +48,12 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         .chain(
             sites
                 .iter()
-                .flat_map(|site| certified(config, site, &site.site_name(domain))),
+                .filter_map(|site| certified(config, site, &site.site_name(domain))),
+        )
+        .chain(
+            sites
+                .iter()
+                .filter_map(|site| trusted(config, site, &site.site_name(domain))),
         )
         .chain(
             sites
@@ -140,17 +145,21 @@ fn asked(name: &str, certificate: Certificate) -> String {
     )
 }
 
-/// What is claimed of one site, served as `name`.
-fn one(site: &Service, name: &str) -> Vec<Expectation> {
-    // The line that makes it a site: `proxied: true` where it is written,
-    // its port where nothing is.
-    let origin = match &site.proxied {
+/// The line that makes a service a site: `proxied: true` where it is
+/// written, its port where nothing is.
+fn made_a_site(site: &Service) -> Origin {
+    match &site.proxied {
         Some(proxied) => Origin::declared("services.proxied", proxied.defined.line()),
         None => Origin::declared(
             "services.port",
             site.port.as_ref().map_or(0, |port| port.defined.line()),
         ),
-    };
+    }
+}
+
+/// What is claimed of one site, served as `name`.
+fn one(site: &Service, name: &str) -> Vec<Expectation> {
+    let origin = made_a_site(site);
     let service = &site.name.value;
     vec![
         // An answer from the service behind it, over a chain to the vault's
@@ -239,36 +248,19 @@ fn one(site: &Service, name: &str) -> Vec<Expectation> {
 }
 
 /// That a site of Let's Encrypt's is served with a certificate an ACME
-/// server issued for its name, and not with one of the internal CA's; and,
-/// asked by the prober from a network the site is reached from -- the
-/// internet's, where it is -- that the world trusts it. Both broken by
-/// importing the internal CA's snippet in its place, for the site alone.
-fn certified(config: &Config, site: &Service, name: &str) -> Vec<Expectation> {
-    let Some(certificate) = site
+/// server issued for its name, and not with one of the internal CA's.
+/// Broken by importing the internal CA's snippet in its place, for the site
+/// alone.
+fn certified(config: &Config, site: &Service, name: &str) -> Option<Expectation> {
+    let certificate = site
         .certificate
         .as_ref()
-        .filter(|certificate| certificate.value == Certificate::Public)
-    else {
-        return Vec::new();
-    };
-    let snippet = snippet(config, site);
-    let swapped = |from: &str, to: &str| {
-        format!(
-            "sed -i '/^{name} {{$/,/^}}$/ s/^\\timport {from}$/\\timport {to}/' {CADDYFILE} && \
-             {RESTARTED}"
-        )
-    };
-    let breaker = Breaker::Commands {
-        breaks: swapped(snippet, "internal"),
-        mends: swapped("internal", snippet),
-    };
-    let origin = Origin::declared("services.certificate", certificate.defined.line());
-    let asked_from = asked_from(config, site);
-    let mut out = vec![Expectation {
-        breaker: breaker.clone(),
+        .filter(|certificate| certificate.value == Certificate::Public)?;
+    Some(Expectation {
+        breaker: to_the_internal_ca(config, site, name),
         id: format!("sites:certified/{}", site.name.value),
         level: Level::Three,
-        origin: origin.clone(),
+        origin: Origin::declared("services.certificate", certificate.defined.line()),
         check: shell(format!(
             "issued=$(openssl s_client -connect 127.0.0.1:443 -servername {name} </dev/null \
              2>/dev/null | openssl x509 -noout -issuer -ext subjectAltName 2>/dev/null); \
@@ -277,60 +269,101 @@ fn certified(config: &Config, site: &Service, name: &str) -> Vec<Expectation> {
              | head -n 1; exit 1; }}",
             config.name.value
         )),
-    }];
-    if let Some(network) = asked_from {
-        out.push(Expectation {
-            breaker,
-            id: format!("sites:trusted/{}/from/{network}", site.name.value),
-            level: Level::Four,
-            origin,
-            check: Check::Trusted {
-                network: network.to_owned(),
-                on: network.to_owned(),
-                name: name.to_owned(),
-            },
-        });
+    })
+}
+
+/// That a site is served with a certificate for its name that chains to the
+/// root its clients trust, asked by the prober from where a client meets it:
+/// for a site of Let's Encrypt's, the world's root, broken by importing the
+/// internal CA's snippet in its place; for one of the internal CA's, the
+/// instance's root (Q-198), broken by serving a certificate of the site's
+/// own making, which chains to nothing.
+fn trusted(config: &Config, site: &Service, name: &str) -> Option<Expectation> {
+    let network = asked_from(config, site)?;
+    let (breaker, origin, public) = match &site.certificate {
+        Some(certificate) if certificate.value == Certificate::Public => (
+            to_the_internal_ca(config, site, name),
+            Origin::declared("services.certificate", certificate.defined.line()),
+            true,
+        ),
+        _ => (
+            served_instead(name, "internal", "/run/atomos-own", "-days 1"),
+            made_a_site(site),
+            false,
+        ),
+    };
+    Some(Expectation {
+        breaker,
+        id: format!("sites:trusted/{}/from/{network}", site.name.value),
+        level: Level::Four,
+        origin,
+        check: Check::Trusted(SiteFrom {
+            network: network.to_owned(),
+            on: network.to_owned(),
+            name: name.to_owned(),
+            public,
+        }),
+    })
+}
+
+/// A site of Let's Encrypt's served with the internal CA's snippet in place
+/// of its own, and put back.
+fn to_the_internal_ca(config: &Config, site: &Service, name: &str) -> Breaker {
+    let snippet = snippet(config, site);
+    let swapped = |from: &str, to: &str| {
+        format!(
+            "sed -i '/^{name} {{$/,/^}}$/ s/^\\timport {from}$/\\timport {to}/' {CADDYFILE} && \
+             {RESTARTED}"
+        )
+    };
+    Breaker::Commands {
+        breaks: swapped(snippet, "internal"),
+        mends: swapped("internal", snippet),
     }
-    out
+}
+
+/// The site `name` served with a certificate of its own making, kept at `at`
+/// -- self-signed, for the name, from the dates `openssl req` is given -- in
+/// place of `snippet`, and put back. The key is readable by Caddy's account,
+/// as a breaker's key is nobody's.
+fn served_instead(name: &str, snippet: &str, at: &str, dates: &str) -> Breaker {
+    let swapped = |from: &str, to: &str| {
+        format!("sed -i '/^{name} {{$/,/^}}$/ s|^\\t{from}$|\\t{to}|' {CADDYFILE} && {RESTARTED}")
+    };
+    let imported = format!("import {snippet}");
+    let served = format!("tls {at}.crt {at}.key");
+    Breaker::Commands {
+        breaks: format!(
+            "openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -keyout \
+             {at}.key -subj /CN={name} -addext subjectAltName=DNS:{name} {dates} -out {at}.crt \
+             2>/dev/null && chmod 0644 {at}.key && {}",
+            swapped(&imported, &served)
+        ),
+        mends: format!("{} && rm -f {at}.crt {at}.key", swapped(&served, &imported)),
+    }
 }
 
 /// That the site holds up to `testssl.sh` as a client meets it, asked by the
 /// prober from where `sites:trusted` is (W5). Broken by serving it with a
 /// certificate that ended in 2020, in place of its snippet.
 fn audited(config: &Config, site: &Service, name: &str) -> Option<Expectation> {
-    const ENDED: &str = "/run/atomos-ended";
     let network = asked_from(config, site)?;
-    let snippet = snippet(config, site);
-    let swapped = |from: &str, to: &str| {
-        format!("sed -i '/^{name} {{$/,/^}}$/ s|^\\t{from}$|\\t{to}|' {CADDYFILE} && {RESTARTED}")
-    };
-    let served = format!("tls {ENDED}.crt {ENDED}.key");
     Some(Expectation {
-        breaker: Breaker::Commands {
-            breaks: format!(
-                "openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -keyout \
-                 {ENDED}.key -subj /CN=ended -addext subjectAltName=DNS:{name} -not_before \
-                 20200101000000Z -not_after 20200102000000Z -out {ENDED}.crt 2>/dev/null && chmod \
-                 0644 {ENDED}.key && {}",
-                swapped(&format!("import {snippet}"), &served)
-            ),
-            mends: format!(
-                "{} && rm -f {ENDED}.crt {ENDED}.key",
-                swapped(&served, &format!("import {snippet}"))
-            ),
-        },
+        breaker: served_instead(
+            name,
+            snippet(config, site),
+            "/run/atomos-ended",
+            "-not_before 20200101000000Z -not_after 20200102000000Z",
+        ),
         id: format!("sites:audited/{}/from/{network}", site.name.value),
         level: Level::Four,
-        origin: Origin::declared(
-            "services.port",
-            site.port.as_ref().map_or(0, |port| port.defined.line()),
-        ),
-        check: Check::TlsAudited {
+        origin: made_a_site(site),
+        check: Check::TlsAudited(SiteFrom {
             network: network.to_owned(),
             on: network.to_owned(),
             name: name.to_owned(),
             public: site.certificate() == Certificate::Public,
-        },
+        }),
     })
 }
 

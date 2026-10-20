@@ -326,43 +326,30 @@ pub enum Check {
         on: String,
     },
     /// The site `name`, asked for on 443 at this machine's address on `on`
-    /// from `network`, is served with a certificate the world trusts: one
-    /// its ACME server issued for the name -- Let's Encrypt's, and in a test
-    /// the prober's own (Q-202).
+    /// from `network`, is served with a certificate for the name that chains
+    /// to the root its clients trust: for a site of Let's Encrypt's
+    /// (`public`), the world's -- its ACME server's, and in a test the
+    /// prober's own (Q-202); for one of the internal CA's, the instance's
+    /// root, which the operator gives the devices and a test is handed from
+    /// the keys directory (Q-198).
     ///
     /// Asked from outside, as a browser asks: the root a certificate is
-    /// trusted by is the world's to have, and the machine has no business
+    /// trusted by is the client's to have, and the machine has no business
     /// holding a test's.
-    Trusted {
-        /// The logical network to ask from.
-        network: String,
-        /// The network whose address of this machine is asked.
-        on: String,
-        /// The site's name.
-        name: String,
-    },
+    Trusted(SiteFrom),
     /// The site `name`, on 443 at this machine's address on `on`, audited
     /// from `network` by `testssl.sh`: nothing it counts medium or worse,
     /// but what the design answers for -- no address to ask whether a
     /// certificate was revoked, which one that lives hours or days has no use
-    /// for, and, for a site of the internal CA's (`public` false), the chain
-    /// of trust, whose root the prober does not hold and which the machine's
-    /// own claim checks against the vault's. A certificate that has ended is
-    /// counted; one about to end is the expiry watch's (Q-202).
+    /// for, and, for a site of the internal CA's (`public` false) where the
+    /// test was not handed the instance's root (Q-198), the chain of trust,
+    /// which the machine's own claim checks against the vault's. A
+    /// certificate that has ended is counted; one about to end is the expiry
+    /// watch's (Q-202).
     ///
     /// Asked from outside, as a client meets the site: what is served is what
     /// an auditor sees, not what a configuration says.
-    TlsAudited {
-        /// The logical network to audit from.
-        network: String,
-        /// The network whose address of this machine is audited.
-        on: String,
-        /// The site's name.
-        name: String,
-        /// Whether its certificate is Let's Encrypt's, which the world's
-        /// root vouches for -- else the internal CA's.
-        public: bool,
-    },
+    TlsAudited(SiteFrom),
     /// Asked on a network's wire as a host there asks for a neighbour:
     /// whether this machine answers for `address` -- with the hardware
     /// address it answers for its own there -- or does not.
@@ -480,6 +467,21 @@ pub enum Check {
         /// Absolute paths, each excused with everything under it.
         excused: Vec<String>,
     },
+}
+
+/// A site, asked for from a network as a client asks: what
+/// [`Check::Trusted`] and [`Check::TlsAudited`] ask of it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SiteFrom {
+    /// The logical network to ask from.
+    pub network: String,
+    /// The network whose address of this machine is asked.
+    pub on: String,
+    /// The site's name.
+    pub name: String,
+    /// Whether its certificate is Let's Encrypt's -- else the internal
+    /// CA's.
+    pub public: bool,
 }
 
 impl Check {

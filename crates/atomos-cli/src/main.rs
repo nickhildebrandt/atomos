@@ -416,6 +416,13 @@ fn build_and_test(
         output,
         build::Afterwards::Told,
     )?;
+    // The keys directory the build kept its material in, beside the
+    // configuration where nothing names another: the instance's root there is
+    // what the test asks the sites of the internal CA's by (Q-198).
+    let keys = asked
+        .keys
+        .cloned()
+        .unwrap_or_else(|| material::beside(config));
     let tested = match wanted {
         Wanted::ATest(testd) => testing::after_a_build(
             made.first.as_deref(),
@@ -428,7 +435,10 @@ fn build_and_test(
                 vault: Some(&vault::beside(config)),
                 asking,
                 breaking: false,
-                building: *asked,
+                building: Where {
+                    keys: Some(&keys),
+                    ..*asked
+                },
             },
             output,
         ),
@@ -649,8 +659,10 @@ struct TestArguments {
     #[arg(long)]
     dyndns: Option<PathBuf>,
 
-    /// For a configuration: where its cryptographic material is kept, as
-    /// for `atomos build`. Defaults to `<configuration>.keys` beside it.
+    /// The keys directory: for a configuration, where its cryptographic
+    /// material is kept, as for `atomos build`, `<configuration>.keys` beside
+    /// it by default; for an image, the one it was built with. Its
+    /// `ca-root.crt` is what the sites of the internal CA's are asked by.
     #[arg(long)]
     keys: Option<PathBuf>,
 

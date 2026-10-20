@@ -436,6 +436,9 @@ pub(crate) struct Handed {
     /// The world's clock: the certificate for every time server the machine
     /// keeps time from, and its key.
     pub(crate) clock: String,
+    /// The instance's root, as the operator gives it to the devices: from
+    /// the keys directory (Q-198), and empty where the test had none.
+    pub(crate) authority: String,
 }
 
 /// What the prober was handed, if it was handed anything. The world may be
@@ -454,6 +457,7 @@ pub(crate) fn handed() -> Option<Handed> {
         world: read("world").unwrap_or_default(),
         wires: read("wires")?,
         clock: read("clock").unwrap_or_default(),
+        authority: read("authority").unwrap_or_default(),
     })
 }
 
@@ -481,6 +485,10 @@ struct Prober {
     /// Pebble makes one at every start, and a site's certificate is trusted
     /// by it.
     acme_root: Option<PathBuf>,
+    /// The instance's root, which the operator gives the devices, where the
+    /// test was handed it (Q-198): a site of the internal CA's is trusted by
+    /// it.
+    instance_root: Option<PathBuf>,
 }
 
 /// Run `argv`, and say what went wrong if it did not work.
@@ -628,6 +636,7 @@ impl Prober {
         claims: &[Claim],
         beyond: &Beyond,
         clock: &str,
+        authority: &str,
     ) -> Result<Self, String> {
         std::fs::create_dir_all(RUN).map_err(|error| format!("{RUN}: {error}"))?;
         let bound = PathBuf::from(RUN).join("bound");
@@ -643,7 +652,13 @@ impl Prober {
             members: BTreeMap::new(),
             running: Vec::new(),
             acme_root: None,
+            instance_root: None,
         };
+        if !authority.is_empty() {
+            let root = PathBuf::from(RUN).join("authority.pem");
+            std::fs::write(&root, authority).map_err(|error| error.to_string())?;
+            prober.instance_root = Some(root);
+        }
         // The networks it runs first, so that a machine that boots after it
         // finds its address waiting; then the ones it is a client on, which
         // wait for the machine.
@@ -1322,6 +1337,25 @@ impl Prober {
         self.sides.iter().find(|side| side.network.name == network)
     }
 
+    /// The root a site's certificate is trusted by, by whose it is: the
+    /// world's ACME server's for a site of Let's Encrypt's, the instance's for
+    /// one of the internal CA's -- or why the prober has none.
+    fn root_of(&self, whose: &str) -> Result<&Path, String> {
+        if whose == "public" {
+            self.acme_root.as_deref().ok_or_else(|| {
+                "the world runs no ACME server, as the machine's world names no site of Let's \
+                 Encrypt's"
+                    .to_owned()
+            })
+        } else {
+            self.instance_root.as_deref().ok_or_else(|| {
+                "the test was handed no root of the instance's CA: `atomos test` hands the one in \
+                 the configuration's keys directory, and an image's with `--keys` (Q-198)"
+                    .to_owned()
+            })
+        }
+    }
+
     /// Where the prober stands on `network`, and the machine's address on
     /// `on` that it asks there -- or why it cannot ask from there.
     fn approach(&self, network: &str, on: &str) -> Result<(&Side, Ipv4Addr), String> {
@@ -1436,32 +1470,27 @@ impl Prober {
                 Ok((from, address)) => audited(&from.namespace, address),
                 Err(why) => unasked(why),
             },
-            ("tls-audited", [network, name, on, whose @ ("public" | "internal")]) => {
-                match (self.approach(network, on), *whose, &self.acme_root) {
-                    (Ok((from, address)), "internal", _) => {
-                        tls_audited(&from.namespace, address, name, None)
+            ("trusted", [network, name, on, whose @ ("public" | "internal")]) => {
+                match (self.approach(network, on), self.root_of(whose)) {
+                    (Ok((from, address)), Ok(root)) => {
+                        trusted(&from.namespace, address, name, root)
                     }
-                    (Ok((from, address)), _, Some(root)) => {
-                        tls_audited(&from.namespace, address, name, Some(root))
-                    }
-                    (Err(why), _, _) => unasked(why),
-                    (Ok(_), _, None) => unasked(
-                        "the world runs no ACME server, as the machine's world names no site of \
-                         Let's Encrypt's"
-                            .to_owned(),
-                    ),
+                    (Err(why), _) | (Ok(_), Err(why)) => unasked(why),
                 }
             }
-            ("trusted", [network, name, on]) => match (self.approach(network, on), &self.acme_root)
-            {
-                (Ok((from, address)), Some(root)) => trusted(&from.namespace, address, name, root),
-                (Err(why), _) => unasked(why),
-                (Ok(_), None) => unasked(
-                    "the world runs no ACME server, as the machine's world names no site of \
-                     Let's Encrypt's"
-                        .to_owned(),
-                ),
-            },
+            ("tls-audited", [network, name, on, whose @ ("public" | "internal")]) => {
+                match (self.approach(network, on), self.root_of(whose)) {
+                    (Ok((from, address)), Ok(root)) => {
+                        tls_audited(&from.namespace, address, name, Some(root))
+                    }
+                    // A site of the internal CA's without its root: audited
+                    // all the same, but for its chain.
+                    (Ok((from, address)), Err(_)) if *whose == "internal" => {
+                        tls_audited(&from.namespace, address, name, None)
+                    }
+                    (Err(why), _) | (Ok(_), Err(why)) => unasked(why),
+                }
+            }
             // A neighbour, asked for on the wire: answered by the machine,
             // or by nobody that is the machine.
             (kind @ ("answers-for" | "answers-not-for"), [network, address]) => {
@@ -1621,8 +1650,9 @@ fn audited(namespace: &str, address: Ipv4Addr) -> Answer {
 const AUDITING: Duration = Duration::from_mins(5);
 
 /// What `testssl.sh` finds of the site `name` at `address`, asked from
-/// inside `namespace` as a client meets it -- trusting `root`, the world's,
-/// where the site's certificate is Let's Encrypt's: held when it finished
+/// inside `namespace` as a client meets it -- trusting `root`, the world's
+/// for a site of Let's Encrypt's and the instance's for one of the internal
+/// CA's, where the prober holds it: held when it finished
 /// and found nothing medium or worse but what [`excused`] says the design
 /// answers for. A certificate about to end is not counted, as how long one
 /// lasts is the expiry watch's to say; one that has ended is.
@@ -1715,7 +1745,8 @@ fn tls_findings(csv: &str, trusted: bool) -> Vec<String> {
 /// whether a certificate was revoked -- the internal CA's live twelve hours,
 /// and a test's ACME server writes none -- and the grade, which sums up the
 /// findings each counted on its own; and, where the prober does not hold the
-/// root the site is trusted by, the chain of trust, which the machine checks
+/// root the site is trusted by -- the instance's, where the test was handed
+/// no keys directory (Q-198) -- the chain of trust, which the machine checks
 /// against the vault's root itself (`sites:serves`).
 fn excused(id: &str, trusted: bool) -> bool {
     matches!(id, "cert_revocation" | "overall_grade") || (!trusted && id == "cert_chain_of_trust")
@@ -1818,7 +1849,9 @@ pub(crate) fn run_handed(handed: &Handed) -> bool {
     let prober = networks(&handed.networks)
         .and_then(|networks| Ok((networks, wires(&handed.wires)?, world(&handed.world)?)))
         .and_then(|(networks, wires, beyond)| Ok((plan(&networks, &wires)?, beyond)))
-        .and_then(|(sides, beyond)| Prober::up(sides, &claims, &beyond, &handed.clock));
+        .and_then(|(sides, beyond)| {
+            Prober::up(sides, &claims, &beyond, &handed.clock, &handed.authority)
+        });
     let prober = match prober {
         Ok(prober) => prober,
         Err(why) => {

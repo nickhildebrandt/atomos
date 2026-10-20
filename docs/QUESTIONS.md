@@ -211,7 +211,7 @@ the number meaningful, because code comments and documents refer to them.
 | Q-195 | (P-18) The fast path researched first; measured locally and in virtual machines; the owner's connection never disturbed. Decided, not built — [decided](planning/decided.md#the-firewall) |
 | Q-196 | (P-19) The image sets the connection table's size; the ceilings are fixed shares. Decided, not built — [decided](planning/decided.md#the-firewall) |
 | Q-197 | (P-20) `tunnel: full` per peer, refused without a way out. Decided, not built — [decided](planning/decided.md#wireguard) |
-| Q-198 | (P-21) The keys beside the configuration; `--keys` for an image; what could not be checked named. Decided, not built — [decided](planning/decided.md#keys) |
+| Q-198 | (P-21) The keys beside the configuration; `--keys` for an image; what could not be checked named. **Built for the instance's root**: `atomos test` hands the prober `ca-root.crt` from the keys directory, which asks the sites of the internal CA's by it, and says what it did not ask without it — [`atomos test`](cli.md#atomos-test-file); the other keys with Q-159 |
 | Q-199 | (P-22) `clients: together \| isolated` per network, `together` by default; no VPN network. Built — [the networks](modules/networks.md) |
 | Q-200 | (P-23) No `tls: own`; the exposure rules instead. Decided, not built — [decided](planning/decided.md#exposure) |
 | Q-201 | (P-24) The CA's root in the vault on the machine; the intermediates issued at every boot. **Built**: `atomos vault ca` makes the root into the vault as `ca_root`, the keyring issues the servers' intermediate at every start for the units a table gives it to; Caddy takes it with W5's step 2 — [decided](planning/decided.md#certificates-and-acme), [the plan](planning/reverse-proxy.md) |
