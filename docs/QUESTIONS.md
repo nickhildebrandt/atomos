@@ -601,3 +601,49 @@ b. **A field, `services[].temporary: <size>`**, built as a tmpfs mount of that
 pool is the place for what is not, and (b) is machinery for a case that has
 not come up; the first service that needs it is the time to build it, with
 that service's numbers.
+
+## Q-241 — `audio` and `microphone`, which the kernel does not tell apart
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-10-20 |
+| **Area** | Q-193, [systemd-unit](modules/systemd-unit.md), [kiosk](modules/kiosk.md), [services](modules/services.md) |
+| **Status** | open — the vocabulary is not built yet; everything else of Q-193 waits on this one word |
+
+Q-193 decided one device vocabulary for the kiosk and for services — `gpu`,
+`audio`, `microphone`, `camera`, `serial`, `tpm`, `kvm`, `tun` — each documented
+with the device files it opens. A unit is granted a device by systemd's
+`DeviceAllow=`, which the kernel's device controller enforces by the device's
+major and minor number, or by a path that names one node.
+
+Every word maps onto that cleanly but one pair. Playing sound and recording it
+are the same device class: every node under `/dev/snd` — the card's control,
+its playback and its capture streams — has major 116, and Debian's kernel
+numbers the minors as the cards appear (`CONFIG_SND_DYNAMIC_MINORS=y`; on the
+build machine `controlC0` is 116,6, `controlC2` 116,11). What tells playback
+from capture is the node's name, `pcmC0D0p` against `pcmC0D0c`, and the card's
+and stream's numbers in it are the machine's, known when it boots and not when
+it is built. So a service granted the devices that play sound can record, and
+`microphone` would grant nothing `audio` does not.
+
+The browser is different: for the kiosk's page Chromium itself decides, by its
+policy (`AudioCaptureAllowed`, `VideoCaptureAllowed`, both off today), whether a
+page may record — whatever the devices say.
+
+a. **For services `audio` is playing and recording alike, and says so; there
+   is no `microphone` for a service.** The kernel cannot hold the difference,
+   so the vocabulary does not pretend it does: `audio` opens every node of
+   `/dev/snd`, documented as "this service can record". For the kiosk both
+   words exist: `audio` binds `/dev/snd` into its `/dev` and leaves the
+   browser's capture policy off, `microphone` turns the policy on — the page
+   records only where the word is written. `camera` likewise: the V4L nodes
+   and, for a page, `VideoCaptureAllowed`.
+b. **Grant the streams by name at boot**: a program run as each unit starts —
+   or a udev rule tagging capture nodes — that writes `DeviceAllow=` for the
+   playback nodes alone. It holds the difference for services too, at the
+   price of a moving part at every start and a name-matching rule the kernel
+   does not stand behind.
+
+**My recommendation: a** — the words say what the machine actually enforces,
+the page (where a microphone is usually wanted) gets the real difference from
+its browser, and nothing new runs at every start.
