@@ -22,21 +22,12 @@ use std::fmt::Write as _;
 use std::net::Ipv4Addr;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-/// What the world says of the names the claims ask about: the one the
-/// machine's resolver is asked to prove it reaches the world with
-/// (`dns:reaches/`), whose address has stood since 1993; and one that answers
-/// with an address of a private network, as a rebinding attack does, which a
-/// resolver that asks only the internet must not pass on
-/// (`dns:refuses_rebinding`) -- under `.example`, which no real name is.
-pub const NAMES: &[(&str, Ipv4Addr)] = &[
-    ("a.root-servers.net", Ipv4Addr::new(198, 41, 0, 4)),
-    ("rebinding.example", Ipv4Addr::new(192, 168, 1, 5)),
-    (BOGUS, Ipv4Addr::new(192, 0, 2, 66)),
-];
+/// The names the claims ask about, and what the world answers each with:
+/// the claims' own, so that what they ask and what answers are one list.
+pub use atomos_config::expectations::world::NAMES;
 
-/// A name the world serves with its signature broken: what a validating
-/// resolver refuses, and one that does not passes on (`dns:validates`).
-pub const BOGUS: &str = "bogus.example";
+/// The name served with its signature broken.
+pub const BOGUS: &str = atomos_config::expectations::world::FORGED.0;
 
 /// The seed of the test world's key: 32 bytes, as Ed25519's are.
 const SEED: &[u8; 32] = b"atomos test world: trust nowhere";
@@ -231,8 +222,8 @@ fn named(dnskey: &[u8], public: &[u8]) -> Vec<Record> {
         records.push(Record {
             owner: format!("{name}."),
             kind: A,
-            data: address.octets().to_vec(),
-            text: address.to_string(),
+            data: address.to_vec(),
+            text: Ipv4Addr::from(address).to_string(),
         });
     }
     records

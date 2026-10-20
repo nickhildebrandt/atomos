@@ -589,6 +589,14 @@ const NOT_BUILT_YET: &[(&str, &str)] = &[
          and the machine's resolver reaches none",
     ),
     (
+        "dns:validates",
+        "and so does checking an answer's signatures, which only the world's signed answers have",
+    ),
+    (
+        "dns:refuses_forgeries",
+        "and so does refusing the world's one forged answer",
+    ),
+    (
         "storage:",
         "the image mounts the pool and nothing makes it: the filesystem on the disks is the \
          installer's, which is not built (see NOT_MOUNTED_YET)",
@@ -1440,6 +1448,21 @@ const ROUTER_NOT_BUILT_YET: &[(&str, &str)] = &[(
          and proves the two agreed",
 )];
 
+/// What the router cannot make true at any time: its way out is QEMU's user
+/// network, so its resolver asks the real world rather than the one the
+/// prober signs.
+const IN_THE_REAL_WORLD: &[(&str, &str)] = &[
+    (
+        "dns:validates",
+        "the real world's a.root-servers.net is in a zone nobody signed, so no answer for it \
+         is marked checked",
+    ),
+    (
+        "dns:refuses_forgeries",
+        "and the real world has no bogus.example to refuse, only a name that is not there",
+    ),
+];
+
 /// Settings that bundle these cards into a bond called `trunk`, and bind each
 /// named network to the card with this address -- or to the bond -- untagged,
 /// and each `tagged` one with its VLAN id.
@@ -1565,7 +1588,11 @@ fn a_router_serves_its_network_to_a_machine_on_it() {
             "something failed to start: {failures:?}"
         );
     }
-    every_claim_it_makes_about_itself(&router_said, ROUTER_NOT_BUILT_YET, 30);
+    every_claim_it_makes_about_itself(
+        &router_said,
+        &[ROUTER_NOT_BUILT_YET, IN_THE_REAL_WORLD].concat(),
+        30,
+    );
     every_claim_it_makes_about_itself(&client_said, &[], 20);
     cables_pulled_and_reset(&mut router);
 }
@@ -1578,7 +1605,7 @@ fn a_router_serves_its_network_to_a_machine_on_it() {
 /// every claim holds again.
 fn cables_pulled_and_reset(router: &mut Machine) {
     let settled = plain(&router.ask_again(Duration::from_mins(3)));
-    every_claim_it_makes_about_itself(&settled, &[], 30);
+    every_claim_it_makes_about_itself(&settled, IN_THE_REAL_WORLD, 30);
 
     for card in [1, 2] {
         router
@@ -1599,7 +1626,7 @@ fn cables_pulled_and_reset(router: &mut Machine) {
             .unwrap_or_else(|why| panic!("plugging the cable of card {card} in: {why}"));
     }
     let back = plain(&router.ask_again(Duration::from_mins(3)));
-    every_claim_it_makes_about_itself(&back, &[], 30);
+    every_claim_it_makes_about_itself(&back, IN_THE_REAL_WORLD, 30);
 
     // Reset: the machine starts again, nothing shut down, and its daemon
     // answers on the way up as at its first boot.
@@ -1623,7 +1650,7 @@ fn cables_pulled_and_reset(router: &mut Machine) {
         );
         std::thread::sleep(Duration::from_millis(500));
     };
-    every_claim_it_makes_about_itself(&again, &[], 30);
+    every_claim_it_makes_about_itself(&again, IN_THE_REAL_WORLD, 30);
 }
 
 // --- the same bytes twice ---------------------------------------------------
@@ -1749,6 +1776,8 @@ const BEHIND_THE_PROVIDER: &[(&str, &str)] = &[
         "dns:refuses_rebinding",
         "and nothing to answer with a private address either",
     ),
+    ("dns:validates", "nor any signed answer to check"),
+    ("dns:refuses_forgeries", "nor a forged one to refuse"),
 ];
 
 /// The vaulted fixture in `at` as `named`, changed as `changed` says, with

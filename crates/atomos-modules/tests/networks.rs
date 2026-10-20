@@ -495,6 +495,45 @@ fn a_resolver_that_cannot_be_installed_is_not_a_resolver() {
     );
 }
 
+#[test]
+fn a_tree_that_will_not_take_what_the_resolver_reads_says_which_file() {
+    // Each file the resolver needs, refused where something else stands:
+    // a resolver written down in part is one that does what nobody decided.
+    use atomos_modulekit::Build;
+    use atomos_modulekit::rootfs::Owner;
+
+    for path in [
+        "/etc/dnsmasq.d/00-upstream.conf",
+        "/etc/tmpfiles.d/atomos-dnsmasq.conf",
+        "/etc/dnsmasq.d/02-validating.conf",
+    ] {
+        let mut image = base::image();
+        image
+            .directory(path, 0o755, Owner::ROOT)
+            .expect("something else is there");
+        let sandbox = base::Recording::default();
+        let mut build = Build {
+            image: &mut image,
+            sources: &Sources::new("/nonexistent"),
+            sandbox: &sandbox,
+            written: &atomos_modulekit::Written::default(),
+        };
+        let Err(error) = atomos_modules::dnsmasq::ask(
+            &mut build,
+            &atomos_modules::dnsmasq::Upstream {
+                resolvers: vec!["9.9.9.9".to_owned()],
+                refuse_rebinding: true,
+            },
+        ) else {
+            panic!("a directory where {path} goes is not that file");
+        };
+        assert!(
+            atomos_modulekit::said(&error).contains(path),
+            "{path}: {error}"
+        );
+    }
+}
+
 // --- the machine's own name resolution ---------------------------------
 
 #[test]

@@ -13,19 +13,23 @@
 
 use super::{
     BROKEN_DNSMASQ, Breaker, Check, Expectation, Level, Origin, dropped_on_the_way_out,
-    dropped_on_the_way_out_and,
+    dropped_on_the_way_out_and, world,
 };
 use crate::schema::{Config, Role};
 
-/// A name the world answers with an address of a private network, as a
-/// rebinding attack would: what the prober's resolver says of it, in the test
-/// daemon's specification ([`docs/boot/testd.md`]).
-///
-/// [`docs/boot/testd.md`]: ../../../../docs/boot/testd.md
-const REBINDING: &str = "rebinding.example";
+/// The names the world answers, by what each is for.
+const REACHED: &str = world::REACHED.0;
+const REBINDING: &str = world::REBINDING.0;
+const FORGED: &str = world::FORGED.0;
 
-/// What it answers with.
-const REBINDING_ANSWER: &str = "192.168.1.5";
+/// What the world answers the first two with, as `dig` prints it.
+fn answered((_, address): (&str, [u8; 4])) -> String {
+    std::net::Ipv4Addr::from(address).to_string()
+}
+
+/// What makes the machine's resolver validate (Q-151): written by the
+/// dnsmasq module beside the upstream resolvers.
+const VALIDATING: &str = "/etc/dnsmasq.d/02-validating.conf";
 
 /// Where this machine asks, and where it does not.
 pub(super) fn derive(config: &Config) -> Vec<Expectation> {
@@ -72,9 +76,9 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
                     "+tries=1".to_owned(),
                     "+short".to_owned(),
                     format!("@{address}"),
-                    "a.root-servers.net".to_owned(),
+                    REACHED.to_owned(),
                 ],
-                needle: "198.41.0.4".to_owned(),
+                needle: answered(world::REACHED),
             },
         });
     }
@@ -112,9 +116,12 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
             breaker: Breaker::Commands {
                 breaks: format!(
                     "printf 'rebind-domain-ok=/{REBINDING}/\\n' > {BROKEN_DNSMASQ} && systemctl \
+                     reset-failed dnsmasq.service && systemctl restart dnsmasq.service"
+                ),
+                mends: format!(
+                    "rm {BROKEN_DNSMASQ} && systemctl reset-failed dnsmasq.service && systemctl \
                      restart dnsmasq.service"
                 ),
-                mends: format!("rm {BROKEN_DNSMASQ} && systemctl restart dnsmasq.service"),
             },
             id: "dns:refuses_rebinding".to_owned(),
             level: Level::Four,
@@ -126,7 +133,8 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
                     format!(
                         "said=$(dig +time=3 +tries=1 {REBINDING}) && \
                          printf '%s\\n' \"$said\" | grep -qE 'status: (NOERROR|NXDOMAIN)' && \
-                         ! printf '%s\\n' \"$said\" | grep -qF '{REBINDING_ANSWER}'"
+                         ! printf '%s\\n' \"$said\" | grep -qF '{}'",
+                        answered(world::REBINDING)
                     ),
                 ],
             },
@@ -142,20 +150,66 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         ),
         id: "dns:answers_for_the_world".to_owned(),
         level: Level::Four,
-        origin: block,
+        origin: block.clone(),
         check: Check::CommandOutputContains {
             argv: vec![
                 "dig".to_owned(),
                 "+time=3".to_owned(),
                 "+tries=1".to_owned(),
                 "+short".to_owned(),
-                "a.root-servers.net".to_owned(),
+                REACHED.to_owned(),
             ],
-            needle: "198.41.0.4".to_owned(),
+            needle: answered(world::REACHED),
         },
     });
 
+    out.extend(validated(block));
     out
+}
+
+/// What the machine's resolver checks before it passes an answer on (Q-151,
+/// Q-234), asked of the world the prober serves: an answer it checked says
+/// so -- `dig` prints `ad` among its flags -- and the name the world serves
+/// with a broken signature is refused, which only a resolver that checks
+/// can do. Broken by taking the resolver's checking away, for a moment; each
+/// restart forgets the ones before it, which systemd would otherwise count
+/// against dnsmasq's starts and refuse the next.
+fn validated(block: Origin) -> Vec<Expectation> {
+    let breaker = || Breaker::Commands {
+        breaks: format!(
+            "mv {VALIDATING} /run/atomos-validating.conf && systemctl reset-failed \
+             dnsmasq.service && systemctl restart dnsmasq.service"
+        ),
+        mends: format!(
+            "mv /run/atomos-validating.conf {VALIDATING} && systemctl reset-failed \
+             dnsmasq.service && systemctl restart dnsmasq.service"
+        ),
+    };
+    let asked = |script: String| Check::CommandSucceeds {
+        argv: vec!["sh".to_owned(), "-c".to_owned(), script],
+    };
+    vec![
+        Expectation {
+            breaker: breaker(),
+            id: "dns:validates".to_owned(),
+            level: Level::Four,
+            origin: block.clone(),
+            check: asked(format!(
+                "said=$(dig +dnssec +time=3 +tries=1 {REACHED}) && printf '%s\\n' \"$said\" | \
+                 grep -q 'status: NOERROR' && printf '%s\\n' \"$said\" | grep -qE \
+                 'flags:[a-z ]* ad[ ;]'"
+            )),
+        },
+        Expectation {
+            breaker: breaker(),
+            id: "dns:refuses_forgeries".to_owned(),
+            level: Level::Four,
+            origin: block,
+            check: asked(format!(
+                "dig +time=3 +tries=1 {FORGED} | grep -q 'status: SERVFAIL'"
+            )),
+        },
+    ]
 }
 
 /// How **this machine** resolves a name, which follows from the roles and from

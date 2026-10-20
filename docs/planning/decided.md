@@ -633,7 +633,12 @@ machine runs.
   speaks NTS: NTS is tried at that address and the YAML's servers taken where
   it fails. atomos serves its own clients NTS only. Plain NTP is never used.
 - **dnsmasq validates DNSSEC** (Q-151): `dnssec-check-unsigned` off, the time
-  check after the clock is set, its cost measured; an opt-out warns. dnsmasq
+  check after the clock is set, its cost measured; an opt-out warns.
+  **Built for a machine that serves networks**: against Debian's root
+  anchors, the time check waiting for the clock (`dnssec-timestamp`),
+  `dnssec-check-unsigned` on as Q-234 recommends; tested against a world the
+  prober serves signed, whose one forged name the machine refuses. The
+  client's resolver, the cost and the opt-out are next. dnsmasq
   stays — no second resolver, no DNS server of our own — and caches on every
   level where it helps. DNSSEC is signature checking over plain DNS: the
   served networks get plain DNS with the signatures passed through, so

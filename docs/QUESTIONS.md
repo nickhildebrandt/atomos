@@ -348,7 +348,7 @@ operator who needs it says so, and the build says what it costs.
 | --- | --- |
 | **Date** | 2026-10-18 |
 | **Area** | the `dnsmasq` module (Q-151, Q-190, Q-191) |
-| **Status** | open — W4's DNSSEC waits for it; everything else goes on |
+| **Status** | open — built as recommended (a): `dnssec-check-unsigned` is on in the resolver of a machine that serves networks; a pure client's fallback waits for the answer |
 
 Q-151's way a, which you took, said "`dnssec-check-unsigned` off (a name that
 is not signed is answered as before)". The parenthesis was wrong: with the

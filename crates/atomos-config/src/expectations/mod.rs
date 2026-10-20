@@ -39,6 +39,7 @@ mod users;
 mod vault;
 pub mod wire;
 mod wireguard;
+pub mod world;
 
 pub use hardening::{
     AS_SHIPPED, BACKEND_EXPOSURE, CLOCK_EXPOSURE, DYNDNS_EXPOSURE, KEYRING_EXPOSURE,

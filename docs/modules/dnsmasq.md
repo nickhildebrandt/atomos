@@ -14,6 +14,7 @@ decided once, here, and not again by whatever serves a network next.
 | File | Written when | What it says |
 | --- | --- | --- |
 | `/etc/dnsmasq.d/00-upstream.conf` | A `dns` block exists | `no-resolv`, one `server=` line per upstream resolver in the order written, `strict-order` |
+| `/etc/dnsmasq.d/02-validating.conf` | A `dns` block exists | `dnssec` against the root's keys as Debian's dnsmasq ships them (`conf-file=/usr/share/dnsmasq-base/trust-anchors.conf`), `dnssec-check-unsigned` written out, `dnssec-timestamp=/run/dnsmasq/dnssec.timestamp`: every answer checked before it is passed on ([below](#cut-to-atomos)) |
 | `/etc/dnsmasq.d/01-the-machine-itself.conf` | The machine provides at least one network | `interface=lo` and `no-dhcp-interface=lo`: the machine asks its own resolver, and nothing is offered an address on the loopback. `localise-queries`: a name with an address on several networks is answered with the one on the network that asked |
 | `/etc/dnsmasq.d/10-<network>.conf` | Once per `provider` network | `interface=<network>`; where a WireGuard access joins the network beside its wire, `interface=<network>-wg` and `no-dhcp-interface=<network>-wg` too, since its peers ask the same resolver and are handed no address ([`wireguard`](wireguard.md)); `bind-dynamic`, `domain-needed`, `bogus-priv`; `interface-name=<host>,<network>`, so this machine's name is its address on that network; the pool when the network has `dhcp`; a reservation per client whose hardware address was written down; the subdomain when it has one |
 
@@ -154,7 +155,7 @@ upstream, and the client is handed its address and its default route by it.
 
 ## Cut to atomos
 
-**Checked:** 2026-10-17
+**Checked:** 2026-10-20
 
 What was read:
 
@@ -177,10 +178,15 @@ What was decided:
 | Security | `stop-dns-rebind`, `rebind-localhost-ok`, where every resolver is on the internet | An answer from the internet naming a private address is an attack on the networks served; an office's own resolver is not doubted |
 | Security | `domain-needed`, `bogus-priv`, `no-resolv`, one interface bound per network | As before the cut: names of this network stay here, and only the resolvers the operator named are asked |
 | Stability | `edns-packet-max=1232` | An answer that would be fragmented is one a firewall on the way may drop |
+| Security | `dnssec`, against Debian's root anchors (Q-151, Q-191) | A forged answer is refused — for the machine and for every client it serves, whether or not they check themselves. The anchors are the package's, so a new root key reaches a machine as every other update of Debian's does: with the next image |
+| Security | `dnssec-check-unsigned`, dnsmasq's own default, written out (Q-234) | An answer without a signature where the zone above says there is one is refused: a router that strips signatures is the attack this exists for |
+| Stability | `dnssec-timestamp` in dnsmasq's runtime directory | Signatures' times are checked once the clock is past the file's time, which dnsmasq moves on: a machine without a clock of its own resolves the names it needs to set it, and checks them all once it has |
 | Speed | `cache-size=10000` | Debian's 150 forgot all of 2,000 names between two rounds of asking; 10,000 answered every one of them the second time, for 1.1 MB |
 
-Open, and asked rather than chosen: **validating DNSSEC** here, which needs a
-clock that is right before the first name is resolved — Q-151.
+**Validating DNSSEC** was asked first (Q-151) and is built: the time check
+waits for the clock, as above. Q-234 asks again about `dnssec-check-unsigned`,
+which the first answer turned off on a recommendation of mine that the manual
+contradicts; it is on, as recommended there.
 
 The claim `dns:refuses_rebinding` asks the machine's own resolver for a name
 the world answers with a private address. What it costs:
@@ -230,6 +236,8 @@ level is the one the code assigns:
 | `hardening:running/dnsmasq.service` | L3 | `systemctl show --property=ActiveState` says `ActiveState=active` — measured *and* running, which a measure of a unit nothing started would not say |
 | `dns:reaches/<address>` | L4 | `dig @<address> a.root-servers.net` answers `198.41.0.4` |
 | `dns:answers_for_the_world` | L4 | The same question through this machine's resolver |
+| `dns:validates` | L4 | `dig +dnssec a.root-servers.net` through this machine's resolver: `NOERROR`, and `ad` among the flags — the answer was checked. In a test, against the world the prober serves, signed with the test world's key, which the test image trusts ([the daemon](../boot/testd.md#as-the-prober)). Broken by taking `02-validating.conf` away and restarting dnsmasq |
+| `dns:refuses_forgeries` | L4 | `dig bogus.example`: `SERVFAIL` — the world serves it with the signature over its address broken, and only a resolver that checks refuses it. Broken the same way |
 | `dns:refuses_rebinding` | L4 | Where every resolver is on the internet: `dig rebinding.example` through this machine's resolver is answered — `NOERROR`, or `NXDOMAIN` from the real internet, either way the world was reached, never `SERVFAIL` — with nothing of `192.168.1.5`, the private address the world the prober stands for answers it with |
 | `services:dhcp/<network>`, `services:resolver/<network>` | L4 | Ports 67 and 53 reachable from the network served — 67 only where it has `dhcp` |
 | `services:dhcp_closed/<network>` | L4 | Port 67 not reachable on a served network without `dhcp` |

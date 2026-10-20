@@ -140,7 +140,8 @@ pub(crate) const HARDENED: systemd::Daemon<'static> = systemd::Daemon {
         "It binds ports 53 and 67 as root, then becomes the dnsmasq user and keeps only what",
         "answering needs: CAP_NET_ADMIN to tell the kernel where a DHCP client is,",
         "CAP_NET_RAW to ask whether an address is free before it hands it out. Its helper",
-        "makes /run/dnsmasq and gives it to that user; leases are kept in /var/lib/misc.",
+        "makes /run/dnsmasq and gives it to that user; leases are kept in /var/lib/misc,",
+        "and the time DNSSEC's checks wait for in a directory of that user's own.",
     ],
     // Netlink as well: it follows interfaces coming and going, which is how
     // one dnsmasq serves a network whose socket gets its name after it started.
@@ -152,7 +153,7 @@ pub(crate) const HARDENED: systemd::Daemon<'static> = systemd::Daemon {
         systemd::Capability::SwitchUser,
         systemd::Capability::ChangeOwner,
     ],
-    writes: &["/var/lib/misc"],
+    writes: &["/var/lib/misc", TIMESTAMPS],
     runtime: Some("dnsmasq"),
     devices: &[],
     system_calls: &[],
@@ -237,8 +238,49 @@ pub fn ask(build: &mut Build<'_>, upstream: &Upstream) -> Result<(), Error> {
             contents,
             because: "dns.upstream, which is the operator's decision".to_owned(),
         },
+    )?;
+    systemfile::install(
+        build.image,
+        &SystemFile {
+            path: "/etc/tmpfiles.d/atomos-dnsmasq.conf".to_owned(),
+            contents: format!("d {TIMESTAMPS} 0755 dnsmasq nogroup -\n"),
+            because: "a directory dnsmasq can write once it is its own user, for the time its \
+                      DNSSEC checks wait for (Q-151)"
+                .to_owned(),
+        },
+    )?;
+    systemfile::install(
+        build.image,
+        &SystemFile {
+            path: format!("{DIRECTORY}/02-validating.conf"),
+            contents: VALIDATING.to_owned(),
+            because: "every answer checked against the root's keys before it is passed on \
+                      (Q-151)"
+                .to_owned(),
+        },
     )
 }
+
+/// What the resolver checks before it passes an answer on (Q-151, Q-191):
+/// the signatures, against the root's keys as Debian's dnsmasq ships them --
+/// so that a forged answer is refused for the machine and for every client
+/// it serves, whether or not they check themselves.
+const VALIDATING: &str = "\
+dnssec
+conf-file=/usr/share/dnsmasq-base/trust-anchors.conf
+# An answer without a signature, where the zone above it says it is signed,
+# is refused as well: dnsmasq's own default, written out (Q-234).
+dnssec-check-unsigned
+# Signatures' times are checked once the clock is past this file's time, which
+# dnsmasq makes with 2015's and moves on as the clock does: a machine without a
+# clock of its own resolves the names it needs to set it. In a directory made
+# at boot for its own user, which it is when it makes the file -- the one its
+# unit makes is root's.
+dnssec-timestamp=/run/dnsmasq-dnssec/timestamp
+";
+
+/// Where dnsmasq keeps the time its DNSSEC checks wait for.
+const TIMESTAMPS: &str = "/run/dnsmasq-dnssec";
 
 /// Answer on the loopback as well, for the machine's own sake.
 ///

@@ -63,7 +63,7 @@ fn the_resolver_runs_under_the_baseline_and_keeps_only_what_answering_needs() {
         "RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK\n",
         "CapabilityBoundingSet=CAP_NET_BIND_SERVICE CAP_NET_ADMIN CAP_NET_RAW CAP_CHOWN \
          CAP_SETUID CAP_SETGID\n",
-        "ReadWritePaths=/var/lib/misc\n",
+        "ReadWritePaths=/var/lib/misc /run/dnsmasq-dnssec\n",
         "RuntimeDirectory=dnsmasq\n",
     ] {
         assert!(written.contains(line), "{line:?} in:\n{written}");
