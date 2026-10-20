@@ -15,6 +15,13 @@ in twenty lines: one `isolated: true` becomes a network namespace of its own,
 no state directory and no port, and none of those three appears in the
 configuration.
 
+**A service on a port is a site** (Q-161): it speaks HTTP, and
+[`caddy`](caddy.md) serves it as `<name>.<domain>` on 443 to the networks it
+names, 80 redirecting there, with a certificate of the internal CA -- proxying
+to its port on the loopback, which no network reaches itself. A service that
+does not speak HTTP -- a database, a message broker -- says
+`proxied: false`, and its own port is opened instead.
+
 ## Parameters
 
 | Field | Type | Default | Required | Meaning |
@@ -23,7 +30,8 @@ configuration.
 | `services[].description` | string | — | yes | One line, shown by `systemctl status`. Anything printable; a line break, another control character or a backslash at the end is refused |
 | `services[].command` | string | — | yes | An absolute path and its arguments, split on whitespace and nothing else. There is no shell and no quoting: `\|`, `>`, `<`, `&`, `;`, `$`, backticks, quotes, backslashes and control characters other than a tab, which separates words like a space, are refused |
 | `services[].isolated` | boolean | **none** | yes | Whether it is cut off from the network and from anywhere to write. No default, on purpose: a service that reaches the network because nobody said otherwise is a service nobody decided about |
-| `services[].port` | 1–65535 | none | with `reachable_from` | The TCP port it listens on, for the firewall to open |
+| `services[].port` | 1–65535 | none | with `reachable_from` | The TCP port it listens on. A site's, which Caddy proxies to on the loopback and no network reaches; with `proxied: false`, the port the firewall opens. One listener's: another service's, 22 with SSH, 53 where the machine serves a network, and 443 and 80 where there are sites are refused |
+| `services[].proxied` | boolean | `true` | no | `false`: the service does not speak HTTP, so it is no site and its port is opened as it is. Only beside a `port` |
 | `services[].reachable_from` | list of network names | `[]` | no | The networks that may reach it. Declared networks only, and never the one marked `public: true` |
 | `services[].state` | boolean | `false` | no | Whether it gets a directory of its own, `/var/lib/<name>` — refused unless a subvolume keeps it, because on the writable layer it would not outlive a boot |
 | `services[].subvolume` | subvolume name | none | no | A subvolume declared under `storage.pools[].subvolumes` **with no `mount`**, to keep the state on: atomos mounts it at `/var/lib/<name>` (`/var/lib/private/<name>` with no `user`, where systemd keeps a made-up user's state) and systemd lays the directory out for whoever the service runs as. Gives the state directory, so `state: true` beside it says nothing more (Q-093) |
@@ -44,9 +52,14 @@ How the fields become the unit:
 | `user: <account>` | `User=<account>` and `Group=<account>` |
 | — | `Type=simple`, `Restart=on-failure`, `WantedBy=multi-user.target`, and the baseline below |
 
-`port` and `reachable_from` are not in the unit at all: the firewall opens a
-port, and the unit says nothing about it. So they are not inputs of this
-module's step either, and changing them does not rebuild the unit.
+`port`, `proxied` and `reachable_from` are not in the unit at all: the
+firewall opens a port, Caddy serves a site, and the unit says nothing about
+either. So they are not inputs of this module's step, and changing them does
+not rebuild the unit.
+
+A site needs the instance's `domain`, a name of at most 63 characters -- one
+label of `<name>.<domain>` -- and a `vault`, which the internal CA's root is in
+(`atomos vault ca` makes it). Each is refused without, naming the line.
 
 ## Prerequisites
 
@@ -63,12 +76,12 @@ The module itself declares none. What `port` and `reachable_from` ask for is
 opened by the [firewall](firewall.md) module, which derives every opening from
 the configuration because a ruleset is one file with one writer:
 
-| | |
-| --- | --- |
-| What is opened | TCP `port`, from each network in `reachable_from`, and from nowhere else |
-| The reason in the ruleset | `the <name> service` |
-| The rate limit | 300 new connections a second from one client address, counted per connection rather than per packet — the traffic inside a connection is the operator's business. There whether or not anybody asked for it ([§12](../../CONTRIBUTING.md#everything-has-a-rate-limit-and-nobody-has-to-switch-it-on)) |
-| Which networks | Internal ones. A network marked `public: true` is refused here, because whether anything outside reaches this machine is one decision for the whole machine ([Q-018](../QUESTIONS.md)) |
+| | A site | `proxied: false` |
+| --- | --- | --- |
+| What is opened | TCP 443 and 80, once on each network any site may be reached from; the service's own port from no network | TCP `port`, from each network in `reachable_from`, and from nowhere else |
+| The reason in the ruleset | `the sites, through Caddy`, `the sites' redirect to 443` | `the <name> service` |
+| The rate limit | 300 new connections a second from one client address, each port apart | 300 new connections a second from one client address, counted per connection rather than per packet — the traffic inside a connection is the operator's business. There whether or not anybody asked for it ([§12](../../CONTRIBUTING.md#everything-has-a-rate-limit-and-nobody-has-to-switch-it-on)) |
+| Which networks | Internal ones, as for any service. Caddy refuses a site's clients from a network 443 is open on for another site only | Internal ones. A network marked `public: true` is refused here, because whether anything outside reaches this machine is one decision for the whole machine ([Q-018](../QUESTIONS.md)) |
 
 A `port` with no `reachable_from` opens nothing: reachable from nowhere is the
 default, and needs no rule.
@@ -138,10 +151,11 @@ services:
 | `services:runs_as/<name>` | L3 | `systemctl show --property=User` says `User=<user>` | The account was applied, not only written — a `User=` that was not is a service running as `root`. Only with `user` |
 | `services:isolated/<name>` | L3 | `systemctl show --property=PrivateNetwork` does **not** say `no` | The service has no network. Only with `isolated: true` |
 | `services:state/<name>` | L2 | Is `/var/lib/<name>` a directory? — asked of the filesystem. For a service with no `user`, `/var/lib/private/<name>`: systemd keeps a made-up user's state there and makes `/var/lib/<name>` a link to it | The directory exists. Only with `state: true` or `subvolume` |
-| `services:reachable/<name>/from/<network>` | L4 | The port answers, approached from that network | Reachable where it was declared. Only with `port` |
-| `services:closed/<name>/from/<network>` | L4 | The port does **not** answer from that network | Closed everywhere else: one claim for every declared network not in `reachable_from`. Most of the claims are these, and they are the ones that catch an opening nobody asked for |
+| `services:reachable/<name>/from/<network>` | L4 | The port answers, approached from that network -- for a site, 443 | Reachable where it was declared. Only with `port` |
+| `services:closed/<name>/from/<network>` | L4 | The port does **not** answer from that network -- for a site, 443, from a network no site may be reached from | Closed everywhere else: one claim for every declared network not in `reachable_from`. Most of the claims are these, and they are the ones that catch an opening nobody asked for |
+| `services:port_closed/<name>/from/<network>` | L4 | A site's own port does **not** answer from that network | It is the loopback's: one claim for every declared network. Only for a site |
 
-The two L4 claims are to be asked from the simulated networks, not by the
+The L4 claims are to be asked from the simulated networks, not by the
 daemon inside the image: whether a machine is listening and whether a port
 answers from a network are different questions
 ([what the daemon can answer](../boot/testd.md#what-it-can-answer-and-what-it-cannot)).
@@ -186,6 +200,36 @@ services:
 
 **Reachable, but on which port?** The firewall opens a port, not a service, so
 `reachable_from` without `port` is refused.
+
+**A port is a site unless the service says otherwise.** A service on a port
+with no `domain` is refused, with both ways out: the domain, or `proxied:
+false` for a service that does not speak HTTP:
+
+```yaml refused services.port
+name: gw
+networks:
+  - name: office
+    role: consumer
+    address: dhcp
+services:
+  - name: wiki
+    description: The office's wiki
+    command: /usr/bin/wiki
+    isolated: false
+    port: 8080
+    reachable_from: [office]
+```
+
+**Sites are told apart by their clients' addresses.** 443 is open wherever any
+site may be reached, so Caddy refuses a site's clients from a network another
+site opened it on. On a network whose addresses somebody else hands out -- a
+`consumer` network by DHCP -- it cannot, and two sites reached from it
+differently are refused.
+
+**One port, one listener.** Two services on one port, a service on 22 where
+SSH is on, on 53 where the machine serves a network, or on 443 or 80 where
+there are sites -- Caddy's -- are refused: the second listener would not start,
+and only its journal would say so.
 
 **The command is run, not interpreted.** A pipe, a redirection, a `&&` or a
 variable is refused, because systemd runs the program directly and they would
@@ -285,15 +329,16 @@ services:
     isolated: true
 ```
 
-An exporter the office network may reach on one port and nothing else may, and
-a nightly job that keeps state as a named service user:
+A message broker the office network may reach on its own port and nothing
+else may -- it speaks MQTT over TLS, not HTTP, so it is no site -- and a
+nightly job that keeps state as a named service user:
 
 ```yaml
 name: office_gateway
 system:
   hostname: gw01
 packages:
-  - prometheus-node-exporter
+  - mosquitto
 networks:
   - name: office
     role: consumer
@@ -305,11 +350,12 @@ users:
   - name: backups
     service: true
 services:
-  - name: metrics
-    description: Node exporter for the office dashboard
-    command: /usr/bin/prometheus-node-exporter --web.listen-address=:9100
+  - name: broker
+    description: The office's sensors report here
+    command: /usr/sbin/mosquitto -c /etc/mosquitto/mosquitto.conf
     isolated: false
-    port: 9100
+    port: 8883
+    proxied: false
     reachable_from: [office]
   - name: nightly
     description: Copies what matters somewhere else
@@ -328,14 +374,45 @@ storage:
 ```
 
 `nightly` keeps its state on the subvolume of that name, mounted at
-`/var/lib/nightly`: the name says where it goes. `metrics` brings `services:reachable/metrics/from/office` and
-`services:closed/metrics/from/lab`: the second is the claim that the port is
+`/var/lib/nightly`: the name says where it goes. `broker` brings `services:reachable/broker/from/office` and
+`services:closed/broker/from/lab`: the second is the claim that the port is
 not open where nobody asked for it.
+
+A site: the office's wiki, `wiki.office.example.com` on 443 to the private
+network, its own port 8080 the loopback's. The vault holds the internal CA's
+root, which `atomos vault ca` makes:
+
+```yaml
+name: gw
+domain: office.example.com
+networks:
+  - name: private
+    role: provider
+    vlan: 10
+    address: 192.168.10.1/24
+dns:
+  upstream: [9.9.9.9, 149.112.112.112]
+services:
+  - name: wiki
+    description: The office's wiki
+    command: /usr/bin/busybox httpd -f -p 8080 -h /srv
+    isolated: false
+    port: 8080
+    reachable_from: [private]
+vault:
+  unlock: passphrase
+```
+
+It brings `services:reachable/wiki/from/private` on 443,
+`services:port_closed/wiki/from/private` on 8080, and the claims of
+[`caddy`](caddy.md): the site served over a chain to the root, TLS 1.3 alone,
+the redirect, the headers.
 
 ## See also
 
 - [systemd-unit](systemd-unit.md) — where everything this block cannot say is decided
 - [firewall](firewall.md) — what opens `port` from `reachable_from`
+- [caddy](caddy.md) — what serves a site
 - [users](users.md) — the service user a service may run as
 - [packages](packages.md) and [files](files.md) — where the program comes from
 - [The schema on services](../schema/README.md#services-say-what-they-are-not-how-they-are-hardened)

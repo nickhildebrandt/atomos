@@ -67,8 +67,17 @@ pub struct Service {
     pub isolated: Spanned<bool>,
 
     /// The port it listens on, for a service something reaches.
+    ///
+    /// A service on a port speaks HTTP and is a site (Q-161): Caddy serves it
+    /// as `<name>.<domain>` on 443, 80 redirecting there, and proxies to this
+    /// port on the loopback, which no network reaches itself.
     #[serde(default)]
     pub port: Option<Spanned<u16>>,
+
+    /// `false`: the service does not speak HTTP, and its port is opened as it
+    /// is, to the networks that may reach it. Absent means it is a site.
+    #[serde(default)]
+    pub proxied: Option<Spanned<bool>>,
 
     /// The networks that may reach it.
     ///
@@ -146,6 +155,18 @@ impl Runtime {
 }
 
 impl Service {
+    /// Whether it is a site: on a port, and not said otherwise (Q-161).
+    #[must_use]
+    pub fn site(&self) -> bool {
+        self.port.is_some() && self.proxied.as_ref().is_none_or(|proxied| proxied.value)
+    }
+
+    /// The name it is served as under `domain`.
+    #[must_use]
+    pub fn site_name(&self, domain: &str) -> String {
+        format!("{}.{domain}", self.name.value)
+    }
+
     /// Where `state: true` was written, when it was.
     #[must_use]
     pub fn keeps_state(&self) -> Option<&Spanned<bool>> {
@@ -211,7 +232,14 @@ pub(super) fn validate(path: &str, services: &[Service]) -> Result<(), ConfigErr
 /// `/etc/systemd/system/nftables.service`, which takes precedence over the
 /// packaged unit: the firewall would never load, and nothing would say so. A
 /// test in the modules crate holds this list to the units the modules enable.
-const UNITS_ATOMOS_ENABLES: &[&str] = &["chrony", "dnsmasq", "nftables", "ssh", "sshd-keygen"];
+const UNITS_ATOMOS_ENABLES: &[&str] = &[
+    "caddy",
+    "chrony",
+    "dnsmasq",
+    "nftables",
+    "ssh",
+    "sshd-keygen",
+];
 
 /// Name prefixes that are somebody else's: systemd's own units, and the ones
 /// this project adds itself.

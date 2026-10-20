@@ -1219,7 +1219,7 @@ fn a_service_is_reachable_from_where_it_said_and_nowhere_else() {
          address: dhcp\n    public: true\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n\
          services:\n  - name: metrics\n    description: A thing\n    \
          command: /usr/bin/thing\n    isolated: false\n    port: 9100\n    \
-         reachable_from: [private]\n",
+         proxied: false\n    reachable_from: [private]\n",
         &sandbox,
     ));
 
@@ -1231,6 +1231,46 @@ fn a_service_is_reachable_from_where_it_said_and_nowhere_else() {
         !baseline.contains("iifname \"external\""),
         "nothing was opened on the network nobody named:\n{baseline}"
     );
+}
+
+/// Three networks of this machine's own, and the sites on them: `wiki` from
+/// private and lab, `books` from private -- guests reach neither.
+const SITES: &str = "name: gw\ndomain: office.example.com\nnetworks:\n  - name: private\n    \
+     role: provider\n    vlan: 100\n    address: 192.168.10.1/24\n  - name: lab\n    \
+     role: provider\n    vlan: 110\n    address: 192.168.20.1/24\n  - name: guests\n    \
+     role: provider\n    vlan: 120\n    address: 192.168.30.1/24\ndns:\n  upstream: [9.9.9.9, \
+     149.112.112.112]\nservices:\n  - name: wiki\n    description: The wiki\n    \
+     command: /usr/bin/wiki\n    isolated: false\n    port: 8080\n    \
+     reachable_from: [private, lab]\n  - name: books\n    description: The books\n    \
+     command: /usr/bin/books\n    isolated: false\n    port: 8081\n    \
+     reachable_from: [private]\nvault:\n  unlock: passphrase\n";
+
+#[test]
+fn the_sites_are_reached_on_443_and_80_and_their_own_ports_on_none() {
+    // Q-161: Caddy answers for every site on 443, and 80 redirects there --
+    // opened once on each network a site may be reached from, however many
+    // sites that is; each site's own port is the loopback's.
+    let baseline = rules(&build(SITES, &Recording::default()));
+    for network in ["private", "lab"] {
+        for (port, because) in [
+            (443, "the sites, through Caddy"),
+            (80, "the sites' redirect to 443"),
+        ] {
+            let rule = format!("iifname \"{network}\" tcp dport {port} accept\t# {because}");
+            assert_eq!(baseline.matches(&rule).count(), 1, "{rule}:\n{baseline}");
+            // Counted per client, as every service's openings are.
+            let flood = format!("add @sites.{port}.{network} {{ ip saddr limit rate over");
+            assert!(baseline.contains(&flood), "{flood}:\n{baseline}");
+        }
+    }
+    for kept in [
+        "iifname \"guests\" tcp dport 443",
+        "iifname \"guests\" tcp dport 80 ",
+        "dport 8080",
+        "dport 8081",
+    ] {
+        assert!(!baseline.contains(kept), "{kept}:\n{baseline}");
+    }
 }
 
 /// A gateway with a `WireGuard` network of its own on a port of its own.
@@ -1282,15 +1322,20 @@ fn the_same_configuration_written_twice_opens_the_same_ports() {
     let other = Recording::default();
     let source = |services: &str| {
         format!(
-            "name: gw\nnetworks:\n  - name: private\n    role: provider\n    vlan: 110\n    \
-             address: 192.168.10.1/24\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n\
-             services:\n{services}"
+            "name: gw\ndomain: office.example.com\nnetworks:\n  - name: private\n    \
+             role: provider\n    vlan: 110\n    address: 192.168.10.1/24\n  - name: lab\n    \
+             role: provider\n    vlan: 120\n    address: 192.168.20.1/24\ndns:\n  \
+             upstream: [9.9.9.9, 149.112.112.112]\nservices:\n{services}vault:\n  \
+             unlock: passphrase\n"
         )
     };
+    // A site and a port opened as it is, each from both networks in another
+    // order.
     let thing = "  - name: thing\n    description: A\n    command: /usr/bin/a\n    \
-                 isolated: false\n    port: 8080\n    reachable_from: [private]\n";
+                 isolated: false\n    port: 8080\n    reachable_from: [private, lab]\n";
     let other_thing = "  - name: other\n    description: B\n    command: /usr/bin/b\n    \
-                       isolated: false\n    port: 9090\n    reachable_from: [private]\n";
+                       isolated: false\n    port: 9090\n    proxied: false\n    \
+                       reachable_from: [lab, private]\n";
 
     assert_eq!(
         rules(&build(&source(&format!("{thing}{other_thing}")), &one)),
@@ -1494,6 +1539,7 @@ fn nftables_accepts_every_ruleset_this_module_writes() {
             "name: gw\n",
         ),
         ("a machine that serves a network", serving),
+        ("a machine with sites on its networks", SITES),
         ("a gateway with a WireGuard network of its own", TUNNELLED),
         (
             "a router whose private network WireGuard peers join",

@@ -2078,8 +2078,8 @@ fn a_service_that_is_consistent_is_accepted() {
     accepts(&format!(
         "{}{KEPT}",
         svc(
-            "    isolated: false\n    port: 9100\n    reachable_from: [private]\n    \
-             subvolume: metrics\n"
+            "    isolated: false\n    port: 9100\n    proxied: false\n    \
+             reachable_from: [private]\n    subvolume: metrics\n"
         )
     ));
     accepts(&svc("    isolated: true\n"));
@@ -2217,6 +2217,179 @@ fn a_service_reaching_for_a_network_in_a_file_with_none_says_so() {
         "{}",
         c.remedy
     );
+}
+
+// --- sites (Q-161) -----------------------------------------------------
+
+/// `svc` with the instance's domain, and the vault its internal CA's root is
+/// in.
+fn site(body: &str) -> String {
+    format!(
+        "{}domain: office.example.com\nvault:\n  unlock: passphrase\n",
+        svc(body)
+    )
+}
+
+/// What a site is reached from, in `site`'s file.
+const SITED: &str = "    isolated: false\n    port: 8080\n    reachable_from: [private]\n";
+
+#[test]
+fn a_site_with_a_domain_and_a_vault_is_accepted() {
+    accepts(&site(SITED));
+    // `proxied: true` says what saying nothing says.
+    accepts(&site(&format!("{SITED}    proxied: true\n")));
+}
+
+#[test]
+fn a_site_without_a_domain_is_refused_with_both_ways_out() {
+    // A port is a site's unless the file says otherwise, and a site is a name
+    // under the domain.
+    let c = expect_contradiction(&svc(SITED));
+    assert_eq!(
+        (c.primary.field.as_str(), c.primary.location.line),
+        ("services.port", 18)
+    );
+    assert!(c.problem.contains("metrics.<domain>"), "{}", c.problem);
+    for way in ["`domain:`", "`proxied: false`"] {
+        assert!(c.remedy.contains(way), "{way}: {}", c.remedy);
+    }
+}
+
+#[test]
+fn a_site_needs_the_vault_its_ca_s_root_is_in() {
+    let c = expect_contradiction(&format!("{}domain: office.example.com\n", svc(SITED)));
+    assert_eq!(c.primary.field, "services.port");
+    assert!(
+        c.primary.note.contains("vault:ca_root"),
+        "{}",
+        c.primary.note
+    );
+}
+
+#[test]
+fn a_service_that_does_not_speak_http_keeps_its_port_and_needs_neither() {
+    accepts(&svc(&format!("{SITED}    proxied: false\n")));
+}
+
+#[test]
+fn proxied_without_a_port_is_refused() {
+    let c = expect_contradiction(&svc("    isolated: false\n    proxied: false\n"));
+    assert_eq!(c.primary.field, "services.proxied");
+    assert!(c.remedy.contains("the port it is about"), "{}", c.remedy);
+}
+
+#[test]
+fn a_site_s_name_is_one_label_of_the_name_it_is_served_as() {
+    // 64 characters are a service's name and no label's (RFC 1035).
+    let named = |length: usize| {
+        site(SITED).replacen(
+            "name: metrics",
+            &format!("name: m{}", "e".repeat(length - 1)),
+            1,
+        )
+    };
+    let c = expect_contradiction(&named(64));
+    assert_eq!(c.primary.field, "services.name");
+    assert!(c.problem.contains("64 characters"), "{}", c.problem);
+    accepts(&named(63));
+    // Not a site, not a label: the service keeps its longer name.
+    accepts(&format!(
+        "{}    proxied: false\n",
+        svc(SITED).replacen("name: metrics", &format!("name: m{}", "e".repeat(63)), 1)
+    ));
+}
+
+/// Two sites, `wiki` reached from `private` and `office`, and `books` from
+/// what `books` writes: `office`'s addresses come from somebody else's DHCP
+/// server, `lab`'s are this machine's own.
+fn two_sites(books: &str) -> String {
+    format!(
+        "name: gw\ndomain: office.example.com\nnetworks:\n  - name: private\n    \
+         role: provider\n    vlan: 40\n    address: 192.168.10.1/24\n  - name: lab\n    \
+         role: provider\n    vlan: 50\n    address: 192.168.20.1/24\n  - name: office\n    \
+         role: consumer\n    address: dhcp\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n\
+         services:\n  - name: wiki\n    description: The wiki\n    command: /usr/bin/wiki\n    \
+         isolated: false\n    port: 8080\n    reachable_from: [private, lab, office]\n  - \
+         name: books\n    description: The books\n    command: /usr/bin/books\n    \
+         isolated: false\n    port: 8081\n    reachable_from: [{books}]\nvault:\n  unlock: \
+         passphrase\n"
+    )
+}
+
+#[test]
+fn a_site_kept_from_a_network_whose_addresses_are_somebody_else_s_is_refused() {
+    // 443 is open on office for the wiki, and Caddy could not tell the
+    // books' clients from office's.
+    let c = expect_contradiction(&two_sites("private, lab"));
+    assert_eq!(
+        (c.primary.field.as_str(), c.primary.location.line),
+        ("services.reachable_from", 23)
+    );
+    assert!(c.primary.note.contains("\"office\""), "{}", c.primary.note);
+    assert_eq!(
+        (c.related[0].field.as_str(), c.related[0].location.line),
+        ("services.port", 28)
+    );
+    assert!(c.problem.contains("\"books\""), "{}", c.problem);
+    // Reached from office like the wiki, and kept from what Caddy knows the
+    // addresses of: fine.
+    accepts(&two_sites("private, office"));
+    accepts(&two_sites("office"));
+}
+
+// --- one listener on each port -------------------------------------------
+
+#[test]
+fn two_services_on_one_port_are_refused_naming_both() {
+    let source = format!(
+        "{}  - name: other\n    description: Another\n    command: /usr/bin/other\n    \
+         isolated: false\n    port: 9100\n    proxied: false\n",
+        svc("    isolated: false\n    port: 9100\n    proxied: false\n")
+    );
+    let c = expect_contradiction(&source);
+    assert_eq!(c.primary.location.line, 24);
+    assert_eq!(
+        c.related[0].location.line, 18,
+        "the first must be named too"
+    );
+    assert!(
+        c.problem.contains("\"metrics\" listens on too"),
+        "{}",
+        c.problem
+    );
+}
+
+#[test]
+fn a_service_is_refused_the_ports_the_machine_answers_on_itself() {
+    // 53 on a network the machine serves, which `svc` has.
+    let c = expect_contradiction(&svc(
+        "    isolated: false\n    port: 53\n    proxied: false\n",
+    ));
+    assert_eq!(c.related[0].field, "networks.role");
+    assert!(c.problem.contains("resolver"), "{}", c.problem);
+    // 22 where SSH is on.
+    let c = expect_contradiction(&format!(
+        "{}users:\n  - name: ada\n    ssh_keys:\n      - ssh-ed25519 \
+         AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyDoNotUse ada@ws\nssh:\n  reachable_from: [private]\n  \
+         users:\n    - name: ada\n      keys: declared\n",
+        svc("    isolated: false\n    port: 22\n    proxied: false\n")
+    ));
+    assert_eq!(c.related[0].field, "ssh.reachable_from");
+    // 443 and 80 where there is a site, a site or not itself.
+    for port in [443, 80] {
+        let c = expect_contradiction(&site(&format!(
+            "{SITED}  - name: other\n    description: Another\n    command: /usr/bin/other\n    \
+             isolated: false\n    port: {port}\n    proxied: false\n"
+        )));
+        assert_eq!(c.related[0].field, "services.port", "{port}");
+        assert!(c.problem.contains("Caddy"), "{}", c.problem);
+        let c = expect_contradiction(&site(&SITED.replace("8080", &port.to_string())));
+        assert!(c.related.is_empty(), "nothing but itself to point at: {c}");
+    }
+    // Without a site, 443 is any service's.
+    accepts(&svc(
+        "    isolated: false\n    port: 443\n    proxied: false\n",
+    ));
 }
 
 // --- where this machine asks -------------------------------------------

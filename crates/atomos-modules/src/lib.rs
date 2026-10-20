@@ -18,6 +18,7 @@
 pub mod account;
 pub mod apt;
 pub mod bus;
+pub mod caddy;
 pub mod dnsmasq;
 pub mod drivers;
 pub mod dyndns;
@@ -101,6 +102,7 @@ pub fn registry() -> Result<Registry, atomos_modulekit::registry::Error> {
     registry.add(Box::new(journal::Journal))?;
     registry.add(Box::new(dyndns::Dyndns))?;
     registry.add(Box::new(keyring::Keyring))?;
+    registry.add(Box::new(caddy::Caddy))?;
     Ok(registry)
 }
 

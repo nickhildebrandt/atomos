@@ -475,16 +475,23 @@ fn the_record_is_of_this_build(record: &str, said: &str) {
         "{initramfs:?}"
     );
     // Nothing to warn about but what the configuration declares and nothing
-    // builds yet, which the record keeps as it keeps every warning: by its
-    // identifier in the catalogue, and what it said (decision 0042).
+    // builds yet, and what it acknowledges with its reason, which the record
+    // keeps as it keeps every warning: by its identifier in the catalogue,
+    // and what it said (decision 0042).
     let warnings = manifest["warnings"].as_array().expect("a list of warnings");
     assert!(
-        warnings.iter().all(|warning| warning["id"]
-            .as_str()
-            .is_some_and(|id| id.starts_with("unbuilt-"))
-            && warning["text"]
+        warnings.iter().all(|warning| {
+            let unbuilt = warning["id"]
                 .as_str()
-                .is_some_and(|text| text.contains(" is not built yet: "))),
+                .is_some_and(|id| id.starts_with("unbuilt-"))
+                && warning["text"]
+                    .as_str()
+                    .is_some_and(|text| text.contains(" is not built yet: "));
+            let acknowledged = warning["acknowledged"]
+                .as_str()
+                .is_some_and(|because| !because.is_empty());
+            unbuilt || acknowledged
+        }),
         "{warnings:?}"
     );
 }
@@ -1825,6 +1832,8 @@ fn vaulted(at: &Path, named: &str, changed: impl FnOnce(String) -> String) -> Pa
         &["vault".as_ref(), "set".as_ref(), named, "tsig".as_ref()],
         &[PASSPHRASE, "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY="],
     );
+    // The internal CA's root, which the site is served from.
+    atomos_typed(&["vault".as_ref(), "ca".as_ref(), named], &[PASSPHRASE]);
     configuration
 }
 
@@ -1873,6 +1882,17 @@ const VAULTED_CLAIMS: &[&str] = &[
     "dyndns:learns/external",
     "hardening:confined/atomos-dyndns.service",
     "hardening:running/atomos-dyndns.service",
+    // And the site: Caddy given the internal CA by the keyring, confined,
+    // serving the wiki over a chain to the vault's root, TLS 1.3 alone, with
+    // its headers and its redirect, and nothing it was not asked to offer.
+    "sites:serves/wiki",
+    "sites:headers/wiki",
+    "sites:tls13_only/wiki",
+    "sites:redirects/wiki",
+    "sites:admin_closed",
+    "sites:no_http3",
+    "hardening:confined/caddy.service",
+    "hardening:running/caddy.service",
 ];
 
 #[test]
@@ -2494,16 +2514,23 @@ const UNTRUE: [(&str, &str); 4] = [
     ),
 ];
 
-/// What makes the gateway the prober asks one with a `WireGuard` access beside
-/// its private network's wire (Q-132): its vault, opened at boot from the
-/// hypervisor's credential, and a camera that joins the network -- whose
-/// address the wire answers for, which only a host on the wire can ask.
-const GATEWAY_WIREGUARD: &str = "\nvault:\n  unlock: hypervisor\n\nwireguard:\n  - network: \
-     private\n    peers:\n      - name: camera-lobby\n        address: \
-     192.168.10.30\n        key: AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\n";
+/// What makes the gateway the prober asks one with a vault (Q-132, Q-161):
+/// a site, `wiki.office.example.com`, served through Caddy from the internal
+/// CA's root in the vault -- appended to the services, which the fixture
+/// keeps last -- the vault, opened at boot from the hypervisor's credential,
+/// and a `WireGuard` access beside the private network's wire, a camera
+/// whose address the wire answers for, which only a host on the wire can ask.
+const GATEWAY_WIREGUARD: &str = "  - name: wiki\n    description: The private network's \
+     wiki, a site\n    command: /usr/bin/busybox httpd -f -p 8081 -h /srv\n    isolated: \
+     false\n    port: 8081\n    reachable_from: [private]\n\ndomain: office.example.com\n\
+     \nvault:\n  unlock: hypervisor\n\nwireguard:\n  - network: private\n    peers:\n      \
+     - name: camera-lobby\n        address: 192.168.10.30\n        \
+     key: AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\n\nacknowledge:\n  - warning: \
+     internal-certificate\n    because: its one client is the test's prober, which asks no page of it\n";
 
-/// The gateway with its `WireGuard` access, written into `at` with its vault
-/// made as an operator makes it, and what it says.
+/// The gateway with its site and its `WireGuard` access, written into `at`
+/// with its vault made as an operator makes it -- its internal CA too -- and
+/// what it says.
 fn gateway_with_wireguard(at: &Path) -> (PathBuf, String) {
     let source =
         std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join(GATEWAY_CONFIGURATION))
@@ -2525,6 +2552,7 @@ fn gateway_with_wireguard(at: &Path) -> (PathBuf, String) {
         ],
         &[PASSPHRASE],
     );
+    atomos_typed(&["vault".as_ref(), "ca".as_ref(), named], &[PASSPHRASE]);
     (configuration, source)
 }
 

@@ -83,6 +83,9 @@ pub struct Served {
     /// same way, or `/etc/hosts` answers it with the loopback address it has
     /// there -- which, to a client, is the client.
     pub full_name: Option<String>,
+    /// The sites this network may reach, by the names Caddy serves them as:
+    /// answered as this machine's address here (Q-161).
+    pub sites: Vec<String>,
     /// The first and last address handed out, if this network has a pool.
     pub pool: Option<(String, String)>,
     /// The domain names on this network live under, if it has one.
@@ -377,6 +380,10 @@ pub fn serve(build: &mut Build<'_>, served: &Served) -> Result<(), Error> {
     );
     if let Some(full) = &served.full_name {
         let _ = writeln!(contents, "interface-name={full},{}", served.network);
+    }
+    // And each site it may reach, which Caddy serves on this machine.
+    for site in &served.sites {
+        let _ = writeln!(contents, "interface-name={site},{}", served.network);
     }
 
     if let Some((first, last)) = &served.pool {

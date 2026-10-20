@@ -72,6 +72,24 @@ fn dyndns() {
 }
 
 #[test]
+fn caddy() {
+    // Two sites on two networks, one kept from the other's clients, and a
+    // port that is none.
+    let sites = "name: gw\ndomain: office.example.com\nnetworks:\n  - name: private\n    \
+                 role: provider\n    vlan: 10\n    address: 192.168.10.1/24\n  - name: lab\n    \
+                 role: provider\n    vlan: 20\n    address: 192.168.20.1/24\ndns:\n  \
+                 upstream: [9.9.9.9, 149.112.112.112]\nservices:\n  - name: wiki\n    \
+                 description: The wiki\n    command: /usr/bin/wiki\n    isolated: false\n    \
+                 port: 8080\n    reachable_from: [private]\n  - name: books\n    \
+                 description: The books\n    command: /usr/bin/books\n    isolated: false\n    \
+                 port: 8081\n    reachable_from: [private, lab]\n  - name: postgres\n    \
+                 description: The database\n    command: /usr/bin/postgres\n    \
+                 isolated: false\n    port: 5432\n    proxied: false\n    \
+                 reachable_from: [private]\nvault:\n  unlock: passphrase\n";
+    built(sites).golden("caddy", "caddy/sites");
+}
+
+#[test]
 fn the_office_gateway() {
     // Everything the example declares: a router with a network of its own, an
     // uplink by PPPoE, SSH, accounts, a file copied, packages, the firewall

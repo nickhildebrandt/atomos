@@ -146,11 +146,16 @@ fn secrets(display: &str, config: &atomos_config::Config, path: &Path) -> Result
         if held.iter().any(|name| *name == *reference.entry) {
             continue;
         }
-        // A WireGuard access's key is made, not typed.
+        // A WireGuard access's key is made, not typed; and so is the internal
+        // CA's root, which a site is served from.
         let remedy = match reference.entry.strip_prefix("wireguard_") {
             Some(network) if reference.field == "wireguard.network" => {
                 format!("make it with `atomos vault wireguard {display} {network}`")
             }
+            _ if reference.entry == atomos_config::schema::vault::CA_ROOT => format!(
+                "a site is served with a certificate of the internal CA: make its root with \
+                 `atomos vault ca {display}`"
+            ),
             _ => format!(
                 "put it in with `atomos vault set {display} {}`, or refer to one that is there",
                 reference.entry

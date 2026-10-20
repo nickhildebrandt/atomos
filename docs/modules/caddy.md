@@ -1,0 +1,242 @@
+# caddy
+
+## Summary
+
+The sites ([Q-161](../planning/decided.md#certificates-and-acme)): every
+service on a port is taken to speak HTTP, and is served as `<name>.<domain>` on 443, by
+Debian's Caddy, to the networks it may be reached from -- Caddy proxying to the
+service's port on the loopback, which no network reaches itself, and port 80
+sending every client to 443. A service that does not speak HTTP says
+`proxied: false` beside its port ([`services`](services.md)), and is no site.
+
+Each site's certificate is the internal CA's (Q-201): the root `atomos vault
+ca` made and put in the vault, the servers' intermediate the keyring issues
+from it at every boot, and a certificate for each site that Caddy signs with
+that intermediate and renews itself. A device that is to reach a site without
+a warning trusts the root, which `atomos vault ca` writes beside the
+configuration's keys as `ca-root.crt`; every build says so of every site
+(`internal-certificate`).
+
+What the build writes for it:
+
+- **Debian's `caddy`**, installed and enabled, its unit the package's
+  ([§12a](../../CONTRIBUTING.md#12a-debians-packages-stay-debians)).
+- **The Caddyfile**, `/etc/caddy/Caddyfile`, whole: what every site shares,
+  then each site, kept to its own networks.
+- **A drop-in**, `caddy.service.d/20-atomos-ca.conf`: Caddy requires the
+  keyring and starts after it, and systemd asks the keyring for the root's
+  certificate and the servers' intermediate into Caddy's own credential
+  directory -- `ca_root.pem`, `ca_servers.pem`, `ca_servers.key` -- in memory,
+  at every start; and Caddy keeps what it makes of them under `/run/caddy`
+  (`XDG_DATA_HOME`, `XDG_CONFIG_HOME`).
+- **The keyring's table** for it, `/etc/atomos/credentials.d/caddy`: Caddy
+  may be given those three, issued at every start rather than kept, and
+  nothing else.
+- **The hardening drop-in** every daemon of Debian's runs under (Q-091).
+
+Elsewhere, from the same facts: the [firewall](firewall.md) opens 443 and 80
+once on each network a site may be reached from, and no site's own port; the
+machine's resolver ([`dnsmasq`](dnsmasq.md)) answers each site's name with the
+address this machine has on each network that may reach it.
+
+## Parameters
+
+None of its own. It reads:
+
+| Field | What it decides |
+| --- | --- |
+| `domain` | The name every site is served under: `<name>.<domain>` |
+| `services[].port` | That the service is a site, and the port Caddy proxies to on the loopback |
+| `services[].proxied` | `false`: not a site. Absent or `true`: a site |
+| `services[].reachable_from` | The networks the site is served to; a network 443 is open on for another site and not for this one is refused by its clients' addresses |
+| `vault` | Where the internal CA's root is; a site without one is refused |
+
+## Prerequisites
+
+- **A domain**, one label per site: a site with no `domain` is refused, and so
+  is one whose name is longer than the 63 characters a label of a DNS name may
+  be.
+- **A vault with the internal CA's root in it**: the site's port refers to the
+  vault entry `ca_root`, so a configuration with a site and no `vault` block is
+  refused, and a build whose vault holds no root says to make one with `atomos
+  vault ca <configuration>`.
+- **The networks' addresses, where sites are kept apart**: Caddy refuses a
+  site's clients from a network 443 is open on for another site by the
+  network's range, so a network whose addresses somebody else hands out -- a
+  `consumer` network by DHCP -- cannot be one, and the configuration is
+  refused naming both sites.
+- **Ports of their own**: 443 and 80 are Caddy's wherever there is a site, and
+  a service on either is refused.
+- It declares [`system-file`](system-file.md), [`systemd-unit`](systemd-unit.md)
+  and [`apt`](apt.md), the conventions it writes through; where its step runs
+  among the others is worked out from what each reads and writes (Q-106).
+
+## Declared ports
+
+| Port | Opened on | Limit, per client |
+| --- | --- | --- |
+| 443/tcp | The interface of each network a site may be reached from, once however many sites | 300 new connections a second, a burst of 50, by source address |
+| 80/tcp | The same | The same, in a set of its own |
+
+This module declares nothing itself: [`firewall`](firewall.md) derives both
+openings from the services, and writes each with its reason -- "the sites,
+through Caddy", "the sites' redirect to 443". A site's own port is opened
+nowhere. Caddy does not listen for HTTP/3, whose UDP the firewall does not
+open.
+
+## Hardening
+
+**The daemon runs confined** (Q-091). Debian's unit runs Caddy as the account
+`caddy`, with `CAP_NET_BIND_SERVICE` as its one ambient capability, and
+`systemd-analyze security` scores it 8.8. A drop-in of atomos's,
+`/etc/systemd/system/caddy.service.d/90-atomos-hardening.conf`, takes it to the
+baseline every unit of atomos's carries, keeping what serving the sites takes:
+
+- **binding 443 and 80**, the one capability;
+- **a directory under `/run`**, `/run/caddy`, which systemd makes for it and
+  where it keeps the certificates it signs and renews and its copy of its
+  configuration -- in memory, as the intermediate they come from is made anew
+  at every boot; its home it does not write;
+- **`AF_UNIX`, `AF_INET`, `AF_INET6`**, and no device.
+
+That scores 1.6 under a ceiling of 2.0: room for a systemd update moving a
+weight. An oracle holds Debian's unit with the drop-in under it offline, and
+the running machine is asked the same.
+
+## Cut to atomos
+
+**Checked:** 2026-10-20
+
+What was read:
+
+- Caddy 2.6.2's documentation of the
+  [Caddyfile's global options](https://caddyserver.com/docs/caddyfile/options),
+  [`tls`](https://caddyserver.com/docs/caddyfile/directives/tls),
+  [`header`](https://caddyserver.com/docs/caddyfile/directives/header),
+  [`reverse_proxy`](https://caddyserver.com/docs/caddyfile/directives/reverse_proxy)
+  and the [`remote_ip` matcher](https://caddyserver.com/docs/caddyfile/matchers#remote-ip),
+  and the source of its `pki` app (`modules/caddypki`) as Debian 13 ships it
+  (`2.6.2-12+deb13u1`);
+- Debian's unit and its default Caddyfile.
+
+What was decided:
+
+| For | Decision | Why |
+| --- | --- | --- |
+| Security | `admin off` | The administrator's endpoint on the loopback lets every account on the machine reconfigure the server in front of every site; the file is the configuration |
+| Security | `skip_install_trust` | The root is the devices' to trust, not this machine's trust store's: Caddy would otherwise try to install it there at every start |
+| Security | The internal CA given, not made: `pki { ca local { root, intermediate } }` from Caddy's credential directory | Q-201: the root is the vault's, and its key never leaves it. Caddy 2.6.2 reads a root's key with its certificate and signs with the intermediate alone, so the root's `key` names the intermediate's |
+| Security | `protocols tls1.3`, for every site | Q-202 |
+| Security | `@elsewhere remote_ip …` and `abort` in a site kept from a network 443 is open on for another | Each site to its own networks; the firewall's arrival rule and the kernel's reverse-path filter keep a client's address honest |
+| Security | `header -Server`, `Strict-Transport-Security "max-age=31536000"`, `X-Content-Type-Options nosniff` | No word of what serves the site; a browser that has been here does not come back over plain HTTP, and does not guess what a file is |
+| Security | `servers { timeouts { read_header 10s, idle 5m } }` | A client that sends its request's headers slowly holds a connection open for nothing; Caddy's own defaults wait for ever |
+| Stability | `servers { protocols h1 h2 }` | No HTTP/3: the firewall opens no UDP for it, and a client told it could use it would try in vain |
+| Speed | Nothing to change | Caddy is ready about a tenth of a second after it starts, holds 39 MB at rest and 45 MB after a thousand TLS connections, and a new connection's handshake takes about three milliseconds ([measurement 0054](../measurements/0054-what-a-site-costs.md)) |
+
+Debian's own Caddyfile, which serves a page of its own on 80, is replaced
+whole. Debian's package depends on `libnss3-tools`, which Caddy uses to
+install its root into a browser's store -- what `skip_install_trust` turns off
+-- and it comes with the package all the same (§12a). What a site costs
+against a port opened as it is: sixteen megabytes of image, forty of memory,
+and three milliseconds for each new connection
+([measurement 0054](../measurements/0054-what-a-site-costs.md)).
+
+## Tests
+
+| Claim | Level | What is asked |
+| --- | --- | --- |
+| `sites:serves/<service>` | L4 | A request for the site's name, over TLS to 443 and checked against the vault's root from Caddy's credential directory, is answered with a status that is not 502, 503 or 504 -- what Caddy says where the service behind it does not answer. Broken by stopping the service |
+| `sites:headers/<service>` | L3 | The answer has `Strict-Transport-Security: max-age=31536000` and `X-Content-Type-Options: nosniff`, and no `Server` header. Broken by a Caddyfile that sets one |
+| `sites:tls13_only/<service>` | L3 | TLS 1.3 is answered, TLS 1.2 refused. Broken by a Caddyfile that allows both |
+| `sites:redirects/<service>` | L3 | Port 80 sends the client to `https://<name>/`. Broken by a Caddyfile that disables the redirects |
+| `sites:admin_closed` | L3 | Nothing listens on 2019, the administrator's endpoint. Broken by a listener there |
+| `sites:no_http3` | L3 | Nothing listens on UDP 443. Broken by a Caddyfile that offers HTTP/3 |
+| `services:reachable/<service>/from/<network>` | L4 | 443 answers from each network the site may be reached from |
+| `services:closed/<service>/from/<network>` | L4 | 443 does not answer from a network no site may be reached from |
+| `services:port_closed/<service>/from/<network>` | L4 | The site's own port answers from no network |
+| `hardening:confined/caddy.service`, `hardening:running/caddy.service` | L3 | Caddy runs, under the ceiling |
+
+`openssl` is on every machine: `ca-certificates` depends on it, which the
+clock's NTS needs ([`time`](time.md)). Where the vault opens by the TPM, which
+the installer seals and is not built, the claims about Caddy serving are said
+to be not built rather than failed.
+
+The module's tests, `crates/atomos-modules/tests/caddy.rs`:
+
+- **The Caddyfile**: each site served from its own networks, kept from the
+  clients of a network 443 is open on for another site, a port with
+  `proxied: false` nowhere in it, and a machine with no site has no Caddy.
+- **The keyring reads the table** the build wrote, and gives Caddy the three
+  credentials its drop-in asks for by the names its Caddyfile reads; and
+  issues each from a root a vault holds.
+- **The oracle**,
+  `caddy_serves_every_site_as_its_claims_say_and_each_breaker_breaks_its_claim`:
+  Caddy runs with the Caddyfile the build wrote and the credentials the
+  keyring issued from the table the build wrote, in a user, network and pid
+  namespace of its own, with a service behind each site; every claim above is
+  asked, broken by its own breaker, asked again -- it fails -- mended, and
+  asked a third time. The `mechanism` stage runs it.
+
+The golden copy is `tests/golden/caddy/`; the hardened score is
+`hardened.rs`'s; the firewall's openings are `firewall.rs`'s, and nftables
+reads a ruleset with sites in it.
+
+## Pitfalls
+
+**A site is a site of the internal CA's**, until a service can say whose
+certificate it wants (the next step of
+[the plan](../planning/reverse-proxy.md)): a device that has not been told to
+trust `ca-root.crt` warns its user at every visit.
+
+**A site kept from another's network by address** is only as kept as the
+addresses are honest; the firewall's arrival rule drops a packet for this
+machine's address on another network's interface, and the kernel's
+reverse-path filter one whose source belongs elsewhere.
+
+## Example
+
+A wiki for the office and a page for the lab, the wiki kept from the lab's
+clients:
+
+```yaml
+name: gw
+domain: office.example.com
+networks:
+  - name: private
+    role: provider
+    vlan: 10
+    address: 192.168.10.1/24
+  - name: lab
+    role: provider
+    vlan: 20
+    address: 192.168.20.1/24
+dns:
+  upstream: [9.9.9.9, 149.112.112.112]
+services:
+  - name: wiki
+    description: The office's wiki
+    command: /usr/bin/busybox httpd -f -p 8080 -h /srv/wiki
+    isolated: false
+    port: 8080
+    reachable_from: [private]
+  - name: lab
+    description: The lab's page
+    command: /usr/bin/busybox httpd -f -p 8081 -h /srv/lab
+    isolated: false
+    port: 8081
+    reachable_from: [private, lab]
+packages:
+  - busybox
+vault:
+  unlock: passphrase
+```
+
+Then `atomos vault init` and `atomos vault ca` before the first build.
+
+## See also
+
+- [`services`](services.md) -- what a service is, and `proxied`
+- [`firewall`](firewall.md) -- the openings for 443 and 80
+- [`keyring`](keyring.md) -- what gives Caddy the internal CA
+- [The plan](../planning/reverse-proxy.md) -- what comes next: a certificate
+  per service, ACME

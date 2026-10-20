@@ -194,6 +194,36 @@ fn this_machine_s_name_is_its_address_on_the_network_that_asks() {
     assert!(itself.contains("localise-queries"), "{itself}");
 }
 
+#[test]
+fn a_site_s_name_is_this_machine_s_address_on_each_network_that_may_reach_it() {
+    // Q-161: a client asks the machine's resolver for the site and is told
+    // the address Caddy answers it on there -- where the site may be reached
+    // from, and nowhere else.
+    let source = format!(
+        "{}services:\n  - name: wiki\n    description: The wiki\n    \
+         command: /usr/bin/wiki\n    isolated: false\n    port: 8080\n    \
+         reachable_from: [private]\n  - name: postgres\n    description: The database\n    \
+         command: /usr/bin/postgres\n    isolated: false\n    port: 5432\n    \
+         proxied: false\n    reachable_from: [private, guest]\nvault:\n  unlock: passphrase\n",
+        GATEWAY.replace(
+            "  - name: external\n",
+            "  - name: guest\n    role: provider\n    vlan: 40\n    address: 10.20.30.1/24\n  \
+             - name: external\n",
+        )
+    );
+    let image = build(&source);
+    let private = text(&image, "/etc/dnsmasq.d/10-private.conf");
+    assert!(
+        private.contains("interface-name=wiki.office.example.com,private\n"),
+        "{private}"
+    );
+    // A port opened as it is has no name of its own, and the guests reach no
+    // site.
+    assert!(!private.contains("postgres"), "{private}");
+    let guest = text(&image, "/etc/dnsmasq.d/10-guest.conf");
+    assert!(!guest.contains("wiki"), "{guest}");
+}
+
 // --- a network we joined -----------------------------------------------
 
 #[test]

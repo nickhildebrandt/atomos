@@ -314,6 +314,9 @@ fn reachability(config: &Config, service: &Service, name: &str) -> Vec<Expectati
     let Some(port) = &service.port else {
         return Vec::new();
     };
+    if service.site() {
+        return site_reachability(config, service, name, port);
+    }
     config
         .networks
         .iter()
@@ -353,4 +356,66 @@ fn reachability(config: &Config, service: &Service, name: &str) -> Vec<Expectati
             }
         })
         .collect()
+}
+
+/// A site's reachability (Q-161): 443 from the networks it may be reached
+/// from, where Caddy answers for it, and from a network no site may be
+/// reached from, nothing; and its own port from no network at all -- it is
+/// the loopback's. Where 443 is open for another site, the network is kept
+/// from this one by Caddy, by its clients' addresses, which a port does not
+/// show.
+fn site_reachability(
+    config: &Config,
+    service: &Service,
+    name: &str,
+    port: &crate::schema::Spanned<u16>,
+) -> Vec<Expectation> {
+    let sited = |network: &str| {
+        config
+            .services
+            .iter()
+            .any(|other| other.site() && other.reachable_from.iter().any(|n| n.value == network))
+    };
+    let mut out = Vec::new();
+    for network in &config.networks {
+        let from = &network.name.value;
+        let naming = service.reachable_from.iter().find(|n| &n.value == from);
+        if let Some(naming) = naming {
+            out.push(Expectation {
+                breaker: Breaker::OfItsKind,
+                id: format!("services:reachable/{name}/from/{from}"),
+                level: Level::Four,
+                origin: Origin::declared("services.reachable_from", naming.defined.line()),
+                check: Check::PortReachableFrom {
+                    network: from.clone(),
+                    on: from.clone(),
+                    port: Port::tcp(443),
+                },
+            });
+        } else if !sited(from) {
+            out.push(Expectation {
+                breaker: Breaker::OfItsKind,
+                id: format!("services:closed/{name}/from/{from}"),
+                level: Level::Four,
+                origin: Origin::declared("services.port", port.defined.line()),
+                check: Check::PortNotReachableFrom {
+                    network: from.clone(),
+                    on: from.clone(),
+                    port: Port::tcp(443),
+                },
+            });
+        }
+        out.push(Expectation {
+            breaker: Breaker::OfItsKind,
+            id: format!("services:port_closed/{name}/from/{from}"),
+            level: Level::Four,
+            origin: Origin::declared("services.port", port.defined.line()),
+            check: Check::PortNotReachableFrom {
+                network: from.clone(),
+                on: from.clone(),
+                port: Port::tcp(port.value),
+            },
+        });
+    }
+    out
 }

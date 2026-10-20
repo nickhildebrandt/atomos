@@ -228,6 +228,8 @@ dependencies = [
  "atomos-modulekit",
  "atomos-oci",
  "atomos-template",
+ "atomos-vault",
+ "secrecy",
  "serde_json",
  "tracing",
 ]

@@ -216,6 +216,52 @@ fn the_clock_says_whose_servers_it_keeps_time_from_and_how_they_prove_it() {
 }
 
 #[test]
+fn the_sites_are_said_with_their_names_and_a_port_that_is_none_is_not() {
+    // Q-161: each service on a port is a site unless it says it is not.
+    let service = |name: &str, port: u16, proxied: &str| {
+        format!(
+            "  - name: {name}\n    description: A thing\n    command: /usr/bin/thing\n    \
+             isolated: false\n    port: {port}\n{proxied}"
+        )
+    };
+    let with = |services: &str| {
+        decided(&format!(
+            "name: gw\ndomain: office.example.com\nservices:\n{services}vault:\n  unlock: \
+             passphrase\n"
+        ))
+    };
+    let sites = with(&format!(
+        "{}{}",
+        service("wiki", 8080, ""),
+        service("postgres", 5432, "    proxied: false\n")
+    ));
+    let said = about(&sites, "sites");
+    assert_eq!(
+        said.decided,
+        "wiki.office.example.com on 443 through Caddy, 80 redirecting, with certificates of the \
+         internal CA"
+    );
+    assert!(said.because.contains("`proxied: false`"), "{said:?}");
+    // Nothing on a port that is a site, and nothing on no port at all.
+    for none in [
+        service("postgres", 5432, "    proxied: false\n"),
+        String::new(),
+    ] {
+        let source = if none.is_empty() {
+            "name: gw\n".to_owned()
+        } else {
+            format!("name: gw\ndomain: office.example.com\nservices:\n{none}")
+        };
+        assert!(
+            !decided(&source)
+                .iter()
+                .any(|decision| decision.about == "sites"),
+            "{source}"
+        );
+    }
+}
+
+#[test]
 fn the_order_is_settled_so_two_runs_print_the_same_log() {
     let source = "name: gw\n";
     assert_eq!(decided(source), decided(source));

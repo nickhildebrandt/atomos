@@ -419,6 +419,7 @@ fn make_the_key(image: &mut Rootfs, kept: bool) -> Result<(), Error> {
             start: &make,
             then: if kept { &once_made } else { &[] },
             credentials: &[],
+            environment: &[],
         },
     )?;
     systemd::harden(
@@ -462,6 +463,7 @@ fn give_the_kept_key(image: &mut Rootfs) -> Result<(), Error> {
             start: &[],
             then: &[],
             credentials: &[(ED25519, GIVE)],
+            environment: &[],
         },
     )?;
     let table = format!(

@@ -89,7 +89,10 @@ vault:
   unlock: tpm
 
 # What it runs besides being a gateway. The hardening is the same for every
-# service and so is not written here; what is written is what differs.
+# service and so is not written here; what is written is what differs. On a
+# port, it is a site: intranet.office.example.com on 443 through Caddy, with a
+# certificate of the internal CA, whose root `atomos vault ca` puts in the
+# vault (Q-161).
 services:
   - name: intranet
     description: The office's intranet pages
@@ -97,6 +100,11 @@ services:
     isolated: false
     port: 8080
     reachable_from: [private]
+
+# Every device that reaches the intranet trusts that root: said, with why.
+acknowledge:
+  - warning: internal-certificate
+    because: the office's laptops are given ca-root.crt by their management
 
 # No device paths and no serial numbers: the pool says what it needs, and the
 # installer decides which disks those are against the machine in front of it.

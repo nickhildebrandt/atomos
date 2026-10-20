@@ -28,6 +28,8 @@ mod firewall;
 mod kiosk;
 mod mounts;
 mod network;
+mod ports;
+mod sites;
 mod state;
 mod vault;
 mod wireguard;
@@ -83,6 +85,10 @@ pub(crate) fn validate(path: &str, config: &Config) -> Result<(), ConfigError> {
     an_isolated_service_is_not_also_reachable(path, config)?;
     a_reachable_service_says_on_which_port(path, config)?;
     services_reach_declared_networks(path, config)?;
+    // After the networks a service names are known to be this machine's and
+    // not the public one, which sites are told apart by.
+    sites::validate(path, config)?;
+    ports::validate(path, config)?;
     kiosk::validate(path, config)?;
     // After what a service is, because a state that an isolated service
     // could not have anyway is that service's contradiction first.

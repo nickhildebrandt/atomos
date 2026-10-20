@@ -85,6 +85,7 @@ domain-needed
 bogus-priv
 interface-name=gw01,private
 interface-name=gw01.office.example.com,private
+interface-name=intranet.office.example.com,private
 dhcp-range=set:private,192.168.10.100,192.168.10.200,12h
 dhcp-option=tag:private,option:router,192.168.10.1
 dhcp-option=tag:private,option:dns-server,192.168.10.1

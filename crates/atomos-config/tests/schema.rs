@@ -1969,6 +1969,7 @@ fn a_service_is_four_things_and_no_more() {
             command: /usr/bin/node_exporter --web.listen-address=:9100
             isolated: false
             port: 9100
+            proxied: false
             state: true
             subvolume: metrics
         storage:
@@ -1984,6 +1985,7 @@ fn a_service_is_four_things_and_no_more() {
     assert_eq!(service.name.value, "metrics");
     assert!(!service.isolated.value);
     assert_eq!(service.port.as_ref().expect("a port").value, 9100);
+    assert!(!service.site(), "its port is opened as it is");
     assert!(service.keeps_state().is_some());
     assert_eq!(
         service.argv(),

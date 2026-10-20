@@ -61,7 +61,7 @@ accident — which is how ports get left open.
 | `postgres` | map | **Planned, refused today.** `version`, `databases` |
 | `web_apps` | list | **Planned, refused today.** `name`, `framework`, `source`, `domain`, `reachable_from` |
 | `containers` | list | **Planned, refused today.** `name`, `image`, `pod`, `reachable_from` |
-| `services` | list | `name`, `description`, `command`, `isolated`, `state`, `user`, `runtime` for a program that compiles while it runs, and — when something reaches it — `port` and `reachable_from` |
+| `services` | list | `name`, `description`, `command`, `isolated`, `state`, `user`, `runtime` for a program that compiles while it runs, and — when something reaches it — `port` and `reachable_from`, and `proxied: false` for one that does not speak HTTP: every other port is a site, `<name>.<domain>` on 443 through Caddy (Q-161) |
 | `ssh` | map | `reachable_from`, and `users` with a declared key source. Absent means SSH is off |
 | `wireguard` | list | **Built, but for `generate`, which is refused until it is.** Accesses, each joining one network this machine runs: `network`, `port` (default 51820), and `peers` — `name`, `user`, `address`, `key` (the device's public key, or `generate`) ([WireGuard](#wireguard-joins-a-network-it-never-makes-one)) |
 | `dyndns` | map | The instance's `domain` kept pointing at the public address: `protocol` (`dyndns2` or `rfc2136`), `server`, `username` and `password` for dyndns2 or `key_name` and `key` for rfc2136 — the secrets as `vault:` references — and, behind somebody else's NAT, `address_from` and `every` ([DynDNS](#dyndns-keeps-the-domain-pointing-at-the-machine)) |
@@ -533,9 +533,15 @@ services:
     subvolume: metrics
 ```
 
-Ten fields and no more — the six above; `state`, or `subvolume` to keep it
-between boots; the `user` it runs as; and the `runtime` it is, for a program that
-compiles while it runs.
+Eleven fields and no more — the six above; `state`, or `subvolume` to keep it
+between boots; the `user` it runs as; the `runtime` it is, for a program that
+compiles while it runs; and `proxied: false` for one that does not speak HTTP.
+
+A service on a port is a **site** unless it says that (Q-161): Caddy serves it
+as `metrics.<domain>` on 443 to the networks it names, 80 redirecting, with a
+certificate of the internal CA, and proxies to the port on the loopback, which
+no network reaches itself ([`caddy`](../modules/caddy.md)). So a site needs the
+instance's `domain`, and a `vault` for the CA's root.
 There is no field for a hardening directive, for a
 capability or for a resource limit, because the answer is the same for every
 service ([§12](../../CONTRIBUTING.md)).

@@ -31,6 +31,7 @@ mod mounts;
 mod networks;
 mod packages;
 mod services;
+mod sites;
 mod ssh;
 mod storage;
 mod system;
@@ -43,7 +44,7 @@ pub mod world;
 
 pub use hardening::{
     AS_SHIPPED, BACKEND_EXPOSURE, CLOCK_EXPOSURE, DYNDNS_EXPOSURE, KEYRING_EXPOSURE,
-    RESOLVER_EXPOSURE,
+    RESOLVER_EXPOSURE, SITES_EXPOSURE,
 };
 pub use services::BASELINE_AS_SYSTEMD_SHOWS;
 pub use ssh::{SSH_CIPHERS, SSH_KEX, SSH_MACS};
@@ -697,6 +698,7 @@ pub fn derive(config: &Config) -> Vec<Expectation> {
     ));
     out.extend(firewall::derive(config));
     out.extend(services::derive(config));
+    out.extend(sites::derive(config));
     out.extend(kiosk::derive(config));
     out.extend(ssh::derive(config));
     out.extend(wireguard::derive(config));

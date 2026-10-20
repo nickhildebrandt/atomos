@@ -1491,6 +1491,7 @@ fn keygen_changed() -> Changed<'static> {
         start: MAKE,
         then: &[HAND_OVER],
         credentials: &[("k", "/run/atomos-keyring/give")],
+        environment: &[("HOME", "/run/k")],
     }
 }
 
@@ -1534,6 +1535,7 @@ fn a_change_replaces_the_command_rather_than_adding_one() {
             "ExecStart=/usr/bin/ssh-keygen -q -N \"\" -C \"it\\'s 100%% $$HOME\" -f \"/etc/ssh/a b\"",
             "ExecStartPost=/usr/lib/atomos/atomos-keyring keep k \"/etc/ssh/a b\"",
             "LoadCredential=k:/run/atomos-keyring/give",
+            "Environment=HOME=/run/k",
         ],
         "{written}"
     );
@@ -1562,6 +1564,7 @@ fn a_change_of_one_part_writes_that_part_alone() {
         start: &[],
         then: &[],
         credentials: &[],
+        environment: &[],
         ..keygen_changed()
     });
     assert!(written.contains("[Unit]\nDescription="), "{written}");
@@ -1573,6 +1576,7 @@ fn a_change_of_one_part_writes_that_part_alone() {
         start: &[],
         then: &[],
         credentials: &[],
+        environment: &[],
         ..keygen_changed()
     });
     assert!(
@@ -1580,6 +1584,34 @@ fn a_change_of_one_part_writes_that_part_alone() {
         "{written}"
     );
     assert!(!written.contains("After="), "{written}");
+}
+
+#[test]
+fn an_environment_a_drop_in_cannot_say_is_refused() {
+    // A name that is none, a value of two words, one systemd would expand,
+    // and none at all: each refused, and nothing written.
+    for environment in [
+        [("1HOME", "/run/k")],
+        [("HOME", "/run/a b")],
+        [("HOME", "$OTHER")],
+        [("HOME", "")],
+    ] {
+        let mut rootfs = Rootfs::new();
+        let said = systemd::change(
+            &mut rootfs,
+            &Changed {
+                environment: &environment,
+                ..keygen_changed()
+            },
+        )
+        .expect_err("refused")
+        .to_string();
+        assert!(
+            said.contains("cannot be written"),
+            "{environment:?}: {said}"
+        );
+        assert!(rootfs.entries().is_empty(), "{environment:?}");
+    }
 }
 
 #[test]

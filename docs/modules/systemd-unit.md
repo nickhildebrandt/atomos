@@ -54,7 +54,7 @@ says nothing about where it may be reached from.
 | `enable(rootfs, unit, target)` | Links a unit a package shipped, under `/usr/lib/systemd/system`, into `<target>.wants` |
 | `disable(rootfs, unit, target)` | Removes that link, and says whether there was one — a unit nothing enabled is not an error |
 | `condition(rootfs, &Conditions)` | Replaces the conditions of a unit a package shipped, in a drop-in `<unit>.d/10-atomos.conf`: an empty condition first, which resets every condition the unit had, then each one it is to ask. A caller lists the whole set — there is no way to drop one condition and keep the others by accident |
-| `change(rootfs, &Changed)` | Changes what else of a unit a package shipped this image decides, in a drop-in `<unit>.d/<name>.conf`: its description, what it requires (`Requires=`), what it starts after, the command it runs — the package's reset first with an empty `ExecStart=`, since a drop-in's command is otherwise run after it — what runs once that has (`ExecStartPost=`), and the credentials systemd reads into its credential directory (`LoadCredential=`). Every word escaped as a service's are; nothing here can take anything from the unit's confinement |
+| `change(rootfs, &Changed)` | Changes what else of a unit a package shipped this image decides, in a drop-in `<unit>.d/<name>.conf`: its description, what it requires (`Requires=`), what it starts after, the command it runs — the package's reset first with an empty `ExecStart=`, since a drop-in's command is otherwise run after it — what runs once that has (`ExecStartPost=`), the credentials systemd reads into its credential directory (`LoadCredential=`), and what its processes find in their environment (`Environment=`). Every word escaped as a service's are; nothing here can take anything from the unit's confinement |
 | `in_memory(rootfs, path, share, because)` | A file system in memory of its own at `path`, of `share` percent of the machine's memory at most: a tmpfs mount unit, root's until systemd makes a service's directory of it, enabled for the local file systems, its `%` doubled since a unit reads `%` as a specifier (Q-229). The [kiosk](kiosk.md)'s state |
 | `bound(rootfs, &Bounded)` | Bounds what everything in a slice or a scope may hold together, in a drop-in `<unit>.d/<name>.conf` — `session-.scope.d` for every scope whose name starts so: `MemoryMax=` as a whole share of the machine's memory, which systemd works out on the machine — a build does not know how much it will have — and, for one that may not swap, `MemorySwapMax=0` (Q-229) |
 
@@ -72,6 +72,7 @@ and is pulled in by nothing. A caller then says what the service needs:
 | `network` | `None` (a namespace of its own), `Unix` (local sockets) or `Internet` |
 | `netlink` | Whether it asks the kernel over netlink — an interface's addresses, and each change of them — which adds `AF_NETLINK` to whatever the network allows |
 | `credentials` | One `LoadCredential=` each: a name, and the file or socket systemd reads it from into the unit's own credential directory as it starts it — the keyring's socket for a secret the vault holds ([decision 0033](../decisions/0033-the-runtime-vault.md)) |
+| `environment` | One `Environment=` each: a variable's name, and a value of one word with no quote, backslash, `$` or `%` in it — never a secret, which a credential is for |
 | `capabilities` | A closed list: `BindPrivilegedPort`, `ManageNetwork`, `RawSocket`, `ChangeOwner`, `SwitchUser`, `SetClock`, `OverridePermissions`, `SignalOthers`, `WriteAudit` — `CAP_NET_BIND_SERVICE`, `CAP_NET_ADMIN`, `CAP_NET_RAW`, `CAP_CHOWN`, `CAP_SETUID` with `CAP_SETGID`, `CAP_SYS_TIME`, `CAP_DAC_OVERRIDE`, `CAP_KILL`, `CAP_AUDIT_WRITE` |
 | `devices` | A closed list: `Tunnel` (`/dev/net/tun`), `Virtualisation` (`/dev/kvm`), `Tpm` (`/dev/tpmrm0`), `GraphicsCompute` (`/dev/dri/renderD128`) |
 | `directories` | `state`, `cache`, `logs`, `runtime`, `configuration` — systemd makes them with the right owner |
@@ -252,7 +253,7 @@ What is **deliberately absent** ([§12](../../CONTRIBUTING.md#two-directives-dec
 | `systemd_reads_every_unit_shape_without_a_complaint` | oracle | Every kind, restart, capability, device, exception, user and network, and a unit given credentials — one read from a path with a `%` — that asks the kernel over netlink, loads without a warning — an ignored directive would be a service running without it — and `systemd-analyze verify` accepts each unit |
 | `a_drop_in_resets_the_conditions_before_it_asks_its_own`, `what_a_drop_in_cannot_say_as_it_was_given_is_refused` | L1 | `condition` writes the reasons, one empty condition, then each condition asked, a `%` doubled; each value a drop-in cannot hold as given is refused, and nothing is written |
 | `systemd_reads_exactly_the_conditions_a_drop_in_lays_over_a_unit` | oracle | With Debian's keygen unit beside the drop-in, systemd lists exactly the conditions asked — the first boot gone, the `%` a `%` |
-| `a_change_replaces_the_command_rather_than_adding_one`, `a_change_of_one_part_writes_that_part_alone`, `what_a_change_cannot_say_as_it_was_given_is_refused` | L1 | `change` writes the reasons, the description with its `%` doubled, the reset and the new command, what runs after it and the credential; a change of credentials alone leaves the command alone, and one of the description alone writes no service part; each value it cannot hold as given is refused, and nothing is written |
+| `a_change_replaces_the_command_rather_than_adding_one`, `a_change_of_one_part_writes_that_part_alone`, `what_a_change_cannot_say_as_it_was_given_is_refused` | L1 | `change` writes the reasons, the description with its `%` doubled, the reset and the new command, what runs after it the credential and the environment; a change of credentials alone leaves the command alone, and one of the description alone writes no service part; each value it cannot hold as given is refused -- a variable's name that is none, a value of two words, with a `$` or empty -- and nothing is written |
 | `systemd_reads_a_change_as_it_was_written` | oracle | With Debian's keygen unit beside the drop-in, systemd runs one command where the package ran its own, and then the second — each word the word it was, a space, a quote, an empty word, a `%` and a `$` among them — requires and starts it after what was named, calls it what it was called, and complains about no line, the credential's included |
 | `a_slice_is_bounded_by_a_share_of_the_memory_and_swaps_only_where_it_may`, `what_a_bound_cannot_say_is_refused` | L1 | `bound` writes the reasons and the share in the section named for the unit's kind, and the swap's bound only where it may not swap; each value it cannot hold as given is refused, and nothing is written |
 | `a_directory_in_memory_of_its_own_is_a_tmpfs_of_a_share_of_the_memory`, `a_directory_in_memory_that_cannot_be_said_is_refused` | L1 | `in_memory` writes a tmpfs mount at the path, its share with the `%` doubled, and enables it; a path that is not absolute, a reason with a `%` and a share of none or more than all are refused, and nothing is written |
@@ -335,10 +336,12 @@ services:
 
 A service that keeps state, runs as a named service user and is reachable from
 one network. The unit gets `User=metrics`, `StateDirectory=metrics` and the
-whole baseline; the firewall gets the port:
+whole baseline; Caddy serves it as `metrics.office.example.com`, and the
+firewall opens 443 for it ([`caddy`](caddy.md)):
 
 ```yaml
 name: office_gateway
+domain: office.example.com
 system:
   hostname: gw01
 
@@ -371,6 +374,9 @@ services:
     user: metrics
     port: 9100
     reachable_from: [private]
+
+vault:
+  unlock: passphrase
 
 storage:
   pools:

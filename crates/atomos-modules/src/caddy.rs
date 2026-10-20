@@ -1,0 +1,324 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! `caddy` — the sites (Q-161), served by Debian's Caddy.
+//!
+//! A service on a port speaks HTTP, and is a site: `<name>.<domain>` on 443,
+//! from the networks that may reach it, Caddy proxying to its port on the
+//! loopback -- which no network reaches itself -- and 80 redirecting to 443.
+//! Its certificate is the internal CA's (Q-201): Caddy signs one for each site
+//! with the servers' intermediate the keyring issued from the vault's root at
+//! this boot, and renews it itself.
+//!
+//! ## What this module decides, and no caller can
+//!
+//! - **The whole Caddyfile is this module's.** Debian's serves a page of its
+//!   own on 80, which no site of this machine is.
+//! - **TLS 1.3 only** (Q-202), for every site.
+//! - **The internal CA, given, not made** (Q-201): Caddy's `local` CA is the
+//!   vault's root and the intermediate the keyring issued, read from Caddy's
+//!   own credential directory. Caddy 2.6.2 reads a root's key with its
+//!   certificate and signs with the intermediate alone, so the root's `key`
+//!   names the intermediate's: the root's own never leaves the vault.
+//! - **Each site to its own networks**: port 443 is open wherever any site may
+//!   be reached, so a site refuses the clients of a network it may not be
+//!   reached from, by their addresses -- which the firewall's arrival rule and
+//!   the kernel's reverse-path filter keep honest. Where the machine does not
+//!   know a network's addresses the configuration is refused instead
+//!   (`atomos_config`'s coherence check).
+//! - **Cut to atomos** (§12e): no admin endpoint, which would let every
+//!   account on the machine reconfigure it; no attempt to install the root
+//!   into the machine's trust store; no HTTP/3, whose UDP the firewall does
+//!   not open; no `Server` header; a client that sends its request headers
+//!   slowly is cut off after ten seconds; HSTS and `nosniff` on every answer.
+
+use std::fmt::Write as _;
+
+use atomos_config::Config;
+use atomos_config::schema::networks::subnet;
+use atomos_modulekit::rootfs::Rootfs;
+use atomos_modulekit::{Build, Error, Generated, Module, Step};
+
+use crate::apt::{self, Request};
+use crate::systemd::{self, Changed};
+use crate::systemfile::{self, SystemFile};
+
+/// The name the configuration and the build log use.
+pub const ID: &str = "caddy";
+
+/// What serves the sites.
+const PACKAGE: &str = "caddy";
+
+/// The unit that comes with the package.
+const UNIT: &str = "caddy.service";
+
+/// Where the package's unit reads its configuration: ours, whole.
+const CADDYFILE: &str = "/etc/caddy/Caddyfile";
+
+/// The keyring's table of what Caddy is given.
+const TABLE: &str = "/etc/atomos/credentials.d/caddy";
+
+/// Where Caddy keeps what it makes -- the sites' certificates, its copy of
+/// its configuration -- by the variables it finds the places in: the
+/// directory systemd makes for it under /run.
+const RUNTIME: &str = "/run/caddy";
+const DATA: &str = "XDG_DATA_HOME";
+const CONFIGURATION: &str = "XDG_CONFIG_HOME";
+
+/// The internal CA's three files, by the names Caddy's credential directory
+/// holds them under, and the entries the keyring gives them from (Q-201).
+const CREDENTIALS: [(&str, &str); 3] = [
+    (
+        "ca_root.pem",
+        atomos_config::schema::vault::CA_ROOT_CERTIFICATE,
+    ),
+    (
+        "ca_servers.pem",
+        atomos_config::schema::vault::CA_SERVERS_CERTIFICATE,
+    ),
+    (
+        "ca_servers.key",
+        atomos_config::schema::vault::CA_SERVERS_KEY,
+    ),
+];
+
+/// What Caddy can live with (Q-091): binding 443 and 80 as `caddy`, which
+/// Debian's unit lets it with the one ambient capability, and writing what it
+/// makes into the directory systemd makes for it under /run.
+pub(crate) const HARDENED: systemd::Daemon<'static> = systemd::Daemon {
+    unit: UNIT,
+    because: &[
+        "Caddy serves the sites, as the account caddy: it binds 443 and 80, which",
+        "Debian's unit lets it with CAP_NET_BIND_SERVICE as its one ambient capability,",
+        "and keeps the certificates it signs and renews in memory, under /run/caddy.",
+        "Its administrator's endpoint is off, so nothing on the machine reconfigures it.",
+    ],
+    families: &["AF_UNIX", "AF_INET", "AF_INET6"],
+    capabilities: &[systemd::Capability::BindPrivilegedPort],
+    writes: &[],
+    runtime: Some("caddy"),
+    devices: &[],
+    system_calls: &[],
+    lifted: &[],
+};
+
+/// The module.
+#[derive(Debug)]
+pub struct Caddy;
+
+impl Module for Caddy {
+    fn id(&self) -> &'static str {
+        ID
+    }
+
+    fn cache_epoch(&self) -> u64 {
+        crate::epochs::of(ID)
+    }
+
+    fn installs_packages(&self) -> bool {
+        crate::epochs::installs(ID)
+    }
+
+    fn after(&self) -> &'static [&'static str] {
+        &[systemfile::ID, systemd::ID, apt::ID]
+    }
+
+    fn steps(&self, config: &Config, _generated: &Generated) -> Result<Vec<Step>, Error> {
+        let Some(domain) = config.domain.as_ref().map(|domain| domain.value.as_str()) else {
+            return Ok(Vec::new());
+        };
+        let names: Vec<String> = config
+            .services
+            .iter()
+            .filter(|service| service.site())
+            .map(|service| service.site_name(domain))
+            .collect();
+        if names.is_empty() {
+            return Ok(Vec::new());
+        }
+        Ok(vec![
+            apt::installing(
+                Step::new(ID, format!("Serve {} through Caddy", names.join(", "))),
+                [PACKAGE],
+            )
+            .with("caddyfile", caddyfile(config, domain)),
+        ])
+    }
+
+    fn run(&self, step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
+        let Some(caddyfile) = step.inputs.get("caddyfile") else {
+            return Err(Error::Unsupported {
+                module: ID,
+                problem: "a step with no Caddyfile in it, which the planner does not produce"
+                    .to_owned(),
+            });
+        };
+        apt::install(
+            build,
+            &Request {
+                packages: vec![PACKAGE.to_owned()],
+            },
+        )?;
+        systemd::enable(build.image, UNIT, "multi-user.target")?;
+        systemd::harden(build.image, &HARDENED)?;
+        given_the_ca(build.image)?;
+        systemfile::install(
+            build.image,
+            &SystemFile {
+                path: CADDYFILE.to_owned(),
+                contents: caddyfile.clone(),
+                because: "services with a port, which are sites served as <name>.<domain> \
+                          (Q-161)"
+                    .to_owned(),
+            },
+        )
+    }
+}
+
+/// Caddy given the internal CA: systemd asks the keyring for the root's
+/// certificate and the servers' intermediate whenever Caddy starts, into its
+/// own credential directory, in memory -- and the keyring's table lets it.
+fn given_the_ca(image: &mut Rootfs) -> Result<(), Error> {
+    use atomos_config::schema::vault::GIVE;
+    let credentials: Vec<(&str, &str)> = CREDENTIALS
+        .iter()
+        .map(|(credential, _)| (*credential, GIVE))
+        .collect();
+    systemd::change(
+        image,
+        &Changed {
+            unit: UNIT,
+            name: "20-atomos-ca",
+            because: &[
+                "The internal CA is the vault's (Q-201): systemd asks the keyring for its root's",
+                "certificate and the servers' intermediate it issued at this boot, into Caddy's",
+                "own credential directory, when Caddy starts. What Caddy makes of them -- a",
+                "certificate for each site, and its copy of its configuration -- it keeps in",
+                "memory, under /run/caddy, as it is made anew at every boot.",
+            ],
+            description: None,
+            requires: &["atomos-keyring.service"],
+            after: &["atomos-keyring.service"],
+            start: &[],
+            then: &[],
+            credentials: &credentials,
+            environment: &[(DATA, RUNTIME), (CONFIGURATION, RUNTIME)],
+        },
+    )?;
+    let mut table = String::from(
+        "# Written by atomos: Caddy is given the internal CA's root certificate and the\n\
+         # servers' intermediate the keyring issues from it at every boot (Q-201).\n",
+    );
+    for (credential, entry) in CREDENTIALS {
+        let _ = writeln!(table, "give\t{UNIT}\t{credential}\t{entry}");
+    }
+    image
+        .write(TABLE, table.as_bytes(), 0o600)
+        .map_err(|error| Error::tree(ID, "the table of the internal CA", error))
+}
+
+/// The Caddyfile: what every site shares, then each site, kept to its own
+/// networks.
+fn caddyfile(config: &Config, domain: &str) -> String {
+    let mut out = String::from(
+        "{\n\
+         \t# Nothing on the machine reconfigures Caddy: the file is the configuration.\n\
+         \tadmin off\n\
+         \t# The root is the devices' to trust, not this machine's store's.\n\
+         \tskip_install_trust\n\
+         \t# The internal CA (Q-201): the vault's root, and the servers' intermediate the\n\
+         \t# keyring issued from it at this boot. Caddy 2.6.2 reads a root's key with its\n\
+         \t# certificate and signs with the intermediate alone, so the root's key here is\n\
+         \t# the intermediate's: the root's own stays in the vault.\n\
+         \tpki {\n\
+         \t\tca local {\n\
+         \t\t\troot {\n\
+         \t\t\t\tformat pem_file\n\
+         \t\t\t\tcert {$CREDENTIALS_DIRECTORY}/ca_root.pem\n\
+         \t\t\t\tkey {$CREDENTIALS_DIRECTORY}/ca_servers.key\n\
+         \t\t\t}\n\
+         \t\t\tintermediate {\n\
+         \t\t\t\tformat pem_file\n\
+         \t\t\t\tcert {$CREDENTIALS_DIRECTORY}/ca_servers.pem\n\
+         \t\t\t\tkey {$CREDENTIALS_DIRECTORY}/ca_servers.key\n\
+         \t\t\t}\n\
+         \t\t}\n\
+         \t}\n\
+         \t# HTTP/1.1 and HTTP/2, over TCP: the firewall opens no UDP for HTTP/3, and a\n\
+         \t# client told it could use it would try in vain. A client that sends its\n\
+         \t# request's headers slowly is cut off; one that keeps a connection open with\n\
+         \t# nothing to say, after five minutes.\n\
+         \tservers {\n\
+         \t\tprotocols h1 h2\n\
+         \t\ttimeouts {\n\
+         \t\t\tread_header 10s\n\
+         \t\t\tidle 5m\n\
+         \t\t}\n\
+         \t}\n\
+         }\n\
+         \n\
+         # What every site has: the internal CA's certificate, TLS 1.3 alone, no word\n\
+         # of what serves it, and the two headers no site has a reason to lack.\n\
+         (atomos) {\n\
+         \ttls {\n\
+         \t\tissuer internal\n\
+         \t\tprotocols tls1.3\n\
+         \t}\n\
+         \theader {\n\
+         \t\t-Server\n\
+         \t\tStrict-Transport-Security \"max-age=31536000\"\n\
+         \t\tX-Content-Type-Options nosniff\n\
+         \t}\n\
+         }\n",
+    );
+    let sites: Vec<&atomos_config::schema::Service> = config
+        .services
+        .iter()
+        .filter(|service| service.site())
+        .collect();
+    for site in &sites {
+        let Some(port) = &site.port else {
+            continue;
+        };
+        // The networks 443 is open on for another site and not for this one:
+        // their clients are refused here.
+        let mut kept_from: Vec<String> = sites
+            .iter()
+            .flat_map(|other| other.reachable_from.iter())
+            .filter(|network| {
+                !site
+                    .reachable_from
+                    .iter()
+                    .any(|own| own.value == network.value)
+            })
+            .filter_map(|network| {
+                config
+                    .networks
+                    .iter()
+                    .find(|declared| declared.name.value == network.value)
+                    .and_then(|declared| subnet(&declared.address.value))
+            })
+            .collect();
+        kept_from.sort_unstable();
+        kept_from.dedup();
+        let _ = write!(
+            out,
+            "\n# {}, from {}.\n{} {{\n\timport atomos\n",
+            site.name.value,
+            site.reachable_from
+                .iter()
+                .map(|network| network.value.as_str())
+                .collect::<Vec<_>>()
+                .join(", "),
+            site.site_name(domain)
+        );
+        if !kept_from.is_empty() {
+            let _ = write!(
+                out,
+                "\t@elsewhere remote_ip {}\n\tabort @elsewhere\n",
+                kept_from.join(" ")
+            );
+        }
+        let _ = write!(out, "\treverse_proxy 127.0.0.1:{}\n}}\n", port.value);
+    }
+    out
+}

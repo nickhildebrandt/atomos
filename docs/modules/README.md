@@ -66,6 +66,7 @@ them.
 | [`wireguard`](wireguard.md) | What a WireGuard access needs of the machine itself: `wg`, and loose reverse-path filtering on each tunnel; the profile is the networks', the port the firewall's | `wireguard` |
 | [`keyring`](keyring.md) | What `atomos-keyring`, the open vault on a running machine, needs of the image: the libraries it is linked against, from Debian | `vault` |
 | [`dyndns`](dyndns.md) | The instance's domain kept pointing at the machine's public address by `atomos-dyndns`: its settings, its unit given the secret by the keyring, and Debian's certificates where it speaks HTTPS | `dyndns` |
+| [`caddy`](caddy.md) | The sites: every service on a port served as `<name>.<domain>` on 443 by Debian's Caddy, 80 redirecting, with certificates of the internal CA the keyring gives it | `services[].port`, `services[].proxied`, `domain` |
 
 A base module has two faces and they are deliberately different sizes
 ([§5b](../../CONTRIBUTING.md)): what the configuration can say is small and what

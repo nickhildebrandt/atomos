@@ -504,28 +504,28 @@ fn a_declared_service_becomes_a_unit_with_the_baseline_in_it() {
 
 #[test]
 fn a_service_on_a_port_below_1024_may_bind_it_and_no_other_may() {
-    // Without the capability a service declared on port 80 fails to listen at
-    // boot; with it on every service, every service could. So it is granted
-    // where the port asks for it, and only there (§12).
+    // Without the capability a service declared on port 389 fails to listen
+    // at boot; with it on every service, every service could. So it is
+    // granted where the port asks for it, and only there (§12).
     let mut workspace = Workspace::new();
     build(
         &mut workspace,
         "name: gw\nnetworks:\n  - name: office\n    role: consumer\n    \
-         address: dhcp\nservices:\n  - name: web\n    description: A site\n    \
-         command: /usr/bin/site\n    isolated: false\n    port: 80\n    \
-         reachable_from: [office]\n  - name: metrics\n    description: Numbers\n    \
-         command: /usr/bin/numbers\n    isolated: false\n    port: 9100\n    \
-         reachable_from: [office]\n",
+         address: dhcp\nservices:\n  - name: directory\n    description: LDAP\n    \
+         command: /usr/bin/directory\n    isolated: false\n    port: 389\n    \
+         proxied: false\n    reachable_from: [office]\n  - name: metrics\n    \
+         description: Numbers\n    command: /usr/bin/numbers\n    isolated: false\n    \
+         port: 9100\n    proxied: false\n    reachable_from: [office]\n",
     );
 
-    let web = workspace.read("etc/systemd/system/web.service");
+    let directory = workspace.read("etc/systemd/system/directory.service");
     assert!(
-        web.contains("AmbientCapabilities=CAP_NET_BIND_SERVICE"),
-        "{web}"
+        directory.contains("AmbientCapabilities=CAP_NET_BIND_SERVICE"),
+        "{directory}"
     );
     assert!(
-        web.contains("CapabilityBoundingSet=CAP_NET_BIND_SERVICE"),
-        "{web}"
+        directory.contains("CapabilityBoundingSet=CAP_NET_BIND_SERVICE"),
+        "{directory}"
     );
     let metrics = workspace.read("etc/systemd/system/metrics.service");
     assert!(!metrics.contains("AmbientCapabilities"), "{metrics}");

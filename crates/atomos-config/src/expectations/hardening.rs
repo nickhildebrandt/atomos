@@ -116,6 +116,12 @@ pub const DYNDNS_EXPOSURE: u32 = 20;
 /// under Debian's own score, so a drop-in that did not apply fails.
 pub const CLOCK_EXPOSURE: u32 = 32;
 
+/// The ceiling for the sites' server, Caddy, in tenths (Q-161): Debian's
+/// unit scores 8.8, the drop-in brings it to 1.6 -- the account `caddy`,
+/// binding its two ports with one ambient capability, writing its home alone.
+/// 2.0 leaves the room a systemd update moving a weight needs.
+pub const SITES_EXPOSURE: u32 = 20;
+
 /// The services that run as their packages ship them, each with why (Q-091).
 ///
 /// Every other service running on a machine is confined: by the baseline, when
@@ -251,22 +257,38 @@ fn confinement(config: &Config) -> Vec<Expectation> {
             id: format!("hardening:running/{unit}"),
             level: Level::Three,
             origin: Origin::defaulted("hardening"),
-            check: Check::CommandOutputContains {
-                argv: vec![
-                    "systemctl".to_owned(),
-                    "show".to_owned(),
-                    "--property=ActiveState".to_owned(),
-                    unit.to_owned(),
-                ],
-                needle: "ActiveState=active".to_owned(),
-            },
+            check: running(config, unit),
         });
     }
     out
 }
 
+/// That `unit` is running -- or, for Caddy where the vault it is given its
+/// CA from is not opened at boot yet, not built.
+fn running(config: &Config, unit: &str) -> Check {
+    let claim = Check::CommandOutputContains {
+        argv: vec![
+            "systemctl".to_owned(),
+            "show".to_owned(),
+            "--property=ActiveState".to_owned(),
+            unit.to_owned(),
+        ],
+        needle: "ActiveState=active".to_owned(),
+    };
+    match super::sites::unbuilt(config).filter(|_| unit == CADDY) {
+        Some(why) => Check::Unbuilt {
+            why: why.to_owned(),
+            claim: Box::new(claim),
+        },
+        None => claim,
+    }
+}
+
 /// The keyring's unit, which runs where the vault opens at boot.
 const KEYRING: &str = "atomos-keyring.service";
+
+/// The sites' server's.
+const CADDY: &str = "caddy.service";
 
 /// The daemons of Debian's this image runs under a drop-in of atomos's, and
 /// the ceiling each is held under (Q-091): the clock on every machine, the
@@ -294,6 +316,10 @@ fn confined(config: &Config) -> Vec<(&'static str, u32)> {
         .any(|network| network.role.value == crate::schema::Role::Provider)
     {
         daemons.push(("dnsmasq.service", RESOLVER_EXPOSURE));
+    }
+    // And the sites' server, where there are sites.
+    if config.domain.is_some() && config.services.iter().any(crate::schema::Service::site) {
+        daemons.push((CADDY, SITES_EXPOSURE));
     }
     daemons
 }

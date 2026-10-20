@@ -35,6 +35,7 @@ pub fn derive(config: &Config) -> Vec<Decision> {
     out.push(persistence(config));
     out.push(journal(config));
     out.push(clock(config));
+    out.extend(sites(config));
     out.extend(output(config));
     out.extend(wireless_country(config));
     out.extend(replaced_by_a_copy(config));
@@ -269,6 +270,29 @@ fn clock(config: &Config) -> Decision {
             because: format!("`time.servers` names them at line {line}"),
         },
     }
+}
+
+/// The sites, where there are any (Q-161): which names Caddy serves, with
+/// what, and from where -- each service on a port that does not say it is
+/// not one.
+fn sites(config: &Config) -> Option<Decision> {
+    let domain = &config.domain.as_ref()?.value;
+    let names: Vec<String> = config
+        .services
+        .iter()
+        .filter(|service| service.site())
+        .map(|service| service.site_name(domain))
+        .collect();
+    (!names.is_empty()).then(|| Decision {
+        about: "sites",
+        decided: format!(
+            "{} on 443 through Caddy, 80 redirecting, with certificates of the internal CA",
+            names.join(", ")
+        ),
+        because: "each is a service on a port, which no network reaches itself, and none says \
+                  `proxied: false`"
+            .to_owned(),
+    })
 }
 
 /// What a build produces, when the configuration does not say.

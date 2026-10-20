@@ -2041,6 +2041,10 @@ stage_mechanism() {
         "atomos-modules:dpkg:debian_says_the_keyring_s_libraries"
         "atomos-modules:/usr/sbin/sshd ssh-keygen:sshd_reads"
         "atomos-modules:/usr/sbin/NetworkManager:networkmanager_reads"
+        # Caddy serving the sites from the file the build writes, with what the
+        # keyring issues from the table the build writes, each claim held,
+        # broken and mended, in a namespace of its own (Q-161).
+        "atomos-modules:/usr/bin/caddy openssl python3 bash unshare:caddy_serves_every_site"
         # Where a kiosk's page may go, asked of Chromium itself under the
         # policy a build writes, in a namespace of its own (Q-153, Q-194).
         "atomos-modules:chromium unshare:chromium_goes_where"

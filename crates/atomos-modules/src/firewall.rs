@@ -619,6 +619,7 @@ impl Module for Firewall {
                 start: &[],
                 then: &[],
                 credentials: &[],
+                environment: &[],
             },
         )
     }
@@ -736,6 +737,10 @@ fn openings(config: &Config) -> Vec<Opening> {
         let Some(port) = &service.port else {
             continue;
         };
+        // A site's own port is the loopback's: Caddy answers for it, below.
+        if service.site() {
+            continue;
+        }
         for network in &service.reachable_from {
             out.push(Opening {
                 from: network.value.clone(),
@@ -744,6 +749,43 @@ fn openings(config: &Config) -> Vec<Opening> {
                 because: format!("the {} service", service.name.value),
                 flood: Flood {
                     set: format!("service.{}.{}", service.name.value, network.value),
+                    by: Who::Address,
+                    rate: SERVICE_RATE,
+                    counting: Counting::NewConnection,
+                    because: "connections from one client",
+                },
+            });
+        }
+    }
+
+    // The sites (Q-161): 443, and 80 to be redirected there, once on each
+    // network any site may be reached from, however many sites that is --
+    // Caddy keeps each to its own networks by its clients' addresses.
+    let mut sited: Vec<&str> = config
+        .services
+        .iter()
+        .filter(|service| service.site())
+        .flat_map(|service| {
+            service
+                .reachable_from
+                .iter()
+                .map(|network| network.value.as_str())
+        })
+        .collect();
+    sited.sort_unstable();
+    sited.dedup();
+    for network in sited {
+        for (port, because) in [
+            (443, "the sites, through Caddy"),
+            (80, "the sites' redirect to 443"),
+        ] {
+            out.push(Opening {
+                from: network.to_owned(),
+                protocol: Protocol::Tcp,
+                port,
+                because: because.to_owned(),
+                flood: Flood {
+                    set: format!("sites.{port}.{network}"),
                     by: Who::Address,
                     rate: SERVICE_RATE,
                     counting: Counting::NewConnection,

@@ -33,6 +33,22 @@ pub fn derive(config: &Config) -> Vec<Warning> {
             ));
         }
     }
+    // A site's certificate is the internal CA's (Q-202): a device that has
+    // not been told to trust its root warns its user at every visit.
+    if let Some(domain) = &config.domain {
+        for site in config.services.iter().filter(|service| service.site()) {
+            out.push(Warning::new(
+                &warnings::INTERNAL_CERTIFICATE,
+                format!(
+                    "{} is served with a certificate of the internal CA (services.port, line \
+                     {}): every device that reaches it has to trust the CA's root, \
+                     ca-root.crt beside the configuration's keys, or it warns its user",
+                    site.site_name(&domain.value),
+                    site.port.as_ref().map_or(0, |port| port.defined.line())
+                ),
+            ));
+        }
+    }
     // Answers passed on unchecked, which the configuration has to say in
     // so many words too (Q-151, Q-220).
     if let Some(dnssec) = config
@@ -221,6 +237,49 @@ mod tests {
         );
         for quiet in [gateway.to_owned(), format!("{gateway}  dnssec: true\n")] {
             assert_eq!(said(&quiet), Vec::new(), "{quiet}");
+        }
+    }
+
+    #[test]
+    fn every_site_is_said_to_need_its_devices_to_trust_the_root() {
+        // Q-202: a device that does not trust the internal CA's root warns
+        // its user at every visit -- once a site, and a port that is no site
+        // is nothing to say.
+        let service = |name: &str, port: u16, proxied: &str| {
+            format!(
+                "  - name: {name}\n    description: A thing\n    command: /usr/bin/thing\n    \
+                 isolated: false\n    port: {port}\n{proxied}"
+            )
+        };
+        let config = crate::parse(
+            "gw.yaml",
+            &format!(
+                "name: gw\ndomain: office.example.com\nservices:\n{}{}{}vault:\n  unlock: \
+                 passphrase\n",
+                service("wiki", 8080, ""),
+                service("books", 8081, "    proxied: true\n"),
+                service("postgres", 5432, "    proxied: false\n")
+            ),
+        )
+        .expect("parses");
+        let said: Vec<(String, String)> = super::derive(&config)
+            .into_iter()
+            .map(|warning| (warning.id().to_owned(), warning.text))
+            .collect();
+        assert_eq!(said.len(), 2, "{said:?}");
+        for ((id, text), (name, line)) in said.iter().zip([
+            ("wiki.office.example.com", 8),
+            ("books.office.example.com", 13),
+        ]) {
+            assert_eq!(id, "internal-certificate");
+            assert!(
+                text.starts_with(&format!(
+                    "{name} is served with a certificate of the internal CA (services.port, line \
+                     {line})"
+                )),
+                "{text}"
+            );
+            assert!(text.contains("ca-root.crt"), "{text}");
         }
     }
 }

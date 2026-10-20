@@ -291,6 +291,24 @@ impl Module for Networks {
                             "full_name",
                             format!("{}.{}", config.hostname_or_default(), domain.value),
                         );
+                        // The sites this network may reach, by the names
+                        // they are served as (Q-161): answered as this
+                        // machine's address here, where Caddy serves them.
+                        let sites: Vec<String> = config
+                            .services
+                            .iter()
+                            .filter(|service| {
+                                service.site()
+                                    && service
+                                        .reachable_from
+                                        .iter()
+                                        .any(|reaching| reaching.value == network.name.value)
+                            })
+                            .map(|service| service.site_name(&domain.value))
+                            .collect();
+                        if !sites.is_empty() {
+                            step = step.with("sites", sites.join(" "));
+                        }
                     }
                     step
                 }),
@@ -414,6 +432,11 @@ impl Module for Networks {
                 }),
                 domain: step.inputs.get("domain").cloned(),
                 full_name: step.inputs.get("full_name").cloned(),
+                sites: step
+                    .inputs
+                    .get("sites")
+                    .map(|written| written.split(' ').map(str::to_owned).collect())
+                    .unwrap_or_default(),
                 tunnel: step.inputs.get("tunnel").cloned(),
                 reserved: step
                     .inputs

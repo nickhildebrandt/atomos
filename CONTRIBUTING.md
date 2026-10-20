@@ -816,6 +816,7 @@ asking is mandatory:
 | dnsmasq's fragments | `dnsmasq --test` |
 | chrony's fragment | `chronyd -p`, from a copy of the program, which Debian's `AppArmor` profile would otherwise keep from reading it |
 | sshd's fragment | `sshd -t`, and `sshd -T` for what it would do for a declared account |
+| The Caddyfile, and the internal CA it serves the sites with | Caddy itself, running the file with what the keyring issues from the vault's root, in a namespace of its own -- every site's claims asked of it, each broken and mended |
 | NetworkManager's settings | `NetworkManager --print-config` against empty directories |
 | An SSH key pair | `ssh-keygen -y` derives the public half from ours and the two lines have to match; `ssh-keygen -l` says what it is |
 | A `NetworkManager` keyfile, when the network phase writes them (Q-052) | `nmcli --offline connection modify` round-trips it — a value it drops is a value we got wrong |

@@ -782,3 +782,43 @@ c. **A field** — `time.clockless: true` — for a machine known to have no
 atomos runs on have a real-time clock, a virtual machine takes its host's,
 and a dead battery is a fault worth hearing about rather than one to work
 around for everybody.
+
+## Q-245 — A machine with a gibibyte cannot open a vault made with the default cost
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-10-20 |
+| **Area** | [decision 0001](decisions/0001-argon2-parameters.md), the vault at boot (Q-115) |
+| **Status** | open — nothing changed: a vault made today asks for a gibibyte |
+
+Found while measuring what a site costs (measurement 0054): a virtual machine
+of 1 GiB whose vault opens at boot from its hypervisor's credential does not
+start. `atomos-keyring` derives the vault's key with Argon2id, and `atomos
+vault init` makes a vault with `m` = 1 GiB; the kernel kills the keyring at
+641 MB of its own memory, and the machine halts, as it does when the vault does
+not open. With 2 GiB the same image starts. A 1 GiB machine has about 570 MB
+available once it runs, less while it boots; every acceptance test boots its
+vaulted machines with 2 GiB or more, which is why none found it.
+
+Decision 0001 foresaw it — "if the smallest supported machine cannot afford
+1 GiB with headroom, the default drops to what it can afford, down to the
+floor, and the reason is recorded" — and nothing says yet which machine is the
+smallest supported. Q-229's measurements took 1 GiB as the size to hold to.
+
+a. **The default drops to 256 MiB** (`t` = 3, `p` = 4, as now), which a
+   1 GiB machine affords with headroom: about a third of a second to derive
+   (measurement 0048 took 1.40 s for a gibibyte),
+   and a quarter of the memory an attacker needs for each guess. A vault made
+   before keeps its cost — the header carries it — until it is made again,
+   which `atomos vault check` could offer as Q-236 has it offer the cipher.
+b. **The default stays, and 2 GiB is the smallest machine with a vault opened
+   at boot**: said in the documentation, and refused by the check step where
+   the configuration names the memory (a virtual machine's).
+c. **The cost follows the machine**: `atomos vault init --memory <size>`, the
+   check step comparing the vault's header with what the configuration knows
+   of the machine.
+
+**My recommendation: a**, by decision 0001's own rule: a gateway or a kiosk of
+1 GiB is the kind of machine atomos is for, and a vault that keeps one from
+starting is worse than a derivation four times cheaper -- the passphrase's
+length is the defence that matters, and the floor stays where it is.

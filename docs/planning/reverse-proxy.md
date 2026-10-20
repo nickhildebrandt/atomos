@@ -15,7 +15,7 @@ machine, and the keyring issues the intermediates from it at every boot.
 
 ## The order it is built in
 
-1. **The internal CA, as Q-201 says.** `atomos vault ca <configuration>`
+1. **The internal CA, as Q-201 says.** *Built.* `atomos vault ca <configuration>`
    makes the root alone — ECDSA over P-384 with SHA-384 (Q-202), ten years,
    for names under the instance's domain and no others (name constraints),
    one level of intermediates below it — and puts its certificate and key into
@@ -27,7 +27,9 @@ machine, and the keyring issues the intermediates from it at every boot.
    says may have them, as it gives any credential (decision 0033). The code
    that makes and issues is the vault crate's, which the command and the
    keyring both link; the build side's own copy goes.
-2. **Caddy, cut to atomos (§12e), with no site yet.** Debian's package, a
+2. **Caddy, cut to atomos (§12e), with no site yet.** *Built, with step 3,
+   in one: Caddy with no site serves nothing, and is not installed until
+   there is one.* Debian's package, a
    Caddyfile the build writes, the unit confined as every unit is, the
    internal issuer configured from the keyring's credentials, TLS 1.3 only,
    and §13's defaults: limits per client in the firewall before Caddy sees a
@@ -43,7 +45,11 @@ machine, and the keyring issues the intermediates from it at every boot.
    name on every network it serves. Claims: the chain each name is served with
    ends at the root, TLS below 1.3 is refused, the redirect, the headers, the
    service's own port closed — and from outside, by the prober, `testssl.sh`
-   against every name it can reach.
+   against every name it can reach. *Built, but for `testssl.sh` and the
+   warning where the internet reaches a `proxied: false` port, which no
+   configuration can say yet ([`caddy`](../modules/caddy.md)). The firewall's
+   limits per client are what stands before Caddy; size limits on a request
+   are each service's to know.*
 4. **Each service's certificate, and ACME** (Q-202): `certificate:` per
    service — the internal CA's where nothing is said, which warns, as does a
    self-signed one; Let's Encrypt's by TLS-ALPN-01 on 443, HTTP-01 on 80 where

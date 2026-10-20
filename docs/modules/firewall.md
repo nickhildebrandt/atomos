@@ -107,7 +107,7 @@ Fields elsewhere in the configuration reach the ruleset too:
 | `networks[].role: provider` | The resolver and the clock are reachable from that network |
 | `networks[].dhcp` | DHCP is reachable from that network as well — only where there is a pool to hand out |
 | `networks[].public` | A route *to* this network masquerades on the way out |
-| `services[].port`, `services[].reachable_from` | That TCP port, from each network named |
+| `services[].port`, `services[].reachable_from` | For a site -- a service on a port, served through Caddy ([`caddy`](caddy.md)) -- 443 and 80, once on each network any site may be reached from, and its own port from none; for a service that says `proxied: false`, its own TCP port, from each network named |
 | `ssh.reachable_from` | Port 22, from each network named |
 | `wireguard[].network`, `wireguard[].port` | That UDP port, from the public network. Beside a wire, the joined network is on two interfaces — its own and `<network>-wg` — and every rule about it is written for both: its openings but DHCP, its routes from it and to it, in the same sets and named limits; and the two are let through to each other. A group's client bound to its hardware is on the wire alone, so no rule about one is written for the tunnel. The input chain's check that a packet is for an address this machine has where it arrived asks the two together, since the kernel keeps the network's one address local to one of them alone: on either, a packet for any address of this machine's but the network's is dropped ([`wireguard`](wireguard.md)) |
 
@@ -134,7 +134,8 @@ What is opened, and from where. Nothing else is:
 | DHCP | `udp/67` | each `provider` network with a `dhcp` block | 60 a minute, **by hardware address** | every packet |
 | The clock | `udp/123` | each `provider` network | 60 a minute, a burst of 8, by address | every packet |
 | SSH | `tcp/22` | each network in `ssh.reachable_from` | 30 a minute, by address | new connections |
-| A declared service | `tcp/<port>` | each network in its `reachable_from` | 300 a second, a burst of 50, by address | new connections |
+| A declared service | `tcp/<port>` | each network in its `reachable_from`, for a service that says `proxied: false` | 300 a second, a burst of 50, by address | new connections |
+| The sites | `tcp/443`, and `tcp/80` that redirects there | each network a site may be reached from, once however many sites | 300 a second, a burst of 50, by address, each port apart | new connections |
 | A WireGuard access | `udp/<port>`, 51820 unless written | the public network | 30 a minute, by address | new flows |
 
 Why each number is what it is, as the module records it:
@@ -158,7 +159,10 @@ Why each number is what it is, as the module records it:
 - **A declared service**: this project does not know what it is, so the number
   is one that cannot plausibly be reached by using it. It counts connections
   rather than packets, because the traffic inside a connection is the
-  operator's business.
+  operator's business. **The sites** are declared services behind Caddy, and
+  count the same, in a set of their own for each port and network
+  (`sites.<port>.<network>`): Caddy keeps each site to its own networks by its
+  clients' addresses, which no port shows.
 - **A WireGuard access** ([`wireguard`](wireguard.md)): a peer starts a flow
   when it comes up, again when its address or its port changes — a phone
   moving between networks, a NAT that forgot it — and again after lying idle
@@ -302,7 +306,7 @@ one, and organised by what can go wrong quietly:
 | --- | --- |
 | Always | A configuration that never mentions a firewall gets one; `nftables` is installed and `nftables.service` enabled; the step exists for every configuration; a build that cannot install `nftables` fails rather than writing rules nothing reads; NetworkManager requires the firewall and starts after it on a machine with a network, and nothing is written for it on one without |
 | Closed | Both filtering chains drop by default; replies come back in both; `ct state invalid drop` and `iif lo accept`, and the loopback's addresses dropped from anywhere else after it; no `icmp` anywhere; no rule names this machine's address; a machine that serves and offers nothing has no `iifname` rule at all |
-| Opened | A provider network opens 53 and 123, and 67 where it has a pool, each with its reason; a service opens its port on the network it named and nothing on the others; two orderings of one configuration give the same ruleset |
+| Opened | A provider network opens 53 and 123, and 67 where it has a pool, each with its reason; a service that says `proxied: false` opens its port on the network it named and nothing on the others; the sites open 443 and 80 once on each network one may be reached from, each counted per client, and neither their own ports nor anything on a network no site is reached from; two orderings of one configuration give the same ruleset |
 | Crossing | Nothing crosses that no route named; a route is one direction; named ports and nothing else, or TCP and UDP and nothing else; groups as named sets, bound clients as `ether saddr . ip saddr @group.<group>.bound` |
 | Limits | Every opening has a per-client ceiling, DHCP's by hardware; ceilings and the operator's limits sit above the state check; TCP counts new connections and UDP every packet; the three operator levels are three rules; a group with no rate gets none invented; byte rates are written as nftables writes them; `hour` is a window; every client's forwarded connections have their ceilings, and a group that says its own has those instead, its clients left out of everyone's; the connection table is sized at boot |
 | Translation | A route to a public network masquerades on that interface only; a route between two provided networks translates nothing; a route out over a PPPoE session clamps the segment size on the session's device, and nothing names what it runs over |
@@ -310,8 +314,9 @@ one, and organised by what can go wrong quietly:
 
 `nftables_accepts_every_ruleset_this_module_writes` is the
 [§7](../../CONTRIBUTING.md#generated-configuration-is-validated-by-the-tool-that-reads-it)
-oracle: thirteen rulesets — a machine that serves nothing, one that serves a
-network, a gateway with a WireGuard network of its own, a router whose private
+oracle: fourteen rulesets — a machine that serves nothing, one that serves a
+network, one with sites on its networks, a gateway with a WireGuard network of
+its own, a router whose private
 network WireGuard peers join, a router with groups, limits and translation, the
 same with its way out a PPPoE session, with a route narrowed to eight
 long-named groups, with byte rates, with a group no client of which is bound to
@@ -336,7 +341,7 @@ configuration:
 | `services:dhcp/<net>`, `services:resolver/<net>`, `services:ntp/<net>` | L4 | Each provider network reaches what it is served — DHCP only where it has a pool |
 | `services:dhcp_closed/<net>` | L4 | A provider network without a pool is not answered on `udp/67` |
 | `services:resolver_closed/<network>/from/<other>`, and the same for `ntp` | L4 | The resolver and the clock on one network's address do not answer from another network, whatever the routes: a route forwards between networks, and the baseline drops a packet for one of this machine's addresses that arrives on another network's interface |
-| `services:reachable/<name>/from/<net>`, `services:closed/…`, `ssh:reachable/…`, `ssh:unreachable/…` | L4 | A service and SSH answer from the networks named, and from no other |
+| `services:reachable/<name>/from/<net>`, `services:closed/…`, `ssh:reachable/…`, `ssh:unreachable/…` | L4 | A service and SSH answer from the networks named, and from no other -- a site on 443, and its own port, `services:port_closed/<name>/from/<net>`, from none ([`caddy`](caddy.md)) |
 | `firewall:before_the_network` | L2 | `systemctl show` says NetworkManager requires `nftables.service` and starts after it. Only on a machine with a network |
 | `firewall:group/<name>` | L2 | `nft list ruleset` on the machine declares the group's set |
 | `firewall:member/<name>/<ip>` | L2 | `nft get element` finds the client in it — with its hardware address, for a bound client |
@@ -417,7 +422,8 @@ divides it, a set's addresses in ascending order.
 - **A machine that runs no network cannot route.** A route on a machine whose
   networks are all `consumer` is refused.
 - **A service's port is opened for TCP only.** The `services` block has no
-  protocol field.
+  protocol field. A site's port is not opened at all: Caddy reaches it on the
+  loopback.
 - **A port number is just a number.** Routing to `udp/53` on another network is
   permitted — you may run your own resolver there. What is protected is this
   machine's own resolver, DHCP server and clock, and their reachability follows
@@ -448,8 +454,8 @@ name: appliance
 ### Realistic
 
 A router with two networks of its own and an uplink. Each provider network is
-served its resolver, DHCP and clock; `private` reaches SSH and a metrics
-exporter; the printers group — one client bound to its hardware, limited on its
+served its resolver, DHCP and clock; `private` reaches SSH, and a metrics
+exporter as a site, through Caddy on 443 ([`caddy`](caddy.md)); the printers group — one client bound to its hardware, limited on its
 own and together, and each of them starting ten connections a second at most
 — may reach the guest network's print port; guests may browse,
 slowed to ten megabytes a second down and two up; and everything leaving
@@ -457,6 +463,7 @@ through `external` leaves as this machine:
 
 ```yaml
 name: office_router
+domain: office.example.com
 system:
   hostname: router01
 
@@ -495,6 +502,9 @@ services:
     isolated: false
     port: 9100
     reachable_from: [private]
+
+vault:
+  unlock: passphrase
 
 firewall:
   groups:

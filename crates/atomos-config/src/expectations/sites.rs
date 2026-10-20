@@ -1,0 +1,224 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The sites (Q-161), claimed on the machine where they are served: each
+//! answered through Caddy with a certificate that chains to the vault's root,
+//! by the service behind it, with the headers every site has and no word of
+//! what serves it; TLS 1.2 refused; port 80 sending the client to 443 -- and
+//! Caddy's administrator's endpoint closed, and no HTTP/3 offered. From the networks the services'
+//! claims ask the rest: 443 where a site may be reached, its own port nowhere.
+//!
+//! `openssl` is on every machine: `ca-certificates` depends on it, which the
+//! clock's NTS needs (`time`).
+
+use super::{Breaker, Check, Expectation, Level, Origin};
+use crate::schema::{Config, Service};
+
+/// Where Caddy's credential directory holds the root's certificate, which
+/// root reads: what a site's chain is checked against.
+const ROOT: &str = "/run/credentials/caddy.service/ca_root.pem";
+
+/// Caddy's configuration, which a breaker changes and puts back.
+const CADDYFILE: &str = "/etc/caddy/Caddyfile";
+
+/// Caddy, restarted with what its file says now; reset first, as each
+/// restart counts against its starts.
+const RESTARTED: &str = "systemctl reset-failed caddy.service && systemctl restart caddy.service";
+
+/// Caddy running: what a claim that nothing of Caddy's listens somewhere
+/// asks first, or it would hold of a Caddy that never started.
+const RUNNING: &str = "systemctl is-active --quiet caddy.service";
+
+/// Every claim about the sites, where there are any.
+pub(super) fn derive(config: &Config) -> Vec<Expectation> {
+    let Some(domain) = config.domain.as_ref().map(|domain| domain.value.as_str()) else {
+        return Vec::new();
+    };
+    let sites: Vec<&Service> = config
+        .services
+        .iter()
+        .filter(|service| service.site())
+        .collect();
+    if sites.is_empty() {
+        return Vec::new();
+    }
+    let mut out: Vec<Expectation> = sites
+        .iter()
+        .flat_map(|site| one(site, &site.site_name(domain)))
+        .collect();
+    // 2019 in the kernel's hex, after an address and before the next column.
+    out.push(Expectation {
+        breaker: Breaker::Commands {
+            breaks: "systemd-run --quiet --unit=atomos-broken-admin \
+                     /usr/lib/atomos/atomos-testd listen 127.0.0.1 tcp/2019"
+                .to_owned(),
+            mends: "systemctl stop atomos-broken-admin.service".to_owned(),
+        },
+        id: "sites:admin_closed".to_owned(),
+        level: Level::Three,
+        origin: Origin::defaulted("caddy"),
+        check: shell(format!(
+            "{RUNNING} && ! grep -qi ':07E3 ' /proc/net/tcp /proc/net/tcp6"
+        )),
+    });
+    // No HTTP/3: nothing on UDP 443, which the firewall does not open.
+    out.push(Expectation {
+        breaker: Breaker::Commands {
+            breaks: format!(
+                "sed -i 's/^\\t\\tprotocols h1 h2$/\\t\\tprotocols h1 h2 h3/' {CADDYFILE} && \
+                 {RESTARTED}"
+            ),
+            mends: format!(
+                "sed -i 's/^\\t\\tprotocols h1 h2 h3$/\\t\\tprotocols h1 h2/' {CADDYFILE} && \
+                 {RESTARTED}"
+            ),
+        },
+        id: "sites:no_http3".to_owned(),
+        level: Level::Three,
+        origin: Origin::defaulted("caddy"),
+        // 443 in the kernel's hex, as the address's port.
+        check: shell(format!(
+            "{RUNNING} && ! grep -qi ':01BB ' /proc/net/udp /proc/net/udp6"
+        )),
+    });
+    let Some(why) = unbuilt(config) else {
+        return out;
+    };
+    out.into_iter()
+        .map(|mut claim| {
+            claim.check = Check::Unbuilt {
+                why: why.to_owned(),
+                claim: Box::new(claim.check),
+            };
+            claim
+        })
+        .collect()
+}
+
+/// Why Caddy cannot serve the sites yet, where it cannot: the internal CA's
+/// root is in the vault, and a vault a TPM opens is not opened at boot.
+pub(super) fn unbuilt(config: &Config) -> Option<&'static str> {
+    config
+        .vault
+        .as_ref()
+        .is_some_and(|vault| !vault.value.unlock.value.opens_at_boot())
+        .then_some(
+            "Caddy is given the internal CA from the vault, which a TPM opens, and the \
+             installer that seals it to the machine is not built",
+        )
+}
+
+/// A request for `/` of `name`, over TLS to Caddy and checked against the
+/// vault's root, and the lines of the answer's head, without their carriage
+/// returns: `answer` in the claim's script, empty where nothing answered.
+fn asked(name: &str) -> String {
+    format!(
+        "answer=$(printf 'GET / HTTP/1.1\\r\\nHost: {name}\\r\\nConnection: close\\r\\n\\r\\n' \
+         | openssl s_client -quiet -connect 127.0.0.1:443 -servername {name} \
+         -verify_return_error -CAfile {ROOT} 2>/dev/null | tr -d '\\r' | sed '/^$/q')"
+    )
+}
+
+/// What is claimed of one site, served as `name`.
+fn one(site: &Service, name: &str) -> Vec<Expectation> {
+    // The line that makes it a site: `proxied: true` where it is written,
+    // its port where nothing is.
+    let origin = match &site.proxied {
+        Some(proxied) => Origin::declared("services.proxied", proxied.defined.line()),
+        None => Origin::declared(
+            "services.port",
+            site.port.as_ref().map_or(0, |port| port.defined.line()),
+        ),
+    };
+    let service = &site.name.value;
+    vec![
+        // An answer from the service behind it, over a chain to the vault's
+        // root: Caddy answers 502 where the service does not.
+        Expectation {
+            breaker: Breaker::Commands {
+                breaks: format!("systemctl stop {service}.service"),
+                mends: format!("systemctl start {service}.service"),
+            },
+            id: format!("sites:serves/{service}"),
+            level: Level::Four,
+            origin: origin.clone(),
+            check: shell(format!(
+                "{}; status=$(printf '%s\\n' \"$answer\" | head -n 1); printf '%s\\n' \"$status\" \
+                 | grep -qE '^HTTP/1\\.1 [0-9]{{3}}' && ! printf '%s\\n' \"$status\" | grep -qE \
+                 '^HTTP/1\\.1 50[234]' || {{ printf 'answered: %s\\n' \"${{status:-nothing}}\"; \
+                 exit 1; }}",
+                asked(name)
+            )),
+        },
+        // The headers every site has, and none that says what serves it.
+        Expectation {
+            breaker: Breaker::Commands {
+                breaks: format!(
+                    "sed -i 's/^\\t\\t-Server$/\\t\\tServer broken/' {CADDYFILE} && {RESTARTED}"
+                ),
+                mends: format!(
+                    "sed -i 's/^\\t\\tServer broken$/\\t\\t-Server/' {CADDYFILE} && {RESTARTED}"
+                ),
+            },
+            id: format!("sites:headers/{service}"),
+            level: Level::Three,
+            origin: origin.clone(),
+            check: shell(format!(
+                "{}; printf '%s\\n' \"$answer\" | grep -qix 'Strict-Transport-Security: \
+                 max-age=31536000' && printf '%s\\n' \"$answer\" | grep -qix \
+                 'X-Content-Type-Options: nosniff' && ! printf '%s\\n' \"$answer\" | grep -qi \
+                 '^Server:' || {{ printf '%s\\n' \"$answer\" | grep -i \
+                 '^Server:\\|^Strict\\|^X-Content' | tr '\\n' ' '; exit 1; }}",
+                asked(name)
+            )),
+        },
+        // TLS 1.3 answered, TLS 1.2 refused (Q-202).
+        Expectation {
+            breaker: Breaker::Commands {
+                breaks: format!(
+                    "sed -i 's/protocols tls1.3$/protocols tls1.2 tls1.3/' {CADDYFILE} && \
+                     {RESTARTED}"
+                ),
+                mends: format!(
+                    "sed -i 's/protocols tls1.2 tls1.3$/protocols tls1.3/' {CADDYFILE} && \
+                     {RESTARTED}"
+                ),
+            },
+            id: format!("sites:tls13_only/{service}"),
+            level: Level::Three,
+            origin: origin.clone(),
+            check: shell(format!(
+                "openssl s_client -connect 127.0.0.1:443 -servername {name} -tls1_3 </dev/null \
+                 >/dev/null 2>&1 && ! openssl s_client -connect 127.0.0.1:443 -servername \
+                 {name} -tls1_2 </dev/null >/dev/null 2>&1"
+            )),
+        },
+        // Port 80 sends the client to 443, under the same name: bash's own
+        // TCP, as nothing else on the machine speaks plain HTTP.
+        Expectation {
+            breaker: Breaker::Commands {
+                breaks: format!(
+                    "sed -i 's/^\\tadmin off$/\\tadmin off\\n\\tauto_https disable_redirects/' \
+                     {CADDYFILE} && {RESTARTED}"
+                ),
+                mends: format!(
+                    "sed -i '/^\\tauto_https disable_redirects$/d' {CADDYFILE} && {RESTARTED}"
+                ),
+            },
+            id: format!("sites:redirects/{service}"),
+            level: Level::Three,
+            origin,
+            check: shell(format!(
+                "bash -c 'exec 3<>/dev/tcp/127.0.0.1/80 && printf \"GET / HTTP/1.1\\r\\nHost: \
+                 {name}\\r\\nConnection: close\\r\\n\\r\\n\" >&3 && head -c 1024 <&3' | tr -d \
+                 '\\r' | grep -qx 'Location: https://{name}/'"
+            )),
+        },
+    ]
+}
+
+/// A claim asked of `sh`.
+fn shell(script: String) -> Check {
+    Check::CommandSucceeds {
+        argv: vec!["sh".to_owned(), "-c".to_owned(), script],
+    }
+}

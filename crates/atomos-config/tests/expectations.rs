@@ -2701,6 +2701,7 @@ fn reachability_is_claimed_from_every_network_in_both_directions() {
             command: /usr/bin/thing
             isolated: false
             port: 9100
+            proxied: false
             reachable_from: [private]
         dns:
           upstream: [9.9.9.9, 149.112.112.112]
@@ -2722,7 +2723,7 @@ fn reachability_is_claimed_from_every_network_in_both_directions() {
     // A failure points at the line that named the network...
     assert_eq!(
         (reachable.origin.field.as_str(), reachable.origin.line),
-        ("services.reachable_from", Some(17))
+        ("services.reachable_from", Some(18))
     );
 
     let closed = expectations
@@ -2741,6 +2742,217 @@ fn reachability_is_claimed_from_every_network_in_both_directions() {
     assert_eq!(
         (closed.origin.field.as_str(), closed.origin.line),
         ("services.port", Some(16))
+    );
+}
+
+/// Three networks of the machine's own: `wiki` reached from private, `books`
+/// from lab -- the guests reach no site.
+const SITES: &str = indoc! {"
+    name: gw
+    domain: office.example.com
+    networks:
+      - name: private
+        role: provider
+        vlan: 140
+        address: 192.168.10.1/24
+      - name: lab
+        role: provider
+        vlan: 150
+        address: 192.168.20.1/24
+      - name: guests
+        role: provider
+        vlan: 160
+        address: 192.168.30.1/24
+    services:
+      - name: wiki
+        description: The wiki
+        command: /usr/bin/wiki
+        isolated: false
+        port: 8080
+        reachable_from: [private]
+      - name: books
+        description: The books
+        command: /usr/bin/books
+        isolated: false
+        port: 8081
+        reachable_from: [lab]
+    dns:
+      upstream: [9.9.9.9, 149.112.112.112]
+    vault:
+      unlock: passphrase
+"};
+
+#[test]
+fn a_site_is_claimed_on_443_from_its_networks_and_its_own_port_from_none() {
+    // Q-161: the site answers through Caddy on 443 where it may be reached;
+    // 443 answers nothing where no site may be; and the site's own port is
+    // the loopback's, closed everywhere. Where 443 is open for another site,
+    // Caddy keeps this one by its clients' addresses, which no port shows.
+    let expectations = derive(&config(SITES));
+    let claimed = |id: &str| {
+        expectations
+            .iter()
+            .find(|e| e.id == id)
+            .unwrap_or_else(|| panic!("{id} is claimed"))
+    };
+    let reachable = claimed("services:reachable/wiki/from/private");
+    assert_eq!(
+        reachable.check,
+        Check::PortReachableFrom {
+            network: "private".to_owned(),
+            on: "private".to_owned(),
+            port: Port::tcp(443),
+        }
+    );
+    assert_eq!(
+        (reachable.origin.field.as_str(), reachable.origin.line),
+        ("services.reachable_from", Some(22))
+    );
+    let closed = claimed("services:closed/wiki/from/guests");
+    assert_eq!(
+        closed.check,
+        Check::PortNotReachableFrom {
+            network: "guests".to_owned(),
+            on: "guests".to_owned(),
+            port: Port::tcp(443),
+        }
+    );
+    assert_eq!(
+        (closed.origin.field.as_str(), closed.origin.line),
+        ("services.port", Some(21))
+    );
+    for network in ["private", "lab", "guests"] {
+        assert_eq!(
+            claimed(&format!("services:port_closed/wiki/from/{network}")).check,
+            Check::PortNotReachableFrom {
+                network: network.to_owned(),
+                on: network.to_owned(),
+                port: Port::tcp(8080),
+            }
+        );
+    }
+    // Neither half from the lab, where 443 answers for the books.
+    for id in [
+        "services:reachable/wiki/from/lab",
+        "services:closed/wiki/from/lab",
+    ] {
+        assert!(!expectations.iter().any(|e| e.id == id), "{id}");
+    }
+}
+
+#[test]
+fn every_site_is_claimed_served_through_caddy_which_is_confined() {
+    let expectations = derive(&config(SITES));
+    let ids: BTreeSet<&str> = expectations.iter().map(|e| e.id.as_str()).collect();
+    for site in ["wiki", "books"] {
+        for claim in ["serves", "headers", "tls13_only", "redirects"] {
+            let id = format!("sites:{claim}/{site}");
+            assert!(ids.contains(id.as_str()), "{id} in {ids:?}");
+        }
+    }
+    for id in [
+        "sites:admin_closed",
+        "sites:no_http3",
+        "hardening:confined/caddy.service",
+        "hardening:running/caddy.service",
+    ] {
+        assert!(ids.contains(id), "{id} in {ids:?}");
+    }
+    // Asked by name, with the vault's root, and pointed at the port that
+    // makes the service a site.
+    let serves = expectations
+        .iter()
+        .find(|e| e.id == "sites:serves/wiki")
+        .expect("claimed");
+    let Check::CommandSucceeds { argv } = &serves.check else {
+        panic!("{serves:?}");
+    };
+    for said in [
+        "Host: wiki.office.example.com",
+        "-servername wiki.office.example.com",
+        "-CAfile /run/credentials/caddy.service/ca_root.pem",
+        "-verify_return_error",
+    ] {
+        assert!(argv[2].contains(said), "{said} in {}", argv[2]);
+    }
+    assert_eq!(
+        (serves.origin.field.as_str(), serves.origin.line),
+        ("services.port", Some(21))
+    );
+    // Said in so many words, the claims point there.
+    let said = derive(&config(
+        &SITES.replace("    port: 8080\n", "    port: 8080\n    proxied: true\n"),
+    ));
+    let serves = said
+        .iter()
+        .find(|e| e.id == "sites:serves/wiki")
+        .expect("claimed");
+    assert_eq!(
+        (serves.origin.field.as_str(), serves.origin.line),
+        ("services.proxied", Some(22))
+    );
+    let measured = expectations
+        .iter()
+        .find(|e| e.id == "hardening:confined/caddy.service")
+        .expect("measured");
+    assert_eq!(
+        measured.check,
+        Check::CommandSucceeds {
+            argv: [
+                "systemd-analyze",
+                "security",
+                &format!(
+                    "--threshold={}",
+                    atomos_config::expectations::SITES_EXPOSURE
+                ),
+                "caddy.service",
+            ]
+            .map(str::to_owned)
+            .to_vec()
+        }
+    );
+    // No site, nothing of Caddy's: a port opened as it is.
+    let none = derive(&config(
+        &SITES
+            .replace("    port: 8080\n", "    port: 8080\n    proxied: false\n")
+            .replace("    port: 8081\n", "    port: 8081\n    proxied: false\n")
+            .replace("vault:\n  unlock: passphrase\n", ""),
+    ));
+    assert!(
+        !none
+            .iter()
+            .any(|e| e.id.starts_with("sites:") || e.id.ends_with("/caddy.service")),
+        "{none:?}"
+    );
+}
+
+#[test]
+fn a_site_whose_vault_a_tpm_opens_is_said_to_be_not_built() {
+    // The vault is not opened at boot until the installer seals it to the
+    // machine, and Caddy is given its CA from it: what the machine cannot do
+    // yet is said so of, rather than failed.
+    let expectations = derive(&config(
+        &SITES.replace("  unlock: passphrase\n", "  unlock: tpm\n"),
+    ));
+    let caddy: Vec<_> = expectations
+        .iter()
+        .filter(|e| e.id.starts_with("sites:") || e.id == "hardening:running/caddy.service")
+        .collect();
+    assert_eq!(caddy.len(), 4 * 2 + 2 + 1, "{caddy:?}");
+    for claim in caddy {
+        let Check::Unbuilt { why, .. } = &claim.check else {
+            panic!("{claim:?}");
+        };
+        assert!(why.contains("installer"), "{why}");
+    }
+    // What Caddy is held to is the unit's, running or not.
+    let measured = expectations
+        .iter()
+        .find(|e| e.id == "hardening:confined/caddy.service")
+        .expect("measured");
+    assert!(
+        matches!(measured.check, Check::CommandSucceeds { .. }),
+        "{measured:?}"
     );
 }
 

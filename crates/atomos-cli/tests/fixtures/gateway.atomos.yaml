@@ -86,12 +86,16 @@ ssh:
     - name: ada
       keys: declared
 
+# Last in the file: the prober's run adds a site to it, with the vault the
+# internal CA's root is in (Q-161) -- which the image `atomos test` boots has
+# none of, so this service's port is opened as it is.
 services:
   - name: web
     description: Pages for the private network alone
     command: /usr/bin/busybox httpd -f -p 8080 -h /srv
     isolated: false
     port: 8080
+    proxied: false
     reachable_from: [private]
   # One that reaches no network at all, as an account of its own.
   - name: tidy

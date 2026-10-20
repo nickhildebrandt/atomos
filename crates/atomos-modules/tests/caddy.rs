@@ -1,0 +1,359 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! `caddy` (Q-161): what the build writes for the sites, read back by what
+//! reads it -- the keyring its table, Caddy its file -- and, in a namespace of
+//! the oracle's own, Caddy serving every site as the claims say: each claim
+//! held, broken by its own breaker, and held again once mended.
+
+mod base;
+
+use std::fmt::Write as _;
+use std::os::unix::fs::PermissionsExt as _;
+use std::path::Path;
+use std::time::SystemTime;
+
+use atomos_config::expectations::{self, Breaker, Check};
+use atomos_config::schema::vault::{
+    CA_ROOT_CERTIFICATE, CA_SERVERS_CERTIFICATE, CA_SERVERS_KEY, GIVE,
+};
+use atomos_keyring::credentials::Table;
+use atomos_vault::authority::{ENTRY, Root};
+use atomos_vault::{Cost, Vault};
+use base::built;
+use secrecy::ExposeSecret as _;
+
+/// Two networks of the machine's own: `wiki` reached from private, `books`
+/// from both, and a database whose port is opened as it is.
+const SITES: &str = "name: gw\ndomain: office.example.com\nnetworks:\n  - name: private\n    \
+     role: provider\n    vlan: 10\n    address: 192.168.10.1/24\n  - name: lab\n    \
+     role: provider\n    vlan: 20\n    address: 192.168.20.1/24\ndns:\n  upstream: [9.9.9.9, \
+     149.112.112.112]\nservices:\n  - name: wiki\n    description: The wiki\n    \
+     command: /usr/bin/wiki\n    isolated: false\n    port: 8080\n    \
+     reachable_from: [private]\n  - name: books\n    description: The books\n    \
+     command: /usr/bin/books\n    isolated: false\n    port: 8081\n    \
+     reachable_from: [private, lab]\n  - name: postgres\n    description: The database\n    \
+     command: /usr/bin/postgres\n    isolated: false\n    port: 5432\n    proxied: false\n    \
+     reachable_from: [private]\nvault:\n  unlock: passphrase\n";
+
+const CADDYFILE: &str = "/etc/caddy/Caddyfile";
+const TABLE: &str = "/etc/atomos/credentials.d/caddy";
+const DROP_IN: &str = "/etc/systemd/system/caddy.service.d/20-atomos-ca.conf";
+
+fn text(image: &atomos_modulekit::Rootfs, path: &str) -> String {
+    String::from_utf8(
+        image
+            .read(path)
+            .unwrap_or_else(|| panic!("{path} is written"))
+            .to_vec(),
+    )
+    .expect("text")
+}
+
+/// The block of the Caddyfile that serves `name`.
+fn block<'a>(caddyfile: &'a str, name: &str) -> &'a str {
+    let start = caddyfile
+        .find(&format!("\n{name} {{\n"))
+        .unwrap_or_else(|| panic!("{name} is served:\n{caddyfile}"));
+    let end = caddyfile[start..]
+        .find("\n}\n")
+        .map_or(caddyfile.len(), |end| start + end + 3);
+    &caddyfile[start..end]
+}
+
+#[test]
+fn each_site_is_served_from_its_own_networks_and_a_port_that_is_none_is_not() {
+    let built = built(SITES);
+    assert!(built.installs("caddy"));
+    let caddyfile = text(&built.image, CADDYFILE);
+    for line in [
+        "\tadmin off\n",
+        "\tskip_install_trust\n",
+        "\t\tissuer internal\n",
+        "\t\tprotocols tls1.3\n",
+        "\t\t\t\tcert {$CREDENTIALS_DIRECTORY}/ca_servers.pem\n",
+        "\t\t-Server\n",
+        "\t\tprotocols h1 h2\n",
+    ] {
+        assert!(caddyfile.contains(line), "{line:?} in:\n{caddyfile}");
+    }
+    // The wiki refuses the lab's clients, whom 443 is open to for the books.
+    let wiki = block(&caddyfile, "wiki.office.example.com");
+    for line in [
+        "\timport atomos\n",
+        "\t@elsewhere remote_ip 192.168.20.0/24\n\tabort @elsewhere\n",
+        "\treverse_proxy 127.0.0.1:8080\n",
+    ] {
+        assert!(wiki.contains(line), "{line:?} in:\n{wiki}");
+    }
+    let books = block(&caddyfile, "books.office.example.com");
+    assert!(
+        books.contains("\treverse_proxy 127.0.0.1:8081\n"),
+        "{books}"
+    );
+    assert!(!books.contains("@elsewhere"), "reached from both:\n{books}");
+    assert!(!caddyfile.contains("5432"), "{caddyfile}");
+}
+
+#[test]
+fn caddy_is_given_the_ca_the_keyring_issues_and_nothing_else() {
+    let built = built(SITES);
+    // The keyring reads the table the build wrote, and gives Caddy what it
+    // says, by the names the Caddyfile reads.
+    let mut table = Table::default();
+    table
+        .read(TABLE, &text(&built.image, TABLE))
+        .expect("the keyring reads it");
+    let given = [
+        ("ca_root.pem", CA_ROOT_CERTIFICATE),
+        ("ca_servers.pem", CA_SERVERS_CERTIFICATE),
+        ("ca_servers.key", CA_SERVERS_KEY),
+    ];
+    for (credential, entry) in given {
+        assert_eq!(table.given("caddy.service", credential), Some(entry));
+    }
+    assert_eq!(table.entries_given().count(), given.len());
+    assert_eq!(
+        built.image.entry(TABLE).expect("written").mode & 0o777,
+        0o600
+    );
+    let drop_in = text(&built.image, DROP_IN);
+    for line in [
+        "Requires=atomos-keyring.service\n".to_owned(),
+        "After=atomos-keyring.service\n".to_owned(),
+    ]
+    .into_iter()
+    .chain(
+        given
+            .iter()
+            .map(|(credential, _)| format!("LoadCredential={credential}:{GIVE}\n")),
+    ) {
+        assert!(drop_in.contains(&line), "{line:?} in:\n{drop_in}");
+    }
+    // And the keyring issues each from the root a vault holds.
+    let issued = atomos_keyring::issue::issued(&table, &vault(), SystemTime::now())
+        .expect("issued from the root");
+    for (_, entry) in given {
+        assert!(issued.contains_key(entry), "{entry}");
+    }
+}
+
+#[test]
+fn a_machine_whose_ports_are_no_sites_has_no_caddy() {
+    let built = built(
+        &SITES
+            .replace("    port: 8080\n", "    port: 8080\n    proxied: false\n")
+            .replace("    port: 8081\n", "    port: 8081\n    proxied: false\n")
+            .replace("vault:\n  unlock: passphrase\n", ""),
+    );
+    assert!(!built.installs("caddy"));
+    for path in [CADDYFILE, TABLE, DROP_IN] {
+        assert!(!built.image.exists(path), "{path}");
+    }
+}
+
+/// A vault holding a root for the domain, as `atomos vault ca` makes it.
+fn vault() -> Vault {
+    let passphrase = atomos_vault::random_passphrase().expect("a passphrase");
+    let mut vault = Vault::create(&passphrase, Cost::FLOOR).expect("a vault");
+    let root = Root::made("gw", "office.example.com", SystemTime::now()).expect("a root");
+    vault
+        .put(ENTRY, &root.entry().expect("written"))
+        .expect("held");
+    vault
+}
+
+// --- the oracle -----------------------------------------------------------
+
+/// A directory of its own, gone again afterwards.
+struct Scratch(std::path::PathBuf);
+
+impl Drop for Scratch {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+/// What stands in for systemd in the namespace: `systemctl` starts, stops and
+/// restarts Caddy and the services behind it, each waited for until it
+/// answers; `systemd-run` starts what the admin endpoint's breaker listens
+/// with.
+const SYSTEMCTL: &str = r#"#!/bin/sh
+D=$(dirname "$(dirname "$0")")
+gone() { [ -f "$D/$1.pid" ] && kill "$(cat "$D/$1.pid")" 2>/dev/null; rm -f "$D/$1.pid"; }
+listens() { grep -qi ":$(printf '%04X' "$1") 00000000:0000 0A" /proc/net/tcp; }
+case "$1" in
+reset-failed) exit 0 ;;
+is-active) [ -f "$D/$3.pid" ] && kill -0 "$(cat "$D/$3.pid")" 2>/dev/null ;;
+stop) gone "$2" ;;
+start)
+  port=$(cat "$D/ports/$2")
+  python3 -m http.server --bind 127.0.0.1 --directory "$D/www" "$port" > "$D/$2.log" 2>&1 &
+  echo $! > "$D/$2.pid"
+  n=0; until listens "$port" || [ $n -ge 50 ]; do sleep 0.1; n=$((n + 1)); done ;;
+restart)
+  gone caddy.service
+  n=0; while listens 443 && [ $n -lt 50 ]; do sleep 0.1; n=$((n + 1)); done
+  caddy run --config "$D/Caddyfile" --adapter caddyfile >> "$D/caddy.log" 2>&1 &
+  echo $! > "$D/caddy.service.pid"
+  for name in $(cat "$D/names"); do
+    n=0
+    until openssl s_client -connect 127.0.0.1:443 -servername "$name" -CAfile "$D/creds/ca_root.pem" \
+      -verify_return_error < /dev/null > /dev/null 2>&1 || [ $n -ge 100 ]; do
+      sleep 0.1; n=$((n + 1))
+    done
+  done ;;
+esac
+"#;
+
+const SYSTEMD_RUN: &str = r#"#!/bin/sh
+D=$(dirname "$(dirname "$0")")
+unit=$(printf '%s\n' "$@" | sed -n 's/^--unit=//p')
+port=$(printf '%s\n' "$@" | sed -n 's|^tcp/||p')
+python3 -m http.server --bind 127.0.0.1 "$port" > "$D/$unit.log" 2>&1 &
+echo $! > "$D/$unit.service.pid"
+sleep 1
+"#;
+
+/// Each claim held, broken, and mended: a line of its id and the three.
+const RUN: &str = r#"D=$1
+ip link set lo up
+export HOME="$D/home" XDG_DATA_HOME="$D/home/data" XDG_CONFIG_HOME="$D/home/config"
+export CREDENTIALS_DIRECTORY="$D/creds" PATH="$D/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+for service in $(ls "$D/ports"); do systemctl start "$service"; done
+systemctl restart caddy.service
+asked() { if sh -c "$(cat "$1/check")" > "$1/$2.out" 2>&1; then echo held; else echo failed; fi; }
+for claim in "$D"/claims/*; do
+  held=$(asked "$claim" held)
+  sh -c "$(cat "$claim/breaks")" > /dev/null 2>&1
+  broken=$(asked "$claim" broken)
+  sh -c "$(cat "$claim/mends")" > /dev/null 2>&1
+  mended=$(asked "$claim" mended)
+  echo "$(cat "$claim/id") $held $broken $mended"
+done
+"#;
+
+/// `contents` written at `path`, with `mode`.
+fn write(path: &Path, contents: &str, mode: u32) {
+    std::fs::write(path, contents).expect("written");
+    std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode)).expect("its mode");
+}
+
+/// What Caddy is given, as the keyring gives it, into `creds`: issued from the
+/// vault's root for each credential the build's table names.
+fn given(image: &atomos_modulekit::Rootfs, creds: &Path) {
+    let table_text = text(image, TABLE);
+    let mut table = Table::default();
+    table
+        .read(TABLE, &table_text)
+        .expect("the keyring reads it");
+    let issued = atomos_keyring::issue::issued(&table, &vault(), SystemTime::now())
+        .expect("issued from the root");
+    for line in table_text.lines().filter(|line| line.starts_with("give\t")) {
+        let credential = line.split('\t').nth(2).expect("a credential");
+        let entry = table
+            .given("caddy.service", credential)
+            .expect("given to Caddy");
+        let bytes = issued.get(entry).expect("issued").expose_secret();
+        write(
+            &creds.join(credential),
+            std::str::from_utf8(bytes).expect("PEM"),
+            0o600,
+        );
+    }
+}
+
+/// Every claim about the sites of `config`, written under `d/claims` with
+/// the machine's paths the oracle's: each one's id, check, breaker and mend.
+fn claims_in(d: &Path, config: &atomos_config::Config) -> Vec<String> {
+    let here = |script: &str| {
+        script
+            .replace(CADDYFILE, &d.join("Caddyfile").display().to_string())
+            .replace(
+                "/run/credentials/caddy.service/",
+                &format!("{}/", d.join("creds").display()),
+            )
+    };
+    let claims: Vec<_> = expectations::derive(config)
+        .into_iter()
+        .filter(|claim| claim.id.starts_with("sites:"))
+        .collect();
+    assert_eq!(claims.len(), 4 * 2 + 2, "{claims:?}");
+    for (index, claim) in claims.iter().enumerate() {
+        let Check::CommandSucceeds { argv } = &claim.check else {
+            panic!("{claim:?}");
+        };
+        let Breaker::Commands { breaks, mends } = &claim.breaker else {
+            panic!("{claim:?}");
+        };
+        let at = d.join("claims").join(format!("{index:02}"));
+        std::fs::create_dir_all(&at).expect("a directory");
+        write(&at.join("id"), &claim.id, 0o644);
+        write(&at.join("check"), &here(&argv[2]), 0o644);
+        write(&at.join("breaks"), &here(breaks), 0o644);
+        write(&at.join("mends"), &here(mends), 0o644);
+    }
+    claims.into_iter().map(|claim| claim.id).collect()
+}
+
+#[test]
+#[ignore = "an oracle: needs caddy, openssl, python3 and unshare, and the mechanism stage runs it"]
+fn caddy_serves_every_site_as_its_claims_say_and_each_breaker_breaks_its_claim() {
+    let built = built(SITES);
+    let directory =
+        Scratch(std::env::temp_dir().join(format!("atomos-caddy-{}", std::process::id())));
+    let d = &directory.0;
+    let _ = std::fs::remove_dir_all(d);
+    for sub in ["bin", "creds", "www", "ports", "claims", "home"] {
+        std::fs::create_dir_all(d.join(sub)).expect("a directory");
+    }
+    write(&d.join("Caddyfile"), &text(&built.image, CADDYFILE), 0o644);
+    write(&d.join("bin/systemctl"), SYSTEMCTL, 0o755);
+    write(&d.join("bin/systemd-run"), SYSTEMD_RUN, 0o755);
+    write(&d.join("www/index.html"), "a site\n", 0o644);
+    given(&built.image, &d.join("creds"));
+
+    // The sites' names, and the port behind each, for the stand-ins.
+    let config = atomos_config::parse("caddy.yaml", SITES).expect("parses");
+    let mut names = String::new();
+    for service in config.services.iter().filter(|service| service.site()) {
+        let _ = writeln!(names, "{}", service.site_name("office.example.com"));
+        write(
+            &d.join("ports")
+                .join(format!("{}.service", service.name.value)),
+            &service.port.as_ref().expect("a port").value.to_string(),
+            0o644,
+        );
+    }
+    write(&d.join("names"), &names, 0o644);
+    let claims = claims_in(d, &config);
+
+    let out = std::process::Command::new("unshare")
+        .args([
+            "--map-root-user",
+            "--net",
+            "--mount",
+            "--pid",
+            "--fork",
+            "--kill-child",
+            "--mount-proc",
+            "sh",
+            "-c",
+            RUN,
+            "run",
+        ])
+        .arg(d)
+        .output()
+        .expect("unshare runs");
+    let said = String::from_utf8_lossy(&out.stdout).into_owned();
+    let mut expected = String::new();
+    for id in &claims {
+        let _ = writeln!(expected, "{id} held failed held");
+    }
+    assert_eq!(
+        said,
+        expected,
+        "{}\ncaddy said:\n{}",
+        String::from_utf8_lossy(&out.stderr),
+        std::fs::read_to_string(d.join("caddy.log")).unwrap_or_default()
+    );
+}

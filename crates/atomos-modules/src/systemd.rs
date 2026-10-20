@@ -1593,6 +1593,10 @@ pub struct Changed<'a> {
     /// starts it: the credential's name, and where it is read from — a file,
     /// or a socket that answers with it.
     pub credentials: &'a [(&'a str, &'a str)],
+    /// What its processes find in their environment beside what systemd sets
+    /// for them: a variable's name, and its value -- one word, never a
+    /// secret, which a credential is for.
+    pub environment: &'a [(&'a str, &'a str)],
 }
 
 /// Whether `unit` is a unit's name as systemd spells one.
@@ -1661,7 +1665,27 @@ fn unsayable_change(changed: &Changed<'_>) -> Option<String> {
             ));
         }
     }
+    if let Some((name, value)) = changed.environment.iter().find(|(name, value)| {
+        !variable_name(name)
+            || value.is_empty()
+            || value
+                .chars()
+                .any(|c| c.is_whitespace() || c.is_control() || "\"'\\$%".contains(c))
+    }) {
+        return Some(format!(
+            "the environment's {name:?}={value:?} cannot be written: a name of letters, digits \
+             and underscores, and a value of one word without quotes, a backslash, `$` or `%`"
+        ));
+    }
     unloadable(changed.credentials.iter().copied())
+}
+
+/// Whether `name` is a variable's name a unit's `Environment=` can set.
+fn variable_name(name: &str) -> bool {
+    name.chars()
+        .next()
+        .is_some_and(|first| first.is_ascii_alphabetic() || first == '_')
+        && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
 }
 
 /// What a `LoadCredential=` line cannot say, of the credentials given: a
@@ -1729,7 +1753,11 @@ pub fn change(rootfs: &mut Rootfs, changed: &Changed<'_>) -> Result<(), Error> {
             let _ = writeln!(out, "After={}", changed.after.join(" "));
         }
     }
-    if !changed.start.is_empty() || !changed.then.is_empty() || !changed.credentials.is_empty() {
+    if !changed.start.is_empty()
+        || !changed.then.is_empty()
+        || !changed.credentials.is_empty()
+        || !changed.environment.is_empty()
+    {
         out.push_str("[Service]\n");
         if !changed.start.is_empty() {
             out.push_str("ExecStart=\n");
@@ -1740,6 +1768,9 @@ pub fn change(rootfs: &mut Rootfs, changed: &Changed<'_>) -> Result<(), Error> {
         }
         for (name, source) in changed.credentials {
             let _ = writeln!(out, "LoadCredential={name}:{}", source.replace('%', "%%"));
+        }
+        for (name, value) in changed.environment {
+            let _ = writeln!(out, "Environment={name}={value}");
         }
     }
 

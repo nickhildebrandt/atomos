@@ -718,6 +718,21 @@ impl Config {
                 entry: format!("wireguard_{}", access.network.value).into(),
             });
         }
+        // The internal CA's root, which `atomos vault ca` puts in the vault
+        // and the keyring issues every site's intermediate from (Q-201): read
+        // for the first site, whose port makes it one.
+        if let Some(port) = self
+            .services
+            .iter()
+            .find(|service| service.site())
+            .and_then(|service| service.port.as_ref())
+        {
+            out.push(Reference {
+                field: "services.port",
+                at: at(port),
+                entry: vault::CA_ROOT.into(),
+            });
+        }
         out
     }
 }

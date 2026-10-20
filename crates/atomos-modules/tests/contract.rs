@@ -270,6 +270,24 @@ const ROWS: &[Row] = &[
         faults: Yet,
     },
     Row {
+        id: "caddy",
+        oracle: Tests(&[
+            "caddy_serves_every_site_as_its_claims_say_and_each_breaker_breaks_its_claim",
+            "systemd_analyze_scores_every_hardened_daemon_under_its_ceiling",
+        ]),
+        scenario: Tests(&[
+            "a_virtual_machine_opens_its_vault_from_its_hypervisor",
+            "a_prober_asks_a_gateway_what_only_its_networks_can_answer",
+        ]),
+        // The service behind a site stopped and the answer asked, Caddy
+        // restarted on a file that offers what it must not: in the oracle,
+        // and by the breaking run of the vaulted machine.
+        faults: Tests(&[
+            "caddy_serves_every_site_as_its_claims_say_and_each_breaker_breaks_its_claim",
+            "a_virtual_machine_opens_its_vault_from_its_hypervisor",
+        ]),
+    },
+    Row {
         id: "keyring",
         oracle: Tests(&[
             "debian_says_the_keyring_s_libraries_come_with_the_packages_its_module_installs",

@@ -110,6 +110,10 @@ entries! {
     /// machine: on a wire, the switch decides (Q-199).
     CLIENTS_ISOLATED_ON_A_WIRE = "clients-isolated-on-a-wire", Security, true,
         "Isolated clients on a wire reach each other through the switch";
+    /// A site served with the internal CA's certificate, which every device
+    /// has to be told to trust (Q-202).
+    INTERNAL_CERTIFICATE = "internal-certificate", Security, true,
+        "A site is served with a certificate of the internal CA";
     /// `dns.dnssec: false`: answers passed on unchecked (Q-151, Q-220).
     DNS_WITHOUT_DNSSEC = "dns-without-dnssec", Security, true,
         "Names are passed on without their signatures checked";

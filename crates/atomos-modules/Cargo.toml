@@ -22,9 +22,13 @@ atomos-engine = { version = "0.1.0", path = "../atomos-engine" }
 # The libraries the keyring is linked against, which the keyring module's
 # oracle asks Debian about: held in one place with the program's own test.
 atomos-keyring = { version = "0.1.0", path = "../atomos-keyring" }
+# The vault the internal CA's root is in, which the keyring issues Caddy's
+# intermediate from: the caddy module's oracle runs Caddy with what it gives.
+atomos-vault = { version = "0.1.0", path = "../atomos-vault" }
 # The network test fetches what a build gives its package steps (§15.5) the
 # way a build does: through the archive client.
 atomos-oci = { version = "0.1.0", path = "../atomos-oci" }
+secrecy = "0.10.3"
 serde_json = "1.0.145"
 
 [[test]]

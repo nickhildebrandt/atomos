@@ -548,7 +548,11 @@ machine runs.
   reachable from outside warns loudly.
 - **Web services go through Caddy** as `<name>.<domain>` on 443, 80
   redirecting, their own port closed (Q-161). `proxied: false` is for a
-  service of the user's own that does not speak HTTP.
+  service of the user's own that does not speak HTTP. **Built**
+  ([`caddy`](../modules/caddy.md)): every service on a port is a site, with a
+  certificate of the internal CA, TLS 1.3 alone, kept to its own networks, the
+  machine's resolver answering its name on each; a port, 443 and 80 included,
+  is one listener's.
 - **The user's own HTTP software reachable without the proxy warns, on every
   network**, pointing at the proxy (Q-200). Another own service reachable only
   on internal networks does not warn; reachable from the internet, it does.
@@ -600,8 +604,9 @@ machine runs.
   and forget it**: everything sustains itself where it can, and that is tested.
   **Built**: the root, its certificate and its key in the vault as `ca_root`;
   the keyring issues the servers' intermediate from it at every start, for the
-  units a table gives it to; `--renew`. The claim comes with Caddy, the first
-  unit given it ([the plan](reverse-proxy.md)).
+  units a table gives it to; `--renew`; and Caddy, the first unit given it,
+  serves every site with it ([the plan](reverse-proxy.md)). The claim sixty
+  days before the root ends is the plan's last step.
 - **Key strength** (Q-202): Secure Boot RSA-2048 — UEFI obliges firmware to
   that size only, and a larger one can keep a machine from booting; the
   internal CA P-384 instead of P-256; TLS 1.3 only for Caddy and PostgreSQL;

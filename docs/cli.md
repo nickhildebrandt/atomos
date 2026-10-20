@@ -90,9 +90,9 @@ Validate examples/office-gateway.atomos.yaml · 6 steps
 │ Description   Gateway and app host for the Berlin office                                         │
 │ Packages      3                                                                                  │
 │ Users         1                                                                                  │
-│ Expectations  190                                                                                │
-│ Build steps   25                                                                                 │
-│ Secrets       1 named; no vault at examples/office-gateway.atomos.vault                          │
+│ Expectations  200                                                                                │
+│ Build steps   26                                                                                 │
+│ Secrets       2 named; no vault at examples/office-gateway.atomos.vault                          │
 │ Vault         opened by the TPM, sealed by the installer to this machine's boot measurements     │
 ├─ Decisions ──────────────────────────────────────────────────────────────────────────────────────┤
 │ resolver     this machine, on the loopback   because it serves private                           │
@@ -109,8 +109,13 @@ Validate examples/office-gateway.atomos.yaml · 6 steps
 │              ptbtime4.ptb.de,                each of PTB's and Netnod's, which keep Germany's    │
 │              sth1.nts.netnod.se,             and Sweden's legal time, so that one that lies is   │
 │              sth2.nts.netnod.se, over NTS    outvoted                                            │
+│ sites        intranet.office.example.com on  because each is a service on a port, which no       │
+│              443 through Caddy, 80           network reaches itself, and none says `proxied:     │
+│              redirecting, with certificates  false`                                              │
+│              of the internal CA                                                                  │
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘
 note: the secrets' names would be checked against a vault without a passphrase; `atomos vault init examples/office-gateway.atomos.yaml` makes one
+note: warning[internal-certificate] is acknowledged: the office's laptops are given ca-root.crt by their management
 warning[unbuilt-storage-pools]: storage is not built yet: each subvolume is mounted from its pool, and no pool is made or encrypted yet, so each mount fails at boot, a service that keeps its state there does not start and the journal stays in memory; making the pool is the installer phase
 warning[unbuilt-network-ports]: networks is not built yet: a network without `port:` does not come up: which socket it is on is the machine's settings', written by the installer, which is not built -- `--settings` builds the image for one machine whose wiring is known
 warning[unbuilt-vault-at-boot]: vault: references is not built yet: the vault is not opened at boot: a TPM opens what the installer seals to it, and the installer is not built
@@ -364,7 +369,7 @@ Build examples/office-gateway.atomos.yaml · 43 steps
 │ Root filesystem  18921 paths, 237.8 MiB (249360384 bytes)                                        │
 │ Boot image       272.5 MiB (285754368 bytes)                                                     │
 │ Took             1 min 25 s                                                                      │
-│ Secrets          1 named; no vault at examples/office-gateway.atomos.vault                       │
+│ Secrets          2 named; no vault at examples/office-gateway.atomos.vault                       │
 │ Vault            opened by the TPM, sealed by the installer to this machine's boot measurements  │
 ├─ Decisions ──────────────────────────────────────────────────────────────────────────────────────┤
 │ resolver     this machine, on the loopback   because it serves private                           │
@@ -381,12 +386,17 @@ Build examples/office-gateway.atomos.yaml · 43 steps
 │              ptbtime4.ptb.de,                each of PTB's and Netnod's, which keep Germany's    │
 │              sth1.nts.netnod.se,             and Sweden's legal time, so that one that lies is   │
 │              sth2.nts.netnod.se, over NTS    outvoted                                            │
+│ sites        intranet.office.example.com on  because each is a service on a port, which no       │
+│              443 through Caddy, 80           network reaches itself, and none says `proxied:     │
+│              redirecting, with certificates  false`                                              │
+│              of the internal CA                                                                  │
 ├─ Files ──────────────────────────────────────────────────────────────────────────────────────────┤
 │ uki     272.5 MiB (285754368 bytes)  gw.efi                                                      │
 │ record                               gw.manifest.json                                            │
 │ sbom                                 gw.spdx.json                                                │
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘
 note: the secrets' names would be checked against a vault without a passphrase; `atomos vault init examples/office-gateway.atomos.yaml` makes one
+note: warning[internal-certificate] is acknowledged: the office's laptops are given ca-root.crt by their management
 warning[unbuilt-storage-pools]: storage is not built yet: each subvolume is mounted from its pool, and no pool is made or encrypted yet, so each mount fails at boot, a service that keeps its state there does not start and the journal stays in memory; making the pool is the installer phase
 warning[unbuilt-network-ports]: networks is not built yet: a network without `port:` does not come up: which socket it is on is the machine's settings', written by the installer, which is not built -- `--settings` builds the image for one machine whose wiring is known
 warning[unbuilt-vault-at-boot]: vault: references is not built yet: the vault is not opened at boot: a TPM opens what the installer seals to it, and the installer is not built
