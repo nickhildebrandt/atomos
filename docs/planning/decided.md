@@ -726,7 +726,11 @@ machine runs.
   and input.
 - **A kiosk as root is forbidden**; `kiosk.needs_root` goes (Q-226). **Built.**
 - **No restart on hotplug** (Q-231): what was there at boot counts; changed
-  hardware means a reboot, documented.
+  hardware means a reboot, documented. **Built** with the kiosk's own `/dev`:
+  new nodes of what it holds appear, a new kind of device does not.
+- **`PrivateDevices=yes`** for the kiosk: **Built** (Q-154). **Allow and deny
+  with wildcards**: **Built**, held to Chromium itself; `*.example.com` is the
+  domain and every name under it, Chromium's own meaning (Q-153, Q-194).
 
 ### The firewall
 

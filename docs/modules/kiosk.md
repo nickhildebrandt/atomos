@@ -355,6 +355,13 @@ with a keyboard has the other consoles, which nothing switches to.
 port, a HID or Bluetooth device, or a Cast screen does not get one.** The
 policy takes them away and there is no field to give them back.
 
+**What was there at boot is what it has** (Q-231). A keyboard, a mouse or a
+screen plugged in later is there — its node appears in `/dev/input` or
+`/dev/dri`, which the kiosk's own `/dev` holds whole — but a kind of device
+that was not there when the kiosk started is not, and nothing restarts the
+kiosk to look again: changed hardware is a reboot. A kiosk that restarted
+whenever something was plugged in would be one a passer-by can make blink.
+
 **A sound nobody started is not played.** Chromium's rule: no sound until
 somebody has touched the page. A muted video plays.
 
