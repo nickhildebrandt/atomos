@@ -6,10 +6,12 @@
 //!
 //! Signed here, on the machine that runs the test, because signing is
 //! cryptography and the prober's daemon links nothing: it serves the records
-//! it is handed and holds no key. The key is the run's own, Ed25519
-//! (algorithm 15, RFC 8080), made for it and thrown away with it; the image
-//! under test is told it as its one trust anchor, so what it validates is this
-//! world and nothing else.
+//! it is handed and holds no key. The key is the test world's, Ed25519
+//! (algorithm 15, RFC 8080), from a seed written below -- as the Secure Boot
+//! tests' snakeoil key is a key everybody has. A test image is made once and
+//! kept, so the key it trusts has to be the same at every run, and nothing
+//! else trusts it: only a test image carries its anchor, never one that ships
+//! (Q-169).
 //!
 //! Everything a validator asks of a zone is here: the names' addresses, the
 //! zone's own SOA, NS and DNSKEY, and an NSEC chain over every name, so that a
@@ -29,7 +31,15 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 pub const NAMES: &[(&str, Ipv4Addr)] = &[
     ("a.root-servers.net", Ipv4Addr::new(198, 41, 0, 4)),
     ("rebinding.example", Ipv4Addr::new(192, 168, 1, 5)),
+    (BOGUS, Ipv4Addr::new(192, 0, 2, 66)),
 ];
+
+/// A name the world serves with its signature broken: what a validating
+/// resolver refuses, and one that does not passes on (`dns:validates`).
+pub const BOGUS: &str = "bogus.example";
+
+/// The seed of the test world's key: 32 bytes, as Ed25519's are.
+const SEED: &[u8; 32] = b"atomos test world: trust nowhere";
 
 /// How long an answer may be kept: an hour, as the world's would be.
 const TTL: u32 = 3600;
@@ -83,14 +93,31 @@ struct Record {
     text: String,
 }
 
-/// The world, signed with a key made now, valid from a little before `now`
-/// to well after it.
+/// The world, signed with the test world's key, valid from a little before
+/// `now` to well after it.
+///
+/// # Errors
+///
+/// [`Error`] where OpenSSL could not read the key or sign with it.
+pub fn signed(now: SystemTime) -> Result<World, Error> {
+    signed_by(SEED, now)
+}
+
+/// What a validating dnsmasq in a test image is told to trust: the test
+/// world's key, as `trust-anchor=` writes it -- its tag, its algorithm and
+/// its SHA-256. Written out, as the key is: what its seed makes, which a test
+/// holds it to.
+pub const ANCHOR: &str =
+    "trust-anchor=.,24709,15,2,1440729e762bed55c164d0b2409230dd90c1efc1ab269fa085a423fe35979a45\n";
+
+/// The world, signed with the key `seed` makes: another world than the
+/// test's, for showing that a validator trusts one key and not another.
 ///
 /// # Errors
 ///
 /// [`Error`] where OpenSSL could not make the key or sign with it.
-pub fn signed(now: SystemTime) -> Result<World, Error> {
-    let key = openssl::pkey::PKey::generate_ed25519().map_err(failed("making the zone's key"))?;
+pub fn signed_by(seed: &[u8; 32], now: SystemTime) -> Result<World, Error> {
+    let key = key_of(seed)?;
     let public = key
         .raw_public_key()
         .map_err(failed("reading the zone's key"))?;
@@ -107,12 +134,24 @@ pub fn signed(now: SystemTime) -> Result<World, Error> {
     let mut zone = String::new();
     let mut master = String::new();
     for record in &records {
+        // The signature over the bogus name's address, broken in what the
+        // prober serves and honest in what the zone's checkers read: its last
+        // byte turned. Not the one over its NSEC, which proves other names
+        // are not there.
+        let mut data = record.data.clone();
+        if record.kind == RRSIG
+            && record.owner == format!("{BOGUS}.")
+            && data.starts_with(&A.to_be_bytes())
+            && let Some(last) = data.last_mut()
+        {
+            *last ^= 0xff;
+        }
         let _ = writeln!(
             zone,
             "{} {} {TTL} {}",
             record.owner,
             record.kind,
-            hex(&record.data)
+            hex(&data)
         );
         let _ = writeln!(
             master,
@@ -122,12 +161,28 @@ pub fn signed(now: SystemTime) -> Result<World, Error> {
             record.text
         );
     }
-    let digest = openssl::sha::sha256(&[wire("."), dnskey].concat());
     Ok(World {
         zone,
-        anchor: format!("trust-anchor=.,{tag},{ALGORITHM},2,{}\n", hex(&digest)),
+        anchor: anchored(&dnskey),
         master,
     })
+}
+
+/// The Ed25519 key `seed` is.
+fn key_of(seed: &[u8; 32]) -> Result<openssl::pkey::PKey<openssl::pkey::Private>, Error> {
+    openssl::pkey::PKey::private_key_from_raw_bytes(seed, openssl::pkey::Id::ED25519)
+        .map_err(failed("making the world's key"))
+}
+
+/// A trust anchor for the root, as dnsmasq's `trust-anchor=` writes one: the
+/// key's tag, its algorithm and the SHA-256 of the key (RFC 4034, 5).
+fn anchored(dnskey: &[u8]) -> String {
+    let digest = openssl::sha::sha256(&[&wire(".")[..], dnskey].concat());
+    format!(
+        "trust-anchor=.,{},{ALGORITHM},2,{}\n",
+        key_tag(dnskey),
+        hex(&digest)
+    )
 }
 
 /// What OpenSSL could not do, while doing `what`.
@@ -361,7 +416,9 @@ fn hex(bytes: &[u8]) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{A, NSEC, RRSIG, bitmap, canonical, key_tag, signed, wire};
+    use super::{
+        A, ANCHOR, BOGUS, NSEC, RRSIG, bitmap, canonical, key_tag, signed, signed_by, wire,
+    };
     use std::cmp::Ordering;
 
     #[test]
@@ -424,6 +481,8 @@ mod tests {
             ("a.root-servers.net.", "NSEC"),
             ("rebinding.example.", "A"),
             ("rebinding.example.", "NSEC"),
+            ("bogus.example.", "A"),
+            ("bogus.example.", "NSEC"),
         ] {
             assert!(
                 world
@@ -443,7 +502,8 @@ mod tests {
         }
         // The chain, in canonical order, back to the root.
         for (owner, next) in [
-            (".", "rebinding.example."),
+            (".", "bogus.example."),
+            ("bogus.example.", "rebinding.example."),
             ("rebinding.example.", "a.root-servers.net."),
             ("a.root-servers.net.", "."),
         ] {
@@ -461,11 +521,69 @@ mod tests {
             "{}",
             world.anchor
         );
+        // The test world's key, the same at every run, and another seed's
+        // another key.
+        assert_eq!(world.anchor, ANCHOR);
+        assert_ne!(
+            signed_by(&[7; 32], std::time::SystemTime::now())
+                .expect("signed")
+                .anchor,
+            world.anchor
+        );
         assert!(world.anchor.contains(",15,2,"), "{}", world.anchor);
         // What the prober is handed is the same records, a line each.
         assert_eq!(world.zone.lines().count(), world.master.lines().count());
         assert!(
             world.zone.lines().all(|line| line.split(' ').count() == 4),
+            "{}",
+            world.zone
+        );
+    }
+
+    #[test]
+    fn what_the_prober_is_handed_breaks_the_bogus_name_s_signature_and_nothing_else() {
+        // Every record the same, in the same order, but the one signature,
+        // which is the honest one with its last byte turned.
+        let world = signed(std::time::SystemTime::now()).expect("signed");
+        let served: Vec<&str> = world.zone.lines().collect();
+        let broken: Vec<&&str> = served
+            .iter()
+            .filter(|line| line.starts_with(&format!("{BOGUS}. {RRSIG} 3600 0001")))
+            .collect();
+        assert_eq!(broken.len(), 1, "{}", world.zone);
+        let honest = world
+            .master
+            .lines()
+            .find(|line| line.starts_with(&format!("{BOGUS}.\t3600\tIN\tRRSIG\tA ")))
+            .and_then(|line| line.rsplit(' ').next())
+            .and_then(|signature| openssl::base64::decode_block(signature).ok())
+            .expect("the honest signature");
+        let data = broken[0].rsplit(' ').next().expect("its data");
+        let last = u8::from_str_radix(&data[data.len() - 2..], 16).expect("hex");
+        assert_eq!(last, honest.last().expect("a signature") ^ 0xff);
+        assert_eq!(served.len(), world.master.lines().count());
+        // And the record the signature covers, as it was.
+        assert!(
+            served
+                .iter()
+                .any(|line| *line == format!("{BOGUS}. {A} 3600 c0000242")),
+            "{}",
+            world.zone
+        );
+        // Its NSEC's signature is the honest one, as it is in the zone file.
+        let honest_nsec = super::hex(
+            &world
+                .master
+                .lines()
+                .find(|line| line.starts_with(&format!("{BOGUS}.\t3600\tIN\tRRSIG\tNSEC ")))
+                .and_then(|line| line.rsplit(' ').next())
+                .and_then(|signature| openssl::base64::decode_block(signature).ok())
+                .expect("the NSEC's signature"),
+        );
+        assert!(
+            served.iter().any(|line| line
+                .starts_with(&format!("{BOGUS}. {RRSIG} 3600 {NSEC:04x}"))
+                && line.ends_with(&honest_nsec)),
             "{}",
             world.zone
         );

@@ -358,7 +358,10 @@ it, and `tagged` or `untagged`. What it could not stand up is
 `not asked:` and why, so that an unasked claim is never a pass.
 
 **The world's names are one zone at the root, signed for the run** (Q-151):
-`atomos test` makes an Ed25519 key, signs the names the claims ask about —
+`atomos test` signs the names the claims ask about with the test world's
+Ed25519 key — a key from a seed in atomos's source, as the Secure Boot tests'
+snakeoil key is, whose anchor only a test image carries (Q-169): every
+dnsmasq a test image may run is told it, in a file of the test's layer —
 their addresses, the zone's own SOA, NS and key, and an NSEC chain over every
 name — and hands the prober the records, a line each (`<owner> <type> <ttl>
 <data in hex>`), signatures among them. The daemon holds no key and signs
@@ -369,7 +372,10 @@ that is not there the SOA and the NSEC records that prove it. BIND's
 daemon answers from it — an address, a name that is not there, a type a name
 lacks, a name with nothing of its own above one that has — and refuses it
 under another key, and dnsmasq, the validator every machine runs, marks what
-it forwards authenticated and refuses it under another key.
+it forwards authenticated and refuses it under another key. One name,
+`bogus.example`, is served with the signature over its address broken, and
+both refuse it: what a validating machine refuses and one that does not
+validate passes on.
 
 Handed no claims, it is the world and nothing else — for a machine booted to
 break what it claims ([`atomos test --break`](../cli.md#breaking-what-it-claims)),

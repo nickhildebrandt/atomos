@@ -760,6 +760,13 @@ const BREAKERS: &str = "/usr/lib/atomos/breakers";
 /// The daemon's unit.
 const TESTD_UNIT: &str = "/etc/systemd/system/atomos-testd.service";
 
+/// Where each dnsmasq a machine may run reads a file of its own: the one
+/// atomos writes for the networks it serves, and NetworkManager's.
+const RESOLVERS: [&str; 2] = [
+    "/etc/dnsmasq.d/90-atomos-test-world.conf",
+    "/etc/NetworkManager/dnsmasq.d/90-atomos-test-world.conf",
+];
+
 /// A test's parts: the assertion daemon, the claims it answers and its unit
 /// -- an archive of their own, which the kernel unpacks beside the image's
 /// and `atomos-init` lays over the root before it enters it (Q-184).
@@ -774,6 +781,12 @@ const TESTD_UNIT: &str = "/etc/systemd/system/atomos-testd.service";
 /// reason, and because the hardening baseline is the wrong thing for it: a
 /// checker confined to what the hardening lets it see would be answering a
 /// different question from the one it was asked.
+///
+/// And the test world's trust anchor, for each dnsmasq the machine may run:
+/// what it validates in a test is the world the prober serves, signed by
+/// the test world's key, which only a test image trusts (Q-151, Q-169). Beside
+/// the root's own anchors, which the world the prober stands for does not
+/// sign with.
 ///
 /// # Errors
 ///
@@ -832,6 +845,17 @@ fn test_layer(
         ),
     ] {
         layer.add(&format!("{TEST_LAYER}{path}"), mode, content)?;
+    }
+    let anchor = format!(
+        "# Written by atomos for a test: the key of the world the prober serves.\n{}",
+        crate::world::ANCHOR
+    );
+    for path in RESOLVERS {
+        layer.add(
+            &format!("{TEST_LAYER}{path}"),
+            0o644,
+            Content::File(anchor.as_bytes().to_vec()),
+        )?;
     }
     // Where the image carries its vault: the test's copy of it, under the
     // run's own passphrase, root's alone as the image's own is.

@@ -563,6 +563,19 @@ mod tests {
             ),
         )
         .expect("a writable temporary directory");
+        // The bogus name, whose signature was broken on the way, is not.
+        let out = std::process::Command::new("delv")
+            .args(["@127.0.0.1", "-p", &port.to_string(), "-a"])
+            .arg(&anchors)
+            .args(["+root=.", atomos_engine::world::BOGUS, "A"])
+            .output()
+            .expect("delv runs");
+        let printed = String::from_utf8_lossy(&out.stdout).into_owned()
+            + &String::from_utf8_lossy(&out.stderr);
+        assert!(
+            !printed.contains("fully validated") && printed.contains("resolution failed"),
+            "{printed}"
+        );
         for (name, kind, said) in [
             ("a.root-servers.net", "A", "; fully validated"),
             ("rebinding.example", "A", "; fully validated"),
@@ -597,7 +610,8 @@ mod tests {
             assert!(printed.contains(said), "{name} {kind}: {printed}");
         }
         // And trusting another key, nothing is.
-        let other = atomos_engine::world::signed(std::time::SystemTime::now()).expect("signed");
+        let other = atomos_engine::world::signed_by(&[7; 32], std::time::SystemTime::now())
+            .expect("signed");
         let theirs = other
             .master
             .lines()
@@ -629,7 +643,8 @@ mod tests {
         // authenticated -- an address, and a name that is not there -- and
         // trusting another key it passes on nothing.
         let world = atomos_engine::world::signed(std::time::SystemTime::now()).expect("signed");
-        let other = atomos_engine::world::signed(std::time::SystemTime::now()).expect("signed");
+        let other = atomos_engine::world::signed_by(&[7; 32], std::time::SystemTime::now())
+            .expect("signed");
         let upstream = served(Zone::read(&world.zone).expect("read"));
         for (anchor, trusted) in [(&world.anchor, true), (&other.anchor, false)] {
             let port = std::net::UdpSocket::bind("127.0.0.1:0")
@@ -681,8 +696,11 @@ mod tests {
             };
             let address = asked("a.root-servers.net");
             let nowhere = asked("nowhere.invalid");
+            let bogus = asked(atomos_engine::world::BOGUS);
             let _ = dnsmasq.kill();
             let _ = dnsmasq.wait();
+            // The bogus name it refuses, whichever key it trusts.
+            assert!(bogus.contains("status: SERVFAIL"), "{bogus}");
             if trusted {
                 for (said, status) in [(&address, "NOERROR"), (&nowhere, "NXDOMAIN")] {
                     assert!(said.contains(&format!("status: {status}")), "{said}");
