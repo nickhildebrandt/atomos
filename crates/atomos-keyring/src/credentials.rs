@@ -53,6 +53,15 @@ impl Table {
             .map(String::as_str)
     }
 
+    /// The units given an entry `which` says yes to, each once.
+    pub fn units_given(&self, which: impl Fn(&str) -> bool) -> BTreeSet<&str> {
+        self.gives
+            .iter()
+            .filter(|(_, entry)| which(entry))
+            .map(|((unit, _), _)| unit.as_str())
+            .collect()
+    }
+
     /// Whether `unit` may keep `entry`.
     #[must_use]
     pub fn keeps(&self, unit: &str, entry: &str) -> bool {

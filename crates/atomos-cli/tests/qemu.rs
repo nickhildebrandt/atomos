@@ -1884,13 +1884,15 @@ const VAULTED_CLAIMS: &[&str] = &[
     "hardening:running/atomos-dyndns.service",
     // And the site: Caddy given the internal CA by the keyring, confined,
     // serving the wiki over a chain to the vault's root, TLS 1.3 alone, with
-    // its headers and its redirect, and nothing it was not asked to offer.
+    // its headers and its redirect, and nothing it was not asked to offer --
+    // the root lasting longer than sixty days.
     "sites:serves/wiki",
     "sites:headers/wiki",
     "sites:tls13_only/wiki",
     "sites:redirects/wiki",
     "sites:admin_closed",
     "sites:no_http3",
+    "sites:root_lasts",
     "hardening:confined/caddy.service",
     "hardening:running/caddy.service",
 ];

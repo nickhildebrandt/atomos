@@ -90,7 +90,7 @@ Validate examples/office-gateway.atomos.yaml · 6 steps
 │ Description   Gateway and app host for the Berlin office                                         │
 │ Packages      3                                                                                  │
 │ Users         1                                                                                  │
-│ Expectations  200                                                                                │
+│ Expectations  201                                                                                │
 │ Build steps   26                                                                                 │
 │ Secrets       2 named; no vault at examples/office-gateway.atomos.vault                          │
 │ Vault         opened by the TPM, sealed by the installer to this machine's boot measurements     │
@@ -240,7 +240,7 @@ secret has been typed too, rather than in the middle of a route.
 | `remove` | Take an entry out |
 | `list` | Show what is in it — **without a passphrase**, because the names are stored in the clear on purpose |
 | `wireguard <network>` | Make the server key of the WireGuard access to `network` (Q-132): its private half into the vault as `wireguard_<network>`, its public half — shown, and no secret — into the configuration's keys directory as `wireguard-<network>.pub`, where a peer configured by hand finds it. Once: every peer trusts it, so a second one is refused, saying how to start again |
-| `ca` | Make the internal CA's root (Q-134, as Q-201 changed it): ECDSA over P-384, ten years, for names under the instance's `domain` and no others. Its certificate and key into the vault as one entry, `ca_root`, from which [the keyring](boot/atomos-keyring.md) issues the intermediates at every boot; its certificate into the configuration's keys directory as `ca-root.crt`, what a device is given to trust. Once: a second is refused, as every device trusts the first — `--renew` makes one in its place before the old one ends, and every device has to trust the new one then. Names beginning `ca_` are the CA's, and `vault set` refuses them |
+| `ca` | Make the internal CA's root (Q-134, as Q-201 changed it): ECDSA over P-384, ten years, for names under the instance's `domain` and no others. Its certificate and key into the vault as one entry, `ca_root`, from which [the keyring](boot/atomos-keyring.md) issues the intermediates at every boot; its certificate into the configuration's keys directory as `ca-root.crt`, what a device is given to trust. Once: a second is refused, as every device trusts the first — `--renew` makes one in its place before the old one ends, which a machine that serves with it says every day from sixty days before ([the expiry watch](boot/atomos-keyring.md#the-expiry-watch)), and every device has to trust the new one then. Names beginning `ca_` are the CA's, and `vault set` refuses them |
 
 **There is no `get`**, and that is a decision rather than an omission: a command
 that prints secrets is one that ends up in a shell history, a terminal

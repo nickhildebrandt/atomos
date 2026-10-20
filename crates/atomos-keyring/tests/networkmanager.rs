@@ -10,10 +10,10 @@
 //! `GetSecrets`, as it does -- on the test's own thread, which waits on the
 //! bus for the keyring to register before it asks.
 
+mod common;
+
 use std::cell::RefCell;
 use std::collections::HashMap;
-use std::path::PathBuf;
-use std::process::{Child, Command, Stdio};
 use std::rc::Rc;
 use std::sync::{Arc, mpsc};
 use std::time::{Duration, Instant};
@@ -28,6 +28,8 @@ use dbus::channel::{MatchingReceiver as _, Sender as _};
 use dbus::message::MatchRule;
 use secrecy::SecretBox;
 
+use common::Bus;
+
 /// The profiles' uuids, as the table names them.
 const EXTERNAL: &str = "0f4e3c2a-1b2c-8d3e-9f40-112233445566";
 const OFFICE: &str = "0f4e3c2a-1b2c-8d3e-9f40-aabbccddeeff";
@@ -40,55 +42,6 @@ const AGENT_INTERFACE: &str = "org.freedesktop.NetworkManager.SecretAgent";
 /// How long anything here is waited for.
 const PATIENCE: Duration = Duration::from_secs(10);
 
-/// A bus of the test's own, gone when the test is.
-struct Bus {
-    daemon: Child,
-    directory: PathBuf,
-    address: String,
-}
-
-impl Bus {
-    fn start(name: &str) -> Self {
-        let directory =
-            std::env::temp_dir().join(format!("atomos-keyring-{name}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&directory);
-        std::fs::create_dir_all(&directory).expect("a directory for the bus");
-        let socket = directory.join("bus");
-        let daemon = Command::new("dbus-daemon")
-            .arg("--session")
-            .arg("--nofork")
-            .arg("--nopidfile")
-            .arg(format!("--address=unix:path={}", socket.display()))
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .spawn()
-            .unwrap_or_else(|error| panic!("dbus-daemon: {error}"));
-        let started = Instant::now();
-        while !socket.exists() {
-            assert!(started.elapsed() < PATIENCE, "the bus did not come up");
-            std::thread::sleep(Duration::from_millis(10));
-        }
-        Self {
-            daemon,
-            directory,
-            address: format!("unix:path={}", socket.display()),
-        }
-    }
-
-    fn connect(&self) -> LocalConnection {
-        LocalConnection::new_address(&self.address)
-            .unwrap_or_else(|error| panic!("a connection to the bus: {error}"))
-    }
-}
-
-impl Drop for Bus {
-    fn drop(&mut self) {
-        let _ = self.daemon.kill();
-        let _ = self.daemon.wait();
-        let _ = std::fs::remove_dir_all(&self.directory);
-    }
-}
-
 /// A NetworkManager on `bus`: the name held, and the agent manager as much
 /// as an agent meets of it -- who registered, under which name.
 struct NetworkManager {
@@ -98,7 +51,7 @@ struct NetworkManager {
 
 impl NetworkManager {
     fn start(bus: &Bus) -> Self {
-        let connection = bus.connect();
+        let connection = common::connected(&bus.address);
         connection
             .request_name("org.freedesktop.NetworkManager", false, true, true)
             .expect("the name");
@@ -294,7 +247,7 @@ fn nobody_but_network_manager_is_answered() {
     agent(&bus, known);
     let nm = NetworkManager::start(&bus);
     let (agent_name, _) = nm.registration();
-    let stranger = bus.connect();
+    let stranger = common::connected(&bus.address);
     assert_eq!(
         ask(&stranger, &agent_name, EXTERNAL, "pppoe").expect_err("a stranger"),
         "org.freedesktop.NetworkManager.SecretAgent.PermissionDenied"

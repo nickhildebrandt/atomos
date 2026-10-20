@@ -99,6 +99,7 @@ impl std::fmt::Debug for Root {
 pub struct Issued {
     certificate: String,
     key: SecretString,
+    ends: i64,
 }
 
 impl std::fmt::Debug for Issued {
@@ -122,6 +123,13 @@ impl Issued {
     #[must_use]
     pub fn key(&self) -> &SecretString {
         &self.key
+    }
+
+    /// When it ends, in seconds since 1970: what the keyring's watch issues
+    /// another before.
+    #[must_use]
+    pub fn ends(&self) -> i64 {
+        self.ends
     }
 }
 
@@ -244,9 +252,10 @@ impl Root {
             .unwrap_or_default();
         let name = name.strip_suffix(" root").unwrap_or(&name);
         let key = key()?;
+        let until = (from + INTERMEDIATE_DAYS * DAY).min(ends);
         let certificate = signed(
             &format!("{name} servers"),
-            (from, (from + INTERMEDIATE_DAYS * DAY).min(ends)),
+            (from, until),
             &key,
             Some((&self.certificate, &self.key)),
             |builder| {
@@ -270,17 +279,33 @@ impl Root {
                     why: "it is not text".to_owned(),
                 })?,
             ),
+            ends: until,
         })
     }
 
-    /// When the root ends, in seconds since 1970.
-    fn ends(&self) -> Result<i64, Error> {
+    /// When the root ends, in seconds since 1970: what the keyring's watch
+    /// counts down to.
+    ///
+    /// # Errors
+    ///
+    /// [`Error`] where OpenSSL cannot read the certificate's end.
+    pub fn ends(&self) -> Result<i64, Error> {
         let epoch = Asn1Time::from_unix(0).map_err(failed("reading the root's lifetime"))?;
         let difference = epoch
             .diff(self.certificate.not_after())
             .map_err(failed("reading the root's lifetime"))?;
         Ok(i64::from(difference.days) * DAY + i64::from(difference.secs))
     }
+}
+
+/// A moment in seconds since 1970 as a certificate's times are written --
+/// `Dec 19 10:00:00 2036 GMT` -- for a person to read.
+#[must_use]
+pub fn written(at: i64) -> String {
+    Asn1Time::from_unix(at).map_or_else(
+        |_| format!("{at} seconds after 1970"),
+        |time| time.to_string(),
+    )
 }
 
 /// `now`, in the seconds certificates count in.

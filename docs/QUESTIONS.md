@@ -175,7 +175,7 @@ the number meaningful, because code comments and documents refer to them.
 | Q-159 | The prober with the real client files, `--peer`, or keys of the test's own; every key and artifact a build makes is tested. Decided, not built — [decided](planning/decided.md#wireguard) |
 | Q-160 | Whether clients reach each other is a property of the network (Q-199); on a wire, the switch's job. Built — [the networks](modules/networks.md), [WireGuard](modules/wireguard.md) |
 | Q-161 | Web services through Caddy on 443, 80 redirecting, their own port closed; `proxied: false` for an own service that is not HTTP. Decided, not built — [decided](planning/decided.md#exposure) |
-| Q-162 | The root ten years, the intermediates a year at most; `atomos vault ca --renew`; a claim sixty days before; set it and forget it. **Built** but for the claim, which comes with Caddy — [decided](planning/decided.md#certificates-and-acme) |
+| Q-162 | The root ten years, the intermediates a year at most; `atomos vault ca --renew`; a claim sixty days before; set it and forget it. **Built**: the claim `sites:root_lasts`, and the keyring's watch, which says the root's end every day from sixty days before and issues the intermediate again before it ends — [the keyring](boot/atomos-keyring.md#the-expiry-watch) |
 | Q-163 | Secure Boot keys made with OpenSSL; the crypto rule: the widespread standard, never home-made. Decided, not built — [decided](planning/decided.md#keys) |
 | Q-164 | Unsigned without keys, warned at every build; keys only by `atomos keys secure-boot`. Decided, not built — [decided](planning/decided.md#keys) |
 | Q-165 | Debian's `dbus` on every image. Decided, not built — [decided](planning/decided.md#the-system) |
@@ -215,7 +215,7 @@ the number meaningful, because code comments and documents refer to them.
 | Q-199 | (P-22) `clients: together \| isolated` per network, `together` by default; no VPN network. Built — [the networks](modules/networks.md) |
 | Q-200 | (P-23) No `tls: own`; the exposure rules instead. Decided, not built — [decided](planning/decided.md#exposure) |
 | Q-201 | (P-24) The CA's root in the vault on the machine; the intermediates issued at every boot. **Built**: `atomos vault ca` makes the root into the vault as `ca_root`, the keyring issues the servers' intermediate at every start for the units a table gives it to; Caddy takes it with W5's step 2 — [decided](planning/decided.md#certificates-and-acme), [the plan](planning/reverse-proxy.md) |
-| Q-202 | (P-25) The key strengths; Caddy the one ACME client; Pebble in tests, ZeroSSL in reserve, an expiry watch, CAA checked. Decided, not built — [decided](planning/decided.md#certificates-and-acme) |
+| Q-202 | (P-25) The key strengths; Caddy the one ACME client; Pebble in tests, ZeroSSL in reserve, an expiry watch, CAA checked. Built for sites but for ZeroSSL (Q-247) and the watch over Let's Encrypt's certificates (Q-248) — [decided](planning/decided.md#certificates-and-acme) |
 | Q-203 | (P-26) Debian's OpenSSL, dynamically linked. Decided, not built — [decided](planning/decided.md#dependencies) |
 | Q-204 | (P-27) OpenSSL everywhere; rustls goes. Decided, not built — [decided](planning/decided.md#dependencies) |
 | Q-205 | (P-28) OpenSSL first; the rest written here; Nushell's completions dropped; liblzma. liblzma linked, Nushell's completions dropped, the tar reader and the terminal lines written; OpenSSL under way (Q-236, Q-237) and the logger (Q-238) — [decided](planning/decided.md#dependencies) |
@@ -875,3 +875,40 @@ c. **No reserve**: Let's Encrypt alone, and the expiry watch speaks before a
 
 **My recommendation: a**: an address is what both issuers ask for, it is no
 secret, and the decision about whose it is is the operator's.
+
+## Q-248 — Who watches the certificates Let's Encrypt gives
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-10-20 |
+| **Area** | Q-202, the [keyring's watch](boot/atomos-keyring.md#the-expiry-watch), the [`caddy`](modules/caddy.md) module |
+| **Status** | open — the internal CA is watched; Let's Encrypt's certificates are renewed by Caddy, and nothing says loudly when it fails |
+
+The decision says a certificate not renewed in time raises a loud journal
+line before it expires. Caddy renews a certificate of Let's Encrypt's itself,
+once a third of its life is left, and says when it fails -- at its own level
+`error`, in a line of JSON on its standard error, which the journal files at
+priority 6, information, as Caddy writes no priority of the journal's. Caddy
+2.6 has events (`cert_failed`), and nothing in Debian's build that runs on
+one. So the line is there, and nobody looking for what is critical finds it.
+
+a. **The keyring's watch reads Caddy's certificates** where Caddy keeps them
+   (`/var/lib/caddy` or `/run/caddy`, CertMagic's layout), every day, and says
+   one with less than a sixth of its life left as critical: no new program,
+   one watch for every certificate the machine has. The cost is the keyring's
+   own: the process that holds the vault reading a directory of Caddy's, in
+   a layout that is Caddy's library's to change.
+b. **A program of its own**, `atomos-watch` -- a new crate, the owner's to
+   allow -- with its own unit: it connects to 443 under each site's name and
+   reads the certificate a client is served, so that what it checks is what
+   a client sees, in no one's layout; critical below a sixth of its life.
+   Later the certificates W5's step 5 hands to services that are not sites.
+c. **A claim alone**, `sites:fresh/<service>`, asked by a test: a test's
+   certificate was issued minutes before, so it never fails, and a running
+   machine is never asked.
+
+**My recommendation: b**: what a client is served is the one thing worth
+watching, it keeps the keyring to the vault, and the step-5 certificates need
+a watcher outside Caddy too. Until it is answered, the internal CA is watched
+and Let's Encrypt's certificates are renewed by Caddy with nobody watching
+loudly.

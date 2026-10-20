@@ -4,7 +4,8 @@
 //! opens it: NetworkManager's secrets (decision 0032) and the table that says
 //! which they are; the machine's runtime vault, what it keeps there, and what
 //! it gives the units systemd starts (decision 0033) and the table that says
-//! which.
+//! which; the internal CA's intermediate it issues, and the watch over when it
+//! and its root end (Q-201).
 //!
 //! A library beside the program so that a test can put the keyring on a bus of
 //! its own, with a NetworkManager of its own, and ask it: the program's paths
@@ -38,3 +39,4 @@ pub mod kept;
 pub mod networkmanager;
 pub mod peer;
 pub mod secrets;
+pub mod watch;

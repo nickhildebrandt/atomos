@@ -18,6 +18,11 @@
 //! to keep (decision 0033) -- the library beside this program, each as the
 //! tables the build wrote say.
 //!
+//! Where a unit is given the internal CA's intermediate, it issues it, and
+//! watches it and the root it is issued from for as long as it runs: the
+//! root's end said loudly from sixty days before, the intermediate issued
+//! again before it ends.
+//!
 //! `atomos-keyring keep <entry> <file>` is the other end of the last: what a
 //! unit runs to hand a file over, which is taken from where it was once the
 //! keyring has kept it.
@@ -38,12 +43,12 @@ use std::convert::Infallible;
 use std::os::unix::net::UnixListener;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, RwLock};
 
 use atomos_keyring::credentials::{self, TABLES};
 use atomos_keyring::kept::{self, Kept, MARKS, Place};
 use atomos_keyring::secrets::{self, TABLE};
-use atomos_keyring::{VAULT, give, issue, keep, networkmanager, peer};
+use atomos_keyring::{VAULT, give, issue, keep, networkmanager, peer, watch};
 use atomos_vault::Vault;
 
 /// Where the answer to a question for the passphrase comes to: the keyring's
@@ -272,17 +277,24 @@ fn answer(
         }
         Err(why) => {
             eprintln!("<3>atomos-keyring: {why}");
-            issue::Issued::new()
+            issue::Issued::default()
         }
     };
+    let watching = !issued.is_empty();
+    let issued = Arc::new(RwLock::new(issued));
     let giver = give::Giver {
         table: table.clone(),
         vault: Arc::clone(&vault),
         kept: Arc::clone(&kept),
-        issued,
+        issued: Arc::clone(&issued),
         user: give::ROOT,
         unit_of: peer::unit_of,
     };
+    // It looks at once, so that a root about to end is said at every boot.
+    if watching {
+        let watch = watch::Watch::new(table.clone(), Arc::clone(&vault), issued, None);
+        std::thread::spawn(move || watch::keep(watch));
+    }
     let keeper = keep::Keeper {
         table,
         vault: Arc::clone(&vault),

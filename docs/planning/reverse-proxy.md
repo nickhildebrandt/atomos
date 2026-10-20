@@ -77,7 +77,12 @@ machine, and the keyring issues the intermediates from it at every boot.
    as headers, removing any a client sent itself. A test proves ACME's
    challenges never meet a request for one.
 7. **The expiry watch**: a certificate not renewed in time, or a root sixty
-   days from its end, says so loudly before it is too late.
+   days from its end, says so loudly before it is too late. *Built for the
+   internal CA: the keyring says the root's end every day from sixty days
+   before, as critical, and issues the intermediate again thirty days before
+   it ends, restarting the units given it over the system bus; the claim
+   `sites:root_lasts` fails from the same day. Who watches Let's Encrypt's
+   certificates, which Caddy renews itself, asks Q-248.*
 
 ## Not here
 

@@ -163,6 +163,7 @@ and three milliseconds for each new connection
 | `sites:redirects/<service>` | L3 | Port 80 sends the client to `https://<name>/`. Broken by a Caddyfile that disables the redirects |
 | `sites:admin_closed` | L3 | Nothing listens on 2019, the administrator's endpoint. Broken by a listener there |
 | `sites:no_http3` | L3 | Nothing listens on UDP 443. Broken by a Caddyfile that offers HTTP/3 |
+| `sites:root_lasts` | L3 | The internal CA's root, as Caddy is given it, is good for more than sixty days: what fails when [the keyring's watch](../boot/atomos-keyring.md#the-expiry-watch) begins to say it ends, while there is time to renew it (Q-162). Broken by laying a root that ends in thirty days over Caddy's |
 | `sites:certified/<service>` | L3 | For a site of Let's Encrypt's: the certificate it is served with names it, and is not the internal CA's. Asked as it is, as the root every browser trusts it by is not the machine's to have. Broken by giving the site the internal CA's snippet |
 | `sites:challenge/from/<network>` | L4 | Where a site is of Let's Encrypt's: 80 answers from the public network, where the challenge comes from |
 | `sites:kept`, `sites:kept_noexec` | L3 | Where a site is of Let's Encrypt's and the machine has a pool: the pool's subvolume `atomos-caddy` mounted at `/var/lib/caddy`, and nothing there that runs. Not built where the installer makes the pool |

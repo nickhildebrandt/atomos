@@ -602,7 +602,8 @@ machine runs.
 - **Tests never reach the real Let's Encrypt**, only a local Pebble. ZeroSSL is
   the second issuer, for when Let's Encrypt is down. **An expiry watch**: a
   certificate not renewed in time raises a loud journal line before it
-  expires.
+  expires. **Built for the internal CA** ([the keyring](../boot/atomos-keyring.md#the-expiry-watch));
+  who watches Let's Encrypt's certificates asks Q-248.
 - **The internal CA** (Q-162, Q-201): the root lives ten years, the
   intermediates a year at most. The root's key **lives in the vault on the
   machine**, and `atomos-keyring` issues the intermediates afresh from it at
@@ -614,7 +615,10 @@ machine runs.
   the keyring issues the servers' intermediate from it at every start, for the
   units a table gives it to; `--renew`; and Caddy, the first unit given it,
   serves every site with it ([the plan](reverse-proxy.md)). The claim sixty
-  days before the root ends is the plan's last step.
+  days before the root ends, `sites:root_lasts`; and the keyring's watch,
+  which says the root's end every day from then, and issues the intermediate
+  again before it ends on a machine up for a year, restarting the units given
+  it ([the keyring](../boot/atomos-keyring.md#the-expiry-watch)).
 - **Key strength** (Q-202): Secure Boot RSA-2048 — UEFI obliges firmware to
   that size only, and a larger one can keep a machine from booting; the
   internal CA P-384 instead of P-256; TLS 1.3 only for Caddy and PostgreSQL;

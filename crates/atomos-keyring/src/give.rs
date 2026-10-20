@@ -18,7 +18,7 @@
 use std::io::Write as _;
 use std::os::linux::net::SocketAddrExt as _;
 use std::os::unix::net::{UnixListener, UnixStream};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex, PoisonError, RwLock};
 use std::time::Duration;
 
 use atomos_vault::Vault;
@@ -43,9 +43,10 @@ pub struct Giver {
     pub vault: Arc<Vault>,
     /// The machine's runtime vault.
     pub kept: Arc<Mutex<Kept>>,
-    /// What the keyring issued when it started: the internal CA's
-    /// intermediate, where the table gives it.
-    pub issued: crate::issue::Issued,
+    /// What the keyring issued: the internal CA's intermediate, where the
+    /// table gives it -- when it started, and again where the watch issued
+    /// another.
+    pub issued: Arc<RwLock<crate::issue::Issued>>,
     /// The user systemd sets a unit's credentials up as: [`ROOT`] -- or,
     /// where a test is the one asking, the test's.
     pub user: u32,
@@ -116,8 +117,14 @@ fn give(stream: &mut UnixStream, giver: &Giver) -> Result<String, String> {
     let entry = giver.table.given(unit, credential).ok_or_else(|| {
         format!("{unit} asked for its credential {credential}, which no entry is for")
     })?;
-    let secret = if let Some(issued) = giver.issued.get(entry) {
-        SecretBox::new(Box::new(issued.expose_secret().clone()))
+    let issued = giver
+        .issued
+        .read()
+        .unwrap_or_else(PoisonError::into_inner)
+        .get(entry)
+        .map(|issued| SecretBox::new(Box::new(issued.expose_secret().clone())));
+    let secret = if let Some(issued) = issued {
+        issued
     } else if crate::issue::issues(entry) {
         return Err(format!(
             "{unit}'s credential {credential} is the internal CA's {entry}, which was not \

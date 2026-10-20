@@ -10,7 +10,7 @@
 
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::Path;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, RwLock};
 
 use atomos_keyring::credentials::Table;
 use atomos_keyring::give::{self, Giver};
@@ -195,7 +195,7 @@ fn systemd_is_given_a_unit_s_credential_and_nobody_else_is() {
             table: table(),
             vault: Arc::clone(&vault),
             kept: Arc::clone(&kept),
-            issued: Issued::new(),
+            issued: Arc::new(RwLock::new(Issued::default())),
             user,
             unit_of,
         };
@@ -328,7 +328,6 @@ fn a_unit_the_table_names_is_given_the_intermediate_issued_at_start() {
         )
         .expect("a table");
     let issued = issue::issued(&table, &vault, std::time::SystemTime::now()).expect("issued");
-    assert_eq!(issued.len(), 3);
 
     let at = directory("issued");
     let socket = at.join("give");
@@ -346,7 +345,7 @@ fn a_unit_the_table_names_is_given_the_intermediate_issued_at_start() {
             )
             .expect("a runtime vault"),
         )),
-        issued,
+        issued: Arc::new(RwLock::new(issued)),
         user: rustix::process::getuid().as_raw(),
         unit_of: |_| Some("caddy.service".to_owned()),
     };

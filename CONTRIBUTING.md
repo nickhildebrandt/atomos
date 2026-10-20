@@ -2254,8 +2254,9 @@ nothing else speaks HTTP without the same treatment — no async type crosses th
 crate boundary, and every wait is bounded on purpose. Most of a build's traffic
 is apt's, inside the sandbox, where apt decides.
 
-On a running machine the keyring speaks D-Bus with NetworkManager through
-Debian's libdbus, synchronous, on a thread of its own
+On a running machine the keyring speaks D-Bus with NetworkManager — and with
+systemd, where its expiry watch restarts a unit — through Debian's libdbus,
+synchronous, each on a thread of its own
 ([decision 0041](docs/decisions/0041-libdbus.md), Q-152): no executor runs
 anywhere but inside `atomos-oci`.
 

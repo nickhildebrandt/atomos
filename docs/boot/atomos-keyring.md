@@ -27,6 +27,35 @@ naming `atomos vault ca`, and the unit asking for those names is given nothing;
 everything else is answered as ever. The code that issues is the vault crate's
 (`atomos_vault::authority`), which `atomos vault ca` makes the root with too.
 
+## The expiry watch
+
+Where it issues, the keyring watches what it issued for as long as it runs
+(Q-162, Q-202): at start, and every day after.
+
+- **The root** lasts ten years and is renewed by hand: `atomos vault ca
+  --renew` where the configuration is, an image built with the vault it
+  changed, and the new root given to every device that trusts the old one.
+  From sixty days before it ends, the keyring says so every day as critical,
+  which its unit puts on the console as well as in the journal — the date it
+  ends, how many days are left, and what to do. The claim `sites:root_lasts`
+  fails from the same day ([`caddy`](../modules/caddy.md#tests)); a test holds
+  the two sixties to one another.
+- **The intermediate** lasts a year from the start it was issued at. On a
+  machine up for longer, thirty days before it ends the keyring issues
+  another, gives it from then on, and asks systemd over the system bus
+  (`TryRestartUnit`) to restart the units given it, which take it as they
+  start: Caddy, for a fraction of a second. A unit systemd did not restart is
+  said as critical, with the date the intermediate it still serves ends, and
+  asked for again the next day. Not where the root ends first, as another
+  would end with it: the root's line is the one to heed then. Nothing is
+  renewed by hand.
+
+That the keyring, root without a capability, may restart a unit over the bus
+was asked of a booted image under its confinement: systemd grants a caller of
+its own user, as the bus reports no capabilities, and Caddy was restarted in
+about fifty milliseconds. A watch over Let's Encrypt's certificates, which
+Caddy renews itself, is a question of its own (Q-248).
+
 ## Its unit
 
 `/etc/systemd/system/atomos-keyring.service`, written by the build: root — what
@@ -36,7 +65,7 @@ credentials systemd keeps — with nothing a root process could otherwise do.
 | What | Why |
 | --- | --- |
 | `CapabilityBoundingSet=`, `NoNewPrivileges=yes` | Root without capabilities: it reads and writes files root owns, and nothing else root could |
-| `RestrictAddressFamilies=AF_UNIX`, `PrivateNetwork=yes`, `IPAddressDeny=any` | The system bus and its own socket are all it talks over |
+| `RestrictAddressFamilies=AF_UNIX`, `PrivateNetwork=yes`, `IPAddressDeny=any` | The system bus and its own sockets are all it talks over: NetworkManager, and systemd where the watch restarts a unit |
 | `ProtectSystem=strict`, `ReadWritePaths=` the password agents' directory or the runtime vault alone | It writes where its way of opening and keeping needs, and nowhere else |
 | `ProcSubset=pid` | Of `/proc`, the processes alone: it reads a caller's cgroup there to know which unit asks |
 | `SystemCallFilter=@system-service`, without `@privileged` and `@resources` | |

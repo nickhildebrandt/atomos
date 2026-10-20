@@ -4,8 +4,9 @@
 //! answered through Caddy with a certificate that chains to the vault's root,
 //! by the service behind it, with the headers every site has and no word of
 //! what serves it; TLS 1.2 refused; port 80 sending the client to 443 -- and
-//! Caddy's administrator's endpoint closed, and no HTTP/3 offered. From the networks the services'
-//! claims ask the rest: 443 where a site may be reached, its own port nowhere.
+//! Caddy's administrator's endpoint closed, no HTTP/3 offered, and the root
+//! lasting longer than sixty days. From the networks the services' claims ask
+//! the rest: 443 where a site may be reached, its own port nowhere.
 //!
 //! `openssl` is on every machine: `ca-certificates` depends on it, which the
 //! clock's NTS needs (`time`).
@@ -67,6 +68,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
             "{RUNNING} && ! grep -qi ':07E3 ' /proc/net/tcp /proc/net/tcp6"
         )),
     });
+    out.push(root_lasts());
     // No HTTP/3: nothing on UDP 443, which the firewall does not open.
     out.push(Expectation {
         breaker: Breaker::Commands {
@@ -368,6 +370,32 @@ fn kept(config: &Config) -> Vec<Expectation> {
         }
     })
     .collect()
+}
+
+/// That the internal CA's root, which Caddy is given beside the
+/// intermediate, lasts longer than the keyring's watch begins to say it ends
+/// (Q-162): what fails sixty days before it does, while there is time to
+/// renew it. Broken by laying a root that ends in thirty days over Caddy's.
+fn root_lasts() -> Expectation {
+    use crate::schema::sites::ROOT_WARNED_DAYS;
+    const ENDING: &str = "/run/atomos-broken-root.pem";
+    Expectation {
+        breaker: Breaker::Commands {
+            breaks: format!(
+                "openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-384 -nodes -keyout \
+                 /dev/null -subj /CN=ending -days 30 -out {ENDING} 2>/dev/null && mount --bind \
+                 {ENDING} {ROOT}"
+            ),
+            mends: format!("umount {ROOT} && rm -f {ENDING}"),
+        },
+        id: "sites:root_lasts".to_owned(),
+        level: Level::Three,
+        origin: Origin::defaulted("caddy"),
+        check: shell(format!(
+            "openssl x509 -noout -checkend {} -in {ROOT}",
+            ROOT_WARNED_DAYS * 24 * 60 * 60
+        )),
+    }
 }
 
 /// A claim asked of `sh`.

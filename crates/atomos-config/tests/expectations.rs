@@ -2853,6 +2853,7 @@ fn every_site_is_claimed_served_through_caddy_which_is_confined() {
     for id in [
         "sites:admin_closed",
         "sites:no_http3",
+        "sites:root_lasts",
         "hardening:confined/caddy.service",
         "hardening:running/caddy.service",
     ] {
@@ -2890,6 +2891,19 @@ fn every_site_is_claimed_served_through_caddy_which_is_confined() {
     assert_eq!(
         (serves.origin.field.as_str(), serves.origin.line),
         ("services.proxied", Some(22))
+    );
+    // The root asked of the certificate Caddy is given, sixty days ahead:
+    // when the keyring's watch begins to say it ends.
+    let lasts = expectations
+        .iter()
+        .find(|e| e.id == "sites:root_lasts")
+        .expect("claimed");
+    let Check::CommandSucceeds { argv } = &lasts.check else {
+        panic!("{lasts:?}");
+    };
+    assert_eq!(
+        argv[2],
+        "openssl x509 -noout -checkend 5184000 -in /run/credentials/caddy.service/ca_root.pem"
     );
     let measured = expectations
         .iter()
@@ -2938,7 +2952,7 @@ fn a_site_whose_vault_a_tpm_opens_is_said_to_be_not_built() {
         .iter()
         .filter(|e| e.id.starts_with("sites:") || e.id == "hardening:running/caddy.service")
         .collect();
-    assert_eq!(caddy.len(), 4 * 2 + 2 + 1, "{caddy:?}");
+    assert_eq!(caddy.len(), 4 * 2 + 3 + 1, "{caddy:?}");
     for claim in caddy {
         let Check::Unbuilt { why, .. } = &claim.check else {
             panic!("{claim:?}");

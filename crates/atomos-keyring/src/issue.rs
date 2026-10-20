@@ -17,8 +17,42 @@ use secrecy::{ExposeSecret as _, SecretBox};
 
 use crate::credentials::Table;
 
-/// What was issued, by the name a table gives it under.
-pub type Issued = BTreeMap<String, SecretBox<Vec<u8>>>;
+/// What was issued, by the name a table gives it under, and when it ends.
+#[derive(Debug, Default)]
+pub struct Issued {
+    given: BTreeMap<String, SecretBox<Vec<u8>>>,
+    ends: Option<Ends>,
+}
+
+/// When the intermediate issued ends, and the root it was issued from: in
+/// seconds since 1970.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Ends {
+    /// The servers' intermediate.
+    pub intermediate: i64,
+    /// The root.
+    pub root: i64,
+}
+
+impl Issued {
+    /// What was issued under `name`, if anything was.
+    #[must_use]
+    pub fn get(&self, name: &str) -> Option<&SecretBox<Vec<u8>>> {
+        self.given.get(name)
+    }
+
+    /// Whether nothing was.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.given.is_empty()
+    }
+
+    /// When it ends; nothing where nothing was issued.
+    #[must_use]
+    pub fn ends(&self) -> Option<Ends> {
+        self.ends
+    }
+}
 
 /// The CA's names, as a table gives them.
 const NAMES: [&str; 3] = [ROOT_CERTIFICATE, SERVERS_CERTIFICATE, SERVERS_KEY];
@@ -38,7 +72,7 @@ pub fn issues(name: &str) -> bool {
 /// that cannot be read or issue.
 pub fn issued(table: &Table, vault: &Vault, now: SystemTime) -> Result<Issued, String> {
     if !table.entries_given().any(issues) {
-        return Ok(Issued::new());
+        return Ok(Issued::default());
     }
     let entry = vault.get(ENTRY).map_err(|error| {
         format!(
@@ -49,12 +83,18 @@ pub fn issued(table: &Table, vault: &Vault, now: SystemTime) -> Result<Issued, S
     let root = Root::read(entry.expose_secret()).map_err(|error| error.to_string())?;
     let servers = root.servers(now).map_err(|error| error.to_string())?;
     let bytes = |text: &str| SecretBox::new(Box::new(text.as_bytes().to_vec()));
-    Ok(Issued::from([
-        (
-            ROOT_CERTIFICATE.to_owned(),
-            bytes(&root.certificate().map_err(|error| error.to_string())?),
-        ),
-        (SERVERS_CERTIFICATE.to_owned(), bytes(servers.certificate())),
-        (SERVERS_KEY.to_owned(), bytes(servers.key().expose_secret())),
-    ]))
+    Ok(Issued {
+        given: BTreeMap::from([
+            (
+                ROOT_CERTIFICATE.to_owned(),
+                bytes(&root.certificate().map_err(|error| error.to_string())?),
+            ),
+            (SERVERS_CERTIFICATE.to_owned(), bytes(servers.certificate())),
+            (SERVERS_KEY.to_owned(), bytes(servers.key().expose_secret())),
+        ]),
+        ends: Some(Ends {
+            intermediate: servers.ends(),
+            root: root.ends().map_err(|error| error.to_string())?,
+        }),
+    })
 }

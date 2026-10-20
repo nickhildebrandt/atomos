@@ -110,6 +110,38 @@ fn two_roots_share_nothing_and_each_boot_issues_another_intermediate() {
     assert_ne!(first.key().expose_secret(), second.key().expose_secret());
 }
 
+#[test]
+fn the_root_and_its_intermediate_say_when_they_end_as_their_certificates_do() {
+    // What the keyring's watch counts down to is what a client reads.
+    let ends = |pem: &str| {
+        let certificate = X509::from_pem(pem.as_bytes()).expect("a certificate");
+        let epoch = Asn1Time::from_unix(0).expect("1970");
+        let since = epoch.diff(certificate.not_after()).expect("a lifetime");
+        i64::from(since.days) * 86_400 + i64::from(since.secs)
+    };
+    let root = made();
+    let root_ends = root.ends().expect("its end");
+    assert_eq!(
+        root_ends,
+        ends(&root.certificate().expect("its certificate"))
+    );
+    let servers = root.servers(SystemTime::now()).expect("issued");
+    assert_eq!(servers.ends(), ends(servers.certificate()));
+    assert!(servers.ends() < root_ends);
+    // One issued in the root's last hundred days ends with it.
+    let near_its_end = SystemTime::now()
+        + Duration::from_secs(u64::try_from((ROOT_DAYS - 100) * 86_400).expect("positive"));
+    assert_eq!(
+        root.servers(near_its_end).expect("issued").ends(),
+        root_ends
+    );
+    // Written as a certificate's times are, for the journal.
+    assert_eq!(
+        atomos_vault::authority::written(2_118_132_000),
+        "Feb 13 10:00:00 2037 GMT"
+    );
+}
+
 // --- what OpenSSL makes of it ----------------------------------------------
 
 /// A directory of its own, gone again afterwards.

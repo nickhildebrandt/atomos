@@ -164,7 +164,7 @@ fn caddy_is_given_the_ca_the_keyring_issues_and_nothing_else() {
     let issued = atomos_keyring::issue::issued(&table, &vault(), SystemTime::now())
         .expect("issued from the root");
     for (_, entry) in given {
-        assert!(issued.contains_key(entry), "{entry}");
+        assert!(issued.get(entry).is_some(), "{entry}");
     }
 }
 
@@ -370,7 +370,8 @@ fn given(image: &atomos_modulekit::Rootfs, creds: &Path) {
 
 /// Every claim about the sites of `config` the machine answers itself --
 /// `count` of them -- written under `d/claims` with the machine's paths the
-/// oracle's: each one's id, check, breaker and mend.
+/// oracle's: each one's id, check, breaker and mend. What a breaker writes
+/// under `/run` it writes under `d/run`, which the oracle's user may.
 fn claims_in(d: &Path, config: &atomos_config::Config, count: usize) -> Vec<String> {
     let here = |script: &str| {
         script
@@ -379,6 +380,7 @@ fn claims_in(d: &Path, config: &atomos_config::Config, count: usize) -> Vec<Stri
                 "/run/credentials/caddy.service/",
                 &format!("{}/", d.join("creds").display()),
             )
+            .replace("/run/", &format!("{}/", d.join("run").display()))
     };
     let claims: Vec<_> = expectations::derive(config)
         .into_iter()
@@ -414,7 +416,7 @@ fn prepared(case: &str, source: &str) -> (Scratch, atomos_config::Config) {
         Scratch(std::env::temp_dir().join(format!("atomos-caddy-{case}-{}", std::process::id())));
     let d = &directory.0;
     let _ = std::fs::remove_dir_all(d);
-    for sub in ["bin", "creds", "www", "ports", "claims", "home"] {
+    for sub in ["bin", "creds", "www", "ports", "claims", "home", "run"] {
         std::fs::create_dir_all(d.join(sub)).expect("a directory");
     }
     write(&d.join("Caddyfile"), &text(&built.image, CADDYFILE), 0o644);
@@ -473,7 +475,7 @@ fn inside(d: &Path, script: &str) -> (String, String) {
 fn caddy_serves_every_site_as_its_claims_say_and_each_breaker_breaks_its_claim() {
     let (directory, config) = prepared("claims", SITES);
     let d = &directory.0;
-    let claims = claims_in(d, &config, 4 * 2 + 2);
+    let claims = claims_in(d, &config, 4 * 2 + 3);
     let (said, rest) = inside(d, &format!("{RUN}{CLAIMED}"));
     let mut expected = String::new();
     for id in &claims {
@@ -608,7 +610,7 @@ fn caddy_obtains_certificates_every_browser_trusts_by_acme() {
     let (directory, config) = prepared("acme", &source);
     let d = &directory.0;
     // Each certified as well as served, as the machine asks it.
-    let claims = claims_in(d, &config, 5 * 2 + 2);
+    let claims = claims_in(d, &config, 5 * 2 + 3);
     let world = atomos_engine::world::signed(
         SystemTime::now(),
         &atomos_config::schema::time::SERVERS.map(str::to_owned),
