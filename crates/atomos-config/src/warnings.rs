@@ -126,6 +126,9 @@ entries! {
     /// it (Q-200).
     SERVICE_ON_THE_INTERNET = "service-on-the-internet", Security, true,
         "A service's own port is reachable from the internet";
+    /// `ssh.users` names root, which logs in by a generated key (Q-178).
+    ROOT_OVER_SSH = "root-over-ssh", Security, true,
+        "Root may log in over SSH, by key";
     /// `dns.dnssec: false`: answers passed on unchecked (Q-151, Q-220).
     DNS_WITHOUT_DNSSEC = "dns-without-dnssec", Security, true,
         "Names are passed on without their signatures checked";

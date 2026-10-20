@@ -55,9 +55,42 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
 
     let mut out = reachability(config, ssh);
     out.extend(access(config, ssh));
+    out.push(root(ssh));
     out.extend(host_key(config));
     out.push(algorithms());
     out
+}
+
+/// Root, as `sshd` reads its configuration for root: by key alone where
+/// `ssh.users` names it (Q-178) -- `prohibit-password`, which `sshd -T`
+/// prints by its older name -- and not at all where it does not.
+fn root(ssh: &crate::schema::Ssh) -> Expectation {
+    let granted = ssh
+        .users
+        .value
+        .iter()
+        .find(|granted| granted.name.value == "root");
+    let (id, read, origin) = match granted {
+        Some(root) => (
+            "ssh:root_by_key_only",
+            "without-password",
+            Origin::declared("ssh.users.name", root.name.defined.line()),
+        ),
+        None => ("ssh:root_refused", "no", Origin::defaulted("ssh")),
+    };
+    Expectation {
+        breaker: first_said("PermitRootLogin yes\n"),
+        id: id.to_owned(),
+        level: Level::Two,
+        origin,
+        check: Check::CommandSucceeds {
+            argv: vec![
+                "sh".to_owned(),
+                "-c".to_owned(),
+                format!("sshd -T -C user=root | grep -qx 'permitrootlogin {read}'"),
+            ],
+        },
+    }
 }
 
 /// The server offers what it was cut to offer and nothing else -- asked of
@@ -264,7 +297,11 @@ fn access(config: &Config, ssh: &crate::schema::Ssh) -> Vec<Expectation> {
                 level: Level::One,
                 origin: Origin::declared("ssh.users.keys", granted.keys.defined.line()),
                 check: Check::FileContains {
-                    path: format!("/home/{name}/.ssh/authorized_keys"),
+                    path: if name == "root" {
+                        "/root/.ssh/authorized_keys".to_owned()
+                    } else {
+                        format!("/home/{name}/.ssh/authorized_keys")
+                    },
                     needle: "ssh-ed25519 ".to_owned(),
                 },
             });

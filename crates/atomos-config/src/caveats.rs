@@ -34,6 +34,7 @@ pub fn derive(config: &Config) -> Vec<Warning> {
         }
     }
     out.extend(on_the_internet(config));
+    out.extend(root_over_ssh(config));
     out.extend(not_kept(config));
     // A site's certificate is the internal CA's (Q-202): a device that has
     // not been told to trust its root warns its user at every visit.
@@ -152,6 +153,28 @@ fn not_kept(config: &Config) -> Vec<Warning> {
             ))
         })
         .collect()
+}
+
+/// Root logging in over SSH (Q-178): allowed, by key alone, and said, as
+/// CIS 5.1.20 has it off -- whoever holds the key holds the whole machine,
+/// and the journal names no account of a person's for what was done.
+fn root_over_ssh(config: &Config) -> Option<Warning> {
+    let root = config
+        .ssh
+        .as_ref()?
+        .users
+        .value
+        .iter()
+        .find(|granted| granted.name.value == "root")?;
+    Some(Warning::new(
+        &warnings::ROOT_OVER_SSH,
+        format!(
+            "root may log in over SSH (ssh.users, line {}), by the key the build made for it: \
+             whoever holds that key holds the whole machine, with no account of a person's in \
+             the journal for what was done -- an account of one's own and sudo say who it was",
+            root.name.defined.line()
+        ),
+    ))
 }
 
 /// What the internet reaches besides `WireGuard` (Q-132): the user's own,
@@ -351,6 +374,35 @@ mod tests {
         );
         assert_eq!(said[1].0, "service-on-the-internet");
         assert!(said[1].1.contains("on its own port, 8883"), "{}", said[1].1);
+    }
+
+    #[test]
+    fn root_let_in_over_ssh_is_said_and_nobody_else_is() {
+        // Q-178: allowed, by key alone, and said with the line that lets it.
+        let rooted = |also: &str| {
+            crate::parse(
+                "gw.yaml",
+                &format!(
+                    "name: gw\nusers:\n  - name: nick\nnetworks:\n  - name: lan\n    role: \
+                     provider\n    vlan: 10\n    address: 192.168.10.1/24\ndns:\n  upstream: \
+                     [9.9.9.9, 149.112.112.112]\nssh:\n  reachable_from: [lan]\n  users:\n    \
+                     - name: nick\n      keys: generate\n{also}"
+                ),
+            )
+            .expect("parses")
+        };
+        let said = super::derive(&rooted("    - name: root\n      keys: generate\n"));
+        assert_eq!(said.len(), 1, "{said:?}");
+        assert_eq!(said[0].id(), "root-over-ssh");
+        assert!(
+            said[0]
+                .text
+                .starts_with("root may log in over SSH (ssh.users, line 16)"),
+            "{}",
+            said[0].text
+        );
+        let none = super::derive(&rooted(""));
+        assert!(none.is_empty(), "{none:?}");
     }
 
     #[test]

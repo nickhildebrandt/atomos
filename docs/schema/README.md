@@ -713,8 +713,8 @@ stack draws it is `drivers`'.
 ## SSH, because it is the case everything else follows
 
 SSH is off unless an `ssh:` block exists, and the block carries no hardening
-settings — keys only, no root, no legacy ciphers — because none of that is
-optional.
+settings — keys only, root by key alone and only where it is named, no legacy
+ciphers — because none of that is optional.
 
 Two rules in it are worth stating on their own:
 
@@ -728,6 +728,12 @@ the private half **never enters the image and never enters the vault**. It is
 written into the build's key directory, `<configuration>.keys/`, at 0600, and
 that is the only copy: a private key inside the image would mean every machine
 built from that file carries the same one.
+
+**Root logs in only where the block names it, by a generated key** (Q-178):
+`- name: root` with `keys: generate`, as root has no entry under `users` to
+declare a key on. `sshd` is then told `PermitRootLogin prohibit-password`, and
+the build warns ([`root-over-ssh`](../warnings/root-over-ssh.md)); without it,
+`PermitRootLogin no`.
 
 A second build of the same machine **uses the key it finds there again**, so an
 update does not make every client re-trust the machine, and nothing in that

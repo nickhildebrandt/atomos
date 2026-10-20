@@ -138,8 +138,9 @@ fn validate_name(path: &str, name: &Spanned<String>) -> Result<(), ConfigError> 
             problem: "root is the account every image already has".to_owned(),
             expected: "an account of its own for each person or service".to_owned(),
             found: "\"root\"".to_owned(),
-            remedy: "name the person; an account for root itself is not declared, and logging \
-                     in as root is what the ssh block leaves out on purpose"
+            remedy: "name the person; an account for root itself is not declared, and root \
+                     logs in over SSH only where the ssh block names it, by the key the build \
+                     makes it (`keys: generate`)"
                 .to_owned(),
         }
         .at());

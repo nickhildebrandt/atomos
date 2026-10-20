@@ -272,6 +272,25 @@ fn ssh_cannot_grant_access_to_an_account_that_does_not_exist() {
 }
 
 #[test]
+fn root_logs_in_by_a_generated_key_and_by_no_declared_one() {
+    // Q-178: root is every image's, with no entry under `users` to declare a
+    // key on -- so `keys: generate`, and nothing else.
+    let root = |keys: &str| {
+        format!(
+            "name: gw\nusers:\n  - name: nick\nnetworks:\n  - name: private\n    role: provider\n    \
+             vlan: 90\n    address: 192.168.10.1/24\nssh:\n  reachable_from: [private]\n  users:\n    \
+             - name: nick\n      keys: generate\n    - name: root\n      keys: {keys}\ndns:\n  \
+             upstream: [9.9.9.9, 149.112.112.112]\n"
+        )
+    };
+    atomos_config::parse("gw.yaml", &root("generate")).expect("root by a generated key");
+    let c = expect_contradiction(&root("declared"));
+    assert_eq!(c.primary.field, "ssh.users.keys");
+    assert!(c.remedy.contains("keys: generate"), "{}", c.remedy);
+    assert!(c.problem.contains("root"), "{}", c.problem);
+}
+
+#[test]
 fn declared_keys_that_do_not_exist_are_a_contradiction() {
     let c = expect_contradiction(indoc! {"
         name: gw

@@ -19,7 +19,8 @@ puts at the end, so letting somebody else in does not install the server again
 ([Q-106](../build/plan.md#the-order-is-worked-out)).
 
 The block says **who** may log in and **from where**. Everything else — keys
-only, no root, no legacy algorithms, nothing forwarded — is decided here and is
+only, root by key alone where it is named, no legacy algorithms, nothing
+forwarded — is decided here and is
 not a field, because a field for any of it would be a field for turning it off
 ([§12](../../CONTRIBUTING.md#12-the-hardening-maxim)).
 
@@ -34,8 +35,8 @@ a system where access is declared and one where it accumulates.
 | `ssh` | map | absent | no | Absent means SSH is off: no package, no fragment, no step, and port 22 closed on every network |
 | `ssh.reachable_from` | list of network names | — | yes, at least one | The networks port 22 is opened on. Each must be declared under `networks`, and none may be the `public` one. Read by [`firewall`](firewall.md), which writes the opening; this module does not open anything itself |
 | `ssh.users` | list | — | yes | The accounts allowed in |
-| `ssh.users.name` | string | — | yes | An account declared under `users`, listed once. It becomes `AllowUsers <name>` |
-| `ssh.users.keys` | `declared` \| `generate` | — | yes | Where the account's key comes from. `declared`: the public keys written under that account's `users.ssh_keys`, of which there must be at least one. `generate`: an ed25519 pair is made at build time; the public half goes into the account's `authorized_keys` and the private half into the build's key directory, `<configuration>.keys/`, at 0600, and never into the image ([decision 0013](../decisions/0013-generated-key-material.md)). The account must then declare no `ssh_keys` |
+| `ssh.users.name` | string | — | yes | An account declared under `users`, listed once — or `root`, every image's, which has no entry there (Q-178). It becomes `AllowUsers <name>` |
+| `ssh.users.keys` | `declared` \| `generate` | — | yes | Where the account's key comes from. `declared`: the public keys written under that account's `users.ssh_keys`, of which there must be at least one. `generate`: an ed25519 pair is made at build time; the public half goes into the account's `authorized_keys` and the private half into the build's key directory, `<configuration>.keys/`, at 0600, and never into the image ([decision 0013](../decisions/0013-generated-key-material.md)). The account must then declare no `ssh_keys`. Root's is `generate` alone: it has no entry under `users` to declare a key on |
 
 `users.ssh_keys` is the account's own field, written by [`users`](users.md),
 and it is only ever a key for this module: keys on an account the `ssh` block
@@ -48,7 +49,7 @@ What is decided here and cannot be set:
 | Keys, and only keys — from one file, the one `users` writes | `PubkeyAuthentication yes`, `AuthenticationMethods publickey`, `PasswordAuthentication no`, `KbdInteractiveAuthentication no`, `PermitEmptyPasswords no`, `AuthorizedKeysFile .ssh/authorized_keys` — not also `authorized_keys2`, which OpenSSH reads by default and a copy could fill with keys nobody declared |
 | No other door, by name | `GSSAPIAuthentication no`, `HostbasedAuthentication no`, `IgnoreRhosts yes`; `UsePAM yes`, so that PAM's account and session halves still run for a key's login |
 | An RSA key long enough | `RequiredRSASize 3072`; the check step refuses a shorter key first, with its length |
-| Not as root, ever | `PermitRootLogin no` — and there is no key on root's account either; both are said rather than one relied on |
+| Root by key alone, and only where the block names it (Q-178) | `PermitRootLogin prohibit-password` where `ssh.users` names `root`, whose key the build makes it into `/root/.ssh/authorized_keys`, and which warns ([`root-over-ssh`](../warnings/root-over-ssh.md)); `PermitRootLogin no` where it does not — and then there is no key on root's account either; both are said rather than one relied on |
 | Nothing carried but the session | `DisableForwarding yes`, and each kind of forwarding off by its own name too: `AllowTcpForwarding no`, `AllowAgentForwarding no`, `AllowStreamLocalForwarding no`, `GatewayPorts no`, `PermitTunnel no`, `X11Forwarding no` |
 | The client's environment stays the client's | `PermitUserEnvironment no` |
 | Modern algorithms, written out | `KexAlgorithms mlkem768x25519-sha256,sntrup761x25519-sha512,sntrup761x25519-sha512@openssh.com` — post-quantum hybrids alone; `Ciphers aes256-gcm@openssh.com,aes128-gcm@openssh.com`; `MACs hmac-sha2-512-etm@openssh.com,hmac-sha2-256-etm@openssh.com`; `HostKeyAlgorithms ssh-ed25519,ssh-ed25519-cert-v01@openssh.com`, the one host key there is; `RekeyLimit 1G 1h`; `PubkeyAcceptedAlgorithms ssh-ed25519,ssh-ed25519-cert-v01@openssh.com,sk-ssh-ed25519@openssh.com,sk-ssh-ed25519-cert-v01@openssh.com,rsa-sha2-512,rsa-sha2-256`, and `PubkeyAuthOptions touch-required`, so a security key signs only when it is touched. Written out rather than left to the distribution, because "whatever this build of OpenSSH defaults to" is not something anybody can check |
@@ -235,6 +236,7 @@ about either.
 | Without the block: no fragment, `openssh-server` never asked for, no `ssh` step | Off unless asked for; keys on an account are not a request |
 | With it: the package is asked for and `ssh.service` is linked into `multi-user.target.wants` | Asked for, so installed and started |
 | Every line of keys only, no root, no forwarding, `PermitUserEnvironment no` | Each is a decision, and each is checked by name |
+| Root named in the block: `PermitRootLogin prohibit-password`, `AllowUsers root`, and the key the build made it in `/root/.ssh/authorized_keys`, `0600`, root's; without it, `PermitRootLogin no` and no key there | Root by key alone, and only where the block says so (Q-178) |
 | The algorithm lines are written, and nothing with `hmac-sha1` or `cbc` | Not left to the distribution |
 | `AllowUsers nick`, and `archivist` — an account that exists and was not granted — nowhere | A key is not a permission |
 | No `etc/ssh/ssh_host_*` left in the image | The one thing a host key may never be is shared |
@@ -270,7 +272,8 @@ level is the one the code assigns:
 | `ssh:closed/<network>` | L4 | Without a block: port 22 not reachable from any declared network |
 | `ssh:allowed/<account>` | L2 | sshd's own reading for that account (`sshd -T`) has exactly `allowusers <account>` — not a line for a longer name that begins with it |
 | `ssh:denied/<account>` | L2 | For every account the block does not name: `sshd -T -C user=<account>` does not print `allowusers <account>` |
-| `ssh:generated_key/<account>` | L1 | For `keys: generate`: the account's `authorized_keys` holds an `ssh-ed25519` key |
+| `ssh:generated_key/<account>` | L1 | For `keys: generate`: the account's `authorized_keys` holds an `ssh-ed25519` key — root's in `/root` |
+| `ssh:root_by_key_only`, `ssh:root_refused` | L2 | sshd's own reading for root (`sshd -T -C user=root`): `permitrootlogin without-password` — `prohibit-password` by its older name — where the block names root, `permitrootlogin no` where it does not. Broken by a first line that permits root's login outright |
 | `ssh:host_key_ed25519` | L3 | sshd's own reading (`sshd -T`) has exactly one `hostkey`: the credential where the machine keeps it, `/etc/ssh/ssh_host_ed25519_key` where it does not |
 | `ssh:algorithms` | L3 | sshd's own reading (`sshd -T`) offers exactly the key exchanges, ciphers and MACs it was [cut to](#cut-to-atomos), and no others |
 | `ssh:host_key_kept` | L3 | Where the machine keeps it: the credential is there and not empty, and no host key is left in `/etc/ssh` |
@@ -294,7 +297,8 @@ sshd itself is asked about the fragment, by
 ([§7](../../CONTRIBUTING.md#generated-configuration-is-validated-by-the-tool-that-reads-it)):
 `sshd -t` checks it with a host key made for the occasion, and `sshd -T` says
 what it would then do for `nick` — `allowusers nick`, no password, no root —
-and reads the one `HostKey` where it is, kept or not. The `mechanism` stage runs
+and reads the one `HostKey` where it is, kept or not; and, for a configuration
+that names root, what it would do for root — by key alone. The `mechanism` stage runs
 it where `sshd` is installed and reports a named skip where it is not.
 
 `systemd_analyze_scores_the_unit_that_makes_the_key_under_its_ceiling` holds

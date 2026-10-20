@@ -813,6 +813,30 @@ fn resolve_granted_accounts<'a>(
     };
     let mut pairs = Vec::with_capacity(ssh.users.value.len());
     for granted in &ssh.users.value {
+        // Root is every image's, with no entry under `users` to declare a key
+        // on: it logs in by the key the build makes it alone (Q-178).
+        if granted.name.value == "root" {
+            if granted.keys.value != KeySource::Generate {
+                return Err(Contradiction {
+                    path: path.to_owned(),
+                    problem: "root may log in with declared keys, and root has no entry under \
+                              `users` to declare one on"
+                        .to_owned(),
+                    primary: Anchor {
+                        location: location(&granted.keys),
+                        field: "ssh.users.keys".to_owned(),
+                        note: "declared: use the keys written on the account".to_owned(),
+                    },
+                    related: Vec::new(),
+                    remedy: "`keys: generate`: the build makes root a pair, and its private half \
+                             is kept in the keys directory beside the configuration, never in the \
+                             image"
+                        .to_owned(),
+                }
+                .at());
+            }
+            continue;
+        }
         if let Some(account) = config
             .users
             .iter()

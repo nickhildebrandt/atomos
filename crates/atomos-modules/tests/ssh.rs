@@ -15,7 +15,7 @@ use atomos_config::parse;
 use atomos_engine::plan::{self, Auxiliary};
 use atomos_engine::run;
 use atomos_engine::store::Cache;
-use atomos_modulekit::rootfs::{Content, Entry};
+use atomos_modulekit::rootfs::{Content, Entry, Owner};
 use atomos_modulekit::sandbox::{Refusal, Sandbox};
 use atomos_modulekit::{Generated, Rootfs, Sources};
 
@@ -421,6 +421,55 @@ fn a_generated_public_key_is_the_one_the_account_gets() {
     );
 }
 
+/// The same machine, and root let in too, by the key the build makes it.
+fn rooted() -> String {
+    GENERATED.replace(
+        "      keys: generate\n",
+        "      keys: generate\n    - name: root\n      keys: generate\n",
+    )
+}
+
+#[test]
+fn root_logs_in_by_the_key_the_build_made_it_and_only_where_the_block_names_it() {
+    // Q-178: by key alone, as `sshd` is told of root by name; its key in its
+    // own home, the one every image has.
+    let config = parse("gw.yaml", &rooted()).expect("the fixture parses");
+    let registry = atomos_modules::registry().expect("it registers");
+    let ours = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIB+madeUpButWellFormedEnough nick@gw";
+    let roots = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIB+madeUpForRootWellFormedToo root@gw";
+    let material = Generated::of([
+        ("ssh-nick".to_owned(), ours.to_owned()),
+        ("ssh-root".to_owned(), roots.to_owned()),
+    ]);
+    let plan = plan::derive(&config, &registry, &Auxiliary::generating(material))
+        .expect("a plan with root's key in it");
+    let mut image = base::image();
+    run::run(
+        &plan,
+        &registry,
+        &mut image,
+        &Sources::new("/nonexistent"),
+        &Packaging::default(),
+        &Cache::none(),
+    )
+    .unwrap_or_else(|error| panic!("{error}"));
+    let written = text(&image, CONFIGURATION);
+    for line in [
+        "PermitRootLogin prohibit-password\n",
+        "AllowUsers root\n",
+        "AuthenticationMethods publickey\n",
+    ] {
+        assert!(written.contains(line), "{line:?} in:\n{written}");
+    }
+    assert_eq!(text(&image, "/root/.ssh/authorized_keys").trim(), roots);
+    let keys = image.entry("/root/.ssh/authorized_keys").expect("there");
+    assert_eq!((keys.mode, keys.owner), (0o600, Owner::ROOT));
+    // Without root in the block, not at all, and no key on root's account.
+    let image = build(GRANTED, &Packaging::default());
+    assert!(text(&image, CONFIGURATION).contains("PermitRootLogin no\n"));
+    assert!(!image.exists("/root/.ssh/authorized_keys"));
+}
+
 #[test]
 fn a_generated_key_changes_the_step_it_is_in() {
     // Why the public half travels through the step rather than being read at
@@ -796,6 +845,26 @@ fn sshd_reads_the_file_this_build_writes_for_it() {
             .filter(|path| !path.ends_with("/host_key"))
             .collect();
         assert_eq!(keys, [host_key], "{said}");
+    }
+    // Root, where the block lets it in (Q-178): by key alone, as sshd reads
+    // the file for root.
+    let image = build(&rooted(), &Packaging::default());
+    let file = directory.join("10-atomos.conf");
+    std::fs::write(&file, text(&image, CONFIGURATION)).expect("written");
+    let effective = Command::new("/usr/sbin/sshd")
+        .args(["-T", "-C", "user=root,host=client,addr=192.168.10.20", "-f"])
+        .arg(&file)
+        .arg("-h")
+        .arg(&key)
+        .output()
+        .expect("sshd is installed");
+    let said = String::from_utf8_lossy(&effective.stdout).to_lowercase();
+    for line in [
+        "permitrootlogin without-password",
+        "allowusers root",
+        "authenticationmethods publickey",
+    ] {
+        assert!(said.contains(line), "sshd would not do {line:?}:\n{said}");
     }
     let _ = std::fs::remove_dir_all(&directory);
 }

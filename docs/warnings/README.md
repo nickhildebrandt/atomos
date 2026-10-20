@@ -54,6 +54,7 @@ never a warning, and cannot be acknowledged.
 | [`caa-missing`](caa-missing.md) | security | No CAA record says who may issue a site's certificate | yes |
 | [`public-site`](public-site.md) | security | A site is reachable from the internet | yes |
 | [`service-on-the-internet`](service-on-the-internet.md) | security | A service's own port is reachable from the internet | yes |
+| [`root-over-ssh`](root-over-ssh.md) | security | Root may log in over SSH, by key | yes |
 | [`dns-without-dnssec`](dns-without-dnssec.md) | security | Names are passed on without their signatures checked | yes |
 | [`time-without-nts`](time-without-nts.md) | security | The clock is kept over plain NTP, which anybody on the path can answer | yes |
 | [`archive-not-asked`](archive-not-asked.md) | security | The archive could not be asked: security updates since may be missing | no |

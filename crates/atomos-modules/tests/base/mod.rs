@@ -111,6 +111,8 @@ pub(crate) fn image() -> Rootfs {
             .entry(directory.to_owned())
             .or_insert_with(|| Entry::directory(0o755));
     }
+    // Root's home, closed, as Debian's base image has it.
+    entries.insert("root".to_owned(), Entry::directory(0o700));
 
     Rootfs::seeded(entries).expect("a tree the image can hold")
 }

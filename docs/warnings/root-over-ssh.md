@@ -1,0 +1,29 @@
+# root-over-ssh
+
+**Root may log in over SSH, by key.** · Category: security · Acknowledgeable:
+Yes, with a reason — [acknowledging a warning](README.md#acknowledging-a-warning).
+
+## What it says
+
+The `ssh` block names `root` among its users, which lets root in by the key
+the build makes it -- `keys: generate`, the private half kept in the keys
+directory beside the configuration, never in the image (Q-178). Said once,
+naming the line.
+
+## Why it warns
+
+Root may log in, and by key alone: `PermitRootLogin prohibit-password`, with
+`AuthenticationMethods publickey` for every account. That is the owner's rule
+(Q-178), and CIS 5.1.20 has root's login off all the same, for two reasons
+that hold for a key as for a password. Whoever holds the key holds the whole
+machine at once, with nothing between it and everything the machine does.
+And what was done is done as root: the journal names no person's account, so
+on a machine several people administer nobody can tell afterwards who it was.
+
+## What to do
+
+Give each person an account of their own, in `users`, under `ssh.users`,
+and in the group `sudo`: they log in as themselves, and what they do as root
+is said as theirs. Where root itself has to log in -- a tool that knows no
+other account, a machine one person keeps alone -- keep its private key where
+nobody else can read it, and acknowledge the warning with what it is for.

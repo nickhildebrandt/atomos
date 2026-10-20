@@ -3116,6 +3116,56 @@ fn a_site_of_let_s_encrypt_s_is_claimed_certified_and_its_challenge_reached() {
 }
 
 #[test]
+fn root_is_claimed_refused_unless_the_block_lets_it_in_by_key() {
+    // Q-178: sshd's own reading of its file for root, either way.
+    let source = |also: &str| {
+        format!(
+            "name: gw\nusers:\n  - name: nick\nnetworks:\n  - name: lan\n    role: provider\n    \
+             vlan: 10\n    address: 192.168.10.1/24\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n\
+             ssh:\n  reachable_from: [lan]\n  users:\n    - name: nick\n      keys: generate\n{also}"
+        )
+    };
+    let read = |expectations: &[atomos_config::expectations::Expectation], id: &str| {
+        let claim = expectations
+            .iter()
+            .find(|e| e.id == id)
+            .unwrap_or_else(|| panic!("{id} claimed"));
+        let Check::CommandSucceeds { argv } = &claim.check else {
+            panic!("{claim:?}");
+        };
+        (argv[2].clone(), claim.level)
+    };
+    let refused = derive(&config(&source("")));
+    assert_eq!(
+        read(&refused, "ssh:root_refused"),
+        (
+            "sshd -T -C user=root | grep -qx 'permitrootlogin no'".to_owned(),
+            Level::Two
+        )
+    );
+    assert!(!refused.iter().any(|e| e.id == "ssh:root_by_key_only"));
+    let rooted = derive(&config(&source("    - name: root\n      keys: generate\n")));
+    assert_eq!(
+        read(&rooted, "ssh:root_by_key_only").0,
+        "sshd -T -C user=root | grep -qx 'permitrootlogin without-password'"
+    );
+    assert!(!rooted.iter().any(|e| e.id == "ssh:root_refused"));
+    // Its key where root's home is, and let in by name.
+    let generated = rooted
+        .iter()
+        .find(|e| e.id == "ssh:generated_key/root")
+        .expect("claimed");
+    assert_eq!(
+        generated.check,
+        Check::FileContains {
+            path: "/root/.ssh/authorized_keys".to_owned(),
+            needle: "ssh-ed25519 ".to_owned(),
+        }
+    );
+    assert!(rooted.iter().any(|e| e.id == "ssh:allowed/root"));
+}
+
+#[test]
 fn every_site_is_claimed_trusted_by_the_root_its_clients_have() {
     // Q-198: a site of the internal CA's by the instance's root, which the
     // prober is handed from the keys directory; one of Let's Encrypt's by

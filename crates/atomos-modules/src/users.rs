@@ -202,6 +202,28 @@ impl Module for Users {
                 .declared("users", at(&user.name)),
             );
         }
+        // Root's key, where `ssh.users` lets root in: the one the build made
+        // for it, as root has no entry under `users` to declare one on
+        // (Q-178). Its home is every image's.
+        if let Some(root) = config.ssh.as_ref().and_then(|ssh| {
+            ssh.users
+                .value
+                .iter()
+                .find(|granted| granted.name.value == ROOT)
+        }) {
+            let keys = generated_key(ROOT, generated)?;
+            if !keys.is_empty() {
+                steps.push(
+                    Step::new(ID, "Authorize SSH keys for root: 1 key")
+                        .reads(Place::path(account::PASSWD))
+                        .reads(Place::path(ROOT))
+                        .writes(Place::under(format!("{ROOT}/.ssh")))
+                        .with("name", ROOT)
+                        .with("keys", keys)
+                        .declared("ssh.users", at(&root.name)),
+                );
+            }
+        }
         Ok(steps)
     }
 
@@ -256,6 +278,10 @@ impl Module for Users {
     }
 }
 
+/// The account every image has, whose key the build makes where `ssh.users`
+/// names it.
+const ROOT: &str = "root";
+
 /// Where a person's home is, which is where `account` makes it.
 fn home_of(name: &str) -> String {
     format!("home/{name}")
@@ -291,8 +317,13 @@ fn keys_for(
     if !asked_to_generate {
         return Ok(declared());
     }
+    generated_key(&user.name.value, generated)
+}
 
-    let name = material_name(&user.name.value);
+/// The public half of the pair the build made for `account`: none where the
+/// plan was derived without material, which nobody builds from.
+fn generated_key(account: &str, generated: &Generated) -> Result<String, Error> {
+    let name = material_name(account);
     match generated.public(&name) {
         Some(public) => Ok(public.trim().to_owned()),
         // A plan derived without material at all: `atomos validate`, which
@@ -307,9 +338,8 @@ fn keys_for(
         None => Err(Error::Unsupported {
             module: ID,
             problem: format!(
-                "{:?} is granted access with a generated key and this build produced none \
-                 under {name:?}",
-                user.name.value
+                "{account:?} is granted access with a generated key and this build produced \
+                 none under {name:?}"
             ),
         }),
     }

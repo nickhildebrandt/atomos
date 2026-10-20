@@ -2316,11 +2316,23 @@ ssh:
   users:
     - name: ada
       keys: declared
+    - name: root
+      keys: generate
+
+acknowledge:
+  - warning: root-over-ssh
+    because: the test logs in as root with the key its build made
 ";
 
 /// What `script` says, run by `ada` in a login of her own through `port`
 /// with `key`, and whether the login ended as the script did.
 fn logged_in(port: u16, key: &Path, script: &str) -> (bool, String) {
+    logged_in_as("ada", port, key, script)
+}
+
+/// [`logged_in`], as `user`.
+fn logged_in_as(user: &str, port: u16, key: &Path, script: &str) -> (bool, String) {
+    let at = format!("{user}@127.0.0.1");
     let out = Command::new("ssh")
         .args(["-q", "-n", "-i"])
         .arg(key)
@@ -2335,7 +2347,7 @@ fn logged_in(port: u16, key: &Path, script: &str) -> (bool, String) {
             "ConnectTimeout=10",
             "-p",
             &port.to_string(),
-            "ada@127.0.0.1",
+            &at,
             script,
         ])
         .output()
@@ -2352,7 +2364,8 @@ fn logged_in(port: u16, key: &Path, script: &str) -> (bool, String) {
 
 /// The machine of [`BOUNDED_CONFIGURATION`], built with a key of its own and
 /// booted with a gibibyte, once every claim it makes held and `ada` can log
-/// in: the machine, the port its SSH is reached at, and the key.
+/// in -- and root, by the key its build made it: the machine, the port its
+/// SSH is reached at, and `ada`'s key.
 fn a_machine_to_log_in_to(at: &Path) -> (Machine, u16, PathBuf) {
     let key = at.join("key");
     let made = Command::new("ssh-keygen")
@@ -2417,6 +2430,10 @@ fn a_machine_to_log_in_to(at: &Path) -> (Machine, u16, PathBuf) {
         );
         std::thread::sleep(Duration::from_secs(3));
     }
+    // And root, by the key its build made it (Q-178), kept in the keys
+    // directory the build was given.
+    let (root, said) = logged_in_as("root", port, &at.join("keys/ssh-root"), "id -u");
+    assert!(root && said.trim() == "0", "root did not log in: {said}");
     (machine, port, key)
 }
 

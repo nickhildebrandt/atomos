@@ -191,7 +191,7 @@ the number meaningful, because code comments and documents refer to them.
 | Q-175 | Root's Podman, `UserNS=auto` per container, hardened by systemd. Decided, not built — [decided](planning/decided.md#containers) |
 | Q-176 | `firewall_driver = "none"`; every container rule in the one ruleset; fixed addresses. Decided, not built — [decided](planning/decided.md#containers) |
 | Q-177 | An image's layers folded into one, no whiteouts; atomos writes Podman's store, tested per Podman version. Decided, not built — [decided](planning/decided.md#containers) |
-| Q-178 | (P-01) SSH only for accounts the configuration enables for it, saying how they authenticate; root by key only; passwords forbidden; `sshd` hardened. Decided, not built — [decided](planning/decided.md#the-principle) |
+| Q-178 | (P-01) SSH only for accounts the configuration enables for it, saying how they authenticate; root by key only; passwords forbidden; `sshd` hardened. **Built**: root by the key the build makes it, where `ssh.users` names it, which warns (the shape asks Q-250) — [`ssh`](modules/ssh.md) |
 | Q-179 | (P-02) `users:` declares every account; service accounts are system accounts; none made in the background. Decided, not built — [decided](planning/decided.md#the-principle) |
 | Q-180 | (P-03) Client certificates optional per site, issued by the app, checked by Caddy and passed on; the first enrolment the app's; ACME untouched, tested. Decided, not built — [decided](planning/decided.md#client-certificates) |
 | Q-181 | (P-04) A client intermediate per issuing app. Decided, not built — [decided](planning/decided.md#client-certificates) |
@@ -947,3 +947,32 @@ dpkg's record keeps the exception from passing anything else. The running
 machine's claim `hardening:no_private_keys` holds the same list, which a test
 keeps equal to the audit's, and asks dpkg on the machine: the package
 installed, and `dpkg --verify` naming no change to the file.
+
+## Q-250 — How root's SSH key is said
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-10-21 |
+| **Area** | Q-178, the [`ssh`](modules/ssh.md) and [`users`](modules/users.md) modules |
+| **Status** | decided as recommended, for the owner to overrule — a is built |
+
+Root may log in over SSH, by key only (Q-178). Every other account's key is
+said under `users` -- `ssh_keys`, or `keys: generate` in the `ssh` block --
+and root has no entry there: every image has it, and `users` refuses one, so
+that nothing about root's account is decided in two places.
+
+a. **Generated alone**: `ssh.users: [{ name: root, keys: generate }]`. The
+   build makes root a pair, the private half kept in the keys directory beside
+   the configuration and never in the image, as for any generated key. No
+   change to `users`; root's own key is the operator's to copy from there.
+b. **Root in `users`, with `ssh_keys` alone** -- no groups, no shell, no
+   `service` -- so that both key sources work for root as for everybody: a
+   key the operator already has is declared. Every walk over the accounts
+   then has to know that one entry is not an account the build makes.
+c. **A field of its own**, `ssh.root_keys: [...]`: a second place keys are
+   written, beside `users`.
+
+**My recommendation, and what is built: a.** It is the smallest change that
+does what Q-178 says, root's key is as strong as the build makes them and in
+no file anybody could commit, and nothing else learns about root. b is the
+step after it, where an owner wants a key of their own on root.

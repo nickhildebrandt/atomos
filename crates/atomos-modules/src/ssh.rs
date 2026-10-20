@@ -162,9 +162,6 @@ const DECIDED: &[(&str, &str)] = &[
     // default reads a second, `authorized_keys2`, which nothing here writes
     // and a copy could -- keys nobody declared, past every check on them.
     ("AuthorizedKeysFile", ".ssh/authorized_keys"),
-    // Not as root, ever. There is no key on root's account to log in with
-    // either, and both are said rather than one relied on.
-    ("PermitRootLogin", "no"),
     // Nothing is carried through this connection but the session itself. A
     // forwarded port is a way into a network for something that was only
     // allowed a shell.
@@ -300,6 +297,17 @@ impl Module for Ssh {
         for (keyword, value) in DECIDED {
             let _ = writeln!(contents, "{keyword} {value}");
         }
+        // Root only where `ssh.users` names it, and then by key alone
+        // (Q-178): `AuthenticationMethods publickey` says so of everybody,
+        // and this of root by name. Where it is not named, not at all -- and
+        // there is no key on root's account to log in with either, both said
+        // rather than one relied on.
+        let root = allowed.split(SEPARATOR).any(|name| name == ROOT);
+        let _ = writeln!(
+            contents,
+            "PermitRootLogin {}",
+            if root { "prohibit-password" } else { "no" }
+        );
         contents.push_str(
             "\n# Who may log in. Every account that is not named here is refused, whatever\n\
              # keys it has: access is declared, never inherited from a file on an account.\n",
@@ -329,6 +337,10 @@ impl Module for Ssh {
         )
     }
 }
+
+/// The account every image has, which logs in only where `ssh.users` names
+/// it (Q-178).
+const ROOT: &str = "root";
 
 /// The server, its host keys taken out again, and the unit that makes a
 /// machine's own key -- Ed25519 alone -- on its first boot, confined; and where
