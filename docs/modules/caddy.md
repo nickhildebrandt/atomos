@@ -137,6 +137,7 @@ What was decided:
 | Security | The internal CA given, not made: `pki { ca local { root, intermediate } }` from Caddy's credential directory | Q-201: the root is the vault's, and its key never leaves it. Caddy 2.6.2 reads a root's key with its certificate and signs with the intermediate alone, so the root's `key` names the intermediate's |
 | Security | `protocols tls1.3`, for every site | Q-202 |
 | Security | Let's Encrypt by ACME, `issuer acme` and nothing else, where a site says `certificate: public`; the TLS-ALPN challenge off where the internet does not reach the site | Q-202: Caddy is the one ACME client. Caddy's own default would add ZeroSSL, which needs an account the configuration does not name (Q-247); a challenge on 443, which only the exposed sites' clients reach, would only ever fail |
+| Stability | Let's Encrypt's directory as the default of `ATOMOS_ACME_DIRECTORY`, which nothing on a machine sets | A test's world answers at Let's Encrypt's name with Pebble, whose directory is `/dir` where Let's Encrypt's is `/directory`: the test's layer sets the variable, beside the authority it trusts, and the Caddyfile is the one that ships |
 | Security | `@elsewhere remote_ip …` and `abort` in a site kept from a network 443 is open on for another | Each site to its own networks; the firewall's arrival rule and the kernel's reverse-path filter keep a client's address honest |
 | Security | `header -Server`, `Strict-Transport-Security "max-age=31536000"`, `X-Content-Type-Options nosniff` | No word of what serves the site; a browser that has been here does not come back over plain HTTP, and does not guess what a file is |
 | Security | `servers { timeouts { read_header 10s, idle 5m } }` | A client that sends its request's headers slowly holds a connection open for nothing; Caddy's own defaults wait for ever |
@@ -163,6 +164,7 @@ and three milliseconds for each new connection
 | `sites:no_http3` | L3 | Nothing listens on UDP 443. Broken by a Caddyfile that offers HTTP/3 |
 | `sites:certified/<service>` | L3 | For a site of Let's Encrypt's: the certificate it is served with names it, and is not the internal CA's. Asked as it is, as the root every browser trusts it by is not the machine's to have. Broken by giving the site the internal CA's snippet |
 | `sites:challenge/from/<network>` | L4 | Where a site is of Let's Encrypt's: 80 answers from the public network, where the challenge comes from |
+| `sites:trusted/<service>/from/<network>` | L4 | For a site of Let's Encrypt's, asked by the prober from the internet where the site is exposed, else from the first network it is reached from: it is served with a certificate for its name that chains to the root the world trusts -- in a test, the root the world's ACME server, Pebble, issues under. Broken by giving the site the internal CA's snippet |
 | `services:reachable/<service>/from/<network>` | L4 | 443 answers from each network the site may be reached from -- the public one where the exposure block names it |
 | `services:closed/<service>/from/<network>` | L4 | 443 does not answer from a network no site may be reached from |
 | `services:port_closed/<service>/from/<network>` | L4 | The site's own port answers from no network |
@@ -196,14 +198,21 @@ The module's tests, `crates/atomos-modules/tests/caddy.rs`:
   answer everywhere else. And `caddy_obtains_certificates_every_browser_trusts_by_acme`:
   the machine and the world in two network namespaces, a pair of cards
   between them; the world runs Pebble, Let's Encrypt's own test server, at
-  Let's Encrypt's name behind a Caddy of its own that answers `/directory`
-  from Pebble's `/dir`, and a resolver Pebble asks for the sites' names. The
-  machine's Caddy, trusting the world's authority for that server alone, is
-  given a certificate for a site the internet reaches and for one it does not,
+  Let's Encrypt's name and address, and the resolver Pebble asks for the
+  sites' names. The machine's Caddy, told as a test image tells it where
+  Pebble's directory is and trusting the world's authority for its
+  certificate, is given a certificate for a site the internet reaches and for
+  one it does not,
   each trusted by the world by Pebble's root; the first is answered to the
   world, the second cut off from it, both to the machine itself -- and every
   claim of theirs is held, broken and mended. The `mechanism` stage runs all
   three.
+
+On a booted machine, the prober's gateway serves a site the internet
+reaches with a certificate of Let's Encrypt's: the prober stands for Let's
+Encrypt as well ([the world's ACME server](../boot/testd.md#the-worlds-acme-server)),
+the gateway's Caddy is given its certificate by the prober's Pebble, and the
+prober finds it trusted from the uplink.
 
 The golden copy is `tests/golden/caddy/`; the hardened score is
 `hardened.rs`'s; the firewall's openings are `firewall.rs`'s, and nftables

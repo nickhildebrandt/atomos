@@ -274,12 +274,18 @@ const SHARED: &str = "{\n\
          }\n";
 
 /// A certificate every browser trusts, Let's Encrypt's by ACME (Q-202), for a
-/// site the internet reaches: the challenge answered on 443 or on 80.
+/// site the internet reaches: the challenge answered on 443 or on 80. At
+/// Let's Encrypt's directory, which the environment names only in a test,
+/// whose world answers it at Pebble's.
 const PUBLIC: &str = "\n\
-     # A certificate of Let's Encrypt's, asked for by ACME, and TLS 1.3 alone.\n\
+     # A certificate of Let's Encrypt's, asked for by ACME, and TLS 1.3 alone. At\n\
+     # Let's Encrypt's directory, unless the environment says otherwise -- which\n\
+     # only a test's does, whose world answers it.\n\
      (public) {\n\
      \ttls {\n\
-     \t\tissuer acme\n\
+     \t\tissuer acme {\n\
+     \t\t\tdir {$ATOMOS_ACME_DIRECTORY:https://acme-v02.api.letsencrypt.org/directory}\n\
+     \t\t}\n\
      \t\tprotocols tls1.3\n\
      \t}\n\
      }\n";
@@ -291,6 +297,7 @@ const PUBLIC_BY_80: &str = "\n\
      (public_by_80) {\n\
      \ttls {\n\
      \t\tissuer acme {\n\
+     \t\t\tdir {$ATOMOS_ACME_DIRECTORY:https://acme-v02.api.letsencrypt.org/directory}\n\
      \t\t\tdisable_tlsalpn_challenge\n\
      \t\t}\n\
      \t\tprotocols tls1.3\n\

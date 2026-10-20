@@ -771,12 +771,62 @@ const TESTD_UNIT: &str = "/etc/systemd/system/atomos-testd.service";
 const CLOCK: &str = "/etc/chrony/conf.d/90-atomos-test-world.conf";
 const CLOCK_AUTHORITY: &str = "/etc/chrony/atomos-test-world.pem";
 
+/// Where Caddy, asking the world's ACME server for a certificate, is told
+/// where its directory is -- Pebble's `/dir` at Let's Encrypt's name, where
+/// Let's Encrypt's is `/directory` -- and the authority that server's
+/// certificate is certified by: a drop-in of the test's over its unit,
+/// naming the directory beside the machine's own certificates the authority
+/// is in (Q-202).
+const CERTIFICATES: &str = "/etc/systemd/system/caddy.service.d/95-atomos-test-world.conf";
+const CERTIFICATES_AUTHORITY: &str = "/usr/lib/atomos/test-world/authority.pem";
+
 /// Where each dnsmasq a machine may run reads a file of its own: the one
 /// atomos writes for the networks it serves, and NetworkManager's.
 const RESOLVERS: [&str; 2] = [
     "/etc/dnsmasq.d/90-atomos-test-world.conf",
     "/etc/NetworkManager/dnsmasq.d/90-atomos-test-world.conf",
 ];
+
+/// What a test image is told of the world's authority, by each program that
+/// asks the world for something it certifies: chrony, for the world's clock
+/// (Q-150), beside every authority the machine trusts; and Caddy, where a site
+/// asks Let's Encrypt for a certificate -- `world` says so -- for the world's
+/// ACME server, with where its directory is (Q-202). Go reads the
+/// directories `SSL_CERT_DIR` names.
+///
+/// # Errors
+///
+/// [`Error::World`] where OpenSSL could not make the world's authority.
+fn trusting_the_world(world: &str) -> Result<Vec<(&'static str, String)>, Error> {
+    let authority = crate::world::authority()?;
+    let mut out = vec![
+        (
+            CLOCK,
+            format!(
+                "# Written by atomos for a test: the authority the world's clock is certified \
+                 by.\nntstrustedcerts {CLOCK_AUTHORITY}\n"
+            ),
+        ),
+        (CLOCK_AUTHORITY, authority.clone()),
+    ];
+    let asks = atomos_config::expectations::wire::world_read(world)
+        .is_ok_and(|world| !world.acme.is_empty());
+    if asks {
+        out.push((
+            CERTIFICATES,
+            format!(
+                "# Written by atomos for a test: where the world's ACME server answers, and the \
+                 authority it is certified by.\n[Service]\n\
+                 Environment=ATOMOS_ACME_DIRECTORY=https://{}/dir\n\
+                 Environment=SSL_CERT_DIR=/etc/ssl/certs:{}\n",
+                atomos_config::expectations::world::ACME.0,
+                CERTIFICATES_AUTHORITY.trim_end_matches("/authority.pem")
+            ),
+        ));
+        out.push((CERTIFICATES_AUTHORITY, authority));
+    }
+    Ok(out)
+}
 
 /// A test's parts: the assertion daemon, the claims it answers and its unit
 /// -- an archive of their own, which the kernel unpacks beside the image's
@@ -870,17 +920,7 @@ fn test_layer(
             Content::File(anchor.as_bytes().to_vec()),
         )?;
     }
-    let authority = crate::world::authority()?;
-    for (path, content) in [
-        (
-            CLOCK,
-            format!(
-                "# Written by atomos for a test: the authority the world's clock is certified \
-                 by.\nntstrustedcerts {CLOCK_AUTHORITY}\n"
-            ),
-        ),
-        (CLOCK_AUTHORITY, authority),
-    ] {
+    for (path, content) in trusting_the_world(testable.world)? {
         layer.add(
             &format!("{TEST_LAYER}{path}"),
             0o644,

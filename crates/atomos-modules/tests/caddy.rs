@@ -466,13 +466,13 @@ fn caddy_keeps_each_site_to_the_clients_it_is_for() {
 
 /// The machine and the world in two network namespaces, a pair of cards
 /// between them. The world runs Pebble, Let's Encrypt's own test server, at
-/// Let's Encrypt's name, behind a Caddy of its own -- which answers
-/// `/directory`, where Let's Encrypt's is, from Pebble's `/dir` -- and a
-/// resolver Pebble asks for the sites' names, which are the machine's. The
-/// machine runs the build's Caddy, trusting the world's authority for that
-/// server and nothing else: what a test image trusts. Each site, once Caddy
-/// has its certificate: whether the world trusts it by Pebble's root, and
-/// what the world and the machine itself are answered.
+/// Let's Encrypt's name and address, and the resolver Pebble asks for the
+/// sites' names, which are the machine's. The machine runs the build's Caddy
+/// as a test image does: told the world's ACME server's directory, Pebble's
+/// `/dir`, and trusting the world's authority for its certificate beside
+/// every other. Each site, once Caddy has its certificate: whether the world
+/// trusts it by Pebble's root, and what the world and the machine itself are
+/// answered.
 const ACME: &str = r#"set -u
 D=$1
 ip link set lo up
@@ -488,20 +488,18 @@ w ip link set lo up
 w ip addr add 203.0.113.1/24 dev w0
 w ip link set w0 up
 w ip addr add 172.65.32.248/32 dev lo
-w /usr/sbin/dnsmasq --no-daemon --port=8053 --listen-address=127.0.0.1 --bind-interfaces --no-resolv \
-  --no-hosts --address=/office.example.com/203.0.113.10 --pid-file= --conf-file=/dev/null \
-  > "$D/dnsmasq.log" 2>&1 &
+w pebble-challtestsrv -defaultIPv4 203.0.113.10 -defaultIPv6 "" -dns01 127.0.0.53:53 -http01 "" \
+  -https01 "" -tlsalpn01 "" -doh "" -management 127.0.0.53:8055 > "$D/resolver.log" 2>&1 &
 PEBBLE_VA_NOSLEEP=1 PEBBLE_WFE_NONCEREJECT=0 w pebble -config "$D/pebble.json" \
-  -dnsserver 127.0.0.1:8053 > "$D/pebble.log" 2>&1 &
-HOME="$D/front" XDG_DATA_HOME="$D/front/data" XDG_CONFIG_HOME="$D/front/config" \
-  w caddy run --config "$D/Front" --adapter caddyfile > "$D/front.log" 2>&1 &
+  -dnsserver 127.0.0.53:53 > "$D/pebble.log" 2>&1 &
 n=0
 until w curl -sk -o "$D/pebble-root.pem" https://127.0.0.1:15000/roots/0 && grep -q BEGIN "$D/pebble-root.pem" \
   || [ $n -ge 100 ]; do sleep 0.1; n=$((n + 1)); done
 mount --bind "$D/hosts" /etc/hosts
 export HOME="$D/home" XDG_DATA_HOME="$D/home/data" XDG_CONFIG_HOME="$D/home/config"
 export CREDENTIALS_DIRECTORY="$D/creds" PATH="$D/bin:/usr/sbin:/usr/bin:/sbin:/bin"
-export SSL_CERT_FILE="$D/authority.pem" TRUSTED="$D/pebble-root.pem"
+export SSL_CERT_DIR="/etc/ssl/certs:$D/world" TRUSTED="$D/pebble-root.pem"
+export ATOMOS_ACME_DIRECTORY=https://acme-v02.api.letsencrypt.org/dir
 for service in $(ls "$D/ports"); do systemctl start "$service"; done
 systemctl restart caddy.service
 for name in $(cat "$D/names"); do
@@ -520,28 +518,9 @@ for name in $(cat "$D/names"); do
 done
 "#;
 
-/// The world's Caddy, in front of Pebble at Let's Encrypt's name.
-const FRONT: &str = "{
-\tadmin off
-\tauto_https off
-\tskip_install_trust
-}
-
-https://acme-v02.api.letsencrypt.org {
-\tbind 172.65.32.248
-\ttls WORLD/world.pem WORLD/world.key
-\trewrite /directory /dir
-\treverse_proxy https://127.0.0.1:14000 {
-\t\ttransport http {
-\t\t\ttls_insecure_skip_verify
-\t\t}
-\t}
-}
-";
-
 #[test]
-#[ignore = "an oracle: needs caddy, pebble, dnsmasq, curl, openssl, python3 and unshare, and the \
-            mechanism stage runs it"]
+#[ignore = "an oracle: needs caddy, pebble, curl, openssl, python3 and unshare, and the mechanism \
+            stage runs it"]
 fn caddy_obtains_certificates_every_browser_trusts_by_acme() {
     // Q-202: the wiki the internet reaches, its challenge on 443 or 80; the
     // books it does not, their challenge on 80 alone, which is open for it.
@@ -575,20 +554,16 @@ fn caddy_obtains_certificates_every_browser_trusts_by_acme() {
         .expect("a key");
     write(&d.join("world.pem"), &world.clock[..key_at], 0o644);
     write(&d.join("world.key"), &world.clock[key_at..], 0o600);
+    std::fs::create_dir_all(d.join("world")).expect("a directory");
     write(
-        &d.join("authority.pem"),
+        &d.join("world/authority.pem"),
         &atomos_engine::world::authority().expect("the world's authority"),
-        0o644,
-    );
-    write(
-        &d.join("Front"),
-        &FRONT.replace("WORLD", &d.display().to_string()),
         0o644,
     );
     write(
         &d.join("pebble.json"),
         &format!(
-            "{{\"pebble\": {{\"listenAddress\": \"127.0.0.1:14000\", \
+            "{{\"pebble\": {{\"listenAddress\": \"172.65.32.248:443\", \
              \"managementListenAddress\": \"127.0.0.1:15000\", \"certificate\": \"{d}/world.pem\", \
              \"privateKey\": \"{d}/world.key\", \"httpPort\": 80, \"tlsPort\": 443, \
              \"ocspResponderURL\": \"\", \"externalAccountBindingRequired\": false}}}}\n",
@@ -616,8 +591,7 @@ fn caddy_obtains_certificates_every_browser_trusts_by_acme() {
     assert_eq!(
         said,
         expected,
-        "{rest}\nthe world's Caddy said:\n{}\nPebble said:\n{}",
-        std::fs::read_to_string(d.join("front.log")).unwrap_or_default(),
+        "{rest}\nPebble said:\n{}",
         std::fs::read_to_string(d.join("pebble.log")).unwrap_or_default()
     );
 }

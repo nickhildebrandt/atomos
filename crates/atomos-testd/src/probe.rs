@@ -58,6 +58,10 @@ const SETTLING: Duration = Duration::from_secs(60);
 /// How long one probe may take.
 const PATIENCE: Duration = Duration::from_secs(30);
 
+/// Let's Encrypt's name, where the world's ACME server stands: the world's
+/// zone has it, at Let's Encrypt's real address.
+const ACME: &str = "acme-v02.api.letsencrypt.org";
+
 /// A network the machine under test declares, as its test image says.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Network {
@@ -355,11 +359,15 @@ pub(crate) struct Beyond {
     pub(crate) resolvers: Vec<Ipv4Addr>,
     /// The time servers it keeps its clock from, by name or address.
     pub(crate) clocks: Vec<String>,
+    /// The sites it asks Let's Encrypt a certificate for, which the world's
+    /// ACME server issues in its place.
+    pub(crate) acme: Vec<String>,
 }
 
 /// What the world beyond the public network is to the machine: the resolvers
 /// it forwards to, a line each, `resolver` and the address, and the time
-/// servers it keeps its clock from, `clock` and the name or the address. A
+/// servers it keeps its clock from, `clock` and the name or the address, and
+/// the sites it asks Let's Encrypt a certificate for, `acme` and the name. A
 /// `provider` line names the account a provider lets in, which the provider
 /// in front of the network checks, and a `vault` line what its hypervisor or
 /// its console hands it: neither is the prober's to stand for.
@@ -383,14 +391,17 @@ pub(crate) fn world(text: &str) -> Result<Beyond, String> {
             [kind, server] if kind == "clock" && !server.is_empty() => {
                 out.clocks.push(server.clone());
             }
+            [kind, site] if kind == "acme" && !site.is_empty() => {
+                out.acme.push(site.clone());
+            }
             [kind, way]
                 if kind == "vault" && matches!(way.as_str(), "hypervisor" | "passphrase") => {}
             [kind, _network, _account, _entry] if kind == "provider" => {}
             _ => {
                 return Err(format!(
                     "world, line {}: a line is `resolver` and an address, `clock` and a time \
-                     server, `provider` and its network, account and entry, or `vault` and how \
-                     it opens",
+                     server, `acme` and a site, `provider` and its network, account and entry, \
+                     or `vault` and how it opens",
                     index + 1
                 ));
             }
@@ -461,6 +472,10 @@ struct Prober {
     /// What runs for as long as the prober does: the DHCP servers and the
     /// listeners, each stopped when it is dropped.
     running: Vec<Running>,
+    /// The root the world's ACME server issues under, where it runs one:
+    /// Pebble makes one at every start, and a site's certificate is trusted
+    /// by it.
+    acme_root: Option<PathBuf>,
 }
 
 /// Run `argv`, and say what went wrong if it did not work.
@@ -622,6 +637,7 @@ impl Prober {
             narrowed: BTreeMap::new(),
             members: BTreeMap::new(),
             running: Vec::new(),
+            acme_root: None,
         };
         // The networks it runs first, so that a machine that boots after it
         // finds its address waiting; then the ones it is a client on, which
@@ -651,6 +667,7 @@ impl Prober {
         }
         prober.worldly(&beyond.resolvers)?;
         prober.clocked(&beyond.clocks, clock)?;
+        prober.acme(&beyond.acme, clock)?;
         prober.taken();
         prober.routed()?;
         prober.membered(claims)?;
@@ -1095,6 +1112,117 @@ impl Prober {
         Ok(())
     }
 
+    /// The world's ACME server, where the machine asks Let's Encrypt for a
+    /// certificate for `sites` (Q-202): on the side of the public network --
+    /// the machine's way to the internet -- Pebble, Let's Encrypt's own test
+    /// server, at Let's Encrypt's name and address, with the certificate the
+    /// world's clock is served with -- its directory is `/dir`, which the
+    /// test's layer tells the machine's Caddy -- and the resolver Pebble asks
+    /// for the sites' names, which answers every name with the machine's
+    /// address there. Pebble's root, which it makes anew at every start, is
+    /// what a site's certificate is trusted by.
+    fn acme(&mut self, sites: &[String], certified: &str) -> Result<(), String> {
+        if sites.is_empty() {
+            return Ok(());
+        }
+        let Some((namespace, target)) = self.sides.iter().find_map(|side| {
+            side.network
+                .public
+                .then(|| side.target())
+                .flatten()
+                .filter(|_| matches!(side.stand, Stand::Server { .. } | Stand::Beyond { .. }))
+                .map(|target| (side.namespace.clone(), target))
+        }) else {
+            return Err(
+                "the machine asks Let's Encrypt for certificates, and the prober is not its way \
+                 to the internet"
+                    .to_owned(),
+            );
+        };
+        let zone = std::fs::read_to_string(zone())
+            .map_err(|error| format!("the world's zone: {error}"))
+            .and_then(|text| crate::dns::Zone::read(&text))?;
+        let address = zone
+            .address_of(ACME)
+            .ok_or_else(|| format!("the world has no address for {ACME}"))?;
+        let key_at = certified
+            .find("-----BEGIN PRIVATE KEY-----")
+            .ok_or("the world was handed no certificate and key")?;
+        let directory = Path::new(RUN).join("acme");
+        std::fs::create_dir_all(&directory).map_err(|error| error.to_string())?;
+        run(&["chmod", "0700", &directory.to_string_lossy()])?;
+        let (certificate, key) = (directory.join("certificate.pem"), directory.join("key.pem"));
+        std::fs::write(&certificate, &certified[..key_at]).map_err(|error| error.to_string())?;
+        std::fs::write(&key, &certified[key_at..]).map_err(|error| error.to_string())?;
+        run(&["chmod", "0600", &key.to_string_lossy()])?;
+        run(&[
+            "ip",
+            "-n",
+            &namespace,
+            "addr",
+            "replace",
+            &format!("{address}/32"),
+            "dev",
+            "lo",
+        ])?;
+        let written = |name: &str, contents: String| {
+            let path = directory.join(name);
+            std::fs::write(&path, contents)
+                .map(|()| path.to_string_lossy().into_owned())
+                .map_err(|error| error.to_string())
+        };
+        let pebble = written(
+            "pebble.json",
+            format!(
+                "{{\"pebble\": {{\"listenAddress\": \"{address}:443\", \
+                 \"managementListenAddress\": \"127.0.0.1:15000\", \"certificate\": \"{}\", \
+                 \"privateKey\": \"{}\", \"httpPort\": 80, \"tlsPort\": 443, \
+                 \"ocspResponderURL\": \"\", \"externalAccountBindingRequired\": false}}}}\n",
+                certificate.display(),
+                key.display()
+            ),
+        )?;
+        let target = target.to_string();
+        for argv in [
+            vec![
+                "/usr/bin/pebble-challtestsrv",
+                "-defaultIPv4",
+                &target,
+                "-defaultIPv6",
+                "",
+                "-dns01",
+                "127.0.0.53:53",
+                "-http01",
+                "",
+                "-https01",
+                "",
+                "-tlsalpn01",
+                "",
+                "-doh",
+                "",
+                "-management",
+                "127.0.0.53:8055",
+            ],
+            vec![
+                "env",
+                "PEBBLE_VA_NOSLEEP=1",
+                "PEBBLE_WFE_NONCEREJECT=0",
+                "/usr/bin/pebble",
+                "-config",
+                &pebble,
+                "-dnsserver",
+                "127.0.0.53:53",
+            ],
+        ] {
+            let mut within = vec!["ip", "netns", "exec", &namespace];
+            within.extend(argv);
+            self.running.push(start(&within)?);
+        }
+        let root = issuing_root(&namespace, &directory)?;
+        self.acme_root = Some(root);
+        Ok(())
+    }
+
     /// Wait until the machine has taken the address it is handed on every
     /// network the prober runs -- or until it has had long enough, and what
     /// is asked of it there fails saying it is not there.
@@ -1302,6 +1430,16 @@ impl Prober {
                 Ok((from, address)) => audited(&from.namespace, address),
                 Err(why) => unasked(why),
             },
+            ("trusted", [network, name, on]) => match (self.approach(network, on), &self.acme_root)
+            {
+                (Ok((from, address)), Some(root)) => trusted(&from.namespace, address, name, root),
+                (Err(why), _) => unasked(why),
+                (Ok(_), None) => unasked(
+                    "the world runs no ACME server, as the machine's world names no site of \
+                     Let's Encrypt's"
+                        .to_owned(),
+                ),
+            },
             // A neighbour, asked for on the wire: answered by the machine,
             // or by nobody that is the machine.
             (kind @ ("answers-for" | "answers-not-for"), [network, address]) => {
@@ -1452,6 +1590,75 @@ fn audited(namespace: &str, address: Ipv4Addr) -> Answer {
     match output_within(&argv, PATIENCE) {
         Ok(ran) if ran.worked => Answer::Ok,
         Ok(ran) => Answer::Failed(findings(&ran.said)),
+        Err(why) => Answer::Failed(why),
+    }
+}
+
+/// The root the world's ACME server in `namespace` issues under, once it
+/// answers for it: Pebble makes one at every start, and says which when asked.
+fn issuing_root(namespace: &str, directory: &Path) -> Result<PathBuf, String> {
+    let root = directory.join("root.pem");
+    let written = root.to_string_lossy().into_owned();
+    let started = std::time::Instant::now();
+    loop {
+        let fetched = run(&[
+            "ip",
+            "netns",
+            "exec",
+            namespace,
+            "curl",
+            "-sk",
+            "-o",
+            &written,
+            "https://127.0.0.1:15000/roots/0",
+        ])
+        .is_ok()
+            && std::fs::read_to_string(&root).is_ok_and(|text| text.contains("BEGIN CERTIFICATE"));
+        if fetched {
+            return Ok(root);
+        }
+        if started.elapsed() > PATIENCE {
+            return Err(
+                "the world's ACME server did not say which root it issues under".to_owned(),
+            );
+        }
+        std::thread::sleep(Duration::from_millis(200));
+    }
+}
+
+/// Whether the site `name` at `address`, asked for from `namespace` as a
+/// browser asks, is served with a certificate that chains to `root` and names
+/// it.
+fn trusted(namespace: &str, address: Ipv4Addr, name: &str, root: &Path) -> Answer {
+    let connect = format!("{address}:443");
+    let root = root.to_string_lossy();
+    let argv = [
+        "ip",
+        "netns",
+        "exec",
+        namespace,
+        "openssl",
+        "s_client",
+        "-connect",
+        &connect,
+        "-servername",
+        name,
+        "-verify_hostname",
+        name,
+        "-verify_return_error",
+        "-CAfile",
+        &root,
+    ];
+    match output_within(&argv, PATIENCE) {
+        Ok(ran) if ran.worked => Answer::Ok,
+        Ok(ran) => Answer::Failed(
+            ran.said
+                .lines()
+                .find(|line| line.contains("verify error") || line.contains("error:"))
+                .unwrap_or("no certificate the world trusts")
+                .trim()
+                .to_owned(),
+        ),
         Err(why) => Answer::Failed(why),
     }
 }
@@ -1611,18 +1818,30 @@ mod tests {
     }
 
     #[test]
+    fn the_world_s_acme_server_stands_at_a_name_of_the_world_s() {
+        assert!(
+            atomos_engine::world::NAMES
+                .iter()
+                .any(|(name, _)| *name == super::ACME),
+            "{}",
+            super::ACME
+        );
+    }
+
+    #[test]
     fn the_world_is_the_resolvers_and_what_the_vault_is_handed() {
         // The lines of docs/boot/testd.md, as they are written there.
         assert_eq!(
             super::world(
                 "resolver\t9.9.9.9\nresolver\t149.112.112.112\nprovider\tuplink\t\
                  office@isp.example\tisp\nclock\tptbtime1.ptb.de\nclock\t10.0.0.123\n\
-                 vault\thypervisor\n"
+                 acme\twiki.office.example.com\nvault\thypervisor\n"
             )
             .expect("read"),
             super::Beyond {
                 resolvers: vec![Ipv4Addr::new(9, 9, 9, 9), Ipv4Addr::new(149, 112, 112, 112)],
                 clocks: vec!["ptbtime1.ptb.de".to_owned(), "10.0.0.123".to_owned()],
+                acme: vec!["wiki.office.example.com".to_owned()],
             },
             "the vault is not the prober's to stand for"
         );
@@ -1630,6 +1849,7 @@ mod tests {
         assert!(super::world("resolver\tnine").is_err());
         assert!(super::world("clock").is_err());
         assert!(super::world("clock\t").is_err());
+        assert!(super::world("acme\t").is_err());
         assert!(super::world("time\t10.0.0.1").is_err());
         assert!(
             super::world("vault\ttpm").is_err(),

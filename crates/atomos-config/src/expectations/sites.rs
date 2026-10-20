@@ -47,7 +47,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         .chain(
             sites
                 .iter()
-                .filter_map(|site| certified(config, site, &site.site_name(domain))),
+                .flat_map(|site| certified(config, site, &site.site_name(domain))),
         )
         .chain(challenged(config))
         .collect();
@@ -231,14 +231,18 @@ fn one(site: &Service, name: &str) -> Vec<Expectation> {
 }
 
 /// That a site of Let's Encrypt's is served with a certificate an ACME
-/// server issued for its name, and not with one of the internal CA's --
-/// whether the world trusts it is the prober's to ask. Broken by importing
-/// the internal CA's snippet in its place, for the site alone.
-fn certified(config: &Config, site: &Service, name: &str) -> Option<Expectation> {
-    let certificate = site
+/// server issued for its name, and not with one of the internal CA's; and,
+/// asked by the prober from a network the site is reached from -- the
+/// internet's, where it is -- that the world trusts it. Both broken by
+/// importing the internal CA's snippet in its place, for the site alone.
+fn certified(config: &Config, site: &Service, name: &str) -> Vec<Expectation> {
+    let Some(certificate) = site
         .certificate
         .as_ref()
-        .filter(|certificate| certificate.value == Certificate::Public)?;
+        .filter(|certificate| certificate.value == Certificate::Public)
+    else {
+        return Vec::new();
+    };
     // The caddy module's name for the snippet: the challenge on 80 alone
     // where the internet does not reach the site.
     let snippet = if config.exposed(site).is_some() {
@@ -252,14 +256,22 @@ fn certified(config: &Config, site: &Service, name: &str) -> Option<Expectation>
              {RESTARTED}"
         )
     };
-    Some(Expectation {
-        breaker: Breaker::Commands {
-            breaks: swapped(snippet, "internal"),
-            mends: swapped("internal", snippet),
-        },
+    let breaker = Breaker::Commands {
+        breaks: swapped(snippet, "internal"),
+        mends: swapped("internal", snippet),
+    };
+    let origin = Origin::declared("services.certificate", certificate.defined.line());
+    let reaching = config.reaching(site);
+    let asked_from = config
+        .public_network()
+        .map(|public| public.name.value.as_str())
+        .filter(|public| reaching.contains(public))
+        .or_else(|| reaching.first().copied());
+    let mut out = vec![Expectation {
+        breaker: breaker.clone(),
         id: format!("sites:certified/{}", site.name.value),
         level: Level::Three,
-        origin: Origin::declared("services.certificate", certificate.defined.line()),
+        origin: origin.clone(),
         check: shell(format!(
             "issued=$(openssl s_client -connect 127.0.0.1:443 -servername {name} </dev/null \
              2>/dev/null | openssl x509 -noout -issuer -ext subjectAltName 2>/dev/null); \
@@ -268,7 +280,21 @@ fn certified(config: &Config, site: &Service, name: &str) -> Option<Expectation>
              | head -n 1; exit 1; }}",
             config.name.value
         )),
-    })
+    }];
+    if let Some(network) = asked_from {
+        out.push(Expectation {
+            breaker,
+            id: format!("sites:trusted/{}/from/{network}", site.name.value),
+            level: Level::Four,
+            origin,
+            check: Check::Trusted {
+                network: network.to_owned(),
+                on: network.to_owned(),
+                name: name.to_owned(),
+            },
+        });
+    }
+    out
 }
 
 /// That the challenge of a certificate of Let's Encrypt's reaches the

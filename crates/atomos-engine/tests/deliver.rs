@@ -44,6 +44,16 @@ fn init() -> Vec<u8> {
 
 /// Both halves of delivery, one after the other, as a build does them.
 fn uki(image: &Rootfs, squashfs: &[u8], virtual_machine: bool) -> Result<Vec<u8>, deliver::Error> {
+    uki_of(image, squashfs, virtual_machine, "the world\n")
+}
+
+/// The same, for a machine that expects `world` of the world beyond it.
+fn uki_of(
+    image: &Rootfs,
+    squashfs: &[u8],
+    virtual_machine: bool,
+    world: &str,
+) -> Result<Vec<u8>, deliver::Error> {
     let ingredients = deliver::ingredients(image, &kernel(), &init())?;
     let mut unfinished = deliver::start(
         ingredients,
@@ -54,7 +64,7 @@ fn uki(image: &Rootfs, squashfs: &[u8], virtual_machine: bool) -> Result<Vec<u8>
         deliver::Testable {
             claims: "the claims\n",
             networks: "the networks\n",
-            world: "the world\n",
+            world,
             breakers: "the breakers\n",
         },
     )?;
@@ -285,6 +295,34 @@ fn a_test_image_carries_what_the_shipped_one_does_and_its_root_unchanged() {
     }
     // What is no UKI is refused, not fitted.
     assert!(deliver::tested(b"#!/bin/sh", b"a daemon", deliver::TestParts::default()).is_err());
+}
+
+#[test]
+fn a_site_that_asks_let_s_encrypt_is_told_the_world_s_acme_server_in_a_test_alone() {
+    // Q-202: where the machine's world names a site of Let's Encrypt's, Caddy
+    // is told where Pebble's directory is and the authority that certifies
+    // it -- in the test's layer, and only where a site asks.
+    let image = bootable(CAPABLE);
+    let layer = |world: &str| {
+        let shipped = uki_of(&image, b"the root", true, world).expect("an image");
+        let tested = deliver::tested(&shipped, b"a daemon", deliver::TestParts::default())
+            .expect("a test image");
+        let alone = carried(&shipped, Section::Initrd).expect("an initrd").len();
+        String::from_utf8_lossy(&carried(&tested, Section::Initrd).expect("an initrd")[alone..])
+            .into_owned()
+    };
+    let asking = layer("acme\twiki.office.example.com\n");
+    for said in [
+        "etc/systemd/system/caddy.service.d/95-atomos-test-world.conf",
+        "Environment=ATOMOS_ACME_DIRECTORY=https://acme-v02.api.letsencrypt.org/dir\n",
+        "Environment=SSL_CERT_DIR=/etc/ssl/certs:/usr/lib/atomos/test-world\n",
+        "usr/lib/atomos/test-world/authority.pem",
+    ] {
+        assert!(asking.contains(said), "{said}");
+    }
+    let not_asking = layer("clock\tptbtime1.ptb.de\n");
+    assert!(!not_asking.contains("caddy.service.d"), "no site asks");
+    assert!(not_asking.contains("ntstrustedcerts"), "the clock is told all the same");
 }
 
 #[test]

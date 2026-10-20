@@ -27,8 +27,10 @@ its input chain, not its forwarding.
 ## The prober machine
 
 An image atomos builds, like any other: Debian, with `nmap`, `ssh-audit`,
-busybox's DHCP client and `iproute2` from the archive — `testssl.sh` with the
-first service that speaks TLS — and the test daemon in a prober's role. What it simulates of the world
+busybox's DHCP client and `iproute2` from the archive, Pebble — Let's
+Encrypt's own test server — and `curl` to ask it which root it issues under
+— `testssl.sh` with the first service that speaks TLS — and the test daemon in
+a prober's role. What it simulates of the world
 is atomos's own, as §7 has every simulator be: the daemon is also the DHCP
 server of a network the machine joins and the listener a probe reaches. It has one card for each network the
 machine under test declares, on a wire of its own, and at boot moves each card
@@ -44,7 +46,9 @@ On each wire it stands for what the network is:
   that namespace and hands the machine its address, and itself as the way out
   and as whom to ask names, answering them as the world does; where the
   machine has a static address, the prober takes one beside it.
-- **The public network**: the prober is everything outside.
+- **The public network**: the prober is everything outside — Let's Encrypt
+  included, where a site asks for a certificate every browser trusts
+  ([the world's ACME server](../boot/testd.md#the-worlds-acme-server)).
 
 What it needs it is handed through QEMU's firmware configuration device, four
 files under `opt/org.atomos/`: the target's claims, its networks and the world

@@ -2515,21 +2515,22 @@ const UNTRUE: [(&str, &str); 4] = [
 ];
 
 /// What makes the gateway the prober asks one with a vault (Q-132, Q-161):
-/// a site, `wiki.office.example.com`, served through Caddy from the internal
-/// CA's root in the vault to the private network and, by the exposure block,
-/// to the internet the prober is on the uplink -- appended to the services,
+/// a site, `wiki.office.example.com`, served through Caddy with a certificate
+/// of Let's Encrypt's -- the prober's ACME server's -- to the private network
+/// and, by the exposure block, to the internet the prober is on the uplink,
+/// the internal CA's root in the vault all the same -- appended to the services,
 /// which the fixture keeps last -- the vault, opened at boot from the
 /// hypervisor's credential, and a `WireGuard` access beside the private
 /// network's wire, a camera whose address the wire answers for, which only a
 /// host on the wire can ask.
 const GATEWAY_WIREGUARD: &str = "  - name: wiki\n    description: The private network's \
      wiki, a site\n    command: /usr/bin/busybox httpd -f -p 8081 -h /srv\n    isolated: \
-     false\n    port: 8081\n    reachable_from: [private]\n\nexposure:\n  services: [wiki]\n\n\
+     false\n    port: 8081\n    certificate: public\n    reachable_from: [private]\n\nexposure:\n  services: [wiki]\n\n\
      domain: office.example.com\n\nvault:\n  unlock: hypervisor\n\nwireguard:\n  - network: private\n    peers:\n      \
      - name: camera-lobby\n        address: 192.168.10.30\n        \
      key: AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\n\nacknowledge:\n  - warning: \
-     internal-certificate\n    because: its one client is the test's prober, which asks no page of it\n  \
-     - warning: public-site\n    because: the internet it is reached from is the test's prober\n";
+     public-site\n    because: the internet it is reached from is the test's prober\n  \
+     - warning: certificate-not-kept\n    because: a test boots it once, and asks the prober's own ACME server\n";
 
 /// The gateway with its site and its `WireGuard` access, written into `at`
 /// with its vault made as an operator makes it -- its internal CA too -- and
@@ -2654,6 +2655,7 @@ fn the_prober_asked_every_one(
                     | Check::DoesNotRouteFrom { .. }
                     | Check::ForwardsPort { .. }
                     | Check::SshAudited { .. }
+                    | Check::Trusted { .. }
                     | Check::AnswersFor { .. }
             )
         })

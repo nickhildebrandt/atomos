@@ -325,6 +325,22 @@ pub enum Check {
         /// The network whose address of this machine is audited.
         on: String,
     },
+    /// The site `name`, asked for on 443 at this machine's address on `on`
+    /// from `network`, is served with a certificate the world trusts: one
+    /// its ACME server issued for the name -- Let's Encrypt's, and in a test
+    /// the prober's own (Q-202).
+    ///
+    /// Asked from outside, as a browser asks: the root a certificate is
+    /// trusted by is the world's to have, and the machine has no business
+    /// holding a test's.
+    Trusted {
+        /// The logical network to ask from.
+        network: String,
+        /// The network whose address of this machine is asked.
+        on: String,
+        /// The site's name.
+        name: String,
+    },
     /// Asked on a network's wire as a host there asks for a neighbour:
     /// whether this machine answers for `address` -- with the hardware
     /// address it answers for its own there -- or does not.

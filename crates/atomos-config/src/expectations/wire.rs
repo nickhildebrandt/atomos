@@ -206,6 +206,8 @@ pub struct World {
     /// The time servers it keeps its clock from, by name or address, which
     /// the world's clock is certified for.
     pub clocks: Vec<String>,
+    /// The sites it asks the world's ACME server a certificate for.
+    pub acme: Vec<String>,
 }
 
 /// A provider a network dials: the account it lets in, and the vault entry
@@ -235,6 +237,7 @@ pub fn world_read(text: &str) -> Result<World, String> {
         match &fields[..] {
             [kind, _] if kind == "resolver" => {}
             [kind, server] if kind == "clock" => read.clocks.push(server.clone()),
+            [kind, site] if kind == "acme" => read.acme.push(site.clone()),
             [kind, network, account, entry] if kind == "provider" => {
                 read.providers.push(Provider {
                     network: network.clone(),
@@ -256,7 +259,8 @@ pub fn world_read(text: &str) -> Result<World, String> {
             }
             _ => {
                 return Err(format!(
-                    "line {}: neither a resolver, a provider, a clock nor a vault",
+                    "line {}: neither a resolver, a provider, a clock, a site asking for a \
+                     certificate nor a vault",
                     index + 1
                 ));
             }
@@ -272,7 +276,9 @@ pub fn world_read(text: &str) -> Result<World, String> {
 /// in -- never the password -- which a test stands in front of the network
 /// (Q-157); a line for each time server it keeps its clock from, where it has
 /// a way to one, `clock` and its name or address, which the prober stands
-/// for (Q-150); and, for a vault opened at boot, `vault` and how,
+/// for (Q-150); a line for each site of Let's Encrypt's, `acme` and its name,
+/// which the prober stands for Let's Encrypt for (Q-202); and, for a vault
+/// opened at boot, `vault` and how,
 /// `hypervisor` or `passphrase`: what its hypervisor or a person at its
 /// console hands it, which a test hands it instead (Q-170).
 #[must_use]
@@ -306,6 +312,15 @@ pub fn world(config: &Config) -> String {
         out.push_str(&escape(server));
         out.push('\n');
     }
+    if let Some(domain) = &config.domain {
+        for site in config.services.iter().filter(|service| {
+            service.site() && service.certificate() == crate::schema::Certificate::Public
+        }) {
+            out.push_str("acme\t");
+            out.push_str(&escape(&site.site_name(&domain.value)));
+            out.push('\n');
+        }
+    }
     if let Some(way) = config
         .vault
         .as_ref()
@@ -336,6 +351,9 @@ fn level(level: Level) -> &'static str {
 fn check(check: &Check) -> Vec<String> {
     let two = |kind: &str, first: &str, second: &str| {
         vec![kind.to_owned(), first.to_owned(), second.to_owned()]
+    };
+    let three = |kind: &str, first: &str, second: &str, third: &str| {
+        [kind, first, second, third].map(str::to_owned).to_vec()
     };
 
     match check {
@@ -376,14 +394,10 @@ fn check(check: &Check) -> Vec<String> {
             fields
         }
         Check::PortReachableFrom { network, on, port } => {
-            let mut fields = two("port-open", network, &port.written());
-            fields.push(on.clone());
-            fields
+            three("port-open", network, &port.written(), on)
         }
         Check::PortNotReachableFrom { network, on, port } => {
-            let mut fields = two("port-closed", network, &port.written());
-            fields.push(on.clone());
-            fields
+            three("port-closed", network, &port.written(), on)
         }
         Check::RoutesFrom { from, to, member } => across("routes", from, to, None, member.as_ref()),
         Check::ForwardsPort {
@@ -401,6 +415,7 @@ fn check(check: &Check) -> Vec<String> {
         } => narrowed((from, to), *port, exempt, sets),
         Check::DoesNotRouteFrom { from, to, port } => across("no-route", from, to, *port, None),
         Check::SshAudited { network, on } => two("ssh-audited", network, on),
+        Check::Trusted { network, on, name } => three("trusted", network, name, on),
         Check::AnswersFor {
             network,
             address,
@@ -739,7 +754,27 @@ mod tests {
                     .iter()
                     .map(|server| (*server).to_owned())
                     .collect(),
+                acme: Vec::new(),
             })
+        );
+        // A site of Let's Encrypt's, which the world's ACME server issues
+        // for (Q-202).
+        let public = crate::parse(
+            "gw.yaml",
+            "name: gw\ntarget: vm\ndomain: office.example.com\nnetworks:\n  - name: uplink\n    \
+             role: consumer\n    address: dhcp\n    public: true\nservices:\n  - name: shop\n    \
+             description: A thing\n    command: /usr/bin/thing\n    isolated: false\n    \
+             port: 8080\n    certificate: public\nvault:\n  unlock: hypervisor\n",
+        )
+        .expect("parses");
+        let written = super::world(&public);
+        assert!(
+            written.contains("\nacme\tshop.office.example.com\n"),
+            "{written}"
+        );
+        assert_eq!(
+            super::world_read(&written).map(|read| read.acme),
+            Ok(vec!["shop.office.example.com".to_owned()])
         );
         assert_eq!(super::world_read(""), Ok(super::World::default()));
         assert!(super::world_read("vault\ttpm").is_err());
@@ -964,6 +999,11 @@ mod tests {
                 from: String::new(),
                 to: String::new(),
                 port: None,
+            },
+            Check::Trusted {
+                network: String::new(),
+                on: String::new(),
+                name: String::new(),
             },
             Check::SshAudited {
                 network: String::new(),

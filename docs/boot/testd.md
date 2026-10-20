@@ -96,6 +96,7 @@ a carriage return is part of the field it is in.
 | `forwards-port` | from, to, `tcp/<port>` or `udp/<port>`, and — sent as a client of a group — its address and its hardware address or `-`; the claim is that a host on `to` answers at that port from `from`, through this machine — what a route narrowed to ports lets through |
 | `no-route` | from, to, and a port where only that port is meant: sent by a host on `from` that is in no group, which a route narrowed to groups does not let through there |
 | `ssh-audited` | network, the network whose address is audited; the claim is that `ssh-audit`, run from that network against this machine's SSH server, fails and warns about nothing |
+| `trusted` | network, the site's name, the network whose address is asked; the claim is that the site, asked for on 443 from that network as a browser asks, is served with a certificate for its name that chains to the root the world trusts -- in a test, the world's ACME server's |
 | `answers-for` | network, an address that is not this machine's; the claim is that a host on that network's wire asking for the address as a neighbour (ARP) is answered by this machine, with the hardware address it answers for its own there |
 | `answers-not-for` | network, an address that is not this machine's; the claim is that this machine does not answer for it there |
 | `nft-narrowed` | from, to, `tcp/<port>` or `udp/<port>` — or `any` for every port but the exempt ones —, the exempt ports joined by commas or `-` for none, the sets joined by commas; asked of what `nft -j list ruleset` answers: every rule of atomos's forward chain that accepts the port from one network to the other matches one of the sets, and one does. A rule this daemon cannot read fails the claim rather than passing it |
@@ -159,7 +160,10 @@ each time server it keeps its clock from, by name or address, where it has a
 way to one — a network marked `public` for atomos's own, any network for
 those `time.servers` names — which
 the prober stands for too (Q-150, [the world's clock](#the-worlds-clock));
-and, for a vault opened at boot, how, `hypervisor` or `passphrase`: what its
+each site that asks Let's Encrypt for a certificate, `acme` and its name,
+which the prober issues for in Let's Encrypt's place (Q-202,
+[the world's ACME server](#the-worlds-acme-server)); and, for a vault opened
+at boot, how, `hypervisor` or `passphrase`: what its
 hypervisor or a person at its console hands it, which
 [`atomos test`](../cli.md#a-vault) hands it instead (Q-170):
 
@@ -384,9 +388,7 @@ it forwards authenticated and refuses it under another key. One name,
 `bogus.example`, is served with the signature over its address broken, and
 both refuse it: what a validating machine refuses and one that does not
 validate passes on. And Let's Encrypt's name, `acme-v02.api.letsencrypt.org`, at its
-real address, where a test's own ACME server is to stand (Q-202): nothing
-answers there yet, and no test of a machine asks yet for a certificate every
-browser trusts.
+real address, where the world's ACME server stands.
 
 After its summary it goes on serving what it serves on each wire until it is
 stopped: the machine on the other end still asks it for names, an address and
@@ -397,6 +399,22 @@ a second after it first answered. Handed no claims, it is the world and nothing
 else — for a machine booted to break what it claims
 ([`atomos test --break`](../cli.md#breaking-what-it-claims)), whose networks it
 stays on.
+
+### The world's ACME server
+
+Where the machine's world names a site that asks Let's Encrypt for a
+certificate (`acme` and the site's name, Q-202), the prober is Let's Encrypt
+too, on the side of the public network -- the machine's way to the internet,
+where it hands the machine its address or stands beyond its provider:
+Pebble, Let's Encrypt's own test server, at Let's Encrypt's name and address,
+served with the certificate the world's clock is, and Pebble's
+`pebble-challtestsrv` as the resolver Pebble asks for a site's address,
+which answers every name with the machine's address there. Pebble's
+directory is `/dir` where Let's Encrypt's is `/directory`; the test's layer
+tells the machine's Caddy so, in a drop-in of its own, and that the world's
+authority certifies that server, beside every authority the machine trusts.
+Pebble makes a root of its own at every start, which the prober asks it for,
+and asks by it whether the world trusts a site's certificate (`trusted`).
 
 ### The world's clock
 
