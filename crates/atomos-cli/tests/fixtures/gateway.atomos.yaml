@@ -124,6 +124,23 @@ tests:
     ping: uplink
     from: voice
     not: true
+  # Names of the world's, asked of the resolver the private network is
+  # given: found and authenticated, found at the address the world has for
+  # it -- and one the world gives a private network's address, which the
+  # resolver refuses as a rebinding.
+  - name: the-world-is-found
+    resolves: wiki.example.org
+    dnssec: true
+    from: private
+  - name: a-shop-at-its-address
+    resolves: shop.example.net
+    address: 198.19.200.7
+    from: private
+  - name: no-rebinding
+    resolves: intranet.example.org
+    address: 192.168.50.5
+    from: private
+    not: true
 
 # Last in the file: the prober's run adds a site to it, with the vault the
 # internal CA's root is in (Q-161) -- which the image `atomos test` boots has

@@ -3498,6 +3498,42 @@ fn a_test_from_outside_is_asked_from_somewhere_and_of_somewhere_else() {
             "tests.timeout",
             "another kind",
         ),
+        (
+            "  - name: x\n    resolves: wiki.example.org\n",
+            "tests.from",
+            "from nowhere",
+        ),
+        (
+            "  - name: x\n    resolves: \"https://wiki.example.org/\"\n    from: lan\n",
+            "tests.resolves",
+            "not a name",
+        ),
+        (
+            "  - name: x\n    resolves: -wiki.example.org\n    from: lan\n",
+            "tests.resolves",
+            "not a name",
+        ),
+        (
+            "  - name: x\n    resolves: wiki.example.org\n    address: wiki\n    from: lan\n",
+            "tests.address",
+            "not an address",
+        ),
+        (
+            "  - name: x\n    port: tcp/53\n    address: 192.0.2.1\n    from: lan\n",
+            "tests.address",
+            "another kind",
+        ),
+        (
+            "  - name: x\n    file: /a\n    dnssec: true\n",
+            "tests.dnssec",
+            "another kind",
+        ),
+        (
+            "  - name: x\n    resolves: bogus.example\n    dnssec: true\n    not: true\n    \
+             from: lan\n",
+            "tests.dnssec",
+            "not to resolve",
+        ),
     ] {
         let refused = expect_invalid(&tests(block));
         assert_eq!(refused.field, field, "{block}");

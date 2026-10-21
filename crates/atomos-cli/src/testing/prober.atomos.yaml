@@ -29,3 +29,6 @@ packages:
   # which signs the zone server's answers with the key it shares.
   - socat
   - openssl
+  # What asks the machine's resolver for a name an operator's test names,
+  # as a client on the network asks it (Q-186).
+  - bind9-dnsutils

@@ -14,7 +14,7 @@
 //! machine's own daemon has answered, which is when the machine has come up
 //! (docs/boot/testd.md).
 
-use super::{Breaker, Check, Expectation, Level, Origin, PathKind};
+use super::{BROKEN_DNSMASQ, Breaker, Check, Expectation, Level, NameFrom, Origin, PathKind};
 use crate::schema::tests::{Kind, Test};
 use crate::schema::{Config, Spanned, firewall::parse_port};
 
@@ -142,7 +142,7 @@ fn of_itself(test: &Test, kind: Kind<'_>, not: bool) -> Option<Made> {
             turned(&["getent", "passwd", &account.value], not),
             Breaker::Unbreakable("an account of the operator's, which a service may be running as"),
         ),
-        Kind::Port(_) | Kind::Route(..) | Kind::Ping(_) => return None,
+        Kind::Port(_) | Kind::Route(..) | Kind::Ping(_) | Kind::Resolves(_) => return None,
     })
 }
 
@@ -183,6 +183,23 @@ fn from_outside(test: &Test, kind: Kind<'_>, not: bool) -> Option<Made> {
             },
             Breaker::OfItsKind,
         ),
+        Kind::Resolves(name) => {
+            let address = test.address.as_ref().map(|address| address.value.clone());
+            (
+                "tests.resolves",
+                name.defined.line(),
+                Level::Four,
+                Check::Resolves(NameFrom {
+                    network: from(test)?,
+                    on: test.asked_at()?.value.clone(),
+                    name: name.value.clone(),
+                    address: address.clone(),
+                    dnssec: test.authenticated(),
+                    answered: !not,
+                }),
+                answered_otherwise(&name.value, address.as_deref(), not),
+            )
+        }
         Kind::Command(_)
         | Kind::File(..)
         | Kind::Directory(_)
@@ -221,6 +238,25 @@ fn routed(from: String, to: String, port: Option<&Spanned<String>>, not: bool) -
         },
         (port, true) => Check::DoesNotRouteFrom { from, to, port },
     })
+}
+
+/// How a name's test is broken: the machine's resolver told, for a moment,
+/// that the name is nowhere -- or, where it is not to resolve, or not to
+/// `address`, that it is there, at that address or at one of TEST-NET-1's.
+fn answered_otherwise(name: &str, address: Option<&str>, not: bool) -> Breaker {
+    let told = if not {
+        format!("address=/{name}/{}", address.unwrap_or("192.0.2.53"))
+    } else {
+        format!("address=/{name}/")
+    };
+    let restarted = "systemctl reset-failed dnsmasq.service && systemctl restart dnsmasq.service";
+    Breaker::Commands {
+        breaks: format!(
+            "printf '%s\\n' {} > {BROKEN_DNSMASQ} && {restarted}",
+            super::quoted(&told)
+        ),
+        mends: format!("rm {BROKEN_DNSMASQ} && {restarted}"),
+    }
 }
 
 /// A file there -- holding `contains`, where it says -- or not.

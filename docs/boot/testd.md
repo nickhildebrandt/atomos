@@ -96,6 +96,7 @@ a carriage return is part of the field it is in.
 | `forwards-port` | from, to, `tcp/<port>` or `udp/<port>`, and — sent as a client of a group — its address and its hardware address or `-`; the claim is that a host on `to` answers at that port from `from`, through this machine — what a route narrowed to ports lets through |
 | `no-route` | from, to, and a port where only that port is meant: sent by a host on `from` that is in no group, which a route narrowed to groups does not let through there |
 | `echoed`, `not-echoed` | from, to; the claim is that an echo (ICMP) sent from a host on `from` to one on `to` is answered through this machine -- or, `not-echoed`, is not |
+| `resolves`, `resolves-not` | network, the network whose address of this machine is asked, the name, an address or `-`, `dnssec` or `plain`; the claim is that the machine's resolver there, asked by `dig` from that network, answers the name with an address -- that one among them, where one is named, and marked authenticated where `dnssec` -- or, `resolves-not`, answers and gives no address, or not that one. A resolver that does not answer at all fails either |
 | `ssh-audited` | network, the network whose address is audited; the claim is that `ssh-audit`, run from that network against this machine's SSH server, fails and warns about nothing |
 | `logs-in` | the network, the account; the claim is that the account logs in over SSH from that network at the machine's address there, with the private half of the key the build made it, which the prober was handed, and the server says it let that account in |
 | `kept` | the domain; the claim is that the provider the machine keeps it with -- which the prober stands for -- holds it at the machine's address as the world sees it, and at nothing else, put there by an update it took with the password or the key the machine was given |
@@ -179,6 +180,10 @@ device (Q-159, Q-251); for a domain kept by
 key's name, the vault entry the secret is in -- never the secret -- and
 `address_from` or `-`, whose provider the prober stands for (Q-135,
 [the world's provider of the domain](#the-worlds-provider-of-the-domain));
+for each name one of the operator's tests asks the machine's resolver for,
+`name`, the name and the address the test names or `-`, which the world's
+zone has -- at that address, or at the next of RFC 2544's -- so that what
+the machine answers is its own doing (Q-186);
 and, for a vault opened at boot, how, `hypervisor` or `passphrase`: what its
 hypervisor or a person at its console hands it, which
 [`atomos test`](../cli.md#a-vault) hands it instead (Q-170):

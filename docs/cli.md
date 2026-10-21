@@ -673,7 +673,7 @@ Test gw.qcow2 · 4 steps
 
 Where the configuration has [tests of its own](schema/README.md#where-your-own-assertions-fit)
 (Q-186), a fifth step asks the prober those its daemon left to it -- a port, a
-route, an echo -- once each, after both machines have answered: that is when
+route, an echo, a name -- once each, after both machines have answered: that is when
 the machine has come up, and a test is asked once.
 
 **Each answer as it arrives** is a line of its own, under the step that waits

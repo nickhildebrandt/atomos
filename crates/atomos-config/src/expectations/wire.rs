@@ -214,6 +214,11 @@ pub struct World {
     /// The networks of its own `WireGuard` makes, which the prober stands on
     /// as a device does (Q-159, Q-251).
     pub tunnels: Vec<Tunnel>,
+    /// The names the operator's tests ask its resolver for, and the address
+    /// each is to be answered with where a test names one: the world has
+    /// each, so that what the machine answers is the machine's doing
+    /// (Q-186).
+    pub names: Vec<(String, Option<String>)>,
 }
 
 /// A network of the machine's own that `WireGuard` makes: what a device of
@@ -279,6 +284,9 @@ pub fn world_read(text: &str) -> Result<World, String> {
             [kind, _] if kind == "resolver" => {}
             [kind, server] if kind == "clock" => read.clocks.push(server.clone()),
             [kind, site] if kind == "acme" => read.acme.push(site.clone()),
+            [kind, name, address] if kind == "name" => read
+                .names
+                .push((name.clone(), (address != "-").then(|| address.clone()))),
             // The prober's to stand where, as a device (Q-159, Q-251).
             [kind, network, address, port, aside] if kind == "tunnel" => {
                 read.tunnels.push(Tunnel {
@@ -329,7 +337,7 @@ pub fn world_read(text: &str) -> Result<World, String> {
             _ => {
                 return Err(format!(
                     "line {}: neither a resolver, a provider, a clock, a site asking for a \
-                     certificate, a tunnel, the domain's provider nor a vault",
+                     certificate, a tunnel, the domain's provider, a name nor a vault",
                     index + 1
                 ));
             }
@@ -352,7 +360,9 @@ pub fn world_read(text: &str) -> Result<World, String> {
 /// the prober stands on as a device does (Q-159); for a domain kept by
 /// `dyndns`, `dyndns`, the protocol, the server, the domain, the account or
 /// the key's name, the vault entry the secret is in, and `address_from` or
-/// `-`, which the prober stands for the provider of (Q-135); and, for a
+/// `-`, which the prober stands for the provider of (Q-135); for each name
+/// an operator's test asks its resolver for, `name`, the name and the
+/// address the test names or `-`, which the world has (Q-186); and, for a
 /// vault opened at boot, `vault` and how,
 /// `hypervisor` or `passphrase`: what its hypervisor or a person at its
 /// console hands it, which a test hands it instead (Q-170).
@@ -433,6 +443,15 @@ pub fn world(config: &Config) -> String {
                         .map_or("-", |from| from.value.as_str()),
                 ],
             );
+        }
+    }
+    for test in &config.tests {
+        if let Some(name) = &test.resolves {
+            let address = test
+                .address
+                .as_ref()
+                .map_or("-", |address| address.value.as_str());
+            line(&mut out, &["name", &name.value, address]);
         }
     }
     if let Some(way) = config
@@ -541,6 +560,7 @@ fn check(check: &Check) -> Vec<String> {
         Check::Echoed { from, to, answered } => {
             two(&either(*answered, "echoed", "not-echoed"), from, to)
         }
+        Check::Resolves(asked) => resolving(asked),
         Check::SshAudited { network, on } => two("ssh-audited", network, on),
         Check::Trusted(site) => from_outside("trusted", site),
         Check::JoinedAs { network, peer, out } => {
@@ -572,6 +592,20 @@ fn check(check: &Check) -> Vec<String> {
         Check::ArtefactExists { kind } => vec!["artefact".to_owned(), kind.clone()],
         Check::ClockAnswers { address } => vec!["ntp-answers".to_owned(), address.clone()],
     }
+}
+
+/// A name asked for from a network: the kind, the network, the network
+/// whose address is asked, the name, the address or `-`, and whether the
+/// answer is to be authenticated.
+fn resolving(asked: &super::NameFrom) -> Vec<String> {
+    vec![
+        either(asked.answered, "resolves", "resolves-not"),
+        asked.network.clone(),
+        asked.on.clone(),
+        asked.name.clone(),
+        asked.address.clone().unwrap_or_else(|| "-".to_owned()),
+        either(asked.dnssec, "dnssec", "plain"),
+    ]
 }
 
 /// A site asked for from a network: the kind, the network, the site's name,
@@ -900,6 +934,35 @@ mod tests {
     }
 
     #[test]
+    fn a_name_a_test_resolves_is_a_name_line_of_the_world() {
+        // Q-186: the world has it, at the test's address or at its own.
+        let config = crate::parse(
+            "gw.yaml",
+            "name: gw\nnetworks:\n  - name: uplink\n    role: consumer\n    address: dhcp\n    \
+             public: true\n  - name: lan\n    role: provider\n    vlan: 10\n    address: \
+             192.168.10.1/24\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\ntests:\n  - name: \
+             wiki\n    resolves: wiki.example.org\n    from: lan\n  - name: shop\n    resolves: \
+             shop.example.net\n    address: 203.0.113.7\n    from: lan\n",
+        )
+        .expect("parses");
+        let world = super::world(&config);
+        assert!(
+            world.contains("\nname\twiki.example.org\t-\nname\tshop.example.net\t203.0.113.7\n"),
+            "{world}"
+        );
+        assert_eq!(
+            super::world_read(&world).map(|read| read.names),
+            Ok(vec![
+                ("wiki.example.org".to_owned(), None),
+                (
+                    "shop.example.net".to_owned(),
+                    Some("203.0.113.7".to_owned())
+                ),
+            ])
+        );
+    }
+
+    #[test]
     fn the_world_is_a_line_for_each_resolver_and_the_vault_as_the_document_shows() {
         let vaulted = |target: &str, unlock: &str| {
             crate::parse(
@@ -948,6 +1011,7 @@ mod tests {
                 acme: Vec::new(),
                 keeper: None,
                 tunnels: Vec::new(),
+                names: Vec::new(),
             })
         );
         // A site of Let's Encrypt's, which the world's ACME server issues
@@ -1326,16 +1390,6 @@ mod tests {
                 address: String::new(),
                 answered: false,
             },
-            Check::Echoed {
-                from: String::new(),
-                to: String::new(),
-                answered: true,
-            },
-            Check::Echoed {
-                from: String::new(),
-                to: String::new(),
-                answered: false,
-            },
             Check::FileMatchesSource {
                 path: String::new(),
                 source: String::new(),
@@ -1358,12 +1412,41 @@ mod tests {
         ]
     }
 
+    /// One of every kind only the operator's tests ask (Q-186).
+    fn asked_by_the_operator() -> Vec<Check> {
+        let asked = |answered: bool| crate::expectations::NameFrom {
+            network: String::new(),
+            on: String::new(),
+            name: String::new(),
+            address: None,
+            dnssec: false,
+            answered,
+        };
+        [true, false]
+            .into_iter()
+            .flat_map(|answered| {
+                [
+                    Check::Echoed {
+                        from: String::new(),
+                        to: String::new(),
+                        answered,
+                    },
+                    Check::Resolves(asked(answered)),
+                ]
+            })
+            .collect()
+    }
+
     #[test]
     fn every_kind_has_a_name_and_they_are_all_different() {
         // The enumeration is exhaustive in `check`, so what is left to check
         // is that two kinds did not end up with one name -- which would make
         // the daemon read one claim as another.
-        let kinds: Vec<Check> = of_the_machine().into_iter().chain(around_it()).collect();
+        let kinds: Vec<Check> = of_the_machine()
+            .into_iter()
+            .chain(around_it())
+            .chain(asked_by_the_operator())
+            .collect();
         let mut names: Vec<String> = kinds
             .iter()
             .map(|check| super::check(check)[0].clone())

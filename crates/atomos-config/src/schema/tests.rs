@@ -8,8 +8,8 @@
 //! that key's value (Q-254): `file: /srv/backup/last`, `unit: wiki.service`,
 //! `command: [/usr/lib/office/check, --quick]` -- run on the machine with no
 //! shell. `not` turns any kind round, and `timeout` is a command's time
-//! limit. A kind asked from outside -- `port`, `route`, `ping` -- says the
-//! network the prober asks it from in `from`. What is measured, and the
+//! limit. A kind asked from outside -- `port`, `route`, `ping`, `resolves`
+//! -- says the network the prober asks it from in `from`. What is measured, and the
 //! data's kinds, follow the plan
 //! ([`docs/planning/tests.md`](../../../../docs/planning/tests.md)).
 
@@ -73,6 +73,10 @@ pub struct Test {
     /// the machine.
     #[serde(default)]
     pub ping: Option<Spanned<String>>,
+    /// A name the machine's resolver answers with an address, asked from
+    /// `from` at its address on `at`.
+    #[serde(default)]
+    pub resolves: Option<Spanned<String>>,
 
     /// What a `file` holds: a line, or a part of one.
     #[serde(default)]
@@ -84,10 +88,17 @@ pub struct Test {
     /// stands.
     #[serde(default)]
     pub from: Option<Spanned<String>>,
-    /// The network whose address of the machine a `port` is asked at: `from`,
-    /// where it names none.
+    /// The network whose address of the machine a `port` or a name is asked
+    /// at: `from`, where it names none.
     #[serde(default)]
     pub at: Option<Spanned<String>>,
+    /// An address a name `resolves` to, among those it is answered with.
+    #[serde(default)]
+    pub address: Option<Spanned<String>>,
+    /// Whether the answer to a name `resolves` is to be authenticated: the
+    /// resolver checked its signatures (DNSSEC) and says so.
+    #[serde(default)]
+    pub dnssec: Option<Spanned<bool>>,
     /// The kind turned round: the file not there, the unit not active.
     #[serde(default)]
     pub not: Option<Spanned<bool>>,
@@ -123,6 +134,8 @@ pub enum Kind<'a> {
     Route(&'a Spanned<String>, Option<&'a Spanned<String>>),
     /// `ping`.
     Ping(&'a Spanned<String>),
+    /// `resolves`.
+    Resolves(&'a Spanned<String>),
 }
 
 impl<'a> Kind<'a> {
@@ -134,6 +147,7 @@ impl<'a> Kind<'a> {
             Self::Port(port) => Some(("port", port)),
             Self::Route(to, _) => Some(("route", to)),
             Self::Ping(to) => Some(("ping", to)),
+            Self::Resolves(name) => Some(("resolves", name)),
             Self::Command(_)
             | Self::File(..)
             | Self::Directory(_)
@@ -157,7 +171,7 @@ impl Test {
     }
 
     /// Every kind it writes: a `port` beside a `route` is the route's.
-    fn kinds(&self) -> [Option<Kind<'_>>; 12] {
+    fn kinds(&self) -> [Option<Kind<'_>>; 13] {
         [
             self.command.as_ref().map(Kind::Command),
             self.file
@@ -180,6 +194,7 @@ impl Test {
                 .as_ref()
                 .map(|to| Kind::Route(to, self.port.as_ref())),
             self.ping.as_ref().map(Kind::Ping),
+            self.resolves.as_ref().map(Kind::Resolves),
         ]
     }
 
@@ -188,6 +203,12 @@ impl Test {
     #[must_use]
     pub fn asked_at(&self) -> Option<&Spanned<String>> {
         self.at.as_ref().or(self.from.as_ref())
+    }
+
+    /// Whether the answer to a name is to be authenticated.
+    #[must_use]
+    pub fn authenticated(&self) -> bool {
+        self.dnssec.as_ref().is_some_and(|dnssec| dnssec.value)
     }
 
     /// Whether it is turned round.
@@ -268,7 +289,7 @@ fn one(path: &str, test: &Test) -> Result<(), ConfigError> {
                 "a test that says more than one kind"
             },
             "one of command, file, directory, mount, unit, process, sysctl, kernel, user, port, \
-             route, ping",
+             route, ping, resolves",
             format!("{written} kinds"),
             "write one kind a test, and a test of its own for each other",
         ));
@@ -320,8 +341,38 @@ fn one(path: &str, test: &Test) -> Result<(), ConfigError> {
             elsewhere(path, test, to, "tests.route")
         }
         Some(Kind::Ping(to)) => elsewhere(path, test, to, "tests.ping"),
+        Some(Kind::Resolves(name)) => a_name(path, name),
         None => Ok(()),
     }
+}
+
+/// A name a resolver is asked for: labels of letters, digits and hyphens,
+/// apart by dots, as DNS has them.
+fn a_name(path: &str, name: &Spanned<String>) -> Result<(), ConfigError> {
+    let value = name.value.strip_suffix('.').unwrap_or(&name.value);
+    let fine = !value.is_empty()
+        && value.len() <= 253
+        && value.split('.').all(|label| {
+            !label.is_empty()
+                && label.len() <= 63
+                && !label.starts_with('-')
+                && !label.ends_with('-')
+                && label
+                    .bytes()
+                    .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-')
+        });
+    if fine {
+        return Ok(());
+    }
+    Err(invalid(
+        path,
+        at(name),
+        "tests.resolves",
+        "not a name a resolver is asked for",
+        "labels of letters, digits and hyphens, apart by dots: wiki.example.com",
+        format!("{:?}", name.value),
+        "write the name as a browser is given it, without a scheme or a path",
+    ))
 }
 
 /// A port as a test writes it: `tcp/22`, `udp/53`.
@@ -392,8 +443,20 @@ fn beside(path: &str, test: &Test) -> Result<(), ConfigError> {
         (
             "tests.at",
             test.at.as_ref().map(at),
-            !matches!(test.kind(), Some(Kind::Port(_))),
-            "port",
+            !matches!(test.kind(), Some(Kind::Port(_) | Kind::Resolves(_))),
+            "port or resolves",
+        ),
+        (
+            "tests.address",
+            test.address.as_ref().map(at),
+            test.resolves.is_none(),
+            "resolves",
+        ),
+        (
+            "tests.dnssec",
+            test.dnssec.as_ref().map(at),
+            test.resolves.is_none(),
+            "resolves",
         ),
     ];
     for (field, location, alone, kind) in unwanted {
@@ -409,19 +472,7 @@ fn beside(path: &str, test: &Test) -> Result<(), ConfigError> {
             ));
         }
     }
-    if let Some((key, written)) = test.kind().and_then(Kind::from_outside)
-        && test.from.is_none()
-    {
-        return Err(invalid(
-            path,
-            at(written),
-            "tests.from",
-            "a test asked from outside, and from nowhere",
-            &format!("from beside {key}: the network the prober asks it from"),
-            format!("{key} without from"),
-            "name the network it is asked from: what answers depends on where it is asked",
-        ));
-    }
+    from_outside(path, test)?;
     if let Some(key) = &test.sysctl
         && test.value.is_none()
     {
@@ -446,6 +497,52 @@ fn beside(path: &str, test: &Test) -> Result<(), ConfigError> {
             "whole seconds or minutes, 1s to 10m: 30s, 2m",
             format!("{:?}", timeout.value),
             "write it as seconds or minutes, at most ten minutes",
+        ));
+    }
+    Ok(())
+}
+
+/// What a kind asked from outside takes: the network it is asked from, an
+/// address a name resolves to that is one, and a name to be authenticated
+/// only where it is to resolve.
+fn from_outside(path: &str, test: &Test) -> Result<(), ConfigError> {
+    if let Some((key, written)) = test.kind().and_then(Kind::from_outside)
+        && test.from.is_none()
+    {
+        return Err(invalid(
+            path,
+            at(written),
+            "tests.from",
+            "a test asked from outside, and from nowhere",
+            &format!("from beside {key}: the network the prober asks it from"),
+            format!("{key} without from"),
+            "name the network it is asked from: what answers depends on where it is asked",
+        ));
+    }
+    if let Some(address) = &test.address
+        && address.value.parse::<std::net::Ipv4Addr>().is_err()
+    {
+        return Err(invalid(
+            path,
+            at(address),
+            "tests.address",
+            "not an address",
+            "an IPv4 address: 192.0.2.10",
+            format!("{:?}", address.value),
+            "write the address the name is to be answered with",
+        ));
+    }
+    if let Some(dnssec) = &test.dnssec
+        && test.negated()
+    {
+        return Err(invalid(
+            path,
+            at(dnssec),
+            "tests.dnssec",
+            "a name asked to be authenticated and not to resolve",
+            "dnssec beside a name that resolves; a forged name is asked with `not` alone",
+            "dnssec beside not".to_owned(),
+            "take dnssec out: a resolver that refuses a forged answer answers with no address",
         ));
     }
     Ok(())

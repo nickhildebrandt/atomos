@@ -648,6 +648,38 @@ mod tests {
         let _ = std::fs::remove_file(&anchors);
     }
 
+    /// dnsmasq as every machine runs it -- validating, trusting `anchor`, and
+    /// guarding against rebinding -- on `port` of the loopback, forwarding to
+    /// the world on `upstream`: root in a user namespace of its own, which
+    /// is the user who runs the test, and which dnsmasq keeps to rather than
+    /// giving it up.
+    fn validating(port: u16, upstream: u16, anchor: &str) -> std::process::Child {
+        std::process::Command::new("unshare")
+            .args([
+                "--map-root-user",
+                // By its full path: /usr/sbin need not be on a user's PATH.
+                "/usr/sbin/dnsmasq",
+                "--no-daemon",
+                "--conf-file=/dev/null",
+                "--no-resolv",
+                "--no-hosts",
+                "--bind-interfaces",
+                "--listen-address=127.0.0.1",
+                "--user=root",
+                "--group=root",
+                "--pid-file=",
+                "--dnssec",
+                "--stop-dns-rebind",
+            ])
+            .arg(format!("--port={port}"))
+            .arg(format!("--server=127.0.0.1#{upstream}"))
+            .arg(format!("--{}", anchor.trim()))
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::piped())
+            .spawn()
+            .expect("unshare and dnsmasq run; the mechanism stage checks that they are installed")
+    }
+
     #[test]
     #[ignore = "an oracle: needs dnsmasq, dig and a user namespace, and the mechanism stage runs it"]
     fn dnsmasq_validates_the_world_it_forwards_to_and_refuses_it_under_another_key() {
@@ -658,10 +690,20 @@ mod tests {
         // rebinding every machine's has: a server the world places where it
         // has no address of its own -- a time server's, a provider's -- is
         // somewhere the guard lets through, which the documentation's
-        // TEST-NETs are not.
-        let world = atomos_engine::world::signed(
+        // TEST-NETs are not. And the names an operator's tests ask for
+        // (Q-186): one the world places, one at a private network's
+        // address, which the guard refuses -- each read as the prober reads
+        // what `dig` says.
+        let world = atomos_engine::world::signed_naming(
             std::time::SystemTime::now(),
             &["clock.example.net".to_owned()],
+            &[
+                ("wiki.example.org".to_owned(), None),
+                (
+                    "intranet.example.org".to_owned(),
+                    Some(std::net::Ipv4Addr::new(192, 168, 50, 5)),
+                ),
+            ],
         )
         .expect("signed");
         let other = atomos_engine::world::signed_by(&[7; 32], std::time::SystemTime::now())
@@ -672,34 +714,7 @@ mod tests {
                 .and_then(|socket| socket.local_addr())
                 .expect("a free port")
                 .port();
-            // Root in a user namespace of its own, which is the user who runs
-            // the test: dnsmasq keeps to it rather than giving it up.
-            let mut dnsmasq = std::process::Command::new("unshare")
-                .args([
-                    "--map-root-user",
-                    // By its full path: /usr/sbin need not be on a user's PATH.
-                    "/usr/sbin/dnsmasq",
-                    "--no-daemon",
-                    "--conf-file=/dev/null",
-                    "--no-resolv",
-                    "--no-hosts",
-                    "--bind-interfaces",
-                    "--listen-address=127.0.0.1",
-                    "--user=root",
-                    "--group=root",
-                    "--pid-file=",
-                    "--dnssec",
-                    "--stop-dns-rebind",
-                ])
-                .arg(format!("--port={port}"))
-                .arg(format!("--server=127.0.0.1#{upstream}"))
-                .arg(format!("--{}", anchor.trim()))
-                .stdout(std::process::Stdio::null())
-                .stderr(std::process::Stdio::piped())
-                .spawn()
-                .expect(
-                    "unshare and dnsmasq run; the mechanism stage checks that they are installed",
-                );
+            let mut dnsmasq = validating(port, upstream, anchor);
             let asked = |name: &str| -> String {
                 let until = std::time::Instant::now() + std::time::Duration::from_secs(10);
                 loop {
@@ -720,8 +735,30 @@ mod tests {
             let placed = asked("clock.example.net");
             let nowhere = asked("nowhere.invalid");
             let bogus = asked(atomos_engine::world::BOGUS);
+            let named = asked("wiki.example.org");
+            let rebound = asked("intranet.example.org");
             let _ = dnsmasq.kill();
             let _ = dnsmasq.wait();
+            let read = |said: &str| crate::probe::dug(said).expect("an answer");
+            assert_eq!(read(&bogus).status, "SERVFAIL", "{bogus}");
+            assert!(read(&rebound).addresses.is_empty(), "refused: {rebound}");
+            if trusted {
+                let named = read(&named);
+                assert_eq!(
+                    (named.status.as_str(), named.authenticated),
+                    ("NOERROR", true)
+                );
+                assert_eq!(
+                    named.addresses,
+                    [std::net::Ipv4Addr::new(198, 19, 0, 2)],
+                    "placed after the server"
+                );
+                let nowhere = read(&nowhere);
+                assert_eq!(nowhere.status, "NXDOMAIN");
+                assert!(nowhere.addresses.is_empty() && nowhere.authenticated);
+            } else {
+                assert!(!read(&named).authenticated);
+            }
             // The bogus name it refuses, whichever key it trusts.
             assert!(bogus.contains("status: SERVFAIL"), "{bogus}");
             if trusted {

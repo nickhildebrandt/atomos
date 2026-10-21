@@ -327,6 +327,14 @@ pub enum Check {
         /// Whether it is to be answered.
         answered: bool,
     },
+    /// A name, asked from a network of this machine's resolver at its
+    /// address on another or the same, is answered with an address -- or is
+    /// not ([`NameFrom`]).
+    ///
+    /// Asked as a client on the network asks, of the world the prober
+    /// serves: what a name comes to is what the resolver passes on, which
+    /// its configuration only says it should.
+    Resolves(NameFrom),
     /// The SSH server on this machine's address on `on`, audited from
     /// `network` by `ssh-audit`, has nothing that tool counts weak: no key
     /// exchange, cipher, MAC or host key it fails or warns about (Q-144).
@@ -537,6 +545,25 @@ pub struct SiteFrom {
     /// Whether its certificate is Let's Encrypt's -- else the internal
     /// CA's.
     pub public: bool,
+}
+
+/// A name, asked from a network of this machine's resolver as a client
+/// asks: what [`Check::Resolves`] asks of it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NameFrom {
+    /// The network it is asked from.
+    pub network: String,
+    /// The network whose address of this machine is asked.
+    pub on: String,
+    /// The name.
+    pub name: String,
+    /// An address it is to be answered with, among any others.
+    pub address: Option<String>,
+    /// Whether the answer is to be authenticated.
+    pub dnssec: bool,
+    /// Whether it is to resolve: answered with an address, or `address`
+    /// among them -- else answered with no address, or not `address`.
+    pub answered: bool,
 }
 
 impl Check {

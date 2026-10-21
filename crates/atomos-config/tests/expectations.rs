@@ -5248,6 +5248,54 @@ fn an_operators_test_from_outside_is_the_prober_s_claim_of_its_kind() {
 }
 
 #[test]
+fn an_operators_name_is_asked_of_the_resolver_and_broken_by_telling_it_otherwise() {
+    let found = outside_claim(
+        "  - name: n\n    resolves: wiki.example.org\n    dnssec: true\n    at: lan\n    \
+         from: dmz\n",
+        "n",
+    );
+    assert_eq!(
+        found.check,
+        Check::Resolves(atomos_config::expectations::NameFrom {
+            network: "dmz".to_owned(),
+            on: "lan".to_owned(),
+            name: "wiki.example.org".to_owned(),
+            address: None,
+            dnssec: true,
+            answered: true
+        })
+    );
+    assert_eq!(found.origin.field, "tests.resolves");
+    // Broken by the resolver told the name is nowhere -- or, turned round,
+    // that it is at the address the test says it is not at.
+    let Breaker::Commands { breaks, mends } = &found.breaker else {
+        panic!("{found:?}");
+    };
+    assert!(
+        breaks.starts_with("printf '%s\\n' 'address=/wiki.example.org/' > ")
+            && mends.starts_with("rm "),
+        "{breaks}"
+    );
+    let refused = outside_claim(
+        "  - name: n\n    resolves: intranet.example.org\n    address: 192.168.50.5\n    \
+         from: lan\n    not: true\n",
+        "n",
+    );
+    assert!(
+        matches!(&refused.check, Check::Resolves(asked)
+            if asked.address.as_deref() == Some("192.168.50.5") && !asked.answered),
+        "{refused:?}"
+    );
+    let Breaker::Commands { breaks, .. } = &refused.breaker else {
+        panic!("{refused:?}");
+    };
+    assert!(
+        breaks.contains("'address=/intranet.example.org/192.168.50.5'"),
+        "{breaks}"
+    );
+}
+
+#[test]
 fn an_operators_command_runs_as_written_and_runs_out_of_time_failing_either_way() {
     // No shell reads its words; turned round, it holds where the command
     // fails -- and not where it ran out of time, which is no answer.

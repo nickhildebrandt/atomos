@@ -68,7 +68,7 @@ accident — which is how ports get left open.
 | `dyndns` | map | The instance's `domain` kept pointing at the public address: `protocol` (`dyndns2` or `rfc2136`), `server`, `username` and `password` for dyndns2 or `key_name` and `key` for rfc2136 — the secrets as `vault:` references — and, behind somebody else's NAT, `address_from` and `every` ([DynDNS](#dyndns-keeps-the-domain-pointing-at-the-machine)) |
 | `vault` | map | `unlock`: how the vault opens at boot — `passphrase`, `tpm` (an installation's) or `hypervisor` (a virtual machine's). Required once any field references a secret, or the machine has SSH and a pool, whose host key the vault keeps; refused without either ([how the vault opens](#how-the-vault-opens)) |
 | `kiosk` | map | What it shows — `url`, a page, with `allow` and `deny` for where it may and may not go besides its own origin, or `command`, any application — on which `display` (`weston`, the default, or `console`), as whom — `user`, a service account `users` declares, never root — and the `service` that serves it. Absent means the machine shows nothing of its own accord ([a kiosk](#a-kiosk-shows-one-thing)) |
-| `tests` | list | The operator's own tests (Q-186): each a `name` and one kind -- `command`, `file` (with `contains`), `directory`, `mount`, `unit`, `process`, `sysctl` (with `value`), `kernel`, `user`, and from outside, from the network `from` names, `port` (with `at`), `route` (with `port`), `ping` -- turned round by `not`, a command limited by `timeout` ([your own tests](#where-your-own-assertions-fit)) |
+| `tests` | list | The operator's own tests (Q-186): each a `name` and one kind -- `command`, `file` (with `contains`), `directory`, `mount`, `unit`, `process`, `sysctl` (with `value`), `kernel`, `user`, and from outside, from the network `from` names, `port` (with `at`), `route` (with `port`), `ping`, `resolves` (with `at`, `address`, `dnssec`) -- turned round by `not`, a command limited by `timeout` ([your own tests](#where-your-own-assertions-fit)) |
 | `target` | `installation` \| `network_boot` \| `vm` | How the image reaches its machine. Defaults to `installation`; whether first-boot work is remembered follows from the pools ([pools decide](#pools-decide-what-the-first-boot-remembers)) |
 | `vm` | map | `pools`: each pool's partition size on a virtual machine's disk, `data: 8GiB`. Only with `target: vm` |
 | `acknowledge` | list | Warnings the configuration knows it raises: each a `warning`, the identifier it is said with, and `because`, the reason the configuration is right anyway — required, a sentence. Only a warning about what the configuration decides may be acknowledged ([the warnings](../warnings/README.md#acknowledging-a-warning)) |
@@ -1554,6 +1554,15 @@ tests:
     ping: uplink
     from: lan
     not: true
+  - name: the-wiki-is-found
+    resolves: wiki.example.org
+    dnssec: true
+    from: lan
+  - name: no-rebinding
+    resolves: intranet.example.org
+    address: 192.168.50.5
+    from: lan
+    not: true
 ```
 
 | Kind | Holds where |
@@ -1561,10 +1570,17 @@ tests:
 | `port` | The port, `tcp/<number>` or `udp/<number>`, answers at the machine's address on `at` -- on `from` where `at` names none -- asked from `from` |
 | `route` | A connection from a host on `from` reaches a host on the network `route` names, through the machine; with `port`, on that port |
 | `ping` | An echo from a host on `from` is answered by a host on the network `ping` names, through the machine. A route carries TCP and UDP and no echo, so today it holds only turned round (Q-255) |
+| `resolves` | The machine's resolver at its address on `at` -- on `from` where `at` names none -- answers the name with an address, asked from `from`; with `address`, that one among them; with `dnssec: true`, marked authenticated. Turned round, it answers and gives no address, or not that one |
 
 Each names networks a wire carries: a `WireGuard` network of its own is
 asked as its devices are, not from it. A port is given twenty seconds, an
-echo three tries of two.
+echo three tries of two, a name two tries of two. The world the test stands
+the machine in has every name a test resolves -- at the address the test
+names, or at one of its own -- so what the machine answers is its own
+doing: a name the world gives a private network's address is one its
+resolver refuses, as it refuses it from the internet, and so is one at an
+address of the documentation's networks (192.0.2.0/24, 198.51.100.0/24,
+203.0.113.0/24), which dnsmasq counts among them.
 
 `not: true` turns any kind round: the file not there, the unit not active, the
 command failing -- but not running out of time, which is no answer. Each test

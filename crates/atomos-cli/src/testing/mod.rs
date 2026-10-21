@@ -161,6 +161,10 @@ struct Carried {
     /// The networks of its own `WireGuard` makes, which the prober stands on
     /// as a device (Q-159, Q-251).
     tunnels: Vec<atomos_config::expectations::wire::Tunnel>,
+    /// The names the operator's tests ask its resolver for, which the
+    /// world's zone has: at the address a test names, where one does
+    /// (Q-186).
+    names: Vec<(String, Option<std::net::Ipv4Addr>)>,
     wires: Vec<plan::Wire>,
 }
 
@@ -1536,6 +1540,20 @@ fn carried(path: &Path) -> Result<Carried> {
         clocks: stood_in.clocks,
         keeper: stood_in.keeper,
         tunnels: stood_in.tunnels,
+        names: stood_in
+            .names
+            .into_iter()
+            .map(|(name, address)| {
+                let address = address
+                    .map(|address| {
+                        address.parse().map_err(|_| {
+                            anyhow!("{display}: its world names {name} at {address:?}, no address")
+                        })
+                    })
+                    .transpose()?;
+                Ok((name, address))
+            })
+            .collect::<Result<_>>()?,
         wires,
     })
 }
@@ -1693,8 +1711,9 @@ fn handed(
         .chain(keys.provider.iter().flat_map(|provided| &provided.hosts))
         .cloned()
         .collect();
-    let world = atomos_engine::world::signed(std::time::SystemTime::now(), &served)
-        .context("signing the world the prober serves")?;
+    let world =
+        atomos_engine::world::signed_naming(std::time::SystemTime::now(), &served, &carried.names)
+            .context("signing the world the prober serves")?;
     [
         ("claims", asking.to_owned()),
         ("networks", carried.networks.clone()),

@@ -131,7 +131,24 @@ struct Record {
 ///
 /// [`Error`] where OpenSSL could not read the key or sign with it.
 pub fn signed(now: SystemTime, served: &[String]) -> Result<World, Error> {
-    let mut world = signed_with(SEED, now, &placed(served))?;
+    signed_naming(now, served, &[])
+}
+
+/// The world as [`signed`] signs it, with `names` in its zone besides: the
+/// names the operator's tests ask the machine's resolver for (Q-186), each
+/// at the address its test names, or at the next of RFC 2544's testing
+/// network's after the servers'. A name the world has already keeps its
+/// address.
+///
+/// # Errors
+///
+/// [`Error`] where OpenSSL could not read the key or sign with it.
+pub fn signed_naming(
+    now: SystemTime,
+    served: &[String],
+    names: &[(String, Option<Ipv4Addr>)],
+) -> Result<World, Error> {
+    let mut world = signed_with(SEED, now, &placed(served, names))?;
     world.clock = clock(now, served)?;
     Ok(world)
 }
@@ -212,28 +229,34 @@ fn signed_with(
     })
 }
 
-/// Where each time server named by a name stands in the world: at the
-/// address the claims' world gives it, or at the next of [`CLOCKS_FROM`]'s.
-/// One named by its address needs no name, and one the world has a name for
-/// already keeps its address.
-fn placed(clocks: &[String]) -> Vec<(String, Ipv4Addr)> {
+/// Where each time server named by a name stands in the world, and each
+/// name a test asks for: at the address the claims' world gives a server or
+/// the test gives the name, or at the next of [`CLOCKS_FROM`]'s. A server
+/// named by its address needs no name, and a name the world has already
+/// keeps its address.
+fn placed(clocks: &[String], names: &[(String, Option<Ipv4Addr>)]) -> Vec<(String, Ipv4Addr)> {
     let mut next = u32::from(CLOCKS_FROM);
     let mut out: Vec<(String, Ipv4Addr)> = Vec::new();
-    for clock in clocks {
-        let name = clock.to_ascii_lowercase();
+    let asked = clocks
+        .iter()
+        .map(|clock| (clock, None))
+        .chain(names.iter().map(|(name, address)| (name, *address)));
+    for (written, given) in asked {
+        let name = written.trim_end_matches('.').to_ascii_lowercase();
         if name.parse::<Ipv4Addr>().is_ok()
             || NAMES.iter().any(|(known, _)| *known == name)
             || out.iter().any(|(placed, _)| *placed == name)
         {
             continue;
         }
-        let address = CLOCKS.iter().find(|(known, _)| *known == name).map_or_else(
-            || {
-                next += 1;
-                Ipv4Addr::from(next - 1)
-            },
-            |(_, address)| Ipv4Addr::from(*address),
-        );
+        let known = CLOCKS
+            .iter()
+            .find(|(known, _)| *known == name)
+            .map(|(_, address)| Ipv4Addr::from(*address));
+        let address = known.or(given).unwrap_or_else(|| {
+            next += 1;
+            Ipv4Addr::from(next - 1)
+        });
         out.push((name, address));
     }
     out
@@ -731,7 +754,7 @@ fn name_of(kind: u16) -> &'static str {
 mod tests {
     use super::{
         A, ANCHOR, BOGUS, NSEC, RRSIG, authority, bitmap, canonical, key_tag, placed, provided,
-        signed, signed_by, wire,
+        signed, signed_by, signed_naming, wire,
     };
     use std::cmp::Ordering;
     use std::net::Ipv4Addr;
@@ -1049,7 +1072,7 @@ mod tests {
         .map(|clock| (*clock).to_owned())
         .collect();
         assert_eq!(
-            placed(&clocks),
+            placed(&clocks, &[]),
             [
                 (
                     "sth2.nts.netnod.se".to_owned(),
@@ -1059,6 +1082,46 @@ mod tests {
                 ("b.example".to_owned(), Ipv4Addr::new(198, 19, 0, 2)),
             ]
         );
+    }
+
+    #[test]
+    fn a_name_a_test_asks_for_is_placed_where_it_says_or_after_the_servers() {
+        // Q-186: at the address the test names; else after the servers --
+        // and a name the world has, or one asked twice, keeps its place.
+        let clocks = ["a.example".to_owned()];
+        let names = [
+            ("wiki.example.org.".to_owned(), None),
+            (
+                "shop.example.net".to_owned(),
+                Some(Ipv4Addr::new(203, 0, 113, 7)),
+            ),
+            ("A.Example".to_owned(), Some(Ipv4Addr::new(203, 0, 113, 8))),
+            (
+                "a.root-servers.net".to_owned(),
+                Some(Ipv4Addr::new(203, 0, 113, 9)),
+            ),
+            (
+                "wiki.example.org".to_owned(),
+                Some(Ipv4Addr::new(203, 0, 113, 10)),
+            ),
+        ];
+        assert_eq!(
+            placed(&clocks, &names),
+            [
+                ("a.example".to_owned(), Ipv4Addr::new(198, 19, 0, 1)),
+                ("wiki.example.org".to_owned(), Ipv4Addr::new(198, 19, 0, 2)),
+                ("shop.example.net".to_owned(), Ipv4Addr::new(203, 0, 113, 7)),
+            ]
+        );
+        let world = signed_naming(std::time::SystemTime::now(), &[], &names).expect("signed");
+        assert!(
+            world
+                .master
+                .contains("shop.example.net.\t3600\tIN\tA\t203.0.113.7"),
+            "{}",
+            world.master
+        );
+        assert!(world.clock.is_empty(), "a name is no server of the time");
     }
 
     #[test]

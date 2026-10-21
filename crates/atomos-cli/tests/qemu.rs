@@ -3051,6 +3051,9 @@ fn atomos_test_answers_every_claim_an_image_carries_and_fails_on_an_untrue_one()
         "dmz-stays-out-of-private",
         "private-pings-nothing-out",
         "voice-pings-nothing-out",
+        "the-world-is-found",
+        "a-shop-at-its-address",
+        "no-rebinding",
     ] {
         assert!(
             said.contains(&format!("\u{2713} tests:{test} [")),

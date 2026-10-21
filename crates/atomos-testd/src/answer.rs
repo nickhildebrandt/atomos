@@ -408,6 +408,10 @@ pub(crate) fn not_from_here(kind: &str) -> Option<Answer> {
             "whether traffic crosses is asked from the two networks, not from the machine \
              between them",
         ),
+        "resolves" | "resolves-not" => Answer::Elsewhere(
+            "a name is asked of the resolver as a client on a network asks it, of the world \
+             the prober serves",
+        ),
         "ssh-audited" => Answer::Elsewhere(
             "an SSH server is audited as a client meets it, from a network, and not by \
              reading its configuration",
@@ -1687,6 +1691,8 @@ mod tests {
             "forwards-port",
             "echoed",
             "not-echoed",
+            "resolves",
+            "resolves-not",
             "ssh-audited",
             "trusted",
             "tls-audited",

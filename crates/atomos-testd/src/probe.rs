@@ -458,6 +458,9 @@ pub(crate) fn world(text: &str) -> Result<Beyond, String> {
             [kind, way]
                 if kind == "vault" && matches!(way.as_str(), "hypervisor" | "passphrase") => {}
             [kind, _network, _account, _entry] if kind == "provider" => {}
+            // A name an operator's test asks for: the world's zone, signed
+            // by the machine that runs the test, has it.
+            [kind, _name, _address] if kind == "name" => {}
             // The domain's provider: what it holds to comes from the test,
             // with the secret, as `provider`.
             [kind, _, _, _, _, _, _] if kind == "dyndns" => {}
@@ -466,7 +469,7 @@ pub(crate) fn world(text: &str) -> Result<Beyond, String> {
                     "world, line {}: a line is `resolver` and an address, `clock` and a time \
                      server, `acme` and a site, `tunnel` and a network and its address, \
                      `provider` and its network, account and entry, `dyndns` and the domain's \
-                     provider, or `vault` and how it opens",
+                     provider, `name` and a name a test asks for, or `vault` and how it opens",
                     index + 1
                 ));
             }
@@ -688,6 +691,101 @@ fn offered(namespace: &str) -> bool {
         Duration::from_secs(20),
     )
     .is_ok_and(|ran| ran.worked)
+}
+
+/// What a resolver answered: its status, whether it said the answer is
+/// authenticated, and the addresses it gave.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) struct Dug {
+    pub(crate) status: String,
+    pub(crate) authenticated: bool,
+    pub(crate) addresses: Vec<Ipv4Addr>,
+}
+
+/// What `dig` said a resolver answered, where it answered at all: the status
+/// in its header, its flags, and the addresses in the answer section -- the
+/// signatures beside them are not addresses.
+pub(crate) fn dug(said: &str) -> Option<Dug> {
+    let status = said.lines().find_map(|line| {
+        let rest = &line[line.find("status: ")? + "status: ".len()..];
+        Some(rest.split(',').next()?.trim().to_owned())
+    })?;
+    let authenticated = said
+        .lines()
+        .find_map(|line| line.strip_prefix(";; flags:"))
+        .and_then(|flags| flags.split(';').next())
+        .is_some_and(|flags| flags.split_whitespace().any(|flag| flag == "ad"));
+    let addresses = said
+        .lines()
+        .skip_while(|line| !line.starts_with(";; ANSWER SECTION:"))
+        .skip(1)
+        .take_while(|line| !line.trim().is_empty())
+        .filter_map(
+            |line| match line.split_whitespace().collect::<Vec<_>>()[..] {
+                [_, _, "IN", "A", address] => address.parse().ok(),
+                _ => None,
+            },
+        )
+        .collect();
+    Some(Dug {
+        status,
+        authenticated,
+        addresses,
+    })
+}
+
+/// Whether the resolver at `resolver`, asked from inside `namespace` on
+/// `network`, answers `name` with an address -- `address` among them, and
+/// authenticated where `dnssec` -- and whether it should. One that does not
+/// answer at all answers nothing either way: a name that is not to resolve
+/// is a resolver saying so.
+fn resolved(
+    (namespace, network): (&str, &str),
+    resolver: Ipv4Addr,
+    name: &str,
+    (address, dnssec): (Option<&str>, bool),
+    should: bool,
+) -> Answer {
+    let at = format!("@{resolver}");
+    let argv = [
+        "ip", "netns", "exec", namespace, "dig", "+time=2", "+tries=2", "+dnssec", &at, name, "A",
+    ];
+    let said = match output_within(&argv, PATIENCE) {
+        Ok(ran) => ran.printed,
+        Err(why) => return Answer::Failed(why),
+    };
+    let Some(answer) = dug(&said) else {
+        return Answer::Failed(format!(
+            "the resolver at {resolver} did not answer from {network}: {}",
+            said.lines()
+                .find(|line| line.starts_with(";;"))
+                .unwrap_or("nothing came back")
+        ));
+    };
+    let wanted: Option<Ipv4Addr> = address.and_then(|address| address.parse().ok());
+    let found = answer.status == "NOERROR"
+        && !answer.addresses.is_empty()
+        && wanted.is_none_or(|wanted| answer.addresses.contains(&wanted));
+    let given = if answer.addresses.is_empty() {
+        format!("{} and no address", answer.status)
+    } else {
+        let addresses: Vec<String> = answer.addresses.iter().map(ToString::to_string).collect();
+        addresses.join(", ")
+    };
+    match (should, found) {
+        (true, true) if dnssec && !answer.authenticated => Answer::Failed(format!(
+            "{name} is answered with {given} at {resolver} from {network}, and not as \
+             authenticated"
+        )),
+        (true, true) | (false, false) => Answer::Ok,
+        (true, false) => Answer::Failed(format!(
+            "{name} is answered with {given} at {resolver} from {network}{}",
+            wanted.map_or_else(String::new, |wanted| format!(", not {wanted}"))
+        )),
+        (false, true) => Answer::Failed(format!(
+            "{name} is answered with {given} at {resolver} from {network}"
+        )),
+    }
 }
 
 /// Whether `address` answers an echo sent from inside `namespace`: three, a
@@ -1878,6 +1976,22 @@ impl Prober {
             (kind @ ("echoed" | "not-echoed"), [from, to]) => {
                 self.crossing(from, to, ECHO, kind == "echoed", None)
             }
+            (
+                kind @ ("resolves" | "resolves-not"),
+                [network, on, name, address, how @ ("dnssec" | "plain")],
+            ) => match self.approach(network, on) {
+                Ok((from, resolver)) => resolved(
+                    (&from.namespace, network),
+                    resolver,
+                    name,
+                    (
+                        Some(*address).filter(|address| *address != "-"),
+                        *how == "dnssec",
+                    ),
+                    kind == "resolves",
+                ),
+                Err(why) => unasked(why),
+            },
             ("ssh-audited", [network, on]) => match self.approach(network, on) {
                 Ok((from, address)) => audited(&from.namespace, address),
                 Err(why) => unasked(why),
@@ -1890,27 +2004,10 @@ impl Prober {
                 Ok((directory, target)) => kept(directory, domain, *target),
                 Err(why) => unasked(why.clone()),
             },
-            ("trusted", [network, name, on, whose @ ("public" | "internal")]) => {
-                match (self.approach(network, on), self.root_of(whose)) {
-                    (Ok((from, address)), Ok(root)) => {
-                        trusted(&from.namespace, address, name, root)
-                    }
-                    (Err(why), _) | (Ok(_), Err(why)) => unasked(why),
-                }
-            }
-            ("tls-audited", [network, name, on, whose @ ("public" | "internal")]) => {
-                match (self.approach(network, on), self.root_of(whose)) {
-                    (Ok((from, address)), Ok(root)) => {
-                        tls_audited(&from.namespace, address, name, Some(root))
-                    }
-                    // A site of the internal CA's without its root: audited
-                    // all the same, but for its chain.
-                    (Ok((from, address)), Err(_)) if *whose == "internal" => {
-                        tls_audited(&from.namespace, address, name, None)
-                    }
-                    (Err(why), _) | (Ok(_), Err(why)) => unasked(why),
-                }
-            }
+            (
+                kind @ ("trusted" | "tls-audited"),
+                [network, name, on, whose @ ("public" | "internal")],
+            ) => self.as_a_client(kind == "trusted", (network, on), name, whose),
             // A neighbour, asked for on the wire: answered by the machine,
             // or by nobody that is the machine.
             (kind @ ("answers-for" | "answers-not-for"), [network, address]) => {
@@ -1929,6 +2026,33 @@ impl Prober {
             }
             _ => return None,
         })
+    }
+
+    /// The site `name` at the machine's address on `on`, asked from
+    /// `network` by the root `whose` certificate it is: `trusted` as a
+    /// browser trusts it, or else audited.
+    fn as_a_client(
+        &self,
+        trusted: bool,
+        (network, on): (&str, &str),
+        name: &str,
+        whose: &str,
+    ) -> Answer {
+        let unasked = |why: String| Answer::Failed(format!("not asked: {why}"));
+        match (self.approach(network, on), self.root_of(whose)) {
+            (Ok((from, address)), Ok(root)) if trusted => {
+                self::trusted(&from.namespace, address, name, root)
+            }
+            (Ok((from, address)), Ok(root)) => {
+                tls_audited(&from.namespace, address, name, Some(root))
+            }
+            // A site of the internal CA's without its root: audited all the
+            // same, but for its chain.
+            (Ok((from, address)), Err(_)) if !trusted && whose == "internal" => {
+                tls_audited(&from.namespace, address, name, None)
+            }
+            (Err(why), _) | (Ok(_), Err(why)) => unasked(why),
+        }
     }
 
     /// Whether `account` logs in from `network`, with the key the build made
@@ -2646,9 +2770,48 @@ mod tests {
     use std::net::Ipv4Addr;
 
     use super::{
-        Address, Stand, Wire, beside, devices, findings, listen, networks, open_in, plan, port,
-        replied, tls_findings, wires,
+        Address, Stand, Wire, beside, devices, dug, findings, listen, networks, open_in, plan,
+        port, replied, tls_findings, wires,
     };
+
+    #[test]
+    fn what_dig_says_is_read_for_its_status_its_flags_and_its_addresses_alone() {
+        // The signature beside an address is no address, and the flags of
+        // the EDNS line are not the header's.
+        let said = "; <<>> DiG 9.20 <<>> +dnssec @192.168.10.1 wiki.example.org A\n\
+            ;; ->>HEADER<<- opcode: QUERY, status: NOERROR, id: 4242\n\
+            ;; flags: qr rd ra ad; QUERY: 1, ANSWER: 2, AUTHORITY: 0, ADDITIONAL: 1\n\
+            \n\
+            ;; OPT PSEUDOSECTION:\n\
+            ; EDNS: version: 0, flags: do; udp: 1232\n\
+            ;; QUESTION SECTION:\n\
+            ;wiki.example.org.\t\tIN\tA\n\
+            \n\
+            ;; ANSWER SECTION:\n\
+            wiki.example.org.\t3600\tIN\tA\t198.19.0.2\n\
+            wiki.example.org.\t3600\tIN\tRRSIG\tA 15 3 3600 20261101000000 20261020000000 24709 . Ab==\n\
+            \n\
+            ;; Query time: 3 msec\n";
+        let read = dug(said).expect("an answer");
+        assert_eq!(read.status, "NOERROR");
+        assert!(read.authenticated);
+        assert_eq!(read.addresses, [std::net::Ipv4Addr::new(198, 19, 0, 2)]);
+        let plain = said.replace("qr rd ra ad;", "qr rd ra;");
+        assert!(!dug(&plain).expect("an answer").authenticated);
+        let refused = dug(";; ->>HEADER<<- opcode: QUERY, status: NXDOMAIN, id: 1\n\
+            ;; flags: qr rd ra; QUERY: 1, ANSWER: 0\n")
+        .expect("an answer");
+        assert_eq!(
+            (refused.status.as_str(), refused.addresses.len()),
+            ("NXDOMAIN", 0)
+        );
+        assert_eq!(
+            dug(";; communications error to 192.168.10.1#53: timed out\n\
+                ;; no servers could be reached\n"),
+            None,
+            "no answer at all"
+        );
+    }
 
     /// The networks of a router that joins the world by DHCP and runs one
     /// network, as its test image carries them.
