@@ -37,15 +37,17 @@ account (Q-232).
    `HOST=127.0.0.1` in the unit's environment -- or `listen: socket`, with the
    variable the app reads the path from; the socket in the app's runtime
    directory, which Caddy alone may reach. Claimed: the app answers on what
-   it was told, and Caddy reaches it there.
-3. **A source** (Q-167, Q-209, Q-211): `source: { git: <url>, ref: <branch or
+   it was told, and Caddy reaches it there. *Built for the port*
+   (`apps:told`); the socket waits on how an app is written (Q-253).
+3. **A source** (Q-167, Q-209, Q-211, and Q-253 for how it is written): `source: { git: <url>, ref: <branch or
    tag> }`, or `source: { path: <directory> }` beside the configuration. A
    clone in the build sandbox by Debian's `git`, an SSH key or token from the
    vault for it alone; the commit recorded in the lock file and the build's
    record. A path is taken as it is in the working folder, uncommitted
    changes and all. The source's digest is the step's input, so an app is
    built again only when it changed.
-4. **The build environments**: an image of atomos's own per environment, in
+4. **The build environments** (Q-252, the exception §15 does not have yet):
+   an image of atomos's own per environment, in
    the cache by the digest of what made it -- Debian's packages, and the
    runtime or toolchain verified (step 5) -- in which the app's build command
    runs, in the sandbox, the internet reachable, the source a copy. Its

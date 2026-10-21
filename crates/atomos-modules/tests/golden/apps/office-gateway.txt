@@ -9,6 +9,8 @@ Type=simple
 ExecStart=/usr/bin/busybox httpd -f -p 8080 -h /srv
 Restart=on-failure
 DynamicUser=yes
+Environment=HOST=127.0.0.1
+Environment=PORT=8080
 
 # Decided by atomos, not by the service (§12).
 RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6

@@ -2681,6 +2681,85 @@ fn the_command_that_was_written_is_the_command_systemd_runs() {
 }
 
 #[test]
+fn an_app_that_listens_is_told_where_and_its_process_is_asked() {
+    // Q-208: the port, and for a site the loopback, in what the running
+    // process holds -- asked of a process here, which a stand-in systemctl
+    // names as the app's.
+    let source = |extra: &str| {
+        format!(
+            "name: gw\ndomain: office.example.com\nnetworks:\n  - name: lan\n    role: provider\n    \
+             vlan: 10\n    address: 192.168.10.1/24\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n\
+             apps:\n  - name: shop\n    description: The shop\n    command: /usr/bin/shop\n    \
+             isolated: false\n    port: 8080\n    reachable_from: [lan]\n{extra}vault:\n  \
+             unlock: passphrase\n"
+        )
+    };
+    let script = |extra: &str| {
+        // A vault where a site's CA root is kept, and none where there is
+        // none.
+        let written = source(extra);
+        let written = if extra.contains("proxied: false") {
+            written.replace("vault:\n  unlock: passphrase\n", "")
+        } else {
+            written
+        };
+        let claims = derive(&config(&written));
+        let told = claims
+            .iter()
+            .find(|claim| claim.id == "apps:told/shop")
+            .expect("claimed");
+        assert_eq!(told.level, Level::Three);
+        let Check::CommandSucceeds { argv } = &told.check else {
+            panic!("{told:?}");
+        };
+        argv.clone()
+    };
+    let site = script("");
+    let opened = script("    proxied: false\n");
+    let stand_in = std::env::temp_dir().join(format!("atomos-told-{}", std::process::id()));
+    std::fs::create_dir_all(&stand_in).expect("a directory");
+    let asked = |argv: &[String], environment: &[(&str, &str)]| {
+        let mut process = std::process::Command::new("sleep")
+            .arg("30")
+            .env_clear()
+            .envs(environment.iter().copied())
+            .spawn()
+            .expect("sleep runs");
+        let program = stand_in.join("systemctl");
+        std::fs::write(&program, format!("#!/bin/sh\necho {}\n", process.id())).expect("written");
+        std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755))
+            .expect("runnable");
+        let held = std::process::Command::new(&argv[0])
+            .args(&argv[1..])
+            .env("PATH", format!("{}:/usr/bin:/bin", stand_in.display()))
+            .status()
+            .expect("sh runs")
+            .success();
+        let _ = process.kill();
+        let _ = process.wait();
+        held
+    };
+    assert!(asked(&site, &[("PORT", "8080"), ("HOST", "127.0.0.1")]));
+    assert!(
+        !asked(&site, &[("PORT", "8080")]),
+        "a site is told the loopback"
+    );
+    assert!(!asked(&site, &[("PORT", "1"), ("HOST", "127.0.0.1")]));
+    assert!(
+        asked(&opened, &[("PORT", "8080")]),
+        "an opened port is told no host"
+    );
+    let _ = std::fs::remove_dir_all(&stand_in);
+    // An app on no port is told nothing.
+    let quiet = derive(&config(
+        &source("")
+            .replace("    port: 8080\n    reachable_from: [lan]\n", "")
+            .replace("vault:\n  unlock: passphrase\n", ""),
+    ));
+    assert!(!quiet.iter().any(|claim| claim.id == "apps:told/shop"));
+}
+
+#[test]
 fn reachability_is_claimed_from_every_network_in_both_directions() {
     // The negative half is where most of these come from, and it is the half
     // that catches an opening nobody asked for.

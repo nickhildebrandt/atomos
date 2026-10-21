@@ -35,7 +35,7 @@ does not speak HTTP -- a database, a message broker -- says
 | `apps[].description` | string | — | yes | One line, shown by `systemctl status`. Anything printable; a line break, another control character or a backslash at the end is refused |
 | `apps[].command` | string | — | yes | An absolute path and its arguments, split on whitespace and nothing else. There is no shell and no quoting: `\|`, `>`, `<`, `&`, `;`, `$`, backticks, quotes, backslashes and control characters other than a tab, which separates words like a space, are refused |
 | `apps[].isolated` | boolean | **none** | yes | Whether it is cut off from the network and from anywhere to write. No default, on purpose: a service that reaches the network because nobody said otherwise is a service nobody decided about |
-| `apps[].port` | 1–65535 | none | with `reachable_from` | The TCP port it listens on. A site's, which Caddy proxies to on the loopback and no network reaches; with `proxied: false`, the port the firewall opens. One listener's: another service's, 22 with SSH, 53 where the machine serves a network, and 443 and 80 where there are sites are refused |
+| `apps[].port` | 1–65535 | none | with `reachable_from` | The TCP port it listens on, handed to it in `PORT` -- and a site, in `HOST`, the loopback to listen on (Q-208). A site's, which Caddy proxies to on the loopback and no network reaches; with `proxied: false`, the port the firewall opens. One listener's: another service's, 22 with SSH, 53 where the machine serves a network, and 443 and 80 where there are sites are refused |
 | `apps[].proxied` | boolean | `true` | no | `false`: the service does not speak HTTP, so it is no site and its port is opened as it is. Only beside a `port` |
 | `apps[].certificate` | `internal` or `public` | `internal` | no | Whose certificate a site is served with: the internal CA's, which every device has to be told to trust and which warns, or Let's Encrypt's, by ACME, which every browser trusts -- its challenge answered from the internet, which needs a public network ([`caddy`](caddy.md)). Only for a site |
 | `apps[].reachable_from` | list of network names | `[]` | no | The networks that may reach it. Declared networks only, and never the one marked `public: true` |
@@ -55,13 +55,14 @@ How the fields become the unit:
 | `state: true`, or `subvolume` | `StateDirectory=<name>` |
 | `subvolume` | `RequiresMountsFor=<the state directory>`, so the service starts once its subvolume is mounted |
 | `user` absent | `DynamicUser=yes` |
+| `port` | `Environment=PORT=<port>`, and for a site `Environment=HOST=127.0.0.1` (Q-208): where most web frameworks read where to listen; a program that reads its own configuration instead is not harmed by them |
 | `user: <account>` | `User=<account>` and `Group=<account>` |
 | — | `Type=simple`, `Restart=on-failure`, `WantedBy=multi-user.target`, and the baseline below |
 
-`port`, `proxied` and `reachable_from` are not in the unit at all: the
-firewall opens a port, Caddy serves a site, and the unit says nothing about
-either. So they are not inputs of this module's step, and changing them does
-not rebuild the unit.
+`proxied` and `reachable_from` are not in the unit at all: the firewall
+opens a port, Caddy serves a site, and the unit says nothing about either. So
+they are not inputs of this module's step, and changing them does not rebuild
+the unit. `port` is, as the app is told it.
 
 A site needs the instance's `domain`, a name of at most 63 characters -- one
 label of `<name>.<domain>` -- and a `vault`, which the internal CA's root is in
@@ -153,6 +154,7 @@ apps:
 | `apps:description/<name>` | L2 | `systemctl show --property=Description` says `Description=<description>` as a whole line | The name `systemctl status` shows is the one written, `%` and all |
 | `apps:temporary/<name>` | L3 | Inside the running service's own mount namespace, by `nsenter`: `/tmp`, `/var/tmp` and `/dev/shm` are each on a tmpfs of nine or ten percent of `MemTotal` — the machine's own are half of it. Broken by a drop-in that gives it the machine's back, `PrivateTmp=yes` and no `TemporaryFileSystem`, and a restart |
 | `apps:hardened/<name>` | L2 | `systemctl show` for every property of the baseline but the system call filter, compared whole | systemd applied the baseline to the unit it runs, not only that the file says it. For a service with `runtime`, the same with `MemoryDenyWriteExecute=no`: the exception lifted one directive and nothing else moved |
+| `apps:told/<name>` | L3 | The running process holds `PORT=<port>`, and for a site `HOST=127.0.0.1`, in its environment -- `/proc/<its pid>/environ` | What the app was handed, not what the unit says it would be. Broken by a drop-in telling it another port, and the app started anew |
 | `apps:running/<name>` | L3 | `systemctl show --property=ActiveState <name>.service` says `ActiveState=active` | The machine did it, rather than a file saying it would. The whole `ActiveState=active` rather than the word `active`, which is also inside `inactive` |
 | `apps:runs_as/<name>` | L3 | `systemctl show --property=User` says `User=<user>` | The account was applied, not only written — a `User=` that was not is a service running as `root`. Only with `user` |
 | `apps:isolated/<name>` | L3 | `systemctl show --property=PrivateNetwork` does **not** say `no` | The service has no network. Only with `isolated: true` |

@@ -20,6 +20,50 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     out
 }
 
+/// Where an app that listens was told to (Q-208): its port, and for a site
+/// the loopback -- asked of what the running process holds, not of the
+/// unit's file. Broken by a drop-in that tells it another port, and the app
+/// started anew.
+fn told(service: &App) -> Option<Expectation> {
+    let port = service.port.as_ref()?;
+    let name = &service.name.value;
+    let unit = quoted(&format!("{name}.service"));
+    let mut wanted = vec![format!("PORT={}", port.value)];
+    if service.site() {
+        wanted.push("HOST=127.0.0.1".to_owned());
+    }
+    let held = wanted
+        .iter()
+        .map(|word| format!("grep -qx {}", quoted(word)))
+        .map(|grep| format!("tr '\\0' '\\n' < /proc/$pid/environ | {grep}"))
+        .collect::<Vec<_>>()
+        .join(" && ");
+    let dropped = format!("/run/systemd/system/{name}.service.d/99-atomos-broken.conf");
+    Some(Expectation {
+        breaker: Breaker::Commands {
+            breaks: format!(
+                "mkdir -p /run/systemd/system/{name}.service.d && printf \
+                 '[Service]\\nEnvironment=PORT=1\\n' > {dropped} && systemctl daemon-reload && \
+                 systemctl restart {unit}"
+            ),
+            mends: format!("rm {dropped} && systemctl daemon-reload && systemctl restart {unit}"),
+        },
+        id: format!("apps:told/{name}"),
+        level: Level::Three,
+        origin: Origin::declared("apps.port", port.defined.line()),
+        check: Check::CommandSucceeds {
+            argv: vec![
+                "sh".to_owned(),
+                "-c".to_owned(),
+                format!(
+                    "pid=$(systemctl show --property=MainPID --value {unit}) && test \"$pid\" -gt 0 \
+                     && {held}"
+                ),
+            ],
+        },
+    })
+}
+
 /// What systemd shows of the service's `property`, holding `needle`.
 fn shown(name: &str, property: &str, needle: String) -> Check {
     Check::CommandOutputContains {
@@ -104,6 +148,7 @@ fn one(config: &Config, service: &App) -> Vec<Expectation> {
 
     out.push(hardened(service));
     out.push(temporary(service));
+    out.extend(told(service));
     out.extend(runs_as(service));
     out.extend(isolated(service));
 

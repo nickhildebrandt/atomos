@@ -23,6 +23,10 @@ use crate::systemd::{self, Capability, Directories, Network, Restart, Service};
 /// The name the configuration and the build log use.
 pub const ID: &str = "apps";
 
+/// Where a site listens: the loopback, which no network reaches and Caddy
+/// proxies to (Q-161, Q-208).
+const LOOPBACK: &str = "127.0.0.1";
+
 /// The module.
 #[derive(Debug)]
 pub struct Apps;
@@ -97,10 +101,18 @@ impl Module for Apps {
                 }
                 // Whether it listens below 1024, which only a service granted
                 // the right to may do -- and which it then demonstrably needs
-                // (§12). Not the port itself: that reaches the firewall, not
-                // the unit.
+                // (§12).
                 if service.port.as_ref().is_some_and(|port| port.value < 1024) {
                     step = step.with("privileged_port", "true");
+                }
+                // Where it listens, handed to it as most web frameworks read
+                // it (Q-208): the port, and for a site the loopback, where
+                // Caddy alone reaches it.
+                if let Some(port) = &service.port {
+                    step = step.with("port", port.value.to_string());
+                    if service.site() {
+                        step = step.with("host", LOOPBACK);
+                    }
                 }
                 step
             })
@@ -136,6 +148,14 @@ impl Module for Apps {
             .get("privileged_port")
             .is_some_and(|value| value == "true");
         let kept_on: Vec<String> = step.inputs.get("kept_on").cloned().into_iter().collect();
+        let environment = [("PORT", "port"), ("HOST", "host")]
+            .into_iter()
+            .filter_map(|(variable, input)| {
+                step.inputs
+                    .get(input)
+                    .map(|value| (variable.to_owned(), value.clone()))
+            })
+            .collect();
 
         // A unit a package installed under this name: one written to
         // /etc/systemd/system would take its place, and what the package
@@ -199,6 +219,7 @@ impl Module for Apps {
             },
             restart: Restart::OnFailure,
             mounts: kept_on,
+            environment,
             user,
             capabilities: if privileged_port {
                 vec![Capability::BindPrivilegedPort]

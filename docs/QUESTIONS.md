@@ -221,7 +221,7 @@ the number meaningful, because code comments and documents refer to them.
 | Q-205 | (P-28) OpenSSL first; the rest written here; Nushell's completions dropped; liblzma. liblzma linked, Nushell's completions dropped, the tar reader and the terminal lines written; OpenSSL under way (Q-236, Q-237) and the logger (Q-238) — [decided](planning/decided.md#dependencies) |
 | Q-206 | (P-29) Node and Bun; Deno struck. Decided, not built — [decided](planning/decided.md#apps) |
 | Q-207 | (P-30) Void with Deno — [decided](planning/decided.md#apps) |
-| Q-208 | (P-31) A port on 127.0.0.1 by default; `listen: socket` where the app can. Decided, not built — [decided](planning/decided.md#apps) |
+| Q-208 | (P-31) A port on 127.0.0.1 by default; `listen: socket` where the app can. **Built for the port**: the app is handed `PORT`, and a site `HOST=127.0.0.1` (`apps:told`); the socket waits on Q-253 — [decided](planning/decided.md#apps), [the module](modules/apps.md) |
 | Q-209 | (P-32) Debian's git in the build environment; secrets only to clone; the commit recorded. Decided, not built — [decided](planning/decided.md#apps) |
 | Q-210 | (P-33) Building on the host is no feature; host commands warn. Decided, not built — [decided](planning/decided.md#apps) |
 | Q-211 | (P-34) The working folder's state is built. Decided, not built — [decided](planning/decided.md#apps) |
@@ -1015,3 +1015,93 @@ configuration with written keys falls into today, without anybody's secret;
 b adds the one thing a cannot ask, and is a flag on top of it. The joined
 claim stays the generated devices' alone: a written key's device is not the
 test's to be, unless it is handed one.
+
+## Q-252 — Running an app's build: the exception §15 does not have yet
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-10-21 |
+| **Area** | Q-167, Q-210, [the apps plan](planning/apps.md), CONTRIBUTING §3 and §15 |
+| **Status** | open — the block's rename and what needs no build go on without it |
+
+An app is built from its source in atomos's own build environment (Q-167,
+Q-210): its build command runs there, a build may use the internet, and its
+test command runs when a build is tested. That is a module running somebody
+else's program, which §3 forbids but for the exceptions §15 lists -- the
+package module's `apt` and `dpkg` (15.5) and the resolution phase's command
+(15.7). A build command is neither, and §3 says a second such module is a
+second exception, argued on its own. The owner's decision says the builds
+happen there; the conditions are not written.
+
+a. **A ninth exception, the app builds, under conditions of their own**:
+   inside the build sandbox, from the build environment's image and never the
+   host's; through the environment's shell, as the developer writes the
+   command -- `pnpm install && pnpm build` -- since it runs inside the
+   sandbox and not in atomos's process; the internet reachable, as Q-167
+   says; the source a copy and the artifact the one thing that leaves; the
+   command and its output in the build log, and the source's commit in the
+   lock file.
+b. **The same, without a shell**: a program and its arguments, as the
+   resolution phase's command (15.7). Most builds are a chain of two or three
+   commands, which then become a script in the repository.
+c. **The same, without the internet**: what the build needs fetched before
+   it runs, by atomos, as the package module has it. Every package manager a
+   build uses would need a fetcher of atomos's own.
+
+**My recommendation: a.** The shell runs in the environment, which is the
+point of having one: what the developer types at their own prompt is what
+runs, and the sandbox, not the absence of a shell, is what keeps it from the
+build machine. b moves the shell into the repository, and c into atomos.
+
+## Q-253 — How an app is written
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-10-21 |
+| **Area** | Q-166, Q-167, Q-208, Q-217, [the apps plan](planning/apps.md) |
+| **Status** | open — the block's rename goes on without it |
+
+The decisions name what an app has -- a source, build and test commands, an
+artifact, a preset, a runtime, where it listens -- and not how the block
+writes them. My proposal, beside the fields an app has today:
+
+```yaml
+apps:
+  - name: shop
+    description: The shop
+    source:
+      git: https://git.example.com/shop.git
+      ref: v1.4.2               # a tag, or a branch
+      key: vault:shop-deploy    # only where the repository asks for one
+    # or:  source: { path: ../shop }   beside the configuration
+    preset: web                 # web, rust; absent for the general case
+    runtime: node               # web: node or bun; `node@22` pins one
+    build: pnpm install --frozen-lockfile && pnpm build
+    test: pnpm test
+    artifact: dist              # a file or a folder the build leaves
+    start: dist/server.js       # web: what the runtime starts
+    port: 3000                  # or  listen: socket
+    isolated: false
+    reachable_from: [office]
+```
+
+- The artifact goes to `/usr/lib/atomos/apps/<name>/`, read-only, owned by
+  root, files 0644 and executables 0755, as atomos sets them.
+- `web` sets the command to the runtime and `start`, the runtime's directive
+  (Q-092), and the site; `rust` sets the command to the binary the artifact
+  names; the general case writes `command` as today. A field the app writes
+  beside a preset wins.
+- `listen: socket` hands the app `/run/<name>/app.sock` in `LISTEN_SOCKET`, or
+  in the variable `listen_variable` names, and Caddy proxies to it; `port`
+  hands it `PORT` and `HOST=127.0.0.1`.
+
+a. **As above.**
+b. **A nested `build:` map** -- `build: { from: ..., run: ..., test: ...,
+   artifact: ... }` -- keeping what only a built app has apart from what every
+   app has.
+c. **Presets as their own blocks** -- `web_apps:`, `rust_apps:` -- which is
+   what Q-217 merged away.
+
+**My recommendation: a.** Every field is at the same depth as the ones every
+app has, a package's app is the same entry without `source`, and nothing is
+written twice.
