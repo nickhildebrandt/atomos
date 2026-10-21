@@ -212,7 +212,7 @@ fn by_its_kind(kind: &str, fields: &[&str]) -> Result<ByItsKind, String> {
         ),
         (
             kind @ ("port-open" | "port-closed" | "routes" | "forwards-port" | "no-route"
-            | "echoed" | "not-echoed" | "answers-not-for"),
+            | "echoed" | "not-echoed" | "http" | "answers-not-for"),
             _,
         ) => return network_s(kind, fields),
         (kind, _) => {
@@ -304,31 +304,39 @@ const ANSWERING: u16 = 47_391;
 /// everything back.
 const OWN_TABLE: &str = "inet atomos_broken";
 
+/// A network's name, which is its device's: a word of the characters a
+/// device's name has.
+fn named(network: &str) -> Result<String, String> {
+    if network.is_empty()
+        || !network
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b"-_.".contains(&b))
+    {
+        return Err(format!("{network:?} is no network's name"));
+    }
+    Ok(network.to_owned())
+}
+
+/// A network's device, as nft takes it: in quotes.
+fn device(network: &str) -> Result<String, String> {
+    named(network).map(|name| format!("'\"{name}\"'"))
+}
+
+/// A port, as nft matches it: `tcp dport 22`.
+fn port(port: &str) -> Result<String, String> {
+    match port.split_once('/') {
+        Some((protocol @ ("tcp" | "udp"), number)) if number.parse::<u16>().is_ok() => {
+            Ok(format!("{protocol} dport {number}"))
+        }
+        _ => Err(format!("{port:?} is no port")),
+    }
+}
+
 /// How the prober's kinds are broken, from the claim's own fields: a port
 /// or a route dropped in a table of the breaker's own; one atomos refuses let
 /// in ahead of atomos's rules, and the ruleset as it was put back; an
 /// address answered for by a proxy entry.
 fn network_s(kind: &str, fields: &[&str]) -> Result<ByItsKind, String> {
-    // A network's name is its device's -- a word nft takes in quotes.
-    let named = |network: &str| -> Result<String, String> {
-        if network.is_empty()
-            || !network
-                .bytes()
-                .all(|b| b.is_ascii_alphanumeric() || b"-_.".contains(&b))
-        {
-            return Err(format!("{network:?} is no network's name"));
-        }
-        Ok(network.to_owned())
-    };
-    let device = |network: &str| named(network).map(|name| format!("'\"{name}\"'"));
-    let port = |port: &str| -> Result<String, String> {
-        match port.split_once('/') {
-            Some((protocol @ ("tcp" | "udp"), number)) if number.parse::<u16>().is_ok() => {
-                Ok(format!("{protocol} dport {number}"))
-            }
-            _ => Err(format!("{port:?} is no port")),
-        }
-    };
     let dropped = |hook: &str, matched: String| ByItsKind::Scripted {
         breaks: format!(
             "nft add table {OWN_TABLE} && nft add chain {OWN_TABLE} {hook} '{{ type filter hook \
@@ -371,6 +379,17 @@ fn network_s(kind: &str, fields: &[&str]) -> Result<ByItsKind, String> {
             "forward",
             format!("iifname {} oifname {}", device(from)?, device(to)?),
         ),
+        // A page, dropped on its way in at its port: where nothing gets
+        // through, nothing is answered.
+        ("http", [network, _, url, ..]) => {
+            let port = crate::page::Page::of(url)
+                .map(|page| page.port)
+                .ok_or_else(|| format!("{url:?} is no page"))?;
+            dropped(
+                "input",
+                format!("iifname {} tcp dport {port}", device(network)?),
+            )
+        }
         ("echoed", [from, to]) => dropped(
             "forward",
             format!(
@@ -790,10 +809,17 @@ mod tests {
         );
         // Fields of every shape a kind's claim has: a path, a network and a
         // port, a network and an address.
-        let shapes: [&[&str]; 3] = [
+        let shapes: [&[&str]; 4] = [
             &["/nowhere"; 5],
             &["private", "tcp/22", "private", "-", "-"],
             &["private", "192.0.2.1"],
+            &[
+                "private",
+                "private",
+                "http://wiki.example:8080/",
+                "200",
+                "10",
+            ],
         ];
         for kind in every.iter().filter(|kind| **kind != "unbuilt") {
             // Planned for, as many fields as a claim of any kind has: what
@@ -866,6 +892,20 @@ mod tests {
         let (breaks, _) = planned("no-route", &["guests", "private"]);
         assert!(
             breaks.ends_with("iifname '\"guests\"' oifname '\"private\"' accept"),
+            "{breaks}"
+        );
+        let (breaks, _) = planned(
+            "http",
+            &[
+                "office",
+                "office",
+                "https://wiki.example.org/health",
+                "200",
+                "10",
+            ],
+        );
+        assert!(
+            breaks.ends_with("iifname '\"office\"' tcp dport 443 drop"),
             "{breaks}"
         );
         let (breaks, mends) = planned("echoed", &["office", "uplink"]);

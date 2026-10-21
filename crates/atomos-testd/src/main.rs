@@ -37,6 +37,7 @@ mod dhcp;
 mod dns;
 mod json;
 mod nft;
+mod page;
 mod probe;
 mod provider;
 mod tunnels;

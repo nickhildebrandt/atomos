@@ -2072,6 +2072,9 @@ stage_mechanism() {
         # held to BIND's nsupdate and dig, and both its servers to the clients
         # of atomos-dyndns, dyndns2's over socat's TLS.
         "atomos-testd:openssl nsupdate dig socat:the_provider_"
+        # A page an operator's test asks for (Q-186), asked with the prober's
+        # own arguments of curl, of busybox's server.
+        "atomos-testd:busybox curl:the_page_is_asked"
         # The world the prober serves, signed for the run (Q-151): BIND's own
         # check of the zone, BIND's validating lookup of what the prober
         # answers from it, and dnsmasq -- the validator every machine runs --

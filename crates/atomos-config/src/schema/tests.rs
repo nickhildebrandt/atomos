@@ -7,10 +7,10 @@
 //! An entry says its kind by the key it writes, and what it is asked of by
 //! that key's value (Q-254): `file: /srv/backup/last`, `unit: wiki.service`,
 //! `command: [/usr/lib/office/check, --quick]` -- run on the machine with no
-//! shell. `not` turns any kind round, and `timeout` is a command's time
-//! limit. A kind asked from outside -- `port`, `route`, `ping`, `resolves`
-//! -- says the network the prober asks it from in `from`. What is measured, and the
-//! data's kinds, follow the plan
+//! shell. `not` turns any kind round, and `timeout` is a command's or a
+//! page's time limit. A kind asked from outside -- `port`, `route`, `ping`,
+//! `resolves`, `http` -- says the network the prober asks it from in `from`.
+//! What is measured, and the data's kinds, follow the plan
 //! ([`docs/planning/tests.md`](../../../../docs/planning/tests.md)).
 
 use serde::Deserialize;
@@ -20,8 +20,12 @@ use super::at;
 use super::firewall::parse_port;
 use crate::error::ConfigError;
 
-/// How long a command is given where its test says nothing: ten seconds.
+/// How long a command or a page is given where its test says nothing: ten
+/// seconds.
 pub const TIMEOUT: u32 = 10;
+
+/// The status a page is to be answered with where its test says nothing.
+pub const STATUS: u16 = 200;
 
 /// The longest a test may take: ten minutes, past which it is no test but a
 /// run of its own.
@@ -77,8 +81,12 @@ pub struct Test {
     /// `from` at its address on `at`.
     #[serde(default)]
     pub resolves: Option<Spanned<String>>,
+    /// A page, by its URL, that the machine answers with `status` -- holding
+    /// `contains`, where it says -- asked from `from` at its address on `at`.
+    #[serde(default)]
+    pub http: Option<Spanned<String>>,
 
-    /// What a `file` holds: a line, or a part of one.
+    /// What a `file` or a page holds: a line, or a part of one.
     #[serde(default)]
     pub contains: Option<Spanned<String>>,
     /// What a `sysctl` is set to.
@@ -88,8 +96,8 @@ pub struct Test {
     /// stands.
     #[serde(default)]
     pub from: Option<Spanned<String>>,
-    /// The network whose address of the machine a `port` or a name is asked
-    /// at: `from`, where it names none.
+    /// The network whose address of the machine a `port`, a name or a page
+    /// is asked at: `from`, where it names none.
     #[serde(default)]
     pub at: Option<Spanned<String>>,
     /// An address a name `resolves` to, among those it is answered with.
@@ -99,10 +107,13 @@ pub struct Test {
     /// resolver checked its signatures (DNSSEC) and says so.
     #[serde(default)]
     pub dnssec: Option<Spanned<bool>>,
+    /// The status a page is answered with: 200 unless written.
+    #[serde(default)]
+    pub status: Option<Spanned<u16>>,
     /// The kind turned round: the file not there, the unit not active.
     #[serde(default)]
     pub not: Option<Spanned<bool>>,
-    /// A command's time limit: `30s`, `2m`.
+    /// A command's or a page's time limit: `30s`, `2m`.
     #[serde(default)]
     pub timeout: Option<Spanned<String>>,
 }
@@ -136,6 +147,8 @@ pub enum Kind<'a> {
     Ping(&'a Spanned<String>),
     /// `resolves`.
     Resolves(&'a Spanned<String>),
+    /// `http`, and what the page holds.
+    Http(&'a Spanned<String>, Option<&'a Spanned<String>>),
 }
 
 impl<'a> Kind<'a> {
@@ -148,6 +161,7 @@ impl<'a> Kind<'a> {
             Self::Route(to, _) => Some(("route", to)),
             Self::Ping(to) => Some(("ping", to)),
             Self::Resolves(name) => Some(("resolves", name)),
+            Self::Http(url, _) => Some(("http", url)),
             Self::Command(_)
             | Self::File(..)
             | Self::Directory(_)
@@ -171,7 +185,7 @@ impl Test {
     }
 
     /// Every kind it writes: a `port` beside a `route` is the route's.
-    fn kinds(&self) -> [Option<Kind<'_>>; 13] {
+    fn kinds(&self) -> [Option<Kind<'_>>; 14] {
         [
             self.command.as_ref().map(Kind::Command),
             self.file
@@ -195,7 +209,16 @@ impl Test {
                 .map(|to| Kind::Route(to, self.port.as_ref())),
             self.ping.as_ref().map(Kind::Ping),
             self.resolves.as_ref().map(Kind::Resolves),
+            self.http
+                .as_ref()
+                .map(|url| Kind::Http(url, self.contains.as_ref())),
         ]
+    }
+
+    /// The status a page is to be answered with.
+    #[must_use]
+    pub fn status_or_default(&self) -> u16 {
+        self.status.as_ref().map_or(STATUS, |status| status.value)
     }
 
     /// The network it is asked at, where it is asked from outside: `at`, or
@@ -289,7 +312,7 @@ fn one(path: &str, test: &Test) -> Result<(), ConfigError> {
                 "a test that says more than one kind"
             },
             "one of command, file, directory, mount, unit, process, sysctl, kernel, user, port, \
-             route, ping, resolves",
+             route, ping, resolves, http",
             format!("{written} kinds"),
             "write one kind a test, and a test of its own for each other",
         ));
@@ -342,8 +365,42 @@ fn one(path: &str, test: &Test) -> Result<(), ConfigError> {
         }
         Some(Kind::Ping(to)) => elsewhere(path, test, to, "tests.ping"),
         Some(Kind::Resolves(name)) => a_name(path, name),
+        Some(Kind::Http(url, _)) => a_page(path, url),
         None => Ok(()),
     }
+}
+
+/// A page a test asks for: `http://` or `https://`, a host, a port where it
+/// is not the scheme's, and a path -- nothing a shell or a line would read
+/// as more than that.
+fn a_page(path: &str, url: &Spanned<String>) -> Result<(), ConfigError> {
+    let value = &url.value;
+    let rest = value
+        .strip_prefix("http://")
+        .or_else(|| value.strip_prefix("https://"));
+    let host = rest.map(|rest| &rest[..rest.find(['/', '?', '#']).unwrap_or(rest.len())]);
+    let fine = host.is_some_and(|host| {
+        let (name, port) = host.rsplit_once(':').unwrap_or((host, "80"));
+        !name.is_empty()
+            && name
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || b".-".contains(&byte))
+            && port.parse::<u16>().is_ok_and(|port| port > 0)
+    }) && !value
+        .chars()
+        .any(|character| character.is_control() || character.is_whitespace());
+    if fine {
+        return Ok(());
+    }
+    Err(invalid(
+        path,
+        at(url),
+        "tests.http",
+        "not a page a browser is asked for",
+        "a URL: http:// or https://, a host, a port where it is not the scheme's, a path",
+        format!("{value:?}"),
+        "write it as a browser's address bar has it: https://wiki.example.org/health",
+    ))
 }
 
 /// A name a resolver is asked for: labels of letters, digits and hyphens,
@@ -419,8 +476,8 @@ fn beside(path: &str, test: &Test) -> Result<(), ConfigError> {
         (
             "tests.contains",
             test.contains.as_ref().map(at),
-            test.file.is_none(),
-            "file",
+            test.file.is_none() && test.http.is_none(),
+            "file or http",
         ),
         (
             "tests.value",
@@ -431,8 +488,14 @@ fn beside(path: &str, test: &Test) -> Result<(), ConfigError> {
         (
             "tests.timeout",
             test.timeout.as_ref().map(at),
-            test.command.is_none(),
-            "command",
+            test.command.is_none() && test.http.is_none(),
+            "command or http",
+        ),
+        (
+            "tests.status",
+            test.status.as_ref().map(at),
+            test.http.is_none(),
+            "http",
         ),
         (
             "tests.from",
@@ -443,8 +506,11 @@ fn beside(path: &str, test: &Test) -> Result<(), ConfigError> {
         (
             "tests.at",
             test.at.as_ref().map(at),
-            !matches!(test.kind(), Some(Kind::Port(_) | Kind::Resolves(_))),
-            "port or resolves",
+            !matches!(
+                test.kind(),
+                Some(Kind::Port(_) | Kind::Resolves(_) | Kind::Http(..))
+            ),
+            "port, resolves or http",
         ),
         (
             "tests.address",
@@ -530,6 +596,19 @@ fn from_outside(path: &str, test: &Test) -> Result<(), ConfigError> {
             "an IPv4 address: 192.0.2.10",
             format!("{:?}", address.value),
             "write the address the name is to be answered with",
+        ));
+    }
+    if let Some(status) = &test.status
+        && !(100..=599).contains(&status.value)
+    {
+        return Err(invalid(
+            path,
+            at(status),
+            "tests.status",
+            "not a status a page is answered with",
+            "an HTTP status, 100 to 599: 200, 301, 404",
+            status.value.to_string(),
+            "write the status the server answers with",
         ));
     }
     if let Some(dnssec) = &test.dnssec

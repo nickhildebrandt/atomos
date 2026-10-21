@@ -14,7 +14,9 @@
 //! machine's own daemon has answered, which is when the machine has come up
 //! (docs/boot/testd.md).
 
-use super::{BROKEN_DNSMASQ, Breaker, Check, Expectation, Level, NameFrom, Origin, PathKind};
+use super::{
+    BROKEN_DNSMASQ, Breaker, Check, Expectation, Level, NameFrom, Origin, PageFrom, PathKind,
+};
 use crate::schema::tests::{Kind, Test};
 use crate::schema::{Config, Spanned, firewall::parse_port};
 
@@ -142,7 +144,9 @@ fn of_itself(test: &Test, kind: Kind<'_>, not: bool) -> Option<Made> {
             turned(&["getent", "passwd", &account.value], not),
             Breaker::Unbreakable("an account of the operator's, which a service may be running as"),
         ),
-        Kind::Port(_) | Kind::Route(..) | Kind::Ping(_) | Kind::Resolves(_) => return None,
+        Kind::Port(_) | Kind::Route(..) | Kind::Ping(_) | Kind::Resolves(_) | Kind::Http(..) => {
+            return None;
+        }
     })
 }
 
@@ -200,6 +204,28 @@ fn from_outside(test: &Test, kind: Kind<'_>, not: bool) -> Option<Made> {
                 answered_otherwise(&name.value, address.as_deref(), not),
             )
         }
+        Kind::Http(url, contains) => (
+            "tests.http",
+            url.defined.line(),
+            Level::Four,
+            Check::Page(PageFrom {
+                network: from(test)?,
+                on: test.asked_at()?.value.clone(),
+                url: url.value.clone(),
+                status: test.status_or_default(),
+                contains: contains.map(|text| text.value.clone()),
+                seconds: test.timeout_seconds(),
+                answered: !not,
+            }),
+            if not {
+                Breaker::Unbreakable(
+                    "a page that is to be answered otherwise, which nothing here can make the \
+                     machine answer so without serving it itself",
+                )
+            } else {
+                Breaker::OfItsKind
+            },
+        ),
         Kind::Command(_)
         | Kind::File(..)
         | Kind::Directory(_)

@@ -1143,7 +1143,7 @@ fn asked_once(output: &Output, prober: &mut qemu::Running, image_said: &str) -> 
     let mut telling = Telling::new(output, |line: &str| answer_told(line, "TESTD probed "));
     let mut said = String::new();
     for id in report::left_to_the_prober(image_said) {
-        let line = prober.told(&format!("ask {id}"), ONCE, |line| {
+        let line = prober.told(&format!("ask {id}"), A_TEST, |line| {
             report::answered(line, "TESTD probed ").is_some_and(|claim| claim.id == id)
         })?;
         said.push_str(&line);
@@ -1279,6 +1279,10 @@ const ONE: Duration = Duration::from_mins(2);
 
 /// How long the prober has to ask one claim once: a port scan's patience.
 const ONCE: Duration = Duration::from_mins(1);
+
+/// How long the prober has to ask one of the operator's tests: the longest
+/// a test may take, ten minutes, and a minute to ask it in.
+const A_TEST: Duration = Duration::from_mins(11);
 
 /// How long a claim the prober asks is asked again while it holds after it
 /// was broken, and while it fails after it was mended.

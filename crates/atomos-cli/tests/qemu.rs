@@ -3054,6 +3054,8 @@ fn atomos_test_answers_every_claim_an_image_carries_and_fails_on_an_untrue_one()
         "the-world-is-found",
         "a-shop-at-its-address",
         "no-rebinding",
+        "the-web-answers",
+        "the-web-has-no-page-yet",
     ] {
         assert!(
             said.contains(&format!("\u{2713} tests:{test} [")),

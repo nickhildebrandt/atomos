@@ -3540,3 +3540,62 @@ fn a_test_from_outside_is_asked_from_somewhere_and_of_somewhere_else() {
         assert!(refused.problem.contains(said), "{block}: {refused:?}");
     }
 }
+
+#[test]
+fn a_page_is_asked_for_by_its_url_with_a_status_a_text_and_a_time() {
+    let tests = |block: &str| format!("tests:\n{block}");
+    // Every field of it holds on its own: what is refused is the file as a
+    // whole, which declares neither network.
+    let whole = parse(
+        "test.yaml",
+        &with_preamble(&tests(
+            "  - name: up\n    http: https://wiki.example.org:8443/health?full\n    status: 204\n    \
+             contains: ok\n    timeout: 30s\n    at: lan\n    from: dmz\n",
+        )),
+    );
+    assert!(
+        matches!(whole, Err(ConfigError::Contradiction(_))),
+        "{whole:?}"
+    );
+    for (block, field, said) in [
+        (
+            "  - name: x\n    http: https://wiki.example.org/\n",
+            "tests.from",
+            "from nowhere",
+        ),
+        (
+            "  - name: x\n    http: wiki.example.org/health\n    from: lan\n",
+            "tests.http",
+            "not a page",
+        ),
+        (
+            "  - name: x\n    http: \"https://wiki.example.org/a page\"\n    from: lan\n",
+            "tests.http",
+            "not a page",
+        ),
+        (
+            "  - name: x\n    http: http://wiki.example.org:0/\n    from: lan\n",
+            "tests.http",
+            "not a page",
+        ),
+        (
+            "  - name: x\n    http: http://wiki.example.org/\n    status: 99\n    from: lan\n",
+            "tests.status",
+            "not a status",
+        ),
+        (
+            "  - name: x\n    port: tcp/80\n    status: 200\n    from: lan\n",
+            "tests.status",
+            "another kind",
+        ),
+        (
+            "  - name: x\n    port: tcp/80\n    contains: ok\n    from: lan\n",
+            "tests.contains",
+            "another kind",
+        ),
+    ] {
+        let refused = expect_invalid(&tests(block));
+        assert_eq!(refused.field, field, "{block}");
+        assert!(refused.problem.contains(said), "{block}: {refused:?}");
+    }
+}

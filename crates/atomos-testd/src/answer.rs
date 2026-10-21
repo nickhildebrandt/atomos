@@ -412,6 +412,9 @@ pub(crate) fn not_from_here(kind: &str) -> Option<Answer> {
             "a name is asked of the resolver as a client on a network asks it, of the world \
              the prober serves",
         ),
+        "http" | "http-not" => Answer::Elsewhere(
+            "a page is asked as a browser on a network asks it, at the machine's address there",
+        ),
         "ssh-audited" => Answer::Elsewhere(
             "an SSH server is audited as a client meets it, from a network, and not by \
              reading its configuration",
@@ -1693,6 +1696,8 @@ mod tests {
             "not-echoed",
             "resolves",
             "resolves-not",
+            "http",
+            "http-not",
             "ssh-audited",
             "trusted",
             "tls-audited",

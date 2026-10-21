@@ -68,7 +68,7 @@ accident — which is how ports get left open.
 | `dyndns` | map | The instance's `domain` kept pointing at the public address: `protocol` (`dyndns2` or `rfc2136`), `server`, `username` and `password` for dyndns2 or `key_name` and `key` for rfc2136 — the secrets as `vault:` references — and, behind somebody else's NAT, `address_from` and `every` ([DynDNS](#dyndns-keeps-the-domain-pointing-at-the-machine)) |
 | `vault` | map | `unlock`: how the vault opens at boot — `passphrase`, `tpm` (an installation's) or `hypervisor` (a virtual machine's). Required once any field references a secret, or the machine has SSH and a pool, whose host key the vault keeps; refused without either ([how the vault opens](#how-the-vault-opens)) |
 | `kiosk` | map | What it shows — `url`, a page, with `allow` and `deny` for where it may and may not go besides its own origin, or `command`, any application — on which `display` (`weston`, the default, or `console`), as whom — `user`, a service account `users` declares, never root — and the `service` that serves it. Absent means the machine shows nothing of its own accord ([a kiosk](#a-kiosk-shows-one-thing)) |
-| `tests` | list | The operator's own tests (Q-186): each a `name` and one kind -- `command`, `file` (with `contains`), `directory`, `mount`, `unit`, `process`, `sysctl` (with `value`), `kernel`, `user`, and from outside, from the network `from` names, `port` (with `at`), `route` (with `port`), `ping`, `resolves` (with `at`, `address`, `dnssec`) -- turned round by `not`, a command limited by `timeout` ([your own tests](#where-your-own-assertions-fit)) |
+| `tests` | list | The operator's own tests (Q-186): each a `name` and one kind -- `command`, `file` (with `contains`), `directory`, `mount`, `unit`, `process`, `sysctl` (with `value`), `kernel`, `user`, and from outside, from the network `from` names, `port` (with `at`), `route` (with `port`), `ping`, `resolves` (with `at`, `address`, `dnssec`), `http` (with `at`, `status`, `contains`, `timeout`) -- turned round by `not`, a command or a page limited by `timeout` ([your own tests](#where-your-own-assertions-fit)) |
 | `target` | `installation` \| `network_boot` \| `vm` | How the image reaches its machine. Defaults to `installation`; whether first-boot work is remembered follows from the pools ([pools decide](#pools-decide-what-the-first-boot-remembers)) |
 | `vm` | map | `pools`: each pool's partition size on a virtual machine's disk, `data: 8GiB`. Only with `target: vm` |
 | `acknowledge` | list | Warnings the configuration knows it raises: each a `warning`, the identifier it is said with, and `because`, the reason the configuration is right anyway — required, a sentence. Only a warning about what the configuration decides may be acknowledged ([the warnings](../warnings/README.md#acknowledging-a-warning)) |
@@ -1563,6 +1563,11 @@ tests:
     address: 192.168.50.5
     from: lan
     not: true
+  - name: the-wiki-is-up
+    http: https://wiki.office.example/health
+    contains: ok
+    timeout: 30s
+    from: lan
 ```
 
 | Kind | Holds where |
@@ -1571,10 +1576,11 @@ tests:
 | `route` | A connection from a host on `from` reaches a host on the network `route` names, through the machine; with `port`, on that port |
 | `ping` | An echo from a host on `from` is answered by a host on the network `ping` names, through the machine. A route carries TCP and UDP and no echo, so today it holds only turned round (Q-255) |
 | `resolves` | The machine's resolver at its address on `at` -- on `from` where `at` names none -- answers the name with an address, asked from `from`; with `address`, that one among them; with `dnssec: true`, marked authenticated. Turned round, it answers and gives no address, or not that one |
+| `http` | The page, by its URL, asked from `from` with its host at the machine's address on `at`, is answered with `status` -- 200 unless written -- within `timeout` (ten seconds unless written, ten minutes at most), and, with `contains`, holds that text. Over TLS it is trusted by the root the world's ACME server issues under or the instance's. Turned round, it is answered otherwise; a page not answered at all fails either way, and what is not to be reached at all is asked with `port` |
 
 Each names networks a wire carries: a `WireGuard` network of its own is
 asked as its devices are, not from it. A port is given twenty seconds, an
-echo three tries of two, a name two tries of two. The world the test stands
+echo three tries of two, a name two tries of two, a page its `timeout`. The world the test stands
 the machine in has every name a test resolves -- at the address the test
 names, or at one of its own -- so what the machine answers is its own
 doing: a name the world gives a private network's address is one its
@@ -1594,9 +1600,11 @@ outside, and the data's kinds come next ([the plan](../planning/tests.md)).
 
 `atomos test --break` breaks each test where that is safe and puts it back:
 a file or a directory moved aside or its content replaced, a unit or a mount
-stopped, a port or a route closed, a negated one made true for a moment. A directory something is
-mounted on cannot be moved aside, and its test then says it could not be
-broken: test it with `mount`.
+stopped, a port, a route or a page closed, a name the resolver is told
+otherwise, a negated one made true for a moment -- but for a page that is to
+be answered otherwise, which nothing can make the machine answer so without
+serving it. A directory something is mounted on cannot be moved aside, and
+its test then says it could not be broken: test it with `mount`.
 
 On storage, the assertions people reach for are usually thresholds and
 outcomes rather than configuration: that a pool has at least so much free

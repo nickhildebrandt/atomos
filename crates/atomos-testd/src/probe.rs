@@ -788,6 +788,42 @@ fn resolved(
     }
 }
 
+/// How curl is asked for a page: its host at the address `resolve` says,
+/// given `limit` seconds, trusting `roots` where it is over TLS -- the page
+/// printed, and its status on a line of its own after it.
+fn curl_asking<'a>(
+    resolve: &'a str,
+    limit: &'a str,
+    roots: Option<&'a str>,
+    url: &'a str,
+) -> Vec<&'a str> {
+    let mut argv = vec![
+        "curl",
+        "--silent",
+        "--show-error",
+        "--max-time",
+        limit,
+        "--resolve",
+        resolve,
+        "--output",
+        "-",
+        "--write-out",
+        "\\n%{http_code}",
+    ];
+    if let Some(roots) = roots {
+        argv.extend(["--cacert", roots]);
+    }
+    argv.push(url);
+    argv
+}
+
+/// What curl printed of a page, as the prober asks it to: the page, and its
+/// status on a line of its own after it.
+fn page_said(printed: &str) -> Option<(&str, u16)> {
+    let (body, code) = printed.rsplit_once('\n')?;
+    Some((body, code.trim().parse().ok()?))
+}
+
 /// Whether `address` answers an echo sent from inside `namespace`: three, a
 /// second apart, each given two seconds -- one answer is enough.
 fn echoed(namespace: &str, address: Ipv4Addr) -> bool {
@@ -1925,34 +1961,7 @@ impl Prober {
         let unasked = |why: String| Answer::Failed(format!("not asked: {why}"));
         Some(match (claim.kind.as_str(), &fields[..]) {
             (kind @ ("port-open" | "port-closed"), [network, port, on]) => {
-                let (from, address) = match self.approach(network, on) {
-                    Ok(approached) => approached,
-                    Err(why) => return Some(unasked(why)),
-                };
-                // DHCP is asked as a client asks: whether the machine handed
-                // the prober an address on the network it runs.
-                let reached = if *port == "udp/67" && network == on {
-                    Ok(self
-                        .leased
-                        .get(*network)
-                        .copied()
-                        .filter(|_| !afresh)
-                        .unwrap_or_else(|| offered(&from.namespace)))
-                } else {
-                    Self::reachable(&from.namespace, address, port)
-                };
-                match reached {
-                    Ok(reached) if reached == (kind == "port-open") => Answer::Ok,
-                    Ok(reached) => Answer::Failed(format!(
-                        "{port} at {address} {} from {network}",
-                        if reached {
-                            "answers"
-                        } else {
-                            "does not answer"
-                        }
-                    )),
-                    Err(why) => Answer::Failed(why),
-                }
+                self.approached((network, on), port, kind == "port-open", afresh)
             }
             // A route, as anybody on the network or as a client of a group:
             // on a port it lets through, or the echo port.
@@ -1992,6 +2001,12 @@ impl Prober {
                 ),
                 Err(why) => unasked(why),
             },
+            (kind @ ("http" | "http-not"), [network, on, url, status, seconds, contains @ ..])
+                if contains.len() <= 1 =>
+            {
+                let asked = (*status, *seconds, contains.first().copied());
+                self.browsed((network, on), url, asked, kind == "http")
+            }
             ("ssh-audited", [network, on]) => match self.approach(network, on) {
                 Ok((from, address)) => audited(&from.namespace, address),
                 Err(why) => unasked(why),
@@ -2026,6 +2041,144 @@ impl Prober {
             }
             _ => return None,
         })
+    }
+
+    /// Whether `port` answers at the machine's address on `on`, asked from
+    /// `network`, and whether it should -- asked `afresh` where DHCP's
+    /// would otherwise be answered from the lease the prober took.
+    fn approached(
+        &self,
+        (network, on): (&str, &str),
+        port: &str,
+        should: bool,
+        afresh: bool,
+    ) -> Answer {
+        let (from, address) = match self.approach(network, on) {
+            Ok(approached) => approached,
+            Err(why) => return Answer::Failed(format!("not asked: {why}")),
+        };
+        // DHCP is asked as a client asks: whether the machine handed the
+        // prober an address on the network it runs.
+        let reached = if port == "udp/67" && network == on {
+            Ok(self
+                .leased
+                .get(network)
+                .copied()
+                .filter(|_| !afresh)
+                .unwrap_or_else(|| offered(&from.namespace)))
+        } else {
+            Self::reachable(&from.namespace, address, port)
+        };
+        match reached {
+            Ok(reached) if reached == should => Answer::Ok,
+            Ok(reached) => Answer::Failed(format!(
+                "{port} at {address} {} from {network}",
+                if reached {
+                    "answers"
+                } else {
+                    "does not answer"
+                }
+            )),
+            Err(why) => Answer::Failed(why),
+        }
+    }
+
+    /// The page `url`, asked from `network` as a browser there asks it --
+    /// its host at the machine's address on `on`, given `seconds` --
+    /// answered with `status` and holding `contains`, or, where not
+    /// `should`, answered otherwise. One that is not answered at all is
+    /// neither: a page that is to be answered otherwise is a server saying
+    /// so.
+    fn browsed(
+        &self,
+        (network, on): (&str, &str),
+        url: &str,
+        (status, seconds, contains): (&str, &str, Option<&str>),
+        should: bool,
+    ) -> Answer {
+        let unasked = |why: String| Answer::Failed(format!("not asked: {why}"));
+        let (Some(page), Ok(status), Ok(seconds)) = (
+            crate::page::Page::of(url),
+            status.parse::<u16>(),
+            seconds.parse::<u32>(),
+        ) else {
+            return unasked(format!(
+                "{url:?}, {status:?} and {seconds:?} are no page, status and time"
+            ));
+        };
+        let (from, address) = match self.approach(network, on) {
+            Ok(approached) => approached,
+            Err(why) => return unasked(why),
+        };
+        let roots = match (page.https, self.roots()) {
+            (false, _) => None,
+            (true, Ok(roots)) => Some(roots),
+            (true, Err(why)) => return unasked(why),
+        };
+        let (resolve, limit) = (
+            format!("{}:{}:{address}", page.host, page.port),
+            seconds.to_string(),
+        );
+        let mut argv = vec!["ip", "netns", "exec", &from.namespace];
+        argv.extend(curl_asking(&resolve, &limit, roots.as_deref(), url));
+        let asked = format!("{url} at {address} from {network}");
+        let ran = match output_within(&argv, Duration::from_secs(u64::from(seconds) + 10)) {
+            Ok(ran) if ran.worked => ran,
+            Ok(ran) => {
+                return Answer::Failed(format!(
+                    "{asked} is not answered: {}",
+                    ran.said
+                        .lines()
+                        .find(|line| line.starts_with("curl:"))
+                        .unwrap_or("curl failed")
+                ));
+            }
+            Err(why) => return Answer::Failed(why),
+        };
+        let Some((body, code)) = page_said(&ran.printed) else {
+            return Answer::Failed(format!("{asked}: curl said no status"));
+        };
+        let holds = contains.is_none_or(|text| body.contains(text));
+        let held = |text: Option<&str>| {
+            text.map_or_else(String::new, |text| format!(", holding {text:?}"))
+        };
+        match (should, code == status && holds) {
+            (true, true) | (false, false) => Answer::Ok,
+            (true, false) if code == status => Answer::Failed(format!(
+                "{asked} is answered with {code}, and not{}",
+                held(contains)
+            )),
+            (true, false) => {
+                Answer::Failed(format!("{asked} is answered with {code}, not {status}"))
+            }
+            (false, true) => {
+                Answer::Failed(format!("{asked} is answered with {code}{}", held(contains)))
+            }
+        }
+    }
+
+    /// The roots a page over TLS is trusted by, in one file: the world's
+    /// ACME server's and the instance's, whichever the prober has.
+    fn roots(&self) -> Result<String, String> {
+        let mut bundle = String::new();
+        for root in [&self.acme_root, &self.instance_root].into_iter().flatten() {
+            bundle.push_str(
+                &std::fs::read_to_string(root)
+                    .map_err(|error| format!("reading {}: {error}", root.display()))?,
+            );
+        }
+        if bundle.is_empty() {
+            return Err(
+                "the prober has no root to trust a page over TLS by: the world's ACME \
+                        server's, where the machine asks Let's Encrypt for a certificate, or the \
+                        instance's, which `atomos test` hands from the keys directory (Q-198)"
+                    .to_owned(),
+            );
+        }
+        let file = Path::new(RUN).join("page-roots.pem");
+        std::fs::write(&file, bundle)
+            .map_err(|error| format!("writing {}: {error}", file.display()))?;
+        Ok(file.display().to_string())
     }
 
     /// The site `name` at the machine's address on `on`, asked from
@@ -2770,9 +2923,65 @@ mod tests {
     use std::net::Ipv4Addr;
 
     use super::{
-        Address, Stand, Wire, beside, devices, dug, findings, listen, networks, open_in, plan,
-        port, replied, tls_findings, wires,
+        Address, Stand, Wire, beside, curl_asking, devices, dug, findings, listen, networks,
+        open_in, page_said, plan, port, replied, tls_findings, wires,
     };
+
+    #[test]
+    fn what_curl_printed_is_the_page_and_its_status_after_it() {
+        assert_eq!(
+            page_said("<p>ok</p>\nsecond line\n200"),
+            Some(("<p>ok</p>\nsecond line", 200))
+        );
+        assert_eq!(page_said("\n404"), Some(("", 404)));
+        assert_eq!(page_said("no status"), None);
+    }
+
+    #[test]
+    #[ignore = "an oracle: needs busybox's httpd and curl, and the mechanism stage runs it"]
+    fn the_page_is_asked_as_curl_answers_it() {
+        // The prober's own arguments, against a server: the host the URL
+        // names asked at the address the test says, a page that is there
+        // and one that is not, and a port nothing answers on.
+        let root = std::env::temp_dir().join(format!("atomos-page-{}", std::process::id()));
+        std::fs::create_dir_all(&root).expect("a directory");
+        std::fs::write(root.join("index.html"), "a page of the operator's\n").expect("a page");
+        let port = std::net::TcpListener::bind("127.0.0.1:0")
+            .and_then(|listener| listener.local_addr())
+            .expect("a free port")
+            .port();
+        let mut server = std::process::Command::new("busybox")
+            .args(["httpd", "-f", "-p", &format!("127.0.0.1:{port}"), "-h"])
+            .arg(&root)
+            .spawn()
+            .expect("busybox's httpd runs");
+        let resolve = format!("wiki.example:{port}:127.0.0.1");
+        let asked = |url: &str| {
+            let until = std::time::Instant::now() + std::time::Duration::from_secs(10);
+            loop {
+                let argv = curl_asking(&resolve, "5", None, url);
+                let out = std::process::Command::new(argv[0])
+                    .args(&argv[1..])
+                    .output()
+                    .expect("curl runs");
+                let printed = String::from_utf8_lossy(&out.stdout).into_owned();
+                if out.status.success() || std::time::Instant::now() > until {
+                    return (out.status.success(), printed);
+                }
+                std::thread::sleep(std::time::Duration::from_millis(200));
+            }
+        };
+        let (worked, there) = asked(&format!("http://wiki.example:{port}/"));
+        let (_, missing) = asked(&format!("http://wiki.example:{port}/missing"));
+        let _ = server.kill();
+        let _ = server.wait();
+        let (nobody, _) = asked(&format!("http://wiki.example:{port}/"));
+        let _ = std::fs::remove_dir_all(&root);
+        assert!(worked, "{there}");
+        assert_eq!(page_said(&there), Some(("a page of the operator's\n", 200)));
+        assert_eq!(page_said(&missing).map(|(_, status)| status), Some(404));
+        assert!(!nobody, "nothing answers once the server is gone");
+    }
 
     #[test]
     fn what_dig_says_is_read_for_its_status_its_flags_and_its_addresses_alone() {

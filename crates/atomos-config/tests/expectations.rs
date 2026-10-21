@@ -5296,6 +5296,42 @@ fn an_operators_name_is_asked_of_the_resolver_and_broken_by_telling_it_otherwise
 }
 
 #[test]
+fn an_operators_page_is_asked_as_a_browser_asks_it() {
+    let page = outside_claim(
+        "  - name: p\n    http: https://wiki.example.org/health\n    contains: ok\n    \
+         timeout: 30s\n    at: lan\n    from: dmz\n",
+        "p",
+    );
+    assert_eq!(
+        page.check,
+        Check::Page(atomos_config::expectations::PageFrom {
+            network: "dmz".to_owned(),
+            on: "lan".to_owned(),
+            url: "https://wiki.example.org/health".to_owned(),
+            status: 200,
+            contains: Some("ok".to_owned()),
+            seconds: 30,
+            answered: true
+        })
+    );
+    assert_eq!(
+        (page.origin.field.as_str(), &page.breaker),
+        ("tests.http", &Breaker::OfItsKind)
+    );
+    // Turned round, nothing here can make the machine answer it so.
+    let otherwise = outside_claim(
+        "  - name: p\n    http: http://wiki.example.org/admin\n    status: 200\n    \
+         from: lan\n    not: true\n",
+        "p",
+    );
+    assert!(
+        matches!(&otherwise.check, Check::Page(asked) if !asked.answered && asked.seconds == 10),
+        "{otherwise:?}"
+    );
+    assert!(matches!(otherwise.breaker, Breaker::Unbreakable(_)));
+}
+
+#[test]
 fn an_operators_command_runs_as_written_and_runs_out_of_time_failing_either_way() {
     // No shell reads its words; turned round, it holds where the command
     // fails -- and not where it ran out of time, which is no answer.

@@ -561,6 +561,7 @@ fn check(check: &Check) -> Vec<String> {
             two(&either(*answered, "echoed", "not-echoed"), from, to)
         }
         Check::Resolves(asked) => resolving(asked),
+        Check::Page(asked) => paged(asked),
         Check::SshAudited { network, on } => two("ssh-audited", network, on),
         Check::Trusted(site) => from_outside("trusted", site),
         Check::JoinedAs { network, peer, out } => {
@@ -606,6 +607,23 @@ fn resolving(asked: &super::NameFrom) -> Vec<String> {
         asked.address.clone().unwrap_or_else(|| "-".to_owned()),
         either(asked.dnssec, "dnssec", "plain"),
     ]
+}
+
+/// A page asked for from a network: the kind, the network, the network
+/// whose address is asked, the URL, the status, the seconds it is given,
+/// and the text it holds, where it is to hold one -- last, so that no text
+/// is mistaken for none.
+fn paged(asked: &super::PageFrom) -> Vec<String> {
+    let mut fields = vec![
+        either(asked.answered, "http", "http-not"),
+        asked.network.clone(),
+        asked.on.clone(),
+        asked.url.clone(),
+        asked.status.to_string(),
+        asked.seconds.to_string(),
+    ];
+    fields.extend(asked.contains.clone());
+    fields
 }
 
 /// A site asked for from a network: the kind, the network, the site's name,
@@ -1422,6 +1440,15 @@ mod tests {
             dnssec: false,
             answered,
         };
+        let page = |answered: bool| crate::expectations::PageFrom {
+            network: String::new(),
+            on: String::new(),
+            url: String::new(),
+            status: 200,
+            contains: None,
+            seconds: 10,
+            answered,
+        };
         [true, false]
             .into_iter()
             .flat_map(|answered| {
@@ -1432,6 +1459,7 @@ mod tests {
                         answered,
                     },
                     Check::Resolves(asked(answered)),
+                    Check::Page(page(answered)),
                 ]
             })
             .collect()

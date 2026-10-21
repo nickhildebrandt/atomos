@@ -335,6 +335,14 @@ pub enum Check {
     /// serves: what a name comes to is what the resolver passes on, which
     /// its configuration only says it should.
     Resolves(NameFrom),
+    /// A page, asked from a network as a browser there asks it, of this
+    /// machine's address on another or the same, is answered with a status
+    /// -- holding a text, where it says -- or is answered otherwise
+    /// ([`PageFrom`]).
+    ///
+    /// Asked as a browser asks: what a page says is what the server sends,
+    /// which nothing in its configuration does.
+    Page(PageFrom),
     /// The SSH server on this machine's address on `on`, audited from
     /// `network` by `ssh-audit`, has nothing that tool counts weak: no key
     /// exchange, cipher, MAC or host key it fails or warns about (Q-144).
@@ -563,6 +571,27 @@ pub struct NameFrom {
     pub dnssec: bool,
     /// Whether it is to resolve: answered with an address, or `address`
     /// among them -- else answered with no address, or not `address`.
+    pub answered: bool,
+}
+
+/// A page, asked from a network as a browser asks it: what [`Check::Page`]
+/// asks of it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PageFrom {
+    /// The network it is asked from.
+    pub network: String,
+    /// The network whose address of this machine its host is asked at.
+    pub on: String,
+    /// The page, by its URL.
+    pub url: String,
+    /// The status it is to be answered with.
+    pub status: u16,
+    /// A text it is to hold.
+    pub contains: Option<String>,
+    /// How long it is given, in seconds.
+    pub seconds: u32,
+    /// Whether it is to be answered so -- else answered, but with another
+    /// status or without the text.
     pub answered: bool,
 }
 

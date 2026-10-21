@@ -141,6 +141,17 @@ tests:
     address: 192.168.50.5
     from: private
     not: true
+  # The private network's pages, asked as a browser there asks: nothing is
+  # published yet, which the server says as it should.
+  - name: the-web-answers
+    http: http://web.gateway.example:8080/
+    status: 404
+    contains: Not Found
+    from: private
+  - name: the-web-has-no-page-yet
+    http: http://web.gateway.example:8080/
+    from: private
+    not: true
 
 # Last in the file: the prober's run adds a site to it, with the vault the
 # internal CA's root is in (Q-161) -- which the image `atomos test` boots has
