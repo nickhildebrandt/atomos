@@ -220,7 +220,9 @@ const ROWS: &[Row] = &[
         id: "wireguard",
         oracle: Tests(&["nmcli_reads_every_profile_as_written"]),
         scenario: Tests(&["a_prober_asks_a_gateway_what_only_its_networks_can_answer"]),
-        faults: Yet,
+        // The vaulted machine's breaking run: each tunnel's key, its port and
+        // its peers taken away, and a device joined again afterwards.
+        faults: Tests(&["a_virtual_machine_opens_its_vault_from_its_hypervisor"]),
     },
     Row {
         id: "time",
@@ -267,7 +269,9 @@ const ROWS: &[Row] = &[
         id: "dyndns",
         oracle: Tests(&["what_the_build_writes_is_what_the_program_reads_and_says"]),
         scenario: Tests(&["a_virtual_machine_opens_its_vault_from_its_hypervisor"]),
-        faults: Yet,
+        // Its breaking run: another address kept at the provider, and the
+        // record kept again once the program starts anew.
+        faults: Tests(&["a_virtual_machine_opens_its_vault_from_its_hypervisor"]),
     },
     Row {
         id: "caddy",
