@@ -172,7 +172,7 @@ the number meaningful, because code comments and documents refer to them.
 | Q-156 | Per client, ceilings on concurrent forwarded connections and on the rate of new ones, on by default, raisable per group. Decided, not built — [decided](planning/decided.md#the-firewall) |
 | Q-157 | The PPPoE simulator a host-side crate of its own, with the ugly cases. `atomos-pppoe`, in front of every network `atomos test` finds dialed, the prober beyond it — [the command](cli.md#a-provider); the ugly cases decided, not built — [decided](planning/decided.md#the-test-foundation) |
 | Q-158 | A peer file's endpoint: the `domain`, else a fixed public address, else refused; split tunnel by default; the sensor case tested. **Built**: the pair and `wireguard/<peer>/<network>.conf` in the keys directory; the sensor joining with it is Q-159's — [`wireguard`](modules/wireguard.md#a-device-whose-key-is-generate) |
-| Q-159 | The prober with the real client files, `--peer`, or keys of the test's own; every key and artifact a build makes is tested. **Built for the generated files and the test's own keys** — the prober joins as each device whose file the keys directory holds, and as a device of the test's own on a network where the build made none (Q-251); `--peer` left — [decided](planning/decided.md#wireguard) |
+| Q-159 | The prober with the real client files, `--peer`, or keys of the test's own; every key and artifact a build makes is tested. **Built** — the prober joins as each device whose file the keys directory holds, as each device whose own file `--peer` hands it, and as a device of the test's own on a network where it has neither (Q-251) — [decided](planning/decided.md#wireguard) |
 | Q-160 | Whether clients reach each other is a property of the network (Q-199); on a wire, the switch's job. Built — [the networks](modules/networks.md), [WireGuard](modules/wireguard.md) |
 | Q-161 | Web services through Caddy on 443, 80 redirecting, their own port closed; `proxied: false` for an own service that is not HTTP. Decided, not built — [decided](planning/decided.md#exposure) |
 | Q-162 | The root ten years, the intermediates a year at most; `atomos vault ca --renew`; a claim sixty days before; set it and forget it. **Built**: the claim `sites:root_lasts`, and the keyring's watch, which says the root's end every day from sixty days before and issues the intermediate again before it ends — [the keyring](boot/atomos-keyring.md#the-expiry-watch) |
@@ -983,7 +983,7 @@ step after it, where an owner wants a key of their own on root.
 | --- | --- |
 | **Date** | 2026-10-21 |
 | **Area** | Q-159, the [prober](planning/the-prober.md), [`wireguard`](modules/wireguard.md) |
-| **Status** | decided as recommended, for the owner to overrule — a is built |
+| **Status** | decided as recommended, for the owner to overrule — c is built |
 
 A network of its own that WireGuard makes is stood on by the prober as a
 device does, through its tunnel (Q-159): as a device whose pair the build
@@ -1010,7 +1010,7 @@ c. **Both**: a always, so that every test can ask every network; b where the
    operator hands a file, the prober standing as the real device instead of
    the test's.
 
-**My recommendation: c, and a is built.** a closes the gap every
+**My recommendation, and what is built: c.** a closes the gap every
 configuration with written keys falls into today, without anybody's secret;
 b adds the one thing a cannot ask, and is a flag on top of it. The joined
 claim stays the generated devices' alone: a written key's device is not the

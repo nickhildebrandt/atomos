@@ -54,6 +54,37 @@ impl std::str::FromStr for Report {
     }
 }
 
+/// A device's own file, borrowed for the prober to stand on its network as
+/// that device (Q-251): `<network>/<name>=<file>`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Borrowed {
+    network: String,
+    name: String,
+    file: PathBuf,
+}
+
+impl std::str::FromStr for Borrowed {
+    type Err = String;
+
+    fn from_str(text: &str) -> std::result::Result<Self, String> {
+        text.split_once('=')
+            .and_then(|(device, file)| {
+                let (network, name) = device.split_once('/')?;
+                (!network.is_empty() && !name.is_empty() && !file.is_empty()).then(|| Self {
+                    network: network.to_owned(),
+                    name: name.to_owned(),
+                    file: PathBuf::from(file),
+                })
+            })
+            .ok_or_else(|| {
+                format!(
+                    "{text:?} is no device's file: <network>/<name>=<file>, the file as wg-quick \
+                     reads it -- vpn/camera=camera.conf"
+                )
+            })
+    }
+}
+
 /// How much of a file is read to tell a configuration from an image.
 const LOOKED_AT: usize = 4096;
 
@@ -73,6 +104,9 @@ pub(crate) struct Asked<'a> {
     /// Whether the image is booted once more, once every claim held, to break
     /// each and ask it again (Q-239).
     pub(crate) breaking: bool,
+    /// The devices' own files the prober stands on their networks as
+    /// (Q-251).
+    pub(crate) borrowed: &'a [Borrowed],
     /// What a build here is given -- the prober's, and the image's for a
     /// configuration: the cache, where the prober and the runs' files are
     /// kept too, the init, and for a configuration's image the keyring, the
@@ -342,7 +376,8 @@ fn tested(
         Some(prober(&root, asked, &testd, output)?)
     };
     let authority = instance_root(asked.building.keys)?;
-    let devices = devices(asked.building.keys, &carried.tunnels)?;
+    let networks = (carried.tunnels.as_slice(), carried.claims.as_str());
+    let devices = devices(asked.building.keys, networks, asked.borrowed)?;
     let provided = carried
         .keeper
         .as_ref()
@@ -585,19 +620,36 @@ fn instance_root(keys: Option<&PathBuf>) -> Result<Option<String>> {
 /// (Q-251).
 const THE_TESTS: &str = "atomos-test";
 
-/// The devices whose files the build wrote into the keys directory `keys`
-/// (Q-158), as the prober joins as them (Q-159): a line for each, its
-/// network, its name, its address, its private half, the machine's public
-/// half, the port and what goes through the tunnel -- and, on each network
-/// of `tunnels` the directory holds no such file for, the test's own device
-/// (Q-251), where the directory holds the machine's public half for it and
-/// the build set an address aside. None where there are none: what only a
-/// device asks is then not asked, and said so.
+/// The devices the prober joins as (Q-159), a line for each: its network,
+/// its name, its address, its private half, the machine's public half, the
+/// port and what goes through the tunnel. Those `borrowed` first, each a
+/// device of a network of `tunnels` whose key is the one the image's
+/// `claims` say it lets in (Q-251); then those whose files the build wrote
+/// into the keys directory `keys` (Q-158); and, on each network of `tunnels`
+/// none of them is on, the test's own device (Q-251), where the directory
+/// holds the machine's public half for it and the build set an address
+/// aside. None where there are none: what only a device asks is then not
+/// asked, and said so.
+///
+/// # Errors
+///
+/// A borrowed file that cannot be read or is none, of a device the image does
+/// not let in by that key -- which it would then not get in with -- or a file
+/// in the directory the build would not have written.
 fn devices(
     keys: Option<&PathBuf>,
-    tunnels: &[atomos_config::expectations::wire::Tunnel],
+    (tunnels, claims): (&[atomos_config::expectations::wire::Tunnel], &str),
+    borrowed: &[Borrowed],
 ) -> Result<Option<String>> {
     use std::fmt::Write as _;
+
+    let mut lines = String::new();
+    let mut joined = std::collections::BTreeSet::new();
+    for device in borrowed {
+        let (line, network) = lent(device, tunnels, claims)?;
+        lines.push_str(&line);
+        joined.insert(network);
+    }
 
     let mut files = Vec::new();
     if let Some(within) = keys.map(|keys| keys.join("wireguard"))
@@ -614,8 +666,6 @@ fn devices(
         }
     }
     files.sort();
-    let mut lines = String::new();
-    let mut joined = std::collections::BTreeSet::new();
     for (peer, file) in files {
         let (Some(network), Some(peer)) = (
             file.file_name()
@@ -663,6 +713,81 @@ fn devices(
         );
     }
     Ok((!lines.is_empty()).then_some(lines))
+}
+
+/// The line of the device `borrowed` names, and its network: its file read
+/// as the build reads a device's file, its network one of the image's own
+/// `tunnels`, and its key the one the image's `claims` say its tunnel lets
+/// in for it, at the address its file says.
+///
+/// # Errors
+///
+/// The file unread or no device's file, or a device the image does not let
+/// in with it.
+fn lent(
+    borrowed: &Borrowed,
+    tunnels: &[atomos_config::expectations::wire::Tunnel],
+    claims: &str,
+) -> Result<(String, String)> {
+    let Borrowed {
+        network,
+        name,
+        file,
+    } = borrowed;
+    let said = || format!("--peer {network}/{name}={}", file.display());
+    if !tunnels.iter().any(|tunnel| &tunnel.network == network) {
+        bail!(
+            "{}: the image has no network {network:?} of its own that WireGuard makes, which a \
+             device's file stands on",
+            said()
+        );
+    }
+    let text = std::fs::read_to_string(file).with_context(|| format!("{}: reading it", said()))?;
+    let joining = atomos_engine::peers::read(&text).ok_or_else(|| {
+        anyhow!(
+            "{}: no file a device joins with -- wg-quick's, with its [Interface]'s key and \
+             address and its [Peer]'s key, endpoint and what goes through",
+            said()
+        )
+    })?;
+    // What the machine's tunnel holds for the device, as its claim asks
+    // `wg show <tunnel> allowed-ips`: the device's key, a tab, its address.
+    let claimed = format!("wireguard:peer/{network}/{name}\t");
+    let declared = claims
+        .lines()
+        .find_map(|line| line.strip_prefix(&claimed))
+        .and_then(|rest| rest.split('\t').nth(3))
+        .and_then(|needle| needle.split_once("\\t"))
+        .ok_or_else(|| {
+            anyhow!(
+                "{}: the image lets in no device {name:?} on {network:?}",
+                said()
+            )
+        })?;
+    let made = atomos_engine::material::WireGuardPair::kept(name, &joining.private)
+        .with_context(|| format!("{}: its private key", said()))?;
+    if made.public() != declared.0 {
+        bail!(
+            "{}: its key is not the one the image lets in for {name}, whose public half is {}",
+            said(),
+            declared.0
+        );
+    }
+    if !declared.1.starts_with(&format!("{}/32", joining.address)) {
+        bail!(
+            "{}: its address is {}, and the image lets {name} in at {}",
+            said(),
+            joining.address,
+            declared.1.split("\\n").next().unwrap_or_default()
+        );
+    }
+    Ok((
+        format!(
+            "{network}\t{name}\t{}\t{}\t{}\t{}\t{}\n",
+            joining.address, joining.private, joining.server, joining.port, joining.allowed
+        ),
+        network.clone(),
+    ))
 }
 
 /// The copy of the image's vault the test opens (Q-170): from the vault
@@ -1602,7 +1727,7 @@ mod tests {
 
     use std::path::Path;
 
-    use super::{Report, a_configuration, instance_root, summary, testable};
+    use super::{Borrowed, Report, a_configuration, devices, instance_root, summary, testable};
 
     #[test]
     fn a_report_is_its_format_and_the_file_it_goes_to() {
@@ -1732,5 +1857,123 @@ mod tests {
             summary("gw.qcow2", 0, &[claim("a:held", Answer::Held)]),
             expected
         );
+    }
+
+    /// A gateway whose lab is a network of its own, with a camera whose key
+    /// is `camera`'s public half -- and the claims its image carries.
+    fn a_lab(camera: &str) -> (atomos_config::Config, String) {
+        let config = atomos_config::parse(
+            "gw.yaml",
+            &format!(
+                "name: gw\ndomain: office.example.com\nnetworks:\n  - name: uplink\n    role: \
+                 consumer\n    address: dhcp\n    public: true\n  - name: lab\n    role: \
+                 provider\n    address: 10.98.0.1/24\ndns:\n  upstream: [9.9.9.9, \
+                 149.112.112.112]\nwireguard:\n  - network: lab\n    port: 51822\n    peers:\n      \
+                 - name: camera\n        address: 10.98.0.2\n        key: {camera}\nvault:\n  \
+                 unlock: passphrase\n"
+            ),
+        )
+        .expect("parses");
+        let claims =
+            atomos_config::expectations::wire::write(&atomos_config::expectations::derive(&config));
+        (config, claims)
+    }
+
+    #[test]
+    fn a_borrowed_device_is_stood_as_where_the_image_lets_its_key_in() {
+        // Q-251: the camera's own file, its key the one the lab lets in. The
+        // prober then joins as it as it joins as a device whose pair the build
+        // made -- the same line -- and the test's own device is not needed.
+        let camera = atomos_engine::material::WireGuardPair::made().expect("a pair");
+        let (config, claims) = a_lab(camera.public());
+        let world = atomos_config::expectations::wire::world_read(
+            &atomos_config::expectations::wire::world(&config),
+        )
+        .expect("the world");
+        let access = &config.wireguard[0];
+        let at = std::env::temp_dir().join(format!("atomos-borrowed-{}", std::process::id()));
+        std::fs::create_dir_all(&at).expect("a directory");
+        let written = |name: &str, private: &str, peer: usize| {
+            let file = at.join(name);
+            let text = atomos_engine::peers::file(
+                &config,
+                access,
+                &access.peers.value[peer],
+                private,
+                "c2VydmVyJ3MgcHVibGljIGhhbGYsIDMyIGJ5dGVzISE=",
+            )
+            .expect("a file");
+            std::fs::write(&file, text).expect("written");
+            file
+        };
+        let own = written("camera.conf", camera.private(), 0);
+        let lent = |file: &Path| -> anyhow::Result<Option<String>> {
+            devices(
+                None,
+                (&world.tunnels, &claims),
+                &[format!("lab/camera={}", file.display())
+                    .parse::<Borrowed>()
+                    .expect("a device's file")],
+            )
+        };
+        let line = lent(&own).expect("lent").expect("a line");
+        assert_eq!(
+            line,
+            format!(
+                "lab\tcamera\t10.98.0.2\t{}\tc2VydmVyJ3MgcHVibGljIGhhbGYsIDMyIGJ5dGVzISE=\t\
+                 51822\t10.98.0.0/24\n",
+                camera.private()
+            )
+        );
+        // Another key the lab does not let in, said before anything boots.
+        let other = atomos_engine::material::WireGuardPair::made().expect("a pair");
+        let stranger = written("stranger.conf", other.private(), 0);
+        let refused = format!("{:#}", lent(&stranger).expect_err("refused"));
+        assert!(
+            refused.contains("not the one the image lets in"),
+            "{refused}"
+        );
+        // The camera's key at another address, which the lab routes to
+        // nobody.
+        let moved = at.join("moved.conf");
+        std::fs::write(
+            &moved,
+            std::fs::read_to_string(&own)
+                .expect("the file")
+                .replace("Address = 10.98.0.2/32", "Address = 10.98.0.9/32"),
+        )
+        .expect("written");
+        let refused = format!("{:#}", lent(&moved).expect_err("refused"));
+        assert!(refused.contains("its address is 10.98.0.9"), "{refused}");
+        // A device the image does not know, a network that is no tunnel, a
+        // file that is none.
+        for (borrowed, said) in [
+            (
+                format!("lab/printer={}", own.display()),
+                "lets in no device",
+            ),
+            (format!("uplink/camera={}", own.display()), "no network"),
+            ("lab/camera=/nowhere/camera.conf".to_owned(), "reading it"),
+        ] {
+            let refused = devices(
+                None,
+                (&world.tunnels, &claims),
+                &[borrowed.parse::<Borrowed>().expect("a device's file")],
+            )
+            .expect_err("refused");
+            assert!(
+                format!("{refused:#}").contains(said),
+                "{borrowed}: {refused:#}"
+            );
+        }
+        for written in [
+            "lab=camera.conf",
+            "/camera=camera.conf",
+            "lab/camera=",
+            "camera",
+        ] {
+            assert!(written.parse::<Borrowed>().is_err(), "{written}");
+        }
+        let _ = std::fs::remove_dir_all(at);
     }
 }

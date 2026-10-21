@@ -436,6 +436,9 @@ fn build_and_test(
                 vault: Some(&vault::beside(config)),
                 asking,
                 breaking: false,
+                // `build --test` borrows no device: its devices are the
+                // build's own and the test's.
+                borrowed: &[],
                 building: Where {
                     keys: Some(&keys),
                     ..*asked
@@ -465,6 +468,7 @@ fn test(arguments: &TestArguments, yes: bool, output: &Output) -> Result<()> {
         dyndns,
         keys,
         settings,
+        peer,
     } = arguments;
     testing::test(
         file,
@@ -475,6 +479,7 @@ fn test(arguments: &TestArguments, yes: bool, output: &Output) -> Result<()> {
             vault: vault.as_deref(),
             asking: &vault::Asking::new(yes),
             breaking: *breaking,
+            borrowed: peer,
             building: Where {
                 output: None,
                 init: init.as_ref(),
@@ -671,6 +676,12 @@ struct TestArguments {
     /// built for, as for `atomos build`.
     #[arg(long)]
     settings: Option<PathBuf>,
+
+    /// A device's own file, as wg-quick reads it, for the prober to stand on
+    /// its network as that device: `vpn/camera=camera.conf`. Its key has to
+    /// be the one the image lets in for it. Given again for each device.
+    #[arg(long, value_name = "NETWORK/NAME=FILE")]
+    peer: Vec<testing::Borrowed>,
 }
 
 /// Where a build reads from and writes to, where the command line said so:

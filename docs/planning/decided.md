@@ -822,7 +822,8 @@ machine runs.
   (`wireguard:joined`, `wireguard:out`). **And the test's own keys**
   ([Q-251](../QUESTIONS.md#q-251--a-network-whose-devices-keys-the-test-holds-none-of)):
   on a network where the build made no device's pair, a device of the test's
-  own, which a test image alone lets in. `--peer` is left.
+  own, which a test image alone lets in; and a device's own file, handed with
+  `--peer`, which the prober stands as instead.
 - **Whether clients reach each other is a property of the network** (Q-160,
   Q-199): `clients: together | isolated`, `together` by default everywhere.
   There is no "VPN network": the user declares networks, and WireGuard peers

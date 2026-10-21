@@ -137,9 +137,9 @@ the machine is made (`wireguard:joined`) and, for a whole tunnel, whether the
 world answers (`wireguard:out`). A network of its own that no wire is on is
 stood on through such a device's tunnel -- one whose tunnel is whole where
 there is one -- so that what is asked from the network is asked as a device
-there asks it; and where the build made no device's pair there, through the
-test's own device's (Q-251), which a test image alone lets in, at the address
-the build set aside.
+there asks it -- a device's own file handed with `--peer` first; and where
+there is neither, through the test's own device's (Q-251), which a test
+image alone lets in, at the address the build set aside.
 
 **`testssl.sh`** audits every site from the network a client meets it on
 (`tls-audited`, W5): about forty seconds a site against a Caddy beside it on

@@ -783,6 +783,7 @@ that is removed.
 | `--break` | Once every claim held, boot the image again and [break each](#breaking-what-it-claims) |
 | `--vault <file>` | For an image whose vault opens at boot: the vault it was built with, of which the test opens a copy (Q-170) |
 | `--keys <dir>` | The keys directory: for a configuration, the one its build keeps its material in, beside it unless said; for an image, the one it was built with. The instance's root there, `ca-root.crt`, is handed to the prober, which asks every site of the internal CA's by it, as a device given it does (Q-198), and so are the files the build wrote there for its devices, `wireguard/<peer>/<network>.conf`, which it joins as (Q-159); without them those claims are not asked, and the summary says why |
+| `--peer <network>/<name>=<file>` | A device's own file, as wg-quick reads it, which the prober stands on that network as instead of the test's own device there (Q-251): its key has to be the one the image lets in for that device, at the address it lets it in at, or the test is refused before anything boots. Given again for each device; and the keys directory need not hold anything for that network |
 | `--keyring`, `--dyndns`, `--settings` | For a configuration, what [`atomos build`](#atomos-build-config) takes them for |
 
 **What it needs** is QEMU, Debian's OVMF firmware, and KVM — the ninth

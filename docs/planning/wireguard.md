@@ -62,7 +62,9 @@ prober becomes a peer to ask what only a peer can (Q-159).
    and, as a host on the wire asks, by the prober. Asked by the prober
    as a peer from the public network: a handshake and a connection through the
    tunnel — built for each device whose pair the build made, with the file it
-   was handed (Q-159, `wireguard:joined`, `wireguard:out`).
+   was handed (Q-159, `wireguard:joined`, `wireguard:out`). A network is
+   stood on as a device whose own file `--peer` hands the test, or else as a
+   device of the test's own, which only a test image lets in (Q-251).
 
 ## Not here
 

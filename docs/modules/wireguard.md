@@ -255,10 +255,12 @@ public key comes from the keys directory, where `atomos vault wireguard`
 writes it. The image that ships has no such device. In the acceptance test,
 the vaulted machine's lab, whose camera's key is its own, is asked from as it.
 
-What is not asked yet: that a peer whose key is written gets through. For a
-key the configuration writes, the private half is the device's, and neither
-the build nor the prober holds it; borrowing it with `--peer` is step 6 of
-[the plan](../planning/wireguard.md) (Q-159, Q-251) and not built yet.
+**A device's own file**, handed to `atomos test` with `--peer
+<network>/<name>=<file>`, is stood on its network as instead (Q-251): the
+key in it has to be the one the configuration lets in for that device, at
+the address it lets it in at, or the test is refused before anything boots.
+What the prober then asks from the network it asks as that device, which
+also shows that the machine takes its key.
 
 ## Pitfalls
 
