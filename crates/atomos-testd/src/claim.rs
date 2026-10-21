@@ -84,7 +84,9 @@ fn one(line: &str) -> Result<Claim, String> {
 
     Ok(Claim {
         id: id.clone(),
-        live: matches!(level.as_str(), "3" | "4"),
+        // The operator's own tests are asked once (Q-186): one that holds
+        // only on its third try is one that failed twice.
+        live: matches!(level.as_str(), "3" | "4") && !id.starts_with("tests:"),
         origin: origin.clone(),
         kind: kind.clone(),
         fields: rest.to_vec(),
@@ -164,6 +166,9 @@ mod tests {
                 .live
         };
         assert_eq!(["1", "2", "3", "4"].map(live), [false, false, true, true]);
+        // But for the operator's own tests, which are asked once (Q-186).
+        let (test, _) = read("tests:wiki\t3\ttests.unit:12\tcommand-succeeds\ttrue");
+        assert!(!test[0].live);
     }
 
     #[test]

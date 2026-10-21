@@ -1,0 +1,421 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The operator's own tests (Q-147, Q-186): a list of typed kinds, each a
+//! claim the image carries beside the ones its configuration implies, asked
+//! once and never again until it holds.
+//!
+//! An entry says its kind by the key it writes, and what it is asked of by
+//! that key's value (Q-254): `file: /srv/backup/last`, `unit: wiki.service`,
+//! `command: [/usr/lib/office/check, --quick]` -- run on the machine with no
+//! shell. `not` turns any kind round, and `timeout` is a command's time
+//! limit. What the machine answers of itself comes first; what the prober
+//! asks from outside, what is measured, and the data's kinds follow the plan
+//! ([`docs/planning/tests.md`](../../../../docs/planning/tests.md)).
+
+use serde::Deserialize;
+use serde_saphyr::Spanned;
+
+use super::at;
+use crate::error::ConfigError;
+
+/// How long a command is given where its test says nothing: ten seconds.
+pub const TIMEOUT: u32 = 10;
+
+/// The longest a test may take: ten minutes, past which it is no test but a
+/// run of its own.
+const LONGEST: u32 = 600;
+
+/// One test.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Test {
+    /// What it is called: its claim is `tests:<name>`.
+    pub name: Spanned<String>,
+
+    /// A program and its arguments, run on the machine with no shell: the
+    /// test holds where it ends with 0.
+    #[serde(default)]
+    pub command: Option<Spanned<Vec<String>>>,
+    /// A file that is there -- holding `contains`, where it says.
+    #[serde(default)]
+    pub file: Option<Spanned<String>>,
+    /// A directory that is there.
+    #[serde(default)]
+    pub directory: Option<Spanned<String>>,
+    /// A path something is mounted on.
+    #[serde(default)]
+    pub mount: Option<Spanned<String>>,
+    /// A unit that is active.
+    #[serde(default)]
+    pub unit: Option<Spanned<String>>,
+    /// A process running, by the name the kernel gives it (`comm`).
+    #[serde(default)]
+    pub process: Option<Spanned<String>>,
+    /// A kernel setting, by its `sysctl` name, holding `value`.
+    #[serde(default)]
+    pub sysctl: Option<Spanned<String>>,
+    /// A kernel module that is loaded.
+    #[serde(default)]
+    pub kernel: Option<Spanned<String>>,
+    /// An account the machine knows.
+    #[serde(default)]
+    pub user: Option<Spanned<String>>,
+
+    /// What a `file` holds: a line, or a part of one.
+    #[serde(default)]
+    pub contains: Option<Spanned<String>>,
+    /// What a `sysctl` is set to.
+    #[serde(default)]
+    pub value: Option<Spanned<String>>,
+    /// The kind turned round: the file not there, the unit not active.
+    #[serde(default)]
+    pub not: Option<Spanned<bool>>,
+    /// A command's time limit: `30s`, `2m`.
+    #[serde(default)]
+    pub timeout: Option<Spanned<String>>,
+}
+
+/// What a test is, by the kind its entry writes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Kind<'a> {
+    /// `command`.
+    Command(&'a Spanned<Vec<String>>),
+    /// `file`, and what it holds.
+    File(&'a Spanned<String>, Option<&'a Spanned<String>>),
+    /// `directory`.
+    Directory(&'a Spanned<String>),
+    /// `mount`.
+    Mount(&'a Spanned<String>),
+    /// `unit`.
+    Unit(&'a Spanned<String>),
+    /// `process`.
+    Process(&'a Spanned<String>),
+    /// `sysctl`, and the value it holds -- which the check requires.
+    Sysctl(&'a Spanned<String>, Option<&'a Spanned<String>>),
+    /// `kernel`.
+    Kernel(&'a Spanned<String>),
+    /// `user`.
+    User(&'a Spanned<String>),
+}
+
+impl Test {
+    /// Its kind, where it writes exactly one -- which the check holds it to.
+    #[must_use]
+    pub fn kind(&self) -> Option<Kind<'_>> {
+        let mut kinds = self.kinds().into_iter().flatten();
+        let one = kinds.next()?;
+        kinds.next().is_none().then_some(one)
+    }
+
+    /// Every kind it writes.
+    fn kinds(&self) -> [Option<Kind<'_>>; 9] {
+        [
+            self.command.as_ref().map(Kind::Command),
+            self.file
+                .as_ref()
+                .map(|file| Kind::File(file, self.contains.as_ref())),
+            self.directory.as_ref().map(Kind::Directory),
+            self.mount.as_ref().map(Kind::Mount),
+            self.unit.as_ref().map(Kind::Unit),
+            self.process.as_ref().map(Kind::Process),
+            self.sysctl
+                .as_ref()
+                .map(|key| Kind::Sysctl(key, self.value.as_ref())),
+            self.kernel.as_ref().map(Kind::Kernel),
+            self.user.as_ref().map(Kind::User),
+        ]
+    }
+
+    /// Whether it is turned round.
+    #[must_use]
+    pub fn negated(&self) -> bool {
+        self.not.as_ref().is_some_and(|not| not.value)
+    }
+
+    /// Its time limit, in seconds.
+    #[must_use]
+    pub fn timeout_seconds(&self) -> u32 {
+        self.timeout
+            .as_ref()
+            .and_then(|timeout| seconds(&timeout.value))
+            .unwrap_or(TIMEOUT)
+    }
+}
+
+/// A time limit as a test writes it: whole seconds or minutes, `30s`, `2m`.
+fn seconds(written: &str) -> Option<u32> {
+    let (digits, factor) = match written.strip_suffix('s') {
+        Some(digits) => (digits, 1),
+        None => (written.strip_suffix('m')?, 60),
+    };
+    if digits.is_empty() || !digits.bytes().all(|byte| byte.is_ascii_digit()) {
+        return None;
+    }
+    digits.parse::<u32>().ok()?.checked_mul(factor)
+}
+
+/// Check the block: each test named once, with one kind and what that kind
+/// takes and nothing another does.
+///
+/// # Errors
+///
+/// Returns the first [`ConfigError::Invalid`] found.
+pub(super) fn validate(path: &str, tests: &[Test]) -> Result<(), ConfigError> {
+    let names: Vec<Spanned<String>> = tests.iter().map(|test| test.name.clone()).collect();
+    super::once(path, &names, "tests.name", "test name")?;
+    for test in tests {
+        one(path, test)?;
+    }
+    Ok(())
+}
+
+/// One test, on its own terms.
+fn one(path: &str, test: &Test) -> Result<(), ConfigError> {
+    let name = &test.name;
+    let fine = !name.value.is_empty()
+        && name.value.len() <= 64
+        && name
+            .value
+            .starts_with(|first: char| first.is_ascii_lowercase())
+        && name
+            .value
+            .bytes()
+            .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-');
+    if !fine {
+        return Err(invalid(
+            path,
+            at(name),
+            "tests.name",
+            "not a name a claim can carry",
+            "1 to 64 characters of a-z, 0-9 and -, a letter first",
+            format!("{:?}", name.value),
+            "its claim is tests:<name>, in every report the test is in",
+        ));
+    }
+    let written = test.kinds().into_iter().flatten().count();
+    if written != 1 {
+        return Err(invalid(
+            path,
+            at(name),
+            "tests",
+            if written == 0 {
+                "a test that says no kind"
+            } else {
+                "a test that says more than one kind"
+            },
+            "one of command, file, directory, mount, unit, process, sysctl, kernel, user",
+            format!("{written} kinds"),
+            "write one kind a test, and a test of its own for each other",
+        ));
+    }
+    beside(path, test)?;
+    match test.kind() {
+        Some(Kind::Command(argv)) => command(path, argv),
+        Some(Kind::File(where_, _) | Kind::Directory(where_) | Kind::Mount(where_)) => {
+            absolute(path, where_, field_of(test))
+        }
+        Some(Kind::Unit(unit)) => word(
+            path,
+            unit,
+            ("tests.unit", "a unit's name: wiki.service, backup.timer"),
+            |unit| unit.contains('.') && !unit.starts_with('.'),
+        ),
+        Some(Kind::Process(process)) => word(
+            path,
+            process,
+            (
+                "tests.process",
+                "the name the kernel gives it, 15 characters at most",
+            ),
+            |process| process.len() <= 15,
+        ),
+        Some(Kind::Sysctl(key, _)) => word(
+            path,
+            key,
+            ("tests.sysctl", "a sysctl name: net.ipv4.ip_forward"),
+            |key| key.contains('.') && !key.contains(".."),
+        ),
+        Some(Kind::Kernel(module)) => word(
+            path,
+            module,
+            ("tests.kernel", "a module's name: wireguard, br_netfilter"),
+            |module| !module.contains('.'),
+        ),
+        Some(Kind::User(account)) => word(
+            path,
+            account,
+            ("tests.user", "an account's name: ada, www-data"),
+            |account| account.len() <= 32,
+        ),
+        None => Ok(()),
+    }
+}
+
+/// What a kind takes beside it, and nothing another kind does.
+fn beside(path: &str, test: &Test) -> Result<(), ConfigError> {
+    let unwanted = [
+        (
+            "tests.contains",
+            test.contains.as_ref().map(at),
+            test.file.is_none(),
+            "file",
+        ),
+        (
+            "tests.value",
+            test.value.as_ref().map(at),
+            test.sysctl.is_none(),
+            "sysctl",
+        ),
+        (
+            "tests.timeout",
+            test.timeout.as_ref().map(at),
+            test.command.is_none(),
+            "command",
+        ),
+    ];
+    for (field, location, alone, kind) in unwanted {
+        if let (Some(location), true) = (location, alone) {
+            return Err(invalid(
+                path,
+                location,
+                field,
+                "a field of another kind",
+                &format!("{field} beside {kind}"),
+                format!("{field} without {kind}"),
+                "take it out, or write the kind it belongs to",
+            ));
+        }
+    }
+    if let Some(key) = &test.sysctl
+        && test.value.is_none()
+    {
+        return Err(invalid(
+            path,
+            at(key),
+            "tests.value",
+            "a setting with no value to hold",
+            "value beside sysctl: the value it is set to",
+            "sysctl without value".to_owned(),
+            "write the value, as `sysctl` prints it",
+        ));
+    }
+    if let Some(timeout) = &test.timeout
+        && !seconds(&timeout.value).is_some_and(|seconds| (1..=LONGEST).contains(&seconds))
+    {
+        return Err(invalid(
+            path,
+            at(timeout),
+            "tests.timeout",
+            "not a time limit a test can have",
+            "whole seconds or minutes, 1s to 10m: 30s, 2m",
+            format!("{:?}", timeout.value),
+            "write it as seconds or minutes, at most ten minutes",
+        ));
+    }
+    Ok(())
+}
+
+/// A command: a program by its absolute path, and words no line breaks.
+fn command(path: &str, argv: &Spanned<Vec<String>>) -> Result<(), ConfigError> {
+    let fine = argv
+        .value
+        .first()
+        .is_some_and(|program| program.starts_with('/'))
+        && argv
+            .value
+            .iter()
+            .all(|word| !word.chars().any(char::is_control));
+    if fine {
+        return Ok(());
+    }
+    Err(invalid(
+        path,
+        at(argv),
+        "tests.command",
+        "not a program and its arguments",
+        "a list: the program by its absolute path, then each argument -- no shell runs it",
+        format!("{:?}", argv.value),
+        "write [/usr/bin/program, --flag, value]: what a shell would do with it, nothing does",
+    ))
+}
+
+/// A path a file kind names: absolute, and no `..` in it.
+fn absolute(path: &str, where_: &Spanned<String>, field: &str) -> Result<(), ConfigError> {
+    let value = &where_.value;
+    if value.starts_with('/')
+        && !value.split('/').any(|part| part == "..")
+        && !value.chars().any(char::is_control)
+    {
+        return Ok(());
+    }
+    Err(invalid(
+        path,
+        at(where_),
+        field,
+        "not a path on the machine",
+        "an absolute path, with no .. in it",
+        format!("{value:?}"),
+        "write the path as the machine has it, from /",
+    ))
+}
+
+/// A word a kind names -- a unit, a process, a setting, a module, an account
+/// -- of the characters those names have, and `fits` what that kind takes.
+fn word(
+    path: &str,
+    written: &Spanned<String>,
+    (field, expected): (&str, &str),
+    fits: impl Fn(&str) -> bool,
+) -> Result<(), ConfigError> {
+    let value = &written.value;
+    let characters = !value.is_empty()
+        && value.len() <= 255
+        && value
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || b"._-@:".contains(&byte));
+    if characters && fits(value) {
+        return Ok(());
+    }
+    Err(invalid(
+        path,
+        at(written),
+        field,
+        "not a name of that kind",
+        expected,
+        format!("{value:?}"),
+        "write the name as the machine says it",
+    ))
+}
+
+/// The field a file kind is written under.
+fn field_of(test: &Test) -> &'static str {
+    if test.directory.is_some() {
+        "tests.directory"
+    } else if test.mount.is_some() {
+        "tests.mount"
+    } else {
+        "tests.file"
+    }
+}
+
+/// A refusal of one field.
+fn invalid(
+    path: &str,
+    location: crate::error::Location,
+    field: &str,
+    problem: &str,
+    expected: &str,
+    found: String,
+    remedy: &str,
+) -> ConfigError {
+    crate::error::Invalid {
+        path: path.to_owned(),
+        location,
+        field: field.to_owned(),
+        problem: problem.to_owned(),
+        expected: expected.to_owned(),
+        found,
+        remedy: remedy.to_owned(),
+    }
+    .at()
+}

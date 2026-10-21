@@ -5044,3 +5044,159 @@ fn a_network_s_address_is_broken_by_another_one_whatever_it_is() {
         breaks("198.51.100.254/32")
     );
 }
+
+/// The claim the operator's test `name` derives, from `block` under `tests:`.
+fn test_claim(block: &str, name: &str) -> atomos_config::expectations::Expectation {
+    derive(&config(&format!("name: gw\ntests:\n{block}")))
+        .into_iter()
+        .find(|claim| claim.id == format!("tests:{name}"))
+        .unwrap_or_else(|| panic!("tests:{name} is claimed"))
+}
+
+/// Whether a command claim's words hold, run here.
+fn holds_here(check: &Check) -> bool {
+    let Check::CommandSucceeds { argv } = check else {
+        panic!("{check:?}")
+    };
+    std::process::Command::new(&argv[0])
+        .args(&argv[1..])
+        .status()
+        .expect("it runs")
+        .success()
+}
+
+#[test]
+fn an_operators_test_is_a_claim_of_its_kind_and_not_turns_it_round() {
+    // Q-186: each kind a check the daemon asks already, by its own id.
+    let backup = test_claim(
+        "  - name: backup\n    file: /srv/backup/last\n    contains: ok\n",
+        "backup",
+    );
+    assert_eq!(
+        backup.check,
+        Check::FileContains {
+            path: "/srv/backup/last".to_owned(),
+            needle: "ok".to_owned()
+        }
+    );
+    assert_eq!(backup.origin.field, "tests.file");
+    assert_eq!(backup.breaker, Breaker::OfItsKind);
+    let not_there = test_claim(
+        "  - name: gone\n    file: /usr/sbin/telnetd\n    not: true\n",
+        "gone",
+    );
+    assert_eq!(
+        not_there.check,
+        Check::CommandSucceeds {
+            argv: ["test", "!", "-e", "/usr/sbin/telnetd"]
+                .map(str::to_owned)
+                .to_vec()
+        }
+    );
+    // Turned round, it is broken by making it true for a moment.
+    assert_eq!(
+        not_there.breaker,
+        Breaker::Commands {
+            breaks: "touch '/usr/sbin/telnetd'".to_owned(),
+            mends: "rm '/usr/sbin/telnetd'".to_owned()
+        }
+    );
+    let quiet = test_claim(
+        "  - name: quiet\n    file: /etc/motd\n    contains: Debian\n    not: true\n",
+        "quiet",
+    );
+    let Breaker::Commands { breaks, .. } = &quiet.breaker else {
+        panic!("{quiet:?}");
+    };
+    assert!(
+        breaks.ends_with("printf '%s\\n' 'Debian' >> '/etc/motd'"),
+        "{breaks}"
+    );
+    let running = test_claim(
+        "  - name: running\n    unit: telnet.socket\n    not: true\n",
+        "running",
+    );
+    assert!(
+        matches!(&running.breaker, Breaker::Commands { breaks, .. } if breaks.starts_with("systemctl start")),
+        "{running:?}"
+    );
+    let wiki = test_claim("  - name: wiki\n    unit: wiki.service\n", "wiki");
+    assert_eq!(wiki.level, Level::Three);
+    let Breaker::Commands { breaks, mends } = &wiki.breaker else {
+        panic!("{wiki:?}");
+    };
+    assert_eq!(
+        (breaks.as_str(), mends.as_str()),
+        (
+            "systemctl stop 'wiki.service'",
+            "systemctl start 'wiki.service'"
+        )
+    );
+    let stopped = test_claim(
+        "  - name: wiki\n    unit: wiki.service\n    not: true\n",
+        "wiki",
+    );
+    assert!(
+        matches!(stopped.check, Check::CommandOutputExcludes { .. }),
+        "{stopped:?}"
+    );
+    let forwarding = test_claim(
+        "  - name: forwarding\n    sysctl: net.ipv4.ip_forward\n    value: \"1\"\n",
+        "forwarding",
+    );
+    assert_eq!(
+        forwarding.check,
+        Check::FileEquals {
+            path: "/proc/sys/net/ipv4/ip_forward".to_owned(),
+            content: "1".to_owned()
+        }
+    );
+}
+
+#[test]
+fn an_operators_command_runs_as_written_and_runs_out_of_time_failing_either_way() {
+    // No shell reads its words; turned round, it holds where the command
+    // fails -- and not where it ran out of time, which is no answer.
+    let ran = |block: &str| holds_here(&test_claim(block, "check").check);
+    assert!(ran("  - name: check\n    command: [/bin/true]\n"));
+    assert!(!ran("  - name: check\n    command: [/bin/false]\n"));
+    assert!(ran(
+        "  - name: check\n    command: [/bin/false]\n    not: true\n"
+    ));
+    assert!(!ran(
+        "  - name: check\n    command: [/bin/true]\n    not: true\n"
+    ));
+    assert!(!ran(
+        "  - name: check\n    command: [/bin/sleep, \"5\"]\n    timeout: 1s\n"
+    ));
+    assert!(
+        !ran("  - name: check\n    command: [/bin/sleep, \"5\"]\n    timeout: 1s\n    not: true\n"),
+        "out of time is no failure to turn round"
+    );
+    // A word a shell would read is handed over as it is.
+    assert!(ran(
+        "  - name: check\n    command: [/usr/bin/test, \"$HOME; false\", =, \"$HOME; false\"]\n"
+    ));
+    let check = test_claim("  - name: check\n    command: [/bin/true]\n", "check");
+    assert_eq!(check.origin.field, "tests.command");
+    assert!(matches!(check.breaker, Breaker::Unbreakable(_)));
+}
+
+#[test]
+fn an_operators_process_is_found_by_the_name_the_kernel_keeps() {
+    let mut sleeping = std::process::Command::new("sleep")
+        .arg("30")
+        .spawn()
+        .expect("sleep runs");
+    let ran = |block: &str| holds_here(&test_claim(block, "p").check);
+    assert!(ran("  - name: p\n    process: sleep\n"));
+    assert!(!ran("  - name: p\n    process: sleep\n    not: true\n"));
+    assert!(!ran("  - name: p\n    process: no-such-thing\n"));
+    assert!(ran(
+        "  - name: p\n    process: no-such-thing\n    not: true\n"
+    ));
+    // A name that is only part of another's is none.
+    assert!(!ran("  - name: p\n    process: slee\n"));
+    let _ = sleeping.kill();
+    let _ = sleeping.wait();
+}

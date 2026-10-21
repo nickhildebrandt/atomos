@@ -239,8 +239,18 @@ fn applied(planned: ByItsKind) -> Result<Undo, String> {
             let mut aside = path.clone().into_os_string();
             aside.push(".atomos-broken");
             let aside = PathBuf::from(aside);
-            std::fs::rename(&path, &aside).map_err(|error| failed("moving", &path, error))?;
-            Ok(Undo::Rename { aside, back: path })
+            match std::fs::rename(&path, &aside) {
+                Ok(()) => Ok(Undo::Rename { aside, back: path }),
+                // A directory the image itself holds, which the overlay over
+                // it does not move: copied aside and taken away, and copied
+                // back -- its modes and its owners with it.
+                Err(error) if error.kind() == std::io::ErrorKind::CrossesDevices => {
+                    let (back, aside) = (quoted(&path), quoted(&aside));
+                    run(&format!("cp -a {back} {aside} && rm -rf {back}"))?;
+                    Ok(Undo::Run(format!("cp -a {aside} {back} && rm -rf {aside}")))
+                }
+                Err(error) => Err(failed("moving", &path, error)),
+            }
         }
         ByItsKind::Relinked(link, elsewhere) => relinked(&link, &elsewhere),
         ByItsKind::Flipped(path) => {
@@ -274,6 +284,11 @@ fn applied(planned: ByItsKind) -> Result<Undo, String> {
             Ok(Undo::Run(mends))
         }
     }
+}
+
+/// A path as a shell takes it, whatever it holds.
+fn quoted(path: &Path) -> String {
+    format!("'{}'", path.to_string_lossy().replace('\'', "'\\''"))
 }
 
 /// Where a breaker keeps atomos's ruleset while it lets something in ahead

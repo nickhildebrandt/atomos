@@ -200,7 +200,7 @@ fn temporary(service: &App) -> Expectation {
     Expectation {
         breaker: Breaker::Commands {
             breaks: format!(
-                "mkdir -p {directory} && printf '[App]\\nPrivateTmp=yes\\nTemporaryFileSystem=\\n' \
+                "mkdir -p {directory} && printf '[Service]\\nPrivateTmp=yes\\nTemporaryFileSystem=\\n' \
                  > {directory}/atomos-broken.conf && systemctl daemon-reload && systemctl \
                  reset-failed {unit} && systemctl restart {unit}"
             ),

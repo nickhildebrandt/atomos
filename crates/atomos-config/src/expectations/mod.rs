@@ -35,6 +35,7 @@ mod sites;
 mod ssh;
 mod storage;
 mod system;
+mod tests;
 mod time;
 mod users;
 mod vault;
@@ -778,6 +779,7 @@ pub fn derive(config: &Config) -> Vec<Expectation> {
     ));
     out.extend(firewall::derive(config));
     out.extend(apps::derive(config));
+    out.extend(tests::derive(config));
     out.extend(sites::derive(config));
     out.extend(kiosk::derive(config));
     out.extend(ssh::derive(config));

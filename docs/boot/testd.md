@@ -115,7 +115,9 @@ forty-five seconds after its round started; one about a file is asked once. A
 machine that was just started is still arriving — a lease on its way, a socket
 getting its network's name, a service binding it — and what is claimed is the
 machine it settles into, not the moment before. A claim that holds once holds;
-one that never does is reported with what it said the last time.
+one that never does is reported with what it said the last time. The
+operator's own tests (`tests:<name>`, Q-186) are the exception: each is asked
+once, as a test that holds only on its third try is one that failed twice.
 
 Forty-five seconds is how long NetworkManager waits for a lease before it gives
 up (`ipv4.dhcp-timeout`'s default): a lease within that is one the machine was

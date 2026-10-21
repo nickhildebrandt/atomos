@@ -68,7 +68,7 @@ accident — which is how ports get left open.
 | `dyndns` | map | The instance's `domain` kept pointing at the public address: `protocol` (`dyndns2` or `rfc2136`), `server`, `username` and `password` for dyndns2 or `key_name` and `key` for rfc2136 — the secrets as `vault:` references — and, behind somebody else's NAT, `address_from` and `every` ([DynDNS](#dyndns-keeps-the-domain-pointing-at-the-machine)) |
 | `vault` | map | `unlock`: how the vault opens at boot — `passphrase`, `tpm` (an installation's) or `hypervisor` (a virtual machine's). Required once any field references a secret, or the machine has SSH and a pool, whose host key the vault keeps; refused without either ([how the vault opens](#how-the-vault-opens)) |
 | `kiosk` | map | What it shows — `url`, a page, with `allow` and `deny` for where it may and may not go besides its own origin, or `command`, any application — on which `display` (`weston`, the default, or `console`), as whom — `user`, a service account `users` declares, never root — and the `service` that serves it. Absent means the machine shows nothing of its own accord ([a kiosk](#a-kiosk-shows-one-thing)) |
-| `tests` | list | **Planned, refused today.** User-declared test modules, per step or global |
+| `tests` | list | The operator's own tests (Q-186): each a `name` and one kind -- `command`, `file` (with `contains`), `directory`, `mount`, `unit`, `process`, `sysctl` (with `value`), `kernel`, `user` -- turned round by `not`, a command limited by `timeout` ([your own tests](#where-your-own-assertions-fit)) |
 | `target` | `installation` \| `network_boot` \| `vm` | How the image reaches its machine. Defaults to `installation`; whether first-boot work is remembered follows from the pools ([pools decide](#pools-decide-what-the-first-boot-remembers)) |
 | `vm` | map | `pools`: each pool's partition size on a virtual machine's disk, `data: 8GiB`. Only with `target: vm` |
 | `acknowledge` | list | Warnings the configuration knows it raises: each a `warning`, the identifier it is said with, and `because`, the reason the configuration is right anyway — required, a sentence. Only a warning about what the configuration decides may be acknowledged ([the warnings](../warnings/README.md#acknowledging-a-warning)) |
@@ -1474,12 +1474,61 @@ naming that package ([the journal module](../modules/journal.md)).
 ## Where your own assertions fit
 
 Derivation covers what the file *says*. It cannot cover what you know about
-your own deployment, and that is what the `tests` block is for. On storage, the
-assertions people reach for are usually thresholds and outcomes rather than
-configuration: that a pool has at least so much free space, that a scrub
-completes without correcting anything, that a particular directory has the
-ownership an application expects. Those are yours to write; the fields above
-are ours to check.
+your own deployment, and that is what the `tests` block is for (Q-186). Each
+entry is a `name` and one kind, written as the key it is, with what it is
+asked of as its value (Q-254):
+
+```yaml
+name: office
+tests:
+  - name: backup-made
+    file: /srv/backup/last
+    contains: ok
+  - name: telnet-gone
+    file: /usr/sbin/telnetd
+    not: true
+  - name: data-there
+    directory: /srv
+  - name: forwarding-off
+    sysctl: net.ipv4.ip_forward
+    value: "0"
+  - name: nightly-check
+    command: [/usr/lib/office/check, --quick]
+    timeout: 30s
+```
+
+| Kind | Holds where |
+| --- | --- |
+| `command` | The program -- by its absolute path, its words a list, no shell reading them -- ends with 0 within `timeout` (ten seconds unless written, ten minutes at most) |
+| `file` | The file is there; with `contains`, it holds that text |
+| `directory` | The directory is there |
+| `mount` | Something is mounted on the path |
+| `unit` | The unit is active |
+| `process` | A process of that name runs, as the kernel names it (`comm`, 15 characters at most) |
+| `sysctl` | The kernel setting holds `value`, as `sysctl` prints it |
+| `kernel` | The module is loaded |
+| `user` | The machine knows the account |
+
+`not: true` turns any kind round: the file not there, the unit not active, the
+command failing -- but not running out of time, which is no answer. Each test
+is a claim, `tests:<name>`, the image carries beside the ones its
+configuration implies; its daemon asks it **once** and never again until it
+holds, where a claim of the configuration's own is asked again while the
+machine settles: a test that holds only on its third try is one that failed
+twice. What is asked from outside -- a port, a route, a name -- what is
+measured, and the data's kinds come next ([the plan](../planning/tests.md)).
+
+`atomos test --break` breaks each test where that is safe and puts it back:
+a file or a directory moved aside or its content replaced, a unit or a mount
+stopped, a negated one made true for a moment. A directory something is
+mounted on cannot be moved aside, and its test then says it could not be
+broken: test it with `mount`.
+
+On storage, the assertions people reach for are usually thresholds and
+outcomes rather than configuration: that a pool has at least so much free
+space, that a scrub completes without correcting anything, that a particular
+directory has the ownership an application expects. Those are yours to write;
+the fields above are ours to check.
 
 ## Every field is a claim
 

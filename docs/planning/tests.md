@@ -1,0 +1,39 @@
+# The operator's tests — how they are built
+
+What is decided ([the test foundation](decided.md#the-test-foundation)): a
+`tests:` block of typed kinds and `command`, run on the machine with no shell
+(Q-147, Q-186). The catalogue, growing as needed: network -- `port`, `route`,
+`ping`, `resolves` with `dnssec`, `http`, `tls`, `ntp`, `dhcp`, `mtu`,
+`latency`, `throughput`; services -- `unit`, `process`, `socket`,
+`journal`; files -- `file`, `directory`, `mount`; system -- `sysctl`,
+`kernel`, `user`, `time`, `memory`, `disk`, `hardware`; security --
+`exposed`, `encrypted`, `audit`; data -- `postgres`, `container`. Every kind
+negatable, with a time limit, never retried, documented with an example; any
+test case coverable with what is built in. How an entry is written is Q-254.
+
+## The order it is built in
+
+1. **The block, and what a machine answers of itself**: `command`, `file`
+   (there, or holding a line), `directory`, `mount`, `unit` (running),
+   `process`, `sysctl`, `kernel` (a module loaded), `user` -- each a claim
+   `tests:<name>` the image carries beside the configuration's own, answered
+   by the daemon once, never asked again until it holds; `not` turning it
+   round; `timeout` its time limit.
+2. **What is asked from outside**, by the prober from the network `from`
+   names: `port`, `route`, `ping`, `resolves` (and `dnssec`), `http` (a
+   status, a body that holds a line), `tls` (a certificate the world or the
+   instance trusts, for the name), `ntp`, `dhcp`.
+3. **What is measured**: `mtu`, `latency`, `throughput`, `memory`, `disk`,
+   `time` -- each a bound the operator writes.
+4. **Security**: `exposed` (what the internet reaches, nothing else),
+   `encrypted` (a port speaks TLS), `audit` (`ssh-audit`, `testssl.sh`).
+5. **Data**: `postgres` and `container`, with W9 and W10.
+
+Each kind is a row and an example in [the schema's page](../schema/README.md#where-your-own-assertions-fit),
+whose examples are held to the schema as every page's are. Step 1 is
+*built*.
+
+## Not here
+
+The disturbed world (Q-187), the long run (Q-188) and the nightly tier
+(Q-189): the operator's tests run in them, and are not them.

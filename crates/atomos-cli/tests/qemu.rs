@@ -3269,6 +3269,24 @@ fn atomos_test_opens_a_copy_of_the_vault_and_never_the_operator_s() {
             said.contains("\u{2713} ssh:logs_in/root ["),
             "{unlock}: root did not log in:\n{said}"
         );
+        // And the operator's own tests, each asked once (Q-186).
+        for test in [
+            "hostname-written",
+            "no-telnet",
+            "ssh-configured",
+            "home-mounted",
+            "sshd-active",
+            "sshd-running",
+            "not-forwarding",
+            "loop-loaded",
+            "ada-known",
+            "systemd-ran",
+        ] {
+            assert!(
+                said.contains(&format!("\u{2713} tests:{test} [")),
+                "{unlock}: tests:{test} did not hold:\n{said}"
+            );
+        }
         assert_eq!(
             std::fs::read(&vault).expect("the vault"),
             before,

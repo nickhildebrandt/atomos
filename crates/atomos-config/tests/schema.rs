@@ -3335,3 +3335,115 @@ fn a_machine_is_reached_at_its_domain_else_at_its_fixed_public_address() {
     );
     assert_eq!(reached(&uplink.replace("    public: true\n", "")), None);
 }
+
+// --- the operator's tests (Q-186, Q-254) ---------------------------------------
+
+#[test]
+fn every_kind_of_test_is_written_as_the_page_writes_it() {
+    let tests = |block: &str| format!("tests:\n{block}");
+    parse(
+        "test.yaml",
+        &with_preamble(&tests(
+            "  - name: backup-made\n    file: /srv/backup/last\n    contains: ok\n\
+             \x20 - name: telnet-gone\n    file: /usr/sbin/telnetd\n    not: true\n\
+             \x20 - name: data\n    directory: /srv\n\
+             \x20 - name: kept\n    mount: /srv\n\
+             \x20 - name: wiki\n    unit: wiki.service\n\
+             \x20 - name: sshd\n    process: sshd\n\
+             \x20 - name: forwarding\n    sysctl: net.ipv4.ip_forward\n    value: \"1\"\n\
+             \x20 - name: wireguard\n    kernel: wireguard\n\
+             \x20 - name: ada\n    user: ada\n\
+             \x20 - name: check\n    command: [/usr/lib/office/check, --quick]\n    timeout: 2m\n",
+        )),
+    )
+    .expect("every kind, as the page writes it");
+}
+
+#[test]
+fn a_test_is_one_kind_and_what_that_kind_takes() {
+    let tests = |block: &str| format!("tests:\n{block}");
+    for (block, field, said) in [
+        ("  - name: nothing\n", "tests", "says no kind"),
+        (
+            "  - name: two\n    file: /a\n    directory: /b\n",
+            "tests",
+            "more than one kind",
+        ),
+        (
+            "  - name: Bad_Name\n    file: /a\n",
+            "tests.name",
+            "not a name",
+        ),
+        (
+            "  - name: same\n    file: /a\n  - name: same\n    file: /b\n",
+            "tests.name",
+            "twice",
+        ),
+        (
+            "  - name: x\n    unit: a.service\n    contains: y\n",
+            "tests.contains",
+            "another kind",
+        ),
+        (
+            "  - name: x\n    file: /a\n    value: \"1\"\n",
+            "tests.value",
+            "another kind",
+        ),
+        (
+            "  - name: x\n    sysctl: net.ipv4.ip_forward\n",
+            "tests.value",
+            "no value",
+        ),
+        (
+            "  - name: x\n    file: /a\n    timeout: 5s\n",
+            "tests.timeout",
+            "another kind",
+        ),
+        (
+            "  - name: x\n    command: [/bin/true]\n    timeout: 11m\n",
+            "tests.timeout",
+            "time limit",
+        ),
+        (
+            "  - name: x\n    command: [/bin/true]\n    timeout: 5\n",
+            "tests.timeout",
+            "time limit",
+        ),
+        ("  - name: x\n    file: srv/a\n", "tests.file", "not a path"),
+        (
+            "  - name: x\n    directory: /srv/../etc\n",
+            "tests.directory",
+            "not a path",
+        ),
+        (
+            "  - name: x\n    command: [true]\n",
+            "tests.command",
+            "not a program",
+        ),
+        ("  - name: x\n    unit: wiki\n", "tests.unit", "not a name"),
+        (
+            "  - name: x\n    process: a-name-of-sixteen\n",
+            "tests.process",
+            "not a name",
+        ),
+        (
+            "  - name: x\n    sysctl: forwarding\n    value: \"1\"\n",
+            "tests.sysctl",
+            "not a name",
+        ),
+        (
+            "  - name: x\n    kernel: wireguard.ko\n",
+            "tests.kernel",
+            "not a name",
+        ),
+        (
+            "  - name: x\n    user: \"a b\"\n",
+            "tests.user",
+            "not a name",
+        ),
+    ] {
+        let refused = expect_invalid(&tests(block));
+        assert_eq!(refused.field, field, "{block}");
+        assert!(refused.problem.contains(said), "{block}: {refused:?}");
+    }
+}

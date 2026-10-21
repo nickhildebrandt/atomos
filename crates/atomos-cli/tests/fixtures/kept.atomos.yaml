@@ -32,6 +32,35 @@ acknowledge:
   - warning: root-over-ssh
     because: the test logs in as root with the key its build made
 
+# The operator's own tests (Q-186), one of each kind a machine answers of
+# itself, asked once on the running machine and broken where they can be.
+tests:
+  - name: hostname-written
+    file: /etc/hostname
+    contains: kept
+  - name: no-telnet
+    file: /usr/sbin/telnetd
+    not: true
+  # Not a mount point, which could not be moved aside to break the test.
+  - name: ssh-configured
+    directory: /etc/ssh
+  - name: home-mounted
+    mount: /srv/home
+  - name: sshd-active
+    unit: ssh.service
+  - name: sshd-running
+    process: sshd
+  - name: not-forwarding
+    sysctl: net.ipv4.ip_forward
+    value: "0"
+  - name: loop-loaded
+    kernel: loop
+  - name: ada-known
+    user: ada
+  - name: systemd-ran
+    command: [/usr/bin/test, -d, /run/systemd/system]
+    timeout: 5s
+
 storage:
   pools:
     - name: data

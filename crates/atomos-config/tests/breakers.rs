@@ -169,3 +169,44 @@ fn every_claim_of_every_module_is_broken_by_its_kind_by_its_module_or_says_why_n
         "these have their breakers now, or are made no more: take them off NOT_YET: {given:?}"
     );
 }
+
+#[test]
+fn every_drop_in_a_breaker_writes_is_one_systemd_reads() {
+    // A drop-in under a section systemd has no such name for is a file it
+    // ignores, and the claim then holds while it is "broken" -- which a
+    // rename of the word Service once did to the apps' temporary files.
+    const SECTIONS: &[&str] = &[
+        "[Unit]",
+        "[Service]",
+        "[Install]",
+        "[Socket]",
+        "[Mount]",
+        "[Timer]",
+        "[Path]",
+    ];
+    let mut seen = 0;
+    for (from, config) in configurations() {
+        for claim in derive(&config) {
+            let Breaker::Commands { breaks, .. } = &claim.breaker else {
+                continue;
+            };
+            // A unit's drop-in: NetworkManager's files have sections of
+            // their own.
+            if !breaks.contains("/systemd/system/") || !breaks.contains("printf '[") {
+                continue;
+            }
+            seen += 1;
+            let section = breaks
+                .split("printf '")
+                .nth(1)
+                .and_then(|printed| printed.split("\\n").next())
+                .unwrap_or_default();
+            assert!(
+                SECTIONS.contains(&section),
+                "{} (from {from}) writes a drop-in under {section:?}: {breaks}",
+                claim.id
+            );
+        }
+    }
+    assert!(seen > 0, "and some breaker writes one");
+}

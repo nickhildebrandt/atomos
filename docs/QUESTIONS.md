@@ -199,7 +199,7 @@ the number meaningful, because code comments and documents refer to them.
 | Q-183 | (P-06) A peer is a device or a site; to the outside only SSH, HTTPS and WireGuard go unwarned. Decided, not built — [decided](planning/decided.md#exposure) |
 | Q-184 | (P-07) The test's parts an extra UKI section, laid over the unchanged root by `atomos-init`. Built as an archive of their own after the image's in the initrd, which the kernel unpacks and `atomos-init` lays over the root — [the UKI](output/uki.md#a-test-image-is-made-from-the-image-that-ships); the test image is made from the shipped UKI and kept in the cache under its digest by `atomos test` — [the command](cli.md#atomos-test-file); the acceptance harness boots images made the same way, by the same function — [decided](planning/decided.md#the-test-foundation) |
 | Q-185 | (P-08) No command builds a test image alone. `build --test` builds what ships and tests it as `atomos test` does; without KVM it is built and not tested, saying why — [the command](cli.md#built-then-tested); `atomos test <configuration>` builds into the cache and tests — [the command](cli.md#a-configuration) |
-| Q-186 | (P-09) The full catalogue of test kinds, growing as needed. Decided, not built — [decided](planning/decided.md#the-test-foundation) |
+| Q-186 | (P-09) The full catalogue of test kinds, growing as needed. **Built for what a machine answers of itself**: `command`, `file`, `directory`, `mount`, `unit`, `process`, `sysctl`, `kernel`, `user`, each negatable, asked once; the rest follows [the plan](planning/tests.md) — [your own tests](schema/README.md#where-your-own-assertions-fit) |
 | Q-187 | (P-10) Every test and disturbance by default; options leave out tests or categories. Decided, not built — [decided](planning/decided.md#the-test-foundation) |
 | Q-188 | (P-11) The long run with a stepped clock and replayed load, under half an hour; the suite under an hour; sections on their own; load tests. The acceptance tests in parallel, each timed and runnable alone — [CONTRIBUTING](../CONTRIBUTING.md#the-test-stages-follow-the-level-hierarchy-not-cargos-target-kinds); the long run decided, not built — [decided](planning/decided.md#the-test-foundation) |
 | Q-189 | (P-12) A nightly tier, `long`. Decided, not built — [decided](planning/decided.md#the-test-foundation) |
@@ -1105,3 +1105,45 @@ c. **Presets as their own blocks** -- `web_apps:`, `rust_apps:` -- which is
 **My recommendation: a.** Every field is at the same depth as the ones every
 app has, a package's app is the same entry without `source`, and nothing is
 written twice.
+
+## Q-254 — How a test of the operator's is written
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-10-21 |
+| **Area** | Q-147, Q-186, [the plan](planning/tests.md) |
+| **Status** | decided as recommended, for the owner to overrule — a is being built |
+
+Q-186 decides a `tests:` block of typed kinds, and `command`, run on the
+machine with no shell; every kind negatable, with a time limit, never
+retried, each documented with an example. How one is written is open.
+
+a. **The kind as the key, its target as the value, its own fields beside**:
+
+   ```yaml
+   tests:
+     - name: backup-made
+       file: /srv/backup/last
+       contains: ok
+     - name: telnet-closed
+       port: tcp/23
+       from: office
+       not: true
+     - name: nightly-check
+       command: [/usr/lib/office/check, --quick]
+       timeout: 30s
+   ```
+
+   One line says what is tested; `not` turns any kind round; `timeout` is
+   the time limit, ten seconds unless written; `from` names the network a
+   kind asked from outside -- a port, a route, a name -- is asked from, by
+   the prober. Each becomes a claim, `tests:<name>`, in the report beside
+   the configuration's own, answered once.
+b. **A `kind:` field and a `target:`** -- `kind: file`, `target: /srv/...`
+   -- which every entry then spends two lines on.
+c. **A block per kind** -- `tests: { files: [...], ports: [...] }` -- which
+   loses the order the operator wrote them in.
+
+**My recommendation, and what I build: a.** It reads as the test says it,
+and the schema's check refuses an entry with no kind or two, as it refuses
+any field it does not know.

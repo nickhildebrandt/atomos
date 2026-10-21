@@ -27,6 +27,7 @@ pub mod sites;
 mod ssh;
 pub mod storage;
 mod system;
+pub mod tests;
 pub mod time;
 mod users;
 pub mod variables;
@@ -137,6 +138,11 @@ pub struct Config {
     /// one a package put into the image.
     #[serde(default)]
     pub apps: Vec<App>,
+
+    /// The operator's own tests (Q-186): each a claim the image carries
+    /// beside the ones the configuration implies.
+    #[serde(default)]
+    pub tests: Vec<tests::Test>,
 
     /// The services the internet reaches (Q-018, Q-132). Absent means none:
     /// nothing but `WireGuard` is reached from outside.
@@ -453,6 +459,7 @@ impl Config {
         packages::validate(path, &self.packages)?;
         files::validate(path, &self.files)?;
         apps::validate(path, &self.apps)?;
+        tests::validate(path, &self.tests)?;
         if let Some(exposure) = &self.exposure {
             exposure::validate(path, exposure)?;
         }
