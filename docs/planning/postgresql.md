@@ -73,11 +73,12 @@ is in memory, and the build warns (Q-172).
    or read and write, `DATABASE_URL` and libpq's variables (Q-214), each
    writing app working as the database's owner (Q-216).
 
-Steps 1 to 4 are *built* ([the module](../modules/postgres.md)), with these
+Steps 1 to 4 and 6 are *built* ([the module](../modules/postgres.md)), with these
 differences from the plan above: the server is run by a unit of atomos's own,
 under the baseline rather than a drop-in over Debian's, and its configuration
 is the build's under `/etc/atomos/postgresql/` (Q-257 d); an owner logs in as
-nobody, so step 4's "its owner connects" is the apps' to show, with step 6.
+nobody, so step 4's "its owner connects" is the apps', each as the account it
+runs as -- which has to be one of its own, as the server names it.
 Debian's `postgresql-17` depends on `libllvm19` for compiling queries at run
 time, which `jit = off` never uses and the package cannot leave out.
 

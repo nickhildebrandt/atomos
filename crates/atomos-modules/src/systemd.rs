@@ -336,7 +336,8 @@ pub enum Restart {
 pub enum Network {
     /// Nothing. A network namespace of its own with nothing in it.
     None,
-    /// Local sockets only.
+    /// Local sockets only: a network namespace of its own, and the sockets
+    /// bound to paths, which are reached across it.
     Unix,
     /// The network.
     Internet,
@@ -997,7 +998,10 @@ fn families(service: &Service) -> String {
 /// The part of `[Service]` this project decided, and the caller did not.
 fn what_was_decided(out: &mut String, service: &Service) {
     let _ = writeln!(out, "\n# Decided by atomos, not by the service (§12).");
-    if service.network == Network::None {
+    // A network namespace of its own for one that reaches no network, and
+    // for one that reaches local sockets alone: a socket bound to a path is
+    // reached across it, as a database's is.
+    if matches!(service.network, Network::None | Network::Unix) {
         let _ = writeln!(out, "PrivateNetwork=yes");
     }
     let _ = writeln!(out, "RestrictAddressFamilies={}", families(service));

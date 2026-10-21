@@ -19,6 +19,12 @@ users:
   - name: ada
     ssh_keys:
       - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyDoNotUse ada@laptop
+  # The accounts the two apps of the database run as, which PostgreSQL knows
+  # them by.
+  - name: keeper
+    service: true
+  - name: seer
+    service: true
 
 ssh:
   reachable_from: [lan]
@@ -66,6 +72,25 @@ tests:
 postgres:
   databases:
     - name: notes
+
+# One app that writes the database, one that reads it, each told where it is
+# (Q-214, Q-216).
+apps:
+  - name: notekeeper
+    description: Keeps the notes
+    command: /usr/bin/sleep infinity
+    isolated: true
+    user: keeper
+    databases:
+      - name: notes
+  - name: noteseer
+    description: Reads the notes
+    command: /usr/bin/sleep infinity
+    isolated: true
+    user: seer
+    databases:
+      - name: notes
+        access: read
 
 storage:
   pools:

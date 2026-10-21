@@ -227,9 +227,9 @@ the number meaningful, because code comments and documents refer to them.
 | Q-211 | (P-34) The working folder's state is built. Decided, not built — [decided](planning/decided.md#apps) |
 | Q-212 | (P-35) Rust's official toolchain, checked and pinned; `rust-toolchain.toml` honoured. Decided, not built — [decided](planning/decided.md#apps) |
 | Q-213 | (P-36) Global and per-project caches, 50 GB and 20 GB, settable, least recently used first. Decided, not built — [decided](planning/decided.md#apps) |
-| Q-214 | (P-37) `DATABASE_URL` and libpq's variables; `DATABASE_URL_<NAME>` for several. Decided, not built — [decided](planning/decided.md#postgresql) |
+| Q-214 | (P-37) `DATABASE_URL` and libpq's variables; `DATABASE_URL_<NAME>` for several. **Built** over the socket, `postgresql://<account>@localhost/<database>?host=/run/postgresql`; real drivers and Npgsql's form come with the app builds — [the module](modules/postgres.md) |
 | Q-215 | (P-38) Fixed id ranges and an ident map; pods. Decided, not built — [decided](planning/decided.md#containers) |
-| Q-216 | (P-39) An owner role per database. Decided, not built — [decided](planning/decided.md#postgresql) |
+| Q-216 | (P-39) An owner role per database. **Built**: `<database>_owner`, logging in as nobody, each writing app a member working as it, each reading app given what it makes — [the module](modules/postgres.md) |
 | Q-217 | (P-40) One block, `apps:`. **Built as the block**: `services:` renamed `apps:`, every field, claim and page with it, and a configuration that still says `services:` refused by its line; the sources, the build environments and the presets follow [the plan](planning/apps.md) — [decided](planning/decided.md#apps), [the module](modules/apps.md) |
 | Q-218 | (P-41) Quadlet units under a drop-in of their own; containers hardened by Podman's means. Decided, not built — [decided](planning/decided.md#containers) |
 | Q-219 | (P-42) Container networks declared; addresses derived or set. Decided, not built — [decided](planning/decided.md#containers) |
@@ -276,6 +276,12 @@ c. **Every service, atomos's own included, gets an account of `users:`**.
 **My recommendation: a.** It is the safer default and nothing is hidden: the
 decision is printed, the page says it, and an app that needs a fixed account
 — one that keeps files across restarts — names one.
+
+**Found since (2026-10-21, W9):** an app that uses a database has to name
+one, whatever is decided here: PostgreSQL's `peer` check names the account a
+client runs as, and an account systemd makes up has a name inside its unit
+alone -- images carry no `nss-systemd` to say it elsewhere. The file's check
+refuses such an app, saying so.
 
 ## Q-233 — The fast path, after the research
 

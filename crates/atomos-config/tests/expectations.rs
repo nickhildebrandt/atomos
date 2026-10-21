@@ -5521,3 +5521,60 @@ fn postgres_is_asked_of_its_socket_and_each_database_of_its_owner() {
         claim(id);
     }
 }
+
+#[test]
+fn an_app_s_databases_are_asked_as_its_account_and_of_what_it_was_given() {
+    // Q-214, Q-216: a writer works as the owner, a reader as itself and is
+    // given what the owner makes; and the running app was told where.
+    let used = "name: gw\nusers:\n  - name: keeper\n    service: true\n  - name: seer\n    \
+                service: true\npostgres:\n  databases:\n    - name: notes\nacknowledge:\n  - \
+                warning: databases-in-memory\n    because: a test bench\napps:\n  - name: \
+                notekeeper\n    description: Keeps the notes\n    command: /usr/bin/sleep \
+                infinity\n    isolated: true\n    user: keeper\n    databases:\n      - name: \
+                notes\n  - name: noteseer\n    description: Reads the notes\n    command: \
+                /usr/bin/sleep infinity\n    isolated: true\n    user: seer\n    databases:\n      \
+                - name: notes\n        access: read\n";
+    let claims = derive(&config(used));
+    let claim = |id: &str| {
+        claims
+            .iter()
+            .find(|claim| claim.id == id)
+            .unwrap_or_else(|| panic!("{id} is claimed"))
+    };
+    for (id, account, needle) in [
+        (
+            "postgres:connects/notekeeper/notes",
+            "keeper",
+            "notes_owner\n",
+        ),
+        ("postgres:connects/noteseer/notes", "seer", "seer\n"),
+    ] {
+        let Check::CommandOutputContains { argv, needle: said } = &claim(id).check else {
+            panic!("{id}");
+        };
+        assert_eq!(&argv[..3], ["runuser", "-u", account], "{id}");
+        assert_eq!(said, needle, "{id}");
+    }
+    assert_eq!(
+        claim("postgres:writes/notekeeper/notes").origin.field,
+        "apps.databases.access"
+    );
+    let reads = claim("postgres:reads/noteseer/notes");
+    assert!(
+        matches!(&reads.breaker, Breaker::Commands { breaks, .. }
+            if breaks.contains("--dbname=notes") && breaks.contains("REVOKE")),
+        "{reads:?}"
+    );
+    let given = claim("apps:given/notekeeper");
+    let Check::CommandSucceeds { argv } = &given.check else {
+        panic!("{given:?}");
+    };
+    assert!(
+        argv[2].contains("DATABASE_URL=postgresql://keeper@localhost/notes?host=/run/postgresql"),
+        "{argv:?}"
+    );
+    assert!(
+        matches!(&given.breaker, Breaker::Commands { breaks, .. } if breaks.contains("[Service]")),
+        "{given:?}"
+    );
+}

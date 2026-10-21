@@ -50,6 +50,7 @@ User=postgres
 Group=postgres
 
 # Decided by atomos, not by the service (§12).
+PrivateNetwork=yes
 RestrictAddressFamilies=AF_UNIX
 CapabilityBoundingSet=
 NoNewPrivileges=yes
@@ -100,6 +101,7 @@ StateDirectory=postgresql
 RuntimeDirectory=postgresql
 
 # Decided by atomos, not by the service (§12).
+PrivateNetwork=yes
 RestrictAddressFamilies=AF_UNIX
 CapabilityBoundingSet=
 NoNewPrivileges=yes

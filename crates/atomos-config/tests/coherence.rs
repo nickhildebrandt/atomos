@@ -3956,3 +3956,45 @@ fn a_test_asked_from_outside_names_networks_a_wire_carries() {
         assert!(refused.problem.contains(said), "{tests}: {refused:?}");
     }
 }
+
+#[test]
+fn an_app_uses_declared_databases_as_an_account_of_its_own() {
+    // Q-214, Q-257: what it uses is the machine's, and it reaches the server
+    // as the account it runs as, which the server's peer check can name.
+    let with = |app: &str| {
+        format!(
+            "name: gw\nusers:\n  - name: keeper\n    service: true\npostgres:\n  databases:\n    \
+             - name: notes\nacknowledge:\n  - warning: databases-in-memory\n    because: a test \
+             bench\napps:\n  - name: notekeeper\n    description: Keeps the notes\n    command: \
+             /usr/bin/sleep infinity\n    isolated: true\n{app}"
+        )
+    };
+    accepts(&with(
+        "    user: keeper\n    databases:\n      - name: notes\n",
+    ));
+    for (app, field, said) in [
+        (
+            "    user: keeper\n    databases:\n      - name: books\n",
+            "apps.databases.name",
+            "not declared",
+        ),
+        (
+            "    databases:\n      - name: notes\n",
+            "apps.user",
+            "makes up",
+        ),
+    ] {
+        let refused = expect_contradiction(&with(app));
+        assert_eq!(refused.primary.field, field, "{app}");
+        assert!(refused.problem.contains(said), "{app}: {refused:?}");
+    }
+    let nothing_runs = expect_contradiction(
+        "name: gw\nusers:\n  - name: keeper\n    service: true\napps:\n  - name: notekeeper\n    \
+         description: Keeps the notes\n    command: /usr/bin/sleep infinity\n    isolated: true\n    \
+         user: keeper\n    databases:\n      - name: notes\n",
+    );
+    assert!(
+        nothing_runs.problem.contains("runs no PostgreSQL"),
+        "{nothing_runs:?}"
+    );
+}

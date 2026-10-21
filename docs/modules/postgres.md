@@ -57,9 +57,26 @@ build says so: `databases-in-memory` (Q-172).
 | --- | --- |
 | `postgres.databases[].name` | A database, and its owner, `<name>_owner`. Letters, digits and `_`, a letter first, 57 characters at most -- what PostgreSQL takes without quoting, its owner's name too -- and not `postgres`, `template0` or `template1`, which PostgreSQL makes itself |
 
-The apps that use a database, and how they reach it -- `DATABASE_URL`,
-connector roles that read or write (Q-214) -- come next ([the
-plan](../planning/postgresql.md)).
+An app names the databases it uses, under `apps[].databases` ([`apps`](apps.md)),
+and reaches them as the role of the account it runs as -- a `user` of its
+own, which the `peer` check names (an account systemd makes up has no name
+outside its unit). The declarations give each such role `LOGIN` and the
+right to connect, and:
+
+- **a writer** (`access: write`, the default) is a member of the database's
+  owner and works as it from the moment it logs in -- `ALTER ROLE ... IN
+  DATABASE ... SET role` -- so what one writing app makes, another can change
+  (Q-216);
+- **a reader** (`access: read`) works as itself, and is given `SELECT` on what
+  is there and, by the owner's default privileges, on whatever the owner makes
+  there after.
+
+It is told where (Q-214): `DATABASE_URL`, a libpq URI over the socket --
+`postgresql://<account>@localhost/<database>?host=/run/postgresql`, which
+libpq, Prisma and node-postgres read alike -- with `PGDATABASE`, `PGHOST` and
+`PGUSER`; with several databases a `DATABASE_URL_<NAME>` for each and no plain
+one, so that no app takes one for all of them. An isolated app reaches no
+network, and still the socket, which is the machine's own.
 
 ## Prerequisites
 
@@ -89,8 +106,9 @@ makes memory writable and then executable -- and looks for no huge pages,
 which the unit's view of `/proc` does not show. The superuser is `postgres`,
 by `peer`, which only the account `postgres` is: root reaches the server as
 nobody, and the claims ask it as `postgres`, through `runuser`. The server's
-unit scores 1.4 with `systemd-analyze security`, under a ceiling of 1.8: room
-for a systemd update moving a weight. An oracle holds the unit the build
+unit scores 0.9 with `systemd-analyze security`, under a ceiling of 1.2: room
+for a systemd update moving a weight. It runs in a network namespace of its
+own -- a socket bound to a path is reached across one. An oracle holds the unit the build
 writes to it offline, and the running machine is asked the same.
 
 What PostgreSQL itself is cut to -- its memory against what the machine has,
@@ -108,6 +126,10 @@ procedural languages no declared database needs -- is the plan's fifth step.
 | `postgres:database/<name>` | L3 | The database is there, owned by `<name>_owner`. Broken by renaming it |
 | `postgres:closed/<name>` | L3 | `PUBLIC` has no right on the database. Broken by giving it the right to connect |
 | `postgres:no_port/<network>` | L4 | 5432 does not answer from the network, asked by the prober. Broken by a listener there, ahead of atomos's rules |
+| `postgres:connects/<app>/<database>` | L4 | The app's account, by `peer` over the socket, reaches the database, as the owner for a writer and as itself for a reader. Broken by the role told it may not log in |
+| `postgres:writes/<app>/<database>` | L3 | A writer's role is a member of the database's owner. Broken by taking the membership away |
+| `postgres:reads/<app>/<database>` | L3 | The owner's default privileges give a reader `SELECT` on what it makes. Broken by taking them away |
+| `apps:given/<app>` | L3 | The running app holds its databases' URLs, `PGHOST` and `PGUSER` in its environment ([`apps`](apps.md)) |
 | `postgres:kept` | L3 | Where the machine has a pool: the data area's subvolume is mounted at `/var/lib/postgresql`. Not broken: the server holds it open |
 | `hardening:confined/atomos-postgresql.service`, `hardening:running/atomos-postgresql.service` | L3 | The server runs, under its ceiling |
 
@@ -122,8 +144,13 @@ The module's tests, `crates/atomos-modules/tests/postgres.rs`:
   owner logs in, and a role nobody granted anything has no right to connect.
   The `mechanism` stage runs it. It found that the files every module writes
   begin with a `#` comment, which SQL does not read: the declarations carry a
-  header of their own. And `systemd_analyze_scores_the_server_under_its_ceiling`:
-  the server's unit as the build writes it, scored offline.
+  header of their own. And `each_app_works_in_its_database_as_it_is_given`: the
+  declarations for a writing and a reading app, run by the server, and each
+  app's role logged in -- by `trust` in the test's copy of the access file, as
+  `peer` would need the test to be each account: the writer works as the
+  owner and makes a table; the reader reads it, as itself, and may not write
+  it. And `systemd_analyze_scores_the_server_under_its_ceiling`: the server's
+  unit as the build writes it, scored offline.
 
 The golden copies are `tests/golden/postgres/`. On a booted machine, the kept
 machine of `atomos_test_opens_a_copy_of_the_vault_and_never_the_operator_s`
@@ -133,7 +160,12 @@ declares a database on its pool: every claim above held, broken and mended.
 
 **A database is made, never dropped**: one taken out of the block stays in the
 data area, with its owner, until somebody drops it by hand. The block says
-what must be there, not what must not.
+what must be there, not what must not -- and so does an app's list: a
+database it no longer names keeps the rights it was given until they are
+taken away by hand.
+
+**An app that uses a database names its account**: the configuration is
+refused otherwise, saying why.
 
 **Root is nobody to the server**: `psql` as root is refused, by `peer`, as no
 role is called `root`. `runuser -u postgres -- psql` is the superuser.

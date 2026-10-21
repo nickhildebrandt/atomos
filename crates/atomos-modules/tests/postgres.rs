@@ -38,8 +38,8 @@ fn ran(program: &str, arguments: &[&str]) -> (bool, String) {
 /// A directory of the test's own, with the build's configuration in it --
 /// its paths the directory's -- the access and ident files, and the
 /// declarations.
-fn prepared(built: &base::Built) -> std::path::PathBuf {
-    let at = std::env::temp_dir().join(format!("atomos-postgresql-{}", std::process::id()));
+fn prepared(built: &base::Built, test: &str) -> std::path::PathBuf {
+    let at = std::env::temp_dir().join(format!("atomos-postgresql-{test}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&at);
     std::fs::create_dir_all(at.join("socket")).expect("a directory");
     let place = |name: &str| at.join(name).display().to_string();
@@ -70,7 +70,7 @@ fn prepared(built: &base::Built) -> std::path::PathBuf {
 #[test]
 #[ignore = "an oracle: needs Debian's PostgreSQL 17, and the mechanism stage runs it"]
 fn postgresql_reads_what_the_build_writes_and_declares_each_database() {
-    let at = prepared(&base::built(DECLARED));
+    let at = prepared(&base::built(DECLARED), "declared");
     let place = |name: &str| at.join(name).display().to_string();
     let (made, said) = ran(
         "initdb",
@@ -205,4 +205,120 @@ fn systemd_analyze_scores_the_server_under_its_ceiling() {
         .find(|line| line.contains("Overall exposure level"))
         .unwrap_or_else(|| panic!("no overall level in:\n{said}"));
     assert!(out.status.success(), "over {DATABASE_EXPOSURE}: {score}");
+}
+
+/// Two apps of one database: one that writes it, one that reads it.
+const USED: &str = "name: gw\nusers:\n  - name: keeper\n    service: true\n  - name: seer\n    \
+                    service: true\npostgres:\n  databases:\n    - name: notes\napps:\n  - name: \
+                    notekeeper\n    description: Keeps the notes\n    command: /usr/bin/sleep \
+                    infinity\n    isolated: true\n    user: keeper\n    databases:\n      - name: \
+                    notes\n  - name: noteseer\n    description: Reads the notes\n    command: \
+                    /usr/bin/sleep infinity\n    isolated: true\n    user: seer\n    databases:\n      \
+                    - name: notes\n        access: read\n";
+
+#[test]
+#[ignore = "an oracle: needs Debian's PostgreSQL 17, and the mechanism stage runs it"]
+fn each_app_works_in_its_database_as_it_is_given() {
+    // Q-214, Q-216: the declarations as the build writes them, run by the
+    // server, and each app's role logged in -- by `trust` in the test's copy
+    // of the access file, as `peer` would need the test to be each account.
+    // The writer works as the owner, and makes a table; the reader reads it,
+    // as itself, and may not write it.
+    let at = prepared(&base::built(USED), "used");
+    let place = |name: &str| at.join(name).display().to_string();
+    std::fs::write(at.join("pg_hba.conf"), "local\tall\tall\ttrust\n").expect("written");
+    let (made, said) = ran(
+        "initdb",
+        &[
+            &format!("--pgdata={}", place("data")),
+            "--auth-local=trust",
+            "--encoding=UTF8",
+            "--locale=C.UTF-8",
+            "--no-instructions",
+        ],
+    );
+    assert!(made, "initdb: {said}");
+    let mut server = std::process::Command::new(format!("{PROGRAMS}/postgres"))
+        .arg("-c")
+        .arg(format!("config_file={}", place("postgresql.conf")))
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .expect("postgres runs");
+    let socket = place("socket");
+    let as_role = |role: &str, database: &str, sql: &str| {
+        ran(
+            "psql",
+            &[
+                "--no-psqlrc",
+                "--no-align",
+                "--tuples-only",
+                "--set=ON_ERROR_STOP=1",
+                "--host",
+                &socket,
+                &format!("--username={role}"),
+                &format!("--dbname={database}"),
+                "--command",
+                sql,
+            ],
+        )
+    };
+    let until = std::time::Instant::now() + std::time::Duration::from_secs(20);
+    while !as_role(&whoami(), "postgres", "select 1").0 && std::time::Instant::now() < until {
+        std::thread::sleep(std::time::Duration::from_millis(200));
+    }
+    let declared = ran(
+        "psql",
+        &[
+            "--no-psqlrc",
+            "--quiet",
+            "--set=ON_ERROR_STOP=1",
+            "--host",
+            &socket,
+            &format!("--username={}", whoami()),
+            "--dbname=postgres",
+            "--file",
+            &place("databases.sql"),
+        ],
+    );
+    let writer = as_role("keeper", "notes", "select current_user");
+    let made = as_role(
+        "keeper",
+        "notes",
+        "create table note (said text); insert into note values ('kept')",
+    );
+    let read = as_role(
+        "seer",
+        "notes",
+        "select current_user || ' ' || said from note",
+    );
+    let wrote = as_role("seer", "notes", "insert into note values ('not hers')");
+    let _ = std::process::Command::new("kill")
+        .args(["-INT", &server.id().to_string()])
+        .status();
+    let _ = server.wait();
+    let _ = std::fs::remove_dir_all(&at);
+    assert!(declared.0, "declared: {declared:?}");
+    assert_eq!(writer.1, "notes_owner\n", "the writer works as the owner");
+    assert!(made.0, "and makes a table: {made:?}");
+    assert_eq!(
+        read.1, "seer kept\n",
+        "the reader reads it, as itself: {read:?}"
+    );
+    assert!(!wrote.0, "and may not write it: {wrote:?}");
+}
+
+/// The account that runs the test, which `initdb` makes the superuser.
+fn whoami() -> String {
+    String::from_utf8(
+        std::process::Command::new("id")
+            .arg("-un")
+            .output()
+            .expect("id runs")
+            .stdout,
+    )
+    .expect("a name")
+    .trim()
+    .to_owned()
 }

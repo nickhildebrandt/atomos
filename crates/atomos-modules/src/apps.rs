@@ -114,6 +114,16 @@ impl Module for Apps {
                         step = step.with("host", LOOPBACK);
                     }
                 }
+                // The databases it uses, which it is told where to find
+                // (Q-214) and waits for.
+                if !service.databases.is_empty() {
+                    let names: Vec<&str> = service
+                        .databases
+                        .iter()
+                        .map(|used| used.name.value.as_str())
+                        .collect();
+                    step = step.with("databases", names.join("\n"));
+                }
                 step
             })
             .collect())
@@ -148,14 +158,22 @@ impl Module for Apps {
             .get("privileged_port")
             .is_some_and(|value| value == "true");
         let kept_on: Vec<String> = step.inputs.get("kept_on").cloned().into_iter().collect();
-        let environment = [("PORT", "port"), ("HOST", "host")]
-            .into_iter()
-            .filter_map(|(variable, input)| {
-                step.inputs
-                    .get(input)
-                    .map(|value| (variable.to_owned(), value.clone()))
-            })
-            .collect();
+        let databases: Vec<&str> = step
+            .inputs
+            .get("databases")
+            .map(|names| names.lines().collect())
+            .unwrap_or_default();
+        let account = step.inputs.get("user").unwrap_or(name);
+        let mut environment: std::collections::BTreeMap<String, String> =
+            [("PORT", "port"), ("HOST", "host")]
+                .into_iter()
+                .filter_map(|(variable, input)| {
+                    step.inputs
+                        .get(input)
+                        .map(|value| (variable.to_owned(), value.clone()))
+                })
+                .collect();
+        environment.extend(told_of(&databases, account));
 
         // A unit a package installed under this name: one written to
         // /etc/systemd/system would take its place, and what the package
@@ -184,30 +202,29 @@ impl Module for Apps {
             None => systemd::User::Dynamic,
         };
 
-        let runtime = match step.inputs.get("runtime").map(String::as_str) {
-            None => None,
-            Some("java") => Some(systemd::Runtime::Java),
-            Some("node") => Some(systemd::Runtime::Node),
-            Some("dotnet") => Some(systemd::Runtime::Dotnet),
-            Some(other) => {
-                return Err(Error::Unsupported {
-                    module: ID,
-                    problem: format!(
-                        "a step with the runtime {other:?}, which the schema does not produce"
-                    ),
-                });
-            }
-        };
+        let runtime = runtime_of(step)?;
 
         let service = Service {
             // One switch, three consequences, none of them in the
             // configuration: no network, nothing kept, and — because an
             // isolated service is not reached — nothing to restart it for
             // beyond its own failure.
-            network: if isolated {
-                Network::None
+            // Isolated, it reaches no network -- and still the database's
+            // socket, which is the machine's own, where it uses one.
+            network: match (isolated, databases.is_empty()) {
+                (true, true) => Network::None,
+                (true, false) => Network::Unix,
+                (false, _) => Network::Internet,
+            },
+            after: if databases.is_empty() {
+                Vec::new()
             } else {
-                Network::Internet
+                vec![DECLARED.to_owned()]
+            },
+            wants: if databases.is_empty() {
+                Vec::new()
+            } else {
+                vec![DECLARED.to_owned()]
             },
             directories: Directories {
                 state: if state {
@@ -236,4 +253,55 @@ impl Module for Apps {
 
         systemd::install(rootfs, &service)
     }
+}
+
+/// The runtime a step names, when it names one that compiles while it runs.
+fn runtime_of(step: &Step) -> Result<Option<systemd::Runtime>, Error> {
+    Ok(match step.inputs.get("runtime").map(String::as_str) {
+        None => None,
+        Some("java") => Some(systemd::Runtime::Java),
+        Some("node") => Some(systemd::Runtime::Node),
+        Some("dotnet") => Some(systemd::Runtime::Dotnet),
+        Some(other) => {
+            return Err(Error::Unsupported {
+                module: ID,
+                problem: format!(
+                    "a step with the runtime {other:?}, which the schema does not produce"
+                ),
+            });
+        }
+    })
+}
+
+/// What declares the databases and the apps' roles, which an app that uses
+/// one waits for.
+const DECLARED: &str = "atomos-postgresql-databases.service";
+
+/// What an app that uses databases is told of them (Q-214): for one, the
+/// URL libpq and the drivers that follow it read -- over the server's
+/// socket, as the role of the account it runs as -- and libpq's own
+/// variables; for several, a URL for each, `DATABASE_URL_<NAME>`, and no
+/// plain one, so that no app takes one for all of them.
+fn told_of(databases: &[&str], account: &str) -> Vec<(String, String)> {
+    use atomos_config::schema::postgres::SOCKET;
+    let url = |database: &str| format!("postgresql://{account}@localhost/{database}?host={SOCKET}");
+    let mut told = match databases {
+        [] => return Vec::new(),
+        [only] => vec![
+            ("DATABASE_URL".to_owned(), url(only)),
+            ("PGDATABASE".to_owned(), (*only).to_owned()),
+        ],
+        several => several
+            .iter()
+            .map(|database| {
+                (
+                    format!("DATABASE_URL_{}", database.to_ascii_uppercase()),
+                    url(database),
+                )
+            })
+            .collect(),
+    };
+    told.push(("PGHOST".to_owned(), SOCKET.to_owned()));
+    told.push(("PGUSER".to_owned(), account.to_owned()));
+    told
 }

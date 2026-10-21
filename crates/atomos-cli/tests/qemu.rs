@@ -3336,6 +3336,13 @@ fn atomos_test_opens_a_copy_of_the_vault_and_never_the_operator_s() {
             "postgres:kept",
             "hardening:confined/atomos-postgresql.service",
             "hardening:running/atomos-postgresql.service",
+            // And the two apps of the database, each as its own account.
+            "postgres:connects/notekeeper/notes",
+            "postgres:writes/notekeeper/notes",
+            "postgres:connects/noteseer/notes",
+            "postgres:reads/noteseer/notes",
+            "apps:given/notekeeper",
+            "apps:given/noteseer",
         ] {
             assert!(
                 said.contains(&format!("\u{2713} {claim} [")),

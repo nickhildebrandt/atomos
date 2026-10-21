@@ -133,6 +133,46 @@ pub struct App {
     /// directory, so `state: true` beside it says nothing more.
     #[serde(default)]
     pub subvolume: Option<Spanned<String>>,
+
+    /// The databases of the machine's PostgreSQL it uses (Q-214, Q-216,
+    /// Q-257): each by its name, read and written unless it says it reads.
+    /// It reaches them through the server's socket, as the role of the
+    /// account it runs as, and is told where in its environment.
+    #[serde(default)]
+    pub databases: Vec<UsedDatabase>,
+}
+
+/// A database an app uses.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct UsedDatabase {
+    /// The database, as `postgres.databases` names it.
+    pub name: Spanned<String>,
+    /// What it does with it: `write`, which reads too, unless it says `read`.
+    #[serde(default)]
+    pub access: Option<Spanned<Access>>,
+}
+
+/// What an app does with a database.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Access {
+    /// Reads what is there, and what is made there after.
+    Read,
+    /// Reads and writes, making and changing tables -- working as the role
+    /// that owns the database, so that what one writing app makes, another
+    /// can change (Q-216).
+    Write,
+}
+
+impl UsedDatabase {
+    /// Whether the app writes it.
+    #[must_use]
+    pub fn writes(&self) -> bool {
+        self.access
+            .as_ref()
+            .is_none_or(|access| access.value == Access::Write)
+    }
 }
 
 /// Whose certificate a site is served with (Q-202).
@@ -217,6 +257,16 @@ impl App {
         }
     }
 
+    /// The account it runs as: the service user it names, or, where it names
+    /// none, the one systemd makes up under its own name -- which is the role
+    /// it reaches PostgreSQL as.
+    #[must_use]
+    pub fn account(&self) -> &str {
+        self.user
+            .as_ref()
+            .map_or(self.name.value.as_str(), |user| user.value.as_str())
+    }
+
     /// The program and its arguments, split the way a shell would split them
     /// on spaces — and no further. There is no quoting, because a command line
     /// that needs quoting is a command line that wants a wrapper script; the
@@ -247,6 +297,12 @@ pub(super) fn validate(path: &str, services: &[App]) -> Result<(), ConfigError> 
             "apps.reachable_from",
             "network",
         )?;
+        let databases: Vec<Spanned<String>> = service
+            .databases
+            .iter()
+            .map(|database| database.name.clone())
+            .collect();
+        super::once(path, &databases, "apps.databases.name", "database")?;
     }
     Ok(())
 }

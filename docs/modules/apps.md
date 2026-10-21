@@ -43,6 +43,7 @@ does not speak HTTP -- a database, a message broker -- says
 | `apps[].subvolume` | subvolume name | none | no | A subvolume declared under `storage.pools[].subvolumes` **with no `mount`**, to keep the state on: atomos mounts it at `/var/lib/<name>` (`/var/lib/private/<name>` with no `user`, where systemd keeps a made-up user's state) and systemd lays the directory out for whoever the service runs as. Gives the state directory, so `state: true` beside it says nothing more (Q-093) |
 | `apps[].user` | string | none | no | A service user declared under `users` with `service: true`, by name. Absent, systemd invents a user for the life of the service |
 | `apps[].runtime` | `java`, `node` or `dotnet` | none | no | The runtime the program is, when it is one that compiles while it runs. Such a service has `MemoryDenyWriteExecute` lifted and nothing else ([below](#hardening)) |
+| `apps[].databases` | list | `[]` | no | Databases of the machine's PostgreSQL it uses (Q-214, Q-216), each a `name` the `postgres` block declares and an `access`, `write` -- the default, working as the database's owner -- or `read`. Needs a `user`: it reaches the server as that account, by `peer` ([`postgres`](postgres.md)) |
 
 How the fields become the unit:
 
@@ -50,13 +51,14 @@ How the fields become the unit:
 | --- | --- |
 | `description` | `Description=`, with `%` escaped |
 | `command` | `ExecStart=`, one word at a time, each escaped so that systemd hands the program exactly that word — `%` is not a specifier |
-| `isolated: true` | `PrivateNetwork=yes` and `RestrictAddressFamilies=none` |
+| `isolated: true` | `PrivateNetwork=yes` and `RestrictAddressFamilies=none`; with `databases`, `RestrictAddressFamilies=AF_UNIX`, which the database's socket needs, and still no network |
 | `isolated: false` | `RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6` |
 | `state: true`, or `subvolume` | `StateDirectory=<name>` |
 | `subvolume` | `RequiresMountsFor=<the state directory>`, so the service starts once its subvolume is mounted |
 | `user` absent | `DynamicUser=yes` |
 | `port` | `Environment=PORT=<port>`, and for a site `Environment=HOST=127.0.0.1` (Q-208): where most web frameworks read where to listen; a program that reads its own configuration instead is not harmed by them |
 | `user: <account>` | `User=<account>` and `Group=<account>` |
+| `databases` | `Environment=DATABASE_URL=postgresql://<account>@localhost/<database>?host=/run/postgresql`, `PGDATABASE`, `PGHOST` and `PGUSER` -- with several, `DATABASE_URL_<NAME>` for each and no plain one (Q-214) -- and `After=`/`Wants=atomos-postgresql-databases.service`, which gives its role what it uses |
 | — | `Type=simple`, `Restart=on-failure`, `WantedBy=multi-user.target`, and the baseline below |
 
 `proxied` and `reachable_from` are not in the unit at all: the firewall
@@ -155,6 +157,7 @@ apps:
 | `apps:temporary/<name>` | L3 | Inside the running service's own mount namespace, by `nsenter`: `/tmp`, `/var/tmp` and `/dev/shm` are each on a tmpfs of nine or ten percent of `MemTotal` — the machine's own are half of it. Broken by a drop-in that gives it the machine's back, `PrivateTmp=yes` and no `TemporaryFileSystem`, and a restart |
 | `apps:hardened/<name>` | L2 | `systemctl show` for every property of the baseline but the system call filter, compared whole | systemd applied the baseline to the unit it runs, not only that the file says it. For a service with `runtime`, the same with `MemoryDenyWriteExecute=no`: the exception lifted one directive and nothing else moved |
 | `apps:told/<name>` | L3 | The running process holds `PORT=<port>`, and for a site `HOST=127.0.0.1`, in its environment -- `/proc/<its pid>/environ` | What the app was handed, not what the unit says it would be. Broken by a drop-in telling it another port, and the app started anew |
+| `apps:given/<name>` | L3 | The running process holds its databases' URLs, `PGHOST` and `PGUSER` in its environment | Where it was told its databases are. Only with `databases`; broken by a drop-in telling it another URL. What it may do there is [`postgres`](postgres.md)'s to claim |
 | `apps:running/<name>` | L3 | `systemctl show --property=ActiveState <name>.service` says `ActiveState=active` | The machine did it, rather than a file saying it would. The whole `ActiveState=active` rather than the word `active`, which is also inside `inactive` |
 | `apps:runs_as/<name>` | L3 | `systemctl show --property=User` says `User=<user>` | The account was applied, not only written — a `User=` that was not is a service running as `root`. Only with `user` |
 | `apps:isolated/<name>` | L3 | `systemctl show --property=PrivateNetwork` does **not** say `no` | The service has no network. Only with `isolated: true` |

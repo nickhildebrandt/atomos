@@ -82,6 +82,10 @@ const DATABASES: &str = "databases";
 /// The step's input that names the pool the data is kept on.
 const KEPT: &str = "kept_on";
 
+/// The step's input that names what each app is given: its role, the
+/// database and `read` or `write`, a line each.
+const CONNECTORS: &str = "connectors";
+
 /// The module.
 #[derive(Debug)]
 pub struct Postgres;
@@ -122,6 +126,21 @@ impl Module for Postgres {
         )
         .declared("postgres", atomos_config::schema::at(block))
         .with(DATABASES, names.join("\n"));
+        let connectors: Vec<String> = config
+            .apps
+            .iter()
+            .flat_map(|app| {
+                app.databases.iter().map(move |used| {
+                    let access = if used.writes() { "write" } else { "read" };
+                    format!("{}\t{}\t{access}", app.account(), used.name.value)
+                })
+            })
+            .collect();
+        let step = if connectors.is_empty() {
+            step
+        } else {
+            step.with(CONNECTORS, connectors.join("\n"))
+        };
         Ok(vec![match config.postgres_pool() {
             Some(pool) => step.with(KEPT, pool.name.value.clone()),
             None => step,
@@ -185,7 +204,14 @@ impl Module for Postgres {
             build.image,
             &SystemFile {
                 path: DECLARED.to_owned(),
-                contents: declared(&databases),
+                contents: declared(
+                    &databases,
+                    &step
+                        .inputs
+                        .get(CONNECTORS)
+                        .map(|lines| lines.lines().filter_map(connector).collect::<Vec<_>>())
+                        .unwrap_or_default(),
+                ),
                 because: "the databases postgres.databases declares, each with the role that \
                           owns it"
                     .to_owned(),
@@ -338,9 +364,19 @@ fn cluster(major: u32) -> String {
     )
 }
 
+/// One line of the connectors' input: the role, the database, and whether
+/// it writes.
+fn connector(line: &str) -> Option<(&str, &str, bool)> {
+    let mut fields = line.split('\t');
+    let (role, database, access) = (fields.next()?, fields.next()?, fields.next()?);
+    Some((role, database, access == "write"))
+}
+
 /// The databases and their owners, made where missing, at every boot; no
-/// database open to every role, and nothing ever dropped.
-fn declared(databases: &[&str]) -> String {
+/// database open to every role, and nothing ever dropped -- and each app's
+/// role, given what it uses: a writer works as the database's owner (Q-216),
+/// a reader reads what is there and what the owner makes there after.
+fn declared(databases: &[&str], connectors: &[(&str, &str, bool)]) -> String {
     let mut out = String::from(
         "-- Written by atomos: the databases postgres.databases declares (Q-141).\n\
          -- Changes here are replaced on the next build; change the configuration instead.\n\
@@ -357,6 +393,34 @@ fn declared(databases: &[&str]) -> String {
              \x20 WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = '{name}')\\gexec\n\
              REVOKE ALL ON DATABASE \"{name}\" FROM PUBLIC;\n"
         );
+    }
+    for (role, database, writes) in connectors {
+        let owner = format!("{database}_owner");
+        let _ = write!(
+            out,
+            "\n-- {role}, an app's account, {} {database}.\n\
+             SELECT format('CREATE ROLE %I LOGIN', '{role}')\n\
+             \x20 WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = '{role}')\\gexec\n\
+             GRANT CONNECT ON DATABASE \"{database}\" TO \"{role}\";\n",
+            if *writes { "writing" } else { "reading" }
+        );
+        if *writes {
+            let _ = write!(
+                out,
+                "GRANT \"{owner}\" TO \"{role}\";\n\
+                 ALTER ROLE \"{role}\" IN DATABASE \"{database}\" SET role = '{owner}';\n"
+            );
+        } else {
+            let _ = write!(
+                out,
+                "\\connect {database}\n\
+                 GRANT USAGE ON SCHEMA public TO \"{role}\";\n\
+                 GRANT SELECT ON ALL TABLES IN SCHEMA public TO \"{role}\";\n\
+                 ALTER DEFAULT PRIVILEGES FOR ROLE \"{owner}\" IN SCHEMA public GRANT SELECT ON \
+                 TABLES TO \"{role}\";\n\
+                 \\connect postgres\n"
+            );
+        }
     }
     out
 }
@@ -447,7 +511,7 @@ mod tests {
 
     #[test]
     fn each_database_is_made_where_missing_and_closed_to_every_role() {
-        let sql = declared(&["wiki", "shop"]);
+        let sql = declared(&["wiki", "shop"], &[]);
         for line in [
             "WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'wiki_owner')\\gexec\n",
             "SELECT format('CREATE DATABASE %I OWNER %I', 'shop', 'shop_owner')\n",

@@ -124,11 +124,11 @@ pub const SITES_EXPOSURE: u32 = 20;
 
 /// The ceiling for PostgreSQL's server, `atomos-postgresql` (Q-141), in
 /// tenths: a unit of atomos's own, written through the unit module and so
-/// under its baseline, scoring 1.4 -- the account `postgres`, on local
-/// sockets alone, writing its data area and its socket's directory alone.
-/// 1.8 leaves the room a systemd update moving a weight needs, as the other
-/// ceilings do.
-pub const DATABASE_EXPOSURE: u32 = 18;
+/// under its baseline, scoring 0.9 -- the account `postgres`, in a network
+/// namespace of its own on local sockets alone, writing its data area and
+/// its socket's directory alone. 1.2 leaves the room a systemd update moving
+/// a weight needs, as the keyring's does from the same score.
+pub const DATABASE_EXPOSURE: u32 = 12;
 
 /// The services that run as their packages ship them, each with why (Q-091).
 ///

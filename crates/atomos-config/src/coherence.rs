@@ -30,6 +30,7 @@ mod kiosk;
 mod mounts;
 mod network;
 mod ports;
+mod postgres;
 mod sites;
 mod state;
 mod tests;
@@ -88,6 +89,7 @@ pub(crate) fn validate(path: &str, config: &Config) -> Result<(), ConfigError> {
     a_reachable_service_says_on_which_port(path, config)?;
     services_reach_declared_networks(path, config)?;
     tests::validate(path, config)?;
+    postgres::validate(path, config)?;
     exposure::validate(path, config)?;
     // After the networks a service names are known to be this machine's and
     // not the public one, which sites are told apart by.

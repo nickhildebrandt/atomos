@@ -295,6 +295,7 @@ const ROWS: &[Row] = &[
         id: "postgres",
         oracle: Tests(&[
             "postgresql_reads_what_the_build_writes_and_declares_each_database",
+            "each_app_works_in_its_database_as_it_is_given",
             "systemd_analyze_scores_the_server_under_its_ceiling",
         ]),
         scenario: Tests(&["atomos_test_opens_a_copy_of_the_vault_and_never_the_operator_s"]),

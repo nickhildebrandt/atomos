@@ -69,7 +69,7 @@ and is pulled in by nothing. A caller then says what the service needs:
 | `user` | `Dynamic`, or `Fixed(name)` for an account another module created. There is no `root` |
 | `restart` | `Never`, `Always` or `OnFailure` |
 | `working_directory`, `environment` | `WorkingDirectory=`, one `Environment=` per variable |
-| `network` | `None` (a namespace of its own), `Unix` (local sockets) or `Internet` |
+| `network` | `None` (a namespace of its own, and no socket at all), `Unix` (a namespace of its own, and the sockets bound to paths, which are reached across it) or `Internet` |
 | `netlink` | Whether it asks the kernel over netlink — an interface's addresses, and each change of them — which adds `AF_NETLINK` to whatever the network allows |
 | `credentials` | One `LoadCredential=` each: a name, and the file or socket systemd reads it from into the unit's own credential directory as it starts it — the keyring's socket for a secret the vault holds ([decision 0033](../decisions/0033-the-runtime-vault.md)) |
 | `environment` | One `Environment=` each: a variable's name, and a value of one word with no quote, backslash, `$` or `%` in it — never a secret, which a credential is for |
@@ -160,7 +160,9 @@ under a comment in the unit that says atomos decided them:
 
 - `RestrictAddressFamilies` is always written: `none` for a service that reaches
   nothing — empty rather than absent, because an absent directive allows
-  everything — and `PrivateNetwork=yes` with it.
+  everything — and `PrivateNetwork=yes` with it; `AF_UNIX` for one that
+  reaches local sockets alone, with `PrivateNetwork=yes` too, as a socket bound
+  to a path is reached across a network namespace.
 - `CapabilityBoundingSet` is always written, and empty unless something was
   granted; `AmbientCapabilities` appears only for what was. Grants are sorted
   and deduplicated, so one set is never written two ways.

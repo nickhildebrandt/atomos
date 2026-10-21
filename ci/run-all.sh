@@ -2049,6 +2049,8 @@ stage_mechanism() {
         # directory of the test's own: the server started on its configuration, the
         # databases declared twice (Q-141, Q-257).
         "atomos-modules:/usr/lib/postgresql/17/bin/initdb /usr/lib/postgresql/17/bin/postgres /usr/lib/postgresql/17/bin/psql:postgresql_reads_what_the_build_writes"
+        # And what each app is given there, each app's role logged in (Q-214, Q-216).
+        "atomos-modules:/usr/lib/postgresql/17/bin/initdb /usr/lib/postgresql/17/bin/postgres /usr/lib/postgresql/17/bin/psql:each_app_works_in_its_database"
         # And each site to the clients it is for, asked from an address of each
         # network and of the internet (Q-132).
         "atomos-modules:/usr/bin/caddy curl python3 ip unshare:caddy_keeps_each_site"

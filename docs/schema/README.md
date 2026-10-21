@@ -61,7 +61,7 @@ accident — which is how ports get left open.
 | `postgres` | map | **Planned, refused today.** `version`, `databases` |
 | `web_apps` | list | **Planned, refused today.** `name`, `framework`, `source`, `domain`, `reachable_from` |
 | `containers` | list | **Planned, refused today.** `name`, `image`, `pod`, `reachable_from` |
-| `apps` | list | `name`, `description`, `command`, `isolated`, `state`, `user`, `runtime` for a program that compiles while it runs, and — when something reaches it — `port` and `reachable_from`, and `proxied: false` for one that does not speak HTTP: every other port is a site, `<name>.<domain>` on 443 through Caddy (Q-161), with a certificate of the internal CA or, by `certificate: public`, of Let's Encrypt's |
+| `apps` | list | `name`, `description`, `command`, `isolated`, `state`, `user`, `runtime` for a program that compiles while it runs, `databases` it uses of the machine's PostgreSQL, and — when something reaches it — `port` and `reachable_from`, and `proxied: false` for one that does not speak HTTP: every other port is a site, `<name>.<domain>` on 443 through Caddy (Q-161), with a certificate of the internal CA or, by `certificate: public`, of Let's Encrypt's |
 | `exposure` | map | `apps`: what the internet reaches besides WireGuard, by name -- a site on 443 and 80, a port opened as it is on that port. Each warns. Absent means nothing ([what the internet reaches](#what-the-internet-reaches)) |
 | `ssh` | map | `reachable_from`, and `users` with a declared key source. Absent means SSH is off |
 | `wireguard` | list | **Built.** Accesses, each joining one network this machine runs: `network`, `port` (default 51820), and `peers` — `name`, `address`, `key` (the device's public key, or `generate`), `tunnel` (`split` by default, or `full`, which needs a way out) ([WireGuard](#wireguard-joins-a-network-it-never-makes-one)) |
@@ -835,8 +835,45 @@ port; whoever connects is the role of the account it runs as (`peer`). Each
 database is owned by `<name>_owner`, a role that logs in as nobody, and open
 to no other role; it is made at the first boot that lacks it, and never
 dropped. The data is kept on the first pool; a machine with none keeps it in
-memory, and the build warns (`databases-in-memory`). How an app is given a
-database is next ([the module](../modules/postgres.md)).
+memory, and the build warns (`databases-in-memory`).
+
+An app names the databases it uses, and reaches them as the account it runs
+as -- one of its own, which the server's `peer` check names:
+
+```yaml
+name: notes
+target: vm
+users:
+  - name: keeper
+    service: true
+postgres:
+  databases:
+    - name: notes
+apps:
+  - name: notekeeper
+    description: Keeps the notes
+    command: /usr/bin/sleep infinity
+    isolated: true
+    user: keeper
+    databases:
+      - name: notes          # access: write, the default
+storage:
+  pools:
+    - name: data
+      disks: 1
+      enforce_integrity: false
+      subvolumes:
+        - name: srv
+          mount: /srv
+vm:
+  pools:
+    data: 4GiB
+```
+
+A writer works as the database's owner; one that says `access: read` reads
+what is there and what is made there after. Each is told where in its
+environment: `DATABASE_URL`, over the socket, and libpq's `PGHOST`, `PGUSER`
+and `PGDATABASE` ([the module](../modules/postgres.md)).
 
 ## DynDNS keeps the domain pointing at the machine
 

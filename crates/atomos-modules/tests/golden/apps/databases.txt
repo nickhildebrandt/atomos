@@ -1,0 +1,102 @@
+== /etc/systemd/system/multi-user.target.wants/notekeeper.service  link to ../notekeeper.service, 0777, 0:0
+== /etc/systemd/system/multi-user.target.wants/noteseer.service  link to ../noteseer.service, 0777, 0:0
+== /etc/systemd/system/notekeeper.service  file, 0644, 0:0
+# Written by atomos: the notekeeper service.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=Keeps the notes
+Wants=atomos-postgresql-databases.service
+After=atomos-postgresql-databases.service
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/sleep infinity
+Restart=on-failure
+User=keeper
+Group=keeper
+Environment=DATABASE_URL=postgresql://keeper@localhost/notes?host=/run/postgresql
+Environment=PGDATABASE=notes
+Environment=PGHOST=/run/postgresql
+Environment=PGUSER=keeper
+
+# Decided by atomos, not by the service (§12).
+PrivateNetwork=yes
+RestrictAddressFamilies=AF_UNIX
+CapabilityBoundingSet=
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=disconnected
+TemporaryFileSystem=/dev/shm:mode=1777
+ProtectProc=invisible
+ProcSubset=pid
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RemoveIPC=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+MemoryDenyWriteExecute=yes
+UMask=0077
+DevicePolicy=closed
+
+[Install]
+WantedBy=multi-user.target
+== /etc/systemd/system/noteseer.service  file, 0644, 0:0
+# Written by atomos: the noteseer service.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=Reads the notes
+Wants=atomos-postgresql-databases.service
+After=atomos-postgresql-databases.service
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/sleep infinity
+Restart=on-failure
+User=seer
+Group=seer
+Environment=DATABASE_URL_ARCHIVE=postgresql://seer@localhost/archive?host=/run/postgresql
+Environment=DATABASE_URL_NOTES=postgresql://seer@localhost/notes?host=/run/postgresql
+Environment=PGHOST=/run/postgresql
+Environment=PGUSER=seer
+
+# Decided by atomos, not by the service (§12).
+PrivateNetwork=yes
+RestrictAddressFamilies=AF_UNIX
+CapabilityBoundingSet=
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=disconnected
+TemporaryFileSystem=/dev/shm:mode=1777
+ProtectProc=invisible
+ProcSubset=pid
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RemoveIPC=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+MemoryDenyWriteExecute=yes
+UMask=0077
+DevicePolicy=closed
+
+[Install]
+WantedBy=multi-user.target

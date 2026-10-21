@@ -139,7 +139,7 @@ fn a_service_that_reaches_nothing_gets_a_network_of_its_own() {
 fn what_a_service_may_reach_decides_the_families_it_may_open() {
     for (network, families, private) in [
         (Network::None, "none", true),
-        (Network::Unix, "AF_UNIX", false),
+        (Network::Unix, "AF_UNIX", true),
         (Network::Internet, "AF_UNIX AF_INET AF_INET6", false),
     ] {
         let rendered = directives(&unit_of(&plain().reaching(network)));

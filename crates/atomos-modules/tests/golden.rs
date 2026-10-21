@@ -121,6 +121,20 @@ fn postgres() {
                 subvolumes:\n        - name: srv\n          mount: /srv\nvm:\n  pools:\n    \
                 data: 1GiB\n";
     built(kept).golden("postgres", "postgres/kept");
+    // And two apps of one database, one writing, one reading, each told
+    // where it is.
+    let used = "name: gw\nusers:\n  - name: keeper\n    service: true\n  - name: seer\n    \
+                service: true\npostgres:\n  databases:\n    - name: notes\n    - name: \
+                archive\napps:\n  - name: notekeeper\n    description: Keeps the notes\n    \
+                command: /usr/bin/sleep infinity\n    isolated: true\n    user: keeper\n    \
+                databases:\n      - name: notes\n  - name: noteseer\n    description: Reads \
+                the notes\n    command: /usr/bin/sleep infinity\n    isolated: true\n    user: \
+                seer\n    databases:\n      - name: notes\n        access: read\n      - name: \
+                archive\nacknowledge:\n  - warning: databases-in-memory\n    because: a test \
+                bench, which begins empty\n";
+    let built = built(used);
+    built.golden("postgres", "postgres/apps");
+    built.golden("apps", "apps/databases");
 }
 
 #[test]
