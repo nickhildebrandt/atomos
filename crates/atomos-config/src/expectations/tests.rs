@@ -28,7 +28,11 @@ const AN_OPERATORS_COMMAND: &str = "an operator's test of a command: it says wha
 
 /// Every test of the block, a claim each.
 pub(super) fn derive(config: &Config) -> Vec<Expectation> {
-    config.tests.iter().filter_map(claimed).collect()
+    config
+        .tests
+        .iter()
+        .filter_map(|test| claimed(config, test))
+        .collect()
 }
 
 /// A claim as a kind makes it: the field it is written under and its line,
@@ -37,11 +41,11 @@ type Made = (&'static str, u64, Level, Check, Breaker);
 
 /// One test's claim, for a test with its one kind -- which the check holds
 /// every test to.
-fn claimed(test: &Test) -> Option<Expectation> {
+fn claimed(config: &Config, test: &Test) -> Option<Expectation> {
     let not = test.negated();
     let kind = test.kind()?;
     let (field, line, level, check, breaker) = if kind.from_outside().is_some() {
-        from_outside(test, kind, not)?
+        from_outside(config, test, kind, not)?
     } else {
         of_itself(test, kind, not)?
     };
@@ -100,14 +104,7 @@ fn of_itself(test: &Test, kind: Kind<'_>, not: bool) -> Option<Made> {
             unit.defined.line(),
             Level::Three,
             active(&unit.value, not),
-            {
-                let (stop, start) = (
-                    format!("systemctl stop {}", super::quoted(&unit.value)),
-                    format!("systemctl start {}", super::quoted(&unit.value)),
-                );
-                let (breaks, mends) = if not { (start, stop) } else { (stop, start) };
-                Breaker::Commands { breaks, mends }
-            },
+            started_otherwise(&unit.value, not),
         ),
         Kind::Process(process) => (
             "tests.process",
@@ -152,13 +149,16 @@ fn of_itself(test: &Test, kind: Kind<'_>, not: bool) -> Option<Made> {
         | Kind::Http(..)
         | Kind::Tls(_)
         | Kind::Ntp(_)
-        | Kind::Dhcp(_) => return None,
+        | Kind::Dhcp(_)
+        | Kind::Exposed(_)
+        | Kind::Encrypted(_)
+        | Kind::Audit(_) => return None,
     })
 }
 
 /// The claim of a kind the prober asks from outside, from the network the
 /// test's `from` names.
-fn from_outside(test: &Test, kind: Kind<'_>, not: bool) -> Option<Made> {
+fn from_outside(config: &Config, test: &Test, kind: Kind<'_>, not: bool) -> Option<Made> {
     Some(match kind {
         Kind::Port(written) => {
             let (network, on) = (from(test)?, test.asked_at()?.value.clone());
@@ -230,6 +230,9 @@ fn from_outside(test: &Test, kind: Kind<'_>, not: bool) -> Option<Made> {
             ),
         ),
         Kind::Tls(_) | Kind::Ntp(_) | Kind::Dhcp(_) => return served(test, kind, not),
+        Kind::Exposed(_) | Kind::Encrypted(_) | Kind::Audit(_) => {
+            return secured(config, test, kind, not);
+        }
         Kind::Command(_)
         | Kind::File(..)
         | Kind::Directory(_)
@@ -309,7 +312,91 @@ fn served(test: &Test, kind: Kind<'_>, not: bool) -> Option<Made> {
         | Kind::Route(..)
         | Kind::Ping(_)
         | Kind::Resolves(_)
-        | Kind::Http(..) => return None,
+        | Kind::Http(..)
+        | Kind::Exposed(_)
+        | Kind::Encrypted(_)
+        | Kind::Audit(_) => return None,
+    })
+}
+
+/// The claim of a kind the prober asks of the machine's security: what
+/// answers at all, what speaks TLS, and what an auditor finds.
+fn secured(config: &Config, test: &Test, kind: Kind<'_>, not: bool) -> Option<Made> {
+    let (network, on) = (from(test)?, test.asked_at()?.value.clone());
+    Some(match kind {
+        Kind::Exposed(ports) => (
+            "tests.exposed",
+            ports.defined.line(),
+            Level::Four,
+            Check::Exposed {
+                network,
+                on,
+                ports: ports
+                    .value
+                    .iter()
+                    .map(|port| parse_port(&port.value))
+                    .collect::<Option<_>>()?,
+                answered: !not,
+            },
+            Breaker::OfItsKind,
+        ),
+        Kind::Encrypted(port) => (
+            "tests.encrypted",
+            port.defined.line(),
+            Level::Four,
+            Check::Encrypted {
+                network,
+                on,
+                port: parse_port(&port.value)?,
+                answered: !not,
+            },
+            unless_turned(
+                not,
+                "a port that is to answer in the clear, which nothing here can make so without \
+                 serving it itself",
+            ),
+        ),
+        Kind::Audit(target) => (
+            "tests.audit",
+            target.defined.line(),
+            Level::Four,
+            Check::Audited {
+                network,
+                on,
+                target: target.value.clone(),
+                answered: !not,
+            },
+            match (not, target.value.as_str()) {
+                (false, "ssh") => super::ssh::audit_broken(),
+                (false, name) => {
+                    super::sites::audit_broken(config, name).unwrap_or(Breaker::Unbreakable(
+                        "a site this configuration does not serve, which nothing here knows how \
+                         to make weaker",
+                    ))
+                }
+                (true, _) => Breaker::Unbreakable(
+                    "an audit that is to find something, which nothing here can make the \
+                     machine weaker for",
+                ),
+            },
+        ),
+        Kind::Command(_)
+        | Kind::File(..)
+        | Kind::Directory(_)
+        | Kind::Mount(_)
+        | Kind::Unit(_)
+        | Kind::Process(_)
+        | Kind::Sysctl(..)
+        | Kind::Kernel(_)
+        | Kind::User(_)
+        | Kind::Port(_)
+        | Kind::Route(..)
+        | Kind::Ping(_)
+        | Kind::Resolves(_)
+        | Kind::Http(..)
+        | Kind::Tls(_)
+        | Kind::Ntp(_)
+        | Kind::Dhcp(_) => return None,
     })
 }
 
@@ -455,6 +542,17 @@ fn file_breaker(name: &str, path: &str, contains: Option<&str>, not: bool) -> Br
             }
         }
     }
+}
+
+/// How a unit's test is broken: the unit stopped -- or, where it is not to
+/// be active, started -- and put back.
+fn started_otherwise(unit: &str, not: bool) -> Breaker {
+    let (stop, start) = (
+        format!("systemctl stop {}", super::quoted(unit)),
+        format!("systemctl start {}", super::quoted(unit)),
+    );
+    let (breaks, mends) = if not { (start, stop) } else { (stop, start) };
+    Breaker::Commands { breaks, mends }
 }
 
 /// A unit active, or not.

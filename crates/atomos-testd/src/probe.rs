@@ -817,6 +817,113 @@ fn curl_asking<'a>(
     argv
 }
 
+/// The UDP ports scanned beside those a test names: the ones a service
+/// answers on that a scanner can tell answering -- the resolver, DHCP, TFTP,
+/// the clock, `NetBIOS`, SNMP, IKE, syslog, RIP, `OpenVPN`, SSDP, `IPsec`
+/// over NAT, SIP, mDNS, memcached, `WireGuard`'s default.
+const UDP_SCANNED: [u16; 17] = [
+    53, 67, 69, 123, 137, 138, 161, 500, 514, 520, 1194, 1900, 4500, 5060, 5353, 11211, 51820,
+];
+
+/// How long a scan of every port has: a machine that drops what it does not
+/// answer is scanned at the rate given, and each port asked twice.
+const SCANNING: Duration = Duration::from_mins(6);
+
+/// How nmap is asked which ports answer: `scans` -- `-sT`, `-sU` -- of the
+/// ports `spec` names at `target`, each asked twice at the rate given, its
+/// findings in the form a line each that the prober reads.
+fn nmap_scanning<'a>(scans: &[&'a str], spec: &'a str, target: &'a str) -> Vec<&'a str> {
+    let mut argv = vec!["nmap", "-n", "-Pn"];
+    argv.extend(scans);
+    argv.extend([
+        "-p",
+        spec,
+        "--max-retries",
+        "1",
+        "--min-rate",
+        "5000",
+        "--host-timeout",
+        "5m",
+        "-oG",
+        "-",
+        target,
+    ]);
+    argv
+}
+
+/// How OpenSSL's client is asked whether a port speaks TLS at all: its
+/// handshake, whatever the certificate -- naming a site nobody serves, so
+/// that a server that serves sites by their names answers with its alert,
+/// which is TLS all the same, rather than with nothing.
+fn s_client_speaking(connect: &str) -> [&str; 7] {
+    [
+        "openssl",
+        "s_client",
+        "-connect",
+        connect,
+        "-servername",
+        "atomos.invalid",
+        "-brief",
+    ]
+}
+
+/// What a port said to OpenSSL's client.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Spoke {
+    /// A handshake: it speaks TLS.
+    Tls,
+    /// A connection, and no handshake: it answers in the clear.
+    Clear,
+    /// No connection at all.
+    Nothing,
+}
+
+/// What a port spoke, from whether OpenSSL's client `worked` and what it
+/// `said`: a handshake, or a TLS alert in place of one -- a server refusing
+/// the name it was asked for -- or a connection it could not make, which it
+/// says so, or else the clear.
+fn spoke(worked: bool, said: &str) -> Spoke {
+    let alerted = said.contains("SSL alert number");
+    let unanswered = [
+        "connect:errno",
+        "Connection refused",
+        "No route to host",
+        "timed out",
+    ]
+    .iter()
+    .any(|word| said.contains(word));
+    match (worked || alerted, unanswered) {
+        (true, _) => Spoke::Tls,
+        (false, true) => Spoke::Nothing,
+        (false, false) => Spoke::Clear,
+    }
+}
+
+/// The ports nmap's greppable output says are open, `tcp/22`, in order.
+fn open_ports(greppable: &str) -> Vec<String> {
+    let mut open: Vec<String> = greppable
+        .lines()
+        .filter_map(|line| line.split_once("Ports: ").map(|(_, ports)| ports))
+        .flat_map(|ports| ports.split(", "))
+        .filter_map(|entry| {
+            let mut fields = entry.split('/');
+            let (number, state, protocol) = (fields.next()?, fields.next()?, fields.next()?);
+            (state == "open").then(|| format!("{protocol}/{}", number.trim()))
+        })
+        .collect();
+    open.sort();
+    open
+}
+
+/// Ports as a sentence names them: `none` for none.
+fn said_of(ports: &[String]) -> String {
+    if ports.is_empty() {
+        "none".to_owned()
+    } else {
+        ports.join(", ")
+    }
+}
+
 /// What the DHCP client runs once it is handed an address: says it, and
 /// takes it for nothing -- the namespace keeps the address it has.
 const HANDED_TO: &str = "#!/bin/sh\n[ \"$1\" = bound ] && echo \"handed $ip\"\nexit 0\n";
@@ -2080,6 +2187,9 @@ impl Prober {
             (kind @ ("leased" | "not-leased"), [network, within]) => {
                 self.handed(network, within, kind == "leased")
             }
+            ("exposed", [network, on, ports]) => self.scanned((network, on), ports, should),
+            ("encrypted", [network, on, port]) => self.spoken((network, on), port, should),
+            ("audited", [network, on, target]) => self.audited_by((network, on), target, should),
             _ => return None,
         })
     }
@@ -2344,6 +2454,119 @@ impl Prober {
             (None, true) => {
                 Answer::Failed(format!("nothing hands a client an address on {network}"))
             }
+        }
+    }
+
+    /// Whether the ports that answer at the machine's address on `on`, asked
+    /// from `network` -- every TCP port, and the UDP ones a scanner can tell
+    /// -- are `ports` and no others, or, where not `should`, none of them.
+    fn scanned(&self, (network, on): (&str, &str), ports: &str, should: bool) -> Answer {
+        let (from, address) = match self.approach(network, on) {
+            Ok(approached) => approached,
+            Err(why) => return Answer::Failed(format!("not asked: {why}")),
+        };
+        let listed: Vec<&str> = ports.split(',').filter(|port| *port != "-").collect();
+        let mut udp: Vec<u16> = listed
+            .iter()
+            .filter_map(|port| port.strip_prefix("udp/")?.parse().ok())
+            .chain(UDP_SCANNED)
+            .collect();
+        udp.sort_unstable();
+        udp.dedup();
+        let udp: Vec<String> = udp.iter().map(ToString::to_string).collect();
+        let spec = format!("T:1-65535,U:{}", udp.join(","));
+        let target = address.to_string();
+        let mut argv = vec!["ip", "netns", "exec", &from.namespace];
+        argv.extend(nmap_scanning(&["-sT", "-sU"], &spec, &target));
+        let printed = match output_within(&argv, SCANNING) {
+            Ok(ran) if ran.worked => ran.printed,
+            Ok(ran) => return Answer::Failed(format!("nmap failed: {}", ran.said.trim())),
+            Err(why) => return Answer::Failed(why),
+        };
+        let open = open_ports(&printed);
+        let asked = format!("at {address} from {network}");
+        if should {
+            let mut wanted: Vec<String> = listed.iter().map(|port| (*port).to_owned()).collect();
+            wanted.sort();
+            if open == wanted {
+                Answer::Ok
+            } else {
+                Answer::Failed(format!(
+                    "{} answer {asked}, where {} are to",
+                    said_of(&open),
+                    said_of(&wanted)
+                ))
+            }
+        } else {
+            let answering: Vec<String> = listed
+                .iter()
+                .filter(|port| open.iter().any(|open| open == *port))
+                .map(|port| (*port).to_owned())
+                .collect();
+            if answering.is_empty() {
+                Answer::Ok
+            } else {
+                Answer::Failed(format!("{} answer {asked}", answering.join(", ")))
+            }
+        }
+    }
+
+    /// Whether the TCP port `port` at the machine's address on `on`, asked
+    /// from `network`, speaks TLS -- whatever its certificate -- or, where
+    /// not `should`, answers in the clear. One that does not answer at all
+    /// is neither.
+    fn spoken(&self, (network, on): (&str, &str), port: &str, should: bool) -> Answer {
+        let (from, address) = match self.approach(network, on) {
+            Ok(approached) => approached,
+            Err(why) => return Answer::Failed(format!("not asked: {why}")),
+        };
+        let Some(number) = port.strip_prefix("tcp/") else {
+            return Answer::Failed(format!("not asked: {port:?} is no TCP port"));
+        };
+        let connect = format!("{address}:{number}");
+        let mut argv = vec!["ip", "netns", "exec", &from.namespace];
+        argv.extend(s_client_speaking(&connect));
+        let ran = match output_within(&argv, PATIENCE) {
+            Ok(ran) => ran,
+            Err(why) => return Answer::Failed(why),
+        };
+        let asked = format!("{port} at {address} from {network}");
+        match (should, spoke(ran.worked, &ran.said)) {
+            (true, Spoke::Tls) | (false, Spoke::Clear) => Answer::Ok,
+            (_, Spoke::Nothing) => Answer::Failed(format!("{asked} does not answer")),
+            (true, Spoke::Clear) => Answer::Failed(format!("{asked} answers in the clear")),
+            (false, Spoke::Tls) => Answer::Failed(format!("{asked} speaks TLS")),
+        }
+    }
+
+    /// Whether an auditor run from `network` against the machine's address
+    /// on `on` -- `ssh-audit` for `ssh`, `testssl.sh` for a site by its name,
+    /// trusting the roots the prober has -- finds nothing weak, or, where
+    /// not `should`, finds something. One that could not audit is neither.
+    fn audited_by(&self, (network, on): (&str, &str), target: &str, should: bool) -> Answer {
+        let (from, address) = match self.approach(network, on) {
+            Ok(approached) => approached,
+            Err(why) => return Answer::Failed(format!("not asked: {why}")),
+        };
+        let found = if target == "ssh" {
+            ssh_found(&from.namespace, address)
+        } else {
+            let roots = self.roots().ok();
+            tls_found(
+                &from.namespace,
+                address,
+                target,
+                roots.as_deref().map(Path::new),
+            )
+            .map(|counted| (!counted.is_empty()).then(|| counted.join("; ")))
+        };
+        match (should, found) {
+            (true, Ok(None)) | (false, Ok(Some(_))) => Answer::Ok,
+            (true, Ok(Some(found))) => Answer::Failed(found),
+            (false, Ok(None)) => Answer::Failed(format!(
+                "the audit of {target} at {address} from {network} found nothing"
+            )),
+            (_, Err(why)) => Answer::Failed(why),
         }
     }
 
@@ -2636,6 +2859,20 @@ fn audited(namespace: &str, address: Ipv4Addr) -> Answer {
     }
 }
 
+/// What `ssh-audit` finds of the SSH server at `address`, asked from inside
+/// `namespace`: nothing, or what it marked -- or, where it marked nothing
+/// and did not pass either, why it could not audit.
+fn ssh_found(namespace: &str, address: Ipv4Addr) -> Result<Option<String>, String> {
+    match audited(namespace, address) {
+        Answer::Ok => Ok(None),
+        Answer::Failed(found) if found.contains("[fail]") || found.contains("[warn]") => {
+            Ok(Some(found))
+        }
+        Answer::Failed(why) => Err(why),
+        other => Err(format!("ssh-audit: {}", other.detail())),
+    }
+}
+
 /// The `index`th device's tunnel: its interface made in the namespace
 /// `public`, where the machine is reached at `at`, as its file says, and moved
 /// into a namespace of the device's own, with its address and its routes --
@@ -2811,10 +3048,25 @@ const AUDITING: Duration = Duration::from_mins(5);
 /// answers for. A certificate about to end is not counted, as how long one
 /// lasts is the expiry watch's to say; one that has ended is.
 fn tls_audited(namespace: &str, address: Ipv4Addr, name: &str, root: Option<&Path>) -> Answer {
-    let directory = Path::new(RUN).join("audits");
-    if let Err(error) = std::fs::create_dir_all(&directory) {
-        return Answer::Failed(format!("{}: {error}", directory.display()));
+    match tls_found(namespace, address, name, root) {
+        Ok(counted) if counted.is_empty() => Answer::Ok,
+        Ok(counted) => Answer::Failed(counted.join("; ")),
+        Err(why) => Answer::Failed(why),
     }
+}
+
+/// What `testssl.sh` finds of the site `name` at `address`, asked from
+/// inside `namespace` by `root` where it was handed one: each finding it
+/// counts -- none where it found none -- or why it did not finish.
+fn tls_found(
+    namespace: &str,
+    address: Ipv4Addr,
+    name: &str,
+    root: Option<&Path>,
+) -> Result<Vec<String>, String> {
+    let directory = Path::new(RUN).join("audits");
+    std::fs::create_dir_all(&directory)
+        .map_err(|error| format!("{}: {error}", directory.display()))?;
     let csv = directory.join(format!("{name}.csv"));
     let target = address.to_string();
     let url = format!("https://{name}/");
@@ -2853,18 +3105,13 @@ fn tls_audited(namespace: &str, address: Ipv4Addr, name: &str, root: Option<&Pat
         argv.extend(["--add-ca", root]);
     }
     argv.push(&url);
-    let ran = match output_within(&argv, AUDITING) {
-        Ok(ran) => ran,
-        Err(why) => return Answer::Failed(why),
-    };
+    let ran = output_within(&argv, AUDITING)?;
     let found = std::fs::read_to_string(&csv).unwrap_or_default();
     let counted = tls_findings(&found, root.is_some());
-    if !counted.is_empty() {
-        Answer::Failed(counted.join("; "))
-    } else if ran.worked {
-        Answer::Ok
+    if !counted.is_empty() || ran.worked {
+        Ok(counted)
     } else {
-        Answer::Failed(format!(
+        Err(format!(
             "testssl.sh did not finish: {}",
             ran.said
                 .lines()
@@ -3117,10 +3364,132 @@ mod tests {
     use std::net::Ipv4Addr;
 
     use super::{
-        Address, HANDED_TO, Stand, Wire, beside, curl_asking, devices, dug, findings, listen,
-        networks, open_in, page_said, plan, port, range_of, replied, s_client_asking, tls_findings,
-        wires,
+        Address, HANDED_TO, Spoke, Stand, Wire, beside, curl_asking, devices, dug, findings,
+        listen, networks, nmap_scanning, open_in, open_ports, page_said, plan, port, range_of,
+        replied, s_client_asking, s_client_speaking, spoke, tls_findings, wires,
     };
+
+    #[test]
+    fn the_open_ports_are_read_from_what_nmap_greps() {
+        let greppable = "# Nmap 7.95 scan\n\
+            Host: 192.168.10.1 ()\tStatus: Up\n\
+            Host: 192.168.10.1 ()\tPorts: 22/open/tcp//ssh///, 443/open/tcp//https///, \
+            53/open/udp//domain///, 69/open|filtered/udp//tftp///, 23/closed/tcp//telnet///\t\
+            Ignored State: filtered (65530)\n";
+        assert_eq!(open_ports(greppable), ["tcp/22", "tcp/443", "udp/53"]);
+        assert_eq!(
+            open_ports("Host: 10.0.0.1 ()\tStatus: Up\n"),
+            Vec::<String>::new()
+        );
+    }
+
+    #[test]
+    #[ignore = "an oracle: needs nmap, openssl and busybox, and the mechanism stage runs it"]
+    fn the_ports_are_asked_as_nmap_and_openssl_answer() {
+        // The prober's own arguments: nmap finds the port a server answers
+        // on and not the one nothing does; OpenSSL's client tells TLS from
+        // the clear, and both from nothing at all.
+        let at = std::env::temp_dir().join(format!("atomos-spoken-{}", std::process::id()));
+        std::fs::create_dir_all(&at).expect("a directory");
+        let free = || {
+            std::net::TcpListener::bind("127.0.0.1:0")
+                .and_then(|listener| listener.local_addr())
+                .expect("a free port")
+                .port()
+        };
+        let (clear, tls, named, nothing) = (free(), free(), free(), free());
+        let (certificate, key) = (at.join("site.pem"), at.join("site.key"));
+        let made = std::process::Command::new("openssl")
+            .args([
+                "req",
+                "-x509",
+                "-newkey",
+                "ec",
+                "-pkeyopt",
+                "ec_paramgen_curve:P-256",
+            ])
+            .args(["-nodes", "-days", "1", "-subj", "/CN=site.example"])
+            .arg("-keyout")
+            .arg(&key)
+            .arg("-out")
+            .arg(&certificate)
+            .output()
+            .expect("openssl runs");
+        assert!(made.status.success());
+        let mut servers = [
+            std::process::Command::new("busybox")
+                .args(["httpd", "-f", "-p", &format!("127.0.0.1:{clear}"), "-h"])
+                .arg(&at)
+                .spawn()
+                .expect("busybox's httpd runs"),
+            std::process::Command::new("openssl")
+                .args([
+                    "s_server",
+                    "-www",
+                    "-accept",
+                    &format!("127.0.0.1:{tls}"),
+                    "-cert",
+                ])
+                .arg(&certificate)
+                .arg("-key")
+                .arg(&key)
+                .stdin(std::process::Stdio::null())
+                .stdout(std::process::Stdio::null())
+                .stderr(std::process::Stdio::null())
+                .spawn()
+                .expect("openssl's server runs"),
+            // One that serves a site by its name and refuses any other, as
+            // Caddy does: with an alert.
+            std::process::Command::new("openssl")
+                .args(["s_server", "-www", "-accept", &format!("127.0.0.1:{named}")])
+                .args(["-servername", "site.example", "-servername_fatal", "-cert"])
+                .arg(&certificate)
+                .arg("-key")
+                .arg(&key)
+                .arg("-cert2")
+                .arg(&certificate)
+                .arg("-key2")
+                .arg(&key)
+                .stdin(std::process::Stdio::null())
+                .stdout(std::process::Stdio::null())
+                .stderr(std::process::Stdio::null())
+                .spawn()
+                .expect("openssl's server runs"),
+        ];
+        std::thread::sleep(std::time::Duration::from_millis(500));
+        let spec = format!("T:{clear},{nothing}");
+        let argv = nmap_scanning(&["-sT"], &spec, "127.0.0.1");
+        let scanned = std::process::Command::new(argv[0])
+            .args(&argv[1..])
+            .output()
+            .expect("nmap runs");
+        let spoken = |port: u16| {
+            let connect = format!("127.0.0.1:{port}");
+            let argv = s_client_speaking(&connect);
+            let out = std::process::Command::new(argv[0])
+                .args(&argv[1..])
+                .stdin(std::process::Stdio::null())
+                .output()
+                .expect("openssl's client runs");
+            let said = String::from_utf8_lossy(&out.stdout).into_owned()
+                + &String::from_utf8_lossy(&out.stderr);
+            spoke(out.status.success(), &said)
+        };
+        let heard = [spoken(tls), spoken(named), spoken(clear), spoken(nothing)];
+        for server in &mut servers {
+            let _ = server.kill();
+            let _ = server.wait();
+        }
+        let _ = std::fs::remove_dir_all(&at);
+        assert_eq!(
+            open_ports(&String::from_utf8_lossy(&scanned.stdout)),
+            [format!("tcp/{clear}")]
+        );
+        assert_eq!(
+            heard,
+            [Spoke::Tls, Spoke::Tls, Spoke::Clear, Spoke::Nothing]
+        );
+    }
 
     #[test]
     fn an_address_handed_out_is_within_any_a_range_or_a_network() {

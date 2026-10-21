@@ -5380,6 +5380,59 @@ fn an_operators_certificate_clock_and_address_are_the_prober_s_claims() {
 }
 
 #[test]
+fn an_operators_security_tests_are_asked_as_a_stranger_asks() {
+    use atomos_config::schema::Port;
+    let claim = |block: &str| outside_claim(block, "t");
+    let exposed = claim("  - name: t\n    exposed: [tcp/443, udp/51820]\n    from: uplink\n");
+    assert_eq!(
+        exposed.check,
+        Check::Exposed {
+            network: "uplink".to_owned(),
+            on: "uplink".to_owned(),
+            ports: vec![Port::tcp(443), Port::udp(51820)],
+            answered: true
+        }
+    );
+    assert_eq!(
+        (exposed.origin.field.as_str(), &exposed.breaker),
+        ("tests.exposed", &Breaker::OfItsKind)
+    );
+    assert!(matches!(
+        claim("  - name: t\n    exposed: []\n    from: uplink\n").check,
+        Check::Exposed { ref ports, answered: true, .. } if ports.is_empty()
+    ));
+    let clear = claim("  - name: t\n    encrypted: tcp/8080\n    from: lan\n    not: true\n");
+    assert_eq!(
+        clear.check,
+        Check::Encrypted {
+            network: "lan".to_owned(),
+            on: "lan".to_owned(),
+            port: Port::tcp(8080),
+            answered: false
+        }
+    );
+    assert!(matches!(clear.breaker, Breaker::Unbreakable(_)));
+    // An SSH server's audit broken as its own claim's is: a weak MAC
+    // offered first; a site this file does not serve, not at all.
+    let ssh = claim("  - name: t\n    audit: ssh\n    at: lan\n    from: dmz\n");
+    assert_eq!(
+        ssh.check,
+        Check::Audited {
+            network: "dmz".to_owned(),
+            on: "lan".to_owned(),
+            target: "ssh".to_owned(),
+            answered: true
+        }
+    );
+    assert!(
+        matches!(&ssh.breaker, Breaker::Commands { breaks, .. } if breaks.contains("hmac-sha1")),
+        "{ssh:?}"
+    );
+    let elsewhere = claim("  - name: t\n    audit: shop.example.net\n    from: lan\n");
+    assert!(matches!(elsewhere.breaker, Breaker::Unbreakable(_)));
+}
+
+#[test]
 fn an_operators_command_runs_as_written_and_runs_out_of_time_failing_either_way() {
     // No shell reads its words; turned round, it holds where the command
     // fails -- and not where it ran out of time, which is no answer.

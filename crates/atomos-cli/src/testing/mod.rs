@@ -1334,8 +1334,11 @@ fn asked_until(
     holding: bool,
 ) -> Result<Option<String>> {
     let started = std::time::Instant::now();
+    // One of the operator's tests is given as long as one may take: a scan
+    // of every port, an audit.
+    let once = if report::operators(id) { A_TEST } else { ONCE };
     loop {
-        let line = prober.told(&format!("ask {id}"), ONCE, |line| {
+        let line = prober.told(&format!("ask {id}"), once, |line| {
             report::answered(line, "TESTD probed ").is_some_and(|claim| claim.id == id)
         })?;
         let why = match report::answered(&line, "TESTD probed ").map(|claim| claim.answer) {

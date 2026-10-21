@@ -212,8 +212,8 @@ fn by_its_kind(kind: &str, fields: &[&str]) -> Result<ByItsKind, String> {
         ),
         (
             kind @ ("port-open" | "port-closed" | "routes" | "forwards-port" | "no-route"
-            | "echoed" | "not-echoed" | "http" | "tls" | "clocked" | "leased"
-            | "answers-not-for"),
+            | "echoed" | "not-echoed" | "http" | "tls" | "clocked" | "leased" | "exposed"
+            | "exposed-not" | "encrypted" | "answers-not-for"),
             _,
         ) => return network_s(kind, fields),
         (kind, _) => {
@@ -377,7 +377,18 @@ fn network_s(kind: &str, fields: &[&str]) -> Result<ByItsKind, String> {
             "input",
             format!("iifname {} {}", device(network)?, port(asked)?),
         ),
-        ("port-closed", [network, asked, _]) => answered_after_all(network, asked)?,
+        // A port that is to be closed, or to speak TLS, answered in the
+        // clear by the breaker's own.
+        ("port-closed", [network, asked, _]) | ("encrypted", [network, _, asked]) => {
+            answered_after_all(network, asked)?
+        }
+        // What answers: one port more than the test names, answered by the
+        // breaker's own -- or, turned round, the first it names.
+        ("exposed", [network, _, _]) => answered_after_all(network, &format!("tcp/{ANSWERING}"))?,
+        ("exposed-not", [network, _, ports]) => {
+            let first = ports.split(',').next().filter(|port| *port != "-");
+            answered_after_all(network, first.ok_or("no port is named")?)?
+        }
         ("routes" | "forwards-port", [from, to, ..]) => dropped(
             "forward",
             format!("iifname {} oifname {}", device(from)?, device(to)?),
@@ -831,11 +842,12 @@ mod tests {
         );
         // Fields of every shape a kind's claim has: a path, a network and a
         // port, a network and an address.
-        let shapes: [&[&str]; 5] = [
+        let shapes: [&[&str]; 6] = [
             &["/nowhere"; 5],
             &["private", "tcp/22", "private", "-", "-"],
             &["private", "192.0.2.1"],
             &["private", "private", "wiki.example", "443"],
+            &["private", "private", "tcp/443"],
             &[
                 "private",
                 "private",
@@ -931,21 +943,6 @@ mod tests {
             breaks.ends_with("iifname '\"office\"' tcp dport 443 drop"),
             "{breaks}"
         );
-        for (kind, fields, matched) in [
-            (
-                "tls",
-                &["office", "office", "wiki.example", "8443"][..],
-                "tcp dport 8443",
-            ),
-            ("clocked", &["office", "office"][..], "udp dport 123"),
-            ("leased", &["office", "192.168.10.0/24"][..], "udp dport 67"),
-        ] {
-            let (breaks, _) = planned(kind, fields);
-            assert!(
-                breaks.ends_with(&format!("iifname '\"office\"' {matched} drop")),
-                "{kind}: {breaks}"
-            );
-        }
         let (breaks, mends) = planned("echoed", &["office", "uplink"]);
         assert!(
             breaks
@@ -977,6 +974,55 @@ mod tests {
             ("answers-not-for", &["office", "192.0.2.9; reboot"][..]),
         ] {
             assert!(by_its_kind(kind, fields).is_err(), "{kind} {fields:?}");
+        }
+    }
+
+    #[test]
+    fn what_an_operator_s_test_asks_from_outside_is_broken_at_its_port() {
+        let planned = |kind: &str, fields: &[&str]| match by_its_kind(kind, fields) {
+            Ok(ByItsKind::Scripted { breaks, mends }) => (breaks, mends),
+            other => panic!("{kind}: {other:?}"),
+        };
+        for (kind, fields, matched) in [
+            (
+                "tls",
+                &["office", "office", "wiki.example", "8443"][..],
+                "tcp dport 8443",
+            ),
+            ("clocked", &["office", "office"][..], "udp dport 123"),
+            ("leased", &["office", "192.168.10.0/24"][..], "udp dport 67"),
+        ] {
+            let (breaks, _) = planned(kind, fields);
+            assert!(
+                breaks.ends_with(&format!("iifname '\"office\"' {matched} drop")),
+                "{kind}: {breaks}"
+            );
+        }
+        // What answers: an answer where none is to be, and one in the clear.
+        for (kind, fields, answered) in [
+            (
+                "exposed",
+                &["office", "office", "tcp/443"][..],
+                "tcp dport 47391",
+            ),
+            (
+                "exposed-not",
+                &["office", "office", "tcp/23,udp/69"][..],
+                "tcp dport 23",
+            ),
+            (
+                "encrypted",
+                &["office", "office", "tcp/8443"][..],
+                "tcp dport 8443",
+            ),
+        ] {
+            let (breaks, _) = planned(kind, fields);
+            assert!(
+                breaks.contains(&format!(
+                    "prerouting iifname '\"office\"' {answered} redirect"
+                )),
+                "{kind}: {breaks}"
+            );
         }
     }
 

@@ -3641,3 +3641,39 @@ fn a_certificate_the_time_and_an_address_are_asked_for_as_a_client_asks() {
         assert!(refused.problem.contains(said), "{block}: {refused:?}");
     }
 }
+
+#[test]
+fn what_answers_what_speaks_tls_and_what_an_auditor_finds_are_asked_as_written() {
+    let tests = |block: &str| format!("tests:\n{block}");
+    for (block, field, said) in [
+        (
+            "  - name: x\n    exposed: [tcp/443, 80]\n    from: lan\n",
+            "tests.port",
+            "not a port",
+        ),
+        (
+            "  - name: x\n    exposed: []\n    from: lan\n    not: true\n",
+            "tests.exposed",
+            "no port, turned round",
+        ),
+        (
+            "  - name: x\n    encrypted: udp/443\n    from: lan\n",
+            "tests.encrypted",
+            "TLS does not speak",
+        ),
+        (
+            "  - name: x\n    audit: \"ssh://gw\"\n    from: lan\n",
+            "tests.audit",
+            "nothing an auditor",
+        ),
+        (
+            "  - name: x\n    audit: ssh\n",
+            "tests.from",
+            "from nowhere",
+        ),
+    ] {
+        let refused = expect_invalid(&tests(block));
+        assert_eq!(refused.field, field, "{block}");
+        assert!(refused.problem.contains(said), "{block}: {refused:?}");
+    }
+}

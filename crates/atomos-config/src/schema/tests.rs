@@ -9,8 +9,8 @@
 //! `command: [/usr/lib/office/check, --quick]` -- run on the machine with no
 //! shell. `not` turns any kind round, and `timeout` is a command's or a
 //! page's time limit. A kind asked from outside -- `port`, `route`, `ping`,
-//! `resolves`, `http`, `tls`, `ntp`, `dhcp` -- says the network the prober
-//! asks it from in `from`.
+//! `resolves`, `http`, `tls`, `ntp`, `dhcp`, `exposed`, `encrypted`, `audit`
+//! -- says the network the prober asks it from in `from`.
 //! What is measured, and the data's kinds, follow the plan
 //! ([`docs/planning/tests.md`](../../../../docs/planning/tests.md)).
 
@@ -19,7 +19,7 @@ use serde_saphyr::Spanned;
 
 use super::at;
 use super::firewall::parse_port;
-use crate::error::ConfigError;
+use crate::error::{ConfigError, Location};
 
 /// How long a command or a page is given where its test says nothing: ten
 /// seconds.
@@ -100,6 +100,18 @@ pub struct Test {
     /// `any`.
     #[serde(default)]
     pub dhcp: Option<Spanned<String>>,
+    /// The ports that answer at the machine's address on `at`, asked from
+    /// `from` -- of every TCP port, and the UDP ones a scanner can tell --
+    /// and no others: `[tcp/443]`, or `[]` for none.
+    #[serde(default)]
+    pub exposed: Option<Spanned<Vec<Spanned<String>>>>,
+    /// A TCP port that speaks TLS, `tcp/443`, asked from `from` at `at`.
+    #[serde(default)]
+    pub encrypted: Option<Spanned<String>>,
+    /// What an auditor finds nothing weak in, asked from `from` at `at`:
+    /// `ssh`, the SSH server, or a site by its name, on 443.
+    #[serde(default)]
+    pub audit: Option<Spanned<String>>,
 
     /// What a `file` or a page holds: a line, or a part of one.
     #[serde(default)]
@@ -170,22 +182,31 @@ pub enum Kind<'a> {
     Ntp(&'a Spanned<String>),
     /// `dhcp`.
     Dhcp(&'a Spanned<String>),
+    /// `exposed`.
+    Exposed(&'a Spanned<Vec<Spanned<String>>>),
+    /// `encrypted`.
+    Encrypted(&'a Spanned<String>),
+    /// `audit`.
+    Audit(&'a Spanned<String>),
 }
 
-impl<'a> Kind<'a> {
+impl Kind<'_> {
     /// Where it is asked from outside, by the prober from a network: the
-    /// key it is written under, and what that names.
+    /// key it is written under, and where.
     #[must_use]
-    pub fn from_outside(self) -> Option<(&'static str, &'a Spanned<String>)> {
+    pub fn from_outside(self) -> Option<(&'static str, Location)> {
         match self {
-            Self::Port(port) => Some(("port", port)),
-            Self::Route(to, _) => Some(("route", to)),
-            Self::Ping(to) => Some(("ping", to)),
-            Self::Resolves(name) => Some(("resolves", name)),
-            Self::Http(url, _) => Some(("http", url)),
-            Self::Tls(site) => Some(("tls", site)),
-            Self::Ntp(network) => Some(("ntp", network)),
-            Self::Dhcp(within) => Some(("dhcp", within)),
+            Self::Port(port) => Some(("port", at(port))),
+            Self::Route(to, _) => Some(("route", at(to))),
+            Self::Ping(to) => Some(("ping", at(to))),
+            Self::Resolves(name) => Some(("resolves", at(name))),
+            Self::Http(url, _) => Some(("http", at(url))),
+            Self::Tls(site) => Some(("tls", at(site))),
+            Self::Ntp(network) => Some(("ntp", at(network))),
+            Self::Dhcp(within) => Some(("dhcp", at(within))),
+            Self::Exposed(ports) => Some(("exposed", at(ports))),
+            Self::Encrypted(port) => Some(("encrypted", at(port))),
+            Self::Audit(target) => Some(("audit", at(target))),
             Self::Command(_)
             | Self::File(..)
             | Self::Directory(_)
@@ -209,7 +230,7 @@ impl Test {
     }
 
     /// Every kind it writes: a `port` beside a `route` is the route's.
-    fn kinds(&self) -> [Option<Kind<'_>>; 17] {
+    fn kinds(&self) -> [Option<Kind<'_>>; 20] {
         [
             self.command.as_ref().map(Kind::Command),
             self.file
@@ -239,6 +260,9 @@ impl Test {
             self.tls.as_ref().map(Kind::Tls),
             self.ntp.as_ref().map(Kind::Ntp),
             self.dhcp.as_ref().map(Kind::Dhcp),
+            self.exposed.as_ref().map(Kind::Exposed),
+            self.encrypted.as_ref().map(Kind::Encrypted),
+            self.audit.as_ref().map(Kind::Audit),
         ]
     }
 
@@ -339,7 +363,7 @@ fn one(path: &str, test: &Test) -> Result<(), ConfigError> {
                 "a test that says more than one kind"
             },
             "one of command, file, directory, mount, unit, process, sysctl, kernel, user, port, \
-             route, ping, resolves, http, tls, ntp, dhcp",
+             route, ping, resolves, http, tls, ntp, dhcp, exposed, encrypted, audit",
             format!("{written} kinds"),
             "write one kind a test, and a test of its own for each other",
         ));
@@ -395,6 +419,9 @@ fn one(path: &str, test: &Test) -> Result<(), ConfigError> {
         Some(Kind::Http(url, _)) => a_page(path, url),
         Some(Kind::Tls(site)) => a_site(path, site),
         Some(Kind::Dhcp(within)) => a_range(path, within),
+        Some(Kind::Exposed(ports)) => exposed(path, test, ports),
+        Some(Kind::Encrypted(port)) => encrypted(path, port),
+        Some(Kind::Audit(target)) => audited(path, target),
         // A clock's network, which the file as a whole is held to declaring.
         Some(Kind::Ntp(_)) | None => Ok(()),
     }
@@ -523,6 +550,63 @@ fn a_name(path: &str, name: &Spanned<String>) -> Result<(), ConfigError> {
     ))
 }
 
+/// The ports a test says answer: each a port -- and, where none of them is
+/// to, at least one.
+fn exposed(
+    path: &str,
+    test: &Test,
+    ports: &Spanned<Vec<Spanned<String>>>,
+) -> Result<(), ConfigError> {
+    for port in &ports.value {
+        a_port(path, port)?;
+    }
+    if ports.value.is_empty() && test.negated() {
+        return Err(invalid(
+            path,
+            at(ports),
+            "tests.exposed",
+            "no port, turned round",
+            "a port at least, where none of them is to answer",
+            "exposed: [] beside not".to_owned(),
+            "name the ports that are not to answer; that nothing answers is `exposed: []`",
+        ));
+    }
+    Ok(())
+}
+
+/// A port a test says speaks TLS: one of TCP's.
+fn encrypted(path: &str, port: &Spanned<String>) -> Result<(), ConfigError> {
+    a_port(path, port)?;
+    if port.value.starts_with("tcp/") {
+        return Ok(());
+    }
+    Err(invalid(
+        path,
+        at(port),
+        "tests.encrypted",
+        "a port TLS does not speak on",
+        "a TCP port: tcp/443",
+        format!("{:?}", port.value),
+        "write the TCP port the service listens on",
+    ))
+}
+
+/// What an auditor is asked of: `ssh`, or a site by its name.
+fn audited(path: &str, target: &Spanned<String>) -> Result<(), ConfigError> {
+    if target.value == "ssh" || named(&target.value) {
+        return Ok(());
+    }
+    Err(invalid(
+        path,
+        at(target),
+        "tests.audit",
+        "nothing an auditor is asked of",
+        "ssh, the SSH server, or a site by its name: wiki.example.org",
+        format!("{:?}", target.value),
+        "write ssh, or the name a site is served for",
+    ))
+}
+
 /// A port as a test writes it: `tcp/22`, `udp/53`.
 fn a_port(path: &str, port: &Spanned<String>) -> Result<(), ConfigError> {
     if parse_port(&port.value).is_some() {
@@ -589,21 +673,6 @@ fn beside(path: &str, test: &Test) -> Result<(), ConfigError> {
             "http",
         ),
         (
-            "tests.from",
-            test.from.as_ref().map(at),
-            test.kind().and_then(Kind::from_outside).is_none(),
-            "port, route or ping",
-        ),
-        (
-            "tests.at",
-            test.at.as_ref().map(at),
-            !matches!(
-                test.kind(),
-                Some(Kind::Port(_) | Kind::Resolves(_) | Kind::Http(..) | Kind::Tls(_))
-            ),
-            "port, resolves, http or tls",
-        ),
-        (
             "tests.address",
             test.address.as_ref().map(at),
             test.resolves.is_none(),
@@ -618,15 +687,7 @@ fn beside(path: &str, test: &Test) -> Result<(), ConfigError> {
     ];
     for (field, location, alone, kind) in unwanted {
         if let (Some(location), true) = (location, alone) {
-            return Err(invalid(
-                path,
-                location,
-                field,
-                "a field of another kind",
-                &format!("{field} beside {kind}"),
-                format!("{field} without {kind}"),
-                "take it out, or write the kind it belongs to",
-            ));
+            return Err(another_kind(path, location, field, kind));
         }
     }
     from_outside(path, test)?;
@@ -663,12 +724,43 @@ fn beside(path: &str, test: &Test) -> Result<(), ConfigError> {
 /// address a name resolves to that is one, and a name to be authenticated
 /// only where it is to resolve.
 fn from_outside(path: &str, test: &Test) -> Result<(), ConfigError> {
+    let outside = test.kind().and_then(Kind::from_outside).is_none();
+    let asked_at = matches!(
+        test.kind(),
+        Some(
+            Kind::Port(_)
+                | Kind::Resolves(_)
+                | Kind::Http(..)
+                | Kind::Tls(_)
+                | Kind::Exposed(_)
+                | Kind::Encrypted(_)
+                | Kind::Audit(_)
+        )
+    );
+    for (field, location, alone, kind) in [
+        (
+            "tests.from",
+            test.from.as_ref().map(at),
+            outside,
+            "a kind asked from outside",
+        ),
+        (
+            "tests.at",
+            test.at.as_ref().map(at),
+            !asked_at,
+            "port, resolves, http, tls, exposed, encrypted or audit",
+        ),
+    ] {
+        if let (Some(location), true) = (location, alone) {
+            return Err(another_kind(path, location, field, kind));
+        }
+    }
     if let Some((key, written)) = test.kind().and_then(Kind::from_outside)
         && test.from.is_none()
     {
         return Err(invalid(
             path,
-            at(written),
+            written,
             "tests.from",
             "a test asked from outside, and from nowhere",
             &format!("from beside {key}: the network the prober asks it from"),
@@ -716,6 +808,19 @@ fn from_outside(path: &str, test: &Test) -> Result<(), ConfigError> {
         ));
     }
     Ok(())
+}
+
+/// A field written beside a kind that does not take it.
+fn another_kind(path: &str, location: Location, field: &str, kind: &str) -> ConfigError {
+    invalid(
+        path,
+        location,
+        field,
+        "a field of another kind",
+        &format!("{field} beside {kind}"),
+        format!("{field} without {kind}"),
+        "take it out, or write the kind it belongs to",
+    )
 }
 
 /// A command: a program by its absolute path, and words no line breaks.

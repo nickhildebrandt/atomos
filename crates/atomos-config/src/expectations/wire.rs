@@ -491,6 +491,7 @@ fn level(level: Level) -> &'static str {
 ///
 /// Exhaustive on purpose: a check added to the enumeration and not here is a
 /// compile error rather than a claim that quietly stops being written.
+#[allow(clippy::too_many_lines)] // the format's writer: one arm per kind, exhaustive, so that a kind added and not written here is a compile error
 fn check(check: &Check) -> Vec<String> {
     let two = |kind: &str, first: &str, second: &str| {
         vec![kind.to_owned(), first.to_owned(), second.to_owned()]
@@ -561,6 +562,47 @@ fn check(check: &Check) -> Vec<String> {
             within,
             answered,
         } => two(&either(*answered, "leased", "not-leased"), network, within),
+        Check::Exposed {
+            network,
+            on,
+            ports,
+            answered,
+        } => {
+            let ports: Vec<String> = ports.iter().map(|port| port.written()).collect();
+            let ports = if ports.is_empty() {
+                "-".to_owned()
+            } else {
+                ports.join(",")
+            };
+            three(
+                &either(*answered, "exposed", "exposed-not"),
+                network,
+                on,
+                &ports,
+            )
+        }
+        Check::Encrypted {
+            network,
+            on,
+            port,
+            answered,
+        } => three(
+            &either(*answered, "encrypted", "encrypted-not"),
+            network,
+            on,
+            &port.written(),
+        ),
+        Check::Audited {
+            network,
+            on,
+            target,
+            answered,
+        } => three(
+            &either(*answered, "audited", "audited-not"),
+            network,
+            on,
+            target,
+        ),
         Check::SshAudited { network, on } => two("ssh-audited", network, on),
         Check::Trusted(site) => from_outside("trusted", site),
         Check::JoinedAs { network, peer, out } => {
@@ -1495,6 +1537,24 @@ mod tests {
                     Check::Leased {
                         network: String::new(),
                         within: String::new(),
+                        answered,
+                    },
+                    Check::Exposed {
+                        network: String::new(),
+                        on: String::new(),
+                        ports: Vec::new(),
+                        answered,
+                    },
+                    Check::Encrypted {
+                        network: String::new(),
+                        on: String::new(),
+                        port: crate::schema::Port::tcp(443),
+                        answered,
+                    },
+                    Check::Audited {
+                        network: String::new(),
+                        on: String::new(),
+                        target: String::new(),
                         answered,
                     },
                 ]

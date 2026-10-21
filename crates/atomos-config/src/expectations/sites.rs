@@ -349,12 +349,7 @@ fn served_instead(name: &str, snippet: &str, at: &str, dates: &str) -> Breaker {
 fn audited(config: &Config, site: &App, name: &str) -> Option<Expectation> {
     let network = asked_from(config, site)?;
     Some(Expectation {
-        breaker: served_instead(
-            name,
-            snippet(config, site),
-            "/run/atomos-ended",
-            "-not_before 20200101000000Z -not_after 20200102000000Z",
-        ),
+        breaker: ended_instead(config, site, name),
         id: format!("sites:audited/{}/from/{network}", site.name.value),
         level: Level::Four,
         origin: made_a_site(site),
@@ -381,6 +376,28 @@ fn asked_from<'a>(config: &'a Config, site: &'a App) -> Option<&'a str> {
 /// The caddy module's name for the snippet a site imports: the internal CA's,
 /// or Let's Encrypt's -- by the challenge on 80 alone where the internet does
 /// not reach the site.
+/// How a site's audit is broken: served with a certificate that ended in
+/// 2020, in place of its snippet.
+fn ended_instead(config: &Config, site: &App, name: &str) -> Breaker {
+    served_instead(
+        name,
+        snippet(config, site),
+        "/run/atomos-ended",
+        "-not_before 20200101000000Z -not_after 20200102000000Z",
+    )
+}
+
+/// How the audit of the site served for `name` is broken, where the
+/// configuration serves one for it: as the site's own claim is (Q-186).
+pub(super) fn audit_broken(config: &Config, name: &str) -> Option<Breaker> {
+    let domain = &config.domain.as_ref()?.value;
+    let site = config
+        .apps
+        .iter()
+        .find(|app| app.site() && app.site_name(domain) == name)?;
+    Some(ended_instead(config, site, name))
+}
+
 fn snippet(config: &Config, site: &App) -> &'static str {
     match site.certificate() {
         Certificate::Internal => "internal",

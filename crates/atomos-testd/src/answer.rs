@@ -412,6 +412,14 @@ pub(crate) fn not_from_here(kind: &str) -> Option<Answer> {
             "a name is asked of the resolver as a client on a network asks it, of the world \
              the prober serves",
         ),
+        "exposed" | "exposed-not" | "encrypted" | "encrypted-not" => Answer::Elsewhere(
+            "what answers is asked as a stranger on a network asks, by scanning and speaking to \
+             it, and not of the machine's own tables",
+        ),
+        "audited" | "audited-not" => Answer::Elsewhere(
+            "a server is audited as a client meets it, from a network, and not by reading its \
+             configuration",
+        ),
         "tls" | "tls-not" => Answer::Elsewhere(
             "a certificate is trusted as a client meets it, from a network, by roots the world \
              and the operator's devices hold and this machine does not",
@@ -1714,6 +1722,12 @@ mod tests {
             "not-clocked",
             "leased",
             "not-leased",
+            "exposed",
+            "exposed-not",
+            "encrypted",
+            "encrypted-not",
+            "audited",
+            "audited-not",
             "ssh-audited",
             "trusted",
             "tls-audited",

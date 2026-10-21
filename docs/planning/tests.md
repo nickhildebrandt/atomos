@@ -30,16 +30,18 @@ test case coverable with what is built in. How an entry is written is Q-254.
 5. **Data**: `postgres` and `container`, with W9 and W10.
 
 Each kind is a row and an example in [the schema's page](../schema/README.md#where-your-own-assertions-fit),
-whose examples are held to the schema as every page's are. Step 1 is
-*built*; of step 2, `port` (with `at`, the network whose address is asked),
-`route` (with `port`), `ping`, `resolves` (with `address` and `dnssec`,
-the world's zone holding every name a test asks for), `http` (with
-`status`, `contains` and `timeout`), `tls`, `ntp` and `dhcp` -- all of step
-2 -- are *built*, each a claim the prober asks
-already, which `atomos test` asks on the prober's line once the machine's own
-daemon has answered -- the prober's round asks again while the machine
-settles, and a test is asked once. `ping` holds only turned round while a
-route carries TCP and UDP alone (Q-255).
+whose examples are held to the schema as every page's are.
+
+**Built:** step 1; all of step 2 -- `port` (with `at`, the network whose
+address is asked), `route` (with `port`), `ping`, `resolves` (with `address`
+and `dnssec`, the world's zone holding every name a test asks for), `http`
+(with `status`, `contains` and `timeout`), `tls`, `ntp` and `dhcp`; and step
+4 -- `exposed`, `encrypted` and `audit` (`ssh`, or a site by its name). What
+is asked from outside is the prober's, which `atomos test` asks on its line
+once the machine's own daemon has answered: the prober's round asks again
+while the machine settles, and a test is asked once. `ping` holds only
+turned round while a route carries TCP and UDP alone (Q-255). Step 3, what
+is measured, waits on how a bound is written (Q-256); step 5 on W9 and W10.
 
 ## Not here
 

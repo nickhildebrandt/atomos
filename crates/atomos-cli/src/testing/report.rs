@@ -206,6 +206,11 @@ pub(crate) fn broken(line: &str) -> Option<BrokenClaim> {
 /// How the id of each of the operator's own tests begins (Q-186).
 const OPERATORS: &str = "tests:";
 
+/// Whether the claim `id` is one of the operator's own tests.
+pub(crate) fn operators(id: &str) -> bool {
+    id.starts_with(OPERATORS)
+}
+
 /// Whether a claims file holds any of the operator's own tests.
 pub(crate) fn tests_in(claims: &str) -> bool {
     claims.lines().any(|line| line.starts_with(OPERATORS))

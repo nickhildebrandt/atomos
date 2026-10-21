@@ -2009,13 +2009,16 @@ fn a_virtual_machine_opens_its_vault_from_its_hypervisor() {
 /// for (Q-135).
 fn the_vaulted_machine_as_atomos_test_tests_it(at: &Path) {
     // With the operator's own tests of the site (Q-186): its certificate,
-    // trusted as a device given the instance's root trusts it, and its
-    // page, over TLS, which answers that nothing is published.
+    // trusted as a device given the instance's root trusts it; its page,
+    // over TLS, which answers that nothing is published; its port, which
+    // speaks TLS; and what an auditor finds of it, nothing.
     let beside = vaulted(at, "beside.atomos.yaml", |fixture| {
         fixture
             + "\ntests:\n  - name: the-wiki-is-trusted\n    tls: wiki.office.example.com\n    \
                from: office\n  - name: the-wiki-answers\n    http: \
-               https://wiki.office.example.com/\n    status: 404\n    from: office\n"
+               https://wiki.office.example.com/\n    status: 404\n    from: office\n  - name: \
+               the-wiki-is-encrypted\n    encrypted: tcp/443\n    from: office\n  - name: \
+               the-wiki-holds-up\n    audit: wiki.office.example.com\n    from: office\n"
     });
     let (said, passed) = atomos_test_told(&beside, at, &["--yes", "--break"], &[PASSPHRASE]);
     assert!(passed, "the claims did not all hold:\n{said}");
@@ -2035,6 +2038,8 @@ fn the_vaulted_machine_as_atomos_test_tests_it(at: &Path) {
         "firewall:closed/lab->external",
         "tests:the-wiki-is-trusted",
         "tests:the-wiki-answers",
+        "tests:the-wiki-is-encrypted",
+        "tests:the-wiki-holds-up",
     ] {
         assert!(
             said.contains(&format!("\u{2713} {claim} [")),
@@ -3070,6 +3075,10 @@ fn atomos_test_answers_every_claim_an_image_carries_and_fails_on_an_untrue_one()
         "the-dmz-is-not-told-the-time",
         "private-clients-get-addresses",
         "the-dmz-hands-out-none",
+        "the-internet-reaches-nothing",
+        "no-remote-desktop",
+        "the-web-is-in-the-clear",
+        "ssh-holds-up",
     ] {
         assert!(
             said.contains(&format!("\u{2713} tests:{test} [")),

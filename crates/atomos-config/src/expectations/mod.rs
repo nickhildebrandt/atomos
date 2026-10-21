@@ -377,6 +377,48 @@ pub enum Check {
         /// Whether it is to be handed one.
         answered: bool,
     },
+    /// The ports that answer at this machine's address on `on`, asked from
+    /// `network` -- every TCP port, and the UDP ones a scanner can tell --
+    /// are `ports` and no others; or, where not `answered`, none of them.
+    ///
+    /// Asked as the internet asks, by scanning: what answers is what a
+    /// stranger finds, whatever the ruleset was meant to say.
+    Exposed {
+        /// The network it is asked from.
+        network: String,
+        /// The network whose address of this machine is asked.
+        on: String,
+        /// The ports.
+        ports: Vec<Port>,
+        /// Whether they are to be the ones that answer -- else to be closed.
+        answered: bool,
+    },
+    /// A TCP port at this machine's address on `on`, asked from `network`,
+    /// speaks TLS -- whatever its certificate -- or, where not `answered`,
+    /// answers in the clear.
+    Encrypted {
+        /// The network it is asked from.
+        network: String,
+        /// The network whose address of this machine is asked.
+        on: String,
+        /// The port.
+        port: Port,
+        /// Whether it is to speak TLS.
+        answered: bool,
+    },
+    /// An auditor run from `network` against this machine's address on `on`
+    /// -- `ssh-audit` for `ssh`, `testssl.sh` for a site by its name -- finds
+    /// nothing weak; or, where not `answered`, finds something.
+    Audited {
+        /// The network it is asked from.
+        network: String,
+        /// The network whose address of this machine is asked.
+        on: String,
+        /// `ssh`, or a site's name.
+        target: String,
+        /// Whether it is to find nothing.
+        answered: bool,
+    },
     /// The SSH server on this machine's address on `on`, audited from
     /// `network` by `ssh-audit`, has nothing that tool counts weak: no key
     /// exchange, cipher, MAC or host key it fails or warns about (Q-144).

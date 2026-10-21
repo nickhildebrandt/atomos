@@ -169,6 +169,23 @@ tests:
     dhcp: any
     from: dmz
     not: true
+  # What a stranger finds: from the internet nothing at all, from the
+  # private network no remote desktop, the web app in the clear, and an SSH
+  # server an auditor finds nothing weak in.
+  - name: the-internet-reaches-nothing
+    exposed: []
+    from: uplink
+  - name: no-remote-desktop
+    exposed: [tcp/3389, tcp/5900]
+    from: private
+    not: true
+  - name: the-web-is-in-the-clear
+    encrypted: tcp/8080
+    from: private
+    not: true
+  - name: ssh-holds-up
+    audit: ssh
+    from: private
 
 # Last in the file: the prober's run adds a site to it, with the vault the
 # internal CA's root is in (Q-161) -- which the image `atomos test` boots has

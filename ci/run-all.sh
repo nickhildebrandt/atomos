@@ -2078,6 +2078,10 @@ stage_mechanism() {
         # And a certificate one asks for, with the prober's own arguments of
         # OpenSSL's client, of OpenSSL's server.
         "atomos-testd:openssl:the_certificate_is_asked"
+        # And what answers at all, and whether it speaks TLS: the prober's own
+        # arguments of nmap and OpenSSL's client, of busybox's and OpenSSL's
+        # servers.
+        "atomos-testd:nmap openssl busybox:the_ports_are_asked"
         # The world the prober serves, signed for the run (Q-151): BIND's own
         # check of the zone, BIND's validating lookup of what the prober
         # answers from it, and dnsmasq -- the validator every machine runs --

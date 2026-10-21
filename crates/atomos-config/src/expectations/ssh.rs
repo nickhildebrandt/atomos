@@ -192,10 +192,8 @@ fn reachability(config: &Config, ssh: &crate::schema::Ssh) -> Vec<Expectation> {
         // And what it answers there holds up to an auditor of SSH servers:
         // the algorithms the cut chose (§12e), as a client is offered them.
         out.push(Expectation {
-            // A weak MAC offered first -- SHA-1's, which an auditor warns of --
-            // and the running server told: what it offers a client is what
-            // it read when it started.
-            breaker: first_said_to_the_server("MACs hmac-sha2-256-etm@openssh.com,hmac-sha1\n"),
+            // What it offers a client is what it read when it started.
+            breaker: audit_broken(),
             id: format!("ssh:audited/{}", wanted.value),
             level: Level::Four,
             origin: Origin::declared("ssh.reachable_from", wanted.defined.line()),
@@ -382,6 +380,12 @@ fn first_said(lines: &str) -> Breaker {
         breaks: format!("printf %s {} > {FIRST}", super::quoted(lines)),
         mends: format!("rm {FIRST}"),
     }
+}
+
+/// How an audit of the SSH server is broken: a weak MAC offered first --
+/// SHA-1's, which an auditor warns of -- and the running server told.
+pub(super) fn audit_broken() -> Breaker {
+    first_said_to_the_server("MACs hmac-sha2-256-etm@openssh.com,hmac-sha1\n")
 }
 
 /// [`first_said`], and the running server told, where what it offers a
