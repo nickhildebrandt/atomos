@@ -11,7 +11,7 @@ mod base;
 use std::collections::BTreeMap;
 use std::sync::Mutex;
 
-use atomos_config::expectations::{self, Check};
+use atomos_config::expectations::{self, Breaker, Check};
 use atomos_config::parse;
 use atomos_config::schema::dyndns::{CREDENTIAL, PROGRAM, SETTINGS, UNIT};
 use atomos_config::schema::vault::GIVE;
@@ -147,6 +147,41 @@ fn the_address_learned_is_asked_as_the_program_says_it() {
 }
 
 #[test]
+fn the_record_is_broken_by_an_address_the_program_says_it_kept() {
+    // The breaker waits for the program to say it kept the other address,
+    // in the words it says it in: a breaker waiting for words the program
+    // never says would never be done, and one that did not wait would have
+    // the record asked before it was broken.
+    for source in [KEYED, BEHIND] {
+        let config = parse("dyndns.yaml", source).expect("parses");
+        let claim = expectations::derive(&config)
+            .into_iter()
+            .find(|claim| claim.id == "dyndns:kept")
+            .expect("claimed");
+        assert_eq!(
+            claim.check,
+            Check::Kept {
+                domain: "office.example.com".to_owned()
+            }
+        );
+        let Breaker::Commands { breaks, mends } = &claim.breaker else {
+            panic!("{claim:?}");
+        };
+        let said = format!(
+            "atomos-dyndns: {}",
+            atomos_dyndns::kept("office.example.com", "192.0.2.200")
+        );
+        assert!(breaks.contains(&format!("grep -qxF '{said}'")), "{breaks}");
+        // Learnt from the loopback, whatever it was learnt from before.
+        assert!(breaks.contains("echo 'interface lo'"), "{breaks}");
+        assert!(
+            mends.contains("systemctl restart atomos-dyndns.service"),
+            "{mends}"
+        );
+    }
+}
+
+#[test]
 fn a_claim_of_another_setting_is_not_in_what_the_program_says() {
     // A claim that held whatever the program read would prove nothing: the
     // keyed gateway's claims are not in what the other one says.
@@ -176,7 +211,9 @@ fn the_unit_is_given_the_secret_and_reaches_what_it_needs_to() {
         "DynamicUser=yes".to_owned(),
         // The provider, and the kernel's announcements of the interface.
         "RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK".to_owned(),
-        "After=network-online.target atomos-keyring.service".to_owned(),
+        // Once the provider's name can be asked, found in a booted machine
+        // whose first update failed for a resolver that was not up yet.
+        "After=network-online.target nss-lookup.target atomos-keyring.service".to_owned(),
         "ProtectSystem=strict".to_owned(),
     ] {
         assert!(

@@ -2068,6 +2068,10 @@ stage_mechanism() {
         "atomos-config:dpkg:the_packages_accounts_are_of_the_release"
         # The daemon's reading of what nftables answers, asked of nftables.
         "atomos-testd:/usr/sbin/nft unshare:nftables_answers"
+        # The provider of a domain the prober stands for (Q-135): its zone server
+        # held to BIND's nsupdate and dig, and both its servers to the clients
+        # of atomos-dyndns, dyndns2's over socat's TLS.
+        "atomos-testd:openssl nsupdate dig socat:the_provider_"
         # The world the prober serves, signed for the run (Q-151): BIND's own
         # check of the zone, BIND's validating lookup of what the prober
         # answers from it, and dnsmasq -- the validator every machine runs --

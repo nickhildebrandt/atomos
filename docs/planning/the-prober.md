@@ -43,11 +43,16 @@ On each wire it stands for what the network is:
   (`services:dhcp/<network>`), and probes from there.
 - **A network the machine joins by DHCP**: the prober is its DHCP server in
   that namespace and hands the machine its address, and itself as the way out
-  and as whom to ask names, answering them as the world does; where the
-  machine has a static address, the prober takes one beside it.
+  and as whom to ask names, answering them as the world does -- on the public
+  network an address nobody counts private, `198.18.0.10` (RFC 2544's range
+  for testing networks), as an internet provider hands one, on any other a
+  network of its own in `10.0.0.0/8`; where the machine has a static
+  address, the prober takes one beside it.
 - **The public network**: the prober is everything outside — Let's Encrypt
   included, where a site asks for a certificate every browser trusts
-  ([the world's ACME server](../boot/testd.md#the-worlds-acme-server)).
+  ([the world's ACME server](../boot/testd.md#the-worlds-acme-server)), and
+  the provider the machine keeps its domain with
+  ([the world's provider of the domain](../boot/testd.md#the-worlds-provider-of-the-domain)).
 
 What it needs it is handed through QEMU's firmware configuration device, four
 files under `opt/org.atomos/`: the target's claims, its networks and the world

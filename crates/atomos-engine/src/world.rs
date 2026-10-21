@@ -46,9 +46,14 @@ const SEED: &[u8; 32] = b"atomos test world: trust nowhere";
 /// The seed of the authority the world's clock is certified by.
 const CLOCK_SEED: &[u8; 32] = b"atomos test world: whose clock? ";
 
-/// Where a time server the world serves by a name it has no address for
-/// stands: TEST-NET-2 (RFC 5737), from its first address on.
-const CLOCKS_FROM: Ipv4Addr = Ipv4Addr::new(198, 51, 100, 1);
+/// Where a server the world serves by a name it has no address for stands:
+/// the upper half of the range RFC 2544 sets aside for testing networks,
+/// from its first address on -- which nothing on the internet routes, and
+/// which a validating dnsmasq does not refuse as a rebinding, as it refuses
+/// the documentation's TEST-NETs (RFC 5737) with `stop-dns-rebind`. The lower
+/// half's first network is the one the prober hands a public network by
+/// DHCP.
+const CLOCKS_FROM: Ipv4Addr = Ipv4Addr::new(198, 19, 0, 1);
 
 /// How long the authority's certificate is valid, by the seconds since 1970
 /// it is valid from and to: from the start of 2026 for a hundred years, the
@@ -87,11 +92,12 @@ pub struct World {
     pub anchor: String,
     /// The zone as an RFC 1035 master file, for the programs that check it.
     pub master: String,
-    /// What the prober serves the world's clock with, and its ACME server: a
-    /// certificate for every time server the machine keeps time from and for
-    /// Let's Encrypt's name, signed by the test world's authority
-    /// ([`authority`]), and its key -- PEM, the certificate first. Empty
-    /// where the machine names no time server.
+    /// What the prober serves the world's clock with, its ACME server and
+    /// the provider the machine keeps its domain with: a certificate for every
+    /// server the world was asked to serve -- the time servers the machine
+    /// keeps time from, and the provider's -- and for Let's Encrypt's name,
+    /// signed by the test world's authority ([`authority`]), and its key --
+    /// PEM, the certificate first. Empty where it serves none.
     pub clock: String,
 }
 
@@ -115,17 +121,18 @@ struct Record {
 }
 
 /// The world, signed with the test world's key, valid from a little before
-/// `now` to well after it -- with `clocks`, the time servers the machine
-/// keeps time from, by name or by address: each name in the zone, at the
-/// address the claims' world gives it or at one of TEST-NET-2's, and a
-/// certificate for every one.
+/// `now` to well after it -- with `served`, the servers the world stands for
+/// by name or by address -- the time servers the machine keeps time from,
+/// and the provider it keeps its domain with (Q-135): each name in the zone,
+/// at the address the claims' world gives it or at one of RFC 2544's testing
+/// network's, and a certificate for every one.
 ///
 /// # Errors
 ///
 /// [`Error`] where OpenSSL could not read the key or sign with it.
-pub fn signed(now: SystemTime, clocks: &[String]) -> Result<World, Error> {
-    let mut world = signed_with(SEED, now, &placed(clocks))?;
-    world.clock = clock(now, clocks)?;
+pub fn signed(now: SystemTime, served: &[String]) -> Result<World, Error> {
+    let mut world = signed_with(SEED, now, &placed(served))?;
+    world.clock = clock(now, served)?;
     Ok(world)
 }
 
@@ -275,9 +282,10 @@ pub fn authority() -> Result<String, Error> {
     pem_of(&certificate)
 }
 
-/// The certificate the world's clock serves with, and its key: for every
-/// name and address in `clocks`, from a little before `now` to well after
-/// it, signed by the world's authority. Nothing where `clocks` is empty.
+/// The certificate the world's servers serve with, and its key: for every
+/// name and address in `clocks` -- the time servers, and the domain's
+/// provider -- from a little before `now` to well after it, signed by the
+/// world's authority. Nothing where `clocks` is empty.
 fn clock(now: SystemTime, clocks: &[String]) -> Result<String, Error> {
     if clocks.is_empty() {
         return Ok(String::new());
@@ -614,6 +622,100 @@ fn rdlength(data: &[u8]) -> u16 {
 }
 
 /// A type's name, as a zone file writes it.
+/// What the prober holds to as the provider the machine keeps its domain
+/// with (Q-135, Q-170): the terms it is handed -- the domain, how it takes an
+/// update, with the secret the test's copy of the vault holds, and where it
+/// is asked -- and the hosts it is asked at, which the world names and
+/// certifies as it does the time servers.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Provided {
+    /// The terms, as the prober's daemon reads them
+    /// (docs/boot/testd.md, "The world's provider of the domain").
+    pub terms: String,
+    /// The hosts it is asked at, by name or address.
+    pub hosts: Vec<String>,
+}
+
+/// What a provider could not be stood for with.
+#[derive(Debug, thiserror::Error)]
+#[error("standing for the provider of {domain}: {why}")]
+pub struct Unprovided {
+    domain: String,
+    why: &'static str,
+}
+
+/// The provider `keeper` names, as the prober stands for it, with `secret`,
+/// the password or the key the vault holds for the machine: dyndns2's
+/// update, from the account's Basic authentication, or a zone's primary
+/// server taking an update signed with the key -- the zone the domain's
+/// parent, or the domain itself where it has no parent but a top-level one
+/// -- and the address `address_from` asks for, where the machine asks.
+///
+/// # Errors
+///
+/// [`Unprovided`] for a server the block's check would have refused, or a
+/// key that is not base64, as `tsig-keygen` prints one.
+pub fn provided(
+    keeper: &atomos_config::expectations::wire::Keeper,
+    secret: &[u8],
+) -> Result<Provided, Unprovided> {
+    use atomos_config::schema::dyndns::{Protocol, primary_at, url_at};
+    let refused = |why| Unprovided {
+        domain: keeper.domain.clone(),
+        why,
+    };
+    let domain = keeper.domain.trim_end_matches('.').to_ascii_lowercase();
+    // As the program reads its credential: without the line's end.
+    let mut secret = secret;
+    while let [rest @ .., b'\n'] = secret {
+        secret = rest;
+    }
+    let mut terms = format!("domain\t{domain}\n");
+    let mut hosts = Vec::new();
+    let mut serve = |what: &str, (host, port): (String, u16)| {
+        let _ = writeln!(terms, "serve\t{what}\t{host}\t{port}");
+        if !hosts.contains(&host) {
+            hosts.push(host);
+        }
+    };
+    let update = match keeper.protocol {
+        Protocol::Dyndns2 => {
+            let (host, port, path) =
+                url_at(&keeper.server).ok_or_else(|| refused("its update is no HTTPS URL"))?;
+            serve("update", (host, port));
+            let account = [keeper.account.as_bytes(), b":", secret].concat();
+            format!(
+                "dyndns2\t{path}\tBasic {}\n",
+                openssl::base64::encode_block(&account)
+            )
+        }
+        Protocol::Rfc2136 => {
+            let (host, port) =
+                primary_at(&keeper.server).ok_or_else(|| refused("its server is no host"))?;
+            let key = openssl::base64::decode_block(String::from_utf8_lossy(secret).trim())
+                .map_err(|_| refused("its key is not base64, as tsig-keygen prints a key"))?;
+            let zone = domain
+                .split_once('.')
+                .filter(|(_, parent)| parent.contains('.'))
+                .map_or(domain.as_str(), |(_, parent)| parent);
+            let line = format!(
+                "rfc2136\t{zone}\t{}\t{}\t{host}\n",
+                keeper.account.trim_end_matches('.').to_ascii_lowercase(),
+                crate::manifest::hex(&key)
+            );
+            serve("update", (host, port));
+            line
+        }
+    };
+    if let Some(from) = &keeper.address_from {
+        let (host, port, _) =
+            url_at(from).ok_or_else(|| refused("its address_from is no HTTPS URL"))?;
+        serve("address", (host, port));
+    }
+    terms.push_str(&update);
+    Ok(Provided { terms, hosts })
+}
+
 fn name_of(kind: u16) -> &'static str {
     match kind {
         A => "A",
@@ -628,8 +730,8 @@ fn name_of(kind: u16) -> &'static str {
 #[cfg(test)]
 mod tests {
     use super::{
-        A, ANCHOR, BOGUS, NSEC, RRSIG, authority, bitmap, canonical, key_tag, placed, signed,
-        signed_by, wire,
+        A, ANCHOR, BOGUS, NSEC, RRSIG, authority, bitmap, canonical, key_tag, placed, provided,
+        signed, signed_by, wire,
     };
     use std::cmp::Ordering;
     use std::net::Ipv4Addr;
@@ -757,6 +859,73 @@ mod tests {
     }
 
     #[test]
+    fn the_provider_is_stood_for_with_the_secret_the_machine_is_given() {
+        use atomos_config::expectations::wire::Keeper;
+        use atomos_config::schema::dyndns::Protocol;
+        let keeper = |protocol, server: &str, address_from: Option<&str>| Keeper {
+            protocol,
+            server: server.to_owned(),
+            domain: "Office.example.com".to_owned(),
+            account: "office-update.example.net.".to_owned(),
+            entry: "tsig".to_owned(),
+            address_from: address_from.map(str::to_owned),
+        };
+        // RFC 2136: the key in hex, from the base64 tsig-keygen prints, the
+        // domain's parent its zone, the server where it is asked.
+        let signed = provided(
+            &keeper(Protocol::Rfc2136, "ns1.example.net:5353", None),
+            b"AAECAw==\n",
+        )
+        .expect("stood for");
+        assert_eq!(
+            signed.terms,
+            "domain\toffice.example.com\nserve\tupdate\tns1.example.net\t5353\nrfc2136\t\
+             example.com\toffice-update.example.net\t00010203\tns1.example.net\n"
+        );
+        assert_eq!(signed.hosts, ["ns1.example.net"]);
+        // dyndns2: the account's Basic authentication, as the program sends
+        // it -- `office-update.example.net.:pass:word` -- and the address
+        // asked for, at the same host.
+        let asked = provided(
+            &keeper(
+                Protocol::Dyndns2,
+                "https://dyndns.example.net/nic/update",
+                Some("https://dyndns.example.net/ip"),
+            ),
+            b"pass:word\n",
+        )
+        .expect("stood for");
+        let basic = openssl::base64::encode_block(b"office-update.example.net.:pass:word");
+        assert!(
+            asked
+                .terms
+                .ends_with(&format!("dyndns2\t/nic/update\tBasic {basic}\n")),
+            "{}",
+            asked.terms
+        );
+        assert!(
+            asked.terms.contains(
+                "serve\tupdate\tdyndns.example.net\t443\nserve\taddress\t\
+                           dyndns.example.net\t443\n"
+            ),
+            "{}",
+            asked.terms
+        );
+        assert_eq!(asked.hosts, ["dyndns.example.net"]);
+        // A domain under a top-level one is its own zone; a key that is not
+        // base64 is refused.
+        let mut top = keeper(Protocol::Rfc2136, "192.0.2.53", None);
+        top.domain = "example.com".to_owned();
+        assert!(
+            provided(&top, b"AAECAw==")
+                .expect("stood for")
+                .terms
+                .contains("rfc2136\texample.com\t")
+        );
+        assert!(provided(&top, b"not base64!").is_err());
+    }
+
+    #[test]
     fn the_world_s_authority_is_the_same_certificate_at_every_run() {
         // What a test image trusts is made once and kept: the authority has
         // to be the same at every run, written down as its digest.
@@ -845,7 +1014,7 @@ mod tests {
         // needs none.
         for (owner, address) in [
             ("ptbtime1.ptb.de.", "192.53.103.108"),
-            ("clock.example.net.", "198.51.100.1"),
+            ("clock.example.net.", "198.19.0.1"),
         ] {
             assert!(
                 world
@@ -867,7 +1036,7 @@ mod tests {
     }
 
     #[test]
-    fn a_time_server_is_placed_once_where_the_world_has_it_or_in_test_net_2() {
+    fn a_time_server_is_placed_once_where_the_world_has_it_or_in_a_testing_network() {
         let clocks: Vec<String> = [
             "sth2.nts.netnod.se",
             "a.example",
@@ -886,8 +1055,8 @@ mod tests {
                     "sth2.nts.netnod.se".to_owned(),
                     Ipv4Addr::new(194, 58, 207, 74)
                 ),
-                ("a.example".to_owned(), Ipv4Addr::new(198, 51, 100, 1)),
-                ("b.example".to_owned(), Ipv4Addr::new(198, 51, 100, 2)),
+                ("a.example".to_owned(), Ipv4Addr::new(198, 19, 0, 1)),
+                ("b.example".to_owned(), Ipv4Addr::new(198, 19, 0, 2)),
             ]
         );
     }

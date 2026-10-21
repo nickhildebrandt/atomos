@@ -232,10 +232,14 @@ impl Module for Dyndns {
                 // `address_from` there is nothing of the kernel's to ask.
                 netlink: step.inputs.contains_key("interface"),
                 credentials: vec![(CREDENTIAL.to_owned(), GIVE.to_owned())],
-                // Asked once there is a way out, and once the keyring that
+                // Asked once there is a way out, once the provider's name
+                // can be asked -- the machine's resolver is up before
+                // `nss-lookup.target`, and a first update asked before it
+                // waits a minute for its second -- and once the keyring that
                 // gives the secret answers.
                 after: vec![
                     "network-online.target".to_owned(),
+                    "nss-lookup.target".to_owned(),
                     "atomos-keyring.service".to_owned(),
                 ],
                 wants: vec!["network-online.target".to_owned()],

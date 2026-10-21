@@ -3208,6 +3208,41 @@ fn an_rfc2136_server_is_a_name_or_an_address_and_a_port_where_not_53() {
 }
 
 #[test]
+fn a_dyndns_server_is_reached_at_its_host_its_port_and_its_path() {
+    use atomos_config::schema::dyndns::{primary_at, url_at};
+    let at = |host: &str, port, path: &str| Some((host.to_owned(), port, path.to_owned()));
+    assert_eq!(
+        url_at("https://DynDNS.example.net/nic/update"),
+        at("dyndns.example.net", 443, "/nic/update")
+    );
+    assert_eq!(
+        url_at("https://checkip.example.net:8443"),
+        at("checkip.example.net", 8443, "/")
+    );
+    assert_eq!(
+        url_at("https://checkip.example.net?format=text"),
+        at("checkip.example.net", 443, "/?format=text")
+    );
+    for refused in [
+        "http://dyndns.example.net/nic/update",
+        "https://:443/nic/update",
+        "https://dyndns.example.net:0/nic/update",
+        "https://dyndns.example.net:https/",
+    ] {
+        assert_eq!(url_at(refused), None, "{refused}");
+    }
+    assert_eq!(
+        primary_at("NS1.example.net"),
+        Some(("ns1.example.net".to_owned(), 53))
+    );
+    assert_eq!(
+        primary_at("192.0.2.53:5353"),
+        Some(("192.0.2.53".to_owned(), 5353))
+    );
+    assert_eq!(primary_at("ns1.example.net:0"), None);
+}
+
+#[test]
 fn every_asks_address_from_at_a_period_between_a_minute_and_a_day() {
     let alone = expect_invalid(&dyndns(&format!("{DYNDNS2}  every: 5m\n")));
     assert_eq!(alone.field, "dyndns.every");

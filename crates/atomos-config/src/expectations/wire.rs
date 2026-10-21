@@ -208,6 +208,29 @@ pub struct World {
     pub clocks: Vec<String>,
     /// The sites it asks the world's ACME server a certificate for.
     pub acme: Vec<String>,
+    /// The provider it keeps its domain with, which the prober stands for
+    /// (Q-135, Q-170).
+    pub keeper: Option<Keeper>,
+}
+
+/// The provider a machine keeps its domain with: by which protocol, at
+/// which server, the domain, the account or the key's name, the vault entry
+/// the secret is in, and where the machine asks for its address, where it
+/// asks.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Keeper {
+    /// How the record is kept.
+    pub protocol: crate::schema::dyndns::Protocol,
+    /// The update URL, or the zone's primary server, as the block writes it.
+    pub server: String,
+    /// The name kept: the instance's domain.
+    pub domain: String,
+    /// The account, for dyndns2, or the key's name, for RFC 2136.
+    pub account: String,
+    /// The vault entry the password or the key is in -- never the secret.
+    pub entry: String,
+    /// What the machine asks for its address, behind somebody else's NAT.
+    pub address_from: Option<String>,
 }
 
 /// A provider a network dials: the account it lets in, and the vault entry
@@ -247,6 +270,23 @@ pub fn world_read(text: &str) -> Result<World, String> {
                     entry: entry.clone(),
                 });
             }
+            [kind, protocol, server, domain, account, entry, from] if kind == "dyndns" => {
+                let protocol =
+                    crate::schema::dyndns::Protocol::named(protocol).ok_or_else(|| {
+                        format!(
+                            "line {}: {protocol:?} is no protocol a domain is kept by",
+                            index + 1
+                        )
+                    })?;
+                read.keeper = Some(Keeper {
+                    protocol,
+                    server: server.clone(),
+                    domain: domain.clone(),
+                    account: account.clone(),
+                    entry: entry.clone(),
+                    address_from: (from != "-").then(|| from.clone()),
+                });
+            }
             [kind, way] if kind == "vault" => {
                 read.vault = Some(match way.as_str() {
                     "hypervisor" => Unlock::Hypervisor,
@@ -262,7 +302,7 @@ pub fn world_read(text: &str) -> Result<World, String> {
             _ => {
                 return Err(format!(
                     "line {}: neither a resolver, a provider, a clock, a site asking for a \
-                     certificate, a tunnel nor a vault",
+                     certificate, a tunnel, the domain's provider nor a vault",
                     index + 1
                 ));
             }
@@ -282,8 +322,11 @@ pub fn world_read(text: &str) -> Result<World, String> {
 /// which the prober stands for Let's Encrypt for (Q-202); a line for each
 /// network of its own `WireGuard` makes, `tunnel`, its name and the
 /// machine's address on it, which the world joins through the tunnel and
-/// the prober stands on as a device does (Q-159); and, for a vault
-/// opened at boot, `vault` and how,
+/// the prober stands on as a device does (Q-159); for a domain kept by
+/// `dyndns`, `dyndns`, the protocol, the server, the domain, the account or
+/// the key's name, the vault entry the secret is in, and `address_from` or
+/// `-`, which the prober stands for the provider of (Q-135); and, for a
+/// vault opened at boot, `vault` and how,
 /// `hypervisor` or `passphrase`: what its hypervisor or a person at its
 /// console hands it, which a test hands it instead (Q-170).
 #[must_use]
@@ -336,6 +379,34 @@ pub fn world(config: &Config) -> String {
         out.push('\t');
         out.push_str(&escape(&network.address.value));
         out.push('\n');
+    }
+    if let (Some(dyndns), Some(domain)) = (&config.dyndns, &config.domain) {
+        let (account, secret) = match dyndns.protocol.value {
+            crate::schema::dyndns::Protocol::Dyndns2 => (&dyndns.username, &dyndns.password),
+            crate::schema::dyndns::Protocol::Rfc2136 => (&dyndns.key_name, &dyndns.key),
+        };
+        if let (Some(account), Some(secret)) = (account, secret) {
+            let fields = [
+                "dyndns",
+                dyndns.protocol.value.as_str(),
+                &dyndns.server.value,
+                &domain.value,
+                &account.value,
+                secret.value.entry(),
+                dyndns
+                    .address_from
+                    .as_ref()
+                    .map_or("-", |from| from.value.as_str()),
+            ];
+            out.push_str(
+                &fields
+                    .iter()
+                    .map(|field| escape(field))
+                    .collect::<Vec<_>>()
+                    .join("\t"),
+            );
+            out.push('\n');
+        }
     }
     if let Some(way) = config
         .vault
@@ -436,6 +507,7 @@ fn check(check: &Check) -> Vec<String> {
             two(if *out { "joined-out" } else { "joined" }, network, peer)
         }
         Check::TlsAudited(site) => from_outside("tls-audited", site),
+        Check::Kept { domain } => vec!["kept".to_owned(), domain.clone()],
         Check::AnswersFor {
             network,
             address,
@@ -799,6 +871,7 @@ mod tests {
                     .map(|server| (*server).to_owned())
                     .collect(),
                 acme: Vec::new(),
+                keeper: None,
             })
         );
         // A site of Let's Encrypt's, which the world's ACME server issues
@@ -821,9 +894,60 @@ mod tests {
             Ok(vec!["shop.office.example.com".to_owned()])
         );
         assert_eq!(super::world_read(""), Ok(super::World::default()));
+        assert!(super::world_read("dyndns\tddclient\ta\tb\tc\td\t-").is_err());
         assert!(super::world_read("vault\ttpm").is_err());
         assert!(super::world_read("clock").is_err());
         assert!(super::world_read("time\tnow").is_err());
+    }
+
+    #[test]
+    fn a_kept_domain_is_a_line_naming_its_provider_and_where_its_secret_is() {
+        // Q-135, Q-170: the prober stands for the provider, with the secret
+        // the test's copy of the vault holds -- never in the line itself.
+        let kept = |block: &str| {
+            crate::parse(
+                "gw.yaml",
+                &format!(
+                    "name: gw\ndomain: office.example.com\nnetworks:\n  - name: uplink\n    \
+                     role: consumer\n    address: dhcp\n    public: true\nvault:\n  unlock: \
+                     passphrase\ndyndns:\n{block}"
+                ),
+            )
+            .expect("parses")
+        };
+        let rfc2136 = super::world(&kept(
+            "  protocol: rfc2136\n  server: ns1.example.net\n  key_name: \
+             office-update.example.net\n  key: vault:tsig\n",
+        ));
+        assert!(
+            rfc2136.contains(
+                "\ndyndns\trfc2136\tns1.example.net\toffice.example.com\t\
+                 office-update.example.net\ttsig\t-\n"
+            ),
+            "{rfc2136}"
+        );
+        let dyndns2 = super::world(&kept(
+            "  protocol: dyndns2\n  server: https://dyndns.example.net/nic/update\n  username: \
+             office\n  password: vault:dyndns\n  address_from: https://checkip.example.net\n",
+        ));
+        assert_eq!(
+            super::world_read(&dyndns2).map(|read| read.keeper),
+            Ok(Some(super::Keeper {
+                protocol: crate::schema::dyndns::Protocol::Dyndns2,
+                server: "https://dyndns.example.net/nic/update".to_owned(),
+                domain: "office.example.com".to_owned(),
+                account: "office".to_owned(),
+                entry: "dyndns".to_owned(),
+                address_from: Some("https://checkip.example.net".to_owned()),
+            }))
+        );
+        assert_eq!(
+            super::world_read(&rfc2136)
+                .ok()
+                .and_then(|read| read.keeper)
+                .and_then(|keeper| keeper.address_from),
+            None
+        );
     }
 
     #[test]
@@ -1108,6 +1232,9 @@ mod tests {
                 network: String::new(),
                 peer: String::new(),
                 out: true,
+            },
+            Check::Kept {
+                domain: String::new(),
             },
             Check::AnswersFor {
                 network: String::new(),

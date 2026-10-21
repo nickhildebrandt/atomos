@@ -9,15 +9,24 @@
 //! line, as `sshd -T` says what SSH's are: each claim asks that line for its
 //! own setting, so a claim that fails names the field that was not read as
 //! written. That the record is kept -- the provider's answer, which only the
-//! world can give -- is the prober's to ask (Q-144), and is not claimed until
-//! the prober stands for the provider (Q-169, Q-170).
+//! world can give -- is asked of the provider, which the prober stands for in
+//! a test, with the secret the test's copy of the vault holds (Q-144, Q-170):
+//! the domain there at the machine's public address.
 //!
 //! That the service runs, and under its ceiling, is the hardening's claim
 //! (`hardening:confined/atomos-dyndns.service`).
 
 use super::{Breaker, Check, Expectation, Level, Origin, covered, quoted};
 use crate::schema::Config;
-use crate::schema::dyndns::{CREDENTIAL, Dyndns, Protocol, UNIT};
+use crate::schema::dyndns::{CREDENTIAL, Dyndns, Protocol, SETTINGS, UNIT};
+
+/// Where the breaker has the program learn the address from instead: an
+/// address of the documentation's (RFC 5737), which no provider would keep a
+/// name at, on the loopback, which every machine has.
+const ELSEWHERE: &str = "192.0.2.200";
+
+/// Where the breaker keeps the settings it changed, to put them back.
+const KEPT_ASIDE: &str = "/run/atomos-dyndns.settings";
 
 /// The program's journal, this boot's.
 fn journal() -> Vec<String> {
@@ -84,7 +93,44 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         out.push(learned(name, public.defined.line()));
     }
     out.extend(secret.map(given));
+    out.push(kept(&domain.value, dyndns.server.defined.line()));
     out
+}
+
+/// The record the provider keeps is the machine's address: asked of the
+/// provider. Broken by having the program learn another address -- one on
+/// the loopback, which it then keeps, netlink let through for it where the
+/// address was asked of `address_from` -- and waiting until it says it kept
+/// it, so that what is asked next is the record broken rather than the
+/// moment before; mended by the settings and the unit it had and a start
+/// anew, which keeps the address it learns then.
+fn kept(domain: &str, line: u64) -> Expectation {
+    let said = quoted(&format!("atomos-dyndns: {domain} is {ELSEWHERE}"));
+    let dropped = format!("/run/systemd/system/{UNIT}.d/99-atomos-broken.conf");
+    Expectation {
+        breaker: Breaker::Commands {
+            breaks: format!(
+                "ip address add {ELSEWHERE}/32 dev lo && cp {SETTINGS} {KEPT_ASIDE} && \
+                 {{ grep -v -e '^interface ' -e '^address_from ' -e '^every ' {KEPT_ASIDE}; \
+                 echo 'interface lo'; }} > {SETTINGS} && mkdir -p /run/systemd/system/{UNIT}.d \
+                 && printf '[Service]\\nRestrictAddressFamilies=AF_NETLINK\\n' > {dropped} && \
+                 systemctl daemon-reload && since=$(date +%s) && systemctl restart {UNIT} && \
+                 n=0 && until journalctl --boot --unit={UNIT} --output=cat --since=@$since | \
+                 grep -qxF {said}; do n=$((n + 1)); test $n -lt 30 || exit 1; sleep 1; done"
+            ),
+            mends: format!(
+                "cat {KEPT_ASIDE} > {SETTINGS} && rm {KEPT_ASIDE} {dropped} && systemctl \
+                 daemon-reload && ip address del {ELSEWHERE}/32 dev lo && systemctl restart \
+                 {UNIT}"
+            ),
+        },
+        id: "dyndns:kept".to_owned(),
+        level: Level::Four,
+        origin: Origin::declared("dyndns.server", line),
+        check: Check::Kept {
+            domain: domain.to_owned(),
+        },
+    }
 }
 
 /// One setting, as the program says it read it.

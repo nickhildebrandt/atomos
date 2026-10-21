@@ -121,6 +121,9 @@ struct Carried {
     /// The time servers it keeps its clock from, which the world's clock is
     /// certified for (Q-150).
     clocks: Vec<String>,
+    /// The provider it keeps its domain with, which the prober stands for
+    /// (Q-135).
+    keeper: Option<atomos_config::expectations::wire::Keeper>,
     wires: Vec<plan::Wire>,
 }
 
@@ -337,6 +340,11 @@ fn tested(
     };
     let authority = instance_root(asked.building.keys)?;
     let devices = devices(asked.building.keys)?;
+    let provided = carried
+        .keeper
+        .as_ref()
+        .map(|keeper| provided(keeper, shadow.as_ref(), &display))
+        .transpose()?;
     let boot = Boot {
         path,
         display: &display,
@@ -345,9 +353,10 @@ fn tested(
         testd: &testd,
         shadow: shadow.as_ref(),
         prober: prober.as_ref(),
-        keys: FromTheKeys {
+        keys: Beside {
             authority: authority.as_deref(),
             devices: devices.as_deref(),
+            provider: provided.as_ref(),
         },
         memory: asked.memory,
     };
@@ -411,13 +420,42 @@ fn tested(
         .with_context(|| format!("removing {}, which the test is done with", run.display()))
 }
 
-/// What the prober is handed from the keys directory: the instance's root,
-/// which it asks a site of the internal CA's by (Q-198), and the files of the
-/// devices it joins as (Q-159) -- each where the directory holds it.
+/// What the prober is handed beside what the image carries: from the keys
+/// directory, the instance's root, which it asks a site of the internal CA's
+/// by (Q-198), and the files of the devices it joins as (Q-159) -- each where
+/// the directory holds it -- and the terms of the provider it stands for,
+/// the secret from the test's copy of the vault among them (Q-135, Q-170).
 #[derive(Clone, Copy)]
-struct FromTheKeys<'a> {
+struct Beside<'a> {
     authority: Option<&'a str>,
     devices: Option<&'a str>,
+    provider: Option<&'a atomos_engine::world::Provided>,
+}
+
+/// The provider `keeper` names, as the prober stands for it, with the
+/// secret the test's copy of the image's vault holds for the machine.
+fn provided(
+    keeper: &atomos_config::expectations::wire::Keeper,
+    shadow: Option<&Shadow>,
+    display: &str,
+) -> Result<atomos_engine::world::Provided> {
+    let Some(shadow) = shadow else {
+        bail!(
+            "{display} keeps {} with a provider whose secret is in a vault the test does not \
+             open: one a TPM opens, or an image fitted for a test already",
+            keeper.domain
+        );
+    };
+    let secret = shadow.vault.get(&keeper.entry).with_context(|| {
+        format!(
+            "the secret {} is kept with, {:?} in the vault",
+            keeper.domain, keeper.entry
+        )
+    })?;
+    Ok(atomos_engine::world::provided(
+        keeper,
+        secret.expose_secret(),
+    )?)
 }
 
 /// What a boot of the image is made from: the image and what it carries,
@@ -432,7 +470,7 @@ struct Boot<'a> {
     /// The prober's disk, and the UKI it is started from.
     prober: Option<&'a (PathBuf, Vec<u8>)>,
     /// What the prober is handed from the keys directory.
-    keys: FromTheKeys<'a>,
+    keys: Beside<'a>,
     memory: Option<u64>,
 }
 
@@ -708,7 +746,7 @@ fn machines<'a>(
     carried: &'a Carried,
     run: &Path,
     (disk, started_from, vault): (&'a Path, Option<&'a Path>, Option<qemu::Opened<'a>>),
-    prober: Option<(&'a Path, &'a Path, &str, FromTheKeys<'_>)>,
+    prober: Option<(&'a Path, &'a Path, &str, Beside<'_>)>,
     (providers, memory, asked): (&[(usize, atomos_pppoe::Concentrator)], Option<u64>, bool),
 ) -> Result<(qemu::Machine<'a>, Option<qemu::Machine<'a>>)> {
     let wire = |index: usize| run.join(format!("wire{index}.sock"));
@@ -1251,6 +1289,7 @@ fn carried(path: &Path) -> Result<Carried> {
         vault: stood_in.vault,
         providers: stood_in.providers,
         clocks: stood_in.clocks,
+        keeper: stood_in.keeper,
         wires,
     })
 }
@@ -1391,15 +1430,24 @@ fn fitted_for_a_test(root: &Path, shipped: &[u8], testd: &[u8]) -> Result<Vec<u8
 /// none -- the image's networks and world, which of its cards is on which
 /// wire, and the world's names, signed for the run with a key of its own
 /// (Q-151), and its clock, certified for the run for every time server the
-/// image keeps time from (Q-150): the prober serves them and holds no key
-/// but the clock's.
+/// image keeps time from (Q-150) and the provider of its domain (Q-135):
+/// the prober serves them and holds no key but the clock's -- and, standing
+/// for that provider, the secret the machine keeps its domain with, in the
+/// run's directory, which only this user reads.
 fn handed(
     run: &Path,
     carried: &Carried,
     asking: &str,
-    keys: FromTheKeys<'_>,
+    keys: Beside<'_>,
 ) -> Result<Vec<(&'static str, PathBuf)>> {
-    let world = atomos_engine::world::signed(std::time::SystemTime::now(), &carried.clocks)
+    // The provider's hosts named and certified as the time servers are.
+    let served: Vec<String> = carried
+        .clocks
+        .iter()
+        .chain(keys.provider.iter().flat_map(|provided| &provided.hosts))
+        .cloned()
+        .collect();
+    let world = atomos_engine::world::signed(std::time::SystemTime::now(), &served)
         .context("signing the world the prober serves")?;
     [
         ("claims", asking.to_owned()),
@@ -1412,6 +1460,10 @@ fn handed(
     .into_iter()
     .chain(keys.authority.map(|root| ("authority", root.to_owned())))
     .chain(keys.devices.map(|devices| ("devices", devices.to_owned())))
+    .chain(
+        keys.provider
+            .map(|provided| ("provider", provided.terms.clone())),
+    )
     .map(|(name, text)| {
         let file = run.join(name);
         std::fs::write(&file, text).with_context(|| format!("writing {}", file.display()))?;

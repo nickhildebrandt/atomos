@@ -96,6 +96,7 @@ a carriage return is part of the field it is in.
 | `forwards-port` | from, to, `tcp/<port>` or `udp/<port>`, and — sent as a client of a group — its address and its hardware address or `-`; the claim is that a host on `to` answers at that port from `from`, through this machine — what a route narrowed to ports lets through |
 | `no-route` | from, to, and a port where only that port is meant: sent by a host on `from` that is in no group, which a route narrowed to groups does not let through there |
 | `ssh-audited` | network, the network whose address is audited; the claim is that `ssh-audit`, run from that network against this machine's SSH server, fails and warns about nothing |
+| `kept` | the domain; the claim is that the provider the machine keeps it with -- which the prober stands for -- holds it at the machine's address as the world sees it, and at nothing else, put there by an update it took with the password or the key the machine was given |
 | `joined`, `joined-out` | the network, the device's name; the claim is that the prober, as that device -- its tunnel's interface made on the side the internet is, where the machine is reached, with the key, the machine's key and what goes through as the device's file says, and moved into a namespace of the device's own -- makes its handshake with the machine, which the machine's firewall lets no echo answer but WireGuard records; or, for `joined-out`, reaches the world's listener through the tunnel, the machine its way out |
 | `trusted` | network, the site's name, the network whose address is asked, `public` or `internal` -- whose certificate it is; the claim is that the site, asked for on 443 from that network as a browser asks, is served with a certificate for its name that chains to the root its clients trust: for a public site the world's -- in a test, the world's ACME server's -- and for an internal one the instance's, `authority`, which the prober was handed or else does not ask |
 | `tls-audited` | network, the site's name, the network whose address is audited, `public` or `internal` -- whose certificate it is; the claim is that `testssl.sh`, run from that network against the site on 443, finished and found nothing medium or worse but what the design answers for: no address to ask whether a certificate was revoked, which the internal CA's twelve-hour certificates and the world's ACME server's carry none of; the grade, which sums the findings up; and, for a site of the internal CA's where the prober was handed no `authority`, the chain of trust -- the machine's own `sites:serves` checks it against the vault's. A public site's chain is checked against the world's ACME root, an internal one's against the instance's where it was handed. A certificate about to end is not counted, as the expiry watch says when one is; one that has ended is |
@@ -164,8 +165,12 @@ those `time.servers` names — which
 the prober stands for too (Q-150, [the world's clock](#the-worlds-clock));
 each site that asks Let's Encrypt for a certificate, `acme` and its name,
 which the prober issues for in Let's Encrypt's place (Q-202,
-[the world's ACME server](#the-worlds-acme-server)); and, for a vault opened
-at boot, how, `hypervisor` or `passphrase`: what its
+[the world's ACME server](#the-worlds-acme-server)); for a domain kept by
+`dyndns`, `dyndns`, the protocol, the server, the domain, the account or the
+key's name, the vault entry the secret is in -- never the secret -- and
+`address_from` or `-`, whose provider the prober stands for (Q-135,
+[the world's provider of the domain](#the-worlds-provider-of-the-domain));
+and, for a vault opened at boot, how, `hypervisor` or `passphrase`: what its
 hypervisor or a person at its console hands it, which
 [`atomos test`](../cli.md#a-vault) hands it instead (Q-170):
 
@@ -353,8 +358,10 @@ Handed another machine's claims, networks and wires through QEMU's firmware
 configuration device — `opt/org.atomos/claims`, `networks`, `wires`, `world`
 where the machine expects anything of it, `zone`, the world's names, and
 `authority`, the instance's root, where the test found one in the keys
-directory (Q-198), and `devices`, the files of the devices it joins as, where
-the build wrote any there (Q-159) — the
+directory (Q-198), `devices`, the files of the devices it joins as, where
+the build wrote any there (Q-159), and `provider`, the terms of the provider
+the machine keeps its domain with, its secret among them, where it keeps one
+(Q-135) — the
 daemon is [the prober](../planning/the-prober.md) as well, started by [`atomos
 test`](../cli.md#atomos-test-file) or by an acceptance test: after its own
 machine's report it stands on every wire, says so, and answers the kinds the
@@ -433,8 +440,10 @@ name answer at their addresses, over NTS. A server named by its name stands
 where the zone puts it: atomos's four where they stand in the real world
 (`ptbtime1.ptb.de` at `192.53.103.108`, `ptbtime4.ptb.de` at
 `194.94.95.123`, `sth1.nts.netnod.se` at `194.58.207.69`,
-`sth2.nts.netnod.se` at `194.58.207.74`), any other in TEST-NET-2, from
-`198.51.100.1` on; one named by its address at that address. The prober adds
+`sth2.nts.netnod.se` at `194.58.207.74`), any other in the upper half of
+RFC 2544's range for testing networks, from `198.19.0.1` on -- not in a
+TEST-NET of the documentation's, whose addresses a validating dnsmasq
+refuses as a rebinding; one named by its address at that address. The prober adds
 each to the loopback of the namespace, and one chronyd there — Debian's, the
 program on the machine's end too — answers for all of them with `local
 stratum 1`: the prober's clock, which is its host's, as the world's time. It
@@ -450,6 +459,62 @@ authority in `/etc/chrony/atomos-test-world.pem`, and a file chrony reads last,
 authority the machine trusts. An image that ships trusts none of it. A time
 server on a network the machine runs is that network's, and the prober does
 not stand for it there.
+
+### The world's provider of the domain
+
+Where the machine keeps its domain (`dyndns`, Q-135), the prober is the
+provider too, on the side of the public network, where it hands the machine
+its address or stands beyond its provider -- the address the world sees the
+machine at, which a provider keeps and would not keep a private one. A
+public network the prober hands an address by DHCP gets one of RFC 2544's
+range for testing networks for it, `198.18.0.10`, the prober at `198.18.0.1`:
+an internet provider's network, which nothing on the internet routes.
+
+`atomos test` hands it the provider's terms as one more file, `provider`,
+made from the world file's `dyndns` line and the secret the test's copy of
+the vault holds for the entry it names (Q-170) -- a line each, the fields
+apart by tabs:
+
+```
+domain	office.example.com
+serve	update	ns1.example.net	53
+rfc2136	example.com	office-update.example.net	<the key, hex>	ns1.example.net
+```
+
+`serve` names each place it is asked at, `update` or `address`, a host and a
+port; the update is either `dyndns2`, its path and the `Authorization`
+header's value the account sends -- `Basic` and the account and password,
+base64 -- or `rfc2136`, the zone -- the domain's parent, or the domain
+itself under a top-level one -- the key's name, its secret in hex and the
+zone's primary. A host named by its name stands where the zone puts it, in
+`198.19.0.0/16` as the world's time servers do, on the namespace's loopback; the
+world's certificate names it as it names them.
+
+- **dyndns2's update and `address_from`** are HTTPS: socat holds the TLS, with
+  the certificate the world's clock is served with, and runs the daemon,
+  `serve-provider`, for each request, handing it the request and the address
+  it came from. The update is taken from the account alone, answered as Dyn's
+  Remote Access API documents -- `good`, `nochg`, `badauth` (and 401),
+  `nohost`, `notfqdn`, `dnserr` -- and without `myip`, the address it came
+  from. `address_from`'s answer is the address it was asked from. A test
+  image is told the world's authority for it, in a drop-in of its own over
+  the program's unit, `SSL_CERT_DIR`, beside every authority the machine
+  trusts; an image that ships trusts none of it (Q-169).
+- **RFC 2136** is the daemon again, `serve-update`, the zone's primary server
+  over TCP: the zone's SOA for whoever finds the zone, the domain's address
+  for whoever asks it, and an update signed with the key, its MAC computed by
+  OpenSSL's command -- the daemon links nothing. An update of the domain's A
+  records is taken; one of another name is REFUSED, one with prerequisites
+  NOTIMP, one unsigned REFUSED, one signed with another key NOTAUTH with
+  BADSIG or BADKEY, and one signed outside five minutes of its clock BADTIME.
+  A message signed with the key is answered signed, as nsupdate believes no
+  other answer.
+
+What it was told it keeps in one file, the domain's addresses a line each,
+which `kept` asks -- for fifteen seconds, as a program that just started is
+still learning its address and keeping it. BIND's `nsupdate` and `dig`, and
+atomos-dyndns's own clients, hold both servers to what they are
+(`crates/atomos-testd/tests/provider.rs`).
 
 ## Related
 

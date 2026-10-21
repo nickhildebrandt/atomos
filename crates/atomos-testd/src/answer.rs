@@ -423,6 +423,10 @@ pub(crate) fn not_from_here(kind: &str) -> Option<Answer> {
         "joined" | "joined-out" => Answer::Elsewhere(
             "a device joins as it does, from the internet, with the file it was handed",
         ),
+        "kept" => Answer::Elsewhere(
+            "a record is asked of the provider that keeps it, as the world finds it, and not of \
+             the machine that told it",
+        ),
         "answers-for" | "answers-not-for" => Answer::Elsewhere(
             "who answers for an address is asked on the wire, as a host there asks for a \
              neighbour, and not of the machine's own tables",
@@ -1682,6 +1686,7 @@ mod tests {
             "tls-audited",
             "joined",
             "joined-out",
+            "kept",
             "answers-for",
             "answers-not-for",
             "file-matches-source",

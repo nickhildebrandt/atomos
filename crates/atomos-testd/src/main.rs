@@ -17,7 +17,10 @@
 //! (Q-144, [`probe`]): what the machine itself can only say is asked
 //! elsewhere -- a port from a network, traffic between two -- it asks from
 //! there. To be the network a machine joins and what a probe reaches, it runs
-//! itself again inside a network namespace, as `serve-dhcp` and `listen`.
+//! itself again inside a network namespace, as `serve-dhcp` and `listen`; to
+//! be the world's resolvers, as `serve-dns`; and to be the provider the
+//! machine keeps its domain with, as `serve-update` and, behind socat's TLS,
+//! `serve-provider` ([`provider`]).
 //!
 //! The format it reads and the report it writes are one document,
 //! [`docs/boot/testd.md`](../../../docs/boot/testd.md), because the other half
@@ -35,6 +38,7 @@ mod dns;
 mod json;
 mod nft;
 mod probe;
+mod provider;
 
 use std::process::ExitCode;
 
@@ -62,6 +66,8 @@ fn main() -> ExitCode {
         Some("serve-dhcp") => return serving(&arguments[2..]),
         Some("listen") => return listening(&arguments[2..]),
         Some("serve-dns") => return answering(&arguments[2..]),
+        Some("serve-update") => return updating(&arguments[2..]),
+        Some("serve-provider") => return providing(&arguments[2..]),
         _ => {}
     }
     let path = arguments
@@ -248,6 +254,53 @@ fn listening(arguments: &[String]) -> ExitCode {
         Ok(()) => ExitCode::SUCCESS,
         Err(why) => {
             eprintln!("listen: {why}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+/// `serve-update <address:port> <directory>`: the zone's primary server of
+/// the provider whose terms are in the directory.
+fn updating(arguments: &[String]) -> ExitCode {
+    let [at, directory] = arguments else {
+        eprintln!("serve-update <address:port> <the provider's directory>");
+        return ExitCode::FAILURE;
+    };
+    match provider::serve(at, std::path::Path::new(directory)) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(why) => {
+            eprintln!("serve-update: {why}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+/// `serve-provider <directory> [address]`: one request socat hands on the
+/// standard input, from the address it names in `SOCAT_PEERADDR`, answered
+/// on the standard output -- dyndns2's update, and, with `address`, the
+/// address the request came from wherever else it asks.
+fn providing(arguments: &[String]) -> ExitCode {
+    let (directory, address) = match arguments {
+        [directory] => (directory, false),
+        [directory, address] if address == "address" => (directory, true),
+        _ => {
+            eprintln!("serve-provider <the provider's directory> [address]");
+            return ExitCode::FAILURE;
+        }
+    };
+    let peer = std::env::var("SOCAT_PEERADDR")
+        .ok()
+        .and_then(|peer| peer.parse().ok());
+    match provider::https(
+        std::path::Path::new(directory),
+        address,
+        peer,
+        std::io::stdin().lock(),
+        std::io::stdout().lock(),
+    ) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(why) => {
+            eprintln!("serve-provider: {why}");
             ExitCode::FAILURE
         }
     }

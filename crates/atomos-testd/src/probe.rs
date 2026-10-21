@@ -51,6 +51,20 @@ const ARRIVING: Duration = Duration::from_secs(180);
 const BEYOND: Ipv4Addr = Ipv4Addr::new(203, 0, 113, 254);
 const DIALED: Ipv4Addr = Ipv4Addr::new(203, 0, 113, 2);
 
+/// Where the prober stands on the public network it hands the machine an
+/// address on: as an internet provider's network does, with an address that
+/// is nobody's private one -- which a provider of the domain keeps, and
+/// would not keep a private one -- and the machine at [`LEASED`]: of the
+/// range RFC 2544 sets aside for testing networks, which nothing on the
+/// internet routes, apart from the documentation's the world's servers and
+/// the provider a machine dials stand in.
+const PROVIDING: Ipv4Addr = Ipv4Addr::new(198, 18, 0, 1);
+const LEASED: Ipv4Addr = Ipv4Addr::new(198, 18, 0, 10);
+
+/// How long the provider is waited for to hold the record a claim asks: what
+/// a program that just started takes to learn its address and keep it.
+const KEEPING: Duration = Duration::from_secs(15);
+
 /// How long a claim that failed is asked again, as the daemon on the machine
 /// does: a service may bind its port a little after the network is up.
 const SETTLING: Duration = Duration::from_secs(60);
@@ -303,6 +317,10 @@ fn stand(network: &Network, index: usize) -> Stand {
             Stand::Not("the network has no address beside the machine's"),
             |own| Stand::Beside { own },
         ),
+        (false, Address::Dhcp) if network.public => Stand::Server {
+            own: PROVIDING,
+            target: LEASED,
+        },
         (false, Address::Dhcp) => {
             // A network of its own for each wire the prober runs, out of the
             // way of anything a configuration is likely to declare.
@@ -434,11 +452,15 @@ pub(crate) fn world(text: &str) -> Result<Beyond, String> {
             [kind, way]
                 if kind == "vault" && matches!(way.as_str(), "hypervisor" | "passphrase") => {}
             [kind, _network, _account, _entry] if kind == "provider" => {}
+            // The domain's provider: what it holds to comes from the test,
+            // with the secret, as `provider`.
+            [kind, _, _, _, _, _, _] if kind == "dyndns" => {}
             _ => {
                 return Err(format!(
                     "world, line {}: a line is `resolver` and an address, `clock` and a time \
                      server, `acme` and a site, `tunnel` and a network and its address, \
-                     `provider` and its network, account and entry, or `vault` and how it opens",
+                     `provider` and its network, account and entry, `dyndns` and the domain's \
+                     provider, or `vault` and how it opens",
                     index + 1
                 ));
             }
@@ -474,6 +496,9 @@ pub(crate) struct Handed {
     /// The devices whose files the keys directory holds, which the prober
     /// joins as (Q-159): empty where it holds none.
     pub(crate) devices: String,
+    /// What the provider of the machine's domain holds to, its secret among
+    /// it (Q-135, Q-170): empty where the machine keeps no domain.
+    pub(crate) provider: String,
 }
 
 /// What the prober was handed, if it was handed anything. The world may be
@@ -494,6 +519,7 @@ pub(crate) fn handed() -> Option<Handed> {
         clock: read("clock").unwrap_or_default(),
         authority: read("authority").unwrap_or_default(),
         devices: read("devices").unwrap_or_default(),
+        provider: read("provider").unwrap_or_default(),
     })
 }
 
@@ -605,6 +631,10 @@ struct Prober {
     /// or why it stands as none: the machine is not reached from the
     /// internet through it.
     joined: Result<Vec<Joined>, String>,
+    /// Where the provider the machine keeps its domain with keeps what it
+    /// was told, and the machine's address as the world sees it (Q-135) --
+    /// or why the prober stands for none.
+    provided: Result<(PathBuf, Ipv4Addr), String>,
 }
 
 /// Run `argv`, and say what went wrong if it did not work.
@@ -751,7 +781,7 @@ impl Prober {
         sides: Vec<Side>,
         claims: &[Claim],
         beyond: &Beyond,
-        (clock, authority): (&str, &str),
+        (clock, authority, provider): (&str, &str, &str),
         devices: Vec<Device>,
     ) -> Result<Self, String> {
         std::fs::create_dir_all(RUN).map_err(|error| format!("{RUN}: {error}"))?;
@@ -770,6 +800,11 @@ impl Prober {
             acme_root: None,
             instance_root: None,
             joined: Ok(Vec::new()),
+            provided: Err(
+                "the test was handed no provider of the domain: `atomos test` stands for the one \
+                 the machine's world names"
+                    .to_owned(),
+            ),
         };
         if !authority.is_empty() {
             let root = PathBuf::from(RUN).join("authority.pem");
@@ -810,6 +845,7 @@ impl Prober {
         prober.worldly(&beyond.resolvers)?;
         prober.clocked(&beyond.clocks, clock)?;
         prober.acme(&beyond.acme, clock)?;
+        prober.provide(provider, clock)?;
         prober.taken();
         prober.joining(devices, &beyond.tunnels)?;
         prober.routed()?;
@@ -1275,14 +1311,7 @@ impl Prober {
         if sites.is_empty() {
             return Ok(());
         }
-        let Some((namespace, target)) = self.sides.iter().find_map(|side| {
-            side.network
-                .public
-                .then(|| side.target())
-                .flatten()
-                .filter(|_| matches!(side.stand, Stand::Server { .. } | Stand::Beyond { .. }))
-                .map(|target| (side.namespace.clone(), target))
-        }) else {
+        let Some((namespace, target)) = self.way_out() else {
             return Err(
                 "the machine asks Let's Encrypt for certificates, and the prober is not its way \
                  to the internet"
@@ -1374,6 +1403,125 @@ impl Prober {
         Ok(())
     }
 
+    /// Where the prober is the machine's way to the internet: the namespace
+    /// of the public network's side, where it hands the machine its address
+    /// or stands beyond its provider, and the machine's address there.
+    fn way_out(&self) -> Option<(String, Ipv4Addr)> {
+        self.sides.iter().find_map(|side| {
+            side.network
+                .public
+                .then(|| side.target())
+                .flatten()
+                .filter(|_| matches!(side.stand, Stand::Server { .. } | Stand::Beyond { .. }))
+                .map(|target| (side.namespace.clone(), target))
+        })
+    }
+
+    /// The provider the machine keeps its domain with (Q-135), on the side of
+    /// the public network -- the machine's way to the internet -- at each
+    /// host it is asked at, by the address the world's zone gives the name:
+    /// dyndns2's update and the address `address_from` asks for over HTTPS,
+    /// socat holding the TLS with the certificate the world's clock is
+    /// served with, this daemon answering behind it; the zone's primary
+    /// server for an RFC 2136 update, this daemon again. What it was told is
+    /// kept in its directory, which the claim that the record is kept asks.
+    fn provide(&mut self, handed: &str, certified: &str) -> Result<(), String> {
+        if handed.is_empty() {
+            return Ok(());
+        }
+        let terms = crate::provider::Terms::read(handed)?;
+        let Some((namespace, target)) = self.way_out() else {
+            self.provided = Err(
+                "the machine keeps its domain with a provider on the internet, and the prober is \
+                 not its way to it"
+                    .to_owned(),
+            );
+            return Ok(());
+        };
+        let zone = std::fs::read_to_string(zone())
+            .map_err(|error| format!("the world's zone: {error}"))
+            .and_then(|text| crate::dns::Zone::read(&text))?;
+        let directory = Path::new(RUN).join("provider");
+        std::fs::create_dir_all(&directory).map_err(|error| error.to_string())?;
+        run(&["chmod", "0700", &directory.to_string_lossy()])?;
+        let written = |name: &str, contents: &str| {
+            let path = directory.join(name);
+            std::fs::write(&path, contents)
+                .map_err(|error| format!("{}: {error}", path.display()))?;
+            run(&["chmod", "0600", &path.to_string_lossy()]).map(|_| path)
+        };
+        written(crate::provider::TERMS, handed)?;
+        let _ = std::fs::remove_file(directory.join(crate::provider::RECORD));
+        let key_at = certified.find("-----BEGIN PRIVATE KEY-----");
+        let rfc2136 = matches!(terms.update, crate::provider::Update::Rfc2136 { .. });
+        let myself = std::env::current_exe()
+            .map_err(|error| format!("the daemon's own path: {error}"))?
+            .to_string_lossy()
+            .into_owned();
+        // A host each, at its address, and a listener for each address and
+        // port: one name asked for both at one place is one listener.
+        let mut places: Vec<(Ipv4Addr, u16, bool, bool)> = Vec::new();
+        for served in &terms.serves {
+            let address = served
+                .host
+                .parse()
+                .ok()
+                .or_else(|| zone.address_of(&served.host))
+                .ok_or_else(|| format!("the world has no address for {}", served.host))?;
+            match places
+                .iter_mut()
+                .find(|(at, port, ..)| (*at, *port) == (address, served.port))
+            {
+                Some(place) if served.update => place.2 = true,
+                Some(place) => place.3 = true,
+                None => places.push((address, served.port, served.update, !served.update)),
+            }
+        }
+        for (address, port, update, asked) in places {
+            run(&[
+                "ip",
+                "-n",
+                &namespace,
+                "addr",
+                "replace",
+                &format!("{address}/32"),
+                "dev",
+                "lo",
+            ])?;
+            let argv: Vec<String> = if update && rfc2136 {
+                vec![
+                    myself.clone(),
+                    "serve-update".to_owned(),
+                    format!("{address}:{port}"),
+                    directory.to_string_lossy().into_owned(),
+                ]
+            } else {
+                let at = key_at.ok_or("the world's provider was handed no certificate and key")?;
+                let certificate = written("certificate.pem", &certified[..at])?;
+                let key = written("key.pem", &certified[at..])?;
+                vec![
+                    "socat".to_owned(),
+                    format!(
+                        "OPENSSL-LISTEN:{port},bind={address},reuseaddr,fork,cert={},key={},\
+                         verify=0",
+                        certificate.display(),
+                        key.display()
+                    ),
+                    format!(
+                        "EXEC:{myself} serve-provider {}{}",
+                        directory.display(),
+                        if asked { " address" } else { "" }
+                    ),
+                ]
+            };
+            let mut within = vec!["ip", "netns", "exec", &namespace];
+            within.extend(argv.iter().map(String::as_str));
+            self.running.push(start(&within)?);
+        }
+        self.provided = Ok((directory, target));
+        Ok(())
+    }
+
     /// Stand as each device the test was handed the file of (Q-159): its
     /// tunnel's interface made on the side the internet is, where the machine
     /// is reached -- its key, the machine's and what goes through, as the file
@@ -1385,14 +1533,7 @@ impl Prober {
         if devices.is_empty() {
             return Ok(());
         }
-        let Some((public, at)) = self.sides.iter().find_map(|side| {
-            side.network
-                .public
-                .then(|| side.target())
-                .flatten()
-                .filter(|_| matches!(side.stand, Stand::Server { .. } | Stand::Beyond { .. }))
-                .map(|target| (side.namespace.clone(), target))
-        }) else {
+        let Some((public, at)) = self.way_out() else {
             self.joined = Err(
                 "a device joins from the internet, and the prober is not the machine's way to it"
                     .to_owned(),
@@ -1696,21 +1837,12 @@ impl Prober {
                 Ok((from, address)) => audited(&from.namespace, address),
                 Err(why) => unasked(why),
             },
-            (kind @ ("joined" | "joined-out"), [network, name]) => match self
-                .stood_as(network, name)
-            {
-                Ok(joined) if kind == "joined" => handshaken(joined),
-                Ok(joined) => match self.world() {
-                    Some(world) => match Self::reachable(&joined.namespace, world, CROSSING) {
-                        Ok(true) => Answer::Ok,
-                        Ok(false) => Answer::Failed(format!(
-                            "{CROSSING} at {world}, the world's, does not answer through the tunnel"
-                        )),
-                        Err(why) => Answer::Failed(why),
-                    },
-                    None => unasked("the prober is not the world beyond the machine".to_owned()),
-                },
-                Err(why) => unasked(why),
+            (kind @ ("joined" | "joined-out"), [network, name]) => {
+                self.as_device(network, name, kind == "joined-out")
+            }
+            ("kept", [domain]) => match &self.provided {
+                Ok((directory, target)) => kept(directory, domain, *target),
+                Err(why) => unasked(why.clone()),
             },
             ("trusted", [network, name, on, whose @ ("public" | "internal")]) => {
                 match (self.approach(network, on), self.root_of(whose)) {
@@ -1751,6 +1883,27 @@ impl Prober {
             }
             _ => return None,
         })
+    }
+
+    /// The device `name` of `network`, as the prober stands where it does:
+    /// its handshake with the machine made, or, `out`, the world reached
+    /// through its tunnel.
+    fn as_device(&self, network: &str, name: &str, out: bool) -> Answer {
+        let unasked = |why: String| Answer::Failed(format!("not asked: {why}"));
+        match self.stood_as(network, name) {
+            Ok(joined) if !out => handshaken(joined),
+            Ok(joined) => match self.world() {
+                Some(world) => match Self::reachable(&joined.namespace, world, CROSSING) {
+                    Ok(true) => Answer::Ok,
+                    Ok(false) => Answer::Failed(format!(
+                        "{CROSSING} at {world}, the world's, does not answer through the tunnel"
+                    )),
+                    Err(why) => Answer::Failed(why),
+                },
+                None => unasked("the prober is not the world beyond the machine".to_owned()),
+            },
+            Err(why) => unasked(why),
+        }
     }
 
     /// Whether a connection from `from` -- as the client of a group at
@@ -1957,6 +2110,47 @@ fn tunnelled(
         ])?;
     }
     Ok((namespace, interface))
+}
+
+/// Whether the provider in `directory` holds `domain` at `target`, the
+/// machine's address as the world sees it, and at nothing else: asked again
+/// for a while, as a program that just started is still learning its address
+/// and keeping it.
+fn kept(directory: &Path, domain: &str, target: Ipv4Addr) -> Answer {
+    let terms = std::fs::read_to_string(directory.join(crate::provider::TERMS))
+        .map_err(|error| error.to_string())
+        .and_then(|text| crate::provider::Terms::read(&text));
+    match terms {
+        Ok(terms) if terms.domain == domain.trim_end_matches('.').to_ascii_lowercase() => {}
+        Ok(terms) => {
+            return Answer::Failed(format!(
+                "the provider keeps {}, and the claim is of {domain}",
+                terms.domain
+            ));
+        }
+        Err(why) => return Answer::Failed(why),
+    }
+    let started = std::time::Instant::now();
+    loop {
+        let held = crate::provider::record(directory);
+        if held == [target] {
+            return Answer::Ok;
+        }
+        if started.elapsed() >= KEEPING {
+            return Answer::Failed(if held.is_empty() {
+                format!("the provider was never told where {domain} is; the machine is at {target}")
+            } else {
+                format!(
+                    "the provider holds {domain} at {}, and the machine is at {target}",
+                    held.iter()
+                        .map(ToString::to_string)
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                )
+            });
+        }
+        std::thread::sleep(Duration::from_secs(1));
+    }
 }
 
 /// Whether the device's handshake with the machine is made, now: the
@@ -2222,7 +2416,7 @@ pub(crate) fn run_handed(handed: &Handed) -> bool {
                 sides,
                 &claims,
                 &beyond,
-                (&handed.clock, &handed.authority),
+                (&handed.clock, &handed.authority, &handed.provider),
                 devices,
             )
         });
@@ -2369,7 +2563,9 @@ mod tests {
             super::world(
                 "resolver\t9.9.9.9\nresolver\t149.112.112.112\nprovider\tuplink\t\
                  office@isp.example\tisp\nclock\tptbtime1.ptb.de\nclock\t10.0.0.123\n\
-                 acme\twiki.office.example.com\ntunnel\tvpn\t10.99.0.1/24\nvault\thypervisor\n"
+                 acme\twiki.office.example.com\ntunnel\tvpn\t10.99.0.1/24\n\
+                 dyndns\trfc2136\tns1.example.net\toffice.example.com\t\
+                 office-update.example.net\ttsig\t-\nvault\thypervisor\n"
             )
             .expect("read"),
             super::Beyond {
@@ -2388,7 +2584,8 @@ mod tests {
                     range: None,
                 }],
             },
-            "the vault is not the prober's to stand for"
+            "neither the vault nor the domain's provider -- which comes with its secret, from \
+             the test -- is the world file's to stand for"
         );
         assert_eq!(super::world("").expect("nothing"), super::Beyond::default());
         assert!(super::world("resolver\tnine").is_err());
@@ -2435,17 +2632,28 @@ mod tests {
             ],
         )
         .expect("planned");
-        // The world, on the network the machine joins by DHCP: a network of
-        // its own, the machine handed the tenth address.
+        // The world, on the public network the machine joins by DHCP: an
+        // address nobody counts private, the machine handed the tenth.
         assert_eq!(
             sides[0].stand,
             Stand::Server {
-                own: Ipv4Addr::new(10, 100, 0, 1),
-                target: Ipv4Addr::new(10, 100, 0, 10)
+                own: Ipv4Addr::new(198, 18, 0, 1),
+                target: Ipv4Addr::new(198, 18, 0, 10)
             }
         );
-        assert_eq!(sides[0].target(), Some(Ipv4Addr::new(10, 100, 0, 10)));
-        assert_eq!(sides[0].subnet().as_deref(), Some("10.100.0.0/24"));
+        assert_eq!(sides[0].target(), Some(Ipv4Addr::new(198, 18, 0, 10)));
+        assert_eq!(sides[0].subnet().as_deref(), Some("198.18.0.0/24"));
+        // And on one it joins by DHCP that is not the way out: a network of
+        // its own, private as such a network is, one for each wire.
+        let mut inner = networks[0].clone();
+        inner.public = false;
+        assert_eq!(
+            super::stand(&inner, 2),
+            Stand::Server {
+                own: Ipv4Addr::new(10, 102, 0, 1),
+                target: Ipv4Addr::new(10, 102, 0, 10)
+            }
+        );
         // A client where the machine hands out addresses.
         assert_eq!(sides[1].stand, Stand::Client);
         assert_eq!(sides[1].target(), Some(Ipv4Addr::new(192, 168, 10, 1)));

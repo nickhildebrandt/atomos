@@ -21,3 +21,10 @@ pub const CREDENTIAL: &str = "secret";
 /// How it introduces itself to a provider, which Dyn asks to name the maker,
 /// the client and its version.
 pub const USER_AGENT: &str = concat!("atomos atomos-dyndns/", env!("CARGO_PKG_VERSION"));
+
+/// What the program says once the provider took an address for the domain:
+/// what a breaker of the claim that the record is kept waits for.
+#[must_use]
+pub fn kept(domain: &str, address: impl std::fmt::Display) -> String {
+    format!("{domain} is {address}")
+}

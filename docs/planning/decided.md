@@ -287,9 +287,10 @@ services:
 the program, `atomos-dyndns`
 ([decision 0038](../decisions/0038-the-dyndns-program.md)), its RFC 2136
 update held to `nsupdate`; [the module](../modules/dyndns.md) and the claims a
-machine answers from inside. **Left:** the record asked of the prober,
-standing for the provider (step 4 of [the plan](dyndns.md)), which waits on
-Q-169 and Q-170.
+machine answers from inside; and the record asked of the prober, standing for
+the provider (step 4 of [the plan](dyndns.md), `dyndns:kept`), with the
+secret the test's copy of the vault holds (Q-170), over HTTPS the test
+world's authority certifies, which only the test image trusts (Q-169).
 
 **1a, 2a.** Two protocols, **dyndns2 and RFC 2136** (DNS UPDATE signed with
 TSIG), each held to a test server in the harness. A block of its own; the name
@@ -647,8 +648,9 @@ machine runs.
   passphrase of the run's own. The real vault is neither changed nor used.
   **Built for the image** ([`atomos test`](../cli.md#a-vault)): the same master
   key under the run's passphrase, laid over the vault the image carries,
-  handed by credential or typed; the prober's secrets come with the provider
-  it stands for ([W7](round-14.md#w7--wireguard-and-dyndns)).
+  handed by credential or typed; **and for the prober**, which stands for the
+  provider of the domain with the password or the key the copy holds
+  ([the domain's provider](../cli.md#the-domains-provider)).
 
 ### Time and names
 

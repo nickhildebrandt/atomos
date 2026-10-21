@@ -69,6 +69,47 @@ impl Protocol {
             Self::Rfc2136 => "rfc2136",
         }
     }
+
+    /// The protocol `written` names, as [`Protocol::as_str`] writes it.
+    #[must_use]
+    pub fn named(written: &str) -> Option<Self> {
+        [Self::Dyndns2, Self::Rfc2136]
+            .into_iter()
+            .find(|protocol| protocol.as_str() == written)
+    }
+}
+
+/// Where an `https://` URL the block writes -- dyndns2's update, and
+/// `address_from` -- is reached: its host, in lower case, its port, 443 where
+/// it names none, and the path asked for there, `/` where it names none. None
+/// for what is no such URL, which the block's check refuses.
+#[must_use]
+pub fn url_at(url: &str) -> Option<(String, u16, String)> {
+    let rest = url.strip_prefix("https://")?;
+    let at = rest.find(['/', '?']).unwrap_or(rest.len());
+    let path = match &rest[at..] {
+        "" => "/".to_owned(),
+        query if query.starts_with('?') => format!("/{query}"),
+        path => path.to_owned(),
+    };
+    let (host, port) = host_and_port(&rest[..at], 443)?;
+    Some((host, port, path))
+}
+
+/// Where `rfc2136`'s zone's primary server is reached: its host, in lower
+/// case, and its port, 53 where it names none.
+#[must_use]
+pub fn primary_at(server: &str) -> Option<(String, u16)> {
+    host_and_port(server, 53)
+}
+
+/// A host and a port after a colon, `default` where there is none.
+fn host_and_port(written: &str, default: u16) -> Option<(String, u16)> {
+    let (host, port) = match written.rsplit_once(':') {
+        Some((host, port)) => (host, port.parse::<u16>().ok().filter(|port| *port > 0)?),
+        None => (written, default),
+    };
+    (!host.is_empty()).then(|| (host.to_ascii_lowercase(), port))
 }
 
 /// The block.

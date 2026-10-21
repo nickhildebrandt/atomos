@@ -182,7 +182,7 @@ impl Record {
             self.updated = Some(now);
             match keeper.keep(domain, address, agent) {
                 Ok(Outcome::Kept | Outcome::Unchanged) => {
-                    eprintln!("<6>atomos-dyndns: {domain} is {address}");
+                    eprintln!("<6>atomos-dyndns: {}", atomos_dyndns::kept(domain, address));
                     self.address = Some(address);
                 }
                 Ok(Outcome::Stop(why)) => {

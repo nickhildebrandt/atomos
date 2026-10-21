@@ -35,9 +35,12 @@ reached (§13) — and how it is built, step by step.
 4. **The claims**: the service running and confined; and, asked by the prober
    standing for the world, the record updated with the machine's public
    address — the prober running the dyndns2 and the RFC 2136 servers there, as
-   it runs the world's resolvers. *Waits on* Q-169 (how a test image trusts
-   the prober's HTTPS) and Q-170 (whether the prober holds the provider's
-   secret).
+   it runs the world's resolvers. *Built* (`dyndns:kept`,
+   [the world's provider of the domain](../boot/testd.md#the-worlds-provider-of-the-domain)):
+   socat holding dyndns2's TLS in front of the daemon, the daemon the zone's
+   primary server, each held to BIND's tools and the program's own clients;
+   a test image trusting the world's authority for it alone (Q-169), and the
+   prober handed the secret from the test's copy of the vault (Q-170).
 
 ## Not here
 

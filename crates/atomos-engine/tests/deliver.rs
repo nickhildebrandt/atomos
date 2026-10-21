@@ -329,6 +329,44 @@ fn a_site_that_asks_let_s_encrypt_is_told_the_world_s_acme_server_in_a_test_alon
 }
 
 #[test]
+fn a_domain_kept_over_https_is_told_the_world_s_provider_in_a_test_alone() {
+    // Q-135, Q-169: where the machine asks its domain's provider over HTTPS
+    // -- dyndns2's update, or the address from `address_from` -- the program
+    // is told the authority that certifies the provider the world stands
+    // for, in the test's layer; a DNS UPDATE is believed by its signature,
+    // and is told nothing.
+    let image = bootable(CAPABLE);
+    let layer = |world: &str| {
+        let shipped = uki_of(&image, b"the root", true, world).expect("an image");
+        let tested = deliver::tested(&shipped, b"a daemon", deliver::TestParts::default())
+            .expect("a test image");
+        let alone = carried(&shipped, Section::Initrd).expect("an initrd").len();
+        String::from_utf8_lossy(&carried(&tested, Section::Initrd).expect("an initrd")[alone..])
+            .into_owned()
+    };
+    let told = [
+        "etc/systemd/system/atomos-dyndns.service.d/95-atomos-test-world.conf",
+        "Environment=SSL_CERT_DIR=/etc/ssl/certs:/usr/lib/atomos/test-world\n",
+        "usr/lib/atomos/test-world/authority.pem",
+    ];
+    for world in [
+        "dyndns\tdyndns2\thttps://dyndns.example.net/nic/update\toffice.example.com\toffice\t\
+         dyndns\t-\n",
+        "dyndns\trfc2136\tns1.example.net\toffice.example.com\tkey\ttsig\t\
+         https://checkip.example.net\n",
+    ] {
+        let asking = layer(world);
+        for said in told {
+            assert!(asking.contains(said), "{said} for {world:?}");
+        }
+        assert!(!asking.contains("caddy.service.d"), "no site asks");
+    }
+    let signed = layer("dyndns\trfc2136\tns1.example.net\toffice.example.com\tkey\ttsig\t-\n");
+    assert!(!signed.contains("atomos-dyndns.service.d"), "{signed}");
+    assert!(!signed.contains("test-world/authority.pem"), "{signed}");
+}
+
+#[test]
 fn a_shadow_vault_is_laid_over_the_one_the_image_carries_and_is_root_s_alone() {
     // Q-170: the test opens the operator's vault under a passphrase of its
     // own, laid where the image carries the vault, as the image's is: 0600.

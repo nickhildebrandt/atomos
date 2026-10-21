@@ -22,3 +22,8 @@ packages:
   # root it issues under.
   - pebble
   - curl
+  # The provider a machine keeps its domain with (Q-135): socat holding the
+  # TLS of dyndns2's update in front of the daemon, and OpenSSL's command,
+  # which signs the zone server's answers with the key it shares.
+  - socat
+  - openssl

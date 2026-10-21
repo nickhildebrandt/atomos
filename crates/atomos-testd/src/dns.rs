@@ -305,7 +305,7 @@ fn extension(query: &[u8], end: usize) -> Option<(u16, bool)> {
 
 /// A name as the wire carries it: its labels, each after its length, and the
 /// empty label of the root last.
-fn wire(name: &str) -> Vec<u8> {
+pub(crate) fn wire(name: &str) -> Vec<u8> {
     let mut out = Vec::new();
     for label in name.split('.').filter(|label| !label.is_empty()) {
         out.push(u8::try_from(label.len()).unwrap_or(u8::MAX));
@@ -330,7 +330,7 @@ fn canonical(a: &str, b: &str) -> Ordering {
 }
 
 /// Hex, two digits a byte, as the signer writes data.
-fn unhex(text: &str) -> Option<Vec<u8>> {
+pub(crate) fn unhex(text: &str) -> Option<Vec<u8>> {
     text.len()
         .is_multiple_of(2)
         .then(|| {
@@ -654,9 +654,16 @@ mod tests {
         // The validator every machine runs (Q-151, Q-191), forwarding to the
         // world and trusting the run's key: what it passes on it marks
         // authenticated -- an address, and a name that is not there -- and
-        // trusting another key it passes on nothing.
-        let world =
-            atomos_engine::world::signed(std::time::SystemTime::now(), &[]).expect("signed");
+        // trusting another key it passes on nothing. With the guard against
+        // rebinding every machine's has: a server the world places where it
+        // has no address of its own -- a time server's, a provider's -- is
+        // somewhere the guard lets through, which the documentation's
+        // TEST-NETs are not.
+        let world = atomos_engine::world::signed(
+            std::time::SystemTime::now(),
+            &["clock.example.net".to_owned()],
+        )
+        .expect("signed");
         let other = atomos_engine::world::signed_by(&[7; 32], std::time::SystemTime::now())
             .expect("signed");
         let upstream = served(Zone::read(&world.zone).expect("read"));
@@ -682,6 +689,7 @@ mod tests {
                     "--group=root",
                     "--pid-file=",
                     "--dnssec",
+                    "--stop-dns-rebind",
                 ])
                 .arg(format!("--port={port}"))
                 .arg(format!("--server=127.0.0.1#{upstream}"))
@@ -709,6 +717,7 @@ mod tests {
                 }
             };
             let address = asked("a.root-servers.net");
+            let placed = asked("clock.example.net");
             let nowhere = asked("nowhere.invalid");
             let bogus = asked(atomos_engine::world::BOGUS);
             let _ = dnsmasq.kill();
@@ -724,6 +733,7 @@ mod tests {
                     );
                 }
                 assert!(address.contains("198.41.0.4"), "{address}");
+                assert!(placed.contains("\tA\t198.19.0.1"), "{placed}");
             } else {
                 assert!(address.contains("status: SERVFAIL"), "{address}");
             }

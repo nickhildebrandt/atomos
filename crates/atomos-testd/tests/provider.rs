@@ -1,0 +1,301 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The provider the prober stands for (Q-135), asked as the tools that ask
+//! one ask and as the machine asks it: BIND's `nsupdate` and `dig`, and
+//! atomos-dyndns's own client, of the daemon's zone server, with the terms
+//! `atomos test` hands it; and atomos-dyndns's dyndns2 update and its
+//! question for the address, over socat's TLS with the world's certificate,
+//! of the daemon behind it.
+//!
+//! §7: what stands for the world is held to what the world's own tools say
+//! of it, or a provider that took anything would pass every claim.
+//!
+//! Marked `#[ignore]`, and run by the `mechanism` stage where `openssl`,
+//! `nsupdate`, `dig` and `socat` are.
+
+use std::net::{Ipv4Addr, TcpListener, TcpStream};
+use std::path::{Path, PathBuf};
+use std::process::{Child, Command, Stdio};
+use std::time::Duration;
+
+use atomos_config::expectations::wire::Keeper;
+use atomos_config::schema::dyndns::Protocol;
+use atomos_dyndns::dyndns2::{self, Outcome};
+use atomos_dyndns::{address, tsig, update};
+
+/// The daemon, as cargo built it for this test.
+const DAEMON: &str = env!("CARGO_BIN_EXE_atomos-testd");
+
+/// The domain kept, and the key it is kept with: 32 bytes, base64, as
+/// `tsig-keygen` prints one.
+const DOMAIN: &str = "office.example.com";
+const KEY_NAME: &str = "office-update.example.net";
+const SECRET: &str = "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=";
+const OTHER: &str = "HxwdGxoZGBcWFRQTEhEQDw4NDAsKCQgHBgUEAwIBAAA=";
+
+/// A directory of this test's own, only this user reads.
+fn workspace(name: &str) -> PathBuf {
+    let at = std::env::temp_dir().join(format!("atomos-provider-{name}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&at);
+    std::fs::create_dir_all(&at).expect("a writable temporary directory");
+    std::fs::set_permissions(&at, std::os::unix::fs::PermissionsExt::from_mode(0o700))
+        .expect("its mode");
+    at
+}
+
+/// What runs for the test, stopped when it is dropped.
+struct Running(Child);
+
+impl Drop for Running {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
+}
+
+/// `argv` started, once it listens on a port of the loopback's -- one free a
+/// moment ago, and another where something took it in between: the port it
+/// listens on, and what runs.
+fn listening(argv: impl Fn(u16) -> Vec<String>) -> (u16, Running) {
+    for _ in 0..5 {
+        let port = TcpListener::bind((Ipv4Addr::LOCALHOST, 0))
+            .and_then(|listener| listener.local_addr())
+            .expect("a free port")
+            .port();
+        let argv = argv(port);
+        let mut running = Running(
+            Command::new(&argv[0])
+                .args(&argv[1..])
+                .stdin(Stdio::null())
+                .spawn()
+                .unwrap_or_else(|error| panic!("{} starts: {error}", argv[0])),
+        );
+        for _ in 0..50 {
+            if TcpStream::connect((Ipv4Addr::LOCALHOST, port)).is_ok() {
+                return (port, running);
+            }
+            if running.0.try_wait().ok().flatten().is_some() {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(100));
+        }
+    }
+    panic!("nothing listened")
+}
+
+/// The terms `atomos test` hands the prober for `keeper`, with `secret`,
+/// written where the daemon reads them.
+fn terms(at: &Path, keeper: &Keeper, secret: &str) {
+    let provided = atomos_engine::world::provided(keeper, secret.as_bytes()).expect("stood for");
+    std::fs::write(at.join("terms"), provided.terms).expect("written");
+}
+
+/// What the provider holds the domain at.
+fn record(at: &Path) -> String {
+    std::fs::read_to_string(at.join("record")).unwrap_or_default()
+}
+
+/// `nsupdate`, over TCP, with the key `secret`, sending `commands`.
+fn nsupdate(port: u16, secret: &str, commands: &str) -> std::process::Output {
+    let mut child = Command::new("nsupdate")
+        .args(["-v", "-y", &format!("hmac-sha256:{KEY_NAME}:{secret}")])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("nsupdate runs; the mechanism stage checks it is there");
+    std::io::Write::write_all(
+        child.stdin.as_mut().expect("its input"),
+        format!("server 127.0.0.1 {port}\n{commands}send\n").as_bytes(),
+    )
+    .expect("written");
+    child.wait_with_output().expect("nsupdate ends")
+}
+
+#[test]
+#[ignore = "an oracle: needs openssl, nsupdate and dig, and the mechanism stage runs it"]
+fn the_provider_takes_what_nsupdate_and_the_program_sign_and_signs_its_answers() {
+    let at = workspace("rfc2136");
+    let (port, _serving) = listening(|port| {
+        terms(
+            &at,
+            &Keeper {
+                protocol: Protocol::Rfc2136,
+                server: format!("ns1.example.net:{port}"),
+                domain: DOMAIN.to_owned(),
+                account: KEY_NAME.to_owned(),
+                entry: "tsig".to_owned(),
+                address_from: None,
+            },
+            SECRET,
+        );
+        vec![
+            DAEMON.to_owned(),
+            "serve-update".to_owned(),
+            format!("127.0.0.1:{port}"),
+            at.to_string_lossy().into_owned(),
+        ]
+    });
+
+    // nsupdate finds the zone as it does when it is not told -- the SOA it
+    // is answered with -- and believes the answer only where it is signed.
+    let added = format!("update delete {DOMAIN} A\nupdate add {DOMAIN} 60 A 203.0.113.7\n");
+    let said = nsupdate(port, SECRET, &added);
+    assert!(
+        said.status.success(),
+        "nsupdate: {}",
+        String::from_utf8_lossy(&said.stderr)
+    );
+    assert_eq!(record(&at), "203.0.113.7\n");
+    // And asked by dig, the address it now holds.
+    let asked = Command::new("dig")
+        .args([
+            "@127.0.0.1",
+            "-p",
+            &port.to_string(),
+            "+tcp",
+            "+short",
+            DOMAIN,
+            "A",
+        ])
+        .output()
+        .expect("dig runs");
+    assert_eq!(String::from_utf8_lossy(&asked.stdout), "203.0.113.7\n");
+
+    // Another key's signature changes nothing, and nsupdate says why.
+    let forged = nsupdate(port, OTHER, &added.replace("203.0.113.7", "192.0.2.9"));
+    assert!(!forged.status.success());
+    assert!(
+        String::from_utf8_lossy(&forged.stderr).contains("BADSIG"),
+        "{}",
+        String::from_utf8_lossy(&forged.stderr)
+    );
+    assert_eq!(record(&at), "203.0.113.7\n");
+
+    // The program's own client: the zone found, the update taken, the
+    // answer believed -- and a name the key does not keep refused.
+    let server = update::Server::parse(&format!("127.0.0.1:{port}")).expect("a server");
+    // SECRET's bytes: 0 to 31.
+    let key = tsig::Key::new(KEY_NAME, &(0u8..32).collect::<Vec<u8>>()).expect("a key");
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .expect("after 1970")
+        .as_secs();
+    let zone = update::zone_of(&server, DOMAIN, 0x0102).expect("a zone");
+    assert_eq!(zone, "example.com");
+    update::send(
+        &server,
+        &key,
+        (&zone, DOMAIN),
+        Ipv4Addr::new(198, 51, 100, 9),
+        (0x0304, now),
+    )
+    .expect("kept");
+    assert_eq!(record(&at), "198.51.100.9\n");
+    assert!(matches!(
+        update::send(
+            &server,
+            &key,
+            (&zone, "shop.example.com"),
+            Ipv4Addr::new(192, 0, 2, 1),
+            (0x0506, now),
+        ),
+        Err(update::Error::Refused(_))
+    ));
+    // Signed outside the fudge of the provider's clock: refused, and said so
+    // in a way the program reads as the clocks.
+    assert!(matches!(
+        update::send(
+            &server,
+            &key,
+            (&zone, DOMAIN),
+            Ipv4Addr::new(192, 0, 2, 1),
+            (0x0708, now - 3600),
+        ),
+        Err(update::Error::Unbelieved(tsig::Unbelieved::Clocks { .. }))
+    ));
+    assert_eq!(record(&at), "198.51.100.9\n");
+    let _ = std::fs::remove_dir_all(&at);
+}
+
+#[test]
+#[ignore = "an oracle: needs socat, and the mechanism stage runs it"]
+fn the_provider_takes_the_update_the_program_sends_over_socat_s_tls() {
+    let at = workspace("dyndns2");
+    // The world's certificate for the loopback's address, as the world
+    // serves its provider with one for the provider's name.
+    let world =
+        atomos_engine::world::signed(std::time::SystemTime::now(), &["127.0.0.1".to_owned()])
+            .expect("the world");
+    let key_at = world
+        .clock
+        .find("-----BEGIN PRIVATE KEY-----")
+        .expect("a key");
+    std::fs::write(at.join("certificate.pem"), &world.clock[..key_at]).expect("written");
+    std::fs::write(at.join("key.pem"), &world.clock[key_at..]).expect("written");
+    let (port, _serving) = listening(|port| {
+        terms(
+            &at,
+            &Keeper {
+                protocol: Protocol::Dyndns2,
+                server: format!("https://127.0.0.1:{port}/nic/update"),
+                domain: DOMAIN.to_owned(),
+                account: "office".to_owned(),
+                entry: "dyndns".to_owned(),
+                address_from: Some(format!("https://127.0.0.1:{port}/")),
+            },
+            "pass:word\n",
+        );
+        vec![
+            "socat".to_owned(),
+            format!(
+                "OPENSSL-LISTEN:{port},bind=127.0.0.1,reuseaddr,fork,cert={},key={},verify=0",
+                at.join("certificate.pem").display(),
+                at.join("key.pem").display()
+            ),
+            format!("EXEC:{DAEMON} serve-provider {} address", at.display()),
+        ]
+    });
+    let authority = atomos_engine::world::authority().expect("the world's authority");
+    let agent: ureq::Agent = ureq::Agent::config_builder()
+        .timeout_global(Some(Duration::from_secs(20)))
+        .tls_config(
+            ureq::tls::TlsConfig::builder()
+                .root_certs(ureq::tls::RootCerts::new_with_certs(&[
+                    ureq::tls::Certificate::from_pem(authority.as_bytes()).expect("a certificate"),
+                ]))
+                .build(),
+        )
+        .build()
+        .into();
+    let server = format!("https://127.0.0.1:{port}/nic/update");
+    let kept = |password: &str, domain: &str, address: Ipv4Addr| {
+        dyndns2::send(&agent, &server, ("office", password), domain, address)
+    };
+    assert_eq!(
+        kept("pass:word", DOMAIN, Ipv4Addr::new(203, 0, 113, 7)),
+        Ok(Outcome::Kept)
+    );
+    assert_eq!(record(&at), "203.0.113.7\n");
+    // The same again is no change, which a provider counts.
+    assert_eq!(
+        kept("pass:word", DOMAIN, Ipv4Addr::new(203, 0, 113, 7)),
+        Ok(Outcome::Unchanged)
+    );
+    // Another password, and another name, change nothing.
+    assert!(matches!(
+        kept("hunter2", DOMAIN, Ipv4Addr::new(192, 0, 2, 9)),
+        Ok(Outcome::Stop(why)) if why.contains("401")
+    ));
+    assert!(matches!(
+        kept("pass:word", "shop.example.com", Ipv4Addr::new(192, 0, 2, 9)),
+        Ok(Outcome::Stop(why)) if why.starts_with("nohost")
+    ));
+    assert_eq!(record(&at), "203.0.113.7\n");
+    // And where the machine asks for its address: the one it asked from.
+    assert_eq!(
+        address::asked(&agent, &format!("https://127.0.0.1:{port}/")),
+        Ok(Ipv4Addr::LOCALHOST)
+    );
+    let _ = std::fs::remove_dir_all(&at);
+}

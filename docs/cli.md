@@ -686,6 +686,21 @@ What the provider saw is kept beside what both machines said when a claim does
 not hold. A network that dials on a wire it shares with another is refused: the
 provider stands on a wire of its own.
 
+### The domain's provider
+
+An image that keeps its domain (`dyndns`, Q-135) is tested with the prober as
+the provider it keeps it with, on the side of the public network, where it is
+asked as the image's world names it: the dyndns2 update and `address_from`
+over HTTPS, under a certificate of the test world's authority, which only the
+test image is told to trust (Q-169), or the zone's primary server for an RFC
+2136 update. It takes an update made with the password or the key the vault
+holds for the image -- read from the test's copy of the vault, as [a
+provider](#a-provider)'s password is -- and nothing else, and the claim
+`dyndns:kept` asks it for the domain: the image's address as the world sees
+it, and nothing else ([the specification](boot/testd.md#the-worlds-provider-of-the-domain)).
+An image whose vault the test does not open -- one a TPM opens, or one made
+for a test already -- is refused, as the provider would be standing for nobody.
+
 ### Breaking what it claims
 
 With `--break`, once every claim held, the image is booted a second time to

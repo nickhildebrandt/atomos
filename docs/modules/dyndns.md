@@ -28,7 +28,10 @@ What the build writes for it:
   or the key's name, the domain, and where the address comes from. Names only,
   never a secret.
 - **Its unit**, `atomos-dyndns.service`, through [`systemd-unit`](systemd-unit.md)
-  and so under the baseline every unit carries.
+  and so under the baseline every unit carries -- started once there is a way
+  out, once the provider's name can be asked (`nss-lookup.target`, which the
+  machine's resolver is up before) and once the keyring answers: an update
+  asked before the resolver is there fails, and the next is a minute later.
 - **The keyring's table** for it, `/etc/atomos/credentials.d/dyndns`: the unit's
   credential `secret` is the vault entry the block names — the password, or the
   key — and nothing else is given it.
@@ -153,6 +156,17 @@ as the address they ended with, when the minute is over
 | `libssl3t64` comes with every block, `ca-certificates` with dyndns2 or `address_from` and not with RFC 2136 alone | The program is linked against the one; HTTPS needs the other, and TSIG is all the trust RFC 2136 needs |
 | A machine that keeps no domain has none of it; a step that says nowhere the address comes from, or a protocol the program does not speak, is refused | Nothing without the block, and nothing the planner does not produce |
 | `systemd_analyze_scores_the_unit_under_its_ceiling` (oracle) | Both shapes of the unit under 2.0 |
+| The record's breaker waits for the line the program says once it kept the other address, and has it learn the address from the loopback whatever it learnt it from | A breaker that waited for words the program never says would never be done, and one that did not wait would have the record asked before it was broken |
+
+**The provider the prober stands for** (`crates/atomos-testd/tests/provider.rs`,
+oracles): its zone server held to BIND's `nsupdate` and `dig` -- an update
+nsupdate signs taken and its answer signed so that nsupdate believes it, one
+another key signs refused as BADSIG, dig answered the address -- and to this
+program's own client, a name the key does not keep refused and an update
+signed an hour ago told the clocks are apart; its dyndns2 update over socat's
+TLS, with the world's certificate, to this program's own client: kept, then no
+change, another password and another name refused, and the address asked for
+the one asked from.
 
 **Derived claims**, asked on the running machine:
 
@@ -164,12 +178,17 @@ as the address they ended with, when the minute is over
 | `dyndns:reads/address_from`, `dyndns:reads/every` | L3 | Or what `address_from` answers, asked every `every` |
 | `dyndns:given` | L3 | The unit holds a secret in its credential directory — which only the keyring can have given it |
 | `hardening:confined/atomos-dyndns.service`, `hardening:running/atomos-dyndns.service` | L3 | It runs, under its ceiling |
+| `dyndns:kept` | L4 | Asked of the provider, which [the prober](../planning/the-prober.md) stands for in a test: it holds the domain at the machine's public address, as the world sees it, and at nothing else -- put there by an update it took, which only the right password or key makes. Broken by having the program learn another address -- one of the documentation's on the loopback -- and keep it; mended by the settings it had and a start anew |
 
-**Not asked yet:** that the record is kept — the provider's answer, which only
-the world can give. That is [the prober](../planning/the-prober.md)'s, standing
-for the provider on the public network: how a test image trusts the prober's
-HTTPS is Q-169, and whether the prober holds the provider's secret to believe
-an update as the provider does is Q-170.
+**In a test**, the prober is the provider, on the side of the public network
+([the world's provider of the domain](../boot/testd.md#the-worlds-provider-of-the-domain)):
+dyndns2's update and `address_from` over HTTPS, with a certificate of the test
+world's authority that only a test image trusts (Q-169) -- the test's layer
+names it to the program in a drop-in of its own -- and the zone's primary
+server for RFC 2136, which believes an update signed with the key and signs
+its answers with it. The password or the key is the one the test's copy of
+the vault holds for the machine (Q-170): a provider that took any would
+pass every claim.
 
 ## Pitfalls
 
@@ -240,4 +259,4 @@ dyndns:
 - [decision 0038](../decisions/0038-the-dyndns-program.md) — the program, and what it is held to
 - [atomos-keyring](../boot/atomos-keyring.md) — what gives it its secret
 - [systemd-unit](systemd-unit.md) — the baseline its unit is written under
-- [the prober](../planning/the-prober.md) — which is to stand for the provider (Q-169, Q-170)
+- [the prober](../planning/the-prober.md) — which stands for the provider in a test (Q-169, Q-170)

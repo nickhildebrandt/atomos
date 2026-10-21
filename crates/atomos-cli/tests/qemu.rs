@@ -1873,7 +1873,8 @@ const VAULTED_CLAIMS: &[&str] = &[
     // And the program that keeps the domain: given its key by the keyring,
     // confined, reading its settings as the build wrote them, and
     // learning the address the PPPoE session brought -- which it then
-    // fails to keep, past a provider that answers nothing else.
+    // fails to keep here, past a provider that answers nothing else: the
+    // record is the prober's to ask, standing for the provider, below.
     "dyndns:given",
     "dyndns:reads/protocol",
     "dyndns:reads/server",
@@ -2001,9 +2002,11 @@ fn a_virtual_machine_opens_its_vault_from_its_hypervisor() {
 
 /// The vaulted fixture as `atomos test` tests it, booted twice -- the second
 /// time to break what it claims (Q-239): the tunnel beside the office's wire,
-/// the program that keeps its domain, the session and the keyring, each
-/// mended again -- and the sensor on the network of its own `WireGuard`
-/// makes, which the prober joins as, with the file the build made it (Q-159).
+/// the program that keeps its domain and the record it keeps, the session
+/// and the keyring, each mended again -- and the sensor on the network of its
+/// own `WireGuard` makes, which the prober joins as, with the file the build
+/// made it (Q-159), and the provider of its domain, which the prober stands
+/// for (Q-135).
 fn the_vaulted_machine_as_atomos_test_tests_it(at: &Path) {
     let beside = vaulted(at, "beside.atomos.yaml", |fixture| fixture);
     let (said, passed) = atomos_test_told(&beside, at, &["--yes", "--break"], &[PASSPHRASE]);
@@ -2011,12 +2014,15 @@ fn the_vaulted_machine_as_atomos_test_tests_it(at: &Path) {
     assert!(said.contains("Breaking passed"), "{said}");
     // The site of the internal CA's, asked by the instance's root from the
     // keys directory beside the configuration (Q-198): trusted as a device
-    // that was given it trusts it, and audited with its chain. And the
-    // sensor, joined from the internet with its own file.
+    // that was given it trusts it, and audited with its chain. The sensor,
+    // joined from the internet with its own file. And the domain, kept at
+    // the provider the prober stands for with the key the vault holds: the
+    // address the PPPoE session brought (Q-135).
     for claim in [
         "sites:trusted/wiki/from/office",
         "sites:audited/wiki/from/office",
         "wireguard:joined/vpn/sensor-hall",
+        "dyndns:kept",
     ] {
         assert!(
             said.contains(&format!("\u{2713} {claim} [")),

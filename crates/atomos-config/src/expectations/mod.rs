@@ -367,6 +367,17 @@ pub enum Check {
         /// Whether what is asked is the world, through the tunnel.
         out: bool,
     },
+    /// The record of `domain` at the provider it is kept with (Q-135): the
+    /// machine's public address, as the world sees it -- put there by an
+    /// update the provider took, which only the right secret makes.
+    ///
+    /// Asked of the provider, which the prober stands for in a test: what
+    /// the world finds under the name is what it was told, and nothing the
+    /// machine says it told it.
+    Kept {
+        /// The name kept: the instance's domain.
+        domain: String,
+    },
     /// Asked on a network's wire as a host there asks for a neighbour:
     /// whether this machine answers for `address` -- with the hardware
     /// address it answers for its own there -- or does not.
