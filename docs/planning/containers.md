@@ -9,10 +9,13 @@ prompt (§16): a single container, or several in a pod with a network of their
 own, and no case beyond those two; images from a registry, never built here;
 the units Podman's Quadlet generates rather than written by hand; a
 container reaches the host's PostgreSQL socket only when it is passed in. The
-planned block is `containers: name, image, pod, reachable_from`. Three things
-are open: whose Podman runs them (Q-175), how their network meets the one
+planned block is `containers: name, image, pod, reachable_from`. Round 14
+decided whose Podman runs them (Q-175), how their network meets the one
 ruleset atomos writes (Q-176), and how a layer that takes files away is kept
-(Q-177).
+(Q-177) -- [decided](decided.md#containers). Measuring the store settled two
+more: each container's ids are a fixed range, the image's files written into
+the store already in it (Q-259), and a container's image is asked what it
+names on every build, as the base image is (Q-260).
 
 ## The store, as Podman writes one
 
@@ -42,6 +45,31 @@ the cases. An image folded into one layer — what Q-177 asks about — runs fro
 such a store as well: measured with `redis:7-alpine`, seven layers folded into
 one, the configuration still listing the seven.
 
+What Podman demands of a store it reads, measured by writing one by hand and
+taking parts away:
+
+- **A layer's record needs `diff-size` and a `diff-digest`.** Without both,
+  Podman calls the image's size unknown, the image "corrupted" -- and `podman
+  run` then tries to pull it, which is why every container atomos writes is
+  `Pull=never`. The digest is not checked against anything.
+- **`layers.lock` and `images.lock`**: Podman makes them where it may write,
+  so the store carries them, for the one it may not.
+- **`created`** on the image's record, or `podman images` shows the image as
+  made 292 years ago.
+- **Nothing else** of what a pull writes: the layer's tar-split, its
+  compressed digest and size, an image's `metadata`, a layer's `empty`,
+  `work` and `merged` directories. A store without them lists and runs.
+
+**Ids** (Q-259). An overlayfs mount cannot itself be id-mapped on Debian 13's
+kernel, 6.12 -- `mount_setattr` refuses it where a tmpfs takes it -- and the
+store is read through the machine's root, which is an overlay. With
+`UserNS=auto` Podman would therefore copy an image's files, chowned, for each
+container. A layer whose files are already in a range of ids, recorded so
+(`uidmap` and `gidmap` in its record), Podman takes as it is for a container
+whose map is the same: measured, the container's layer of its own is laid on
+it directly and nothing is copied. An image's layer may have several such
+copies; the image's record lists the others as `mapped-layers`.
+
 atomos already fetches a registry's image and checks every blob against its
 digest (`atomos-oci`, the base image); the store is that image's layers
 unpacked into `diff` directories and the JSON beside them, written into the
@@ -50,19 +78,32 @@ file as the base image's is (§13).
 
 ## The order it is built in
 
-1. **The store**: a writer for the layout above, held to Podman reading it as
-   an additional store and running from it — a layer per image or a layer per
-   layer, as Q-177 answers.
-2. **The block and its check**: `containers` and `pod`, the image by a
-   reference the lock file pins by digest.
-3. **The module**: Podman from Debian, the store in the image and named in
+1. **The store. Built**: the containers module's writer
+   (`crates/atomos-modules/src/containers.rs`) puts an image's folded files
+   into the store once per range of ids, each copy below a layer of its own
+   with its short name, and writes the records and the big data Podman reads.
+   Its oracle makes an image of two layers, the second taking a file away and
+   emptying a directory, folds it as a build does, writes it into a store in
+   two ranges, and has Podman -- rootless, with a root, a configuration and a
+   user namespace of the test's own -- list it read-only under both its names
+   and run a container in each range: the files as the image owns them, the
+   file taken away gone, a hard link still one, set-user-id kept, and no layer
+   copied into Podman's own store. It found that the two copies of one image
+   had one short name, which ran the second container from the first's files.
+2. **The images, fetched by the build**: what each reference names asked
+   before any step runs, as the base image's tag is (Q-260); the step that
+   writes the store kept under the digests; the image fetched and folded only
+   when that step runs.
+3. **The block and its check**: `containers` and `pod`, the image by a
+   reference, a tag or a digest.
+4. **The module**: Podman from Debian, the store in the image and named in
    `storage.conf`, a Quadlet file per container through the unit module (the
    contract stage refuses a `[Container]` section written anywhere else), the
    network as Q-176 answers, and the summary's line of what the images cost.
-4. **The claims**: the container runs from the baked image and fetched
+5. **The claims**: the container runs from the baked image and fetched
    nothing; its published port answers from the networks named and from no
    other (L4); the unit is confined under its ceiling.
-5. **Cut to atomos, measured**: what a container costs in memory beside the
+6. **Cut to atomos, measured**: what a container costs in memory beside the
    root file system held in memory (§17), and what its network costs.
 
 ## Not here

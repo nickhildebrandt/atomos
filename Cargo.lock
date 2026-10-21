@@ -230,8 +230,10 @@ dependencies = [
  "atomos-oci",
  "atomos-template",
  "atomos-vault",
+ "flate2",
  "secrecy",
  "serde_json",
+ "tar",
  "tracing",
 ]
 

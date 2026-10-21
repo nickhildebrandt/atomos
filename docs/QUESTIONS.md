@@ -188,9 +188,9 @@ the number meaningful, because code comments and documents refer to them.
 | Q-172 | Without a pool PostgreSQL runs in memory, loudly warned. **Built**: `databases-in-memory` — [the warning](warnings/databases-in-memory.md) |
 | Q-173 | Void: the socket interface is withdrawn — [decided](planning/decided.md#the-principle) |
 | Q-174 | Void: the socket interface is withdrawn — [decided](planning/decided.md#the-principle) |
-| Q-175 | Root's Podman, `UserNS=auto` per container, hardened by systemd. Decided, not built — [decided](planning/decided.md#containers) |
+| Q-175 | Root's Podman, `UserNS=auto` per container, hardened by systemd. Decided, not built — [decided](planning/decided.md#containers); each container's ids a fixed range instead, written into the store, as Q-215 has them: Q-259 |
 | Q-176 | `firewall_driver = "none"`; every container rule in the one ruleset; fixed addresses. Decided, not built — [decided](planning/decided.md#containers) |
-| Q-177 | An image's layers folded into one, no whiteouts; atomos writes Podman's store, tested per Podman version. Decided, not built — [decided](planning/decided.md#containers) |
+| Q-177 | An image's layers folded into one, no whiteouts; atomos writes Podman's store, tested per Podman version. Decided; the store **built**, held to Podman by an oracle — [the plan](planning/containers.md#the-order-it-is-built-in) |
 | Q-178 | (P-01) SSH only for accounts the configuration enables for it, saying how they authenticate; root by key only; passwords forbidden; `sshd` hardened. **Built**: root by the key the build makes it, where `ssh.users` names it, which warns (the shape asks Q-250) — [`ssh`](modules/ssh.md) |
 | Q-179 | (P-02) `users:` declares every account; service accounts are system accounts; none made in the background. Decided, not built — [decided](planning/decided.md#the-principle) |
 | Q-180 | (P-03) Client certificates optional per site, issued by the app, checked by Caddy and passed on; the first enrolment the app's; ACME untouched, tested. Decided, not built — [decided](planning/decided.md#client-certificates) |
@@ -1326,3 +1326,70 @@ c. **PostgreSQL from another source** (the PostgreSQL project's own archive)
 **My recommendation: a**, until a machine that cannot spare the memory asks
 for b: a package a build changes is no longer the package Debian tested, and
 45 MB is a cost a router with a database can carry.
+
+## Q-259 — Whose ids a container's files have
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-10-21 |
+| **Area** | Q-175, Q-215, Q-177, [the plan](planning/containers.md) |
+| **Status** | decided as recommended, for the owner to overrule — b is being built |
+
+Q-175 decided root's Podman with `UserNS=auto` per container; Q-215 a fixed
+id range per container, which the ident map names the app's role by. The
+two do not meet: `UserNS=auto` hands each container a range when it starts,
+from a pool, and which one is known only then. And measured on Debian 13's
+kernel, 6.12: an overlayfs mount cannot itself be id-mapped
+(`mount_setattr` refuses it, where a tmpfs takes it) -- and the store the
+build writes is read through the machine's root, which is an overlay. With
+no id-mapped mount, Podman shifts what a container sees by copying the
+image's files, chowned, into the store it writes, which is in memory.
+
+a. **`UserNS=auto`**, as Q-175 says: each container a range of its own,
+   decided at start, the image's files copied for each container that runs
+   from it -- the image's size in memory, again, per container -- and no
+   fixed id for the ident map.
+b. **A fixed range per container, derived from its name**: 65,536 ids in the
+   range systemd leaves to containers (`0x00080000`-`0x6FFFFFFF`), at a block
+   the container's name picks, two containers whose names pick one block
+   refused; `UIDMap` and `GIDMap` in its unit. The build writes the image's
+   files into the store already shifted into that range, and records the
+   layer as mapped so -- measured with Podman 5.4: a container started with
+   the same map runs from the layer as it is, nothing copied. Each container
+   is in a user namespace of its own, as with a, and its ids are known when
+   the machine is built: the ident map of Q-215 has them.
+c. **The store's files as the image has them, and an id-mapped mount**:
+   the store moved out of the overlay -- a squashfs of its own, or a copy
+   in a tmpfs, which is the image twice in memory.
+
+**My recommendation, and what I build: b.** It is what Q-215 asks for, it
+keeps every container in a namespace of its own as Q-175 does, and it costs
+nothing at run time. An image two containers run from is in the store once
+per range: the cost the summary names, until the squashfs writer shares the
+blocks of identical files (the [performance log](planning/performance.md)).
+
+## Q-260 — What a container's image is, from one build to the next
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-10-21 |
+| **Area** | Q-142, §13, [the plan](planning/containers.md) |
+| **Status** | decided as recommended, for the owner to overrule — a is being built |
+
+The plan has a container's image "by a reference the lock file pins by
+digest"; there is no lock file. The base image is asked what its tag names
+on every build, and the digest it named is in the build's record (§13).
+
+a. **As the base image**: the tag asked on every build, with a `HEAD` the
+   registry does not count as a pull; what it names kept by digest, so a
+   build that has it fetches nothing; the digest in the build's record and
+   in the SBOM. A configuration that wants one image and no other writes it
+   by digest, `redis@sha256:...`, and nothing is asked.
+b. **A lock file beside the configuration**, written by the first build and
+   read by every later one, moved on only by a command: what Q-168 decided
+   for the apps' runtimes, and a pin nobody updates is a pinned
+   vulnerability (§13).
+
+**My recommendation, and what I build: a**, the same rule as the base image
+and the packages; a lock file, when W8 brings one for the runtimes, may take
+the images too, and this is asked again then.

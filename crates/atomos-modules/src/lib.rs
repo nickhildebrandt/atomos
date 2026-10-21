@@ -20,6 +20,7 @@ pub mod apps;
 pub mod apt;
 pub mod bus;
 pub mod caddy;
+pub mod containers;
 pub mod dnsmasq;
 pub mod drivers;
 pub mod dyndns;

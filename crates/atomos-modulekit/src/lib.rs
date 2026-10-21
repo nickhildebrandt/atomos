@@ -10,6 +10,7 @@
 
 pub mod build;
 pub mod effects;
+pub mod images;
 pub mod material;
 pub mod module;
 pub mod registry;

@@ -30,6 +30,11 @@ atomos-vault = { version = "0.1.0", path = "../atomos-vault" }
 atomos-oci = { version = "0.1.0", path = "../atomos-oci" }
 secrecy = "0.10.3"
 serde_json = "1.0.145"
+# The container image the store's oracle runs: layers written by a tar
+# implementation that is not the reader under test, compressed as a
+# registry serves them.
+tar = "0.4.46"
+flate2 = { version = "1.1.10", default-features = false, features = ["zlib"] }
 
 [[test]]
 name = "apt"
