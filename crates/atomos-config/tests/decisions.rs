@@ -134,7 +134,7 @@ fn a_pool_keeps_the_certificates_let_s_encrypt_gives_the_sites() {
     // Q-202: said among what the pool keeps, where a site asks for one.
     let source = format!(
         "{WITH_A_POOL}domain: office.example.com\nnetworks:\n  - name: uplink\n    role: \
-         consumer\n    address: dhcp\n    public: true\nservices:\n  - name: shop\n    \
+         consumer\n    address: dhcp\n    public: true\napps:\n  - name: shop\n    \
          description: A thing\n    command: /usr/bin/thing\n    isolated: false\n    port: \
          8080\n    certificate: public\nvault:\n  unlock: passphrase\n"
     );
@@ -248,7 +248,7 @@ fn the_sites_are_said_with_their_names_and_a_port_that_is_none_is_not() {
     };
     let with = |services: &str| {
         decided(&format!(
-            "name: gw\ndomain: office.example.com\nservices:\n{services}vault:\n  unlock: \
+            "name: gw\ndomain: office.example.com\napps:\n{services}vault:\n  unlock: \
              passphrase\n"
         ))
     };
@@ -272,7 +272,7 @@ fn the_sites_are_said_with_their_names_and_a_port_that_is_none_is_not() {
         let source = if none.is_empty() {
             "name: gw\n".to_owned()
         } else {
-            format!("name: gw\ndomain: office.example.com\nservices:\n{none}")
+            format!("name: gw\ndomain: office.example.com\napps:\n{none}")
         };
         assert!(
             !decided(&source)
@@ -290,7 +290,7 @@ fn the_sites_say_whose_certificates_they_are_served_with() {
     let decided_with = |wiki: &str, books: &str| {
         let source = format!(
             "name: gw\ndomain: office.example.com\nnetworks:\n  - name: uplink\n    role: \
-             consumer\n    address: dhcp\n    public: true\nservices:\n  - name: wiki\n    \
+             consumer\n    address: dhcp\n    public: true\napps:\n  - name: wiki\n    \
              description: A thing\n    command: /usr/bin/thing\n    isolated: false\n    \
              port: 8080\n{wiki}  - name: books\n    description: A thing\n    command: \
              /usr/bin/thing\n    isolated: false\n    port: 8081\n{books}vault:\n  unlock: \
@@ -324,11 +324,11 @@ fn what_the_internet_reaches_is_said_where_there_is_an_internet() {
     assert_eq!(said.decided, "nothing");
     assert!(said.because.contains("no `exposure` block"), "{said:?}");
     let exposed = format!(
-        "{public}services:\n  - name: shop\n    description: A thing\n    command: \
+        "{public}apps:\n  - name: shop\n    description: A thing\n    command: \
          /usr/bin/thing\n    isolated: false\n    port: 8080\n    reachable_from: [lan]\n  \
          - name: mqtt\n    description: A thing\n    command: /usr/bin/thing\n    isolated: \
          false\n    port: 8883\n    proxied: false\n    reachable_from: [lan]\nexposure:\n  \
-         services: [shop, mqtt]\nwireguard:\n  - network: lan\n    peers:\n      - name: \
+         apps: [shop, mqtt]\nwireguard:\n  - network: lan\n    peers:\n      - name: \
          phone\n        address: 192.168.10.30\n        key: \
          AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\nvault:\n  unlock: passphrase\n"
     );

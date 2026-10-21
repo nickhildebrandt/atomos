@@ -45,7 +45,7 @@ use crate::error::ConfigError;
 /// One service the operator runs.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct Service {
+pub struct App {
     /// What it is called, in the unit and in the logs.
     pub name: Spanned<String>,
 
@@ -99,7 +99,7 @@ pub struct Service {
     /// boot is a question about storage: the writable layer is in memory
     /// (Q-093). There is no field for *where*: a service that wrote somewhere
     /// else would be a service the next one could read. Read it through
-    /// [`Service::keeps_state`]; kept with where it was written, so that a
+    /// [`App::keeps_state`]; kept with where it was written, so that a
     /// claim about it can point there.
     #[serde(default)]
     pub state: Option<Spanned<bool>>,
@@ -171,7 +171,7 @@ impl Runtime {
     }
 }
 
-impl Service {
+impl App {
     /// Whether it is a site: on a port, and not said otherwise (Q-161).
     #[must_use]
     pub fn site(&self) -> bool {
@@ -233,7 +233,7 @@ impl Service {
 /// # Errors
 ///
 /// Returns the first [`ConfigError::Invalid`] found.
-pub(super) fn validate(path: &str, services: &[Service]) -> Result<(), ConfigError> {
+pub(super) fn validate(path: &str, services: &[App]) -> Result<(), ConfigError> {
     for service in services {
         validate_name(path, &service.name)?;
         validate_description(path, &service.description)?;
@@ -244,7 +244,7 @@ pub(super) fn validate(path: &str, services: &[Service]) -> Result<(), ConfigErr
         super::once(
             path,
             &service.reachable_from,
-            "services.reachable_from",
+            "apps.reachable_from",
             "network",
         )?;
     }
@@ -279,7 +279,7 @@ fn validate_name(path: &str, name: &Spanned<String>) -> Result<(), ConfigError> 
         return Err(crate::error::Invalid {
             path: path.to_owned(),
             location: at(name),
-            field: "services.name".to_owned(),
+            field: "apps.name".to_owned(),
             problem: "the name of a unit this image already runs".to_owned(),
             expected: "a name of the service's own".to_owned(),
             found: format!("{value:?}"),
@@ -302,7 +302,7 @@ fn validate_name(path: &str, name: &Spanned<String>) -> Result<(), ConfigError> 
     Err(crate::error::Invalid {
         path: path.to_owned(),
         location: at(name),
-        field: "services.name".to_owned(),
+        field: "apps.name".to_owned(),
         problem: "not a usable service name".to_owned(),
         expected: "1 to 64 characters of a-z, 0-9 and hyphen, starting with a letter".to_owned(),
         found: format!("{value:?}"),
@@ -326,7 +326,7 @@ fn validate_description(path: &str, description: &Spanned<String>) -> Result<(),
     Err(crate::error::Invalid {
         path: path.to_owned(),
         location: at(description),
-        field: "services.description".to_owned(),
+        field: "apps.description".to_owned(),
         problem: problem.to_owned(),
         expected: "one line of text, with no control character and no backslash at the end"
             .to_owned(),
@@ -345,7 +345,7 @@ fn validate_command(path: &str, command: &Spanned<String>) -> Result<(), ConfigE
         Err(crate::error::Invalid {
             path: path.to_owned(),
             location: at(command),
-            field: "services.command".to_owned(),
+            field: "apps.command".to_owned(),
             problem: problem.to_owned(),
             expected: "an absolute path, optionally followed by arguments".to_owned(),
             found: format!("{:?}", command.value),
@@ -400,7 +400,7 @@ fn validate_port(path: &str, port: &Spanned<u16>) -> Result<(), ConfigError> {
     Err(crate::error::Invalid {
         path: path.to_owned(),
         location: at(port),
-        field: "services.port".to_owned(),
+        field: "apps.port".to_owned(),
         problem: "port zero".to_owned(),
         expected: "a port between 1 and 65535".to_owned(),
         found: "0".to_owned(),

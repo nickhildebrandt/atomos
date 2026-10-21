@@ -21,16 +21,16 @@ use atomos_modulekit::{Build, Error, Generated, Module, Place, Step};
 use crate::systemd::{self, Capability, Directories, Network, Restart, Service};
 
 /// The name the configuration and the build log use.
-pub const ID: &str = "services";
+pub const ID: &str = "apps";
 
 /// The module.
 #[derive(Debug)]
-pub struct Services;
+pub struct Apps;
 
 /// What every service is started by.
 const TARGET: &str = "multi-user.target";
 
-impl Module for Services {
+impl Module for Apps {
     fn id(&self) -> &'static str {
         ID
     }
@@ -53,7 +53,7 @@ impl Module for Services {
 
     fn steps(&self, config: &Config, _generated: &Generated) -> Result<Vec<Step>, Error> {
         Ok(config
-            .services
+            .apps
             .iter()
             .map(|service| {
                 // Everything that decides the unit, and nothing else. The
@@ -73,7 +73,7 @@ impl Module for Services {
                         "{}/{TARGET}.wants/{name}.service",
                         systemd::DIRECTORY
                     )))
-                    .declared("services", at(&service.name))
+                    .declared("apps", at(&service.name))
                     .with("name", &service.name.value)
                     .with("description", &service.description.value)
                     .with("command", service.command.value.trim())

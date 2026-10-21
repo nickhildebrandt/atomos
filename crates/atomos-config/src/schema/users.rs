@@ -13,7 +13,7 @@
 //!
 //! An account a service runs as is an account, so it is declared where accounts
 //! are declared ([§11c]) — with one line saying what kind it is, and the service
-//! naming it under `services.user`. What that one line means is decided once
+//! naming it under `apps.user`. What that one line means is decided once
 //! ([§12b]): a system id, a group of its own, no password, no shell, no home, and
 //! nothing that could log in. The check step refuses the fields that would
 //! contradict it rather than quietly ignoring them.

@@ -295,7 +295,7 @@ impl Module for Networks {
                         // they are served as (Q-161): answered as this
                         // machine's address here, where Caddy serves them.
                         let sites: Vec<String> = config
-                            .services
+                            .apps
                             .iter()
                             .filter(|service| {
                                 service.site()

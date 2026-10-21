@@ -36,14 +36,14 @@ them.
 | Module | What it is | Asked for by |
 | --- | --- | --- |
 | [`system-file`](system-file.md) | The one place a system configuration file is written: where it goes, who owns it, which mode | Every module that writes into `/etc` |
-| [`systemd-unit`](systemd-unit.md) | The one place a unit is written, with the §12 hardening baseline built in | `services`, and every module that runs something |
+| [`systemd-unit`](systemd-unit.md) | The one place a unit is written, with the §12 hardening baseline built in | `apps`, and every module that runs something |
 | [`account`](account.md) | The one place a user or a group comes into existence: no password, a group of its own, a home nobody else can read | `users`, and every module that needs an owner |
 | [`hostname`](hostname.md) | What the machine calls itself, and what it answers to: `/etc/hostname` and `/etc/hosts` | `system.hostname`, `domain` |
 | [`identity`](identity.md) | What the image says it is, to somebody who has only the image | `name`, `description` |
 | [`timezone`](timezone.md) | One link, to the zone the C library reads | `system.timezone` |
 | [`keyboard`](keyboard.md) | One layout, written for the console and for everything else | `system.keyboard` |
 | [`locale`](locale.md) | One file under two names, because systemd and PAM look in different places | `system.locale` |
-| [`services`](services.md) | A unit from four or five lines of configuration | `services` |
+| [`apps`](apps.md) | A unit from four or five lines of configuration | `apps` |
 | [`users`](users.md) | An account from a name, its groups and its keys | `users` |
 | [`files`](files.md) | What the operator shipped beside the configuration, copied byte for byte | `files` |
 | [`apt`](apt.md) | The one place a Debian package is installed, and the only module that runs somebody else's program | Every module that needs software in the image |
@@ -66,7 +66,7 @@ them.
 | [`wireguard`](wireguard.md) | What a WireGuard access needs of the machine itself: `wg`, and loose reverse-path filtering on each tunnel; the profile is the networks', the port the firewall's | `wireguard` |
 | [`keyring`](keyring.md) | What `atomos-keyring`, the open vault on a running machine, needs of the image: the libraries it is linked against, from Debian | `vault` |
 | [`dyndns`](dyndns.md) | The instance's domain kept pointing at the machine's public address by `atomos-dyndns`: its settings, its unit given the secret by the keyring, and Debian's certificates where it speaks HTTPS | `dyndns` |
-| [`caddy`](caddy.md) | The sites: every service on a port served as `<name>.<domain>` on 443 by Debian's Caddy, 80 redirecting, with certificates of the internal CA the keyring gives it | `services[].port`, `services[].proxied`, `domain` |
+| [`caddy`](caddy.md) | The sites: every service on a port served as `<name>.<domain>` on 443 by Debian's Caddy, 80 redirecting, with certificates of the internal CA the keyring gives it | `apps[].port`, `apps[].proxied`, `domain` |
 
 A base module has two faces and they are deliberately different sizes
 ([§5b](../../CONTRIBUTING.md)): what the configuration can say is small and what

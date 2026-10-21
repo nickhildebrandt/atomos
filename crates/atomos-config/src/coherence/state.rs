@@ -16,7 +16,7 @@ use std::collections::BTreeMap;
 
 use super::{Anchor, mounted};
 use crate::error::{ConfigError, Contradiction, Location};
-use crate::schema::{Config, Service, Subvolume, Target, at as location};
+use crate::schema::{App, Config, Subvolume, Target, at as location};
 
 /// Every check about where a service's state lives.
 pub(super) fn validate(path: &str, config: &Config) -> Result<(), ConfigError> {
@@ -30,15 +30,15 @@ pub(super) fn validate(path: &str, config: &Config) -> Result<(), ConfigError> {
 
 /// The anchor for whatever gives a service its state: the subvolume it names,
 /// or `state: true`.
-fn what_keeps(service: &Service) -> Option<(Location, &'static str)> {
+fn what_keeps(service: &App) -> Option<(Location, &'static str)> {
     service
         .subvolume
         .as_ref()
-        .map(|named| (location(named), "services.subvolume"))
+        .map(|named| (location(named), "apps.subvolume"))
         .or_else(|| {
             service
                 .keeps_state()
-                .map(|state| (location(state), "services.state"))
+                .map(|state| (location(state), "apps.state"))
         })
 }
 
@@ -53,7 +53,7 @@ fn nothing_is_kept_on_a_machine_with_no_disk(
     if target.value != Target::NetworkBoot {
         return Ok(());
     }
-    for service in &config.services {
+    for service in &config.apps {
         let Some((at, field)) = what_keeps(service) else {
             continue;
         };
@@ -96,13 +96,13 @@ fn named<'a>(config: &'a Config, name: &str) -> Vec<&'a Subvolume> {
 /// The name is a declared subvolume's, it is only one subvolume's, and that
 /// subvolume waits for the service rather than being mounted somewhere already.
 fn a_named_subvolume_is_declared_once(path: &str, config: &Config) -> Result<(), ConfigError> {
-    for service in &config.services {
+    for service in &config.apps {
         let Some(name) = &service.subvolume else {
             continue;
         };
         let primary = Anchor {
             location: location(name),
-            field: "services.subvolume".to_owned(),
+            field: "apps.subvolume".to_owned(),
             note: format!("names {:?}", name.value),
         };
         let found = named(config, &name.value);
@@ -173,8 +173,8 @@ fn a_named_subvolume_is_declared_once(path: &str, config: &Config) -> Result<(),
 /// what the other wrote, which is the thing a state directory of one's own is
 /// there to prevent.
 fn a_subvolume_is_one_services(path: &str, config: &Config) -> Result<(), ConfigError> {
-    let mut seen: BTreeMap<&str, &Service> = BTreeMap::new();
-    for service in &config.services {
+    let mut seen: BTreeMap<&str, &App> = BTreeMap::new();
+    for service in &config.apps {
         let Some(name) = &service.subvolume else {
             continue;
         };
@@ -184,7 +184,7 @@ fn a_subvolume_is_one_services(path: &str, config: &Config) -> Result<(), Config
                 problem: format!("two services keep their state on {:?}", name.value),
                 primary: Anchor {
                     location: location(name),
-                    field: "services.subvolume".to_owned(),
+                    field: "apps.subvolume".to_owned(),
                     note: format!("{:?}", service.name.value),
                 },
                 related: first
@@ -192,7 +192,7 @@ fn a_subvolume_is_one_services(path: &str, config: &Config) -> Result<(), Config
                     .iter()
                     .map(|there| Anchor {
                         location: location(there),
-                        field: "services.subvolume".to_owned(),
+                        field: "apps.subvolume".to_owned(),
                         note: format!("and {:?}", first.name.value),
                     })
                     .collect(),
@@ -245,7 +245,7 @@ fn a_subvolume_is_mounted_somewhere(path: &str, config: &Config) -> Result<(), C
 /// not also say it keeps none.
 fn state_is_kept_on_a_subvolume(path: &str, config: &Config) -> Result<(), ConfigError> {
     let mounted = mounted(config);
-    for service in &config.services {
+    for service in &config.apps {
         if let (Some(subvolume), Some(state)) = (&service.subvolume, &service.state)
             && !state.value
         {
@@ -257,12 +257,12 @@ fn state_is_kept_on_a_subvolume(path: &str, config: &Config) -> Result<(), Confi
                 ),
                 primary: Anchor {
                     location: location(state),
-                    field: "services.state".to_owned(),
+                    field: "apps.state".to_owned(),
                     note: "false: nothing to keep".to_owned(),
                 },
                 related: vec![Anchor {
                     location: location(subvolume),
-                    field: "services.subvolume".to_owned(),
+                    field: "apps.subvolume".to_owned(),
                     note: "somewhere to keep it".to_owned(),
                 }],
                 remedy: "a subvolume gives the service its state directory; take out one line \
@@ -292,7 +292,7 @@ fn state_is_kept_on_a_subvolume(path: &str, config: &Config) -> Result<(), Confi
             ),
             primary: Anchor {
                 location: location(state),
-                field: "services.state".to_owned(),
+                field: "apps.state".to_owned(),
                 note: format!("{kept}, on the writable layer"),
             },
             related: Vec::new(),

@@ -271,7 +271,7 @@ nothing private. A client certificate is required in a `reachable_from` entry,
 the persons named the way `ssh.users` names them:
 
 ```yaml
-services:
+apps:
   - name: grafana
     port: 3000
     reachable_from:

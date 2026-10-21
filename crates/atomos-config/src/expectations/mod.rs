@@ -14,6 +14,7 @@
 //! **Negative expectations are derived as systematically as positive ones.** A
 //! rule tested only from the side that should succeed is not tested.
 
+mod apps;
 mod base;
 mod bus;
 mod delivery;
@@ -30,7 +31,6 @@ mod memory;
 mod mounts;
 mod networks;
 mod packages;
-mod services;
 mod sites;
 mod ssh;
 mod storage;
@@ -42,11 +42,11 @@ pub mod wire;
 mod wireguard;
 pub mod world;
 
+pub use apps::BASELINE_AS_SYSTEMD_SHOWS;
 pub use hardening::{
     AS_SHIPPED, BACKEND_EXPOSURE, CLOCK_EXPOSURE, DYNDNS_EXPOSURE, KEYRING_EXPOSURE,
     RESOLVER_EXPOSURE, SITES_EXPOSURE,
 };
-pub use services::BASELINE_AS_SYSTEMD_SHOWS;
 pub use ssh::{SSH_CIPHERS, SSH_KEX, SSH_MACS};
 
 use crate::schema::{Config, Port};
@@ -777,7 +777,7 @@ pub fn derive(config: &Config) -> Vec<Expectation> {
             .and_then(|system| system.country.as_ref()),
     ));
     out.extend(firewall::derive(config));
-    out.extend(services::derive(config));
+    out.extend(apps::derive(config));
     out.extend(sites::derive(config));
     out.extend(kiosk::derive(config));
     out.extend(ssh::derive(config));

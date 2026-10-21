@@ -103,7 +103,7 @@ impl Storage {
     /// step refuses it -- as it refuses a name two pools' subvolumes share,
     /// which no service is taken to mean either of.
     #[must_use]
-    pub fn mounted<'a>(&'a self, services: &'a [super::Service]) -> Vec<Mounted<'a>> {
+    pub fn mounted<'a>(&'a self, services: &'a [super::App]) -> Vec<Mounted<'a>> {
         let called = |name: &str| {
             self.pools
                 .iter()
@@ -134,7 +134,7 @@ impl Storage {
                             subvolume,
                             path: service.state_path(),
                             said: at(named),
-                            field: "services.subvolume",
+                            field: "apps.subvolume",
                         });
                     }
                 }

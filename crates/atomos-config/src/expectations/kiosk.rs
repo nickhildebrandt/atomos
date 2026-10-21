@@ -14,7 +14,7 @@
 //! acceptance test's to see: it reads the guest's display, and a machine
 //! cannot look at its own screen from inside.
 
-use super::services::BASELINE_AS_SYSTEMD_SHOWS;
+use super::apps::BASELINE_AS_SYSTEMD_SHOWS;
 use super::{Breaker, Check, Expectation, Level, Origin, Section, dropped_in, quoted};
 use crate::schema::Config;
 use crate::schema::kiosk::{Display, Kiosk, UNIT};

@@ -61,8 +61,8 @@ accident — which is how ports get left open.
 | `postgres` | map | **Planned, refused today.** `version`, `databases` |
 | `web_apps` | list | **Planned, refused today.** `name`, `framework`, `source`, `domain`, `reachable_from` |
 | `containers` | list | **Planned, refused today.** `name`, `image`, `pod`, `reachable_from` |
-| `services` | list | `name`, `description`, `command`, `isolated`, `state`, `user`, `runtime` for a program that compiles while it runs, and — when something reaches it — `port` and `reachable_from`, and `proxied: false` for one that does not speak HTTP: every other port is a site, `<name>.<domain>` on 443 through Caddy (Q-161), with a certificate of the internal CA or, by `certificate: public`, of Let's Encrypt's |
-| `exposure` | map | `services`: what the internet reaches besides WireGuard, by name -- a site on 443 and 80, a port opened as it is on that port. Each warns. Absent means nothing ([what the internet reaches](#what-the-internet-reaches)) |
+| `apps` | list | `name`, `description`, `command`, `isolated`, `state`, `user`, `runtime` for a program that compiles while it runs, and — when something reaches it — `port` and `reachable_from`, and `proxied: false` for one that does not speak HTTP: every other port is a site, `<name>.<domain>` on 443 through Caddy (Q-161), with a certificate of the internal CA or, by `certificate: public`, of Let's Encrypt's |
+| `exposure` | map | `apps`: what the internet reaches besides WireGuard, by name -- a site on 443 and 80, a port opened as it is on that port. Each warns. Absent means nothing ([what the internet reaches](#what-the-internet-reaches)) |
 | `ssh` | map | `reachable_from`, and `users` with a declared key source. Absent means SSH is off |
 | `wireguard` | list | **Built.** Accesses, each joining one network this machine runs: `network`, `port` (default 51820), and `peers` — `name`, `address`, `key` (the device's public key, or `generate`), `tunnel` (`split` by default, or `full`, which needs a way out) ([WireGuard](#wireguard-joins-a-network-it-never-makes-one)) |
 | `dyndns` | map | The instance's `domain` kept pointing at the public address: `protocol` (`dyndns2` or `rfc2136`), `server`, `username` and `password` for dyndns2 or `key_name` and `key` for rfc2136 — the secrets as `vault:` references — and, behind somebody else's NAT, `address_from` and `every` ([DynDNS](#dyndns-keeps-the-domain-pointing-at-the-machine)) |
@@ -507,7 +507,7 @@ One block for the whole machine names it, while every service's
 
 ```yaml
 exposure:
-  services: [shop]
+  apps: [shop]
 ```
 
 A site named here is served on 443 to the public network too, 80 redirecting;
@@ -541,10 +541,10 @@ first-boot work already happened, so it cannot declare storage pools and cannot
 ship a live installer — and those refusals are only exercised by a
 configuration that would want to.
 
-## Services say what they are, not how they are hardened
+## Apps say what they are, not how they are hardened
 
 ```yaml
-services:
+apps:
   - name: metrics
     description: Node exporter for the office dashboard
     command: /usr/bin/node_exporter --web.listen-address=:9100
@@ -579,7 +579,7 @@ users:
   - name: backups
     service: true          # a system account for a unit, not for a person
 
-services:
+apps:
   - name: nightly
     description: Copies what matters somewhere else
     command: /usr/local/bin/backup --once

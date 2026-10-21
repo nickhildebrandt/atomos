@@ -870,9 +870,9 @@ fn a_service_cannot_take_the_name_of_a_unit_the_image_runs() {
         "atomos-testd",
     ] {
         let invalid = expect_invalid(&format!(
-            "services:\n  - name: {name}\n    description: x\n    command: /bin/true\n    isolated: true\n"
+            "apps:\n  - name: {name}\n    description: x\n    command: /bin/true\n    isolated: true\n"
         ));
-        assert_eq!(invalid.field, "services.name", "for {name}");
+        assert_eq!(invalid.field, "apps.name", "for {name}");
         assert!(
             invalid.problem.contains("already runs"),
             "{}",
@@ -1015,7 +1015,7 @@ fn yaml_s_grammar_is_said_in_the_terms_the_file_is_written_in() {
             "a whole number from 0 to 65535",
         ),
         (
-            "name: gw\nservices:\n  - name: m\n    isolated: maybe\n",
+            "name: gw\napps:\n  - name: m\n    isolated: maybe\n",
             "expected true or false here",
         ),
         ("name:\n", "expected a value here, and found none"),
@@ -1045,22 +1045,19 @@ fn a_copy_where_the_hardening_lives_is_refused_naming_what_to_use_instead() {
         ("/etc/sysctl.d", None),
         ("/etc/modprobe.d/allow.conf", Some("`drivers`")),
         ("/lib/modprobe.d/allow.conf", Some("`drivers`")),
-        ("/etc/systemd/system/door.service", Some("`services`")),
+        ("/etc/systemd/system/door.service", Some("`apps`")),
         (
             "/etc/systemd/system/ssh.service.d/lift.conf",
-            Some("`services`"),
+            Some("`apps`"),
         ),
-        ("/usr/lib/systemd/user/door.service", Some("`services`")),
+        ("/usr/lib/systemd/user/door.service", Some("`apps`")),
         // Outranking /etc/systemd/system, beside it, or running before it.
         (
             "/etc/systemd/system.control/web.service.d/override.conf",
-            Some("`services`"),
+            Some("`apps`"),
         ),
-        (
-            "/usr/local/lib/systemd/system/door.service",
-            Some("`services`"),
-        ),
-        ("/etc/systemd/system-generators/door", Some("`services`")),
+        ("/usr/local/lib/systemd/system/door.service", Some("`apps`")),
+        ("/etc/systemd/system-generators/door", Some("`apps`")),
         ("/usr/local/lib/modprobe.d/allow.conf", Some("`drivers`")),
         ("/etc/shadow", Some("`users`")),
         ("/etc/passwd", Some("`users`")),
@@ -1963,7 +1960,7 @@ fn both_answers_are_accepted_and_carried() {
 fn a_service_is_four_things_and_no_more() {
     let source = indoc! {"
         name: gw
-        services:
+        apps:
           - name: metrics
             description: Node exporter for the dashboard
             command: /usr/bin/node_exporter --web.listen-address=:9100
@@ -1981,7 +1978,7 @@ fn a_service_is_four_things_and_no_more() {
                 - name: metrics
     "};
     let config = parse("gw.yaml", source).expect("a complete service");
-    let service = &config.services[0];
+    let service = &config.apps[0];
     assert_eq!(service.name.value, "metrics");
     assert!(!service.isolated.value);
     assert_eq!(service.port.as_ref().expect("a port").value, 9100);
@@ -2000,7 +1997,7 @@ fn whether_a_service_is_isolated_has_no_default() {
     // consequences.
     let source = indoc! {"
         name: gw
-        services:
+        apps:
           - name: metrics
             description: A thing
             command: /usr/bin/thing
@@ -2022,7 +2019,7 @@ fn a_command_has_to_be_something_systemd_can_run() {
         ("/bin/sh -c a && b", "shell punctuation"),
     ] {
         let source = format!(
-            "name: gw\nservices:\n  - name: thing\n    description: A thing\n    \
+            "name: gw\napps:\n  - name: thing\n    description: A thing\n    \
              command: \"{command}\"\n    isolated: true\n"
         );
         let ConfigError::Invalid(invalid) =
@@ -2042,7 +2039,7 @@ fn a_command_has_to_be_something_systemd_can_run() {
 fn a_command_that_needs_a_shell_is_told_where_the_shell_went() {
     let source = indoc! {"
         name: gw
-        services:
+        apps:
           - name: thing
             description: A thing
             command: /usr/bin/thing | logger
@@ -2071,13 +2068,13 @@ fn a_command_is_split_on_spaces_and_nothing_else_so_quoting_is_refused() {
         (r#""/usr/bin/thing\nsecond""#, "control character"),
     ] {
         let source = format!(
-            "name: gw\nservices:\n  - name: thing\n    description: A thing\n    \
+            "name: gw\napps:\n  - name: thing\n    description: A thing\n    \
              command: {command}\n    isolated: true\n"
         );
         let ConfigError::Invalid(invalid) = parse("gw.yaml", &source).expect_err("refused") else {
             panic!("expected a validation error for {command}");
         };
-        assert_eq!(invalid.field, "services.command");
+        assert_eq!(invalid.field, "apps.command");
         assert!(
             invalid.problem.contains(expected),
             "{command}: {}",
@@ -2087,7 +2084,7 @@ fn a_command_is_split_on_spaces_and_nothing_else_so_quoting_is_refused() {
     // What has no meaning to a shell is not refused, and reaches the program as
     // written: systemd's own `%` included.
     let source = with_preamble(
-        "services:\n  - name: thing\n    description: A thing\n    \
+        "apps:\n  - name: thing\n    description: A thing\n    \
          command: /usr/bin/thing --share=50% --glob=*.log\n    isolated: true\n",
     );
     parse("test.yaml", &source).expect("nothing here means anything to a shell's quoting");
@@ -2102,10 +2099,10 @@ fn a_service_description_is_one_line_of_a_unit() {
         (r"'ends in a backslash\'", "backslash at the end"),
     ] {
         let invalid = expect_invalid(&format!(
-            "services:\n  - name: thing\n    description: {description}\n    \
+            "apps:\n  - name: thing\n    description: {description}\n    \
              command: /usr/bin/thing\n    isolated: true\n"
         ));
-        assert_eq!(invalid.field, "services.description", "for {description}");
+        assert_eq!(invalid.field, "apps.description", "for {description}");
         assert!(invalid.problem.contains(expected), "{}", invalid.problem);
     }
     for (description, expected) in [
@@ -2117,7 +2114,7 @@ fn a_service_description_is_one_line_of_a_unit() {
         assert!(invalid.problem.contains(expected), "{}", invalid.problem);
     }
     let source = with_preamble(
-        "services:\n  - name: thing\n    description: Done 100% for $HOME\n    \
+        "apps:\n  - name: thing\n    description: Done 100% for $HOME\n    \
          command: /usr/bin/thing\n    isolated: true\n",
     );
     parse("test.yaml", &source).expect("anything printable is written so systemd shows it");
@@ -2127,7 +2124,7 @@ fn a_service_description_is_one_line_of_a_unit() {
 fn a_service_name_becomes_a_unit_file_so_it_has_to_be_one() {
     for name in ["Metrics", "my service", "-leading", "a".repeat(65).as_str()] {
         let source = format!(
-            "name: gw\nservices:\n  - name: \"{name}\"\n    description: A thing\n    \
+            "name: gw\napps:\n  - name: \"{name}\"\n    description: A thing\n    \
              command: /usr/bin/thing\n    isolated: true\n"
         );
         assert!(
@@ -2141,7 +2138,7 @@ fn a_service_name_becomes_a_unit_file_so_it_has_to_be_one() {
 fn a_port_of_zero_is_not_a_port_anybody_can_be_told_to_reach() {
     let source = indoc! {"
         name: gw
-        services:
+        apps:
           - name: thing
             description: A thing
             command: /usr/bin/thing
@@ -2151,7 +2148,7 @@ fn a_port_of_zero_is_not_a_port_anybody_can_be_told_to_reach() {
     let ConfigError::Invalid(invalid) = parse("gw.yaml", source).expect_err("port zero") else {
         panic!("expected a validation error");
     };
-    assert_eq!(invalid.field, "services.port");
+    assert_eq!(invalid.field, "apps.port");
 }
 
 // --- where this machine asks -------------------------------------------
@@ -2774,10 +2771,10 @@ fn a_list_that_says_one_thing_twice_is_refused_at_the_second() {
         ),
         (
             format!(
-                "{network}services:\n  - name: m\n    description: d\n    command: /usr/bin/m\n    \
+                "{network}apps:\n  - name: m\n    description: d\n    command: /usr/bin/m\n    \
                  isolated: false\n    port: 9100\n    reachable_from: [private, private]\n"
             ),
-            "services.reachable_from",
+            "apps.reachable_from",
             13,
         ),
     ] {
@@ -2792,7 +2789,7 @@ fn a_list_that_says_one_thing_twice_is_refused_at_the_second() {
 fn a_runtime_is_one_of_three_and_nothing_else() {
     let service = |runtime: &str| {
         format!(
-            "services:\n  - name: app\n    description: x\n    command: /usr/bin/app\n    \
+            "apps:\n  - name: app\n    description: x\n    command: /usr/bin/app\n    \
              isolated: true\n    runtime: {runtime}\n"
         )
     };
@@ -3268,6 +3265,32 @@ fn every_asks_address_from_at_a_period_between_a_minute_and_a_day() {
         "{DYNDNS2}  address_from: http://checkip.example.net\n"
     )));
     assert_eq!(plain.field, "dyndns.address_from");
+}
+
+#[test]
+fn a_configuration_that_still_says_services_is_told_it_is_apps_now() {
+    // Q-217: one block for everything that runs, by its new name -- refused
+    // by the line, saying what it is called now, rather than as an unknown
+    // field.
+    let source = "name: gw\nservices:\n  - name: wiki\n";
+    let refused = expect_invalid(source);
+    assert_eq!(refused.field, "services");
+    let line = with_preamble(source)
+        .lines()
+        .position(|line| line == "services:")
+        .expect("there");
+    assert_eq!(refused.location.line, line as u64 + 1, "its own line");
+    assert_eq!(refused.expected, "apps:");
+    assert!(
+        refused.remedy.contains("rename the block to apps:"),
+        "{refused:?}"
+    );
+    // A key that only starts the same is no such block.
+    let services_note = "name: gw\nservices_note: x\n";
+    assert!(
+        parse("test.yaml", services_note).is_err_and(|error| !error.to_string().contains("Q-217")),
+        "refused as the field it is, not as the block"
+    );
 }
 
 #[test]

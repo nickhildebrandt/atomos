@@ -154,7 +154,7 @@ impl Module for Caddy {
             return Ok(Vec::new());
         };
         let names: Vec<String> = config
-            .services
+            .apps
             .iter()
             .filter(|service| service.site())
             .map(|service| service.site_name(domain))
@@ -367,7 +367,7 @@ const PUBLIC_BY_80: &str = "\n\
 /// The snippet a site's certificate is in: the internal CA's, or Let's
 /// Encrypt's -- by its challenge on 80 alone where the internet does not
 /// reach the site.
-fn snippet(config: &Config, site: &atomos_config::schema::Service) -> &'static str {
+fn snippet(config: &Config, site: &atomos_config::schema::App) -> &'static str {
     match (site.certificate(), config.exposed(site)) {
         (Certificate::Internal, _) => "internal",
         (Certificate::Public, Some(_)) => "public",
@@ -381,7 +381,7 @@ fn caddyfile(config: &Config, domain: &str) -> String {
     let mut out = String::from(SHARED);
     // The snippet of each site's certificate, and only those a site imports.
     let snippets: Vec<&str> = config
-        .services
+        .apps
         .iter()
         .filter(|service| service.site())
         .map(|site| snippet(config, site))
@@ -402,7 +402,7 @@ fn caddyfile(config: &Config, domain: &str) -> String {
             .find(|declared| declared.name.value == name)
             .and_then(|declared| subnet(&declared.address.value))
     };
-    for site in config.services.iter().filter(|service| service.site()) {
+    for site in config.apps.iter().filter(|service| service.site()) {
         let Some(port) = &site.port else {
             continue;
         };

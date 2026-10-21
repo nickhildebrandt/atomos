@@ -72,7 +72,7 @@ fn text(image: &Rootfs, path: &str) -> String {
 /// state on.
 const INSTALLED: &str = "\
 name: gw
-services:
+apps:
   - name: metrics
     description: Counts things
     command: /usr/bin/metrics

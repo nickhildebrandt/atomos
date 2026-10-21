@@ -9,6 +9,7 @@
 //! reader wants to hear about immediately, not a setting silently ignored.
 
 pub mod acknowledge;
+mod apps;
 pub mod bonds;
 mod delivery;
 pub mod dns;
@@ -22,7 +23,6 @@ pub mod kiosk;
 pub mod mounts;
 pub mod networks;
 mod packages;
-mod services;
 pub mod sites;
 mod ssh;
 pub mod storage;
@@ -35,6 +35,7 @@ mod vault_ref;
 pub mod vm;
 pub mod wireguard;
 
+pub use apps::{App, Certificate, Runtime};
 pub use delivery::{Artefact, DEFAULT_OUTPUT, DEFAULT_VM_OUTPUT, Target, artefacts};
 pub use dns::{Dns, RESILIENT};
 pub use drivers::Driver;
@@ -46,7 +47,6 @@ pub use firewall::{
 pub use kiosk::Kiosk;
 pub use mounts::Mount;
 pub use networks::{Authentication, Clients, Dhcp, Network, Pppoe, Role, Wlan};
-pub use services::{Certificate, Runtime, Service};
 pub use ssh::{KeySource, Ssh, SshUser};
 pub use storage::{Mounted, Pool, Storage, Subvolume};
 pub use system::{DEFAULT_KEYBOARD, DEFAULT_LOCALE, DEFAULT_TIMEZONE, System};
@@ -133,9 +133,10 @@ pub struct Config {
     #[serde(default)]
     pub firewall: Firewall,
 
-    /// Services the operator runs.
+    /// The programs the operator runs (Q-217): one built from a source, or
+    /// one a package put into the image.
     #[serde(default)]
-    pub services: Vec<Service>,
+    pub apps: Vec<App>,
 
     /// The services the internet reaches (Q-018, Q-132). Absent means none:
     /// nothing but `WireGuard` is reached from outside.
@@ -307,7 +308,7 @@ impl Config {
     /// are made anew at every boot anyway.
     #[must_use]
     pub fn sites_pool(&self) -> Option<&storage::Pool> {
-        self.services
+        self.apps
             .iter()
             .any(|service| service.site() && service.certificate() == Certificate::Public)
             .then(|| self.storage.as_ref()?.pools.first())
@@ -377,11 +378,11 @@ impl Config {
     /// Where the exposure block names `service`, if it does (Q-132): the
     /// internet reaches it.
     #[must_use]
-    pub fn exposed(&self, service: &Service) -> Option<&Spanned<String>> {
+    pub fn exposed(&self, service: &App) -> Option<&Spanned<String>> {
         self.exposure.as_ref().and_then(|exposure| {
             exposure
                 .value
-                .services
+                .apps
                 .value
                 .iter()
                 .find(|name| name.value == service.name.value)
@@ -391,7 +392,7 @@ impl Config {
     /// The networks `service` is reached from: those its `reachable_from`
     /// names, and the public one where the exposure block names it.
     #[must_use]
-    pub fn reaching<'a>(&'a self, service: &'a Service) -> Vec<&'a str> {
+    pub fn reaching<'a>(&'a self, service: &'a App) -> Vec<&'a str> {
         let mut out: Vec<&str> = service
             .reachable_from
             .iter()
@@ -410,7 +411,7 @@ impl Config {
     #[must_use]
     pub fn sited(&self) -> Vec<&str> {
         let mut out: Vec<&str> = self
-            .services
+            .apps
             .iter()
             .filter(|service| service.site())
             .flat_map(|service| self.reaching(service))
@@ -451,7 +452,7 @@ impl Config {
         }
         packages::validate(path, &self.packages)?;
         files::validate(path, &self.files)?;
-        services::validate(path, &self.services)?;
+        apps::validate(path, &self.apps)?;
         if let Some(exposure) = &self.exposure {
             exposure::validate(path, exposure)?;
         }
@@ -813,13 +814,13 @@ impl Config {
         // and the keyring issues every site's intermediate from (Q-201): read
         // for the first site, whose port makes it one.
         if let Some(port) = self
-            .services
+            .apps
             .iter()
             .find(|service| service.site())
             .and_then(|service| service.port.as_ref())
         {
             out.push(Reference {
-                field: "services.port",
+                field: "apps.port",
                 at: at(port),
                 entry: vault::CA_ROOT.into(),
             });

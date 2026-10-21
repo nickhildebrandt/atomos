@@ -16,6 +16,7 @@
 #![warn(missing_docs)]
 
 pub mod account;
+pub mod apps;
 pub mod apt;
 pub mod bus;
 pub mod caddy;
@@ -38,7 +39,6 @@ pub mod memory;
 pub mod networkmanager;
 pub mod networks;
 pub mod packages;
-pub mod services;
 pub mod ssh;
 pub mod storage;
 pub mod systemd;
@@ -84,7 +84,7 @@ pub fn registry() -> Result<Registry, atomos_modulekit::registry::Error> {
     registry.add(Box::new(keyboard::Keyboard))?;
     registry.add(Box::new(locale::Locale))?;
     registry.add(Box::new(hardening::Hardening))?;
-    registry.add(Box::new(services::Services))?;
+    registry.add(Box::new(apps::Apps))?;
     registry.add(Box::new(users::Users))?;
     registry.add(Box::new(packages::Packages))?;
     registry.add(Box::new(manuals::Manuals))?;

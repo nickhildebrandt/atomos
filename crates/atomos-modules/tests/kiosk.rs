@@ -361,7 +361,7 @@ fn a_kiosk_that_waits_for_its_service_waits() {
     let waiting = text(
         &build(
             &kiosk(
-                "services:\n  - name: dashboard\n    description: The dashboard\n    command: \
+                "apps:\n  - name: dashboard\n    description: The dashboard\n    command: \
                  /usr/bin/dashboard\n    isolated: true\n",
             )
             .replace(

@@ -10,7 +10,7 @@ cannot, because there is no argument for it.
 
 It is a base module with two faces of very different sizes
 ([§5b](../../CONTRIBUTING.md#5b-two-levels-rich-inside-curated-outside)). The
-configuration reaches it only through the [`services`](services.md) block, which
+configuration reaches it only through the [`apps`](apps.md) block, which
 says five or six things. Other modules reach it through Rust, where it can
 express what a service *is* — how it starts, what it may reach, what it needs to
 write, which capabilities and devices it was granted — but never how much of the
@@ -23,24 +23,24 @@ and `systemctl disable` write. It contributes no build step of its own.
 
 ## Parameters
 
-None directly. The fields that lead here are the `services` block's
-([the schema](../schema/README.md#services-say-what-they-are-not-how-they-are-hardened)),
+None directly. The fields that lead here are the `apps` block's
+([the schema](../schema/README.md#apps-say-what-they-are-not-how-they-are-hardened)),
 and this is what each becomes in the unit:
 
 | Field | Type | Default | Required | In the unit |
 | --- | --- | --- | --- | --- |
-| `services.name` | string: a-z, 0-9 and hyphen, starting with a letter, at most 64 | — | yes | The file `/etc/systemd/system/<name>.service` |
-| `services.description` | string | — | yes | `Description=` |
-| `services.command` | an absolute path and its arguments | — | yes | `ExecStart=`, split on spaces, each word escaped so systemd reads it back as itself; no shell, no quoting |
-| `services.isolated` | boolean | none — it must be written | yes | `true`: `PrivateNetwork=yes` and `RestrictAddressFamilies=none`. `false`: `RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6` |
-| `services.state` | boolean | `false` | no | `true`: `StateDirectory=<name>`, which is `/var/lib/<name>`, made and owned by systemd |
-| `services.user` | the name of a service user under `users` | none | no | Absent: `DynamicUser=yes`. Named: `User=` and `Group=` with that name |
+| `apps.name` | string: a-z, 0-9 and hyphen, starting with a letter, at most 64 | — | yes | The file `/etc/systemd/system/<name>.service` |
+| `apps.description` | string | — | yes | `Description=` |
+| `apps.command` | an absolute path and its arguments | — | yes | `ExecStart=`, split on spaces, each word escaped so systemd reads it back as itself; no shell, no quoting |
+| `apps.isolated` | boolean | none — it must be written | yes | `true`: `PrivateNetwork=yes` and `RestrictAddressFamilies=none`. `false`: `RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6` |
+| `apps.state` | boolean | `false` | no | `true`: `StateDirectory=<name>`, which is `/var/lib/<name>`, made and owned by systemd |
+| `apps.user` | the name of a service user under `users` | none | no | Absent: `DynamicUser=yes`. Named: `User=` and `Group=` with that name |
 
 Every service the block declares is also `Type=simple`, `Restart=on-failure`,
 and wanted by `multi-user.target`, through a relative link
 `multi-user.target.wants/<name>.service -> ../<name>.service`.
 
-`services.reachable_from` does not reach the unit at all, and `services.port`
+`apps.reachable_from` does not reach the unit at all, and `apps.port`
 reaches it in one way only: a port below 1024 grants `CAP_NET_BIND_SERVICE`,
 the one capability such a service demonstrably needs. The firewall opens a
 port, not a service, so both go to [the firewall](firewall.md), and the unit
@@ -94,7 +94,7 @@ with a control character, a directory's name with a double quote, a
 credential's name with a slash or a colon or read from a path that is not
 absolute.
 
-Today the `services` block and the [kiosk](kiosk.md) are the callers of
+Today the `apps` block and the [kiosk](kiosk.md) are the callers of
 `install`. `enable` is called
 by [firewall](firewall.md), [ssh](ssh.md), [time](time.md),
 [networkmanager](networkmanager.md) and [dnsmasq](dnsmasq.md) for the units their
@@ -117,19 +117,19 @@ a share of memory of none or more than all of it.
 ## Prerequisites
 
 It runs after [system-file](system-file.md), because every unit is a system file
-and is written through it. `services` runs after this module and after
+and is written through it. `apps` runs after this module and after
 [packages](packages.md), because a service usually runs something a package put
 there, and a unit pointing at a path nothing installed fails at boot rather than
 at build.
 
-A unit names a user; it does not create one. A named `services.user` is created
+A unit names a user; it does not create one. A named `apps.user` is created
 by [users](users.md) through [account](account.md). `enable` does not check that
 the packaged unit exists: the module that calls it installs the package first.
 
 ## Declared ports
 
 None. A unit opens nothing and says nothing about ports. A service that should
-be reached says so with `services.port` and `services.reachable_from`, and the
+be reached says so with `apps.port` and `apps.reachable_from`, and the
 [firewall](firewall.md) opens that port, for TCP, on exactly the networks named.
 
 ## Hardening
@@ -259,25 +259,25 @@ What is **deliberately absent** ([§12](../../CONTRIBUTING.md#two-directives-dec
 | `a_directory_in_memory_of_its_own_is_a_tmpfs_of_a_share_of_the_memory`, `a_directory_in_memory_that_cannot_be_said_is_refused` | L1 | `in_memory` writes a tmpfs mount at the path, its share with the `%` doubled, and enables it; a path that is not absolute, a reason with a `%` and a share of none or more than all are refused, and nothing is written |
 | `systemd_reads_a_directory_in_memory_as_a_tmpfs_of_its_share` | oracle | systemd, in test mode, reads it as a tmpfs where it was asked, its options with the share as a share, and complains about no line |
 | `systemd_reads_a_slice_s_bounds_as_a_share_of_this_machine_s_memory` | oracle | systemd, in test mode, reads the drop-in over a slice as a quarter of the memory of the machine it runs on, to the page, and no swap, and complains about no line |
-| `a_declared_service_becomes_a_unit_with_the_baseline_in_it`, `one_switch_in_the_configuration_decides_three_things_in_the_unit` | L1 | A `services` entry, planned and run, becomes this unit |
+| `a_declared_service_becomes_a_unit_with_the_baseline_in_it`, `one_switch_in_the_configuration_decides_three_things_in_the_unit` | L1 | A `apps` entry, planned and run, becomes this unit |
 
 The first group is in `crates/atomos-modules/tests/systemd.rs`, the last in
 `tests/build.rs`. They read the unit back, which is level one and proves only
 that the text is what was meant — except the eight oracles, which ask systemd
 itself (§7) and run in the mechanism stage. What the machine does with it is
-claimed by the expectations the `services` block derives, answered on the booted
+claimed by the expectations the `apps` block derives, answered on the booted
 machine; the office gateway example declares a service, so the acceptance boot
 answers them:
 
 | Claim | Level | What it asks |
 | --- | --- | --- |
-| `services:unit/<name>` | L1 | The unit exists |
-| `services:command/<name>`, `services:description/<name>` | L2 | systemd read the command word for word, and the description, as they were written |
-| `services:state/<name>` | L2 | `/var/lib/<name>` is a directory — `/var/lib/private/<name>` for a service with no `user` |
-| `services:running/<name>` | L3 | systemd, asked on the machine, says the unit is active |
-| `services:runs_as/<name>` | L3 | `systemctl show --property=User` names the declared service user — a `User=` written and not applied would be a service running as root |
-| `services:isolated/<name>` | L3 | `systemctl show --property=PrivateNetwork` does not say `no` |
-| `services:reachable/…`, `services:closed/…` | L4 | The port answers from the networks named and from no other |
+| `apps:unit/<name>` | L1 | The unit exists |
+| `apps:command/<name>`, `apps:description/<name>` | L2 | systemd read the command word for word, and the description, as they were written |
+| `apps:state/<name>` | L2 | `/var/lib/<name>` is a directory — `/var/lib/private/<name>` for a service with no `user` |
+| `apps:running/<name>` | L3 | systemd, asked on the machine, says the unit is active |
+| `apps:runs_as/<name>` | L3 | `systemctl show --property=User` names the declared service user — a `User=` written and not applied would be a service running as root |
+| `apps:isolated/<name>` | L3 | `systemctl show --property=PrivateNetwork` does not say `no` |
+| `apps:reachable/…`, `apps:closed/…` | L4 | The port answers from the networks named and from no other |
 
 For units that `enable` linked, the acceptance boot of the office gateway
 example (`crates/atomos-cli/tests/qemu.rs`) waits for `Started ssh.service`,
@@ -311,7 +311,7 @@ the machine (L3).
 - **The network a non-isolated service reaches is IPv4, IPv6 and local sockets.**
   Anything that needs another address family — netlink, raw packets — is refused
   by `RestrictAddressFamilies`.
-- **`services.user` is a reference, never a declaration.** It must name an
+- **`apps.user` is a reference, never a declaration.** It must name an
   account under `users` with `service: true`; a person's account and a name
   nothing declares are both refused.
 
@@ -325,7 +325,7 @@ makes up for it:
 ```yaml
 name: worker
 
-services:
+apps:
   - name: rotate
     description: Rotates the reports nobody reads
     command: /usr/local/bin/rotate --once
@@ -365,7 +365,7 @@ users:
   - name: metrics
     service: true
 
-services:
+apps:
   - name: metrics
     description: Node exporter for the office dashboard
     command: /usr/bin/prometheus-node-exporter --web.listen-address=:9100
@@ -391,7 +391,7 @@ storage:
 
 An isolated service has no network to be reached on:
 
-```yaml refused services.port
+```yaml refused apps.port
 name: worker
 
 networks:
@@ -403,7 +403,7 @@ networks:
 dns:
   upstream: [9.9.9.9, 149.112.112.112]
 
-services:
+apps:
   - name: worker
     description: Works
     command: /usr/local/bin/worker
@@ -415,13 +415,13 @@ services:
 A service never runs as a person's account
 ([§12b](../../CONTRIBUTING.md#12b-a-service-user-is-a-service-user)):
 
-```yaml refused services.user
+```yaml refused apps.user
 name: worker
 
 users:
   - name: ada
 
-services:
+apps:
   - name: worker
     description: Works
     command: /usr/local/bin/worker
@@ -431,7 +431,7 @@ services:
 
 ## See also
 
-- [services](services.md) — the small face on this module
+- [apps](apps.md) — the small face on this module
 - [account](account.md) — where a named service user comes from
 - [firewall](firewall.md) — where a service's port is opened
 - [system-file](system-file.md) — how the unit file itself is written

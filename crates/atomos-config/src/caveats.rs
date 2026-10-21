@@ -39,13 +39,13 @@ pub fn derive(config: &Config) -> Vec<Warning> {
     // A site's certificate is the internal CA's (Q-202): a device that has
     // not been told to trust its root warns its user at every visit.
     if let Some(domain) = &config.domain {
-        for site in config.services.iter().filter(|service| {
+        for site in config.apps.iter().filter(|service| {
             service.site() && service.certificate() == crate::schema::Certificate::Internal
         }) {
             out.push(Warning::new(
                 &warnings::INTERNAL_CERTIFICATE,
                 format!(
-                    "{} is served with a certificate of the internal CA (services.port, line \
+                    "{} is served with a certificate of the internal CA (apps.port, line \
                      {}): every device that reaches it has to trust the CA's root, \
                      ca-root.crt beside the configuration's keys, or it warns its user",
                     site.site_name(&domain.value),
@@ -132,7 +132,7 @@ fn not_kept(config: &Config) -> Vec<Warning> {
         return Vec::new();
     };
     config
-        .services
+        .apps
         .iter()
         .filter(|service| service.site())
         .filter_map(|service| {
@@ -143,7 +143,7 @@ fn not_kept(config: &Config) -> Vec<Warning> {
             Some(Warning::new(
                 &warnings::CERTIFICATE_NOT_KEPT,
                 format!(
-                    "{} has a certificate of Let's Encrypt's (services.certificate, line {}), \
+                    "{} has a certificate of Let's Encrypt's (apps.certificate, line {}), \
                      and nothing on this machine keeps it: it is asked for again at every \
                      boot, and Let's Encrypt gives the same name five certificates a week -- a \
                      machine that boots more often goes without one until the week is over",
@@ -182,7 +182,7 @@ fn root_over_ssh(config: &Config) -> Option<Warning> {
 /// behind Caddy, or a port with nothing in front of it (Q-200).
 fn on_the_internet(config: &Config) -> Vec<Warning> {
     let mut out = Vec::new();
-    for service in &config.services {
+    for service in &config.apps {
         let Some(exposed) = config.exposed(service) else {
             continue;
         };
@@ -207,7 +207,7 @@ fn on_the_internet(config: &Config) -> Vec<Warning> {
         out.push(Warning::new(
             entry,
             format!(
-                "{what} (exposure.services, line {}): everybody can try it, and every flaw \
+                "{what} (exposure.apps, line {}): everybody can try it, and every flaw \
                  in it is one the internet finds",
                 exposed.defined.line()
             ),
@@ -349,13 +349,13 @@ mod tests {
             "name: gw\ndomain: office.example.com\nnetworks:\n  - name: uplink\n    role: \
              consumer\n    address: dhcp\n    public: true\n  - name: lan\n    role: \
              provider\n    vlan: 10\n    address: 192.168.10.1/24\ndns:\n  upstream: \
-             [9.9.9.9, 149.112.112.112]\nservices:\n  - name: shop\n    description: A \
+             [9.9.9.9, 149.112.112.112]\napps:\n  - name: shop\n    description: A \
              thing\n    command: /usr/bin/thing\n    isolated: false\n    port: 8080\n    \
              reachable_from: [lan]\n  - name: mqtt\n    description: A thing\n    command: \
              /usr/bin/thing\n    isolated: false\n    port: 8883\n    proxied: false\n    \
              reachable_from: [lan]\n  - name: wiki\n    description: A thing\n    command: \
              /usr/bin/thing\n    isolated: false\n    port: 8081\n    reachable_from: [lan]\n\
-             exposure:\n  services: [shop, mqtt]\nvault:\n  unlock: passphrase\n",
+             exposure:\n  apps: [shop, mqtt]\nvault:\n  unlock: passphrase\n",
         )
         .expect("parses");
         let said: Vec<(String, String)> = super::derive(&config)
@@ -366,9 +366,9 @@ mod tests {
         assert_eq!(said.len(), 2, "{said:?}");
         assert_eq!(said[0].0, "public-site");
         assert!(
-            said[0]
-                .1
-                .starts_with("shop.office.example.com is reachable from the internet (exposure.services, line 35)"),
+            said[0].1.starts_with(
+                "shop.office.example.com is reachable from the internet (exposure.apps, line 35)"
+            ),
             "{}",
             said[0].1
         );
@@ -410,7 +410,7 @@ mod tests {
         let config = crate::parse(
             "gw.yaml",
             "name: gw\ndomain: office.example.com\nnetworks:\n  - name: uplink\n    role: \
-             consumer\n    address: dhcp\n    public: true\nservices:\n  - name: shop\n    \
+             consumer\n    address: dhcp\n    public: true\napps:\n  - name: shop\n    \
              description: A thing\n    command: /usr/bin/thing\n    isolated: false\n    \
              port: 8080\n    certificate: public\nvault:\n  unlock: passphrase\n",
         )
@@ -421,7 +421,7 @@ mod tests {
         assert!(
             said[0].text.starts_with(
                 "shop.office.example.com has a certificate of Let's Encrypt's \
-                 (services.certificate, line 14)"
+                 (apps.certificate, line 14)"
             ),
             "{}",
             said[0].text
@@ -435,7 +435,7 @@ mod tests {
         let kept = crate::parse(
             "gw.yaml",
             "name: gw\ndomain: office.example.com\nnetworks:\n  - name: uplink\n    role: \
-             consumer\n    address: dhcp\n    public: true\nservices:\n  - name: shop\n    \
+             consumer\n    address: dhcp\n    public: true\napps:\n  - name: shop\n    \
              description: A thing\n    command: /usr/bin/thing\n    isolated: false\n    \
              port: 8080\n    certificate: public\nvault:\n  unlock: passphrase\nstorage:\n  \
              pools:\n    - name: data\n      disks: 1\n      enforce_integrity: false\n      \
@@ -463,7 +463,7 @@ mod tests {
         let config = crate::parse(
             "gw.yaml",
             &format!(
-                "name: gw\ndomain: office.example.com\nservices:\n{}{}{}vault:\n  unlock: \
+                "name: gw\ndomain: office.example.com\napps:\n{}{}{}vault:\n  unlock: \
                  passphrase\n",
                 service("wiki", 8080, ""),
                 service("books", 8081, "    proxied: true\n"),
@@ -483,7 +483,7 @@ mod tests {
             assert_eq!(id, "internal-certificate");
             assert!(
                 text.starts_with(&format!(
-                    "{name} is served with a certificate of the internal CA (services.port, line \
+                    "{name} is served with a certificate of the internal CA (apps.port, line \
                      {line})"
                 )),
                 "{text}"

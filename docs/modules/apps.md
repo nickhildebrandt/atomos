@@ -1,24 +1,29 @@
-# services
+# apps
 
 ## Summary
 
-A unit from a few lines of configuration. Each entry becomes
-`/etc/systemd/system/<name>.service`, written through the
-[systemd-unit](systemd-unit.md) module and enabled for `multi-user.target`.
-The block says what the service *is*; how it is hardened is not something it
-can say, because the answer is the same for every service
+The programs the operator runs, one block for all of them (Q-217): an app is
+a program already in the image -- a package's -- or, once the build
+environments are there ([the plan](../planning/apps.md)), one built from a
+source. Each entry becomes `/etc/systemd/system/<name>.service`, written
+through the [systemd-unit](systemd-unit.md) module and enabled for
+`multi-user.target`. The block says what the app *is*; how it is hardened is
+not something it can say, because the answer is the same for every app
 ([§12](../../CONTRIBUTING.md#12-the-hardening-maxim)). Each entry is one step,
 in the order the file lists them.
+
+A configuration that still says `services:` is refused, naming the line:
+the block is `apps:` now, every field as it was.
 
 This is [§5b](../../CONTRIBUTING.md#5b-two-levels-rich-inside-curated-outside)
 in twenty lines: one `isolated: true` becomes a network namespace of its own,
 no state directory and no port, and none of those three appears in the
 configuration.
 
-**A service on a port is a site** (Q-161): it speaks HTTP, and
+**An app on a port is a site** (Q-161): it speaks HTTP, and
 [`caddy`](caddy.md) serves it as `<name>.<domain>` on 443 to the networks it
 names, 80 redirecting there, with a certificate of the internal CA -- proxying
-to its port on the loopback, which no network reaches itself. A service that
+to its port on the loopback, which no network reaches itself. An app that
 does not speak HTTP -- a database, a message broker -- says
 `proxied: false`, and its own port is opened instead.
 
@@ -26,18 +31,18 @@ does not speak HTTP -- a database, a message broker -- says
 
 | Field | Type | Default | Required | Meaning |
 | --- | --- | --- | --- | --- |
-| `services[].name` | string | — | yes | The unit's name and its journal identifier. 1 to 64 characters of `a-z`, `0-9` and `-`, starting with a letter. Each name once |
-| `services[].description` | string | — | yes | One line, shown by `systemctl status`. Anything printable; a line break, another control character or a backslash at the end is refused |
-| `services[].command` | string | — | yes | An absolute path and its arguments, split on whitespace and nothing else. There is no shell and no quoting: `\|`, `>`, `<`, `&`, `;`, `$`, backticks, quotes, backslashes and control characters other than a tab, which separates words like a space, are refused |
-| `services[].isolated` | boolean | **none** | yes | Whether it is cut off from the network and from anywhere to write. No default, on purpose: a service that reaches the network because nobody said otherwise is a service nobody decided about |
-| `services[].port` | 1–65535 | none | with `reachable_from` | The TCP port it listens on. A site's, which Caddy proxies to on the loopback and no network reaches; with `proxied: false`, the port the firewall opens. One listener's: another service's, 22 with SSH, 53 where the machine serves a network, and 443 and 80 where there are sites are refused |
-| `services[].proxied` | boolean | `true` | no | `false`: the service does not speak HTTP, so it is no site and its port is opened as it is. Only beside a `port` |
-| `services[].certificate` | `internal` or `public` | `internal` | no | Whose certificate a site is served with: the internal CA's, which every device has to be told to trust and which warns, or Let's Encrypt's, by ACME, which every browser trusts -- its challenge answered from the internet, which needs a public network ([`caddy`](caddy.md)). Only for a site |
-| `services[].reachable_from` | list of network names | `[]` | no | The networks that may reach it. Declared networks only, and never the one marked `public: true` |
-| `services[].state` | boolean | `false` | no | Whether it gets a directory of its own, `/var/lib/<name>` — refused unless a subvolume keeps it, because on the writable layer it would not outlive a boot |
-| `services[].subvolume` | subvolume name | none | no | A subvolume declared under `storage.pools[].subvolumes` **with no `mount`**, to keep the state on: atomos mounts it at `/var/lib/<name>` (`/var/lib/private/<name>` with no `user`, where systemd keeps a made-up user's state) and systemd lays the directory out for whoever the service runs as. Gives the state directory, so `state: true` beside it says nothing more (Q-093) |
-| `services[].user` | string | none | no | A service user declared under `users` with `service: true`, by name. Absent, systemd invents a user for the life of the service |
-| `services[].runtime` | `java`, `node` or `dotnet` | none | no | The runtime the program is, when it is one that compiles while it runs. Such a service has `MemoryDenyWriteExecute` lifted and nothing else ([below](#hardening)) |
+| `apps[].name` | string | — | yes | The unit's name and its journal identifier. 1 to 64 characters of `a-z`, `0-9` and `-`, starting with a letter. Each name once |
+| `apps[].description` | string | — | yes | One line, shown by `systemctl status`. Anything printable; a line break, another control character or a backslash at the end is refused |
+| `apps[].command` | string | — | yes | An absolute path and its arguments, split on whitespace and nothing else. There is no shell and no quoting: `\|`, `>`, `<`, `&`, `;`, `$`, backticks, quotes, backslashes and control characters other than a tab, which separates words like a space, are refused |
+| `apps[].isolated` | boolean | **none** | yes | Whether it is cut off from the network and from anywhere to write. No default, on purpose: a service that reaches the network because nobody said otherwise is a service nobody decided about |
+| `apps[].port` | 1–65535 | none | with `reachable_from` | The TCP port it listens on. A site's, which Caddy proxies to on the loopback and no network reaches; with `proxied: false`, the port the firewall opens. One listener's: another service's, 22 with SSH, 53 where the machine serves a network, and 443 and 80 where there are sites are refused |
+| `apps[].proxied` | boolean | `true` | no | `false`: the service does not speak HTTP, so it is no site and its port is opened as it is. Only beside a `port` |
+| `apps[].certificate` | `internal` or `public` | `internal` | no | Whose certificate a site is served with: the internal CA's, which every device has to be told to trust and which warns, or Let's Encrypt's, by ACME, which every browser trusts -- its challenge answered from the internet, which needs a public network ([`caddy`](caddy.md)). Only for a site |
+| `apps[].reachable_from` | list of network names | `[]` | no | The networks that may reach it. Declared networks only, and never the one marked `public: true` |
+| `apps[].state` | boolean | `false` | no | Whether it gets a directory of its own, `/var/lib/<name>` — refused unless a subvolume keeps it, because on the writable layer it would not outlive a boot |
+| `apps[].subvolume` | subvolume name | none | no | A subvolume declared under `storage.pools[].subvolumes` **with no `mount`**, to keep the state on: atomos mounts it at `/var/lib/<name>` (`/var/lib/private/<name>` with no `user`, where systemd keeps a made-up user's state) and systemd lays the directory out for whoever the service runs as. Gives the state directory, so `state: true` beside it says nothing more (Q-093) |
+| `apps[].user` | string | none | no | A service user declared under `users` with `service: true`, by name. Absent, systemd invents a user for the life of the service |
+| `apps[].runtime` | `java`, `node` or `dotnet` | none | no | The runtime the program is, when it is one that compiles while it runs. Such a service has `MemoryDenyWriteExecute` lifted and nothing else ([below](#hardening)) |
 
 How the fields become the unit:
 
@@ -131,7 +136,7 @@ a wrapper script would defeat.
 
 ```yaml
 name: shop
-services:
+apps:
   - name: app
     description: The order service
     command: /usr/bin/java -jar /srv/app/orders.jar
@@ -143,18 +148,18 @@ services:
 
 | Claim | Level | What is asked | What it proves |
 | --- | --- | --- | --- |
-| `services:unit/<name>` | L1 | Is `/etc/systemd/system/<name>.service` a file? — asked of the filesystem | The unit file is there |
-| `services:command/<name>` | L2 | `systemctl show --property=ExecStart` says `argv[]=<the words, one space apart> ;` | systemd runs what was written, word for word, as it read the unit — not only that the file says so |
-| `services:description/<name>` | L2 | `systemctl show --property=Description` says `Description=<description>` as a whole line | The name `systemctl status` shows is the one written, `%` and all |
-| `services:temporary/<name>` | L3 | Inside the running service's own mount namespace, by `nsenter`: `/tmp`, `/var/tmp` and `/dev/shm` are each on a tmpfs of nine or ten percent of `MemTotal` — the machine's own are half of it. Broken by a drop-in that gives it the machine's back, `PrivateTmp=yes` and no `TemporaryFileSystem`, and a restart |
-| `services:hardened/<name>` | L2 | `systemctl show` for every property of the baseline but the system call filter, compared whole | systemd applied the baseline to the unit it runs, not only that the file says it. For a service with `runtime`, the same with `MemoryDenyWriteExecute=no`: the exception lifted one directive and nothing else moved |
-| `services:running/<name>` | L3 | `systemctl show --property=ActiveState <name>.service` says `ActiveState=active` | The machine did it, rather than a file saying it would. The whole `ActiveState=active` rather than the word `active`, which is also inside `inactive` |
-| `services:runs_as/<name>` | L3 | `systemctl show --property=User` says `User=<user>` | The account was applied, not only written — a `User=` that was not is a service running as `root`. Only with `user` |
-| `services:isolated/<name>` | L3 | `systemctl show --property=PrivateNetwork` does **not** say `no` | The service has no network. Only with `isolated: true` |
-| `services:state/<name>` | L2 | Is `/var/lib/<name>` a directory? — asked of the filesystem. For a service with no `user`, `/var/lib/private/<name>`: systemd keeps a made-up user's state there and makes `/var/lib/<name>` a link to it | The directory exists. Only with `state: true` or `subvolume` |
-| `services:reachable/<name>/from/<network>` | L4 | The port answers, approached from that network -- for a site, 443 | Reachable where it was declared -- by `reachable_from`, or for the public network by the exposure block. Only with `port` |
-| `services:closed/<name>/from/<network>` | L4 | The port does **not** answer from that network -- for a site, 443, from a network no site may be reached from | Closed everywhere else: one claim for every declared network not in `reachable_from`. Most of the claims are these, and they are the ones that catch an opening nobody asked for |
-| `services:port_closed/<name>/from/<network>` | L4 | A site's own port does **not** answer from that network | It is the loopback's: one claim for every declared network. Only for a site |
+| `apps:unit/<name>` | L1 | Is `/etc/systemd/system/<name>.service` a file? — asked of the filesystem | The unit file is there |
+| `apps:command/<name>` | L2 | `systemctl show --property=ExecStart` says `argv[]=<the words, one space apart> ;` | systemd runs what was written, word for word, as it read the unit — not only that the file says so |
+| `apps:description/<name>` | L2 | `systemctl show --property=Description` says `Description=<description>` as a whole line | The name `systemctl status` shows is the one written, `%` and all |
+| `apps:temporary/<name>` | L3 | Inside the running service's own mount namespace, by `nsenter`: `/tmp`, `/var/tmp` and `/dev/shm` are each on a tmpfs of nine or ten percent of `MemTotal` — the machine's own are half of it. Broken by a drop-in that gives it the machine's back, `PrivateTmp=yes` and no `TemporaryFileSystem`, and a restart |
+| `apps:hardened/<name>` | L2 | `systemctl show` for every property of the baseline but the system call filter, compared whole | systemd applied the baseline to the unit it runs, not only that the file says it. For a service with `runtime`, the same with `MemoryDenyWriteExecute=no`: the exception lifted one directive and nothing else moved |
+| `apps:running/<name>` | L3 | `systemctl show --property=ActiveState <name>.service` says `ActiveState=active` | The machine did it, rather than a file saying it would. The whole `ActiveState=active` rather than the word `active`, which is also inside `inactive` |
+| `apps:runs_as/<name>` | L3 | `systemctl show --property=User` says `User=<user>` | The account was applied, not only written — a `User=` that was not is a service running as `root`. Only with `user` |
+| `apps:isolated/<name>` | L3 | `systemctl show --property=PrivateNetwork` does **not** say `no` | The service has no network. Only with `isolated: true` |
+| `apps:state/<name>` | L2 | Is `/var/lib/<name>` a directory? — asked of the filesystem. For a service with no `user`, `/var/lib/private/<name>`: systemd keeps a made-up user's state there and makes `/var/lib/<name>` a link to it | The directory exists. Only with `state: true` or `subvolume` |
+| `apps:reachable/<name>/from/<network>` | L4 | The port answers, approached from that network -- for a site, 443 | Reachable where it was declared -- by `reachable_from`, or for the public network by the exposure block. Only with `port` |
+| `apps:closed/<name>/from/<network>` | L4 | The port does **not** answer from that network -- for a site, 443, from a network no site may be reached from | Closed everywhere else: one claim for every declared network not in `reachable_from`. Most of the claims are these, and they are the ones that catch an opening nobody asked for |
+| `apps:port_closed/<name>/from/<network>` | L4 | A site's own port does **not** answer from that network | It is the loopback's: one claim for every declared network. Only for a site |
 
 The L4 claims are to be asked from the simulated networks, not by the
 daemon inside the image: whether a machine is listening and whether a port
@@ -184,13 +189,13 @@ rather than allowed to take its place.
 rather than resolved by picking one. An isolated service has no port, no
 network that may reach it, and no state:
 
-```yaml refused services.port
+```yaml refused apps.port
 name: gw
 networks:
   - name: office
     role: consumer
     address: dhcp
-services:
+apps:
   - name: metrics
     description: Node exporter
     command: /usr/bin/prometheus-node-exporter
@@ -206,13 +211,13 @@ services:
 with no `domain` is refused, with both ways out: the domain, or `proxied:
 false` for a service that does not speak HTTP:
 
-```yaml refused services.port
+```yaml refused apps.port
 name: gw
 networks:
   - name: office
     role: consumer
     address: dhcp
-services:
+apps:
   - name: wiki
     description: The office's wiki
     command: /usr/bin/wiki
@@ -238,9 +243,9 @@ otherwise quietly do nothing. A command that needs one wants a small script in
 the image — copied with [files](files.md) or installed by a package — and the
 script is visible where the command line is not:
 
-```yaml refused services.command
+```yaml refused apps.command
 name: gw
-services:
+apps:
   - name: report
     description: Writes the daily report
     command: /usr/local/bin/report > /var/log/report.txt
@@ -256,9 +261,9 @@ shell would have done with it. Both are refused rather than guessed at, and so
 is a line break, which ends a command in a shell and in a unit alike. An
 argument with a space in it wants a script:
 
-```yaml refused services.command
+```yaml refused apps.command
 name: gw
-services:
+apps:
   - name: greeter
     description: Says hello
     command: /usr/bin/logger "hello world"
@@ -276,9 +281,9 @@ whose firewall never loads. The check step refuses the names of the units
 atomos's own modules enable, and anything under `systemd-` or `atomos-`; the
 build refuses a name a package of the configuration installed a unit under:
 
-```yaml refused services.name
+```yaml refused apps.name
 name: gw
-services:
+apps:
   - name: nftables
     description: My own rules
     command: /usr/local/bin/rules
@@ -323,7 +328,7 @@ write.
 
 ```yaml
 name: gw
-services:
+apps:
   - name: tidy
     description: Clears what yesterday left behind
     command: /usr/local/bin/tidy --once
@@ -350,7 +355,7 @@ networks:
 users:
   - name: backups
     service: true
-services:
+apps:
   - name: broker
     description: The office's sensors report here
     command: /usr/sbin/mosquitto -c /etc/mosquitto/mosquitto.conf
@@ -375,8 +380,8 @@ storage:
 ```
 
 `nightly` keeps its state on the subvolume of that name, mounted at
-`/var/lib/nightly`: the name says where it goes. `broker` brings `services:reachable/broker/from/office` and
-`services:closed/broker/from/lab`: the second is the claim that the port is
+`/var/lib/nightly`: the name says where it goes. `broker` brings `apps:reachable/broker/from/office` and
+`apps:closed/broker/from/lab`: the second is the claim that the port is
 not open where nobody asked for it.
 
 A site: the office's wiki, `wiki.office.example.com` on 443 to the private
@@ -393,7 +398,7 @@ networks:
     address: 192.168.10.1/24
 dns:
   upstream: [9.9.9.9, 149.112.112.112]
-services:
+apps:
   - name: wiki
     description: The office's wiki
     command: /usr/bin/busybox httpd -f -p 8080 -h /srv
@@ -404,8 +409,8 @@ vault:
   unlock: passphrase
 ```
 
-It brings `services:reachable/wiki/from/private` on 443,
-`services:port_closed/wiki/from/private` on 8080, and the claims of
+It brings `apps:reachable/wiki/from/private` on 443,
+`apps:port_closed/wiki/from/private` on 8080, and the claims of
 [`caddy`](caddy.md): the site served over a chain to the root, TLS 1.3 alone,
 the redirect, the headers.
 
@@ -416,4 +421,4 @@ the redirect, the headers.
 - [caddy](caddy.md) — what serves a site
 - [users](users.md) — the service user a service may run as
 - [packages](packages.md) and [files](files.md) — where the program comes from
-- [The schema on services](../schema/README.md#services-say-what-they-are-not-how-they-are-hardened)
+- [The schema on apps](../schema/README.md#apps-say-what-they-are-not-how-they-are-hardened)

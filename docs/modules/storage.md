@@ -181,5 +181,5 @@ Realistic: [the office gateway](../../examples/office-gateway.atomos.yaml).
 ## See also
 
 - [`systemd-unit`](systemd-unit.md) — the mount writer
-- [`services`](services.md) — a service's state on a subvolume
+- [`apps`](apps.md) — a service's state on a subvolume
 - [the installer](../planning/the-installer.md) — who makes the pool

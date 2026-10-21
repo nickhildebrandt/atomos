@@ -26,7 +26,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     let Some(storage) = &config.storage else {
         return Vec::new();
     };
-    let mounted = storage.mounted(&config.services);
+    let mounted = storage.mounted(&config.apps);
     let mut out = Vec::new();
     for pool in &storage.pools {
         let first = mounted.iter().find(|one| std::ptr::eq(one.pool, pool));
@@ -166,8 +166,8 @@ fn subvolume_claims(one: &Mounted<'_>) -> Vec<Expectation> {
             level: Level::Three,
             // Where the configuration says where it goes: its own mount, or
             // the service that keeps its state on it.
-            origin: if one.field == "services.subvolume" {
-                Origin::declared("services.subvolume", one.said.line)
+            origin: if one.field == "apps.subvolume" {
+                Origin::declared("apps.subvolume", one.said.line)
             } else {
                 Origin::declared("storage.pools.subvolumes.mount", one.said.line)
             },

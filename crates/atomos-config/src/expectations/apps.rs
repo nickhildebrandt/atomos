@@ -9,12 +9,12 @@
 //! claim nothing else makes.
 
 use super::{Breaker, Check, Expectation, Level, Origin, PathKind, Section, dropped_in, quoted};
-use crate::schema::{Config, Port, Service};
+use crate::schema::{App, Config, Port};
 
 /// Everything the declared services claim.
 pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     let mut out = Vec::new();
-    for service in &config.services {
+    for service in &config.apps {
         out.extend(one(config, service));
     }
     out
@@ -33,15 +33,15 @@ fn shown(name: &str, property: &str, needle: String) -> Check {
     }
 }
 
-fn one(config: &Config, service: &Service) -> Vec<Expectation> {
+fn one(config: &Config, service: &App) -> Vec<Expectation> {
     let name = &service.name.value;
-    let origin = Origin::declared("services.name", service.name.defined.line());
+    let origin = Origin::declared("apps.name", service.name.defined.line());
     let unit = format!("/etc/systemd/system/{name}.service");
 
     let mut out = vec![
         Expectation {
             breaker: Breaker::OfItsKind,
-            id: format!("services:unit/{name}"),
+            id: format!("apps:unit/{name}"),
             level: Level::One,
             origin: origin.clone(),
             check: Check::PathIs {
@@ -60,9 +60,9 @@ fn one(config: &Config, service: &Service) -> Vec<Expectation> {
                 Section::Service,
                 "ExecStart=\nExecStart=/bin/true broken\n",
             ),
-            id: format!("services:command/{name}"),
+            id: format!("apps:command/{name}"),
             level: Level::Two,
-            origin: Origin::declared("services.command", service.command.defined.line()),
+            origin: Origin::declared("apps.command", service.command.defined.line()),
             check: shown(
                 name,
                 "ExecStart",
@@ -75,9 +75,9 @@ fn one(config: &Config, service: &Service) -> Vec<Expectation> {
                 Section::Unit,
                 "Description=broken by a test\n",
             ),
-            id: format!("services:description/{name}"),
+            id: format!("apps:description/{name}"),
             level: Level::Two,
-            origin: Origin::declared("services.description", service.description.defined.line()),
+            origin: Origin::declared("apps.description", service.description.defined.line()),
             // The whole line, so that a description cut short at a `%` does
             // not pass as its own beginning.
             check: shown(
@@ -93,7 +93,7 @@ fn one(config: &Config, service: &Service) -> Vec<Expectation> {
                 breaks: format!("systemctl stop {}", quoted(&format!("{name}.service"))),
                 mends: format!("systemctl start {}", quoted(&format!("{name}.service"))),
             },
-            id: format!("services:running/{name}"),
+            id: format!("apps:running/{name}"),
             level: Level::Three,
             origin: origin.clone(),
             // `ActiveState=active` rather than `is-active` and "active": the
@@ -113,16 +113,16 @@ fn one(config: &Config, service: &Service) -> Vec<Expectation> {
     let kept = service
         .subvolume
         .as_ref()
-        .map(|named| Origin::declared("services.subvolume", named.defined.line()))
+        .map(|named| Origin::declared("apps.subvolume", named.defined.line()))
         .or_else(|| {
             service
                 .keeps_state()
-                .map(|state| Origin::declared("services.state", state.defined.line()))
+                .map(|state| Origin::declared("apps.state", state.defined.line()))
         });
     if let Some(origin) = kept {
         out.push(Expectation {
             breaker: Breaker::OfItsKind,
-            id: format!("services:state/{name}"),
+            id: format!("apps:state/{name}"),
             level: Level::Two,
             origin,
             check: Check::PathIs {
@@ -140,7 +140,7 @@ fn one(config: &Config, service: &Service) -> Vec<Expectation> {
 /// between its processes, as the kernel holds it in the service's own mount
 /// namespace: a file system in memory of its own for each, a tenth of the
 /// memory -- the machine's `/tmp` and `/dev/shm` are half of it (Q-229).
-fn temporary(service: &Service) -> Expectation {
+fn temporary(service: &App) -> Expectation {
     let name = &service.name.value;
     let unit = quoted(&format!("{name}.service"));
     let script = format!(
@@ -155,7 +155,7 @@ fn temporary(service: &Service) -> Expectation {
     Expectation {
         breaker: Breaker::Commands {
             breaks: format!(
-                "mkdir -p {directory} && printf '[Service]\\nPrivateTmp=yes\\nTemporaryFileSystem=\\n' \
+                "mkdir -p {directory} && printf '[App]\\nPrivateTmp=yes\\nTemporaryFileSystem=\\n' \
                  > {directory}/atomos-broken.conf && systemctl daemon-reload && systemctl \
                  reset-failed {unit} && systemctl restart {unit}"
             ),
@@ -164,9 +164,9 @@ fn temporary(service: &Service) -> Expectation {
                  reset-failed {unit} && systemctl restart {unit}"
             ),
         },
-        id: format!("services:temporary/{name}"),
+        id: format!("apps:temporary/{name}"),
         level: Level::Three,
-        origin: Origin::declared("services.name", service.name.defined.line()),
+        origin: Origin::declared("apps.name", service.name.defined.line()),
         check: Check::CommandSucceeds {
             argv: vec!["sh".to_owned(), "-c".to_owned(), script],
         },
@@ -207,7 +207,7 @@ pub const BASELINE_AS_SYSTEMD_SHOWS: &[(&str, &str)] = &[
 /// names a runtime that compiles while it runs, `MemoryDenyWriteExecute` off
 /// and every other property where it was: the exception lifts one directive
 /// and nothing else moved (Q-092).
-fn hardened(service: &Service) -> Expectation {
+fn hardened(service: &App) -> Expectation {
     let name = &service.name.value;
     let expected: Vec<String> = BASELINE_AS_SYSTEMD_SHOWS
         .iter()
@@ -239,11 +239,11 @@ fn hardened(service: &Service) -> Expectation {
             Section::Service,
             "ProtectKernelTunables=no\n",
         ),
-        id: format!("services:hardened/{name}"),
+        id: format!("apps:hardened/{name}"),
         level: Level::Two,
         origin: service.runtime.as_ref().map_or_else(
-            || Origin::declared("services.name", service.name.defined.line()),
-            |runtime| Origin::declared("services.runtime", runtime.defined.line()),
+            || Origin::declared("apps.name", service.name.defined.line()),
+            |runtime| Origin::declared("apps.runtime", runtime.defined.line()),
         ),
         check: Check::CommandSucceeds {
             argv: vec!["sh".to_owned(), "-c".to_owned(), script],
@@ -254,7 +254,7 @@ fn hardened(service: &Service) -> Expectation {
 /// An isolated service has no network, which is checkable from inside: a
 /// service with a network namespace of its own cannot see the machine's
 /// interfaces.
-fn isolated(service: &Service) -> Option<Expectation> {
+fn isolated(service: &App) -> Option<Expectation> {
     let name = &service.name.value;
     service.isolated.value.then(|| Expectation {
         breaker: dropped_in(
@@ -262,9 +262,9 @@ fn isolated(service: &Service) -> Option<Expectation> {
             Section::Service,
             "PrivateNetwork=no\n",
         ),
-        id: format!("services:isolated/{name}"),
+        id: format!("apps:isolated/{name}"),
         level: Level::Three,
-        origin: Origin::declared("services.isolated", service.isolated.defined.line()),
+        origin: Origin::declared("apps.isolated", service.isolated.defined.line()),
         check: Check::CommandOutputExcludes {
             argv: vec![
                 "systemctl".to_owned(),
@@ -282,7 +282,7 @@ fn isolated(service: &Service) -> Option<Expectation> {
 /// A service whose `User=` was written and not applied is a service running as
 /// root (§12b). Nothing at all where no user was named: systemd invents one, and
 /// the name it invents is not something to claim.
-fn runs_as(service: &crate::schema::Service) -> Vec<Expectation> {
+fn runs_as(service: &crate::schema::App) -> Vec<Expectation> {
     let Some(user) = &service.user else {
         return Vec::new();
     };
@@ -291,9 +291,9 @@ fn runs_as(service: &crate::schema::Service) -> Vec<Expectation> {
         // Root, by its number: no account's name begins with a digit, so no
         // name the claim asks for is a part of it.
         breaker: dropped_in(&format!("{name}.service"), Section::Service, "User=0\n"),
-        id: format!("services:runs_as/{name}"),
+        id: format!("apps:runs_as/{name}"),
         level: Level::Three,
-        origin: Origin::declared("services.user", user.defined.line()),
+        origin: Origin::declared("apps.user", user.defined.line()),
         check: Check::CommandOutputContains {
             argv: vec![
                 "systemctl".to_owned(),
@@ -309,28 +309,28 @@ fn runs_as(service: &crate::schema::Service) -> Vec<Expectation> {
 /// The line that lets `network` reach `service`, if one does: its
 /// `reachable_from`, or -- for the public network -- the exposure block
 /// (Q-132).
-fn named(config: &Config, service: &Service, network: &crate::schema::Network) -> Option<Origin> {
+fn named(config: &Config, service: &App, network: &crate::schema::Network) -> Option<Origin> {
     if let Some(naming) = service
         .reachable_from
         .iter()
         .find(|naming| naming.value == network.name.value)
     {
         return Some(Origin::declared(
-            "services.reachable_from",
+            "apps.reachable_from",
             naming.defined.line(),
         ));
     }
     network.marked_public()?;
     config
         .exposed(service)
-        .map(|exposed| Origin::declared("exposure.services", exposed.defined.line()))
+        .map(|exposed| Origin::declared("exposure.apps", exposed.defined.line()))
 }
 
 /// Reachability, from both sides. The negative half is derived as
 /// systematically as the positive one, which is where most of these come from:
 /// a service is reachable from the networks it named and from no others, and
 /// only the second half catches an opening nobody asked for.
-fn reachability(config: &Config, service: &Service, name: &str) -> Vec<Expectation> {
+fn reachability(config: &Config, service: &App, name: &str) -> Vec<Expectation> {
     let Some(port) = &service.port else {
         return Vec::new();
     };
@@ -350,12 +350,12 @@ fn reachability(config: &Config, service: &Service, name: &str) -> Vec<Expectati
             Expectation {
                 breaker: Breaker::OfItsKind,
                 id: format!(
-                    "services:{}/{name}/from/{from}",
+                    "apps:{}/{name}/from/{from}",
                     if permitted { "reachable" } else { "closed" }
                 ),
                 level: Level::Four,
                 origin: naming
-                    .unwrap_or_else(|| Origin::declared("services.port", port.defined.line())),
+                    .unwrap_or_else(|| Origin::declared("apps.port", port.defined.line())),
                 // Approached on the address the service is asked on from that
                 // network: its own.
                 check: if permitted {
@@ -384,7 +384,7 @@ fn reachability(config: &Config, service: &Service, name: &str) -> Vec<Expectati
 /// show.
 fn site_reachability(
     config: &Config,
-    service: &Service,
+    service: &App,
     name: &str,
     port: &crate::schema::Spanned<u16>,
 ) -> Vec<Expectation> {
@@ -395,7 +395,7 @@ fn site_reachability(
         if let Some(naming) = named(config, service, network) {
             out.push(Expectation {
                 breaker: Breaker::OfItsKind,
-                id: format!("services:reachable/{name}/from/{from}"),
+                id: format!("apps:reachable/{name}/from/{from}"),
                 level: Level::Four,
                 origin: naming,
                 check: Check::PortReachableFrom {
@@ -407,9 +407,9 @@ fn site_reachability(
         } else if !sited.contains(&from.as_str()) {
             out.push(Expectation {
                 breaker: Breaker::OfItsKind,
-                id: format!("services:closed/{name}/from/{from}"),
+                id: format!("apps:closed/{name}/from/{from}"),
                 level: Level::Four,
-                origin: Origin::declared("services.port", port.defined.line()),
+                origin: Origin::declared("apps.port", port.defined.line()),
                 check: Check::PortNotReachableFrom {
                     network: from.clone(),
                     on: from.clone(),
@@ -419,9 +419,9 @@ fn site_reachability(
         }
         out.push(Expectation {
             breaker: Breaker::OfItsKind,
-            id: format!("services:port_closed/{name}/from/{from}"),
+            id: format!("apps:port_closed/{name}/from/{from}"),
             level: Level::Four,
-            origin: Origin::declared("services.port", port.defined.line()),
+            origin: Origin::declared("apps.port", port.defined.line()),
             check: Check::PortNotReachableFrom {
                 network: from.clone(),
                 on: from.clone(),

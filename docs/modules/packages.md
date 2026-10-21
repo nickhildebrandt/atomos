@@ -45,8 +45,8 @@ None. Installing a package opens nothing. A package whose maintainer script
 enables its own service keeps that link — the package module removes only the
 three periodic jobs it knows about — so the service starts at boot, but its port
 stays closed: the firewall drops everything nobody named. Making something
-reachable is `services.port` and `services.reachable_from` on a service declared
-under [`services`](services.md).
+reachable is `apps.port` and `apps.reachable_from` on a service declared
+under [`apps`](apps.md).
 
 ## Hardening
 
@@ -162,7 +162,7 @@ packages:
 
 - [apt](apt.md) — the base module underneath, and every standard it carries
 - [drivers](drivers.md) — packages for hardware, by category rather than by name
-- [services](services.md) — running what a package installed, and making it
+- [apps](apps.md) — running what a package installed, and making it
   reachable
 - [files](files.md) — what no package provides
 - [The schema](../schema/README.md#which-debian-and-how-much-of-it) — which

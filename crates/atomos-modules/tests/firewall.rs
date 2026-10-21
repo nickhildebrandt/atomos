@@ -1217,7 +1217,7 @@ fn a_service_is_reachable_from_where_it_said_and_nowhere_else() {
         "name: gw\nnetworks:\n  - name: private\n    role: provider\n    vlan: 100\n    \
          address: 192.168.10.1/24\n  - name: external\n    role: consumer\n    \
          address: dhcp\n    public: true\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n\
-         services:\n  - name: metrics\n    description: A thing\n    \
+         apps:\n  - name: metrics\n    description: A thing\n    \
          command: /usr/bin/thing\n    isolated: false\n    port: 9100\n    \
          proxied: false\n    reachable_from: [private]\n",
         &sandbox,
@@ -1239,7 +1239,7 @@ const SITES: &str = "name: gw\ndomain: office.example.com\nnetworks:\n  - name: 
      role: provider\n    vlan: 100\n    address: 192.168.10.1/24\n  - name: lab\n    \
      role: provider\n    vlan: 110\n    address: 192.168.20.1/24\n  - name: guests\n    \
      role: provider\n    vlan: 120\n    address: 192.168.30.1/24\ndns:\n  upstream: [9.9.9.9, \
-     149.112.112.112]\nservices:\n  - name: wiki\n    description: The wiki\n    \
+     149.112.112.112]\napps:\n  - name: wiki\n    description: The wiki\n    \
      command: /usr/bin/wiki\n    isolated: false\n    port: 8080\n    \
      reachable_from: [private, lab]\n  - name: books\n    description: The books\n    \
      command: /usr/bin/books\n    isolated: false\n    port: 8081\n    \
@@ -1289,7 +1289,7 @@ fn what_the_exposure_block_names_is_opened_on_the_public_network_and_nothing_els
             "  - name: postgres\n    description: The database\n    \
              command: /usr/bin/postgres\n    isolated: false\n    port: 5432\n    \
              proxied: false\n    reachable_from: [private]\nexposure:\n  \
-             services: [wiki, postgres]\nvault:\n",
+             apps: [wiki, postgres]\nvault:\n",
         );
     assert!(source.contains("exposure:"), "{source}");
     let baseline = rules(&build(&source, &Recording::default()));
@@ -1337,7 +1337,7 @@ fn the_challenge_of_a_certificate_every_browser_trusts_is_let_in_from_the_intern
     );
     // Exposed, the site's own 80 answers the challenge; nothing twice.
     let exposed = rules(&build(
-        &source.replace("vault:\n", "exposure:\n  services: [wiki]\nvault:\n"),
+        &source.replace("vault:\n", "exposure:\n  apps: [wiki]\nvault:\n"),
         &Recording::default(),
     ));
     assert!(!exposed.contains("acme.80"), "{exposed}");
@@ -1402,7 +1402,7 @@ fn the_same_configuration_written_twice_opens_the_same_ports() {
             "name: gw\ndomain: office.example.com\nnetworks:\n  - name: private\n    \
              role: provider\n    vlan: 110\n    address: 192.168.10.1/24\n  - name: lab\n    \
              role: provider\n    vlan: 120\n    address: 192.168.20.1/24\ndns:\n  \
-             upstream: [9.9.9.9, 149.112.112.112]\nservices:\n{services}vault:\n  \
+             upstream: [9.9.9.9, 149.112.112.112]\napps:\n{services}vault:\n  \
              unlock: passphrase\n"
         )
     };
@@ -1626,7 +1626,7 @@ fn nftables_accepts_every_ruleset_this_module_writes() {
                      public: true\n  - name: guests\n",
                 )
                 .replace("    port: 8080\n", "    port: 8080\n    certificate: public\n")
-                .replace("vault:\n", "exposure:\n  services: [books]\nvault:\n"),
+                .replace("vault:\n", "exposure:\n  apps: [books]\nvault:\n"),
         ),
         ("a gateway with a WireGuard network of its own", TUNNELLED),
         (

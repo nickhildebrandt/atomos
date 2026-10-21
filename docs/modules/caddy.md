@@ -7,7 +7,7 @@ service on a port is taken to speak HTTP, and is served as `<name>.<domain>` on 
 Debian's Caddy, to the networks it may be reached from -- Caddy proxying to the
 service's port on the loopback, which no network reaches itself, and port 80
 sending every client to 443. A service that does not speak HTTP says
-`proxied: false` beside its port ([`services`](services.md)), and is no site.
+`proxied: false` beside its port ([`apps`](apps.md)), and is no site.
 
 Each site's certificate is the internal CA's (Q-201) unless it says
 `certificate: public`: the root `atomos vault ca` made and put in the vault,
@@ -51,11 +51,11 @@ None of its own. It reads:
 | Field | What it decides |
 | --- | --- |
 | `domain` | The name every site is served under: `<name>.<domain>` |
-| `services[].port` | That the service is a site, and the port Caddy proxies to on the loopback |
-| `services[].proxied` | `false`: not a site. Absent or `true`: a site |
-| `services[].certificate` | `public`: Let's Encrypt's, by ACME. Absent or `internal`: the internal CA's |
-| `services[].reachable_from` | The networks the site is served to; a network 443 is open on for another site and not for this one is refused by its clients' addresses |
-| `exposure.services` | The sites the internet reaches too, on 443 from the public network (Q-132). A site it does not name, where it names another, lets in its own networks' clients by their ranges and the machine itself, and nobody else |
+| `apps[].port` | That the service is a site, and the port Caddy proxies to on the loopback |
+| `apps[].proxied` | `false`: not a site. Absent or `true`: a site |
+| `apps[].certificate` | `public`: Let's Encrypt's, by ACME. Absent or `internal`: the internal CA's |
+| `apps[].reachable_from` | The networks the site is served to; a network 443 is open on for another site and not for this one is refused by its clients' addresses |
+| `exposure.apps` | The sites the internet reaches too, on 443 from the public network (Q-132). A site it does not name, where it names another, lets in its own networks' clients by their ranges and the machine itself, and nobody else |
 | `vault` | Where the internal CA's root is; a site without one is refused |
 
 ## Prerequisites
@@ -169,9 +169,9 @@ and three milliseconds for each new connection
 | `sites:kept`, `sites:kept_noexec` | L3 | Where a site is of Let's Encrypt's and the machine has a pool: the pool's subvolume `atomos-caddy` mounted at `/var/lib/caddy`, and nothing there that runs. Not built where the installer makes the pool |
 | `sites:audited/<service>/from/<network>` | L4 | Asked by the prober from where `sites:trusted` is asked, for every site: `testssl.sh` against it finds nothing medium or worse but what the design answers for -- no revocation address, which certificates of hours or days need none, and, for a site of the internal CA's where the test had no keys directory to hand the prober the instance's root, the chain of trust, which `sites:serves` checks ([the kind](../boot/testd.md#as-the-prober)). Broken by serving the site with a certificate that ended in 2020 |
 | `sites:trusted/<service>/from/<network>` | L4 | For every site, asked by the prober from the internet where the site is exposed, else from the first network it is reached from: it is served with a certificate for its name that chains to the root its clients trust. For a site of Let's Encrypt's, the world's -- in a test, the root the world's ACME server, Pebble, issues under -- broken by giving the site the internal CA's snippet; for one of the internal CA's, the instance's root from the keys directory, `ca-root.crt`, as a device that was given it trusts it (Q-198) -- not asked where `atomos test` found none -- broken by serving the site with a certificate of its own making |
-| `services:reachable/<service>/from/<network>` | L4 | 443 answers from each network the site may be reached from -- the public one where the exposure block names it |
-| `services:closed/<service>/from/<network>` | L4 | 443 does not answer from a network no site may be reached from |
-| `services:port_closed/<service>/from/<network>` | L4 | The site's own port answers from no network |
+| `apps:reachable/<service>/from/<network>` | L4 | 443 answers from each network the site may be reached from -- the public one where the exposure block names it |
+| `apps:closed/<service>/from/<network>` | L4 | 443 does not answer from a network no site may be reached from |
+| `apps:port_closed/<service>/from/<network>` | L4 | The site's own port answers from no network |
 | `hardening:confined/caddy.service`, `hardening:running/caddy.service` | L3 | Caddy runs, under the ceiling |
 
 `openssl` is on every machine: `ca-certificates` depends on it, which the
@@ -268,7 +268,7 @@ networks:
     address: 192.168.20.1/24
 dns:
   upstream: [9.9.9.9, 149.112.112.112]
-services:
+apps:
   - name: wiki
     description: The office's wiki
     command: /usr/bin/busybox httpd -f -p 8080 -h /srv/wiki
@@ -291,7 +291,7 @@ Then `atomos vault init` and `atomos vault ca` before the first build.
 
 ## See also
 
-- [`services`](services.md) -- what a service is, and `proxied`
+- [`apps`](apps.md) -- what a service is, and `proxied`
 - [`firewall`](firewall.md) -- the openings for 443 and 80
 - [`keyring`](keyring.md) -- what gives Caddy the internal CA
 - [The plan](../planning/reverse-proxy.md) -- what comes next: a certificate

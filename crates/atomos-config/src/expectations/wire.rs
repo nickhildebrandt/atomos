@@ -379,7 +379,7 @@ pub fn world(config: &Config) -> String {
         line(&mut out, &["clock", server]);
     }
     if let Some(domain) = &config.domain {
-        for site in config.services.iter().filter(|service| {
+        for site in config.apps.iter().filter(|service| {
             service.site() && service.certificate() == crate::schema::Certificate::Public
         }) {
             line(&mut out, &["acme", &site.site_name(&domain.value)]);
@@ -952,7 +952,7 @@ mod tests {
         let public = crate::parse(
             "gw.yaml",
             "name: gw\ntarget: vm\ndomain: office.example.com\nnetworks:\n  - name: uplink\n    \
-             role: consumer\n    address: dhcp\n    public: true\nservices:\n  - name: shop\n    \
+             role: consumer\n    address: dhcp\n    public: true\napps:\n  - name: shop\n    \
              description: A thing\n    command: /usr/bin/thing\n    isolated: false\n    \
              port: 8080\n    certificate: public\nvault:\n  unlock: hypervisor\n",
         )

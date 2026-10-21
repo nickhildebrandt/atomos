@@ -9,7 +9,7 @@
 use super::Anchor;
 use crate::error::{ConfigError, Contradiction};
 use crate::schema::networks::Role;
-use crate::schema::{Config, Service, at as location};
+use crate::schema::{App, Config, at as location};
 
 /// SSH's port, which is not a field (§20).
 const SSH: u16 = 22;
@@ -22,12 +22,11 @@ const SITES: [u16; 2] = [443, 80];
 
 /// Every check about ports.
 pub(super) fn validate(path: &str, config: &Config) -> Result<(), ConfigError> {
-    for (index, service) in config.services.iter().enumerate() {
+    for (index, service) in config.apps.iter().enumerate() {
         let Some(port) = &service.port else {
             continue;
         };
-        let Some((holder, by)) = held(config, &config.services[..index], service, port.value)
-        else {
+        let Some((holder, by)) = held(config, &config.apps[..index], service, port.value) else {
             continue;
         };
         return Err(Contradiction {
@@ -38,7 +37,7 @@ pub(super) fn validate(path: &str, config: &Config) -> Result<(), ConfigError> {
             ),
             primary: Anchor {
                 location: location(port),
-                field: "services.port".to_owned(),
+                field: "apps.port".to_owned(),
                 note: format!("{:?} listens here", service.name.value),
             },
             related: holder.into_iter().collect(),
@@ -56,8 +55,8 @@ pub(super) fn validate(path: &str, config: &Config) -> Result<(), ConfigError> {
 /// line that says so, and who it is.
 fn held(
     config: &Config,
-    before: &[Service],
-    service: &Service,
+    before: &[App],
+    service: &App,
     port: u16,
 ) -> Option<(Option<Anchor>, String)> {
     if let Some(other) = before.iter().find(|other| {
@@ -69,7 +68,7 @@ fn held(
         return Some((
             other.port.as_ref().map(|theirs| Anchor {
                 location: location(theirs),
-                field: "services.port".to_owned(),
+                field: "apps.port".to_owned(),
                 note: format!("{:?} listens here first", other.name.value),
             }),
             format!("{:?} listens on too", other.name.value),
@@ -106,7 +105,7 @@ fn held(
         ));
     }
     if SITES.contains(&port) {
-        let mut sites = config.services.iter().filter(|other| other.site());
+        let mut sites = config.apps.iter().filter(|other| other.site());
         if let Some(first) = sites.next() {
             // A site on 443 itself is proxied to by Caddy on the port Caddy
             // holds: there is no other line to point at.
@@ -119,7 +118,7 @@ fn held(
                 other.and_then(|site| {
                     site.port.as_ref().map(|theirs| Anchor {
                         location: location(theirs),
-                        field: "services.port".to_owned(),
+                        field: "apps.port".to_owned(),
                         note: format!("makes {:?} a site, served by Caddy", site.name.value),
                     })
                 }),

@@ -13,14 +13,14 @@ pub(super) fn validate(path: &str, config: &Config) -> Result<(), ConfigError> {
     let Some(exposure) = &config.exposure else {
         return Ok(());
     };
-    for named in &exposure.value.services.value {
+    for named in &exposure.value.apps.value {
         let Some(service) = config
-            .services
+            .apps
             .iter()
             .find(|service| service.name.value == named.value)
         else {
             let declared: Vec<&str> = config
-                .services
+                .apps
                 .iter()
                 .map(|service| service.name.value.as_str())
                 .collect();
@@ -32,7 +32,7 @@ pub(super) fn validate(path: &str, config: &Config) -> Result<(), ConfigError> {
                 ),
                 primary: Anchor {
                     location: location(named),
-                    field: "exposure.services".to_owned(),
+                    field: "exposure.apps".to_owned(),
                     note: format!("names {:?}", named.value),
                 },
                 related: Vec::new(),
@@ -53,12 +53,12 @@ pub(super) fn validate(path: &str, config: &Config) -> Result<(), ConfigError> {
                 ),
                 primary: Anchor {
                     location: location(named),
-                    field: "exposure.services".to_owned(),
+                    field: "exposure.apps".to_owned(),
                     note: "exposes it".to_owned(),
                 },
                 related: vec![Anchor {
                     location: location(&service.name),
-                    field: "services.name".to_owned(),
+                    field: "apps.name".to_owned(),
                     note: "has no `port`".to_owned(),
                 }],
                 remedy: "write the port it listens on: a site is served from it on 443, and a \
@@ -74,8 +74,8 @@ pub(super) fn validate(path: &str, config: &Config) -> Result<(), ConfigError> {
             problem: "the internet is to reach services, and no network is the public one"
                 .to_owned(),
             primary: Anchor {
-                location: location(&exposure.value.services),
-                field: "exposure.services".to_owned(),
+                location: location(&exposure.value.apps),
+                field: "exposure.apps".to_owned(),
                 note: "reached from the public network".to_owned(),
             },
             related: Vec::new(),

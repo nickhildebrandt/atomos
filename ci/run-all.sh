@@ -933,7 +933,7 @@ derivation_dir, exempt_file = sys.argv[1], sys.argv[2]
 # carry so a failure can point at the declaration, so the check binds to
 # something the code has to get right anyway -- rather than to the field name
 # appearing anywhere, which a `use` path or a comment would satisfy. The whole
-# path, not its last part: `services.command` says nothing about a variable's
+# path, not its last part: `apps.command` says nothing about a variable's
 # `command`.
 #
 # An escape is stepped over rather than stopped at: a literal with `\n` in it
@@ -2261,7 +2261,7 @@ stage_coverage() {
         "crates/atomos-modules/src/hostname.rs"
         "crates/atomos-modules/src/systemd.rs"
         "crates/atomos-modules/src/hardening.rs"
-        "crates/atomos-modules/src/services.rs"
+        "crates/atomos-modules/src/apps.rs"
         "crates/atomos-image/src/fat.rs"
         "crates/atomos-image/src/gpt.rs"
         "crates/atomos-image/src/qcow2.rs"
@@ -2271,8 +2271,8 @@ stage_coverage() {
         "crates/atomos-settings/src/lib.rs"
         "crates/atomos-settings/src/check.rs"
         "crates/atomos-settings/src/text.rs"
-        "crates/atomos-config/src/schema/services.rs"
-        "crates/atomos-config/src/expectations/services.rs"
+        "crates/atomos-config/src/schema/apps.rs"
+        "crates/atomos-config/src/expectations/apps.rs"
         "crates/atomos-oci/src/reference.rs"
         "crates/atomos-oci/src/manifest.rs"
         "crates/atomos-oci/src/digest.rs"

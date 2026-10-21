@@ -756,7 +756,7 @@ fn sites(config: &Config) -> Vec<Opening> {
     // internet reaches the site or not -- unless 80 is open there for a site
     // already.
     if let Some(public) = config.public_network().filter(|public| {
-        config.services.iter().any(|service| {
+        config.apps.iter().any(|service| {
             service.site() && service.certificate() == atomos_config::schema::Certificate::Public
         }) && !config.sited().contains(&public.name.value.as_str())
     }) {
@@ -792,7 +792,7 @@ fn openings(config: &Config) -> Vec<Opening> {
     // What the operator asked to be reachable. A service says from where, and
     // a service that says nowhere is reachable from nowhere -- which is the
     // default and needs no rule.
-    for service in &config.services {
+    for service in &config.apps {
         let Some(port) = &service.port else {
             continue;
         };

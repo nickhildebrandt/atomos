@@ -1364,7 +1364,7 @@ belong to creation live there too, and a reference is always just a name.
 *using* what was declared belongs wherever it is used, and no block is closed to
 a name. A service user is declared under `users` like every other account, with
 one line saying what kind it is, and the service that runs as it names it under
-`services.user`. Both halves follow from the same sentence: the account comes
+`apps.user`. Both halves follow from the same sentence: the account comes
 into being in the accounts block, and the service refers to it.
 
 It also gives contradictions somewhere to be found. Two definitions of one thing

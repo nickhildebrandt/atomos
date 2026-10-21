@@ -63,7 +63,7 @@ ssh:
   users:
     - name: ada
       keys: declared
-services:
+apps:
   - name: nightly
     description: Copies what matters somewhere else
     command: /usr/local/bin/backup --once
@@ -138,7 +138,7 @@ fn a_service_that_names_nobody_gets_a_user_systemd_invents() {
     // /etc/passwd, nothing to clean up, and nothing for a later service to
     // inherit.
     let image = build(
-        "name: gw\nservices:\n  - name: once\n    description: Does a thing\n    \
+        "name: gw\napps:\n  - name: once\n    description: Does a thing\n    \
          command: /usr/local/bin/thing\n    isolated: true\n",
     );
     let unit = String::from_utf8(

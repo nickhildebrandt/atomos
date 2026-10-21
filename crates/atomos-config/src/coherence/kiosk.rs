@@ -217,14 +217,14 @@ fn what_it_waits_for_is_declared(
         return Ok(());
     };
     if config
-        .services
+        .apps
         .iter()
         .any(|service| service.name.value == named.value)
     {
         return Ok(());
     }
     let declared: Vec<&str> = config
-        .services
+        .apps
         .iter()
         .map(|service| service.name.value.as_str())
         .collect();

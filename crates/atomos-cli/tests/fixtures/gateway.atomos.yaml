@@ -89,7 +89,7 @@ ssh:
 # Last in the file: the prober's run adds a site to it, with the vault the
 # internal CA's root is in (Q-161) -- which the image `atomos test` boots has
 # none of, so this service's port is opened as it is.
-services:
+apps:
   - name: web
     description: Pages for the private network alone
     command: /usr/bin/busybox httpd -f -p 8080 -h /srv

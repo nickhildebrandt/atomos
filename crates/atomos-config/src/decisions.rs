@@ -284,13 +284,13 @@ fn clock(config: &Config) -> Decision {
 fn sites(config: &Config) -> Option<Decision> {
     let domain = &config.domain.as_ref()?.value;
     let names: Vec<String> = config
-        .services
+        .apps
         .iter()
         .filter(|service| service.site())
         .map(|service| service.site_name(domain))
         .collect();
     let public: Vec<&str> = config
-        .services
+        .apps
         .iter()
         .filter(|service| {
             service.site() && service.certificate() == crate::schema::Certificate::Public
@@ -331,7 +331,7 @@ fn exposure(config: &Config) -> Option<Decision> {
         .collect();
     reached.extend(
         config
-            .services
+            .apps
             .iter()
             .filter(|service| config.exposed(service).is_some())
             .filter_map(|service| {
@@ -354,9 +354,9 @@ fn exposure(config: &Config) -> Option<Decision> {
         decided,
         because: match &config.exposure {
             Some(exposure) => format!(
-                "{} is the public network, and `exposure.services` names the rest at line {}",
+                "{} is the public network, and `exposure.apps` names the rest at line {}",
                 public.name.value,
-                exposure.value.services.defined.line()
+                exposure.value.apps.defined.line()
             ),
             None => format!(
                 "{} is the public network, and no `exposure` block is written",

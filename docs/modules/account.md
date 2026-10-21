@@ -241,7 +241,7 @@ users:
   - name: backups
     service: true
 
-services:
+apps:
   - name: nightly
     description: Copies what matters somewhere else
     command: /usr/local/bin/backup --once

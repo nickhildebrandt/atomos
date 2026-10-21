@@ -139,7 +139,7 @@ const ROWS: &[Row] = &[
         faults: Tests(BROKEN),
     },
     Row {
-        id: "services",
+        id: "apps",
         oracle: Tests(&["systemd_reads_every_unit_shape_without_a_complaint"]),
         scenario: Tests(&[
             "atomos_test_answers_every_claim_an_image_carries_and_fails_on_an_untrue_one",

@@ -213,7 +213,7 @@ users:
     groups: [sudo]
   - name: backups
     service: true
-services:
+apps:
   - name: nightly
     description: Copies what matters somewhere else
     command: /usr/local/bin/backup --once
@@ -246,6 +246,6 @@ storage:
 
 - [account](account.md) — where everything an account is gets decided
 - [ssh](ssh.md) — who may log in, and with which key
-- [services](services.md) — what runs as a service user
+- [apps](apps.md) — what runs as a service user
 - [files](files.md) — files owned by a declared account
 - [The schema on service users](../schema/README.md#the-one-thing-that-can-be-chosen-about-the-user)

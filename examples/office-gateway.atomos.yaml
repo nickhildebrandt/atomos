@@ -93,7 +93,7 @@ vault:
 # port, it is a site: intranet.office.example.com on 443 through Caddy, with a
 # certificate of the internal CA, whose root `atomos vault ca` puts in the
 # vault (Q-161).
-services:
+apps:
   - name: intranet
     description: The office's intranet pages
     command: /usr/bin/busybox httpd -f -p 8080 -h /srv

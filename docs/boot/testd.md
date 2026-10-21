@@ -315,7 +315,7 @@ summary:
 
 ```
 TESTD broken failed system:hostname/live [system.hostname:4]
-TESTD broken held services:running/intranet [services.name:31]	it held while it was broken
+TESTD broken held apps:running/intranet [apps.name:31]	it held while it was broken
 TESTD broken unmended system:root/no_password [(always):-]	it does not hold again: nothing in the output matched "root L "
 TESTD broken none dns:forwards [dns.upstream:12]	no breaker for a command-succeeds claim: its module says how to break it, or why it cannot
 TESTD broken summary 61 failed as they should, 2 did not, 30 without a breaker

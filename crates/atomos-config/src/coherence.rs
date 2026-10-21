@@ -438,8 +438,8 @@ fn the_hostname_does_not_argue_with_the_domain(
 
 /// Two services under one name are two units with one file name.
 fn services_are_named_once(path: &str, config: &Config) -> Result<(), ConfigError> {
-    let mut seen: Vec<&crate::schema::Service> = Vec::with_capacity(config.services.len());
-    for service in &config.services {
+    let mut seen: Vec<&crate::schema::App> = Vec::with_capacity(config.apps.len());
+    for service in &config.apps {
         if let Some(first) = seen
             .iter()
             .find(|candidate| candidate.name.value == service.name.value)
@@ -449,12 +449,12 @@ fn services_are_named_once(path: &str, config: &Config) -> Result<(), ConfigErro
                 problem: format!("two services are called {:?}", service.name.value),
                 primary: Anchor {
                     location: location(&service.name),
-                    field: "services.name".to_owned(),
+                    field: "apps.name".to_owned(),
                     note: "the second".to_owned(),
                 },
                 related: vec![Anchor {
                     location: location(&first.name),
-                    field: "services.name".to_owned(),
+                    field: "apps.name".to_owned(),
                     note: "the first".to_owned(),
                 }],
                 remedy: "a name becomes a unit file, so the second would overwrite the first \
@@ -574,7 +574,7 @@ fn a_service_user_has_no_way_in(path: &str, config: &Config) -> Result<(), Confi
 /// declares is a service that would not start at all, which is worth saying now
 /// rather than at the first boot.
 fn a_service_runs_as_a_service_user(path: &str, config: &Config) -> Result<(), ConfigError> {
-    for service in &config.services {
+    for service in &config.apps {
         let Some(named) = &service.user else {
             continue;
         };
@@ -597,7 +597,7 @@ fn a_service_runs_as_a_service_user(path: &str, config: &Config) -> Result<(), C
                 ),
                 primary: Anchor {
                     location: location(named),
-                    field: "services.user".to_owned(),
+                    field: "apps.user".to_owned(),
                     note: "this is a reference, never a declaration (§11c)".to_owned(),
                 },
                 related: Vec::new(),
@@ -625,7 +625,7 @@ fn a_service_runs_as_a_service_user(path: &str, config: &Config) -> Result<(), C
                 ),
                 primary: Anchor {
                     location: location(named),
-                    field: "services.user".to_owned(),
+                    field: "apps.user".to_owned(),
                     note: "a service never runs as a person's account (§12b)".to_owned(),
                 },
                 related: vec![Anchor {
@@ -650,28 +650,28 @@ fn an_isolated_service_is_not_also_reachable(
     path: &str,
     config: &Config,
 ) -> Result<(), ConfigError> {
-    for service in &config.services {
+    for service in &config.apps {
         if !service.isolated.value {
             continue;
         }
         let conflict = if let Some(port) = &service.port {
-            Some((location(port), "services.port", "a port to listen on"))
+            Some((location(port), "apps.port", "a port to listen on"))
         } else if let Some(network) = service.reachable_from.first() {
             Some((
                 location(network),
-                "services.reachable_from",
+                "apps.reachable_from",
                 "a network that may reach it",
             ))
         } else if let Some(subvolume) = &service.subvolume {
             Some((
                 location(subvolume),
-                "services.subvolume",
+                "apps.subvolume",
                 "somewhere to keep its state",
             ))
         } else {
             service
                 .keeps_state()
-                .map(|state| (location(state), "services.state", "somewhere to write"))
+                .map(|state| (location(state), "apps.state", "somewhere to write"))
         };
 
         let Some((at, field, what)) = conflict else {
@@ -690,7 +690,7 @@ fn an_isolated_service_is_not_also_reachable(
             },
             related: vec![Anchor {
                 location: location(&service.isolated),
-                field: "services.isolated".to_owned(),
+                field: "apps.isolated".to_owned(),
                 note: "which says it has none of those".to_owned(),
             }],
             remedy: "isolated means cut off from the network and keeping nothing between \
@@ -705,7 +705,7 @@ fn an_isolated_service_is_not_also_reachable(
 
 /// Something reachable has to say where.
 fn a_reachable_service_says_on_which_port(path: &str, config: &Config) -> Result<(), ConfigError> {
-    for service in &config.services {
+    for service in &config.apps {
         let Some(network) = service.reachable_from.first() else {
             continue;
         };
@@ -720,7 +720,7 @@ fn a_reachable_service_says_on_which_port(path: &str, config: &Config) -> Result
             ),
             primary: Anchor {
                 location: location(network),
-                field: "services.reachable_from".to_owned(),
+                field: "apps.reachable_from".to_owned(),
                 note: format!("names {:?}, and no `port` is written", network.value),
             },
             // The other half is the absent `port`, which has no line.
@@ -736,7 +736,7 @@ fn a_reachable_service_says_on_which_port(path: &str, config: &Config) -> Result
 
 /// A service answers on networks the file describes, and never outward.
 fn services_reach_declared_networks(path: &str, config: &Config) -> Result<(), ConfigError> {
-    for service in &config.services {
+    for service in &config.apps {
         for wanted in &service.reachable_from {
             let found = config
                 .networks
@@ -757,7 +757,7 @@ fn services_reach_declared_networks(path: &str, config: &Config) -> Result<(), C
                     ),
                     primary: Anchor {
                         location: location(wanted),
-                        field: "services.reachable_from".to_owned(),
+                        field: "apps.reachable_from".to_owned(),
                         note: format!("names {:?}", wanted.value),
                     },
                     related: Vec::new(),
@@ -779,7 +779,7 @@ fn services_reach_declared_networks(path: &str, config: &Config) -> Result<(), C
                     ),
                     primary: Anchor {
                         location: location(wanted),
-                        field: "services.reachable_from".to_owned(),
+                        field: "apps.reachable_from".to_owned(),
                         note: "makes it reachable from outside".to_owned(),
                     },
                     related: vec![Anchor {
@@ -1003,7 +1003,7 @@ fn mounted(config: &Config) -> Vec<Mounted<'_>> {
     config
         .storage
         .as_ref()
-        .map(|storage| storage.mounted(&config.services))
+        .map(|storage| storage.mounted(&config.apps))
         .unwrap_or_default()
 }
 

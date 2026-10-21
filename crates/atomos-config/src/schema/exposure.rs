@@ -6,7 +6,7 @@
 //!
 //! ```yaml
 //! exposure:
-//!   services: [shop]
+//!   apps: [shop]
 //! ```
 //!
 //! A site named here is reached from the public network on 443, 80
@@ -27,20 +27,20 @@ use crate::error::ConfigError;
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Exposure {
-    /// The services the public network reaches, by name; where the list was
+    /// The apps the public network reaches, by name; where the list was
     /// written, so that an empty one can be pointed at.
-    pub services: Spanned<Vec<Spanned<String>>>,
+    pub apps: Spanned<Vec<Spanned<String>>>,
 }
 
 /// Every check the block makes of itself; that each name is a service, with a
 /// port, on a machine with a public network, is the coherence check's.
 pub(super) fn validate(path: &str, exposure: &Spanned<Exposure>) -> Result<(), ConfigError> {
-    let services = &exposure.value.services;
-    if services.value.is_empty() {
+    let apps = &exposure.value.apps;
+    if apps.value.is_empty() {
         return Err(crate::error::Invalid {
             path: path.to_owned(),
-            location: at(services),
-            field: "exposure.services".to_owned(),
+            location: at(apps),
+            field: "exposure.apps".to_owned(),
             problem: "the block exposes nothing".to_owned(),
             expected: "the services the internet reaches, by name".to_owned(),
             found: "an empty list".to_owned(),
@@ -50,5 +50,5 @@ pub(super) fn validate(path: &str, exposure: &Spanned<Exposure>) -> Result<(), C
         }
         .at());
     }
-    super::once(path, &services.value, "exposure.services", "service")
+    super::once(path, &apps.value, "exposure.apps", "app")
 }

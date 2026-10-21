@@ -27,7 +27,7 @@ networks:
     address: 192.168.10.1/24
     dhcp:
       range: 192.168.10.100-192.168.10.200
-services:
+apps:
   - name: intranet
     description: The office's pages
     command: /usr/bin/busybox httpd -f -p 8080 -h /srv

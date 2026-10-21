@@ -107,9 +107,9 @@ Fields elsewhere in the configuration reach the ruleset too:
 | `networks[].role: provider` | The resolver and the clock are reachable from that network |
 | `networks[].dhcp` | DHCP is reachable from that network as well — only where there is a pool to hand out |
 | `networks[].public` | A route *to* this network masquerades on the way out |
-| `services[].port`, `services[].reachable_from` | For a site -- a service on a port, served through Caddy ([`caddy`](caddy.md)) -- 443 and 80, once on each network any site may be reached from, and its own port from none; for a service that says `proxied: false`, its own TCP port, from each network named |
-| `exposure.services` | What the internet reaches besides WireGuard (Q-132): a site's 443 and 80, or a port opened as it is, on the public network |
-| `services[].certificate: public` | 80 on the public network, for Let's Encrypt's challenge, where no exposed site opens it already (§11d) |
+| `apps[].port`, `apps[].reachable_from` | For a site -- a service on a port, served through Caddy ([`caddy`](caddy.md)) -- 443 and 80, once on each network any site may be reached from, and its own port from none; for a service that says `proxied: false`, its own TCP port, from each network named |
+| `exposure.apps` | What the internet reaches besides WireGuard (Q-132): a site's 443 and 80, or a port opened as it is, on the public network |
+| `apps[].certificate: public` | 80 on the public network, for Let's Encrypt's challenge, where no exposed site opens it already (§11d) |
 | `ssh.reachable_from` | Port 22, from each network named |
 | `wireguard[].network`, `wireguard[].port` | That UDP port, from the public network. Beside a wire, the joined network is on two interfaces — its own and `<network>-wg` — and every rule about it is written for both: its openings but DHCP, its routes from it and to it, in the same sets and named limits; and the two are let through to each other. A group's client bound to its hardware is on the wire alone, so no rule about one is written for the tunnel. The input chain's check that a packet is for an address this machine has where it arrived asks the two together, since the kernel keeps the network's one address local to one of them alone: on either, a packet for any address of this machine's but the network's is dropped ([`wireguard`](wireguard.md)) |
 
@@ -344,7 +344,7 @@ configuration:
 | `services:dhcp/<net>`, `services:resolver/<net>`, `services:ntp/<net>` | L4 | Each provider network reaches what it is served — DHCP only where it has a pool |
 | `services:dhcp_closed/<net>` | L4 | A provider network without a pool is not answered on `udp/67` |
 | `services:resolver_closed/<network>/from/<other>`, and the same for `ntp` | L4 | The resolver and the clock on one network's address do not answer from another network, whatever the routes: a route forwards between networks, and the baseline drops a packet for one of this machine's addresses that arrives on another network's interface |
-| `services:reachable/<name>/from/<net>`, `services:closed/…`, `ssh:reachable/…`, `ssh:unreachable/…` | L4 | A service and SSH answer from the networks named, and from no other -- a site on 443, and its own port, `services:port_closed/<name>/from/<net>`, from none ([`caddy`](caddy.md)) |
+| `apps:reachable/<name>/from/<net>`, `apps:closed/…`, `ssh:reachable/…`, `ssh:unreachable/…` | L4 | A service and SSH answer from the networks named, and from no other -- a site on 443, and its own port, `apps:port_closed/<name>/from/<net>`, from none ([`caddy`](caddy.md)) |
 | `firewall:before_the_network` | L2 | `systemctl show` says NetworkManager requires `nftables.service` and starts after it. Only on a machine with a network |
 | `firewall:group/<name>` | L2 | `nft list ruleset` on the machine declares the group's set |
 | `firewall:member/<name>/<ip>` | L2 | `nft get element` finds the client in it — with its hardware address, for a bound client |
@@ -424,7 +424,7 @@ divides it, a set's addresses in ascending order.
   SSH beside it (Q-095).
 - **A machine that runs no network cannot route.** A route on a machine whose
   networks are all `consumer` is refused.
-- **A service's port is opened for TCP only.** The `services` block has no
+- **A service's port is opened for TCP only.** The `apps` block has no
   protocol field. A site's port is not opened at all: Caddy reaches it on the
   loopback.
 - **A port number is just a number.** Routing to `udp/53` on another network is
@@ -499,7 +499,7 @@ ssh:
     - name: ada
       keys: declared
 
-services:
+apps:
   - name: metrics
     description: Node exporter for the office dashboard
     command: /usr/bin/prometheus-node-exporter
@@ -647,7 +647,7 @@ firewall:
 ## See also
 
 - [networks](networks.md) — the roles and names every rule is built from
-- [services](services.md) — `port` and `reachable_from`
+- [apps](apps.md) — `port` and `reachable_from`
 - [ssh](ssh.md) — the other opening a configuration asks for
 - [dnsmasq](dnsmasq.md) and [time](time.md) — what a provider network is served
 - [hardening](hardening.md) — the kernel's half of the network hardening

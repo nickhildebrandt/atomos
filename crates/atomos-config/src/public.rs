@@ -85,7 +85,7 @@ pub fn checked_at(config: &Config, resolver: SocketAddr) -> Vec<Warning> {
         return Vec::new();
     };
     let mut out = Vec::new();
-    for site in config.services.iter().filter(|service| service.site()) {
+    for site in config.apps.iter().filter(|service| service.site()) {
         let Some(certificate) = site
             .certificate
             .as_ref()
@@ -108,7 +108,7 @@ pub fn checked_at(config: &Config, resolver: SocketAddr) -> Vec<Warning> {
                 &warnings::PUBLIC_NAME_UNKNOWN,
                 format!(
                     "{name} has no address in public DNS, asked from this machine \
-                     (services.certificate, line {line}): Let's Encrypt looks it up there \
+                     (apps.certificate, line {line}): Let's Encrypt looks it up there \
                      before it gives it a certificate, and finds nothing to ask"
                 ),
             ));
@@ -118,7 +118,7 @@ pub fn checked_at(config: &Config, resolver: SocketAddr) -> Vec<Warning> {
                 &warnings::CAA_MISSING,
                 format!(
                     "no CAA record says who may issue a certificate for {name} \
-                     (services.certificate, line {line}): every authority there is may, \
+                     (apps.certificate, line {line}): every authority there is may, \
                      whoever asks it"
                 ),
             )),
@@ -126,7 +126,7 @@ pub fn checked_at(config: &Config, resolver: SocketAddr) -> Vec<Warning> {
                 &warnings::CAA_REFUSES_LETS_ENCRYPT,
                 format!(
                     "the CAA record of {at} names who may issue a certificate for {name}, and \
-                     Let's Encrypt is not among them (services.certificate, line {line}): it \
+                     Let's Encrypt is not among them (apps.certificate, line {line}): it \
                      will refuse to give the site one"
                 ),
             )),
@@ -437,7 +437,7 @@ mod tests {
             "gw.yaml",
             &format!(
                 "name: gw\ndomain: {domain}\nnetworks:\n  - name: uplink\n    role: consumer\n    \
-                 address: dhcp\n    public: true\nservices:\n  - name: shop\n    description: A \
+                 address: dhcp\n    public: true\napps:\n  - name: shop\n    description: A \
                  thing\n    command: /usr/bin/thing\n    isolated: false\n    port: 8080\n    \
                  certificate: public\n  - name: wiki\n    description: A thing\n    command: \
                  /usr/bin/thing\n    isolated: false\n    port: 8081\nvault:\n  unlock: \
@@ -487,7 +487,7 @@ mod tests {
         assert!(
             said[0]
                 .1
-                .starts_with("shop.shop.de has no address in public DNS, asked from this machine (services.certificate, line 14)"),
+                .starts_with("shop.shop.de has no address in public DNS, asked from this machine (apps.certificate, line 14)"),
             "{}",
             said[0].1
         );

@@ -728,7 +728,7 @@ Break what gw.qcow2 claims · 6 steps
      ...
  ✓ [5/6] Break each the prober asks while it asks, and mend it                              3 min 40 s
      ✓ system:hostname/live [system.hostname:4]
-     ✗ services:running/intranet [services.name:31]: it held while it was broken
+     ✗ apps:running/intranet [apps.name:31]: it held while it was broken
      - hardening:kexec [hardening:-]: a latch the kernel keeps once set: cleared to break the claim, it would not set again without a reboot
      ...
  ✗ [6/6] Break each claim that held, ask it, mend it and ask it again                       1 min 52 s

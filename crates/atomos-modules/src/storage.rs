@@ -110,7 +110,7 @@ fn pools(config: &Config) -> Option<Step> {
         Target::Installation | Target::Vm => {}
         Target::NetworkBoot => return None,
     }
-    let mounted = storage.mounted(&config.services);
+    let mounted = storage.mounted(&config.apps);
     let first = mounted.first()?;
     let journal = config.journal_pool();
     let sites = config.sites_pool();

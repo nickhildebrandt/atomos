@@ -130,6 +130,31 @@ fn strip_restated_location(message: &str) -> String {
     }
 }
 
+/// A block the configuration may no longer say, refused by its line with
+/// what it is called now -- before the schema's own refusal of an unknown
+/// field, which would not say: `services:`, which is `apps:` since Q-217.
+fn renamed(path: &str, source: &str) -> Result<(), ConfigError> {
+    let Some(line) = source
+        .lines()
+        .position(|line| line.trim_end() == "services:" || line.starts_with("services: "))
+    else {
+        return Ok(());
+    };
+    Err(error::Invalid {
+        path: path.to_owned(),
+        location: Location {
+            line: u64::try_from(line).map_or(u64::MAX, |line| line + 1),
+            column: 1,
+        },
+        field: "services".to_owned(),
+        problem: "the block is called apps now (Q-217)".to_owned(),
+        expected: "apps:".to_owned(),
+        found: "services:".to_owned(),
+        remedy: "rename the block to apps: -- every field in it is as it was".to_owned(),
+    }
+    .at())
+}
+
 /// Parse a configuration and check it against itself.
 ///
 /// This is levels one and two of the check step: the text is well formed, and
@@ -147,6 +172,7 @@ fn strip_restated_location(message: &str) -> String {
 /// when the resulting configuration is not valid. Either way the error names a
 /// line and column.
 pub fn parse(path: &str, source: &str) -> Result<Config, ConfigError> {
+    renamed(path, source)?;
     let config: Config = serde_saphyr::from_str(source).map_err(|e| {
         let location = e.location().map(|l| Location {
             line: l.line(),

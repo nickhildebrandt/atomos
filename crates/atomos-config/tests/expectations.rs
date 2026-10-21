@@ -930,7 +930,7 @@ fn a_kiosk_is_claimed_running_showing_its_page_and_confined_as_a_browser() {
 fn an_application_is_claimed_shown_on_what_it_is_shown_on_and_confined_as_any_service() {
     let claims = |kiosk: &str| -> Vec<(String, String)> {
         derive(&config(&format!(
-            "name: lobby\nusers:\n  - name: kiosk\n    service: true\nservices:\n  - name: \
+            "name: lobby\nusers:\n  - name: kiosk\n    service: true\napps:\n  - name: \
              app\n    description: The app\n    command: /usr/bin/app\n    isolated: true\n\
              kiosk:\n{kiosk}"
         )))
@@ -2601,7 +2601,7 @@ fn a_service_claims_that_it_is_running_and_not_only_that_a_file_exists() {
     // can write files.
     let source = indoc! {"
         name: gw
-        services:
+        apps:
           - name: metrics
             description: A thing
             command: /usr/bin/thing --flag
@@ -2610,13 +2610,13 @@ fn a_service_claims_that_it_is_running_and_not_only_that_a_file_exists() {
     let expectations = derive(&config(source));
     let ids: BTreeSet<&str> = expectations.iter().map(|e| e.id.as_str()).collect();
 
-    assert!(ids.contains("services:unit/metrics"), "{ids:?}");
-    assert!(ids.contains("services:command/metrics"), "{ids:?}");
-    assert!(ids.contains("services:running/metrics"), "{ids:?}");
+    assert!(ids.contains("apps:unit/metrics"), "{ids:?}");
+    assert!(ids.contains("apps:command/metrics"), "{ids:?}");
+    assert!(ids.contains("apps:running/metrics"), "{ids:?}");
 
     let running = expectations
         .iter()
-        .find(|e| e.id == "services:running/metrics")
+        .find(|e| e.id == "apps:running/metrics")
         .expect("the running claim");
     assert!(
         running.level >= Level::Three,
@@ -2632,7 +2632,7 @@ fn the_command_that_was_written_is_the_command_systemd_runs() {
     // `%` is a `%` and not a specifier.
     let source = indoc! {"
         name: gw
-        services:
+        apps:
           - name: metrics
             description: Done 100%
             command: /usr/bin/thing  --share=50%
@@ -2641,7 +2641,7 @@ fn the_command_that_was_written_is_the_command_systemd_runs() {
     let claims = derive(&config(source));
     let claim = claims
         .iter()
-        .find(|e| e.id == "services:command/metrics")
+        .find(|e| e.id == "apps:command/metrics")
         .expect("the command claim");
     assert_eq!(claim.level, Level::Two);
     assert_eq!(
@@ -2661,7 +2661,7 @@ fn the_command_that_was_written_is_the_command_systemd_runs() {
 
     let described = claims
         .iter()
-        .find(|e| e.id == "services:description/metrics")
+        .find(|e| e.id == "apps:description/metrics")
         .expect("the description claim");
     assert_eq!(
         described.check,
@@ -2677,7 +2677,7 @@ fn the_command_that_was_written_is_the_command_systemd_runs() {
             needle: "Description=Done 100%\n".to_owned(),
         }
     );
-    assert_eq!(described.origin.field, "services.description");
+    assert_eq!(described.origin.field, "apps.description");
 }
 
 #[test]
@@ -2695,7 +2695,7 @@ fn reachability_is_claimed_from_every_network_in_both_directions() {
             role: provider
             vlan: 150
             address: 192.168.20.1/24
-        services:
+        apps:
           - name: metrics
             description: A thing
             command: /usr/bin/thing
@@ -2710,7 +2710,7 @@ fn reachability_is_claimed_from_every_network_in_both_directions() {
 
     let reachable = expectations
         .iter()
-        .find(|e| e.id == "services:reachable/metrics/from/private")
+        .find(|e| e.id == "apps:reachable/metrics/from/private")
         .expect("the positive claim");
     assert_eq!(
         reachable.check,
@@ -2723,12 +2723,12 @@ fn reachability_is_claimed_from_every_network_in_both_directions() {
     // A failure points at the line that named the network...
     assert_eq!(
         (reachable.origin.field.as_str(), reachable.origin.line),
-        ("services.reachable_from", Some(18))
+        ("apps.reachable_from", Some(18))
     );
 
     let closed = expectations
         .iter()
-        .find(|e| e.id == "services:closed/metrics/from/guests")
+        .find(|e| e.id == "apps:closed/metrics/from/guests")
         .expect("the negative claim");
     assert_eq!(
         closed.check,
@@ -2741,7 +2741,7 @@ fn reachability_is_claimed_from_every_network_in_both_directions() {
     // ...and, for a network nobody named, at the port being kept from it.
     assert_eq!(
         (closed.origin.field.as_str(), closed.origin.line),
-        ("services.port", Some(16))
+        ("apps.port", Some(16))
     );
 }
 
@@ -2763,7 +2763,7 @@ const SITES: &str = indoc! {"
         role: provider
         vlan: 160
         address: 192.168.30.1/24
-    services:
+    apps:
       - name: wiki
         description: The wiki
         command: /usr/bin/wiki
@@ -2795,7 +2795,7 @@ fn a_site_is_claimed_on_443_from_its_networks_and_its_own_port_from_none() {
             .find(|e| e.id == id)
             .unwrap_or_else(|| panic!("{id} is claimed"))
     };
-    let reachable = claimed("services:reachable/wiki/from/private");
+    let reachable = claimed("apps:reachable/wiki/from/private");
     assert_eq!(
         reachable.check,
         Check::PortReachableFrom {
@@ -2806,9 +2806,9 @@ fn a_site_is_claimed_on_443_from_its_networks_and_its_own_port_from_none() {
     );
     assert_eq!(
         (reachable.origin.field.as_str(), reachable.origin.line),
-        ("services.reachable_from", Some(22))
+        ("apps.reachable_from", Some(22))
     );
-    let closed = claimed("services:closed/wiki/from/guests");
+    let closed = claimed("apps:closed/wiki/from/guests");
     assert_eq!(
         closed.check,
         Check::PortNotReachableFrom {
@@ -2819,11 +2819,11 @@ fn a_site_is_claimed_on_443_from_its_networks_and_its_own_port_from_none() {
     );
     assert_eq!(
         (closed.origin.field.as_str(), closed.origin.line),
-        ("services.port", Some(21))
+        ("apps.port", Some(21))
     );
     for network in ["private", "lab", "guests"] {
         assert_eq!(
-            claimed(&format!("services:port_closed/wiki/from/{network}")).check,
+            claimed(&format!("apps:port_closed/wiki/from/{network}")).check,
             Check::PortNotReachableFrom {
                 network: network.to_owned(),
                 on: network.to_owned(),
@@ -2832,10 +2832,7 @@ fn a_site_is_claimed_on_443_from_its_networks_and_its_own_port_from_none() {
         );
     }
     // Neither half from the lab, where 443 answers for the books.
-    for id in [
-        "services:reachable/wiki/from/lab",
-        "services:closed/wiki/from/lab",
-    ] {
+    for id in ["apps:reachable/wiki/from/lab", "apps:closed/wiki/from/lab"] {
         assert!(!expectations.iter().any(|e| e.id == id), "{id}");
     }
 }
@@ -2878,7 +2875,7 @@ fn every_site_is_claimed_served_through_caddy_which_is_confined() {
     }
     assert_eq!(
         (serves.origin.field.as_str(), serves.origin.line),
-        ("services.port", Some(21))
+        ("apps.port", Some(21))
     );
     // Said in so many words, the claims point there.
     let said = derive(&config(
@@ -2890,7 +2887,7 @@ fn every_site_is_claimed_served_through_caddy_which_is_confined() {
         .expect("claimed");
     assert_eq!(
         (serves.origin.field.as_str(), serves.origin.line),
-        ("services.proxied", Some(22))
+        ("apps.proxied", Some(22))
     );
     // The root asked of the certificate Caddy is given, sixty days ahead:
     // when the keyring's watch begins to say it ends.
@@ -2986,7 +2983,7 @@ fn what_the_exposure_block_names_is_claimed_from_the_public_network_and_nothing_
             "  - name: postgres\n    description: The database\n    \
              command: /usr/bin/postgres\n    isolated: false\n    port: 5432\n    \
              proxied: false\n    reachable_from: [private]\nexposure:\n  \
-             services: [wiki, postgres]\ndns:\n",
+             apps: [wiki, postgres]\ndns:\n",
         );
     assert!(source.contains("exposure:"), "{source}");
     let expectations = derive(&config(&source));
@@ -2996,7 +2993,7 @@ fn what_the_exposure_block_names_is_claimed_from_the_public_network_and_nothing_
             .find(|e| e.id == id)
             .unwrap_or_else(|| panic!("{id} is claimed"))
     };
-    let wiki = claimed("services:reachable/wiki/from/uplink");
+    let wiki = claimed("apps:reachable/wiki/from/uplink");
     assert_eq!(
         wiki.check,
         Check::PortReachableFrom {
@@ -3005,8 +3002,8 @@ fn what_the_exposure_block_names_is_claimed_from_the_public_network_and_nothing_
             port: Port::tcp(443),
         }
     );
-    assert_eq!(wiki.origin.field, "exposure.services");
-    let postgres = claimed("services:reachable/postgres/from/uplink");
+    assert_eq!(wiki.origin.field, "exposure.apps");
+    let postgres = claimed("apps:reachable/postgres/from/uplink");
     assert_eq!(
         postgres.check,
         Check::PortReachableFrom {
@@ -3015,20 +3012,20 @@ fn what_the_exposure_block_names_is_claimed_from_the_public_network_and_nothing_
             port: Port::tcp(5432),
         }
     );
-    claimed("services:port_closed/wiki/from/uplink");
+    claimed("apps:port_closed/wiki/from/uplink");
     for id in [
-        "services:closed/books/from/uplink",
-        "services:reachable/books/from/uplink",
+        "apps:closed/books/from/uplink",
+        "apps:reachable/books/from/uplink",
     ] {
         assert!(!expectations.iter().any(|e| e.id == id), "{id}");
     }
     // Without the block, the internet reaches neither.
     let closed = derive(&config(
-        &source.replace("exposure:\n  services: [wiki, postgres]\n", ""),
+        &source.replace("exposure:\n  apps: [wiki, postgres]\n", ""),
     ));
     for id in [
-        "services:closed/wiki/from/uplink",
-        "services:closed/postgres/from/uplink",
+        "apps:closed/wiki/from/uplink",
+        "apps:closed/postgres/from/uplink",
     ] {
         assert!(closed.iter().any(|e| e.id == id), "{id}");
     }
@@ -3054,7 +3051,7 @@ fn a_site_of_let_s_encrypt_s_is_claimed_certified_and_its_challenge_reached() {
         .iter()
         .find(|e| e.id == "sites:certified/wiki")
         .expect("claimed");
-    assert_eq!(certified.origin.field, "services.certificate");
+    assert_eq!(certified.origin.field, "apps.certificate");
     let Check::CommandSucceeds { argv } = &certified.check else {
         panic!("{certified:?}");
     };
@@ -3100,7 +3097,7 @@ fn a_site_of_let_s_encrypt_s_is_claimed_certified_and_its_challenge_reached() {
     assert!(!expectations.iter().any(|e| e.id == "sites:certified/books"));
     // Exposed, its challenge on 443 as well: the snippet that says so.
     let exposed = derive(&config(
-        &source.replace("dns:\n", "exposure:\n  services: [wiki]\ndns:\n"),
+        &source.replace("dns:\n", "exposure:\n  apps: [wiki]\ndns:\n"),
     ));
     let certified = exposed
         .iter()
@@ -3243,7 +3240,7 @@ fn every_site_is_claimed_trusted_by_the_root_its_clients_have() {
         mends.contains("rm -f /run/atomos-own.crt /run/atomos-own.key"),
         "{mends}"
     );
-    assert_eq!(trusted.origin.field, "services.port");
+    assert_eq!(trusted.origin.field, "apps.port");
     // Of Let's Encrypt's, by the world's root, broken as `certified` is.
     let public = derive(&config(
         &SITES
@@ -3329,7 +3326,7 @@ fn every_site_is_audited_from_where_a_client_meets_it() {
                 "    port: 8080\n",
                 "    port: 8080\n    certificate: public\n",
             )
-            .replace("dns:\n", "exposure:\n  services: [wiki]\ndns:\n"),
+            .replace("dns:\n", "exposure:\n  apps: [wiki]\ndns:\n"),
     ));
     let audited = public
         .iter()
@@ -3467,7 +3464,7 @@ fn a_service_with_no_port_claims_nothing_about_reachability() {
             role: provider
             vlan: 160
             address: 192.168.10.1/24
-        services:
+        apps:
           - name: metrics
             description: A thing
             command: /usr/bin/thing
@@ -3480,14 +3477,14 @@ fn a_service_with_no_port_claims_nothing_about_reachability() {
         !ids.iter().any(|id| id.contains("/from/")),
         "invented a reachability claim: {ids:?}"
     );
-    assert!(ids.contains("services:isolated/metrics"), "{ids:?}");
+    assert!(ids.contains("apps:isolated/metrics"), "{ids:?}");
 }
 
 #[test]
 fn keeping_state_is_claimed_and_not_keeping_it_is_not() {
     let with_state = indoc! {"
         name: gw
-        services:
+        apps:
           - name: metrics
             description: A thing
             command: /usr/bin/thing
@@ -3505,7 +3502,7 @@ fn keeping_state_is_claimed_and_not_keeping_it_is_not() {
         .into_iter()
         .map(|e| e.id)
         .collect();
-    assert!(ids.contains("services:state/metrics"), "{ids:?}");
+    assert!(ids.contains("apps:state/metrics"), "{ids:?}");
 }
 
 #[test]
@@ -3626,7 +3623,7 @@ fn a_service_that_names_its_user_claims_to_run_as_it() {
         users:
           - name: backups
             service: true
-        services:
+        apps:
           - name: nightly
             description: Copies what matters
             command: /usr/local/bin/backup
@@ -3635,7 +3632,7 @@ fn a_service_that_names_its_user_claims_to_run_as_it() {
     "}));
     let claim = expectations
         .iter()
-        .find(|e| e.id == "services:runs_as/nightly")
+        .find(|e| e.id == "apps:runs_as/nightly")
         .expect("the claim");
     assert!(matches!(
         &claim.check,
@@ -3655,7 +3652,7 @@ fn a_service_that_names_nobody_claims_nothing_about_a_user() {
     // a claim that fails for being right.
     let expectations = derive(&config(indoc! {"
         name: gw
-        services:
+        apps:
           - name: once
             description: Does a thing
             command: /usr/local/bin/thing
@@ -3664,7 +3661,7 @@ fn a_service_that_names_nobody_claims_nothing_about_a_user() {
     assert!(
         !expectations
             .iter()
-            .any(|e| e.id.starts_with("services:runs_as/")),
+            .any(|e| e.id.starts_with("apps:runs_as/")),
     );
 }
 
@@ -3894,12 +3891,12 @@ fn a_service_s_state_is_claimed_where_systemd_keeps_it() {
     let state_of = |source: &str| {
         derive(&config(source))
             .into_iter()
-            .find(|e| e.id == "services:state/metrics")
+            .find(|e| e.id == "apps:state/metrics")
             .map(|claim| claim.check)
             .expect("a state claim")
     };
     let made_up = state_of(&format!(
-        "name: gw\nservices:\n  - name: metrics\n    description: x\n    \
+        "name: gw\napps:\n  - name: metrics\n    description: x\n    \
              command: /usr/bin/thing\n    isolated: false\n    subvolume: metrics\n{KEPT}"
     ));
     assert!(
@@ -3907,7 +3904,7 @@ fn a_service_s_state_is_claimed_where_systemd_keeps_it() {
         "{made_up:?}"
     );
     let named = state_of(&format!(
-        "name: gw\nusers:\n  - name: metrics\n    service: true\nservices:\n  - name: metrics\n    \
+        "name: gw\nusers:\n  - name: metrics\n    service: true\napps:\n  - name: metrics\n    \
              description: x\n    command: /usr/bin/thing\n    isolated: false\n    subvolume: metrics\n    user: metrics\n{KEPT}"
     ));
     assert!(
@@ -4046,7 +4043,7 @@ fn a_claim_looks_for_the_whole_answer_and_not_a_word_inside_another() {
             public: true
         dns:
           upstream: [9.9.9.9, 149.112.112.112]
-        services:
+        apps:
           - name: metrics
             description: A thing
             command: /usr/bin/thing --flag
@@ -4057,7 +4054,7 @@ fn a_claim_looks_for_the_whole_answer_and_not_a_word_inside_another() {
         needle: "ActiveState=active".to_owned(),
     };
     assert_eq!(
-        check_of(&expectations, "services:running/metrics"),
+        check_of(&expectations, "apps:running/metrics"),
         running("metrics.service")
     );
     assert_eq!(
@@ -4155,7 +4152,7 @@ fn every_service_claims_the_baseline_and_a_runtime_only_its_one_exception() {
     // MemoryDenyWriteExecute off -- nothing else moved (Q-092).
     let source = indoc! {"
         name: gw
-        services:
+        apps:
           - name: tool
             description: A tool
             command: /usr/bin/tool
@@ -4170,7 +4167,7 @@ fn every_service_claims_the_baseline_and_a_runtime_only_its_one_exception() {
     let script = |name: &str| {
         let claim = expectations
             .iter()
-            .find(|e| e.id == format!("services:hardened/{name}"))
+            .find(|e| e.id == format!("apps:hardened/{name}"))
             .unwrap_or_else(|| panic!("no baseline claim for {name}"));
         let Check::CommandSucceeds { argv } = &claim.check else {
             panic!("systemd's own reading: {:?}", claim.check);
@@ -4210,10 +4207,7 @@ fn every_service_claims_the_baseline_and_a_runtime_only_its_one_exception() {
     // Devices are a positive grant: a service reaches the pseudo devices and
     // nothing it was not given.
     assert!(tool.contains(&"DevicePolicy=closed".to_owned()), "{tool:?}");
-    assert!(
-        format!("{origin:?}").contains("services.runtime"),
-        "{origin:?}"
-    );
+    assert!(format!("{origin:?}").contains("apps.runtime"), "{origin:?}");
 }
 
 #[test]

@@ -71,7 +71,7 @@ the number meaningful, because code comments and documents refer to them.
 | Q-055 | Keep the effect, take the decision: this project writes its own exclusion file, Docker's go, and the reason is in ours so that the next base image cannot change it behind us. All of Docker's principles are kept — no fsync, the cache deleted, no translations — because they are right for a sandbox that is thrown away. **One exception: manual pages and documentation stay in the image**, because an atomos machine is one where `man nft` works for somebody at the console at three in the morning |
 | Q-056 | Released: the SSH key pair with `ssh-keygen -y` as its oracle, and the `NetworkManager` keyfile with `nmcli --offline connection modify` in a round trip — §7 |
 | Q-057 | The **drop-in is the pattern**: a package's own file is never touched and behaviour is changed beside it, which is configuration in §12a's sense. Nothing a package ships is deleted — `sftp-server` stays and SFTP is always on, the option to turn it off falls away with the deletion, and the two cron scripts are **neutralised** by an apt configuration of ours that sets every `APT::Periodic` key to zero. Disabling a timer stays configuration — §12a |
-| Q-058 | A service user is declared under `users` with a marker and referenced by `services.user`, which gets its field for it. The general principle is §11c in both directions: a thing comes into being in one block, and any block may refer to it by name — §11c, §12b, [the schema](schema/README.md) |
+| Q-058 | A service user is declared under `users` with a marker and referenced by `apps.user`, which gets its field for it. The general principle is §11c in both directions: a thing comes into being in one block, and any block may refer to it by name — §11c, §12b, [the schema](schema/README.md) |
 | Q-059 | The settings become an input to the expectation set, so the name claim exists exactly when the name does. That brings `atomos build --settings` with it and opens the door for the installer's binding claims. A build with no settings file produces a machine with no `/etc/hostname` — `localhost` until the first boot — and no name claim. **Not built yet:** neither the settings as an input to the expectations nor `build --settings` exists; `atomos machine check` reads a settings file and nothing more |
 | Q-060 | `atomos-settings` gets both: the declarations as a second file and the pure function that turns declarations plus bindings into keyfiles. It still depends on nothing, which is the consistent continuation of Q-054. The oracle stays `nmcli --offline connection modify`. Built: the function, `atomos_settings::profiles`, which `atomos build --settings` runs; the declarations file waits for the installer that reads it — [the settings file](settings.md) |
 | Q-062 | Answered: a command that fills a variable runs **on the build machine**, never on the target, with every §15.7 condition but the sandbox — explicit argv, no shell, no `PATH` lookup, a fixed environment, the working directory overridable by the configuration, and the command in the build log. Variables live in the **central schema** as a top-level block and may be used anywhere in the file; the template module is one consumer of them. And the principle that follows: everything is resolved once at the start, then only executed — §14b, §15.7 |
@@ -119,8 +119,8 @@ the number meaningful, because code comments and documents refer to them.
 | Q-089 | A rate on a group, or a client in it, that no route narrows to is refused; the group itself stays allowed for its address reservations — [the firewall](modules/firewall.md) |
 | Q-090 | Every name every step installs is looked up in the archive's signed indexes before any step runs, all unknown ones refused at once with the nearest names (the index Q-084 reads, rather than `apt-cache show` in the sandbox, which reads the same index later); the check step knows the accounts Debian makes from lists carried in atomos — base-passwd's with ids, the ones packages create by name, written from the archive by a script — never the build machine's — [decision 0026](decisions/0026-the-accounts-debian-makes.md), [the accounts Debian makes](build/accounts.md) |
 | Q-091 | A hardening drop-in for every daemon atomos enables — dnsmasq, NetworkManager, chrony — each under an exposure ceiling held by `systemd-analyze security` offline and on the running machine, and a boot test that it answers; what runs as shipped (`sshd`, the console logins, the bus, systemd's own) is a list with reasons that every running service is held to — [the hardening module](modules/hardening.md#hardening) |
-| Q-092 | `runtime:` — `java`, `node` or `dotnet` — on a service lifts `MemoryDenyWriteExecute` through §15.6's `JustInTime`, and every service claims the baseline as systemd reads it, a runtime's differing in that one directive — [the services module](modules/services.md#hardening) |
-| Q-093 | `state: true` alone is refused, since the writable layer is memory, and outright on `network_boot`; a service names a subvolume with `subvolume:` — declared with no `mount` of its own — and it is mounted where the service keeps its state, the unit waiting for it. Mounting itself is the storage half the installer brings — [the services module](modules/services.md) |
+| Q-092 | `runtime:` — `java`, `node` or `dotnet` — on a service lifts `MemoryDenyWriteExecute` through §15.6's `JustInTime`, and every service claims the baseline as systemd reads it, a runtime's differing in that one directive — [the services module](modules/apps.md#hardening) |
+| Q-093 | `state: true` alone is refused, since the writable layer is memory, and outright on `network_boot`; a service names a subvolume with `subvolume:` — declared with no `mount` of its own — and it is mounted where the service keeps its state, the unit waiting for it. Mounting itself is the storage half the installer brings — [the services module](modules/apps.md) |
 | Q-094 | Every initramfs carries Debian's `busybox-static` at `/bin/busybox`, fetched at build time by the checksum the signed index names (the newest across the suites, in Debian's order of versions), kept, and nowhere in the root filesystem; the record and the SBOM name its package; a test image boots with `atomos.rescue` — [atomos-init](boot/atomos-init.md) |
 | Q-109 | A `kiosk:` block, `user` (a declared service account) and `url`: Weston in its kiosk shell from a unit of atomos's, in a session on the first console, and Chromium in kiosk mode in it, confined as far as a browser goes; the machine's locale and keyboard reach both; no X server; a `screendump` acceptance test reads the page off the screen, in German and typed on a German keyboard — [the kiosk module](modules/kiosk.md) |
 | Q-110 | Every format a build writes is written on a thread of its own once the UKI exists, the UKI among them: 2.7 s for four instead of 5.8 s; steps in parallel wait for a measurement, and keys that depend only on what a step reads are a question of their own when taken up — [decision 0027](decisions/0027-every-disk-from-one-layout.md) |
@@ -230,7 +230,7 @@ the number meaningful, because code comments and documents refer to them.
 | Q-214 | (P-37) `DATABASE_URL` and libpq's variables; `DATABASE_URL_<NAME>` for several. Decided, not built — [decided](planning/decided.md#postgresql) |
 | Q-215 | (P-38) Fixed id ranges and an ident map; pods. Decided, not built — [decided](planning/decided.md#containers) |
 | Q-216 | (P-39) An owner role per database. Decided, not built — [decided](planning/decided.md#postgresql) |
-| Q-217 | (P-40) One block, `apps:`. Decided, not built — [decided](planning/decided.md#apps) |
+| Q-217 | (P-40) One block, `apps:`. **Built as the block**: `services:` renamed `apps:`, every field, claim and page with it, and a configuration that still says `services:` refused by its line; the sources, the build environments and the presets follow [the plan](planning/apps.md) — [decided](planning/decided.md#apps), [the module](modules/apps.md) |
 | Q-218 | (P-41) Quadlet units under a drop-in of their own; containers hardened by Podman's means. Decided, not built — [decided](planning/decided.md#containers) |
 | Q-219 | (P-42) Container networks declared; addresses derived or set. Decided, not built — [decided](planning/decided.md#containers) |
 | Q-220 | (P-43) The line between forbidden and warned. Decided, not built — [decided](planning/decided.md#exposure) |
@@ -564,7 +564,7 @@ user whose image makes a claim that cannot fail learns it the same way we do.
 | Field | Content |
 | --- | --- |
 | **Date** | 2026-10-20 |
-| **Area** | Q-229, [systemd-unit](modules/systemd-unit.md#hardening), [services](modules/services.md), [measurement 0052](measurements/0052-what-a-login-can-take.md) |
+| **Area** | Q-229, [systemd-unit](modules/systemd-unit.md#hardening), [apps](modules/apps.md), [measurement 0052](measurements/0052-what-a-login-can-take.md) |
 | **Status** | open — built as recommended (a): every service's bound is a tenth, and no field raises it |
 
 Q-229 decided that every service without a pool gets a RAM disk of its own for
@@ -590,7 +590,7 @@ a. **No field.** A tenth of the memory is what a service may write that
    a pool, which no memory bound holds (Q-229 itself: "a pool … is not
    bounded by them"). The decision's "raises its bound" is then read as "keeps
    it on a pool".
-b. **A field, `services[].temporary: <size>`**, built as a tmpfs mount of that
+b. **A field, `apps[].temporary: <size>`**, built as a tmpfs mount of that
    size per service under `/run`, bound over `/tmp` and `/var/tmp` with
    `BindPaths=` — the one kind systemd keeps over a private `/tmp`. It outlives
    the service's restarts (systemd does not empty it), it has to be made the
@@ -607,7 +607,7 @@ that service's numbers.
 | Field | Content |
 | --- | --- |
 | **Date** | 2026-10-20 |
-| **Area** | Q-193, [systemd-unit](modules/systemd-unit.md), [kiosk](modules/kiosk.md), [services](modules/services.md) |
+| **Area** | Q-193, [systemd-unit](modules/systemd-unit.md), [kiosk](modules/kiosk.md), [apps](modules/apps.md) |
 | **Status** | open — the vocabulary is not built yet; everything else of Q-193 waits on this one word |
 
 Q-193 decided one device vocabulary for the kiosk and for services — `gpu`,

@@ -27,7 +27,7 @@ use secrecy::ExposeSecret as _;
 const SITES: &str = "name: gw\ndomain: office.example.com\nnetworks:\n  - name: private\n    \
      role: provider\n    vlan: 10\n    address: 192.168.10.1/24\n  - name: lab\n    \
      role: provider\n    vlan: 20\n    address: 192.168.20.1/24\ndns:\n  upstream: [9.9.9.9, \
-     149.112.112.112]\nservices:\n  - name: wiki\n    description: The wiki\n    \
+     149.112.112.112]\napps:\n  - name: wiki\n    description: The wiki\n    \
      command: /usr/bin/wiki\n    isolated: false\n    port: 8080\n    \
      reachable_from: [private]\n  - name: books\n    description: The books\n    \
      command: /usr/bin/books\n    isolated: false\n    port: 8081\n    \
@@ -106,7 +106,7 @@ fn a_site_kept_from_the_internet_lets_in_its_own_networks_and_the_machine_alone(
                 "  - name: uplink\n    role: consumer\n    address: dhcp\n    public: true\n  \
                  - name: lab\n",
             )
-            .replace("vault:\n", "exposure:\n  services: [books]\nvault:\n"),
+            .replace("vault:\n", "exposure:\n  apps: [books]\nvault:\n"),
     );
     let caddyfile = text(&built.image, CADDYFILE);
     let wiki = block(&caddyfile, "wiki.office.example.com");
@@ -426,7 +426,7 @@ fn prepared(case: &str, source: &str) -> (Scratch, atomos_config::Config) {
     given(&built.image, &d.join("creds"));
     let config = atomos_config::parse("caddy.yaml", source).expect("parses");
     let mut names = String::new();
-    for service in config.services.iter().filter(|service| service.site()) {
+    for service in config.apps.iter().filter(|service| service.site()) {
         let _ = writeln!(names, "{}", service.site_name("office.example.com"));
         write(
             &d.join("ports")
@@ -516,7 +516,7 @@ fn caddy_keeps_each_site_to_the_clients_it_is_for() {
              - name: lab\n",
         )
         .replace("reachable_from: [private, lab]", "reachable_from: [lab]")
-        .replace("vault:\n", "exposure:\n  services: [books]\nvault:\n");
+        .replace("vault:\n", "exposure:\n  apps: [books]\nvault:\n");
     let (directory, _) = prepared("clients", &source);
     let (said, rest) = inside(&directory.0, ASKED_FROM);
     // 000: the connection closed with no answer, which is what `abort` is.
@@ -606,7 +606,7 @@ fn caddy_obtains_certificates_every_browser_trusts_by_acme() {
             "    port: 8081\n    reachable_from: [private, lab]\n",
             "    port: 8081\n    certificate: public\n    reachable_from: [lab]\n",
         )
-        .replace("vault:\n", "exposure:\n  services: [wiki]\nvault:\n");
+        .replace("vault:\n", "exposure:\n  apps: [wiki]\nvault:\n");
     let (directory, config) = prepared("acme", &source);
     let d = &directory.0;
     // Each certified as well as served, as the machine asks it.

@@ -318,7 +318,7 @@ fn confined(config: &Config) -> Vec<(&'static str, u32)> {
         daemons.push(("dnsmasq.service", RESOLVER_EXPOSURE));
     }
     // And the sites' server, where there are sites.
-    if config.domain.is_some() && config.services.iter().any(crate::schema::Service::site) {
+    if config.domain.is_some() && config.apps.iter().any(crate::schema::App::site) {
         daemons.push((CADDY, SITES_EXPOSURE));
     }
     daemons

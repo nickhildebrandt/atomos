@@ -55,7 +55,7 @@ each field:
 | `system.keyboard` | [keyboard](keyboard.md) | `/etc/default/keyboard`, `/etc/vconsole.conf` (a link) |
 | `system.locale` | [locale](locale.md) | `/etc/locale.conf`, `/etc/default/locale` (a link), and `/etc/locale.gen` for any locale but `C.UTF-8` |
 | `drivers: [wifi]`, `system.country` | [drivers](drivers.md) | `/etc/modprobe.d/90-atomos-wireless.conf` |
-| `services` | [systemd-unit](systemd-unit.md) | `/etc/systemd/system/<name>.service` |
+| `apps` | [systemd-unit](systemd-unit.md) | `/etc/systemd/system/<name>.service` |
 | `networks`, `dns` | [networks](networks.md), [dnsmasq](dnsmasq.md), [networkmanager](networkmanager.md) | `/etc/resolv.conf` on a machine that runs a network, `/etc/dnsmasq.d/*.conf`, `/etc/NetworkManager/conf.d/90-atomos.conf` |
 | `ssh` | [ssh](ssh.md), [systemd-unit](systemd-unit.md) | `/etc/ssh/sshd_config.d/10-atomos.conf`, and a drop-in for `sshd-keygen.service` |
 | `firewall`, and every image | [firewall](firewall.md) | `/etc/nftables.conf` |
@@ -120,7 +120,7 @@ the modules that call it, at the level where the system reads the file.
 
 All of these are in `crates/atomos-modules/tests/build.rs`. The claims that show
 the system read what this module wrote belong to its callers — for example
-`system:hostname/live` and `system:locale/live` (L3), `services:running/<name>`
+`system:hostname/live` and `system:locale/live` (L3), `apps:running/<name>`
 (L3), and the ruleset loading on the booted machine in the acceptance test (L4).
 
 ## Pitfalls

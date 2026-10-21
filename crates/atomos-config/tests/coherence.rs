@@ -2016,7 +2016,7 @@ fn svc(body: &str) -> String {
         "name: gw\nnetworks:\n  - name: private\n    role: provider\n    vlan: 40\n    \
          address: 192.168.10.1/24\n  - name: external\n    role: consumer\n    \
          address: dhcp\n    public: true\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n\
-         services:\n  - name: metrics\n    description: A thing\n    \
+         apps:\n  - name: metrics\n    description: A thing\n    \
          command: /usr/bin/thing\n{body}"
     )
 }
@@ -2025,7 +2025,7 @@ fn svc(body: &str) -> String {
 fn two_services_under_one_name_are_refused_naming_both() {
     let c = expect_contradiction(indoc! {"
         name: gw
-        services:
+        apps:
           - name: metrics
             description: One
             command: /usr/bin/one
@@ -2045,12 +2045,12 @@ fn an_isolated_service_that_also_asks_for_something_is_refused() {
     // isolated is one switch over several things, so it contradicts each of
     // them rather than quietly winning.
     for (body, field) in [
-        ("    isolated: true\n    port: 9100\n", "services.port"),
+        ("    isolated: true\n    port: 9100\n", "apps.port"),
         (
             "    isolated: true\n    port: 9100\n    reachable_from: [private]\n",
-            "services.port",
+            "apps.port",
         ),
-        ("    isolated: true\n    state: true\n", "services.state"),
+        ("    isolated: true\n    state: true\n", "apps.state"),
     ] {
         let c = expect_contradiction(&svc(body));
         assert_eq!(c.primary.field, field, "for {body:?}");
@@ -2067,7 +2067,7 @@ fn a_service_that_may_be_reached_has_to_say_on_which_port() {
     // The firewall opens a port, not a service. Without one there is nothing
     // to open and nothing to check afterwards.
     let c = expect_contradiction(&svc("    isolated: false\n    reachable_from: [private]\n"));
-    assert_eq!(c.primary.field, "services.reachable_from");
+    assert_eq!(c.primary.field, "apps.reachable_from");
     // The missing port has no line, so nothing is pointed at in its name.
     assert!(c.related.is_empty(), "{c}");
     assert!(c.primary.note.contains("no `port`"), "{}", c.primary.note);
@@ -2088,7 +2088,7 @@ fn a_service_reachable_from_the_public_network_is_refused_naming_both() {
     let c = expect_contradiction(&svc(
         "    isolated: false\n    port: 9100\n    reachable_from: [external]\n",
     ));
-    assert_eq!(c.primary.field, "services.reachable_from");
+    assert_eq!(c.primary.field, "apps.reachable_from");
     assert_eq!(c.related[0].field, "networks.public");
 }
 
@@ -2115,7 +2115,7 @@ fn state_in_memory_is_refused_with_a_subvolume_to_name() {
     // The writable layer is memory: a state directory on it is gone at the
     // next boot, which `state: true` reads as the opposite of.
     let c = expect_contradiction(&svc("    isolated: false\n    state: true\n"));
-    assert_eq!(c.primary.field, "services.state");
+    assert_eq!(c.primary.field, "apps.state");
     assert!(c.remedy.contains("`subvolume: metrics`"), "{}", c.remedy);
     assert!(
         c.remedy.contains("/var/lib/private/metrics"),
@@ -2142,7 +2142,7 @@ fn state_in_memory_is_refused_with_a_subvolume_to_name() {
 fn a_named_subvolume_is_one_declared_waiting_for_the_service() {
     // Nobody declares it.
     let c = expect_contradiction(&svc("    isolated: false\n    subvolume: metrics\n"));
-    assert_eq!(c.primary.field, "services.subvolume");
+    assert_eq!(c.primary.field, "apps.subvolume");
     assert!(c.remedy.contains("Declared: none"), "{}", c.remedy);
 
     // It has a mount of its own: one place says where it goes.
@@ -2190,14 +2190,14 @@ fn a_service_that_keeps_nothing_names_nothing_to_keep_it_on() {
         "{}{KEPT}",
         svc("    isolated: false\n    state: false\n    subvolume: metrics\n")
     ));
-    assert_eq!(c.primary.field, "services.state");
+    assert_eq!(c.primary.field, "apps.state");
 
     // Isolated is the same sentence as no state, and says so first.
     let c = expect_contradiction(&format!(
         "{}{KEPT}",
         svc("    isolated: true\n    subvolume: metrics\n")
     ));
-    assert_eq!(c.primary.field, "services.subvolume");
+    assert_eq!(c.primary.field, "apps.subvolume");
     assert!(c.problem.contains("isolated"), "{}", c.problem);
 }
 
@@ -2216,14 +2216,14 @@ fn an_isolated_service_that_names_a_network_is_refused_even_without_a_port() {
     // The three consequences of `isolated` are checked in the order a reader
     // would notice them, so each has to be reachable on its own.
     let c = expect_contradiction(&svc("    isolated: true\n    reachable_from: [private]\n"));
-    assert_eq!(c.primary.field, "services.reachable_from");
+    assert_eq!(c.primary.field, "apps.reachable_from");
 }
 
 #[test]
 fn a_service_reaching_for_a_network_in_a_file_with_none_says_so() {
     let c = expect_contradiction(indoc! {"
         name: gw
-        services:
+        apps:
           - name: metrics
             description: A thing
             command: /usr/bin/thing
@@ -2266,7 +2266,7 @@ fn a_site_without_a_domain_is_refused_with_both_ways_out() {
     let c = expect_contradiction(&svc(SITED));
     assert_eq!(
         (c.primary.field.as_str(), c.primary.location.line),
-        ("services.port", 18)
+        ("apps.port", 18)
     );
     assert!(c.problem.contains("metrics.<domain>"), "{}", c.problem);
     for way in ["`domain:`", "`proxied: false`"] {
@@ -2277,7 +2277,7 @@ fn a_site_without_a_domain_is_refused_with_both_ways_out() {
 #[test]
 fn a_site_needs_the_vault_its_ca_s_root_is_in() {
     let c = expect_contradiction(&format!("{}domain: office.example.com\n", svc(SITED)));
-    assert_eq!(c.primary.field, "services.port");
+    assert_eq!(c.primary.field, "apps.port");
     assert!(
         c.primary.note.contains("vault:ca_root"),
         "{}",
@@ -2293,7 +2293,7 @@ fn a_service_that_does_not_speak_http_keeps_its_port_and_needs_neither() {
 #[test]
 fn proxied_without_a_port_is_refused() {
     let c = expect_contradiction(&svc("    isolated: false\n    proxied: false\n"));
-    assert_eq!(c.primary.field, "services.proxied");
+    assert_eq!(c.primary.field, "apps.proxied");
     assert!(c.remedy.contains("the port it is about"), "{}", c.remedy);
 }
 
@@ -2308,7 +2308,7 @@ fn a_site_s_name_is_one_label_of_the_name_it_is_served_as() {
         )
     };
     let c = expect_contradiction(&named(64));
-    assert_eq!(c.primary.field, "services.name");
+    assert_eq!(c.primary.field, "apps.name");
     assert!(c.problem.contains("64 characters"), "{}", c.problem);
     accepts(&named(63));
     // Not a site, not a label: the service keeps its longer name.
@@ -2327,7 +2327,7 @@ fn two_sites(books: &str) -> String {
          role: provider\n    vlan: 40\n    address: 192.168.10.1/24\n  - name: lab\n    \
          role: provider\n    vlan: 50\n    address: 192.168.20.1/24\n  - name: office\n    \
          role: consumer\n    address: dhcp\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n\
-         services:\n  - name: wiki\n    description: The wiki\n    command: /usr/bin/wiki\n    \
+         apps:\n  - name: wiki\n    description: The wiki\n    command: /usr/bin/wiki\n    \
          isolated: false\n    port: 8080\n    reachable_from: [private, lab, office]\n  - \
          name: books\n    description: The books\n    command: /usr/bin/books\n    \
          isolated: false\n    port: 8081\n    reachable_from: [{books}]\nvault:\n  unlock: \
@@ -2342,12 +2342,12 @@ fn a_site_kept_from_a_network_whose_addresses_are_somebody_else_s_is_refused() {
     let c = expect_contradiction(&two_sites("private, lab"));
     assert_eq!(
         (c.primary.field.as_str(), c.primary.location.line),
-        ("services.reachable_from", 23)
+        ("apps.reachable_from", 23)
     );
     assert!(c.primary.note.contains("\"office\""), "{}", c.primary.note);
     assert_eq!(
         (c.related[0].field.as_str(), c.related[0].location.line),
-        ("services.port", 28)
+        ("apps.port", 28)
     );
     assert!(c.problem.contains("\"books\""), "{}", c.problem);
     // Reached from office like the wiki, and kept from what Caddy knows the
@@ -2360,7 +2360,7 @@ fn a_site_kept_from_a_network_whose_addresses_are_somebody_else_s_is_refused() {
 
 /// `body`'s service named in the exposure block.
 fn exposing(source: &str) -> String {
-    format!("{source}exposure:\n  services: [metrics]\n")
+    format!("{source}exposure:\n  apps: [metrics]\n")
 }
 
 #[test]
@@ -2372,18 +2372,18 @@ fn an_exposed_site_and_an_exposed_port_are_accepted() {
 #[test]
 fn the_exposure_block_names_a_service_on_a_port_of_a_machine_with_a_public_network() {
     let c = expect_contradiction(&exposing(&site(SITED)).replace("[metrics]", "[shop]"));
-    assert_eq!(c.primary.field, "exposure.services");
+    assert_eq!(c.primary.field, "exposure.apps");
     assert!(c.remedy.contains("metrics"), "{}", c.remedy);
     let c = expect_contradiction(&exposing(&svc("    isolated: false\n")));
     assert_eq!(
         (c.primary.field.as_str(), c.related[0].field.as_str()),
-        ("exposure.services", "services.name")
+        ("exposure.apps", "apps.name")
     );
     assert!(c.remedy.contains("port"), "{}", c.remedy);
     let c = expect_contradiction(&exposing(&site(SITED)).replace("    public: true\n", ""));
     assert!(c.remedy.contains("`public: true`"), "{}", c.remedy);
     // A service file with none at all is told so.
-    let c = expect_contradiction("name: gw\nexposure:\n  services: [shop]\n");
+    let c = expect_contradiction("name: gw\nexposure:\n  apps: [shop]\n");
     assert!(
         c.remedy.contains("no services are declared"),
         "{}",
@@ -2393,15 +2393,15 @@ fn the_exposure_block_names_a_service_on_a_port_of_a_machine_with_a_public_netwo
 
 #[test]
 fn an_exposure_block_that_exposes_nothing_or_a_service_twice_is_refused() {
-    let invalid = expect_invalid(&format!("{}exposure:\n  services: []\n", site(SITED)));
-    assert_eq!(invalid.field, "exposure.services");
+    let invalid = expect_invalid(&format!("{}exposure:\n  apps: []\n", site(SITED)));
+    assert_eq!(invalid.field, "exposure.apps");
     assert!(
         invalid.problem.contains("exposes nothing"),
         "{}",
         invalid.problem
     );
     let invalid = expect_invalid(&format!(
-        "{}exposure:\n  services: [metrics, metrics]\n",
+        "{}exposure:\n  apps: [metrics, metrics]\n",
         site(SITED)
     ));
     assert!(invalid.problem.contains("twice"), "{}", invalid.problem);
@@ -2417,11 +2417,11 @@ fn exposed_wiki(wiki: &str, books: &str) -> String {
          role: provider\n    vlan: 50\n    address: 192.168.20.1/24\n  - name: office\n    \
          role: consumer\n    vlan: 60\n    address: dhcp\n  - name: external\n    \
          role: consumer\n    address: dhcp\n    public: true\ndns:\n  upstream: [9.9.9.9, \
-         149.112.112.112]\nservices:\n  - name: wiki\n    description: The wiki\n    \
+         149.112.112.112]\napps:\n  - name: wiki\n    description: The wiki\n    \
          command: /usr/bin/wiki\n    isolated: false\n    port: 8080\n    \
          reachable_from: [{wiki}]\n  - name: books\n    description: The books\n    \
          command: /usr/bin/books\n    isolated: false\n    port: 8081\n    \
-         reachable_from: [{books}]\nexposure:\n  services: [wiki]\nvault:\n  unlock: \
+         reachable_from: [{books}]\nexposure:\n  apps: [wiki]\nvault:\n  unlock: \
          passphrase\n"
     )
 }
@@ -2431,11 +2431,11 @@ fn a_site_kept_from_the_internet_is_refused_where_its_own_addresses_are_somebody
     // 443 is open to the internet for the wiki, so the books let in their
     // own networks' clients by their ranges -- and office's are not known.
     let c = expect_contradiction(&exposed_wiki("private, office", "office"));
-    assert_eq!(c.primary.field, "exposure.services");
+    assert_eq!(c.primary.field, "exposure.apps");
     assert!(c.primary.note.contains("\"wiki\""), "{}", c.primary.note);
     assert!(c.problem.contains("from the internet"), "{}", c.problem);
     assert!(c.problem.contains("\"office\""), "{}", c.problem);
-    assert_eq!(c.related[0].field, "services.port");
+    assert_eq!(c.related[0].field, "apps.port");
     // Its own networks' ranges known, it is told apart from the internet.
     accepts(&exposed_wiki("private, office", "lab"));
     accepts(&exposed_wiki("private", "private, lab"));
@@ -2458,13 +2458,13 @@ fn a_certificate_is_a_site_s_and_a_public_one_is_asked_for_from_the_internet() {
     let c = expect_contradiction(&svc(&format!(
         "{SITED}    proxied: false\n    certificate: public\n"
     )));
-    assert_eq!(c.primary.field, "services.certificate");
+    assert_eq!(c.primary.field, "apps.certificate");
     assert!(c.remedy.contains("take `certificate` out"), "{}", c.remedy);
     // Let's Encrypt asks from the internet, which needs a public network.
     let c = expect_contradiction(
         &site(&format!("{SITED}    certificate: public\n")).replace("    public: true\n", ""),
     );
-    assert_eq!(c.primary.field, "services.certificate");
+    assert_eq!(c.primary.field, "apps.certificate");
     assert!(c.remedy.contains("`public: true`"), "{}", c.remedy);
     // The internal CA's needs no internet.
     accepts(
@@ -2516,7 +2516,7 @@ fn a_service_is_refused_the_ports_the_machine_answers_on_itself() {
             "{SITED}  - name: other\n    description: Another\n    command: /usr/bin/other\n    \
              isolated: false\n    port: {port}\n    proxied: false\n"
         )));
-        assert_eq!(c.related[0].field, "services.port", "{port}");
+        assert_eq!(c.related[0].field, "apps.port", "{port}");
         assert!(c.problem.contains("Caddy"), "{}", c.problem);
         let c = expect_contradiction(&site(&SITED.replace("8080", &port.to_string())));
         assert!(c.related.is_empty(), "nothing but itself to point at: {c}");
@@ -2773,7 +2773,7 @@ fn a_kiosk_runs_as_a_declared_service_account() {
 fn a_service_that_runs_as_nobody_declared_is_refused() {
     let error = expect_contradiction(indoc! {"
         name: gw
-        services:
+        apps:
           - name: nightly
             description: Copies what matters
             command: /usr/local/bin/backup
@@ -2798,7 +2798,7 @@ fn a_service_naming_an_unknown_user_is_told_which_ones_exist() {
             service: true
           - name: metrics
             service: true
-        services:
+        apps:
           - name: nightly
             description: Copies what matters
             command: /usr/local/bin/backup
@@ -2820,7 +2820,7 @@ fn a_service_that_runs_as_a_person_is_refused() {
         name: gw
         users:
           - name: ada
-        services:
+        apps:
           - name: nightly
             description: Copies what matters
             command: /usr/local/bin/backup
@@ -2839,7 +2839,7 @@ fn a_service_and_the_service_user_it_names_are_coherent() {
         users:
           - name: backups
             service: true
-        services:
+        apps:
           - name: nightly
             description: Copies what matters
             command: /usr/local/bin/backup
@@ -3315,7 +3315,7 @@ fn a_kiosk_waits_for_a_declared_service() {
         refused.problem
     );
     accepts(&waits(
-        "services:\n  - name: dashboard\n    description: The dashboard\n    command: \
+        "apps:\n  - name: dashboard\n    description: The dashboard\n    command: \
          /usr/bin/dashboard\n    isolated: true\n",
     ));
 }
@@ -3505,7 +3505,7 @@ fn a_virtual_machine_s_first_pool_makes_room_for_the_journal_and_the_runtime_vau
     );
     // And Caddy's, where a site is of Let's Encrypt's (Q-202).
     let site = format!(
-        "{dialled}domain: office.example.com\nservices:\n  - name: shop\n    description: A \
+        "{dialled}domain: office.example.com\napps:\n  - name: shop\n    description: A \
          thing\n    command: /usr/bin/thing\n    isolated: false\n    port: 8080\n    \
          certificate: public\n"
     )

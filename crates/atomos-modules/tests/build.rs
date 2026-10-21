@@ -450,7 +450,7 @@ fn what_installs_packages_is_what_reaches_the_package_module() {
     }
     // Nor a module that names the package modules only to be ordered after
     // them -- `apt::ID` in its `after` list runs none of their code.
-    for writes_a_file in ["hostname", "timezone", "system-file", "files", "services"] {
+    for writes_a_file in ["hostname", "timezone", "system-file", "files", "apps"] {
         assert!(
             !installing.contains(&writes_a_file),
             "{writes_a_file} only writes a file: {installing:?}"
@@ -467,7 +467,7 @@ fn a_declared_service_becomes_a_unit_with_the_baseline_in_it() {
     let mut workspace = Workspace::new();
     let report = build(
         &mut workspace,
-        "name: gw\nservices:\n  - name: metrics\n    description: A thing\n    \
+        "name: gw\napps:\n  - name: metrics\n    description: A thing\n    \
          command: /usr/bin/thing --flag\n    isolated: false\n    subvolume: metrics\n\
          storage:\n  pools:\n    - name: data\n      disks: 1\n      enforce_integrity: false\n      \
          subvolumes:\n        - name: metrics\n",
@@ -511,7 +511,7 @@ fn a_service_on_a_port_below_1024_may_bind_it_and_no_other_may() {
     build(
         &mut workspace,
         "name: gw\nnetworks:\n  - name: office\n    role: consumer\n    \
-         address: dhcp\nservices:\n  - name: directory\n    description: LDAP\n    \
+         address: dhcp\napps:\n  - name: directory\n    description: LDAP\n    \
          command: /usr/bin/directory\n    isolated: false\n    port: 389\n    \
          proxied: false\n    reachable_from: [office]\n  - name: metrics\n    \
          description: Numbers\n    command: /usr/bin/numbers\n    isolated: false\n    \
@@ -540,7 +540,7 @@ fn one_switch_in_the_configuration_decides_three_things_in_the_unit() {
     let mut workspace = Workspace::new();
     build(
         &mut workspace,
-        "name: gw\nservices:\n  - name: once\n    description: A thing\n    \
+        "name: gw\napps:\n  - name: once\n    description: A thing\n    \
          command: /usr/bin/thing\n    isolated: true\n",
     );
 
@@ -555,7 +555,7 @@ fn two_services_are_two_units_and_two_steps() {
     let mut workspace = Workspace::new();
     let report = build(
         &mut workspace,
-        "name: gw\nservices:\n  - name: one\n    description: One\n    \
+        "name: gw\napps:\n  - name: one\n    description: One\n    \
          command: /usr/bin/one\n    isolated: true\n  - name: two\n    description: Two\n    \
          command: /usr/bin/two\n    isolated: true\n",
     );
@@ -590,13 +590,13 @@ fn a_service_step_without_what_it_needs_is_refused() {
 
     let mut workspace = Workspace::new();
     for missing in ["name", "command", "description"] {
-        let mut step = Step::new("services", "run something")
+        let mut step = Step::new("apps", "run something")
             .with("name", "thing")
             .with("command", "/usr/bin/thing")
             .with("description", "A thing");
         step.inputs.remove(missing);
 
-        let Err(error) = atomos_modules::services::Services.run(
+        let Err(error) = atomos_modules::apps::Apps.run(
             &step,
             &mut Build {
                 image: workspace.rootfs(),
@@ -756,7 +756,7 @@ fn a_step_says_where_it_was_asked_for_and_its_key_does_not() {
     let registry = atomos_modules::registry().expect("the standard library registers");
     let at_line = |blank_lines: usize| {
         let source = format!(
-            "name: gw\n{}services:\n  - name: metrics\n    description: A thing\n    \
+            "name: gw\n{}apps:\n  - name: metrics\n    description: A thing\n    \
              command: /usr/bin/thing\n    isolated: true\n",
             "\n".repeat(blank_lines)
         );
@@ -766,7 +766,7 @@ fn a_step_says_where_it_was_asked_for_and_its_key_does_not() {
     let service = |plan: &plan::Plan| {
         plan.steps
             .iter()
-            .find(|planned| planned.module == "services")
+            .find(|planned| planned.module == "apps")
             .expect("the service is a step")
             .clone()
     };
@@ -779,7 +779,7 @@ fn a_step_says_where_it_was_asked_for_and_its_key_does_not() {
             declared.at.line,
             declared.at.column
         ),
-        ("services", 3, 11)
+        ("apps", 3, 11)
     );
     assert_eq!(far.step.declared.as_ref().map(|d| d.at.line), Some(7));
     assert_eq!(near.key, far.key, "the same work, wherever it is written");

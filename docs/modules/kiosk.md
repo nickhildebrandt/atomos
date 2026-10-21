@@ -42,7 +42,7 @@ atomos's own (§12a).
 | `kiosk.command` | list of words | — | this or `url` | An application: its program by its absolute path, then its arguments, run as written — no shell, no `PATH` lookup. Installed with `packages`, put there with `files`. A word with a control character is refused, and so is a program whose path ends in a backslash: the unit's description names it, and systemd would join the next line onto that one |
 | `kiosk.display` | `weston` or `console` | `weston` | no | What it is shown on: Weston's kiosk shell, or the first console with no display server, for a command that draws in text. A page needs Weston |
 | `kiosk.user` | account name | — | always | The account the kiosk runs as. **A requirement**: it has to be declared under `users`, and as a service account (`service: true`) — the kiosk is shown to whoever walks past, so the account it runs as has no password, shell, home or key that would let somebody in as it. Refused otherwise, at this field, naming the service accounts there are |
-| `kiosk.service` | service name | none | no | The service on this machine that serves what it shows — a page on `localhost`, say: a reference to `services`, which the kiosk wants and starts after |
+| `kiosk.service` | service name | none | no | The service on this machine that serves what it shows — a page on `localhost`, say: a reference to `apps`, which the kiosk wants and starts after |
 
 Absent, the machine shows nothing of its own accord.
 
