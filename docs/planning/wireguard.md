@@ -53,14 +53,16 @@ prober becomes a peer to ask what only a peer can (Q-159).
    the machine at its `domain`, else its fixed public address, else refused;
    the network alone through the tunnel; a keepalive. WireGuard's own tools
    read it in an oracle: `wg-quick` strips it, the kernel's interface takes
-   it, and says the keys, the endpoint and the network back. A whole tunnel
-   per peer is Q-197's.
+   it, and says the keys, the endpoint and the network back. A split tunnel
+   carries every network a route takes the device to; a whole one, with
+   `tunnel: full`, everything, refused without a way out (Q-197).
 6. **The claims.** The interface up, with its address and its port; each peer
    configured and routed to through the tunnel; beside a wire, the wire
    answering for the peers and for nothing else — built, asked on the machine
    and, as a host on the wire asks, by the prober. Asked by the prober
    as a peer from the public network: a handshake and a connection through the
-   tunnel — with which peer's key is Q-159.
+   tunnel — built for each device whose pair the build made, with the file it
+   was handed (Q-159, `wireguard:joined`, `wireguard:out`).
 
 ## Not here
 

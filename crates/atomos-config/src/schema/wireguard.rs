@@ -65,6 +65,28 @@ pub struct Peer {
 
     /// Its key: the public half, as `wg pubkey` prints it, or `generate`.
     pub key: Spanned<String>,
+
+    /// What it sends through the tunnel: the network alone, unless written
+    /// (Q-158, Q-197).
+    #[serde(default)]
+    pub tunnel: Option<Spanned<Tunnel>>,
+
+    /// The public half of the pair the build made, where its key is
+    /// `generate` and the build has made it: never written in a file, put
+    /// here before the configuration is bound, as the profile and the claims
+    /// name a peer by its key.
+    #[serde(skip)]
+    pub made: Option<String>,
+}
+
+/// What a peer sends through the tunnel.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Tunnel {
+    /// The network it joins, and nothing else.
+    Split,
+    /// Everything, the machine its way out (Q-197).
+    Full,
 }
 
 impl Peer {
@@ -72,6 +94,22 @@ impl Peer {
     #[must_use]
     pub fn generated(&self) -> bool {
         self.key.value == GENERATE
+    }
+
+    /// Its public half: the one written, or the one the build made --
+    /// `generate` itself where nothing was made, as `atomos validate` makes
+    /// nothing.
+    #[must_use]
+    pub fn public_key(&self) -> &str {
+        self.made.as_deref().unwrap_or(&self.key.value)
+    }
+
+    /// Whether everything it sends goes through the tunnel.
+    #[must_use]
+    pub fn whole_tunnel(&self) -> bool {
+        self.tunnel
+            .as_ref()
+            .is_some_and(|tunnel| tunnel.value == Tunnel::Full)
     }
 }
 

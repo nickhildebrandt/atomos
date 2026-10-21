@@ -420,6 +420,9 @@ pub(crate) fn not_from_here(kind: &str) -> Option<Answer> {
             "a site is audited as a client meets it, from a network, and not by reading its \
              configuration",
         ),
+        "joined" | "joined-out" => Answer::Elsewhere(
+            "a device joins as it does, from the internet, with the file it was handed",
+        ),
         "answers-for" | "answers-not-for" => Answer::Elsewhere(
             "who answers for an address is asked on the wire, as a host there asks for a \
              neighbour, and not of the machine's own tables",
@@ -1677,6 +1680,8 @@ mod tests {
             "ssh-audited",
             "trusted",
             "tls-audited",
+            "joined",
+            "joined-out",
             "answers-for",
             "answers-not-for",
             "file-matches-source",

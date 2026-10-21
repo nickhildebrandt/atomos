@@ -336,6 +336,7 @@ fn tested(
         Some(prober(&root, asked, &testd, output)?)
     };
     let authority = instance_root(asked.building.keys)?;
+    let devices = devices(asked.building.keys)?;
     let boot = Boot {
         path,
         display: &display,
@@ -344,7 +345,10 @@ fn tested(
         testd: &testd,
         shadow: shadow.as_ref(),
         prober: prober.as_ref(),
-        authority: authority.as_deref(),
+        keys: FromTheKeys {
+            authority: authority.as_deref(),
+            devices: devices.as_deref(),
+        },
         memory: asked.memory,
     };
 
@@ -407,6 +411,15 @@ fn tested(
         .with_context(|| format!("removing {}, which the test is done with", run.display()))
 }
 
+/// What the prober is handed from the keys directory: the instance's root,
+/// which it asks a site of the internal CA's by (Q-198), and the files of the
+/// devices it joins as (Q-159) -- each where the directory holds it.
+#[derive(Clone, Copy)]
+struct FromTheKeys<'a> {
+    authority: Option<&'a str>,
+    devices: Option<&'a str>,
+}
+
 /// What a boot of the image is made from: the image and what it carries,
 /// the daemon laid over it, the copy of its vault it opens, and the prober.
 struct Boot<'a> {
@@ -418,9 +431,8 @@ struct Boot<'a> {
     shadow: Option<&'a Shadow>,
     /// The prober's disk, and the UKI it is started from.
     prober: Option<&'a (PathBuf, Vec<u8>)>,
-    /// The instance's root, which the prober asks a site of the internal
-    /// CA's by, where the keys directory holds it (Q-198).
-    authority: Option<&'a str>,
+    /// What the prober is handed from the keys directory.
+    keys: FromTheKeys<'a>,
     memory: Option<u64>,
 }
 
@@ -494,7 +506,7 @@ impl Boot<'_> {
                     disk.as_path(),
                     started_from.as_path(),
                     carried.claims.as_str(),
-                    self.authority,
+                    self.keys,
                 )
             }),
             (&providers, self.memory, breaking),
@@ -526,6 +538,58 @@ fn instance_root(keys: Option<&PathBuf>) -> Result<Option<String>> {
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
         Err(error) => Err(error).with_context(|| format!("reading {}", file.display())),
     }
+}
+
+/// The devices whose files the build wrote into the keys directory `keys`
+/// (Q-158), as the prober joins as them (Q-159): a line for each, its
+/// network, its name, its address, its private half, the machine's public
+/// half, the port and what goes through the tunnel. None where there are no
+/// such files: what only a device asks is then not asked, and said so.
+fn devices(keys: Option<&PathBuf>) -> Result<Option<String>> {
+    use std::fmt::Write as _;
+
+    let Some(within) = keys.map(|keys| keys.join("wireguard")) else {
+        return Ok(None);
+    };
+    let Ok(peers) = std::fs::read_dir(&within) else {
+        return Ok(None);
+    };
+    let mut files = Vec::new();
+    for peer in peers {
+        let peer = peer.with_context(|| format!("reading {}", within.display()))?;
+        for file in std::fs::read_dir(peer.path())
+            .with_context(|| format!("reading {}", peer.path().display()))?
+        {
+            let file = file.with_context(|| format!("reading {}", peer.path().display()))?;
+            files.push((peer.file_name(), file.path()));
+        }
+    }
+    files.sort();
+    let mut lines = String::new();
+    for (peer, file) in files {
+        let (Some(network), Some(peer)) = (
+            file.file_name()
+                .and_then(|name| name.to_str())
+                .and_then(|name| name.strip_suffix(".conf")),
+            peer.to_str(),
+        ) else {
+            continue;
+        };
+        let text = std::fs::read_to_string(&file)
+            .with_context(|| format!("reading {}", file.display()))?;
+        let joining = atomos_engine::peers::read(&text).ok_or_else(|| {
+            anyhow!(
+                "{} is no file a device joins with, as the build writes one",
+                file.display()
+            )
+        })?;
+        let _ = writeln!(
+            lines,
+            "{network}\t{peer}\t{}\t{}\t{}\t{}\t{}",
+            joining.address, joining.private, joining.server, joining.port, joining.allowed
+        );
+    }
+    Ok((!lines.is_empty()).then_some(lines))
 }
 
 /// The copy of the image's vault the test opens (Q-170): from the vault
@@ -644,7 +708,7 @@ fn machines<'a>(
     carried: &'a Carried,
     run: &Path,
     (disk, started_from, vault): (&'a Path, Option<&'a Path>, Option<qemu::Opened<'a>>),
-    prober: Option<(&'a Path, &'a Path, &str, Option<&str>)>,
+    prober: Option<(&'a Path, &'a Path, &str, FromTheKeys<'_>)>,
     (providers, memory, asked): (&[(usize, atomos_pppoe::Concentrator)], Option<u64>, bool),
 ) -> Result<(qemu::Machine<'a>, Option<qemu::Machine<'a>>)> {
     let wire = |index: usize| run.join(format!("wire{index}.sock"));
@@ -701,7 +765,7 @@ fn machines<'a>(
             .map_err(|why| anyhow!(why))?,
     };
     let prober = match prober {
-        Some((disk, started_from, asking, authority)) => Some(qemu::Machine {
+        Some((disk, started_from, asking, keys)) => Some(qemu::Machine {
             name: "prober",
             disk,
             format: "qcow2",
@@ -719,7 +783,7 @@ fn machines<'a>(
                         .map_or_else(|| qemu::wire(&wire(index), true), str::to_owned),
                 })
                 .collect(),
-            handed: handed(run, carried, asking, authority)?,
+            handed: handed(run, carried, asking, keys)?,
             started_from: Some(qemu::Start {
                 disk: started_from,
                 slot: plan::start_slot(&[], PROBER_DISK_SLOT).map_err(|why| anyhow!(why))?,
@@ -1333,7 +1397,7 @@ fn handed(
     run: &Path,
     carried: &Carried,
     asking: &str,
-    authority: Option<&str>,
+    keys: FromTheKeys<'_>,
 ) -> Result<Vec<(&'static str, PathBuf)>> {
     let world = atomos_engine::world::signed(std::time::SystemTime::now(), &carried.clocks)
         .context("signing the world the prober serves")?;
@@ -1346,7 +1410,8 @@ fn handed(
         ("clock", world.clock),
     ]
     .into_iter()
-    .chain(authority.map(|root| ("authority", root.to_owned())))
+    .chain(keys.authority.map(|root| ("authority", root.to_owned())))
+    .chain(keys.devices.map(|devices| ("devices", devices.to_owned())))
     .map(|(name, text)| {
         let file = run.join(name);
         std::fs::write(&file, text).with_context(|| format!("writing {}", file.display()))?;

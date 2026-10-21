@@ -123,6 +123,17 @@ on a network SSH does not answer on, a route from the DMZ to the private
 network, an answer for an address nobody holds — and the prober has to fail
 all four: a checker that answered everything with yes would otherwise pass.
 
+**As a device** (Q-159): for each device whose file the build wrote into the
+keys directory, the prober makes its tunnel's interface on the side the
+internet is, as the file says -- at the machine's address there rather than
+the name it gives, which only the world's DNS could say -- moves it into a
+namespace of the device's own, and asks through it whether its handshake with
+the machine is made (`wireguard:joined`) and, for a whole tunnel, whether the
+world answers (`wireguard:out`). A network of its own that no wire is on is
+stood on through such a device's tunnel -- one whose tunnel is whole where
+there is one -- so that what is asked from the network is asked as a device
+there asks it.
+
 **`testssl.sh`** audits every site from the network a client meets it on
 (`tls-audited`, W5): about forty seconds a site against a Caddy beside it on
 the build machine.

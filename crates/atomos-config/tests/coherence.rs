@@ -3653,6 +3653,55 @@ fn a_generated_peer_needs_a_file_that_says_where_it_reaches_the_machine() {
 }
 
 #[test]
+fn a_whole_tunnel_needs_the_machine_as_its_way_out() {
+    // Q-197: a device that sends everything through the tunnel is routed to
+    // the public network -- by a route for its network, or for a group that
+    // lists it -- or it would reach nothing.
+    let whole = wireguard(
+        "key: generate",
+        "key: +/v8/f7/AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBk=",
+    )
+    .replace(
+        "key: AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\n",
+        "key: AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\n        tunnel: full\n",
+    )
+    .replace(
+        "users:\n  - name: nick\n",
+        "users:\n  - name: nick\nvault:\n  unlock: passphrase\n",
+    );
+    let nowhere = expect_contradiction(&whole);
+    assert_eq!(nowhere.primary.field, "wireguard.peers.tunnel");
+    assert!(
+        nowhere.problem.contains("from \"vpn\" to uplink"),
+        "{}",
+        nowhere.problem
+    );
+    let routed = |route: &str| format!("{whole}firewall:\n{route}");
+    accepts(&routed("  routes:\n    - from: vpn\n      to: uplink\n"));
+    // A route for a group the device is not in is no way out for it.
+    let grouped = |client: &str| {
+        routed(&format!(
+            "  groups:\n    - name: sensors\n      network: vpn\n      clients:\n        \
+             - ip: {client}\n  routes:\n    - from: vpn\n      to: uplink\n      only: \
+             [sensors]\n"
+        ))
+    };
+    accepts(&grouped("10.99.0.2"));
+    assert_eq!(
+        expect_contradiction(&grouped("10.99.0.3")).primary.field,
+        "wireguard.peers.tunnel"
+    );
+    // Said as anything else, refused, naming the two it may be.
+    let sideways = parse(
+        "gw.yaml",
+        &whole.replace("tunnel: full", "tunnel: sideways"),
+    )
+    .expect_err("refused")
+    .to_string();
+    assert!(sideways.contains("split, full"), "{sideways}");
+}
+
+#[test]
 fn two_tunnels_beside_wires_are_two_interfaces() {
     // Fifteen characters for an interface's name: the tunnel beside a
     // network is its first twelve and -wg, and two networks alike that far

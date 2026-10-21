@@ -6,7 +6,7 @@
 
 use super::{Anchor, ConfigError, Contradiction, Location, location};
 use crate::schema::networks::{mask, parse_cidr, parse_octets, parse_range};
-use crate::schema::wireguard::WireGuard;
+use crate::schema::wireguard::{Tunnel, WireGuard};
 use crate::schema::{Config, Network, Role};
 
 /// Check every access against the rest of the file.
@@ -20,10 +20,78 @@ pub(super) fn validate(path: &str, config: &Config) -> Result<(), ConfigError> {
         a_tunnel_has_no_wire(path, access, network)?;
         peers_sit_on_their_network(path, access, network)?;
         there_is_a_way_in(path, config, access)?;
+        a_whole_tunnel_has_a_way_out(path, config, access)?;
     }
     one_access_a_port(path, config)?;
     one_tunnel_an_interface(path, config)?;
     a_generated_peer_knows_where_to_reach(path, config)
+}
+
+/// A peer that sends everything through the tunnel (Q-197) has the machine
+/// as its way out: a route from its network to the public one that it is let
+/// along -- one for the whole network, or for a group it is a client of. A
+/// device told to send everything here with nowhere for it to go would reach
+/// nothing at all.
+fn a_whole_tunnel_has_a_way_out(
+    path: &str,
+    config: &Config,
+    access: &WireGuard,
+) -> Result<(), ConfigError> {
+    let Some((peer, tunnel)) = access.peers.value.iter().find_map(|peer| {
+        let tunnel = peer
+            .tunnel
+            .as_ref()
+            .filter(|tunnel| tunnel.value == Tunnel::Full)?;
+        (!way_out(config, &access.network.value, &peer.address.value)).then_some((peer, tunnel))
+    }) else {
+        return Ok(());
+    };
+    let public = config
+        .public_network()
+        .map_or("the public network", |network| network.name.value.as_str());
+    Err(Contradiction {
+        path: path.to_owned(),
+        problem: format!(
+            "{:?} is to send everything through the tunnel, and nothing routes it from {:?} to \
+             {public}",
+            peer.name.value, access.network.value
+        ),
+        primary: Anchor {
+            location: location(tunnel),
+            field: "wireguard.peers.tunnel".to_owned(),
+            note: "full: everything through the tunnel".to_owned(),
+        },
+        related: Vec::new(),
+        remedy: format!(
+            "route {:?} to {public} under `firewall.routes`, for the whole network or a group \
+             the device is a client of -- or take `tunnel: full` out, and the network alone goes \
+             through the tunnel",
+            access.network.value
+        ),
+    }
+    .at())
+}
+
+/// Whether a client at `address` on `network` is routed to the public network:
+/// by a route for the whole network, or for a group that lists it.
+fn way_out(config: &Config, network: &str, address: &str) -> bool {
+    let Some(public) = config.public_network() else {
+        return false;
+    };
+    config.firewall.routes.iter().any(|route| {
+        route.from.value == network
+            && route.to.value == public.name.value
+            && (route.only.is_empty()
+                || route.only.iter().any(|only| {
+                    config.firewall.groups.iter().any(|group| {
+                        group.name.value == only.value
+                            && group
+                                .clients
+                                .iter()
+                                .any(|client| client.ip.value == address)
+                    })
+                }))
+    })
 }
 
 /// A device whose pair the build makes is handed a file that says where it

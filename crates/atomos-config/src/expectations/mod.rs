@@ -350,6 +350,23 @@ pub enum Check {
     /// Asked from outside, as a client meets the site: what is served is what
     /// an auditor sees, not what a configuration says.
     TlsAudited(SiteFrom),
+    /// The device `peer` of the network `network`, as the prober stands
+    /// where it does with the file the build handed it (Q-159): its
+    /// handshake made with this machine, from the internet -- the machine
+    /// took its key, and its file names the machine's -- or, where `out`,
+    /// the world reached through the tunnel, this machine its way out
+    /// (Q-197).
+    ///
+    /// Asked from outside, as the device: what it gets with its own file is
+    /// what the machine lets in, and nothing the machine says of itself.
+    JoinedAs {
+        /// The network the device joins.
+        network: String,
+        /// The device, by its name.
+        peer: String,
+        /// Whether what is asked is the world, through the tunnel.
+        out: bool,
+    },
     /// Asked on a network's wire as a host there asks for a neighbour:
     /// whether this machine answers for `address` -- with the hardware
     /// address it answers for its own there -- or does not.

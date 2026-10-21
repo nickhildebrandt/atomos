@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The `WireGuard` peers whose key is `generate` (Q-158): their public halves
-//! put where the configuration says `generate`, before it is bound -- the
-//! profiles and the claims name a peer by its key -- and the file each device
+//! put beside the `generate` the configuration says, before it is bound --
+//! the profiles and the claims name a peer by its key -- and the file each device
 //! is handed, kept in the keys directory as `wireguard/<peer>/<network>.conf`:
 //! `wg-quick` names the tunnel after the file, fifteen characters at most,
 //! which a network's name always is and a peer's beside it need not be.
@@ -21,8 +21,8 @@ pub(crate) struct Handed {
     peer: String,
 }
 
-/// Every generated peer of `config`, its key now the public half `made`
-/// holds for it.
+/// Every generated peer of `config`, the public half `made` holds for it now
+/// its own.
 pub(crate) fn handed(config: &mut Config, made: &Material) -> Vec<Handed> {
     let publics: BTreeMap<&str, &str> = made
         .pairs()
@@ -41,7 +41,7 @@ pub(crate) fn handed(config: &mut Config, made: &Material) -> Vec<Handed> {
             let Some(public) = publics.get(name.as_str()) else {
                 continue;
             };
-            (*public).clone_into(&mut peer.key.value);
+            peer.made = Some((*public).to_owned());
             out.push(Handed {
                 network: network.clone(),
                 peer: peer.name.value.clone(),

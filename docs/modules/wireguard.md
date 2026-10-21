@@ -54,6 +54,7 @@ The block is the schema's
 | `wireguard.peers.name` | `a-z`, `0-9`, `-`, 1–32, a letter first | required | What the device is called in the build's files and in the claims |
 | `wireguard.peers.address` | IPv4 address | required | Its one address on the network: the one it may send from, and the one the network's rules know it by |
 | `wireguard.peers.key` | base64 public key, or `generate` | required | The device's public half as `wg pubkey` prints it; or `generate`, for a pair the build makes and a file it hands the device (Q-158) |
+| `wireguard.peers.tunnel` | `split` \| `full` | `split` | What the device sends through the tunnel: what its network reaches through the machine, or everything, the machine its way out (Q-197) -- which needs a route from its network to the public one it is let along, or is refused. For a device whose key is written, its own file is the device's to write; the machine's side is the route |
 
 The server's key is not a field. It is the vault's entry `wireguard_<network>`,
 made once by [`atomos vault wireguard`](../cli.md) — the private half into the
@@ -90,8 +91,13 @@ PersistentKeepalive = 25
   [`dyndns`](dyndns.md) keeps pointing here, else the public network's fixed
   address. A configuration with neither, and a device whose key is
   `generate`, is refused at that key: the file would lead nowhere.
-- **Split**: the network the device joins goes through the tunnel, and
-  nothing else (Q-158).
+- **Split**: the network the device joins goes through the tunnel, and every
+  network a route takes it to but the internet -- what it reaches through the
+  machine -- and nothing else (Q-158).
+- **Whole**, where the peer says `tunnel: full` (Q-197): `AllowedIPs =
+  0.0.0.0/0`, and `DNS =` the machine's address on the network, whose resolver
+  answers there; refused where nothing routes the device to the public
+  network.
 - **Kept open**: a keepalive every 25 seconds, so that a device behind
   somebody else's NAT is still reached from the network.
 - **Named after the network**: `wg-quick` names the tunnel after the file, in
@@ -227,6 +233,8 @@ interface — the network's, or `<network>-wg` beside a wire:
 | `wireguard:proxied/<network>` | L2 | Beside a wire: `/proc/sys/net/ipv4/conf/<network>/proxy_arp` is 1 |
 | `wireguard:answered_for/<network>/<name>` | L4 | Beside a wire, asked on it by [the prober](../planning/the-prober.md) as a host there asks for a neighbour: the peer's address is answered with the hardware address the machine answers for its own |
 | `wireguard:answers_for_peers_alone/<network>` | L4 | Beside a wire, asked on it: the lowest address nobody the configuration knows holds — not the machine's, a peer's, a firewall client's or the pool's — is not answered by the machine |
+| `wireguard:joined/<network>/<name>` | L4 | For a device whose pair the build made, asked by [the prober](../planning/the-prober.md) as that device, from the internet, with the file the build handed it (Q-159): a handshake with the machine is made, afresh each time it is asked -- the machine took its key, and its file names the machine's. A handshake rather than an echo, which the firewall does not answer. Broken by taking the device off the machine's tunnel |
+| `wireguard:out/<network>/<name>` | L4 | For such a device that says `tunnel: full` (Q-197): the world answers through the tunnel, the machine its way out. Broken as above |
 
 **Where they stand today.** The QEMU acceptance test that boots a vaulted
 machine (`a_virtual_machine_opens_its_vault_from_its_hypervisor`) makes the
@@ -236,10 +244,12 @@ claim above it can from inside on the running machine. The prober's gateway
 (`a_prober_asks_a_gateway_what_only_its_networks_can_answer`) has an access
 beside its private network's wire, and the prober asks the two L4 claims there.
 
-What is not asked yet: that a peer gets through — a handshake from the public
-network and a connection through the tunnel. That is the prober's, as a peer,
-in step 6 of [the plan](../planning/wireguard.md); how it comes by a peer's
-private key, which the image never holds, is asked in Q-159.
+What is not asked yet: that a peer whose key is written gets through. The
+prober joins as every device the build made a pair for, with the file it was
+handed (`wireguard:joined`); for a key the configuration writes, the private
+half is the device's, and neither the build nor the prober holds it. Borrowing
+it with `--peer`, or the test making a key of its own in its temporary image,
+is step 6 of [the plan](../planning/wireguard.md) (Q-159) and not built yet.
 
 ## Pitfalls
 

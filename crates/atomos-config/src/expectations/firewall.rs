@@ -701,8 +701,10 @@ fn core_services(config: &Config) -> Vec<Expectation> {
 
         // DHCP is not routed by anyone, so the only claim worth making is
         // about the network it would serve: it answers there when there is a
-        // pool to hand out, and does not when there is none.
-        out.push(match &served.dhcp {
+        // pool to hand out, and does not when there is none. A tunnel carries
+        // no broadcast, and so no DHCP: there is nothing on it to answer or
+        // not (Q-159).
+        let pooled_or_not = match &served.dhcp {
             Some(dhcp) => Expectation {
                 breaker: Breaker::OfItsKind,
                 id: format!("services:dhcp/{target}"),
@@ -725,7 +727,10 @@ fn core_services(config: &Config) -> Vec<Expectation> {
                     port: Port::udp(DHCP),
                 },
             },
-        });
+        };
+        if !config.is_tunnel(served) {
+            out.push(pooled_or_not);
+        }
 
         for (service, port) in CORE_SERVICES {
             for from in &config.networks {

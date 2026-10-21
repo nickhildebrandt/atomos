@@ -16,8 +16,10 @@
 //! peer as it reaches any other.
 //!
 //! Whether the wire answers for the peers is asked on it, by the prober, as a
-//! host there asks for a neighbour. Whether a peer gets through, from the
-//! public network, is the prober's to ask as a peer (Q-159).
+//! host there asks for a neighbour. Whether a device gets through, from the
+//! public network, the prober asks as that device, with the file the build
+//! handed it -- where the build made its pair, which is the one file of a
+//! device's there is to have (Q-159).
 
 use super::{Breaker, Check, Expectation, Level, Origin, quoted, reassigned, unreachable};
 use crate::schema::Config;
@@ -30,7 +32,8 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     let mut out = Vec::new();
     for access in &config.wireguard {
         let device = config.tunnel_of(access);
-        out.extend(of_the_tunnel(access, &device));
+        out.extend(of_the_tunnel(config, access, &device));
+        out.extend(joined(access, &device));
         if device != access.network.value {
             out.extend(beside_the_wire(config, access, &device));
         }
@@ -39,19 +42,26 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
 }
 
 /// What `wg` and the kernel answer about an access's tunnel, `device`.
-fn of_the_tunnel(access: &WireGuard, device: &str) -> Vec<Expectation> {
+fn of_the_tunnel(config: &Config, access: &WireGuard, device: &str) -> Vec<Expectation> {
     let network = &access.network.value;
     let port = access.port_or_default();
+    // Another port for a moment: one no access answers on, as the kernel lets
+    // two tunnels have none in common.
+    let other = (1..=u16::MAX)
+        .map(|step| port.wrapping_add(step).max(1))
+        .find(|candidate| {
+            !config
+                .wireguard
+                .iter()
+                .any(|access| access.port_or_default() == *candidate)
+        })
+        .unwrap_or(port);
     let joined = Origin::declared("wireguard.network", access.network.defined.line());
     let mut out = Vec::new();
     out.push(Expectation {
         // Another port for a moment, and the one it was.
         breaker: Breaker::Commands {
-            breaks: format!(
-                "wg set {} listen-port {}",
-                quoted(device),
-                if port == 65535 { 65534 } else { port + 1 }
-            ),
+            breaks: format!("wg set {} listen-port {other}", quoted(device)),
             mends: format!("wg set {} listen-port {port}", quoted(device)),
         },
         id: format!("wireguard:listens/{network}"),
@@ -90,7 +100,7 @@ fn of_the_tunnel(access: &WireGuard, device: &str) -> Vec<Expectation> {
                 breaks: format!(
                     "wg set {} peer {} remove",
                     quoted(device),
-                    quoted(&peer.key.value)
+                    quoted(peer.public_key())
                 ),
                 mends: again(device),
             },
@@ -101,7 +111,7 @@ fn of_the_tunnel(access: &WireGuard, device: &str) -> Vec<Expectation> {
             // line, so that 10.99.0.2/3 cannot pass on 10.99.0.2/32.
             check: Check::CommandOutputContains {
                 argv: wg(device, "allowed-ips"),
-                needle: format!("{}\t{address}/32\n", peer.key.value),
+                needle: format!("{}\t{address}/32\n", peer.public_key()),
             },
         });
         out.push(Expectation {
@@ -129,6 +139,50 @@ fn of_the_tunnel(access: &WireGuard, device: &str) -> Vec<Expectation> {
             content: "2".to_owned(),
         },
     });
+    out
+}
+
+/// What the prober asks as each device whose pair the build made, with the
+/// file it was handed (Q-159): that it joins, and -- where it sends
+/// everything through the tunnel -- that it reaches the world, this machine
+/// its way out (Q-197). Broken by taking the device off the tunnel `device`.
+fn joined(access: &WireGuard, device: &str) -> Vec<Expectation> {
+    let network = &access.network.value;
+    let mut out = Vec::new();
+    for peer in access.peers.value.iter().filter(|peer| peer.generated()) {
+        let breaker = Breaker::Commands {
+            breaks: format!(
+                "wg set {} peer {} remove",
+                quoted(device),
+                quoted(peer.public_key())
+            ),
+            mends: again(device),
+        };
+        out.push(Expectation {
+            breaker: breaker.clone(),
+            id: format!("wireguard:joined/{network}/{}", peer.name.value),
+            level: Level::Four,
+            origin: Origin::declared("wireguard.peers.key", peer.key.defined.line()),
+            check: Check::JoinedAs {
+                network: network.clone(),
+                peer: peer.name.value.clone(),
+                out: false,
+            },
+        });
+        if let Some(tunnel) = peer.tunnel.as_ref().filter(|_| peer.whole_tunnel()) {
+            out.push(Expectation {
+                breaker,
+                id: format!("wireguard:out/{network}/{}", peer.name.value),
+                level: Level::Four,
+                origin: Origin::declared("wireguard.peers.tunnel", tunnel.defined.line()),
+                check: Check::JoinedAs {
+                    network: network.clone(),
+                    peer: peer.name.value.clone(),
+                    out: true,
+                },
+            });
+        }
+    }
     out
 }
 

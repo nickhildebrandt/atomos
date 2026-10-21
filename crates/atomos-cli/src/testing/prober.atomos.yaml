@@ -13,6 +13,8 @@ packages:
   - ssh-audit
   # What audits a site as a client meets it (W5).
   - testssl.sh
+  # What a device joins a WireGuard network with (Q-159).
+  - wireguard-tools
   - busybox
   - iproute2
   # The world's ACME server (Q-202): Pebble, Let's Encrypt's own test server,

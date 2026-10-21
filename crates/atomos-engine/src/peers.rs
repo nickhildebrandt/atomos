@@ -10,9 +10,13 @@
 //! keeps pointing here, else the public network's fixed address; a
 //! configuration with neither is refused before anything is built.
 //!
-//! **Split**: the network the device joins goes through the tunnel, and
-//! nothing else -- a sensor that sends its readings home is not a device
-//! whose every connection has to cross the office.
+//! **Split**: the network the device joins goes through the tunnel, and every
+//! network the configuration routes it to but the internet -- what the
+//! device reaches through the machine -- and nothing else: a sensor that
+//! sends its readings home is not a device whose every connection has to
+//! cross the office. **Whole**, where the peer
+//! says `tunnel: full` (Q-197): everything, the machine its way out, and the
+//! names it asks asked of the machine, whose resolver answers on the network.
 //!
 //! **Kept open**: a keepalive every 25 seconds, so that a device behind
 //! somebody else's NAT is still reachable from the network when it has said
@@ -45,6 +49,22 @@ pub fn file(
         .find(|network| network.name.value == access.network.value)?;
     let joined = subnet(&network.address.value)?;
     let machine = &config.name.value;
+    let (through, names) = if peer.whole_tunnel() {
+        let resolver = network.address.value.split('/').next()?;
+        (
+            "# Everything goes through the tunnel (Q-197).\nAllowedIPs = 0.0.0.0/0\n".to_owned(),
+            format!("DNS = {resolver}\n"),
+        )
+    } else {
+        (
+            format!(
+                "# What the network reaches through the machine goes through the tunnel.\n\
+                 AllowedIPs = {}\n",
+                reached(config, &access.network.value, joined).join(", ")
+            ),
+            String::new(),
+        )
+    };
     Some(format!(
         "# Written by atomos for the device {device} on the network {name} of\n\
          # {machine} (Q-158): its WireGuard configuration, as wg-quick and every\n\
@@ -54,13 +74,13 @@ pub fn file(
          [Interface]\n\
          PrivateKey = {private}\n\
          Address = {address}/32\n\
+         {names}\
          \n\
          [Peer]\n\
          # {machine}, where it is reached from the internet.\n\
          PublicKey = {server}\n\
          Endpoint = {endpoint}:{port}\n\
-         # The network alone goes through the tunnel.\n\
-         AllowedIPs = {joined}\n\
+         {through}\
          # Said every {KEEPALIVE} seconds, so that the device is reached behind a NAT.\n\
          PersistentKeepalive = {KEEPALIVE}\n",
         device = peer.name.value,
@@ -72,9 +92,79 @@ pub fn file(
     ))
 }
 
+/// What goes through a split tunnel from `network`, whose addresses are
+/// `joined`: those, and every network a route takes it to but the public one.
+fn reached(config: &Config, network: &str, joined: String) -> Vec<String> {
+    let public = config
+        .public_network()
+        .map(|public| public.name.value.as_str());
+    let mut out = vec![joined];
+    for route in config
+        .firewall
+        .routes
+        .iter()
+        .filter(|route| route.from.value == network && Some(route.to.value.as_str()) != public)
+    {
+        if let Some(to) = config
+            .networks
+            .iter()
+            .find(|declared| declared.name.value == route.to.value)
+            .and_then(|declared| subnet(&declared.address.value))
+            .filter(|to| !out.contains(to))
+        {
+            out.push(to);
+        }
+    }
+    out
+}
+
+/// What a device's file says it joins with, read back (Q-159): what the
+/// prober needs to stand where the device does, as the device would.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Joining {
+    /// The device's private half.
+    pub private: String,
+    /// Its address on the network, without a prefix.
+    pub address: String,
+    /// The machine's public half.
+    pub server: String,
+    /// The port the machine is reached on.
+    pub port: u16,
+    /// What goes through the tunnel: the network, or everything.
+    pub allowed: String,
+}
+
+/// A device's file read back: its `[Interface]`'s key and address, and its
+/// `[Peer]`'s key, port and what goes through -- None where any is missing,
+/// as in a file somebody else wrote.
+#[must_use]
+pub fn read(file: &str) -> Option<Joining> {
+    let mut section = "";
+    let mut fields = std::collections::BTreeMap::new();
+    for line in file.lines().map(str::trim) {
+        if line.starts_with('[') {
+            section = line;
+        } else if let Some((key, value)) = line.split_once('=') {
+            fields.insert((section, key.trim()), value.trim());
+        }
+    }
+    let field = |section: &str, key: &str| fields.get(&(section, key)).copied();
+    let (_, port) = field("[Peer]", "Endpoint")?.rsplit_once(':')?;
+    Some(Joining {
+        private: field("[Interface]", "PrivateKey")?.to_owned(),
+        address: field("[Interface]", "Address")?
+            .split('/')
+            .next()?
+            .to_owned(),
+        server: field("[Peer]", "PublicKey")?.to_owned(),
+        port: port.parse().ok()?,
+        allowed: field("[Peer]", "AllowedIPs")?.to_owned(),
+    })
+}
+
 #[cfg(test)]
 mod tests {
-    use super::file;
+    use super::{Joining, file, read};
 
     /// A gateway whose VPN is a network of its own, reached at its domain.
     const SOURCE: &str = "name: gw\ndomain: office.example.com\nnetworks:\n  - name: external\n    \
@@ -107,6 +197,40 @@ mod tests {
             assert!(written.contains(line), "{line:?} in:\n{written}");
         }
         assert!(written.starts_with("# Written by atomos for the device sensor-hall"));
+        // And what its network is routed to, but the internet.
+        let routed = atomos_config::parse(
+            "gw.yaml",
+            &SOURCE
+                .replace(
+                    "dns:\n",
+                    "  - name: lab\n    role: provider\n    vlan: 20\n    address: \
+                     192.168.20.1/24\ndns:\n",
+                )
+                .replace(
+                    "vault:\n",
+                    "firewall:\n  routes:\n    - from: vpn\n      to: lab\n    - from: vpn\n      \
+                     to: external\nvault:\n",
+                ),
+        )
+        .expect("parses");
+        let access = &routed.wireguard[0];
+        let through = file(&routed, access, &access.peers.value[0], "a", "b").expect("a file");
+        assert!(
+            through.contains("AllowedIPs = 10.99.0.0/24, 192.168.20.0/24\n"),
+            "{through}"
+        );
+        // Read back as it was written.
+        assert_eq!(
+            read(&written),
+            Some(Joining {
+                private: "cGVlcidzIHByaXZhdGUgaGFsZiwgMzIgYnl0ZXMhISE=".to_owned(),
+                address: "10.99.0.2".to_owned(),
+                server: "c2VydmVyJ3MgcHVibGljIGhhbGYsIDMyIGJ5dGVzISE=".to_owned(),
+                port: 51821,
+                allowed: "10.99.0.0/24".to_owned(),
+            })
+        );
+        assert_eq!(read(&written.replace("Endpoint", "Nowhere")), None);
         // Without a domain, at the public network's fixed address.
         let fixed = atomos_config::parse(
             "gw.yaml",
@@ -120,6 +244,33 @@ mod tests {
         assert!(
             written.contains("Endpoint = 203.0.113.7:51821\n"),
             "{written}"
+        );
+        // A whole tunnel: everything, and names asked of the machine.
+        let whole = atomos_config::parse(
+            "gw.yaml",
+            &SOURCE
+                .replace(
+                    "        key: generate\n",
+                    "        key: generate\n        tunnel: full\n",
+                )
+                .replace(
+                    "vault:\n",
+                    "firewall:\n  routes:\n    - from: vpn\n      to: external\nvault:\n",
+                ),
+        )
+        .expect("parses");
+        let access = &whole.wireguard[0];
+        let written = file(&whole, access, &access.peers.value[0], "a", "b").expect("a file");
+        for line in [
+            "Address = 10.99.0.2/32\nDNS = 10.99.0.1\n",
+            "AllowedIPs = 0.0.0.0/0\n",
+        ] {
+            assert!(written.contains(line), "{line:?} in:\n{written}");
+        }
+        assert!(!written.contains("10.99.0.0/24"), "{written}");
+        assert_eq!(
+            read(&written).map(|joining| joining.allowed).as_deref(),
+            Some("0.0.0.0/0")
         );
     }
 }

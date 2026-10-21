@@ -449,7 +449,7 @@ fn access(
             .peers
             .value
             .iter()
-            .map(|peer| (peer.key.value.clone(), peer.address.value.clone()))
+            .map(|peer| (peer.public_key().to_owned(), peer.address.value.clone()))
             .collect(),
     })
 }

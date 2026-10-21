@@ -4487,6 +4487,98 @@ fn sshd_answers_with_one_ed25519_host_key_where_the_machine_keeps_it() {
 }
 
 #[test]
+fn a_device_whose_pair_the_build_makes_is_claimed_joined_as_it_and_out_where_whole() {
+    // Q-159: the prober joins as the device, with the file it was handed;
+    // where the device sends everything through the tunnel (Q-197), it
+    // reaches the world too. A device whose key is written has no file of
+    // its own to join with, and nothing is claimed of it here.
+    let mut config = config(indoc! {"
+        name: gw
+        domain: office.example.com
+        networks:
+          - name: uplink
+            role: consumer
+            address: dhcp
+            public: true
+          - name: vpn
+            role: provider
+            address: 10.99.0.1/24
+        dns:
+          upstream: [9.9.9.9, 149.112.112.112]
+        firewall:
+          routes:
+            - from: vpn
+              to: uplink
+        vault:
+          unlock: passphrase
+        wireguard:
+          - network: vpn
+            peers:
+              - name: sensor-hall
+                address: 10.99.0.2
+                key: generate
+              - name: roaming
+                address: 10.99.0.3
+                key: generate
+                tunnel: full
+              - name: camera
+                address: 10.99.0.4
+                key: AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=
+    "});
+    // The key the build made, as the build puts it beside `generate`.
+    config.wireguard[0].peers.value[0].made =
+        Some("+/v8/f7/AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBk=".to_owned());
+    let claims = derive(&config);
+    let ids: BTreeSet<&str> = claims.iter().map(|claim| claim.id.as_str()).collect();
+    for id in [
+        "wireguard:joined/vpn/sensor-hall",
+        "wireguard:joined/vpn/roaming",
+        "wireguard:out/vpn/roaming",
+    ] {
+        assert!(ids.contains(id), "{id} in {ids:?}");
+    }
+    for id in [
+        "wireguard:out/vpn/sensor-hall",
+        "wireguard:joined/vpn/camera",
+        // A tunnel carries no broadcast, and so no DHCP to answer or not.
+        "services:dhcp_closed/vpn",
+    ] {
+        assert!(!ids.contains(id), "{id} in {ids:?}");
+    }
+    assert_eq!(
+        check_of(&claims, "wireguard:out/vpn/roaming"),
+        Check::JoinedAs {
+            network: "vpn".to_owned(),
+            peer: "roaming".to_owned(),
+            out: true,
+        }
+    );
+    let joined = claims
+        .iter()
+        .find(|claim| claim.id == "wireguard:joined/vpn/sensor-hall")
+        .expect("claimed");
+    assert_eq!(joined.level, Level::Four);
+    // Broken by taking the device off the tunnel, by the key it was made.
+    let Breaker::Commands { breaks, .. } = &joined.breaker else {
+        panic!("{joined:?}");
+    };
+    assert!(
+        breaks.contains("peer '+/v8/f7/AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBk=' remove"),
+        "{breaks}"
+    );
+    // And the machine lets it in by that key.
+    let Check::CommandOutputContains { needle, .. } =
+        check_of(&claims, "wireguard:peer/vpn/sensor-hall")
+    else {
+        panic!("a command");
+    };
+    assert_eq!(
+        needle,
+        "+/v8/f7/AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBk=\t10.99.0.2/32\n"
+    );
+}
+
+#[test]
 fn a_wireguard_network_of_its_own_is_claimed_as_wg_shows_it() {
     let config = config(indoc! {"
         name: gw
@@ -4577,6 +4669,56 @@ fn a_wireguard_network_of_its_own_is_claimed_as_wg_shows_it() {
             .iter()
             .any(|claim| claim.id.contains("uplink") && claim.id.starts_with("wireguard:"))
     );
+}
+
+#[test]
+fn a_tunnel_is_broken_by_moving_it_to_a_port_no_other_tunnel_listens_on() {
+    // The port after the vpn's is the office's: moved there, the vpn would
+    // fail to listen at all rather than listen where nobody looks, and the
+    // office's would be the tunnel the break took down.
+    let config = config(indoc! {"
+        name: gw
+        networks:
+          - name: uplink
+            role: consumer
+            address: dhcp
+            public: true
+          - name: vpn
+            role: provider
+            address: 10.99.0.1/24
+          - name: office
+            role: provider
+            address: 10.98.0.1/24
+        dns:
+          upstream: [9.9.9.9, 149.112.112.112]
+        users:
+          - name: nick
+        vault:
+          unlock: passphrase
+        wireguard:
+          - network: vpn
+            port: 51820
+            peers:
+              - name: sensor-hall
+                address: 10.99.0.2
+                key: AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=
+          - network: office
+            port: 51821
+            peers:
+              - name: laptop
+                address: 10.98.0.2
+                key: AQECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=
+    "});
+    let claims = derive(&config);
+    let listens = claims
+        .iter()
+        .find(|claim| claim.id == "wireguard:listens/vpn")
+        .expect("claimed");
+    let Breaker::Commands { breaks, mends } = &listens.breaker else {
+        panic!("commands");
+    };
+    assert_eq!(breaks, "wg set 'vpn' listen-port 51822");
+    assert_eq!(mends, "wg set 'vpn' listen-port 51820");
 }
 
 #[test]

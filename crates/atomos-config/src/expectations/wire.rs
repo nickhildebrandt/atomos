@@ -238,6 +238,8 @@ pub fn world_read(text: &str) -> Result<World, String> {
             [kind, _] if kind == "resolver" => {}
             [kind, server] if kind == "clock" => read.clocks.push(server.clone()),
             [kind, site] if kind == "acme" => read.acme.push(site.clone()),
+            // The prober's to stand where, as a device (Q-159).
+            [kind, _, _] if kind == "tunnel" => {}
             [kind, network, account, entry] if kind == "provider" => {
                 read.providers.push(Provider {
                     network: network.clone(),
@@ -260,7 +262,7 @@ pub fn world_read(text: &str) -> Result<World, String> {
             _ => {
                 return Err(format!(
                     "line {}: neither a resolver, a provider, a clock, a site asking for a \
-                     certificate nor a vault",
+                     certificate, a tunnel nor a vault",
                     index + 1
                 ));
             }
@@ -277,7 +279,10 @@ pub fn world_read(text: &str) -> Result<World, String> {
 /// (Q-157); a line for each time server it keeps its clock from, where it has
 /// a way to one, `clock` and its name or address, which the prober stands
 /// for (Q-150); a line for each site of Let's Encrypt's, `acme` and its name,
-/// which the prober stands for Let's Encrypt for (Q-202); and, for a vault
+/// which the prober stands for Let's Encrypt for (Q-202); a line for each
+/// network of its own `WireGuard` makes, `tunnel`, its name and the
+/// machine's address on it, which the world joins through the tunnel and
+/// the prober stands on as a device does (Q-159); and, for a vault
 /// opened at boot, `vault` and how,
 /// `hypervisor` or `passphrase`: what its hypervisor or a person at its
 /// console hands it, which a test hands it instead (Q-170).
@@ -320,6 +325,17 @@ pub fn world(config: &Config) -> String {
             out.push_str(&escape(&site.site_name(&domain.value)));
             out.push('\n');
         }
+    }
+    for network in config
+        .networks
+        .iter()
+        .filter(|network| config.is_tunnel(network))
+    {
+        out.push_str("tunnel\t");
+        out.push_str(&escape(&network.name.value));
+        out.push('\t');
+        out.push_str(&escape(&network.address.value));
+        out.push('\n');
     }
     if let Some(way) = config
         .vault
@@ -416,6 +432,9 @@ fn check(check: &Check) -> Vec<String> {
         Check::DoesNotRouteFrom { from, to, port } => across("no-route", from, to, *port, None),
         Check::SshAudited { network, on } => two("ssh-audited", network, on),
         Check::Trusted(site) => from_outside("trusted", site),
+        Check::JoinedAs { network, peer, out } => {
+            two(if *out { "joined-out" } else { "joined" }, network, peer)
+        }
         Check::TlsAudited(site) => from_outside("tls-audited", site),
         Check::AnswersFor {
             network,
@@ -713,6 +732,24 @@ mod tests {
         for field in ["plain", "a\tb", "two\nlines", "back\\slash", "\\t"] {
             assert_eq!(super::unescape(&super::escape(field)), field);
         }
+    }
+
+    #[test]
+    fn a_network_of_its_own_wireguard_makes_is_a_tunnel_line_of_the_world() {
+        // Q-159: the world joins it through the tunnel, and the prober stands
+        // on it as a device does, at the machine's address there.
+        let config = crate::parse(
+            "gw.yaml",
+            "name: gw\nnetworks:\n  - name: uplink\n    role: consumer\n    address: dhcp\n    \
+             public: true\n  - name: vpn\n    role: provider\n    address: 10.99.0.1/24\ndns:\n  \
+             upstream: [9.9.9.9, 149.112.112.112]\nwireguard:\n  - network: vpn\n    peers:\n      - name: \
+             sensor-hall\n        address: 10.99.0.2\n        key: \
+             AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\nvault:\n  unlock: passphrase\n",
+        )
+        .expect("parses");
+        let world = super::world(&config);
+        assert!(world.contains("\ntunnel\tvpn\t10.99.0.1/24\n"), "{world}");
+        assert!(super::world_read(&world).is_ok(), "read back");
     }
 
     #[test]
@@ -1061,6 +1098,16 @@ mod tests {
             Check::SshAudited {
                 network: String::new(),
                 on: String::new(),
+            },
+            Check::JoinedAs {
+                network: String::new(),
+                peer: String::new(),
+                out: false,
+            },
+            Check::JoinedAs {
+                network: String::new(),
+                peer: String::new(),
+                out: true,
             },
             Check::AnswersFor {
                 network: String::new(),

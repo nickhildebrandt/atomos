@@ -2002,25 +2002,21 @@ fn a_virtual_machine_opens_its_vault_from_its_hypervisor() {
 /// The vaulted fixture as `atomos test` tests it, booted twice -- the second
 /// time to break what it claims (Q-239): the tunnel beside the office's wire,
 /// the program that keeps its domain, the session and the keyring, each
-/// mended again. Without the network of its own `WireGuard` makes: the prober
-/// is no peer of it yet, so what only a peer asks would not be asked (W7).
+/// mended again -- and the sensor on the network of its own `WireGuard`
+/// makes, which the prober joins as, with the file the build made it (Q-159).
 fn the_vaulted_machine_as_atomos_test_tests_it(at: &Path) {
-    let beside = vaulted(at, "beside.atomos.yaml", |fixture| {
-        assert!(
-            fixture.contains(VPN_NETWORK) && fixture.contains(VPN_ACCESS),
-            "the fixture's network of its own"
-        );
-        fixture.replace(VPN_NETWORK, "").replace(VPN_ACCESS, "")
-    });
+    let beside = vaulted(at, "beside.atomos.yaml", |fixture| fixture);
     let (said, passed) = atomos_test_told(&beside, at, &["--yes", "--break"], &[PASSPHRASE]);
     assert!(passed, "the claims did not all hold:\n{said}");
     assert!(said.contains("Breaking passed"), "{said}");
     // The site of the internal CA's, asked by the instance's root from the
     // keys directory beside the configuration (Q-198): trusted as a device
-    // that was given it trusts it, and audited with its chain.
+    // that was given it trusts it, and audited with its chain. And the
+    // sensor, joined from the internet with its own file.
     for claim in [
         "sites:trusted/wiki/from/office",
         "sites:audited/wiki/from/office",
+        "wireguard:joined/vpn/sensor-hall",
     ] {
         assert!(
             said.contains(&format!("\u{2713} {claim} [")),
@@ -2057,12 +2053,6 @@ fn the_sensor_is_handed_its_file(at: &Path) {
         .expect("the device's key");
     assert!(file.contains(&format!("PrivateKey = {}\n", private.trim())));
 }
-
-/// The vaulted fixture's own VPN network, and the access to it: taken out
-/// where the prober has to stand on every network.
-const VPN_NETWORK: &str = "  - name: vpn\n    role: provider\n    address: 10.99.0.1/24\n";
-const VPN_ACCESS: &str = "  - network: vpn\n    peers:\n      - name: sensor-hall\n        \
-                          address: 10.99.0.2\n        key: generate\n";
 
 /// A virtual machine that keeps its SSH host key in its vault.
 const KEPT_CONFIGURATION: &str = "tests/fixtures/kept.atomos.yaml";

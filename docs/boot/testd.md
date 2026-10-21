@@ -96,6 +96,7 @@ a carriage return is part of the field it is in.
 | `forwards-port` | from, to, `tcp/<port>` or `udp/<port>`, and — sent as a client of a group — its address and its hardware address or `-`; the claim is that a host on `to` answers at that port from `from`, through this machine — what a route narrowed to ports lets through |
 | `no-route` | from, to, and a port where only that port is meant: sent by a host on `from` that is in no group, which a route narrowed to groups does not let through there |
 | `ssh-audited` | network, the network whose address is audited; the claim is that `ssh-audit`, run from that network against this machine's SSH server, fails and warns about nothing |
+| `joined`, `joined-out` | the network, the device's name; the claim is that the prober, as that device -- its tunnel's interface made on the side the internet is, where the machine is reached, with the key, the machine's key and what goes through as the device's file says, and moved into a namespace of the device's own -- makes its handshake with the machine, which the machine's firewall lets no echo answer but WireGuard records; or, for `joined-out`, reaches the world's listener through the tunnel, the machine its way out |
 | `trusted` | network, the site's name, the network whose address is asked, `public` or `internal` -- whose certificate it is; the claim is that the site, asked for on 443 from that network as a browser asks, is served with a certificate for its name that chains to the root its clients trust: for a public site the world's -- in a test, the world's ACME server's -- and for an internal one the instance's, `authority`, which the prober was handed or else does not ask |
 | `tls-audited` | network, the site's name, the network whose address is audited, `public` or `internal` -- whose certificate it is; the claim is that `testssl.sh`, run from that network against the site on 443, finished and found nothing medium or worse but what the design answers for: no address to ask whether a certificate was revoked, which the internal CA's twelve-hour certificates and the world's ACME server's carry none of; the grade, which sums the findings up; and, for a site of the internal CA's where the prober was handed no `authority`, the chain of trust -- the machine's own `sites:serves` checks it against the vault's. A public site's chain is checked against the world's ACME root, an internal one's against the instance's where it was handed. A certificate about to end is not counted, as the expiry watch says when one is; one that has ended is |
 | `answers-for` | network, an address that is not this machine's; the claim is that a host on that network's wire asking for the address as a neighbour (ARP) is answered by this machine, with the hardware address it answers for its own there |
@@ -352,7 +353,8 @@ Handed another machine's claims, networks and wires through QEMU's firmware
 configuration device — `opt/org.atomos/claims`, `networks`, `wires`, `world`
 where the machine expects anything of it, `zone`, the world's names, and
 `authority`, the instance's root, where the test found one in the keys
-directory (Q-198) — the
+directory (Q-198), and `devices`, the files of the devices it joins as, where
+the build wrote any there (Q-159) — the
 daemon is [the prober](../planning/the-prober.md) as well, started by [`atomos
 test`](../cli.md#atomos-test-file) or by an acceptance test: after its own
 machine's report it stands on every wire, says so, and answers the kinds the
