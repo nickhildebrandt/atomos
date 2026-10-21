@@ -108,6 +108,7 @@ pub fn derive(config: &Config) -> Vec<Warning> {
             ),
         ));
     }
+    out.extend(databases_in_memory(config));
     // A raw disk of a machine that is not virtual holds its ESP alone, and
     // nobody may take it for an installed system (Q-085).
     if config.target_or_default() != Target::Vm && config.artefacts().contains(&Artefact::Raw) {
@@ -119,6 +120,30 @@ pub fn derive(config: &Config) -> Vec<Warning> {
         ));
     }
     out
+}
+
+/// Databases with nothing to keep them on (Q-172): the server runs, in
+/// memory, and every reboot begins with them empty.
+fn databases_in_memory(config: &Config) -> Option<Warning> {
+    let postgres = config
+        .postgres
+        .as_ref()
+        .filter(|_| config.postgres_pool().is_none())?;
+    let names: Vec<&str> = postgres
+        .value
+        .databases
+        .iter()
+        .map(|database| database.name.value.as_str())
+        .collect();
+    Some(Warning::new(
+        &warnings::DATABASES_IN_MEMORY,
+        format!(
+            "PostgreSQL keeps {} in memory (postgres, line {}), as this machine has no pool: \
+             every reboot begins with them empty, and what was written to them is gone",
+            names.join(", "),
+            postgres.defined.line()
+        ),
+    ))
 }
 
 /// The certificates of Let's Encrypt's nothing on the machine keeps, which

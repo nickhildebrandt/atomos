@@ -23,6 +23,7 @@ pub mod kiosk;
 pub mod mounts;
 pub mod networks;
 mod packages;
+pub mod postgres;
 pub mod sites;
 mod ssh;
 pub mod storage;
@@ -167,6 +168,11 @@ pub struct Config {
     /// (Q-135). Absent means it is kept by nobody here.
     #[serde(default)]
     pub dyndns: Option<dyndns::Dyndns>,
+
+    /// The machine's PostgreSQL and its databases (Q-141, Q-257). Absent
+    /// means none.
+    #[serde(default)]
+    pub postgres: Option<Spanned<postgres::Postgres>>,
 
     /// How the vault opens (Q-123). Required once anything references a
     /// secret, and meaningless before that.
@@ -321,6 +327,14 @@ impl Config {
             .flatten()
     }
 
+    /// The pool PostgreSQL keeps its data on, where it runs and the machine
+    /// has one: the first. None keeps it in memory (Q-172).
+    #[must_use]
+    pub fn postgres_pool(&self) -> Option<&storage::Pool> {
+        self.postgres.as_ref()?;
+        self.storage.as_ref()?.pools.first()
+    }
+
     /// How many days the journal keeps an entry.
     #[must_use]
     pub fn journal_keeps(&self) -> u32 {
@@ -460,6 +474,9 @@ impl Config {
         files::validate(path, &self.files)?;
         apps::validate(path, &self.apps)?;
         tests::validate(path, &self.tests)?;
+        if let Some(postgres) = &self.postgres {
+            postgres::validate(path, postgres)?;
+        }
         if let Some(exposure) = &self.exposure {
             exposure::validate(path, exposure)?;
         }

@@ -5479,3 +5479,45 @@ fn an_operators_process_is_found_by_the_name_the_kernel_keeps() {
     let _ = sleeping.kill();
     let _ = sleeping.wait();
 }
+
+#[test]
+fn postgres_is_asked_of_its_socket_and_each_database_of_its_owner() {
+    // Q-141, Q-257: what the server says over its socket, as its superuser.
+    let declared = "name: gw\nnetworks:\n  - name: lan\n    role: provider\n    vlan: 10\n    \
+                    address: 192.168.10.1/24\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n\
+                    postgres:\n  databases:\n    - name: wiki\n";
+    let claims = derive(&config(declared));
+    let claim = |id: &str| {
+        claims
+            .iter()
+            .find(|claim| claim.id == id)
+            .unwrap_or_else(|| panic!("{id} is claimed"))
+    };
+    let owned = claim("postgres:database/wiki");
+    assert_eq!(owned.origin.field, "postgres.databases.name");
+    let Check::CommandOutputContains { argv, needle } = &owned.check else {
+        panic!("{owned:?}");
+    };
+    assert_eq!(needle, "wiki_owner\n");
+    assert_eq!(&argv[..4], ["runuser", "-u", "postgres", "--"]);
+    assert!(
+        matches!(&owned.breaker, Breaker::Commands { breaks, mends }
+            if breaks.contains("RENAME TO wiki_broken") && mends.contains("RENAME TO wiki'")),
+        "{owned:?}"
+    );
+    assert!(matches!(
+        claim("postgres:no_port/lan").check,
+        Check::PortNotReachableFrom { .. }
+    ));
+    // Kept on no pool: nothing claims the data is mounted.
+    assert!(claims.iter().all(|claim| claim.id != "postgres:kept"));
+    for id in [
+        "postgres:installed",
+        "postgres:socket_only",
+        "postgres:peer_only",
+        "postgres:answers",
+        "postgres:closed/wiki",
+    ] {
+        claim(id);
+    }
+}

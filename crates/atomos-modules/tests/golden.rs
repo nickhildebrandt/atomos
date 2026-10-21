@@ -109,6 +109,21 @@ fn caddy() {
 }
 
 #[test]
+fn postgres() {
+    // Two databases on a machine with nothing to keep them on, and the same
+    // on one with a pool, which the server waits for.
+    let declared = "name: gw\npostgres:\n  databases:\n    - name: wiki\n    - name: shop\n\
+                    acknowledge:\n  - warning: databases-in-memory\n    because: a test \
+                    bench, which begins empty\n";
+    built(declared).golden("postgres", "postgres/in-memory");
+    let kept = "name: gw\ntarget: vm\npostgres:\n  databases:\n    - name: wiki\nstorage:\n  \
+                pools:\n    - name: data\n      disks: 1\n      enforce_integrity: false\n      \
+                subvolumes:\n        - name: srv\n          mount: /srv\nvm:\n  pools:\n    \
+                data: 1GiB\n";
+    built(kept).golden("postgres", "postgres/kept");
+}
+
+#[test]
 fn the_office_gateway() {
     // Everything the example declares: a router with a network of its own, an
     // uplink by PPPoE, SSH, accounts, a file copied, packages, the firewall

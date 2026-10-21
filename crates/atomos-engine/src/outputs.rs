@@ -318,6 +318,13 @@ fn layout<'a>(config: &Config, uki: &'a [u8]) -> Result<disk::Layout<'a>, Error>
                             .filter(|first| std::ptr::eq(*first, pool))
                             .map(|_| atomos_config::schema::sites::SUBVOLUME),
                     )
+                    // And PostgreSQL's, where it runs (Q-141).
+                    .chain(
+                        config
+                            .postgres_pool()
+                            .filter(|first| std::ptr::eq(*first, pool))
+                            .map(|_| atomos_config::schema::postgres::SUBVOLUME),
+                    )
                     .map(|name| atomos_image::btrfs::Subvolume {
                         name,
                         uuid: role(&format!("subvolume:{name}")),

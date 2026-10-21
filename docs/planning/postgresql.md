@@ -32,9 +32,22 @@ Read from the packages themselves (`postgresql-17` 17.11-0+deb13u1,
 - **The unit is unconfined**: no sandboxing directive at all, `Type=forking`,
   `OOMScoreAdjust=-900`, `TimeoutStartSec=0` while recovery runs.
 
+## What round 14 settles
+
+The block is the machine's -- `postgres: { databases: [...] }` -- and an app
+names the databases it uses, read and write or read (Q-257 a). The server is
+run by units of atomos's own, Debian's programs inside them (Q-257 d):
+`initdb` on the first boot that finds the data area empty, `postgres` under
+`Type=notify`, its configuration and its access file written by the build
+under `/etc/atomos/postgresql/`, and every line it says in the journal --
+Debian's `pg_ctlcluster` writes a log file, which the journal rule forbids.
+The data area is a subvolume of atomos's on the first pool, mounted at
+`/var/lib/postgresql`, as Caddy's is at `/var/lib/caddy`; without a pool it
+is in memory, and the build warns (Q-172).
+
 ## The order it is built in
 
-1. **The block and its check** — once Q-171 and Q-172 are answered.
+1. **The block and its check** — Q-171 and Q-172 answered; Q-257.
 2. **The module**: Debian's packages; no cluster in the image — the one the
    package's script makes is taken out again, as `ssh` takes out the host keys
    its script makes (§12a: generated, not shipped); the cluster's
@@ -56,6 +69,17 @@ Read from the packages themselves (`postgresql-17` 17.11-0+deb13u1,
    `max_connections` against what the machine has, with the root file system
    held in memory beside it (§17) — and the extensions and procedural
    languages no declared database needs, taken out.
+6. **The apps**: a connector role per app with the databases it lists, read
+   or read and write, `DATABASE_URL` and libpq's variables (Q-214), each
+   writing app working as the database's owner (Q-216).
+
+Steps 1 to 4 are *built* ([the module](../modules/postgres.md)), with these
+differences from the plan above: the server is run by a unit of atomos's own,
+under the baseline rather than a drop-in over Debian's, and its configuration
+is the build's under `/etc/atomos/postgresql/` (Q-257 d); an owner logs in as
+nobody, so step 4's "its owner connects" is the apps' to show, with step 6.
+Debian's `postgresql-17` depends on `libllvm19` for compiling queries at run
+time, which `jit = off` never uses and the package cannot leave out.
 
 ## Not here
 

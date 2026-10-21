@@ -67,6 +67,7 @@ accident — which is how ports get left open.
 | `wireguard` | list | **Built.** Accesses, each joining one network this machine runs: `network`, `port` (default 51820), and `peers` — `name`, `address`, `key` (the device's public key, or `generate`), `tunnel` (`split` by default, or `full`, which needs a way out) ([WireGuard](#wireguard-joins-a-network-it-never-makes-one)) |
 | `dyndns` | map | The instance's `domain` kept pointing at the public address: `protocol` (`dyndns2` or `rfc2136`), `server`, `username` and `password` for dyndns2 or `key_name` and `key` for rfc2136 — the secrets as `vault:` references — and, behind somebody else's NAT, `address_from` and `every` ([DynDNS](#dyndns-keeps-the-domain-pointing-at-the-machine)) |
 | `vault` | map | `unlock`: how the vault opens at boot — `passphrase`, `tpm` (an installation's) or `hypervisor` (a virtual machine's). Required once any field references a secret, or the machine has SSH and a pool, whose host key the vault keeps; refused without either ([how the vault opens](#how-the-vault-opens)) |
+| `postgres` | map | The machine's PostgreSQL: `databases`, each a `name`, owned by a role of its own that logs in as nobody, reached through the server's socket alone ([PostgreSQL](#postgresql-keeps-the-databases)) |
 | `kiosk` | map | What it shows — `url`, a page, with `allow` and `deny` for where it may and may not go besides its own origin, or `command`, any application — on which `display` (`weston`, the default, or `console`), as whom — `user`, a service account `users` declares, never root — and the `service` that serves it. Absent means the machine shows nothing of its own accord ([a kiosk](#a-kiosk-shows-one-thing)) |
 | `tests` | list | The operator's own tests (Q-186): each a `name` and one kind -- `command`, `file` (with `contains`), `directory`, `mount`, `unit`, `process`, `sysctl` (with `value`), `kernel`, `user`, and from outside, from the network `from` names, `port` (with `at`), `route` (with `port`), `ping`, `resolves` (with `at`, `address`, `dnssec`), `http` (with `at`, `status`, `contains`, `timeout`), `tls` (with `at`), `ntp`, `dhcp`, `exposed`, `encrypted`, `audit` (each with `at`) -- turned round by `not`, a command or a page limited by `timeout` ([your own tests](#where-your-own-assertions-fit)) |
 | `target` | `installation` \| `network_boot` \| `vm` | How the image reaches its machine. Defaults to `installation`; whether first-boot work is remembered follows from the pools ([pools decide](#pools-decide-what-the-first-boot-remembers)) |
@@ -804,6 +805,38 @@ through the tunnel (Q-158, [`wireguard`](../modules/wireguard.md#a-device-whose-
 is the network's name and `-wg`, so the first twelve characters of two joined
 networks' names differ; and a device whose key the build makes, handed its
 file.
+
+## PostgreSQL keeps the databases
+
+The `postgres` block declares the machine's databases (Q-141, Q-257):
+
+```yaml
+name: notes
+target: vm
+postgres:
+  databases:
+    - name: notes
+    - name: archive
+storage:
+  pools:
+    - name: data
+      disks: 1
+      enforce_integrity: false
+      subvolumes:
+        - name: srv
+          mount: /srv
+vm:
+  pools:
+    data: 4GiB
+```
+
+Debian's server serves them through its socket, `/run/postgresql`, and no
+port; whoever connects is the role of the account it runs as (`peer`). Each
+database is owned by `<name>_owner`, a role that logs in as nobody, and open
+to no other role; it is made at the first boot that lacks it, and never
+dropped. The data is kept on the first pool; a machine with none keeps it in
+memory, and the build warns (`databases-in-memory`). How an app is given a
+database is next ([the module](../modules/postgres.md)).
 
 ## DynDNS keeps the domain pointing at the machine
 

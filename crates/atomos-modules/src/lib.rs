@@ -39,6 +39,7 @@ pub mod memory;
 pub mod networkmanager;
 pub mod networks;
 pub mod packages;
+pub mod postgres;
 pub mod ssh;
 pub mod storage;
 pub mod systemd;
@@ -103,6 +104,7 @@ pub fn registry() -> Result<Registry, atomos_modulekit::registry::Error> {
     registry.add(Box::new(dyndns::Dyndns))?;
     registry.add(Box::new(keyring::Keyring))?;
     registry.add(Box::new(caddy::Caddy))?;
+    registry.add(Box::new(postgres::Postgres))?;
     Ok(registry)
 }
 

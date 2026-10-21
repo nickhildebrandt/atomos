@@ -2045,6 +2045,10 @@ stage_mechanism() {
         # keyring issues from the table the build writes, each claim held,
         # broken and mended, in a namespace of its own (Q-161).
         "atomos-modules:/usr/bin/caddy openssl python3 bash unshare:caddy_serves_every_site"
+        # What the PostgreSQL module writes, read by Debian's PostgreSQL itself in a
+        # directory of the test's own: the server started on its configuration, the
+        # databases declared twice (Q-141, Q-257).
+        "atomos-modules:/usr/lib/postgresql/17/bin/initdb /usr/lib/postgresql/17/bin/postgres /usr/lib/postgresql/17/bin/psql:postgresql_reads_what_the_build_writes"
         # And each site to the clients it is for, asked from an address of each
         # network and of the internet (Q-132).
         "atomos-modules:/usr/bin/caddy curl python3 ip unshare:caddy_keeps_each_site"

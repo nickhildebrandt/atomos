@@ -292,6 +292,17 @@ const ROWS: &[Row] = &[
         ]),
     },
     Row {
+        id: "postgres",
+        oracle: Tests(&[
+            "postgresql_reads_what_the_build_writes_and_declares_each_database",
+            "systemd_analyze_scores_the_server_under_its_ceiling",
+        ]),
+        scenario: Tests(&["atomos_test_opens_a_copy_of_the_vault_and_never_the_operator_s"]),
+        // The server stopped and a database renamed, and each asked back, by
+        // the breaking run of the machine that keeps its databases.
+        faults: Tests(&["atomos_test_opens_a_copy_of_the_vault_and_never_the_operator_s"]),
+    },
+    Row {
         id: "keyring",
         oracle: Tests(&[
             "debian_says_the_keyring_s_libraries_come_with_the_packages_its_module_installs",

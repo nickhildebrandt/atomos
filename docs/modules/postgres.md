@@ -1,0 +1,174 @@
+# postgres
+
+## Summary
+
+The machine's PostgreSQL ([Q-141](../planning/decided.md#q-141--postgresql),
+[Q-257](../QUESTIONS.md#q-257--how-the-postgresql-block-is-written-and-what-runs-it)):
+Debian's server and its programs, run by units of atomos's own, serving the
+databases the `postgres` block declares -- through its socket alone, to the
+account a client runs as, by `peer`. Each database is owned by a role of its
+own that logs in as nobody (Q-216), and open to no other role. The major moves
+with the Debian release: Debian 13 brings 17.
+
+What the build writes for it:
+
+- **Debian's `postgresql`**, installed, and its own unit, `postgresql.service`,
+  which runs every cluster through `pg_ctlcluster`, left disabled: that tool
+  writes the server's log to `/var/log/postgresql/`, a log file the journal
+  rule forbids ([§12](../../CONTRIBUTING.md)).
+- **What the package's maintainer scripts made in the build sandbox, taken
+  out again**: the cluster `pg_createcluster` made -- `/etc/postgresql/17`,
+  `/var/lib/postgresql/17`, `/var/log/postgresql` -- and the snakeoil key and
+  certificate `ssl-cert` made, with the link naming the certificate by its
+  hash: each would be the same in every image built from the configuration,
+  as the SSH host keys would ([§12a](../../CONTRIBUTING.md#12a-debians-packages-stay-debians)).
+- **The server's configuration**, whole, under `/etc/atomos/postgresql/`:
+  `postgresql.conf`, the access file `pg_hba.conf` and the ident file
+  `pg_ident.conf`. The server reads them where the build wrote them; the files
+  `initdb` writes into the data area are not read.
+- **`/usr/lib/atomos/postgresql-cluster`**, which the server's unit runs
+  before it: the data area of 17, `/var/lib/postgresql/17/main`, made by
+  `initdb` where none is -- the one thing a first boot makes that belongs
+  nowhere else (master prompt §14) -- and refused, with the server left
+  unstarted, where the data area of another major is there, naming both
+  (Q-141). The upgrade is designed when a Debian release brings one.
+- **`atomos-postgresql.service`**: `postgres` itself, as the account
+  `postgres` Debian's package makes, `Type=notify` -- up when the server says
+  so -- and stopped as PostgreSQL's own documentation writes its unit: its
+  fast shutdown, `SIGINT`, sent to the server alone, with as long as a
+  recovery takes to start and to stop. Every line it says goes to its
+  standard error, which the journal keeps.
+- **`atomos-postgresql-databases.service`**, a oneshot after it, and
+  `/usr/lib/atomos/postgresql-databases.sql`, which it runs as the server's
+  superuser over the socket: for each declared database, the role
+  `<database>_owner`, which logs in as nobody, and the database, owned by it
+  -- each made where it is missing, at every boot, and nothing ever dropped --
+  and every right of `PUBLIC` on the database taken away.
+
+Where the machine has a pool, the data area is a subvolume of its own on the
+first one, `atomos-postgresql`, mounted at `/var/lib/postgresql`
+([`storage`](storage.md)), which the server waits for. Where it has none, the
+data area is in memory, as the rest of the machine's state is, and every
+build says so: `databases-in-memory` (Q-172).
+
+## Parameters
+
+| Field | What it decides |
+| --- | --- |
+| `postgres.databases[].name` | A database, and its owner, `<name>_owner`. Letters, digits and `_`, a letter first, 57 characters at most -- what PostgreSQL takes without quoting, its owner's name too -- and not `postgres`, `template0` or `template1`, which PostgreSQL makes itself |
+
+The apps that use a database, and how they reach it -- `DATABASE_URL`,
+connector roles that read or write (Q-214) -- come next ([the
+plan](../planning/postgresql.md)).
+
+## Prerequisites
+
+- **A database at least**: a block with none is refused.
+- **A pool, to keep the data**: without one the databases are made empty at
+  every boot ([`databases-in-memory`](../warnings/databases-in-memory.md)).
+- **Debian 13**: the module knows each release's major, and refuses a release
+  it does not know rather than guess at its paths.
+- It declares [`system-file`](system-file.md), [`systemd-unit`](systemd-unit.md)
+  and [`apt`](apt.md), the conventions it writes through.
+
+## Declared ports
+
+None. The server listens on no address -- `listen_addresses = ''` -- and is
+reached through `/run/postgresql` alone (master prompt §20). The firewall
+opens nothing for it, and a claim from every network holds that 5432 answers
+nowhere.
+
+## Hardening
+
+**Both units are atomos's own, under the baseline** every unit of atomos's
+carries ([`systemd-unit`](systemd-unit.md)): no capability, `AF_UNIX` alone,
+`ProtectSystem=strict` with the data area as the service's state directory and
+`/run/postgresql` as its runtime directory, and `MemoryDenyWriteExecute`. For
+that the server compiles no query at run time -- `jit = off`, since compiling
+makes memory writable and then executable -- and looks for no huge pages,
+which the unit's view of `/proc` does not show. The superuser is `postgres`,
+by `peer`, which only the account `postgres` is: root reaches the server as
+nobody, and the claims ask it as `postgres`, through `runuser`. The server's
+unit scores 1.4 with `systemd-analyze security`, under a ceiling of 1.8: room
+for a systemd update moving a weight. An oracle holds the unit the build
+writes to it offline, and the running machine is asked the same.
+
+What PostgreSQL itself is cut to -- its memory against what the machine has,
+measured with `pgbench` on a booted machine, and the extensions and
+procedural languages no declared database needs -- is the plan's fifth step.
+
+## Tests
+
+| Claim | Level | What is asked |
+| --- | --- | --- |
+| `postgres:installed` | L1 | `/usr/lib/postgresql/17/bin/postgres` is there: the major the module took from the release is the one the image has |
+| `postgres:socket_only` | L1 | The configuration says `listen_addresses = ''`. Broken by its content replaced |
+| `postgres:peer_only` | L1 | Every line of the access file that is not a comment is `local all all peer`. Broken by a line that lets every host in by `trust` |
+| `postgres:answers` | L3 | The server answers over its socket, asked by its superuser. Broken by stopping it |
+| `postgres:database/<name>` | L3 | The database is there, owned by `<name>_owner`. Broken by renaming it |
+| `postgres:closed/<name>` | L3 | `PUBLIC` has no right on the database. Broken by giving it the right to connect |
+| `postgres:no_port/<network>` | L4 | 5432 does not answer from the network, asked by the prober. Broken by a listener there, ahead of atomos's rules |
+| `postgres:kept` | L3 | Where the machine has a pool: the data area's subvolume is mounted at `/var/lib/postgresql`. Not broken: the server holds it open |
+| `hardening:confined/atomos-postgresql.service`, `hardening:running/atomos-postgresql.service` | L3 | The server runs, under its ceiling |
+
+The module's tests, `crates/atomos-modules/tests/postgres.rs`:
+
+- **The oracle**, `postgresql_reads_what_the_build_writes_and_declares_each_database`:
+  the configuration, the access file and the declarations an in-process build
+  writes, given to Debian's own `initdb`, `postgres` and `psql` in a directory
+  of the test's own, as the account that runs the test. The server starts on
+  the configuration and listens on no address; the declarations run twice,
+  the second time changing nothing; each database is owned by its owner, no
+  owner logs in, and a role nobody granted anything has no right to connect.
+  The `mechanism` stage runs it. It found that the files every module writes
+  begin with a `#` comment, which SQL does not read: the declarations carry a
+  header of their own. And `systemd_analyze_scores_the_server_under_its_ceiling`:
+  the server's unit as the build writes it, scored offline.
+
+The golden copies are `tests/golden/postgres/`. On a booted machine, the kept
+machine of `atomos_test_opens_a_copy_of_the_vault_and_never_the_operator_s`
+declares a database on its pool: every claim above held, broken and mended.
+
+## Pitfalls
+
+**A database is made, never dropped**: one taken out of the block stays in the
+data area, with its owner, until somebody drops it by hand. The block says
+what must be there, not what must not.
+
+**Root is nobody to the server**: `psql` as root is refused, by `peer`, as no
+role is called `root`. `runuser -u postgres -- psql` is the superuser.
+
+**The data of another major is left alone**: an image of a later Debian
+release, booted on a pool with 17's data area, does not start the server and
+says so in the journal; nothing converts it.
+
+## Example
+
+```yaml
+name: notes
+target: vm
+
+postgres:
+  databases:
+    - name: notes
+    - name: archive
+
+storage:
+  pools:
+    - name: data
+      disks: 1
+      enforce_integrity: false
+      subvolumes:
+        - name: srv
+          mount: /srv
+
+vm:
+  pools:
+    data: 4GiB
+```
+
+## See also
+
+- [The plan](../planning/postgresql.md), and what round 14 settles there.
+- [`storage`](storage.md), which mounts the data area's subvolume.
+- [`databases-in-memory`](../warnings/databases-in-memory.md).

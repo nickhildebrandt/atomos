@@ -3322,6 +3322,26 @@ fn atomos_test_opens_a_copy_of_the_vault_and_never_the_operator_s() {
             said.contains("\u{2713} ssh:logs_in/root ["),
             "{unlock}: root did not log in:\n{said}"
         );
+        // And its database, on the pool: the server answers over its socket,
+        // the database is its owner's and nobody else's, and no port of
+        // PostgreSQL's answers from the network (Q-141, Q-257).
+        for claim in [
+            "postgres:installed",
+            "postgres:socket_only",
+            "postgres:peer_only",
+            "postgres:answers",
+            "postgres:database/notes",
+            "postgres:closed/notes",
+            "postgres:no_port/lan",
+            "postgres:kept",
+            "hardening:confined/atomos-postgresql.service",
+            "hardening:running/atomos-postgresql.service",
+        ] {
+            assert!(
+                said.contains(&format!("\u{2713} {claim} [")),
+                "{unlock}: {claim} did not hold:\n{said}"
+            );
+        }
         // And the operator's own tests, each asked once (Q-186).
         for test in [
             "hostname-written",

@@ -3677,3 +3677,46 @@ fn what_answers_what_speaks_tls_and_what_an_auditor_finds_are_asked_as_written()
         assert!(refused.problem.contains(said), "{block}: {refused:?}");
     }
 }
+
+// --- PostgreSQL (Q-141, Q-257) ---------------------------------------------
+
+#[test]
+fn a_database_is_named_as_postgresql_takes_a_name_and_once() {
+    let block = |databases: &str| format!("postgres:\n  databases:\n{databases}");
+    parse(
+        "test.yaml",
+        &with_preamble(&block("    - name: wiki\n    - name: shop_2\n")),
+    )
+    .expect("two databases, as the page writes them");
+    // Fifty-eight letters: and `_owner` makes sixty-four, past the
+    // sixty-three bytes PostgreSQL takes.
+    let long = format!("    - name: {}\n", "w".repeat(58));
+    for (databases, field, said) in [
+        ("    []\n", "postgres.databases", "no database"),
+        (
+            "    - name: Wiki\n",
+            "postgres.databases.name",
+            "not a name",
+        ),
+        (
+            "    - name: 2shop\n",
+            "postgres.databases.name",
+            "not a name",
+        ),
+        (long.as_str(), "postgres.databases.name", "not a name"),
+        (
+            "    - name: template1\n",
+            "postgres.databases.name",
+            "makes itself",
+        ),
+        (
+            "    - name: wiki\n    - name: wiki\n",
+            "postgres.databases.name",
+            "twice",
+        ),
+    ] {
+        let refused = expect_invalid(&block(databases));
+        assert_eq!(refused.field, field, "{databases}");
+        assert!(refused.problem.contains(said), "{databases}: {refused:?}");
+    }
+}

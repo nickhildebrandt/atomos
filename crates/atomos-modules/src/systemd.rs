@@ -78,6 +78,8 @@ pub struct Service {
     pub user: User,
     /// What it does when it stops.
     pub restart: Restart,
+    /// How it is told to stop.
+    pub stopped: Stopped,
     /// The directory it starts in, if it cares.
     pub working_directory: Option<String>,
     /// Variables it is started with.
@@ -301,6 +303,23 @@ pub struct Session {
     pub text: bool,
 }
 
+/// How a service is told to stop.
+///
+/// A closed list, as everything else here is: how a program wants to be
+/// stopped is the program's, and each way is decided once.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Stopped {
+    /// As systemd stops anything: `SIGTERM` to every process it has, and a
+    /// minute and a half before the rest.
+    AsAnything,
+    /// As a database server asks to be, as PostgreSQL's own documentation
+    /// writes its unit: its fast shutdown, `SIGINT`, sent to the server
+    /// alone, which stops its own processes -- its `SIGTERM` would wait for
+    /// every client to leave -- and as long as recovering what it wrote takes,
+    /// to start and to stop.
+    AsADatabase,
+}
+
 /// What happens when a service stops.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Restart {
@@ -437,6 +456,7 @@ impl Service {
             kind: Kind::Simple,
             user: User::Dynamic,
             restart: Restart::OnFailure,
+            stopped: Stopped::AsAnything,
             working_directory: None,
             environment: BTreeMap::new(),
             credentials: Vec::new(),
@@ -665,6 +685,11 @@ fn what_it_does(out: &mut String, service: &Service) {
         let _ = writeln!(out, "ExecStart={}", command_line(&service.start));
     }
     let _ = writeln!(out, "Restart={}", service.restart.directive());
+    if service.stopped == Stopped::AsADatabase {
+        for line in ["KillMode=mixed", "KillSignal=SIGINT", "TimeoutSec=infinity"] {
+            let _ = writeln!(out, "{line}");
+        }
+    }
 
     match &service.user {
         User::Dynamic => {

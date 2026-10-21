@@ -161,6 +161,10 @@ entries! {
     /// boot by a machine that keeps nothing (Q-202).
     CERTIFICATE_NOT_KEPT = "certificate-not-kept", Sense, true,
         "A site's certificate is asked for again at every boot";
+    /// PostgreSQL's databases on a machine with no pool, in memory and gone
+    /// at every reboot (Q-172).
+    DATABASES_IN_MEMORY = "databases-in-memory", Sense, true,
+        "PostgreSQL keeps its databases in memory, and loses them at every reboot";
     /// A site of Let's Encrypt's whose name public DNS does not have, as it
     /// told the build (Q-202).
     PUBLIC_NAME_UNKNOWN = "public-name-unknown", Sense, true,

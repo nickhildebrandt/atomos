@@ -67,6 +67,7 @@ them.
 | [`keyring`](keyring.md) | What `atomos-keyring`, the open vault on a running machine, needs of the image: the libraries it is linked against, from Debian | `vault` |
 | [`dyndns`](dyndns.md) | The instance's domain kept pointing at the machine's public address by `atomos-dyndns`: its settings, its unit given the secret by the keyring, and Debian's certificates where it speaks HTTPS | `dyndns` |
 | [`caddy`](caddy.md) | The sites: every service on a port served as `<name>.<domain>` on 443 by Debian's Caddy, 80 redirecting, with certificates of the internal CA the keyring gives it | `apps[].port`, `apps[].proxied`, `domain` |
+| [`postgres`](postgres.md) | Debian's PostgreSQL under units of atomos's own: through its socket alone, by `peer`, each declared database owned by a role that logs in as nobody, the data area made at the first boot on the first pool | `postgres.databases` |
 
 A base module has two faces and they are deliberately different sizes
 ([§5b](../../CONTRIBUTING.md)): what the configuration can say is small and what

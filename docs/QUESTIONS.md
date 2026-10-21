@@ -154,7 +154,7 @@ the number meaningful, because code comments and documents refer to them.
 | Q-138 | The ESP is max(5 GiB, 3 × 1.5 × the UKI + 2 × the configuration files on it); an update writes only where there is room; a start counts once `multi-user.target` is reached with no image unit failed. Supersedes Q-097. The size is built, for every disk a build writes; the rest comes with updates — [decided](planning/decided.md#q-138--the-esps-size-follows-the-uki-replaces-q-097) |
 | Q-139 | The installer: one screen per decision, networks to sockets by plugging in or chosen from a list, and `atomos install --settings <file>` beside it. Decided, not built — [decided](planning/decided.md#q-139--the-installer) |
 | Q-140 | Web apps run on Bun, its LTS or newest stable release pinned at build time; atomos fetches the packages from the lock file and the app's build runs without network. Decided, not built — [decided](planning/decided.md#q-140--web-apps-run-on-bun) — superseded by Q-166, Q-167 and Q-206 |
-| Q-141 | Debian's PostgreSQL, no `version` field; a cluster of another major is left alone and not started. Decided, not built — [decided](planning/decided.md#q-141--postgresql) — without a pool, Q-172 |
+| Q-141 | Debian's PostgreSQL, no `version` field; a cluster of another major is left alone and not started. **Built**: 17 on Debian 13, its data area made at the first boot on the first pool, another major's refused — [the module](modules/postgres.md) — without a pool, Q-172 |
 | Q-142 | A container's image is fetched at build time and carried in the UKI; the summary says what it costs. Decided, not built — [decided](planning/decided.md#q-142--container-images-are-in-the-uki) |
 | Q-143 | The socket writes additions only, kept on the first pool; it speaks Varlink; the group `atomos-admin` and root may use it. Decided, not built — [decided](planning/decided.md#q-143--the-socket-interface) — withdrawn by Q-173 |
 | Q-144 | A prober machine, one namespaced card per network, asks the claims only a network can answer: in the acceptance tests first, then in `build --test` and `atomos test`. Built in the acceptance tests — [the prober](planning/the-prober.md) — and as [`atomos test`](cli.md#atomos-test-file) (§15.9); the rest is [decided](planning/decided.md#q-144--the-prober) |
@@ -184,8 +184,8 @@ the number meaningful, because code comments and documents refer to them.
 | Q-168 | Each runtime's signing key fixed in atomos, its releases pinned in the lock file. Decided, not built — [decided](planning/decided.md#apps) |
 | Q-169 | The test CA only in the test image's trust store; the report says so. Built for the world's servers -- its clock, its ACME server and the domain's provider, each trusted in the test's layer alone; the report saying so is not built — [decided](planning/decided.md#the-test-foundation) |
 | Q-170 | A shadow test vault derived from the user's; the user's keys and secrets always tested. Built for the image under test — [the command](cli.md#a-vault) — and for the providers the test stands for: the PPPoE password, and the domain's password or key, which the prober is handed — [decided](planning/decided.md#keys) |
-| Q-171 | Answered by the PostgreSQL model of round 14. Decided, not built — [decided](planning/decided.md#postgresql) |
-| Q-172 | Without a pool PostgreSQL runs in memory, loudly warned. Decided, not built — [decided](planning/decided.md#postgresql) |
+| Q-171 | Answered by the PostgreSQL model of round 14, and Q-257. **Built for the databases**: `postgres: { databases }`, each owned by a role that logs in as nobody; the apps' connectors come next — [the module](modules/postgres.md) |
+| Q-172 | Without a pool PostgreSQL runs in memory, loudly warned. **Built**: `databases-in-memory` — [the warning](warnings/databases-in-memory.md) |
 | Q-173 | Void: the socket interface is withdrawn — [decided](planning/decided.md#the-principle) |
 | Q-174 | Void: the socket interface is withdrawn — [decided](planning/decided.md#the-principle) |
 | Q-175 | Root's Podman, `UserNS=auto` per container, hardened by systemd. Decided, not built — [decided](planning/decided.md#containers) |
@@ -1231,3 +1231,60 @@ c. **A block of its own**: `measured: { memory: 256MiB, ... }` -- which
 measurement on a loaded test host a number at all; a bound a QEMU machine
 cannot reach (`throughput` beyond what its virtual card carries) fails, and
 says what it measured.
+
+## Q-257 — How the PostgreSQL block is written, and what runs it
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-10-21 |
+| **Area** | Q-141, Q-171, Q-172, Q-214, Q-216, [the plan](planning/postgresql.md) |
+| **Status** | decided as recommended, for the owner to overrule — a and d are being built |
+
+Round 14 decided the model: Debian's PostgreSQL, databases in the YAML, a
+connector role per app with the databases it lists, read or read and
+write, `DATABASE_URL`, an owner role per database (Q-214, Q-216). Two
+things are open: how the block is written, and what runs the server.
+
+**How it is written.**
+
+a. **A block of the machine's, the apps naming what they use**:
+
+   ```yaml
+   postgres:
+     databases:
+       - name: wiki
+       - name: shop
+   apps:
+     - name: wiki
+       databases:
+         - name: wiki            # read and write, the default
+     - name: reports
+       databases:
+         - name: shop
+           access: read
+   ```
+
+   As networks are the machine's and an app says it is reached from one.
+b. **The databases under the apps alone**, a database being any name an
+   app lists -- which leaves a database nobody uses yet unsayable, and the
+   owner of a database two apps write unclear.
+c. **The block naming the apps**: `databases: [{ name, writers, readers }]`
+   -- which splits what an app needs between two places.
+
+**What runs it.**
+
+d. **atomos's own units, Debian's programs**: `initdb` on the first boot
+   that finds the data area empty, `postgres` itself under a unit of
+   atomos's that systemd tells when it is ready, its configuration a file
+   the build writes, and what it says in the journal.
+e. **Debian's `pg_ctlcluster` and `postgresql@.service`**, the cluster
+   made by `pg_createcluster` -- which writes the server's log to
+   `/var/log/postgresql/`, a log file the journal rule forbids (§12), and
+   keeps its configuration in a directory the cluster's creation writes.
+
+**My recommendation, and what I build: a and d.** a reads as what each
+part is; d keeps every line of the server's in the journal and its
+configuration in the image, where the build wrote it and a claim can read
+it. The package's cluster, made in the build sandbox by its maintainer
+script, is taken out again, as the SSH host keys are; so is the snakeoil
+key `ssl-cert` makes, which would be the same in every image.

@@ -65,6 +65,7 @@ never a warning, and cannot be acknowledged.
 | [`account-id-held-by-the-image`](account-id-held-by-the-image.md) | configuration sense | An account's id is held by one the image already had | yes |
 | [`raw-image-is-only-the-esp`](raw-image-is-only-the-esp.md) | configuration sense | The raw image is a boot stick, not an installed system | yes |
 | [`certificate-not-kept`](certificate-not-kept.md) | configuration sense | A site's certificate is asked for again at every boot | yes |
+| [`databases-in-memory`](databases-in-memory.md) | configuration sense | PostgreSQL keeps its databases in memory, and loses them at every reboot | yes |
 | [`public-name-unknown`](public-name-unknown.md) | configuration sense | A site of Let's Encrypt's has no address in public DNS | yes |
 | [`caa-refuses-lets-encrypt`](caa-refuses-lets-encrypt.md) | configuration sense | A CAA record keeps Let's Encrypt from issuing a site's certificate | yes |
 | [`acknowledged-but-not-raised`](acknowledged-but-not-raised.md) | configuration sense | A warning is acknowledged that nothing raises | no |

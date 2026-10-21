@@ -62,6 +62,9 @@ const JOURNAL: &str = "journal";
 /// The input the pool Caddy keeps the sites' certificates on is under.
 const SITES: &str = "sites";
 
+/// The step's input that names the pool PostgreSQL keeps its data on.
+const POSTGRES: &str = "postgres";
+
 /// The module.
 #[derive(Debug)]
 pub struct Storage;
@@ -114,11 +117,13 @@ fn pools(config: &Config) -> Option<Step> {
     let first = mounted.first()?;
     let journal = config.journal_pool();
     let sites = config.sites_pool();
+    let postgres = config.postgres_pool();
     let paths: Vec<&str> = mounted
         .iter()
         .map(|one| one.path.as_str())
         .chain(journal.map(|_| journal::DIRECTORY))
         .chain(sites.map(|_| atomos_config::schema::sites::DIRECTORY))
+        .chain(postgres.map(|_| atomos_config::schema::postgres::DIRECTORY))
         .collect();
     let mut step = apt::installing(
         Step::new(ID, format!("Configure mounts: {}", paths.join(", "))),
@@ -136,6 +141,9 @@ fn pools(config: &Config) -> Option<Step> {
     }
     if let Some(pool) = sites {
         step = step.with(SITES, pool.name.value.clone());
+    }
+    if let Some(pool) = postgres {
+        step = step.with(POSTGRES, pool.name.value.clone());
     }
     Some(step)
 }
@@ -280,6 +288,24 @@ fn mount_the_pools(step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
                 because: format!(
                     "What Caddy is given for the sites, in a subvolume of its own on the pool \
                      {pool}"
+                ),
+            },
+        )?;
+    }
+    if let Some(pool) = step.inputs.get(POSTGRES) {
+        use atomos_config::schema::postgres;
+        systemd::mount(
+            build.image,
+            &Mount {
+                what: format!("/dev/disk/by-label/{pool}"),
+                path: postgres::DIRECTORY.to_owned(),
+                kind: "btrfs".to_owned(),
+                options: vec![
+                    format!("subvol=/{}", postgres::SUBVOLUME),
+                    "noexec".to_owned(),
+                ],
+                because: format!(
+                    "PostgreSQL's databases, in a subvolume of their own on the pool {pool}"
                 ),
             },
         )?;

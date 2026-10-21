@@ -122,6 +122,14 @@ pub const CLOCK_EXPOSURE: u32 = 32;
 /// 2.0 leaves the room a systemd update moving a weight needs.
 pub const SITES_EXPOSURE: u32 = 20;
 
+/// The ceiling for PostgreSQL's server, `atomos-postgresql` (Q-141), in
+/// tenths: a unit of atomos's own, written through the unit module and so
+/// under its baseline, scoring 1.4 -- the account `postgres`, on local
+/// sockets alone, writing its data area and its socket's directory alone.
+/// 1.8 leaves the room a systemd update moving a weight needs, as the other
+/// ceilings do.
+pub const DATABASE_EXPOSURE: u32 = 18;
+
 /// The services that run as their packages ship them, each with why (Q-091).
 ///
 /// Every other service running on a machine is confined: by the baseline, when
@@ -316,6 +324,10 @@ fn confined(config: &Config) -> Vec<(&'static str, u32)> {
         .any(|network| network.role.value == crate::schema::Role::Provider)
     {
         daemons.push(("dnsmasq.service", RESOLVER_EXPOSURE));
+    }
+    // And PostgreSQL's server, where it runs.
+    if config.postgres.is_some() {
+        daemons.push(("atomos-postgresql.service", DATABASE_EXPOSURE));
     }
     // And the sites' server, where there are sites.
     if config.domain.is_some() && config.apps.iter().any(crate::schema::App::site) {

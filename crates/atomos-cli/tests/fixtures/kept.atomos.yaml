@@ -61,6 +61,12 @@ tests:
     command: [/usr/bin/test, -d, /run/systemd/system]
     timeout: 5s
 
+# PostgreSQL (Q-141, Q-257): a database on the pool, asked over the
+# server's socket as its superuser asks.
+postgres:
+  databases:
+    - name: notes
+
 storage:
   pools:
     - name: data
