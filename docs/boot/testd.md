@@ -96,6 +96,7 @@ a carriage return is part of the field it is in.
 | `forwards-port` | from, to, `tcp/<port>` or `udp/<port>`, and — sent as a client of a group — its address and its hardware address or `-`; the claim is that a host on `to` answers at that port from `from`, through this machine — what a route narrowed to ports lets through |
 | `no-route` | from, to, and a port where only that port is meant: sent by a host on `from` that is in no group, which a route narrowed to groups does not let through there |
 | `ssh-audited` | network, the network whose address is audited; the claim is that `ssh-audit`, run from that network against this machine's SSH server, fails and warns about nothing |
+| `logs-in` | the network, the account; the claim is that the account logs in over SSH from that network at the machine's address there, with the private half of the key the build made it, which the prober was handed, and the server says it let that account in |
 | `kept` | the domain; the claim is that the provider the machine keeps it with -- which the prober stands for -- holds it at the machine's address as the world sees it, and at nothing else, put there by an update it took with the password or the key the machine was given |
 | `joined`, `joined-out` | the network, the device's name; the claim is that the prober, as that device -- its tunnel's interface made on the side the internet is, where the machine is reached, with the key, the machine's key and what goes through as the device's file says, and moved into a namespace of the device's own -- makes its handshake with the machine, which the machine's firewall lets no echo answer but WireGuard records; or, for `joined-out`, reaches the world's listener through the tunnel, the machine its way out |
 | `trusted` | network, the site's name, the network whose address is asked, `public` or `internal` -- whose certificate it is; the claim is that the site, asked for on 443 from that network as a browser asks, is served with a certificate for its name that chains to the root its clients trust: for a public site the world's -- in a test, the world's ACME server's -- and for an internal one the instance's, `authority`, which the prober was handed or else does not ask |
@@ -383,7 +384,9 @@ configuration device — `opt/org.atomos/claims`, `networks`, `wires`, `world`
 where the machine expects anything of it, `zone`, the world's names, and
 `authority`, the instance's root, where the test found one in the keys
 directory (Q-198), `devices`, the files of the devices it joins as, where
-the build wrote any there (Q-159), and `provider`, the terms of the provider
+the build wrote any there (Q-159), `logins`, the private halves of the SSH
+keys the build made the accounts, an account and its key a line, escaped as
+a claim's field (Q-159), and `provider`, the terms of the provider
 the machine keeps its domain with, its secret among them, where it keeps one
 (Q-135) — the
 daemon is [the prober](../planning/the-prober.md) as well, started by [`atomos

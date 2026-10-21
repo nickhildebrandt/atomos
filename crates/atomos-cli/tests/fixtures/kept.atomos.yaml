@@ -2,7 +2,8 @@
 # vault its hypervisor opens. The first boot makes the key and the keyring keeps
 # it in the vault's runtime half, on the pool; every boot after is given the
 # same key, which nothing made again. The acceptance test asks the key of the
-# machine's sshd from outside it, on both boots.
+# machine's sshd from outside it, on both boots -- and `atomos test` logs in
+# as root with the key the build made it (Q-159).
 
 name: kept
 target: vm
@@ -24,6 +25,12 @@ ssh:
   users:
     - name: ada
       keys: declared
+    - name: root
+      keys: generate
+
+acknowledge:
+  - warning: root-over-ssh
+    because: the test logs in as root with the key its build made
 
 storage:
   pools:

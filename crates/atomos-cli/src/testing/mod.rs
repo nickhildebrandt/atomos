@@ -378,6 +378,7 @@ fn tested(
     let authority = instance_root(asked.building.keys)?;
     let networks = (carried.tunnels.as_slice(), carried.claims.as_str());
     let devices = devices(asked.building.keys, networks, asked.borrowed)?;
+    let logins = logins(asked.building.keys)?;
     let provided = carried
         .keeper
         .as_ref()
@@ -394,6 +395,7 @@ fn tested(
         keys: Beside {
             authority: authority.as_deref(),
             devices: devices.as_deref(),
+            logins: logins.as_deref(),
             provider: provided.as_ref(),
         },
         memory: asked.memory,
@@ -460,14 +462,48 @@ fn tested(
 
 /// What the prober is handed beside what the image carries: from the keys
 /// directory, the instance's root, which it asks a site of the internal CA's
-/// by (Q-198), and the files of the devices it joins as (Q-159) -- each where
-/// the directory holds it -- and the terms of the provider it stands for,
-/// the secret from the test's copy of the vault among them (Q-135, Q-170).
+/// by (Q-198), the files of the devices it joins as, and the keys the build
+/// made the accounts, which it logs in with (Q-159) -- each where the
+/// directory holds it -- and the terms of the provider it stands for, the
+/// secret from the test's copy of the vault among them (Q-135, Q-170).
 #[derive(Clone, Copy)]
 struct Beside<'a> {
     authority: Option<&'a str>,
     devices: Option<&'a str>,
+    logins: Option<&'a str>,
     provider: Option<&'a atomos_engine::world::Provided>,
+}
+
+/// The keys the build made the accounts it lets in over SSH, from the keys
+/// directory `keys` (Q-159): an account and its private half a line, the key
+/// escaped as a claim's field is. None where it holds none.
+fn logins(keys: Option<&PathBuf>) -> Result<Option<String>> {
+    let Some(entries) = keys.and_then(|keys| std::fs::read_dir(keys).ok()) else {
+        return Ok(None);
+    };
+    let mut found = Vec::new();
+    for entry in entries {
+        let entry = entry.context("reading the keys directory")?;
+        let name = entry.file_name().to_string_lossy().into_owned();
+        // The private half: the public one beside it is `.pub`.
+        let public = entry
+            .path()
+            .extension()
+            .is_some_and(|ending| ending == "pub");
+        if let Some(account) = name
+            .strip_prefix("ssh-")
+            .filter(|account| !account.is_empty() && !public)
+        {
+            let key = std::fs::read_to_string(entry.path())
+                .with_context(|| format!("reading {}", entry.path().display()))?;
+            found.push(format!(
+                "{account}\t{}\n",
+                atomos_config::expectations::wire::escape(&key)
+            ));
+        }
+    }
+    found.sort();
+    Ok((!found.is_empty()).then(|| found.concat()))
 }
 
 /// The provider `keeper` names, as the prober stands for it, with the
@@ -1621,6 +1657,7 @@ fn handed(
     .into_iter()
     .chain(keys.authority.map(|root| ("authority", root.to_owned())))
     .chain(keys.devices.map(|devices| ("devices", devices.to_owned())))
+    .chain(keys.logins.map(|logins| ("logins", logins.to_owned())))
     .chain(
         keys.provider
             .map(|provided| ("provider", provided.terms.clone())),
@@ -1727,7 +1764,9 @@ mod tests {
 
     use std::path::Path;
 
-    use super::{Borrowed, Report, a_configuration, devices, instance_root, summary, testable};
+    use super::{
+        Borrowed, Report, a_configuration, devices, instance_root, logins, summary, testable,
+    };
 
     #[test]
     fn a_report_is_its_format_and_the_file_it_goes_to() {
@@ -1975,5 +2014,35 @@ mod tests {
             assert!(written.parse::<Borrowed>().is_err(), "{written}");
         }
         let _ = std::fs::remove_dir_all(at);
+    }
+
+    #[test]
+    fn the_keys_the_build_made_the_accounts_are_handed_and_nothing_else() {
+        // Q-159: each account's private half, which the prober logs in with,
+        // escaped as a claim's field; not its public half, and nothing else
+        // the directory holds.
+        let keys = std::env::temp_dir().join(format!("atomos-logins-{}", std::process::id()));
+        std::fs::create_dir_all(&keys).expect("a directory");
+        for (name, text) in [
+            (
+                "ssh-root",
+                "-----BEGIN OPENSSH PRIVATE KEY-----\nb3Bl\n-----END OPENSSH PRIVATE KEY-----\n",
+            ),
+            ("ssh-root.pub", "ssh-ed25519 AAAA root@kept\n"),
+            ("wireguard-vpn.pub", "c2VydmVy\n"),
+            ("ca-root.crt", "-----BEGIN CERTIFICATE-----\n"),
+        ] {
+            std::fs::write(keys.join(name), text).expect("written");
+        }
+        assert_eq!(
+            logins(Some(&keys)).expect("read"),
+            Some(
+                "root\t-----BEGIN OPENSSH PRIVATE KEY-----\\nb3Bl\\n-----END OPENSSH PRIVATE \
+                 KEY-----\\n\n"
+                    .to_owned()
+            )
+        );
+        assert_eq!(logins(None).expect("nothing to read"), None);
+        let _ = std::fs::remove_dir_all(keys);
     }
 }

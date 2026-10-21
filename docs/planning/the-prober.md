@@ -141,6 +141,10 @@ there asks it -- a device's own file handed with `--peer` first; and where
 there is neither, through the test's own device's (Q-251), which a test
 image alone lets in, at the address the build set aside.
 
+**As the operator** (Q-159): with each key the build made an account, handed
+from the keys directory, it logs in over SSH from the first network SSH
+answers on, and asks the server who it let in (`ssh:logs_in`).
+
 **`testssl.sh`** audits every site from the network a client meets it on
 (`tls-audited`, W5): about forty seconds a site against a Caddy beside it on
 the build machine.

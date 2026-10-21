@@ -3163,6 +3163,50 @@ fn root_is_claimed_refused_unless_the_block_lets_it_in_by_key() {
         }
     );
     assert!(rooted.iter().any(|e| e.id == "ssh:allowed/root"));
+    // And each generated key logs in from the first network SSH answers on,
+    // asked by the prober with the private half the build kept (Q-159):
+    // broken by the key's file set aside.
+    for name in ["nick", "root"] {
+        let logs_in = rooted
+            .iter()
+            .find(|e| e.id == format!("ssh:logs_in/{name}"))
+            .expect("claimed");
+        assert_eq!(
+            logs_in.check,
+            Check::LogsIn {
+                network: "lan".to_owned(),
+                account: name.to_owned(),
+            }
+        );
+        assert_eq!(logs_in.level, Level::Four);
+        let Breaker::Commands { breaks, mends } = &logs_in.breaker else {
+            panic!("{logs_in:?}");
+        };
+        let home = if name == "root" {
+            "/root".to_owned()
+        } else {
+            format!("/home/{name}")
+        };
+        assert_eq!(
+            breaks,
+            &format!("mv {home}/.ssh/authorized_keys {home}/.ssh/authorized_keys.broken")
+        );
+        assert!(
+            mends.ends_with(&format!(" {home}/.ssh/authorized_keys")),
+            "{mends}"
+        );
+    }
+    // A key the configuration writes is the operator's, which no test holds.
+    let declared = derive(&config(
+        &source("")
+            .replace("keys: generate", "keys: declared")
+            .replace(
+                "  - name: nick\nnetworks",
+                "  - name: nick\n    ssh_keys:\n      - ssh-ed25519 \
+                 AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyDoNotUse nick@laptop\nnetworks",
+            ),
+    ));
+    assert!(!declared.iter().any(|e| e.id.starts_with("ssh:logs_in/")));
 }
 
 #[test]

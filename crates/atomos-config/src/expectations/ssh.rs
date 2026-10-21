@@ -291,20 +291,41 @@ fn access(config: &Config, ssh: &crate::schema::Ssh) -> Vec<Expectation> {
         }
 
         if granted.keys.value == KeySource::Generate {
+            let authorized = if name == "root" {
+                "/root/.ssh/authorized_keys".to_owned()
+            } else {
+                format!("/home/{name}/.ssh/authorized_keys")
+            };
             out.push(Expectation {
                 breaker: Breaker::OfItsKind,
                 id: format!("ssh:generated_key/{name}"),
                 level: Level::One,
                 origin: Origin::declared("ssh.users.keys", granted.keys.defined.line()),
                 check: Check::FileContains {
-                    path: if name == "root" {
-                        "/root/.ssh/authorized_keys".to_owned()
-                    } else {
-                        format!("/home/{name}/.ssh/authorized_keys")
-                    },
+                    path: authorized.clone(),
                     needle: "ssh-ed25519 ".to_owned(),
                 },
             });
+            // And the key logs in, as the operator logs in with it: from a
+            // network SSH answers on, by the prober, with the private half
+            // the build kept in the keys directory (Q-159).
+            // The first network it answers on: one is enough to log in from,
+            // and the check refuses a block that names none.
+            for network in ssh.reachable_from.value.iter().take(1) {
+                out.push(Expectation {
+                    breaker: Breaker::Commands {
+                        breaks: format!("mv {authorized} {authorized}.broken"),
+                        mends: format!("mv {authorized}.broken {authorized}"),
+                    },
+                    id: format!("ssh:logs_in/{name}"),
+                    level: Level::Four,
+                    origin: Origin::declared("ssh.users.keys", granted.keys.defined.line()),
+                    check: Check::LogsIn {
+                        network: network.value.clone(),
+                        account: name.clone(),
+                    },
+                });
+            }
         }
     }
 

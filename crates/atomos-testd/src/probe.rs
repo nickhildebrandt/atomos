@@ -501,6 +501,10 @@ pub(crate) struct Handed {
     /// What the provider of the machine's domain holds to, its secret among
     /// it (Q-135, Q-170): empty where the machine keeps no domain.
     pub(crate) provider: String,
+    /// The private halves of the SSH keys the build made the accounts, as
+    /// the operator logs in with them (Q-159): an account and its key a
+    /// line, the key escaped as the claims are; empty where it made none.
+    pub(crate) logins: String,
 }
 
 /// What the prober was handed, if it was handed anything. The world may be
@@ -522,6 +526,7 @@ pub(crate) fn handed() -> Option<Handed> {
         authority: read("authority").unwrap_or_default(),
         devices: read("devices").unwrap_or_default(),
         provider: read("provider").unwrap_or_default(),
+        logins: read("logins").unwrap_or_default(),
     })
 }
 
@@ -637,6 +642,9 @@ struct Prober {
     /// was told, and the machine's address as the world sees it (Q-135) --
     /// or why the prober stands for none.
     provided: Result<(PathBuf, Ipv4Addr), String>,
+    /// The key each account logs in with, where the test was handed it, by
+    /// the account's name (Q-159).
+    logins: BTreeMap<String, PathBuf>,
 }
 
 /// Run `argv`, and say what went wrong if it did not work.
@@ -783,7 +791,7 @@ impl Prober {
         sides: Vec<Side>,
         claims: &[Claim],
         beyond: &Beyond,
-        (clock, authority, provider): (&str, &str, &str),
+        (clock, authority, provider, logins): (&str, &str, &str, &str),
         devices: Vec<Device>,
     ) -> Result<Self, String> {
         std::fs::create_dir_all(RUN).map_err(|error| format!("{RUN}: {error}"))?;
@@ -807,12 +815,14 @@ impl Prober {
                  the machine's world names"
                     .to_owned(),
             ),
+            logins: BTreeMap::new(),
         };
         if !authority.is_empty() {
             let root = PathBuf::from(RUN).join("authority.pem");
             std::fs::write(&root, authority).map_err(|error| error.to_string())?;
             prober.instance_root = Some(root);
         }
+        prober.logins = keys(logins)?;
         // The networks it runs first, so that a machine that boots after it
         // finds its address waiting; then the ones it is a client on, which
         // wait for the machine.
@@ -1842,6 +1852,7 @@ impl Prober {
             (kind @ ("joined" | "joined-out"), [network, name]) => {
                 self.as_device(network, name, kind == "joined-out")
             }
+            ("logs-in", [network, account]) => self.as_the_operator(network, account),
             ("kept", [domain]) => match &self.provided {
                 Ok((directory, target)) => kept(directory, domain, *target),
                 Err(why) => unasked(why.clone()),
@@ -1885,6 +1896,20 @@ impl Prober {
             }
             _ => return None,
         })
+    }
+
+    /// Whether `account` logs in from `network`, with the key the build made
+    /// it, as the operator does.
+    fn as_the_operator(&self, network: &str, account: &str) -> Answer {
+        let unasked = |why: String| Answer::Failed(format!("not asked: {why}"));
+        match (self.approach(network, network), self.logins.get(account)) {
+            (Ok((from, address)), Some(key)) => logged_in(&from.namespace, address, account, key),
+            (Err(why), _) => unasked(why),
+            (_, None) => unasked(format!(
+                "the test was handed no key of {account}'s: `atomos test` hands the one the build \
+                 kept in the keys directory, ssh-{account}, and an image's with --keys"
+            )),
+        }
     }
 
     /// The device `name` of `network`, as the prober stands where it does:
@@ -2016,6 +2041,70 @@ fn port(written: &str) -> Option<(&str, u16)> {
         return None;
     }
     Some((protocol, number.parse().ok()?))
+}
+
+/// The keys the accounts log in with, as the test hands them -- an account
+/// and its private half a line, escaped -- each written where only root
+/// reads it, as `ssh` takes no key others can: by the account's name.
+fn keys(handed: &str) -> Result<BTreeMap<String, PathBuf>, String> {
+    let mut out = BTreeMap::new();
+    if handed.trim().is_empty() {
+        return Ok(out);
+    }
+    let directory = Path::new(RUN).join("logins");
+    std::fs::create_dir_all(&directory).map_err(|error| error.to_string())?;
+    run(&["chmod", "0700", &directory.to_string_lossy()])?;
+    for line in handed.lines().filter(|line| !line.is_empty()) {
+        let Some((account, key)) = line.split_once('\t') else {
+            return Err(format!("logins: {line:?} is no account and key"));
+        };
+        let file = directory.join(account);
+        std::fs::write(&file, unescape(key)).map_err(|error| error.to_string())?;
+        run(&["chmod", "0600", &file.to_string_lossy()])?;
+        out.insert(account.to_owned(), file);
+    }
+    Ok(out)
+}
+
+/// Whether `account` logs in to the SSH server at `address` with the key in
+/// `key`, from inside `namespace`, as the operator does: the server is asked
+/// who it let in, and says the account. Its host key is not asked about:
+/// that is what the machine's own claims ask of it.
+fn logged_in(namespace: &str, address: Ipv4Addr, account: &str, key: &Path) -> Answer {
+    let at = format!("{account}@{address}");
+    let argv = [
+        "ip",
+        "netns",
+        "exec",
+        namespace,
+        "ssh",
+        "-n",
+        "-i",
+        &key.to_string_lossy(),
+        "-o",
+        "BatchMode=yes",
+        "-o",
+        "IdentitiesOnly=yes",
+        "-o",
+        "StrictHostKeyChecking=no",
+        "-o",
+        "UserKnownHostsFile=/dev/null",
+        "-o",
+        "ConnectTimeout=10",
+        "-o",
+        "LogLevel=ERROR",
+        &at,
+        "id",
+        "-un",
+    ];
+    match output_within(&argv, PATIENCE) {
+        Ok(ran) if ran.worked && ran.printed.trim() == account => Answer::Ok,
+        Ok(ran) => Answer::Failed(format!(
+            "{account} did not log in at {address} with the key the build made: {}",
+            ran.said.trim()
+        )),
+        Err(why) => Answer::Failed(why),
+    }
 }
 
 /// What `ssh-audit` makes of the SSH server at `address`, asked from inside
@@ -2418,7 +2507,12 @@ pub(crate) fn run_handed(handed: &Handed) -> bool {
                 sides,
                 &claims,
                 &beyond,
-                (&handed.clock, &handed.authority, &handed.provider),
+                (
+                    &handed.clock,
+                    &handed.authority,
+                    &handed.provider,
+                    &handed.logins,
+                ),
                 devices,
             )
         });

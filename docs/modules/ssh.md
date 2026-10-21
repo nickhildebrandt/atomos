@@ -273,6 +273,7 @@ level is the one the code assigns:
 | `ssh:allowed/<account>` | L2 | sshd's own reading for that account (`sshd -T`) has exactly `allowusers <account>` — not a line for a longer name that begins with it |
 | `ssh:denied/<account>` | L2 | For every account the block does not name: `sshd -T -C user=<account>` does not print `allowusers <account>` |
 | `ssh:generated_key/<account>` | L1 | For `keys: generate`: the account's `authorized_keys` holds an `ssh-ed25519` key — root's in `/root` |
+| `ssh:logs_in/<account>` | L4 | For `keys: generate`: the account logs in from the first network SSH answers on, asked by [the prober](../planning/the-prober.md) with the private half the build kept in the keys directory, as the operator logs in with it (Q-159) -- sshd says it let that account in. Broken by the account's `authorized_keys` set aside |
 | `ssh:root_by_key_only`, `ssh:root_refused` | L2 | sshd's own reading for root (`sshd -T -C user=root`): `permitrootlogin without-password` — `prohibit-password` by its older name — where the block names root, `permitrootlogin no` where it does not. Broken by a first line that permits root's login outright |
 | `ssh:host_key_ed25519` | L3 | sshd's own reading (`sshd -T`) has exactly one `hostkey`: the credential where the machine keeps it, `/etc/ssh/ssh_host_ed25519_key` where it does not |
 | `ssh:algorithms` | L3 | sshd's own reading (`sshd -T`) offers exactly the key exchanges, ciphers and MACs it was [cut to](#cut-to-atomos), and no others |

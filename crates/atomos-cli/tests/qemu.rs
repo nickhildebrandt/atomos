@@ -3263,6 +3263,12 @@ fn atomos_test_opens_a_copy_of_the_vault_and_never_the_operator_s() {
                 "{unlock}: {claim} was not answered:\n{said}"
             );
         }
+        // And root, from the network SSH answers on, with the key the build
+        // made it and kept beside the configuration (Q-159).
+        assert!(
+            said.contains("\u{2713} ssh:logs_in/root ["),
+            "{unlock}: root did not log in:\n{said}"
+        );
         assert_eq!(
             std::fs::read(&vault).expect("the vault"),
             before,

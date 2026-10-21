@@ -367,6 +367,18 @@ pub enum Check {
         /// Whether what is asked is the world, through the tunnel.
         out: bool,
     },
+    /// The account `account` logs in over SSH from `network`, at this
+    /// machine's address there, with the key the build made it (Q-159): its
+    /// private half from the keys directory, as the operator logs in with it.
+    ///
+    /// Asked from outside, as the operator logs in: what sshd lets in is what
+    /// a client gets, and nothing a file says.
+    LogsIn {
+        /// The network it is asked from.
+        network: String,
+        /// The account, by its name.
+        account: String,
+    },
     /// The record of `domain` at the provider it is kept with (Q-135): the
     /// machine's public address, as the world sees it -- put there by an
     /// update the provider took, which only the right secret makes.

@@ -545,6 +545,7 @@ fn check(check: &Check) -> Vec<String> {
         }
         Check::TlsAudited(site) => from_outside("tls-audited", site),
         Check::Kept { domain } => vec!["kept".to_owned(), domain.clone()],
+        Check::LogsIn { network, account } => two("logs-in", network, account),
         Check::AnswersFor {
             network,
             address,
@@ -633,8 +634,11 @@ fn across(
     fields
 }
 
-/// A field, with the three characters that would break a line taken out.
-fn escape(field: &str) -> String {
+/// A field, with the three characters that would break a line taken out:
+/// as every line the daemon reads writes one -- the claims, and what a test
+/// hands the prober.
+#[must_use]
+pub fn escape(field: &str) -> String {
     let mut out = String::with_capacity(field.len());
     for character in field.chars() {
         match character {
@@ -1304,6 +1308,10 @@ mod tests {
             },
             Check::Kept {
                 domain: String::new(),
+            },
+            Check::LogsIn {
+                network: String::new(),
+                account: String::new(),
             },
             Check::AnswersFor {
                 network: String::new(),

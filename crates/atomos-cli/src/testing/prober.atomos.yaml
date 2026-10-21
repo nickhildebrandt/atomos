@@ -11,6 +11,8 @@ target: vm
 packages:
   - nmap
   - ssh-audit
+  # What logs in with a key the build made an account (Q-159).
+  - openssh-client
   # What audits a site as a client meets it (W5).
   - testssl.sh
   # What a device joins a WireGuard network with (Q-159).

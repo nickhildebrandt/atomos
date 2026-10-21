@@ -423,6 +423,10 @@ pub(crate) fn not_from_here(kind: &str) -> Option<Answer> {
         "joined" | "joined-out" => Answer::Elsewhere(
             "a device joins as it does, from the internet, with the file it was handed",
         ),
+        "logs-in" => Answer::Elsewhere(
+            "an account logs in as the operator does, from a network, with the key the build \
+             made it, which the machine holds no private half of",
+        ),
         "kept" => Answer::Elsewhere(
             "a record is asked of the provider that keeps it, as the world finds it, and not of \
              the machine that told it",
@@ -1687,6 +1691,7 @@ mod tests {
             "joined",
             "joined-out",
             "kept",
+            "logs-in",
             "answers-for",
             "answers-not-for",
             "file-matches-source",
