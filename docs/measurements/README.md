@@ -79,3 +79,4 @@ committed because of its size, say precisely how to regenerate it.
 | [0052](0052-what-a-login-can-take.md) | Can somebody who merely logs in take the machine down by writing, and what bounds a login? |
 | [0053](0053-what-checking-names-costs.md) | What does checking every name's DNSSEC signatures cost a router, and is the opt-out worth its warning? |
 | [0054](0054-what-a-site-costs.md) | What does serving a page as a site, through Caddy with the internal CA, cost a router against its own port? |
+| [0055](0055-what-postgresql-costs.md) | What does PostgreSQL cost a machine, and do more buffers than its default earn their memory? |

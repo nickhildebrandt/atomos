@@ -73,7 +73,9 @@ is in memory, and the build warns (Q-172).
    or read and write, `DATABASE_URL` and libpq's variables (Q-214), each
    writing app working as the database's owner (Q-216).
 
-Steps 1 to 4 and 6 are *built* ([the module](../modules/postgres.md)), with these
+Steps 1 to 6 are *built* ([the module](../modules/postgres.md)) -- step 5
+measured as [0055](../measurements/0055-what-postgresql-costs.md), which kept
+PostgreSQL's own memory settings -- with these
 differences from the plan above: the server is run by a unit of atomos's own,
 under the baseline rather than a drop-in over Debian's, and its configuration
 is the build's under `/etc/atomos/postgresql/` (Q-257 d); an owner logs in as

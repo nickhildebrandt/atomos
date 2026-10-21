@@ -1294,3 +1294,35 @@ configuration in the image, where the build wrote it and a claim can read
 it. The package's cluster, made in the build sandbox by its maintainer
 script, is taken out again, as the SSH host keys are; so is the snakeoil
 key `ssl-cert` makes, which would be the same in every image.
+
+## Q-258 — What PostgreSQL's packages bring that never runs
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-10-21 |
+| **Area** | Q-141, §12a, [measurement 0055](measurements/0055-what-postgresql-costs.md) |
+| **Status** | open — the packages are installed as Debian has them |
+
+A machine with a `postgres` block carries 93 MB more image, held in memory
+as the whole root is, and 329 MiB installed: `libllvm19` (124 MiB) and
+`libz3-4` (27 MiB) for compiling queries at run time, which atomos turns off
+(`jit = off`, as the units forbid memory that is written and then run); Perl
+(49 MiB) for Debian's `pg_ctlcluster` and its kin, which atomos's unit does
+not run; `locales` (15 MiB), which `postgresql-17` depends on and atomos's
+locale module already provides for. Debian's `postgresql-17` depends on
+`libllvm19` directly -- its JIT is not a package of its own in Debian 13.
+
+a. **As Debian has them** (§12a): the cost is said on the module's page and
+   measured; a later Debian that puts the JIT in a package of its own takes
+   it away by itself.
+b. **The JIT taken out again after the install** -- `llvmjit.so`, its
+   bitcode, `libLLVM` and `libz3` -- as the SSH host keys are, with a claim
+   that the server never loads them: roughly 150 MiB installed, some 45 MB of
+   memory per machine. Debian's package database would still list them, and
+   a check of the packages' files would name them missing.
+c. **PostgreSQL from another source** (the PostgreSQL project's own archive)
+   -- a second archive to trust and to sign for, which Q-141 decided against.
+
+**My recommendation: a**, until a machine that cannot spare the memory asks
+for b: a package a build changes is no longer the package Debian tested, and
+45 MB is a cost a router with a database can carry.

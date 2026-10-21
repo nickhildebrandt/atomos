@@ -111,9 +111,42 @@ for a systemd update moving a weight. It runs in a network namespace of its
 own -- a socket bound to a path is reached across one. An oracle holds the unit the build
 writes to it offline, and the running machine is asked the same.
 
-What PostgreSQL itself is cut to -- its memory against what the machine has,
-measured with `pgbench` on a booted machine, and the extensions and
-procedural languages no declared database needs -- is the plan's fifth step.
+## Cut to atomos
+
+**Checked:** 2026-10-21
+
+What was read: [PostgreSQL 17's documentation](https://www.postgresql.org/docs/17/)
+-- the server's start under systemd
+([its unit](https://www.postgresql.org/docs/17/server-start.html)), its
+connections and authentication, `peer` and `pg_hba.conf`
+([client authentication](https://www.postgresql.org/docs/17/client-authentication.html)),
+its resource settings and the JIT
+([resource consumption](https://www.postgresql.org/docs/17/runtime-config-resource.html),
+[JIT](https://www.postgresql.org/docs/17/jit-decision.html)), and default
+privileges ([`ALTER DEFAULT PRIVILEGES`](https://www.postgresql.org/docs/17/sql-alterdefaultprivileges.html));
+and Debian's packages, `postgresql-17` and `postgresql-common` 278, their
+maintainer scripts and units.
+
+- **Security**: no address listened on, the socket by `peer` alone, no
+  `trust`, no password over a socket; every database closed to `PUBLIC`;
+  an owner per database that logs in as nobody; each app a role of its own
+  account, given what it uses; the server under the baseline in a network
+  namespace of its own, scoring 0.9; no key the package's scripts made left
+  in the image.
+- **Stability**: the data area made once, at the first boot that finds it
+  empty, and one of another major left alone; the declarations made where
+  missing at every boot and nothing dropped; the server stopped by its fast
+  shutdown, given as long as a recovery takes.
+- **Speed**: PostgreSQL's own defaults, `shared_buffers` 128 MB among them,
+  measured against a quarter of the machine: four times the buffers bought
+  a tenth more of a write load and a fifth more of a read load that fitted
+  in them, for 245 MB of a 2 GiB machine -- kept at the default, as atomos's
+  databases run beside apps ([measurement 0055](../measurements/0055-what-postgresql-costs.md)).
+  No JIT, which would need memory written and then run; no huge pages.
+
+What it costs: 93 MB of image and 112 MB of memory at rest, 150 MiB of the
+package's installed size LLVM and Z3 for the JIT that is off -- Q-258 asks
+whether atomos may take them out again.
 
 ## Tests
 
