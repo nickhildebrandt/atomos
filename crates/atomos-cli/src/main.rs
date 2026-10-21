@@ -46,8 +46,9 @@ struct Cli {
 enum Command {
     /// Check a configuration without building anything.
     Validate {
-        /// The configuration file to read.
-        config: PathBuf,
+        /// The configuration file to read: the one `*.atomos.yaml` in the
+        /// working directory where none is named.
+        config: Option<PathBuf>,
 
         /// Also list the expectations the configuration implies.
         #[arg(long)]
@@ -81,8 +82,9 @@ enum Command {
     /// configuration with a loop in it has lines its source does not: an error
     /// about line 40 of the rendered text is found here.
     Render {
-        /// The configuration file to read.
-        config: PathBuf,
+        /// The configuration file to read: the one `*.atomos.yaml` in the
+        /// working directory where none is named.
+        config: Option<PathBuf>,
     },
 
     /// Be the inside of a build sandbox. Not for people.
@@ -101,8 +103,9 @@ enum Command {
 
     /// Build the bootable image a configuration describes.
     Build {
-        /// The configuration file to read.
-        config: PathBuf,
+        /// The configuration file to read: the one `*.atomos.yaml` in the
+        /// working directory where none is named.
+        config: Option<PathBuf>,
 
         /// What to name the files, before their endings: one per format the
         /// configuration names (`gw.efi`, `gw.qcow2`, `gw.img`), the record
@@ -247,16 +250,22 @@ enum Machine {
 enum Secrets {
     /// Make a vault that does not exist yet.
     Init {
-        /// The configuration whose secrets these are.
-        config: PathBuf,
+        /// The configuration whose secrets these are: the one `*.atomos.yaml`
+        /// in the working directory where none is named.
+        config: Option<PathBuf>,
     },
     /// Put a secret in, or replace the one that is there: typed, read from
     /// standard input under `--yes`, or read from a file.
+    ///
+    /// The configuration may be left out where the working directory holds
+    /// exactly one `*.atomos.yaml` (Q-222).
+    #[command(override_usage = "atomos vault set [OPTIONS] [CONFIG] <ENTRY>")]
     Set {
-        /// The configuration whose secrets these are.
-        config: PathBuf,
-        /// The entry name, as `vault:<entry>` writes it.
-        entry: String,
+        /// The configuration whose secrets these are -- left out where the
+        /// working directory holds one `*.atomos.yaml` -- and the entry's
+        /// name, as `vault:<entry>` writes it.
+        #[arg(num_args = 1..=2, required = true, value_names = ["CONFIG", "ENTRY"], hide = true)]
+        words: Vec<String>,
         /// A file whose content is the secret, as it is: a key, a
         /// certificate, a token somebody handed over in one.
         #[arg(long)]
@@ -265,65 +274,87 @@ enum Secrets {
     /// Put a secret nobody chose in: letters and digits, drawn from the
     /// machine's randomness. Never shown: what needs it takes it from the
     /// vault.
+    ///
+    /// The configuration may be left out where the working directory holds
+    /// exactly one `*.atomos.yaml` (Q-222).
+    #[command(override_usage = "atomos vault generate [OPTIONS] [CONFIG] <ENTRY>")]
     Generate {
-        /// The configuration whose secrets these are.
-        config: PathBuf,
-        /// The entry name, as `vault:<entry>` writes it.
-        entry: String,
+        /// The configuration whose secrets these are -- left out where the
+        /// working directory holds one `*.atomos.yaml` -- and the entry's
+        /// name, as `vault:<entry>` writes it.
+        #[arg(num_args = 1..=2, required = true, value_names = ["CONFIG", "ENTRY"], hide = true)]
+        words: Vec<String>,
         /// How many characters, 16 to 4096.
         #[arg(long, default_value_t = 32)]
         length: usize,
     },
     /// Give an entry another name. What references the old one has to say
     /// the new one, which the command says where it finds one.
+    ///
+    /// The configuration may be left out where the working directory holds
+    /// exactly one `*.atomos.yaml` (Q-222).
+    #[command(override_usage = "atomos vault rename [OPTIONS] [CONFIG] <FROM> <TO>")]
     Rename {
-        /// The configuration whose secrets these are.
-        config: PathBuf,
-        /// The entry's name now.
-        from: String,
-        /// The name it is to have.
-        to: String,
+        /// The configuration whose secrets these are -- left out where the
+        /// working directory holds one `*.atomos.yaml` -- the entry's name now
+        /// and the name it is to have.
+        #[arg(num_args = 2..=3, required = true, value_names = ["CONFIG", "FROM", "TO"], hide = true)]
+        words: Vec<String>,
     },
     /// Change the passphrase: every entry sealed again under the new one.
     Passphrase {
-        /// The configuration whose secrets these are.
-        config: PathBuf,
+        /// The configuration whose secrets these are: the one `*.atomos.yaml`
+        /// in the working directory where none is named.
+        config: Option<PathBuf>,
     },
     /// Open the vault and every entry in it, and say whether each opens.
     Check {
-        /// The configuration whose secrets these are.
-        config: PathBuf,
+        /// The configuration whose secrets these are: the one `*.atomos.yaml`
+        /// in the working directory where none is named.
+        config: Option<PathBuf>,
     },
     /// Print one secret on this terminal -- with `--reveal`, which says that
     /// is what is wanted: a terminal's scrollback keeps it.
+    ///
+    /// The configuration may be left out where the working directory holds
+    /// exactly one `*.atomos.yaml` (Q-222).
+    #[command(override_usage = "atomos vault show [OPTIONS] [CONFIG] <ENTRY>")]
     Show {
-        /// The configuration whose secrets these are.
-        config: PathBuf,
-        /// The entry's name.
-        entry: String,
+        /// The configuration whose secrets these are -- left out where the
+        /// working directory holds one `*.atomos.yaml` -- and the entry's
+        /// name, as `vault:<entry>` writes it.
+        #[arg(num_args = 1..=2, required = true, value_names = ["CONFIG", "ENTRY"], hide = true)]
+        words: Vec<String>,
         /// Print it.
         #[arg(long)]
         reveal: bool,
     },
     /// Take an entry out.
+    ///
+    /// The configuration may be left out where the working directory holds
+    /// exactly one `*.atomos.yaml` (Q-222).
+    #[command(override_usage = "atomos vault remove [OPTIONS] [CONFIG] <ENTRY>")]
     Remove {
-        /// The configuration whose secrets these are.
-        config: PathBuf,
-        /// The entry name.
-        entry: String,
+        /// The configuration whose secrets these are -- left out where the
+        /// working directory holds one `*.atomos.yaml` -- and the entry's
+        /// name, as `vault:<entry>` writes it.
+        #[arg(num_args = 1..=2, required = true, value_names = ["CONFIG", "ENTRY"], hide = true)]
+        words: Vec<String>,
     },
     /// Show what is in a vault. No passphrase: the names are in the clear.
     List {
-        /// The configuration whose secrets these are.
-        config: PathBuf,
+        /// The configuration whose secrets these are: the one `*.atomos.yaml`
+        /// in the working directory where none is named.
+        config: Option<PathBuf>,
     },
     /// Make the internal CA's root: its certificate and key into the vault,
     /// where the keyring issues the intermediates from it at every boot, and
     /// its certificate beside the configuration's other keys, for the devices
     /// that are to trust it.
     Ca {
-        /// The configuration whose CA this is.
-        config: PathBuf,
+        /// The configuration whose CA this is: the one `*.atomos.yaml` in the
+        /// working directory where none is named.
+        config: Option<PathBuf>,
         /// Replace the root the vault holds with a new one, before the old one
         /// ends: every device then has to trust the new one.
         #[arg(long)]
@@ -331,11 +362,16 @@ enum Secrets {
     },
     /// Make the server key of a `WireGuard` access: the private half into the
     /// vault, the public half beside the configuration's other keys.
+    ///
+    /// The configuration may be left out where the working directory holds
+    /// exactly one `*.atomos.yaml` (Q-222).
+    #[command(override_usage = "atomos vault wireguard [OPTIONS] [CONFIG] <NETWORK>")]
     Wireguard {
-        /// The configuration whose access this is.
-        config: PathBuf,
-        /// The network the access joins.
-        network: String,
+        /// The configuration whose access this is -- left out where the
+        /// working directory holds one `*.atomos.yaml` -- and the network the
+        /// access joins.
+        #[arg(num_args = 1..=2, required = true, value_names = ["CONFIG", "NETWORK"], hide = true)]
+        words: Vec<String>,
     },
 }
 
@@ -378,8 +414,13 @@ fn run(cli: &Cli, output: &Output) -> Result<()> {
             config,
             expectations,
             plan,
-        } => validate::validate(config, *expectations, *plan, output),
-        Command::Render { config } => render(config),
+        } => validate::validate(
+            &reading::found(config.as_deref())?,
+            *expectations,
+            *plan,
+            output,
+        ),
+        Command::Render { config } => render(&reading::found(config.as_deref())?),
         Command::WriteImage {
             source,
             destination,
@@ -398,7 +439,7 @@ fn run(cli: &Cli, output: &Output) -> Result<()> {
             keyring,
             dyndns,
         } => build_and_test(
-            config,
+            &reading::found(config.as_deref())?,
             &Where {
                 output: named.as_ref(),
                 init: init.as_ref(),
@@ -423,44 +464,51 @@ fn run(cli: &Cli, output: &Output) -> Result<()> {
             completions(*shell);
             Ok(())
         }
-        Command::Vault { what } => {
-            let asking = vault::Asking::new(cli.yes);
-            match what {
-                Secrets::Init { config } => vault::create(config, &asking, output),
-                Secrets::Set {
-                    config,
-                    entry,
-                    file,
-                } => vault::set(config, entry, file.as_deref(), &asking, output),
-                Secrets::Generate {
-                    config,
-                    entry,
-                    length,
-                } => vault::generate(config, entry, *length, &asking, output),
-                Secrets::Rename { config, from, to } => {
-                    vault::rename(config, (from, to), &asking, output)
-                }
-                Secrets::Passphrase { config } => vault::passphrase(config, &asking, output),
-                Secrets::Check { config } => vault::check(config, &asking, output),
-                Secrets::Show {
-                    config,
-                    entry,
-                    reveal,
-                } => vault::show(config, entry, *reveal, &asking, output),
-                Secrets::Remove { config, entry } => vault::remove(config, entry, &asking, output),
-                Secrets::List { config } => vault::list(config, output),
-                Secrets::Wireguard { config, network } => {
-                    vault::wireguard(config, network, &asking, output)
-                }
-                Secrets::Ca { config, renew } => vault::ca(config, *renew, &asking, output),
-            }
-        }
+        Command::Vault { what } => secrets(what, cli.yes, output),
         Command::Settings { what } => match what {
             Machine::Check { settings } => machine::check(settings, output),
         },
         Command::Sandbox { work, command } => {
             atomos_engine::sandbox::inside(work, command).context("inside the build sandbox")
         }
+    }
+}
+
+/// `atomos vault <verb>`: each verb, with the configuration it names or the
+/// one in the working directory (Q-222).
+fn secrets(what: &Secrets, yes: bool, output: &Output) -> Result<()> {
+    let asking = vault::Asking::new(yes);
+    let found = |config: &Option<PathBuf>| reading::found(config.as_deref());
+    match what {
+        Secrets::Init { config } => vault::create(&found(config)?, &asking, output),
+        Secrets::Set { words, file } => {
+            let (config, words) = reading::with_words(words, 1)?;
+            vault::set(&config, &words[0], file.as_deref(), &asking, output)
+        }
+        Secrets::Generate { words, length } => {
+            let (config, words) = reading::with_words(words, 1)?;
+            vault::generate(&config, &words[0], *length, &asking, output)
+        }
+        Secrets::Rename { words } => {
+            let (config, words) = reading::with_words(words, 2)?;
+            vault::rename(&config, (&words[0], &words[1]), &asking, output)
+        }
+        Secrets::Passphrase { config } => vault::passphrase(&found(config)?, &asking, output),
+        Secrets::Check { config } => vault::check(&found(config)?, &asking, output),
+        Secrets::Show { words, reveal } => {
+            let (config, words) = reading::with_words(words, 1)?;
+            vault::show(&config, &words[0], *reveal, &asking, output)
+        }
+        Secrets::Remove { words } => {
+            let (config, words) = reading::with_words(words, 1)?;
+            vault::remove(&config, &words[0], &asking, output)
+        }
+        Secrets::List { config } => vault::list(&found(config)?, output),
+        Secrets::Wireguard { words } => {
+            let (config, words) = reading::with_words(words, 1)?;
+            vault::wireguard(&config, &words[0], &asking, output)
+        }
+        Secrets::Ca { config, renew } => vault::ca(&found(config)?, *renew, &asking, output),
     }
 }
 
@@ -538,7 +586,7 @@ fn test(arguments: &TestArguments, yes: bool, output: &Output) -> Result<()> {
         peer,
     } = arguments;
     testing::test(
-        file,
+        &reading::found(file.as_deref())?,
         &testing::Asked {
             memory: *memory,
             testd: testd.as_ref(),
@@ -681,8 +729,9 @@ fn beside(configuration: &Path, ending: &str) -> PathBuf {
 #[derive(Debug, clap::Args)]
 struct TestArguments {
     /// The image, or a configuration: told apart by what the file is,
-    /// never by its name.
-    file: PathBuf,
+    /// never by its name. The one `*.atomos.yaml` in the working directory
+    /// where none is named.
+    file: Option<PathBuf>,
 
     /// The image's memory, in mebibytes. Defaults to twice its UKI's size
     /// and a gibibyte.

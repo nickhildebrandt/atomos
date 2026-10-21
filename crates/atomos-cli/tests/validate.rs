@@ -333,3 +333,47 @@ networks:
     assert!(said.contains("opened by the hypervisor"), "{said}");
     assert!(said.contains("1 GiB"), "{said}");
 }
+
+#[test]
+fn the_one_configuration_in_the_working_directory_is_taken_where_none_is_named() {
+    // Q-222: exactly one `*.atomos.yaml` is taken; none, or several, is said
+    // with what was found, and a name asked for.
+    let at = std::env::temp_dir().join(format!("atomos-found-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&at);
+    std::fs::create_dir_all(&at).expect("a directory");
+    let validated = || {
+        let out = atomos()
+            .arg("validate")
+            .current_dir(&at)
+            .output()
+            .expect("run");
+        let mut said = String::from_utf8_lossy(&out.stdout).into_owned();
+        said.push_str(&String::from_utf8_lossy(&out.stderr));
+        (out.status.success(), said)
+    };
+    let (ok, said) = validated();
+    assert!(!ok && said.contains("holds no *.atomos.yaml"), "{said}");
+    assert!(said.contains("atomos init"), "and what makes one: {said}");
+    // A file that only ends the same is none.
+    std::fs::write(at.join(".atomos.yaml"), "name: hidden\n").expect("written");
+    std::fs::write(at.join("notes.yaml"), "name: notes\n").expect("written");
+    assert!(!validated().0);
+    std::fs::write(at.join("gw.atomos.yaml"), "name: gw\n").expect("written");
+    let (ok, said) = validated();
+    assert!(ok && said.contains("gw.atomos.yaml"), "{said}");
+    std::fs::write(at.join("lab.atomos.yaml"), "name: lab\n").expect("written");
+    let (ok, said) = validated();
+    assert!(!ok, "{said}");
+    assert!(
+        said.contains("holds 2: gw.atomos.yaml, lab.atomos.yaml -- name the one meant"),
+        "{said}"
+    );
+    // Named, it is that one, whatever else is there.
+    let out = atomos()
+        .args(["validate", "lab.atomos.yaml"])
+        .current_dir(&at)
+        .output()
+        .expect("run");
+    assert!(out.status.success());
+    let _ = std::fs::remove_dir_all(&at);
+}

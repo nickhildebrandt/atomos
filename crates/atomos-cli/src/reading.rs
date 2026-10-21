@@ -264,6 +264,63 @@ pub(crate) fn settings_read(path: &Path) -> Result<atomos_settings::Settings> {
     })
 }
 
+/// The configuration a command reads: `named`, or -- where nothing is named
+/// -- the one `*.atomos.yaml` in the working directory (Q-222). None there,
+/// or several, is said with what was found, and the command asks for a name.
+///
+/// # Errors
+///
+/// No configuration named and none or several in the working directory, or
+/// a working directory that cannot be read.
+pub(crate) fn found(named: Option<&Path>) -> Result<PathBuf> {
+    if let Some(named) = named {
+        return Ok(named.to_owned());
+    }
+    let mut here: Vec<PathBuf> = std::fs::read_dir(".")
+        .context("reading the working directory for its configuration")?
+        .filter_map(Result::ok)
+        .map(|entry| PathBuf::from(entry.file_name()))
+        .filter(|name| {
+            name.to_str().is_some_and(|name| {
+                name.ends_with(".atomos.yaml") && name.len() > ".atomos.yaml".len()
+            })
+        })
+        .collect();
+    here.sort();
+    match &here[..] {
+        [one] => Ok(one.clone()),
+        [] => anyhow::bail!(
+            "no configuration is named, and the working directory holds no *.atomos.yaml: name \
+             one, or `atomos init` makes one here"
+        ),
+        several => anyhow::bail!(
+            "no configuration is named, and the working directory holds {}: {} -- name the one \
+             meant",
+            several.len(),
+            several
+                .iter()
+                .map(|name| name.display().to_string())
+                .collect::<Vec<_>>()
+                .join(", ")
+        ),
+    }
+}
+
+/// The configuration and the words a vault verb was given (Q-222): `wanted`
+/// words after a configuration, or the words alone and the configuration
+/// [`found`] in the working directory.
+///
+/// # Errors
+///
+/// No configuration given, and none or several in the working directory.
+pub(crate) fn with_words(words: &[String], wanted: usize) -> Result<(PathBuf, &[String])> {
+    if words.len() > wanted {
+        Ok((PathBuf::from(&words[0]), &words[1..]))
+    } else {
+        Ok((found(None)?, words))
+    }
+}
+
 /// A file a person writes, read as the text it has to be.
 ///
 /// Where it is not UTF-8, the line and column of the first byte that is not:

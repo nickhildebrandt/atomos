@@ -811,3 +811,16 @@ fn a_vault_is_checked_entry_by_entry_and_made_only_under_a_strong_passphrase() {
     );
     assert!(!ok && said.contains("too weak"), "{said}");
 }
+
+#[test]
+fn a_vault_verb_takes_the_configuration_in_the_working_directory_where_none_is_named() {
+    // Q-222: the entry alone, beside the one configuration here.
+    let at = filled("found");
+    let (ok, said) = run(&at, &["vault", "generate", "token"], &[PHRASE]);
+    assert!(ok, "{said}");
+    let (ok, said) = run(&at, &["vault", "list"], &[]);
+    assert!(ok && said.contains("token"), "{said}");
+    let (ok, said) = run(&at, &["vault", "rename", "token", "api_token"], &[PHRASE]);
+    assert!(ok, "{said}");
+    assert!(revealed(&at, "api_token", PHRASE).0);
+}

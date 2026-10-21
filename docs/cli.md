@@ -17,7 +17,13 @@ standard output. Two options are the same on every command — `--verbose` for
 everything that is logged, `--yes` for a run with nobody there — and are
 described [at the end](#how-it-speaks).
 
-## `atomos validate <config>`
+**The configuration may be left out** wherever a command takes one (Q-222):
+it is then the one `*.atomos.yaml` in the working directory. None there, or
+several, is said with what was found, and the command asks for a name --
+`atomos validate`, `atomos build`, `atomos test`, and every `atomos vault`
+verb, whose entry then comes first: `atomos vault set pppoe_isp`.
+
+## `atomos validate [config]`
 
 Reads a configuration, checks it, and says what it describes. Builds nothing.
 
@@ -187,7 +193,7 @@ A claim marked `(default)` instead of a line number was derived from a default
 the file does not contain. That distinction is deliberate: pointing at a line
 the user never wrote is worse than saying there is no line.
 
-## `atomos vault <verb> <config>`
+## `atomos vault <verb> [config]`
 
 The configuration never holds a secret — it holds `vault:<entry>` — so this is
 where the secrets themselves are typed, into a file beside the configuration
@@ -307,7 +313,7 @@ hand is how a PXE-booted machine gets its bindings, and a file nobody can check
 is a machine that does not come up. What it refuses is in
 [the settings file](settings.md).
 
-## `atomos render <config>`
+## `atomos render [config]`
 
 Prints the configuration as it reads once its variables are resolved — the text
 that is actually checked, planned and built (§14b) — and nothing else, so it can
@@ -315,7 +321,7 @@ be piped. A configuration with a loop in it has lines its source does not, and
 an error about line 40 after rendering is a line of this text: `validate` and
 `build` say so when it happens.
 
-## `atomos build <config>`
+## `atomos build [config]`
 
 Builds the system the configuration describes and writes it as one file a
 machine can be started from: a Unified Kernel Image.
@@ -593,7 +599,7 @@ which is where they are wanted. What the sandbox says itself is apart from that:
 that it is waiting for another build's package step, which is a note, or why
 it failed, which is part of the error.
 
-## `atomos test <file>`
+## `atomos test [file]`
 
 Boots an image beside a machine that stands on every one of its networks, and
 asks every claim it carries (Q-144): the claims its configuration implies, the
