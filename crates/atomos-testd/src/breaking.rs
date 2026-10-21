@@ -212,7 +212,8 @@ fn by_its_kind(kind: &str, fields: &[&str]) -> Result<ByItsKind, String> {
         ),
         (
             kind @ ("port-open" | "port-closed" | "routes" | "forwards-port" | "no-route"
-            | "echoed" | "not-echoed" | "http" | "answers-not-for"),
+            | "echoed" | "not-echoed" | "http" | "tls" | "clocked" | "leased"
+            | "answers-not-for"),
             _,
         ) => return network_s(kind, fields),
         (kind, _) => {
@@ -332,6 +333,33 @@ fn port(port: &str) -> Result<String, String> {
     }
 }
 
+/// A port that is to be closed, answered after all, whatever else listens
+/// there: what arrives from the network at it turned to one of the
+/// breaker's own, let in, and answered -- a service that holds the port and
+/// answers nobody from there would leave it closed.
+fn answered_after_all(network: &str, asked: &str) -> Result<ByItsKind, String> {
+    let device = device(network)?;
+    let matched = port(asked)?;
+    let protocol = asked
+        .split_once('/')
+        .map_or("tcp", |(protocol, _)| protocol);
+    Ok(ByItsKind::Scripted {
+        breaks: format!(
+            "nft list ruleset > {SAVED_RULESET} && nft add table {OWN_TABLE} && nft add \
+             chain {OWN_TABLE} prerouting '{{ type nat hook prerouting priority -100; }}' \
+             && nft add rule {OWN_TABLE} prerouting iifname {device} {matched} redirect \
+             to :{ANSWERING} && nft insert rule inet atomos input iifname {device} \
+             {protocol} dport {ANSWERING} accept && systemd-run --quiet \
+             --unit=atomos-broken-listen /usr/lib/atomos/atomos-testd listen 0.0.0.0 \
+             {protocol}/{ANSWERING}"
+        ),
+        mends: format!(
+            "(systemctl stop atomos-broken-listen.service 2>/dev/null || true) && nft \
+             flush ruleset && nft -f {SAVED_RULESET}"
+        ),
+    })
+}
+
 /// How the prober's kinds are broken, from the claim's own fields: a port
 /// or a route dropped in a table of the breaker's own; one atomos refuses let
 /// in ahead of atomos's rules, and the ruleset as it was put back; an
@@ -349,32 +377,7 @@ fn network_s(kind: &str, fields: &[&str]) -> Result<ByItsKind, String> {
             "input",
             format!("iifname {} {}", device(network)?, port(asked)?),
         ),
-        ("port-closed", [network, asked, _]) => {
-            // Answered, whatever else listens there: what arrives from the
-            // network at the port is turned to one of the breaker's own, let
-            // in, and answered -- a service that holds the port and answers
-            // nobody from there would leave it closed.
-            let device = device(network)?;
-            let matched = port(asked)?;
-            let protocol = asked
-                .split_once('/')
-                .map_or("tcp", |(protocol, _)| protocol);
-            ByItsKind::Scripted {
-                breaks: format!(
-                    "nft list ruleset > {SAVED_RULESET} && nft add table {OWN_TABLE} && nft add \
-                     chain {OWN_TABLE} prerouting '{{ type nat hook prerouting priority -100; }}' \
-                     && nft add rule {OWN_TABLE} prerouting iifname {device} {matched} redirect \
-                     to :{ANSWERING} && nft insert rule inet atomos input iifname {device} \
-                     {protocol} dport {ANSWERING} accept && systemd-run --quiet \
-                     --unit=atomos-broken-listen /usr/lib/atomos/atomos-testd listen 0.0.0.0 \
-                     {protocol}/{ANSWERING}"
-                ),
-                mends: format!(
-                    "(systemctl stop atomos-broken-listen.service 2>/dev/null || true) && nft \
-                     flush ruleset && nft -f {SAVED_RULESET}"
-                ),
-            }
-        }
+        ("port-closed", [network, asked, _]) => answered_after_all(network, asked)?,
         ("routes" | "forwards-port", [from, to, ..]) => dropped(
             "forward",
             format!("iifname {} oifname {}", device(from)?, device(to)?),
@@ -390,6 +393,25 @@ fn network_s(kind: &str, fields: &[&str]) -> Result<ByItsKind, String> {
                 format!("iifname {} tcp dport {port}", device(network)?),
             )
         }
+        // A certificate, a clock and an address: what asks for them dropped
+        // on its way in, at the port each answers on.
+        ("tls", [network, _, _, at]) => {
+            let at = at
+                .parse::<u16>()
+                .map_err(|_| format!("{at:?} is no port"))?;
+            dropped(
+                "input",
+                format!("iifname {} tcp dport {at}", device(network)?),
+            )
+        }
+        ("clocked", [network, _]) => dropped(
+            "input",
+            format!("iifname {} udp dport 123", device(network)?),
+        ),
+        ("leased", [network, _]) => dropped(
+            "input",
+            format!("iifname {} udp dport 67", device(network)?),
+        ),
         ("echoed", [from, to]) => dropped(
             "forward",
             format!(
@@ -809,10 +831,11 @@ mod tests {
         );
         // Fields of every shape a kind's claim has: a path, a network and a
         // port, a network and an address.
-        let shapes: [&[&str]; 4] = [
+        let shapes: [&[&str]; 5] = [
             &["/nowhere"; 5],
             &["private", "tcp/22", "private", "-", "-"],
             &["private", "192.0.2.1"],
+            &["private", "private", "wiki.example", "443"],
             &[
                 "private",
                 "private",
@@ -908,6 +931,21 @@ mod tests {
             breaks.ends_with("iifname '\"office\"' tcp dport 443 drop"),
             "{breaks}"
         );
+        for (kind, fields, matched) in [
+            (
+                "tls",
+                &["office", "office", "wiki.example", "8443"][..],
+                "tcp dport 8443",
+            ),
+            ("clocked", &["office", "office"][..], "udp dport 123"),
+            ("leased", &["office", "192.168.10.0/24"][..], "udp dport 67"),
+        ] {
+            let (breaks, _) = planned(kind, fields);
+            assert!(
+                breaks.ends_with(&format!("iifname '\"office\"' {matched} drop")),
+                "{kind}: {breaks}"
+            );
+        }
         let (breaks, mends) = planned("echoed", &["office", "uplink"]);
         assert!(
             breaks

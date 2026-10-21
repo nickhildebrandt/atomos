@@ -343,6 +343,40 @@ pub enum Check {
     /// Asked as a browser asks: what a page says is what the server sends,
     /// which nothing in its configuration does.
     Page(PageFrom),
+    /// A site, asked from a network on its port as a client asks, is served
+    /// with a certificate for its name that the world's root or the
+    /// instance's trusts -- or with one neither does ([`CertFrom`]).
+    ///
+    /// Asked as a client meets the site: what a certificate is trusted by is
+    /// the client's roots, which the machine does not hold.
+    Certified(CertFrom),
+    /// This machine's clock, at its address on `on`, answers a time request
+    /// sent from `network` -- or, where not `answered`, does not.
+    ///
+    /// Asked as a client on the network asks, with a request of its own:
+    /// a port that is open says nothing of what answers on it.
+    Clocked {
+        /// The network it is asked from.
+        network: String,
+        /// The network whose address of this machine is asked.
+        on: String,
+        /// Whether it is to answer.
+        answered: bool,
+    },
+    /// A client on `network` is handed an address there by this machine,
+    /// within `within` -- `any`, a range `first-last` or a network -- or,
+    /// where not `answered`, is handed none within it.
+    ///
+    /// Asked as a client asks, for an address of its own: what a client is
+    /// handed is what the server does, and nothing its configuration says.
+    Leased {
+        /// The network the client is on.
+        network: String,
+        /// Where the address is to be.
+        within: String,
+        /// Whether it is to be handed one.
+        answered: bool,
+    },
     /// The SSH server on this machine's address on `on`, audited from
     /// `network` by `ssh-audit`, has nothing that tool counts weak: no key
     /// exchange, cipher, MAC or host key it fails or warns about (Q-144).
@@ -592,6 +626,23 @@ pub struct PageFrom {
     pub seconds: u32,
     /// Whether it is to be answered so -- else answered, but with another
     /// status or without the text.
+    pub answered: bool,
+}
+
+/// A site, asked from a network on its port as a client asks: what
+/// [`Check::Certified`] asks of it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CertFrom {
+    /// The network it is asked from.
+    pub network: String,
+    /// The network whose address of this machine is asked.
+    pub on: String,
+    /// The name the certificate is to be for.
+    pub name: String,
+    /// The port it is asked on.
+    pub port: u16,
+    /// Whether the certificate is to be trusted -- else served, and
+    /// trusted by neither root.
     pub answered: bool,
 }
 

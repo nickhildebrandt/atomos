@@ -5332,6 +5332,54 @@ fn an_operators_page_is_asked_as_a_browser_asks_it() {
 }
 
 #[test]
+fn an_operators_certificate_clock_and_address_are_the_prober_s_claims() {
+    let claim = |block: &str| outside_claim(block, "t");
+    let site = claim("  - name: t\n    tls: wiki.example.org:8443\n    at: lan\n    from: dmz\n");
+    assert_eq!(
+        site.check,
+        Check::Certified(atomos_config::expectations::CertFrom {
+            network: "dmz".to_owned(),
+            on: "lan".to_owned(),
+            name: "wiki.example.org".to_owned(),
+            port: 8443,
+            answered: true
+        })
+    );
+    assert_eq!(
+        (site.origin.field.as_str(), &site.breaker),
+        ("tests.tls", &Breaker::OfItsKind)
+    );
+    assert!(matches!(
+        claim("  - name: t\n    tls: wiki.example.org\n    from: lan\n").check,
+        Check::Certified(atomos_config::expectations::CertFrom { port: 443, .. })
+    ));
+    let clock = claim("  - name: t\n    ntp: lan\n    from: dmz\n    not: true\n");
+    assert_eq!(
+        clock.check,
+        Check::Clocked {
+            network: "dmz".to_owned(),
+            on: "lan".to_owned(),
+            answered: false
+        }
+    );
+    // Turned round, nothing here makes a clock answer that is not to.
+    assert!(matches!(clock.breaker, Breaker::Unbreakable(_)));
+    let leased = claim("  - name: t\n    dhcp: 192.168.10.0/24\n    from: lan\n");
+    assert_eq!(
+        leased.check,
+        Check::Leased {
+            network: "lan".to_owned(),
+            within: "192.168.10.0/24".to_owned(),
+            answered: true
+        }
+    );
+    assert_eq!(
+        (leased.origin.field.as_str(), leased.level),
+        ("tests.dhcp", Level::Three)
+    );
+}
+
+#[test]
 fn an_operators_command_runs_as_written_and_runs_out_of_time_failing_either_way() {
     // No shell reads its words; turned round, it holds where the command
     // fails -- and not where it ran out of time, which is no answer.

@@ -2075,6 +2075,9 @@ stage_mechanism() {
         # A page an operator's test asks for (Q-186), asked with the prober's
         # own arguments of curl, of busybox's server.
         "atomos-testd:busybox curl:the_page_is_asked"
+        # And a certificate one asks for, with the prober's own arguments of
+        # OpenSSL's client, of OpenSSL's server.
+        "atomos-testd:openssl:the_certificate_is_asked"
         # The world the prober serves, signed for the run (Q-151): BIND's own
         # check of the zone, BIND's validating lookup of what the prober
         # answers from it, and dnsmasq -- the validator every machine runs --

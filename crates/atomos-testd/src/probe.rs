@@ -817,6 +817,28 @@ fn curl_asking<'a>(
     argv
 }
 
+/// What the DHCP client runs once it is handed an address: says it, and
+/// takes it for nothing -- the namespace keeps the address it has.
+const HANDED_TO: &str = "#!/bin/sh\n[ \"$1\" = bound ] && echo \"handed $ip\"\nexit 0\n";
+
+/// Whether an address is within `within`: `any`, a range `first-last`, or
+/// a network `address/prefix` -- none for what is none of them.
+fn range_of(within: &str) -> Option<Box<dyn Fn(Ipv4Addr) -> bool>> {
+    if within == "any" {
+        return Some(Box::new(|_| true));
+    }
+    if let Some((first, last)) = within.split_once('-') {
+        let (first, last): (Ipv4Addr, Ipv4Addr) = (first.parse().ok()?, last.parse().ok()?);
+        return Some(Box::new(move |address| first <= address && address <= last));
+    }
+    let (network, prefix) = within.split_once('/')?;
+    let (network, prefix): (Ipv4Addr, u32) = (network.parse().ok()?, prefix.parse().ok()?);
+    let mask = u32::MAX.checked_shl(32 - prefix.min(32)).unwrap_or(0);
+    Some(Box::new(move |address| {
+        u32::from(address) & mask == u32::from(network) & mask
+    }))
+}
+
 /// What curl printed of a page, as the prober asks it to: the page, and its
 /// status on a line of its own after it.
 fn page_said(printed: &str) -> Option<(&str, u16)> {
@@ -1981,32 +2003,6 @@ impl Prober {
             // route open to some ports carries -- or not on this port, from
             // a host that is in none of the groups it is narrowed to.
             ("no-route", [from, to]) => self.crossing(from, to, CROSSING, false, None),
-            // An echo, which crosses by a rule of its own.
-            (kind @ ("echoed" | "not-echoed"), [from, to]) => {
-                self.crossing(from, to, ECHO, kind == "echoed", None)
-            }
-            (
-                kind @ ("resolves" | "resolves-not"),
-                [network, on, name, address, how @ ("dnssec" | "plain")],
-            ) => match self.approach(network, on) {
-                Ok((from, resolver)) => resolved(
-                    (&from.namespace, network),
-                    resolver,
-                    name,
-                    (
-                        Some(*address).filter(|address| *address != "-"),
-                        *how == "dnssec",
-                    ),
-                    kind == "resolves",
-                ),
-                Err(why) => unasked(why),
-            },
-            (kind @ ("http" | "http-not"), [network, on, url, status, seconds, contains @ ..])
-                if contains.len() <= 1 =>
-            {
-                let asked = (*status, *seconds, contains.first().copied());
-                self.browsed((network, on), url, asked, kind == "http")
-            }
             ("ssh-audited", [network, on]) => match self.approach(network, on) {
                 Ok((from, address)) => audited(&from.namespace, address),
                 Err(why) => unasked(why),
@@ -2038,6 +2034,51 @@ impl Prober {
             }
             ("forwards-port", [from, to, written, member, _]) => {
                 self.crossing(from, to, written, true, Some(member))
+            }
+            _ => return self.tested(&claim.kind, &fields),
+        })
+    }
+
+    /// The answer to one of the kinds only the operator's tests ask
+    /// (Q-186), if it is one: an echo, a name, a page, a certificate, the
+    /// time and an address -- each, but the echo, turned round by its
+    /// kind's other name.
+    fn tested(&self, kind: &str, fields: &[&str]) -> Option<Answer> {
+        let unasked = |why: String| Answer::Failed(format!("not asked: {why}"));
+        let (asked, should) = match kind.strip_suffix("-not") {
+            Some(asked) => (asked, false),
+            None => (kind, true),
+        };
+        Some(match (asked, fields) {
+            // An echo, which crosses by a rule of its own.
+            (kind @ ("echoed" | "not-echoed"), [from, to]) => {
+                self.crossing(from, to, ECHO, kind == "echoed", None)
+            }
+            ("resolves", [network, on, name, address, how @ ("dnssec" | "plain")]) => {
+                match self.approach(network, on) {
+                    Ok((from, resolver)) => resolved(
+                        (&from.namespace, network),
+                        resolver,
+                        name,
+                        (
+                            Some(*address).filter(|address| *address != "-"),
+                            *how == "dnssec",
+                        ),
+                        should,
+                    ),
+                    Err(why) => unasked(why),
+                }
+            }
+            ("http", [network, on, url, status, seconds, contains @ ..]) if contains.len() <= 1 => {
+                let asked = (*status, *seconds, contains.first().copied());
+                self.browsed((network, on), url, asked, should)
+            }
+            ("tls", [network, on, name, port]) => self.certified((network, on), name, port, should),
+            (kind @ ("clocked" | "not-clocked"), [network, on]) => {
+                self.timed(network, on, kind == "clocked")
+            }
+            (kind @ ("leased" | "not-leased"), [network, within]) => {
+                self.handed(network, within, kind == "leased")
             }
             _ => return None,
         })
@@ -2153,6 +2194,155 @@ impl Prober {
             }
             (false, true) => {
                 Answer::Failed(format!("{asked} is answered with {code}{}", held(contains)))
+            }
+        }
+    }
+
+    /// The certificate of `name` on `port` at the machine's address on
+    /// `on`, asked from `network` as a client asks: trusted by the world's
+    /// root or the instance's, for the name -- or, where not `should`,
+    /// served and trusted by neither. One not served at all is neither.
+    fn certified(
+        &self,
+        (network, on): (&str, &str),
+        name: &str,
+        port: &str,
+        should: bool,
+    ) -> Answer {
+        let unasked = |why: String| Answer::Failed(format!("not asked: {why}"));
+        let (from, address) = match self.approach(network, on) {
+            Ok(approached) => approached,
+            Err(why) => return unasked(why),
+        };
+        let roots = match self.roots() {
+            Ok(roots) => roots,
+            Err(why) => return unasked(why),
+        };
+        let connect = format!("{address}:{port}");
+        let mut argv = vec!["ip", "netns", "exec", &from.namespace];
+        argv.extend(s_client_asking(&connect, name, &roots));
+        let asked = format!("{name} on {connect} from {network}");
+        let ran = match output_within(&argv, PATIENCE) {
+            Ok(ran) => ran,
+            Err(why) => return Answer::Failed(why),
+        };
+        let refused = ran
+            .said
+            .lines()
+            .find(|line| line.contains("verify error:"))
+            .map(str::trim);
+        match (should, ran.worked, refused) {
+            (true, true, _) | (false, false, Some(_)) => Answer::Ok,
+            (true, false, Some(why)) => Answer::Failed(format!("{asked}: {why}")),
+            (false, true, _) => Answer::Failed(format!(
+                "{asked} is served with a certificate the roots trust for the name"
+            )),
+            (_, false, None) => Answer::Failed(format!(
+                "{asked} serves no certificate: {}",
+                ran.said
+                    .lines()
+                    .find(|line| line.contains("error") || line.contains("errno"))
+                    .unwrap_or("openssl's client failed")
+                    .trim()
+            )),
+        }
+    }
+
+    /// Whether the machine's clock, at its address on `on`, answers a time
+    /// request sent from `network` -- this daemon asking it, in the
+    /// network's namespace -- and whether it should.
+    fn timed(&self, network: &str, on: &str, should: bool) -> Answer {
+        let (from, address) = match self.approach(network, on) {
+            Ok(approached) => approached,
+            Err(why) => return Answer::Failed(format!("not asked: {why}")),
+        };
+        let program = match itself() {
+            Ok(program) => program,
+            Err(why) => return Answer::Failed(why),
+        };
+        let at = address.to_string();
+        let argv = [
+            "ip",
+            "netns",
+            "exec",
+            &from.namespace,
+            &program,
+            "ask-time",
+            &at,
+        ];
+        match output_within(&argv, PATIENCE) {
+            Ok(ran) if ran.worked == should => Answer::Ok,
+            Ok(ran) if should => Answer::Failed(ran.said.trim().to_owned()),
+            Ok(_) => Answer::Failed(format!(
+                "the clock at {address} answers a time request from {network}"
+            )),
+            Err(why) => Answer::Failed(why),
+        }
+    }
+
+    /// Whether a client on `network` is handed an address there within
+    /// `within` -- `any`, a range or a network -- asked as a client asks,
+    /// and whether it should be.
+    fn handed(&self, network: &str, within: &str, should: bool) -> Answer {
+        let Some(side) = self.side(network) else {
+            return Answer::Failed(format!("not asked: no wire is on {network}"));
+        };
+        if let Stand::Not(why) = &side.stand {
+            return Answer::Failed(format!("not asked: {network}: {why}"));
+        }
+        let Some(inside) = range_of(within) else {
+            return Answer::Failed(format!("not asked: {within:?} is no range"));
+        };
+        let script = Path::new(RUN).join("handed.sh");
+        let written = std::fs::write(&script, HANDED_TO).and_then(|()| {
+            use std::os::unix::fs::PermissionsExt as _;
+            std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755))
+        });
+        if let Err(error) = written {
+            return Answer::Failed(format!("writing {}: {error}", script.display()));
+        }
+        let script = script.display().to_string();
+        let argv = [
+            "ip",
+            "netns",
+            "exec",
+            &side.namespace,
+            "busybox",
+            "udhcpc",
+            "-i",
+            "wire",
+            "-n",
+            "-q",
+            "-f",
+            "-t",
+            "3",
+            "-T",
+            "2",
+            "-s",
+            &script,
+        ];
+        let handed: Option<Ipv4Addr> =
+            output_within(&argv, Duration::from_secs(20))
+                .ok()
+                .and_then(|ran| {
+                    ran.printed
+                        .lines()
+                        .find_map(|line| line.strip_prefix("handed ")?.trim().parse().ok())
+                });
+        match (handed, should) {
+            (Some(address), true) if inside(address) => Answer::Ok,
+            (Some(address), false) if !inside(address) => Answer::Ok,
+            (None, false) => Answer::Ok,
+            (Some(address), _) => Answer::Failed(format!(
+                "{network} hands a client {address}, {} {within}",
+                if inside(address) {
+                    "within"
+                } else {
+                    "not within"
+                }
+            )),
+            (None, true) => {
+                Answer::Failed(format!("nothing hands a client an address on {network}"))
             }
         }
     }
@@ -2754,23 +2944,8 @@ fn issuing_root(namespace: &str, directory: &Path) -> Result<PathBuf, String> {
 fn trusted(namespace: &str, address: Ipv4Addr, name: &str, root: &Path) -> Answer {
     let connect = format!("{address}:443");
     let root = root.to_string_lossy();
-    let argv = [
-        "ip",
-        "netns",
-        "exec",
-        namespace,
-        "openssl",
-        "s_client",
-        "-connect",
-        &connect,
-        "-servername",
-        name,
-        "-verify_hostname",
-        name,
-        "-verify_return_error",
-        "-CAfile",
-        &root,
-    ];
+    let mut argv = vec!["ip", "netns", "exec", namespace];
+    argv.extend(s_client_asking(&connect, name, &root));
     match output_within(&argv, PATIENCE) {
         Ok(ran) if ran.worked => Answer::Ok,
         Ok(ran) => Answer::Failed(
@@ -2783,6 +2958,25 @@ fn trusted(namespace: &str, address: Ipv4Addr, name: &str, root: &Path) -> Answe
         ),
         Err(why) => Answer::Failed(why),
     }
+}
+
+/// How OpenSSL's client is asked for a certificate: connected at `connect`,
+/// naming `name` as a browser does, held to that name and to `roots`, and
+/// failing where it does not hold.
+fn s_client_asking<'a>(connect: &'a str, name: &'a str, roots: &'a str) -> Vec<&'a str> {
+    vec![
+        "openssl",
+        "s_client",
+        "-connect",
+        connect,
+        "-servername",
+        name,
+        "-verify_hostname",
+        name,
+        "-verify_return_error",
+        "-CAfile",
+        roots,
+    ]
 }
 
 /// What an audit found, from what `ssh-audit --batch` said: every line it
@@ -2923,9 +3117,128 @@ mod tests {
     use std::net::Ipv4Addr;
 
     use super::{
-        Address, Stand, Wire, beside, curl_asking, devices, dug, findings, listen, networks,
-        open_in, page_said, plan, port, replied, tls_findings, wires,
+        Address, HANDED_TO, Stand, Wire, beside, curl_asking, devices, dug, findings, listen,
+        networks, open_in, page_said, plan, port, range_of, replied, s_client_asking, tls_findings,
+        wires,
     };
+
+    #[test]
+    fn an_address_handed_out_is_within_any_a_range_or_a_network() {
+        let at = |text: &str| text.parse::<std::net::Ipv4Addr>().expect("an address");
+        let inside = |within: &str, address: &str| range_of(within).expect("a range")(at(address));
+        assert!(inside("any", "10.0.0.1"));
+        assert!(inside("192.168.10.100-192.168.10.200", "192.168.10.100"));
+        assert!(inside("192.168.10.100-192.168.10.200", "192.168.10.200"));
+        assert!(!inside("192.168.10.100-192.168.10.200", "192.168.10.99"));
+        assert!(inside("192.168.10.0/24", "192.168.10.250"));
+        assert!(!inside("192.168.10.0/24", "192.168.11.1"));
+        assert!(inside("0.0.0.0/0", "203.0.113.1"));
+        for none in ["some", "192.168.10.1-", "192.168.10.0/x"] {
+            assert!(range_of(none).is_none(), "{none}");
+        }
+    }
+
+    #[test]
+    fn the_dhcp_client_s_script_says_the_address_it_was_handed_and_takes_nothing() {
+        let ran = |event: &str| {
+            let out = std::process::Command::new("sh")
+                .args(["-c", HANDED_TO, "sh", event])
+                .env("ip", "192.168.10.123")
+                .output()
+                .expect("sh runs");
+            assert!(out.status.success(), "{event}");
+            String::from_utf8_lossy(&out.stdout).into_owned()
+        };
+        assert_eq!(ran("bound"), "handed 192.168.10.123\n");
+        assert_eq!(ran("deconfig"), "");
+    }
+
+    #[test]
+    #[ignore = "an oracle: needs openssl's command, and the mechanism stage runs it"]
+    fn the_certificate_is_asked_as_openssl_s_client_meets_it() {
+        // The prober's own arguments, against OpenSSL's server: trusted by
+        // the root that issued it, for its name -- and refused by another
+        // root, and for another name, each saying why.
+        let at = std::env::temp_dir().join(format!("atomos-certified-{}", std::process::id()));
+        std::fs::create_dir_all(&at).expect("a directory");
+        let made = |name: &str| {
+            let (certificate, key) = (
+                at.join(format!("{name}.pem")),
+                at.join(format!("{name}.key")),
+            );
+            let status = std::process::Command::new("openssl")
+                .args([
+                    "req",
+                    "-x509",
+                    "-newkey",
+                    "ec",
+                    "-pkeyopt",
+                    "ec_paramgen_curve:P-256",
+                ])
+                .args(["-nodes", "-days", "1", "-subj", &format!("/CN={name}")])
+                .args(["-addext", &format!("subjectAltName=DNS:{name}")])
+                .arg("-keyout")
+                .arg(&key)
+                .arg("-out")
+                .arg(&certificate)
+                .output()
+                .expect("openssl runs")
+                .status;
+            assert!(status.success(), "{name}'s certificate");
+            (certificate, key)
+        };
+        let (certificate, key) = made("wiki.example");
+        let (other, _) = made("other.example");
+        let port = std::net::TcpListener::bind("127.0.0.1:0")
+            .and_then(|listener| listener.local_addr())
+            .expect("a free port")
+            .port();
+        let mut server = std::process::Command::new("openssl")
+            .args([
+                "s_server",
+                "-www",
+                "-accept",
+                &format!("127.0.0.1:{port}"),
+                "-cert",
+            ])
+            .arg(&certificate)
+            .arg("-key")
+            .arg(&key)
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .spawn()
+            .expect("openssl's server runs");
+        let connect = format!("127.0.0.1:{port}");
+        let asked = |name: &str, roots: &std::path::Path| {
+            let roots = roots.display().to_string();
+            let until = std::time::Instant::now() + std::time::Duration::from_secs(10);
+            loop {
+                let argv = s_client_asking(&connect, name, &roots);
+                let out = std::process::Command::new(argv[0])
+                    .args(&argv[1..])
+                    .stdin(std::process::Stdio::null())
+                    .output()
+                    .expect("openssl's client runs");
+                let said = String::from_utf8_lossy(&out.stdout).into_owned()
+                    + &String::from_utf8_lossy(&out.stderr);
+                if !said.contains("Connection refused") || std::time::Instant::now() > until {
+                    return (out.status.success(), said);
+                }
+                std::thread::sleep(std::time::Duration::from_millis(200));
+            }
+        };
+        let trusted = asked("wiki.example", &certificate);
+        let by_another = asked("wiki.example", &other);
+        let for_another = asked("other.example", &certificate);
+        let _ = server.kill();
+        let _ = server.wait();
+        let _ = std::fs::remove_dir_all(&at);
+        assert!(trusted.0, "{}", trusted.1);
+        for (worked, said) in [by_another, for_another] {
+            assert!(!worked && said.contains("verify error:"), "{said}");
+        }
+    }
 
     #[test]
     fn what_curl_printed_is_the_page_and_its_status_after_it() {

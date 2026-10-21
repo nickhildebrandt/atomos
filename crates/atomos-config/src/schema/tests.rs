@@ -9,7 +9,8 @@
 //! `command: [/usr/lib/office/check, --quick]` -- run on the machine with no
 //! shell. `not` turns any kind round, and `timeout` is a command's or a
 //! page's time limit. A kind asked from outside -- `port`, `route`, `ping`,
-//! `resolves`, `http` -- says the network the prober asks it from in `from`.
+//! `resolves`, `http`, `tls`, `ntp`, `dhcp` -- says the network the prober
+//! asks it from in `from`.
 //! What is measured, and the data's kinds, follow the plan
 //! ([`docs/planning/tests.md`](../../../../docs/planning/tests.md)).
 
@@ -85,6 +86,20 @@ pub struct Test {
     /// `contains`, where it says -- asked from `from` at its address on `at`.
     #[serde(default)]
     pub http: Option<Spanned<String>>,
+    /// A name the machine serves a certificate for that the world or the
+    /// instance trusts -- on 443, or on the port after a colon -- asked
+    /// from `from` at its address on `at`.
+    #[serde(default)]
+    pub tls: Option<Spanned<String>>,
+    /// The network at whose address of the machine its clock answers a
+    /// time request sent from `from`.
+    #[serde(default)]
+    pub ntp: Option<Spanned<String>>,
+    /// Where an address the machine hands a client on `from` is: a range,
+    /// `192.168.10.100-192.168.10.200`, a network, `192.168.10.0/24`, or
+    /// `any`.
+    #[serde(default)]
+    pub dhcp: Option<Spanned<String>>,
 
     /// What a `file` or a page holds: a line, or a part of one.
     #[serde(default)]
@@ -149,6 +164,12 @@ pub enum Kind<'a> {
     Resolves(&'a Spanned<String>),
     /// `http`, and what the page holds.
     Http(&'a Spanned<String>, Option<&'a Spanned<String>>),
+    /// `tls`.
+    Tls(&'a Spanned<String>),
+    /// `ntp`.
+    Ntp(&'a Spanned<String>),
+    /// `dhcp`.
+    Dhcp(&'a Spanned<String>),
 }
 
 impl<'a> Kind<'a> {
@@ -162,6 +183,9 @@ impl<'a> Kind<'a> {
             Self::Ping(to) => Some(("ping", to)),
             Self::Resolves(name) => Some(("resolves", name)),
             Self::Http(url, _) => Some(("http", url)),
+            Self::Tls(site) => Some(("tls", site)),
+            Self::Ntp(network) => Some(("ntp", network)),
+            Self::Dhcp(within) => Some(("dhcp", within)),
             Self::Command(_)
             | Self::File(..)
             | Self::Directory(_)
@@ -185,7 +209,7 @@ impl Test {
     }
 
     /// Every kind it writes: a `port` beside a `route` is the route's.
-    fn kinds(&self) -> [Option<Kind<'_>>; 14] {
+    fn kinds(&self) -> [Option<Kind<'_>>; 17] {
         [
             self.command.as_ref().map(Kind::Command),
             self.file
@@ -212,6 +236,9 @@ impl Test {
             self.http
                 .as_ref()
                 .map(|url| Kind::Http(url, self.contains.as_ref())),
+            self.tls.as_ref().map(Kind::Tls),
+            self.ntp.as_ref().map(Kind::Ntp),
+            self.dhcp.as_ref().map(Kind::Dhcp),
         ]
     }
 
@@ -312,7 +339,7 @@ fn one(path: &str, test: &Test) -> Result<(), ConfigError> {
                 "a test that says more than one kind"
             },
             "one of command, file, directory, mount, unit, process, sysctl, kernel, user, port, \
-             route, ping, resolves, http",
+             route, ping, resolves, http, tls, ntp, dhcp",
             format!("{written} kinds"),
             "write one kind a test, and a test of its own for each other",
         ));
@@ -366,8 +393,84 @@ fn one(path: &str, test: &Test) -> Result<(), ConfigError> {
         Some(Kind::Ping(to)) => elsewhere(path, test, to, "tests.ping"),
         Some(Kind::Resolves(name)) => a_name(path, name),
         Some(Kind::Http(url, _)) => a_page(path, url),
-        None => Ok(()),
+        Some(Kind::Tls(site)) => a_site(path, site),
+        Some(Kind::Dhcp(within)) => a_range(path, within),
+        // A clock's network, which the file as a whole is held to declaring.
+        Some(Kind::Ntp(_)) | None => Ok(()),
     }
+}
+
+/// Whether `value` is a name DNS has: labels of letters, digits and hyphens,
+/// apart by dots, a dot at its end or none.
+fn named(value: &str) -> bool {
+    let value = value.strip_suffix('.').unwrap_or(value);
+    !value.is_empty()
+        && value.len() <= 253
+        && value.split('.').all(|label| {
+            !label.is_empty()
+                && label.len() <= 63
+                && !label.starts_with('-')
+                && !label.ends_with('-')
+                && label
+                    .bytes()
+                    .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-')
+        })
+}
+
+/// A site whose certificate a test asks for: a name, and a port after a
+/// colon where it is not 443.
+fn a_site(path: &str, site: &Spanned<String>) -> Result<(), ConfigError> {
+    let (name, port) = site.value.rsplit_once(':').unwrap_or((&site.value, "443"));
+    if named(name) && port.parse::<u16>().is_ok_and(|port| port > 0) {
+        return Ok(());
+    }
+    Err(invalid(
+        path,
+        at(site),
+        "tests.tls",
+        "not a site a certificate is asked for",
+        "a name, and a port after a colon where it is not 443: wiki.example.org:8443",
+        format!("{:?}", site.value),
+        "write the name the certificate is to be for",
+    ))
+}
+
+/// Where an address a client is handed is to be: `any`, a range of two
+/// addresses, the first not after the second, or a network.
+fn a_range(path: &str, within: &Spanned<String>) -> Result<(), ConfigError> {
+    use std::net::Ipv4Addr;
+    let value = within.value.as_str();
+    let fine = value == "any"
+        || value
+            .split_once('-')
+            .and_then(|(first, last)| {
+                Some((
+                    first.parse::<Ipv4Addr>().ok()?,
+                    last.parse::<Ipv4Addr>().ok()?,
+                ))
+            })
+            .is_some_and(|(first, last)| first <= last)
+        || value
+            .split_once('/')
+            .and_then(|(address, prefix)| {
+                Some((
+                    address.parse::<Ipv4Addr>().ok()?,
+                    prefix.parse::<u8>().ok()?,
+                ))
+            })
+            .is_some_and(|(_, prefix)| prefix <= 32);
+    if fine {
+        return Ok(());
+    }
+    Err(invalid(
+        path,
+        at(within),
+        "tests.dhcp",
+        "not where an address is handed out",
+        "any, a range -- 192.168.10.100-192.168.10.200 -- or a network, 192.168.10.0/24",
+        format!("{value:?}"),
+        "write where the address a client is handed is to be",
+    ))
 }
 
 /// A page a test asks for: `http://` or `https://`, a host, a port where it
@@ -406,19 +509,7 @@ fn a_page(path: &str, url: &Spanned<String>) -> Result<(), ConfigError> {
 /// A name a resolver is asked for: labels of letters, digits and hyphens,
 /// apart by dots, as DNS has them.
 fn a_name(path: &str, name: &Spanned<String>) -> Result<(), ConfigError> {
-    let value = name.value.strip_suffix('.').unwrap_or(&name.value);
-    let fine = !value.is_empty()
-        && value.len() <= 253
-        && value.split('.').all(|label| {
-            !label.is_empty()
-                && label.len() <= 63
-                && !label.starts_with('-')
-                && !label.ends_with('-')
-                && label
-                    .bytes()
-                    .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-')
-        });
-    if fine {
+    if named(&name.value) {
         return Ok(());
     }
     Err(invalid(
@@ -508,9 +599,9 @@ fn beside(path: &str, test: &Test) -> Result<(), ConfigError> {
             test.at.as_ref().map(at),
             !matches!(
                 test.kind(),
-                Some(Kind::Port(_) | Kind::Resolves(_) | Kind::Http(..))
+                Some(Kind::Port(_) | Kind::Resolves(_) | Kind::Http(..) | Kind::Tls(_))
             ),
-            "port, resolves or http",
+            "port, resolves, http or tls",
         ),
         (
             "tests.address",

@@ -513,29 +513,17 @@ fn check(check: &Check) -> Vec<String> {
             fields.extend(self::check(claim));
             fields
         }
-        Check::NoLogFiles { root, excused } => {
-            let mut fields = vec!["no-log-files".to_owned(), root.clone()];
-            fields.extend(excused.iter().cloned());
-            fields
-        }
+        Check::NoLogFiles { root, excused } => listed("no-log-files", Some(root), excused),
         Check::TimeZoneIs { zone } => vec!["timezone".to_owned(), zone.clone()],
         Check::ConsoleKeymapIs { layout } => vec!["keymap".to_owned(), layout.clone()],
         Check::MachineIdKept => vec!["machine-id-kept".to_owned()],
         Check::CommandOutputContains { argv, needle } => {
-            let mut fields = vec!["command-contains".to_owned(), needle.clone()];
-            fields.extend(argv.iter().cloned());
-            fields
+            listed("command-contains", Some(needle), argv)
         }
         Check::CommandOutputExcludes { argv, needle } => {
-            let mut fields = vec!["command-excludes".to_owned(), needle.clone()];
-            fields.extend(argv.iter().cloned());
-            fields
+            listed("command-excludes", Some(needle), argv)
         }
-        Check::CommandSucceeds { argv } => {
-            let mut fields = vec!["command-succeeds".to_owned()];
-            fields.extend(argv.iter().cloned());
-            fields
-        }
+        Check::CommandSucceeds { argv } => listed("command-succeeds", None, argv),
         Check::PortReachableFrom { network, on, port } => {
             three("port-open", network, &port.written(), on)
         }
@@ -562,6 +550,17 @@ fn check(check: &Check) -> Vec<String> {
         }
         Check::Resolves(asked) => resolving(asked),
         Check::Page(asked) => paged(asked),
+        Check::Certified(asked) => certifying(asked),
+        Check::Clocked {
+            network,
+            on,
+            answered,
+        } => two(&either(*answered, "clocked", "not-clocked"), network, on),
+        Check::Leased {
+            network,
+            within,
+            answered,
+        } => two(&either(*answered, "leased", "not-leased"), network, within),
         Check::SshAudited { network, on } => two("ssh-audited", network, on),
         Check::Trusted(site) => from_outside("trusted", site),
         Check::JoinedAs { network, peer, out } => {
@@ -606,6 +605,27 @@ fn resolving(asked: &super::NameFrom) -> Vec<String> {
         asked.name.clone(),
         asked.address.clone().unwrap_or_else(|| "-".to_owned()),
         either(asked.dnssec, "dnssec", "plain"),
+    ]
+}
+
+/// A kind, a first field where it has one, and a list after them: a
+/// command's words, the paths excused.
+fn listed(kind: &str, first: Option<&String>, rest: &[String]) -> Vec<String> {
+    let mut fields = vec![kind.to_owned()];
+    fields.extend(first.cloned());
+    fields.extend(rest.iter().cloned());
+    fields
+}
+
+/// A certificate asked for from a network: the kind, the network, the
+/// network whose address is asked, the name and the port.
+fn certifying(asked: &super::CertFrom) -> Vec<String> {
+    vec![
+        either(asked.answered, "tls", "tls-not"),
+        asked.network.clone(),
+        asked.on.clone(),
+        asked.name.clone(),
+        asked.port.to_string(),
     ]
 }
 
@@ -1460,6 +1480,23 @@ mod tests {
                     },
                     Check::Resolves(asked(answered)),
                     Check::Page(page(answered)),
+                    Check::Certified(crate::expectations::CertFrom {
+                        network: String::new(),
+                        on: String::new(),
+                        name: String::new(),
+                        port: 443,
+                        answered,
+                    }),
+                    Check::Clocked {
+                        network: String::new(),
+                        on: String::new(),
+                        answered,
+                    },
+                    Check::Leased {
+                        network: String::new(),
+                        within: String::new(),
+                        answered,
+                    },
                 ]
             })
             .collect()

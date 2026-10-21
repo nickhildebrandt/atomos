@@ -152,6 +152,23 @@ tests:
     http: http://web.gateway.example:8080/
     from: private
     not: true
+  # The time and an address, as a client asks for them: told on the private
+  # network and not from the DMZ, an address within the range on one and
+  # none on the other.
+  - name: the-time-is-told
+    ntp: private
+    from: private
+  - name: the-dmz-is-not-told-the-time
+    ntp: private
+    from: dmz
+    not: true
+  - name: private-clients-get-addresses
+    dhcp: 192.168.10.100-192.168.10.200
+    from: private
+  - name: the-dmz-hands-out-none
+    dhcp: any
+    from: dmz
+    not: true
 
 # Last in the file: the prober's run adds a site to it, with the vault the
 # internal CA's root is in (Q-161) -- which the image `atomos test` boots has

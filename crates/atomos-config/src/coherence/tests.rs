@@ -17,6 +17,7 @@ pub(super) fn validate(path: &str, config: &Config) -> Result<(), ConfigError> {
             ("tests.at", test.at.as_ref()),
             ("tests.route", test.route.as_ref()),
             ("tests.ping", test.ping.as_ref()),
+            ("tests.ntp", test.ntp.as_ref()),
         ];
         for (field, network) in named {
             if let Some(network) = network {

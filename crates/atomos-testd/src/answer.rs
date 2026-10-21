@@ -319,7 +319,7 @@ fn about_the_clock(kind: &str, fields: &[&str]) -> Option<Answer> {
 }
 
 /// The port a clock answers on.
-const NTP: u16 = 123;
+pub(crate) const NTP: u16 = 123;
 
 /// How long an answer may take. A clock on this machine answers in well under
 /// a millisecond, and a claim that is asked again while the machine settles
@@ -331,7 +331,7 @@ const ANSWER_WITHIN: std::time::Duration = std::time::Duration::from_secs(2);
 /// tells its answer from any other packet (RFC 5905, 8). Whether the clock is
 /// synchronised is not asked -- one with nobody to ask yet answers all the
 /// same, and says so in its answer.
-fn asked_for_the_time(server: std::net::SocketAddrV4) -> Result<(), String> {
+pub(crate) fn asked_for_the_time(server: std::net::SocketAddrV4) -> Result<(), String> {
     let asking = |what: &str, error: std::io::Error| {
         format!("asking {server} for the time: {what}: {error}")
     };
@@ -412,6 +412,16 @@ pub(crate) fn not_from_here(kind: &str) -> Option<Answer> {
             "a name is asked of the resolver as a client on a network asks it, of the world \
              the prober serves",
         ),
+        "tls" | "tls-not" => Answer::Elsewhere(
+            "a certificate is trusted as a client meets it, from a network, by roots the world \
+             and the operator's devices hold and this machine does not",
+        ),
+        "clocked" | "not-clocked" => {
+            Answer::Elsewhere("a clock is asked for the time as a client on a network asks it")
+        }
+        "leased" | "not-leased" => {
+            Answer::Elsewhere("an address is handed to a client on a network as it asks for one")
+        }
         "http" | "http-not" => Answer::Elsewhere(
             "a page is asked as a browser on a network asks it, at the machine's address there",
         ),
@@ -1698,6 +1708,12 @@ mod tests {
             "resolves-not",
             "http",
             "http-not",
+            "tls",
+            "tls-not",
+            "clocked",
+            "not-clocked",
+            "leased",
+            "not-leased",
             "ssh-audited",
             "trusted",
             "tls-audited",

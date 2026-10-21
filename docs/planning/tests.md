@@ -33,8 +33,9 @@ Each kind is a row and an example in [the schema's page](../schema/README.md#whe
 whose examples are held to the schema as every page's are. Step 1 is
 *built*; of step 2, `port` (with `at`, the network whose address is asked),
 `route` (with `port`), `ping`, `resolves` (with `address` and `dnssec`,
-the world's zone holding every name a test asks for) and `http` (with
-`status`, `contains` and `timeout`) are *built*, each a claim the prober asks
+the world's zone holding every name a test asks for), `http` (with
+`status`, `contains` and `timeout`), `tls`, `ntp` and `dhcp` -- all of step
+2 -- are *built*, each a claim the prober asks
 already, which `atomos test` asks on the prober's line once the machine's own
 daemon has answered -- the prober's round asks again while the machine
 settles, and a test is asked once. `ping` holds only turned round while a

@@ -97,6 +97,9 @@ a carriage return is part of the field it is in.
 | `no-route` | from, to, and a port where only that port is meant: sent by a host on `from` that is in no group, which a route narrowed to groups does not let through there |
 | `echoed`, `not-echoed` | from, to; the claim is that an echo (ICMP) sent from a host on `from` to one on `to` is answered through this machine -- or, `not-echoed`, is not |
 | `http`, `http-not` | network, the network whose address of this machine is asked, the URL, the status, the seconds it is given, and a text where it is to hold one; the claim is that the page, asked by `curl` from that network with its host at the machine's address there -- over TLS, trusting the world's ACME root and the instance's, whichever the prober has -- is answered with that status and holds the text, or, `http-not`, is answered otherwise. A page that is not answered at all fails either |
+| `tls`, `tls-not` | network, the network whose address of this machine is asked, the name, the port; the claim is that OpenSSL's client, from that network, naming the name, is served a certificate for it that the world's ACME root or the instance's trusts, whichever the prober has -- or, `tls-not`, one neither trusts. A port that serves no certificate fails either |
+| `clocked`, `not-clocked` | network, the network whose address of this machine is asked; the claim is that its clock answers a time request sent from that network -- the daemon asking it in the network's namespace, `ask-time` -- or, `not-clocked`, that nothing answers |
+| `leased`, `not-leased` | network, where the address is to be: `any`, a range `first-last` or a network; the claim is that a DHCP client on that network, busybox's, is handed an address within it by this machine -- or, `not-leased`, is handed none within it |
 | `resolves`, `resolves-not` | network, the network whose address of this machine is asked, the name, an address or `-`, `dnssec` or `plain`; the claim is that the machine's resolver there, asked by `dig` from that network, answers the name with an address -- that one among them, where one is named, and marked authenticated where `dnssec` -- or, `resolves-not`, answers and gives no address, or not that one. A resolver that does not answer at all fails either |
 | `ssh-audited` | network, the network whose address is audited; the claim is that `ssh-audit`, run from that network against this machine's SSH server, fails and warns about nothing |
 | `logs-in` | the network, the account; the claim is that the account logs in over SSH from that network at the machine's address there, with the private half of the key the build made it, which the prober was handed, and the server says it let that account in |
@@ -279,6 +282,7 @@ about something not built yet as the claim inside it:
 | `no-route` | Let through ahead of atomos's own rules |
 | `echoed` | Its echo dropped on its way through, in a table of the breaker's own |
 | `http` | Dropped on its way in at the page's port from the network it is asked from, in a table of the breaker's own |
+| `tls`, `clocked`, `leased` | Dropped on its way in from the network it is asked from, at the certificate's port, 123 or 67, in a table of the breaker's own |
 | `not-echoed` | Its echo let through ahead of atomos's own rules |
 | `answers-not-for` | Answered for after all, by a proxy entry for the address |
 

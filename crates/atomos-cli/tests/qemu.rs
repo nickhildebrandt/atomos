@@ -2008,7 +2008,15 @@ fn a_virtual_machine_opens_its_vault_from_its_hypervisor() {
 /// made it (Q-159), and the provider of its domain, which the prober stands
 /// for (Q-135).
 fn the_vaulted_machine_as_atomos_test_tests_it(at: &Path) {
-    let beside = vaulted(at, "beside.atomos.yaml", |fixture| fixture);
+    // With the operator's own tests of the site (Q-186): its certificate,
+    // trusted as a device given the instance's root trusts it, and its
+    // page, over TLS, which answers that nothing is published.
+    let beside = vaulted(at, "beside.atomos.yaml", |fixture| {
+        fixture
+            + "\ntests:\n  - name: the-wiki-is-trusted\n    tls: wiki.office.example.com\n    \
+               from: office\n  - name: the-wiki-answers\n    http: \
+               https://wiki.office.example.com/\n    status: 404\n    from: office\n"
+    });
     let (said, passed) = atomos_test_told(&beside, at, &["--yes", "--break"], &[PASSPHRASE]);
     assert!(passed, "the claims did not all hold:\n{said}");
     assert!(said.contains("Breaking passed"), "{said}");
@@ -2025,6 +2033,8 @@ fn the_vaulted_machine_as_atomos_test_tests_it(at: &Path) {
         "wireguard:joined/vpn/sensor-hall",
         "dyndns:kept",
         "firewall:closed/lab->external",
+        "tests:the-wiki-is-trusted",
+        "tests:the-wiki-answers",
     ] {
         assert!(
             said.contains(&format!("\u{2713} {claim} [")),
@@ -3056,6 +3066,10 @@ fn atomos_test_answers_every_claim_an_image_carries_and_fails_on_an_untrue_one()
         "no-rebinding",
         "the-web-answers",
         "the-web-has-no-page-yet",
+        "the-time-is-told",
+        "the-dmz-is-not-told-the-time",
+        "private-clients-get-addresses",
+        "the-dmz-hands-out-none",
     ] {
         assert!(
             said.contains(&format!("\u{2713} tests:{test} [")),

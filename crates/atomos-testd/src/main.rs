@@ -70,6 +70,7 @@ fn main() -> ExitCode {
         Some("serve-dns") => return answering(&arguments[2..]),
         Some("serve-update") => return updating(&arguments[2..]),
         Some("serve-provider") => return providing(&arguments[2..]),
+        Some("ask-time") => return asking_the_time(&arguments[2..]),
         _ => {}
     }
     let path = arguments
@@ -259,6 +260,26 @@ fn listening(arguments: &[String]) -> ExitCode {
         Ok(()) => ExitCode::SUCCESS,
         Err(why) => {
             eprintln!("listen: {why}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+/// `ask-time <address>`: whether the clock there answers a time request,
+/// as a client asks it -- what the prober runs in a network's namespace to
+/// ask the machine's clock from there.
+fn asking_the_time(arguments: &[String]) -> ExitCode {
+    let Some(address) = arguments
+        .first()
+        .and_then(|address| address.parse::<std::net::Ipv4Addr>().ok())
+    else {
+        eprintln!("ask-time <address>");
+        return ExitCode::FAILURE;
+    };
+    match answer::asked_for_the_time(std::net::SocketAddrV4::new(address, answer::NTP)) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(why) => {
+            eprintln!("{why}");
             ExitCode::FAILURE
         }
     }

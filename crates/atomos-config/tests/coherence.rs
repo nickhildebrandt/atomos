@@ -3945,6 +3945,11 @@ fn a_test_asked_from_outside_names_networks_a_wire_carries() {
             "tests.from",
             "no wire carries",
         ),
+        (
+            "  - name: x\n    ntp: office\n    from: lan\n",
+            "tests.ntp",
+            "not declared",
+        ),
     ] {
         let refused = expect_contradiction(&with(tests));
         assert_eq!(refused.primary.field, field, "{tests}");

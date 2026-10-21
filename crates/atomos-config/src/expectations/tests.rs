@@ -15,7 +15,8 @@
 //! (docs/boot/testd.md).
 
 use super::{
-    BROKEN_DNSMASQ, Breaker, Check, Expectation, Level, NameFrom, Origin, PageFrom, PathKind,
+    BROKEN_DNSMASQ, Breaker, CertFrom, Check, Expectation, Level, NameFrom, Origin, PageFrom,
+    PathKind,
 };
 use crate::schema::tests::{Kind, Test};
 use crate::schema::{Config, Spanned, firewall::parse_port};
@@ -144,9 +145,14 @@ fn of_itself(test: &Test, kind: Kind<'_>, not: bool) -> Option<Made> {
             turned(&["getent", "passwd", &account.value], not),
             Breaker::Unbreakable("an account of the operator's, which a service may be running as"),
         ),
-        Kind::Port(_) | Kind::Route(..) | Kind::Ping(_) | Kind::Resolves(_) | Kind::Http(..) => {
-            return None;
-        }
+        Kind::Port(_)
+        | Kind::Route(..)
+        | Kind::Ping(_)
+        | Kind::Resolves(_)
+        | Kind::Http(..)
+        | Kind::Tls(_)
+        | Kind::Ntp(_)
+        | Kind::Dhcp(_) => return None,
     })
 }
 
@@ -217,15 +223,13 @@ fn from_outside(test: &Test, kind: Kind<'_>, not: bool) -> Option<Made> {
                 seconds: test.timeout_seconds(),
                 answered: !not,
             }),
-            if not {
-                Breaker::Unbreakable(
-                    "a page that is to be answered otherwise, which nothing here can make the \
-                     machine answer so without serving it itself",
-                )
-            } else {
-                Breaker::OfItsKind
-            },
+            unless_turned(
+                not,
+                "a page that is to be answered otherwise, which nothing here can make the \
+                 machine answer so without serving it itself",
+            ),
         ),
+        Kind::Tls(_) | Kind::Ntp(_) | Kind::Dhcp(_) => return served(test, kind, not),
         Kind::Command(_)
         | Kind::File(..)
         | Kind::Directory(_)
@@ -236,6 +240,88 @@ fn from_outside(test: &Test, kind: Kind<'_>, not: bool) -> Option<Made> {
         | Kind::Kernel(_)
         | Kind::User(_) => return None,
     })
+}
+
+/// The claim of a kind the prober asks of what the machine serves a client
+/// on a network: a certificate, the time, an address.
+fn served(test: &Test, kind: Kind<'_>, not: bool) -> Option<Made> {
+    Some(match kind {
+        Kind::Tls(site) => {
+            let (name, port) = site.value.rsplit_once(':').unwrap_or((&site.value, "443"));
+            (
+                "tests.tls",
+                site.defined.line(),
+                Level::Four,
+                Check::Certified(CertFrom {
+                    network: from(test)?,
+                    on: test.asked_at()?.value.clone(),
+                    name: name.to_owned(),
+                    port: port.parse().ok()?,
+                    answered: !not,
+                }),
+                unless_turned(
+                    not,
+                    "a certificate that is to be trusted by no root, which nothing here can \
+                     make the machine serve without serving it itself",
+                ),
+            )
+        }
+        Kind::Ntp(network) => (
+            "tests.ntp",
+            network.defined.line(),
+            Level::Three,
+            Check::Clocked {
+                network: from(test)?,
+                on: network.value.clone(),
+                answered: !not,
+            },
+            unless_turned(
+                not,
+                "a clock that is not to answer, which nothing here can make answer without \
+                 serving the time itself",
+            ),
+        ),
+        Kind::Dhcp(within) => (
+            "tests.dhcp",
+            within.defined.line(),
+            Level::Three,
+            Check::Leased {
+                network: from(test)?,
+                within: within.value.clone(),
+                answered: !not,
+            },
+            unless_turned(
+                not,
+                "a network that is to be handed no address there, which nothing here can make \
+                 the machine hand one out on without serving it itself",
+            ),
+        ),
+        Kind::Command(_)
+        | Kind::File(..)
+        | Kind::Directory(_)
+        | Kind::Mount(_)
+        | Kind::Unit(_)
+        | Kind::Process(_)
+        | Kind::Sysctl(..)
+        | Kind::Kernel(_)
+        | Kind::User(_)
+        | Kind::Port(_)
+        | Kind::Route(..)
+        | Kind::Ping(_)
+        | Kind::Resolves(_)
+        | Kind::Http(..) => return None,
+    })
+}
+
+/// How a kind asked from outside is broken: as its kind is -- closed, at
+/// its port, from its network -- and, turned round, not at all, as `why`
+/// says.
+fn unless_turned(not: bool, why: &'static str) -> Breaker {
+    if not {
+        Breaker::Unbreakable(why)
+    } else {
+        Breaker::OfItsKind
+    }
 }
 
 /// The network a kind asked from outside is asked from.

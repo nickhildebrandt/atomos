@@ -3599,3 +3599,45 @@ fn a_page_is_asked_for_by_its_url_with_a_status_a_text_and_a_time() {
         assert!(refused.problem.contains(said), "{block}: {refused:?}");
     }
 }
+
+#[test]
+fn a_certificate_the_time_and_an_address_are_asked_for_as_a_client_asks() {
+    let tests = |block: &str| format!("tests:\n{block}");
+    for (block, field, said) in [
+        (
+            "  - name: x\n    tls: \"https://wiki.example.org\"\n    from: lan\n",
+            "tests.tls",
+            "not a site",
+        ),
+        (
+            "  - name: x\n    tls: wiki.example.org:https\n    from: lan\n",
+            "tests.tls",
+            "not a site",
+        ),
+        ("  - name: x\n    ntp: lan\n", "tests.from", "from nowhere"),
+        (
+            "  - name: x\n    ntp: lan\n    at: lan\n    from: lan\n",
+            "tests.at",
+            "another kind",
+        ),
+        (
+            "  - name: x\n    dhcp: some\n    from: lan\n",
+            "tests.dhcp",
+            "not where",
+        ),
+        (
+            "  - name: x\n    dhcp: 192.168.10.200-192.168.10.100\n    from: lan\n",
+            "tests.dhcp",
+            "not where",
+        ),
+        (
+            "  - name: x\n    dhcp: 192.168.10.0/33\n    from: lan\n",
+            "tests.dhcp",
+            "not where",
+        ),
+    ] {
+        let refused = expect_invalid(&tests(block));
+        assert_eq!(refused.field, field, "{block}");
+        assert!(refused.problem.contains(said), "{block}: {refused:?}");
+    }
+}
