@@ -11,10 +11,11 @@
 //!
 //! ## What it will not do
 //!
-//! **Print a secret.** There is no `get`, and that is a decision rather than
-//! an omission: a command that prints secrets is one that ends up in a shell
-//! history, a terminal scrollback and somebody's screen recording. What needs
-//! a secret is the machine, and the machine gets it from the vault directly.
+//! **Print a secret unasked.** A command that prints secrets is one that ends
+//! up in a shell history, a terminal scrollback and somebody's screen
+//! recording: what needs a secret is the machine, and the machine gets it
+//! from the vault directly. `show` prints one, and only with `--reveal`, which
+//! says that is what is wanted (Q-224).
 //!
 //! **Take a passphrase on the command line.** An argument is visible in the
 //! process list to every account on the machine. It is typed on the terminal
@@ -152,6 +153,7 @@ pub(crate) fn create(config: &Path, asking: &Asking, output: &Output) -> Result<
              standard input twice, a line each, as it is asked for twice"
         );
     }
+    strong(&passphrase)?;
     let again = Asking::secret("the same passphrase again")?;
     if !same(&passphrase, &again) {
         anyhow::bail!("the two passphrases are not the same");
@@ -179,29 +181,46 @@ pub(crate) fn create(config: &Path, asking: &Asking, output: &Output) -> Result<
 ///
 /// If the vault cannot be opened, the name is not usable, or the file cannot
 /// be written.
-pub(crate) fn set(config: &Path, entry: &str, asking: &Asking, output: &Output) -> Result<()> {
+pub(crate) fn set(
+    config: &Path,
+    entry: &str,
+    file: Option<&Path>,
+    asking: &Asking,
+    output: &Output,
+) -> Result<()> {
     let path = &existing(config)?;
-    // Before anything is typed: a name the vault cannot hold, found after the
-    // passphrase, the key derived from it and the secret, is a person asked
-    // for all three for nothing.
-    atomos_vault::usable_name(entry).context("naming the entry")?;
-    // The CA's names are made by `vault ca` alone: a root set by hand is one
-    // nothing checked is a root.
-    if entry.starts_with("ca_") {
-        anyhow::bail!(
-            "{entry:?} begins with ca_, and every such name is the internal CA's: `atomos vault \
-             ca` makes its root, and the keyring issues the rest from it"
-        );
+    ours(entry)?;
+    // From a file, as it is -- read before anything is asked, so that a file
+    // that is not there costs nobody a passphrase.
+    let read = file
+        .map(|file| {
+            std::fs::read(file).with_context(|| {
+                format!("reading the secret for {entry:?} from {}", file.display())
+            })
+        })
+        .transpose()?;
+    let mut answers = vec!["the passphrase".to_owned()];
+    if read.is_none() {
+        answers.push(format!("the secret for {entry:?}"));
     }
-    asking.ready(&["the passphrase", &format!("the secret for {entry:?}")])?;
+    asking.ready(&answers.iter().map(String::as_str).collect::<Vec<_>>())?;
     let passphrase = Asking::secret("the vault's passphrase")?;
-    let secret = Asking::secret(&format!("the secret for {entry:?}"))?;
-    // Nothing typed, or standard input that ended: an empty entry would be
+    let secret: SecretBox<Vec<u8>> = if let Some(bytes) = read {
+        SecretBox::new(Box::new(bytes))
+    } else {
+        let typed = Asking::secret(&format!("the secret for {entry:?}"))?;
+        SecretBox::new(Box::new(
+            secrecy::ExposeSecret::expose_secret(&typed)
+                .as_bytes()
+                .to_vec(),
+        ))
+    };
+    // Nothing given, or standard input that ended: an empty entry would be
     // delivered to a machine as its secret, and fail there instead of here.
     if secrecy::ExposeSecret::expose_secret(&secret).is_empty() {
         anyhow::bail!(
-            "nothing was given for {entry:?} -- an empty line, or standard input that ended -- \
-             and an empty secret is not one. Nothing in the vault was changed"
+            "nothing was given for {entry:?} -- an empty line, an empty file, or standard input \
+             that ended -- and an empty secret is not one. Nothing in the vault was changed"
         );
     }
 
@@ -212,12 +231,7 @@ pub(crate) fn set(config: &Path, entry: &str, asking: &Asking, output: &Output) 
     route.plan();
     let mut vault = route.run(opening, || open(path, &passphrase))?;
     route.run(storing, || {
-        let bytes = SecretBox::new(Box::new(
-            secrecy::ExposeSecret::expose_secret(&secret)
-                .as_bytes()
-                .to_vec(),
-        ));
-        vault.put(entry, &bytes).context("putting it in")
+        vault.put(entry, &secret).context("putting it in")
     })?;
     route.run(writing, || write(path, &vault))?;
 
@@ -226,6 +240,288 @@ pub(crate) fn set(config: &Path, entry: &str, asking: &Asking, output: &Output) 
     summary.row(["Entry", entry]);
     summary.row(["Entries", &names(path)?.len().to_string()]);
     output.summary(&summary);
+    Ok(())
+}
+
+/// An entry a person may name: one the vault can hold, and none of the
+/// internal CA's, whose names `vault ca` makes alone -- a root set by hand is
+/// one nothing checked. Asked before anything is typed: a name refused after
+/// the passphrase, the key derived from it and the secret is a person asked
+/// for all three for nothing.
+fn ours(entry: &str) -> Result<()> {
+    atomos_vault::usable_name(entry).context("naming the entry")?;
+    if entry.starts_with("ca_") {
+        anyhow::bail!(
+            "{entry:?} begins with ca_, and every such name is the internal CA's: `atomos vault \
+             ca` makes its root, and the keyring issues the rest from it"
+        );
+    }
+    Ok(())
+}
+
+/// Put a secret nobody chose in (Q-224): `length` letters and digits, which
+/// nobody sees -- what needs it takes it from the vault.
+///
+/// # Errors
+///
+/// If the vault cannot be opened, the name is not usable, the length is out
+/// of range, or the file cannot be written.
+pub(crate) fn generate(
+    config: &Path,
+    entry: &str,
+    length: usize,
+    asking: &Asking,
+    output: &Output,
+) -> Result<()> {
+    let path = &existing(config)?;
+    ours(entry)?;
+    if !atomos_vault::SECRET_LENGTHS.contains(&length) {
+        anyhow::bail!(
+            "a secret of {length} characters: --length is between {} and {}",
+            atomos_vault::SECRET_LENGTHS.start(),
+            atomos_vault::SECRET_LENGTHS.end()
+        );
+    }
+    asking.ready(&["the passphrase"])?;
+    let passphrase = Asking::secret("the vault's passphrase")?;
+
+    let route = output.route(format!("Generate {entry} in {}", path.display()));
+    let opening = route.add("Open the vault (Argon2id)");
+    let making = route.add(format!("Make {length} letters and digits for {entry}"));
+    let writing = route.add("Seal and write the vault");
+    route.plan();
+    let mut vault = route.run(opening, || open(path, &passphrase))?;
+    route.run(making, || {
+        let made = atomos_vault::random_secret(length).context("making the secret")?;
+        let bytes = SecretBox::new(Box::new(
+            secrecy::ExposeSecret::expose_secret(&made)
+                .as_bytes()
+                .to_vec(),
+        ));
+        vault.put(entry, &bytes).context("putting it in")
+    })?;
+    route.run(writing, || write(path, &vault))?;
+
+    let mut summary = Summary::new("Entry generated");
+    summary.row(["Vault", &path.display().to_string()]);
+    summary.row(["Entry", entry]);
+    summary.row(["Length", &format!("{length} letters and digits")]);
+    summary.row(["Entries", &names(path)?.len().to_string()]);
+    output.summary(&summary);
+    Ok(())
+}
+
+/// Give the entry `from` the name `to`. What references `from` has to say
+/// `to` afterwards: said where the configuration does.
+///
+/// # Errors
+///
+/// If the vault cannot be opened, holds no `from` or a `to` already, a name is
+/// not usable, or the file cannot be written.
+pub(crate) fn rename(
+    config: &Path,
+    (from, to): (&str, &str),
+    asking: &Asking,
+    output: &Output,
+) -> Result<()> {
+    let path = &existing(config)?;
+    ours(from)?;
+    ours(to)?;
+    let held = names(path)?;
+    if !held.iter().any(|name| name == from) {
+        anyhow::bail!(
+            "the vault holds no entry called {from:?}; `atomos vault list {}` says what it holds",
+            config.display()
+        );
+    }
+    if held.iter().any(|name| name == to) {
+        anyhow::bail!(
+            "the vault holds an entry called {to:?} already: renaming {from:?} to it would take \
+             that secret with no way back. Remove it first, if that is what is meant"
+        );
+    }
+    asking.ready(&["the passphrase"])?;
+    let passphrase = Asking::secret("the vault's passphrase")?;
+
+    let route = output.route(format!("Rename {from} to {to} in {}", path.display()));
+    let opening = route.add("Open the vault (Argon2id)");
+    let renaming = route.add(format!("Rename entry {from} to {to}"));
+    let writing = route.add("Seal and write the vault");
+    route.plan();
+    let mut vault = route.run(opening, || open(path, &passphrase))?;
+    route.run(renaming, || {
+        let secret = vault.get(from).context("taking it out")?;
+        vault.put(to, &secret).context("putting it in")?;
+        vault.remove(from);
+        Ok::<_, anyhow::Error>(())
+    })?;
+    route.run(writing, || write(path, &vault))?;
+
+    let mut summary = Summary::new("Entry renamed");
+    summary.row(["Vault", &path.display().to_string()]);
+    summary.row(["Entry", &format!("{from} is {to} now")]);
+    let referenced = std::fs::read_to_string(config)
+        .unwrap_or_default()
+        .lines()
+        .enumerate()
+        .filter(|(_, line)| {
+            line.split(|character: char| {
+                !(character.is_ascii_alphanumeric() || "_:-".contains(character))
+            })
+            .any(|word| word == format!("vault:{from}"))
+        })
+        .map(|(index, _)| (index + 1).to_string())
+        .collect::<Vec<_>>();
+    if !referenced.is_empty() {
+        summary.row([
+            "To change",
+            &format!(
+                "vault:{from} on line(s) {} of {}, which has to say vault:{to}",
+                referenced.join(", "),
+                config.display()
+            ),
+        ]);
+    }
+    output.summary(&summary);
+    Ok(())
+}
+
+/// Change the vault's passphrase: every entry sealed again under the new one,
+/// its master key and so its entries and the machine's runtime vault's key
+/// as they were -- a machine built with the vault opens it with the new
+/// passphrase once it is built again with it.
+///
+/// # Errors
+///
+/// If the vault cannot be opened, the two new passphrases differ or the new
+/// one is too weak, or the file cannot be written.
+pub(crate) fn passphrase(config: &Path, asking: &Asking, output: &Output) -> Result<()> {
+    let path = &existing(config)?;
+    asking.ready(&[
+        "the passphrase",
+        "the new passphrase",
+        "the new passphrase again",
+    ])?;
+    let old = Asking::secret("the vault's passphrase")?;
+    let new = Asking::secret("a new passphrase for the vault")?;
+    strong(&new)?;
+    let again = Asking::secret("the same new passphrase again")?;
+    if !same(&new, &again) {
+        anyhow::bail!("the two new passphrases are not the same; nothing was changed");
+    }
+
+    let route = output.route(format!("Change the passphrase of {}", path.display()));
+    let opening = route.add("Open the vault (Argon2id)");
+    let sealing = route.add("Derive the new key and seal the vault under it (Argon2id)");
+    let writing = route.add("Write the vault");
+    route.plan();
+    let vault = route.run(opening, || open(path, &old))?;
+    let resealed = route.run(sealing, || vault.under(&new).context("sealing it again"))?;
+    route.run(writing, || write(path, &resealed))?;
+
+    let mut summary = Summary::new("Passphrase changed");
+    summary.row(["Vault", &path.display().to_string()]);
+    summary.row(["Entries", &names(path)?.len().to_string()]);
+    output.summary(&summary);
+    Ok(())
+}
+
+/// Open the vault and every entry in it: whether the passphrase opens it and
+/// each entry is what was sealed, said entry by entry.
+///
+/// # Errors
+///
+/// If the vault cannot be opened, or an entry does not open.
+pub(crate) fn check(config: &Path, asking: &Asking, output: &Output) -> Result<()> {
+    let path = &existing(config)?;
+    asking.ready(&["the passphrase"])?;
+    let passphrase = Asking::secret("the vault's passphrase")?;
+    let held = names(path)?;
+
+    let route = output.route(format!("Check {}", path.display()));
+    let opening = route.add("Open the vault (Argon2id)");
+    let opening_each = route.add(format!("Open each of its {} entries", held.len()));
+    route.plan();
+    let vault = route.run(opening, || open(path, &passphrase))?;
+    route.run(opening_each, || {
+        for name in &held {
+            vault
+                .get(name)
+                .with_context(|| format!("the entry {name:?} does not open"))?;
+        }
+        Ok::<_, anyhow::Error>(())
+    })?;
+
+    let mut summary = Summary::new("Vault checked");
+    summary.row(["Vault", &path.display().to_string()]);
+    summary.row(["Entries", &format!("{}, each opened", held.len())]);
+    output.summary(&summary);
+    Ok(())
+}
+
+/// Print the secret `entry` on standard output -- only with `reveal`, which
+/// says that is what is wanted (Q-224). As it was put in, where it is text;
+/// in base64, said on the side, where it is not.
+///
+/// # Errors
+///
+/// Without `reveal`; if the vault cannot be opened or holds no such entry.
+pub(crate) fn show(
+    config: &Path,
+    entry: &str,
+    reveal: bool,
+    asking: &Asking,
+    output: &Output,
+) -> Result<()> {
+    let path = &existing(config)?;
+    if !reveal {
+        anyhow::bail!(
+            "show prints {entry:?} on this terminal, where its scrollback, a shell's history of \
+             it and a screen recording keep it: say --reveal to mean that"
+        );
+    }
+    asking.ready(&["the passphrase"])?;
+    let passphrase = Asking::secret("the vault's passphrase")?;
+    let vault = open(path, &passphrase)?;
+    let secret = vault.get(entry).with_context(|| {
+        format!(
+            "the vault holds no entry called {entry:?}; `atomos vault list {}` says what it holds",
+            config.display()
+        )
+    })?;
+    let bytes = secrecy::ExposeSecret::expose_secret(&secret);
+    if let Ok(text) = std::str::from_utf8(bytes) {
+        atomos_output::answer(text);
+    } else {
+        output.note(&format!(
+            "{entry} is no text, and is printed in base64 -- `base64 -d` gives its bytes back"
+        ));
+        atomos_output::answer(&atomos_vault::base64(bytes));
+    }
+    Ok(())
+}
+
+/// What a passphrase a vault is sealed under has to be at least (Q-223): the
+/// vault is committed beside the configuration, where whoever has the
+/// repository can try passphrases against it for as long as they like.
+const SHORTEST: usize = 12;
+
+/// Whether `passphrase` is one to seal a vault under: twelve characters at
+/// least, and more than one of them.
+fn strong(passphrase: &SecretBox<str>) -> Result<()> {
+    let typed = secrecy::ExposeSecret::expose_secret(passphrase);
+    let characters = typed.chars().count();
+    let distinct = typed
+        .chars()
+        .collect::<std::collections::BTreeSet<_>>()
+        .len();
+    if characters < SHORTEST || distinct < 4 {
+        anyhow::bail!(
+            "that passphrase is too weak to seal a vault that is committed beside its \
+             configuration, where anybody with the repository can try passphrases against it: \
+             {SHORTEST} characters at least, and not one or two repeated -- a few words do"
+        );
+    }
     Ok(())
 }
 

@@ -582,3 +582,232 @@ fn an_internal_ca_needs_the_domain_it_vouches_for() {
         "nothing was made: {said}"
     );
 }
+
+/// A vault with the configuration's one entry in it, `pppoe_isp`.
+fn filled(name: &str) -> Workspace {
+    let at = workspace(name);
+    let (ok, said) = run(&at, &["vault", "init", "gw.atomos.yaml"], &[PHRASE, PHRASE]);
+    assert!(ok, "{said}");
+    let (ok, said) = run(
+        &at,
+        &["vault", "set", "gw.atomos.yaml", "pppoe_isp"],
+        &[PHRASE, "hunter2"],
+    );
+    assert!(ok, "{said}");
+    at
+}
+
+/// What `vault show --reveal` prints of `entry`, opened with `phrase`.
+fn revealed(at: &Path, entry: &str, phrase: &str) -> (bool, String) {
+    let output = Command::new(env!("CARGO_BIN_EXE_atomos"))
+        .args(["vault", "show", "gw.atomos.yaml", entry, "--reveal"])
+        .current_dir(at)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .and_then(|mut child| {
+            writeln!(child.stdin.take().expect("a pipe"), "{phrase}")?;
+            child.wait_with_output()
+        })
+        .expect("it runs");
+    (
+        output.status.success(),
+        String::from_utf8_lossy(&output.stdout).into_owned(),
+    )
+}
+
+#[test]
+fn a_secret_is_shown_only_when_it_is_asked_for_by_name() {
+    // Q-224: printed with --reveal, as it was put in and nothing added -- what
+    // a script takes from it is the secret; refused without, before anything
+    // is asked.
+    let at = filled("show");
+    let (ok, said) = run(&at, &["vault", "show", "gw.atomos.yaml", "pppoe_isp"], &[]);
+    assert!(!ok, "{said}");
+    assert!(said.contains("--reveal"), "{said}");
+    assert_eq!(
+        revealed(&at, "pppoe_isp", PHRASE),
+        (true, "hunter2".to_owned())
+    );
+    let (ok, _) = revealed(&at, "nothing_here", PHRASE);
+    assert!(!ok);
+    let (ok, _) = revealed(&at, "pppoe_isp", "not the passphrase at all");
+    assert!(!ok);
+}
+
+#[test]
+fn a_secret_from_a_file_is_kept_as_it_is_and_one_that_is_no_text_shown_as_base64() {
+    let at = filled("from-a-file");
+    std::fs::write(at.join("token"), "first line\nsecond line\n").expect("written");
+    let (ok, said) = run(
+        &at,
+        &["vault", "set", "gw.atomos.yaml", "token", "--file", "token"],
+        &[PHRASE],
+    );
+    assert!(ok, "{said}");
+    // Every byte, the last line break among them, and nothing added.
+    assert_eq!(
+        revealed(&at, "token", PHRASE),
+        (true, "first line\nsecond line\n".to_owned())
+    );
+    std::fs::write(at.join("key"), [0u8, 159, 146, 150]).expect("written");
+    let (ok, said) = run(
+        &at,
+        &["vault", "set", "gw.atomos.yaml", "binary", "--file", "key"],
+        &[PHRASE],
+    );
+    assert!(ok, "{said}");
+    assert_eq!(
+        revealed(&at, "binary", PHRASE),
+        (true, "AJ+Slg==".to_owned())
+    );
+    // An empty file, and one that is not there: nothing changed, and the
+    // second before anything is asked.
+    std::fs::write(at.join("empty"), "").expect("written");
+    let (ok, said) = run(
+        &at,
+        &["vault", "set", "gw.atomos.yaml", "empty", "--file", "empty"],
+        &[PHRASE],
+    );
+    assert!(!ok && said.contains("an empty file"), "{said}");
+    let (ok, said) = run(
+        &at,
+        &["vault", "set", "gw.atomos.yaml", "x", "--file", "nowhere"],
+        &[],
+    );
+    assert!(!ok && said.contains("nowhere"), "{said}");
+}
+
+#[test]
+fn a_generated_secret_is_letters_and_digits_nobody_typed() {
+    let at = filled("generate");
+    let (ok, said) = run(
+        &at,
+        &[
+            "vault",
+            "generate",
+            "gw.atomos.yaml",
+            "db_password",
+            "--length",
+            "40",
+        ],
+        &[PHRASE],
+    );
+    assert!(ok, "{said}");
+    assert!(said.contains("40 letters and digits"), "{said}");
+    let (ok, shown) = revealed(&at, "db_password", PHRASE);
+    assert!(ok);
+    let shown = shown.trim_end();
+    assert_eq!(shown.len(), 40);
+    assert!(
+        shown.bytes().all(|byte| byte.is_ascii_alphanumeric()),
+        "{shown}"
+    );
+    assert!(!said.contains(shown), "never said");
+    let (ok, said) = run(
+        &at,
+        &[
+            "vault",
+            "generate",
+            "gw.atomos.yaml",
+            "short",
+            "--length",
+            "8",
+        ],
+        &[PHRASE],
+    );
+    assert!(!ok && said.contains("between 16 and 4096"), "{said}");
+}
+
+#[test]
+fn an_entry_renamed_keeps_its_secret_and_its_references_are_named() {
+    let at = filled("rename");
+    let (ok, said) = run(
+        &at,
+        &["vault", "rename", "gw.atomos.yaml", "pppoe_isp", "isp"],
+        &[PHRASE],
+    );
+    assert!(ok, "{said}");
+    // The configuration still says the old name, on its eighth line.
+    assert!(said.contains("vault:pppoe_isp on line(s) 8"), "{said}");
+    assert_eq!(revealed(&at, "isp", PHRASE), (true, "hunter2".to_owned()));
+    assert!(!revealed(&at, "pppoe_isp", PHRASE).0);
+    // A name taken already, and one that is not there: refused before
+    // anything is asked.
+    let (ok, said) = run(
+        &at,
+        &["vault", "generate", "gw.atomos.yaml", "other"],
+        &[PHRASE],
+    );
+    assert!(ok, "{said}");
+    for (from, to, said_it) in [
+        ("isp", "other", "already"),
+        ("nothing", "isp2", "no entry called"),
+        ("isp", "ca_root", "internal CA"),
+    ] {
+        let (ok, said) = run(&at, &["vault", "rename", "gw.atomos.yaml", from, to], &[]);
+        assert!(!ok && said.contains(said_it), "{from} {to}: {said}");
+    }
+}
+
+#[test]
+fn a_new_passphrase_opens_every_entry_and_the_old_one_nothing() {
+    const NEW: &str = "another passphrase, as long";
+    let at = filled("passphrase");
+    let (ok, said) = run(
+        &at,
+        &["vault", "passphrase", "gw.atomos.yaml"],
+        &[PHRASE, NEW, NEW],
+    );
+    assert!(ok, "{said}");
+    assert_eq!(
+        revealed(&at, "pppoe_isp", NEW),
+        (true, "hunter2".to_owned())
+    );
+    assert!(
+        !revealed(&at, "pppoe_isp", PHRASE).0,
+        "the old one opens nothing"
+    );
+    // Too weak, or not the same twice: nothing changed.
+    for (new, again, said_it) in [
+        ("short", "short", "too weak"),
+        ("aaaaaaaaaaaaaaaa", "aaaaaaaaaaaaaaaa", "too weak"),
+        (
+            "one long passphrase",
+            "another long passphrase",
+            "not the same",
+        ),
+    ] {
+        let (ok, said) = run(
+            &at,
+            &["vault", "passphrase", "gw.atomos.yaml"],
+            &[NEW, new, again],
+        );
+        assert!(!ok && said.contains(said_it), "{new}: {said}");
+    }
+    assert!(revealed(&at, "pppoe_isp", NEW).0);
+}
+
+#[test]
+fn a_vault_is_checked_entry_by_entry_and_made_only_under_a_strong_passphrase() {
+    let at = filled("check");
+    let (ok, said) = run(&at, &["vault", "check", "gw.atomos.yaml"], &[PHRASE]);
+    assert!(ok, "{said}");
+    assert!(said.contains("1, each opened"), "{said}");
+    let (ok, said) = run(
+        &at,
+        &["vault", "check", "gw.atomos.yaml"],
+        &["not the one either"],
+    );
+    assert!(!ok, "{said}");
+    // Q-223: the vault is committed, and anybody with the repository can try
+    // passphrases against it.
+    let weak = workspace("weak");
+    let (ok, said) = run(
+        &weak,
+        &["vault", "init", "gw.atomos.yaml"],
+        &["abc123", "abc123"],
+    );
+    assert!(!ok && said.contains("too weak"), "{said}");
+}

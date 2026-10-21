@@ -140,6 +140,55 @@ pub fn random_passphrase() -> Result<SecretBox<str>, Error> {
     Ok(SecretBox::new(hex.into_boxed_str()))
 }
 
+/// The characters a generated secret is made of: letters and digits, which
+/// every program a secret is handed to takes as they are, with no quoting.
+const SECRET_CHARACTERS: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
+
+/// The fewest and the most characters a generated secret has: under 16 is
+/// less than 95 bits, and over 4096 is no secret a program asks for.
+pub const SECRET_LENGTHS: std::ops::RangeInclusive<usize> = 16..=4096;
+
+/// A secret nobody chose (Q-224): `length` letters and digits, each drawn
+/// from the machine's randomness -- a byte kept only below the largest
+/// multiple of 62 it can hold, so that every character is as likely as
+/// every other.
+///
+/// # Errors
+///
+/// [`Error::Unusable`] for a length outside [`SECRET_LENGTHS`], or a machine
+/// that cannot produce randomness.
+pub fn random_secret(length: usize) -> Result<SecretBox<str>, Error> {
+    if !SECRET_LENGTHS.contains(&length) {
+        return Err(Error::Unusable {
+            what: format!(
+                "a secret of {length} characters, where one is between {} and {} long",
+                SECRET_LENGTHS.start(),
+                SECRET_LENGTHS.end()
+            ),
+        });
+    }
+    let alphabet = SECRET_CHARACTERS.len();
+    let kept = 256 - 256 % alphabet;
+    let mut out = String::with_capacity(length);
+    while out.len() < length {
+        let drawn = SecretBox::new(Box::new(seal::random::<64>()?));
+        for byte in drawn.expose_secret() {
+            let byte = usize::from(*byte);
+            if byte < kept && out.len() < length {
+                out.push(char::from(SECRET_CHARACTERS[byte % alphabet]));
+            }
+        }
+    }
+    Ok(SecretBox::new(out.into_boxed_str()))
+}
+
+/// `bytes` in standard base64, padded, as `base64 -d` reads it back:
+/// OpenSSL's, for a secret that is no text to be shown (Q-205, Q-224).
+#[must_use]
+pub fn base64(bytes: &[u8]) -> String {
+    openssl::base64::encode_block(bytes)
+}
+
 /// An open vault.
 ///
 /// Holds the master key in memory for as long as it lives, and nothing else in

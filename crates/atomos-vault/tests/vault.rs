@@ -9,7 +9,7 @@
 //! costs a fraction of a second per derivation and is the point rather than
 //! the price.
 
-use atomos_vault::{Cost, Error, Runtime, Vault, random_passphrase};
+use atomos_vault::{Cost, Error, Runtime, SECRET_LENGTHS, Vault, random_passphrase, random_secret};
 use secrecy::SecretBox;
 
 /// A passphrase, as the type that will not print itself.
@@ -588,4 +588,49 @@ fn a_passphrase_nobody_chose_is_a_new_one_each_time_and_typeable() {
             .all(|byte| byte.is_ascii_hexdigit())
     );
     assert_ne!(one.expose_secret(), other.expose_secret());
+}
+
+#[test]
+fn a_generated_secret_is_letters_and_digits_of_its_length_and_each_as_likely() {
+    // Q-224: what `vault generate` puts in.
+    use secrecy::ExposeSecret as _;
+    let secret = random_secret(40).expect("made");
+    let secret = secret.expose_secret();
+    assert_eq!(secret.len(), 40);
+    assert!(
+        secret.bytes().all(|byte| byte.is_ascii_alphanumeric()),
+        "{secret}"
+    );
+    assert_ne!(
+        random_secret(40).expect("another").expose_secret(),
+        secret,
+        "never the same twice"
+    );
+    for refused in [0, 15, 4097] {
+        assert!(random_secret(refused).is_err(), "{refused}");
+    }
+    assert!(random_secret(*SECRET_LENGTHS.start()).is_ok());
+    // Every character about as often as every other: 62 of them, drawn
+    // 62 000 times, each within a fifth of a thousand -- which a byte taken
+    // modulo 62 without the rejection would miss for the first eight.
+    let many = random_secret(4096).expect("made");
+    let mut counts = std::collections::BTreeMap::new();
+    for _ in 0..15 {
+        for byte in random_secret(4096).expect("made").expose_secret().bytes() {
+            *counts.entry(byte).or_insert(0usize) += 1;
+        }
+    }
+    for byte in many.expose_secret().bytes() {
+        *counts.entry(byte).or_insert(0usize) += 1;
+    }
+    assert_eq!(counts.len(), 62);
+    let total: usize = counts.values().sum();
+    let expected = total / 62;
+    for (byte, count) in counts {
+        assert!(
+            count.abs_diff(expected) < expected / 5,
+            "{} drawn {count} times of an expected {expected}",
+            char::from(byte)
+        );
+    }
 }

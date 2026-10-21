@@ -250,12 +250,60 @@ enum Secrets {
         /// The configuration whose secrets these are.
         config: PathBuf,
     },
-    /// Put a secret in, or replace the one that is there.
+    /// Put a secret in, or replace the one that is there: typed, read from
+    /// standard input under `--yes`, or read from a file.
     Set {
         /// The configuration whose secrets these are.
         config: PathBuf,
         /// The entry name, as `vault:<entry>` writes it.
         entry: String,
+        /// A file whose content is the secret, as it is: a key, a
+        /// certificate, a token somebody handed over in one.
+        #[arg(long)]
+        file: Option<PathBuf>,
+    },
+    /// Put a secret nobody chose in: letters and digits, drawn from the
+    /// machine's randomness. Never shown: what needs it takes it from the
+    /// vault.
+    Generate {
+        /// The configuration whose secrets these are.
+        config: PathBuf,
+        /// The entry name, as `vault:<entry>` writes it.
+        entry: String,
+        /// How many characters, 16 to 4096.
+        #[arg(long, default_value_t = 32)]
+        length: usize,
+    },
+    /// Give an entry another name. What references the old one has to say
+    /// the new one, which the command says where it finds one.
+    Rename {
+        /// The configuration whose secrets these are.
+        config: PathBuf,
+        /// The entry's name now.
+        from: String,
+        /// The name it is to have.
+        to: String,
+    },
+    /// Change the passphrase: every entry sealed again under the new one.
+    Passphrase {
+        /// The configuration whose secrets these are.
+        config: PathBuf,
+    },
+    /// Open the vault and every entry in it, and say whether each opens.
+    Check {
+        /// The configuration whose secrets these are.
+        config: PathBuf,
+    },
+    /// Print one secret on this terminal -- with `--reveal`, which says that
+    /// is what is wanted: a terminal's scrollback keeps it.
+    Show {
+        /// The configuration whose secrets these are.
+        config: PathBuf,
+        /// The entry's name.
+        entry: String,
+        /// Print it.
+        #[arg(long)]
+        reveal: bool,
     },
     /// Take an entry out.
     Remove {
@@ -379,7 +427,26 @@ fn run(cli: &Cli, output: &Output) -> Result<()> {
             let asking = vault::Asking::new(cli.yes);
             match what {
                 Secrets::Init { config } => vault::create(config, &asking, output),
-                Secrets::Set { config, entry } => vault::set(config, entry, &asking, output),
+                Secrets::Set {
+                    config,
+                    entry,
+                    file,
+                } => vault::set(config, entry, file.as_deref(), &asking, output),
+                Secrets::Generate {
+                    config,
+                    entry,
+                    length,
+                } => vault::generate(config, entry, *length, &asking, output),
+                Secrets::Rename { config, from, to } => {
+                    vault::rename(config, (from, to), &asking, output)
+                }
+                Secrets::Passphrase { config } => vault::passphrase(config, &asking, output),
+                Secrets::Check { config } => vault::check(config, &asking, output),
+                Secrets::Show {
+                    config,
+                    entry,
+                    reveal,
+                } => vault::show(config, entry, *reveal, &asking, output),
                 Secrets::Remove { config, entry } => vault::remove(config, entry, &asking, output),
                 Secrets::List { config } => vault::list(config, output),
                 Secrets::Wireguard { config, network } => {

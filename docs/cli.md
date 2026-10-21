@@ -235,17 +235,23 @@ secret has been typed too, rather than in the middle of a route.
 
 | Verb | |
 | --- | --- |
-| `init` | Make a vault that does not exist yet. A second one where one exists is refused: it would take every secret in the old one with no way back |
-| `set` | Put a secret in, or replace the one that is there |
+| `init` | Make a vault that does not exist yet, under a passphrase of twelve characters at least and not one or two repeated (Q-223): the vault is committed beside the configuration, where anybody with the repository can try passphrases against it. A second one where one exists is refused: it would take every secret in the old one with no way back |
+| `set` | Put a secret in, or replace the one that is there: typed, or read from standard input under `--yes`, or with `--file <file>` the file's content as it is -- a key, a certificate, a token handed over in one |
+| `generate` | Put a secret nobody chose in: `--length` letters and digits, 32 unless said, 16 to 4096, each drawn from the machine's randomness -- and never shown |
+| `rename <from> <to>` | Give an entry another name, its secret as it was. A name taken already is refused; where the configuration still says `vault:<from>`, the summary names the lines that have to say `vault:<to>` |
 | `remove` | Take an entry out |
 | `list` | Show what is in it — **without a passphrase**, because the names are stored in the clear on purpose |
+| `passphrase` | Change the passphrase: the old one, the new one twice, held to what `init` holds it to; every entry sealed again under it, and the key a machine's runtime vault is wrapped with as it was |
+| `check` | Open the vault and each entry in it, and say so -- or which does not open |
+| `show <entry> --reveal` | Print one secret on standard output, as it was put in and nothing added -- in base64, said beside it, where it is no text. Without `--reveal` it is refused before anything is asked |
 | `wireguard <network>` | Make the server key of the WireGuard access to `network` (Q-132): its private half into the vault as `wireguard_<network>`, its public half — shown, and no secret — into the configuration's keys directory as `wireguard-<network>.pub`, where a peer configured by hand finds it. Once: every peer trusts it, so a second one is refused, saying how to start again |
 | `ca` | Make the internal CA's root (Q-134, as Q-201 changed it): ECDSA over P-384, ten years, for names under the instance's `domain` and no others. Its certificate and key into the vault as one entry, `ca_root`, from which [the keyring](boot/atomos-keyring.md) issues the intermediates at every boot; its certificate into the configuration's keys directory as `ca-root.crt`, what a device is given to trust. Once: a second is refused, as every device trusts the first — `--renew` makes one in its place before the old one ends, which a machine that serves with it says every day from sixty days before ([the expiry watch](boot/atomos-keyring.md#the-expiry-watch)), and every device has to trust the new one then. Names beginning `ca_` are the CA's, and `vault set` refuses them |
 
-**There is no `get`**, and that is a decision rather than an omission: a command
+**A secret is printed only when it is asked for by name** (Q-224): a command
 that prints secrets is one that ends up in a shell history, a terminal
-scrollback and somebody's screen recording. What needs a secret is the machine,
-and the machine takes it from the vault directly.
+scrollback and somebody's screen recording, and what needs a secret is the
+machine, which takes it from the vault directly. `show` prints one, and only
+with `--reveal`, which says that is what is wanted.
 
 **Nothing is typed on the command line.** An argument is visible in the process
 list to every account on the machine, so a passphrase and a secret are read

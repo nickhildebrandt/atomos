@@ -236,8 +236,8 @@ the number meaningful, because code comments and documents refer to them.
 | Q-220 | (P-43) The line between forbidden and warned. Decided, not built — [decided](planning/decided.md#exposure) |
 | Q-221 | (P-44) The last bar goes; bytes in words. Built: `atomos-output`'s own terminal lines show "12.3 MiB of 40.1 MiB" beside the indicator — [decision 0028](decisions/0028-one-way-of-speaking.md) |
 | Q-222 | (P-45) One `*.atomos.yaml` in the working directory. Decided, not built — [decided](planning/decided.md#the-command-line) |
-| Q-223 | (P-46) What `atomos init` makes; the vault committed, behind a strong passphrase. Decided, not built — [decided](planning/decided.md#the-command-line) |
-| Q-224 | (P-47) The vault's commands, `show --reveal` among them. Decided, not built — [decided](planning/decided.md#the-command-line) |
+| Q-223 | (P-46) What `atomos init` makes; the vault committed, behind a strong passphrase. **Built for the passphrase**: `vault init` and `vault passphrase` take twelve characters at least, not one or two repeated; `atomos init` not built — [decided](planning/decided.md#the-command-line) |
+| Q-224 | (P-47) The vault's commands, `show --reveal` among them. **Built**: `set --file`, `generate`, `rename`, `passphrase`, `check` and `show --reveal` beside `init`, `set`, `remove`, `list`, `ca --renew` and `wireguard` — [the command](cli.md#atomos-vault-verb-config) |
 | Q-225 | (P-48) A warning acknowledged only with a reason in the configuration. Built: `acknowledge`, by the warning's identifier, `because` required — [decision 0042](decisions/0042-the-warnings-catalogue.md), [the warnings](warnings/README.md) |
 | Q-226 | (P-49) A kiosk as root forbidden; `needs_root` goes. Built — [the kiosk](modules/kiosk.md) |
 | Q-227 | (P-50) The newer decision stands; the older entries say what replaced them. Decided, not built — [decided](planning/decided.md#modules-and-tests) |
