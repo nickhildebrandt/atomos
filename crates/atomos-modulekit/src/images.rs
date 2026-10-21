@@ -8,6 +8,11 @@
 //! the layers folded into one tree as the base image's are (Q-177) -- and a
 //! module is handed the result as data: the documents that describe the
 //! image, and its files with the owners its layers gave them.
+//!
+//! A step says which images it writes ([`crate::Step::pulls`]). What each
+//! reference names is asked before any step runs, and goes into where the
+//! step's result is kept: a tag that moved is an image the step writes
+//! again, and a step whose result is kept fetches no layer at all.
 
 use crate::rootfs::Entry;
 
@@ -33,4 +38,27 @@ pub struct Pulled {
     /// Its layers folded into one tree, by path below the image's root, as
     /// the layers own them.
     pub files: Vec<(String, Entry)>,
+}
+
+/// Where a module gets an image a step names ([`crate::Step::pulls`]).
+pub trait Images {
+    /// The image a reference names, as this build found it: fetched and
+    /// folded now, for the step that writes it.
+    ///
+    /// # Errors
+    ///
+    /// Why there is none, in words, for the step's failure.
+    fn pulled(&self, reference: &str) -> Result<Pulled, String>;
+}
+
+/// What a build that fetches no image answers.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct NoImages;
+
+impl Images for NoImages {
+    fn pulled(&self, reference: &str) -> Result<Pulled, String> {
+        Err(format!(
+            "{reference}: this build fetches no container image -- no step said it writes one"
+        ))
+    }
 }

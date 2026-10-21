@@ -14,6 +14,7 @@ pub mod bootstrap;
 pub mod build;
 pub mod deliver;
 mod der;
+pub mod images;
 pub mod index;
 pub mod keys;
 pub mod layer;

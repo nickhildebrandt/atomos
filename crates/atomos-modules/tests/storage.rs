@@ -182,6 +182,7 @@ fn a_step_with_nothing_to_mount_is_refused_rather_than_guessed_at() {
         sources: &Sources::new("/nonexistent"),
         sandbox: &sandbox,
         written: &atomos_modulekit::Written::default(),
+        images: &atomos_modulekit::images::NoImages,
     };
     let Err(error) =
         atomos_modules::storage::Storage.run(&Step::new("storage", "mount nothing"), &mut build)

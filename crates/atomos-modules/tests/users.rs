@@ -220,6 +220,7 @@ fn a_step_for_a_kind_that_does_not_exist_is_refused() {
             sources: &Sources::new("/nonexistent"),
             sandbox: &base::Nothing,
             written: &atomos_modulekit::Written::default(),
+            images: &atomos_modulekit::images::NoImages,
         },
     ) else {
         panic!("an account is a person's or a service's");

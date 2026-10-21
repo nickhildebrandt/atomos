@@ -296,6 +296,7 @@ fn the_base_module_says_so_if_a_step_ever_reaches_it() {
             sources: &base::nothing_to_read(),
             sandbox: &base::Nothing,
             written: &atomos_modulekit::Written::default(),
+            images: &atomos_modulekit::images::NoImages,
         },
     ) else {
         panic!("a step for a module with no steps should be refused");
@@ -317,6 +318,7 @@ fn a_step_without_what_it_needs_is_refused_rather_than_guessed_at() {
             sources: &base::nothing_to_read(),
             sandbox: &base::Nothing,
             written: &atomos_modulekit::Written::default(),
+            images: &atomos_modulekit::images::NoImages,
         },
     ) else {
         panic!("a step with no hostname in it should be refused");
@@ -603,6 +605,7 @@ fn a_service_step_without_what_it_needs_is_refused() {
                 sources: &base::nothing_to_read(),
                 sandbox: &base::Nothing,
                 written: &atomos_modulekit::Written::default(),
+                images: &atomos_modulekit::images::NoImages,
             },
         ) else {
             panic!("a step with no {missing} should be refused");
@@ -740,6 +743,7 @@ fn a_user_step_without_what_it_needs_is_refused() {
                 sources: &base::nothing_to_read(),
                 sandbox: &base::Nothing,
                 written: &atomos_modulekit::Written::default(),
+                images: &atomos_modulekit::images::NoImages,
             },
         ) else {
             panic!("a step with no {missing} should be refused");

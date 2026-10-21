@@ -64,6 +64,8 @@ pub(crate) struct At {
     /// Asking whether the sandbox can be made, for a plan that installs.
     pub(crate) sandbox: Option<usize>,
     pub(crate) fetch: usize,
+    /// Asking what each container image names, for a plan that writes one.
+    pub(crate) images: Option<usize>,
     pub(crate) release: usize,
     pub(crate) indexes: usize,
     pub(crate) rescue: usize,
@@ -94,6 +96,8 @@ impl Stages {
             .installs()
             .then(|| next("Check build sandbox".to_owned()));
         let fetch = next(format!("Fetch base image {}", crate::bootstrap::BASE_IMAGE));
+        let images = (!plan.pulls().is_empty())
+            .then(|| next("Ask what each container image names".to_owned()));
         let release = next("Verify signed Debian archive release".to_owned());
         let indexes = next("Read package indexes".to_owned());
         let rescue = next("Fetch rescue shell (busybox-static)".to_owned());
@@ -131,6 +135,7 @@ impl Stages {
             at: At {
                 sandbox,
                 fetch,
+                images,
                 release,
                 indexes,
                 rescue,

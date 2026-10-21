@@ -163,6 +163,35 @@ pub fn read(media_type: &str, body: &[u8]) -> Result<Document, Error> {
     })
 }
 
+/// Read a document kept by its digest, with no response to say what it is:
+/// by the media type it carries, or -- where it carries none, which OCI
+/// allows -- by whether it lists manifests, which only an index does.
+///
+/// # Errors
+///
+/// As [`read`].
+pub fn read_kept(body: &[u8]) -> Result<Document, Error> {
+    #[derive(Deserialize)]
+    struct Said {
+        #[serde(rename = "mediaType", default)]
+        media_type: Option<String>,
+        #[serde(default)]
+        manifests: Option<Vec<serde::de::IgnoredAny>>,
+    }
+    let said: Said = serde_json::from_slice(body).map_err(|source| Error::Malformed {
+        media_type: "a kept document".to_owned(),
+        source,
+    })?;
+    let media_type = said.media_type.unwrap_or_else(|| {
+        if said.manifests.is_some() {
+            INDEX_TYPES[0].to_owned()
+        } else {
+            MANIFEST_TYPES[0].to_owned()
+        }
+    });
+    read(&media_type, body)
+}
+
 impl Index {
     /// The entry for the machine atomos builds for.
     ///

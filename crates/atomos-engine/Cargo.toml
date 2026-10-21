@@ -39,6 +39,11 @@ proptest = { version = "1.8.0", default-features = false, features = ["std"] }
 # build writes into the image's units. §5 permits the edge in this direction
 # alone: the build knows what runs on the target, never the other way round.
 atomos-keyring = { version = "0.1.0", path = "../atomos-keyring" }
+# The container images the tests fetch from a cache: layers written by a tar
+# implementation that is not the reader under test, compressed as a registry
+# serves them.
+tar = "0.4.46"
+flate2 = { version = "1.1.10", default-features = false, features = ["zlib"] }
 
 [[test]]
 name = "sandbox"

@@ -198,6 +198,7 @@ fn an_owner_is_resolved_against_the_image_rather_than_the_build_machine() {
                 sources: &Sources::new(&shipped.0),
                 sandbox: &base::Nothing,
                 written: &atomos_modulekit::Written::default(),
+                images: &atomos_modulekit::images::NoImages,
             },
         )
         .unwrap_or_else(|error| panic!("{error}"));
@@ -422,6 +423,7 @@ fn an_owner_the_image_does_not_have_is_refused_rather_than_guessed_at() {
             sources: &Sources::new(&shipped.0),
             sandbox: &base::Nothing,
             written: &atomos_modulekit::Written::default(),
+            images: &atomos_modulekit::images::NoImages,
         },
     ) else {
         panic!("an owner the image has never heard of is not an owner");
@@ -453,6 +455,7 @@ fn an_owner_a_package_creates_names_the_package_when_it_did_not_come() {
             sources: &Sources::new(&shipped.0),
             sandbox: &base::Nothing,
             written: &atomos_modulekit::Written::default(),
+            images: &atomos_modulekit::images::NoImages,
         },
     ) else {
         panic!("postgres is not in an image nothing installed PostgreSQL into");
@@ -548,6 +551,7 @@ fn copied_over(written: &str, step: &atomos_modulekit::Step) -> Result<Rootfs, S
                 sources: &Sources::new(&shipped.0),
                 sandbox: &base::Nothing,
                 written: &record,
+                images: &atomos_modulekit::images::NoImages,
             },
         )
         .map(|()| image)

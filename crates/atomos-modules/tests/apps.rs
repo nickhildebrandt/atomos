@@ -167,6 +167,7 @@ fn a_service_that_names_its_runtime_has_one_directive_lifted_and_says_why() {
             sources: &base::nothing_to_read(),
             sandbox: &base::Nothing,
             written: &atomos_modulekit::Written::default(),
+            images: &atomos_modulekit::images::NoImages,
         },
     )
     .expect_err("no such runtime");

@@ -36,6 +36,11 @@ pub enum Version {
 /// The registry a bare name means.
 const DEFAULT_REGISTRY: &str = "registry-1.docker.io";
 
+/// What that registry is called where an image is named: by Podman, Docker
+/// and whoever writes `docker.io/library/redis`. Its API is not served
+/// there, so the name is read as the registry above.
+const DOCKER_HUB: [&str; 2] = ["docker.io", "index.docker.io"];
+
 /// The namespace a single-part repository means on that registry.
 const DEFAULT_NAMESPACE: &str = "library";
 
@@ -99,6 +104,22 @@ impl Reference {
             version,
         })
     }
+
+    /// The image's whole name, as Podman and Docker write it: Docker Hub
+    /// called `docker.io`, and the tag or the digest after the repository --
+    /// `docker.io/library/redis:7-alpine`.
+    #[must_use]
+    pub fn named(&self) -> String {
+        let registry = if self.registry == DEFAULT_REGISTRY {
+            DOCKER_HUB[0]
+        } else {
+            &self.registry
+        };
+        match &self.version {
+            Version::Tag(tag) => format!("{registry}/{}:{tag}", self.repository),
+            Version::Digest(digest) => format!("{registry}/{}@{digest}", self.repository),
+        }
+    }
 }
 
 /// Split a tag off the end, leaving the name.
@@ -136,6 +157,14 @@ fn split_registry(name: &str) -> (String, String) {
         );
     };
 
+    if DOCKER_HUB.contains(&head) {
+        let repository = if rest.contains('/') {
+            rest.to_owned()
+        } else {
+            format!("{DEFAULT_NAMESPACE}/{rest}")
+        };
+        return (DEFAULT_REGISTRY.to_owned(), repository);
+    }
     if head.contains('.') || head.contains(':') || head == "localhost" {
         return (head.to_owned(), rest.to_owned());
     }
@@ -191,6 +220,52 @@ mod tests {
                 (registry, repository),
                 "for {written}"
             );
+        }
+    }
+
+    #[test]
+    fn docker_hub_by_the_name_it_is_written_as_is_the_registry_that_serves_it() {
+        for written in [
+            "docker.io/redis",
+            "docker.io/library/redis",
+            "index.docker.io/redis",
+        ] {
+            let reference = parse(written);
+            assert_eq!(
+                (reference.registry.as_str(), reference.repository.as_str()),
+                ("registry-1.docker.io", "library/redis"),
+                "for {written}"
+            );
+        }
+        assert_eq!(
+            parse("docker.io/traefik/whoami").repository,
+            "traefik/whoami"
+        );
+    }
+
+    #[test]
+    fn the_name_is_written_as_podman_writes_it() {
+        let digest = "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+        for (written, named) in [
+            (
+                "redis:7-alpine",
+                "docker.io/library/redis:7-alpine".to_owned(),
+            ),
+            (
+                "docker.io/traefik/whoami",
+                "docker.io/traefik/whoami:latest".to_owned(),
+            ),
+            ("ghcr.io/a/b:1", "ghcr.io/a/b:1".to_owned()),
+            (
+                "localhost:5000/base",
+                "localhost:5000/base:latest".to_owned(),
+            ),
+            (
+                &format!("redis@{digest}")[..],
+                format!("docker.io/library/redis@{digest}"),
+            ),
+        ] {
+            assert_eq!(parse(written).named(), named, "for {written}");
         }
     }
 

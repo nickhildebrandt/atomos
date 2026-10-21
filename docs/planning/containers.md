@@ -90,10 +90,15 @@ file as the base image's is (§13).
    file taken away gone, a hard link still one, set-user-id kept, and no layer
    copied into Podman's own store. It found that the two copies of one image
    had one short name, which ran the second container from the first's files.
-2. **The images, fetched by the build**: what each reference names asked
-   before any step runs, as the base image's tag is (Q-260); the step that
-   writes the store kept under the digests; the image fetched and folded only
-   when that step runs.
+2. **The images, fetched by the build. Built**: a step names the images it
+   writes (`Step::pulls`); the build asks what each reference names before
+   any step runs, in a stage of its own, as it asks for the base image (Q-260)
+   -- the base image now fetched by the same code; keeps the step, and every
+   step after it, under the digests; and fetches and folds an image only when
+   the step runs, handing it to the module (`Build::images`). A reference by
+   digest is served from the cache with nothing asked. The record and the SBOM
+   name each image by the digest of its manifest, the SBOM with OCI's package
+   URL; SPDX's own tools read it.
 3. **The block and its check**: `containers` and `pod`, the image by a
    reference, a tag or a digest.
 4. **The module**: Podman from Debian, the store in the image and named in

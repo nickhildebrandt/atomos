@@ -41,6 +41,8 @@ use crate::{audit, bootstrap, deliver, plan, run};
 pub struct Assembled {
     /// The digest the base image's manifest was served under.
     pub base: String,
+    /// What each container image the steps wrote named (Q-260).
+    pub containers: Vec<manifest::ContainerImage>,
     /// What the base image brought, before any step ran.
     pub from_base: usize,
     /// What the build did and did not have to do.
@@ -120,6 +122,16 @@ pub enum Error {
     /// The base image could not be had.
     #[error(transparent)]
     Base(#[from] bootstrap::Error),
+
+    /// A container image could not be asked about (Q-260).
+    #[error("the container image {reference}")]
+    Image {
+        /// The image, as a step names it.
+        reference: String,
+        /// Why.
+        #[source]
+        source: crate::images::Error,
+    },
 
     /// The configuration could not be turned into a plan.
     #[error(transparent)]
@@ -527,6 +539,7 @@ fn the_record(
             release: release.to_owned(),
         },
         archive: manifest::Archive::of(&assembled.upstream),
+        containers: assembled.containers.clone(),
         variables: delivery
             .variables
             .iter()
@@ -990,6 +1003,7 @@ fn assembled(
     let mut unkept = base.unkept;
     let mut rootfs = base.rootfs;
     let from_base = rootfs.len();
+    let images = asked_about(&plan, cache, at.images, progress)?;
 
     // Every step's result is kept and found on the base it was built on, and
     // from the first step that installs packages on, on the state of the archive
@@ -1043,6 +1057,7 @@ fn assembled(
     let supplies = run::Supplies {
         catalogue: &catalogue,
         fetch: &packages,
+        images: images.as_ref(),
     };
     let started = std::time::Instant::now();
     let mut report = run::watched(
@@ -1065,21 +1080,14 @@ fn assembled(
         started.elapsed()
     );
     // What this build could not keep before its steps ran goes with what its
-    // steps could not keep: one list, said in one place.
+    // steps could not keep: one list, said in one place -- the container
+    // images' parts, asked for before and fetched during, among them.
+    unkept.extend(images.iter().flat_map(crate::images::Fetching::unkept));
     report.unstored.splice(0..0, unkept);
+    let containers = recorded(images.as_ref());
 
-    // What the configuration says and nothing builds yet: a machine that
-    // lacks what its file says it has is a decision made silently unless it is
-    // said (§6a), and the manifest keeps what was said.
-    let unbuilt = atomos_config::unbuilt::derive(config)
+    let warnings = of_the_configuration(config)
         .into_iter()
-        .map(|part| part.warning());
-    let warnings = atomos_config::caveats::derive(config)
-        .into_iter()
-        .chain(unbuilt)
-        // What public DNS says, as the build runs, of each site that asks
-        // Let's Encrypt for a certificate (Q-202).
-        .chain(atomos_config::public::checked(config))
         .chain(upstream.warning())
         .chain(unread)
         .chain(no_rescue)
@@ -1088,6 +1096,7 @@ fn assembled(
 
     Ok(Assembled {
         base: digest,
+        containers,
         from_base,
         report,
         upstream,
@@ -1098,6 +1107,54 @@ fn assembled(
         rootfs,
         material,
     })
+}
+
+/// What a person has to be told of the configuration itself: its caveats;
+/// what it says and nothing builds yet -- a machine that lacks what its file
+/// says it has is a decision made silently unless it is said (§6a), and the
+/// manifest keeps what was said; and what public DNS says, as the build runs,
+/// of each site that asks Let's Encrypt for a certificate (Q-202).
+fn of_the_configuration(config: &Config) -> Vec<Warning> {
+    let unbuilt = atomos_config::unbuilt::derive(config)
+        .into_iter()
+        .map(|part| part.warning());
+    atomos_config::caveats::derive(config)
+        .into_iter()
+        .chain(unbuilt)
+        .chain(atomos_config::public::checked(config))
+        .collect()
+}
+
+/// What each container image the steps write names, asked of its registry
+/// now, as the base image's tag was (Q-260): the steps that write them are
+/// kept under the answers. Nothing for a plan that writes none.
+fn asked_about<'a>(
+    plan: &plan::Plan,
+    cache: &'a Cache,
+    stage: Option<usize>,
+    progress: &dyn Progress,
+) -> Result<Option<crate::images::Fetching<'a>>, Error> {
+    let Some(stage) = stage else {
+        return Ok(None);
+    };
+    progress::stage(progress, stage, || {
+        crate::images::Fetching::asked(plan.pulls(), cache)
+            .map_err(|(reference, source)| Error::Image { reference, source })
+    })
+    .map(Some)
+}
+
+/// What each container image named, for the record.
+fn recorded(images: Option<&crate::images::Fetching<'_>>) -> Vec<manifest::ContainerImage> {
+    images
+        .iter()
+        .flat_map(|images| images.named())
+        .map(|(reference, digest, manifest)| manifest::ContainerImage {
+            reference,
+            digest,
+            manifest,
+        })
+        .collect()
 }
 
 /// What the verified indexes say of each package, fetched only when one of

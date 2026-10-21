@@ -410,7 +410,25 @@ fn written(
         .filter(named)
         .chain(files.iter().filter(linking))
         .map(|(path, entry)| (path.clone(), entry.clone()));
+    // A directory a layer did not write out is still the image's, its
+    // root's: made here, in the range, rather than by the tree, which would
+    // give it to the machine's root -- whom a container in a range of its own
+    // sees as nobody.
+    let listed: BTreeSet<&str> = files.iter().map(|(path, _)| path.as_str()).collect();
+    let mut made: BTreeSet<String> = BTreeSet::new();
     for (path, entry) in std::iter::once((String::new(), root)).chain(ordered) {
+        for (at, _) in path.match_indices('/') {
+            let above = &path[..at];
+            if !listed.contains(above) && made.insert(above.to_owned()) {
+                let owner = shifted(above, 0)?;
+                image
+                    .put(
+                        &format!("{diff}/{above}"),
+                        Entry::directory(0o755).owned_by(Owner::user(owner, owner)),
+                    )
+                    .map_err(tree)?;
+            }
+        }
         let mut entry = entry;
         record.uids.insert(entry.owner.uid);
         record.gids.insert(entry.owner.gid);
@@ -720,6 +738,30 @@ mod tests {
         }
         assert_ne!(shorts[0], shorts[1]);
         assert_eq!(short_name(&format!("{}00100000", &FOLDED[..56])), shorts[0]);
+    }
+
+    #[test]
+    fn a_directory_no_layer_wrote_out_is_the_ranges_root_s() {
+        // A layer may name a file and not the directory it is in; the tree
+        // would make that directory the machine's root's.
+        let mut pulled = pulled("docker.io/library/a:1");
+        pulled.files.push((
+            "opt/tool/run".to_owned(),
+            Entry::file(b"#!".to_vec(), 0o755),
+        ));
+        let mut image = Rootfs::new();
+        let mut store = Store::new();
+        store.add(&mut image, pulled, &[RANGE]).expect("added");
+        let diff = format!("{STORE}/overlay/{}{:08x}/diff", &FOLDED[..56], RANGE.first);
+        for directory in ["opt", "opt/tool"] {
+            let made = image.entry(&format!("{diff}/{directory}")).expect("made");
+            assert_eq!(made.content, Content::Directory, "{directory}");
+            assert_eq!(
+                made.owner,
+                Owner::user(RANGE.first, RANGE.first),
+                "{directory}"
+            );
+        }
     }
 
     #[test]

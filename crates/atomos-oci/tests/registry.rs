@@ -49,7 +49,7 @@ fn walk(client: &mut Client, reference: &Reference) -> atomos_oci::Manifest {
     // An index, because Debian is published for several machines -- and the
     // same one the headers named, fetched the way a registry that does not
     // say the digest is asked.
-    let (document, digest) = client
+    let (document, digest, _) = client
         .document(&reference.version)
         .expect("the registry answers");
     assert_eq!(digest, named.digest, "the headers name what the tag serves");

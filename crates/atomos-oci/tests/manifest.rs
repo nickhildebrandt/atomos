@@ -188,3 +188,38 @@ fn a_document_that_does_not_parse_says_which_type_it_claimed_to_be() {
     assert!(matches!(error, Error::Malformed { .. }));
     assert!(error.to_string().contains("image.manifest"), "{error}");
 }
+
+#[test]
+fn a_kept_document_is_read_by_what_it_says_it_is_or_by_what_it_lists() {
+    // Neither fixture says its media type, which OCI allows: an index is
+    // known by its manifests, anything else is read as a manifest.
+    assert!(matches!(
+        manifest::read_kept(index_body().as_bytes()),
+        Ok(Document::Index(_))
+    ));
+    assert!(matches!(
+        manifest::read_kept(manifest_body().as_bytes()),
+        Ok(Document::Manifest(_))
+    ));
+    // One that says what it is is read as that: Docker's list, which lists
+    // its manifests as an OCI index does.
+    let said = index_body().replacen('{', &format!("{{\"mediaType\": \"{DOCKER_LIST}\","), 1);
+    assert!(matches!(
+        manifest::read_kept(said.as_bytes()),
+        Ok(Document::Index(_))
+    ));
+    // And one that says it is something else is refused for that.
+    let other = manifest_body().replacen('{', "{\"mediaType\": \"text/plain\",", 1);
+    let Err(Error::UnknownType { media_type }) = manifest::read_kept(other.as_bytes()) else {
+        panic!("a document of another type is not read");
+    };
+    assert_eq!(media_type, "text/plain");
+}
+
+#[test]
+fn a_kept_document_that_is_not_json_is_malformed() {
+    let Err(error) = manifest::read_kept(b"not a document") else {
+        panic!("bytes that are not JSON are not a document");
+    };
+    assert!(matches!(error, Error::Malformed { .. }), "{error}");
+}

@@ -17,6 +17,7 @@ use std::collections::BTreeSet;
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 
+use atomos_modulekit::images::{Images, NoImages};
 use atomos_modulekit::rootfs::Looked;
 use atomos_modulekit::sandbox::{Refusal, Wanted};
 use atomos_modulekit::step::Declared;
@@ -221,6 +222,9 @@ pub struct Supplies<'a> {
     pub catalogue: &'a Catalogue,
     /// Fetch a file of at most this many bytes.
     pub fetch: &'a Download<'a>,
+    /// The container images the steps write, each asked what it names
+    /// (Q-142); none for a plan that writes none.
+    pub images: Option<&'a crate::images::Fetching<'a>>,
 }
 
 /// Fetching a file given where it is and how large it is at most: its bytes,
@@ -470,11 +474,16 @@ fn ran(
         supplied: Supplied { sandbox, supplies },
         used: AtomicBool::new(false),
     };
+    let images: &dyn Images = match supplies.and_then(|supplies| supplies.images) {
+        Some(fetching) => fetching,
+        None => &NoImages,
+    };
     let mut build = Build {
         image,
         sources,
         sandbox: &watched,
         written,
+        images,
     };
     implementation
         .run(step, &mut build)
@@ -644,6 +653,10 @@ pub fn watched(
     // on, and a package step that ran again ran against the archive as it is
     // now, so the tree after it is not the one the later results were made on.
     let mut installed_afresh = false;
+    // What the container images the steps so far write name: from the first
+    // such step on, a result is kept under it as well as its key, so what
+    // was built on an image is built again when its tag moves (Q-260).
+    let mut pulled = Pulled::Nothing;
     for (index, planned) in plan.steps.iter().enumerate() {
         let position = index + 1;
         progress.began(index);
@@ -654,7 +667,8 @@ pub fn watched(
             installs,
         } = planned;
         past_packages |= *installs;
-        let stored = cache.stored_under(key, past_packages);
+        pulled = pulled.after(step, supplies);
+        let stored = pulled.stored_under(cache, key, past_packages);
 
         let Some(implementation) = registry.get(module) else {
             return Err(Error::Unknown {
@@ -710,13 +724,7 @@ pub fn watched(
         installed_afresh |= *installs;
         written.wrote(module, &by_module);
         let kept = stored.map_or_else(
-            || {
-                Err(
-                    "it depends on the state of the archive, which this build could not learn \
-                     (Q-079)"
-                        .to_owned(),
-                )
-            },
+            || Err(pulled.why_not_kept().to_owned()),
             |stored| cache.keep(&stored, image, &changed, &by_module),
         );
         // Worked out whether anybody listens: each is a line of its own, and
@@ -741,6 +749,71 @@ pub fn watched(
     Ok(report)
 }
 
+/// What the container images the steps so far write name.
+#[derive(Debug, Clone, Copy)]
+enum Pulled {
+    /// No step so far writes one.
+    Nothing,
+    /// Every one of them, asked, folded into one state.
+    Named([u8; 32]),
+    /// A step writes one this build did not ask about: nothing from it on is
+    /// kept or served, as a step whose archive is unknown is not.
+    Unasked,
+}
+
+impl Pulled {
+    /// After a step: carried, or with what the images it writes name.
+    fn after(self, step: &Step, supplies: Option<&Supplies<'_>>) -> Self {
+        if step.pulls.is_empty() {
+            return self;
+        }
+        self.and(
+            supplies
+                .and_then(|supplies| supplies.images)
+                .and_then(|images| images.state(&step.pulls)),
+        )
+    }
+
+    /// Where a step's result is kept, given this: under its key -- carrying
+    /// what its images name -- and the archive's state from the first package
+    /// step on; nowhere where an image it is built on was not asked about.
+    fn stored_under(
+        self,
+        cache: &Cache,
+        key: &crate::keys::Key,
+        past_packages: bool,
+    ) -> Option<crate::keys::Key> {
+        match self {
+            Self::Nothing => cache.stored_under(key, past_packages),
+            Self::Named(state) => cache.stored_under(&key.beyond(&state), past_packages),
+            Self::Unasked => None,
+        }
+    }
+
+    /// Why a result is kept nowhere.
+    fn why_not_kept(self) -> &'static str {
+        match self {
+            Self::Unasked => {
+                "it is built on a container image this build did not ask what it names (Q-260)"
+            }
+            Self::Nothing | Self::Named(_) => {
+                "it depends on the state of the archive, which this build could not learn (Q-079)"
+            }
+        }
+    }
+
+    /// With what one more step's images name, or with not knowing it.
+    fn and(self, named: Option<[u8; 32]>) -> Self {
+        match (self, named) {
+            (Self::Unasked, _) | (_, None) => Self::Unasked,
+            (Self::Nothing, Some(state)) => Self::Named(state),
+            (Self::Named(before), Some(state)) => {
+                Self::Named(crate::keys::digest(&[before, state].concat()))
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     //! What a build gives its steps' programs in place of a network (§15.5).
@@ -751,8 +824,30 @@ mod tests {
     use atomos_modulekit::sandbox::{Refusal, Wanted};
     use atomos_modulekit::{Rootfs, Sandbox};
 
-    use super::{Supplied, Supplies, unquoted};
+    use super::{Pulled, Supplied, Supplies, unquoted};
     use crate::index::{Catalogue, sha256};
+
+    #[test]
+    fn what_the_steps_images_name_is_carried_and_not_knowing_it_too() {
+        // A step that writes no image changes nothing; one whose images were
+        // asked about carries what they name into every step after it; one
+        // whose were not leaves nothing after it that can be kept.
+        let (one, other) = ([1; 32], [2; 32]);
+        let Pulled::Named(first) = Pulled::Nothing.and(Some(one)) else {
+            panic!("named");
+        };
+        assert_eq!(first, one);
+        let Pulled::Named(both) = Pulled::Named(one).and(Some(other)) else {
+            panic!("named");
+        };
+        let Pulled::Named(swapped) = Pulled::Named(other).and(Some(one)) else {
+            panic!("named");
+        };
+        assert_ne!(both, one);
+        assert_ne!(both, swapped, "the order of the steps counts");
+        assert!(matches!(Pulled::Named(one).and(None), Pulled::Unasked));
+        assert!(matches!(Pulled::Unasked.and(Some(one)), Pulled::Unasked));
+    }
 
     /// A sandbox that runs nothing and keeps its packages in a directory.
     struct Keeping(std::path::PathBuf);
@@ -815,6 +910,7 @@ mod tests {
         let supplies = Supplies {
             catalogue: &catalogue,
             fetch: &fetch,
+            images: None,
         };
         let keeping = Keeping(at.clone());
         let watched = Supplied {
@@ -853,6 +949,7 @@ mod tests {
             let supplies = Supplies {
                 catalogue: &catalogue,
                 fetch: &fetch,
+                images: None,
             };
             Supplied {
                 sandbox: &keeping,

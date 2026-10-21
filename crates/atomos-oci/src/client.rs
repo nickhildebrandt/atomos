@@ -302,12 +302,13 @@ impl Client {
     /// Returns what came back together with its digest, because that digest is
     /// what a build's record names its base by (§13) and is not otherwise
     /// recoverable — a registry may serve a different manifest for one tag
-    /// tomorrow.
+    /// tomorrow. And the bytes as they were served, which a store that
+    /// keeps the document keeps (Q-142).
     ///
     /// # Errors
     ///
     /// [`Error`], naming what was being asked for.
-    pub fn document(&mut self, version: &Version) -> Result<(Document, String), Error> {
+    pub fn document(&mut self, version: &Version) -> Result<(Document, String, Vec<u8>), Error> {
         let name = match version {
             Version::Tag(tag) => tag.clone(),
             Version::Digest(digest) => digest.clone(),
@@ -336,7 +337,7 @@ impl Client {
             Version::Tag(_) => body,
         };
         let rendered = render(&openssl::sha::sha256(&body));
-        Ok((manifest::read(&media_type, &body)?, rendered))
+        Ok((manifest::read(&media_type, &body)?, rendered, body))
     }
 
     /// What a tag names now, asked without fetching it: the digest, media type

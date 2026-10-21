@@ -189,6 +189,11 @@ fn record() -> atomos_engine::manifest::Manifest {
                 release: "trixie".to_owned(),
             },
             archive: None,
+            containers: vec![atomos_engine::manifest::ContainerImage {
+                reference: "docker.io/traefik/whoami:v1.10".to_owned(),
+                digest: format!("sha256:{}", "01".repeat(32)),
+                manifest: format!("sha256:{}", "23".repeat(32)),
+            }],
             variables: Vec::new(),
             steps: Vec::new(),
             packages,
@@ -242,9 +247,9 @@ fn the_sbom_is_spdx_with_the_image_and_every_package_in_it() {
     let packages = sbom["packages"].as_array().expect("packages");
     assert_eq!(
         packages.len(),
-        5,
-        "the image, the qcow2 that holds it, two packages installed and the one the initramfs \
-         carries"
+        6,
+        "the image, the qcow2 that holds it, two packages installed, the one the initramfs \
+         carries and a container's image"
     );
     let qcow2 = packages
         .iter()
@@ -279,14 +284,30 @@ fn the_sbom_is_spdx_with_the_image_and_every_package_in_it() {
         other.get("checksums").is_none(),
         "no checksum said where none is known"
     );
+    // A container's image, by the digest of its manifest, with OCI's
+    // package URL (Q-142).
+    let whoami = packages
+        .iter()
+        .find(|package| package["primaryPackagePurpose"] == "CONTAINER")
+        .expect("listed");
+    assert_eq!(whoami["name"], "docker.io/traefik/whoami:v1.10");
+    assert_eq!(whoami["versionInfo"], format!("sha256:{}", "23".repeat(32)));
+    assert_eq!(whoami["checksums"][0]["checksumValue"], "23".repeat(32));
+    assert_eq!(
+        whoami["externalRefs"][0]["referenceLocator"],
+        format!(
+            "pkg:oci/whoami@sha256%3A{}?repository_url=docker.io%2Ftraefik%2Fwhoami",
+            "23".repeat(32)
+        )
+    );
     assert_eq!(
         sbom["relationships"]
             .as_array()
             .expect("relationships")
             .len(),
-        6,
+        7,
         "the document describes the image and the disk, the disk contains the image, and the \
-         image contains each package"
+         image contains each package and the container's image"
     );
 }
 

@@ -123,6 +123,16 @@ pub fn spdx(record: &Manifest) -> String {
         packages.push(debians(&id, package, &record.base.release));
         relationships.push(related(image, "CONTAINS", &id));
     }
+    // Each container's image, which the image carries in Podman's store
+    // (Q-142): named by its manifest's digest, its package URL OCI's.
+    for (number, container) in record.containers.iter().enumerate() {
+        let id = format!(
+            "SPDXRef-Container-{number}-{}",
+            identifier(&container.reference)
+        );
+        packages.push(an_oci_image(&id, container));
+        relationships.push(related(image, "CONTAINS", &id));
+    }
     let document = Document {
         spdx_version: "SPDX-2.3",
         data_license: "CC0-1.0",
@@ -205,6 +215,53 @@ fn debians(id: &str, package: &crate::manifest::Package, release: &str) -> Packa
             ),
         }],
         primary_package_purpose: None,
+    }
+}
+
+/// A container image, as its registry names it: by repository and by the
+/// digest of its manifest, which is also its checksum.
+fn an_oci_image(id: &str, container: &crate::manifest::ContainerImage) -> Package {
+    // The repository, as Podman names it, and its last part, which a package
+    // URL names an image by.
+    let repository = container
+        .reference
+        .split_once('@')
+        .map_or(container.reference.as_str(), |(name, _)| name);
+    let repository = match repository.rsplit_once(':') {
+        Some((name, tag)) if !tag.contains('/') => name,
+        _ => repository,
+    };
+    let last = repository.rsplit('/').next().unwrap_or(repository);
+    Package {
+        spdx_id: id.to_owned(),
+        name: container.reference.clone(),
+        version_info: Some(container.manifest.clone()),
+        supplier: None,
+        download_location: NOASSERTION.to_owned(),
+        files_analyzed: false,
+        checksums: container
+            .manifest
+            .strip_prefix("sha256:")
+            .map(|hex| Checksum {
+                algorithm: "SHA256",
+                checksum_value: hex.to_owned(),
+            })
+            .into_iter()
+            .collect(),
+        license_concluded: NOASSERTION,
+        license_declared: NOASSERTION,
+        copyright_text: NOASSERTION,
+        external_refs: vec![ExternalRef {
+            category: "PACKAGE-MANAGER",
+            kind: "purl",
+            locator: format!(
+                "pkg:oci/{}@{}?repository_url={}",
+                encoded(last),
+                encoded(&container.manifest),
+                encoded(repository)
+            ),
+        }],
+        primary_package_purpose: Some("CONTAINER"),
     }
 }
 

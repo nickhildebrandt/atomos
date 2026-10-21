@@ -291,6 +291,7 @@ fn install_of(
             sources: &Sources::new("/nonexistent"),
             sandbox,
             written: &atomos_modulekit::Written::default(),
+            images: &atomos_modulekit::images::NoImages,
         },
         &atomos_modules::apt::Request {
             packages: packages.iter().map(|name| (*name).to_owned()).collect(),
@@ -600,8 +601,6 @@ fn privileged_lost(
 
 #[cfg(feature = "network")]
 fn run() -> ExitCode {
-    use atomos_modulekit::{Build, Sources};
-
     if std::fs::read_to_string("/etc/subuid").is_err() {
         // The shape the pipeline reports as a named skip, rather than a result
         // line that counts as a run of nothing.
@@ -618,10 +617,10 @@ fn run() -> ExitCode {
     )
     .expect("a sandbox of its own");
 
-    let mut image = the_base_image();
     // Kept so that the second run below starts from the same tree rather than
     // from a second download.
-    let base_entries = image.entries().clone();
+    let base = the_base_image();
+    let base_entries = base.entries().clone();
 
     // What a build gives its package steps in place of a network (§15.5),
     // found out as a build does.
@@ -636,10 +635,11 @@ fn run() -> ExitCode {
             .fetch(url, size.saturating_add(1))
             .map_err(|error| error.to_string())
     };
-    let archive = Archive::asked(&image, &fetch);
+    let archive = Archive::asked(&base, &fetch);
     let supplies = atomos_engine::run::Supplies {
         catalogue: &archive.catalogue,
         fetch: &packages,
+        images: None,
     };
     archive.given_to(&sandbox, &fetch);
     let given = atomos_engine::run::Supplied {
@@ -647,26 +647,16 @@ fn run() -> ExitCode {
         supplies: Some(&supplies),
     };
 
-    let mut build = Build {
-        image: &mut image,
-        sources: &Sources::new("/nonexistent"),
-        sandbox: &given,
-        written: &atomos_modulekit::Written::default(),
-    };
     // One small package with one dependency, so the test is about the
     // mechanism rather than about how long a big package takes.
-    let outcome = atomos_modules::apt::install(
-        &mut build,
-        &atomos_modules::apt::Request {
-            packages: PACKAGES.iter().map(|name| (*name).to_owned()).collect(),
-        },
-    );
-
-    if let Err(error) = outcome {
-        let _ = std::fs::remove_dir_all(&work);
-        println!("FAILED: {error}");
-        return ExitCode::FAILURE;
-    }
+    let image = match install_of(base_entries.clone(), &given, PACKAGES) {
+        Ok(tree) => tree,
+        Err(error) => {
+            let _ = std::fs::remove_dir_all(&work);
+            println!("FAILED: {error}");
+            return ExitCode::FAILURE;
+        }
+    };
 
     let for_identity = base_entries.clone();
     let for_user_units = base_entries.clone();

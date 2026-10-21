@@ -154,6 +154,7 @@ fn a_base_image_that_says_nothing_still_produces_a_file() {
                 sources: &base::nothing_to_read(),
                 sandbox: &base::Nothing,
                 written: &atomos_modulekit::Written::default(),
+                images: &atomos_modulekit::images::NoImages,
             },
         )
         .expect("a file of its own");
@@ -232,6 +233,7 @@ fn a_package_that_made_one_in_the_sandbox_does_not_get_to_keep_it() {
             sources: &base::nothing_to_read(),
             sandbox: &Generating,
             written: &atomos_modulekit::Written::default(),
+            images: &atomos_modulekit::images::NoImages,
         },
         &atomos_modules::apt::Request {
             packages: vec!["anything".to_owned()],
@@ -283,6 +285,7 @@ fn a_machine_id_a_package_rewrote_is_not_a_package_taking_the_file() {
             sources: &base::nothing_to_read(),
             sandbox: &Generating,
             written: &written,
+            images: &atomos_modulekit::images::NoImages,
         },
         &atomos_modules::apt::Request {
             packages: vec!["anything".to_owned()],
@@ -304,6 +307,7 @@ fn a_step_without_what_it_needs_is_refused_rather_than_guessed_at() {
             sources: &base::nothing_to_read(),
             sandbox: &base::Nothing,
             written: &atomos_modulekit::Written::default(),
+            images: &atomos_modulekit::images::NoImages,
         },
     ) else {
         panic!("a step with no name should be refused");

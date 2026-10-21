@@ -256,6 +256,7 @@ fn a_step_without_what_it_needs_is_refused_rather_than_guessed_at() {
         sources: &Sources::new("/nonexistent"),
         sandbox: &sandbox,
         written: &atomos_modulekit::Written::default(),
+        images: &atomos_modulekit::images::NoImages,
     };
     let Err(error) =
         atomos_modules::kiosk::Kiosk.run(&Step::new("kiosk", "show nothing"), &mut build)

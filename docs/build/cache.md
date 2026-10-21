@@ -86,6 +86,18 @@ a build that cannot ask names its indexes, so such a build still records each
 package's checksum, checks every name a step installs (Q-090), and has the
 rescue shell, which is **kept as well**, under its package's hash (Q-094).
 
+**And, from the first step that writes a container image, on what each image's
+reference names** ([Q-260](../QUESTIONS.md#q-260--what-a-containers-image-is-from-one-build-to-the-next)).
+A step says which images it writes; before any step runs, the build asks each
+reference's registry what it names, as it asks for the base image -- with a
+`HEAD` a registry does not count as a pull, and for a reference by digest not
+at all where the cache holds what it names. The digests of every document a
+step's references name go into where that step's result is kept, and every step
+after it carries them: a tag that moved is an image the step writes again, and
+the image is fetched and folded only then. A step that writes an image the
+build did not ask about is neither kept nor served, and the build report says
+why.
+
 A file whose signature does not hold is no answer — the same as one that never
 came — and so is one a mirror serves past the moment the archive said it would
 stop standing: that is how a security update is kept from a machine without a

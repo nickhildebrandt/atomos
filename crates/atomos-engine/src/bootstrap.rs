@@ -17,10 +17,10 @@ use std::collections::BTreeMap;
 
 use atomos_image::squashfs::{self, Attribute, Node};
 use atomos_modulekit::Rootfs;
-use atomos_modulekit::rootfs::{Content, Entry, Owner};
-use atomos_oci::layer::{self, Kind, Present};
-use atomos_oci::{Client, Digest, Document, Reference, Version, manifest};
+use atomos_modulekit::rootfs::Content;
+use atomos_oci::layer::{self, Present};
 
+use crate::images;
 use crate::store::Unstored;
 
 /// The image every build starts from.
@@ -38,25 +38,9 @@ pub const BASE_IMAGE: &str = "debian:stable-slim";
 /// What can go wrong getting layer zero.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
-    /// The reference cannot be read.
+    /// It could not be asked for, fetched or read.
     #[error("the base image")]
-    Reference(#[from] atomos_oci::reference::ParseError),
-
-    /// The registry could not be talked to.
-    #[error("fetching the base image")]
-    Registry(#[from] atomos_oci::client::Error),
-
-    /// What came back does not describe an image.
-    #[error("the base image")]
-    Manifest(#[from] atomos_oci::manifest::Error),
-
-    /// A digest in the manifest is not one.
-    #[error("the base image")]
-    Digest(#[from] atomos_oci::digest::Error),
-
-    /// A layer cannot be read.
-    #[error("the base image")]
-    Layer(#[from] layer::Error),
+    Image(#[from] images::Error),
 
     /// The image names something a tree cannot hold.
     #[error("the base image: {0}")]
@@ -95,65 +79,9 @@ pub struct Base {
 ///
 /// [`Error`], naming which part of the pull failed.
 pub fn fetch(reference: &str, cache: &crate::store::Cache) -> Result<Base, Error> {
-    let reference = Reference::parse(reference)?;
-    let remembered = cache.token_source(&reference.registry, &reference.repository);
-    let mut client = Client::new(&reference);
-    if let Some(address) = remembered.clone() {
-        client = client.tokens_from(address);
-    }
-
     let mut unkept = Vec::new();
-    // What the tag means is asked every time (§13), with a HEAD a registry
-    // does not count as a pull; what it names is addressed by digest, so it is
-    // kept like a layer and a warm build fetches no manifest at all. A
-    // registry that does not say the digest is asked the old way.
-    let named = match &reference.version {
-        Version::Tag(tag) => client.named(tag)?,
-        Version::Digest(_) => None,
-    };
-    let (document, digest) = match named {
-        Some(entry) => {
-            let wanted = Digest::parse(&entry.digest)?;
-            let bytes = kept(cache, &wanted, &mut unkept, || client.manifest(&entry))?;
-            (manifest::read(&entry.media_type, &bytes)?, entry.digest)
-        }
-        None => client.document(&reference.version)?,
-    };
-    // Kept only when it is news: a write to the cache is a walk of it, and the
-    // registry says the same thing on almost every build.
-    if let Some(source) = client.token_source()
-        && remembered.as_deref() != Some(source)
-        && let Err(why) =
-            cache.remember_token_source(&reference.registry, &reference.repository, source)
-    {
-        unkept.push(Unstored {
-            summary: "where the registry hands out tokens".to_owned(),
-            why,
-        });
-    }
-    let (manifest, digest) = match document {
-        Document::Manifest(manifest) => (manifest, digest),
-        Document::Index(index) => {
-            // What the tag means now has just been asked; the manifest it
-            // names is addressed by digest like a layer, so it is kept like
-            // one and checked against the index that named it.
-            let entry = index.for_this_machine()?;
-            let wanted = Digest::parse(&entry.digest)?;
-            let bytes = kept(cache, &wanted, &mut unkept, || client.manifest(entry))?;
-            match manifest::read(&entry.media_type, &bytes)? {
-                Document::Manifest(manifest) => (manifest, entry.digest.clone()),
-                // An index whose entry names another index. The format allows
-                // writing it; nothing produces it, and following it forever is
-                // not a thing to do on a build path.
-                Document::Index(_) => {
-                    return Err(Error::Unpackable(
-                        "an index that names another index, which atomos does not follow"
-                            .to_owned(),
-                    ));
-                }
-            }
-        }
-    };
+    let mut resolved = images::resolve(reference, cache, &mut unkept)?;
+    let digest = resolved.manifest_digest().to_owned();
 
     if let Some(rootfs) = cache.base_tree(&digest) {
         tracing::info!(
@@ -172,25 +100,11 @@ pub fn fetch(reference: &str, cache: &crate::store::Cache) -> Result<Base, Error
     // tag to move under and nothing to go stale. What the tag means is asked
     // of the registry every time, because a tag *can* move and that is the
     // question a build has to ask afresh (§13).
-    //
-    // One allowance for the whole image, asked before each layer is fetched:
-    // the size a manifest gives is what bounds the download, and a layer held
-    // is held until they are all folded.
-    let mut allowance = layer::Allowance::whole();
-    let mut layers = Vec::with_capacity(manifest.layers.len());
-    for descriptor in &manifest.layers {
-        let wanted = Digest::parse(&descriptor.digest)?;
-        allowance.admit(descriptor.size)?;
-        let bytes = kept(cache, &wanted, &mut unkept, || {
-            client.blob(&wanted, descriptor.size)
-        })?;
-        layers.push(layer::read(&bytes, &mut allowance)?);
-    }
-
+    let layers = resolved.layers(cache, &mut unkept)?;
     let rootfs = tree_of(layer::flatten(layers))?;
     tracing::info!(
         "the base image is {digest}, folded from {} layer(s): {} paths",
-        manifest.layers.len(),
+        resolved.manifest.layers.len(),
         rootfs.len()
     );
     // A cache that cannot be written does not stop a build that has the tree
@@ -206,32 +120,6 @@ pub fn fetch(reference: &str, cache: &crate::store::Cache) -> Result<Base, Error
         rootfs,
         unkept,
     })
-}
-
-/// What the store holds under a digest, or what `fetch` brings, which is then
-/// kept.
-///
-/// Both halves hand back only bytes already checked against the digest: the
-/// store verifies on the way out, and the client on the way in.
-fn kept(
-    cache: &crate::store::Cache,
-    wanted: &Digest,
-    unkept: &mut Vec<Unstored>,
-    fetch: impl FnOnce() -> Result<Vec<u8>, atomos_oci::client::Error>,
-) -> Result<Vec<u8>, Error> {
-    if let Some(bytes) = cache.blob(wanted) {
-        return Ok(bytes);
-    }
-    let fetched = fetch()?;
-    // A cache that cannot be written does not stop a build that has the
-    // bytes in hand; it is said, because the next build downloads them again.
-    if let Err(why) = cache.keep_blob(wanted, &fetched) {
-        unkept.push(Unstored {
-            summary: format!("a part of the base image, {wanted}"),
-            why,
-        });
-    }
-    Ok(fetched)
 }
 
 /// What the base image brings that is not a description of a system.
@@ -263,27 +151,12 @@ fn tree_of(files: BTreeMap<String, Present>) -> Result<Rootfs, Error> {
     let entries = files
         .into_iter()
         .map(|(path, present)| {
-            // The attributes a sandbox step would hand back: none on a link,
-            // and only those an image carries -- so whether a package step
-            // ran does not decide them.
-            let xattrs = match present.kind {
-                Kind::Symlink(_) => BTreeMap::new(),
-                _ => crate::sandbox::tree::kept(&present.xattrs),
-            };
-            let entry = Entry {
-                content: match present.kind {
-                    Kind::Directory => Content::Directory,
-                    Kind::File(_) if NOT_A_DESCRIPTION.contains(&path.as_str()) => {
-                        Content::File(Vec::new())
-                    }
-                    Kind::File(bytes) => Content::File(bytes),
-                    Kind::Symlink(target) => Content::Symlink(target),
-                    Kind::HardLink(target) => Content::HardLink(target),
-                },
-                mode: present.mode,
-                owner: Owner::user(present.uid, present.gid),
-                xattrs,
-            };
+            let mut entry = images::entry_of(present);
+            if NOT_A_DESCRIPTION.contains(&path.as_str())
+                && matches!(entry.content, Content::File(_))
+            {
+                entry.content = Content::File(Vec::new());
+            }
             (path, entry)
         })
         .collect();

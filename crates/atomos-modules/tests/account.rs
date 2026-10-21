@@ -511,6 +511,7 @@ fn the_base_module_says_so_if_a_step_ever_reaches_it() {
             sources: &base::nothing_to_read(),
             sandbox: &Refusing,
             written: &atomos_modulekit::Written::default(),
+            images: &atomos_modulekit::images::NoImages,
         },
     ) else {
         panic!("a step for a module with no steps should be refused");
