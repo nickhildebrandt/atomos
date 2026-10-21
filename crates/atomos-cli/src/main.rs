@@ -76,6 +76,15 @@ enum Command {
         destination: PathBuf,
     },
 
+    /// Make a project's first configuration (Q-223): named after the
+    /// directory, every block but the name commented out, its vault under a
+    /// passphrase strong enough to be committed, its keys directory, and the
+    /// lines `.gitignore` needs for the keys and the project's cache.
+    Init {
+        /// Where: the working directory where none is named.
+        directory: Option<PathBuf>,
+    },
+
     /// Print a configuration as it reads once its variables are resolved.
     ///
     /// The rendered text is what is checked, planned and built (§14b), and a
@@ -376,6 +385,7 @@ enum Secrets {
 }
 
 mod build;
+mod init;
 mod machine;
 mod material;
 mod peers;
@@ -465,6 +475,11 @@ fn run(cli: &Cli, output: &Output) -> Result<()> {
             Ok(())
         }
         Command::Vault { what } => secrets(what, cli.yes, output),
+        Command::Init { directory } => init::init(
+            directory.as_deref().unwrap_or(Path::new(".")),
+            &vault::Asking::new(cli.yes),
+            output,
+        ),
         Command::Settings { what } => match what {
             Machine::Check { settings } => machine::check(settings, output),
         },

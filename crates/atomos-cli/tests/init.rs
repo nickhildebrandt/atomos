@@ -1,0 +1,90 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! `atomos init`, as somebody starting a project runs it (Q-223): in a
+//! directory named for the machine, the passphrase from standard input as a
+//! script gives it.
+
+use std::io::Write as _;
+use std::os::unix::fs::PermissionsExt as _;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+
+/// A directory of this test's own, named as a project is.
+fn project(name: &str) -> PathBuf {
+    // A parent of each test's own, as the tests run at once and each takes
+    // its parent away when it is done.
+    let at = std::env::temp_dir()
+        .join(format!("atomos-init-{}-{name}", std::process::id()))
+        .join(name);
+    let _ = std::fs::remove_dir_all(&at);
+    std::fs::create_dir_all(&at).expect("a directory");
+    at
+}
+
+/// `atomos --yes <arguments>` in `at`, these lines on standard input.
+fn run(at: &Path, arguments: &[&str], typed: &[&str]) -> (bool, String) {
+    let mut child = Command::new(env!("CARGO_BIN_EXE_atomos"))
+        .arg("--yes")
+        .args(arguments)
+        .current_dir(at)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("the binary");
+    let mut input = child.stdin.take().expect("a pipe");
+    for line in typed {
+        writeln!(input, "{line}").expect("written");
+    }
+    drop(input);
+    let out = child.wait_with_output().expect("it ends");
+    let mut said = String::from_utf8_lossy(&out.stdout).into_owned();
+    said.push_str(&String::from_utf8_lossy(&out.stderr));
+    (out.status.success(), said)
+}
+
+const PHRASE: &str = "a passphrase for the new project";
+
+#[test]
+fn a_project_s_first_configuration_validates_and_its_secrets_stay_out_of_git() {
+    let at = project("Office-GW");
+    std::fs::write(at.join(".gitignore"), "target/").expect("one there already");
+    let (ok, said) = run(&at, &["init"], &[PHRASE, PHRASE]);
+    assert!(ok, "{said}");
+    // Named after the directory, as a build name and a hostname both take it.
+    let configuration = at.join("officegw.atomos.yaml");
+    assert!(configuration.is_file(), "{said}");
+    let mode = |path: &Path| std::fs::metadata(path).expect("there").permissions().mode() & 0o777;
+    assert_eq!(mode(&at.join("officegw.atomos.vault")), 0o600);
+    assert_eq!(mode(&at.join("officegw.atomos.keys")), 0o700);
+    assert_eq!(
+        std::fs::read_to_string(at.join(".gitignore")).expect("there"),
+        "target/\n# The private halves of the keys atomos makes, and what a build makes again.\n\
+         /officegw.atomos.keys/\n/.atomos/\n",
+        "the keys and the project's cache, and not the vault, which is committed"
+    );
+    // What it wrote is a configuration, taken from the directory as it is.
+    let (ok, said) = run(&at, &["validate"], &[]);
+    assert!(ok && said.contains("officegw"), "{said}");
+    // A second init where there is one is refused.
+    let (ok, said) = run(&at, &["init"], &[PHRASE, PHRASE]);
+    assert!(
+        !ok && said.contains("holds a configuration already"),
+        "{said}"
+    );
+    let _ = std::fs::remove_dir_all(at.parent().expect("the test's own"));
+}
+
+#[test]
+fn a_weak_passphrase_leaves_nothing_behind_to_start_again_from() {
+    let at = project("lab");
+    let (ok, said) = run(&at, &["init"], &["lab", "lab"]);
+    assert!(!ok && said.contains("too weak"), "{said}");
+    assert!(
+        std::fs::read_dir(&at).expect("readable").next().is_none(),
+        "nothing left: {said}"
+    );
+    let (ok, said) = run(&at, &["init"], &[PHRASE, PHRASE]);
+    assert!(ok, "{said}");
+    let _ = std::fs::remove_dir_all(at.parent().expect("the test's own"));
+}

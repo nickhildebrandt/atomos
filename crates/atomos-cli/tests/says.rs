@@ -239,6 +239,8 @@ fn every_command_runs_to_its_end_without_a_person() {
         // Ends at what this machine lacks to start one, or at the image, which
         // has no ESP: it asks nobody either way.
         &["test", "gw.img"],
+        // Ends at the configuration that is there already.
+        &["init"],
         &["vault", "init", "gw.atomos.yaml"],
         &["vault", "set", "gw.atomos.yaml", "entry"],
         &["vault", "remove", "gw.atomos.yaml", "entry"],

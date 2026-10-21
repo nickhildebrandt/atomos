@@ -23,6 +23,43 @@ several, is said with what was found, and the command asks for a name --
 `atomos validate`, `atomos build`, `atomos test`, and every `atomos vault`
 verb, whose entry then comes first: `atomos vault set pppoe_isp`.
 
+## `atomos init [directory]`
+
+A project's first configuration (Q-223), in the working directory or the one
+named: `<name>.atomos.yaml`, named after the directory -- its letters and
+digits, in lower case, which a build name and a hostname both take -- with
+every block but the name commented out, the schema's own words; its vault
+beside it, under a passphrase asked for twice and held to what a committed
+vault needs; its keys directory, for the operator alone; and the lines
+`.gitignore` needs, added where it does not say them yet: the keys directory,
+whose private halves are in the clear, and `.atomos/`, the project's cache.
+**The vault is committed, not ignored**: it is sealed, and whoever builds the
+project needs it -- which is why its passphrase is held to twelve characters
+at least, and not one or two repeated. A directory that holds a configuration
+already is refused, and a passphrase too weak leaves nothing behind.
+
+```
+$ mkdir office && cd office && atomos init
+a passphrase for the new vault:
+the same passphrase again:
+Create vault ./office.atomos.vault · 2 steps
+ ✓ [1/2] Derive the vault key from the passphrase (Argon2id)                                   1.6 s
+ ✓ [2/2] Seal and write the vault                                                              0.0 s
+┌─ Project made ───────────────────────────────────────────────────────────────────────────────────┐
+│ Configuration  ./office.atomos.yaml                                                              │
+│ Vault          ./office.atomos.vault                                                             │
+│ Keys           ./office.atomos.keys                                                              │
+│ .gitignore     /office.atomos.keys/, /.atomos/                                                   │
+├─ Next ───────────────────────────────────────────────────────────────────────────────────────────┤
+│ atomos validate           what it describes                                                      │
+│ atomos vault set <entry>  a secret a block names as vault:<entry>                                │
+└──────────────────────────────────────────────────────────────────────────────────────────────────┘
+```
+
+An app the directory holds already -- a `package.json`, a `Cargo.toml` -- is
+to be written into the configuration as one, with its preset (Q-223); that
+waits on how an app is written (Q-253).
+
 ## `atomos validate [config]`
 
 Reads a configuration, checks it, and says what it describes. Builds nothing.
