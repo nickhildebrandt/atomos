@@ -5153,6 +5153,100 @@ fn an_operators_test_is_a_claim_of_its_kind_and_not_turns_it_round() {
     );
 }
 
+/// The claim the operator's test `name` derives on a machine with an uplink
+/// and two networks of its own, from `block` under `tests:`.
+fn outside_claim(block: &str, name: &str) -> atomos_config::expectations::Expectation {
+    test_claim(
+        &format!(
+            "{block}networks:\n  - name: uplink\n    role: consumer\n    address: dhcp\n    \
+             public: true\n  - name: lan\n    role: provider\n    vlan: 10\n    address: \
+             192.168.10.1/24\n  - name: dmz\n    role: provider\n    vlan: 20\n    address: \
+             172.16.20.1/24\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n"
+        ),
+        name,
+    )
+}
+
+#[test]
+fn an_operators_test_from_outside_is_the_prober_s_claim_of_its_kind() {
+    // Q-186: a port, a route and an echo, asked from the network `from`
+    // names -- each a claim the prober asks already, broken as its kind is.
+    let ssh = outside_claim("  - name: ssh\n    port: tcp/22\n    from: lan\n", "ssh");
+    assert_eq!(
+        ssh.check,
+        Check::PortReachableFrom {
+            network: "lan".to_owned(),
+            on: "lan".to_owned(),
+            port: atomos_config::schema::Port::tcp(22)
+        }
+    );
+    assert_eq!(
+        (ssh.origin.field.as_str(), ssh.level, &ssh.breaker),
+        ("tests.port", Level::Three, &Breaker::OfItsKind)
+    );
+    let elsewhere = outside_claim(
+        "  - name: ssh\n    port: tcp/22\n    at: lan\n    from: dmz\n    not: true\n",
+        "ssh",
+    );
+    assert_eq!(
+        elsewhere.check,
+        Check::PortNotReachableFrom {
+            network: "dmz".to_owned(),
+            on: "lan".to_owned(),
+            port: atomos_config::schema::Port::tcp(22)
+        }
+    );
+    let route = |block: &str| outside_claim(block, "r").check;
+    assert_eq!(
+        route("  - name: r\n    route: uplink\n    from: lan\n"),
+        Check::RoutesFrom {
+            from: "lan".to_owned(),
+            to: "uplink".to_owned(),
+            member: None
+        }
+    );
+    assert_eq!(
+        route("  - name: r\n    route: dmz\n    port: tcp/443\n    from: lan\n"),
+        Check::ForwardsPort {
+            from: "lan".to_owned(),
+            to: "dmz".to_owned(),
+            port: atomos_config::schema::Port::tcp(443),
+            member: None
+        }
+    );
+    assert_eq!(
+        route("  - name: r\n    route: lan\n    port: udp/53\n    from: dmz\n    not: true\n"),
+        Check::DoesNotRouteFrom {
+            from: "dmz".to_owned(),
+            to: "lan".to_owned(),
+            port: Some(atomos_config::schema::Port::udp(53))
+        }
+    );
+    assert_eq!(
+        route("  - name: r\n    route: lan\n    from: dmz\n    not: true\n"),
+        Check::DoesNotRouteFrom {
+            from: "dmz".to_owned(),
+            to: "lan".to_owned(),
+            port: None
+        }
+    );
+    for (not, answered) in [("", true), ("    not: true\n", false)] {
+        let echo = outside_claim(
+            &format!("  - name: e\n    ping: uplink\n    from: lan\n{not}"),
+            "e",
+        );
+        assert_eq!(
+            echo.check,
+            Check::Echoed {
+                from: "lan".to_owned(),
+                to: "uplink".to_owned(),
+                answered
+            }
+        );
+        assert_eq!(echo.origin.field, "tests.ping");
+    }
+}
+
 #[test]
 fn an_operators_command_runs_as_written_and_runs_out_of_time_failing_either_way() {
     // No shell reads its words; turned round, it holds where the command

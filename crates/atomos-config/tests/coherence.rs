@@ -3900,3 +3900,54 @@ fn whether_clients_reach_each_other_is_said_where_this_machine_runs_the_network(
         ));
     }
 }
+
+#[test]
+fn a_test_asked_from_outside_names_networks_a_wire_carries() {
+    // Q-186: the prober stands on the machine's wires, and on nothing else.
+    let with = |tests: &str| {
+        format!(
+            "name: gw\nnetworks:\n  - name: uplink\n    role: consumer\n    address: dhcp\n    \
+             public: true\n  - name: lan\n    role: provider\n    vlan: 10\n    address: \
+             192.168.10.1/24\n  - name: vpn\n    role: provider\n    address: 10.99.0.1/24\n\
+             dns:\n  upstream: [9.9.9.9, 149.112.112.112]\nwireguard:\n  - network: vpn\n    \
+             peers:\n      - name: sensor\n        address: 10.99.0.2\n        key: \
+             AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\nvault:\n  unlock: passphrase\n\
+             tests:\n{tests}"
+        )
+    };
+    accepts(&with(
+        "  - name: out\n    route: uplink\n    from: lan\n  - name: ssh\n    port: tcp/22\n    \
+         at: lan\n    from: uplink\n    not: true\n",
+    ));
+    for (tests, field, said) in [
+        (
+            "  - name: x\n    port: tcp/22\n    from: office\n",
+            "tests.from",
+            "not declared",
+        ),
+        (
+            "  - name: x\n    port: tcp/22\n    at: office\n    from: lan\n",
+            "tests.at",
+            "not declared",
+        ),
+        (
+            "  - name: x\n    route: office\n    from: lan\n",
+            "tests.route",
+            "not declared",
+        ),
+        (
+            "  - name: x\n    ping: vpn\n    from: lan\n    not: true\n",
+            "tests.ping",
+            "no wire carries",
+        ),
+        (
+            "  - name: x\n    port: tcp/22\n    from: vpn\n",
+            "tests.from",
+            "no wire carries",
+        ),
+    ] {
+        let refused = expect_contradiction(&with(tests));
+        assert_eq!(refused.primary.field, field, "{tests}");
+        assert!(refused.problem.contains(said), "{tests}: {refused:?}");
+    }
+}

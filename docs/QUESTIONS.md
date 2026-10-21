@@ -199,7 +199,7 @@ the number meaningful, because code comments and documents refer to them.
 | Q-183 | (P-06) A peer is a device or a site; to the outside only SSH, HTTPS and WireGuard go unwarned. Decided, not built — [decided](planning/decided.md#exposure) |
 | Q-184 | (P-07) The test's parts an extra UKI section, laid over the unchanged root by `atomos-init`. Built as an archive of their own after the image's in the initrd, which the kernel unpacks and `atomos-init` lays over the root — [the UKI](output/uki.md#a-test-image-is-made-from-the-image-that-ships); the test image is made from the shipped UKI and kept in the cache under its digest by `atomos test` — [the command](cli.md#atomos-test-file); the acceptance harness boots images made the same way, by the same function — [decided](planning/decided.md#the-test-foundation) |
 | Q-185 | (P-08) No command builds a test image alone. `build --test` builds what ships and tests it as `atomos test` does; without KVM it is built and not tested, saying why — [the command](cli.md#built-then-tested); `atomos test <configuration>` builds into the cache and tests — [the command](cli.md#a-configuration) |
-| Q-186 | (P-09) The full catalogue of test kinds, growing as needed. **Built for what a machine answers of itself**: `command`, `file`, `directory`, `mount`, `unit`, `process`, `sysctl`, `kernel`, `user`, each negatable, asked once; the rest follows [the plan](planning/tests.md) — [your own tests](schema/README.md#where-your-own-assertions-fit) |
+| Q-186 | (P-09) The full catalogue of test kinds, growing as needed. **Built for what a machine answers of itself**: `command`, `file`, `directory`, `mount`, `unit`, `process`, `sysctl`, `kernel`, `user`, each negatable, asked once; **and from outside**, by the prober on its line once the machine has answered: `port`, `route`, `ping` (which holds only turned round, Q-255); the rest follows [the plan](planning/tests.md) — [your own tests](schema/README.md#where-your-own-assertions-fit) |
 | Q-187 | (P-10) Every test and disturbance by default; options leave out tests or categories. Decided, not built — [decided](planning/decided.md#the-test-foundation) |
 | Q-188 | (P-11) The long run with a stepped clock and replayed load, under half an hour; the suite under an hour; sections on their own; load tests. The acceptance tests in parallel, each timed and runnable alone — [CONTRIBUTING](../CONTRIBUTING.md#the-test-stages-follow-the-level-hierarchy-not-cargos-target-kinds); the long run decided, not built — [decided](planning/decided.md#the-test-foundation) |
 | Q-189 | (P-12) A nightly tier, `long`. Decided, not built — [decided](planning/decided.md#the-test-foundation) |
@@ -1147,3 +1147,37 @@ c. **A block per kind** -- `tests: { files: [...], ports: [...] }` -- which
 **My recommendation, and what I build: a.** It reads as the test says it,
 and the schema's check refuses an entry with no kind or two, as it refuses
 any field it does not know.
+
+## Q-255 — An echo, which nothing lets through
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-10-21 |
+| **Area** | Q-186, the firewall's routes and input chain, [the operator's tests](schema/README.md#where-your-own-assertions-fit) |
+| **Status** | open — `ping` is built as it stands, and holds only turned round |
+
+Q-186 lists `ping` among the operator's tests. Building it showed that no
+echo is ever answered on an atomos machine: the input chain accepts no ICMP
+from outside ("ICMP from outside is not accepted"), and a route with no ports
+carries `meta l4proto { tcp, udp }` and nothing else -- "everything else is
+forbidden in principle". What a conversation needs of ICMP -- an error about
+a packet sent, *fragmentation needed* above all -- passes as `related`. So a
+test that the office pings the internet fails on every atomos router, while
+the office reaches the internet; only `not: true` holds.
+
+Ping is the first thing an operator reaches for when something does not
+work, and the first thing a support desk asks for.
+
+a. **A route carries echo too**: a route with no ports adds
+   `icmp type echo-request` to TCP and UDP. One with ports carries what it
+   names. The machine itself answers no echo from outside, as now.
+b. **a, and the machine answers echo on the networks it serves**, rate-limited
+   per client like every other opening, and never on a public network.
+c. **As now**: no echo anywhere; `ping` is a test that something is shut.
+
+**My recommendation: b.** A route is "this network may reach that one", and
+an operator reads an echo that does not cross as the route not working.
+Answering on the networks it serves costs one rate-limited rule each and
+tells a client the gateway is there; on a public network it says to the
+internet that something is, which nothing needs. Built as c until you
+decide; the claims of a route would then gain an `echoed` beside `routes`.

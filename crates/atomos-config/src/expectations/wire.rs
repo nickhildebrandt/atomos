@@ -538,6 +538,9 @@ fn check(check: &Check) -> Vec<String> {
             sets,
         } => narrowed((from, to), *port, exempt, sets),
         Check::DoesNotRouteFrom { from, to, port } => across("no-route", from, to, *port, None),
+        Check::Echoed { from, to, answered } => {
+            two(&either(*answered, "echoed", "not-echoed"), from, to)
+        }
         Check::SshAudited { network, on } => two("ssh-audited", network, on),
         Check::Trusted(site) => from_outside("trusted", site),
         Check::JoinedAs { network, peer, out } => {
@@ -1321,6 +1324,16 @@ mod tests {
             Check::AnswersFor {
                 network: String::new(),
                 address: String::new(),
+                answered: false,
+            },
+            Check::Echoed {
+                from: String::new(),
+                to: String::new(),
+                answered: true,
+            },
+            Check::Echoed {
+                from: String::new(),
+                to: String::new(),
                 answered: false,
             },
             Check::FileMatchesSource {

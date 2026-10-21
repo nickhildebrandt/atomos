@@ -203,6 +203,26 @@ pub(crate) fn broken(line: &str) -> Option<BrokenClaim> {
     })
 }
 
+/// How the id of each of the operator's own tests begins (Q-186).
+const OPERATORS: &str = "tests:";
+
+/// Whether a claims file holds any of the operator's own tests.
+pub(crate) fn tests_in(claims: &str) -> bool {
+    claims.lines().any(|line| line.starts_with(OPERATORS))
+}
+
+/// The operator's own tests the image's daemon left to the prober: each it
+/// said is asked elsewhere, once, in the order it said them.
+pub(crate) fn left_to_the_prober(said: &str) -> Vec<String> {
+    let mut left: Vec<String> = Vec::new();
+    for (id, _, said) in said.lines().filter_map(|line| one(line, "TESTD ")) {
+        if id.starts_with(OPERATORS) && matches!(said, Said::Elsewhere(_)) && !left.contains(&id) {
+            left.push(id);
+        }
+    }
+    left
+}
+
 /// The claims a daemon said held, where its lines begin with `prefix`: each
 /// once, by its id, with its origin.
 pub(crate) fn held(said: &str, prefix: &str) -> BTreeMap<String, String> {
@@ -352,7 +372,7 @@ fn escaped(text: &str) -> String {
 mod tests {
     use super::{
         Answer, Broken, BrokenClaim, Claim, answered, answers, broken, broken_line, could_not,
-        done, every_broken, held, junit, summed_up,
+        done, every_broken, held, junit, left_to_the_prober, summed_up, tests_in,
     };
 
     const CLAIMS: &str = "system:hostname/live\t4\tsystem.hostname:4\tcommand-contains\tgw\thostname\n\
@@ -393,6 +413,27 @@ mod tests {
             .find(|claim| claim.id == id)
             .unwrap_or_else(|| panic!("{id} has an answer"))
             .answer
+    }
+
+    #[test]
+    fn the_operator_s_tests_left_to_the_prober_are_each_named_once_in_order() {
+        // Each said elsewhere by the image's daemon -- the journal says a
+        // line again -- and the configuration's own claims, and the tests it
+        // answered itself, not among them.
+        let said = "TESTD ok tests:hostname-written [tests.file:40]\n\
+            TESTD elsewhere tests:telnet-closed [tests.port:42]\ta port is answered from a network\n\
+            TESTD elsewhere ssh:reachable/private [ssh.reachable_from:20]\ta port is answered\n\
+            TESTD elsewhere tests:out [tests.route:46]\twhether traffic crosses\n\
+            [   12.0] atomos-testd[431]: TESTD elsewhere tests:telnet-closed [tests.port:42]\ta port\n\
+            TESTD summary 1 answered, 0 failed, 3 elsewhere\n";
+        assert_eq!(
+            left_to_the_prober(said),
+            ["tests:telnet-closed", "tests:out"]
+        );
+        assert!(tests_in(
+            "tests:out\t3\ttests.route:46\troutes\tprivate\tuplink\n"
+        ));
+        assert!(!tests_in(CLAIMS));
     }
 
     #[test]

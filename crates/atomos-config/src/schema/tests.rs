@@ -8,14 +8,16 @@
 //! that key's value (Q-254): `file: /srv/backup/last`, `unit: wiki.service`,
 //! `command: [/usr/lib/office/check, --quick]` -- run on the machine with no
 //! shell. `not` turns any kind round, and `timeout` is a command's time
-//! limit. What the machine answers of itself comes first; what the prober
-//! asks from outside, what is measured, and the data's kinds follow the plan
+//! limit. A kind asked from outside -- `port`, `route`, `ping` -- says the
+//! network the prober asks it from in `from`. What is measured, and the
+//! data's kinds, follow the plan
 //! ([`docs/planning/tests.md`](../../../../docs/planning/tests.md)).
 
 use serde::Deserialize;
 use serde_saphyr::Spanned;
 
 use super::at;
+use super::firewall::parse_port;
 use crate::error::ConfigError;
 
 /// How long a command is given where its test says nothing: ten seconds.
@@ -60,6 +62,17 @@ pub struct Test {
     /// An account the machine knows.
     #[serde(default)]
     pub user: Option<Spanned<String>>,
+    /// A port of the machine's that answers, `tcp/22`, asked from `from` --
+    /// or, beside `route`, the port a route is asked on.
+    #[serde(default)]
+    pub port: Option<Spanned<String>>,
+    /// A network that what is sent from `from` reaches, through the machine.
+    #[serde(default)]
+    pub route: Option<Spanned<String>>,
+    /// A network a host on which answers an echo sent from `from`, through
+    /// the machine.
+    #[serde(default)]
+    pub ping: Option<Spanned<String>>,
 
     /// What a `file` holds: a line, or a part of one.
     #[serde(default)]
@@ -67,6 +80,14 @@ pub struct Test {
     /// What a `sysctl` is set to.
     #[serde(default)]
     pub value: Option<Spanned<String>>,
+    /// The network a kind asked from outside is asked from: where the prober
+    /// stands.
+    #[serde(default)]
+    pub from: Option<Spanned<String>>,
+    /// The network whose address of the machine a `port` is asked at: `from`,
+    /// where it names none.
+    #[serde(default)]
+    pub at: Option<Spanned<String>>,
     /// The kind turned round: the file not there, the unit not active.
     #[serde(default)]
     pub not: Option<Spanned<bool>>,
@@ -96,6 +117,34 @@ pub enum Kind<'a> {
     Kernel(&'a Spanned<String>),
     /// `user`.
     User(&'a Spanned<String>),
+    /// `port`, asked from outside.
+    Port(&'a Spanned<String>),
+    /// `route`, and the port it is asked on, where it names one.
+    Route(&'a Spanned<String>, Option<&'a Spanned<String>>),
+    /// `ping`.
+    Ping(&'a Spanned<String>),
+}
+
+impl<'a> Kind<'a> {
+    /// Where it is asked from outside, by the prober from a network: the
+    /// key it is written under, and what that names.
+    #[must_use]
+    pub fn from_outside(self) -> Option<(&'static str, &'a Spanned<String>)> {
+        match self {
+            Self::Port(port) => Some(("port", port)),
+            Self::Route(to, _) => Some(("route", to)),
+            Self::Ping(to) => Some(("ping", to)),
+            Self::Command(_)
+            | Self::File(..)
+            | Self::Directory(_)
+            | Self::Mount(_)
+            | Self::Unit(_)
+            | Self::Process(_)
+            | Self::Sysctl(..)
+            | Self::Kernel(_)
+            | Self::User(_) => None,
+        }
+    }
 }
 
 impl Test {
@@ -107,8 +156,8 @@ impl Test {
         kinds.next().is_none().then_some(one)
     }
 
-    /// Every kind it writes.
-    fn kinds(&self) -> [Option<Kind<'_>>; 9] {
+    /// Every kind it writes: a `port` beside a `route` is the route's.
+    fn kinds(&self) -> [Option<Kind<'_>>; 12] {
         [
             self.command.as_ref().map(Kind::Command),
             self.file
@@ -123,7 +172,22 @@ impl Test {
                 .map(|key| Kind::Sysctl(key, self.value.as_ref())),
             self.kernel.as_ref().map(Kind::Kernel),
             self.user.as_ref().map(Kind::User),
+            self.port
+                .as_ref()
+                .filter(|_| self.route.is_none())
+                .map(Kind::Port),
+            self.route
+                .as_ref()
+                .map(|to| Kind::Route(to, self.port.as_ref())),
+            self.ping.as_ref().map(Kind::Ping),
         ]
+    }
+
+    /// The network it is asked at, where it is asked from outside: `at`, or
+    /// `from`.
+    #[must_use]
+    pub fn asked_at(&self) -> Option<&Spanned<String>> {
+        self.at.as_ref().or(self.from.as_ref())
     }
 
     /// Whether it is turned round.
@@ -203,7 +267,8 @@ fn one(path: &str, test: &Test) -> Result<(), ConfigError> {
             } else {
                 "a test that says more than one kind"
             },
-            "one of command, file, directory, mount, unit, process, sysctl, kernel, user",
+            "one of command, file, directory, mount, unit, process, sysctl, kernel, user, port, \
+             route, ping",
             format!("{written} kinds"),
             "write one kind a test, and a test of its own for each other",
         ));
@@ -247,8 +312,54 @@ fn one(path: &str, test: &Test) -> Result<(), ConfigError> {
             ("tests.user", "an account's name: ada, www-data"),
             |account| account.len() <= 32,
         ),
+        Some(Kind::Port(port)) => a_port(path, port),
+        Some(Kind::Route(to, port)) => {
+            if let Some(port) = port {
+                a_port(path, port)?;
+            }
+            elsewhere(path, test, to, "tests.route")
+        }
+        Some(Kind::Ping(to)) => elsewhere(path, test, to, "tests.ping"),
         None => Ok(()),
     }
+}
+
+/// A port as a test writes it: `tcp/22`, `udp/53`.
+fn a_port(path: &str, port: &Spanned<String>) -> Result<(), ConfigError> {
+    if parse_port(&port.value).is_some() {
+        return Ok(());
+    }
+    Err(invalid(
+        path,
+        at(port),
+        "tests.port",
+        "not a port",
+        "a protocol and a number: tcp/22, udp/53",
+        format!("{:?}", port.value),
+        "write the protocol, a slash, and the port's number",
+    ))
+}
+
+/// The network a route or an echo goes to: another than the one it is sent
+/// from, which it would not cross the machine to reach.
+fn elsewhere(
+    path: &str,
+    test: &Test,
+    to: &Spanned<String>,
+    field: &str,
+) -> Result<(), ConfigError> {
+    if test.from.as_ref().is_none_or(|from| from.value != to.value) {
+        return Ok(());
+    }
+    Err(invalid(
+        path,
+        at(to),
+        field,
+        "a network asked from itself",
+        "a network other than the one in `from`: what crosses the machine to it",
+        format!("{:?}", to.value),
+        "name the network it is to reach; a port of the machine's is asked with `port`",
+    ))
 }
 
 /// What a kind takes beside it, and nothing another kind does.
@@ -272,6 +383,18 @@ fn beside(path: &str, test: &Test) -> Result<(), ConfigError> {
             test.command.is_none(),
             "command",
         ),
+        (
+            "tests.from",
+            test.from.as_ref().map(at),
+            test.kind().and_then(Kind::from_outside).is_none(),
+            "port, route or ping",
+        ),
+        (
+            "tests.at",
+            test.at.as_ref().map(at),
+            !matches!(test.kind(), Some(Kind::Port(_))),
+            "port",
+        ),
     ];
     for (field, location, alone, kind) in unwanted {
         if let (Some(location), true) = (location, alone) {
@@ -285,6 +408,19 @@ fn beside(path: &str, test: &Test) -> Result<(), ConfigError> {
                 "take it out, or write the kind it belongs to",
             ));
         }
+    }
+    if let Some((key, written)) = test.kind().and_then(Kind::from_outside)
+        && test.from.is_none()
+    {
+        return Err(invalid(
+            path,
+            at(written),
+            "tests.from",
+            "a test asked from outside, and from nowhere",
+            &format!("from beside {key}: the network the prober asks it from"),
+            format!("{key} without from"),
+            "name the network it is asked from: what answers depends on where it is asked",
+        ));
     }
     if let Some(key) = &test.sysctl
         && test.value.is_none()

@@ -95,6 +95,7 @@ a carriage return is part of the field it is in.
 | `routes` | from, to, and — sent as a client of a group — its address and its hardware address or `-` |
 | `forwards-port` | from, to, `tcp/<port>` or `udp/<port>`, and — sent as a client of a group — its address and its hardware address or `-`; the claim is that a host on `to` answers at that port from `from`, through this machine — what a route narrowed to ports lets through |
 | `no-route` | from, to, and a port where only that port is meant: sent by a host on `from` that is in no group, which a route narrowed to groups does not let through there |
+| `echoed`, `not-echoed` | from, to; the claim is that an echo (ICMP) sent from a host on `from` to one on `to` is answered through this machine -- or, `not-echoed`, is not |
 | `ssh-audited` | network, the network whose address is audited; the claim is that `ssh-audit`, run from that network against this machine's SSH server, fails and warns about nothing |
 | `logs-in` | the network, the account; the claim is that the account logs in over SSH from that network at the machine's address there, with the private half of the key the build made it, which the prober was handed, and the server says it let that account in |
 | `kept` | the domain; the claim is that the provider the machine keeps it with -- which the prober stands for -- holds it at the machine's address as the world sees it, and at nothing else, put there by an update it took with the password or the key the machine was given |
@@ -117,7 +118,8 @@ getting its network's name, a service binding it — and what is claimed is the
 machine it settles into, not the moment before. A claim that holds once holds;
 one that never does is reported with what it said the last time. The
 operator's own tests (`tests:<name>`, Q-186) are the exception: each is asked
-once, as a test that holds only on its third try is one that failed twice.
+once, as a test that holds only on its third try is one that failed twice --
+those the prober asks [once the machine has answered](#as-the-prober).
 
 Forty-five seconds is how long NetworkManager waits for a lease before it gives
 up (`ipv4.dhcp-timeout`'s default): a lease within that is one the machine was
@@ -269,6 +271,8 @@ about something not built yet as the claim inside it:
 | `port-closed` | Let in from that network ahead of atomos's own rules, with something listening on it |
 | `routes`, `forwards-port` | Dropped on its way through, in a table of the breaker's own |
 | `no-route` | Let through ahead of atomos's own rules |
+| `echoed` | Its echo dropped on its way through, in a table of the breaker's own |
+| `not-echoed` | Its echo let through ahead of atomos's own rules |
 | `answers-not-for` | Answered for after all, by a proxy entry for the address |
 
 The kinds the prober asks are broken when the daemon is told to, [on its
@@ -377,6 +381,8 @@ TESTD broke system:locale/live	the daemon's own environment, which systemd gave 
 A line after the id says why nothing was broken, or mended. **`ask <id>`**,
 to the prober, asks that one claim once, as it asked it the first time, and
 says so in a line of its own: `TESTD probed ok ssh:reachable/private [...]`.
+`atomos test` gives the prober its line on every run, as that is how it asks
+the operator's own tests; the machine under test has one on a breaking run.
 Any other line is ignored, and a machine without the port answers once.
 
 ### As the prober
@@ -409,6 +415,14 @@ A wire is a line of its own: the network, the hardware address of the card on
 it, and `tagged` or `untagged`. What it could not stand up is
 `TESTD probed nothing` and why; a claim it could not ask fails, saying
 `not asked:` and why, so that an unasked claim is never a pass.
+
+**The operator's own tests are not in its round** (Q-186). Its round asks
+again while the machine settles, and each of those is asked once: asked as
+the prober starts, a test asked once would be asked of a machine still
+coming up. Each is asked [on its line](#asked-on-its-line), `ask
+tests:<name>`, by whoever runs both machines -- `atomos test` -- once the
+machine's own daemon has said its summary, which is when the machine has
+come up: the tests that daemon said are asked elsewhere, one at a time.
 
 **The world's names are one zone at the root, signed for the run** (Q-151):
 `atomos test` signs the names the claims ask about with the test world's

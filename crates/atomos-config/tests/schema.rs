@@ -3447,3 +3447,60 @@ fn a_test_is_one_kind_and_what_that_kind_takes() {
         assert!(refused.problem.contains(said), "{block}: {refused:?}");
     }
 }
+
+#[test]
+fn a_test_from_outside_is_asked_from_somewhere_and_of_somewhere_else() {
+    let tests = |block: &str| format!("tests:\n{block}");
+    for (block, field, said) in [
+        (
+            "  - name: x\n    port: tcp/22\n",
+            "tests.from",
+            "from nowhere",
+        ),
+        ("  - name: x\n    ping: wan\n", "tests.from", "from nowhere"),
+        (
+            "  - name: x\n    port: \"22\"\n    from: lan\n",
+            "tests.port",
+            "not a port",
+        ),
+        (
+            "  - name: x\n    route: wan\n    port: https\n    from: lan\n",
+            "tests.port",
+            "not a port",
+        ),
+        (
+            "  - name: x\n    route: lan\n    from: lan\n",
+            "tests.route",
+            "asked from itself",
+        ),
+        (
+            "  - name: x\n    ping: lan\n    from: lan\n",
+            "tests.ping",
+            "asked from itself",
+        ),
+        (
+            "  - name: x\n    port: tcp/22\n    ping: wan\n    from: lan\n",
+            "tests",
+            "more than one kind",
+        ),
+        (
+            "  - name: x\n    file: /a\n    from: lan\n",
+            "tests.from",
+            "another kind",
+        ),
+        (
+            "  - name: x\n    route: wan\n    at: lan\n    from: dmz\n",
+            "tests.at",
+            "another kind",
+        ),
+        (
+            "  - name: x\n    port: tcp/22\n    from: lan\n    timeout: 5s\n",
+            "tests.timeout",
+            "another kind",
+        ),
+    ] {
+        let refused = expect_invalid(&tests(block));
+        assert_eq!(refused.field, field, "{block}");
+        assert!(refused.problem.contains(said), "{block}: {refused:?}");
+    }
+}

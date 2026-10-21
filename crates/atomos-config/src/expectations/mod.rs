@@ -313,6 +313,20 @@ pub enum Check {
         /// group's alone.
         member: Option<Member>,
     },
+    /// An echo sent from one network to a host on the other is answered,
+    /// through this host -- or, where not `answered`, is not.
+    ///
+    /// Asked as a host on the network pings, because what crosses for a
+    /// connection and what crosses for an echo are two rules, and a route
+    /// that carries one need not carry the other.
+    Echoed {
+        /// The network the echo is sent from.
+        from: String,
+        /// The network the answering host is on.
+        to: String,
+        /// Whether it is to be answered.
+        answered: bool,
+    },
     /// The SSH server on this machine's address on `on`, audited from
     /// `network` by `ssh-audit`, has nothing that tool counts weak: no key
     /// exchange, cipher, MAC or host key it fails or warns about (Q-144).

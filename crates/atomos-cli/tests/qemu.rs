@@ -2708,8 +2708,12 @@ fn the_prober_asked_every_one(
         failed.len(),
         failed.join("\n")
     );
+    // The operator's own tests are asked on the prober's line once the
+    // machine has answered for itself, which `atomos test` does and this
+    // round does not (Q-186).
     let from_a_network: Vec<&str> = claims
         .iter()
+        .filter(|claim| !claim.id.starts_with("tests:"))
         .filter(|claim| {
             matches!(
                 claim.check,
@@ -3035,6 +3039,27 @@ fn atomos_test_answers_every_claim_an_image_carries_and_fails_on_an_untrue_one()
     assert!(
         said.contains("Not asked  0"),
         "every claim was asked by one of the two:\n{said}"
+    );
+    // And the operator's own tests from outside, asked on the prober's line
+    // once the gateway had answered (Q-186).
+    for test in [
+        "ssh-from-private",
+        "no-telnet-from-private",
+        "no-ssh-at-private-from-dmz",
+        "private-goes-out",
+        "private-reaches-dmz-on-https",
+        "dmz-stays-out-of-private",
+        "private-pings-nothing-out",
+        "voice-pings-nothing-out",
+    ] {
+        assert!(
+            said.contains(&format!("\u{2713} tests:{test} [")),
+            "tests:{test} did not hold:\n{said}"
+        );
+    }
+    assert!(
+        said.contains("Ask the prober the operator's tests it asks, once each"),
+        "{said}"
     );
     assert_eq!(
         std::fs::read(&image).expect("the image"),

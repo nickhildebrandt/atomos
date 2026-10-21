@@ -1023,13 +1023,14 @@ fn machines<'a>(
                 slot: plan::start_slot(&[], PROBER_DISK_SLOT).map_err(|why| anyhow!(why))?,
             }),
             vault: None,
-            asked: asked
-                .then(|| {
-                    let start = plan::start_slot(&[], PROBER_DISK_SLOT)?;
-                    plan::asked_slot(&[], &[PROBER_DISK_SLOT, start])
-                })
-                .transpose()
-                .map_err(|why| anyhow!(why))?,
+            // Always: the operator's tests are asked on it once the image
+            // has answered (Q-186), and every claim it asks while the image
+            // breaks it.
+            asked: Some(
+                plan::start_slot(&[], PROBER_DISK_SLOT)
+                    .and_then(|start| plan::asked_slot(&[], &[PROBER_DISK_SLOT, start]))
+                    .map_err(|why| anyhow!(why))?,
+            ),
         }),
         None => None,
     };
@@ -1058,6 +1059,7 @@ fn asked_by_both(
     let starting = route.add(format!("Start {display}"));
     let answering = route.add("Wait for its answers to what is asked from inside");
     let probing = prober.map(|_| route.add("Wait for the prober's answers from every network"));
+    let testing = operators_step(&route, carried, prober);
     route.plan();
 
     let mut prober_running = match (standing, prober) {
@@ -1107,7 +1109,44 @@ fn asked_by_both(
         })?,
         _ => String::new(),
     };
+    let prober_said = match (testing, prober_running.as_mut()) {
+        (Some(step), Some(prober)) => {
+            let asked = route.run(step, || asked_once(output, prober, &image_said))?;
+            prober_said + &asked
+        }
+        _ => prober_said,
+    };
     Ok((image_said, prober_said))
+}
+
+/// The step that asks the operator's tests the image leaves to the prober,
+/// where a prober runs and the image carries any of the operator's tests.
+fn operators_step(
+    route: &atomos_output::Route,
+    carried: &Carried,
+    prober: Option<&qemu::Machine<'_>>,
+) -> Option<usize> {
+    prober
+        .filter(|_| report::tests_in(&carried.claims))
+        .map(|_| route.add("Ask the prober the operator's tests it asks, once each"))
+}
+
+/// The operator's tests the image's daemon left to the prober (Q-186),
+/// asked on the prober's line once each -- now that the machine has answered
+/// for itself, which is when it has come up: the lines the prober answered
+/// them with, each told as it comes.
+fn asked_once(output: &Output, prober: &mut qemu::Running, image_said: &str) -> Result<String> {
+    let mut telling = Telling::new(output, |line: &str| answer_told(line, "TESTD probed "));
+    let mut said = String::new();
+    for id in report::left_to_the_prober(image_said) {
+        let line = prober.told(&format!("ask {id}"), ONCE, |line| {
+            report::answered(line, "TESTD probed ").is_some_and(|claim| claim.id == id)
+        })?;
+        said.push_str(&line);
+        said.push('\n');
+        telling.heard(&said);
+    }
+    Ok(said)
 }
 
 /// Wait for the image booted to break what it claims (Q-239), and break it:
@@ -1138,6 +1177,7 @@ fn broken_by(
     let starting = route.add(format!("Start {display} again"));
     let answering = route.add("Wait for its answers");
     let probing = prober.map(|_| route.add("Wait for the prober's answers"));
+    let testing = operators_step(&route, carried, prober);
     let from_the_networks =
         prober.map(|_| route.add("Break each the prober asks while it asks, and mend it"));
     let breaking = route.add("Break each claim that held, ask it, mend it and ask it again");
@@ -1159,7 +1199,7 @@ fn broken_by(
         _ => None,
     };
     let mut running = route.run(starting, || image.start(run))?;
-    route.run(answering, || {
+    let image_said = route.run(answering, || {
         last_said(
             &mut running,
             display,
@@ -1181,6 +1221,15 @@ fn broken_by(
             )
         })?,
         _ => String::new(),
+    };
+    // The operator's tests the prober asks are broken with the rest of what
+    // it asks, once they were asked as at the first boot.
+    let prober_said = match (testing, prober_running.as_mut()) {
+        (Some(step), Some(prober)) => {
+            let asked = route.run(step, || asked_once(output, prober, &image_said))?;
+            prober_said + &asked
+        }
+        _ => prober_said,
     };
     let mut asked_from_the_networks = String::new();
     if let (Some(step), Some(prober)) = (from_the_networks, prober_running.as_mut()) {

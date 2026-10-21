@@ -31,6 +31,18 @@ pub(crate) struct Claim {
     pub(crate) fields: Vec<String>,
 }
 
+impl Claim {
+    /// Whether it is one of the operator's own tests (Q-186): asked once --
+    /// and by the prober only when it is told to on its line, once the
+    /// machine has answered for itself.
+    pub(crate) fn operators(&self) -> bool {
+        self.id.starts_with(OPERATORS)
+    }
+}
+
+/// How the id of each of the operator's own tests begins.
+const OPERATORS: &str = "tests:";
+
 /// Why a line could not be read.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Unreadable {
@@ -86,7 +98,7 @@ fn one(line: &str) -> Result<Claim, String> {
         id: id.clone(),
         // The operator's own tests are asked once (Q-186): one that holds
         // only on its third try is one that failed twice.
-        live: matches!(level.as_str(), "3" | "4") && !id.starts_with("tests:"),
+        live: matches!(level.as_str(), "3" | "4") && !id.starts_with(OPERATORS),
         origin: origin.clone(),
         kind: kind.clone(),
         fields: rest.to_vec(),

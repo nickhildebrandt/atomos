@@ -68,7 +68,7 @@ accident — which is how ports get left open.
 | `dyndns` | map | The instance's `domain` kept pointing at the public address: `protocol` (`dyndns2` or `rfc2136`), `server`, `username` and `password` for dyndns2 or `key_name` and `key` for rfc2136 — the secrets as `vault:` references — and, behind somebody else's NAT, `address_from` and `every` ([DynDNS](#dyndns-keeps-the-domain-pointing-at-the-machine)) |
 | `vault` | map | `unlock`: how the vault opens at boot — `passphrase`, `tpm` (an installation's) or `hypervisor` (a virtual machine's). Required once any field references a secret, or the machine has SSH and a pool, whose host key the vault keeps; refused without either ([how the vault opens](#how-the-vault-opens)) |
 | `kiosk` | map | What it shows — `url`, a page, with `allow` and `deny` for where it may and may not go besides its own origin, or `command`, any application — on which `display` (`weston`, the default, or `console`), as whom — `user`, a service account `users` declares, never root — and the `service` that serves it. Absent means the machine shows nothing of its own accord ([a kiosk](#a-kiosk-shows-one-thing)) |
-| `tests` | list | The operator's own tests (Q-186): each a `name` and one kind -- `command`, `file` (with `contains`), `directory`, `mount`, `unit`, `process`, `sysctl` (with `value`), `kernel`, `user` -- turned round by `not`, a command limited by `timeout` ([your own tests](#where-your-own-assertions-fit)) |
+| `tests` | list | The operator's own tests (Q-186): each a `name` and one kind -- `command`, `file` (with `contains`), `directory`, `mount`, `unit`, `process`, `sysctl` (with `value`), `kernel`, `user`, and from outside, from the network `from` names, `port` (with `at`), `route` (with `port`), `ping` -- turned round by `not`, a command limited by `timeout` ([your own tests](#where-your-own-assertions-fit)) |
 | `target` | `installation` \| `network_boot` \| `vm` | How the image reaches its machine. Defaults to `installation`; whether first-boot work is remembered follows from the pools ([pools decide](#pools-decide-what-the-first-boot-remembers)) |
 | `vm` | map | `pools`: each pool's partition size on a virtual machine's disk, `data: 8GiB`. Only with `target: vm` |
 | `acknowledge` | list | Warnings the configuration knows it raises: each a `warning`, the identifier it is said with, and `because`, the reason the configuration is right anyway — required, a sentence. Only a warning about what the configuration decides may be acknowledged ([the warnings](../warnings/README.md#acknowledging-a-warning)) |
@@ -1509,18 +1509,76 @@ tests:
 | `kernel` | The module is loaded |
 | `user` | The machine knows the account |
 
+What is asked from outside is asked by the prober, the machine `atomos test`
+stands on every wire with, from the network `from` names:
+
+```yaml
+name: office
+networks:
+  - name: uplink
+    role: consumer
+    address: dhcp
+    public: true
+  - name: lan
+    role: provider
+    vlan: 10
+    address: 192.168.10.1/24
+  - name: guests
+    role: provider
+    vlan: 20
+    address: 192.168.20.1/24
+dns:
+  upstream: [9.9.9.9, 149.112.112.112]
+firewall:
+  routes:
+    - from: lan
+      to: uplink
+tests:
+  - name: no-telnet
+    port: tcp/23
+    from: lan
+    not: true
+  - name: resolver-not-at-lan-from-guests
+    port: udp/53
+    at: lan
+    from: guests
+    not: true
+  - name: lan-goes-out
+    route: uplink
+    from: lan
+  - name: guests-stay-in
+    route: uplink
+    from: guests
+    not: true
+  - name: no-echo-out
+    ping: uplink
+    from: lan
+    not: true
+```
+
+| Kind | Holds where |
+| --- | --- |
+| `port` | The port, `tcp/<number>` or `udp/<number>`, answers at the machine's address on `at` -- on `from` where `at` names none -- asked from `from` |
+| `route` | A connection from a host on `from` reaches a host on the network `route` names, through the machine; with `port`, on that port |
+| `ping` | An echo from a host on `from` is answered by a host on the network `ping` names, through the machine. A route carries TCP and UDP and no echo, so today it holds only turned round (Q-255) |
+
+Each names networks a wire carries: a `WireGuard` network of its own is
+asked as its devices are, not from it. A port is given twenty seconds, an
+echo three tries of two.
+
 `not: true` turns any kind round: the file not there, the unit not active, the
 command failing -- but not running out of time, which is no answer. Each test
 is a claim, `tests:<name>`, the image carries beside the ones its
-configuration implies; its daemon asks it **once** and never again until it
-holds, where a claim of the configuration's own is asked again while the
-machine settles: a test that holds only on its third try is one that failed
-twice. What is asked from outside -- a port, a route, a name -- what is
-measured, and the data's kinds come next ([the plan](../planning/tests.md)).
+configuration implies; it is asked **once** and never again until it holds,
+where a claim of the configuration's own is asked again while the machine
+settles: a test that holds only on its third try is one that failed twice. A
+test from outside is asked once the machine's own daemon has answered, which
+is when the machine has come up. What is measured, names and pages asked from
+outside, and the data's kinds come next ([the plan](../planning/tests.md)).
 
 `atomos test --break` breaks each test where that is safe and puts it back:
 a file or a directory moved aside or its content replaced, a unit or a mount
-stopped, a negated one made true for a moment. A directory something is
+stopped, a port or a route closed, a negated one made true for a moment. A directory something is
 mounted on cannot be moved aside, and its test then says it could not be
 broken: test it with `mount`.
 

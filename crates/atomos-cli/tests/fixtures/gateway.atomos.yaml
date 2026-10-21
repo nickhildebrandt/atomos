@@ -86,6 +86,45 @@ ssh:
     - name: ada
       keys: declared
 
+# The operator's own tests asked from outside (Q-186): by the prober, from
+# the network each names, once the machine has answered for itself.
+tests:
+  - name: ssh-from-private
+    port: tcp/22
+    from: private
+  - name: no-telnet-from-private
+    port: tcp/23
+    from: private
+    not: true
+  # The private network's address, asked from the DMZ: what answers on one
+  # network answers at no other network's address.
+  - name: no-ssh-at-private-from-dmz
+    port: tcp/22
+    at: private
+    from: dmz
+    not: true
+  - name: private-goes-out
+    route: uplink
+    from: private
+  - name: private-reaches-dmz-on-https
+    route: dmz
+    port: tcp/443
+    from: private
+  - name: dmz-stays-out-of-private
+    route: private
+    from: dmz
+    not: true
+  # A route carries TCP and UDP and nothing else: no echo crosses it, as
+  # none crosses where there is no route (Q-255).
+  - name: private-pings-nothing-out
+    ping: uplink
+    from: private
+    not: true
+  - name: voice-pings-nothing-out
+    ping: uplink
+    from: voice
+    not: true
+
 # Last in the file: the prober's run adds a site to it, with the vault the
 # internal CA's root is in (Q-161) -- which the image `atomos test` boots has
 # none of, so this service's port is opened as it is.

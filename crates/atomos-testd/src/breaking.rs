@@ -212,7 +212,7 @@ fn by_its_kind(kind: &str, fields: &[&str]) -> Result<ByItsKind, String> {
         ),
         (
             kind @ ("port-open" | "port-closed" | "routes" | "forwards-port" | "no-route"
-            | "answers-not-for"),
+            | "echoed" | "not-echoed" | "answers-not-for"),
             _,
         ) => return network_s(kind, fields),
         (kind, _) => {
@@ -371,6 +371,23 @@ fn network_s(kind: &str, fields: &[&str]) -> Result<ByItsKind, String> {
             "forward",
             format!("iifname {} oifname {}", device(from)?, device(to)?),
         ),
+        ("echoed", [from, to]) => dropped(
+            "forward",
+            format!(
+                "iifname {} oifname {} icmp type echo-request",
+                device(from)?,
+                device(to)?
+            ),
+        ),
+        ("not-echoed", [from, to]) => ByItsKind::Scripted {
+            breaks: format!(
+                "nft list ruleset > {SAVED_RULESET} && nft insert rule inet atomos forward \
+                 iifname {} oifname {} icmp type echo-request accept",
+                device(from)?,
+                device(to)?
+            ),
+            mends: format!("nft flush ruleset && nft -f {SAVED_RULESET}"),
+        },
         ("no-route", [from, to, ..]) => ByItsKind::Scripted {
             breaks: format!(
                 "nft list ruleset > {SAVED_RULESET} && nft insert rule inet atomos forward \
@@ -849,6 +866,20 @@ mod tests {
         let (breaks, _) = planned("no-route", &["guests", "private"]);
         assert!(
             breaks.ends_with("iifname '\"guests\"' oifname '\"private\"' accept"),
+            "{breaks}"
+        );
+        let (breaks, mends) = planned("echoed", &["office", "uplink"]);
+        assert!(
+            breaks
+                .ends_with("iifname '\"office\"' oifname '\"uplink\"' icmp type echo-request drop"),
+            "{breaks}"
+        );
+        assert_eq!(mends, "nft delete table inet atomos_broken");
+        let (breaks, _) = planned("not-echoed", &["voice", "uplink"]);
+        assert!(
+            breaks.ends_with(
+                "iifname '\"voice\"' oifname '\"uplink\"' icmp type echo-request accept"
+            ),
             "{breaks}"
         );
         let (breaks, mends) = planned("answers-not-for", &["office", "192.0.2.9"]);

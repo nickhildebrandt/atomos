@@ -40,6 +40,10 @@ const RUN: &str = "/run/atomos-probe";
 /// machine serves.
 const CROSSING: &str = "tcp/7";
 
+/// What [`Prober::crossing`] sends for an echo rather than a connection: the
+/// one way through the machine that is no port.
+const ECHO: &str = "icmp";
+
 /// How long the machine under test is given to take an address, or to hand
 /// one out: it boots after the prober and may still be settling.
 const ARRIVING: Duration = Duration::from_secs(180);
@@ -680,6 +684,28 @@ fn offered(namespace: &str) -> bool {
             "2",
             "-s",
             "/bin/true",
+        ],
+        Duration::from_secs(20),
+    )
+    .is_ok_and(|ran| ran.worked)
+}
+
+/// Whether `address` answers an echo sent from inside `namespace`: three, a
+/// second apart, each given two seconds -- one answer is enough.
+fn echoed(namespace: &str, address: Ipv4Addr) -> bool {
+    output_within(
+        &[
+            "ip",
+            "netns",
+            "exec",
+            namespace,
+            "busybox",
+            "ping",
+            "-c",
+            "3",
+            "-W",
+            "2",
+            &address.to_string(),
         ],
         Duration::from_secs(20),
     )
@@ -1751,8 +1777,11 @@ impl Prober {
     }
 
     /// Whether a TCP or UDP port answers at `address`, from inside
-    /// `namespace`.
+    /// `namespace` -- or, for [`ECHO`], an echo.
     fn reachable(namespace: &str, address: Ipv4Addr, port: &str) -> Result<bool, String> {
+        if port == ECHO {
+            return Ok(echoed(namespace, address));
+        }
         let (protocol, number) = port
             .split_once('/')
             .and_then(|(protocol, number)| Some((protocol, number.parse::<u16>().ok()?)))
@@ -1845,6 +1874,10 @@ impl Prober {
             // route open to some ports carries -- or not on this port, from
             // a host that is in none of the groups it is narrowed to.
             ("no-route", [from, to]) => self.crossing(from, to, CROSSING, false, None),
+            // An echo, which crosses by a rule of its own.
+            (kind @ ("echoed" | "not-echoed"), [from, to]) => {
+                self.crossing(from, to, ECHO, kind == "echoed", None)
+            }
             ("ssh-audited", [network, on]) => match self.approach(network, on) {
                 Ok((from, address)) => audited(&from.namespace, address),
                 Err(why) => unasked(why),
@@ -1960,10 +1993,15 @@ impl Prober {
                 }
             },
         };
+        let sent = if port == ECHO {
+            format!("an echo from {sender} to {own} on {to}")
+        } else {
+            format!("a connection from {sender} to {own} on {to}, port {port},")
+        };
         match Self::reachable(namespace, *own, port) {
             Ok(crossed) if crossed == should => Answer::Ok,
             Ok(crossed) => Answer::Failed(format!(
-                "a connection from {sender} to {own} on {to}, port {port}, {}",
+                "{sent} {}",
                 if crossed {
                     "got through"
                 } else {
@@ -2524,9 +2562,15 @@ pub(crate) fn run_handed(handed: &Handed) -> bool {
         }
     };
 
+    // The operator's own tests are not asked in this round, which asks
+    // again while the machine settles: each is asked once, on the line, when
+    // whoever runs both machines has heard the machine answer for itself --
+    // asked before, a test asked once would be asked of a machine still
+    // coming up.
     let started = std::time::Instant::now();
     let mut answers: Vec<(&Claim, Answer)> = claims
         .iter()
+        .filter(|claim| !claim.operators())
         .filter_map(|claim| prober.answer(claim).map(|answer| (claim, answer)))
         .collect();
     while started.elapsed() < SETTLING

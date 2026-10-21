@@ -5,14 +5,18 @@
 //! asks once, never again until it holds -- a test that holds only on its
 //! third try is a test that failed twice.
 //!
-//! Each kind is a check the daemon asks already; `not` turns it round. A
-//! command runs as the test writes it, with no shell between: where it is
-//! turned round or limited in time, `sh` and `timeout` run it, its words
-//! handed to them as arguments and never read as a line.
+//! Each kind is a check the daemon or the prober asks already; `not` turns
+//! it round. A command runs as the test writes it, with no shell between:
+//! where it is turned round or limited in time, `sh` and `timeout` run it,
+//! its words handed to them as arguments and never read as a line. A kind
+//! asked from outside is the prober's, from the network its `from` names --
+//! asked, like every other test, once: on the prober's line, after the
+//! machine's own daemon has answered, which is when the machine has come up
+//! (docs/boot/testd.md).
 
 use super::{Breaker, Check, Expectation, Level, Origin, PathKind};
-use crate::schema::Config;
 use crate::schema::tests::{Kind, Test};
+use crate::schema::{Config, Spanned, firewall::parse_port};
 
 /// Why a command's test has no breaker: the operator's, which says what is
 /// asked of the machine and not how to make it untrue.
@@ -24,11 +28,32 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     config.tests.iter().filter_map(claimed).collect()
 }
 
+/// A claim as a kind makes it: the field it is written under and its line,
+/// how much it proves, what is asked, and how it is broken.
+type Made = (&'static str, u64, Level, Check, Breaker);
+
 /// One test's claim, for a test with its one kind -- which the check holds
 /// every test to.
 fn claimed(test: &Test) -> Option<Expectation> {
     let not = test.negated();
-    let (field, line, level, check, breaker) = match test.kind()? {
+    let kind = test.kind()?;
+    let (field, line, level, check, breaker) = if kind.from_outside().is_some() {
+        from_outside(test, kind, not)?
+    } else {
+        of_itself(test, kind, not)?
+    };
+    Some(Expectation {
+        breaker,
+        id: format!("tests:{}", test.name.value),
+        level,
+        origin: Origin::declared(field, line),
+        check,
+    })
+}
+
+/// The claim of a kind the machine answers of itself.
+fn of_itself(test: &Test, kind: Kind<'_>, not: bool) -> Option<Made> {
+    Some(match kind {
         Kind::Command(argv) => (
             "tests.command",
             argv.defined.line(),
@@ -117,13 +142,84 @@ fn claimed(test: &Test) -> Option<Expectation> {
             turned(&["getent", "passwd", &account.value], not),
             Breaker::Unbreakable("an account of the operator's, which a service may be running as"),
         ),
+        Kind::Port(_) | Kind::Route(..) | Kind::Ping(_) => return None,
+    })
+}
+
+/// The claim of a kind the prober asks from outside, from the network the
+/// test's `from` names.
+fn from_outside(test: &Test, kind: Kind<'_>, not: bool) -> Option<Made> {
+    Some(match kind {
+        Kind::Port(written) => {
+            let (network, on) = (from(test)?, test.asked_at()?.value.clone());
+            let port = parse_port(&written.value)?;
+            (
+                "tests.port",
+                written.defined.line(),
+                Level::Three,
+                if not {
+                    Check::PortNotReachableFrom { network, on, port }
+                } else {
+                    Check::PortReachableFrom { network, on, port }
+                },
+                Breaker::OfItsKind,
+            )
+        }
+        Kind::Route(to, port) => (
+            "tests.route",
+            to.defined.line(),
+            Level::Three,
+            routed(from(test)?, to.value.clone(), port, not)?,
+            Breaker::OfItsKind,
+        ),
+        Kind::Ping(to) => (
+            "tests.ping",
+            to.defined.line(),
+            Level::Three,
+            Check::Echoed {
+                from: from(test)?,
+                to: to.value.clone(),
+                answered: !not,
+            },
+            Breaker::OfItsKind,
+        ),
+        Kind::Command(_)
+        | Kind::File(..)
+        | Kind::Directory(_)
+        | Kind::Mount(_)
+        | Kind::Unit(_)
+        | Kind::Process(_)
+        | Kind::Sysctl(..)
+        | Kind::Kernel(_)
+        | Kind::User(_) => return None,
+    })
+}
+
+/// The network a kind asked from outside is asked from.
+fn from(test: &Test) -> Option<String> {
+    test.from.as_ref().map(|from| from.value.clone())
+}
+
+/// What crosses from one network to the other, on a port where the test
+/// names one -- or, `not`, what does not.
+fn routed(from: String, to: String, port: Option<&Spanned<String>>, not: bool) -> Option<Check> {
+    let port = match port {
+        Some(written) => Some(parse_port(&written.value)?),
+        None => None,
     };
-    Some(Expectation {
-        breaker,
-        id: format!("tests:{}", test.name.value),
-        level,
-        origin: Origin::declared(field, line),
-        check,
+    Some(match (port, not) {
+        (None, false) => Check::RoutesFrom {
+            from,
+            to,
+            member: None,
+        },
+        (Some(port), false) => Check::ForwardsPort {
+            from,
+            to,
+            port,
+            member: None,
+        },
+        (port, true) => Check::DoesNotRouteFrom { from, to, port },
     })
 }
 
