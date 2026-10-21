@@ -124,6 +124,9 @@ struct Carried {
     /// The provider it keeps its domain with, which the prober stands for
     /// (Q-135).
     keeper: Option<atomos_config::expectations::wire::Keeper>,
+    /// The networks of its own `WireGuard` makes, which the prober stands on
+    /// as a device (Q-159, Q-251).
+    tunnels: Vec<atomos_config::expectations::wire::Tunnel>,
     wires: Vec<plan::Wire>,
 }
 
@@ -339,7 +342,7 @@ fn tested(
         Some(prober(&root, asked, &testd, output)?)
     };
     let authority = instance_root(asked.building.keys)?;
-    let devices = devices(asked.building.keys)?;
+    let devices = devices(asked.building.keys, &carried.tunnels)?;
     let provided = carried
         .keeper
         .as_ref()
@@ -578,32 +581,41 @@ fn instance_root(keys: Option<&PathBuf>) -> Result<Option<String>> {
     }
 }
 
+/// What the test's own device is called, on a network it stands on as one
+/// (Q-251).
+const THE_TESTS: &str = "atomos-test";
+
 /// The devices whose files the build wrote into the keys directory `keys`
 /// (Q-158), as the prober joins as them (Q-159): a line for each, its
 /// network, its name, its address, its private half, the machine's public
-/// half, the port and what goes through the tunnel. None where there are no
-/// such files: what only a device asks is then not asked, and said so.
-fn devices(keys: Option<&PathBuf>) -> Result<Option<String>> {
+/// half, the port and what goes through the tunnel -- and, on each network
+/// of `tunnels` the directory holds no such file for, the test's own device
+/// (Q-251), where the directory holds the machine's public half for it and
+/// the build set an address aside. None where there are none: what only a
+/// device asks is then not asked, and said so.
+fn devices(
+    keys: Option<&PathBuf>,
+    tunnels: &[atomos_config::expectations::wire::Tunnel],
+) -> Result<Option<String>> {
     use std::fmt::Write as _;
 
-    let Some(within) = keys.map(|keys| keys.join("wireguard")) else {
-        return Ok(None);
-    };
-    let Ok(peers) = std::fs::read_dir(&within) else {
-        return Ok(None);
-    };
     let mut files = Vec::new();
-    for peer in peers {
-        let peer = peer.with_context(|| format!("reading {}", within.display()))?;
-        for file in std::fs::read_dir(peer.path())
-            .with_context(|| format!("reading {}", peer.path().display()))?
-        {
-            let file = file.with_context(|| format!("reading {}", peer.path().display()))?;
-            files.push((peer.file_name(), file.path()));
+    if let Some(within) = keys.map(|keys| keys.join("wireguard"))
+        && let Ok(peers) = std::fs::read_dir(&within)
+    {
+        for peer in peers {
+            let peer = peer.with_context(|| format!("reading {}", within.display()))?;
+            for file in std::fs::read_dir(peer.path())
+                .with_context(|| format!("reading {}", peer.path().display()))?
+            {
+                let file = file.with_context(|| format!("reading {}", peer.path().display()))?;
+                files.push((peer.file_name(), file.path()));
+            }
         }
     }
     files.sort();
     let mut lines = String::new();
+    let mut joined = std::collections::BTreeSet::new();
     for (peer, file) in files {
         let (Some(network), Some(peer)) = (
             file.file_name()
@@ -625,6 +637,29 @@ fn devices(keys: Option<&PathBuf>) -> Result<Option<String>> {
             lines,
             "{network}\t{peer}\t{}\t{}\t{}\t{}\t{}",
             joining.address, joining.private, joining.server, joining.port, joining.allowed
+        );
+        joined.insert(network.to_owned());
+    }
+    for tunnel in tunnels
+        .iter()
+        .filter(|tunnel| !joined.contains(&tunnel.network))
+    {
+        let server = keys.and_then(|keys| {
+            std::fs::read_to_string(keys.join(format!("wireguard-{}.pub", tunnel.network))).ok()
+        });
+        let (Some(aside), Some(server)) = (&tunnel.aside, server) else {
+            continue;
+        };
+        let pair = atomos_engine::material::WireGuardPair::the_tests(&tunnel.network)?;
+        // Everything through its tunnel: what reaches the machine is the
+        // machine's to let through, as for every device the prober is.
+        let _ = writeln!(
+            lines,
+            "{}\t{THE_TESTS}\t{aside}\t{}\t{}\t{}\t0.0.0.0/0",
+            tunnel.network,
+            pair.private(),
+            server.trim(),
+            tunnel.port
         );
     }
     Ok((!lines.is_empty()).then_some(lines))
@@ -1290,6 +1325,7 @@ fn carried(path: &Path) -> Result<Carried> {
         providers: stood_in.providers,
         clocks: stood_in.clocks,
         keeper: stood_in.keeper,
+        tunnels: stood_in.tunnels,
         wires,
     })
 }

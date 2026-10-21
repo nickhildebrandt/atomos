@@ -267,45 +267,88 @@ fn beside_the_wire(config: &Config, access: &WireGuard, device: &str) -> Vec<Exp
 /// and not one its pool hands out -- the lowest there is. None on a network
 /// with no room for one.
 fn nobody_s(config: &Config, access: &WireGuard) -> Option<String> {
-    let network = config
-        .networks
-        .iter()
-        .find(|network| network.name.value == access.network.value)?;
-    let (octets, prefix) = parse_cidr(&network.address.value)?;
-    if prefix > 30 {
-        return None;
-    }
-    let mask = mask(prefix);
-    let base = u32::from_be_bytes(octets) & mask;
-    let pool = network
-        .dhcp
-        .as_ref()
-        .and_then(|dhcp| parse_range(&dhcp.range.value));
-    let held: Vec<u32> = std::iter::once(network.address.value.split('/').next())
-        .flatten()
-        .chain(
-            access
-                .peers
-                .value
-                .iter()
-                .map(|peer| peer.address.value.as_str()),
-        )
-        .chain(
-            config
-                .firewall
-                .groups
-                .iter()
-                .filter(|group| group.network.value == network.name.value)
-                .flat_map(|group| group.clients.iter().map(|client| client.ip.value.as_str())),
-        )
-        .filter_map(|address| parse_octets(address).map(u32::from_be_bytes))
-        .collect();
-    (base + 1..base | !mask)
-        .find(|candidate| {
-            !held.contains(candidate)
-                && !pool.is_some_and(|(first, last)| (first..=last).contains(candidate))
-        })
+    let room = Room::of(config, access)?;
+    room.addresses
+        .clone()
+        .find(|candidate| room.free(*candidate))
         .map(|free| std::net::Ipv4Addr::from(free).to_string())
+}
+
+/// The address a test's own device takes on the network an access joins
+/// (Q-251): free as [`nobody_s`] says, and the highest, as the lowest is the
+/// one the claims ask nobody answers for. None on a network with room for
+/// one alone, or none.
+pub(super) fn set_aside(config: &Config, access: &WireGuard) -> Option<String> {
+    let room = Room::of(config, access)?;
+    let lowest = room
+        .addresses
+        .clone()
+        .find(|candidate| room.free(*candidate))?;
+    room.addresses
+        .clone()
+        .rev()
+        .find(|candidate| room.free(*candidate) && *candidate != lowest)
+        .map(|free| std::net::Ipv4Addr::from(free).to_string())
+}
+
+/// The host addresses of the network an access joins, and what of them the
+/// configuration gives somebody: the machine, the peers, the firewall's
+/// clients and the pool.
+struct Room {
+    addresses: std::ops::Range<u32>,
+    held: Vec<u32>,
+    pool: Option<(u32, u32)>,
+}
+
+impl Room {
+    /// The network `access` joins, where it has room for any host.
+    fn of(config: &Config, access: &WireGuard) -> Option<Self> {
+        let network = config
+            .networks
+            .iter()
+            .find(|network| network.name.value == access.network.value)?;
+        let (octets, prefix) = parse_cidr(&network.address.value)?;
+        if prefix > 30 {
+            return None;
+        }
+        let mask = mask(prefix);
+        let base = u32::from_be_bytes(octets) & mask;
+        let held = std::iter::once(network.address.value.split('/').next())
+            .flatten()
+            .chain(
+                access
+                    .peers
+                    .value
+                    .iter()
+                    .map(|peer| peer.address.value.as_str()),
+            )
+            .chain(
+                config
+                    .firewall
+                    .groups
+                    .iter()
+                    .filter(|group| group.network.value == network.name.value)
+                    .flat_map(|group| group.clients.iter().map(|client| client.ip.value.as_str())),
+            )
+            .filter_map(|address| parse_octets(address).map(u32::from_be_bytes))
+            .collect();
+        Some(Self {
+            addresses: base + 1..base | !mask,
+            held,
+            pool: network
+                .dhcp
+                .as_ref()
+                .and_then(|dhcp| parse_range(&dhcp.range.value)),
+        })
+    }
+
+    /// Whether nobody holds `candidate`.
+    fn free(&self, candidate: u32) -> bool {
+        !self.held.contains(&candidate)
+            && !self
+                .pool
+                .is_some_and(|(first, last)| (first..=last).contains(&candidate))
+    }
 }
 
 /// `wg show <device> <what>`.

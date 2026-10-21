@@ -211,6 +211,24 @@ pub struct World {
     /// The provider it keeps its domain with, which the prober stands for
     /// (Q-135, Q-170).
     pub keeper: Option<Keeper>,
+    /// The networks of its own `WireGuard` makes, which the prober stands on
+    /// as a device does (Q-159, Q-251).
+    pub tunnels: Vec<Tunnel>,
+}
+
+/// A network of the machine's own that `WireGuard` makes: what a device of
+/// the test's own joins it with (Q-251).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Tunnel {
+    /// The network, by its name: its tunnel's interface's too.
+    pub network: String,
+    /// The machine's address on it, with its prefix.
+    pub address: String,
+    /// The port the machine listens on for it.
+    pub port: u16,
+    /// The address the build sets aside on it for a device of the test's
+    /// own, where it has room for one.
+    pub aside: Option<String>,
 }
 
 /// The provider a machine keeps its domain with: by which protocol, at
@@ -261,8 +279,17 @@ pub fn world_read(text: &str) -> Result<World, String> {
             [kind, _] if kind == "resolver" => {}
             [kind, server] if kind == "clock" => read.clocks.push(server.clone()),
             [kind, site] if kind == "acme" => read.acme.push(site.clone()),
-            // The prober's to stand where, as a device (Q-159).
-            [kind, _, _] if kind == "tunnel" => {}
+            // The prober's to stand where, as a device (Q-159, Q-251).
+            [kind, network, address, port, aside] if kind == "tunnel" => {
+                read.tunnels.push(Tunnel {
+                    network: network.clone(),
+                    address: address.clone(),
+                    port: port
+                        .parse()
+                        .map_err(|_| format!("line {}: {port:?} is no port", index + 1))?,
+                    aside: (aside != "-").then(|| aside.clone()),
+                });
+            }
             [kind, network, account, entry] if kind == "provider" => {
                 read.providers.push(Provider {
                     network: network.clone(),
@@ -333,40 +360,29 @@ pub fn world_read(text: &str) -> Result<World, String> {
 pub fn world(config: &Config) -> String {
     let mut out = String::new();
     for upstream in config.dns.iter().flat_map(|dns| &dns.value.upstream) {
-        out.push_str("resolver\t");
-        out.push_str(&escape(&upstream.value));
-        out.push('\n');
+        line(&mut out, &["resolver", &upstream.value]);
     }
     for network in &config.networks {
         if let Some(pppoe) = &network.pppoe {
-            let fields = [
-                "provider",
-                &network.name.value,
-                &pppoe.username.value,
-                pppoe.password.value.entry(),
-            ];
-            out.push_str(
-                &fields
-                    .iter()
-                    .map(|field| escape(field))
-                    .collect::<Vec<_>>()
-                    .join("\t"),
+            line(
+                &mut out,
+                &[
+                    "provider",
+                    &network.name.value,
+                    &pppoe.username.value,
+                    pppoe.password.value.entry(),
+                ],
             );
-            out.push('\n');
         }
     }
     for server in super::time::reached(config).unwrap_or_default() {
-        out.push_str("clock\t");
-        out.push_str(&escape(server));
-        out.push('\n');
+        line(&mut out, &["clock", server]);
     }
     if let Some(domain) = &config.domain {
         for site in config.services.iter().filter(|service| {
             service.site() && service.certificate() == crate::schema::Certificate::Public
         }) {
-            out.push_str("acme\t");
-            out.push_str(&escape(&site.site_name(&domain.value)));
-            out.push('\n');
+            line(&mut out, &["acme", &site.site_name(&domain.value)]);
         }
     }
     for network in config
@@ -374,11 +390,27 @@ pub fn world(config: &Config) -> String {
         .iter()
         .filter(|network| config.is_tunnel(network))
     {
-        out.push_str("tunnel\t");
-        out.push_str(&escape(&network.name.value));
-        out.push('\t');
-        out.push_str(&escape(&network.address.value));
-        out.push('\n');
+        let access = config
+            .wireguard
+            .iter()
+            .find(|access| access.network.value == network.name.value);
+        let port = access
+            .map_or(
+                crate::schema::wireguard::DEFAULT_PORT,
+                crate::schema::wireguard::WireGuard::port_or_default,
+            )
+            .to_string();
+        let aside = access.and_then(|access| super::wireguard::set_aside(config, access));
+        line(
+            &mut out,
+            &[
+                "tunnel",
+                &network.name.value,
+                &network.address.value,
+                &port,
+                aside.as_deref().unwrap_or("-"),
+            ],
+        );
     }
     if let (Some(dyndns), Some(domain)) = (&config.dyndns, &config.domain) {
         let (account, secret) = match dyndns.protocol.value {
@@ -386,26 +418,21 @@ pub fn world(config: &Config) -> String {
             crate::schema::dyndns::Protocol::Rfc2136 => (&dyndns.key_name, &dyndns.key),
         };
         if let (Some(account), Some(secret)) = (account, secret) {
-            let fields = [
-                "dyndns",
-                dyndns.protocol.value.as_str(),
-                &dyndns.server.value,
-                &domain.value,
-                &account.value,
-                secret.value.entry(),
-                dyndns
-                    .address_from
-                    .as_ref()
-                    .map_or("-", |from| from.value.as_str()),
-            ];
-            out.push_str(
-                &fields
-                    .iter()
-                    .map(|field| escape(field))
-                    .collect::<Vec<_>>()
-                    .join("\t"),
+            line(
+                &mut out,
+                &[
+                    "dyndns",
+                    dyndns.protocol.value.as_str(),
+                    &dyndns.server.value,
+                    &domain.value,
+                    &account.value,
+                    secret.value.entry(),
+                    dyndns
+                        .address_from
+                        .as_ref()
+                        .map_or("-", |from| from.value.as_str()),
+                ],
             );
-            out.push('\n');
         }
     }
     if let Some(way) = config
@@ -414,11 +441,21 @@ pub fn world(config: &Config) -> String {
         .map(|vault| vault.value.unlock.value)
         .filter(|way| way.opens_at_boot())
     {
-        out.push_str("vault\t");
-        out.push_str(way.as_str());
-        out.push('\n');
+        line(&mut out, &["vault", way.as_str()]);
     }
     out
+}
+
+/// One line of the world file: its fields, each escaped, apart by tabs.
+fn line(out: &mut String, fields: &[&str]) {
+    out.push_str(
+        &fields
+            .iter()
+            .map(|field| escape(field))
+            .collect::<Vec<_>>()
+            .join("\t"),
+    );
+    out.push('\n');
 }
 
 /// How much passing it proves, as one digit.
@@ -820,8 +857,39 @@ mod tests {
         )
         .expect("parses");
         let world = super::world(&config);
-        assert!(world.contains("\ntunnel\tvpn\t10.99.0.1/24\n"), "{world}");
-        assert!(super::world_read(&world).is_ok(), "read back");
+        // With its port and the address set aside for a device of the
+        // test's own (Q-251): the highest nobody holds, the lowest being the
+        // one the claims ask nobody answers for.
+        assert!(
+            world.contains("\ntunnel\tvpn\t10.99.0.1/24\t51820\t10.99.0.254\n"),
+            "{world}"
+        );
+        assert_eq!(
+            super::world_read(&world).map(|read| read.tunnels),
+            Ok(vec![super::Tunnel {
+                network: "vpn".to_owned(),
+                address: "10.99.0.1/24".to_owned(),
+                port: 51820,
+                aside: Some("10.99.0.254".to_owned()),
+            }])
+        );
+        // A network with room for nobody but the machine and its peer sets
+        // nothing aside.
+        let full = crate::parse(
+            "gw.yaml",
+            "name: gw\nnetworks:\n  - name: uplink\n    role: consumer\n    address: dhcp\n    \
+             public: true\n  - name: vpn\n    role: provider\n    address: 10.99.0.1/30\ndns:\n  \
+             upstream: [9.9.9.9, 149.112.112.112]\nwireguard:\n  - network: vpn\n    peers:\n      \
+             - name: sensor-hall\n        address: 10.99.0.2\n        key: \
+             AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\nvault:\n  unlock: passphrase\n",
+        )
+        .expect("parses");
+        assert!(
+            super::world(&full).contains("\ntunnel\tvpn\t10.99.0.1/30\t51820\t-\n"),
+            "{}",
+            super::world(&full)
+        );
+        assert!(super::world_read("tunnel\tvpn\t10.99.0.1/24\tport\t-").is_err());
     }
 
     #[test]
@@ -872,6 +940,7 @@ mod tests {
                     .collect(),
                 acme: Vec::new(),
                 keeper: None,
+                tunnels: Vec::new(),
             })
         );
         // A site of Let's Encrypt's, which the world's ACME server issues

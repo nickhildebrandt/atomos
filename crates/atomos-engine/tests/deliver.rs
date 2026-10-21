@@ -367,6 +367,35 @@ fn a_domain_kept_over_https_is_told_the_world_s_provider_in_a_test_alone() {
 }
 
 #[test]
+fn a_network_of_its_own_gets_the_test_s_own_device_in_a_test_alone() {
+    // Q-251: where the build set an address aside on a network of the
+    // machine's own WireGuard makes, the test's layer lists the test's own
+    // device there -- its public half, the same at every run -- for the
+    // daemon to keep in the tunnel; a network with no room for one, nothing.
+    let image = bootable(CAPABLE);
+    let layer = |world: &str| {
+        let shipped = uki_of(&image, b"the root", true, world).expect("an image");
+        let tested = deliver::tested(&shipped, b"a daemon", deliver::TestParts::default())
+            .expect("a test image");
+        let alone = carried(&shipped, Section::Initrd).expect("an initrd").len();
+        String::from_utf8_lossy(&carried(&tested, Section::Initrd).expect("an initrd")[alone..])
+            .into_owned()
+    };
+    let public = atomos_engine::material::WireGuardPair::the_tests("vpn")
+        .expect("a pair")
+        .public()
+        .to_owned();
+    let listed = layer("tunnel\tvpn\t10.99.0.1/24\t51820\t10.99.0.254\n");
+    assert!(listed.contains("usr/lib/atomos/test-devices"), "where");
+    assert!(
+        listed.contains(&format!("vpn\t{public}\t10.99.0.254\n")),
+        "what"
+    );
+    let full = layer("tunnel\tvpn\t10.99.0.1/30\t51820\t-\n");
+    assert!(!full.contains("test-devices"), "no room, no device");
+}
+
+#[test]
 fn a_shadow_vault_is_laid_over_the_one_the_image_carries_and_is_root_s_alone() {
     // Q-170: the test opens the operator's vault under a passphrase of its
     // own, laid where the image carries the vault, as the image's is: 0600.

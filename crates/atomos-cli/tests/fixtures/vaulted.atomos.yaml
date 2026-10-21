@@ -3,7 +3,7 @@
 # the acceptance test of the vault's runtime half. Its secrets are a PPPoE
 # password, the kind of thing a vault holds, which the harness's provider
 # lets in and nothing else -- and the server keys of two WireGuard accesses
-# (Q-132), one to a network of its own and one beside an office's wire, which
+# (Q-132), two to networks of their own and one beside an office's wire, which
 # the keyring hands NetworkManager as it does the password -- and the key its
 # domain is kept with (Q-135), which the keyring gives atomos-dyndns, which
 # learns its address from the PPPoE session -- and the internal CA's root
@@ -27,6 +27,9 @@ networks:
   - name: vpn
     role: provider
     address: 10.99.0.1/24
+  - name: lab
+    role: provider
+    address: 10.98.0.1/24
   - name: office
     role: provider
     vlan: 10
@@ -65,6 +68,14 @@ wireguard:
       - name: branch-office
         address: 192.168.10.20
         key: +/v8/f7/AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBk=
+  # A camera whose key is its own: the test stands on the lab as a device of
+  # its own (Q-251).
+  - network: lab
+    port: 51822
+    peers:
+      - name: camera
+        address: 10.98.0.2
+        key: AwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8gISI=
 
 vault:
   unlock: hypervisor

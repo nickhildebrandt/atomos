@@ -172,7 +172,7 @@ the number meaningful, because code comments and documents refer to them.
 | Q-156 | Per client, ceilings on concurrent forwarded connections and on the rate of new ones, on by default, raisable per group. Decided, not built — [decided](planning/decided.md#the-firewall) |
 | Q-157 | The PPPoE simulator a host-side crate of its own, with the ugly cases. `atomos-pppoe`, in front of every network `atomos test` finds dialed, the prober beyond it — [the command](cli.md#a-provider); the ugly cases decided, not built — [decided](planning/decided.md#the-test-foundation) |
 | Q-158 | A peer file's endpoint: the `domain`, else a fixed public address, else refused; split tunnel by default; the sensor case tested. **Built**: the pair and `wireguard/<peer>/<network>.conf` in the keys directory; the sensor joining with it is Q-159's — [`wireguard`](modules/wireguard.md#a-device-whose-key-is-generate) |
-| Q-159 | The prober with the real client files, `--peer`, or keys of the test's own; every key and artifact a build makes is tested. **Built for the generated files** — the prober joins as each device whose file the keys directory holds; `--peer` and the test's own keys left — [decided](planning/decided.md#wireguard) |
+| Q-159 | The prober with the real client files, `--peer`, or keys of the test's own; every key and artifact a build makes is tested. **Built for the generated files and the test's own keys** — the prober joins as each device whose file the keys directory holds, and as a device of the test's own on a network where the build made none (Q-251); `--peer` left — [decided](planning/decided.md#wireguard) |
 | Q-160 | Whether clients reach each other is a property of the network (Q-199); on a wire, the switch's job. Built — [the networks](modules/networks.md), [WireGuard](modules/wireguard.md) |
 | Q-161 | Web services through Caddy on 443, 80 redirecting, their own port closed; `proxied: false` for an own service that is not HTTP. Decided, not built — [decided](planning/decided.md#exposure) |
 | Q-162 | The root ten years, the intermediates a year at most; `atomos vault ca --renew`; a claim sixty days before; set it and forget it. **Built**: the claim `sites:root_lasts`, and the keyring's watch, which says the root's end every day from sixty days before and issues the intermediate again before it ends — [the keyring](boot/atomos-keyring.md#the-expiry-watch) |
@@ -976,3 +976,42 @@ c. **A field of its own**, `ssh.root_keys: [...]`: a second place keys are
 does what Q-178 says, root's key is as strong as the build makes them and in
 no file anybody could commit, and nothing else learns about root. b is the
 step after it, where an owner wants a key of their own on root.
+
+## Q-251 — A network whose devices' keys the test holds none of
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-10-21 |
+| **Area** | Q-159, the [prober](planning/the-prober.md), [`wireguard`](modules/wireguard.md) |
+| **Status** | decided as recommended, for the owner to overrule — a is built |
+
+A network of its own that WireGuard makes is stood on by the prober as a
+device does, through its tunnel (Q-159): as a device whose pair the build
+made, with the file the build handed it. A network whose devices all have
+their keys written in the configuration has nobody the prober can be -- each
+private half is on its device -- and every claim asked from that network
+then fails as not asked: what it reaches and what is closed to it, its
+resolver, its clock. Q-159 names two ways out, `--peer` and keys of the
+test's own; how each is meant is open.
+
+a. **A device of the test's own, in the test image alone**: for each such
+   network, a pair the test makes from a seed of its own and the network's
+   name -- the same at every run, as the test world's keys are, so that a
+   test image is still made once and kept -- added to the machine's tunnel
+   at an address the build sets aside on the network, while the test daemon
+   runs. The prober stands on the network as that device. The configuration,
+   its claims and the image that ships are untouched; what it does not show
+   is that a declared device gets in, which is the device's to show, its key
+   being in the tunnel (`wireguard:peer`).
+b. **`--peer <network>/<name>=<file>`**: the device's own file, as wg-quick
+   reads it, handed by the operator, and the prober stands as that device --
+   which also asks that the machine takes that device's key.
+c. **Both**: a always, so that every test can ask every network; b where the
+   operator hands a file, the prober standing as the real device instead of
+   the test's.
+
+**My recommendation: c, and a is built.** a closes the gap every
+configuration with written keys falls into today, without anybody's secret;
+b adds the one thing a cannot ask, and is a flag on top of it. The joined
+claim stays the generated devices' alone: a written key's device is not the
+test's to be, unless it is handed one.

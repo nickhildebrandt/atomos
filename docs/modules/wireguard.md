@@ -244,12 +244,21 @@ claim above it can from inside on the running machine. The prober's gateway
 (`a_prober_asks_a_gateway_what_only_its_networks_can_answer`) has an access
 beside its private network's wire, and the prober asks the two L4 claims there.
 
-What is not asked yet: that a peer whose key is written gets through. The
-prober joins as every device the build made a pair for, with the file it was
-handed (`wireguard:joined`); for a key the configuration writes, the private
-half is the device's, and neither the build nor the prober holds it. Borrowing
-it with `--peer`, or the test making a key of its own in its temporary image,
-is step 6 of [the plan](../planning/wireguard.md) (Q-159) and not built yet.
+**A network of its own whose devices all have their keys written** is stood
+on by the prober as a device of the test's own (Q-251): the build sets the
+highest address nobody holds on the network aside for it -- the lowest is the
+one the claims ask nobody answers for -- and a test image lets the device in,
+its key made from the network's name, the same at every run; the test daemon
+keeps it in the tunnel while it runs, as NetworkManager, bringing the profile
+up again, sets the peers the profile names and no others. The machine's
+public key comes from the keys directory, where `atomos vault wireguard`
+writes it. The image that ships has no such device. In the acceptance test,
+the vaulted machine's lab, whose camera's key is its own, is asked from as it.
+
+What is not asked yet: that a peer whose key is written gets through. For a
+key the configuration writes, the private half is the device's, and neither
+the build nor the prober holds it; borrowing it with `--peer` is step 6 of
+[the plan](../planning/wireguard.md) (Q-159, Q-251) and not built yet.
 
 ## Pitfalls
 

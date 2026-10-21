@@ -426,7 +426,9 @@ pub(crate) fn world(text: &str) -> Result<Beyond, String> {
             [kind, site] if kind == "acme" && !site.is_empty() => {
                 out.acme.push(site.clone());
             }
-            [kind, name, written] if kind == "tunnel" => {
+            // Its port and the address set aside for the test's own device
+            // are the test's, which hands the prober the device's line.
+            [kind, name, written, _, _] if kind == "tunnel" => {
                 let Some(Some((address, prefix))) =
                     written.split_once('/').map(|(address, prefix)| {
                         Some((
@@ -2563,7 +2565,7 @@ mod tests {
             super::world(
                 "resolver\t9.9.9.9\nresolver\t149.112.112.112\nprovider\tuplink\t\
                  office@isp.example\tisp\nclock\tptbtime1.ptb.de\nclock\t10.0.0.123\n\
-                 acme\twiki.office.example.com\ntunnel\tvpn\t10.99.0.1/24\n\
+                 acme\twiki.office.example.com\ntunnel\tvpn\t10.99.0.1/24\t51820\t10.99.0.254\n\
                  dyndns\trfc2136\tns1.example.net\toffice.example.com\t\
                  office-update.example.net\ttsig\t-\nvault\thypervisor\n"
             )
@@ -2884,7 +2886,7 @@ mod tests {
         let networks =
             networks("external\tconsumer\tpppoe\t-\tpublic\t-\t52:54:00:00:30:01\tuntagged\n")
                 .expect("networks");
-        let tunnels = super::world("tunnel\tvpn\t10.99.0.1/24\n")
+        let tunnels = super::world("tunnel\tvpn\t10.99.0.1/24\t51820\t-\n")
             .expect("the world")
             .tunnels;
         let handed = "vpn\tsensor-hall\t10.99.0.2\tcHJpdmF0ZQ==\tc2VydmVy\t51820\t10.99.0.0/24, \
@@ -2902,7 +2904,7 @@ mod tests {
         assert_eq!(stood[0].port, 51820);
         let refused = devices("vpn\tsensor-hall\n", &networks, &tunnels).expect_err("refused");
         assert!(
-            super::world("tunnel\tvpn\tnowhere\n")
+            super::world("tunnel\tvpn\tnowhere\t51820\t-\n")
                 .expect_err("refused")
                 .contains("no address with a prefix")
         );

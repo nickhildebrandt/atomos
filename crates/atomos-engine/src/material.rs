@@ -500,6 +500,30 @@ impl WireGuardPair {
         })
     }
 
+    /// The pair of the test's own device on the network `network` (Q-251):
+    /// the SHA-256 of a phrase and the network's name, clamped -- the same at
+    /// every run, as the test world's keys are, so that a test image is made
+    /// once and kept, and a key everybody can make, as those are. Only a test
+    /// image lets it in.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Unusable`] where OpenSSL could not multiply the base point.
+    pub fn the_tests(network: &str) -> Result<Self, Error> {
+        let mut secret = Zeroizing::new(openssl::sha::sha256(
+            format!("atomos test device: {network}").as_bytes(),
+        ));
+        clamped(&mut secret);
+        let public = public_of(&secret).map_err(|error| Error::Unusable {
+            what: "the public half of the test's own WireGuard key",
+            errno: error.to_string(),
+        })?;
+        Ok(Self {
+            public: openssl::base64::encode_block(&public),
+            private: Zeroizing::new(openssl::base64::encode_block(secret.as_slice())),
+        })
+    }
+
     /// The public half.
     #[must_use]
     pub fn public(&self) -> &str {
@@ -641,5 +665,32 @@ mod tests {
             pair.private(),
             "fresh every time"
         );
+    }
+
+    #[test]
+    fn the_test_s_own_device_has_the_same_pair_at_every_run_and_one_a_network() {
+        // Q-251: a test image is made once and kept, so what it lets in is
+        // the same every time -- and a key of its own on every network.
+        let vpn = WireGuardPair::the_tests("vpn").expect("made");
+        let again = WireGuardPair::the_tests("vpn").expect("made");
+        assert_eq!(
+            (vpn.private(), vpn.public()),
+            (again.private(), again.public())
+        );
+        assert_ne!(
+            vpn.public(),
+            WireGuardPair::the_tests("lab").expect("made").public()
+        );
+        let kept = WireGuardPair::kept("the test's", vpn.private()).expect("a key");
+        assert_eq!(kept.public(), vpn.public(), "its halves belong together");
+        // And clamped, as wg genkey clamps: what the kernel would make of it
+        // is what it is.
+        let private: [u8; 32] = openssl::base64::decode_block(vpn.private())
+            .expect("base64")
+            .try_into()
+            .expect("32 bytes");
+        let mut again = private;
+        clamped(&mut again);
+        assert_eq!(private, again);
     }
 }

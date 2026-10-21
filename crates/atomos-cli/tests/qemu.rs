@@ -1813,7 +1813,7 @@ fn vaulted(at: &Path, named: &str, changed: impl FnOnce(String) -> String) -> Pa
     );
     // A server key for each WireGuard access the configuration still has.
     let written = std::fs::read_to_string(&configuration).expect("the configuration");
-    for network in ["vpn", "office"]
+    for network in ["vpn", "office", "lab"]
         .into_iter()
         .filter(|network| written.contains(&format!("  - network: {network}\n")))
     {
@@ -2017,12 +2017,14 @@ fn the_vaulted_machine_as_atomos_test_tests_it(at: &Path) {
     // that was given it trusts it, and audited with its chain. The sensor,
     // joined from the internet with its own file. And the domain, kept at
     // the provider the prober stands for with the key the vault holds: the
-    // address the PPPoE session brought (Q-135).
+    // address the PPPoE session brought (Q-135). And the lab, whose camera's
+    // key is its own, asked from as the test's own device there (Q-251).
     for claim in [
         "sites:trusted/wiki/from/office",
         "sites:audited/wiki/from/office",
         "wireguard:joined/vpn/sensor-hall",
         "dyndns:kept",
+        "firewall:closed/lab->external",
     ] {
         assert!(
             said.contains(&format!("\u{2713} {claim} [")),

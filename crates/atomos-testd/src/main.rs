@@ -39,6 +39,7 @@ mod json;
 mod nft;
 mod probe;
 mod provider;
+mod tunnels;
 
 use std::process::ExitCode;
 
@@ -83,6 +84,9 @@ fn main() -> ExitCode {
     };
 
     let (claims, unreadable) = claim::read(&contents);
+    // The test's own devices in the machine's tunnels, before anything is
+    // asked through them (Q-251).
+    tunnels::keep();
     let (held, failed) = round(&claims, &unreadable);
 
     // Asked for on this boot: every claim that held, broken, asked again, and

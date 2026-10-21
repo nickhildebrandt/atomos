@@ -819,8 +819,10 @@ machine runs.
   `--peer` borrows keys; otherwise the test makes its own in the temporary
   test image. **Built for the generated files**: `atomos test` hands the
   prober every device file in the keys directory, and it joins as each
-  (`wireguard:joined`, `wireguard:out`); `--peer` and a key of the test's own
-  for a device whose key is written are left.
+  (`wireguard:joined`, `wireguard:out`). **And the test's own keys**
+  ([Q-251](../QUESTIONS.md#q-251--a-network-whose-devices-keys-the-test-holds-none-of)):
+  on a network where the build made no device's pair, a device of the test's
+  own, which a test image alone lets in. `--peer` is left.
 - **Whether clients reach each other is a property of the network** (Q-160,
   Q-199): `clients: together | isolated`, `together` by default everywhere.
   There is no "VPN network": the user declares networks, and WireGuard peers

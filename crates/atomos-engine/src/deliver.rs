@@ -313,6 +313,11 @@ pub enum Error {
     /// made.
     #[error("a test's parts")]
     World(#[from] crate::world::Error),
+
+    /// The test's own device on a network of the machine's could not be
+    /// made (Q-251).
+    #[error("the test's own WireGuard device")]
+    Device(#[from] crate::material::Error),
 }
 
 /// The links a Debian kernel package leaves at the top of the filesystem.
@@ -762,6 +767,11 @@ const WORLD: &str = "/usr/lib/atomos/world";
 /// And how each claim is broken where its kind does not say (Q-230).
 const BREAKERS: &str = "/usr/lib/atomos/breakers";
 
+/// The devices of the test's own the daemon keeps in the machine's tunnels
+/// while it runs (Q-251): a line each, the network -- its tunnel's interface
+/// -- the device's public half and its address.
+const TEST_DEVICES: &str = "/usr/lib/atomos/test-devices";
+
 /// The daemon's unit.
 const TESTD_UNIT: &str = "/etc/systemd/system/atomos-testd.service";
 
@@ -854,6 +864,32 @@ fn trusting_the_world(world: &str) -> Result<Vec<(&'static str, String)>, Error>
     Ok(out)
 }
 
+/// The devices of the test's own, one on each network of the machine's own
+/// `WireGuard` makes that has room for one (Q-251): what the prober stands
+/// on such a network as where it was handed no file of a device whose pair
+/// the build made -- its key made from the network's name, its address the
+/// one the build set aside. None where the machine has no such network.
+///
+/// # Errors
+///
+/// [`Error::Device`] where OpenSSL could not make a device's key.
+fn the_tests_devices(world: &str) -> Result<Option<String>, Error> {
+    use std::fmt::Write as _;
+
+    let tunnels = atomos_config::expectations::wire::world_read(world)
+        .map(|world| world.tunnels)
+        .unwrap_or_default();
+    let mut out = String::new();
+    for tunnel in tunnels {
+        let Some(aside) = tunnel.aside else {
+            continue;
+        };
+        let pair = crate::material::WireGuardPair::the_tests(&tunnel.network)?;
+        let _ = writeln!(out, "{}\t{}\t{aside}", tunnel.network, pair.public());
+    }
+    Ok((!out.is_empty()).then_some(out))
+}
+
 /// A test's parts: the assertion daemon, the claims it answers and its unit
 /// -- an archive of their own, which the kernel unpacks beside the image's
 /// and `atomos-init` lays over the root before it enters it (Q-184).
@@ -874,7 +910,8 @@ fn trusting_the_world(world: &str) -> Result<Vec<(&'static str, String)>, Error>
 /// the test world's key, which only a test image trusts (Q-151, Q-169). Beside
 /// the root's own anchors, which the world the prober stands for does not
 /// sign with. And the authority the world's clock is certified by, for
-/// chrony, beside every authority the machine trusts (Q-150).
+/// chrony, beside every authority the machine trusts (Q-150); and the test's
+/// own devices, which the daemon keeps in the machine's tunnels (Q-251).
 ///
 /// # Errors
 ///
@@ -944,6 +981,13 @@ fn test_layer(
             &format!("{TEST_LAYER}{path}"),
             0o644,
             Content::File(anchor.as_bytes().to_vec()),
+        )?;
+    }
+    if let Some(devices) = the_tests_devices(testable.world)? {
+        layer.add(
+            &format!("{TEST_LAYER}{TEST_DEVICES}"),
+            0o644,
+            Content::File(devices.into_bytes()),
         )?;
     }
     for (path, content) in trusting_the_world(testable.world)? {
