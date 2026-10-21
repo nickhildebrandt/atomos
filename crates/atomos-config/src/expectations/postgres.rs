@@ -27,6 +27,9 @@ const PORT: u16 = 5432;
 /// The server's unit.
 const SERVER: &str = "atomos-postgresql.service";
 
+/// The server's client, which every claim asks it with.
+pub(super) const PSQL: &str = "/usr/lib/postgresql/17/bin/psql";
+
 /// Every claim the block makes.
 pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     let Some(block) = &config.postgres else {

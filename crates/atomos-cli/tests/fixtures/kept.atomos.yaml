@@ -66,6 +66,15 @@ tests:
   - name: systemd-ran
     command: [/usr/bin/test, -d, /run/systemd/system]
     timeout: 5s
+  # And the database, asked as its superuser: the server has one superuser,
+  # and the notes' database answers.
+  - name: one-superuser
+    postgres: select count(*) = 1 from pg_roles where rolsuper
+    database: postgres
+  - name: notes-answer
+    postgres: select current_database()
+    database: notes
+    contains: notes
 
 # PostgreSQL (Q-141, Q-257): a database on the pool, asked over the
 # server's socket as its superuser asks.

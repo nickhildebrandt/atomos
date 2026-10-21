@@ -3720,3 +3720,29 @@ fn a_database_is_named_as_postgresql_takes_a_name_and_once() {
         assert!(refused.problem.contains(said), "{databases}: {refused:?}");
     }
 }
+
+#[test]
+fn a_query_of_the_machine_s_postgresql_says_its_database() {
+    let tests = |block: &str| format!("tests:\n{block}");
+    for (block, field, said) in [
+        (
+            "  - name: x\n    postgres: select true\n",
+            "tests.database",
+            "no database",
+        ),
+        (
+            "  - name: x\n    file: /a\n    database: notes\n",
+            "tests.database",
+            "another kind",
+        ),
+        (
+            "  - name: x\n    postgres: \"select\\u0000true\"\n    database: notes\n",
+            "tests.postgres",
+            "not a query",
+        ),
+    ] {
+        let refused = expect_invalid(&tests(block));
+        assert_eq!(refused.field, field, "{block}");
+        assert!(refused.problem.contains(said), "{block}: {refused:?}");
+    }
+}

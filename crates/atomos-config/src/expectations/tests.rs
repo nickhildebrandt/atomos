@@ -59,6 +59,7 @@ fn claimed(config: &Config, test: &Test) -> Option<Expectation> {
 }
 
 /// The claim of a kind the machine answers of itself.
+#[allow(clippy::too_many_lines)] // one arm per kind, exhaustive: a kind added and not claimed here is a compile error
 fn of_itself(test: &Test, kind: Kind<'_>, not: bool) -> Option<Made> {
     Some(match kind {
         Kind::Command(argv) => (
@@ -141,6 +142,22 @@ fn of_itself(test: &Test, kind: Kind<'_>, not: bool) -> Option<Made> {
             Level::Two,
             turned(&["getent", "passwd", &account.value], not),
             Breaker::Unbreakable("an account of the operator's, which a service may be running as"),
+        ),
+        Kind::Postgres(query, contains) => (
+            "tests.postgres",
+            query.defined.line(),
+            Level::Three,
+            queried(
+                &test.database.as_ref()?.value,
+                &query.value,
+                contains.map(|text| text.value.as_str()),
+                test.timeout_seconds(),
+                not,
+            ),
+            Breaker::Unbreakable(
+                "a query of the operator's: it says what is asked, and nothing says how to make \
+                 that untrue",
+            ),
         ),
         Kind::Port(_)
         | Kind::Route(..)
@@ -241,7 +258,8 @@ fn from_outside(config: &Config, test: &Test, kind: Kind<'_>, not: bool) -> Opti
         | Kind::Process(_)
         | Kind::Sysctl(..)
         | Kind::Kernel(_)
-        | Kind::User(_) => return None,
+        | Kind::User(_)
+        | Kind::Postgres(..) => return None,
     })
 }
 
@@ -308,6 +326,7 @@ fn served(test: &Test, kind: Kind<'_>, not: bool) -> Option<Made> {
         | Kind::Sysctl(..)
         | Kind::Kernel(_)
         | Kind::User(_)
+        | Kind::Postgres(..)
         | Kind::Port(_)
         | Kind::Route(..)
         | Kind::Ping(_)
@@ -389,6 +408,7 @@ fn secured(config: &Config, test: &Test, kind: Kind<'_>, not: bool) -> Option<Ma
         | Kind::Sysctl(..)
         | Kind::Kernel(_)
         | Kind::User(_)
+        | Kind::Postgres(..)
         | Kind::Port(_)
         | Kind::Route(..)
         | Kind::Ping(_)
@@ -553,6 +573,55 @@ fn started_otherwise(unit: &str, not: bool) -> Breaker {
     );
     let (breaks, mends) = if not { (start, stop) } else { (stop, start) };
     Breaker::Commands { breaks, mends }
+}
+
+/// A query of the machine's PostgreSQL, as its superuser, in `database`,
+/// limited to `seconds`: answering true -- `t`, the whole answer -- or, with
+/// `contains`, holding that; turned round, answering false, or not holding
+/// it. A query that fails answers neither.
+fn queried(database: &str, query: &str, contains: Option<&str>, seconds: u32, not: bool) -> Check {
+    let limit = seconds.to_string();
+    let dbname = format!("--dbname={database}");
+    let asked = [
+        "timeout",
+        &limit,
+        "runuser",
+        "-u",
+        "postgres",
+        "--",
+        super::postgres::PSQL,
+        "--no-psqlrc",
+        "--no-align",
+        "--tuples-only",
+        "--set=ON_ERROR_STOP=1",
+        &dbname,
+        "--command",
+        query,
+    ];
+    match (contains, not) {
+        (Some(needle), false) => Check::CommandOutputContains {
+            argv: words(&asked),
+            needle: needle.to_owned(),
+        },
+        (Some(needle), true) => Check::CommandOutputExcludes {
+            argv: words(&asked),
+            needle: needle.to_owned(),
+        },
+        (None, _) => {
+            let mut argv = words(&[
+                "sh",
+                "-c",
+                if not {
+                    "test \"$(\"$@\")\" = f"
+                } else {
+                    "test \"$(\"$@\")\" = t"
+                },
+                "sh",
+            ]);
+            argv.extend(words(&asked));
+            Check::CommandSucceeds { argv }
+        }
+    }
 }
 
 /// A unit active, or not.

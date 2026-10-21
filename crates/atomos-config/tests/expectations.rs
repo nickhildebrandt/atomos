@@ -5578,3 +5578,34 @@ fn an_app_s_databases_are_asked_as_its_account_and_of_what_it_was_given() {
         "{given:?}"
     );
 }
+
+#[test]
+fn an_operators_query_is_asked_as_the_server_s_superuser_in_its_database() {
+    let claim = |block: &str| {
+        test_claim(
+            &format!(
+                "{block}postgres:\n  databases:\n    - name: notes\nacknowledge:\n  - warning: \
+                 databases-in-memory\n    because: a test bench\n"
+            ),
+            "q",
+        )
+    };
+    let truth = claim("  - name: q\n    postgres: select true\n    database: notes\n");
+    let Check::CommandSucceeds { argv } = &truth.check else {
+        panic!("{truth:?}");
+    };
+    assert_eq!(argv[2], "test \"$(\"$@\")\" = t");
+    assert!(
+        argv.contains(&"--dbname=notes".to_owned()) && argv.ends_with(&["select true".to_owned()])
+    );
+    assert_eq!(&argv[4..6], ["timeout", "10"]);
+    assert!(matches!(truth.breaker, Breaker::Unbreakable(_)));
+    let held = claim(
+        "  - name: q\n    postgres: select current_database()\n    database: notes\n    \
+         contains: notes\n    not: true\n",
+    );
+    assert!(
+        matches!(&held.check, Check::CommandOutputExcludes { needle, .. } if needle == "notes"),
+        "{held:?}"
+    );
+}

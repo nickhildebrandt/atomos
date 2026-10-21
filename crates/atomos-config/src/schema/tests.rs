@@ -112,13 +112,23 @@ pub struct Test {
     /// `ssh`, the SSH server, or a site by its name, on 443.
     #[serde(default)]
     pub audit: Option<Spanned<String>>,
+    /// A query of the machine's PostgreSQL, run as its superuser in
+    /// `database`: the test holds where it answers true -- or, with
+    /// `contains`, where what it answers holds that.
+    #[serde(default)]
+    pub postgres: Option<Spanned<String>>,
 
-    /// What a `file` or a page holds: a line, or a part of one.
+    /// What a `file`, a page or a query's answer holds: a line, or a part of
+    /// one.
     #[serde(default)]
     pub contains: Option<Spanned<String>>,
     /// What a `sysctl` is set to.
     #[serde(default)]
     pub value: Option<Spanned<String>>,
+    /// The database a `postgres` query runs in: one `postgres.databases`
+    /// declares, or `postgres`, the server's own.
+    #[serde(default)]
+    pub database: Option<Spanned<String>>,
     /// The network a kind asked from outside is asked from: where the prober
     /// stands.
     #[serde(default)]
@@ -188,6 +198,8 @@ pub enum Kind<'a> {
     Encrypted(&'a Spanned<String>),
     /// `audit`.
     Audit(&'a Spanned<String>),
+    /// `postgres`, and what its answer holds.
+    Postgres(&'a Spanned<String>, Option<&'a Spanned<String>>),
 }
 
 impl Kind<'_> {
@@ -215,7 +227,8 @@ impl Kind<'_> {
             | Self::Process(_)
             | Self::Sysctl(..)
             | Self::Kernel(_)
-            | Self::User(_) => None,
+            | Self::User(_)
+            | Self::Postgres(..) => None,
         }
     }
 }
@@ -230,7 +243,7 @@ impl Test {
     }
 
     /// Every kind it writes: a `port` beside a `route` is the route's.
-    fn kinds(&self) -> [Option<Kind<'_>>; 20] {
+    fn kinds(&self) -> [Option<Kind<'_>>; 21] {
         [
             self.command.as_ref().map(Kind::Command),
             self.file
@@ -263,6 +276,9 @@ impl Test {
             self.exposed.as_ref().map(Kind::Exposed),
             self.encrypted.as_ref().map(Kind::Encrypted),
             self.audit.as_ref().map(Kind::Audit),
+            self.postgres
+                .as_ref()
+                .map(|query| Kind::Postgres(query, self.contains.as_ref())),
         ]
     }
 
@@ -363,7 +379,7 @@ fn one(path: &str, test: &Test) -> Result<(), ConfigError> {
                 "a test that says more than one kind"
             },
             "one of command, file, directory, mount, unit, process, sysctl, kernel, user, port, \
-             route, ping, resolves, http, tls, ntp, dhcp, exposed, encrypted, audit",
+             route, ping, resolves, http, tls, ntp, dhcp, exposed, encrypted, audit, postgres",
             format!("{written} kinds"),
             "write one kind a test, and a test of its own for each other",
         ));
@@ -422,6 +438,7 @@ fn one(path: &str, test: &Test) -> Result<(), ConfigError> {
         Some(Kind::Exposed(ports)) => exposed(path, test, ports),
         Some(Kind::Encrypted(port)) => encrypted(path, port),
         Some(Kind::Audit(target)) => audited(path, target),
+        Some(Kind::Postgres(query, _)) => queried(path, test, query),
         // A clock's network, which the file as a whole is held to declaring.
         Some(Kind::Ntp(_)) | None => Ok(()),
     }
@@ -591,6 +608,39 @@ fn encrypted(path: &str, port: &Spanned<String>) -> Result<(), ConfigError> {
     ))
 }
 
+/// A query, of no character a line would break on but a line's own end and
+/// a tab, and the database it runs in, which it says.
+fn queried(path: &str, test: &Test, query: &Spanned<String>) -> Result<(), ConfigError> {
+    let fine = !query.value.trim().is_empty()
+        && !query
+            .value
+            .chars()
+            .any(|character| character.is_control() && !matches!(character, '\n' | '\t'));
+    if !fine {
+        return Err(invalid(
+            path,
+            at(query),
+            "tests.postgres",
+            "not a query",
+            "SQL, a line or several",
+            format!("{:?}", query.value),
+            "write the query as psql takes it",
+        ));
+    }
+    if test.database.is_none() {
+        return Err(invalid(
+            path,
+            at(query),
+            "tests.database",
+            "a query with no database to run in",
+            "database beside postgres: a database the block declares, or postgres",
+            "postgres without database".to_owned(),
+            "name the database it asks",
+        ));
+    }
+    Ok(())
+}
+
 /// What an auditor is asked of: `ssh`, or a site by its name.
 fn audited(path: &str, target: &Spanned<String>) -> Result<(), ConfigError> {
     if target.value == "ssh" || named(&target.value) {
@@ -651,8 +701,14 @@ fn beside(path: &str, test: &Test) -> Result<(), ConfigError> {
         (
             "tests.contains",
             test.contains.as_ref().map(at),
-            test.file.is_none() && test.http.is_none(),
-            "file or http",
+            test.file.is_none() && test.http.is_none() && test.postgres.is_none(),
+            "file, http or postgres",
+        ),
+        (
+            "tests.database",
+            test.database.as_ref().map(at),
+            test.postgres.is_none(),
+            "postgres",
         ),
         (
             "tests.value",
@@ -663,8 +719,8 @@ fn beside(path: &str, test: &Test) -> Result<(), ConfigError> {
         (
             "tests.timeout",
             test.timeout.as_ref().map(at),
-            test.command.is_none() && test.http.is_none(),
-            "command or http",
+            test.command.is_none() && test.http.is_none() && test.postgres.is_none(),
+            "command, http or postgres",
         ),
         (
             "tests.status",

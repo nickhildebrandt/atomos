@@ -3361,6 +3361,8 @@ fn atomos_test_opens_a_copy_of_the_vault_and_never_the_operator_s() {
             "loop-loaded",
             "ada-known",
             "systemd-ran",
+            "one-superuser",
+            "notes-answer",
         ] {
             assert!(
                 said.contains(&format!("\u{2713} tests:{test} [")),

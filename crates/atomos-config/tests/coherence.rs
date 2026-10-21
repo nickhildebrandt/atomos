@@ -3998,3 +3998,17 @@ fn an_app_uses_declared_databases_as_an_account_of_its_own() {
         "{nothing_runs:?}"
     );
 }
+
+#[test]
+fn a_query_asks_a_database_the_machine_has() {
+    let refused = expect_contradiction(
+        "name: gw\npostgres:\n  databases:\n    - name: notes\nacknowledge:\n  - warning: \
+         databases-in-memory\n    because: a test bench\ntests:\n  - name: q\n    postgres: \
+         select true\n    database: books\n",
+    );
+    assert_eq!(refused.primary.field, "tests.database");
+    let nothing = expect_contradiction(
+        "name: gw\ntests:\n  - name: q\n    postgres: select true\n    database: postgres\n",
+    );
+    assert!(nothing.problem.contains("runs none"), "{nothing:?}");
+}

@@ -8,8 +8,48 @@ use super::Anchor;
 use crate::error::{ConfigError, Contradiction};
 use crate::schema::{Config, at as location};
 
-/// Every check about the apps' databases.
+/// Every check about the apps' databases, and the databases the operator's
+/// tests ask.
 pub(super) fn validate(path: &str, config: &Config) -> Result<(), ConfigError> {
+    for test in config.tests.iter().filter(|test| test.postgres.is_some()) {
+        let Some(database) = &test.database else {
+            continue;
+        };
+        let declared = database.value == "postgres"
+            || config.postgres.as_ref().is_some_and(|postgres| {
+                postgres
+                    .value
+                    .databases
+                    .iter()
+                    .any(|declared| declared.name.value == database.value)
+            });
+        if declared && config.postgres.is_some() {
+            continue;
+        }
+        return Err(Contradiction {
+            path: path.to_owned(),
+            problem: if config.postgres.is_none() {
+                format!(
+                    "the test {:?} asks PostgreSQL, and the machine runs none",
+                    test.name.value
+                )
+            } else {
+                format!(
+                    "the test {:?} asks a database called {:?}, which is not declared",
+                    test.name.value, database.value
+                )
+            },
+            primary: Anchor {
+                location: location(database),
+                field: "tests.database".to_owned(),
+                note: format!("names {:?}", database.value),
+            },
+            related: Vec::new(),
+            remedy: "name a database `postgres.databases` declares, or postgres, the server's own"
+                .to_owned(),
+        }
+        .at());
+    }
     for app in &config.apps {
         for used in &app.databases {
             let declared = config.postgres.as_ref().is_some_and(|postgres| {
