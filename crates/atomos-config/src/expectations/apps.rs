@@ -367,7 +367,7 @@ fn named(config: &Config, service: &App, network: &crate::schema::Network) -> Op
     }
     network.marked_public()?;
     config
-        .exposed(service)
+        .exposed(&service.served())
         .map(|exposed| Origin::declared("exposure.apps", exposed.defined.line()))
 }
 

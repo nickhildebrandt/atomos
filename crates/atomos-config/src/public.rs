@@ -85,10 +85,13 @@ pub fn checked_at(config: &Config, resolver: SocketAddr) -> Vec<Warning> {
         return Vec::new();
     };
     let mut out = Vec::new();
-    for site in config.apps.iter().filter(|service| service.site()) {
+    for site in config
+        .served()
+        .into_iter()
+        .filter(crate::schema::Served::site)
+    {
         let Some(certificate) = site
             .certificate
-            .as_ref()
             .filter(|certificate| certificate.value == Certificate::Public)
         else {
             continue;

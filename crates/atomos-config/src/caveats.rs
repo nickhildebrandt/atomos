@@ -39,17 +39,18 @@ pub fn derive(config: &Config) -> Vec<Warning> {
     // A site's certificate is the internal CA's (Q-202): a device that has
     // not been told to trust its root warns its user at every visit.
     if let Some(domain) = &config.domain {
-        for site in config.apps.iter().filter(|service| {
-            service.site() && service.certificate() == crate::schema::Certificate::Internal
+        for site in config.served().iter().filter(|served| {
+            served.site() && served.certificate() == crate::schema::Certificate::Internal
         }) {
             out.push(Warning::new(
                 &warnings::INTERNAL_CERTIFICATE,
                 format!(
-                    "{} is served with a certificate of the internal CA (apps.port, line \
-                     {}): every device that reaches it has to trust the CA's root, \
-                     ca-root.crt beside the configuration's keys, or it warns its user",
+                    "{} is served with a certificate of the internal CA ({}, line {}): every \
+                     device that reaches it has to trust the CA's root, ca-root.crt beside \
+                     the configuration's keys, or it warns its user",
                     site.site_name(&domain.value),
-                    site.port.as_ref().map_or(0, |port| port.defined.line())
+                    site.field("port"),
+                    site.port.map_or(0, |port| port.defined.line())
                 ),
             ));
         }
@@ -157,22 +158,22 @@ fn not_kept(config: &Config) -> Vec<Warning> {
         return Vec::new();
     };
     config
-        .apps
+        .served()
         .iter()
-        .filter(|service| service.site())
-        .filter_map(|service| {
-            let certificate = service
+        .filter(|served| served.site())
+        .filter_map(|served| {
+            let certificate = served
                 .certificate
-                .as_ref()
                 .filter(|certificate| certificate.value == crate::schema::Certificate::Public)?;
             Some(Warning::new(
                 &warnings::CERTIFICATE_NOT_KEPT,
                 format!(
-                    "{} has a certificate of Let's Encrypt's (apps.certificate, line {}), \
-                     and nothing on this machine keeps it: it is asked for again at every \
-                     boot, and Let's Encrypt gives the same name five certificates a week -- a \
-                     machine that boots more often goes without one until the week is over",
-                    service.site_name(&domain.value),
+                    "{} has a certificate of Let's Encrypt's ({}, line {}), and nothing on \
+                     this machine keeps it: it is asked for again at every boot, and Let's \
+                     Encrypt gives the same name five certificates a week -- a machine that \
+                     boots more often goes without one until the week is over",
+                    served.site_name(&domain.value),
+                    served.field("certificate"),
                     certificate.defined.line()
                 ),
             ))
@@ -207,8 +208,8 @@ fn root_over_ssh(config: &Config) -> Option<Warning> {
 /// behind Caddy, or a port with nothing in front of it (Q-200).
 fn on_the_internet(config: &Config) -> Vec<Warning> {
     let mut out = Vec::new();
-    for service in &config.apps {
-        let Some(exposed) = config.exposed(service) else {
+    for service in config.served() {
+        let Some(exposed) = config.exposed(&service) else {
             continue;
         };
         let (entry, what) = match (&config.domain, service.site()) {
@@ -225,15 +226,16 @@ fn on_the_internet(config: &Config) -> Vec<Warning> {
                     "{:?} is reachable from the internet on its own port, {}, with no proxy in \
                      front of it",
                     service.name.value,
-                    service.port.as_ref().map_or(0, |port| port.value)
+                    service.port.map_or(0, |port| port.value)
                 ),
             ),
         };
         out.push(Warning::new(
             entry,
             format!(
-                "{what} (exposure.apps, line {}): everybody can try it, and every flaw \
-                 in it is one the internet finds",
+                "{what} ({}, line {}): everybody can try it, and every flaw in it is one the \
+                 internet finds",
+                service.exposure_field(),
                 exposed.defined.line()
             ),
         ));

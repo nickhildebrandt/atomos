@@ -12,7 +12,7 @@
 //! clock's NTS needs (`time`).
 
 use super::{Breaker, Check, Expectation, Level, Origin, SiteFrom};
-use crate::schema::{App, Certificate, Config};
+use crate::schema::{Certificate, Config, Runs, Served};
 
 /// Where Caddy's credential directory holds the root's certificate, which
 /// root reads: what a site's chain is checked against.
@@ -34,11 +34,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     let Some(domain) = config.domain.as_ref().map(|domain| domain.value.as_str()) else {
         return Vec::new();
     };
-    let sites: Vec<&App> = config
-        .apps
-        .iter()
-        .filter(|service| service.site())
-        .collect();
+    let sites: Vec<Served<'_>> = config.served().into_iter().filter(Served::site).collect();
     if sites.is_empty() {
         return Vec::new();
     }
@@ -145,20 +141,39 @@ fn asked(name: &str, certificate: Certificate) -> String {
     )
 }
 
+/// What a site's claims point at: its fields, as the block it is declared in
+/// names them.
+struct Fields {
+    port: &'static str,
+    proxied: &'static str,
+    certificate: &'static str,
+}
+
+/// [`Fields`] of a site.
+fn fields(site: &Served<'_>) -> Fields {
+    match site.runs {
+        Runs::App => Fields {
+            port: "apps.port",
+            proxied: "apps.proxied",
+            certificate: "apps.certificate",
+        },
+    }
+}
+
 /// The line that makes a service a site: `proxied: true` where it is
 /// written, its port where nothing is.
-fn made_a_site(site: &App) -> Origin {
-    match &site.proxied {
-        Some(proxied) => Origin::declared("apps.proxied", proxied.defined.line()),
+fn made_a_site(site: &Served<'_>) -> Origin {
+    match site.proxied {
+        Some(proxied) => Origin::declared(fields(site).proxied, proxied.defined.line()),
         None => Origin::declared(
-            "apps.port",
-            site.port.as_ref().map_or(0, |port| port.defined.line()),
+            fields(site).port,
+            site.port.map_or(0, |port| port.defined.line()),
         ),
     }
 }
 
 /// What is claimed of one site, served as `name`.
-fn one(site: &App, name: &str) -> Vec<Expectation> {
+fn one(site: &Served<'_>, name: &str) -> Vec<Expectation> {
     let origin = made_a_site(site);
     let service = &site.name.value;
     vec![
@@ -251,16 +266,15 @@ fn one(site: &App, name: &str) -> Vec<Expectation> {
 /// server issued for its name, and not with one of the internal CA's.
 /// Broken by importing the internal CA's snippet in its place, for the site
 /// alone.
-fn certified(config: &Config, site: &App, name: &str) -> Option<Expectation> {
+fn certified(config: &Config, site: &Served<'_>, name: &str) -> Option<Expectation> {
     let certificate = site
         .certificate
-        .as_ref()
         .filter(|certificate| certificate.value == Certificate::Public)?;
     Some(Expectation {
         breaker: to_the_internal_ca(config, site, name),
         id: format!("sites:certified/{}", site.name.value),
         level: Level::Three,
-        origin: Origin::declared("apps.certificate", certificate.defined.line()),
+        origin: Origin::declared(fields(site).certificate, certificate.defined.line()),
         check: shell(format!(
             "issued=$(openssl s_client -connect 127.0.0.1:443 -servername {name} </dev/null \
              2>/dev/null | openssl x509 -noout -issuer -ext subjectAltName 2>/dev/null); \
@@ -278,12 +292,12 @@ fn certified(config: &Config, site: &App, name: &str) -> Option<Expectation> {
 /// internal CA's snippet in its place; for one of the internal CA's, the
 /// instance's root (Q-198), broken by serving a certificate of the site's
 /// own making, which chains to nothing.
-fn trusted(config: &Config, site: &App, name: &str) -> Option<Expectation> {
+fn trusted(config: &Config, site: &Served<'_>, name: &str) -> Option<Expectation> {
     let network = asked_from(config, site)?;
-    let (breaker, origin, public) = match &site.certificate {
+    let (breaker, origin, public) = match site.certificate {
         Some(certificate) if certificate.value == Certificate::Public => (
             to_the_internal_ca(config, site, name),
-            Origin::declared("apps.certificate", certificate.defined.line()),
+            Origin::declared(fields(site).certificate, certificate.defined.line()),
             true,
         ),
         _ => (
@@ -308,7 +322,7 @@ fn trusted(config: &Config, site: &App, name: &str) -> Option<Expectation> {
 
 /// A site of Let's Encrypt's served with the internal CA's snippet in place
 /// of its own, and put back.
-fn to_the_internal_ca(config: &Config, site: &App, name: &str) -> Breaker {
+fn to_the_internal_ca(config: &Config, site: &Served<'_>, name: &str) -> Breaker {
     let snippet = snippet(config, site);
     let swapped = |from: &str, to: &str| {
         format!(
@@ -346,7 +360,7 @@ fn served_instead(name: &str, snippet: &str, at: &str, dates: &str) -> Breaker {
 /// That the site holds up to `testssl.sh` as a client meets it, asked by the
 /// prober from where `sites:trusted` is (W5). Broken by serving it with a
 /// certificate that ended in 2020, in place of its snippet.
-fn audited(config: &Config, site: &App, name: &str) -> Option<Expectation> {
+fn audited(config: &Config, site: &Served<'_>, name: &str) -> Option<Expectation> {
     let network = asked_from(config, site)?;
     Some(Expectation {
         breaker: ended_instead(config, site, name),
@@ -364,7 +378,7 @@ fn audited(config: &Config, site: &App, name: &str) -> Option<Expectation> {
 
 /// The network a site is asked for from outside: the internet's, where it
 /// reaches the site, else the first network that does.
-fn asked_from<'a>(config: &'a Config, site: &'a App) -> Option<&'a str> {
+fn asked_from<'a>(config: &'a Config, site: &Served<'a>) -> Option<&'a str> {
     let reaching = config.reaching(site);
     config
         .public_network()
@@ -378,7 +392,7 @@ fn asked_from<'a>(config: &'a Config, site: &'a App) -> Option<&'a str> {
 /// not reach the site.
 /// How a site's audit is broken: served with a certificate that ended in
 /// 2020, in place of its snippet.
-fn ended_instead(config: &Config, site: &App, name: &str) -> Breaker {
+fn ended_instead(config: &Config, site: &Served<'_>, name: &str) -> Breaker {
     served_instead(
         name,
         snippet(config, site),
@@ -392,13 +406,13 @@ fn ended_instead(config: &Config, site: &App, name: &str) -> Breaker {
 pub(super) fn audit_broken(config: &Config, name: &str) -> Option<Breaker> {
     let domain = &config.domain.as_ref()?.value;
     let site = config
-        .apps
-        .iter()
-        .find(|app| app.site() && app.site_name(domain) == name)?;
-    Some(ended_instead(config, site, name))
+        .served()
+        .into_iter()
+        .find(|served| served.site() && served.site_name(domain) == name)?;
+    Some(ended_instead(config, &site, name))
 }
 
-fn snippet(config: &Config, site: &App) -> &'static str {
+fn snippet(config: &Config, site: &Served<'_>) -> &'static str {
     match site.certificate() {
         Certificate::Internal => "internal",
         Certificate::Public if config.exposed(site).is_some() => "public",
@@ -411,18 +425,18 @@ fn snippet(config: &Config, site: &App) -> &'static str {
 /// reaches the site or not.
 fn challenged(config: &Config) -> Option<Expectation> {
     let public = config.public_network()?;
-    let certificate = config.apps.iter().find_map(|service| {
+    let (served, certificate) = config.served().into_iter().find_map(|service| {
         service
             .certificate
-            .as_ref()
             .filter(|certificate| service.site() && certificate.value == Certificate::Public)
+            .map(|certificate| (service, certificate))
     })?;
     let from = &public.name.value;
     Some(Expectation {
         breaker: Breaker::OfItsKind,
         id: format!("sites:challenge/from/{from}"),
         level: Level::Four,
-        origin: Origin::declared("apps.certificate", certificate.defined.line()),
+        origin: Origin::declared(fields(&served).certificate, certificate.defined.line()),
         check: Check::PortReachableFrom {
             network: from.clone(),
             on: from.clone(),

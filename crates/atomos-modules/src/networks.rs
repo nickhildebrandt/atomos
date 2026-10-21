@@ -295,16 +295,16 @@ impl Module for Networks {
                         // they are served as (Q-161): answered as this
                         // machine's address here, where Caddy serves them.
                         let sites: Vec<String> = config
-                            .apps
+                            .served()
                             .iter()
-                            .filter(|service| {
-                                service.site()
-                                    && service
+                            .filter(|served| {
+                                served.site()
+                                    && served
                                         .reachable_from
                                         .iter()
                                         .any(|reaching| reaching.value == network.name.value)
                             })
-                            .map(|service| service.site_name(&domain.value))
+                            .map(|served| served.site_name(&domain.value))
                             .collect();
                         if !sites.is_empty() {
                             step = step.with("sites", sites.join(" "));

@@ -215,21 +215,7 @@ impl App {
     /// Whether it is a site: on a port, and not said otherwise (Q-161).
     #[must_use]
     pub fn site(&self) -> bool {
-        self.port.is_some() && self.proxied.as_ref().is_none_or(|proxied| proxied.value)
-    }
-
-    /// The name it is served as under `domain`.
-    #[must_use]
-    pub fn site_name(&self, domain: &str) -> String {
-        format!("{}.{domain}", self.name.value)
-    }
-
-    /// Whose certificate it is served with, written or the internal CA's.
-    #[must_use]
-    pub fn certificate(&self) -> Certificate {
-        self.certificate
-            .as_ref()
-            .map_or(Certificate::Internal, |certificate| certificate.value)
+        self.served().site()
     }
 
     /// Where `state: true` was written, when it was.

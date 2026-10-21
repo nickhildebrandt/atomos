@@ -34,8 +34,8 @@
 use std::fmt::Write as _;
 
 use atomos_config::Config;
-use atomos_config::schema::Certificate;
 use atomos_config::schema::networks::subnet;
+use atomos_config::schema::{Certificate, Served};
 use atomos_modulekit::rootfs::Rootfs;
 use atomos_modulekit::{Build, Error, Generated, Module, Step};
 
@@ -154,10 +154,10 @@ impl Module for Caddy {
             return Ok(Vec::new());
         };
         let names: Vec<String> = config
-            .apps
+            .served()
             .iter()
-            .filter(|service| service.site())
-            .map(|service| service.site_name(domain))
+            .filter(|served| served.site())
+            .map(|served| served.site_name(domain))
             .collect();
         if names.is_empty() {
             return Ok(Vec::new());
@@ -367,7 +367,7 @@ const PUBLIC_BY_80: &str = "\n\
 /// The snippet a site's certificate is in: the internal CA's, or Let's
 /// Encrypt's -- by its challenge on 80 alone where the internet does not
 /// reach the site.
-fn snippet(config: &Config, site: &atomos_config::schema::App) -> &'static str {
+fn snippet(config: &Config, site: &Served<'_>) -> &'static str {
     match (site.certificate(), config.exposed(site)) {
         (Certificate::Internal, _) => "internal",
         (Certificate::Public, Some(_)) => "public",
@@ -380,10 +380,10 @@ fn snippet(config: &Config, site: &atomos_config::schema::App) -> &'static str {
 fn caddyfile(config: &Config, domain: &str) -> String {
     let mut out = String::from(SHARED);
     // The snippet of each site's certificate, and only those a site imports.
-    let snippets: Vec<&str> = config
-        .apps
+    let served = config.served();
+    let snippets: Vec<&str> = served
         .iter()
-        .filter(|service| service.site())
+        .filter(|served| served.site())
         .map(|site| snippet(config, site))
         .collect();
     for (name, text) in [("public", PUBLIC), ("public_by_80", PUBLIC_BY_80)] {
@@ -402,8 +402,8 @@ fn caddyfile(config: &Config, domain: &str) -> String {
             .find(|declared| declared.name.value == name)
             .and_then(|declared| subnet(&declared.address.value))
     };
-    for site in config.apps.iter().filter(|service| service.site()) {
-        let Some(port) = &site.port else {
+    for site in served.iter().filter(|served| served.site()) {
+        let Some(port) = site.port else {
             continue;
         };
         let own = config.reaching(site);

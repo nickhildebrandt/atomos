@@ -12,7 +12,7 @@
 use super::Anchor;
 use crate::error::{ConfigError, Contradiction};
 use crate::schema::networks::subnet;
-use crate::schema::{App, Config, at as location};
+use crate::schema::{Config, Served, at as location};
 
 /// The longest name one label of a DNS name may be (RFC 1035).
 const LABEL: usize = 63;
@@ -30,10 +30,9 @@ pub(super) fn validate(path: &str, config: &Config) -> Result<(), ConfigError> {
 /// `proxied` decides how a port is reached, and a service without one has
 /// nothing to decide it of.
 fn proxied_says_how_a_port_is_reached(path: &str, config: &Config) -> Result<(), ConfigError> {
-    let Some((service, proxied)) = config.apps.iter().find_map(|service| {
+    let Some((service, proxied)) = config.served().into_iter().find_map(|service| {
         service
             .proxied
-            .as_ref()
             .filter(|_| service.port.is_none())
             .map(|proxied| (service, proxied))
     }) else {
@@ -47,7 +46,7 @@ fn proxied_says_how_a_port_is_reached(path: &str, config: &Config) -> Result<(),
         ),
         primary: Anchor {
             location: location(proxied),
-            field: "apps.proxied".to_owned(),
+            field: service.field("proxied"),
             note: "decides whether the port is served by Caddy or opened as it is".to_owned(),
         },
         related: Vec::new(),
@@ -59,10 +58,9 @@ fn proxied_says_how_a_port_is_reached(path: &str, config: &Config) -> Result<(),
 /// Caddy serves a site with its certificate; a service whose port is opened as
 /// it is answers with whatever it has itself.
 fn a_certificate_is_a_site_s(path: &str, config: &Config) -> Result<(), ConfigError> {
-    let Some((service, certificate)) = config.apps.iter().find_map(|service| {
+    let Some((service, certificate)) = config.served().into_iter().find_map(|service| {
         service
             .certificate
-            .as_ref()
             .filter(|_| !service.site())
             .map(|certificate| (service, certificate))
     }) else {
@@ -76,7 +74,7 @@ fn a_certificate_is_a_site_s(path: &str, config: &Config) -> Result<(), ConfigEr
         ),
         primary: Anchor {
             location: location(certificate),
-            field: "apps.certificate".to_owned(),
+            field: service.field("certificate"),
             note: "decides the certificate Caddy serves a site with".to_owned(),
         },
         related: Vec::new(),
@@ -97,10 +95,9 @@ fn a_public_certificate_is_asked_for_from_the_internet(
     if config.public_network().is_some() {
         return Ok(());
     }
-    let Some((service, certificate)) = config.apps.iter().find_map(|service| {
+    let Some((service, certificate)) = config.served().into_iter().find_map(|service| {
         service
             .certificate
-            .as_ref()
             .filter(|certificate| certificate.value == crate::schema::Certificate::Public)
             .map(|certificate| (service, certificate))
     }) else {
@@ -115,7 +112,7 @@ fn a_public_certificate_is_asked_for_from_the_internet(
         ),
         primary: Anchor {
             location: location(certificate),
-            field: "apps.certificate".to_owned(),
+            field: service.field("certificate"),
             note: "asked for by ACME, the challenge answered from the internet".to_owned(),
         },
         related: Vec::new(),
@@ -144,7 +141,7 @@ fn a_site_has_a_domain(path: &str, config: &Config) -> Result<(), ConfigError> {
         ),
         primary: Anchor {
             location: location(port),
-            field: "apps.port".to_owned(),
+            field: service.field("port"),
             note: "served by Caddy on 443 under the instance's domain (Q-161)".to_owned(),
         },
         related: Vec::new(),
@@ -158,8 +155,8 @@ fn a_site_has_a_domain(path: &str, config: &Config) -> Result<(), ConfigError> {
 /// The site's name is the service's, one label of the name it is served as.
 fn a_site_s_name_is_one_label(path: &str, config: &Config) -> Result<(), ConfigError> {
     let Some(service) = config
-        .apps
-        .iter()
+        .served()
+        .into_iter()
         .find(|service| service.site() && service.name.value.len() > LABEL)
     else {
         return Ok(());
@@ -172,8 +169,8 @@ fn a_site_s_name_is_one_label(path: &str, config: &Config) -> Result<(), ConfigE
             service.name.value.len()
         ),
         primary: Anchor {
-            location: location(&service.name),
-            field: "apps.name".to_owned(),
+            location: location(service.name),
+            field: service.field("name"),
             note: format!("served as {}.<domain>", service.name.value),
         },
         related: Vec::new(),
@@ -200,11 +197,7 @@ fn sites_tell_their_networks_apart(path: &str, config: &Config) -> Result<(), Co
             .find(|network| network.name.value == name)
             .is_some_and(|network| subnet(&network.address.value).is_none())
     };
-    let sites: Vec<&App> = config
-        .apps
-        .iter()
-        .filter(|service| service.site())
-        .collect();
+    let sites: Vec<Served<'_>> = config.served().into_iter().filter(Served::site).collect();
     for site in &sites {
         let own = config.reaching(site);
         // Kept from the internet, a site lets its own networks in by their
@@ -253,11 +246,8 @@ fn sites_tell_their_networks_apart(path: &str, config: &Config) -> Result<(), Co
                     problem,
                     primary: opened,
                     related: vec![Anchor {
-                        location: site
-                            .port
-                            .as_ref()
-                            .map_or_else(|| location(&site.name), location),
-                        field: "apps.port".to_owned(),
+                        location: site.port.map_or_else(|| location(site.name), location),
+                        field: site.field("port"),
                         note: format!("{:?} is served on 443 too", site.name.value),
                     }],
                     remedy: format!(
@@ -275,7 +265,7 @@ fn sites_tell_their_networks_apart(path: &str, config: &Config) -> Result<(), Co
 /// The networks `site` opens 443 on, each with the line that does: its
 /// `reachable_from`, and the public network where the exposure block names
 /// it.
-fn openings<'a>(config: &'a Config, site: &'a App) -> Vec<(&'a str, Anchor)> {
+fn openings<'a>(config: &'a Config, site: &Served<'a>) -> Vec<(&'a str, Anchor)> {
     let mut out: Vec<(&str, Anchor)> = site
         .reachable_from
         .iter()
@@ -284,7 +274,7 @@ fn openings<'a>(config: &'a Config, site: &'a App) -> Vec<(&'a str, Anchor)> {
                 network.value.as_str(),
                 Anchor {
                     location: location(network),
-                    field: "apps.reachable_from".to_owned(),
+                    field: site.field("reachable_from"),
                     note: format!("opens 443 on {:?} for {:?}", network.value, site.name.value),
                 },
             )
@@ -295,7 +285,7 @@ fn openings<'a>(config: &'a Config, site: &'a App) -> Vec<(&'a str, Anchor)> {
             public.name.value.as_str(),
             Anchor {
                 location: location(exposed),
-                field: "exposure.apps".to_owned(),
+                field: site.exposure_field(),
                 note: format!("opens 443 on the public network for {:?}", site.name.value),
             },
         ));
@@ -304,11 +294,10 @@ fn openings<'a>(config: &'a Config, site: &'a App) -> Vec<(&'a str, Anchor)> {
 }
 
 /// The first site, and the port that makes it one.
-fn first_site(config: &Config) -> Option<(&App, &crate::schema::Spanned<u16>)> {
-    config.apps.iter().find_map(|service| {
+fn first_site(config: &Config) -> Option<(Served<'_>, &crate::schema::Spanned<u16>)> {
+    config.served().into_iter().find_map(|service| {
         service
             .port
-            .as_ref()
             .filter(|_| service.site())
             .map(|port| (service, port))
     })

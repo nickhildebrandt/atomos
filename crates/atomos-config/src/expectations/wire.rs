@@ -389,8 +389,8 @@ pub fn world(config: &Config) -> String {
         line(&mut out, &["clock", server]);
     }
     if let Some(domain) = &config.domain {
-        for site in config.apps.iter().filter(|service| {
-            service.site() && service.certificate() == crate::schema::Certificate::Public
+        for site in config.served().iter().filter(|served| {
+            served.site() && served.certificate() == crate::schema::Certificate::Public
         }) {
             line(&mut out, &["acme", &site.site_name(&domain.value)]);
         }

@@ -24,6 +24,7 @@ pub mod mounts;
 pub mod networks;
 mod packages;
 pub mod postgres;
+mod served;
 pub mod sites;
 mod ssh;
 pub mod storage;
@@ -49,6 +50,7 @@ pub use firewall::{
 pub use kiosk::Kiosk;
 pub use mounts::Mount;
 pub use networks::{Authentication, Clients, Dhcp, Network, Pppoe, Role, Wlan};
+pub use served::{Runs, Served};
 pub use ssh::{KeySource, Ssh, SshUser};
 pub use storage::{Mounted, Pool, Storage, Subvolume};
 pub use system::{DEFAULT_KEYBOARD, DEFAULT_LOCALE, DEFAULT_TIMEZONE, System};
@@ -320,9 +322,9 @@ impl Config {
     /// are made anew at every boot anyway.
     #[must_use]
     pub fn sites_pool(&self) -> Option<&storage::Pool> {
-        self.apps
+        self.served()
             .iter()
-            .any(|service| service.site() && service.certificate() == Certificate::Public)
+            .any(|served| served.site() && served.certificate() == Certificate::Public)
             .then(|| self.storage.as_ref()?.pools.first())
             .flatten()
     }
@@ -395,32 +397,39 @@ impl Config {
         written.split('/').next().map(str::to_owned)
     }
 
-    /// Where the exposure block names `service`, if it does (Q-132): the
+    /// Everything the machine runs that is reached on a port, or could be:
+    /// each app, in the order the file lists them.
+    #[must_use]
+    pub fn served(&self) -> Vec<Served<'_>> {
+        self.apps.iter().map(App::served).collect()
+    }
+
+    /// Where the exposure block names `served`, if it does (Q-132): the
     /// internet reaches it.
     #[must_use]
-    pub fn exposed(&self, service: &App) -> Option<&Spanned<String>> {
+    pub fn exposed(&self, served: &Served<'_>) -> Option<&Spanned<String>> {
         self.exposure.as_ref().and_then(|exposure| {
             exposure
                 .value
                 .apps
                 .value
                 .iter()
-                .find(|name| name.value == service.name.value)
+                .find(|name| name.value == served.name.value)
         })
     }
 
-    /// The networks `service` is reached from: those its `reachable_from`
+    /// The networks `served` is reached from: those its `reachable_from`
     /// names, and the public one where the exposure block names it.
     #[must_use]
-    pub fn reaching<'a>(&'a self, service: &'a App) -> Vec<&'a str> {
-        let mut out: Vec<&str> = service
+    pub fn reaching<'a>(&'a self, served: &Served<'a>) -> Vec<&'a str> {
+        let mut out: Vec<&str> = served
             .reachable_from
             .iter()
             .map(|network| network.value.as_str())
             .collect();
         if let Some(public) = self
             .public_network()
-            .filter(|_| self.exposed(service).is_some())
+            .filter(|_| self.exposed(served).is_some())
         {
             out.push(&public.name.value);
         }
@@ -431,10 +440,10 @@ impl Config {
     #[must_use]
     pub fn sited(&self) -> Vec<&str> {
         let mut out: Vec<&str> = self
-            .apps
+            .served()
             .iter()
-            .filter(|service| service.site())
-            .flat_map(|service| self.reaching(service))
+            .filter(|served| served.site())
+            .flat_map(|served| self.reaching(served))
             .collect();
         out.sort_unstable();
         out.dedup();

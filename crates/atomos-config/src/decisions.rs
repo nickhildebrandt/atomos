@@ -283,14 +283,13 @@ fn clock(config: &Config) -> Decision {
 /// not one.
 fn sites(config: &Config) -> Option<Decision> {
     let domain = &config.domain.as_ref()?.value;
-    let names: Vec<String> = config
-        .apps
+    let served = config.served();
+    let names: Vec<String> = served
         .iter()
         .filter(|service| service.site())
         .map(|service| service.site_name(domain))
         .collect();
-    let public: Vec<&str> = config
-        .apps
+    let public: Vec<&str> = served
         .iter()
         .filter(|service| {
             service.site() && service.certificate() == crate::schema::Certificate::Public
@@ -331,11 +330,11 @@ fn exposure(config: &Config) -> Option<Decision> {
         .collect();
     reached.extend(
         config
-            .apps
+            .served()
             .iter()
             .filter(|service| config.exposed(service).is_some())
             .filter_map(|service| {
-                let port = service.port.as_ref()?;
+                let port = service.port?;
                 Some(match &config.domain {
                     Some(domain) if service.site() => {
                         format!("{} on 443 and 80", service.site_name(&domain.value))

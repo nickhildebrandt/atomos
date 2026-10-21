@@ -756,8 +756,8 @@ fn sites(config: &Config) -> Vec<Opening> {
     // internet reaches the site or not -- unless 80 is open there for a site
     // already.
     if let Some(public) = config.public_network().filter(|public| {
-        config.apps.iter().any(|service| {
-            service.site() && service.certificate() == atomos_config::schema::Certificate::Public
+        config.served().iter().any(|served| {
+            served.site() && served.certificate() == atomos_config::schema::Certificate::Public
         }) && !config.sited().contains(&public.name.value.as_str())
     }) {
         let network = &public.name.value;
@@ -802,7 +802,7 @@ fn openings(config: &Config) -> Vec<Opening> {
         }
         // The networks it names, and the public one where the exposure block
         // names it (Q-132).
-        for network in config.reaching(service) {
+        for network in config.reaching(&service.served()) {
             out.push(Opening {
                 from: network.to_owned(),
                 protocol: Protocol::Tcp,

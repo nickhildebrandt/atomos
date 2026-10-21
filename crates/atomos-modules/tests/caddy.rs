@@ -427,7 +427,11 @@ fn prepared(case: &str, source: &str) -> (Scratch, atomos_config::Config) {
     let config = atomos_config::parse("caddy.yaml", source).expect("parses");
     let mut names = String::new();
     for service in config.apps.iter().filter(|service| service.site()) {
-        let _ = writeln!(names, "{}", service.site_name("office.example.com"));
+        let _ = writeln!(
+            names,
+            "{}",
+            service.served().site_name("office.example.com")
+        );
         write(
             &d.join("ports")
                 .join(format!("{}.service", service.name.value)),
