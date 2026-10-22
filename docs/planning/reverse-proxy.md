@@ -71,7 +71,16 @@ machine, and the keyring issues the intermediates from it at every boot.
 5. **Certificates for what is not a site**: Caddy obtains them for names no
    site serves — PostgreSQL's, NTS's for a machine that serves time — and
    hands them to the service, which reloads when Caddy renews them. NTS to
-   the networks a machine serves comes with this (Q-190).
+   the networks a machine serves comes with this (Q-190). *Measured with
+   Debian's Caddy 2.6.2: a site bound to a unix socket under `/run/caddy`,
+   which no network reaches, has Caddy obtain and renew its name's
+   certificate -- the internal CA's, with a lifetime of its own (`issuer
+   internal { lifetime 30d }`, within the keyring's year-long intermediate)
+   -- under its data directory, `certificates/local/<name>/`, its own and
+   `0600`; systemd's `LoadCredential=` reads it for the service as root, and
+   a path unit restarts the service when Caddy renews it. Its first two
+   consumers wait on the owner: what serving NTS needs (Q-263) and how a
+   client of PostgreSQL from outside is written (Q-264).*
 6. **Client certificates per site** (Q-180, Q-181): a site that wants them
    names the client intermediate it accepts — an app's own, issued by the
    keyring like the servers' — and Caddy passes the verified certificate on

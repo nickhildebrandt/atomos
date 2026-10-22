@@ -1459,3 +1459,88 @@ author wrote it, it is known when the machine is built, and the account
 makes the mapping visible in `/etc/passwd` rather than in a map nobody
 reads. Two containers of one pod that run as one id would be one account:
 refused, naming both.
+
+## Q-263 — What a machine needs to serve its clients NTS
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-10-22 |
+| **Area** | Q-190, Q-201, Q-202, W5 step 5, [the plan](planning/reverse-proxy.md) |
+| **Status** | open — a machine that runs a network serves it plain NTP until this is answered |
+
+Q-190 decided that atomos serves its own clients NTS only, once Caddy hands
+out certificates (W5 step 5). An NTS client checks the server's certificate
+against the roots it trusts, by the name -- or the address -- it asked:
+`ntp.<domain>`, or the address DHCP handed it. Caddy can obtain such a
+certificate on a machine's behalf without serving anything (measured: a site
+bound to a unix socket, `bind unix//run/caddy/...`, has Caddy obtain and renew
+the certificate of its name, the internal CA's with a lifetime of its own,
+and no network reaches it). Which CA issues it decides what every machine that
+runs a network needs:
+
+a. **The internal CA's, always**: every machine that runs a network gets the
+   vault with the CA's root (`vault:` and `atomos vault ca`), and its clients
+   are given `ca-root.crt` to trust -- as a site's clients are, which warns.
+   A router without a vault is refused, saying why. A device that speaks no
+   NTS -- most phones and laptops -- gets no time from the machine at all.
+b. **The internal CA's where the machine has the vault, plain NTP where it
+   has none**, which warns (`time-served-without-nts`): a machine works
+   without a vault as it does today, and the operator is told what the
+   clients lack.
+c. **NTS where the vault is, and plain NTP beside it for the clients that
+   cannot speak NTS**, which warns: the machine's own time is NTS; its
+   clients get what they can use.
+
+**My recommendation: b.** It keeps what works working and says what is
+missing, and it keeps "atomos serves NTS only" true wherever the machine has
+what NTS needs; a would make the vault a router's prerequisite and leave most
+devices on a network without time, and c serves plain NTP to the devices it
+cannot help. Building waits for the answer; nothing else does.
+
+## Q-264 — How a client of PostgreSQL from outside the machine is written
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-10-22 |
+| **Area** | Q-141, Q-214, Q-216, Q-257, W9, [the plan](planning/postgresql.md) |
+| **Status** | open — the server listens on no address until this is answered |
+
+Decided: "From outside only where declared: generated credentials in the
+vault, visible from the configuration, TLS with an internal CA certificate";
+the connection string the same as an app's with `sslmode=verify-full`. What
+the block says is not decided. Built so far: the socket and `peer`, apps and
+containers as roles of their accounts' names.
+
+a. **A list of clients in the `postgres` block**, each a role of its own:
+
+   ```text
+   postgres:
+     databases:
+       - name: notes
+     clients:
+       - name: reporting
+         password: vault:postgres_reporting   # made by `atomos vault postgres`
+         reachable_from: [office]
+         databases:
+           - name: notes
+             access: read
+   ```
+
+   The server listens on the machine's address on each network a client is
+   reached from, TCP 5432, TLS 1.3 alone, with a certificate Caddy obtains
+   for `postgres.<domain>` (W5 step 5) and the internal CA's; `hostssl` and
+   `scram-sha-256` for that client, from that network, to those databases,
+   and nothing else in the access file. The password is set at every boot
+   from the vault, through the keyring, as the role's SCRAM secret; the image
+   holds none. `atomos vault postgres` makes the missing ones and says where
+   they are.
+b. **An app outside, written as an app with `host:`**: one list for every
+   connector, inside and out -- and an app that is not on the machine is not
+   an app the machine runs.
+c. **`reachable_from` on a database**: who reaches it is then the database's,
+   and a client's role and password have nowhere to be written.
+
+**My recommendation: a**: the decision's words, one place for what reaches
+the server from outside, each client visible with the network it comes from
+and the vault entry that holds its password. Building waits for the answer
+and for W5 step 5.

@@ -88,6 +88,8 @@ time, which `jit = off` never uses and the package cannot leave out.
 
 Network access — a named network, TLS from the internal CA's servers
 intermediate (Q-134), `scram-sha-256` — comes after the socket-only database
-works, with its own claims, as the master prompt has it "only explicitly".
+works, with its own claims, as the master prompt has it "only explicitly":
+how a client from outside is written is Q-264, and its certificate W5's
+step 5.
 Upgrading a cluster to a new major is designed when a Debian release brings
 one (Q-141).
