@@ -3041,7 +3041,11 @@ fn atomos_test_answers_every_claim_an_image_carries_and_fails_on_an_untrue_one()
     built(&at, GATEWAY_CONFIGURATION, false, None);
     let image = output(&at, "qcow2");
     let before = std::fs::read(&image).expect("the image");
-    let (said, passed) = atomos_test_told(&image, &at, &["--break"], &[]);
+    // Not disturbed: a machine that dials its provider is, with its domain
+    // kept and devices joining, in the vaulted machine's test, and this one
+    // is about every claim answered and broken.
+    let (said, passed) =
+        atomos_test_told(&image, &at, &["--break", "--leave-out", "disturbing"], &[]);
     assert!(passed, "the gateway's claims did not all hold:\n{said}");
     assert!(said.contains("Test passed"), "{said}");
     // And booted again to break each, with the prober as its world (Q-239):
@@ -3306,8 +3310,14 @@ fn atomos_test_opens_a_copy_of_the_vault_and_never_the_operator_s() {
         let before = std::fs::read(&vault).expect("the vault");
         // Booted twice, the second time to break what it claims: handed the
         // copy again, its pools and the keyring's claims broken and mended.
-        let (said, passed) =
-            atomos_test_told(&configuration, &at, &["--yes", "--break"], &[PASSPHRASE]);
+        // Not disturbed: the vaulted machine's test disturbs one that opens
+        // its vault, and this one is about the copy it is handed.
+        let (said, passed) = atomos_test_told(
+            &configuration,
+            &at,
+            &["--yes", "--break", "--leave-out", "disturbing"],
+            &[PASSPHRASE],
+        );
         assert!(passed, "{unlock}: the claims did not all hold:\n{said}");
         assert!(said.contains("Breaking passed"), "{unlock}: {said}");
         for claim in ["vault:held_open", "vault:opened_by"] {
@@ -3484,8 +3494,14 @@ fn atomos_test_stands_a_provider_in_front_of_a_network_the_image_dials() {
         ],
         &[PASSPHRASE, "the ISP's password"],
     );
-    let (said, passed) =
-        atomos_test_told(&configuration, &at, &["--yes", "--break"], &[PASSPHRASE]);
+    // Not disturbed: the provider hanging up on a dead line is the vaulted
+    // machine's disturbance, and this test is about the provider standing.
+    let (said, passed) = atomos_test_told(
+        &configuration,
+        &at,
+        &["--yes", "--break", "--leave-out", "disturbing"],
+        &[PASSPHRASE],
+    );
     assert!(passed, "the claims did not all hold:\n{said}");
     assert!(
         said.contains("from inside, by its daemon, and from its 1 networks"),
