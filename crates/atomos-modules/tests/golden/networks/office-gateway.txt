@@ -33,6 +33,16 @@ rc-manager=unmanaged
 # not ask.
 enabled=false
 
+[device-atomos-written]
+# A network whose address is written here keeps it while its cable is out,
+# and comes up with it before a cable is in. Otherwise NetworkManager takes
+# the address away seconds after the carrier goes, and every server bound to
+# it loses its socket: dnsmasq was seen not to bind again once the cable was
+# back. A network that asks for its address asks again: the cable may now be
+# in another network.
+match-device=interface-name:private
+ignore-carrier=yes
+
 [keyfile]
 # No network here is a WLAN, so no radio is NetworkManager's: it neither scans
 # nor connects with one, and a card with a radio in the machine is left down.

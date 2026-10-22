@@ -120,7 +120,7 @@ a carriage return is part of the field it is in.
 
 **A machine is given time to settle.** A claim about what the machine *does* —
 level three or four — that fails is asked again, once a second, until
-forty-five seconds after its round started; one about a file is asked once. A
+ninety seconds after its round started; one about a file is asked once. A
 machine that was just started is still arriving — a lease on its way, a socket
 getting its network's name, a service binding it — and what is claimed is the
 machine it settles into, not the moment before. A claim that holds once holds;
@@ -129,9 +129,17 @@ operator's own tests (`tests:<name>`, Q-186) are the exception: each is asked
 once, as a test that holds only on its third try is one that failed twice --
 those the prober asks [once the machine has answered](#as-the-prober).
 
-Forty-five seconds is how long NetworkManager waits for a lease before it gives
-up (`ipv4.dhcp-timeout`'s default): a lease within that is one the machine was
-meant to wait for. Twenty were too few for one over a bond in LACP, measured on
+Ninety seconds is as long as Caddy takes to try again for a certificate it
+could not keep, and a margin: a minute after it failed. Debian's Caddy 2.6.2
+cleans its storage as it starts, while it already obtains the sites'
+certificates, and about once in fifteen boots under load the cleaning took a
+certificate's directory away while it was being saved — the site had no
+certificate until the try a minute later
+([`caddy`](../modules/caddy.md#pitfalls)). Before, it was forty-five seconds,
+how long NetworkManager waits for a lease before it gives up
+(`ipv4.dhcp-timeout`'s default), which ninety still covers: a lease within that
+is one the machine was meant to wait for. Twenty were too few for one over a
+bond in LACP, measured on
 the wire — the bond carries nothing for the eight seconds its aggregator
 selection takes, and by then the DHCP client has backed off to a try thirteen
 seconds later. A boot whose live claims all hold is answered as soon as they
@@ -363,6 +371,8 @@ break
 break networks:up/private
 mend networks:up/private
 ask ssh:reachable/private
+reboot
+at external 203.0.113.3
 ```
 
 **`ask`** is a round of its own: every claim answered again, with the same
@@ -398,9 +408,29 @@ TESTD broke system:locale/live	the daemon's own environment, which systemd gave 
 A line after the id says why nothing was broken, or mended. **`ask <id>`**,
 to the prober, asks that one claim once, as it asked it the first time, and
 says so in a line of its own: `TESTD probed ok ssh:reachable/private [...]`.
+**`ask`**, to the prober, is its round again: every claim it was handed
+asked, with the same settling as the first, after a line that numbers it
+from two, `TESTD probed round 2`, and with its summary.
+
+**`reboot`** starts the machine again, cleanly, as `systemctl reboot` does,
+after saying `TESTD rebooting`; the daemon answers on the way up as at the
+first boot. It is how [a disturbance](../cli.md#disturbing-it) restarts a
+machine that a person would restart.
+
+**`at <network> <address>`**, to the prober, says the machine is at another
+address on a network it reaches through a provider: a session dialed again
+after a disturbance is handed the next address, as a provider's are, and
+`atomos test` reads which from the provider it stands up. From then on the
+world asks the machine there, the record the machine keeps with its domain's
+provider is held to it, and each device that joins from the internet sends to
+it — as a device that reaches the machine by its name must look the name up
+again (see [`wireguard`](../modules/wireguard.md#pitfalls)). It says
+`TESTD probed at external 203.0.113.3`, or after a tab why it could not.
+
 `atomos test` gives the prober its line on every run, as that is how it asks
-the operator's own tests; the machine under test has one on a breaking run.
-Any other line is ignored, and a machine without the port answers once.
+the operator's own tests, and the machine under test its own wherever it is
+breaking or disturbing it. Any other line is ignored, and a machine without
+the port answers once.
 
 ### As the prober
 
@@ -432,6 +462,12 @@ A wire is a line of its own: the network, the hardware address of the card on
 it, and `tagged` or `untagged`. What it could not stand up is
 `TESTD probed nothing` and why; a claim it could not ask fails, saying
 `not asked:` and why, so that an unasked claim is never a pass.
+
+**It gives the machine as long to settle as the machine's own daemon does**,
+ninety seconds, asking what failed again every three seconds — and a claim
+that failed is asked again at least once after the whole round, however long
+the round took: its scans of every port take longer than that, and a claim
+asked as the round began was asked of a machine still coming up.
 
 **The operator's own tests are not in its round** (Q-186). Its round asks
 again while the machine settles, and each of those is asked once: asked as

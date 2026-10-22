@@ -53,12 +53,20 @@ const CLAIMS: &str = "/usr/lib/atomos/expectations";
 /// its way, a socket getting its network's name, a service binding it -- and
 /// what is claimed is the machine it settles into, not the moment before.
 ///
-/// As long as NetworkManager waits for a lease before it gives up, its
-/// default `ipv4.dhcp-timeout`: a lease that comes within that is one the
-/// machine was meant to wait for. Over a bond in LACP one takes about twenty
-/// seconds -- the bond carries nothing for the eight its aggregator selection
-/// takes, and by then the DHCP client has backed off to its next try.
-const SETTLING: std::time::Duration = std::time::Duration::from_secs(45);
+/// As long as Caddy takes to try again for a certificate it could not keep,
+/// and a margin: a minute after it failed, when the storage cleaning Debian's
+/// Caddy 2.6.2 does as it starts took the certificate's directory away while
+/// it was being saved -- about once in fifteen boots under load. Before, it
+/// was as long as NetworkManager waits for a lease before it gives up, its
+/// default `ipv4.dhcp-timeout` of 45 s, which this still covers: over a bond
+/// in LACP a lease takes about twenty seconds -- the bond carries nothing for
+/// the eight its aggregator selection takes, and by then the DHCP client has
+/// backed off to its next try.
+const SETTLING: std::time::Duration = std::time::Duration::from_secs(90);
+
+/// How long `systemctl reboot` is given to hand the reboot to systemd, which
+/// is all it does before it returns.
+const REBOOTING: std::time::Duration = std::time::Duration::from_secs(30);
 
 fn main() -> ExitCode {
     let arguments: Vec<String> = std::env::args().collect();
@@ -127,7 +135,18 @@ fn main() -> ExitCode {
             ),
         ),
         asked::Command::Mend(id) => said("mended", &id, one_by_one.mended(&id)),
-        asked::Command::Breaking | asked::Command::Ask(_) => {}
+        // Started again cleanly, as an operator would: the daemon answers
+        // on the way up as at the first boot. Said first, as nothing is
+        // after.
+        asked::Command::Reboot => {
+            println!("TESTD rebooting");
+            match answer::output_within(&["systemctl", "reboot"], REBOOTING) {
+                Ok(ran) if ran.worked => {}
+                Ok(ran) => println!("TESTD rebooting failed\t{}", ran.said.trim()),
+                Err(why) => println!("TESTD rebooting failed\t{why}"),
+            }
+        }
+        asked::Command::Breaking | asked::Command::Ask(_) | asked::Command::At(..) => {}
     });
     if failed == 0 && probed && broke {
         ExitCode::SUCCESS

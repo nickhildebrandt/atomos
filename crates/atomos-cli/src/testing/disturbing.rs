@@ -1,0 +1,337 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The disturbed world (Q-148, Q-187): what is done to a machine once every
+//! claim about it held -- its cables pulled out and plugged back, its reset
+//! button pressed, a clean reboot -- each followed by a round of every claim
+//! on both machines, which has to hold again as it held before. Every
+//! disturbance by default; an option leaves out one, or all of them.
+
+use std::collections::BTreeMap;
+use std::time::Duration;
+
+use anyhow::Result;
+use atomos_output::{Output, Summary};
+
+use super::qemu::Running;
+use super::report;
+
+/// What a run is told to leave out of what it does to the machine.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, clap::ValueEnum)]
+pub(crate) enum LeftOut {
+    /// Every disturbance.
+    Disturbing,
+    /// Its cables pulled out and plugged back.
+    Cables,
+    /// Its reset button.
+    Reset,
+    /// A clean reboot.
+    Reboot,
+}
+
+/// One thing done to a machine, in the order they are done.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Disturbance {
+    /// Every cable pulled out, and plugged back after [`PULLED`].
+    Cables,
+    /// The reset button: started again at once, nothing shut down -- a
+    /// machine that lost its power for a moment.
+    Reset,
+    /// Started again cleanly, as an operator restarts it.
+    Reboot,
+}
+
+impl Disturbance {
+    /// Every disturbance, in the order they are done.
+    const ALL: [Self; 3] = [Self::Cables, Self::Reset, Self::Reboot];
+
+    /// Those a run does, given what it was told to leave out.
+    pub(crate) fn chosen(left_out: &[LeftOut]) -> Vec<Self> {
+        if left_out.contains(&LeftOut::Disturbing) {
+            return Vec::new();
+        }
+        Self::ALL
+            .into_iter()
+            .filter(|disturbance| !left_out.contains(&disturbance.left_out_by()))
+            .collect()
+    }
+
+    /// The word that leaves it out.
+    fn left_out_by(self) -> LeftOut {
+        match self {
+            Self::Cables => LeftOut::Cables,
+            Self::Reset => LeftOut::Reset,
+            Self::Reboot => LeftOut::Reboot,
+        }
+    }
+
+    /// Its step, as the route names it.
+    fn step(self) -> &'static str {
+        match self {
+            Self::Cables => "Pull every cable out and plug it back, and ask every claim again",
+            Self::Reset => "Press its reset button, and ask every claim again",
+            Self::Reboot => "Reboot it, and ask every claim again",
+        }
+    }
+
+    /// What was done, as the summary says it.
+    fn done(self) -> &'static str {
+        match self {
+            Self::Cables => "every cable pulled out and plugged back",
+            Self::Reset => "its reset button pressed",
+            Self::Reboot => "rebooted",
+        }
+    }
+}
+
+/// How long a machine is given to answer every claim again after it was
+/// disturbed: it may be starting again, and its claims settling.
+const RECOVERING: Duration = Duration::from_mins(5);
+
+/// How long its cables stay out: long enough that every link is seen down
+/// and what runs over it lets go.
+const PULLED: Duration = Duration::from_secs(10);
+
+/// How long an operator's own test is given, asked once more.
+const A_TEST: Duration = Duration::from_mins(2);
+
+/// What came of one disturbance: the claims that held before it and do not
+/// again, each with where it was written.
+#[derive(Debug)]
+pub(crate) struct Disturbed {
+    what: Disturbance,
+    lost: Vec<(String, String)>,
+}
+
+impl Disturbed {
+    /// Whether every claim held again.
+    pub(crate) fn recovered(&self) -> bool {
+        self.lost.is_empty()
+    }
+}
+
+/// The machines as they run, how many cards the image has, and the
+/// providers it dials, each with the network it is in front of.
+pub(crate) struct Machines<'a> {
+    pub(crate) image: &'a mut Running,
+    pub(crate) cards: usize,
+    pub(crate) prober: Option<&'a mut Running>,
+    pub(crate) dialed: &'a [(&'a str, &'a atomos_pppoe::Concentrator)],
+}
+
+/// Do each of `chosen` to the machine, one after the other, each followed by
+/// every claim asked again on both machines: what held in the first round,
+/// `held`, has to hold again.
+///
+/// # Errors
+///
+/// A machine that cannot be disturbed or that does not answer again in time.
+pub(crate) fn disturbed(
+    output: &Output,
+    display: &str,
+    machines: &mut Machines<'_>,
+    held: &BTreeMap<String, String>,
+    chosen: &[Disturbance],
+) -> Result<Vec<Disturbed>> {
+    let route = output.route(format!("Disturb {display}"));
+    let steps: Vec<usize> = chosen.iter().map(|what| route.add(what.step())).collect();
+    route.plan();
+    let mut out = Vec::with_capacity(chosen.len());
+    for (what, step) in chosen.iter().zip(steps) {
+        out.push(route.run(step, || once(*what, machines, held))?);
+    }
+    Ok(out)
+}
+
+/// One disturbance, and the rounds after it.
+fn once(
+    what: Disturbance,
+    machines: &mut Machines<'_>,
+    held: &BTreeMap<String, String>,
+) -> Result<Disturbed> {
+    let image = &mut *machines.image;
+    let from = image.said().len();
+    match what {
+        Disturbance::Cables => {
+            for card in 0..machines.cards {
+                image.cable(card, false)?;
+            }
+            std::thread::sleep(PULLED);
+            for card in 0..machines.cards {
+                image.cable(card, true)?;
+            }
+            image.tell("ask")?;
+        }
+        // Each started again in place -- QEMU, told a machine ends when it
+        // reboots, ends it at a reset too -- and told so again after: a
+        // machine that reboots when nobody asked it to still ends its test.
+        Disturbance::Reset => {
+            image.reboots_in_place(true)?;
+            image.reset()?;
+        }
+        Disturbance::Reboot => {
+            image.reboots_in_place(true)?;
+            image.tell("reboot")?;
+        }
+    }
+    // Its round: asked for after the cables, and the first round of a boot
+    // after a reset or a reboot -- each ending in its summary.
+    let said = image.until("every claim answered again", RECOVERING, |said| {
+        said.get(from..)
+            .is_some_and(|since| report::summed_up(since, "TESTD "))
+    })?;
+    if what != Disturbance::Cables {
+        image.reboots_in_place(false)?;
+    }
+    let round = said.get(from..).unwrap_or_default().to_owned();
+    let mut again = report::held(&round, "TESTD ");
+    if let Some(prober) = machines.prober.as_deref_mut() {
+        told_where(prober, machines.dialed)?;
+        let from = prober.said().len();
+        prober.tell("ask")?;
+        let said = prober.until("the prober's round again", RECOVERING, |said| {
+            said.get(from..)
+                .is_some_and(|since| report::summed_up(since, "TESTD probed "))
+        })?;
+        again.extend(report::held(
+            said.get(from..).unwrap_or_default(),
+            "TESTD probed ",
+        ));
+        // The operator's own tests the prober asks, once each again.
+        for id in report::left_to_the_prober(&round) {
+            let line = prober.told(&format!("ask {id}"), A_TEST, |line| {
+                report::answered(line, "TESTD probed ").is_some_and(|claim| claim.id == id)
+            })?;
+            again.extend(report::held(&line, "TESTD probed "));
+        }
+    }
+    let lost = held
+        .iter()
+        .filter(|(id, _)| !again.contains_key(*id))
+        .map(|(id, origin)| (id.clone(), origin.clone()))
+        .collect();
+    Ok(Disturbed { what, lost })
+}
+
+/// The prober told where the machine is on each network it dials: a session
+/// dialed again after a disturbance is handed the next address, as a
+/// provider's are, and the world asks the machine there. A session that is
+/// not up is waited for; one that does not come up is left as it was, and
+/// what the world asks of the machine there fails.
+fn told_where(prober: &mut Running, dialed: &[(&str, &atomos_pppoe::Concentrator)]) -> Result<()> {
+    for (network, provider) in dialed {
+        let started = std::time::Instant::now();
+        let at = loop {
+            match provider.machine_at() {
+                Some(at) => break Some(at),
+                None if started.elapsed() < A_TEST => {
+                    std::thread::sleep(Duration::from_secs(1));
+                }
+                None => break None,
+            }
+        };
+        let Some(at) = at else { continue };
+        let told = format!("TESTD probed at {network} {at}");
+        let line = prober.told(&format!("at {network} {at}"), A_TEST, |line| {
+            line.contains(&told)
+        })?;
+        if let Some((_, why)) = line.split_once('\t') {
+            anyhow::bail!("the prober could not follow the machine to {at} on {network}: {why}");
+        }
+    }
+    Ok(())
+}
+
+/// The summary of what was done to `display`, and what did not hold again.
+pub(crate) fn summary(display: &str, disturbed: &[Disturbed]) -> Summary {
+    let recovered = disturbed.iter().all(Disturbed::recovered);
+    let mut summary = Summary::new(if recovered {
+        "Disturbing passed"
+    } else {
+        "Disturbing FAILED"
+    });
+    summary.row(["Image", display]);
+    for done in disturbed {
+        let came = if done.recovered() {
+            "every claim held again".to_owned()
+        } else {
+            format!("{} did not hold again", done.lost.len())
+        };
+        summary.row([done.what.done(), &came]);
+    }
+    if !recovered {
+        summary.section("Not held again");
+        for done in disturbed {
+            for (id, origin) in &done.lost {
+                summary.row([id.as_str(), origin.as_str(), done.what.done()]);
+            }
+        }
+    }
+    summary
+}
+
+#[cfg(test)]
+mod tests {
+    use atomos_output::Summary;
+
+    use super::{Disturbance, Disturbed, LeftOut, summary};
+
+    #[test]
+    fn every_disturbance_is_done_unless_left_out_and_in_one_order() {
+        assert_eq!(
+            Disturbance::chosen(&[]),
+            [Disturbance::Cables, Disturbance::Reset, Disturbance::Reboot]
+        );
+        assert_eq!(
+            Disturbance::chosen(&[LeftOut::Reset]),
+            [Disturbance::Cables, Disturbance::Reboot]
+        );
+        assert_eq!(
+            Disturbance::chosen(&[LeftOut::Reboot, LeftOut::Cables]),
+            [Disturbance::Reset]
+        );
+        assert_eq!(
+            Disturbance::chosen(&[LeftOut::Disturbing, LeftOut::Reset]),
+            []
+        );
+    }
+
+    #[test]
+    fn what_did_not_hold_again_is_named_with_where_it_was_written_and_what_was_done() {
+        let came = [
+            Disturbed {
+                what: Disturbance::Cables,
+                lost: Vec::new(),
+            },
+            Disturbed {
+                what: Disturbance::Reset,
+                lost: vec![(
+                    "services:resolver/office".to_owned(),
+                    "networks.role:41".to_owned(),
+                )],
+            },
+        ];
+        let mut expected = Summary::new("Disturbing FAILED");
+        expected
+            .row(["Image", "gw.qcow2"])
+            .row([
+                "every cable pulled out and plugged back",
+                "every claim held again",
+            ])
+            .row(["its reset button pressed", "1 did not hold again"])
+            .section("Not held again")
+            .row([
+                "services:resolver/office",
+                "networks.role:41",
+                "its reset button pressed",
+            ]);
+        assert_eq!(summary("gw.qcow2", &came), expected);
+        assert!(!came[1].recovered());
+
+        let mut whole = Summary::new("Disturbing passed");
+        whole.row(["Image", "gw.qcow2"]).row([
+            "every cable pulled out and plugged back",
+            "every claim held again",
+        ]);
+        assert_eq!(summary("gw.qcow2", &came[..1]), whole);
+    }
+}

@@ -82,3 +82,4 @@ committed because of its size, say precisely how to regenerate it.
 | [0055](0055-what-postgresql-costs.md) | What does PostgreSQL cost a machine, and do more buffers than its default earn their memory? |
 | [0056](0056-what-a-container-costs.md) | What does a container cost a machine, a further one and a pod, and does what Debian adds with Podman belong there? |
 | [0057](0057-files-stored-once.md) | What does storing files with the same contents once save in the image and in memory, and what does it cost? |
+| [0058](0058-a-cable-pulled-out.md) | Why did a network's resolver not answer again after its cable was pulled out and plugged back, and what keeps a machine's servers through it? |

@@ -244,6 +244,19 @@ build machine asks, and says what it found
 [`caa-refuses-lets-encrypt`](../warnings/caa-refuses-lets-encrypt.md)) --
 never for a name under the domains reserved for examples and tests.
 
+**A site can be a minute late with its certificate after a boot.** Debian's
+Caddy 2.6.2 cleans its storage as it starts, in step with obtaining every
+site's certificate, and its storage (certmagic 0.17.2) saves a certificate by
+making the site's directory and then writing into it: a cleaning that finds
+the directory empty in between removes it ("Deleting
+certificates/local/<site> because key is empty"), the save fails with "no such
+file or directory", and Caddy tries again a minute later. Seen once in about
+fifteen boots of a machine with two sites, under load; until the try a
+minute later, the site answers TLS with an alert. Caddy is Debian's
+([§12a](../../CONTRIBUTING.md#12a-debians-packages-stay-debians)), so the
+machine waits for the try, and the [test daemon](../boot/testd.md) gives a
+machine ninety seconds to settle so that a test does too.
+
 **A site kept from another's network by address** is only as kept as the
 addresses are honest; the firewall's arrival rule drops a packet for this
 machine's address on another network's interface, and the kernel's

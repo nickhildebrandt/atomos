@@ -280,6 +280,17 @@ is not built. dnsmasq starts anyway and waits for the interface
 loopback. Built with `--settings`, every served network has its device, and
 dnsmasq answers on it as soon as it is up.
 
+**An address that goes and comes back is not always bound again.** With
+`bind-dynamic`, dnsmasq 2.91 closes a network's socket when its address goes,
+and in four of nine runs it did not open it again when the address came back
+three seconds later: the network had no resolver until the run ended
+([measurement 0058](../measurements/0058-a-cable-pulled-out.md)). A cable
+pulled out no longer takes the address away — every wired network with a
+written address keeps it ([`networkmanager`](networkmanager.md)), and a
+`provider` network always has one — but taking it away by other means, an
+administrator's `nmcli connection down` and `up`, can still leave the resolver
+unbound until dnsmasq is restarted.
+
 **A `provider` network without `dhcp` hands out no addresses.** It is served
 names and the clock, and its clients have to be configured by hand: 67/udp stays
 closed on it, and what is claimed is that it is.

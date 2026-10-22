@@ -277,6 +277,16 @@ telling every peer.
 **A tunnel is on no socket.** A stateless image needs every other network bound;
 the tunnel needs nothing, and a settings file that names it is refused.
 
+**A device looks the machine's name up once.** `wg-quick` resolves the
+`Endpoint` when the tunnel comes up and sends there from then on. A machine
+whose address changes — a provider's session dialed again, which
+[`dyndns`](dyndns.md) then names — is reached again only by a device that
+looks the name up again: one that restarts its tunnel, or runs
+`reresolve-dns.sh` from wireguard-tools' `contrib` on a timer. The machine
+cannot tell the device: after a reboot it no longer knows where the device
+was. `atomos test` stands as a device that looks the name up again
+([disturbing it](../cli.md#disturbing-it)).
+
 ## Example
 
 ```yaml

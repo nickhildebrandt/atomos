@@ -69,9 +69,10 @@ const LEASED: Ipv4Addr = Ipv4Addr::new(198, 18, 0, 10);
 /// a program that just started takes to learn its address and keep it.
 const KEEPING: Duration = Duration::from_secs(15);
 
-/// How long a claim that failed is asked again, as the daemon on the machine
-/// does: a service may bind its port a little after the network is up.
-const SETTLING: Duration = Duration::from_secs(60);
+/// How long a claim that failed is asked again, as long as the daemon on the
+/// machine asks its own: a service may bind its port a little after the
+/// network is up, and a site have its certificate a minute late.
+const SETTLING: Duration = Duration::from_secs(90);
 
 /// How long one probe may take.
 const PATIENCE: Duration = Duration::from_secs(30);
@@ -1718,6 +1719,55 @@ impl Prober {
         })
     }
 
+    /// The machine at `address` on `network` from now on: a session dialed
+    /// again is handed the next address, as a provider's are. The world asks
+    /// it there; on the public network the provider's record is held to it,
+    /// and each device that joins from the internet sends to it, as a device
+    /// that reaches the machine by its name looks the name up again.
+    fn moved(&mut self, network: &str, address: Ipv4Addr) -> Result<(), String> {
+        let side = self
+            .sides
+            .iter_mut()
+            .find(|side| side.network.name == network)
+            .ok_or_else(|| format!("the prober stands on no network {network}"))?;
+        let Stand::Beyond { own, .. } = side.stand else {
+            return Err(format!(
+                "the machine's address on {network} is not one a provider hands it"
+            ));
+        };
+        side.stand = Stand::Beyond {
+            own,
+            target: address,
+        };
+        let public = side.network.public;
+        self.targets.insert(network.to_owned(), address);
+        if !public {
+            return Ok(());
+        }
+        if let Ok((_, target)) = &mut self.provided {
+            *target = address;
+        }
+        if let Ok(joined) = &mut self.joined {
+            for stood in joined.iter_mut() {
+                stood.endpoint = format!("{address}:{}", stood.device.port);
+                run(&[
+                    "ip",
+                    "netns",
+                    "exec",
+                    &stood.namespace,
+                    "wg",
+                    "set",
+                    &stood.interface,
+                    "peer",
+                    &stood.device.server,
+                    "endpoint",
+                    &stood.endpoint,
+                ])?;
+            }
+        }
+        Ok(())
+    }
+
     /// The provider the machine keeps its domain with (Q-135), on the side of
     /// the public network -- the machine's way to the internet -- at each
     /// host it is asked at, by the address the world's zone gives the name:
@@ -3245,10 +3295,80 @@ pub(crate) fn findings(said: &str) -> String {
     }
 }
 
+/// What failed in `answers` asked again by `ask`, every `pause`, until it
+/// holds or `until` has passed -- and at least once, whenever `until` is.
+fn settled<C>(
+    answers: &mut [(C, Answer)],
+    until: std::time::Instant,
+    pause: Duration,
+    ask: impl Fn(&C) -> Option<Answer>,
+) {
+    let failing = |answers: &[(C, Answer)]| {
+        answers
+            .iter()
+            .any(|(_, answer)| matches!(answer, Answer::Failed(_)))
+    };
+    let mut asked_again = false;
+    while (!asked_again || std::time::Instant::now() < until) && failing(answers) {
+        asked_again = true;
+        std::thread::sleep(pause);
+        for (claim, answer) in answers.iter_mut() {
+            if matches!(answer, Answer::Failed(_))
+                && let Some(again) = ask(claim)
+            {
+                *answer = again;
+            }
+        }
+    }
+}
+
+/// Every claim handed to the prober asked, again while it fails and the
+/// machine settles, a line each and a summary. One that failed is asked
+/// again at least once after the whole round, however long it took: the
+/// scans of every port take longer than the machine is given, and a claim
+/// asked as the round began was asked of a machine still coming up. Not the
+/// operator's own tests, which this round would ask again while the machine
+/// settles: each is asked once, on the line, when whoever runs both machines
+/// has heard the machine answer for itself -- asked before, a test asked once
+/// would be asked of a machine still coming up.
+fn asked_round(prober: &Prober, claims: &[Claim]) {
+    let started = std::time::Instant::now();
+    let mut answers: Vec<(&Claim, Answer)> = claims
+        .iter()
+        .filter(|claim| !claim.operators())
+        .filter_map(|claim| prober.answer(claim).map(|answer| (claim, answer)))
+        .collect();
+    settled(
+        &mut answers,
+        started + SETTLING,
+        Duration::from_secs(3),
+        |claim| prober.answer(claim),
+    );
+
+    let mut failed = 0usize;
+    for (claim, answer) in &answers {
+        if matches!(answer, Answer::Failed(_)) {
+            failed += 1;
+        }
+        let detail = answer.detail();
+        let separator = if detail.is_empty() { "" } else { "\t" };
+        println!(
+            "TESTD probed {} {} [{}]{separator}{detail}",
+            answer.word(),
+            claim.id,
+            claim.origin
+        );
+    }
+    println!(
+        "TESTD probed summary {} answered, {failed} failed",
+        answers.len() - failed
+    );
+}
+
 /// Stand on the wires and answer every claim that is asked from a network,
 /// printing each answer as the daemon prints its own, after `probed` -- and
-/// then stay there, the world the machine asks, until stopped. False where it
-/// could not stand on them.
+/// then stay there, the world the machine asks, until stopped: asked again on
+/// its line, where it has one. False where it could not stand on them.
 pub(crate) fn run_handed(handed: &Handed) -> bool {
     let (claims, _) = crate::claim::read(&handed.claims);
     let prober = networks(&handed.networks)
@@ -3272,7 +3392,7 @@ pub(crate) fn run_handed(handed: &Handed) -> bool {
                 devices,
             )
         });
-    let prober = match prober {
+    let mut prober = match prober {
         Ok(prober) => prober,
         Err(why) => {
             println!("TESTD probed nothing\t{why}");
@@ -3280,56 +3400,30 @@ pub(crate) fn run_handed(handed: &Handed) -> bool {
         }
     };
 
-    // The operator's own tests are not asked in this round, which asks
-    // again while the machine settles: each is asked once, on the line, when
-    // whoever runs both machines has heard the machine answer for itself --
-    // asked before, a test asked once would be asked of a machine still
-    // coming up.
-    let started = std::time::Instant::now();
-    let mut answers: Vec<(&Claim, Answer)> = claims
-        .iter()
-        .filter(|claim| !claim.operators())
-        .filter_map(|claim| prober.answer(claim).map(|answer| (claim, answer)))
-        .collect();
-    while started.elapsed() < SETTLING
-        && answers
-            .iter()
-            .any(|(_, answer)| matches!(answer, Answer::Failed(_)))
-    {
-        std::thread::sleep(Duration::from_secs(3));
-        for (claim, answer) in &mut answers {
-            if matches!(answer, Answer::Failed(_))
-                && let Some(again) = prober.answer(claim)
-            {
-                *answer = again;
-            }
-        }
-    }
-
-    let mut failed = 0usize;
-    for (claim, answer) in &answers {
-        if matches!(answer, Answer::Failed(_)) {
-            failed += 1;
-        }
-        let detail = answer.detail();
-        let separator = if detail.is_empty() { "" } else { "\t" };
-        println!(
-            "TESTD probed {} {} [{}]{separator}{detail}",
-            answer.word(),
-            claim.id,
-            claim.origin
-        );
-    }
-    println!(
-        "TESTD probed summary {} answered, {failed} failed",
-        answers.len() - failed
-    );
-    // Asked on its line, where it has one: one claim at a time, once each and
-    // afresh -- what the machine broke, asked while it is broken, and asked
-    // again once it is mended (docs/boot/testd.md, "Asked on its line").
+    asked_round(&prober, &claims);
+    // Asked on its line, where it has one: a round of its own -- the machine
+    // after something was done to it -- and one claim at a time, once each
+    // and afresh: what the machine broke, asked while it is broken, and
+    // asked again once it is mended (docs/boot/testd.md, "Asked on its
+    // line").
+    let mut rounds = 1;
     crate::asked::serve(|command| {
-        let crate::asked::Command::Ask(id) = command else {
-            return;
+        let id = match command {
+            crate::asked::Command::Round => {
+                rounds += 1;
+                println!("TESTD probed round {rounds}");
+                asked_round(&prober, &claims);
+                return;
+            }
+            crate::asked::Command::At(network, address) => {
+                match prober.moved(&network, address) {
+                    Ok(()) => println!("TESTD probed at {network} {address}"),
+                    Err(why) => println!("TESTD probed at {network} {address}\t{why}"),
+                }
+                return;
+            }
+            crate::asked::Command::Ask(id) => id,
+            _ => return,
         };
         match crate::claim::by_id(&claims, &id)
             .and_then(|claim| Some((claim, prober.answered(claim, true)?)))
@@ -3364,10 +3458,41 @@ mod tests {
     use std::net::Ipv4Addr;
 
     use super::{
-        Address, HANDED_TO, Spoke, Stand, Wire, beside, curl_asking, devices, dug, findings,
-        listen, networks, nmap_scanning, open_in, open_ports, page_said, plan, port, range_of,
-        replied, s_client_asking, s_client_speaking, spoke, tls_findings, wires,
+        Address, Answer, HANDED_TO, Spoke, Stand, Wire, beside, curl_asking, devices, dug,
+        findings, listen, networks, nmap_scanning, open_in, open_ports, page_said, plan, port,
+        range_of, replied, s_client_asking, s_client_speaking, settled, spoke, tls_findings, wires,
     };
+
+    #[test]
+    fn a_claim_that_failed_is_asked_again_after_the_round_however_long_it_took() {
+        // The scans of every port take longer than the machine is given: a
+        // claim asked as the round began, of a machine still coming up, is
+        // asked again once the round is over even though its time has run
+        // out -- and only what failed is.
+        let asked = std::cell::RefCell::new(Vec::new());
+        let mut answers = vec![
+            ("held", Answer::Ok),
+            ("late", Answer::Failed("not yet".to_owned())),
+        ];
+        let past = std::time::Instant::now();
+        settled(&mut answers, past, std::time::Duration::ZERO, |claim| {
+            asked.borrow_mut().push(*claim);
+            Some(Answer::Ok)
+        });
+        assert_eq!(answers[1].1, Answer::Ok);
+        assert_eq!(*asked.borrow(), ["late"]);
+
+        // One that keeps failing past its time is asked again once, and
+        // reported as it last answered.
+        asked.borrow_mut().clear();
+        let mut answers = vec![("never", Answer::Failed("no".to_owned()))];
+        settled(&mut answers, past, std::time::Duration::ZERO, |claim| {
+            asked.borrow_mut().push(*claim);
+            Some(Answer::Failed("still no".to_owned()))
+        });
+        assert_eq!(answers[0].1, Answer::Failed("still no".to_owned()));
+        assert_eq!(*asked.borrow(), ["never"]);
+    }
 
     #[test]
     fn the_open_ports_are_read_from_what_nmap_greps() {
@@ -3879,6 +4004,53 @@ mod tests {
         assert_ne!(sides[0].namespace, sides[1].namespace);
         // A wire on a network nobody declared is a mistake in the wiring.
         assert!(plan(&networks, &[wire("guests")]).is_err());
+    }
+
+    #[test]
+    fn a_session_dialed_again_moves_the_machine_where_the_world_asks_it() {
+        // A provider hands a session dialed again the next address: the
+        // world asks the machine there from then on, and on the public
+        // network the provider's record is held to it. Only an address a
+        // provider hands out moves; the world's own DHCP server hands the
+        // same one again.
+        let networks = networks(ROUTER).expect("read");
+        let wire = |network: &str| Wire {
+            network: network.to_owned(),
+            mac: "52:54:00:00:00:01".to_owned(),
+            tagged: false,
+        };
+        let mut sides = plan(&networks, &[wire("uplink"), wire("isp")]).expect("planned");
+        sides[1].network.public = true;
+        let dialed = Ipv4Addr::new(203, 0, 113, 2);
+        let mut prober = super::Prober {
+            sides,
+            targets: [("isp".to_owned(), dialed)].into(),
+            own: std::collections::BTreeMap::new(),
+            leased: std::collections::BTreeMap::new(),
+            narrowed: std::collections::BTreeMap::new(),
+            members: std::collections::BTreeMap::new(),
+            running: Vec::new(),
+            acme_root: None,
+            instance_root: None,
+            joined: Ok(Vec::new()),
+            provided: Ok((std::path::PathBuf::from("/nonexistent"), dialed)),
+            logins: std::collections::BTreeMap::new(),
+        };
+        let next = Ipv4Addr::new(203, 0, 113, 3);
+        prober.moved("isp", next).expect("moved");
+        assert_eq!(prober.sides[1].target(), Some(next));
+        assert_eq!(prober.targets.get("isp"), Some(&next));
+        assert!(
+            matches!(&prober.provided, Ok((_, at)) if *at == next),
+            "the provider's record is held to the new address"
+        );
+        let refused = prober.moved("uplink", next).expect_err("refused");
+        assert!(refused.contains("not one a provider hands it"), "{refused}");
+        assert_eq!(
+            prober.sides[0].target(),
+            Some(Ipv4Addr::new(198, 18, 0, 10))
+        );
+        assert!(prober.moved("nowhere", next).is_err());
     }
 
     #[test]

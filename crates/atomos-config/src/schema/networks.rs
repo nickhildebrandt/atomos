@@ -125,6 +125,13 @@ impl Network {
         self.address.value == "pppoe"
     }
 
+    /// Whether its address is written here, rather than handed to it by DHCP
+    /// or a `PPPoE` session.
+    #[must_use]
+    pub fn written_address(&self) -> bool {
+        !matches!(self.address.value.as_str(), "dhcp" | "pppoe")
+    }
+
     /// Where `public: true` was written, when it was.
     #[must_use]
     pub fn marked_public(&self) -> Option<&Spanned<bool>> {
@@ -403,10 +410,10 @@ fn validate_port(
 /// hold, whatever the role: which addresses those are is a fact about the
 /// address alone.
 fn validate_address(path: &str, network: &Network) -> Result<(), ConfigError> {
-    let value = &network.address.value;
-    if matches!(value.as_str(), "dhcp" | "pppoe") {
+    if !network.written_address() {
         return Ok(());
     }
+    let value = &network.address.value;
     let (problem, remedy) = match parse_cidr(value) {
         None => (
             "not an address or a way of getting one".to_owned(),

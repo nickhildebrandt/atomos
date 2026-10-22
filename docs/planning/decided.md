@@ -735,7 +735,15 @@ machine runs.
   disk full — and check the recovery; what cannot recover is recorded with
   why. Every test and every disturbance runs by default; options leave out
   single tests or whole categories, above all the slow ones. Pairwise
-  configuration variants run in our own suite.
+  configuration variants run in our own suite. **Built for three**:
+  `atomos test` pulls every cable and plugs it back, presses the reset
+  button and reboots the machine cleanly, once every claim held, each by
+  default and followed by every claim asked again on both machines;
+  `--leave-out` leaves out all or one ([disturbing it](../cli.md#disturbing-it)).
+  The cables found their first fault at once: a served network's resolver
+  that did not answer again, as its address went with the carrier and dnsmasq
+  did not bind to it when it came back; a written address now stays while the
+  cable is out ([measurement 0058](../measurements/0058-a-cable-pulled-out.md)).
 - **The long run** (Q-149, Q-188): a machine living weeks with its clock
   stepped and its load replayed; nothing fills up. Well under half an hour; the
   whole suite under an hour; each section runnable on its own; everything in

@@ -93,6 +93,21 @@ pub fn reset(socket: &Path) -> Result<(), String> {
     Qmp::connect(socket)?.execute(r#"{"execute":"system_reset"}"#)
 }
 
+/// What a reboot the guest asks for does: start it again in place, or -- as
+/// for a machine started with `-no-reboot` -- end QEMU. In place for a
+/// reboot a test asks for, and back to ending it after, so that a machine
+/// that reboots when nobody asked it to still ends its test.
+///
+/// # Errors
+///
+/// When QEMU cannot be asked.
+pub fn reboots_in_place(socket: &Path, in_place: bool) -> Result<(), String> {
+    let action = if in_place { "reset" } else { "shutdown" };
+    Qmp::connect(socket)?.execute(&format!(
+        r#"{{"execute":"set-action","arguments":{{"reboot":"{action}"}}}}"#
+    ))
+}
+
 /// Plug the cable of the card on QEMU's network `netdev` in, or pull it out:
 /// the machine sees its link come and go, as a real card's does.
 ///

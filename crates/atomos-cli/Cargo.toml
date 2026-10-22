@@ -25,6 +25,9 @@ atomos-output = { version = "0.1.0", path = "../atomos-output" }
 # (Q-157).
 atomos-pppoe = { version = "0.1.0", path = "../atomos-pppoe" }
 atomos-settings = { version = "0.1.0", path = "../atomos-settings" }
+# What `atomos test` does to a machine's hypervisor to disturb it (Q-187):
+# its cables, its reset button and what a reboot does, over QMP.
+atomos-testkit = { version = "0.1.0", path = "../atomos-testkit" }
 atomos-tui = { version = "0.1.0", path = "../atomos-tui" }
 atomos-vault = { version = "0.1.0", path = "../atomos-vault" }
 clap = { version = "4.6.7", features = ["derive"] }

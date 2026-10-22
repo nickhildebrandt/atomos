@@ -305,6 +305,17 @@ impl Concentrator {
         self.beyond_netdev.as_deref()
     }
 
+    /// The machine's address while a session carries IP -- where the world
+    /// reaches it, which a session dialed again moves to the next.
+    #[must_use]
+    pub fn machine_at(&self) -> Option<std::net::Ipv4Addr> {
+        self.state
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .provider
+            .carrying()
+    }
+
     /// What it saw, a line a step.
     #[must_use]
     pub fn seen(&self) -> Vec<String> {

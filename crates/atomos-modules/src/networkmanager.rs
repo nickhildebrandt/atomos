@@ -179,6 +179,7 @@ pub fn own_the_interfaces(build: &mut Build<'_>, backend: &Backend) -> Result<()
         resolution,
         dials,
         wireless,
+        ref written,
     } = *backend;
     let extra: &[&str] = if dials { DIALLING } else { &[] };
     apt::install(
@@ -204,7 +205,15 @@ pub fn own_the_interfaces(build: &mut Build<'_>, backend: &Backend) -> Result<()
                 SETTINGS,
                 &atomos_template::Context::new()
                     .with("resolver_is_ours", resolution == Resolution::ThisMachine)
-                    .with("wireless", wireless),
+                    .with("wireless", wireless)
+                    .with(
+                        "written",
+                        written
+                            .iter()
+                            .map(|network| format!("interface-name:{network}"))
+                            .collect::<Vec<_>>()
+                            .join(","),
+                    ),
             )
             .map_err(|source| Error::Unsupported {
                 module: ID,
@@ -216,7 +225,7 @@ pub fn own_the_interfaces(build: &mut Build<'_>, backend: &Backend) -> Result<()
 }
 
 /// What the machine is, as far as its network backend is concerned.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Backend {
     /// Who answers this machine's own questions about names.
     pub resolution: Resolution,
@@ -225,6 +234,9 @@ pub struct Backend {
     /// Whether a network is a WLAN; where none is, NetworkManager leaves
     /// every radio alone.
     pub wireless: bool,
+    /// The wired networks whose addresses are written here, by their
+    /// devices' names: each keeps its address while its cable is out.
+    pub written: Vec<String>,
 }
 
 /// What the machine settles about its own backend.
@@ -276,6 +288,18 @@ rc-manager=symlink
 # every boot and every carrier change, to answer a question this machine does
 # not ask.
 enabled=false
+{%- if written %}
+
+[device-atomos-written]
+# A network whose address is written here keeps it while its cable is out,
+# and comes up with it before a cable is in. Otherwise NetworkManager takes
+# the address away seconds after the carrier goes, and every server bound to
+# it loses its socket: dnsmasq was seen not to bind again once the cable was
+# back. A network that asks for its address asks again: the cable may now be
+# in another network.
+match-device={{ written }}
+ignore-carrier=yes
+{%- endif %}
 {%- if not wireless %}
 
 [keyfile]

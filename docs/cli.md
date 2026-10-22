@@ -505,7 +505,9 @@ the image is built and placed and not tested, and the build says so with
 [`warning[not-tested]`](warnings/not-tested.md), naming what is missing: the
 image is fine to ship, and a pass nobody earned is not one. A claim that does
 not hold fails the command, as `atomos test` does, after the files are in
-place.
+place. The machine is [disturbed](#disturbing-it) as `atomos test` disturbs
+it, and `--leave-out` leaves out what it does there; refused without
+`--test`.
 
 ### A build delivers two things
 
@@ -759,6 +761,39 @@ it, and nothing else ([the specification](boot/testd.md#the-worlds-provider-of-t
 An image whose vault the test does not open -- one a TPM opens, or one made
 for a test already -- is refused, as the provider would be standing for nobody.
 
+### Disturbing it
+
+Once every claim held, the machine is disturbed, as the world it runs in will
+disturb it (Q-148, Q-187): every cable pulled out and plugged back after ten
+seconds, its reset button pressed — started again at once, nothing shut down,
+a machine that lost its power for a moment — and a clean reboot, as an
+operator restarts it. After each, both machines answer every claim again —
+the image's daemon a round of its own, told on its line, or the first round of
+the boot after a reset or a reboot; the prober its round, and the operator's
+own tests once more — and every claim that held before has to hold again,
+within five minutes. A route of its own, a step each, and a summary:
+
+```
+Disturb gw.qcow2 · 3 steps
+ ✓ [1/3] Pull every cable out and plug it back, and ask every claim again                     1 min 4 s
+ ✓ [2/3] Press its reset button, and ask every claim again                                     58.2 s
+ ✓ [3/3] Reboot it, and ask every claim again                                                  1 min 9 s
+```
+
+A machine that dials its provider dials again after a reset or a reboot, and
+a provider hands a session dialed again the next address, as providers do:
+the test reads where the session is from the provider it stands up, and
+tells the prober, so that the world asks the machine there, holds the record
+the machine keeps with its domain's provider to it, and each device that
+joins from the internet sends to it — as a device that reaches the machine by
+its name looks the name up again.
+
+A claim that did not hold again fails the command, named with the line it
+came from and what was done before it. Every disturbance runs unless left
+out: `--leave-out disturbing` leaves out all of them, `--leave-out cables`,
+`reset` or `reboot` one each, given again for each. A machine whose claims
+did not all hold the first time is not disturbed: it fails as it is.
+
 ### Breaking what it claims
 
 With `--break`, once every claim held, the image is booted a second time to
@@ -816,7 +851,8 @@ for whatever the image expects there: the DHCP server where it takes an
 address, a client where it hands them out, the world's resolvers on its public
 network. The prober's configuration is compiled into this program; it is built
 the first time into `prober/` under the cache — the route before the test's —
-and from the cache after that. A wire is a Unix socket in a directory only the
+and from the cache after that; a second test on the same cache waits until the
+first has built it, and says so. A wire is a Unix socket in a directory only the
 user running the command can open. The prober is started as the image is:
 from the image made from it for a test, with the daemon that asks laid over
 it.
@@ -839,6 +875,7 @@ that is removed.
 | `--init <file>`, `--testd <file>` | The init the prober is built with, and the daemon laid over it and over the image; beside this program when not said |
 | `--report junit=<file>` | JUnit's XML of every claim and its answer, for a CI to read |
 | `--break` | Once every claim held, boot the image again and [break each](#breaking-what-it-claims) |
+| `--leave-out <what>` | Leave out what is [done to the machine](#disturbing-it) once every claim held: `disturbing`, all of it; `cables`, `reset` or `reboot`, one each. Given again for each |
 | `--vault <file>` | For an image whose vault opens at boot: the vault it was built with, of which the test opens a copy (Q-170) |
 | `--keys <dir>` | The keys directory: for a configuration, the one its build keeps its material in, beside it unless said; for an image, the one it was built with. The instance's root there, `ca-root.crt`, is handed to the prober, which asks every site of the internal CA's by it, as a device given it does (Q-198), and so are the files the build wrote there for its devices, `wireguard/<peer>/<network>.conf`, which it joins as, and the keys it made the accounts, `ssh-<account>`, which it logs in with (Q-159); without them those claims are not asked, and the summary says why |
 | `--peer <network>/<name>=<file>` | A device's own file, as wg-quick reads it, which the prober stands on that network as instead of the test's own device there (Q-251): its key has to be the one the image lets in for that device, at the address it lets it in at, or the test is refused before anything boots. Given again for each device; and the keys directory need not hold anything for that network |

@@ -78,8 +78,9 @@ fn bind(step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
 /// Who writes `/etc/resolv.conf` follows from the roles and from nothing else
 /// (Q-053): a machine that provides a network runs the resolver and asks
 /// itself, one that only joins takes what DHCP named. And `pppd` comes with it
-/// where a network dials PPPoE (Q-112). Both are in the step because they
-/// decide what it writes.
+/// where a network dials PPPoE (Q-112), and a wired network whose address is
+/// written here keeps it while its cable is out. All three are in the step
+/// because they decide what it writes.
 fn backend(config: &Config) -> Step {
     let dials = config.networks.iter().any(Network::dials);
     let extra: &[&str] = if dials { networkmanager::DIALLING } else { &[] };
@@ -116,6 +117,19 @@ fn backend(config: &Config) -> Step {
             "whoever answers"
         },
     )
+    .with("addresses written", {
+        let written: Vec<&str> = config
+            .networks
+            .iter()
+            .filter(|network| network.written_address() && network.wlan.is_none())
+            .map(|network| network.name.value.as_str())
+            .collect();
+        if written.is_empty() {
+            "none".to_owned()
+        } else {
+            written.join(",")
+        }
+    })
 }
 
 /// What the backend step says of the machine, or which of it is missing.
@@ -136,6 +150,11 @@ fn backend_of(step: &Step) -> Result<networkmanager::Backend, &'static str> {
             Some("declared") => true,
             Some("none") => false,
             _ => return Err("wireless"),
+        },
+        written: match said("addresses written") {
+            Some("none") => Vec::new(),
+            Some(names) => names.split(',').map(str::to_owned).collect(),
+            None => return Err("addresses written"),
         },
     })
 }

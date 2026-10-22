@@ -22,7 +22,7 @@ built; the design is [the network phase](../planning/the-network-phase.md).
 
 ## Parameters
 
-None: the configuration cannot address this module. Two facts about the
+None: the configuration cannot address this module. Three facts about the
 `networks` block decide everything it does.
 
 | What decides | What follows |
@@ -30,9 +30,11 @@ None: the configuration cannot address this module. Two facts about the
 | `networks` has at least one entry | The package is installed, the service is enabled and `90-atomos.conf` is written. With no networks there is nothing for a backend to own, and none of the three happens |
 | At least one network has `role: provider` | The machine runs the resolver and asks itself, so NetworkManager is told the file is not its to write: `dns=none` and `rc-manager=unmanaged`. [`networks`](networks.md) writes `/etc/resolv.conf` with `nameserver 127.0.0.1`, and [`dnsmasq`](dnsmasq.md) listens on the loopback |
 | Every network is `role: consumer` | The machine runs no resolver, so it takes what DHCP or PPPoE names, which is NetworkManager's own job: `dns=default`, and [`networks`](networks.md) makes `/etc/resolv.conf` a link to `../run/NetworkManager/resolv.conf`, the file NetworkManager writes there |
+| A wired network's `address` is written — `192.168.10.1/24` | A section `[device-atomos-written]` names its device — `match-device=interface-name:office`, each such network in one list — with `ignore-carrier=yes`: it keeps its address while its cable is out, and comes up with it before a cable is in. A network that asks for its address, `dhcp` or `pppoe`, or is a WLAN, is left as NetworkManager has it: taken down six seconds after its carrier goes, and asked again when it is back, as the cable may now be in another network |
 
-Neither is a field, because both are facts about the configuration — a
-provider network is a provider network ([Q-053](../QUESTIONS.md#settled)).
+None is a field, because each is a fact about the configuration — a
+provider network is a provider network ([Q-053](../QUESTIONS.md#settled)), and
+an address written is one nobody else hands out.
 `atomos validate` says which one was derived, and why, on the `resolver` line
 under `decided:`.
 
@@ -135,6 +137,7 @@ What was decided:
 | Security | Wi-Fi unmanaged where no network is a WLAN | CIS 3.1.2: a radio nothing uses neither scans nor joins |
 | Security | As before: keyfiles only, no invented connection, no connectivity check | The table above |
 | Stability | `no-auto-default=*`, `rc-manager` as the role says | A socket nobody assigned stays down; the resolver file is written once, by one writer |
+| Stability | A written address stays while the cable is out (2026-10-22) | NetworkManager took it away when a cable was pulled, and gave it back when it was plugged in again; `dnsmasq`, binding to addresses as they come, did not bind to it again in two runs of three, and the network had no resolver until something else woke it: [measurement 0058](../measurements/0058-a-cable-pulled-out.md) |
 | Speed | Nothing to change | NetworkManager holds 19.5 MB and wakes for events, not on a timer |
 
 The claim `networks:root_only` asks the running machine as `nobody`. What it
@@ -152,6 +155,7 @@ that records what it was asked to install:
 | `no-auto-default=*` is in the file | The negative that matters: no connection for a socket nobody assigned |
 | Exactly one `plugins=` line, and it is `plugins=keyfile` | One place interfaces come from, not one of several |
 | `enabled=false` | The machine does not ask somebody else whether it is online |
+| `[device-atomos-written]` names the wired networks with written addresses, `ignore-carrier=yes`, and none that asks for its address or is a WLAN; a machine with none has no such section | A written address stays while the cable is out, and an asked one is asked again |
 | A configuration with no networks has neither the file nor the service link | An image carries what it needs |
 | `90-atomos.conf` is the only file in `conf.d` | The number is part of the decision |
 | A step that reaches this module is refused, naming `own_the_interfaces` | It contributes no steps; one arriving is a defect |
@@ -186,11 +190,19 @@ NetworkManager itself is asked about `90-atomos.conf`, by
 `networkmanager_reads_the_settings_this_build_writes_for_it`
 ([§7](../../CONTRIBUTING.md#generated-configuration-is-validated-by-the-tool-that-reads-it)):
 `NetworkManager --print-config`, pointed at the file and at empty directories,
-reads it without complaint and says `plugins=keyfile`. The keyfiles
+reads it without complaint and says `plugins=keyfile`, and the section of the
+networks with written addresses as it is written. The keyfiles
 themselves are read by the oracle §7 names for them, `nmcli --offline`, where
 they are made, in `atomos-settings`. The `mechanism` stage runs both.
 
 ## Pitfalls
+
+**A cable pulled out of a network with a written address leaves the address
+there.** `ip address` still shows it, on a link that is down: what is routed
+through it goes nowhere until the cable is back, as on any router, and every
+server bound to it keeps its socket. That the machine comes back whole when the
+cable is plugged in again is what `atomos test` asks after it pulls every cable
+([the disturbed world](../cli.md#disturbing-it)).
 
 **A network nothing bound comes up nowhere.** The keyfiles are written for a
 machine whose wiring is known when it is built — `--settings`, or `port:` in the

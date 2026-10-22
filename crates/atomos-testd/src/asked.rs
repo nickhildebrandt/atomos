@@ -32,6 +32,13 @@ pub(crate) enum Command {
     Mend(String),
     /// `ask <id>`: one claim asked, once.
     Ask(String),
+    /// `reboot`: the machine started again, cleanly -- what a disturbance
+    /// asks of it before a round (Q-187).
+    Reboot,
+    /// `at <network> <address>`: the machine is at another address on that
+    /// network from now on -- told the prober after a disturbance, as a
+    /// session dialed again is handed the next address (Q-187).
+    At(String, std::net::Ipv4Addr),
 }
 
 /// What `line` asks for, if anything: a word, and an id after it where the
@@ -42,8 +49,16 @@ pub(crate) fn command(line: &str) -> Option<Command> {
         None => match line {
             "ask" => Some(Command::Round),
             "break" => Some(Command::Breaking),
+            "reboot" => Some(Command::Reboot),
             _ => None,
         },
+        Some(("at", rest)) => {
+            let (network, address) = rest.split_once(' ')?;
+            if network.is_empty() || network.contains(char::is_whitespace) {
+                return None;
+            }
+            Some(Command::At(network.to_owned(), address.parse().ok()?))
+        }
         Some((word, id)) if !id.is_empty() && !id.contains(char::is_whitespace) => {
             let id = id.to_owned();
             match word {
@@ -110,6 +125,11 @@ mod tests {
                 Some(Command::Break("networks:up/private".to_owned())),
                 Some(Command::Mend("networks:up/private".to_owned())),
                 Some(Command::Ask("ssh:reachable/private".to_owned())),
+                Some(Command::Reboot),
+                Some(Command::At(
+                    "external".to_owned(),
+                    std::net::Ipv4Addr::new(203, 0, 113, 3)
+                )),
             ]
         );
     }
@@ -122,7 +142,20 @@ mod tests {
             "ended as a terminal ends it"
         );
         for other in [
-            "", "ASK", " ask", "asks", "break ", "mend", "ask a b", "mend\ta", "touch a",
+            "",
+            "ASK",
+            " ask",
+            "asks",
+            "break ",
+            "mend",
+            "ask a b",
+            "mend\ta",
+            "touch a",
+            "reboot now",
+            "at external",
+            "at external nowhere",
+            "at  203.0.113.3",
+            "at external 203.0.113.3 now",
         ] {
             assert_eq!(command(other), None, "{other:?}");
         }

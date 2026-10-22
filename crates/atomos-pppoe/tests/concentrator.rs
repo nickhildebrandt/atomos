@@ -149,7 +149,9 @@ fn a_session_carries_ip_to_the_world_beyond_and_back() {
     let concentrator = Concentrator::start(&at, terms(true)).expect("started");
     let machine = Card::of(concentrator.netdev());
     let world = Card::of(concentrator.beyond_netdev().expect("a world beyond"));
+    assert_eq!(concentrator.machine_at(), None, "no session yet");
     bring_up(&machine);
+    assert_eq!(concentrator.machine_at(), Some(MACHINE));
 
     // Out: the world asked for first, then the packet to it.
     let out = ipv4(MACHINE.octets(), [9, 9, 9, 9]);
@@ -239,8 +241,11 @@ fn a_provider_that_hangs_up_says_so_and_a_dead_line_answers_nothing_until_it_is_
     let machine = Card::of(concentrator.netdev());
     bring_up(&machine);
 
-    // Hung up: LCP told, then the session ended, on the machine's wire.
+    // Hung up: LCP told, then the session ended, on the machine's wire --
+    // and the machine at no address until it dials again.
+    assert_eq!(concentrator.machine_at(), Some(MACHINE));
     concentrator.hang_up();
+    assert_eq!(concentrator.machine_at(), None);
     let told = machine.receive();
     assert_eq!(
         (&told[12..14], &told[20..22], told[22]),

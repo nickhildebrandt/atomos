@@ -169,6 +169,12 @@ enum Command {
         #[arg(long, value_name = "FORMAT=FILE", requires = "for_a_test")]
         report: Option<testing::Report>,
 
+        /// What the test leaves out of what it does to the machine once
+        /// every claim held, as `atomos test` is told it. Refused without
+        /// `--test`.
+        #[arg(long = "leave-out", value_name = "WHAT", requires = "for_a_test")]
+        leave_out: Vec<testing::LeftOut>,
+
         /// The program that opens this machine's vault at boot and holds it,
         /// for a configuration whose vault opens by its passphrase or by the
         /// hypervisor. Defaults to `atomos-keyring` beside this program.
@@ -446,6 +452,7 @@ fn run(cli: &Cli, output: &Output) -> Result<()> {
             for_a_test,
             testd,
             report,
+            leave_out,
             keyring,
             dyndns,
         } => build_and_test(
@@ -465,7 +472,7 @@ fn run(cli: &Cli, output: &Output) -> Result<()> {
             } else {
                 Wanted::WhatShips
             },
-            report.as_ref(),
+            (report.as_ref(), leave_out),
             &vault::Asking::new(cli.yes),
             output,
         ),
@@ -535,7 +542,7 @@ fn build_and_test(
     asked: &Where<'_>,
     fresh: bool,
     wanted: Wanted<'_>,
-    report: Option<&testing::Report>,
+    (report, left_out): (Option<&testing::Report>, &[testing::LeftOut]),
     asking: &vault::Asking,
     output: &Output,
 ) -> Result<()> {
@@ -566,6 +573,7 @@ fn build_and_test(
                 vault: Some(&vault::beside(config)),
                 asking,
                 breaking: false,
+                left_out,
                 // `build --test` borrows no device: its devices are the
                 // build's own and the test's.
                 borrowed: &[],
@@ -593,6 +601,7 @@ fn test(arguments: &TestArguments, yes: bool, output: &Output) -> Result<()> {
         testd,
         report,
         breaking,
+        leave_out,
         vault,
         keyring,
         dyndns,
@@ -609,6 +618,7 @@ fn test(arguments: &TestArguments, yes: bool, output: &Output) -> Result<()> {
             vault: vault.as_deref(),
             asking: &vault::Asking::new(yes),
             breaking: *breaking,
+            left_out: leave_out,
             borrowed: peer,
             building: Where {
                 output: None,
@@ -778,6 +788,14 @@ struct TestArguments {
     /// that holds whatever the machine does proves nothing.
     #[arg(long = "break")]
     breaking: bool,
+
+    /// Leave out what the test does to the machine once every claim held
+    /// (Q-187): every cable pulled out and plugged back, its reset button,
+    /// a clean reboot -- each followed by every claim asked again, which has
+    /// to hold. `disturbing` leaves out all of them, `cables`, `reset` and
+    /// `reboot` one each; given again for each.
+    #[arg(long = "leave-out", value_name = "WHAT")]
+    leave_out: Vec<testing::LeftOut>,
 
     /// For an image whose vault opens at boot: the vault it was built
     /// with, which the test opens a copy of under a passphrase of its own

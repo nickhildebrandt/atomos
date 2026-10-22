@@ -259,8 +259,7 @@ fn providers_have_a_fixed_address(path: &str, config: &Config) -> Result<(), Con
         if network.role.value != Role::Provider {
             continue;
         }
-        let address = &network.address.value;
-        if address != "dhcp" && address != "pppoe" {
+        if network.written_address() {
             continue;
         }
         return Err(Contradiction {
@@ -277,7 +276,10 @@ fn providers_have_a_fixed_address(path: &str, config: &Config) -> Result<(), Con
             related: vec![Anchor {
                 location: location(&network.address),
                 field: "networks.address".to_owned(),
-                note: format!("{address}: we ask somebody else for an address"),
+                note: format!(
+                    "{}: we ask somebody else for an address",
+                    network.address.value
+                ),
             }],
             remedy: "give it a fixed address with a prefix length, such as 192.168.10.1/24; \
                      there is nobody else on this network to ask"

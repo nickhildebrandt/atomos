@@ -10,6 +10,7 @@
 //! lacks to start one, a network a virtual machine cannot be wired to --
 //! refuses before the prober is built, which on a first run takes minutes.
 
+mod disturbing;
 mod plan;
 mod qemu;
 mod report;
@@ -28,6 +29,8 @@ use atomos_image::uki::{self, Section};
 use atomos_output::{Outcome, Output, Summary};
 use secrecy::{ExposeSecret as _, SecretBox};
 
+pub(crate) use self::disturbing::LeftOut;
+use self::disturbing::{Disturbance, Disturbed, Machines};
 use self::report::{Answer, Broken, BrokenClaim, Claim};
 use crate::build::Afterwards;
 use crate::{Wanted, Where};
@@ -104,6 +107,9 @@ pub(crate) struct Asked<'a> {
     /// Whether the image is booted once more, once every claim held, to break
     /// each and ask it again (Q-239).
     pub(crate) breaking: bool,
+    /// What is left out of what is done to the machine once every claim held
+    /// (Q-187): nothing, unless told.
+    pub(crate) left_out: &'a [LeftOut],
     /// The devices' own files the prober stands on their networks as
     /// (Q-251).
     pub(crate) borrowed: &'a [Borrowed],
@@ -368,6 +374,7 @@ fn tested(
     }
     let root = crate::cache_root(asked.building.cache)?;
     let testd = crate::shipped_program(asked.testd, crate::TESTD)?;
+    let disturbing = Disturbance::chosen(asked.left_out);
     // The copy of its vault the image opens instead of the operator's, made
     // before anything that takes minutes: its passphrase is asked for.
     let shadow = match carried.vault {
@@ -403,11 +410,20 @@ fn tested(
             provider: provided.as_ref(),
         },
         memory: asked.memory,
+        disturbing: &disturbing,
     };
 
-    let (image_said, prober_said) = boot.booted(run, false, |image, prober| {
-        asked_by_both(output, &display, carried, run, image, prober)
-    })?;
+    let (image_said, prober_said, disturbed) =
+        boot.booted(run, false, |image, prober, providers| {
+            asked_by_both(
+                output,
+                (&display, &disturbing),
+                carried,
+                run,
+                (image, prober),
+                providers,
+            )
+        })?;
     let claims = report::answers(&carried.claims, &image_said, &prober_said, written);
     let failed = claims
         .iter()
@@ -440,28 +456,56 @@ fn tested(
             run.display()
         );
     }
+    came_back(output, &display, &disturbed, run)?;
     if asked.breaking {
-        let at = run.join("broken");
-        std::fs::create_dir_all(&at).with_context(|| format!("creating {}", at.display()))?;
-        let said = boot.booted(&at, true, |image, prober| {
-            broken_by(output, &display, carried, &at, image, prober)
-        })?;
-        let broken = report::every_broken(&said);
-        output.summary(&broken_summary(&display, &broken));
-        let wrong = broken
-            .iter()
-            .filter(|claim| matches!(claim.broken, Broken::Held(_) | Broken::Unmended(_)))
-            .count();
-        if wrong > 0 {
-            bail!(
-                "{wrong} of the claims about {display} that held were not shown able to fail; \
-                 what both machines said is kept in {}",
-                run.display()
-            );
-        }
+        broke(output, &boot, run)?;
     }
     std::fs::remove_dir_all(run)
         .with_context(|| format!("removing {}, which the test is done with", run.display()))
+}
+
+/// The breaking run (Q-239): the image booted once more, each claim that held
+/// broken, asked, mended and asked again; a failure where one held while
+/// broken or did not hold again.
+fn broke(output: &Output, boot: &Boot<'_>, run: &Path) -> Result<()> {
+    let display = boot.display;
+    let at = run.join("broken");
+    std::fs::create_dir_all(&at).with_context(|| format!("creating {}", at.display()))?;
+    let said = boot.booted(&at, true, |image, prober, _| {
+        broken_by(output, display, boot.carried, &at, image, prober)
+    })?;
+    let broken = report::every_broken(&said);
+    output.summary(&broken_summary(display, &broken));
+    let wrong = broken
+        .iter()
+        .filter(|claim| matches!(claim.broken, Broken::Held(_) | Broken::Unmended(_)))
+        .count();
+    if wrong > 0 {
+        bail!(
+            "{wrong} of the claims about {display} that held were not shown able to fail; what \
+             both machines said is kept in {}",
+            run.display()
+        );
+    }
+    Ok(())
+}
+
+/// What was done to the machine, said; and a failure where it did not come
+/// back whole from all of it.
+fn came_back(output: &Output, display: &str, disturbed: &[Disturbed], run: &Path) -> Result<()> {
+    if disturbed.is_empty() {
+        return Ok(());
+    }
+    output.summary(&disturbing::summary(display, disturbed));
+    let lost = disturbed.iter().filter(|done| !done.recovered()).count();
+    if lost > 0 {
+        bail!(
+            "{display} did not come back whole from {lost} of what was done to it; what both \
+             machines said is kept in {}",
+            run.display()
+        );
+    }
+    Ok(())
 }
 
 /// What the prober is handed beside what the image carries: from the keys
@@ -550,17 +594,24 @@ struct Boot<'a> {
     /// What the prober is handed from the keys directory.
     keys: Beside<'a>,
     memory: Option<u64>,
+    /// What is done to the machine once every claim held, in the first boot.
+    disturbing: &'a [Disturbance],
 }
 
 impl Boot<'_> {
     /// Boot the image -- made for a test, or one that breaks what it claims
     /// once it has answered -- beside the prober and the providers it dials,
-    /// their files in `at`, and wait for them as `waited` does.
+    /// their files in `at`, and wait for them as `waited` does, which is
+    /// handed the providers with the networks they are in front of.
     fn booted<T>(
         &self,
         at: &Path,
         breaking: bool,
-        waited: impl FnOnce(&qemu::Machine<'_>, Option<&qemu::Machine<'_>>) -> Result<T>,
+        waited: impl FnOnce(
+            &qemu::Machine<'_>,
+            Option<&qemu::Machine<'_>>,
+            &[(&str, &atomos_pppoe::Concentrator)],
+        ) -> Result<T>,
     ) -> Result<T> {
         let carried = self.carried;
         // An image that ships is tested as the image made from it for a test:
@@ -612,7 +663,9 @@ impl Boot<'_> {
             .with_context(|| format!("{}: the providers it dials", self.display))?;
         // On a run that breaks what the image claims, each machine has a line
         // to its daemon, which takes turns on it: the image breaking a claim,
-        // the prober asking it (docs/boot/testd.md, "Asked on its line").
+        // the prober asking it (docs/boot/testd.md, "Asked on its line"). And
+        // on one that disturbs it, the image is told on its line to answer
+        // again, or to reboot.
         let (image, prober) = machines(
             carried,
             at,
@@ -625,10 +678,20 @@ impl Boot<'_> {
                     self.keys,
                 )
             }),
-            (&providers, self.memory, breaking),
+            (
+                &providers,
+                self.memory,
+                breaking || !self.disturbing.is_empty(),
+            ),
         )
         .map_err(|why| anyhow!("{}: {why}", self.display))?;
-        let waited = waited(&image, prober.as_ref());
+        let dialed: Vec<(&str, &atomos_pppoe::Concentrator)> = carried
+            .providers
+            .iter()
+            .zip(&providers)
+            .map(|(provider, (_, concentrator))| (provider.network.as_str(), concentrator))
+            .collect();
+        let waited = waited(&image, prober.as_ref(), &dialed);
         // What each provider saw, beside what both machines said: why a
         // session did not come up is the provider's to say.
         for (index, (_, provider)) in providers.iter().enumerate() {
@@ -1046,12 +1109,12 @@ fn machines<'a>(
 /// where a daemon in it gives them, and the prober's.
 fn asked_by_both(
     output: &Output,
-    display: &str,
+    (display, disturbing): (&str, &[Disturbance]),
     carried: &Carried,
     run: &Path,
-    image: &qemu::Machine<'_>,
-    prober: Option<&qemu::Machine<'_>>,
-) -> Result<(String, String)> {
+    (image, prober): (&qemu::Machine<'_>, Option<&qemu::Machine<'_>>),
+    dialed: &[(&str, &atomos_pppoe::Concentrator)],
+) -> Result<(String, String, Vec<Disturbed>)> {
     let route = output.route(format!("Test {display}"));
     let standing = prober.map(|_| {
         route.add(format!(
@@ -1120,7 +1183,35 @@ fn asked_by_both(
         }
         _ => prober_said,
     };
-    Ok((image_said, prober_said))
+    // Disturbed once every claim held (Q-187): a machine whose claims did not
+    // all hold fails as it is, and disturbing it would say nothing more.
+    let failed = |said: &str, prefix: &str| {
+        said.lines()
+            .filter_map(|line| report::answered(line, prefix))
+            .any(|claim| matches!(claim.answer, Answer::Failed(_)))
+    };
+    let disturbed = if disturbing.is_empty()
+        || failed(&image_said, "TESTD ")
+        || failed(&prober_said, "TESTD probed ")
+    {
+        Vec::new()
+    } else {
+        let mut held = report::held(&image_said, "TESTD ");
+        held.extend(report::held(&prober_said, "TESTD probed "));
+        disturbing::disturbed(
+            output,
+            display,
+            &mut Machines {
+                image: &mut running,
+                cards: image.cards.len(),
+                prober: prober_running.as_mut(),
+                dialed,
+            },
+            &held,
+            disturbing,
+        )?
+    };
+    Ok((image_said, prober_said, disturbed))
 }
 
 /// The step that asks the operator's tests the image leaves to the prober,
@@ -1577,6 +1668,10 @@ fn prober(
 ) -> Result<(PathBuf, Vec<u8>)> {
     let at = root.join("prober");
     std::fs::create_dir_all(&at).with_context(|| format!("creating {}", at.display()))?;
+    // Held until the prober's test image is made from its disk.
+    let _taken = taken(&at.join("prober.lock"), || {
+        output.note("another test is building the prober on this cache; waiting for it");
+    })?;
     let config = at.join("prober.atomos.yaml");
     if std::fs::read_to_string(&config).ok().as_deref() != Some(PROBER) {
         std::fs::write(&config, PROBER).with_context(|| {
@@ -1607,6 +1702,31 @@ fn prober(
     let shipped = read::image(&disk)?;
     let fitted = fitted_for_a_test(root, &shipped.uki, testd)?;
     Ok((disk, fitted))
+}
+
+/// The lock at `path`, taken: two tests on one cache build the prober into the
+/// same files, and each would put the other's half-written disk in place.
+/// `waiting` is called once when another test has it, which this one waits
+/// for -- as long as its build takes, and not silently.
+fn taken(path: &Path, waiting: impl FnOnce()) -> Result<std::fs::File> {
+    let file = std::fs::OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .open(path)
+        .with_context(|| format!("opening {}", path.display()))?;
+    match file.try_lock() {
+        Ok(()) => {}
+        Err(std::fs::TryLockError::WouldBlock) => {
+            waiting();
+            file.lock()
+                .with_context(|| format!("waiting for {}", path.display()))?;
+        }
+        Err(std::fs::TryLockError::Error(error)) => {
+            return Err(error).with_context(|| format!("locking {}", path.display()));
+        }
+    }
+    Ok(file)
 }
 
 /// `text` written to `file` whole or not at all: a report cut short by a full
@@ -1689,8 +1809,13 @@ fn fitted_for_a_test(root: &Path, shipped: &[u8], testd: &[u8]) -> Result<Vec<u8
     )
     .context("making the image a test boots from the one that ships")?;
     // Whole or not at all: a test image cut short by a full disk would be
-    // taken for one the next time.
-    let partial = directory.join(format!("{digest}-{daemon}.efi.partial"));
+    // taken for one the next time. Its partial file is this process's own: a
+    // test of the same image on the same cache writes the same bytes, and
+    // either's rename leaves them whole.
+    let partial = directory.join(format!(
+        "{digest}-{daemon}.efi.{}.partial",
+        std::process::id()
+    ));
     std::fs::write(&partial, &fitted)
         .and_then(|()| std::fs::rename(&partial, &path))
         .with_context(|| format!("keeping the test image in {}", path.display()))?;
@@ -1838,9 +1963,10 @@ mod tests {
     use atomos_output::Summary;
 
     use std::path::Path;
+    use std::time::Duration;
 
     use super::{
-        Borrowed, Report, a_configuration, devices, instance_root, logins, summary, testable,
+        Borrowed, Report, a_configuration, devices, instance_root, logins, summary, taken, testable,
     };
 
     #[test]
@@ -2119,5 +2245,37 @@ mod tests {
         );
         assert_eq!(logins(None).expect("nothing to read"), None);
         let _ = std::fs::remove_dir_all(keys);
+    }
+
+    #[test]
+    fn a_second_test_waits_for_the_prober_the_first_is_building_and_says_so() {
+        let at = std::env::temp_dir().join(format!("atomos-prober-lock-{}", std::process::id()));
+        std::fs::create_dir_all(&at).expect("a directory");
+        let lock = at.join("prober.lock");
+        let first = taken(&lock, || panic!("nobody had it")).expect("taken");
+        let (told, heard) = std::sync::mpsc::channel();
+        let second = std::thread::spawn({
+            let lock = lock.clone();
+            move || {
+                let waited = std::cell::Cell::new(false);
+                let held = taken(&lock, || waited.set(true)).expect("taken after the first");
+                told.send(()).expect("heard");
+                drop(held);
+                waited.get()
+            }
+        });
+        assert!(
+            heard.recv_timeout(Duration::from_millis(300)).is_err(),
+            "the second took it while the first held it"
+        );
+        drop(first);
+        heard
+            .recv_timeout(Duration::from_secs(10))
+            .expect("the second took it once the first let go");
+        assert!(
+            second.join().expect("joined"),
+            "the second waited without saying so"
+        );
+        let _ = std::fs::remove_dir_all(at);
     }
 }

@@ -22,7 +22,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
-use anyhow::{Context as _, Result, bail};
+use anyhow::{Context as _, Result, anyhow, bail};
 use secrecy::{ExposeSecret as _, SecretBox};
 
 /// QEMU, where Debian's `qemu-system-x86` installs it.
@@ -190,6 +190,8 @@ pub(crate) struct Running {
     guest: Child,
     serial: PathBuf,
     errors: PathBuf,
+    /// Its hypervisor's socket.
+    qmp: PathBuf,
     typing: Option<Typing>,
     /// The line to its daemon, where it has one: its socket, connected the
     /// first time something is said on it.
@@ -210,11 +212,12 @@ impl Machine<'_> {
         let socket = at.join(format!("{}.serial.sock", self.name));
         let asked = at.join(format!("{}.asked.sock", self.name));
         let errors = at.join(format!("{}.qemu.log", self.name));
+        let qmp = at.join(format!("{}.qmp.sock", self.name));
         let said =
             File::create(&errors).with_context(|| format!("creating {}", errors.display()))?;
         let guest = Command::new(QEMU)
             .args(MACHINE)
-            .args(self.arguments(&variables, (&serial, &socket), &asked))
+            .args(self.arguments(&variables, (&serial, &socket), (&asked, &qmp)))
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(said)
@@ -225,6 +228,7 @@ impl Machine<'_> {
             guest,
             serial,
             errors,
+            qmp,
             typing: match self.vault {
                 Some(Opened::Typed(line)) => Some(Typing {
                     socket,
@@ -245,7 +249,7 @@ impl Machine<'_> {
         &self,
         variables: &Path,
         (serial, socket): (&Path, &Path),
-        asked: &Path,
+        (asked, qmp): (&Path, &Path),
     ) -> Vec<String> {
         let line = match self.vault {
             Some(Opened::Typed(_)) => format!(
@@ -258,6 +262,10 @@ impl Machine<'_> {
         let mut arguments = vec![
             "-m".to_owned(),
             self.memory.to_string(),
+            // Its hypervisor, which a disturbance asks (Q-187): its cables,
+            // its reset button, what a reboot does.
+            "-qmp".to_owned(),
+            format!("unix:{},server=on,wait=off", quoted(qmp)),
             "-drive".to_owned(),
             format!("if=pflash,format=raw,unit=0,readonly=on,file={FIRMWARE}"),
             "-drive".to_owned(),
@@ -372,6 +380,36 @@ impl Running {
         typing.answered = asked;
         typing.asked = None;
         Ok(())
+    }
+
+    /// Pull the cable of its card `index` out, or plug it back in.
+    ///
+    /// # Errors
+    ///
+    /// When its hypervisor cannot be asked.
+    pub(crate) fn cable(&self, index: usize, plugged: bool) -> Result<()> {
+        atomos_testkit::monitor::cable(&self.qmp, &format!("card{index}"), plugged)
+            .map_err(|why| anyhow!("{}: {why}", self.name))
+    }
+
+    /// Press its reset button: started again at once, nothing shut down.
+    ///
+    /// # Errors
+    ///
+    /// When its hypervisor cannot be asked.
+    pub(crate) fn reset(&self) -> Result<()> {
+        atomos_testkit::monitor::reset(&self.qmp).map_err(|why| anyhow!("{}: {why}", self.name))
+    }
+
+    /// Have a reboot it asks for start it again in place, or end it, as it
+    /// does unless told.
+    ///
+    /// # Errors
+    ///
+    /// When its hypervisor cannot be asked.
+    pub(crate) fn reboots_in_place(&self, in_place: bool) -> Result<()> {
+        atomos_testkit::monitor::reboots_in_place(&self.qmp, in_place)
+            .map_err(|why| anyhow!("{}: {why}", self.name))
     }
 
     /// Say `line` to its daemon, and wait until it says a line `answered`
@@ -544,9 +582,16 @@ mod tests {
                     Path::new("/run/gw.serial.log"),
                     Path::new("/run/gw.serial.sock"),
                 ),
-                Path::new("/run/gw.asked.sock"),
+                (
+                    Path::new("/run/gw.asked.sock"),
+                    Path::new("/run/gw.qmp.sock"),
+                ),
             )
             .join(" ");
+        assert!(
+            arguments.contains("-qmp unix:/run/gw.qmp.sock,server=on,wait=off"),
+            "its hypervisor, which a disturbance asks: {arguments}"
+        );
         assert!(
             arguments.contains("if=none,id=disk,format=qcow2,snapshot=on,file=/images/gw,,1.qcow2"),
             "{arguments}"
@@ -608,7 +653,10 @@ mod tests {
                         Path::new("/run/gw.serial.log"),
                         Path::new("/run/gw.serial.sock"),
                     ),
-                    Path::new("/run/gw.asked.sock"),
+                    (
+                        Path::new("/run/gw.asked.sock"),
+                        Path::new("/run/gw.qmp.sock"),
+                    ),
                 )
                 .join(" ")
         };
@@ -649,6 +697,7 @@ mod tests {
                 .expect("sleep runs"),
             serial: at.join("serial.log"),
             errors: at.join("qemu.log"),
+            qmp: at.join("qmp.sock"),
             typing: Some(Typing {
                 socket,
                 stream: None,
@@ -731,6 +780,7 @@ mod tests {
                 .expect("sleep runs"),
             serial,
             errors: at.join("qemu.log"),
+            qmp: at.join("qmp.sock"),
             typing: None,
             asked: Some((socket, None)),
         };

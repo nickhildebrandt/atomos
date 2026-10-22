@@ -340,6 +340,21 @@ fn a_step_without_what_it_needs_is_refused_rather_than_guessed_at() {
         panic!("a backend step that does not say whether there is a WLAN should be refused");
     };
     assert!(error.to_string().contains("wireless"), "{error}");
+
+    // Nor which networks keep their addresses while their cables are out:
+    // left out, a served network's resolver could be gone after a cable was
+    // pulled (measurement 0058).
+    let Err(error) = atomos_modules::networks::Networks.run(
+        &Step::new("networks", "let NetworkManager own the interfaces")
+            .with("backend", "networkmanager")
+            .with("resolution", "whoever answers")
+            .with("dials", "nothing")
+            .with("wireless", "none"),
+        &mut build,
+    ) else {
+        panic!("a backend step that does not say which addresses are written should be refused");
+    };
+    assert!(error.to_string().contains("addresses written"), "{error}");
 }
 
 #[test]

@@ -194,6 +194,40 @@ fn the_plan_shows_the_beginning_of_each_key() {
 }
 
 #[test]
+fn a_disturbance_left_out_of_a_build_that_tests_nothing_is_refused_and_one_unknown_too() {
+    // --leave-out says what a test leaves out: a build that is not tested
+    // has nothing to leave out, and a word that is no disturbance is a typo
+    // that would leave out nothing.
+    let out = atomos()
+        .args([
+            "build",
+            "../../examples/runner.atomos.yaml",
+            "--leave-out",
+            "cables",
+        ])
+        .output()
+        .expect("run");
+    assert!(!out.status.success());
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(stderr.contains("--test"), "{stderr}");
+
+    let out = atomos()
+        .args([
+            "test",
+            "../../examples/runner.atomos.yaml",
+            "--leave-out",
+            "cable",
+        ])
+        .output()
+        .expect("run");
+    assert!(!out.status.success());
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    for known in ["disturbing", "cables", "reset", "reboot"] {
+        assert!(stderr.contains(known), "{known}: {stderr}");
+    }
+}
+
+#[test]
 fn a_daemon_named_for_an_image_that_carries_none_is_refused() {
     // --testd without --test used to be ignored: an image without the daemon,
     // built for somebody who named one.
