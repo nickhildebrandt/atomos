@@ -741,7 +741,9 @@ machine runs.
   while, presses the reset button and reboots the machine cleanly, once
   every claim held, each by default where the machine depends on it and
   followed by every claim asked again on both machines; `--leave-out`
-  leaves out all or one ([disturbing it](../cli.md#disturbing-it)). A full
+  leaves out all or one ([disturbing it](../cli.md#disturbing-it)), and
+  claims too: an id, a kind or a family, which neither machine asks
+  ([leaving out what it asks](../cli.md#leaving-out-what-it-asks)). A full
   disk waits for Q-265.
   The cables found their first fault at once: a served network's resolver
   that did not answer again, as its address went with the carrier and dnsmasq

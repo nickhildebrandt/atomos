@@ -514,6 +514,9 @@ pub(crate) struct Handed {
     /// the operator logs in with them (Q-159): an account and its key a
     /// line, the key escaped as the claims are; empty where it made none.
     pub(crate) logins: String,
+    /// The claims the run leaves out (Q-187), a claim's id a line: empty
+    /// where it leaves out none.
+    pub(crate) left_out: String,
 }
 
 /// What the prober was handed, if it was handed anything. The world may be
@@ -536,6 +539,7 @@ pub(crate) fn handed() -> Option<Handed> {
         devices: read("devices").unwrap_or_default(),
         provider: read("provider").unwrap_or_default(),
         logins: read("logins").unwrap_or_default(),
+        left_out: read("left-out").unwrap_or_default(),
     })
 }
 
@@ -3439,7 +3443,8 @@ fn said_served(word: &str, service: Service, done: Result<usize, String>) {
 /// then stay there, the world the machine asks, until stopped: asked again on
 /// its line, where it has one. False where it could not stand on them.
 pub(crate) fn run_handed(handed: &Handed) -> bool {
-    let (claims, _) = crate::claim::read(&handed.claims);
+    let (mut claims, _) = crate::claim::read(&handed.claims);
+    crate::claim::leave_out(&mut claims, &handed.left_out);
     let prober = networks(&handed.networks)
         .and_then(|networks| Ok((networks, wires(&handed.wires)?, world(&handed.world)?)))
         .and_then(|(networks, wires, beyond)| {

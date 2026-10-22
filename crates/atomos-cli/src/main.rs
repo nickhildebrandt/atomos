@@ -169,9 +169,8 @@ enum Command {
         #[arg(long, value_name = "FORMAT=FILE", requires = "for_a_test")]
         report: Option<testing::Report>,
 
-        /// What the test leaves out of what it does to the machine once
-        /// every claim held, as `atomos test` is told it. Refused without
-        /// `--test`.
+        /// What the test leaves out -- a disturbance, or claims -- as
+        /// `atomos test` is told it. Refused without `--test`.
         #[arg(long = "leave-out", value_name = "WHAT", requires = "for_a_test")]
         leave_out: Vec<testing::LeftOut>,
 
@@ -790,10 +789,11 @@ struct TestArguments {
     breaking: bool,
 
     /// Leave out what the test does to the machine once every claim held
-    /// (Q-187): every cable pulled out and plugged back, its reset button,
-    /// a clean reboot -- each followed by every claim asked again, which has
-    /// to hold. `disturbing` leaves out all of them, `cables`, `reset` and
-    /// `reboot` one each; given again for each.
+    /// (Q-187) -- `disturbing`, all of it, or one of `cables`, `provider`,
+    /// `dhcp`, `dns`, `reset` and `reboot` -- or claims, which neither
+    /// machine asks: one by its id (`tests:nightly-check`), or every claim
+    /// whose id begins so where it ends in `:` or `/` (`sites:audited/`).
+    /// Given again for each.
     #[arg(long = "leave-out", value_name = "WHAT")]
     leave_out: Vec<testing::LeftOut>,
 

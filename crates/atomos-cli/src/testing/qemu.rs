@@ -125,6 +125,10 @@ pub(crate) struct Machine<'a> {
     pub(crate) started_from: Option<Start<'a>>,
     /// How the vault it opens at boot is opened, where it has one.
     pub(crate) vault: Option<Opened<'a>>,
+    /// Files of systemd's credentials handed to it through its firmware,
+    /// each `io.systemd.credential:<name>=<value>`: systemd keeps them under
+    /// `/run/credentials/@system` (the claims a run leaves out, Q-187).
+    pub(crate) credentials: Vec<PathBuf>,
     /// The slot of the line to its daemon, where it has one: a port of
     /// QEMU's virtio console the daemon is asked on (docs/boot/testd.md,
     /// "Asked on its line").
@@ -327,6 +331,12 @@ impl Machine<'_> {
             ]);
         }
         if let Some(Opened::Credential(file)) = self.vault {
+            arguments.extend([
+                "-smbios".to_owned(),
+                format!("type=11,path={}", quoted(file)),
+            ]);
+        }
+        for file in &self.credentials {
             arguments.extend([
                 "-smbios".to_owned(),
                 format!("type=11,path={}", quoted(file)),
@@ -573,6 +583,7 @@ mod tests {
                 slot: 0x1f,
             }),
             vault: None,
+            credentials: Vec::new(),
             asked: Some(0x1e),
         };
         let arguments = machine
@@ -643,6 +654,7 @@ mod tests {
             handed: Vec::new(),
             started_from: None,
             vault: Some(vault),
+            credentials: Vec::new(),
             asked: None,
         };
         let arguments = |vault| {
@@ -660,6 +672,30 @@ mod tests {
                 )
                 .join(" ")
         };
+        // And a credential of the run's own beside it: the claims left out
+        // (Q-187), from a file as well.
+        let mut leaving = machine(Opened::Credential(Path::new("/run/vault.credential")));
+        leaving.credentials = vec![std::path::PathBuf::from("/run/left-out.credential")];
+        let both = leaving
+            .arguments(
+                Path::new("/run/gw.vars.fd"),
+                (
+                    Path::new("/run/gw.serial.log"),
+                    Path::new("/run/gw.serial.sock"),
+                ),
+                (
+                    Path::new("/run/gw.asked.sock"),
+                    Path::new("/run/gw.qmp.sock"),
+                ),
+            )
+            .join(" ");
+        assert!(
+            both.contains(
+                "-smbios type=11,path=/run/vault.credential -smbios \
+                 type=11,path=/run/left-out.credential"
+            ),
+            "{both}"
+        );
         // The passphrase in a file only this user reads, never on the
         // command line every user of the machine can.
         let credited = arguments(Opened::Credential(Path::new("/run/vault.credential")));

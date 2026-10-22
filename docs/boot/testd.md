@@ -118,6 +118,12 @@ a carriage return is part of the field it is in.
 | `tree-matches-source` | path, source, `dotfiles` or `no-dotfiles` |
 | `artefact` | kind |
 
+**A claim the run leaves out is not asked** (Q-187). `atomos test` hands
+the machine the ids of the claims `--leave-out` left out, a line each, as the
+system credential `atomos.left-out`, which systemd keeps in
+`/run/credentials/@system`: the daemon drops each before it asks anything,
+and says nothing of it. The run reports it as left out.
+
 **A machine is given time to settle.** A claim about what the machine *does* —
 level three or four — that fails is asked again, once a second, until
 ninety seconds after its round started; one about a file is asked once. A
@@ -454,9 +460,9 @@ where the machine expects anything of it, `zone`, the world's names, and
 directory (Q-198), `devices`, the files of the devices it joins as, where
 the build wrote any there (Q-159), `logins`, the private halves of the SSH
 keys the build made the accounts, an account and its key a line, escaped as
-a claim's field (Q-159), and `provider`, the terms of the provider
+a claim's field (Q-159), `provider`, the terms of the provider
 the machine keeps its domain with, its secret among them, where it keeps one
-(Q-135) — the
+(Q-135), and `left-out`, the claims the run leaves out (Q-187) — the
 daemon is [the prober](../planning/the-prober.md) as well, started by [`atomos
 test`](../cli.md#atomos-test-file) or by an acceptance test: after its own
 machine's report it stands on every wire, says so, and answers the kinds the

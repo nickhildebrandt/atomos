@@ -805,6 +805,24 @@ out: `--leave-out disturbing` leaves out all of them, `--leave-out` and a
 disturbance's word one each, given again for each. A machine whose claims
 did not all hold the first time is not disturbed: it fails as it is.
 
+### Leaving out what it asks
+
+`--leave-out` also takes claims (Q-187) — anything with a colon in it, as
+every claim's id has one: `tests:nightly-check`, one claim by its id, or
+every claim whose id begins so where it ends in `:` or `/` — `sites:`, a
+kind, `sites:audited/`, a family, the audits of every site, which are the
+slow ones. Neither machine asks a claim left out: the image is handed their
+ids as a system credential, `atomos.left-out`, which its daemon reads before
+it asks anything, and the prober as a file beside its claims. The summary
+lists each under **Not asked**, saying which `--leave-out` left it out, and a
+claim left out is never one that failed. One that leaves out none of the
+claims the image makes is refused before anything boots: a mistyped id would
+leave out nothing.
+
+```text
+atomos test gw.qcow2 --leave-out sites:audited/ --leave-out tests:nightly-check
+```
+
 ### Breaking what it claims
 
 With `--break`, once every claim held, the image is booted a second time to
@@ -886,7 +904,7 @@ that is removed.
 | `--init <file>`, `--testd <file>` | The init the prober is built with, and the daemon laid over it and over the image; beside this program when not said |
 | `--report junit=<file>` | JUnit's XML of every claim and its answer, for a CI to read |
 | `--break` | Once every claim held, boot the image again and [break each](#breaking-what-it-claims) |
-| `--leave-out <what>` | Leave out what is [done to the machine](#disturbing-it) once every claim held: `disturbing`, all of it; `cables`, `provider`, `dhcp`, `dns`, `reset` or `reboot`, one each. Given again for each |
+| `--leave-out <what>` | Leave out what is [done to the machine](#disturbing-it) once every claim held: `disturbing`, all of it; `cables`, `provider`, `dhcp`, `dns`, `reset` or `reboot`, one each. Or [claims](#leaving-out-what-it-asks), which neither machine asks: an id, or every claim it begins where it ends in `:` or `/`. Given again for each |
 | `--vault <file>` | For an image whose vault opens at boot: the vault it was built with, of which the test opens a copy (Q-170) |
 | `--keys <dir>` | The keys directory: for a configuration, the one its build keeps its material in, beside it unless said; for an image, the one it was built with. The instance's root there, `ca-root.crt`, is handed to the prober, which asks every site of the internal CA's by it, as a device given it does (Q-198), and so are the files the build wrote there for its devices, `wireguard/<peer>/<network>.conf`, which it joins as, and the keys it made the accounts, `ssh-<account>`, which it logs in with (Q-159); without them those claims are not asked, and the summary says why |
 | `--peer <network>/<name>=<file>` | A device's own file, as wg-quick reads it, which the prober stands on that network as instead of the test's own device there (Q-251): its key has to be the one the image lets in for that device, at the address it lets it in at, or the test is refused before anything boots. Given again for each device; and the keys directory need not hold anything for that network |

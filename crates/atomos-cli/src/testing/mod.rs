@@ -11,6 +11,7 @@
 //! refuses before the prober is built, which on a first run takes minutes.
 
 mod disturbing;
+mod leaving;
 mod plan;
 mod qemu;
 mod report;
@@ -29,8 +30,8 @@ use atomos_image::uki::{self, Section};
 use atomos_output::{Outcome, Output, Summary};
 use secrecy::{ExposeSecret as _, SecretBox};
 
-pub(crate) use self::disturbing::LeftOut;
 use self::disturbing::{Disturbance, Disturbed, Machines};
+pub(crate) use self::leaving::LeftOut;
 use self::report::{Answer, Broken, BrokenClaim, Claim};
 use crate::build::Afterwards;
 use crate::{Wanted, Where};
@@ -382,6 +383,7 @@ fn tested(
     let root = crate::cache_root(asked.building.cache)?;
     let testd = crate::shipped_program(asked.testd, crate::TESTD)?;
     let disturbing = Disturbance::chosen(asked.left_out, carried.world());
+    let (left, left_ids) = left_out(asked.left_out, carried, &display)?;
     // The copy of its vault the image opens instead of the operator's, made
     // before anything that takes minutes: its passphrase is asked for.
     let shadow = match carried.vault {
@@ -415,6 +417,7 @@ fn tested(
             devices: devices.as_deref(),
             logins: logins.as_deref(),
             provider: provided.as_ref(),
+            left_out: (!left_ids.is_empty()).then_some(left_ids.as_str()),
         },
         memory: asked.memory,
         disturbing: &disturbing,
@@ -431,7 +434,8 @@ fn tested(
                 providers,
             )
         })?;
-    let claims = report::answers(&carried.claims, &image_said, &prober_said, written);
+    let said = (image_said.as_str(), prober_said.as_str());
+    let claims = report::answers(&carried.claims, said, written, &left);
     let failed = claims
         .iter()
         .filter(|claim| matches!(claim.answer, Answer::Failed(_)))
@@ -469,6 +473,25 @@ fn tested(
     }
     std::fs::remove_dir_all(run)
         .with_context(|| format!("removing {}, which the test is done with", run.display()))
+}
+
+/// The claims `left_out` leaves out of what `carried` claims (Q-187), each
+/// by its id with the `--leave-out` that left it out -- which the report
+/// says -- and their ids, a line each, as both machines are handed them,
+/// which do not ask them.
+fn left_out(
+    left_out: &[LeftOut],
+    carried: &Carried,
+    display: &str,
+) -> Result<(BTreeMap<String, String>, String)> {
+    let left = leaving::left_claims(left_out, &carried.claims)
+        .map_err(|why| anyhow!("{display}: {why}"))?;
+    let ids = left.keys().fold(String::new(), |mut ids, id| {
+        ids.push_str(id);
+        ids.push('\n');
+        ids
+    });
+    Ok((left, ids))
 }
 
 /// The breaking run (Q-239): the image booted once more, each claim that held
@@ -527,6 +550,9 @@ struct Beside<'a> {
     devices: Option<&'a str>,
     logins: Option<&'a str>,
     provider: Option<&'a atomos_engine::world::Provided>,
+    /// The claims the run leaves out, an id a line -- handed to both
+    /// machines.
+    left_out: Option<&'a str>,
 }
 
 /// The keys the build made the accounts it lets in over SSH, from the keys
@@ -673,10 +699,26 @@ impl Boot<'_> {
         // the prober asking it (docs/boot/testd.md, "Asked on its line"). And
         // on one that disturbs it, the image is told on its line to answer
         // again, or to reboot.
+        // The claims left out, as a system credential of the image's, which
+        // its daemon reads before it asks anything.
+        let credentials = self
+            .keys
+            .left_out
+            .map(|left| {
+                let file = at.join("left-out.credential");
+                std::fs::write(
+                    &file,
+                    format!("io.systemd.credential:atomos.left-out={left}"),
+                )
+                .with_context(|| format!("writing {}", file.display()))
+                .map(|()| vec![file])
+            })
+            .transpose()?
+            .unwrap_or_default();
         let (image, prober) = machines(
             carried,
             at,
-            (&disk, started_from.as_deref(), opened),
+            (&disk, started_from.as_deref(), opened, credentials),
             prober.as_ref().map(|(disk, started_from)| {
                 (
                     disk.as_path(),
@@ -1015,7 +1057,12 @@ fn providers(
 fn machines<'a>(
     carried: &'a Carried,
     run: &Path,
-    (disk, started_from, vault): (&'a Path, Option<&'a Path>, Option<qemu::Opened<'a>>),
+    (disk, started_from, vault, credentials): (
+        &'a Path,
+        Option<&'a Path>,
+        Option<qemu::Opened<'a>>,
+        Vec<PathBuf>,
+    ),
     prober: Option<(&'a Path, &'a Path, &str, Beside<'_>)>,
     (providers, memory, asked): (&[(usize, atomos_pppoe::Concentrator)], Option<u64>, bool),
 ) -> Result<(qemu::Machine<'a>, Option<qemu::Machine<'a>>)> {
@@ -1061,6 +1108,7 @@ fn machines<'a>(
         handed: Vec::new(),
         started_from,
         vault,
+        credentials,
         asked: asked
             .then(|| {
                 let disks = [Some(disk_slot), started_from.map(|start| start.slot)];
@@ -1097,6 +1145,7 @@ fn machines<'a>(
                 slot: plan::start_slot(&[], PROBER_DISK_SLOT).map_err(|why| anyhow!(why))?,
             }),
             vault: None,
+            credentials: Vec::new(),
             // Always: the operator's tests are asked on it once the image
             // has answered (Q-186), and every claim it asks while the image
             // breaks it.
@@ -1869,6 +1918,7 @@ fn handed(
         keys.provider
             .map(|provided| ("provider", provided.terms.clone())),
     )
+    .chain(keys.left_out.map(|left| ("left-out", left.to_owned())))
     .map(|(name, text)| {
         let file = run.join(name);
         std::fs::write(&file, text).with_context(|| format!("writing {}", file.display()))?;

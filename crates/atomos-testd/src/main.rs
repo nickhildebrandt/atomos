@@ -47,6 +47,11 @@ use std::process::ExitCode;
 /// Where the build puts the claims.
 const CLAIMS: &str = "/usr/lib/atomos/expectations";
 
+/// The claims a run leaves out (Q-187), a claim's id a line: the system
+/// credential `atomos test` hands the machine through its firmware, which
+/// systemd keeps here.
+const LEFT_OUT: &str = "/run/credentials/@system/atomos.left-out";
+
 /// How long a machine is given to settle: a claim about what it does that
 /// fails is asked again, once a second, until this long after its round
 /// started. A machine that was just started is still arriving -- a lease on
@@ -93,7 +98,11 @@ fn main() -> ExitCode {
         return ExitCode::FAILURE;
     };
 
-    let (claims, unreadable) = claim::read(&contents);
+    let (mut claims, unreadable) = claim::read(&contents);
+    claim::leave_out(
+        &mut claims,
+        &std::fs::read_to_string(LEFT_OUT).unwrap_or_default(),
+    );
     // The test's own devices in the machine's tunnels, before anything is
     // asked through them (Q-251).
     tunnels::keep();

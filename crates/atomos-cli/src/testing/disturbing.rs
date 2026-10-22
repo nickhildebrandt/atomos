@@ -14,28 +14,10 @@ use std::time::Duration;
 use anyhow::Result;
 use atomos_output::{Output, Summary};
 
+use super::leaving::LeftOut;
 use super::plan::World;
 use super::qemu::Running;
 use super::report;
-
-/// What a run is told to leave out of what it does to the machine.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, clap::ValueEnum)]
-pub(crate) enum LeftOut {
-    /// Every disturbance.
-    Disturbing,
-    /// Its cables pulled out and plugged back.
-    Cables,
-    /// Its provider hanging up, its line dead.
-    Provider,
-    /// DHCP gone.
-    Dhcp,
-    /// The world's resolvers gone.
-    Dns,
-    /// Its reset button.
-    Reset,
-    /// A clean reboot.
-    Reboot,
-}
 
 /// One thing done to a machine, in the order they are done.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

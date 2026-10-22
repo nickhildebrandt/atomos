@@ -3533,6 +3533,58 @@ fn atomos_test_stands_a_provider_in_front_of_a_network_the_image_dials() {
 /// A machine that runs a container and a pod, each a site.
 const BOXES_CONFIGURATION: &str = "tests/fixtures/boxes.atomos.yaml";
 
+/// What the containers' router is claimed to do and was answered as doing.
+const BOXES_HELD: &[&str] = &[
+    "containers:runs/whoami",
+    "containers:baked/whoami",
+    "containers:address/whoami",
+    "containers:resolver/whoami",
+    "containers:ids/whoami",
+    "containers:runs/wikiweb",
+    "containers:in_pod/wikiweb",
+    "containers:ids/wikiweb",
+    "pods:runs/wiki",
+    "containers:address/wiki",
+    "containers:bridge/pods",
+    "containers:fetched_nothing",
+    "containers:no_dhcp_proxy",
+    "containers:known_as/whoami",
+    "containers:given/whoami",
+    "postgres:connects/whoami/notes",
+    "postgres:writes/whoami/notes",
+    "containers:known_as/wikiweb",
+    "containers:given/wikiweb",
+    "postgres:connects/wikiweb/notes",
+    "postgres:reads/wikiweb/notes",
+    "containers:reachable/whoami/from/office",
+    "containers:runs/echo",
+    "containers:reachable/echo/from/wan",
+    "containers:closed/whoami/from/wan",
+    "containers:reachable/wiki/from/office",
+    "sites:serves/whoami",
+    "sites:serves/wiki",
+    "hardening:confined/whoami.service",
+    "hardening:confined/wikiweb.service",
+    "hardening:confined/wiki-pod.service",
+    "tests:the-page",
+    "tests:the-pod-s-page",
+];
+
+/// That `atomos test` said each of `claims` was left out by `selector`, and
+/// asked none of them.
+fn left_out(said: &str, selector: &str, claims: &[&str]) {
+    for claim in claims {
+        assert!(
+            said.contains(claim) && said.contains(&format!("left out: --leave-out {selector}")),
+            "{claim} was not left out:\n{said}"
+        );
+        assert!(
+            !said.contains(&format!("\u{2713} {claim} [")),
+            "{claim} was asked:\n{said}"
+        );
+    }
+}
+
 #[test]
 fn a_machine_runs_its_containers_from_the_images_its_build_baked() {
     // Q-142, Q-218, Q-259: the image fetched by the build and baked in, root's
@@ -3550,45 +3602,41 @@ fn a_machine_runs_its_containers_from_the_images_its_build_baked() {
     );
     // The internal CA's root, which each site is served from.
     atomos_typed(&["vault".as_ref(), "ca".as_ref(), named], &[PASSPHRASE]);
-    let (said, passed) =
-        atomos_test_told(&configuration, &at, &["--yes", "--break"], &[PASSPHRASE]);
+    // The sites' audits left out (Q-187): half a minute of testssl.sh's each,
+    // in every round after every disturbance, of the TLS Caddy serves every
+    // site with -- which the vaulted machine's test audits in each of its.
+    // And the microcode's claims, which the machine answers itself and every
+    // other test asks: left out of what its own daemon asks too.
+    let (said, passed) = atomos_test_told(
+        &configuration,
+        &at,
+        &[
+            "--yes",
+            "--break",
+            "--leave-out",
+            "sites:audited/",
+            "--leave-out",
+            "base:microcode/",
+        ],
+        &[PASSPHRASE],
+    );
     assert!(passed, "the claims did not all hold:\n{said}");
     assert!(said.contains("Breaking passed"), "{said}");
-    for claim in [
-        "containers:runs/whoami",
-        "containers:baked/whoami",
-        "containers:address/whoami",
-        "containers:resolver/whoami",
-        "containers:ids/whoami",
-        "containers:runs/wikiweb",
-        "containers:in_pod/wikiweb",
-        "containers:ids/wikiweb",
-        "pods:runs/wiki",
-        "containers:address/wiki",
-        "containers:bridge/pods",
-        "containers:fetched_nothing",
-        "containers:no_dhcp_proxy",
-        "containers:known_as/whoami",
-        "containers:given/whoami",
-        "postgres:connects/whoami/notes",
-        "postgres:writes/whoami/notes",
-        "containers:known_as/wikiweb",
-        "containers:given/wikiweb",
-        "postgres:connects/wikiweb/notes",
-        "postgres:reads/wikiweb/notes",
-        "containers:reachable/whoami/from/office",
-        "containers:runs/echo",
-        "containers:reachable/echo/from/wan",
-        "containers:closed/whoami/from/wan",
-        "containers:reachable/wiki/from/office",
-        "sites:serves/whoami",
-        "sites:serves/wiki",
-        "hardening:confined/whoami.service",
-        "hardening:confined/wikiweb.service",
-        "hardening:confined/wiki-pod.service",
-        "tests:the-page",
-        "tests:the-pod-s-page",
-    ] {
+    assert!(said.contains("Disturbing passed"), "{said}");
+    left_out(
+        &said,
+        "sites:audited/",
+        &[
+            "sites:audited/whoami/from/office",
+            "sites:audited/wiki/from/office",
+        ],
+    );
+    left_out(
+        &said,
+        "base:microcode/",
+        &["base:microcode/intel", "base:microcode/amd"],
+    );
+    for claim in BOXES_HELD {
         assert!(
             said.contains(&format!("\u{2713} {claim} [")),
             "{claim} was not answered:\n{said}"

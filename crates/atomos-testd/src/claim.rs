@@ -52,6 +52,14 @@ pub(crate) struct Unreadable {
     pub(crate) why: String,
 }
 
+/// `claims` without those the run left out (Q-187): `ids`, a claim's id a
+/// line, as `atomos test` hands them -- each neither asked nor answered,
+/// which the run reports as left out.
+pub(crate) fn leave_out(claims: &mut Vec<Claim>, ids: &str) {
+    let left: Vec<&str> = ids.lines().collect();
+    claims.retain(|claim| !left.contains(&claim.id.as_str()));
+}
+
 /// Every claim in the file, and every line that is not one.
 ///
 /// A file with a bad line in it is still read: one claim nobody can parse is
@@ -141,7 +149,24 @@ pub(crate) fn by_id<'a>(claims: &'a [Claim], id: &str) -> Option<&'a Claim> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Claim, read};
+    use super::{Claim, leave_out, read};
+
+    #[test]
+    fn a_claim_left_out_is_its_id_and_no_other_that_begins_with_it() {
+        let (mut claims, _) = read(
+            "tests:the-page\t4\ttests.http:91\tfile-exists\t/a\n\
+             tests:the-page-two\t4\ttests.http:95\tfile-exists\t/b\n\
+             sites:audited/wiki/from/office\t3\tpods.port:82\tfile-exists\t/c\n",
+        );
+        leave_out(
+            &mut claims,
+            "tests:the-page\nsites:audited/wiki/from/office\n",
+        );
+        let ids: Vec<&str> = claims.iter().map(|claim| claim.id.as_str()).collect();
+        assert_eq!(ids, ["tests:the-page-two"]);
+        leave_out(&mut claims, "");
+        assert_eq!(claims.len(), 1, "nothing left out where none was handed");
+    }
 
     /// The line the specification shows, read from it: a copy here would be
     /// a second specification, free to drift from the first.
