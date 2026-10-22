@@ -1259,6 +1259,42 @@ fn a_dhcp_consumer_is_claimed_to_use_automatic_addressing() {
 }
 
 #[test]
+fn a_wired_network_that_asks_for_its_address_is_claimed_to_ask_again_for_ever() {
+    // Measurement 0059: four tries, then five minutes of nothing. A written
+    // address has nothing to ask, and a WLAN is left as it is.
+    let expectations = derive(&config(indoc! {"
+        name: gw
+        drivers: [wifi]
+        networks:
+          - name: wan
+            role: consumer
+            address: dhcp
+          - name: lab
+            role: consumer
+            address: 10.0.0.2/24
+          - name: away
+            role: consumer
+            address: dhcp
+            wlan:
+              ssid: away
+              passphrase: vault:away
+        vault:
+          unlock: passphrase
+    "}));
+    let Check::CommandSucceeds { argv } = check_of(&expectations, "networks:asks_again/wan") else {
+        panic!("a command that holds or not");
+    };
+    assert!(
+        argv[2].contains("nmcli -g connection.autoconnect-retries connection show 'wan'"),
+        "{argv:?}"
+    );
+    assert!(argv[2].contains("'0\n.'"), "the whole answer: {argv:?}");
+    for none in ["networks:asks_again/lab", "networks:asks_again/away"] {
+        assert!(expectations.iter().all(|e| e.id != none), "{none}");
+    }
+}
+
+#[test]
 fn a_fixed_address_is_claimed_whole_with_its_method() {
     // `nmcli -g ipv4.method,ipv4.addresses` prints each on a line of its own;
     // the address with its line break, so that /2 is not found in /24.

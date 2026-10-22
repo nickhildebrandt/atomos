@@ -775,6 +775,14 @@ fn output_of(argv: &[&str]) -> Result<Ran, String> {
 #[derive(Debug)]
 pub(crate) struct Running(std::process::Child);
 
+impl Running {
+    /// Its process's id: whether it is still there is the kernel's to say.
+    #[cfg(test)]
+    pub(crate) fn id(&self) -> u32 {
+        self.0.id()
+    }
+}
+
 impl Drop for Running {
     fn drop(&mut self) {
         let _ = self.0.kill();

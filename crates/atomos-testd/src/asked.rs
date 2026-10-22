@@ -39,6 +39,31 @@ pub(crate) enum Command {
     /// network from now on -- told the prober after a disturbance, as a
     /// session dialed again is handed the next address (Q-187).
     At(String, std::net::Ipv4Addr),
+    /// `gone <service>`: what the prober serves of the world, taken away --
+    /// a disturbance (Q-187).
+    Gone(Service),
+    /// `back <service>`: and given back.
+    Back(Service),
+}
+
+/// What of the world the prober serves that a disturbance takes away.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Service {
+    /// `dhcp`: the servers that hand the machine its address where it joins
+    /// a network by DHCP.
+    Dhcp,
+    /// `dns`: the world's resolvers, and the one each such network names.
+    Dns,
+}
+
+impl Service {
+    /// Its word on the line.
+    pub(crate) fn word(self) -> &'static str {
+        match self {
+            Self::Dhcp => "dhcp",
+            Self::Dns => "dns",
+        }
+    }
 }
 
 /// What `line` asks for, if anything: a word, and an id after it where the
@@ -58,6 +83,18 @@ pub(crate) fn command(line: &str) -> Option<Command> {
                 return None;
             }
             Some(Command::At(network.to_owned(), address.parse().ok()?))
+        }
+        Some((word @ ("gone" | "back"), service)) => {
+            let service = match service {
+                "dhcp" => Service::Dhcp,
+                "dns" => Service::Dns,
+                _ => return None,
+            };
+            Some(if word == "gone" {
+                Command::Gone(service)
+            } else {
+                Command::Back(service)
+            })
         }
         Some((word, id)) if !id.is_empty() && !id.contains(char::is_whitespace) => {
             let id = id.to_owned();
@@ -102,7 +139,7 @@ pub(crate) fn serve(mut handle: impl FnMut(Command)) {
 
 #[cfg(test)]
 mod tests {
-    use super::{Command, command};
+    use super::{Command, Service, command};
 
     /// The lines the specification shows, read from it.
     fn documented() -> Vec<&'static str> {
@@ -130,6 +167,10 @@ mod tests {
                     "external".to_owned(),
                     std::net::Ipv4Addr::new(203, 0, 113, 3)
                 )),
+                Some(Command::Gone(Service::Dhcp)),
+                Some(Command::Back(Service::Dhcp)),
+                Some(Command::Gone(Service::Dns)),
+                Some(Command::Back(Service::Dns)),
             ]
         );
     }
@@ -156,6 +197,10 @@ mod tests {
             "at external nowhere",
             "at  203.0.113.3",
             "at external 203.0.113.3 now",
+            "gone",
+            "gone ntp",
+            "back dns now",
+            "gone DHCP",
         ] {
             assert_eq!(command(other), None, "{other:?}");
         }

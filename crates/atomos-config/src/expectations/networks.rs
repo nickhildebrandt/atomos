@@ -144,7 +144,7 @@ fn connection(network: &Network) -> Vec<Expectation> {
     let name = &network.name.value;
     let origin = Origin::declared("networks.name", network.name.defined.line());
 
-    vec![
+    let mut claims = vec![
         Expectation {
             breaker: taken_away(name),
             id: format!("networks:configured/{name}"),
@@ -200,7 +200,27 @@ fn connection(network: &Network) -> Vec<Expectation> {
                 },
             },
         },
-    ]
+    ];
+    // A wired network's address asked for again however long its server is
+    // gone, as the profile writer writes it: given up after four tries
+    // otherwise, and five minutes of nothing (measurement 0059). That the
+    // machine then takes one again is the disturbed world's to show.
+    if network.address.value == "dhcp" && network.wlan.is_none() {
+        claims.push(Expectation {
+            breaker: modified(name, "connection.autoconnect-retries 4"),
+            id: format!("networks:asks_again/{name}"),
+            level: Level::Two,
+            origin: Origin::declared("networks.address", network.address.defined.line()),
+            check: answers(
+                &format!(
+                    "nmcli -g connection.autoconnect-retries connection show {}",
+                    quoted(name)
+                ),
+                "0",
+            ),
+        });
+    }
+    claims
 }
 
 /// The network is up on the running machine: the device of its name has a

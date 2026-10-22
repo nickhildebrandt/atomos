@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The disturbed world (Q-148, Q-187): what is done to a machine once every
-//! claim about it held -- its cables pulled out and plugged back, its reset
-//! button pressed, a clean reboot -- each followed by a round of every claim
-//! on both machines, which has to hold again as it held before. Every
-//! disturbance by default; an option leaves out one, or all of them.
+//! claim about it held -- its cables pulled out and plugged back, its
+//! provider hanging up on a line gone dead, DHCP and the world's resolvers
+//! gone for a while, its reset button pressed, a clean reboot -- each
+//! followed by a round of every claim on both machines, which has to hold
+//! again as it held before. Every disturbance by default where the machine
+//! depends on what it disturbs; an option leaves out one, or all of them.
 
 use std::collections::BTreeMap;
 use std::time::Duration;
@@ -12,6 +14,7 @@ use std::time::Duration;
 use anyhow::Result;
 use atomos_output::{Output, Summary};
 
+use super::plan::World;
 use super::qemu::Running;
 use super::report;
 
@@ -22,6 +25,12 @@ pub(crate) enum LeftOut {
     Disturbing,
     /// Its cables pulled out and plugged back.
     Cables,
+    /// Its provider hanging up, its line dead.
+    Provider,
+    /// DHCP gone.
+    Dhcp,
+    /// The world's resolvers gone.
+    Dns,
     /// Its reset button.
     Reset,
     /// A clean reboot.
@@ -33,6 +42,15 @@ pub(crate) enum LeftOut {
 pub(crate) enum Disturbance {
     /// Every cable pulled out, and plugged back after [`PULLED`].
     Cables,
+    /// Every provider it dials hanging up, its line dead for [`DEAD`] and
+    /// back: noticed by the machine, which dials again.
+    Provider,
+    /// The DHCP server of every network it joins by DHCP gone for
+    /// [`LEASELESS`], longer than a lease, and back.
+    Dhcp,
+    /// The world's resolvers, and every one a network names, gone for
+    /// [`UNANSWERED`] and back.
+    Dns,
     /// The reset button: started again at once, nothing shut down -- a
     /// machine that lost its power for a moment.
     Reset,
@@ -41,24 +59,50 @@ pub(crate) enum Disturbance {
 }
 
 impl Disturbance {
-    /// Every disturbance, in the order they are done.
-    const ALL: [Self; 3] = [Self::Cables, Self::Reset, Self::Reboot];
+    /// Every disturbance, in the order they are done: what the world does to
+    /// the machine before what is done to the machine itself, whose boot
+    /// asks once more whether it came back from them.
+    const ALL: [Self; 6] = [
+        Self::Cables,
+        Self::Provider,
+        Self::Dhcp,
+        Self::Dns,
+        Self::Reset,
+        Self::Reboot,
+    ];
 
-    /// Those a run does, given what it was told to leave out.
-    pub(crate) fn chosen(left_out: &[LeftOut]) -> Vec<Self> {
+    /// Those a run does: every one there is anything to do for, given what
+    /// of the world the machine depends on, and that it was not told to
+    /// leave out.
+    pub(crate) fn chosen(left_out: &[LeftOut], world: World) -> Vec<Self> {
         if left_out.contains(&LeftOut::Disturbing) {
             return Vec::new();
         }
         Self::ALL
             .into_iter()
+            .filter(|disturbance| disturbance.applies(world))
             .filter(|disturbance| !left_out.contains(&disturbance.left_out_by()))
             .collect()
+    }
+
+    /// Whether there is anything to do for it on a machine that depends on
+    /// `world`.
+    fn applies(self, world: World) -> bool {
+        match self {
+            Self::Cables | Self::Reset | Self::Reboot => true,
+            Self::Provider => world.dials,
+            Self::Dhcp => world.leases,
+            Self::Dns => world.resolves,
+        }
     }
 
     /// The word that leaves it out.
     fn left_out_by(self) -> LeftOut {
         match self {
             Self::Cables => LeftOut::Cables,
+            Self::Provider => LeftOut::Provider,
+            Self::Dhcp => LeftOut::Dhcp,
+            Self::Dns => LeftOut::Dns,
             Self::Reset => LeftOut::Reset,
             Self::Reboot => LeftOut::Reboot,
         }
@@ -68,6 +112,11 @@ impl Disturbance {
     fn step(self) -> &'static str {
         match self {
             Self::Cables => "Pull every cable out and plug it back, and ask every claim again",
+            Self::Provider => {
+                "Hang its provider up, leave the line dead a while, and ask every claim again"
+            }
+            Self::Dhcp => "Take DHCP away for longer than a lease, and ask every claim again",
+            Self::Dns => "Take the world's resolvers away a while, and ask every claim again",
             Self::Reset => "Press its reset button, and ask every claim again",
             Self::Reboot => "Reboot it, and ask every claim again",
         }
@@ -77,6 +126,9 @@ impl Disturbance {
     fn done(self) -> &'static str {
         match self {
             Self::Cables => "every cable pulled out and plugged back",
+            Self::Provider => "its provider hung up, its line dead",
+            Self::Dhcp => "DHCP gone for longer than a lease",
+            Self::Dns => "the world's resolvers gone",
             Self::Reset => "its reset button pressed",
             Self::Reboot => "rebooted",
         }
@@ -93,6 +145,18 @@ const PULLED: Duration = Duration::from_secs(10);
 
 /// How long an operator's own test is given, asked once more.
 const A_TEST: Duration = Duration::from_mins(2);
+
+/// How long a provider's line stays dead: longer than the machine takes to
+/// notice -- its keepalive asks every ten seconds and gives up after three
+/// unanswered.
+const DEAD: Duration = Duration::from_secs(45);
+
+/// How long DHCP stays gone: the prober's lease, a minute, and half a minute
+/// more, so that the machine's runs out without a server to renew it.
+const LEASELESS: Duration = Duration::from_secs(90);
+
+/// How long the world's resolvers stay gone.
+const UNANSWERED: Duration = Duration::from_secs(30);
 
 /// What came of one disturbance: the claims that held before it and do not
 /// again, each with where it was written.
@@ -161,6 +225,44 @@ fn once(
             }
             image.tell("ask")?;
         }
+        Disturbance::Provider => {
+            for (_, provider) in machines.dialed {
+                provider.hang_up();
+                provider.go_silent();
+            }
+            std::thread::sleep(DEAD);
+            for (_, provider) in machines.dialed {
+                provider.speak_again();
+            }
+            // Its round once it has dialed again: a session that takes the
+            // round's whole settling to come up would have its claims asked
+            // before it.
+            let started = std::time::Instant::now();
+            while machines
+                .dialed
+                .iter()
+                .any(|(_, provider)| provider.machine_at().is_none())
+                && started.elapsed() < RECOVERING
+            {
+                std::thread::sleep(Duration::from_secs(1));
+            }
+            image.tell("ask")?;
+        }
+        Disturbance::Dhcp | Disturbance::Dns => {
+            let (service, gone) = if what == Disturbance::Dhcp {
+                ("dhcp", LEASELESS)
+            } else {
+                ("dns", UNANSWERED)
+            };
+            let prober = machines
+                .prober
+                .as_deref_mut()
+                .ok_or_else(|| anyhow::anyhow!("no prober serves the world it would take away"))?;
+            served(prober, "gone", service)?;
+            std::thread::sleep(gone);
+            served(prober, "back", service)?;
+            image.tell("ask")?;
+        }
         // Each started again in place -- QEMU, told a machine ends when it
         // reboots, ends it at a reset too -- and told so again after: a
         // machine that reboots when nobody asked it to still ends its test.
@@ -210,6 +312,19 @@ fn once(
         .map(|(id, origin)| (id.clone(), origin.clone()))
         .collect();
     Ok(Disturbed { what, lost })
+}
+
+/// What the prober serves of the world taken away, or given back: `word`
+/// is `gone` or `back`, `service` `dhcp` or `dns`.
+fn served(prober: &mut Running, word: &str, service: &str) -> Result<()> {
+    let told = format!("TESTD probed {word} {service}");
+    let line = prober.told(&format!("{word} {service}"), A_TEST, |line| {
+        line.contains(&told)
+    })?;
+    if let Some((_, why)) = line.split_once('\t') {
+        anyhow::bail!("the prober could not do {word} {service}: {why}");
+    }
+    Ok(())
 }
 
 /// The prober told where the machine is on each network it dials: a session
@@ -273,25 +388,56 @@ pub(crate) fn summary(display: &str, disturbed: &[Disturbed]) -> Summary {
 mod tests {
     use atomos_output::Summary;
 
-    use super::{Disturbance, Disturbed, LeftOut, summary};
+    use super::{Disturbance, Disturbed, LeftOut, World, summary};
 
     #[test]
     fn every_disturbance_is_done_unless_left_out_and_in_one_order() {
+        // What the world does to the machine where it depends on it, then
+        // what is done to the machine itself.
+        let everything = World {
+            dials: true,
+            leases: true,
+            resolves: true,
+        };
         assert_eq!(
-            Disturbance::chosen(&[]),
-            [Disturbance::Cables, Disturbance::Reset, Disturbance::Reboot]
+            Disturbance::chosen(&[], everything),
+            [
+                Disturbance::Cables,
+                Disturbance::Provider,
+                Disturbance::Dhcp,
+                Disturbance::Dns,
+                Disturbance::Reset,
+                Disturbance::Reboot
+            ]
         );
         assert_eq!(
-            Disturbance::chosen(&[LeftOut::Reset]),
-            [Disturbance::Cables, Disturbance::Reboot]
+            Disturbance::chosen(&[LeftOut::Reset, LeftOut::Dhcp], everything),
+            [
+                Disturbance::Cables,
+                Disturbance::Provider,
+                Disturbance::Dns,
+                Disturbance::Reboot
+            ]
         );
         assert_eq!(
-            Disturbance::chosen(&[LeftOut::Reboot, LeftOut::Cables]),
+            Disturbance::chosen(&[LeftOut::Disturbing, LeftOut::Reset], everything),
+            []
+        );
+        // A machine that depends on nothing of the world's has only what is
+        // done to it; one that dials and is told nothing else, the provider.
+        assert_eq!(
+            Disturbance::chosen(&[LeftOut::Reboot, LeftOut::Cables], World::default()),
             [Disturbance::Reset]
         );
         assert_eq!(
-            Disturbance::chosen(&[LeftOut::Disturbing, LeftOut::Reset]),
-            []
+            Disturbance::chosen(
+                &[LeftOut::Cables, LeftOut::Reset, LeftOut::Reboot],
+                World {
+                    dials: true,
+                    ..World::default()
+                }
+            ),
+            [Disturbance::Provider]
         );
     }
 

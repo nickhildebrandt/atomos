@@ -161,7 +161,7 @@ the number meaningful, because code comments and documents refer to them.
 | Q-145 | `wtmp`, `btmp` and `lastlog` leave the image; `wtmp.db` stays, a documented exception to the journal rule. Built — [`journal`](modules/journal.md), [`apt`](modules/apt.md) |
 | Q-146 | `build --test` builds, then tests; without KVM it builds and says why; the test image is derived from the shipped one, lives in the cache, and is never a user's artifact. Decided, not built — [decided](planning/decided.md#the-test-foundation) |
 | Q-147 | A `tests:` block of typed kinds and `command`, run on the machine without a shell. Decided, not built — [decided](planning/decided.md#the-test-foundation) |
-| Q-148 | The disturbed world: the environment disturbed and the recovery checked, what cannot recover recorded with why; pairwise variants in our own suite. **Built for three disturbances** -- the cables, the reset button, a reboot (Q-187); the cables found a served network's resolver gone after them, now kept ([measurement 0058](measurements/0058-a-cable-pulled-out.md)) — [disturbing it](cli.md#disturbing-it), [decided](planning/decided.md#the-test-foundation) |
+| Q-148 | The disturbed world: the environment disturbed and the recovery checked, what cannot recover recorded with why; pairwise variants in our own suite. **Built for six disturbances** -- the cables, the provider, DHCP, DNS, the reset button, a reboot (Q-187); the cables found a served network's resolver gone after them, now kept ([measurement 0058](measurements/0058-a-cable-pulled-out.md)) — [disturbing it](cli.md#disturbing-it), [decided](planning/decided.md#the-test-foundation) |
 | Q-149 | `atomos-first-boot.service` goes; the claim is the machine ID, the ESP's and the same at every boot; a long run that lives weeks. The claim built — [`atomos-init`](boot/atomos-init.md#the-machines-id); the long run [decided](planning/decided.md#the-test-foundation) |
 | Q-150 | NTS by default from PTB and Netnod, at least three sources; `time:` for others; plain NTP only by an explicit opt-out that warns. **Built**: two servers each of PTB's and Netnod's, `time.servers` and `time.nts: false` — [decided](planning/decided.md#time-and-names), [`time`](modules/time.md) |
 | Q-151 | dnsmasq validates DNSSEC, `dnssec-check-unsigned` off, measured; an opt-out warns. **Built** where a machine serves networks: checked against the root's keys, `dnssec-check-unsigned` on (Q-234), `dns.dnssec: false` warns, [measured](measurements/0053-what-checking-names-costs.md); a pure client waits for Q-242 — [decided](planning/decided.md#time-and-names) |
@@ -200,7 +200,7 @@ the number meaningful, because code comments and documents refer to them.
 | Q-184 | (P-07) The test's parts an extra UKI section, laid over the unchanged root by `atomos-init`. Built as an archive of their own after the image's in the initrd, which the kernel unpacks and `atomos-init` lays over the root — [the UKI](output/uki.md#a-test-image-is-made-from-the-image-that-ships); the test image is made from the shipped UKI and kept in the cache under its digest by `atomos test` — [the command](cli.md#atomos-test-file); the acceptance harness boots images made the same way, by the same function — [decided](planning/decided.md#the-test-foundation) |
 | Q-185 | (P-08) No command builds a test image alone. `build --test` builds what ships and tests it as `atomos test` does; without KVM it is built and not tested, saying why — [the command](cli.md#built-then-tested); `atomos test <configuration>` builds into the cache and tests — [the command](cli.md#a-configuration) |
 | Q-186 | (P-09) The full catalogue of test kinds, growing as needed. **Built for what a machine answers of itself**: `command`, `file`, `directory`, `mount`, `unit`, `process`, `sysctl`, `kernel`, `user`, each negatable, asked once; **and from outside**, by the prober on its line once the machine has answered: `port`, `route`, `ping` (which holds only turned round, Q-255), `resolves`, `http`, `tls`, `ntp`, `dhcp`, and the security kinds `exposed`, `encrypted`, `audit`; and `postgres`, a query of the machine's database; the rest follows [the plan](planning/tests.md) — [your own tests](schema/README.md#where-your-own-assertions-fit) |
-| Q-187 | (P-10) Every test and disturbance by default; options leave out tests or categories. **Built for three disturbances**: every cable pulled and plugged back, the reset button, a clean reboot -- each by default, after which every claim that held holds again; `--leave-out` leaves out all or one. DHCP and DNS gone, a full disk and leaving out single tests come next; whether breaking is a default too is Q-239's — [disturbing it](cli.md#disturbing-it), [decided](planning/decided.md#the-test-foundation) |
+| Q-187 | (P-10) Every test and disturbance by default; options leave out tests or categories. **Built for six disturbances**: every cable pulled and plugged back, the provider hanging up on a dead line, DHCP gone past a lease, the world's resolvers gone, the reset button, a clean reboot -- each by default where the machine depends on it, after which every claim that held holds again; `--leave-out` leaves out all or one. A full disk is Q-265's; leaving out single tests comes next; whether breaking is a default too is Q-239's — [disturbing it](cli.md#disturbing-it), [decided](planning/decided.md#the-test-foundation) |
 | Q-188 | (P-11) The long run with a stepped clock and replayed load, under half an hour; the suite under an hour; sections on their own; load tests. The acceptance tests in parallel, each timed and runnable alone — [CONTRIBUTING](../CONTRIBUTING.md#the-test-stages-follow-the-level-hierarchy-not-cargos-target-kinds); the long run decided, not built — [decided](planning/decided.md#the-test-foundation) |
 | Q-189 | (P-12) A nightly tier, `long`. Decided, not built — [decided](planning/decided.md#the-test-foundation) |
 | Q-190 | (P-13) The network's time server over NTS first, the YAML's as fallback; NTS only to clients; DNSSEC over plain DNS; a captive portal per network. Decided; the network's server waits for Q-243, NTS to clients for W5's certificates — [decided](planning/decided.md#time-and-names) |
@@ -1550,3 +1550,44 @@ c. **`reachable_from` on a database**: who reaches it is then the database's,
 the server from outside, each client visible with the network it comes from
 and the vault entry that holds its password. Building waits for the answer
 and for W5 step 5.
+
+## Q-265 — What a full disk is, on a machine whose root is in memory
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-10-22 |
+| **Area** | Q-148, Q-187, Q-229, W12, [disturbing it](cli.md#disturbing-it) |
+| **Status** | open — the other disturbances are built first |
+
+Q-148 and Q-187 name a full disk among the disturbances `atomos test` does
+by default, and check the recovery. An atomos machine has three kinds of
+place that fill, and only one of them is a disk:
+
+- **The root's writable layer**, in memory: half of it by default
+  (`atomos.upper_size=`). [Measurement
+  0052](measurements/0052-what-a-login-can-take.md) filled it with what does
+  not compress, and a machine of 1 GiB kept a hundred megabytes and every
+  service running. Every machine has it; root writes there, and so does
+  anything a service may write outside its own disk.
+- **A service's or a login's own disk**, in memory and bounded (Q-229): that
+  filling one leaves the rest alone is claimed already
+  (`memory:logins/bounded` and each service's own).
+- **A pool**, on a disk, where `storage:` declares one: PostgreSQL's data,
+  Caddy's certificates, an app's state.
+
+a. **The writable layer, and every pool where there is one**: each filled in
+   turn, as root, with what does not compress, until a write is refused;
+   then emptied, and every claim that held before asked again, as after the
+   other disturbances. What failed while it was full is not asked: Q-148
+   asks for the recovery.
+b. **Only the pools**: the writable layer is memory, and a machine short of
+   memory is the long run's (Q-188). A machine without a pool has no full
+   disk, and its test says so.
+c. **As a, and each bounded disk of a service too**, filled in turn while
+   the others are asked: a proof the bounds keep what fills one away from
+   the rest, beside the claims that say they are bounded.
+
+**My recommendation: a**: the writable layer is the one every machine has
+and the one its operator's mistakes fill, and the pools hold what must
+outlive a boot. The bounded disks are claimed already, and filling each
+would add minutes to every test for what one claim each says.

@@ -222,7 +222,15 @@ fn a_disturbance_left_out_of_a_build_that_tests_nothing_is_refused_and_one_unkno
         .expect("run");
     assert!(!out.status.success());
     let stderr = String::from_utf8_lossy(&out.stderr);
-    for known in ["disturbing", "cables", "reset", "reboot"] {
+    for known in [
+        "disturbing",
+        "cables",
+        "provider",
+        "dhcp",
+        "dns",
+        "reset",
+        "reboot",
+    ] {
         assert!(stderr.contains(known), "{known}: {stderr}");
     }
 }

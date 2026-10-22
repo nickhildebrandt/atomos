@@ -735,11 +735,14 @@ machine runs.
   disk full — and check the recovery; what cannot recover is recorded with
   why. Every test and every disturbance runs by default; options leave out
   single tests or whole categories, above all the slow ones. Pairwise
-  configuration variants run in our own suite. **Built for three**:
-  `atomos test` pulls every cable and plugs it back, presses the reset
-  button and reboots the machine cleanly, once every claim held, each by
-  default and followed by every claim asked again on both machines;
-  `--leave-out` leaves out all or one ([disturbing it](../cli.md#disturbing-it)).
+  configuration variants run in our own suite. **Built for six**:
+  `atomos test` pulls every cable and plugs it back, hangs the provider up
+  on a dead line, takes DHCP away past a lease and the world's resolvers a
+  while, presses the reset button and reboots the machine cleanly, once
+  every claim held, each by default where the machine depends on it and
+  followed by every claim asked again on both machines; `--leave-out`
+  leaves out all or one ([disturbing it](../cli.md#disturbing-it)). A full
+  disk waits for Q-265.
   The cables found their first fault at once: a served network's resolver
   that did not answer again, as its address went with the carrier and dnsmasq
   did not bind to it when it came back; a written address now stays while the

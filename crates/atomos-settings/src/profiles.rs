@@ -577,9 +577,14 @@ fn keyfile(machine: &str, network: &Declared, kind: &Kind<'_>) -> File {
             Kind::Pppoe { .. } => "pppoe",
         }
     );
-    // A session dialed again however long its line is gone: NetworkManager
-    // gives up after four tries otherwise, and waits five minutes.
-    if matches!(kind, Kind::Pppoe { .. }) {
+    // A session dialed again however long its line is gone, and a wired
+    // network's address asked for again however long its DHCP server is:
+    // NetworkManager gives up after four tries otherwise, of 45 seconds
+    // each, and waits five minutes -- a router whose provider's server was
+    // gone for four was offline for three more once it was back
+    // (measurement 0059). A WLAN is left as it is.
+    let asks = matches!(network.address, Address::Dhcp) && !matches!(kind, Kind::Wireless { .. });
+    if matches!(kind, Kind::Pppoe { .. }) || asks {
         contents.push_str("autoconnect-retries=0\n");
     }
     match kind {

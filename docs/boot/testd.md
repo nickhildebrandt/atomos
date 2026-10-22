@@ -373,6 +373,10 @@ mend networks:up/private
 ask ssh:reachable/private
 reboot
 at external 203.0.113.3
+gone dhcp
+back dhcp
+gone dns
+back dns
 ```
 
 **`ask`** is a round of its own: every claim answered again, with the same
@@ -426,6 +430,15 @@ provider is held to it, and each device that joins from the internet sends to
 it — as a device that reaches the machine by its name must look the name up
 again (see [`wireguard`](../modules/wireguard.md#pitfalls)). It says
 `TESTD probed at external 203.0.113.3`, or after a tab why it could not.
+
+**`gone dhcp`** and **`back dhcp`**, to the prober, take away the DHCP
+server of every network the machine joins by DHCP, and give it back as it
+was, with the leases it kept; **`gone dns`** and **`back dns`** the world's
+resolvers and the one each such network names. Each says `TESTD probed gone
+dhcp`, and so on, or after a tab that the prober serves none. A lease is a
+minute, so that a server gone for longer is one the machine's lease runs out
+without — which is what [the disturbance](../cli.md#disturbing-it) asks it to
+come back from.
 
 `atomos test` gives the prober its line on every run, as that is how it asks
 the operator's own tests, and the machine under test its own wherever it is

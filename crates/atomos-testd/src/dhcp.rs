@@ -43,9 +43,11 @@ const SERVER_ID: u8 = 54;
 const END: u8 = 255;
 const PAD: u8 = 0;
 
-/// How long an address is handed out for: ten minutes, long enough for any
-/// test and short enough that a client renews within one.
-const LEASE: u32 = 600;
+/// How long an address is handed out for: a minute, which a client renews
+/// every half of -- so that a server gone for longer, as a disturbance
+/// takes it away (Q-187), is one the client's lease runs out without, and a
+/// test of that waits a minute and a half rather than ten.
+const LEASE: u32 = 60;
 
 /// What the server hands out.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -262,7 +264,7 @@ mod tests {
             [10, 100, 0, 1],
             "names are asked of the network"
         );
-        assert_eq!(options[&51], 600u32.to_be_bytes());
+        assert_eq!(options[&51], 60u32.to_be_bytes(), "a lease of a minute");
     }
 
     #[test]

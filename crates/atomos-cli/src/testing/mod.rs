@@ -174,6 +174,13 @@ struct Carried {
     wires: Vec<plan::Wire>,
 }
 
+impl Carried {
+    /// What of the world the test stands up the image depends on.
+    fn world(&self) -> plan::World {
+        plan::world(&self.networks, &self.wires, !self.providers.is_empty())
+    }
+}
+
 /// The copy of an image's vault a test opens in place of it (Q-170), and
 /// what the machine is handed to open it -- and the operator's, open, for a
 /// provider's password.
@@ -374,7 +381,7 @@ fn tested(
     }
     let root = crate::cache_root(asked.building.cache)?;
     let testd = crate::shipped_program(asked.testd, crate::TESTD)?;
-    let disturbing = Disturbance::chosen(asked.left_out);
+    let disturbing = Disturbance::chosen(asked.left_out, carried.world());
     // The copy of its vault the image opens instead of the operator's, made
     // before anything that takes minutes: its passphrase is asked for.
     let shadow = match carried.vault {

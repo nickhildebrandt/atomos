@@ -27,6 +27,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use crate::answer::{Answer, Running, output_within, start};
+use crate::asked::Service;
 use crate::claim::{Claim, unescape};
 
 /// Where QEMU's firmware configuration device puts what it is given.
@@ -614,6 +615,16 @@ struct Joined {
     device: Device,
 }
 
+/// A server of the world's that a disturbance takes away and gives back
+/// (Q-187): what it serves, the command that starts it, and it while it
+/// runs.
+#[derive(Debug)]
+struct Served {
+    service: Service,
+    argv: Vec<String>,
+    running: Option<Running>,
+}
+
 /// The prober on its wires, once they are up.
 struct Prober {
     sides: Vec<Side>,
@@ -631,9 +642,12 @@ struct Prober {
     /// The namespace the prober stands for a client of a group in, by the
     /// client's address.
     members: BTreeMap<String, String>,
-    /// What runs for as long as the prober does: the DHCP servers and the
-    /// listeners, each stopped when it is dropped.
+    /// What runs for as long as the prober does: the listeners, the
+    /// provider, the clock, each stopped when it is dropped.
     running: Vec<Running>,
+    /// The DHCP servers and the resolvers, which a disturbance takes away
+    /// and gives back.
+    served: Vec<Served>,
     /// The root the world's ACME server issues under, where it runs one:
     /// Pebble makes one at every start, and a site's certificate is trusted
     /// by it.
@@ -1097,6 +1111,7 @@ impl Prober {
             narrowed: BTreeMap::new(),
             members: BTreeMap::new(),
             running: Vec::new(),
+            served: Vec::new(),
             acme_root: None,
             instance_root: None,
             joined: Ok(Vec::new()),
@@ -1327,16 +1342,19 @@ impl Prober {
             "dev",
             "wire",
         ])?;
-        self.running.push(start(&[
-            "ip",
-            "netns",
-            "exec",
-            namespace,
-            &itself()?,
-            "serve-dns",
-            &own.to_string(),
-            &zone(),
-        ])?);
+        self.serving(
+            Service::Dns,
+            &[
+                "ip",
+                "netns",
+                "exec",
+                namespace,
+                &itself()?,
+                "serve-dns",
+                &own.to_string(),
+                &zone(),
+            ],
+        )?;
         self.own.insert(name.clone(), own);
         self.targets.insert(name, target);
         Ok(())
@@ -1374,30 +1392,36 @@ impl Prober {
             "dev",
             "wire",
         ])?;
-        self.running.push(start(&[
-            "ip",
-            "netns",
-            "exec",
-            namespace,
-            &itself()?,
-            "serve-dhcp",
-            &own.to_string(),
-            &target.to_string(),
-            "24",
-            &leases(namespace).to_string_lossy(),
-        ])?);
+        self.serving(
+            Service::Dhcp,
+            &[
+                "ip",
+                "netns",
+                "exec",
+                namespace,
+                &itself()?,
+                "serve-dhcp",
+                &own.to_string(),
+                &target.to_string(),
+                "24",
+                &leases(namespace).to_string_lossy(),
+            ],
+        )?;
         // And names, which the network says to ask of it: answered
         // as the world answers them.
-        self.running.push(start(&[
-            "ip",
-            "netns",
-            "exec",
-            namespace,
-            &itself()?,
-            "serve-dns",
-            &own.to_string(),
-            &zone(),
-        ])?);
+        self.serving(
+            Service::Dns,
+            &[
+                "ip",
+                "netns",
+                "exec",
+                namespace,
+                &itself()?,
+                "serve-dns",
+                &own.to_string(),
+                &zone(),
+            ],
+        )?;
         self.own.insert(name.clone(), own);
         self.targets.insert(name, target);
         Ok(())
@@ -1497,16 +1521,19 @@ impl Prober {
                 "dev",
                 "lo",
             ])?;
-            self.running.push(start(&[
-                "ip",
-                "netns",
-                "exec",
-                &namespace,
-                &itself()?,
-                "serve-dns",
-                &resolver.to_string(),
-                &zone(),
-            ])?);
+            self.serving(
+                Service::Dns,
+                &[
+                    "ip",
+                    "netns",
+                    "exec",
+                    &namespace,
+                    &itself()?,
+                    "serve-dns",
+                    &resolver.to_string(),
+                    &zone(),
+                ],
+            )?;
         }
         Ok(())
     }
@@ -1717,6 +1744,37 @@ impl Prober {
                 .filter(|_| matches!(side.stand, Stand::Server { .. } | Stand::Beyond { .. }))
                 .map(|target| (side.namespace.clone(), target))
         })
+    }
+
+    /// Start a server of the world's, kept as one a disturbance takes away.
+    fn serving(&mut self, service: Service, argv: &[&str]) -> Result<(), String> {
+        self.served.push(Served {
+            service,
+            argv: argv.iter().map(|word| (*word).to_owned()).collect(),
+            running: Some(start(argv)?),
+        });
+        Ok(())
+    }
+
+    /// Every server of `service` taken away, or given back -- started as it
+    /// was, so that a DHCP server hands out from the leases it kept: how
+    /// many there are.
+    fn served(&mut self, service: Service, there: bool) -> Result<usize, String> {
+        let mut count = 0;
+        for served in self
+            .served
+            .iter_mut()
+            .filter(|served| served.service == service)
+        {
+            count += 1;
+            if !there {
+                served.running = None;
+            } else if served.running.is_none() {
+                let argv: Vec<&str> = served.argv.iter().map(String::as_str).collect();
+                served.running = Some(start(&argv)?);
+            }
+        }
+        Ok(count)
     }
 
     /// The machine at `address` on `network` from now on: a session dialed
@@ -3365,6 +3423,17 @@ fn asked_round(prober: &Prober, claims: &[Claim]) {
     );
 }
 
+/// What became of a disturbance's `gone` or `back`: the word and the
+/// service, and after a tab why nothing was done.
+fn said_served(word: &str, service: Service, done: Result<usize, String>) {
+    let service = service.word();
+    match done {
+        Ok(0) => println!("TESTD probed {word} {service}\tthe prober serves none"),
+        Ok(_) => println!("TESTD probed {word} {service}"),
+        Err(why) => println!("TESTD probed {word} {service}\t{why}"),
+    }
+}
+
 /// Stand on the wires and answer every claim that is asked from a network,
 /// printing each answer as the daemon prints its own, after `probed` -- and
 /// then stay there, the world the machine asks, until stopped: asked again on
@@ -3420,6 +3489,14 @@ pub(crate) fn run_handed(handed: &Handed) -> bool {
                     Ok(()) => println!("TESTD probed at {network} {address}"),
                     Err(why) => println!("TESTD probed at {network} {address}\t{why}"),
                 }
+                return;
+            }
+            crate::asked::Command::Gone(service) => {
+                said_served("gone", service, prober.served(service, false));
+                return;
+            }
+            crate::asked::Command::Back(service) => {
+                said_served("back", service, prober.served(service, true));
                 return;
             }
             crate::asked::Command::Ask(id) => id,
@@ -4006,6 +4083,59 @@ mod tests {
         assert!(plan(&networks, &[wire("guests")]).is_err());
     }
 
+    /// A prober on `sides` that has started nothing.
+    fn standing(sides: Vec<super::Side>) -> super::Prober {
+        super::Prober {
+            sides,
+            targets: std::collections::BTreeMap::new(),
+            own: std::collections::BTreeMap::new(),
+            leased: std::collections::BTreeMap::new(),
+            narrowed: std::collections::BTreeMap::new(),
+            members: std::collections::BTreeMap::new(),
+            running: Vec::new(),
+            served: Vec::new(),
+            acme_root: None,
+            instance_root: None,
+            joined: Ok(Vec::new()),
+            provided: Err("none".to_owned()),
+            logins: std::collections::BTreeMap::new(),
+        }
+    }
+
+    #[test]
+    fn a_server_a_disturbance_takes_away_is_stopped_and_started_again_as_it_was() {
+        // `sleep` standing in for a server: taken away, it is not left
+        // running; given back, it is started again with what it was started
+        // with -- a DHCP server's leases among it. The other service's are
+        // another disturbance's.
+        use crate::asked::Service;
+        let mut prober = standing(Vec::new());
+        prober
+            .serving(Service::Dhcp, &["sleep", "60"])
+            .expect("started");
+        prober
+            .serving(Service::Dns, &["sleep", "61"])
+            .expect("started");
+        let first = prober.served[0].running.as_ref().expect("running").id();
+        assert_eq!(prober.served(Service::Dhcp, false), Ok(1));
+        assert!(prober.served[0].running.is_none());
+        assert!(
+            !std::path::Path::new(&format!("/proc/{first}")).exists(),
+            "the server is gone, not left running"
+        );
+        assert!(prober.served[1].running.is_some());
+        assert_eq!(prober.served(Service::Dhcp, true), Ok(1));
+        let again = prober.served[0].running.as_ref().expect("running").id();
+        assert_ne!(again, first);
+        assert_eq!(prober.served[0].argv, ["sleep", "60"]);
+        // Given back while there, it is left as it is.
+        assert_eq!(prober.served(Service::Dhcp, true), Ok(1));
+        assert_eq!(
+            prober.served[0].running.as_ref().expect("running").id(),
+            again
+        );
+    }
+
     #[test]
     fn a_session_dialed_again_moves_the_machine_where_the_world_asks_it() {
         // A provider hands a session dialed again the next address: the
@@ -4022,20 +4152,9 @@ mod tests {
         let mut sides = plan(&networks, &[wire("uplink"), wire("isp")]).expect("planned");
         sides[1].network.public = true;
         let dialed = Ipv4Addr::new(203, 0, 113, 2);
-        let mut prober = super::Prober {
-            sides,
-            targets: [("isp".to_owned(), dialed)].into(),
-            own: std::collections::BTreeMap::new(),
-            leased: std::collections::BTreeMap::new(),
-            narrowed: std::collections::BTreeMap::new(),
-            members: std::collections::BTreeMap::new(),
-            running: Vec::new(),
-            acme_root: None,
-            instance_root: None,
-            joined: Ok(Vec::new()),
-            provided: Ok((std::path::PathBuf::from("/nonexistent"), dialed)),
-            logins: std::collections::BTreeMap::new(),
-        };
+        let mut prober = standing(sides);
+        prober.targets.insert("isp".to_owned(), dialed);
+        prober.provided = Ok((std::path::PathBuf::from("/nonexistent"), dialed));
         let next = Ipv4Addr::new(203, 0, 113, 3);
         prober.moved("isp", next).expect("moved");
         assert_eq!(prober.sides[1].target(), Some(next));

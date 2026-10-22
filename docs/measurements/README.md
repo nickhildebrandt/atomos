@@ -83,3 +83,4 @@ committed because of its size, say precisely how to regenerate it.
 | [0056](0056-what-a-container-costs.md) | What does a container cost a machine, a further one and a pod, and does what Debian adds with Podman belong there? |
 | [0057](0057-files-stored-once.md) | What does storing files with the same contents once save in the image and in memory, and what does it cost? |
 | [0058](0058-a-cable-pulled-out.md) | Why did a network's resolver not answer again after its cable was pulled out and plugged back, and what keeps a machine's servers through it? |
+| [0059](0059-dhcp-gone.md) | How long after its DHCP server is back does a machine have its address again, and does that depend on how long it was gone? |

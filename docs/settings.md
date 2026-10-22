@@ -189,7 +189,12 @@ NetworkManager never rewrites one with a uuid of its own — on a RAM overlay th
 would be a new identity at every boot (§13). No profile holds a secret: a
 wireless passphrase is an agent's, `psk-flags=1`. And only the public network
 routes by default; every other one says `never-default`, so that a DHCP server
-on a network somebody else runs cannot become the machine's way out.
+on a network somebody else runs cannot become the machine's way out. A wired
+network that asks for its address by DHCP, and a PPPoE session, are tried
+again for ever (`autoconnect-retries=0`): NetworkManager gives up after four
+tries otherwise and waits five minutes, which left a router offline for
+nearly three after its provider's server was back
+([measurement 0059](measurements/0059-dhcp-gone.md)).
 
 Refused, before anything is built: a declared network the settings leave out, a
 bound one the image does not declare, a tagged network with no VLAN id, a

@@ -173,6 +173,46 @@ pub(crate) fn for_the_prober(wires: &[Wire]) -> String {
     out
 }
 
+/// What of the world the test stands up the machine depends on: which of the
+/// world's disturbances (Q-187) there is anything to do for.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) struct World {
+    /// It dials a provider, which the test stands in front of.
+    pub(crate) dials: bool,
+    /// It joins a network on a wire by DHCP, whose server the prober is.
+    pub(crate) leases: bool,
+    /// It joins a network on a wire by DHCP or PPPoE, where the prober is
+    /// the resolver it is told of -- and the world's, where that network is
+    /// its way out.
+    pub(crate) resolves: bool,
+}
+
+/// What of the world the machine depends on: from its networks file, as
+/// the image carries it, the wires the test gives it, and whether it dials.
+pub(crate) fn world(networks: &str, wires: &[Wire], dials: bool) -> World {
+    let on_a_wire = |name: &str| {
+        wires
+            .iter()
+            .any(|wire| wire.carries.iter().any(|(on, _)| on == name))
+    };
+    let mut world = World {
+        dials,
+        ..World::default()
+    };
+    for line in networks.lines() {
+        let fields: Vec<&str> = line.split('\t').collect();
+        let [name, "consumer", address, ..] = fields[..] else {
+            continue;
+        };
+        if !on_a_wire(name) {
+            continue;
+        }
+        world.leases |= address == "dhcp";
+        world.resolves |= matches!(address, "dhcp" | "pppoe");
+    }
+    world
+}
+
 /// How many mebibytes an image gets: twice its UKI -- the image the firmware
 /// loads, and the root filesystem the kernel unpacks out of it beside it --
 /// and a gibibyte to run in, rounded up to a quarter of one.
@@ -227,7 +267,9 @@ fn fresh(taken: &mut Vec<String>, kind: u8) -> String {
 mod tests {
     use atomos_config::expectations::wire::Binding;
 
-    use super::{Placed, disk_slot, for_the_prober, memory, networks, start_slot, wires};
+    use super::{
+        Placed, World, disk_slot, for_the_prober, memory, networks, start_slot, wires, world,
+    };
 
     fn bound(network: &str, socket: Option<&str>, tagged: bool) -> Binding {
         Binding {
@@ -252,6 +294,44 @@ mod tests {
         assert_eq!(
             for_the_prober(&wires),
             "uplink\t52:54:00:a1:00:00\tuntagged\nprivate\t52:54:00:a1:00:01\ttagged\n"
+        );
+    }
+
+    #[test]
+    fn what_of_the_world_a_machine_depends_on_is_read_from_its_networks_on_wires() {
+        // The prober serves DHCP where the machine joins a network by it,
+        // and names a resolver there and beyond a provider; a network the
+        // machine runs is its own, and one on no wire is nobody's.
+        let wired = wires(&[
+            bound("uplink", Some("pci-0000:00:10.0"), false),
+            bound("private", Some("52:54:00:00:30:02"), false),
+        ])
+        .expect("wired");
+        let networks = "uplink\tconsumer\tdhcp\t-\tpublic\t-\tpci-0000:00:10.0\tuntagged\n\
+                        private\tprovider\t192.168.10.1/24\t-\t-\t192.168.10.100-192.168.10.200\t\
+                        52:54:00:00:30:02\tuntagged\n\
+                        lab\tconsumer\tdhcp\t-\t-\t-\t-\t-\n";
+        assert_eq!(
+            world(networks, &wired, false),
+            World {
+                dials: false,
+                leases: true,
+                resolves: true
+            }
+        );
+        let dialing = "uplink\tconsumer\tpppoe\t-\tpublic\t-\tpci-0000:00:10.0\tuntagged\n";
+        assert_eq!(
+            world(dialing, &wired, true),
+            World {
+                dials: true,
+                leases: false,
+                resolves: true
+            }
+        );
+        // The DHCP network on no wire is nobody's to take away.
+        assert_eq!(
+            world("lab\tconsumer\tdhcp\t-\t-\t-\t-\t-\n", &wired, false),
+            World::default()
         );
     }
 

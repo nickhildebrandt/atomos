@@ -388,6 +388,27 @@ fn a_pppoe_session_has_the_network_s_name_and_what_it_runs_over_a_name_of_its_ow
 }
 
 #[test]
+fn a_wired_network_that_asks_for_its_address_asks_again_however_long_it_is_not_answered() {
+    // Measurement 0059: four tries of 45 seconds, then five minutes of
+    // nothing -- for a router's uplink, minutes offline after its
+    // provider's DHCP server is back. A written address has nothing to ask,
+    // and a WLAN's tries are its radio's.
+    let mut networks = declared();
+    networks[2].wlan = None;
+    let files = profiles(&networks, &settings("gw01")).expect("bound");
+    let office = &file(&files, &format!("{KEYFILES}/office.nmconnection")).contents;
+    assert!(
+        office.contains("type=ethernet\ninterface-name=office\nautoconnect-retries=0\n"),
+        "{office}"
+    );
+    let private = &file(&files, &format!("{KEYFILES}/private.nmconnection")).contents;
+    assert!(!private.contains("autoconnect-retries"), "{private}");
+    let wireless = profiles(&declared(), &settings("gw01")).expect("bound");
+    let office = &file(&wireless, &format!("{KEYFILES}/office.nmconnection")).contents;
+    assert!(!office.contains("autoconnect-retries"), "{office}");
+}
+
+#[test]
 fn a_socket_only_pppoe_uses_is_named_after_it_with_the_vlan_device_between() {
     // Q-121: VLAN 7 on the modem's socket, which carries nothing else.
     let settings = dialled("tagged");

@@ -146,7 +146,11 @@ fn main() -> ExitCode {
                 Err(why) => println!("TESTD rebooting failed\t{why}"),
             }
         }
-        asked::Command::Breaking | asked::Command::Ask(_) | asked::Command::At(..) => {}
+        asked::Command::Breaking
+        | asked::Command::Ask(_)
+        | asked::Command::At(..)
+        | asked::Command::Gone(_)
+        | asked::Command::Back(_) => {}
     });
     if failed == 0 && probed && broke {
         ExitCode::SUCCESS
