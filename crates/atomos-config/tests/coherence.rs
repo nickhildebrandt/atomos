@@ -4035,6 +4035,52 @@ fn a_container_and_a_pod_on_a_network_of_containers_are_accepted() {
 }
 
 #[test]
+fn a_container_uses_declared_databases_as_the_role_of_its_name() {
+    // Q-262: what it uses is the machine's, and it reaches the server as the
+    // account the machine is given for it -- so its name is no role of the
+    // server's, and no account the machine has already.
+    let with = |name: &str, used: &str, users: &str| {
+        boxed(&format!(
+            "{users}postgres:\n  databases:\n    - name: notes\nacknowledge:\n  - warning: \
+             databases-in-memory\n    because: a test bench\ncontainers:\n  - name: {name}\n    \
+             image: redis:7\n    network: pods\n    port: 80\n    reachable_from: [lan]\n    \
+             databases:\n      - name: {used}\n"
+        ))
+    };
+    accepts(&with("jotter", "notes", ""));
+    for (name, used, users, field, said) in [
+        (
+            "jotter",
+            "books",
+            "",
+            "containers.databases.name",
+            "not declared",
+        ),
+        ("postgres", "notes", "", "containers.name", "server's own"),
+        (
+            "keeper",
+            "notes",
+            "users:\n  - name: keeper\n    service: true\n",
+            "containers.name",
+            "has already",
+        ),
+        ("www-data", "notes", "", "containers.name", "has already"),
+    ] {
+        let refused = expect_contradiction(&with(name, used, users));
+        assert_eq!(refused.primary.field, field, "{name} {used}");
+        assert!(refused.problem.contains(said), "{name} {used}: {refused:?}");
+    }
+    let nothing_runs = expect_contradiction(&boxed(
+        "containers:\n  - name: jotter\n    image: redis:7\n    network: pods\n    port: 80\n    \
+         reachable_from: [lan]\n    databases:\n      - name: notes\n",
+    ));
+    assert!(
+        nothing_runs.problem.contains("runs no PostgreSQL"),
+        "{nothing_runs:?}"
+    );
+}
+
+#[test]
 fn a_container_joins_one_network_its_own_or_its_pod_s() {
     let c = expect_contradiction(&boxed(&format!(
         "{}{WIKI}",

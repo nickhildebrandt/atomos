@@ -11,6 +11,7 @@
 //! wrote says it should be.
 
 use super::{Breaker, Check, Expectation, Level, Origin, PathKind, quoted};
+use crate::schema::containers::Container;
 use crate::schema::{App, Config, Port, UsedDatabase, postgres};
 
 /// The major the machine runs: Debian 13's (Q-141). The module reads it out
@@ -77,8 +78,20 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     }
     for app in config.apps.iter().filter(|app| !app.databases.is_empty()) {
         out.push(given(app));
+        let using = Uses::App(app);
         for used in &app.databases {
-            out.extend(used_claims(app, used));
+            out.extend(used_claims(&using, used));
+        }
+    }
+    for container in config
+        .containers
+        .iter()
+        .filter(|container| !container.databases.is_empty())
+    {
+        out.extend(container_claims(container));
+        let using = Uses::Container(container);
+        for used in &container.databases {
+            out.extend(used_claims(&using, used));
         }
     }
     // No port of PostgreSQL's answers from any network: the server listens
@@ -208,16 +221,106 @@ fn run_in(database: &str, statement: &str) -> String {
     )
 }
 
-/// What an app's account reaches a database it uses as, and what it is
-/// given there: a writer the owner's membership, a reader what the owner
-/// makes.
-fn used_claims(app: &App, used: &UsedDatabase) -> [Expectation; 2] {
-    let (name, database) = (&app.name.value, &used.name.value);
-    let account = app.account();
+/// What uses a database: an app, as the account it runs as; or a container,
+/// as the account of its name, which the machine has for the id it runs as
+/// (Q-262).
+enum Uses<'a> {
+    App(&'a App),
+    Container(&'a Container),
+}
+
+impl Uses<'_> {
+    /// Its name, as the claims' ids carry it.
+    fn name(&self) -> &str {
+        match self {
+            Self::App(app) => &app.name.value,
+            Self::Container(container) => &container.name.value,
+        }
+    }
+
+    /// The account -- and the role -- it reaches the server as.
+    fn account(&self) -> &str {
+        match self {
+            Self::App(app) => app.account(),
+            Self::Container(container) => &container.name.value,
+        }
+    }
+
+    /// The fields its databases are written under: their names, and what it
+    /// does with them.
+    fn fields(&self) -> (&'static str, &'static str) {
+        match self {
+            Self::App(_) => ("apps.databases.name", "apps.databases.access"),
+            Self::Container(_) => ("containers.databases.name", "containers.databases.access"),
+        }
+    }
+
+    /// What its account answers `statement` with in `database`, at the
+    /// server's socket -- for a container, once the socket is seen to be in
+    /// it, under its process's root: root looks there, as the account may
+    /// not trace a process that changed its ids to start; and the account
+    /// asks at the one socket the mount shows it, its id the container's.
+    fn asking(&self, database: &str, statement: &str) -> Vec<String> {
+        let account = self.account();
+        let psql = |host: &str| {
+            format!(
+                "runuser -u {} -- {PSQL} --no-psqlrc --no-align --tuples-only --host={host} \
+                 --dbname={} --command {}",
+                quoted(account),
+                quoted(database),
+                quoted(statement)
+            )
+        };
+        match self {
+            Self::App(_) => [
+                "runuser",
+                "-u",
+                account,
+                "--",
+                PSQL,
+                "--no-psqlrc",
+                "--no-align",
+                "--tuples-only",
+                &format!("--host={}", postgres::SOCKET),
+                &format!("--dbname={database}"),
+                "--command",
+                statement,
+            ]
+            .map(str::to_owned)
+            .to_vec(),
+            Self::Container(_) => vec![
+                "sh".to_owned(),
+                "-c".to_owned(),
+                format!(
+                    "{} && test -S /proc/$pid/root{}/.s.PGSQL.5432 && {}",
+                    main_process(account),
+                    postgres::SOCKET,
+                    psql(postgres::SOCKET)
+                ),
+            ],
+        }
+    }
+}
+
+/// `pid=` a container's main process, once there is one.
+fn main_process(container: &str) -> String {
+    format!(
+        "pid=$(podman container inspect --format '{{{{.State.Pid}}}}' {}) && test \"$pid\" -gt 0",
+        quoted(container)
+    )
+}
+
+/// What an app's or a container's account reaches a database it uses as,
+/// and what it is given there: a writer the owner's membership, a reader
+/// what the owner makes.
+fn used_claims(using: &Uses<'_>, used: &UsedDatabase) -> [Expectation; 2] {
+    let (name, database) = (using.name(), &used.name.value);
+    let account = using.account();
     let owner = format!("{database}_owner");
-    let origin = Origin::declared("apps.databases.name", used.name.defined.line());
+    let (named, accessed) = using.fields();
+    let origin = Origin::declared(named, used.name.defined.line());
     let access = Origin::written(
-        "apps.databases.access",
+        accessed,
         used.access.as_ref().map(|access| access.defined.line()),
     );
     // As the account itself, by peer, over the socket: whom the server takes
@@ -232,22 +335,7 @@ fn used_claims(app: &App, used: &UsedDatabase) -> [Expectation; 2] {
         level: Level::Four,
         origin,
         check: Check::CommandOutputContains {
-            argv: [
-                "runuser",
-                "-u",
-                account,
-                "--",
-                &format!("/usr/lib/postgresql/{MAJOR}/bin/psql"),
-                "--no-psqlrc",
-                "--no-align",
-                "--tuples-only",
-                &format!("--host={}", postgres::SOCKET),
-                &format!("--dbname={database}"),
-                "--command",
-                "select current_user",
-            ]
-            .map(str::to_owned)
-            .to_vec(),
+            argv: using.asking(database, "select current_user"),
             needle: format!(
                 "{}\n",
                 if used.writes() {
@@ -318,37 +406,22 @@ fn used_claims(app: &App, used: &UsedDatabase) -> [Expectation; 2] {
     [connects, given]
 }
 
-/// The running app was told where its databases are (Q-214): what its
-/// process's environment holds.
-fn given(app: &App) -> Expectation {
-    let name = &app.name.value;
-    let account = app.account();
-    let unit = quoted(&format!("{name}.service"));
-    let url = |database: &str| {
-        format!(
-            "postgresql://{account}@localhost/{database}?host={}",
-            postgres::SOCKET
-        )
-    };
-    let mut wanted: Vec<String> = match &app.databases[..] {
-        [only] => vec![
-            format!("DATABASE_URL={}", url(&only.name.value)),
-            format!("PGDATABASE={}", only.name.value),
-        ],
-        several => several
-            .iter()
-            .map(|used| {
-                format!(
-                    "DATABASE_URL_{}={}",
-                    used.name.value.to_ascii_uppercase(),
-                    url(&used.name.value)
-                )
-            })
-            .collect(),
-    };
-    wanted.push(format!("PGHOST={}", postgres::SOCKET));
-    wanted.push(format!("PGUSER={account}"));
-    let held = wanted
+/// What something that uses `databases` as `account` is told of them
+/// (Q-214), as `variable=value` each.
+fn told(account: &str, databases: &[UsedDatabase]) -> Vec<String> {
+    let names: Vec<&str> = databases
+        .iter()
+        .map(|used| used.name.value.as_str())
+        .collect();
+    postgres::told(account, &names)
+        .into_iter()
+        .map(|(variable, value)| format!("{variable}={value}"))
+        .collect()
+}
+
+/// That the environment of the process `$pid` holds every one of `wanted`.
+fn held(wanted: &[String]) -> String {
+    wanted
         .iter()
         .map(|word| {
             format!(
@@ -357,13 +430,98 @@ fn given(app: &App) -> Expectation {
             )
         })
         .collect::<Vec<_>>()
-        .join(" && ");
-    let dropped = format!("/run/systemd/system/{name}.service.d/99-atomos-broken.conf");
-    let told = wanted.first().map_or("DATABASE_URL", |first| {
+        .join(" && ")
+}
+
+/// The variable a breaker points elsewhere: the first one told.
+fn first_told(wanted: &[String]) -> &str {
+    wanted.first().map_or("DATABASE_URL", |first| {
         first
             .split_once('=')
             .map_or("DATABASE_URL", |(variable, _)| variable)
-    });
+    })
+}
+
+/// What a container that uses databases claims of itself (Q-262): it runs
+/// as the id of the machine's account of its name -- the role PostgreSQL's
+/// `peer` names it -- and it was told where its databases are.
+fn container_claims(container: &Container) -> [Expectation; 2] {
+    let name = &container.name.value;
+    let origin = Origin::declared(
+        "containers.databases.name",
+        container
+            .databases
+            .first()
+            .map_or(container.name.defined.line(), |used| {
+                used.name.defined.line()
+            }),
+    );
+    let pid = main_process(name);
+    let account = quoted(name);
+    let unit = quoted(&format!("{name}.service"));
+    let quadlet = format!("/etc/containers/systemd/{name}.container");
+    let wanted = told(name, &container.databases);
+    let told = first_told(&wanted);
+    [
+        // Broken by moving the account to another id, which the container,
+        // started in its range, does not follow.
+        Expectation {
+            breaker: Breaker::Commands {
+                breaks: format!(
+                    "cp /etc/passwd /run/atomos-broken-passwd && sed -i \
+                     's/^{name}:x:[0-9]*:/{name}:x:1:/' /etc/passwd"
+                ),
+                mends: "cp /run/atomos-broken-passwd /etc/passwd".to_owned(),
+            },
+            id: format!("containers:known_as/{name}"),
+            level: Level::Three,
+            origin: origin.clone(),
+            check: Check::CommandSucceeds {
+                argv: vec![
+                    "sh".to_owned(),
+                    "-c".to_owned(),
+                    format!("{pid} && test \"$(stat -c %u /proc/$pid)\" = \"$(id -u {account})\""),
+                ],
+            },
+        },
+        // Broken by telling it something else: its Quadlet file changed and
+        // the container started again from what the generator makes of it.
+        Expectation {
+            breaker: Breaker::Commands {
+                breaks: format!(
+                    "cp {quadlet} /run/atomos-broken.container && sed -i \
+                     's|^Environment={told}=.*|Environment={told}=postgresql:///elsewhere|' \
+                     {quadlet} && systemctl daemon-reload && systemctl restart {unit}"
+                ),
+                mends: format!(
+                    "cp /run/atomos-broken.container {quadlet} && systemctl daemon-reload && \
+                     systemctl restart {unit}"
+                ),
+            },
+            id: format!("containers:given/{name}"),
+            level: Level::Three,
+            origin,
+            check: Check::CommandSucceeds {
+                argv: vec![
+                    "sh".to_owned(),
+                    "-c".to_owned(),
+                    format!("{pid} && {}", held(&wanted)),
+                ],
+            },
+        },
+    ]
+}
+
+/// The running app was told where its databases are (Q-214): what its
+/// process's environment holds.
+fn given(app: &App) -> Expectation {
+    let name = &app.name.value;
+    let account = app.account();
+    let unit = quoted(&format!("{name}.service"));
+    let wanted = told(account, &app.databases);
+    let held = held(&wanted);
+    let dropped = format!("/run/systemd/system/{name}.service.d/99-atomos-broken.conf");
+    let told = first_told(&wanted);
     Expectation {
         breaker: Breaker::Commands {
             breaks: format!(

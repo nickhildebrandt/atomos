@@ -52,7 +52,7 @@ something for it to own.
 | Part of `Account` | Meaning |
 | --- | --- |
 | `name`, `comment` | Login name, and the field every tool shows and nothing parses |
-| `realm` | `Person` (ids 1000–59999) or `Service` (ids 100–999). It decides the range and nothing else |
+| `realm` | `Person` (ids 1000–59999), `Service` (ids 100–999), or `Container`: the id a container runs as, its own and no other (Q-262). It decides the range and nothing else |
 | `shell` | `Login(path)`, or `None` for `/usr/sbin/nologin` |
 | `home` | `Own` (`/home/<name>`), `At(path)` for an account whose state lives elsewhere, or `None` (`/nonexistent`) |
 | `groups` | Groups it joins beside its own; each must exist |
@@ -62,7 +62,11 @@ something for it to own.
 shapes; `with_shell`, `in_groups`, `wanting` and `at_home` change one thing
 each. Nothing in it can set a password or skip the account's own group, and the
 id it wants is the one the configuration's names lead to, never one a caller
-picks. Keys are given apart from creating the account, by
+picks -- but for `Account::of_a_container(name, id)`, whose id is the one a
+container runs as, the first of its range and its image's user within it: it
+is that id or none, an account there already being refused rather than the id
+moved, as the container would not move with it
+([`containers`](containers.md)). Keys are given apart from creating the account, by
 `authorize(rootfs, name, keys)`, so that a key — what an operator changes most
 about one — is a step of its own the plan can put last (Q-106).
 

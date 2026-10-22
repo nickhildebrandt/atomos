@@ -2,8 +2,9 @@
 # containers, and a pod with one in it, each a site the office reaches. Their
 # image is fetched by the build -- by digest, so that nothing a registry
 # moves changes the test -- and baked into the machine, where root's Podman
-# runs it in a range of ids of each container's own (Q-259). The acceptance
-# test asks every claim, then breaks and mends each.
+# runs it in a range of ids of each container's own (Q-259). Each uses the
+# machine's PostgreSQL, one writing and one reading, as the role of its name
+# (Q-262). The acceptance test asks every claim, then breaks and mends each.
 
 name: boxes
 domain: office.example.com
@@ -15,6 +16,8 @@ vault:
 acknowledge:
   - warning: internal-certificate
     because: the office's devices are given ca-root.crt
+  - warning: databases-in-memory
+    because: a test machine, whose notes need not outlive it
 
 dns:
   upstream: [9.9.9.9, 149.112.112.112]
@@ -44,9 +47,18 @@ containers:
     network: pods
     port: 80
     reachable_from: [office]
+    databases:
+      - name: notes
   - name: wikiweb
     image: docker.io/traefik/whoami@sha256:1699d99cb4b9acc17f74ca670b3d8d0b7ba27c948b3445f0593b58ebece92f04
     pod: wiki
+    databases:
+      - name: notes
+        access: read
+
+postgres:
+  databases:
+    - name: notes
 
 pods:
   - name: wiki

@@ -26,7 +26,7 @@
 use serde::Deserialize;
 use serde_saphyr::Spanned;
 
-use super::apps::Certificate;
+use super::apps::{Certificate, UsedDatabase};
 use super::at;
 use crate::error::ConfigError;
 
@@ -72,6 +72,11 @@ pub struct Container {
     /// The networks that may reach it. As an app's.
     #[serde(default)]
     pub reachable_from: Vec<Spanned<String>>,
+    /// The databases of the machine's PostgreSQL it uses, as an app's
+    /// (Q-215, Q-262): through the server's socket, mounted into it, as the
+    /// role of its name -- the account the machine has for the id it runs as.
+    #[serde(default)]
+    pub databases: Vec<UsedDatabase>,
 }
 
 /// Several containers as one: one network namespace, so they reach each
@@ -142,6 +147,12 @@ pub(super) fn validate(
             "containers.reachable_from",
             "network",
         )?;
+        let databases: Vec<Spanned<String>> = container
+            .databases
+            .iter()
+            .map(|database| database.name.clone())
+            .collect();
+        super::once(path, &databases, "containers.databases.name", "database")?;
     }
     for pod in pods {
         super::apps::validate_unit_name(path, &pod.name, "pods.name")?;

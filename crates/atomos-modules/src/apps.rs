@@ -15,7 +15,7 @@
 //! [§5b]: ../../../CONTRIBUTING.md
 
 use atomos_config::Config;
-use atomos_config::schema::at;
+use atomos_config::schema::{at, postgres};
 use atomos_modulekit::{Build, Error, Generated, Module, Place, Step};
 
 use crate::systemd::{self, Capability, Directories, Network, Restart, Service};
@@ -173,7 +173,7 @@ impl Module for Apps {
                         .map(|value| (variable.to_owned(), value.clone()))
                 })
                 .collect();
-        environment.extend(told_of(&databases, account));
+        environment.extend(postgres::told(account, &databases));
 
         // A unit a package installed under this name: one written to
         // /etc/systemd/system would take its place, and what the package
@@ -219,12 +219,12 @@ impl Module for Apps {
             after: if databases.is_empty() {
                 Vec::new()
             } else {
-                vec![DECLARED.to_owned()]
+                vec![format!("{}.service", postgres::DECLARING)]
             },
             wants: if databases.is_empty() {
                 Vec::new()
             } else {
-                vec![DECLARED.to_owned()]
+                vec![format!("{}.service", postgres::DECLARING)]
             },
             directories: Directories {
                 state: if state {
@@ -271,37 +271,4 @@ fn runtime_of(step: &Step) -> Result<Option<systemd::Runtime>, Error> {
             });
         }
     })
-}
-
-/// What declares the databases and the apps' roles, which an app that uses
-/// one waits for.
-const DECLARED: &str = "atomos-postgresql-databases.service";
-
-/// What an app that uses databases is told of them (Q-214): for one, the
-/// URL libpq and the drivers that follow it read -- over the server's
-/// socket, as the role of the account it runs as -- and libpq's own
-/// variables; for several, a URL for each, `DATABASE_URL_<NAME>`, and no
-/// plain one, so that no app takes one for all of them.
-fn told_of(databases: &[&str], account: &str) -> Vec<(String, String)> {
-    use atomos_config::schema::postgres::SOCKET;
-    let url = |database: &str| format!("postgresql://{account}@localhost/{database}?host={SOCKET}");
-    let mut told = match databases {
-        [] => return Vec::new(),
-        [only] => vec![
-            ("DATABASE_URL".to_owned(), url(only)),
-            ("PGDATABASE".to_owned(), (*only).to_owned()),
-        ],
-        several => several
-            .iter()
-            .map(|database| {
-                (
-                    format!("DATABASE_URL_{}", database.to_ascii_uppercase()),
-                    url(database),
-                )
-            })
-            .collect(),
-    };
-    told.push(("PGHOST".to_owned(), SOCKET.to_owned()));
-    told.push(("PGUSER".to_owned(), account.to_owned()));
-    told
 }

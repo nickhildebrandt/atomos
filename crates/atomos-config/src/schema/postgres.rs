@@ -24,6 +24,40 @@ pub const DIRECTORY: &str = "/var/lib/postgresql";
 /// through.
 pub const SOCKET: &str = "/run/postgresql";
 
+/// The unit that declares the databases, and the role of each app and
+/// container that uses one, which waits for it.
+pub const DECLARING: &str = "atomos-postgresql-databases";
+
+/// What an app or a container that uses `databases` as `role` is told of
+/// them (Q-214), a variable and its value each: for one, the URL libpq and
+/// the drivers that follow it read -- over the server's socket, as the role
+/// -- and libpq's own variables; for several, a URL for each,
+/// `DATABASE_URL_<NAME>`, and no plain one, so that nothing takes one for all
+/// of them.
+#[must_use]
+pub fn told(role: &str, databases: &[&str]) -> Vec<(String, String)> {
+    let url = |database: &str| format!("postgresql://{role}@localhost/{database}?host={SOCKET}");
+    let mut told = match databases {
+        [] => return Vec::new(),
+        [only] => vec![
+            ("DATABASE_URL".to_owned(), url(only)),
+            ("PGDATABASE".to_owned(), (*only).to_owned()),
+        ],
+        several => several
+            .iter()
+            .map(|database| {
+                (
+                    format!("DATABASE_URL_{}", database.to_ascii_uppercase()),
+                    url(database),
+                )
+            })
+            .collect(),
+    };
+    told.push(("PGHOST".to_owned(), SOCKET.to_owned()));
+    told.push(("PGUSER".to_owned(), role.to_owned()));
+    told
+}
+
 /// The databases PostgreSQL makes itself, which no declared one may be.
 const ITS_OWN: [&str; 3] = ["postgres", "template0", "template1"];
 

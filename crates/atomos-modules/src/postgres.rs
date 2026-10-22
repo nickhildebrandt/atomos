@@ -36,7 +36,7 @@
 use std::fmt::Write as _;
 
 use atomos_config::Config;
-use atomos_config::schema::postgres;
+use atomos_config::schema::postgres::{self, DECLARING};
 use atomos_modulekit::rootfs::Rootfs;
 use atomos_modulekit::{Build, Error, Generated, Module, Step};
 
@@ -60,9 +60,9 @@ const MAJORS: [(&str, u32); 1] = [("trixie", 17)];
 /// The account Debian's package makes, which the server runs as.
 const ACCOUNT: &str = "postgres";
 
-/// The server's unit, and the one that declares the databases.
+/// The server's unit; the one that declares the databases is the schema's
+/// [`DECLARING`], which what uses them waits for.
 const SERVER: &str = "atomos-postgresql";
-const DECLARING: &str = "atomos-postgresql-databases";
 
 /// Where the build writes what the server reads.
 const CONFIGURATION: &str = "/etc/atomos/postgresql";
@@ -126,13 +126,24 @@ impl Module for Postgres {
         )
         .declared("postgres", atomos_config::schema::at(block))
         .with(DATABASES, names.join("\n"));
-        let connectors: Vec<String> = config
+        // Each role and what it uses: an app's account's, and a container's
+        // own name's -- the account the machine has for the id it runs as
+        // (Q-262).
+        let users = config
             .apps
             .iter()
-            .flat_map(|app| {
-                app.databases.iter().map(move |used| {
+            .map(|app| (app.account(), &app.databases))
+            .chain(
+                config
+                    .containers
+                    .iter()
+                    .map(|container| (container.name.value.as_str(), &container.databases)),
+            );
+        let connectors: Vec<String> = users
+            .flat_map(|(role, databases)| {
+                databases.iter().map(move |used| {
                     let access = if used.writes() { "write" } else { "read" };
-                    format!("{}\t{}\t{access}", app.account(), used.name.value)
+                    format!("{role}\t{}\t{access}", used.name.value)
                 })
             })
             .collect();
@@ -398,7 +409,7 @@ fn declared(databases: &[&str], connectors: &[(&str, &str, bool)]) -> String {
         let owner = format!("{database}_owner");
         let _ = write!(
             out,
-            "\n-- {role}, an app's account, {} {database}.\n\
+            "\n-- {role}, an app's or a container's account, {} {database}.\n\
              SELECT format('CREATE ROLE %I LOGIN', '{role}')\n\
              \x20 WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = '{role}')\\gexec\n\
              GRANT CONNECT ON DATABASE \"{database}\" TO \"{role}\";\n",

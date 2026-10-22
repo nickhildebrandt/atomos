@@ -1946,19 +1946,24 @@ pub enum Quadlet {
     Container,
 }
 
-/// A Quadlet file's text: a `[Unit]` with the description, the kind's own
-/// section with `keys` -- lines, each ending in a line break -- and, for a
-/// container, what makes it a service the machine starts. Written here so
-/// that every `[Unit]` an image has has one writer; the unit the generator
-/// makes of it is not atomos's, and [`harden`] hardens it as a package's.
+/// A Quadlet file's text: a `[Unit]` with the description and the units it
+/// `needs` -- wanted, and started after -- the kind's own section with `keys`
+/// -- lines, each ending in a line break -- and, for a container, what makes
+/// it a service the machine starts. Written here so that every `[Unit]` an
+/// image has has one writer; the unit the generator makes of it is not
+/// atomos's, and [`harden`] hardens it as a package's.
 #[must_use]
-pub fn quadlet(kind: Quadlet, description: &str, keys: &str) -> String {
+pub fn quadlet(kind: Quadlet, description: &str, needs: &[String], keys: &str) -> String {
     let section = match kind {
         Quadlet::Network => "Network",
         Quadlet::Pod => "Pod",
         Quadlet::Container => "Container",
     };
-    let mut out = format!("[Unit]\nDescription={description}\n\n[{section}]\n{keys}");
+    let mut out = format!("[Unit]\nDescription={description}\n");
+    for unit in needs {
+        let _ = write!(out, "Wants={unit}\nAfter={unit}\n");
+    }
+    let _ = write!(out, "\n[{section}]\n{keys}");
     if kind == Quadlet::Container {
         out.push_str("\n[Service]\nRestart=always\n\n[Install]\nWantedBy=multi-user.target\n");
     }

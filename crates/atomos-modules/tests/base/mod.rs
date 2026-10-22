@@ -425,6 +425,18 @@ fn difference(golden: &str, written: &str) -> String {
 /// An image whose parts are kept in `cache`, named by the digest of its
 /// manifest: one layer, a program file and what it says.
 pub(crate) fn kept_image(cache: &atomos_engine::store::Cache, says: &str) -> String {
+    kept_image_as(cache, says, "", None)
+}
+
+/// [`kept_image`], whose configuration says it runs as `user` -- empty for
+/// root, as it says nothing -- with an `/etc/passwd` of `passwd` where there
+/// is one.
+pub(crate) fn kept_image_as(
+    cache: &atomos_engine::store::Cache,
+    says: &str,
+    user: &str,
+    passwd: Option<&str>,
+) -> String {
     use std::io::Write as _;
     let digest = |bytes: &[u8]| -> String {
         let mut out = "sha256:".to_owned();
@@ -434,10 +446,14 @@ pub(crate) fn kept_image(cache: &atomos_engine::store::Cache, says: &str) -> Str
         out
     };
     let mut tar = tar::Builder::new(Vec::new());
-    for (path, contents, mode) in [
+    let mut files = vec![
         ("bin/serve", &b"#!/bin/sh\n"[..], 0o755),
         ("etc/says", says.as_bytes(), 0o644),
-    ] {
+    ];
+    if let Some(passwd) = passwd {
+        files.push(("etc/passwd", passwd.as_bytes(), 0o644));
+    }
+    for (path, contents, mode) in files {
         let mut header = tar::Header::new_gnu();
         header.set_entry_type(tar::EntryType::Regular);
         header.set_mode(mode);
@@ -449,7 +465,15 @@ pub(crate) fn kept_image(cache: &atomos_engine::store::Cache, says: &str) -> Str
     gzip.write_all(&tar.into_inner().expect("a tar"))
         .expect("compressed");
     let layer = gzip.finish().expect("compressed");
-    let config = br#"{"architecture":"amd64","os":"linux","created":"2026-10-22T00:00:00Z","config":{"Cmd":["/bin/serve"]},"rootfs":{"type":"layers","diff_ids":[]}}"#.to_vec();
+    let runs_as = if user.is_empty() {
+        String::new()
+    } else {
+        format!(r#","User":"{user}""#)
+    };
+    let config = format!(
+        r#"{{"architecture":"amd64","os":"linux","created":"2026-10-22T00:00:00Z","config":{{"Cmd":["/bin/serve"]{runs_as}}},"rootfs":{{"type":"layers","diff_ids":[]}}}}"#
+    )
+    .into_bytes();
     let manifest = format!(
         r#"{{"schemaVersion":2,"mediaType":"application/vnd.oci.image.manifest.v1+json","config":{{"mediaType":"application/vnd.oci.image.config.v1+json","digest":"{}","size":{}}},"layers":[{{"mediaType":"application/vnd.oci.image.layer.v1.tar+gzip","digest":"{}","size":{}}}]}}"#,
         digest(&config),

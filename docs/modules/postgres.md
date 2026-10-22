@@ -78,6 +78,12 @@ libpq, Prisma and node-postgres read alike -- with `PGDATABASE`, `PGHOST` and
 one, so that no app takes one for all of them. An isolated app reaches no
 network, and still the socket, which is the machine's own.
 
+A container names its databases the same way, under `containers[].databases`
+([`containers`](containers.md)), and reaches them as the role of its own
+name: the machine has an account of that name for the id the container runs
+as (Q-262), and the server's socket is mounted into it. Its role is declared,
+and given what it uses, as an app's is.
+
 ## Prerequisites
 
 - **A database at least**: a block with none is refused.
@@ -159,7 +165,7 @@ whether atomos may take them out again.
 | `postgres:database/<name>` | L3 | The database is there, owned by `<name>_owner`. Broken by renaming it |
 | `postgres:closed/<name>` | L3 | `PUBLIC` has no right on the database. Broken by giving it the right to connect |
 | `postgres:no_port/<network>` | L4 | 5432 does not answer from the network, asked by the prober. Broken by a listener there, ahead of atomos's rules |
-| `postgres:connects/<app>/<database>` | L4 | The app's account, by `peer` over the socket, reaches the database, as the owner for a writer and as itself for a reader. Broken by the role told it may not log in |
+| `postgres:connects/<app>/<database>` | L4 | The app's account, by `peer` over the socket, reaches the database, as the owner for a writer and as itself for a reader. Broken by the role told it may not log in. A container's, once the socket is seen in the container ([`containers`](containers.md)) |
 | `postgres:writes/<app>/<database>` | L3 | A writer's role is a member of the database's owner. Broken by taking the membership away |
 | `postgres:reads/<app>/<database>` | L3 | The owner's default privileges give a reader `SELECT` on what it makes. Broken by taking them away |
 | `apps:given/<app>` | L3 | The running app holds its databases' URLs, `PGHOST` and `PGUSER` in its environment ([`apps`](apps.md)) |

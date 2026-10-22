@@ -228,7 +228,7 @@ the number meaningful, because code comments and documents refer to them.
 | Q-212 | (P-35) Rust's official toolchain, checked and pinned; `rust-toolchain.toml` honoured. Decided, not built — [decided](planning/decided.md#apps) |
 | Q-213 | (P-36) Global and per-project caches, 50 GB and 20 GB, settable, least recently used first. Decided, not built — [decided](planning/decided.md#apps) |
 | Q-214 | (P-37) `DATABASE_URL` and libpq's variables; `DATABASE_URL_<NAME>` for several. **Built** over the socket, `postgresql://<account>@localhost/<database>?host=/run/postgresql`; real drivers and Npgsql's form come with the app builds — [the module](modules/postgres.md) |
-| Q-215 | (P-38) Fixed id ranges and an ident map; pods. **Built**: a fixed range per container or pod, picked by its name, no two meeting (Q-259); pods. The ident map for PostgreSQL waits on a container reaching the socket — [the module](modules/containers.md), [decided](planning/decided.md#containers) |
+| Q-215 | (P-38) Fixed id ranges and an ident map; pods. **Built**: a fixed range per container or pod, picked by its name, no two meeting (Q-259); pods; PostgreSQL from a container, through the socket mounted into it, as the role of its name -- an account the machine is given for the id it runs as, which `peer` names without a map (Q-262) — [the module](modules/containers.md), [decided](planning/decided.md#containers) |
 | Q-216 | (P-39) An owner role per database. **Built**: `<database>_owner`, logging in as nobody, each writing app a member working as it, each reading app given what it makes — [the module](modules/postgres.md) |
 | Q-217 | (P-40) One block, `apps:`. **Built as the block**: `services:` renamed `apps:`, every field, claim and page with it, and a configuration that still says `services:` refused by its line; the sources, the build environments and the presets follow [the plan](planning/apps.md) — [decided](planning/decided.md#apps), [the module](modules/apps.md) |
 | Q-218 | (P-41) Quadlet units under a drop-in of their own; containers hardened by Podman's means. **Built**: the baseline over each unit the generator makes, each loosening measured and named; each container in its own user namespace, `NoNewPrivileges`, Podman's capabilities and seccomp. A read-only root per container waits for a field to say which images can bear one (Q-261) — [the module](modules/containers.md#hardening), [decided](planning/decided.md#containers) |
@@ -1423,3 +1423,39 @@ c. **Read-only, with the paths an image writes declared** -- `writes:
 **My recommendation: a**, as Q-218's "where possible" reads: the hardened
 answer unless the operator says the image needs otherwise, with the claim
 that the root is read-only where nothing said so.
+
+## Q-262 — Which of a container's ids PostgreSQL knows it by
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-10-22 |
+| **Area** | Q-215, Q-259, [the module](modules/containers.md) |
+| **Status** | decided as recommended, for the owner to overrule — a is being built |
+
+Q-215 decided that a container reaches PostgreSQL by its fixed range of ids,
+"mapped to the app's role by an ident map". PostgreSQL's `peer` takes the id
+the kernel reports for the client and asks the machine's accounts for its
+name; an id no account has is refused before any map is read ("could not look
+up local user ID"). So whatever the mechanism, the id a container connects
+with needs an account on the machine -- and a container is not one id but
+65,536: its root is the first of its range, and an image that runs as `nginx`
+or `1000` connects as the first plus that.
+
+a. **The id the image says it runs as**: the image's `User`, a name looked up
+   in the image's own `/etc/passwd`, or root where it says none -- the first
+   id of the range plus that. The machine gets an account of the container's
+   name with that id, no home and no shell, and `peer` names it the role of
+   the container's name: no ident map is needed, as the account is the role's
+   name, as an app's is. A program that changes to another id after it starts
+   connects as that one and is refused; a field (c) can be added then.
+b. **Always the root of the range**: simple, and wrong for every image that
+   does not run as root -- most images that use a database do not.
+c. **A field naming the id**, `databases_as: www-data`: what b and a cannot
+   know, at the cost of a field nobody can get right without reading the
+   image.
+
+**My recommendation, and what I build: a.** It follows the image as its
+author wrote it, it is known when the machine is built, and the account
+makes the mapping visible in `/etc/passwd` rather than in a map nobody
+reads. Two containers of one pod that run as one id would be one account:
+refused, naming both.

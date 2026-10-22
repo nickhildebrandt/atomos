@@ -5747,3 +5747,95 @@ fn each_container_and_pod_claims_it_runs_from_its_baked_image_where_it_is() {
     };
     assert_eq!(breaks, "systemctl stop wiki-pod.service");
 }
+
+/// A machine with PostgreSQL, a container that writes a database and one in
+/// a pod that reads it.
+const JOTTERS: &str = indoc! {"
+    name: gw
+    networks:
+      - name: lan
+        role: provider
+        vlan: 10
+        address: 192.168.10.1/24
+      - name: pods
+        role: provider
+        address: 10.88.0.1/24
+    dns:
+      upstream: [9.9.9.9, 149.112.112.112]
+    postgres:
+      databases:
+        - name: notes
+    containers:
+      - name: jotter
+        image: docker.io/library/redis:7
+        network: pods
+        databases:
+          - name: notes
+      - name: reader
+        image: docker.io/library/redis:7
+        pod: desk
+        databases:
+          - name: notes
+            access: read
+    pods:
+      - name: desk
+        network: pods
+"};
+
+#[test]
+fn a_container_that_uses_a_database_claims_it_reaches_it_as_its_own_role() {
+    let expectations = derive(&config(JOTTERS));
+    let claim = |id: &str| {
+        expectations.iter().find(|e| e.id == id).unwrap_or_else(|| {
+            panic!(
+                "{id} in {:?}",
+                expectations.iter().map(|e| &e.id).collect::<Vec<_>>()
+            )
+        })
+    };
+    // As the account of its name, through the socket as the container sees
+    // it: the role of a writer is the database's owner once it is in.
+    let connects = claim("postgres:connects/jotter/notes");
+    assert_eq!(connects.origin.field, "containers.databases.name");
+    let Check::CommandOutputContains { argv, needle } = &connects.check else {
+        panic!("a command");
+    };
+    assert_eq!(needle, "notes_owner\n");
+    assert!(
+        argv[2].contains("test -S /proc/$pid/root/run/postgresql/.s.PGSQL.5432")
+            && argv[2].contains("runuser -u 'jotter'")
+            && argv[2].contains("--host=/run/postgresql"),
+        "{}",
+        argv[2]
+    );
+    let Check::CommandOutputContains { needle, .. } =
+        &claim("postgres:connects/reader/notes").check
+    else {
+        panic!("a command");
+    };
+    assert_eq!(needle, "reader\n", "a reader is itself");
+    assert_eq!(
+        claim("postgres:reads/reader/notes").origin.field,
+        "containers.databases.access"
+    );
+    claim("postgres:writes/jotter/notes");
+    // It runs as its account's id, and was told where its database is.
+    for name in ["jotter", "reader"] {
+        let Check::CommandSucceeds { argv } = &claim(&format!("containers:known_as/{name}")).check
+        else {
+            panic!("a command");
+        };
+        assert!(argv[2].contains(&format!("id -u '{name}'")), "{}", argv[2]);
+        let Check::CommandSucceeds { argv } = &claim(&format!("containers:given/{name}")).check
+        else {
+            panic!("a command");
+        };
+        assert!(
+            argv[2].contains(&format!(
+                "'DATABASE_URL=postgresql://{name}@localhost/notes?host=/run/postgresql'"
+            )),
+            "{}",
+            argv[2]
+        );
+    }
+}

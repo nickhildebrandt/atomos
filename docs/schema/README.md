@@ -60,7 +60,7 @@ accident — which is how ports get left open.
 | `firewall` | map | `groups` naming clients, and `routes` saying what is permitted |
 | `web_apps` | list | **Planned, refused today.** `name`, `framework`, `source`, `domain`, `reachable_from` |
 | `apps` | list | `name`, `description`, `command`, `isolated`, `state`, `user`, `runtime` for a program that compiles while it runs, `databases` it uses of the machine's PostgreSQL, and — when something reaches it — `port` and `reachable_from`, and `proxied: false` for one that does not speak HTTP: every other port is a site, `<name>.<domain>` on 443 through Caddy (Q-161), with a certificate of the internal CA or, by `certificate: public`, of Let's Encrypt's |
-| `containers` | list | Images from a registry the machine runs, baked in by the build: `name`, `image` (a tag, asked at every build, or a digest), and `network` -- a network of containers the file declares -- or `pod`; `address`, derived from the name where left out; and, as an app's, `port`, `certificate` and `reachable_from` for a site through Caddy ([containers](#containers-run-from-images-the-build-baked)) |
+| `containers` | list | Images from a registry the machine runs, baked in by the build: `name`, `image` (a tag, asked at every build, or a digest), and `network` -- a network of containers the file declares -- or `pod`; `address`, derived from the name where left out; and, as an app's, `port`, `certificate` and `reachable_from` for a site through Caddy, and `databases` it uses of the machine's PostgreSQL ([containers](#containers-run-from-images-the-build-baked)) |
 | `pods` | list | Containers run as one: `name`, `network`, `address`, and a site's `port`, `certificate` and `reachable_from` |
 | `exposure` | map | `apps`, `containers` and `pods`: what the internet reaches besides WireGuard, each by name in the list of its kind -- a site on 443 and 80, an app's port opened as it is on that port. Each warns. Absent means nothing ([what the internet reaches](#what-the-internet-reaches)) |
 | `ssh` | map | `reachable_from`, and `users` with a declared key source. Absent means SSH is off |
@@ -910,6 +910,48 @@ On a port, it is a site as an app is: `whoami.office.example.com`, through
 Caddy, which reaches it at its address on `pods`. A network of containers is
 `role: provider` with the machine's address and nothing else -- no wire
 carries it, and Podman makes its bridge ([the module](../modules/containers.md)).
+
+A container names the databases it uses as an app does, and reaches them as
+the role of its name (Q-262): the machine is given an account of that name
+for the id the container runs as -- the first of its range, and the one its
+image says it runs as, its `User`, within it -- which the server's `peer`
+check names. The server's socket is mounted into it, read-only, and it is told
+where its databases are as an app is:
+
+```yaml
+name: jotting
+target: vm
+dns:
+  upstream: [9.9.9.9, 149.112.112.112]
+networks:
+  - name: pods
+    role: provider
+    address: 10.88.0.1/24
+postgres:
+  databases:
+    - name: notes
+containers:
+  - name: jotter
+    image: docker.io/library/redis:7
+    network: pods
+    databases:
+      - name: notes          # access: write, the default
+storage:
+  pools:
+    - name: data
+      disks: 1
+      enforce_integrity: false
+      subvolumes:
+        - name: srv
+          mount: /srv
+vm:
+  pools:
+    data: 4GiB
+```
+
+Its name is then no account the machine has already, and not `postgres`; two
+containers of one pod that run as one id would be one role, and the build
+refuses them.
 
 ## DynDNS keeps the domain pointing at the machine
 

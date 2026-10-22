@@ -1,11 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The databases an app uses against the machine's PostgreSQL (Q-214,
-//! Q-257): each one the `postgres` block declares, and the role the app
-//! reaches it as -- the account it runs as -- none of the server's own.
+//! The databases an app or a container uses against the machine's PostgreSQL
+//! (Q-214, Q-257, Q-262): each one the `postgres` block declares, and the
+//! role it reaches it as -- the account it runs as, or a container's own --
+//! none of the server's own.
 
 use super::Anchor;
+use crate::accounts;
 use crate::error::{ConfigError, Contradiction};
+use crate::schema::UsedDatabase;
+use crate::schema::containers::Container;
 use crate::schema::{Config, at as location};
 
 /// Every check about the apps' databases, and the databases the operator's
@@ -52,59 +56,128 @@ pub(super) fn validate(path: &str, config: &Config) -> Result<(), ConfigError> {
     }
     for app in &config.apps {
         for used in &app.databases {
-            let declared = config.postgres.as_ref().is_some_and(|postgres| {
-                postgres
-                    .value
-                    .databases
-                    .iter()
-                    .any(|database| database.name.value == used.name.value)
-            });
-            if declared {
-                continue;
-            }
-            let (problem, remedy) = match &config.postgres {
-                None => (
-                    format!(
-                        "{:?} uses the database {:?}, and the machine runs no PostgreSQL",
-                        app.name.value, used.name.value
-                    ),
-                    "declare it under `postgres.databases`".to_owned(),
-                ),
-                Some(postgres) => (
-                    format!(
-                        "{:?} uses a database called {:?}, which is not declared",
-                        app.name.value, used.name.value
-                    ),
-                    format!(
-                        "the declared databases are: {}",
-                        postgres
-                            .value
-                            .databases
-                            .iter()
-                            .map(|database| database.name.value.as_str())
-                            .collect::<Vec<_>>()
-                            .join(", ")
-                    ),
-                ),
-            };
-            return Err(Contradiction {
-                path: path.to_owned(),
-                problem,
-                primary: Anchor {
-                    location: location(&used.name),
-                    field: "apps.databases.name".to_owned(),
-                    note: format!("names {:?}", used.name.value),
-                },
-                related: Vec::new(),
-                remedy,
-            }
-            .at());
+            declared(path, config, &app.name.value, used, "apps.databases.name")?;
         }
         if !app.databases.is_empty() {
             its_role_is_its_own(path, config, app)?;
         }
     }
+    for container in &config.containers {
+        for used in &container.databases {
+            declared(
+                path,
+                config,
+                &container.name.value,
+                used,
+                "containers.databases.name",
+            )?;
+        }
+        if !container.databases.is_empty() {
+            a_container_s_role_is_its_own(path, config, container)?;
+        }
+    }
     Ok(())
+}
+
+/// A database something uses is one the `postgres` block declares.
+fn declared(
+    path: &str,
+    config: &Config,
+    using: &str,
+    used: &UsedDatabase,
+    field: &str,
+) -> Result<(), ConfigError> {
+    let (problem, remedy) = match &config.postgres {
+        Some(postgres)
+            if postgres
+                .value
+                .databases
+                .iter()
+                .any(|database| database.name.value == used.name.value) =>
+        {
+            return Ok(());
+        }
+        None => (
+            format!(
+                "{using:?} uses the database {:?}, and the machine runs no PostgreSQL",
+                used.name.value
+            ),
+            "declare it under `postgres.databases`".to_owned(),
+        ),
+        Some(postgres) => (
+            format!(
+                "{using:?} uses a database called {:?}, which is not declared",
+                used.name.value
+            ),
+            format!(
+                "the declared databases are: {}",
+                postgres
+                    .value
+                    .databases
+                    .iter()
+                    .map(|database| database.name.value.as_str())
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            ),
+        ),
+    };
+    Err(Contradiction {
+        path: path.to_owned(),
+        problem,
+        primary: Anchor {
+            location: location(&used.name),
+            field: field.to_owned(),
+            note: format!("names {:?}", used.name.value),
+        },
+        related: Vec::new(),
+        remedy,
+    }
+    .at())
+}
+
+/// A container reaches the server as the role of its name: the account the
+/// machine is given for the id it runs as (Q-262). So its name is not the
+/// server's superuser -- no database's owner can be it, as an owner's name
+/// has an underscore and a container's cannot -- and no account the machine
+/// has already: one the configuration declares, or one Debian makes.
+fn a_container_s_role_is_its_own(
+    path: &str,
+    config: &Config,
+    container: &Container,
+) -> Result<(), ConfigError> {
+    let name = &container.name.value;
+    let declared = config.users.iter().find(|user| user.name.value == *name);
+    let problem = if name == "postgres" {
+        format!("{name:?} would reach PostgreSQL as the role {name:?}, which is the server's own")
+    } else if declared.is_some() || accounts::maker(accounts::Kind::User, name).is_some() {
+        format!(
+            "{name:?} uses a database, and is given the account {name:?} for it, which the \
+             machine has already"
+        )
+    } else {
+        return Ok(());
+    };
+    Err(Contradiction {
+        path: path.to_owned(),
+        problem,
+        primary: Anchor {
+            location: location(&container.name),
+            field: "containers.name".to_owned(),
+            note: "the role and the account it is given".to_owned(),
+        },
+        related: declared
+            .map(|user| Anchor {
+                location: location(&user.name),
+                field: "users.name".to_owned(),
+                note: "an account of that name".to_owned(),
+            })
+            .into_iter()
+            .collect(),
+        remedy: "rename the container: it reaches the server as the role of its name, and the \
+                 machine gives the id it runs as an account of that name"
+            .to_owned(),
+    }
+    .at())
 }
 
 /// The role an app reaches the server as is the account it runs as -- one

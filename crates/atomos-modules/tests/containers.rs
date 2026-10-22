@@ -190,6 +190,7 @@ fn pulled(name: &str) -> Pulled {
         documents: vec![(digest(&manifest), manifest)],
         config: (config_digest, config),
         created: Some("2026-10-21T00:00:00Z".to_owned()),
+        user: String::new(),
         folded: folded_name.trim_start_matches("sha256:").to_owned(),
         files: folded(&layers),
     }
@@ -448,6 +449,73 @@ fn golden() {
         &base::kept_image(&cache, "wiki"),
     );
     base::built_with_images(&source, &cache).golden("containers", "containers/boxes");
+}
+
+#[test]
+fn a_container_that_uses_a_database_has_an_account_at_the_id_it_runs_as() {
+    // Its image runs as `serve`, whom the image's /etc/passwd gives 1001:
+    // the machine's account of the container's name has the first id of its
+    // range and 1001 more, which PostgreSQL's peer names the role it is
+    // given. Its unit is handed the socket and told where its database is.
+    let kept = Kept::new("accounts");
+    let cache = kept.cache();
+    let image = base::kept_image_as(
+        &cache,
+        "notes",
+        "serve:serve",
+        Some("root:x:0:0:root:/root:/bin/sh\nserve:x:1001:1001::/srv:/sbin/nologin\n"),
+    );
+    let source = format!(
+        "name: gw\nnetworks:\n  - name: lan\n    role: provider\n    vlan: 10\n    \
+         address: 192.168.10.1/24\n  - name: pods\n    role: provider\n    address: \
+         10.88.0.1/24\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\npostgres:\n  \
+         databases:\n    - name: notes\ncontainers:\n  - name: jotter\n    image: \
+         {image}\n    network: pods\n    databases:\n      - name: notes\n"
+    );
+    let built = base::built_with_images(&source, &cache);
+    let first = atomos_config::schema::containers::first_id("jotter");
+    let passwd =
+        String::from_utf8_lossy(built.image.read("/etc/passwd").expect("accounts")).into_owned();
+    let wanted = format!("jotter:x:{}:{}:", first + 1001, first + 1001);
+    assert!(
+        passwd.lines().any(|line| line.starts_with(&wanted)),
+        "{wanted} in:\n{passwd}"
+    );
+    let unit = String::from_utf8_lossy(
+        built
+            .image
+            .read("/etc/containers/systemd/jotter.container")
+            .expect("its Quadlet file"),
+    )
+    .into_owned();
+    for line in [
+        "Wants=atomos-postgresql-databases.service",
+        "After=atomos-postgresql-databases.service",
+        "Volume=/run/postgresql:/run/postgresql:ro",
+        "Environment=DATABASE_URL=postgresql://jotter@localhost/notes?host=/run/postgresql",
+        "Environment=PGUSER=jotter",
+    ] {
+        assert!(unit.lines().any(|held| held == line), "{line} in:\n{unit}");
+    }
+}
+
+#[test]
+#[should_panic(expected = "run as one id")]
+fn two_containers_of_one_pod_that_run_as_one_id_are_not_given_one_account() {
+    // One range, one id: PostgreSQL would take the two for one role.
+    let kept = Kept::new("one-id");
+    let cache = kept.cache();
+    let image = base::kept_image(&cache, "notes");
+    let source = format!(
+        "name: gw\nnetworks:\n  - name: lan\n    role: provider\n    vlan: 10\n    \
+         address: 192.168.10.1/24\n  - name: pods\n    role: provider\n    address: \
+         10.88.0.1/24\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\npostgres:\n  \
+         databases:\n    - name: notes\ncontainers:\n  - name: jotter\n    image: \
+         {image}\n    pod: desk\n    databases:\n      - name: notes\n  - name: scribe\n    \
+         image: {image}\n    pod: desk\n    databases:\n      - name: notes\npods:\n  - \
+         name: desk\n    network: pods\n"
+    );
+    base::built_with_images(&source, &cache);
 }
 
 #[test]

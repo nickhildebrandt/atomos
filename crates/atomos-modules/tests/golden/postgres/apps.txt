@@ -167,14 +167,14 @@ SELECT format('CREATE DATABASE %I OWNER %I', 'archive', 'archive_owner')
   WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = 'archive')\gexec
 REVOKE ALL ON DATABASE "archive" FROM PUBLIC;
 
--- keeper, an app's account, writing notes.
+-- keeper, an app's or a container's account, writing notes.
 SELECT format('CREATE ROLE %I LOGIN', 'keeper')
   WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'keeper')\gexec
 GRANT CONNECT ON DATABASE "notes" TO "keeper";
 GRANT "notes_owner" TO "keeper";
 ALTER ROLE "keeper" IN DATABASE "notes" SET role = 'notes_owner';
 
--- seer, an app's account, reading notes.
+-- seer, an app's or a container's account, reading notes.
 SELECT format('CREATE ROLE %I LOGIN', 'seer')
   WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'seer')\gexec
 GRANT CONNECT ON DATABASE "notes" TO "seer";
@@ -184,7 +184,7 @@ GRANT SELECT ON ALL TABLES IN SCHEMA public TO "seer";
 ALTER DEFAULT PRIVILEGES FOR ROLE "notes_owner" IN SCHEMA public GRANT SELECT ON TABLES TO "seer";
 \connect postgres
 
--- seer, an app's account, writing archive.
+-- seer, an app's or a container's account, writing archive.
 SELECT format('CREATE ROLE %I LOGIN', 'seer')
   WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'seer')\gexec
 GRANT CONNECT ON DATABASE "archive" TO "seer";

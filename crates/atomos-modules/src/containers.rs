@@ -64,11 +64,13 @@ use std::fmt::Write as _;
 use atomos_config::Config;
 use atomos_config::schema::containers::{self, IDS, Placed};
 use atomos_config::schema::networks::{parse_cidr, subnet};
+use atomos_config::schema::postgres::{self, SOCKET};
 use atomos_config::schema::{Network, at};
 use atomos_modulekit::images::Pulled;
 use atomos_modulekit::rootfs::{Content, Entry, Owner, PathError};
 use atomos_modulekit::{Build, Error, Generated, Module, Place, Rootfs, Step};
 
+use crate::account::{self, Account};
 use crate::apt::{self, Request};
 use crate::systemd::{self, Capability, Quadlet};
 use crate::systemfile::{self, SystemFile};
@@ -181,11 +183,13 @@ impl Module for Containers {
         let podman = apt::installing(Step::new(ID, "Install Podman"), PACKAGES)
             .declared("containers", declared)
             .with(PART, "podman");
-        Ok(vec![
+        let mut steps = vec![
             podman,
             store(config).declared("containers", declared),
             units(config)?.declared("containers", declared),
-        ])
+        ];
+        steps.extend(accounts(config).map(|step| step.declared("containers", declared)));
+        Ok(steps)
     }
 
     fn run(&self, step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
@@ -193,6 +197,7 @@ impl Module for Containers {
             Some("podman") => installed(build),
             Some("store") => baked(step, build),
             Some("units") => configured(step, build.image),
+            Some("accounts") => accounted(step, build),
             _ => Err(Error::Unsupported {
                 module: ID,
                 problem: "a step that is none of the module's, which the planner does not \
@@ -273,6 +278,129 @@ fn baked(step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
         store.add(build.image, pulled, &ranges)?;
     }
     store.finish(build.image)
+}
+
+/// The step that gives each container that uses a database the account
+/// PostgreSQL knows it by (Q-262): its image fetched for the id it runs as,
+/// which only the image's configuration says. None where no container uses
+/// one.
+fn accounts(config: &Config) -> Option<Step> {
+    let using: Vec<&containers::Container> = config
+        .containers
+        .iter()
+        .filter(|container| !container.databases.is_empty())
+        .collect();
+    if using.is_empty() {
+        return None;
+    }
+    let names: Vec<&str> = using
+        .iter()
+        .map(|container| container.name.value.as_str())
+        .collect();
+    let step = Step::new(
+        ID,
+        format!(
+            "Give the containers that use a database their accounts: {}",
+            names.join(", ")
+        ),
+    )
+    .with(PART, "accounts");
+    let step = account::DATABASES.iter().fold(step, |step, file| {
+        step.reads(Place::path(file)).writes(Place::path(file))
+    });
+    let mut pulled = BTreeSet::new();
+    Some(using.into_iter().fold(step, |step, container| {
+        let reference = &container.image.value;
+        let step = step.with(
+            format!("account {}", container.name.value),
+            format!("{reference}\t{}", config.first_id_of(container)),
+        );
+        if pulled.insert(reference) {
+            step.pulling(reference.clone())
+        } else {
+            step
+        }
+    }))
+}
+
+/// Make each container's account: the first id of its range, and the one
+/// its image runs as within it. Two containers of one pod that run as one
+/// id would be one account, which PostgreSQL could not tell apart.
+fn accounted(step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
+    let mut given: BTreeMap<u32, &str> = BTreeMap::new();
+    for (key, value) in &step.inputs {
+        let Some(name) = key.strip_prefix("account ") else {
+            continue;
+        };
+        let (reference, first) = value
+            .split_once('\t')
+            .and_then(|(reference, first)| Some((reference, first.parse::<u32>().ok()?)))
+            .ok_or_else(|| unchecked(&format!("the account of {name:?}")))?;
+        let pulled = build
+            .images
+            .pulled(reference)
+            .map_err(|problem| Error::Unsupported {
+                module: ID,
+                problem,
+            })?;
+        let within = runs_as(&pulled).map_err(|problem| Error::Unsupported {
+            module: ID,
+            problem: format!("the container {name:?}, from {reference}: {problem}"),
+        })?;
+        let id = first + within;
+        if let Some(other) = given.insert(id, name) {
+            return Err(Error::Unsupported {
+                module: ID,
+                problem: format!(
+                    "the containers {other:?} and {name:?} run as one id, {id}, in their pod's \
+                     range: PostgreSQL would take them for one. Use the database from one of \
+                     them"
+                ),
+            });
+        }
+        account::install(build.image, &Account::of_a_container(name, id))?;
+    }
+    Ok(())
+}
+
+/// The id an image runs as within its container (Q-262): its
+/// configuration's `User` -- a number, or a name the image's own
+/// `/etc/passwd` gives one -- and root where it says none. Its group is not
+/// asked: `peer` names a client by its user.
+fn runs_as(pulled: &Pulled) -> Result<u32, String> {
+    let user = pulled.user.split(':').next().unwrap_or_default();
+    let id = if user.is_empty() {
+        0
+    } else if let Ok(id) = user.parse::<u32>() {
+        id
+    } else {
+        let passwd = pulled
+            .files
+            .iter()
+            .find(|(path, _)| path == "etc/passwd")
+            .and_then(|(_, entry)| match &entry.content {
+                Content::File(bytes) => Some(String::from_utf8_lossy(bytes).into_owned()),
+                _ => None,
+            })
+            .ok_or_else(|| {
+                format!("it runs as {user:?}, and the image has no /etc/passwd to say whose")
+            })?;
+        passwd
+            .lines()
+            .find_map(|line| {
+                let mut fields = line.split(':');
+                (fields.next() == Some(user))
+                    .then(|| fields.nth(1)?.parse::<u32>().ok())
+                    .flatten()
+            })
+            .ok_or_else(|| format!("it runs as {user:?}, whom its /etc/passwd does not name"))?
+    };
+    if id >= IDS {
+        return Err(format!(
+            "it runs as the id {id}, past the {IDS} ids a container's range holds"
+        ));
+    }
+    Ok(id)
 }
 
 /// The step that writes Podman's configuration and every Quadlet file: each
@@ -410,6 +538,7 @@ fn network_file(network: &Network) -> Result<String, Error> {
     Ok(systemd::quadlet(
         Quadlet::Network,
         &format!("The container network {name} (atomos containers)"),
+        &[],
         &format!(
             "NetworkName={name}\n\
              Driver=bridge\n\
@@ -459,6 +588,7 @@ fn pod_file(config: &Config, place: &Placed<'_>) -> Result<String, Error> {
     Ok(systemd::quadlet(
         Quadlet::Pod,
         &format!("The pod {name} (atomos containers)"),
+        &[],
         &format!(
             "PodName={name}\n\
              {}\
@@ -491,9 +621,26 @@ fn container_file(
         (None, Some(place)) => keys.push_str(&placement(config, place)?),
         (None, None) => return Err(unchecked(&format!("the place of {name:?}"))),
     }
+    // Its databases (Q-262): the server's socket, read-only -- connecting
+    // writes nothing to it -- what it is told of them, as an app is, and
+    // the roles declared before it starts.
+    let databases: Vec<&str> = container
+        .databases
+        .iter()
+        .map(|used| used.name.value.as_str())
+        .collect();
+    let mut needs = Vec::new();
+    if !databases.is_empty() {
+        let _ = writeln!(keys, "Volume={SOCKET}:{SOCKET}:ro");
+        for (variable, value) in postgres::told(name, &databases) {
+            let _ = writeln!(keys, "Environment={variable}={value}");
+        }
+        needs.push(format!("{}.service", postgres::DECLARING));
+    }
     Ok(systemd::quadlet(
         Quadlet::Container,
         &format!("The container {name}, from {image} (atomos containers)"),
+        &needs,
         &keys,
     ))
 }
@@ -718,6 +865,8 @@ impl Store {
         pulled: Pulled,
         ranges: &[Range],
     ) -> Result<(), Error> {
+        // Whom it runs as is the accounts step's, not the store's: Podman
+        // reads it out of the configuration, which goes in as it is.
         let Pulled {
             name,
             documents,
@@ -725,6 +874,7 @@ impl Store {
             created,
             folded,
             files,
+            user: _,
         } = pulled;
         let id = hex_of(&config.0).to_owned();
         let wanted: Vec<Option<Range>> = if ranges.is_empty() {
@@ -1139,7 +1289,7 @@ mod tests {
     use atomos_modulekit::images::Pulled;
     use atomos_modulekit::rootfs::{Content, Entry, Owner};
 
-    use super::{Range, STORE, Store, base64, big_data_file, short_name};
+    use super::{Range, STORE, Store, base64, big_data_file, runs_as, short_name};
 
     /// What an image's configuration folds to, its last eight digits other
     /// than a range's.
@@ -1162,6 +1312,7 @@ mod tests {
             ],
             config: ("sha256:cc".to_owned(), b"{}".to_vec()),
             created: Some("2026-10-21T00:00:00Z".to_owned()),
+            user: String::new(),
             folded: FOLDED.to_owned(),
             files: vec![
                 ("bin".to_owned(), Entry::directory(0o755)),
@@ -1397,5 +1548,51 @@ mod tests {
         ] {
             assert_eq!(base64(plain.as_bytes()), encoded, "{plain:?}");
         }
+    }
+
+    #[test]
+    fn an_image_runs_as_root_where_it_says_no_one_and_as_whom_it_names() {
+        // Root where the configuration says no one; a number as it is; a
+        // name as the image's own /etc/passwd numbers it -- a group after a
+        // colon is not asked.
+        let mut pulled = pulled("docker.io/library/a:1");
+        pulled.files.push((
+            "etc/passwd".to_owned(),
+            Entry::file(
+                b"root:x:0:0::/root:/bin/sh\nnginx:x:101:101::/nonexistent:/bin/false\n".to_vec(),
+                0o644,
+            ),
+        ));
+        for (user, id) in [
+            ("", 0),
+            ("0", 0),
+            ("1000", 1000),
+            ("1000:1000", 1000),
+            ("nginx", 101),
+            ("nginx:nginx", 101),
+        ] {
+            pulled.user = user.to_owned();
+            assert_eq!(runs_as(&pulled), Ok(id), "{user:?}");
+        }
+    }
+
+    #[test]
+    fn an_image_that_runs_as_someone_it_cannot_number_is_refused_saying_whom() {
+        let mut pulled = pulled("docker.io/library/a:1");
+        pulled.user = "app".to_owned();
+        let said = runs_as(&pulled).expect_err("no /etc/passwd");
+        assert!(
+            said.contains("\"app\"") && said.contains("/etc/passwd"),
+            "{said}"
+        );
+        pulled.files.push((
+            "etc/passwd".to_owned(),
+            Entry::file(b"root:x:0:0::/root:/bin/sh\n".to_vec(), 0o644),
+        ));
+        let said = runs_as(&pulled).expect_err("not in it");
+        assert!(said.contains("does not name"), "{said}");
+        pulled.user = "70000".to_owned();
+        let said = runs_as(&pulled).expect_err("past the range");
+        assert!(said.contains("70000") && said.contains("65536"), "{said}");
     }
 }

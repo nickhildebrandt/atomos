@@ -65,7 +65,18 @@ What the build writes:
     wrong, not one to mend from a registry -- at its address and the hardware
     address it gives, or in its pod,
     asking the machine's resolver, in its range of ids, `NoNewPrivileges`,
-    `Restart=always`, wanted by `multi-user.target`.
+    `Restart=always`, wanted by `multi-user.target`; for one that uses a
+    database, the server's socket directory mounted read-only -- connecting
+    writes nothing to it -- what it is told of its databases as an app is,
+    `DATABASE_URL`, `PGHOST`, `PGUSER` and `PGDATABASE`, and the unit that
+    declares the roles wanted and waited for.
+- **An account for each container that uses a database** (Q-262), named
+  after it, with the id it runs as: the first of its range, and the one its
+  image's configuration says it runs as -- `User`, a number or a name the
+  image's own `/etc/passwd` gives one, root where it says none. No home, no
+  shell, no way in: PostgreSQL's `peer` asks the machine whose an id is, and
+  this is the answer, the role of the container's name, which the
+  [`postgres`](postgres.md) module declares as it does an app's.
 - **`/etc/tmpfiles.d/atomos-containers.conf`**: Podman's run directories, and
   what its storage records of whether the kernel id-maps an overlay's lower
   layer -- no -- said before it asks. The baked store is read through the
@@ -92,6 +103,7 @@ What the build writes:
 | `containers[].proxied` | `false`, a port opened as it is, is **not built yet** for a container: refused, saying so |
 | `containers[].certificate` | Whose certificate its site is served with, as an app's |
 | `containers[].reachable_from` | The networks that may reach its site, as an app's |
+| `containers[].databases` | The databases of the machine's PostgreSQL it uses, each a `name` the `postgres` block declares and an `access` -- `write`, the default, or `read` -- as an app's (Q-262). It reaches them as the role of its name: no account the machine has already, and not `postgres` |
 | `pods[].name` | The pod: its unit, `<name>-pod.service`, and Podman's name for it |
 | `pods[].network`, `address`, `port`, `proxied`, `certificate`, `reachable_from` | As a container's, for the pod's containers together |
 | `exposure.containers`, `exposure.pods` | The containers in no pod, and the pods, the internet reaches, as `exposure.apps` names apps |
@@ -226,6 +238,9 @@ taking parts away ([the plan](../planning/containers.md)).
 | `containers:closed/<name>/from/<network>` | L4 | And from a network no site may be reached from, 443 does not |
 | `sites:…/<name>` | L3, L4 | Each claim of a site's ([`caddy`](caddy.md)) |
 | `hardening:confined/<name>.service`, `hardening:confined/<pod>-pod.service` | L3 | The unit, under its drop-in, scores under 6.2 |
+| `containers:known_as/<name>` | L3 | A container that uses a database runs as the id of the machine's account of its name. Broken by moving the account to another id |
+| `containers:given/<name>` | L3 | Its process's environment holds what it is told of its databases. Broken by changing its Quadlet file and starting it again |
+| `postgres:connects/<name>/<database>`, `postgres:writes/…`, `postgres:reads/…` | L4, L3 | As an app's ([`postgres`](postgres.md)): the socket seen in the container, under its process's root, `/proc/<pid>/root/run/postgresql`, and the database reached there as the container's account -- its id, which the server's `peer` names its role. Root looks under the root: the account may not, as the container's process changed its ids to start |
 
 The module's tests: the store's unit tests (`src/containers.rs`), which hold
 what each record says and where, and its oracle,
@@ -252,7 +267,14 @@ its own container: written while each unit had a `/dev/shm` of its own,
 `podman pod ps` waited on a lock nobody would give back.
 
 **An image whose files are owned past id 65535** is refused at build: a
-container's range is 65,536 ids.
+container's range is 65,536 ids. So is one that runs as such an id.
+
+**A container that uses a database reaches it as the id its image says it
+runs as.** A program that changes to another id after it starts -- a server
+started as root that hands its workers to `www-data` -- connects as that one,
+which no account names, and is refused by the server; so are two containers
+of one pod that run as one id, at build, as PostgreSQL could not tell them
+apart (Q-262).
 
 ## Example
 

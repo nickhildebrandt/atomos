@@ -31,6 +31,10 @@ pub struct Pulled {
     pub config: (String, Vec<u8>),
     /// When its configuration says it was made, where that is a time.
     pub created: Option<String>,
+    /// Whom its configuration says it runs as, `User` as written -- a name
+    /// or an id, with a group after a colon or without -- and empty where it
+    /// says none, which is root.
+    pub user: String,
     /// A name for the folded tree, 64 hexadecimal digits: the SHA-256 of
     /// what it was folded from. The configuration names each layer by the
     /// digest of what it holds, so one configuration is one tree.

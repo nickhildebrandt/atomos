@@ -243,6 +243,7 @@ impl Resolved {
             name: self.reference.named(),
             documents: self.documents.clone(),
             created: created(&config),
+            user: user(&config),
             config: (config_digest, config),
             folded,
             files: folded_tree(layers),
@@ -444,9 +445,27 @@ fn created(config: &[u8]) -> Option<String> {
     })
 }
 
+/// Whom an image's configuration says it runs as, as written; empty where it
+/// says none, or is not a configuration that can say.
+fn user(config: &[u8]) -> String {
+    #[derive(serde::Deserialize)]
+    struct Configuration {
+        config: Option<Runs>,
+    }
+    #[derive(serde::Deserialize)]
+    struct Runs {
+        #[serde(rename = "User")]
+        user: Option<String>,
+    }
+    serde_json::from_slice::<Configuration>(config)
+        .ok()
+        .and_then(|read| read.config?.user)
+        .unwrap_or_default()
+}
+
 #[cfg(test)]
 mod tests {
-    use super::created;
+    use super::{created, user};
 
     #[test]
     fn a_time_is_taken_and_anything_else_is_not() {
@@ -465,6 +484,20 @@ mod tests {
             ("not json", None),
         ] {
             assert_eq!(created(config.as_bytes()).as_deref(), expected, "{config}");
+        }
+    }
+
+    #[test]
+    fn whom_an_image_runs_as_is_taken_as_written() {
+        for (config, expected) in [
+            (r#"{"config":{"User":"nginx:nginx"}}"#, "nginx:nginx"),
+            (r#"{"config":{"User":"1000"}}"#, "1000"),
+            (r#"{"config":{"User":""}}"#, ""),
+            (r#"{"config":{}}"#, ""),
+            ("{}", ""),
+            ("not json", ""),
+        ] {
+            assert_eq!(user(config.as_bytes()), expected, "{config}");
         }
     }
 }
