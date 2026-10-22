@@ -275,7 +275,7 @@ fn placed(config: &Config, place: &Placed<'_>) -> Vec<Expectation> {
         place.first_id,
         Origin::declared(fields.name, place.served.name.defined.line()),
     ));
-    if let Some(port) = place.served.port.filter(|_| place.served.site()) {
+    if let Some(port) = place.served.port {
         out.extend(reached(config, &place.served, &fields, port));
     }
     out
@@ -291,8 +291,11 @@ fn machine_on(config: &Config, network: &str) -> Option<String> {
         .map(|([a, b, c, d], _)| format!("{a}.{b}.{c}.{d}"))
 }
 
-/// A site's reachability: 443 from the networks it names, where Caddy
-/// answers for it, and from a network no site may be reached from, nothing.
+/// Its reachability: for a site, 443 from the networks it names, where Caddy
+/// answers for it, and from a network no site may be reached from, nothing;
+/// for a port forwarded to it (Q-219), its own port from the networks it
+/// names, at the machine's address there, and from every other, nothing --
+/// where nothing else is reached on that port there.
 fn reached(
     config: &Config,
     served: &Served<'_>,
@@ -301,6 +304,14 @@ fn reached(
 ) -> Vec<Expectation> {
     let name = &served.name.value;
     let sited = config.sited();
+    let asked = if served.site() { 443 } else { port.value };
+    let closed = |from: &str| {
+        if served.site() {
+            !sited.contains(&from)
+        } else {
+            !held_elsewhere(config, served, from, port.value)
+        }
+    };
     let mut out = Vec::new();
     for network in config.hosts_networks() {
         let from = &network.name.value;
@@ -324,10 +335,10 @@ fn reached(
                 check: Check::PortReachableFrom {
                     network: from.clone(),
                     on: from.clone(),
-                    port: Port::tcp(443),
+                    port: Port::tcp(asked),
                 },
             });
-        } else if !sited.contains(&from.as_str()) {
+        } else if closed(from) {
             out.push(Expectation {
                 breaker: Breaker::OfItsKind,
                 id: format!("containers:closed/{name}/from/{from}"),
@@ -336,12 +347,39 @@ fn reached(
                 check: Check::PortNotReachableFrom {
                     network: from.clone(),
                     on: from.clone(),
-                    port: Port::tcp(443),
+                    port: Port::tcp(asked),
                 },
             });
         }
     }
     out
+}
+
+/// Whether something other than `served` is reached on `port` from
+/// `network`: what the machine answers on there itself, an app's port, or
+/// another container's or pod's forwarded there -- so that the port being
+/// closed to `served` is not what is asked.
+fn held_elsewhere(config: &Config, served: &Served<'_>, network: &str, port: u16) -> bool {
+    let machine = match port {
+        22 => config.ssh.as_ref().is_some_and(|ssh| {
+            ssh.reachable_from
+                .value
+                .iter()
+                .any(|from| from.value == network)
+        }),
+        53 => config.networks.iter().any(|declared| {
+            declared.name.value == network && declared.role.value == crate::schema::Role::Provider
+        }),
+        80 | 443 => config.sited().contains(&network),
+        _ => false,
+    };
+    machine
+        || config.served().iter().any(|other| {
+            !other.site()
+                && other.name.value != served.name.value
+                && other.port.is_some_and(|theirs| theirs.value == port)
+                && config.reaching(other).contains(&network)
+        })
 }
 
 /// A container network's bridge, which Podman makes, has the machine's

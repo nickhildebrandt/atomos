@@ -104,8 +104,10 @@ file as the base image's is (§13).
    `networks`, no wire carrying it; addresses derived from names or written,
    and every one held to be its own; each container's range of ids picked by
    its name, no two meeting (Q-259); a container or a pod on a port a site, as
-   an app is, through one view of what is reached on a port (`Served`). A port
-   opened as it is is refused as not built yet.
+   an app is, through one view of what is reached on a port (`Served`); a
+   port opened as it is, `proxied: false`, forwarded to it by the firewall
+   from the networks it is reached from, and refused where the port is the
+   machine's or another's there (Q-219).
 4. **The module. Built**: Podman and `catatonit` from Debian; the store;
    `storage.conf` naming it beside Podman's own store, which is in memory;
    Podman's engine with no firewall of its own and its default network out of

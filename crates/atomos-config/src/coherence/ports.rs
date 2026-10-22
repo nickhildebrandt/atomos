@@ -12,13 +12,14 @@ use crate::schema::networks::Role;
 use crate::schema::{App, Config, at as location};
 
 /// SSH's port, which is not a field (§20).
-const SSH: u16 = 22;
+pub(super) const SSH: u16 = 22;
 
 /// The resolver's, on every network the machine serves.
-const DNS: u16 = 53;
+pub(super) const DNS: u16 = 53;
 
-/// Caddy's: the sites, and the redirect to them.
-const SITES: [u16; 2] = [443, 80];
+/// Caddy's: the sites, and the redirect to them -- and, the second, the
+/// challenge of a certificate every browser trusts.
+pub(super) const SITES: [u16; 2] = [443, 80];
 
 /// Every check about ports.
 pub(super) fn validate(path: &str, config: &Config) -> Result<(), ConfigError> {

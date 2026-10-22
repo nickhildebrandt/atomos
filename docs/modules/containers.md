@@ -100,7 +100,7 @@ What the build writes:
 | `containers[].pod` | The pod it is in, which joins a network for it. A container in a pod says nothing of how it is reached: that is the pod's |
 | `containers[].address` | Its address on its network. Left out, it is derived from its name: the same at every build, never the machine's, and two names that pick one are refused, naming both |
 | `containers[].port` | The port it listens on: a site's, which Caddy proxies to at the container's address |
-| `containers[].proxied` | `false`, a port opened as it is, is **not built yet** for a container: refused, saying so |
+| `containers[].proxied` | `false`: its port opened as it is, not a site -- forwarded to it by the [firewall](firewall.md) from each network it is reached from, at the machine's address there (Q-219). On those networks the port is the container's: one the machine answers on there itself -- SSH, the resolver, Caddy for a site or Let's Encrypt -- or an app or another container is reached on, is refused |
 | `containers[].certificate` | Whose certificate its site is served with, as an app's |
 | `containers[].reachable_from` | The networks that may reach its site, as an app's |
 | `containers[].databases` | The databases of the machine's PostgreSQL it uses, each a `name` the `postgres` block declares and an `access` -- `write`, the default, or `read` -- as an app's (Q-262). It reaches them as the role of its name: no account the machine has already, and not `postgres` |
@@ -127,7 +127,8 @@ naming both: rename one. A pod's containers are in the pod's range.
 - **A container network** for each container or pod, declared under
   `networks` as above.
 - **A `domain`, and a vault with the internal CA's root**, for a container or
-  a pod on a port: it is a site, as an app on a port is.
+  a pod on a port that is a site, as an app on a port is; not for one whose
+  port is forwarded, `proxied: false`.
 - **The image's registry, while the machine is built**: its tag is asked at
   every build. A build that holds what a digest names asks nothing.
 - It declares [`apt`](apt.md) and [`systemd-unit`](systemd-unit.md), the
@@ -137,8 +138,11 @@ naming both: rename one. A pod's containers are in the pod's range.
 
 None of the module's own. A site is opened as an app's is: TCP 443 and 80 on
 each network any site may be reached from, by the [firewall](firewall.md); a
-container's own port is reached on its container network alone -- by Caddy,
-and by what is on that network. A route from a container network, under
+site's own port is reached on its container network alone -- by Caddy, and by
+what is on that network. A port forwarded, `proxied: false`, is the
+firewall's too: what arrives for the machine on it, on a network the
+container is reached from, is translated to the container's address, and only
+what was translated passes to it. A route from a container network, under
 `firewall.routes`, is a route like any other network's: the way a container
 reaches anything beyond the machine.
 
@@ -234,8 +238,8 @@ taking parts away ([the plan](../planning/containers.md)).
 | `containers:resolver/<name>` | L3 | It asks the machine's resolver, at the machine's address on its network |
 | `containers:ids/<name>` | L3 | Its root is the first id of its range, as its processes' `uid_map` says (Q-259) |
 | `containers:bridge/<network>` | L3 | The network's bridge has the machine's address on it. Broken by taking the address away |
-| `containers:reachable/<name>/from/<network>` | L4 | A site's 443 answers from each network it names, and the public one where the exposure block names it |
-| `containers:closed/<name>/from/<network>` | L4 | And from a network no site may be reached from, 443 does not |
+| `containers:reachable/<name>/from/<network>` | L4 | A site's 443 answers from each network it names, and the public one where the exposure block names it; a forwarded port, its own port, at the machine's address there |
+| `containers:closed/<name>/from/<network>` | L4 | And from a network no site may be reached from, 443 does not; nor a forwarded port from a network it is not reached from, where nothing else is reached on it |
 | `sites:…/<name>` | L3, L4 | Each claim of a site's ([`caddy`](caddy.md)) |
 | `hardening:confined/<name>.service`, `hardening:confined/<pod>-pod.service` | L3 | The unit, under its drop-in, scores under 6.2 |
 | `containers:known_as/<name>` | L3 | A container that uses a database runs as the id of the machine's account of its name. Broken by moving the account to another id |
@@ -255,9 +259,13 @@ a hard link kept, nothing copied. The golden copies are
 
 ## Pitfalls
 
-**A container's port opened as it is** -- `proxied: false` -- is refused: it
-is not built yet. A container is reached as a site, or by what is on its
-network.
+**A container's port opened as it is** -- `proxied: false` -- is forwarded
+from each network it is reached from: on those networks, the port is no
+longer the machine's. A port the machine answers on there is refused, as is
+one an app or another container is reached on there; on another network it is
+the other's, and nothing is claimed closed there. TCP alone, as an app's
+port. The container sees the client's own address: the machine translates
+where a connection goes, not where it came from.
 
 **A container network in `192.0.2.0/24`** is refused: Podman's own default
 network is there.

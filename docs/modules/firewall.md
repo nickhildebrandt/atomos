@@ -11,8 +11,9 @@ The module makes one build step on every image, whatever the configuration
 says. It installs `nftables` through [apt](apt.md), writes the whole ruleset into
 `/etc/nftables.conf` through [system-file](system-file.md), and enables the
 package's own `nftables.service` for `multi-user.target`, which loads the file
-at boot. One table, `inet atomos`, with three chains — and a fourth,
-`translation`, when a route leads to a public network:
+at boot. One table, `inet atomos`, with three chains — a fourth,
+`translation`, when a route leads to a public network, and a fifth,
+`forwarded`, when a container's or a pod's port is forwarded to it:
 
 - **input** — `policy drop`. Replies to what this machine started come back,
   the machine may talk to itself, and the openings below are accepted. Nothing
@@ -137,6 +138,7 @@ What is opened, and from where. Nothing else is:
 | The clock | `udp/123` | each `provider` network | 60 a minute, a burst of 8, by address | every packet |
 | SSH | `tcp/22` | each network in `ssh.reachable_from` | 30 a minute, by address | new connections |
 | A declared service | `tcp/<port>` | each network in its `reachable_from`, for a service that says `proxied: false` -- and the public network where the exposure block names it | 300 a second, a burst of 50, by address | new connections |
+| A container's or a pod's port, forwarded | `tcp/<port>`, translated to its address | each network in its `reachable_from`, where it says `proxied: false` -- and the public network where the exposure block names it | the forwarded connections' ceilings, each client's | new connections |
 | The sites | `tcp/443`, and `tcp/80` that redirects there | each network a site may be reached from -- the public one where the exposure block names a site -- once however many sites | 300 a second, a burst of 50, by address, each port apart | new connections |
 | The challenge of a certificate every browser trusts | `tcp/80` | the public network, where a site says `certificate: public` and 80 is not open there already | 300 a second, a burst of 50, by address | new connections |
 | A WireGuard access | `udp/<port>`, 51820 unless written | the public network | 30 a minute, by address | new flows |
@@ -232,6 +234,16 @@ And what the rest of the ruleset holds to:
   interface, never an address. Between two networks this machine runs itself,
   nothing is translated: hiding one side behind the other would only cost the
   operator the ability to see which machine asked.
+- **A container's port forwarded to it** (`proxied: false`, Q-219) is a `dnat`
+  in the `forwarded` chain, at `prerouting`: on each network it is reached
+  from, what arrives for this machine -- `fib daddr type local`, its own
+  address there whatever that address is -- on the port is translated to the
+  container's fixed address on its network. The forward chain lets through
+  to the container only what was translated (`ct status dnat`), so its
+  address is no way to it from a network that would otherwise route there;
+  the reply needs nothing, and the container sees the client's own address.
+  Every forwarded connection counts towards its client's ceilings
+  ([containers](containers.md)).
 - **A connection forwarded out over a PPPoE session has its segment size
   clamped** to what the line carries (Q-112): the session takes eight bytes of
   every frame for itself, and a first segment sized for Ethernet would stall
@@ -312,12 +324,12 @@ one, and organised by what can go wrong quietly:
 | Opened | A provider network opens 53 and 123, and 67 where it has a pool, each with its reason; a service that says `proxied: false` opens its port on the network it named and nothing on the others; the sites open 443 and 80 once on each network one may be reached from, each counted per client, and neither their own ports nor anything on a network no site is reached from; two orderings of one configuration give the same ruleset |
 | Crossing | Nothing crosses that no route named; a route is one direction; named ports and nothing else, or TCP and UDP and nothing else; groups as named sets, bound clients as `ether saddr . ip saddr @group.<group>.bound` |
 | Limits | Every opening has a per-client ceiling, DHCP's by hardware; ceilings and the operator's limits sit above the state check; TCP counts new connections and UDP every packet; the three operator levels are three rules; a group with no rate gets none invented; byte rates are written as nftables writes them; `hour` is a window; every client's forwarded connections have their ceilings, and a group that says its own has those instead, its clients left out of everyone's; the connection table is sized at boot |
-| Translation | A route to a public network masquerades on that interface only; a route between two provided networks translates nothing; a route out over a PPPoE session clamps the segment size on the session's device, and nothing names what it runs over |
-| Refusals | A step missing one of its seven template slots is refused by name, and so is one that does not say what brings the networks up; a directory where the ruleset goes is refused naming the file |
+| Translation | A route to a public network masquerades on that interface only; a route between two provided networks translates nothing; a route out over a PPPoE session clamps the segment size on the session's device, and nothing names what it runs over; a container's port is translated to it from the networks it is reached from and from no other, and only what was translated passes to it |
+| Refusals | A step missing one of its ten template slots is refused by name, and so is one that does not say what brings the networks up; a directory where the ruleset goes is refused naming the file |
 
 `nftables_accepts_every_ruleset_this_module_writes` is the
 [§7](../../CONTRIBUTING.md#generated-configuration-is-validated-by-the-tool-that-reads-it)
-oracle: fifteen rulesets — a machine that serves nothing, one that serves a
+oracle: sixteen rulesets — a machine that serves nothing, one that serves a
 network, one with sites on its networks, one with a site the internet reaches
 and a site of Let's Encrypt's, a gateway with a WireGuard network of its own, a router whose private
 network WireGuard peers join, a router with groups, limits and translation, the
@@ -325,7 +337,8 @@ same with its way out a PPPoE session, with a route narrowed to eight
 long-named groups, with byte rates, with a group no client of which is bound to
 hardware, with a group whose clients may have more connections and start more,
 with one whose clients may start fewer, with rates held each way apart, and
-with groups named like the ruleset's own sets — each put through `nft --check`
+with groups named like the ruleset's own sets, and a container's port and a
+pod's forwarded, one from the internet — each put through `nft --check`
 in a
 user and network namespace of its own. The `mechanism` stage runs it, together
 with the claims oracle below.

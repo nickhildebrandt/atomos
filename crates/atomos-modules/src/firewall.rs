@@ -93,7 +93,7 @@ use atomos_config::schema::firewall::{
     AT_ONCE, CONCURRENT, CONNECTION_TABLE, Connections, PER_SECOND,
 };
 use atomos_config::schema::{
-    Client, Clients, Group, Protocol as SchemaProtocol, Rated, Role, Route, Way, bound_set,
+    Client, Clients, Group, Protocol as SchemaProtocol, Rated, Role, Route, Runs, Way, bound_set,
     client_limit, group_limit, group_set, nft_named_limit, parse_port, route_limit,
 };
 use atomos_modulekit::{Build, Error, Generated, Module, Step};
@@ -509,8 +509,9 @@ impl Module for Firewall {
         // together, and no one line asked for it.
         let openings = openings(config);
         let crossings = config.firewall.routes.len();
-        let summary = match (openings.len(), crossings) {
-            (0, 0) => "Configure firewall (nftables): deny everything".to_owned(),
+        let forwarded = forwards(config).len();
+        let mut summary = match (openings.len(), crossings) {
+            (0, 0) if forwarded == 0 => "Configure firewall (nftables): deny everything".to_owned(),
             (open, 0) => format!(
                 "Configure firewall (nftables): deny by default, {}",
                 counted(open, "opening")
@@ -521,6 +522,9 @@ impl Module for Firewall {
                 counted(across, "forwarding route")
             ),
         };
+        if forwarded > 0 {
+            let _ = write!(summary, ", {}", counted(forwarded, "forwarded port"));
+        }
 
         Ok(vec![
             apt::installing(Step::new(ID, summary), [PACKAGE])
@@ -1638,6 +1642,25 @@ fn forwarding(config: &Config) -> String {
         }
     }
 
+    // A port forwarded to a container, and nothing else to it: only what
+    // was translated on the way in passes, so the container's address is no
+    // way to it from a network that would otherwise route there.
+    for forward in forwards(config) {
+        let _ = writeln!(
+            out,
+            "\n\t\t# The {}'s port, forwarded from {}.",
+            forward.because, forward.from
+        );
+        for device in devices(config, &forward.from) {
+            let _ = writeln!(
+                out,
+                "\t\tiifname \"{}\" oifname \"{}\" ip daddr {} tcp dport {} ct status dnat \
+                 accept",
+                device.name, forward.to, forward.address, forward.port
+            );
+        }
+    }
+
     // A network's clients reach each other through this machine where the
     // network says they do (Q-199) -- WireGuard's peers among them, on the
     // network's own interface or beside its wire (Q-017). Isolated, nothing
@@ -1664,6 +1687,37 @@ fn forwarding(config: &Config) -> String {
             );
         }
     }
+    out
+}
+
+/// The chain that forwards a container's port to it: what arrives on a
+/// network it is reached from, for this machine, on its port. Only TCP, as an
+/// app's port is.
+fn forwarded(config: &Config) -> String {
+    let forwards = forwards(config);
+    if forwards.is_empty() {
+        return String::new();
+    }
+    let mut out = String::new();
+    let _ = writeln!(
+        out,
+        "\n\tchain forwarded {{\n\t\ttype nat hook prerouting priority dstnat; policy accept;"
+    );
+    for forward in &forwards {
+        let _ = writeln!(
+            out,
+            "\n\t\t# The {}'s port, reached from {}.",
+            forward.because, forward.from
+        );
+        for device in devices(config, &forward.from) {
+            let _ = writeln!(
+                out,
+                "\t\tiifname \"{}\" fib daddr type local tcp dport {} dnat ip to {}:{}",
+                device.name, forward.port, forward.address, forward.port
+            );
+        }
+    }
+    let _ = writeln!(out, "\t}}");
     out
 }
 
@@ -1699,14 +1753,65 @@ fn groups_of<'a>(config: &'a Config, route: &Route) -> Vec<&'a Group> {
         .collect()
 }
 
-/// The address translation a route to the outside needs.
+/// A container's or a pod's port opened as it is (`proxied: false`):
+/// forwarded to it from each network it is reached from.
+struct Forward {
+    /// The network it is reached from.
+    from: String,
+    /// Its port, the same on the machine and in the container.
+    port: u16,
+    /// The network of containers it is on, by its bridge's name.
+    to: String,
+    /// Its address there.
+    address: String,
+    /// What it is, for the comment beside its rules.
+    because: String,
+}
+
+/// Every port forwarded to a container or a pod (Q-219), in the order they
+/// are placed.
+fn forwards(config: &Config) -> Vec<Forward> {
+    let mut out = Vec::new();
+    for place in config.placed() {
+        let (Some(port), Some(address)) = (place.served.port, place.address_text()) else {
+            continue;
+        };
+        if place.served.site() {
+            continue;
+        }
+        for from in config.reaching(&place.served) {
+            out.push(Forward {
+                from: from.to_owned(),
+                port: port.value,
+                to: place.network.value.clone(),
+                address: address.clone(),
+                // Placed is a container in no pod, or a pod.
+                because: format!(
+                    "{} {}",
+                    if place.served.runs == Runs::Pod {
+                        "pod"
+                    } else {
+                        "container"
+                    },
+                    place.served.name.value
+                ),
+            });
+        }
+    }
+    out
+}
+
+/// The address translation a route to the outside needs, and a port
+/// forwarded to a container.
 ///
 /// A machine that routes to a network somebody else runs has to translate, and
 /// the rule names the interface rather than an address: a public address
 /// changes, and a rule that named one would be stale the moment it did
-/// (master prompt section 12).
+/// (master prompt section 12). A forwarded port is the machine's own address
+/// on the network it is reached from -- whatever that address is, by the
+/// kernel's own table -- translated to the container's, which is fixed.
 fn translation(config: &Config) -> String {
-    let mut out = String::new();
+    let mut out = forwarded(config);
 
     let outward: Vec<&str> = config
         .networks

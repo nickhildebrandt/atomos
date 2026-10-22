@@ -1248,6 +1248,74 @@ const SITES: &str = "name: gw\ndomain: office.example.com\nnetworks:\n  - name: 
      command: /usr/bin/books\n    isolated: false\n    port: 8081\n    \
      reachable_from: [private]\nvault:\n  unlock: passphrase\n";
 
+/// A machine with a container reached on its own port from `private`, and a
+/// pod the internet reaches on its own, `image` the image both run.
+fn forwarded(image: &str) -> String {
+    format!(
+        "name: gw\nnetworks:\n  - name: private\n    role: provider\n    vlan: 100\n    address: \
+         192.168.10.1/24\n  - name: uplink\n    role: consumer\n    address: dhcp\n    public: \
+         true\n  - name: pods\n    role: provider\n    address: 10.88.0.1/24\ndns:\n  upstream: \
+         [9.9.9.9, 149.112.112.112]\ncontainers:\n  - name: broker\n    image: {image}\n    \
+         network: pods\n    port: 1883\n    proxied: false\n    reachable_from: [private]\n  - \
+         name: gameweb\n    image: {image}\n    pod: game\npods:\n  - name: game\n    network: \
+         pods\n    port: 25565\n    proxied: false\nexposure:\n  pods: [game]\n"
+    )
+}
+
+/// The ruleset of [`forwarded`], built with the image it runs, kept in a
+/// cache of the test's own.
+fn forwarded_rules() -> String {
+    let at = std::env::temp_dir().join(format!("atomos-firewall-forwarded-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&at);
+    let cache = atomos_engine::store::Cache::at(&at).expect("a usable cache");
+    let image = base::kept_image(&cache, "forwarded");
+    let written = rules(&base::built_with_images(&forwarded(&image), &cache).image);
+    let _ = std::fs::remove_dir_all(&at);
+    written
+}
+
+#[test]
+fn a_container_s_own_port_is_forwarded_to_it_from_where_it_is_reached() {
+    // Q-219: what arrives for this machine on the port, on a network it is
+    // reached from, is translated to the container's address; and only what
+    // was translated passes to it.
+    let written = forwarded_rules();
+    let address = |name: &str| {
+        let [a, b, c, d] = atomos_config::schema::containers::derived_address("10.88.0.1/24", name)
+            .expect("an address");
+        format!("{a}.{b}.{c}.{d}")
+    };
+    let (broker, game) = (address("broker"), address("game"));
+    for held in [
+        "\tchain forwarded {\n\t\ttype nat hook prerouting priority dstnat; policy accept;\n"
+            .to_owned(),
+        format!(
+            "iifname \"private\" fib daddr type local tcp dport 1883 dnat ip to {broker}:1883\n"
+        ),
+        format!(
+            "iifname \"uplink\" fib daddr type local tcp dport 25565 dnat ip to {game}:25565\n"
+        ),
+        format!(
+            "iifname \"private\" oifname \"pods\" ip daddr {broker} tcp dport 1883 ct status dnat \
+             accept\n"
+        ),
+        format!(
+            "iifname \"uplink\" oifname \"pods\" ip daddr {game} tcp dport 25565 ct status dnat \
+             accept\n"
+        ),
+    ] {
+        assert_eq!(written.matches(&held).count(), 1, "{held}in:\n{written}");
+    }
+    // From nowhere else: each is forwarded from its own networks alone.
+    for kept in [
+        "iifname \"uplink\" fib daddr type local tcp dport 1883",
+        "iifname \"private\" fib daddr type local tcp dport 25565",
+        "iifname \"pods\" fib daddr type local",
+    ] {
+        assert!(!written.contains(kept), "{kept} in:\n{written}");
+    }
+}
+
 #[test]
 fn the_sites_are_reached_on_443_and_80_and_their_own_ports_on_none() {
     // Q-161: Caddy answers for every site on 443, and 80 redirects there --
@@ -1688,37 +1756,44 @@ fn nftables_accepts_every_ruleset_this_module_writes() {
         ),
     ] {
         let sandbox = Recording::default();
-        let written = rules(&build(source, &sandbox));
-
-        // Named by the process, so that two runs at once do not check each
-        // other's ruleset; gone again once it has been checked.
-        let path = std::env::temp_dir().join(format!(
-            "atomos-nftables-oracle-{}.conf",
-            std::process::id()
-        ));
-        std::fs::write(&path, &written).expect("a writable temporary directory");
-
-        let asked = std::process::Command::new("unshare")
-            // By its full path: nft lives in /usr/sbin, which a user's PATH
-            // need not carry.
-            .args([
-                "--map-root-user",
-                "--net",
-                "/usr/sbin/nft",
-                "--check",
-                "--file",
-            ])
-            .arg(&path)
-            .output()
-            .expect("unshare and nft are installed; the mechanism stage checks for them");
-        let _ = std::fs::remove_file(&path);
-
-        assert!(
-            asked.status.success(),
-            "nftables refused the ruleset for {what}:\n{}\n--- the ruleset ---\n{written}",
-            String::from_utf8_lossy(&asked.stderr)
-        );
+        nftables_accepts(what, &rules(&build(source, &sandbox)));
     }
+    nftables_accepts(
+        "a container's port and a pod's forwarded, one from the internet",
+        &forwarded_rules(),
+    );
+}
+
+/// That nftables, asked to check `written`, takes it.
+fn nftables_accepts(what: &str, written: &str) {
+    // Named by the process, so that two runs at once do not check each
+    // other's ruleset; gone again once it has been checked.
+    let path = std::env::temp_dir().join(format!(
+        "atomos-nftables-oracle-{}.conf",
+        std::process::id()
+    ));
+    std::fs::write(&path, written).expect("a writable temporary directory");
+
+    let asked = std::process::Command::new("unshare")
+        // By its full path: nft lives in /usr/sbin, which a user's PATH
+        // need not carry.
+        .args([
+            "--map-root-user",
+            "--net",
+            "/usr/sbin/nft",
+            "--check",
+            "--file",
+        ])
+        .arg(&path)
+        .output()
+        .expect("unshare and nft are installed; the mechanism stage checks for them");
+    let _ = std::fs::remove_file(&path);
+
+    assert!(
+        asked.status.success(),
+        "nftables refused the ruleset for {what}:\n{}\n--- the ruleset ---\n{written}",
+        String::from_utf8_lossy(&asked.stderr)
+    );
 }
 
 #[test]

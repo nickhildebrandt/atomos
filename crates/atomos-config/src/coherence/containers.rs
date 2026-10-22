@@ -7,10 +7,11 @@
 //! ranges of ids meet.
 
 use super::Anchor;
+use super::ports::{DNS, SITES, SSH};
 use crate::error::{ConfigError, Contradiction};
 use crate::schema::containers::{Container, IDS};
 use crate::schema::networks::{mask, parse_cidr};
-use crate::schema::{Config, Network, Role, at as location};
+use crate::schema::{Config, Network, Role, Runs, Served, at as location};
 
 /// Where Podman's own default network is put, which nothing joins: the
 /// documentation range, where no network of a machine's is -- Podman holds a
@@ -27,39 +28,125 @@ pub(super) fn validate(path: &str, config: &Config) -> Result<(), ConfigError> {
     the_network_is_a_container_network(path, config)?;
     each_address_is_one_and_its_own(path, config)?;
     no_two_ranges_meet(path, config)?;
-    a_port_of_its_own_is_not_built(path, config)
+    a_forwarded_port_is_its_own(path, config)
 }
 
-/// A container or a pod is reached as a site, through Caddy, or by what is on
-/// its network; its port opened as it is, forwarded to it from the networks
-/// it names, is not built yet -- refused rather than accepted and not done
-/// (§6a).
-fn a_port_of_its_own_is_not_built(path: &str, config: &Config) -> Result<(), ConfigError> {
-    let Some((served, proxied)) = config.served().into_iter().find_map(|served| {
-        served
-            .proxied
-            .filter(|proxied| served.runs != crate::schema::Runs::App && !proxied.value)
-            .map(|proxied| (served, proxied))
-    }) else {
-        return Ok(());
-    };
-    Err(refused(
-        path,
-        format!(
-            "{:?} is to be reached on its own port, which is not built yet for {}",
-            served.name.value,
-            served.runs.block()
-        ),
-        Anchor {
-            location: location(proxied),
-            field: served.field("proxied"),
-            note: "its port opened as it is".to_owned(),
-        },
-        Vec::new(),
-        "take `proxied: false` out for a site through Caddy, or reach it from an app or a \
-         container on its network; forwarding a network's port to a container is the firewall's \
-         next step for containers",
-    ))
+/// A container's or a pod's port opened as it is -- `proxied: false` -- is
+/// forwarded to it from each network it is reached from, and there the port
+/// is no longer the machine's: a connection to it never reaches what the
+/// machine answers on it. So it is none the machine answers on there itself
+/// -- SSH, the resolver of a network it runs, Caddy where a site is reached
+/// or Let's Encrypt asks -- nor an app's opened there, nor another
+/// container's or pod's forwarded there.
+fn a_forwarded_port_is_its_own(path: &str, config: &Config) -> Result<(), ConfigError> {
+    let served = config.served();
+    let forwarded: Vec<&Served<'_>> = served
+        .iter()
+        .filter(|served| served.runs != Runs::App && served.port.is_some() && !served.site())
+        .collect();
+    for (index, this) in forwarded.iter().enumerate() {
+        let Some(port) = this.port else {
+            continue;
+        };
+        for network in config.reaching(this) {
+            let Some((holder, by)) = held_on(config, &forwarded[..index], network, port.value)
+            else {
+                continue;
+            };
+            return Err(refused(
+                path,
+                format!(
+                    "{:?} has {} forwarded to it from {network:?}, where {by}",
+                    this.name.value, port.value
+                ),
+                Anchor {
+                    location: location(port),
+                    field: this.field("port"),
+                    note: format!("forwarded from {network:?}"),
+                },
+                holder.into_iter().collect(),
+                "another port for it, or another network: where a port is forwarded, it is the \
+                 container's and no longer the machine's",
+            ));
+        }
+    }
+    Ok(())
+}
+
+/// What answers on `port` on `network` already, where something does: the
+/// line that says so, and who it is.
+fn held_on(
+    config: &Config,
+    before: &[&Served<'_>],
+    network: &str,
+    port: u16,
+) -> Option<(Option<Anchor>, String)> {
+    if let Some(ssh) = config.ssh.as_ref().filter(|ssh| {
+        port == SSH
+            && ssh
+                .reachable_from
+                .value
+                .iter()
+                .any(|from| from.value == network)
+    }) {
+        return Some((
+            Some(Anchor {
+                location: location(&ssh.reachable_from),
+                field: "ssh.reachable_from".to_owned(),
+                note: format!("SSH answers on {SSH} there"),
+            }),
+            format!("SSH answers on {SSH}"),
+        ));
+    }
+    if let Some(served) = config.networks.iter().find(|served| {
+        port == DNS && served.name.value == network && served.role.value == Role::Provider
+    }) {
+        return Some((
+            Some(Anchor {
+                location: location(&served.role),
+                field: "networks.role".to_owned(),
+                note: format!("this machine answers for names there, on {DNS}"),
+            }),
+            format!("the machine's resolver answers on {DNS}"),
+        ));
+    }
+    if SITES.contains(&port) && config.sited().contains(&network) {
+        return Some((None, "Caddy answers on it for the sites".to_owned()));
+    }
+    let challenged = config
+        .served()
+        .iter()
+        .any(|served| served.site() && served.certificate() == crate::schema::Certificate::Public);
+    if port == SITES[1]
+        && challenged
+        && config
+            .public_network()
+            .is_some_and(|public| public.name.value == network)
+    {
+        return Some((
+            None,
+            "Let's Encrypt asks Caddy on it for a site's certificate".to_owned(),
+        ));
+    }
+    let served = config.served();
+    let opened = served
+        .iter()
+        .filter(|other| other.runs == Runs::App && !other.site())
+        .chain(before.iter().copied())
+        .find(|other| {
+            other.port.is_some_and(|theirs| theirs.value == port)
+                && config.reaching(other).contains(&network)
+        });
+    opened.map(|other| {
+        (
+            other.port.map(|theirs| Anchor {
+                location: location(theirs),
+                field: other.field("port"),
+                note: format!("{:?} is reached on it there", other.name.value),
+            }),
+            format!("{:?} is reached on it", other.name.value),
+        )
+    })
 }
 
 /// A refusal of two lines that do not fit together.

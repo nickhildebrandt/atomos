@@ -4231,12 +4231,76 @@ fn a_name_is_one_app_s_one_container_s_or_one_pod_s() {
 }
 
 #[test]
-fn a_container_s_port_opened_as_it_is_is_refused_as_not_built() {
-    let c = expect_contradiction(&boxed(
-        &WHOAMI.replace("    port: 80\n", "    port: 80\n    proxied: false\n"),
-    ));
-    assert_eq!(c.primary.field, "containers.proxied");
-    assert!(c.problem.contains("not built yet"), "{}", c.problem);
+fn a_container_s_port_opened_as_it_is_is_forwarded_where_nothing_else_answers() {
+    // Forwarded from the networks it is reached from, where the port is then
+    // the container's: none the machine answers on there, and no other's.
+    // Beside the pod's site, which Caddy answers for on lan.
+    let forwarded = |port: u16, after: &str| {
+        boxed(&format!(
+            "{}{after}{WIKI}",
+            WHOAMI.replace(
+                "    port: 80\n",
+                &format!("    port: {port}\n    proxied: false\n"),
+            )
+        ))
+    };
+    accepts(&forwarded(1883, ""));
+    let refused = |source: &str, said: &str| {
+        let c = expect_contradiction(source);
+        assert_eq!(c.primary.field, "containers.port", "{said}");
+        assert!(c.problem.contains(said), "{said}: {}", c.problem);
+        c
+    };
+    let c = refused(&forwarded(80, ""), "Caddy");
+    assert_eq!(c.related.len(), 0, "{:?}", c.related);
+    refused(&forwarded(53, ""), "resolver");
+    let c = refused(
+        &format!(
+            "{}users:\n  - name: ada\n    ssh_keys:\n      - ssh-ed25519 \
+             AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyDoNotUse ada@ws\nssh:\n  reachable_from: [lan]\n  \
+             users:\n    - name: ada\n      keys: declared\n",
+            forwarded(22, "")
+        ),
+        "SSH",
+    );
+    assert_eq!(c.related[0].field, "ssh.reachable_from");
+    let c = refused(
+        &forwarded(
+            1883,
+            "  - name: echo\n    image: redis:7\n    network: pods\n    port: 1883\n    proxied: \
+             false\n    reachable_from: [lan]\n",
+        ),
+        "\"whoami\" is reached on it",
+    );
+    assert_eq!(c.related[0].field, "containers.port");
+    let c = refused(
+        &format!(
+            "{}apps:\n  - name: broker\n    description: A broker\n    command: /usr/bin/broker\n    \
+             isolated: false\n    port: 1883\n    proxied: false\n    reachable_from: [lan]\n",
+            forwarded(1883, "")
+        ),
+        "\"broker\" is reached on it",
+    );
+    assert_eq!(c.related[0].field, "apps.port");
+    // Forwarded from the internet, on 80, where Let's Encrypt asks Caddy for
+    // a site's certificate; on another port, nothing does.
+    let public = "  - name: wan\n    role: consumer\n    address: dhcp\n    public: true\n";
+    let exposed = |port: u16| {
+        forwarded(port, "")
+            .replace("networks:\n", &format!("networks:\n{public}"))
+            .replace(
+                "    proxied: false\n    reachable_from: [lan]\n",
+                "    proxied: false\n",
+            )
+            .replace(
+                "    port: 80\n    reachable_from: [lan]\n",
+                "    port: 80\n    certificate: public\n    reachable_from: [lan]\n",
+            )
+            + "exposure:\n  containers: [whoami]\n"
+    };
+    accepts(&exposed(1883));
+    let c = refused(&exposed(80), "Let's Encrypt");
+    assert_eq!(c.related.len(), 0, "{:?}", c.related);
 }
 
 #[test]

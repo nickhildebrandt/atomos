@@ -3561,6 +3561,8 @@ fn a_machine_runs_its_containers_from_the_images_its_build_baked() {
         "postgres:connects/wikiweb/notes",
         "postgres:reads/wikiweb/notes",
         "containers:reachable/whoami/from/office",
+        "containers:runs/echo",
+        "containers:reachable/echo/from/wan",
         "containers:closed/whoami/from/wan",
         "containers:reachable/wiki/from/office",
         "sites:serves/whoami",

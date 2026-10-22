@@ -279,7 +279,7 @@ about something not built yet as the claim inside it:
 | `timezone` | Another zone, whose offset is no other zone's |
 | `keymap` | Another keymap |
 | `machine-id-kept` | Another machine ID |
-| `port-open` | Dropped on its way in from the network it is asked from, in a table of the breaker's own |
+| `port-open` | Dropped as it arrives from the network it is asked from, before anything decides where it goes -- so a port forwarded to a container is dropped too, which no input hook sees -- in a table of the breaker's own |
 | `port-closed` | Let in from that network ahead of atomos's own rules, with something listening on it |
 | `routes`, `forwards-port` | Dropped on its way through, in a table of the breaker's own |
 | `no-route` | Let through ahead of atomos's own rules |

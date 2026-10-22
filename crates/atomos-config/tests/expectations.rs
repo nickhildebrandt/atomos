@@ -5839,3 +5839,125 @@ fn a_container_that_uses_a_database_claims_it_reaches_it_as_its_own_role() {
         );
     }
 }
+
+#[test]
+fn a_container_s_forwarded_port_is_claimed_where_it_is_reached_and_closed_elsewhere() {
+    // Q-219: its own port, at the machine's address on each network it is
+    // reached from, and closed from every other -- but where an app is
+    // reached on the same port, which is the app's there.
+    let expectations = derive(&config(indoc! {"
+        name: gw
+        networks:
+          - name: private
+            role: provider
+            vlan: 100
+            address: 192.168.10.1/24
+          - name: lab
+            role: provider
+            vlan: 110
+            address: 192.168.20.1/24
+          - name: guests
+            role: provider
+            vlan: 120
+            address: 192.168.30.1/24
+          - name: pods
+            role: provider
+            address: 10.88.0.1/24
+        dns:
+          upstream: [9.9.9.9, 149.112.112.112]
+        apps:
+          - name: relay
+            description: Another broker
+            command: /usr/bin/relay
+            isolated: false
+            port: 1883
+            proxied: false
+            reachable_from: [lab]
+        containers:
+          - name: broker
+            image: docker.io/library/eclipse-mosquitto:2
+            network: pods
+            port: 1883
+            proxied: false
+            reachable_from: [private]
+    "}));
+    let claim = |id: &str| expectations.iter().find(|e| e.id == id);
+    let reachable = claim("containers:reachable/broker/from/private").expect("reachable");
+    assert!(
+        matches!(&reachable.check, Check::PortReachableFrom { network, on, port }
+            if network == "private" && on == "private" && *port == Port::tcp(1883)),
+        "{:?}",
+        reachable.check
+    );
+    let closed = claim("containers:closed/broker/from/guests").expect("closed");
+    assert!(
+        matches!(&closed.check, Check::PortNotReachableFrom { port, .. } if *port == Port::tcp(1883)),
+        "{:?}",
+        closed.check
+    );
+    assert!(
+        claim("containers:closed/broker/from/lab").is_none(),
+        "the relay is reached on 1883 from lab"
+    );
+    assert!(claim("sites:serves/broker").is_none(), "not a site");
+}
+
+#[test]
+fn a_forwarded_port_is_not_claimed_closed_where_the_machine_answers_on_it() {
+    // SSH where it is reached, the resolver on a network the machine runs,
+    // Caddy where a site is: the port is theirs there, not the container's.
+    let machine = |networks: &str, rest: &str| {
+        config(&format!(
+            "name: gw\ndomain: office.example.com\nnetworks:\n  - name: private\n    role: \
+             provider\n    vlan: 100\n    address: 192.168.10.1/24\n  - name: lab\n    role: \
+             provider\n    vlan: 110\n    address: 192.168.20.1/24\n  - name: pods\n    role: \
+             provider\n    address: 10.88.0.1/24\n{networks}dns:\n  upstream: [9.9.9.9, \
+             149.112.112.112]\n{rest}"
+        ))
+    };
+    let broker = |port: u16, reached: &str| {
+        format!(
+            "containers:\n  - name: broker\n    image: docker.io/library/eclipse-mosquitto:2\n    \
+             network: pods\n    port: {port}\n    proxied: false\n{reached}"
+        )
+    };
+    let closed_from = |config: &atomos_config::Config, network: &str| {
+        derive(config)
+            .iter()
+            .any(|e| e.id == format!("containers:closed/broker/from/{network}"))
+    };
+    let ssh = machine(
+        "",
+        &format!(
+            "users:\n  - name: ada\n    ssh_keys:\n      - ssh-ed25519 \
+             AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyDoNotUse ada@ws\nssh:\n  reachable_from: [lab]\n  \
+             users:\n    - name: ada\n      keys: declared\n{}",
+            broker(22, "    reachable_from: [private]\n")
+        ),
+    );
+    assert!(!closed_from(&ssh, "lab"), "SSH answers on 22 from lab");
+    let resolver = machine(
+        "  - name: uplink\n    role: consumer\n    address: dhcp\n    public: true\n",
+        &format!("{}exposure:\n  containers: [broker]\n", broker(53, "")),
+    );
+    assert!(
+        !closed_from(&resolver, "private"),
+        "the resolver answers on 53"
+    );
+    let sited = machine(
+        "",
+        &format!(
+            "vault:\n  unlock: passphrase\napps:\n  - name: wiki\n    description: The wiki\n    \
+             command: /usr/bin/wiki\n    isolated: false\n    port: 8080\n    reachable_from: \
+             [lab]\n{}",
+            broker(80, "    reachable_from: [private]\n")
+        ),
+    );
+    assert!(!closed_from(&sited, "lab"), "Caddy answers on 80 from lab");
+    assert!(
+        derive(&sited)
+            .iter()
+            .any(|e| e.id == "containers:reachable/broker/from/private"),
+        "and it is reached from private"
+    );
+}

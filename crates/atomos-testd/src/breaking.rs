@@ -373,8 +373,11 @@ fn network_s(kind: &str, fields: &[&str]) -> Result<ByItsKind, String> {
         mends: format!("nft delete table {OWN_TABLE}"),
     };
     Ok(match (kind, fields) {
+        // Dropped as it arrives, before anything decides where it goes: a
+        // port the machine answers on itself, and one forwarded to a
+        // container -- whose connections pass no input hook, but forward.
         ("port-open", [network, asked, _]) => dropped(
-            "input",
+            "prerouting",
             format!("iifname {} {}", device(network)?, port(asked)?),
         ),
         // A port that is to be closed, or to speak TLS, answered in the
@@ -905,7 +908,8 @@ mod tests {
         let (breaks, mends) = planned("port-open", &["private", "tcp/22", "private"]);
         assert!(
             breaks.ends_with(
-                "nft add rule inet atomos_broken input iifname '\"private\"' tcp dport 22 drop"
+                "nft add rule inet atomos_broken prerouting iifname '\"private\"' tcp dport 22 \
+                 drop"
             ),
             "{breaks}"
         );
