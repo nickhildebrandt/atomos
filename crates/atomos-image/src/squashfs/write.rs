@@ -220,7 +220,7 @@ pub fn write<W: Write + Seek>(
     out: &mut W,
     compressor: &dyn Compressor,
 ) -> Result<(), Error> {
-    Writer::new(tree, compressor).run(out)
+    Writer::new(tree, compressor).run(out).map(|_| ())
 }
 
 /// Write `tree` as a squashfs image at the end of `out`, and say how large it
@@ -245,6 +245,32 @@ pub fn append(
         position: 0,
     };
     write(tree, &mut within, compressor).map(|()| (within.out.len() - start) as u64)
+}
+
+/// [`append`], and how much of the image the files under the directory
+/// `under` take: their blocks, each once however many files have them, and
+/// their tails' share of the fragments they are in. What a directory costs a
+/// machine that holds the image in memory.
+///
+/// # Errors
+///
+/// As [`write()`].
+pub fn append_measuring(
+    tree: &Tree<'_>,
+    out: &mut Vec<u8>,
+    compressor: &dyn Compressor,
+    under: &str,
+) -> Result<(u64, u64), Error> {
+    let start = out.len();
+    let mut within = Within {
+        out,
+        start,
+        position: 0,
+    };
+    let mut writer = Writer::new(tree, compressor);
+    writer.measuring = Some(under);
+    let measured = writer.run(&mut within)?;
+    Ok(((within.out.len() - start) as u64, measured))
 }
 
 /// A buffer seen from a point inside it: what is written at position 0 goes
@@ -329,6 +355,11 @@ const IMPLIED_DIRECTORY_MODE: u16 = 0o755;
 struct Writer<'a> {
     compressor: &'a dyn Compressor,
     layout: Layout<'a>,
+    /// The directory whose share of the image is asked for, where one is.
+    measuring: Option<&'a str>,
+    /// How much each fragment holds before it is compressed, by its index:
+    /// what a tail's share of it is counted against.
+    fragment_lengths: Vec<usize>,
     ids: Ids,
     xattrs: Xattrs,
     fragments: Vec<Fragment>,
@@ -389,6 +420,8 @@ impl<'a> Writer<'a> {
         Self {
             compressor,
             layout: Layout::from(tree),
+            measuring: None,
+            fragment_lengths: Vec::new(),
             ids: Ids::default(),
             xattrs: Xattrs::default(),
             fragments: Vec::new(),
@@ -398,7 +431,9 @@ impl<'a> Writer<'a> {
         }
     }
 
-    fn run<W: Write + Seek>(mut self, out: &mut W) -> Result<(), Error> {
+    /// Write the image, and answer the share of it the directory being
+    /// measured takes -- nothing, where none is.
+    fn run<W: Write + Seek>(mut self, out: &mut W) -> Result<u64, Error> {
         self.check_beneath()?;
         self.check_links()?;
         self.assign_numbers();
@@ -406,6 +441,7 @@ impl<'a> Writer<'a> {
         out.seek(SeekFrom::Start(SUPERBLOCK_SIZE))?;
         let mut position = SUPERBLOCK_SIZE;
         self.write_data(out, &mut position)?;
+        let measured = self.measuring.map_or(0, |under| self.share(under));
 
         let mut inodes = metadata::Writer::new();
         let mut listings = metadata::Writer::new();
@@ -439,7 +475,45 @@ impl<'a> Writer<'a> {
             xattr_table,
         ))?;
         out.seek(SeekFrom::Start(position))?;
-        Ok(())
+        Ok(measured)
+    }
+
+    /// How much of the image the files under `under` take: each one's blocks
+    /// as compressed, and its tail's share of its fragment -- by how much of
+    /// the fragment the tail is -- each counted once however many files have
+    /// them.
+    fn share(&self, under: &str) -> u64 {
+        let below = format!("{under}/");
+        let mut counted = std::collections::BTreeSet::new();
+        let mut bytes = 0u64;
+        for (path, placed) in &self.placed {
+            if path != under && !path.starts_with(&below) {
+                continue;
+            }
+            if !counted.insert((
+                placed.blocks_start,
+                placed.fragment,
+                placed.fragment_offset,
+                placed.size,
+            )) {
+                continue;
+            }
+            bytes += placed
+                .block_sizes
+                .iter()
+                .map(|size| u64::from(size & !UNCOMPRESSED))
+                .sum::<u64>();
+            let fragment = usize::try_from(placed.fragment).unwrap_or(usize::MAX);
+            if let (Some(packed), Some(&length)) = (
+                self.fragments.get(fragment),
+                self.fragment_lengths.get(fragment),
+            ) && length > 0
+            {
+                let tail = placed.size % u64::from(BLOCK_SIZE);
+                bytes += tail * u64::from(packed.size & !UNCOMPRESSED) / length as u64;
+            }
+        }
+        bytes
     }
 
     /// Give every inode-bearing path a number.
@@ -594,8 +668,10 @@ impl<'a> Writer<'a> {
                 *position += body.len() as u64;
                 starts.push(start);
                 sizes.push(size);
-                if matches!(unit, Unit::Fragment(_)) {
+                if let Unit::Fragment(tails) = unit {
                     self.fragments.push(Fragment { start, size });
+                    self.fragment_lengths
+                        .push(tails.iter().map(|tail| tail.len()).sum());
                 }
             }
         }

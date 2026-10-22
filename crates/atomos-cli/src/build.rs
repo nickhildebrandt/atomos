@@ -555,6 +555,19 @@ fn summary(
         &format!("{} paths, {}", built.entries, sized(built.root)),
     ]);
     summary.row(["Boot image", &sized(built.bytes)]);
+    // What the containers' images cost (Q-177): their share of the root,
+    // which the machine holds in memory as it is packed.
+    if let Some(store) = built.containers {
+        let images = built.manifest.containers.len();
+        summary.row([
+            "Containers",
+            &format!(
+                "{images} {}, {} of the root filesystem, held in memory",
+                if images == 1 { "image" } else { "images" },
+                sized(store)
+            ),
+        ]);
+    }
     summary.row([
         "Secure Boot",
         &if signed {

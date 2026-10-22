@@ -100,6 +100,10 @@ pub struct Built {
     pub entries: usize,
     /// How large the packed root filesystem is.
     pub root: u64,
+    /// How much of it the container images take (Q-177): what they cost a
+    /// machine, which holds the root in memory as it is packed. None for a
+    /// machine that runs no container.
+    pub containers: Option<u64>,
     /// How large the file a machine boots is.
     pub bytes: u64,
     /// The cryptographic material the operator has to keep, which the caller
@@ -369,7 +373,7 @@ pub fn build(
     assembled.warnings.extend(told.into_iter().chain(moved));
     let entries = assembled.rootfs.len();
 
-    let (unfinished, root) = progress::stage(watching, at.pack, || {
+    let (unfinished, root, containers) = progress::stage(watching, at.pack, || {
         packed(
             config,
             &mut assembled,
@@ -444,6 +448,7 @@ pub fn build(
         release,
         entries,
         root,
+        containers,
         bytes: bootable.len() as u64,
         material: assembled.material,
         manifest,
@@ -463,7 +468,8 @@ fn what_was_written(files: &[manifest::Output]) -> String {
 /// Everything but the root filesystem, and the root filesystem packed where it
 /// stays: inside the initramfs, inside the UKI, in memory -- the packed image
 /// is not the output, it is what goes inside the output. Answers it unfinished,
-/// with the size of the packed root.
+/// with the size of the packed root and, for a machine that runs containers,
+/// how much of it their store takes.
 ///
 /// The tree is let go once it is packed: the root filesystem, uncompressed,
 /// is in the packed image by then, and held until the build returns it would
@@ -475,7 +481,7 @@ fn packed(
     kernel: &deliver::Kernel,
     delivery: &Delivery<'_>,
     cache: &Cache,
-) -> Result<(deliver::Unfinished, u64), Error> {
+) -> Result<(deliver::Unfinished, u64, Option<u64>), Error> {
     let derived = expectations::derive(config);
     let claims = expectations::wire::write(&derived);
     let breakers = expectations::wire::breakers(&derived);
@@ -502,7 +508,17 @@ fn packed(
     // tree is the one packed last time — most of a warm build (Q-028).
     let zstd = Zstd::default();
     let compressor = cache.remembering(&zstd, zstd.described());
-    let root = squashfs::append(&tree, unfinished.root(), &compressor)?;
+    let (root, containers) = if config.containers.is_empty() {
+        (
+            squashfs::append(&tree, unfinished.root(), &compressor)?,
+            None,
+        )
+    } else {
+        let store = atomos_config::schema::containers::STORE.trim_start_matches('/');
+        let (root, store) =
+            squashfs::append_measuring(&tree, unfinished.root(), &compressor, store)?;
+        (root, Some(store))
+    };
     if let Err(why) = compressor.finish() {
         assembled.report.unstored.push(crate::store::Unstored {
             summary: "the packed image".to_owned(),
@@ -511,7 +527,7 @@ fn packed(
     }
     drop(tree);
     drop(std::mem::take(&mut assembled.rootfs));
-    Ok((unfinished, root))
+    Ok((unfinished, root, containers))
 }
 
 /// The record of a build (§13): what it was built from, every step and whether

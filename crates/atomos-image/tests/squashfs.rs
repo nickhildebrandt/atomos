@@ -19,7 +19,7 @@ use std::collections::BTreeMap;
 use std::io::Cursor;
 
 use atomos_image::squashfs::{
-    Attribute, BLOCK_SIZE, Content, Error, Node, Tree, Zstd, append, write,
+    Attribute, BLOCK_SIZE, Content, Error, Node, Tree, Zstd, append, append_measuring, write,
 };
 use squashfs_reader::{Found, Image, Kind};
 
@@ -56,8 +56,10 @@ fn walk(tree: &Tree<'_>) -> BTreeMap<String, Found> {
     Image::parse(&image).walk()
 }
 
-/// Noise that does not compress, so block handling is exercised on its own
-/// terms rather than on how well one repeated byte squeezes.
+/// Bytes that vary, rather than one byte repeated, so that block handling is
+/// exercised on its own terms. Their pattern repeats, and zstd squeezes them
+/// all the same: where a block's size has to be known, a test takes bytes
+/// that do not compress.
 fn noise(len: usize) -> Vec<u8> {
     (0..len)
         .map(|index| {
@@ -233,6 +235,47 @@ fn a_file_that_begins_as_another_does_is_a_contents_of_its_own() {
     let found = walk(&tree);
     assert_eq!(found["lib/longer.so"].kind, Kind::File(longer));
     assert_eq!(found["lib/shorter.so"].kind, Kind::File(shorter));
+}
+
+#[test]
+fn a_directory_s_share_of_the_image_is_its_files_blocks_and_their_tails() {
+    // What a directory costs a machine that holds the image in memory: its
+    // files' blocks as stored, once however many files have them, and their
+    // tails' share of the fragment they are in -- nothing of what is beside
+    // it. Bytes of a xorshift do not compress, so each block is stored as it
+    // is, and its size is known.
+    let random = |len: usize, mut x: u64| -> Vec<u8> {
+        (0..len)
+            .map(|_| {
+                x ^= x << 13;
+                x ^= x >> 7;
+                x ^= x << 17;
+                u8::try_from(x >> 56).unwrap()
+            })
+            .collect()
+    };
+    let block = BLOCK_SIZE as usize;
+    let measured = random(block * 2 + 1000, 0x9E37_79B9_7F4A_7C15);
+    let beside = random(block * 3, 0x2545_F491_4F6C_DD1D);
+    let mut tree = Tree::new();
+    tree.add("store/a", file(0o644, &measured)).unwrap();
+    tree.add("store/b", file(0o644, &measured)).unwrap();
+    tree.add("rest/c", file(0o644, &beside)).unwrap();
+
+    let mut out = Vec::new();
+    let (total, share) =
+        append_measuring(&tree, &mut out, &Zstd::default(), "store").expect("written");
+    assert_eq!(total, out.len() as u64);
+    assert_eq!(
+        share,
+        (block * 2 + 1000) as u64,
+        "one copy of its blocks and its tail"
+    );
+    let mut again = Vec::new();
+    let (_, nothing) =
+        append_measuring(&tree, &mut again, &Zstd::default(), "elsewhere").expect("written");
+    assert_eq!(nothing, 0, "a directory nothing is under takes nothing");
+    assert_eq!(again, out, "measuring changes nothing in the image");
 }
 
 #[test]

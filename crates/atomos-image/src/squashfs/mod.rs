@@ -37,7 +37,7 @@ mod inode;
 pub mod metadata;
 
 pub use tables::Attribute;
-pub use write::{BLOCK_SIZE, Content, Error, Node, Tree, append, write};
+pub use write::{BLOCK_SIZE, Content, Error, Node, Tree, append, append_measuring, write};
 mod tables;
 mod write;
 

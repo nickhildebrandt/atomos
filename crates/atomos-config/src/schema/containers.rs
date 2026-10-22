@@ -34,6 +34,12 @@ use crate::error::ConfigError;
 /// may have, 0 to 65535.
 pub const IDS: u32 = 65_536;
 
+/// Where the images a build bakes are in the image: where
+/// `containers-storage.conf(5)` puts its example of a store Podman reads
+/// beside its own. The containers module writes it; the build says what it
+/// costs.
+pub const STORE: &str = "/usr/lib/containers/storage";
+
 /// The first block of [`IDS`] ids a container may be given: the range
 /// systemd leaves to containers begins at `0x00080000`.
 const FIRST_BLOCK: u32 = 0x0008;

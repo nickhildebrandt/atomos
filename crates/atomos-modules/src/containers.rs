@@ -62,6 +62,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 
 use atomos_config::Config;
+pub use atomos_config::schema::containers::STORE;
 use atomos_config::schema::containers::{self, IDS, Placed};
 use atomos_config::schema::networks::{parse_cidr, subnet};
 use atomos_config::schema::postgres::{self, SOCKET};
@@ -779,10 +780,6 @@ fn hardened(unit: &str) -> systemd::Daemon<'_> {
         ],
     }
 }
-
-/// Where the store is in the image: where `containers-storage.conf(5)` puts
-/// its example of a store Podman reads beside its own.
-pub const STORE: &str = "/usr/lib/containers/storage";
 
 /// How long Podman's short names for a layer are.
 const SHORT: usize = 26;

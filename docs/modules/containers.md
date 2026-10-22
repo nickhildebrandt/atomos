@@ -36,7 +36,10 @@ What the build writes:
   overlay driver lays out a store, its layers folded into one (Q-177) and its
   files written once for each range of ids a container runs it in, recorded
   so (Q-259) -- where `containers-storage.conf(5)` puts its example of a store
-  Podman reads beside its own.
+  Podman reads beside its own. The build's summary says how much of the root
+  filesystem it takes, which the machine holds in memory: the images' files
+  stored once however many ranges hold them
+  ([the summary](../cli.md)).
 - **`/etc/containers/storage.conf`**: Podman's store of the containers it runs
   at `/var/lib/containers/storage`, in memory -- a tmpfs of half the memory at
   most, mounted by a unit of atomos's -- and the baked store beside it,

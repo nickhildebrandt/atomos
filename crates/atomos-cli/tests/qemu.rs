@@ -3578,6 +3578,41 @@ fn a_machine_runs_its_containers_from_the_images_its_build_baked() {
             "{claim} was not answered:\n{said}"
         );
     }
+    // And the build says what the images cost the machine: their share of
+    // the root, which it holds in memory -- built again from what the test's
+    // build kept, so nothing runs again.
+    let (cache, output) = (at.join("cache"), at.join("boxes"));
+    let (init, keyring) = (shipped("atomos-init"), shipped("atomos-keyring"));
+    let said = atomos_typed(
+        &[
+            "build".as_ref(),
+            named,
+            "--yes".as_ref(),
+            // Its files beside the configuration, in the test's own
+            // directory: left to itself, a build writes them where it runs.
+            "--output".as_ref(),
+            output.as_os_str(),
+            "--cache".as_ref(),
+            cache.as_os_str(),
+            "--init".as_ref(),
+            init.as_os_str(),
+            "--keyring".as_ref(),
+            keyring.as_os_str(),
+        ],
+        &[PASSPHRASE],
+    );
+    let containers = report_line(&said, "Containers");
+    assert!(
+        containers.starts_with("1 image, ") && containers.ends_with(" held in memory"),
+        "{containers}"
+    );
+    let share = containers
+        .split_once('(')
+        .and_then(|(_, inside)| inside.split_once(" bytes)"))
+        .and_then(|(bytes, _)| bytes.parse::<u64>().ok())
+        .expect("a size in bytes");
+    let root = bytes_in(report_line(&said, "Root filesystem"));
+    assert!(share > 0 && share < root, "{share} of {root}");
 }
 
 #[test]

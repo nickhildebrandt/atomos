@@ -466,10 +466,13 @@ squashfs, and the **boot image** that carries it — kernel, initramfs, command
 line and the root filesystem inside it, in one `.efi` the firmware loads
 directly ([the UKI](output/uki.md)). Copy it to an EFI System Partition as
 `EFI/BOOT/BOOTX64.EFI` and the machine boots it. Each size is said as a person
-reads it and, in brackets, to the byte. Then one row per file the build wrote:
-the UKI here, and for a configuration whose `output` names disks, each disk —
-written from the one system, at once, each a step of its own on the route ([the
-disks](output/disks.md)).
+reads it and, in brackets, to the byte. A machine that runs containers has a
+third, **Containers**: how many images it carries and how much of the root
+filesystem their store takes -- what they cost it in memory, as it holds the
+root there as packed ([containers](modules/containers.md)). Then one row per
+file the build wrote: the UKI here, and for a configuration whose `output`
+names disks, each disk — written from the one system, at once, each a step of
+its own on the route ([the disks](output/disks.md)).
 
 It checks the configuration first, exactly as `validate` does — a build that
 checked less than the check step would be a build that succeeds on a
