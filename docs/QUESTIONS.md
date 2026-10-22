@@ -1365,8 +1365,10 @@ c. **The store's files as the image has them, and an id-mapped mount**:
 **My recommendation, and what I build: b.** It is what Q-215 asks for, it
 keeps every container in a namespace of its own as Q-175 does, and it costs
 nothing at run time. An image two containers run from is in the store once
-per range: the cost the summary names, until the squashfs writer shares the
-blocks of identical files (the [performance log](planning/performance.md)).
+per range: the cost the summary names -- in the image and the memory at rest
+its metadata alone, since the squashfs writer stores files with the same
+contents once ([measurement 0057](measurements/0057-files-stored-once.md)),
+and in the page cache each copy's files, read apart.
 
 ## Q-260 — What a container's image is, from one build to the next
 

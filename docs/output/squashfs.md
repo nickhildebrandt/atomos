@@ -70,6 +70,27 @@ The basic file inode has **no field for a link count**, which is why a hard
 link forces the extended form. Written as a basic inode, a hard-linked file is
 one the filesystem believes has a single name.
 
+## Files with the same contents
+
+Stored once, as `mksquashfs` stores them: a file whose contents a file before
+it has is given that file's blocks and tail, and the superblock says
+"duplicates removed". It is still a file of its own -- its inode, owner, mode
+and attributes; two files with one content are not one file, which is what a
+hard link says, and a hard link is still written as one. The bytes decide,
+compared whole: not a digest, and not the first blocks, which is what made
+`backhand` give one file another's data
+([decision 0004](../decisions/0004-squashfs-writer.md)). Only files whose
+length another file has are looked at, by their first and last four kibibytes
+before the whole, and the first of each contents keeps them, so the layout is
+the paths' order's alone.
+
+A Debian image has some six megabytes of such files -- Intel's microcode for
+one family under several names, the `copyright` of every package of one
+source -- and a container's image written once per range of ids has all of
+itself: three to six per cent of an image, the same off the memory a machine
+holds its root in, and nothing in time
+([measurement 0057](../measurements/0057-files-stored-once.md)).
+
 ## What determinism means here
 
 The same tree gives byte-identical output, across runs and across machines
@@ -87,11 +108,6 @@ inode carries the time it was given.
 **Device nodes, sockets and FIFOs.** The rootless build sandbox cannot create
 them, so an image containing one would describe something the build could not
 have seen.
-
-**Duplicate detection.** `mksquashfs` notices two files with identical contents
-and stores the blocks once. It changes no part of the format — an inode simply
-points at blocks another inode also points at — so it is an optimisation to
-measure rather than a structure to get right.
 
 **The export table**, which exists so an image can be served over NFS by inode
 number. Nothing here is.
@@ -129,7 +145,8 @@ asks for. Not the same bytes: the compression and the packing of small files
 into fragments are each writer's own. The same filesystem: the reference reader
 lists the same names in the same order with the same types, modes, owners,
 sizes and link targets, counts the same inodes and ids, and unpacks the same
-contents and the same attribute. Those are marked `#[ignore]` and
+contents and the same attribute, both saying they stored the tree's two files
+of one content once. Those are marked `#[ignore]` and
 run by the `mechanism` stage when the tool is installed, because a test that
 failed on a machine without it would make `squashfs-tools` a dependency of the
 test suite — which is exactly what [§3](../../CONTRIBUTING.md) moved it out of.

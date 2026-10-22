@@ -213,7 +213,8 @@ gate's load changed was only whether the announcement arrived in time.
   whose containers share its range and its copy. Writing identical files
   once in the squashfs would take the second copy off the image and off
   the memory the root filesystem holds, not off the page cache: the writer's
-  question, not the module's.
+  question, not the module's -- answered since:
+  [0057](0057-files-stored-once.md) stores them once.
 - **A pod costs little**: its own container, `catatonit`, 0.7 MB, and its
   `conmon`, 0.5 MB, and the image Podman builds for it, 0.8 MB of its
   in-memory store; its containers start after it, 0.2 s later at boot.

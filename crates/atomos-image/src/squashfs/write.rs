@@ -26,18 +26,27 @@
 //! contents arrive as slices, which is what a memory map gives you, so the
 //! caller decides whether a file is read or mapped.
 //!
-//! ## Deliberately absent
+//! ## Files with the same contents
 //!
-//! **Duplicate detection.** `mksquashfs` notices two files with identical
-//! contents and stores the blocks once. We do not, yet. It changes no part of
-//! the format — an inode simply points at blocks another inode also points at
-//! — so it is an optimisation to measure rather than a structure to get right.
+//! Stored once, as `mksquashfs` stores them: the second file's inode names
+//! the first's blocks and tail, and is a file of its own all the same -- its
+//! own inode, owner, mode and attributes; two files with one content are not
+//! one file, which is what a hard link says. The format needs nothing else,
+//! and the image holds the bytes once, as does the memory a machine holds its
+//! root in: a Debian image has a few megabytes of such twins, and a
+//! container's image written once per range of ids has its whole self
+//! ([measurement 0057]).
+//!
+//! [measurement 0057]: ../../../../docs/measurements/0057-files-stored-once.md
+//!
+//! ## Deliberately absent
 //!
 //! **The export table.** It exists so an image can be NFS-exported by inode
 //! number. Nothing here is exported over NFS, and writing a table for that is
 //! writing a table nobody reads.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
+use std::hash::{DefaultHasher, Hash as _, Hasher as _};
 use std::io::{Seek, SeekFrom, Write};
 
 use super::Compressor;
@@ -615,15 +624,46 @@ impl<'a> Writer<'a> {
     /// joins other files' tails in a fragment. A fragment is closed when the
     /// next tail would not fit, which is why this has to run over the files in
     /// order and cannot be split up.
+    ///
+    /// A file with the contents of one before it is given that one's blocks
+    /// and tail (see the top of this file): the first of each contents keeps
+    /// them, so the layout is the files' order's alone. Files are compared
+    /// whole, and only those whose length and ends another file has.
     fn plan_data<'f>(files: &'f [(String, &'f [u8])]) -> (Vec<Unit<'f>>, Vec<FilePlan>) {
         let block = BLOCK_SIZE as usize;
         let mut units = Vec::new();
-        let mut plans = Vec::with_capacity(files.len());
+        let mut plans: Vec<FilePlan> = Vec::with_capacity(files.len());
         let mut filling: Vec<&[u8]> = Vec::new();
         let mut filled = 0usize;
         let mut closed = 0u32;
+        // How many files have each length: one whose length no other file
+        // has has no twin, and its ends are not read.
+        let mut lengths: HashMap<usize, u32> = HashMap::new();
+        for (_, data) in files {
+            *lengths.entry(data.len()).or_default() += 1;
+        }
+        // Each length and ends seen, with the files that had them, by their
+        // place in `files` -- which is their plan's place in `plans`.
+        let mut seen: HashMap<(usize, u64), Vec<usize>> = HashMap::new();
 
-        for (path, data) in files {
+        for (index, (path, data)) in files.iter().enumerate() {
+            if !data.is_empty() && lengths.get(&data.len()).is_some_and(|count| *count > 1) {
+                let alike = seen.entry((data.len(), ends(data))).or_default();
+                if let Some(&earlier) = alike.iter().find(|&&earlier| files[earlier].1 == *data) {
+                    let twin = &plans[earlier];
+                    let plan = FilePlan {
+                        path: path.clone(),
+                        first_unit: twin.first_unit,
+                        blocks: twin.blocks,
+                        fragment: twin.fragment,
+                        fragment_offset: twin.fragment_offset,
+                        size: twin.size,
+                    };
+                    plans.push(plan);
+                    continue;
+                }
+                alike.push(index);
+            }
             let first_unit = units.len();
             let whole = data.len() / block * block;
             units.extend(whole_blocks(data).map(Unit::Whole));
@@ -1045,10 +1085,15 @@ impl<'a> Writer<'a> {
         /// Nothing carries extended attributes.
         const NO_XATTRS: u16 = 0x0200;
 
-        // Not `0x0040`, "duplicates removed": this writer does not look for
-        // them (see the top of this file), and `unsquashfs -s` would say it
-        // had.
-        if self.xattrs.is_empty() { NO_XATTRS } else { 0 }
+        /// Files with the same contents are stored once (see the top of
+        /// this file) -- whether or not the tree had any.
+        const DUPLICATES: u16 = 0x0040;
+
+        if self.xattrs.is_empty() {
+            DUPLICATES | NO_XATTRS
+        } else {
+            DUPLICATES
+        }
     }
 }
 
@@ -1130,6 +1175,18 @@ impl<'a> From<&'a Tree<'a>> for Layout<'a> {
         }
         Self { nodes }
     }
+}
+
+/// What a file's length and ends are told apart by before it is compared
+/// whole: its first and last four kibibytes, hashed. Not its digest -- the
+/// bytes decide, and this only spares comparing files that could not be the
+/// same.
+fn ends(data: &[u8]) -> u64 {
+    const END: usize = 4096;
+    let mut hasher = DefaultHasher::new();
+    data[..data.len().min(END)].hash(&mut hasher);
+    data[data.len().saturating_sub(END)..].hash(&mut hasher);
+    hasher.finish()
 }
 
 /// The whole blocks of a file, without its tail.

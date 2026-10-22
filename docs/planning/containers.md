@@ -127,12 +127,12 @@ file as the base image's is (§13).
 6. **Cut to atomos, measured. Done**
    ([0056](../measurements/0056-what-a-container-costs.md)): a first
    container costs 47 MB of image and as much of memory, a further one its
-   program and, in ids of its own, its image's compressed size again; a pod
-   1.2 MB of processes. What it found is in the module: `netavark` and `gpg`
+   program and, in ids of its own, its image's compressed size again -- its
+   metadata alone since the squashfs stores files with the same contents
+   once ([0057](../measurements/0057-files-stored-once.md)); a pod 1.2 MB of
+   processes. What it found is in the module: `netavark` and `gpg`
    named, so that apt takes neither the CNI plugins nor all of GnuPG, 23.7 MB;
-   and Netavark's DHCP proxy, which Debian enables, off. Writing identical
-   files once in the squashfs would take a second range's copy off the
-   image and the memory: the writer's, later.
+   and Netavark's DHCP proxy, which Debian enables, off.
 
 ## Not here
 

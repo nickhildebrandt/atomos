@@ -201,9 +201,12 @@ taking parts away ([the plan](../planning/containers.md)).
   is, and a container's layer laid on them without a copy -- measured: no id
   mapping and no copy of the image per container (Q-259). A first container
   costs 47 MB of image and as much of memory, Podman's packages most of it,
-  and 0.4 s of boot; each further one its program and 0.55 MB of `conmon`,
-  and, in ids of its own, its image's compressed size again
-  ([measured](../measurements/0056-what-a-container-costs.md)).
+  and 0.4 s of boot; each further one its program and 0.55 MB of `conmon`
+  ([measured](../measurements/0056-what-a-container-costs.md)). An image's
+  copy for a further range of ids costs its metadata alone in the image and
+  in the memory at rest, as the squashfs stores files with the same contents
+  once, and its files' pages in the page cache when they are read
+  ([measured](../measurements/0057-files-stored-once.md)).
 
 ## Tests
 

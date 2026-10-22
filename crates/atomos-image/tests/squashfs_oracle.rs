@@ -393,6 +393,13 @@ fn fixture() -> Vec<Item> {
             root,
             Made::HardLink("etc/hostname"),
         ),
+        // Its contents again, as a file of its own: stored once by both.
+        item(
+            "etc/hostname.twin",
+            0o600,
+            root,
+            Made::File(b"atomos\n".to_vec()),
+        ),
         item(
             "etc/shadow",
             0o640,
@@ -424,6 +431,12 @@ fn fixture() -> Vec<Item> {
         item("usr/lib", 0o755, root, Made::Directory),
         item(
             "usr/lib/big",
+            0o644,
+            root,
+            Made::File(noise(BLOCK_SIZE as usize * 2 + 999)),
+        ),
+        item(
+            "usr/lib/big.twin",
             0o644,
             root,
             Made::File(noise(BLOCK_SIZE as usize * 2 + 999)),
@@ -546,6 +559,19 @@ fn the_reference_writer_makes_the_same_filesystem_of_the_same_tree() {
 
     let report = |image: &Path| unsquashfs(&["-s", image.to_str().unwrap()]);
     let (ours_said, theirs_said) = (report(&ours_at), report(&theirs_at));
+    // Both store files with the same contents once, and say so.
+    let duplicates = |report: &str| {
+        report
+            .lines()
+            .find(|line| line.starts_with("Duplicates are"))
+            .map(str::to_owned)
+    };
+    assert_eq!(
+        duplicates(&ours_said).as_deref(),
+        Some("Duplicates are removed"),
+        "{ours_said}"
+    );
+    assert_eq!(duplicates(&ours_said), duplicates(&theirs_said));
     for words in ["Number of inodes", "Number of ids"] {
         assert_eq!(
             statistic(&ours_said, words),

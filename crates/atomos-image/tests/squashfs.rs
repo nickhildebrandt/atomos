@@ -135,6 +135,106 @@ fn several_tails_share_one_fragment_and_still_come_back_separate() {
     assert_eq!(found["c"].kind, Kind::File(b"third".to_vec()));
 }
 
+// --- files with the same contents --------------------------------------
+
+#[test]
+fn a_file_with_another_s_contents_is_stored_once_and_is_still_a_file_of_its_own() {
+    // As `mksquashfs` stores them: the second file's inode names the first's
+    // blocks and tail -- and is an inode of its own, with its own mode and
+    // owner, which a hard link would not be.
+    let data = noise(BLOCK_SIZE as usize * 2 + 999);
+    let mut alone = Tree::new();
+    alone.add("usr/lib/a", file(0o644, &data)).unwrap();
+    let mut twinned = Tree::new();
+    twinned.add("usr/lib/a", file(0o644, &data)).unwrap();
+    twinned
+        .add(
+            "usr/lib/b",
+            Node {
+                uid: 1000,
+                ..file(0o600, &data)
+            },
+        )
+        .unwrap();
+
+    let (once, twice) = (build(&alone).len(), build(&twinned).len());
+    assert!(
+        twice <= once + 4096,
+        "{once} bytes for one file and {twice} for two with its contents: stored twice"
+    );
+    let found = walk(&twinned);
+    assert_eq!(found["usr/lib/a"].kind, Kind::File(data.clone()));
+    assert_eq!(found["usr/lib/b"].kind, Kind::File(data));
+    assert_ne!(
+        found["usr/lib/a"].inode_number, found["usr/lib/b"].inode_number,
+        "one inode would be a hard link nobody made"
+    );
+    assert_eq!((found["usr/lib/a"].links, found["usr/lib/b"].links), (1, 1));
+    assert_eq!(
+        (found["usr/lib/b"].mode, found["usr/lib/b"].uid),
+        (0o600, 1000)
+    );
+}
+
+#[test]
+fn a_small_file_s_twin_names_its_place_in_the_fragment() {
+    // A tail shared, between other files' tails: the twin reads the first's
+    // bytes at the first's offset, and its neighbours their own.
+    let mut tree = Tree::new();
+    for (name, content) in [
+        ("a", "first"),
+        ("b", "second"),
+        ("c", "first"),
+        ("d", "fourth"),
+    ] {
+        tree.add(name, file(0o644, content.as_bytes())).unwrap();
+    }
+    let found = walk(&tree);
+    for (name, content) in [
+        ("a", "first"),
+        ("b", "second"),
+        ("c", "first"),
+        ("d", "fourth"),
+    ] {
+        assert_eq!(
+            found[name].kind,
+            Kind::File(content.as_bytes().to_vec()),
+            "{name}"
+        );
+    }
+}
+
+#[test]
+fn files_of_one_length_with_other_contents_are_each_kept() {
+    // The same length and the same ends, and a byte between that differs:
+    // compared whole, they are two contents, each stored.
+    let first = noise(BLOCK_SIZE as usize * 3);
+    let mut second = first.clone();
+    second[BLOCK_SIZE as usize + 7] ^= 0xFF;
+    let mut tree = Tree::new();
+    tree.add("first", file(0o644, &first)).unwrap();
+    tree.add("second", file(0o644, &second)).unwrap();
+
+    let found = walk(&tree);
+    assert_eq!(found["first"].kind, Kind::File(first));
+    assert_eq!(found["second"].kind, Kind::File(second));
+}
+
+#[test]
+fn a_file_that_begins_as_another_does_is_a_contents_of_its_own() {
+    // What `backhand` got wrong (decision 0004): two files with the same
+    // first blocks and different lengths, the second given the first's data.
+    let longer = noise(BLOCK_SIZE as usize * 2 + 500);
+    let shorter = longer[..BLOCK_SIZE as usize * 2 + 100].to_vec();
+    let mut tree = Tree::new();
+    tree.add("lib/longer.so", file(0o644, &longer)).unwrap();
+    tree.add("lib/shorter.so", file(0o644, &shorter)).unwrap();
+
+    let found = walk(&tree);
+    assert_eq!(found["lib/longer.so"].kind, Kind::File(longer));
+    assert_eq!(found["lib/shorter.so"].kind, Kind::File(shorter));
+}
+
 #[test]
 fn a_symlink_keeps_its_target_exactly() {
     let mut tree = Tree::new();
@@ -306,6 +406,11 @@ fn the_superblock_says_what_the_image_actually_is() {
         "the log and the size are two spellings of one number and must agree"
     );
     assert_eq!(superblock.compression_id, 6, "zstd");
+    assert_eq!(
+        superblock.flags & 0x0040,
+        0x0040,
+        "files with the same contents are stored once, and the image says so"
+    );
     assert_eq!(
         superblock.export_table,
         u64::MAX,
