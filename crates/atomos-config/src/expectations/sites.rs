@@ -40,7 +40,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     }
     let mut out: Vec<Expectation> = sites
         .iter()
-        .flat_map(|site| one(site, &site.site_name(domain)))
+        .flat_map(|site| one(site, &site.site_name(domain), &config.units_of(site)))
         .chain(
             sites
                 .iter()
@@ -157,6 +157,16 @@ fn fields(site: &Served<'_>) -> Fields {
             proxied: "apps.proxied",
             certificate: "apps.certificate",
         },
+        Runs::Container => Fields {
+            port: "containers.port",
+            proxied: "containers.proxied",
+            certificate: "containers.certificate",
+        },
+        Runs::Pod => Fields {
+            port: "pods.port",
+            proxied: "pods.proxied",
+            certificate: "pods.certificate",
+        },
     }
 }
 
@@ -173,16 +183,18 @@ fn made_a_site(site: &Served<'_>) -> Origin {
 }
 
 /// What is claimed of one site, served as `name`.
-fn one(site: &Served<'_>, name: &str) -> Vec<Expectation> {
+fn one(site: &Served<'_>, name: &str, units: &[String]) -> Vec<Expectation> {
     let origin = made_a_site(site);
     let service = &site.name.value;
     vec![
         // An answer from the service behind it, over a chain to the vault's
-        // root: Caddy answers 502 where the service does not.
+        // root: Caddy answers 502 where the service does not. Stopped by the
+        // unit that runs it; started again with every unit it is run by, as
+        // a pod's containers are not waited for by the pod.
         Expectation {
             breaker: Breaker::Commands {
-                breaks: format!("systemctl stop {service}.service"),
-                mends: format!("systemctl start {service}.service"),
+                breaks: format!("systemctl stop {}", units[0]),
+                mends: format!("systemctl start {}", units.join(" ")),
             },
             id: format!("sites:serves/{service}"),
             level: Level::Four,

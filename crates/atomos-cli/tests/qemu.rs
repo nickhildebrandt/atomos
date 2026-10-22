@@ -3514,6 +3514,62 @@ fn atomos_test_stands_a_provider_in_front_of_a_network_the_image_dials() {
     );
 }
 
+/// A machine that runs a container and a pod, each a site.
+const BOXES_CONFIGURATION: &str = "tests/fixtures/boxes.atomos.yaml";
+
+#[test]
+fn a_machine_runs_its_containers_from_the_images_its_build_baked() {
+    // Q-142, Q-218, Q-259: the image fetched by the build and baked in, root's
+    // Podman running it in each container's own range of ids, under the
+    // drop-in the build lays over each unit Podman's generator makes; each a
+    // site the office reaches through Caddy. Every claim asked, then broken
+    // and mended.
+    let at = workspace("atomos-test-boxes");
+    let configuration = at.join("boxes.atomos.yaml");
+    std::fs::copy(BOXES_CONFIGURATION, &configuration).expect("the fixture");
+    let named = configuration.as_os_str();
+    atomos_typed(
+        &["vault".as_ref(), "init".as_ref(), named],
+        &[PASSPHRASE, PASSPHRASE],
+    );
+    // The internal CA's root, which each site is served from.
+    atomos_typed(&["vault".as_ref(), "ca".as_ref(), named], &[PASSPHRASE]);
+    let (said, passed) =
+        atomos_test_told(&configuration, &at, &["--yes", "--break"], &[PASSPHRASE]);
+    assert!(passed, "the claims did not all hold:\n{said}");
+    assert!(said.contains("Breaking passed"), "{said}");
+    for claim in [
+        "containers:runs/whoami",
+        "containers:baked/whoami",
+        "containers:address/whoami",
+        "containers:resolver/whoami",
+        "containers:ids/whoami",
+        "containers:runs/wikiweb",
+        "containers:in_pod/wikiweb",
+        "containers:ids/wikiweb",
+        "pods:runs/wiki",
+        "containers:address/wiki",
+        "containers:bridge/pods",
+        "containers:fetched_nothing",
+        "containers:no_dhcp_proxy",
+        "containers:reachable/whoami/from/office",
+        "containers:closed/whoami/from/wan",
+        "containers:reachable/wiki/from/office",
+        "sites:serves/whoami",
+        "sites:serves/wiki",
+        "hardening:confined/whoami.service",
+        "hardening:confined/wikiweb.service",
+        "hardening:confined/wiki-pod.service",
+        "tests:the-page",
+        "tests:the-pod-s-page",
+    ] {
+        assert!(
+            said.contains(&format!("\u{2713} {claim} [")),
+            "{claim} was not answered:\n{said}"
+        );
+    }
+}
+
 #[test]
 fn every_claim_the_flagship_makes_fails_when_broken() {
     // Q-230: the flagship example booted once with `atomos.break`. Every

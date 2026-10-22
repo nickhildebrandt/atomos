@@ -58,11 +58,11 @@ accident — which is how ports get left open.
 | `drivers` | list | Coarse hardware categories: `amd_graphics`, `intel_graphics`, `nvidia_graphics`, `audio`, `wifi`. Everything here adds; nothing is on by default |
 | `dns` | map | `upstream`: where this machine asks about names it does not serve. Needed once it serves a network. Every answer is checked against the root's keys before it is passed on; `dnssec: false` passes them on unchecked, which warns at every build ([dnsmasq](../modules/dnsmasq.md)) |
 | `firewall` | map | `groups` naming clients, and `routes` saying what is permitted |
-| `postgres` | map | **Planned, refused today.** `version`, `databases` |
 | `web_apps` | list | **Planned, refused today.** `name`, `framework`, `source`, `domain`, `reachable_from` |
-| `containers` | list | **Planned, refused today.** `name`, `image`, `pod`, `reachable_from` |
 | `apps` | list | `name`, `description`, `command`, `isolated`, `state`, `user`, `runtime` for a program that compiles while it runs, `databases` it uses of the machine's PostgreSQL, and — when something reaches it — `port` and `reachable_from`, and `proxied: false` for one that does not speak HTTP: every other port is a site, `<name>.<domain>` on 443 through Caddy (Q-161), with a certificate of the internal CA or, by `certificate: public`, of Let's Encrypt's |
-| `exposure` | map | `apps`: what the internet reaches besides WireGuard, by name -- a site on 443 and 80, a port opened as it is on that port. Each warns. Absent means nothing ([what the internet reaches](#what-the-internet-reaches)) |
+| `containers` | list | Images from a registry the machine runs, baked in by the build: `name`, `image` (a tag, asked at every build, or a digest), and `network` -- a network of containers the file declares -- or `pod`; `address`, derived from the name where left out; and, as an app's, `port`, `certificate` and `reachable_from` for a site through Caddy ([containers](#containers-run-from-images-the-build-baked)) |
+| `pods` | list | Containers run as one: `name`, `network`, `address`, and a site's `port`, `certificate` and `reachable_from` |
+| `exposure` | map | `apps`, `containers` and `pods`: what the internet reaches besides WireGuard, each by name in the list of its kind -- a site on 443 and 80, an app's port opened as it is on that port. Each warns. Absent means nothing ([what the internet reaches](#what-the-internet-reaches)) |
 | `ssh` | map | `reachable_from`, and `users` with a declared key source. Absent means SSH is off |
 | `wireguard` | list | **Built.** Accesses, each joining one network this machine runs: `network`, `port` (default 51820), and `peers` — `name`, `address`, `key` (the device's public key, or `generate`), `tunnel` (`split` by default, or `full`, which needs a way out) ([WireGuard](#wireguard-joins-a-network-it-never-makes-one)) |
 | `dyndns` | map | The instance's `domain` kept pointing at the public address: `protocol` (`dyndns2` or `rfc2136`), `server`, `username` and `password` for dyndns2 or `key_name` and `key` for rfc2136 — the secrets as `vault:` references — and, behind somebody else's NAT, `address_from` and `every` ([DynDNS](#dyndns-keeps-the-domain-pointing-at-the-machine)) |
@@ -490,9 +490,8 @@ output:
 ### Still to come
 
 These blocks are specified and not yet implemented, so they are described
-rather than shown: `postgres`, `web_apps`, `containers`, and `tests` for
-user-written assertions. They arrive with their phases, and their examples
-arrive with them — held to the same rule, that an example which does not
+rather than shown: `web_apps`. It arrives with its phase, and its examples
+arrive with it — held to the same rule, that an example which does not
 validate fails the build.
 
 The **WireGuard** block is checked as it will be built, and what of it is not
@@ -874,6 +873,43 @@ A writer works as the database's owner; one that says `access: read` reads
 what is there and what is made there after. Each is told where in its
 environment: `DATABASE_URL`, over the socket, and libpq's `PGHOST`, `PGUSER`
 and `PGDATABASE` ([the module](../modules/postgres.md)).
+
+## Containers run from images the build baked
+
+A container is an image from a registry the machine runs (Q-142): fetched
+while the machine is built and baked into it -- nothing is fetched at boot --
+run by root's Podman from the units its generator makes of the files the
+build writes, each container in a user namespace of its own (Q-259). It joins
+a network of containers, declared as every network is, at an address derived
+from its name or written; several share one in a pod.
+
+```yaml
+name: boxes
+domain: office.example.com
+vault:
+  unlock: passphrase
+dns:
+  upstream: [9.9.9.9, 149.112.112.112]
+networks:
+  - name: office
+    role: provider
+    address: 192.168.10.1/24
+    vlan: 10
+  - name: pods
+    role: provider
+    address: 10.88.0.1/24
+containers:
+  - name: whoami
+    image: docker.io/traefik/whoami:v1.10
+    network: pods
+    port: 80
+    reachable_from: [office]
+```
+
+On a port, it is a site as an app is: `whoami.office.example.com`, through
+Caddy, which reaches it at its address on `pods`. A network of containers is
+`role: provider` with the machine's address and nothing else -- no wire
+carries it, and Podman makes its bridge ([the module](../modules/containers.md)).
 
 ## DynDNS keeps the domain pointing at the machine
 

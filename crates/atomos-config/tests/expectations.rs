@@ -5609,3 +5609,141 @@ fn an_operators_query_is_asked_as_the_server_s_superuser_in_its_database() {
         "{held:?}"
     );
 }
+
+/// A machine with a container on `pods`, a site from `lan`, and a pod with
+/// one container in it.
+const BOXES: &str = indoc! {"
+    name: gw
+    domain: office.example.com
+    networks:
+      - name: lan
+        role: provider
+        vlan: 10
+        address: 192.168.10.1/24
+      - name: guests
+        role: provider
+        vlan: 20
+        address: 192.168.20.1/24
+      - name: pods
+        role: provider
+        address: 10.88.0.1/24
+    dns:
+      upstream: [9.9.9.9, 149.112.112.112]
+    vault:
+      unlock: passphrase
+    containers:
+      - name: whoami
+        image: docker.io/traefik/whoami:v1.10
+        network: pods
+        port: 80
+        reachable_from: [lan]
+      - name: wikiweb
+        image: redis:7
+        pod: wiki
+    pods:
+      - name: wiki
+        network: pods
+        address: 10.88.0.30
+        port: 80
+        reachable_from: [lan]
+"};
+
+#[test]
+fn each_container_and_pod_claims_it_runs_from_its_baked_image_where_it_is() {
+    let expectations = derive(&config(BOXES));
+    let ids: BTreeSet<&str> = expectations.iter().map(|e| e.id.as_str()).collect();
+    for expected in [
+        "containers:runs/whoami",
+        "containers:baked/whoami",
+        "containers:address/whoami",
+        "containers:resolver/whoami",
+        "containers:ids/whoami",
+        "containers:runs/wikiweb",
+        "containers:baked/wikiweb",
+        "containers:in_pod/wikiweb",
+        "containers:ids/wikiweb",
+        "pods:runs/wiki",
+        "containers:address/wiki",
+        "containers:ids/wiki",
+        "containers:bridge/pods",
+        "containers:fetched_nothing",
+        "containers:no_dhcp_proxy",
+        "containers:reachable/whoami/from/lan",
+        "containers:closed/whoami/from/guests",
+        "containers:reachable/wiki/from/lan",
+        "sites:serves/whoami",
+        "sites:serves/wiki",
+        "hardening:confined/whoami.service",
+        "hardening:confined/wikiweb.service",
+        "hardening:confined/wiki-pod.service",
+    ] {
+        assert!(ids.contains(expected), "missing {expected} from {ids:?}");
+    }
+    // The prober stands on no network of containers: nothing is asked from
+    // one. What the machine answers of it itself is: its bridge, and the
+    // ruleset's line for its clients.
+    let of_pods: Vec<&str> = ids
+        .iter()
+        .copied()
+        .filter(|id| id.ends_with("/pods") || id.contains("/from/pods") || id.contains("pods/"))
+        .collect();
+    assert_eq!(of_pods, ["containers:bridge/pods", "networks:clients/pods"]);
+    let claim = |id: &str| {
+        expectations
+            .iter()
+            .find(|e| e.id == id)
+            .unwrap_or_else(|| panic!("{id}"))
+    };
+    // Its address written, or derived from its name, and the hardware
+    // address the address gives -- the same at every start; its ids its
+    // range's.
+    let Check::CommandSucceeds { argv } = &claim("containers:address/wiki").check else {
+        panic!("a command");
+    };
+    assert!(
+        argv[2].contains("grep -qwF '10.88.0.30 02:00:0a:58:00:1e'"),
+        "{}",
+        argv[2]
+    );
+    assert_eq!(
+        claim("containers:address/wiki").origin.field,
+        "pods.address"
+    );
+    assert_eq!(
+        claim("containers:address/whoami").origin.field,
+        "containers.name"
+    );
+    let first = atomos_config::schema::containers::first_id("whoami");
+    let Check::CommandSucceeds { argv } = &claim("containers:ids/whoami").check else {
+        panic!("a command");
+    };
+    assert!(
+        argv[2].contains(&format!("'0 {first} 65536'")),
+        "{}",
+        argv[2]
+    );
+    // A container in a pod is in the pod's range.
+    let pod_first = atomos_config::schema::containers::first_id("wiki");
+    let Check::CommandSucceeds { argv } = &claim("containers:ids/wikiweb").check else {
+        panic!("a command");
+    };
+    assert!(
+        argv[2].contains(&format!("'0 {pod_first} 65536'")),
+        "{}",
+        argv[2]
+    );
+    // Its image by the name Podman lists it under.
+    let Check::CommandSucceeds { argv } = &claim("containers:baked/wikiweb").check else {
+        panic!("a command");
+    };
+    assert!(
+        argv[2].contains("'docker.io/library/redis:7'"),
+        "{}",
+        argv[2]
+    );
+    // The site's breaker stops the pod's own unit.
+    let Breaker::Commands { breaks, .. } = &claim("sites:serves/wiki").breaker else {
+        panic!("a breaker of commands");
+    };
+    assert_eq!(breaks, "systemctl stop wiki-pod.service");
+}

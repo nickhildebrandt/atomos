@@ -71,7 +71,7 @@ pub fn derive(config: &Config) -> Vec<Unbuilt> {
     // Bound to a machine, its networks have their profiles; otherwise the
     // sockets are the machine's settings', which only the installer writes --
     // or, on a machine nothing installs, the build's to be given (Q-119).
-    let unbound = config.networks.iter().any(|network| {
+    let unbound = config.hosts_networks().any(|network| {
         !config
             .machine
             .as_ref()

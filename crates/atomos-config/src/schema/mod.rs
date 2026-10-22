@@ -11,6 +11,7 @@
 pub mod acknowledge;
 mod apps;
 pub mod bonds;
+pub mod containers;
 mod delivery;
 pub mod dns;
 pub mod drivers;
@@ -142,6 +143,15 @@ pub struct Config {
     #[serde(default)]
     pub apps: Vec<App>,
 
+    /// Images from a registry the machine runs, each alone or in a pod
+    /// (Q-142, master prompt §16).
+    #[serde(default)]
+    pub containers: Vec<containers::Container>,
+
+    /// Containers run as one: one network namespace, one address, one port.
+    #[serde(default)]
+    pub pods: Vec<containers::Pod>,
+
     /// The operator's own tests (Q-186): each a claim the image carries
     /// beside the ones the configuration implies.
     #[serde(default)]
@@ -261,6 +271,25 @@ impl Config {
                 .wireguard
                 .iter()
                 .any(|access| access.network.value == network.name.value)
+    }
+
+    /// Whether `network` is one containers and pods join (Q-219): Podman
+    /// makes its bridge, no wire carries it, nothing hands out its addresses,
+    /// and the prober, which stands on wires, asks nothing from it.
+    #[must_use]
+    pub fn is_for_containers(&self, network: &Network) -> bool {
+        network.vlan.is_none()
+            && self
+                .container_networks()
+                .contains(&network.name.value.as_str())
+    }
+
+    /// Every network but those containers and pods join: the networks the
+    /// machine's hosts are on, in the order the file lists them.
+    pub fn hosts_networks(&self) -> impl Iterator<Item = &Network> {
+        self.networks
+            .iter()
+            .filter(|network| !self.is_for_containers(network))
     }
 
     /// The interface an access's tunnel is (Q-132): the network's own, for a
@@ -398,10 +427,39 @@ impl Config {
     }
 
     /// Everything the machine runs that is reached on a port, or could be:
-    /// each app, in the order the file lists them.
+    /// each app, each container not in a pod, and each pod, in the order the
+    /// file lists them.
     #[must_use]
     pub fn served(&self) -> Vec<Served<'_>> {
-        self.apps.iter().map(App::served).collect()
+        self.apps
+            .iter()
+            .map(App::served)
+            .chain(
+                self.containers
+                    .iter()
+                    .filter(|container| container.pod.is_none())
+                    .map(containers::Container::served),
+            )
+            .chain(self.pods.iter().map(containers::Pod::served))
+            .collect()
+    }
+
+    /// The networks containers and pods join, each once, as the file names
+    /// them -- whether or not one is declared, which the check asks.
+    #[must_use]
+    pub fn container_networks(&self) -> Vec<&str> {
+        let mut out: Vec<&str> = Vec::new();
+        let named = self
+            .containers
+            .iter()
+            .filter_map(|container| container.network.as_ref())
+            .chain(self.pods.iter().map(|pod| &pod.network));
+        for network in named {
+            if !out.contains(&network.value.as_str()) {
+                out.push(&network.value);
+            }
+        }
+        out
     }
 
     /// Where the exposure block names `served`, if it does (Q-132): the
@@ -411,8 +469,7 @@ impl Config {
         self.exposure.as_ref().and_then(|exposure| {
             exposure
                 .value
-                .apps
-                .value
+                .list(served.runs)
                 .iter()
                 .find(|name| name.value == served.name.value)
         })
@@ -482,6 +539,7 @@ impl Config {
         packages::validate(path, &self.packages)?;
         files::validate(path, &self.files)?;
         apps::validate(path, &self.apps)?;
+        containers::validate(path, &self.containers, &self.pods)?;
         tests::validate(path, &self.tests)?;
         if let Some(postgres) = &self.postgres {
             postgres::validate(path, postgres)?;
@@ -492,11 +550,13 @@ impl Config {
         users::validate(path, &self.users)?;
         bonds::validate(path, &self.bonds)?;
         // A network an access names may be a tunnel of its own, which has no
-        // VLAN: what makes it one is the access.
+        // VLAN: what makes it one is the access. So may one a container or a
+        // pod joins, whose bridge Podman makes (Q-219).
         let tunnels: Vec<&str> = self
             .wireguard
             .iter()
             .map(|access| access.network.value.as_str())
+            .chain(self.container_networks())
             .collect();
         networks::validate(path, &self.networks, &self.bonds, &tunnels)?;
         drivers::validate(path, &self.drivers)?;
@@ -846,14 +906,18 @@ impl Config {
         // The internal CA's root, which `atomos vault ca` puts in the vault
         // and the keyring issues every site's intermediate from (Q-201): read
         // for the first site, whose port makes it one.
-        if let Some(port) = self
-            .apps
-            .iter()
-            .find(|service| service.site())
-            .and_then(|service| service.port.as_ref())
+        if let Some((runs, port)) = self
+            .served()
+            .into_iter()
+            .find(Served::site)
+            .and_then(|served| served.port.map(|port| (served.runs, port)))
         {
             out.push(Reference {
-                field: "apps.port",
+                field: match runs {
+                    Runs::App => "apps.port",
+                    Runs::Container => "containers.port",
+                    Runs::Pod => "pods.port",
+                },
                 at: at(port),
                 entry: vault::CA_ROOT.into(),
             });

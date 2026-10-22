@@ -222,6 +222,21 @@ pub(crate) fn built_example(example: &str) -> Built {
 }
 
 fn built_from(source: &str, sources: &Sources) -> Built {
+    built_with(source, sources, None)
+}
+
+/// [`built`], for a configuration whose containers' images are kept in
+/// `cache`, each named by digest ([`kept_image`]): asked what each names,
+/// and fetched and folded from there as a build does.
+pub(crate) fn built_with_images(source: &str, cache: &atomos_engine::store::Cache) -> Built {
+    built_with(source, &nothing_to_read(), Some(cache))
+}
+
+fn built_with(
+    source: &str,
+    sources: &Sources,
+    kept: Option<&atomos_engine::store::Cache>,
+) -> Built {
     let config = atomos_config::parse("case.yaml", source)
         .unwrap_or_else(|error| panic!("the case parses: {error}"));
     let registry = atomos_modules::registry().expect("it registers");
@@ -235,13 +250,25 @@ fn built_from(source: &str, sources: &Sources) -> Built {
     let plan = atomos_engine::plan::derive(&config, &registry, &auxiliary).expect("a plan");
     let mut image = image();
     let sandbox = Recording::default();
-    let report = atomos_engine::run::run(
+    let fetching = kept.map(|cache| {
+        atomos_engine::images::Fetching::asked(plan.pulls(), cache)
+            .unwrap_or_else(|(reference, error)| panic!("{reference}: {error}"))
+    });
+    let catalogue = atomos_engine::index::Catalogue::default();
+    let fetch = |_: &str, _: u64| -> Result<Vec<u8>, String> { Err("no archive".to_owned()) };
+    let supplies = atomos_engine::run::Supplies {
+        catalogue: &catalogue,
+        fetch: &fetch,
+        images: fetching.as_ref(),
+    };
+    let report = atomos_engine::run::watched(
         &plan,
         &registry,
         &mut image,
         sources,
-        &sandbox,
+        (&sandbox, kept.map(|_| &supplies)),
         &atomos_engine::store::Cache::none(),
+        &atomos_engine::progress::Silent,
     )
     .unwrap_or_else(|error| panic!("the case builds: {}", atomos_modulekit::said(&error)));
     let asked = sandbox
@@ -393,4 +420,47 @@ fn difference(golden: &str, written: &str) -> String {
         }
     }
     out
+}
+
+/// An image whose parts are kept in `cache`, named by the digest of its
+/// manifest: one layer, a program file and what it says.
+pub(crate) fn kept_image(cache: &atomos_engine::store::Cache, says: &str) -> String {
+    use std::io::Write as _;
+    let digest = |bytes: &[u8]| -> String {
+        let mut out = "sha256:".to_owned();
+        for byte in atomos_engine::keys::digest(bytes) {
+            let _ = write!(out, "{byte:02x}");
+        }
+        out
+    };
+    let mut tar = tar::Builder::new(Vec::new());
+    for (path, contents, mode) in [
+        ("bin/serve", &b"#!/bin/sh\n"[..], 0o755),
+        ("etc/says", says.as_bytes(), 0o644),
+    ] {
+        let mut header = tar::Header::new_gnu();
+        header.set_entry_type(tar::EntryType::Regular);
+        header.set_mode(mode);
+        header.set_size(contents.len() as u64);
+        header.set_cksum();
+        tar.append_data(&mut header, path, contents).expect("added");
+    }
+    let mut gzip = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast());
+    gzip.write_all(&tar.into_inner().expect("a tar"))
+        .expect("compressed");
+    let layer = gzip.finish().expect("compressed");
+    let config = br#"{"architecture":"amd64","os":"linux","created":"2026-10-22T00:00:00Z","config":{"Cmd":["/bin/serve"]},"rootfs":{"type":"layers","diff_ids":[]}}"#.to_vec();
+    let manifest = format!(
+        r#"{{"schemaVersion":2,"mediaType":"application/vnd.oci.image.manifest.v1+json","config":{{"mediaType":"application/vnd.oci.image.config.v1+json","digest":"{}","size":{}}},"layers":[{{"mediaType":"application/vnd.oci.image.layer.v1.tar+gzip","digest":"{}","size":{}}}]}}"#,
+        digest(&config),
+        config.len(),
+        digest(&layer),
+        layer.len()
+    )
+    .into_bytes();
+    for bytes in [&layer, &config, &manifest] {
+        let wanted = atomos_oci::Digest::parse(&digest(bytes)).expect("a digest");
+        cache.keep_blob(&wanted, bytes).expect("kept");
+    }
+    format!("ghcr.io/atomos-test/{says}@{}", digest(&manifest))
 }

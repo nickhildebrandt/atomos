@@ -130,6 +130,14 @@ pub const SITES_EXPOSURE: u32 = 20;
 /// a weight needs, as the keyring's does from the same score.
 pub const DATABASE_EXPOSURE: u32 = 12;
 
+/// The ceiling for a container's unit, in tenths (Q-218): the unit Podman's
+/// generator makes, under atomos's drop-in, scores 6.0 -- root's Podman
+/// mounting the container's file systems, making its namespaces and its
+/// network, which no confinement of the unit takes away; each grant beyond
+/// the baseline measured by taking it away. 6.2 leaves the room a systemd
+/// update moving a weight needs.
+pub const CONTAINER_EXPOSURE: u32 = 62;
+
 /// The services that run as their packages ship them, each with why (Q-091).
 ///
 /// Every other service running on a machine is confined: by the baseline, when
@@ -235,6 +243,7 @@ fn every_daemon(out: &mut Vec<Expectation>) {
 fn confinement(config: &Config) -> Vec<Expectation> {
     let mut out = Vec::new();
     for (unit, ceiling) in confined(config) {
+        let unit = unit.as_str();
         out.push(Expectation {
             breaker: dropped_in(unit, Section::Service, UNCONFINED),
             id: format!("hardening:confined/{unit}"),
@@ -257,9 +266,26 @@ fn confinement(config: &Config) -> Vec<Expectation> {
                      it",
                 )
             } else {
+                // A pod's unit started again with its containers', which the
+                // pod does not wait for.
+                let mended: Vec<String> = config
+                    .pods
+                    .iter()
+                    .find(|pod| format!("{}-pod.service", pod.name.value) == unit)
+                    .map_or_else(
+                        || vec![unit.to_owned()],
+                        |pod| config.units_of(&pod.served()),
+                    );
                 Breaker::Commands {
                     breaks: format!("systemctl stop {}", quoted(unit)),
-                    mends: format!("systemctl start {}", quoted(unit)),
+                    mends: format!(
+                        "systemctl start {}",
+                        mended
+                            .iter()
+                            .map(|unit| quoted(unit))
+                            .collect::<Vec<_>>()
+                            .join(" ")
+                    ),
                 }
             },
             id: format!("hardening:running/{unit}"),
@@ -301,38 +327,56 @@ const CADDY: &str = "caddy.service";
 /// The daemons of Debian's this image runs under a drop-in of atomos's, and
 /// the ceiling each is held under (Q-091): the clock on every machine, the
 /// network backend where there are networks, the resolver where one is served.
-fn confined(config: &Config) -> Vec<(&'static str, u32)> {
-    let mut daemons = vec![("chrony.service", CLOCK_EXPOSURE)];
+fn confined(config: &Config) -> Vec<(String, u32)> {
+    let mut daemons = vec![("chrony.service".to_owned(), CLOCK_EXPOSURE)];
     // The keyring runs where the vault opens at boot.
     if config
         .vault
         .as_ref()
         .is_some_and(|vault| vault.value.unlock.value.opens_at_boot())
     {
-        daemons.push((KEYRING, KEYRING_EXPOSURE));
+        daemons.push((KEYRING.to_owned(), KEYRING_EXPOSURE));
     }
     // And the program that keeps the domain, where one is kept.
     if config.dyndns.is_some() {
-        daemons.push((crate::schema::dyndns::UNIT, DYNDNS_EXPOSURE));
+        daemons.push((crate::schema::dyndns::UNIT.to_owned(), DYNDNS_EXPOSURE));
     }
     if !config.networks.is_empty() {
-        daemons.push(("NetworkManager.service", BACKEND_EXPOSURE));
+        daemons.push(("NetworkManager.service".to_owned(), BACKEND_EXPOSURE));
     }
     if config
         .networks
         .iter()
         .any(|network| network.role.value == crate::schema::Role::Provider)
     {
-        daemons.push(("dnsmasq.service", RESOLVER_EXPOSURE));
+        daemons.push(("dnsmasq.service".to_owned(), RESOLVER_EXPOSURE));
     }
     // And PostgreSQL's server, where it runs.
     if config.postgres.is_some() {
-        daemons.push(("atomos-postgresql.service", DATABASE_EXPOSURE));
+        daemons.push(("atomos-postgresql.service".to_owned(), DATABASE_EXPOSURE));
     }
     // And the sites' server, where there are sites.
     if config.domain.is_some() && config.served().iter().any(crate::schema::Served::site) {
-        daemons.push((CADDY, SITES_EXPOSURE));
+        daemons.push((CADDY.to_owned(), SITES_EXPOSURE));
     }
+    // And each container, and each pod, under the drop-in its unit is given.
+    daemons.extend(
+        config
+            .containers
+            .iter()
+            .map(|container| {
+                (
+                    format!("{}.service", container.name.value),
+                    CONTAINER_EXPOSURE,
+                )
+            })
+            .chain(config.pods.iter().map(|pod| {
+                (
+                    format!("{}-pod.service", pod.name.value),
+                    CONTAINER_EXPOSURE,
+                )
+            })),
+    );
     daemons
 }
 

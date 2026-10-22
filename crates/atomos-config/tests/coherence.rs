@@ -2382,13 +2382,9 @@ fn the_exposure_block_names_a_service_on_a_port_of_a_machine_with_a_public_netwo
     assert!(c.remedy.contains("port"), "{}", c.remedy);
     let c = expect_contradiction(&exposing(&site(SITED)).replace("    public: true\n", ""));
     assert!(c.remedy.contains("`public: true`"), "{}", c.remedy);
-    // A service file with none at all is told so.
+    // A file with none of its kind at all is told so.
     let c = expect_contradiction("name: gw\nexposure:\n  apps: [shop]\n");
-    assert!(
-        c.remedy.contains("no services are declared"),
-        "{}",
-        c.remedy
-    );
+    assert!(c.remedy.contains("none are declared"), "{}", c.remedy);
 }
 
 #[test]
@@ -4011,4 +4007,205 @@ fn a_query_asks_a_database_the_machine_has() {
         "name: gw\ntests:\n  - name: q\n    postgres: select true\n    database: postgres\n",
     );
     assert!(nothing.problem.contains("runs none"), "{nothing:?}");
+}
+
+/// A machine with a network of containers, `pods`, and `body` after it.
+fn boxed(body: &str) -> String {
+    format!(
+        "name: gw\ndomain: office.example.com\nnetworks:\n  - name: lan\n    role: provider\n    \
+         vlan: 10\n    address: 192.168.10.1/24\n  - name: pods\n    role: provider\n    \
+         address: 10.88.0.1/24\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\nvault:\n  \
+         unlock: passphrase\n{body}"
+    )
+}
+
+/// One container on `pods`, a site from `lan`.
+const WHOAMI: &str = "containers:\n  - name: whoami\n    image: docker.io/traefik/whoami:v1.10\n    \
+                      network: pods\n    port: 80\n    reachable_from: [lan]\n";
+
+/// A pod on `pods` with one container in it.
+const WIKI: &str = "  - name: wikiweb\n    image: docker.io/traefik/whoami:v1.10\n    pod: wiki\n\
+                    pods:\n  - name: wiki\n    network: pods\n    port: 80\n    reachable_from: \
+                    [lan]\n";
+
+#[test]
+fn a_container_and_a_pod_on_a_network_of_containers_are_accepted() {
+    accepts(&boxed(WHOAMI));
+    accepts(&boxed(&format!("{WHOAMI}{WIKI}")));
+}
+
+#[test]
+fn a_container_joins_one_network_its_own_or_its_pod_s() {
+    let c = expect_contradiction(&boxed(&format!(
+        "{}{WIKI}",
+        WHOAMI.replace("    network: pods\n", "    network: pods\n    pod: wiki\n")
+    )));
+    assert_eq!(
+        (c.primary.field.as_str(), c.related[0].field.as_str()),
+        ("containers.network", "containers.pod")
+    );
+    let c = expect_contradiction(&boxed(&format!(
+        "{WHOAMI}  - name: other\n    image: redis:7\n"
+    )));
+    assert_eq!(c.primary.field, "containers.name");
+    assert!(c.remedy.contains("Q-219"), "{}", c.remedy);
+}
+
+#[test]
+fn a_container_in_a_pod_is_reached_as_the_pod_and_the_pod_has_one() {
+    let c = expect_contradiction(&boxed(&format!(
+        "{WHOAMI}  - name: cache\n    image: redis:7\n    pod: wiki\n"
+    )));
+    assert_eq!(c.primary.field, "containers.pod");
+    assert!(c.remedy.contains("no pods are declared"), "{}", c.remedy);
+    let c = expect_contradiction(&boxed(&format!(
+        "containers:\n{}",
+        WIKI.replace("    pod: wiki\n", "    pod: wiki\n    port: 8080\n")
+    )));
+    assert_eq!(
+        (c.primary.field.as_str(), c.related[0].field.as_str()),
+        ("containers.port", "containers.pod")
+    );
+    let c = expect_contradiction(&boxed(&format!(
+        "{WHOAMI}pods:\n  - name: wiki\n    network: pods\n"
+    )));
+    assert_eq!(c.primary.field, "pods.name");
+    assert!(c.problem.contains("no container"), "{}", c.problem);
+}
+
+#[test]
+fn a_container_joins_a_network_of_containers_the_file_declares() {
+    let c = expect_contradiction(&boxed(&format!(
+        "{WHOAMI}  - name: other\n    image: redis:7\n    network: boxes\n"
+    )));
+    assert_eq!(c.primary.field, "containers.network");
+    assert!(c.remedy.contains("lan, pods"), "{}", c.remedy);
+    // On a wire, somebody else's, outward or in Podman's own range: not one.
+    for (from, to, field) in [
+        (
+            "    address: 10.88.0.1/24\n",
+            "    address: 10.88.0.1/24\n    vlan: 20\n",
+            "networks.vlan",
+        ),
+        (
+            "    role: provider\n    address: 10.88.0.1/24\n",
+            "    role: consumer\n    address: 10.88.0.1/24\n",
+            "networks.role",
+        ),
+        ("10.88.0.1/24", "192.0.2.1/24", "networks.address"),
+    ] {
+        let c = expect_contradiction(&boxed(WHOAMI).replace(from, to));
+        assert_eq!(
+            (c.primary.field.as_str(), c.related[0].field.as_str()),
+            ("containers.network", field),
+            "{to}"
+        );
+    }
+}
+
+#[test]
+fn every_address_on_a_network_of_containers_is_one_and_its_own() {
+    for (address, why) in [
+        ("10.88.1.5", "is not on the network"),
+        ("10.88.0.0", "the network's own address"),
+        ("10.88.0.255", "broadcast"),
+        ("10.88.0.1", "the machine's own"),
+    ] {
+        let c = expect_contradiction(&boxed(&WHOAMI.replace(
+            "    network: pods\n",
+            &format!("    network: pods\n    address: {address}\n"),
+        )));
+        assert_eq!(c.primary.field, "containers.address", "{address}");
+        assert!(c.problem.contains(why), "{address}: {}", c.problem);
+    }
+    // Two written alike.
+    let twice = format!(
+        "{}  - name: other\n    image: redis:7\n    network: pods\n    address: 10.88.0.9\n",
+        WHOAMI.replace(
+            "    network: pods\n",
+            "    network: pods\n    address: 10.88.0.9\n"
+        )
+    );
+    let c = expect_contradiction(&boxed(&twice));
+    assert!(c.problem.contains("are both at 10.88.0.9"), "{}", c.problem);
+    // Two derived alike, from two names that pick one host: written apart.
+    let derived = |name: &str| {
+        atomos_config::schema::containers::derived_address("10.88.0.1/24", name).expect("one")
+    };
+    let names: Vec<String> = (0..2000).map(|n| format!("box{n}")).collect();
+    let (one, other) = names
+        .iter()
+        .enumerate()
+        .find_map(|(at, one)| {
+            names[..at]
+                .iter()
+                .find(|other| derived(other) == derived(one))
+                .map(|other| (one.clone(), other.clone()))
+        })
+        .expect("two names that pick one host");
+    let c = expect_contradiction(&boxed(&format!(
+        "containers:\n  - name: {one}\n    image: redis:7\n    network: pods\n  - name: \
+         {other}\n    image: redis:7\n    network: pods\n"
+    )));
+    assert!(c.remedy.contains("write an `address`"), "{}", c.remedy);
+}
+
+#[test]
+fn no_two_ranges_of_ids_meet() {
+    let first = atomos_config::schema::containers::first_id;
+    let names: Vec<String> = (0..20_000).map(|n| format!("c{n}")).collect();
+    let mut seen = std::collections::BTreeMap::new();
+    let (one, other) = names
+        .iter()
+        .find_map(|name| {
+            seen.insert(first(name), name.clone())
+                .map(|other| (name.clone(), other))
+        })
+        .expect("two names that pick one block");
+    let c = expect_contradiction(&boxed(&format!(
+        "containers:\n  - name: {one}\n    image: redis:7\n    network: pods\n    address: \
+         10.88.0.2\n  - name: {other}\n    image: redis:7\n    network: pods\n    address: \
+         10.88.0.3\n"
+    )));
+    assert!(c.problem.contains("pick one range of ids"), "{}", c.problem);
+    assert!(c.remedy.contains("Q-259"), "{}", c.remedy);
+}
+
+#[test]
+fn a_name_is_one_app_s_one_container_s_or_one_pod_s() {
+    let c = expect_contradiction(&boxed(&format!(
+        "{WHOAMI}{WIKI}apps:\n  - name: wiki\n    description: The wiki\n    command: \
+         /usr/bin/wiki\n    isolated: true\n"
+    )));
+    assert!(c.problem.contains("\"wiki\""), "{}", c.problem);
+    assert_eq!(
+        (c.primary.field.as_str(), c.related[0].field.as_str()),
+        ("pods.name", "apps.name")
+    );
+}
+
+#[test]
+fn a_container_s_port_opened_as_it_is_is_refused_as_not_built() {
+    let c = expect_contradiction(&boxed(
+        &WHOAMI.replace("    port: 80\n", "    port: 80\n    proxied: false\n"),
+    ));
+    assert_eq!(c.primary.field, "containers.proxied");
+    assert!(c.problem.contains("not built yet"), "{}", c.problem);
+}
+
+#[test]
+fn the_exposure_block_names_containers_and_pods_by_their_kind() {
+    let public = "  - name: wan\n    role: consumer\n    address: dhcp\n    public: true\n";
+    let exposed = |list: &str| {
+        boxed(&format!("{WHOAMI}{WIKI}exposure:\n{list}"))
+            .replace("networks:\n", &format!("networks:\n{public}"))
+    };
+    accepts(&exposed("  containers: [whoami]\n  pods: [wiki]\n"));
+    // A pod is not a container in no pod, and a container in a pod is not
+    // one either.
+    let c = expect_contradiction(&exposed("  containers: [wiki]\n"));
+    assert_eq!(c.primary.field, "exposure.containers");
+    assert!(c.remedy.contains("whoami"), "{}", c.remedy);
+    let c = expect_contradiction(&exposed("  pods: [wikiweb]\n"));
+    assert_eq!(c.primary.field, "exposure.pods");
 }

@@ -17,6 +17,8 @@ use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+mod base;
+
 use atomos_modulekit::Rootfs;
 use atomos_modulekit::images::Pulled;
 use atomos_modulekit::rootfs::{Content, Entry, Owner};
@@ -399,4 +401,152 @@ fn podman_runs_an_image_from_the_store_the_build_writes() {
     let overlay = at.join("root/overlay").display().to_string();
     let (_, kept) = podman.asked(&["unshare", "ls", &overlay]);
     assert_eq!(kept, "l\n", "the store Podman writes holds no layer");
+}
+
+/// A machine with a container on a network of containers and a pod with one
+/// in it, their images `whoami` and `wiki`.
+fn boxes(whoami: &str, wiki: &str) -> String {
+    format!(
+        "name: gw\ndomain: office.example.com\nnetworks:\n  - name: lan\n    role: \
+         provider\n    vlan: 10\n    address: 192.168.10.1/24\n  - name: pods\n    role: \
+         provider\n    address: 10.88.0.1/24\ndns:\n  upstream: [9.9.9.9, \
+         149.112.112.112]\nvault:\n  unlock: passphrase\ncontainers:\n  - name: whoami\n    \
+         image: {whoami}\n    network: pods\n    port: 80\n    reachable_from: [lan]\n  - \
+         name: wikiweb\n    image: {wiki}\n    pod: wiki\npods:\n  - name: wiki\n    \
+         network: pods\n    port: 80\n    reachable_from: [lan]\n"
+    )
+}
+
+/// A cache of the test's own, where its images are kept.
+struct Kept(PathBuf);
+
+impl Kept {
+    fn new(name: &str) -> Self {
+        let at =
+            std::env::temp_dir().join(format!("atomos-containers-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&at);
+        Self(at)
+    }
+
+    fn cache(&self) -> atomos_engine::store::Cache {
+        atomos_engine::store::Cache::at(&self.0).expect("a usable cache")
+    }
+}
+
+impl Drop for Kept {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+#[test]
+fn golden() {
+    let kept = Kept::new("golden");
+    let cache = kept.cache();
+    let source = boxes(
+        &base::kept_image(&cache, "whoami"),
+        &base::kept_image(&cache, "wiki"),
+    );
+    base::built_with_images(&source, &cache).golden("containers", "containers/boxes");
+}
+
+#[test]
+fn an_image_is_named_as_the_build_fetches_it() {
+    // The configuration names an image as a unit asks Podman for it; the
+    // build names it so in the store. One rule, held equal.
+    let digest = "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+    for written in [
+        "redis".to_owned(),
+        "redis:7-alpine".to_owned(),
+        "library/redis:7".to_owned(),
+        "docker.io/redis".to_owned(),
+        "index.docker.io/traefik/whoami:v1.10".to_owned(),
+        "ghcr.io/owner/name:1.2".to_owned(),
+        "localhost:5000/base".to_owned(),
+        format!("redis@{digest}"),
+        format!("ghcr.io/owner/name@{digest}"),
+    ] {
+        assert_eq!(
+            atomos_config::schema::containers::podman_name(&written),
+            atomos_oci::Reference::parse(&written)
+                .expect("a reference")
+                .named(),
+            "for {written}"
+        );
+    }
+}
+
+#[test]
+#[ignore = "an oracle: needs Podman's Quadlet generator and systemd-analyze, and the mechanism stage runs it"]
+fn quadlet_makes_units_systemd_scores_under_their_ceiling() {
+    // The Quadlet files the build writes, given to Podman's own generator,
+    // which makes the units of them as it does at boot; and each unit, with
+    // the drop-in the build writes for it, scored offline: under the ceiling
+    // the running machine is held to (`hardening:confined/<unit>`).
+    use atomos_config::expectations::CONTAINER_EXPOSURE;
+    let kept = Kept::new("quadlet");
+    let cache = kept.cache();
+    let source = boxes(
+        &base::kept_image(&cache, "whoami"),
+        &base::kept_image(&cache, "wiki"),
+    );
+    let built = base::built_with_images(&source, &cache);
+    let at = kept.0.join("quadlet");
+    let (given, made, root) = (at.join("given"), at.join("made"), at.join("root"));
+    for directory in [&given, &made] {
+        std::fs::create_dir_all(directory).expect("a directory");
+    }
+    for (path, entry) in built.image.entries() {
+        let (Some(name), atomos_modulekit::rootfs::Content::File(bytes)) =
+            (path.strip_prefix("etc/containers/systemd/"), &entry.content)
+        else {
+            continue;
+        };
+        std::fs::write(given.join(name), bytes).expect("a Quadlet file");
+    }
+    let out = Command::new("/usr/libexec/podman/quadlet")
+        .arg("-no-kmsg-log")
+        .arg(&made)
+        .env("QUADLET_UNIT_DIRS", &given)
+        .output()
+        .expect("the generator runs");
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let units = root.join("etc/systemd/system");
+    std::fs::create_dir_all(&units).expect("a directory");
+    let program = root.join("usr/bin/podman");
+    std::fs::create_dir_all(program.parent().expect("a directory")).expect("a directory");
+    std::fs::write(&program, b"").expect("the program the units name");
+    for unit in ["whoami.service", "wikiweb.service", "wiki-pod.service"] {
+        std::fs::copy(made.join(unit), units.join(unit))
+            .unwrap_or_else(|error| panic!("the generator made {unit}: {error}"));
+        let dropped = format!("etc/systemd/system/{unit}.d/90-atomos-hardening.conf");
+        let drop_in = built
+            .image
+            .read(&format!("/{dropped}"))
+            .expect("the drop-in");
+        std::fs::create_dir_all(units.join(format!("{unit}.d"))).expect("a directory");
+        std::fs::write(root.join(&dropped), drop_in).expect("the drop-in");
+        let out = Command::new("systemd-analyze")
+            .arg("security")
+            .arg("--offline=true")
+            .arg(format!("--root={}", root.display()))
+            .arg(format!("--threshold={CONTAINER_EXPOSURE}"))
+            .arg(unit)
+            .env("LANG", "C")
+            .output()
+            .expect("systemd-analyze runs");
+        let said = String::from_utf8_lossy(&out.stdout);
+        let score = said
+            .lines()
+            .find(|line| line.contains("Overall exposure level"))
+            .unwrap_or_else(|| panic!("no overall level for {unit} in:\n{said}"));
+        assert!(
+            out.status.success(),
+            "{unit} over {CONTAINER_EXPOSURE}: {score}"
+        );
+    }
 }

@@ -370,6 +370,23 @@ pub enum Capability {
     SignalOthers,
     /// Write to the audit log: what a daemon that logs a session in does.
     WriteAudit,
+    /// Mount file systems and make namespaces: what starting a container is
+    /// (Q-218).
+    Administer,
+    /// Change its root: what entering a container's file system is.
+    ChangeRoot,
+    /// Narrow what a program it starts may hold: what a container's runtime
+    /// does with each container's capabilities.
+    NarrowCapabilities,
+    /// Give a file capabilities: what a container's image may carry.
+    FileCapabilities,
+    /// Act on a file as its owner, whoever owns it.
+    ActAsOwner,
+    /// Keep a file's set-user-id bit when changing it.
+    KeepSetId,
+    /// Reach into another process: what binding a container's network
+    /// namespace from `/proc/<pid>/ns/net` is.
+    TraceProcesses,
 }
 
 /// A device a service may reach.
@@ -592,6 +609,13 @@ impl Capability {
             Self::OverridePermissions => "CAP_DAC_OVERRIDE",
             Self::SignalOthers => "CAP_KILL",
             Self::WriteAudit => "CAP_AUDIT_WRITE",
+            Self::Administer => "CAP_SYS_ADMIN",
+            Self::ChangeRoot => "CAP_SYS_CHROOT",
+            Self::NarrowCapabilities => "CAP_SETPCAP",
+            Self::FileCapabilities => "CAP_SETFCAP",
+            Self::ActAsOwner => "CAP_FOWNER",
+            Self::KeepSetId => "CAP_FSETID",
+            Self::TraceProcesses => "CAP_SYS_PTRACE",
         }
     }
 }
@@ -1397,8 +1421,8 @@ pub fn harden(rootfs: &mut Rootfs, daemon: &Daemon<'_>) -> Result<(), Error> {
     }
     let _ = writeln!(
         out,
-        "#\n# The unit is the package's; this is the baseline every unit of atomos's carries\n\
-         # (§12), and what this daemon is granted on top of it."
+        "#\n# The unit is not atomos's -- a package's, or a generator's; this is the baseline\n\
+         # every unit of atomos's carries (§12), and what this daemon is granted on top of it."
     );
     for (directive, value) in BASELINE {
         if daemon.lifted.iter().any(|(lifted, _)| lifted == directive) {
@@ -1909,6 +1933,36 @@ pub fn bound(rootfs: &mut Rootfs, bounded: &Bounded<'_>) -> Result<(), Error> {
             because: format!("what everything in {} may hold together", bounded.unit),
         },
     )
+}
+
+/// What Podman's generator makes a unit of (`podman-systemd.unit(5)`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Quadlet {
+    /// A network of containers: its unit makes it and runs nothing.
+    Network,
+    /// A pod: started by its containers, which need it.
+    Pod,
+    /// A container: started at boot, and again whenever it stops.
+    Container,
+}
+
+/// A Quadlet file's text: a `[Unit]` with the description, the kind's own
+/// section with `keys` -- lines, each ending in a line break -- and, for a
+/// container, what makes it a service the machine starts. Written here so
+/// that every `[Unit]` an image has has one writer; the unit the generator
+/// makes of it is not atomos's, and [`harden`] hardens it as a package's.
+#[must_use]
+pub fn quadlet(kind: Quadlet, description: &str, keys: &str) -> String {
+    let section = match kind {
+        Quadlet::Network => "Network",
+        Quadlet::Pod => "Pod",
+        Quadlet::Container => "Container",
+    };
+    let mut out = format!("[Unit]\nDescription={description}\n\n[{section}]\n{keys}");
+    if kind == Quadlet::Container {
+        out.push_str("\n[Service]\nRestart=always\n\n[Install]\nWantedBy=multi-user.target\n");
+    }
+    out
 }
 
 /// Write a service's unit and enable it.

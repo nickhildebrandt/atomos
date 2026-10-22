@@ -127,8 +127,8 @@ Environment=XDG_CONFIG_HOME=/run/caddy
 # and keeps the certificates it signs and renews in memory, under /run/caddy.
 # Its administrator's endpoint is off, so nothing on the machine reconfigures it.
 #
-# The unit is the package's; this is the baseline every unit of atomos's carries
-# (§12), and what this daemon is granted on top of it.
+# The unit is not atomos's -- a package's, or a generator's; this is the baseline
+# every unit of atomos's carries (§12), and what this daemon is granted on top of it.
 NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=yes

@@ -54,8 +54,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     // A network this machine runs has an address with a prefix; validation
     // refuses one that has not, so there is always one to ask.
     let served = config
-        .networks
-        .iter()
+        .hosts_networks()
         .filter(|network| network.role.value == Role::Provider)
         .filter_map(|network| {
             parse_cidr(&network.address.value).map(|(octets, _)| Expectation {

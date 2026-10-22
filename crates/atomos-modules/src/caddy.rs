@@ -451,7 +451,13 @@ fn caddyfile(config: &Config, domain: &str) -> String {
                 ranges.join(" ")
             );
         }
-        let _ = write!(out, "\treverse_proxy 127.0.0.1:{}\n}}\n", port.value);
+        // An app on the loopback; a container or a pod at its address on its
+        // container network, which the machine is on (Q-219).
+        let upstream = config
+            .place_of(site)
+            .and_then(|place| place.address_text())
+            .unwrap_or_else(|| "127.0.0.1".to_owned());
+        let _ = write!(out, "\treverse_proxy {upstream}:{}\n}}\n", port.value);
     }
     out
 }

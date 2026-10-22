@@ -82,8 +82,8 @@ ExecStart=/usr/bin/ssh-keygen -q -t ed25519 -N "" -f /etc/ssh/ssh_host_ed25519_k
 # as root, in /etc/ssh, and -- where the machine keeps it -- hands it
 # to the keyring over its socket. Nothing else, and no capability.
 #
-# The unit is the package's; this is the baseline every unit of atomos's carries
-# (§12), and what this daemon is granted on top of it.
+# The unit is not atomos's -- a package's, or a generator's; this is the baseline
+# every unit of atomos's carries (§12), and what this daemon is granted on top of it.
 NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=yes

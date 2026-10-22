@@ -155,7 +155,7 @@ the number meaningful, because code comments and documents refer to them.
 | Q-139 | The installer: one screen per decision, networks to sockets by plugging in or chosen from a list, and `atomos install --settings <file>` beside it. Decided, not built — [decided](planning/decided.md#q-139--the-installer) |
 | Q-140 | Web apps run on Bun, its LTS or newest stable release pinned at build time; atomos fetches the packages from the lock file and the app's build runs without network. Decided, not built — [decided](planning/decided.md#q-140--web-apps-run-on-bun) — superseded by Q-166, Q-167 and Q-206 |
 | Q-141 | Debian's PostgreSQL, no `version` field; a cluster of another major is left alone and not started. **Built**: 17 on Debian 13, its data area made at the first boot on the first pool, another major's refused — [the module](modules/postgres.md) — without a pool, Q-172 |
-| Q-142 | A container's image is fetched at build time and carried in the UKI; the summary says what it costs. Decided, not built — [decided](planning/decided.md#q-142--container-images-are-in-the-uki) |
+| Q-142 | A container's image is fetched at build time and carried in the UKI; the summary says what it costs. **Built**: fetched, folded and baked into a store Podman reads, nothing fetched at boot; what the summary says of the cost follows the measurement — [the module](modules/containers.md), [decided](planning/decided.md#q-142--container-images-are-in-the-uki) |
 | Q-143 | The socket writes additions only, kept on the first pool; it speaks Varlink; the group `atomos-admin` and root may use it. Decided, not built — [decided](planning/decided.md#q-143--the-socket-interface) — withdrawn by Q-173 |
 | Q-144 | A prober machine, one namespaced card per network, asks the claims only a network can answer: in the acceptance tests first, then in `build --test` and `atomos test`. Built in the acceptance tests — [the prober](planning/the-prober.md) — and as [`atomos test`](cli.md#atomos-test-file) (§15.9); the rest is [decided](planning/decided.md#q-144--the-prober) |
 | Q-145 | `wtmp`, `btmp` and `lastlog` leave the image; `wtmp.db` stays, a documented exception to the journal rule. Built — [`journal`](modules/journal.md), [`apt`](modules/apt.md) |
@@ -189,7 +189,7 @@ the number meaningful, because code comments and documents refer to them.
 | Q-173 | Void: the socket interface is withdrawn — [decided](planning/decided.md#the-principle) |
 | Q-174 | Void: the socket interface is withdrawn — [decided](planning/decided.md#the-principle) |
 | Q-175 | Root's Podman, `UserNS=auto` per container, hardened by systemd. Decided, not built — [decided](planning/decided.md#containers); each container's ids a fixed range instead, written into the store, as Q-215 has them: Q-259 |
-| Q-176 | `firewall_driver = "none"`; every container rule in the one ruleset; fixed addresses. Decided, not built — [decided](planning/decided.md#containers) |
+| Q-176 | `firewall_driver = "none"`; every container rule in the one ruleset; fixed addresses. **Built**: no firewall of Podman's, fixed addresses, a container reached as a site through Caddy and on its own network; a port forwarded to a container is the ruleset's next step, refused until then — [the module](modules/containers.md), [decided](planning/decided.md#containers) |
 | Q-177 | An image's layers folded into one, no whiteouts; atomos writes Podman's store, tested per Podman version. Decided; the store **built**, held to Podman by an oracle — [the plan](planning/containers.md#the-order-it-is-built-in) |
 | Q-178 | (P-01) SSH only for accounts the configuration enables for it, saying how they authenticate; root by key only; passwords forbidden; `sshd` hardened. **Built**: root by the key the build makes it, where `ssh.users` names it, which warns (the shape asks Q-250) — [`ssh`](modules/ssh.md) |
 | Q-179 | (P-02) `users:` declares every account; service accounts are system accounts; none made in the background. Decided, not built — [decided](planning/decided.md#the-principle) |
@@ -228,11 +228,11 @@ the number meaningful, because code comments and documents refer to them.
 | Q-212 | (P-35) Rust's official toolchain, checked and pinned; `rust-toolchain.toml` honoured. Decided, not built — [decided](planning/decided.md#apps) |
 | Q-213 | (P-36) Global and per-project caches, 50 GB and 20 GB, settable, least recently used first. Decided, not built — [decided](planning/decided.md#apps) |
 | Q-214 | (P-37) `DATABASE_URL` and libpq's variables; `DATABASE_URL_<NAME>` for several. **Built** over the socket, `postgresql://<account>@localhost/<database>?host=/run/postgresql`; real drivers and Npgsql's form come with the app builds — [the module](modules/postgres.md) |
-| Q-215 | (P-38) Fixed id ranges and an ident map; pods. Decided, not built — [decided](planning/decided.md#containers) |
+| Q-215 | (P-38) Fixed id ranges and an ident map; pods. **Built**: a fixed range per container or pod, picked by its name, no two meeting (Q-259); pods. The ident map for PostgreSQL waits on a container reaching the socket — [the module](modules/containers.md), [decided](planning/decided.md#containers) |
 | Q-216 | (P-39) An owner role per database. **Built**: `<database>_owner`, logging in as nobody, each writing app a member working as it, each reading app given what it makes — [the module](modules/postgres.md) |
 | Q-217 | (P-40) One block, `apps:`. **Built as the block**: `services:` renamed `apps:`, every field, claim and page with it, and a configuration that still says `services:` refused by its line; the sources, the build environments and the presets follow [the plan](planning/apps.md) — [decided](planning/decided.md#apps), [the module](modules/apps.md) |
-| Q-218 | (P-41) Quadlet units under a drop-in of their own; containers hardened by Podman's means. Decided, not built — [decided](planning/decided.md#containers) |
-| Q-219 | (P-42) Container networks declared; addresses derived or set. Decided, not built — [decided](planning/decided.md#containers) |
+| Q-218 | (P-41) Quadlet units under a drop-in of their own; containers hardened by Podman's means. **Built**: the baseline over each unit the generator makes, each loosening measured and named; each container in its own user namespace, `NoNewPrivileges`, Podman's capabilities and seccomp. A read-only root per container waits for a field to say which images can bear one (Q-261) — [the module](modules/containers.md#hardening), [decided](planning/decided.md#containers) |
+| Q-219 | (P-42) Container networks declared; addresses derived or set. **Built** — [the module](modules/containers.md), [decided](planning/decided.md#containers) |
 | Q-220 | (P-43) The line between forbidden and warned. Decided, not built — [decided](planning/decided.md#exposure) |
 | Q-221 | (P-44) The last bar goes; bytes in words. Built: `atomos-output`'s own terminal lines show "12.3 MiB of 40.1 MiB" beside the indicator — [decision 0028](decisions/0028-one-way-of-speaking.md) |
 | Q-222 | (P-45) One `*.atomos.yaml` in the working directory. **Built**: `validate`, `render`, `build`, `test` and every `vault` verb take it where none is named, and say what they found where it is none or several — [the command line](cli.md) |
@@ -1393,3 +1393,31 @@ b. **A lock file beside the configuration**, written by the first build and
 **My recommendation, and what I build: a**, the same rule as the base image
 and the packages; a lock file, when W8 brings one for the runtimes, may take
 the images too, and this is asked again then.
+
+## Q-261 — Which containers run with a read-only root
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-10-22 |
+| **Area** | Q-218, [the module](modules/containers.md#hardening) |
+| **Status** | open — every container's root is writable, its writes in memory |
+
+Q-218 decided containers hardened by Podman's own means, "a read-only root
+where possible". Which images can bear one, atomos cannot tell: a static
+server like `traefik/whoami` writes nothing, `nginx` writes its cache under
+`/var/cache/nginx`, a database its data. What is built: each container's root
+writable, its writes in Podman's store in memory and gone with the container.
+
+a. **Read-only by default**, `ReadOnly=true` with a tmpfs on `/tmp`, `/run`
+   and `/var/tmp`, and a field, `writable: true`, for an image that writes
+   elsewhere -- which then fails at its first write, saying "read-only file
+   system" in the journal, until the field is written.
+b. **Writable by default**, a field `read_only: true` for an image that
+   bears it -- the safe direction left to the operator to remember.
+c. **Read-only, with the paths an image writes declared** -- `writes:
+   [/var/cache/nginx]` -- each a tmpfs: the narrowest, and a list the operator
+   has to find out by trial.
+
+**My recommendation: a**, as Q-218's "where possible" reads: the hardened
+answer unless the operator says the image needs otherwise, with the claim
+that the root is read-only where nothing said so.

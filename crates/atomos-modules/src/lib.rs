@@ -106,6 +106,7 @@ pub fn registry() -> Result<Registry, atomos_modulekit::registry::Error> {
     registry.add(Box::new(keyring::Keyring))?;
     registry.add(Box::new(caddy::Caddy))?;
     registry.add(Box::new(postgres::Postgres))?;
+    registry.add(Box::new(containers::Containers))?;
     Ok(registry)
 }
 

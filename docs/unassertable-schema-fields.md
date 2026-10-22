@@ -59,6 +59,8 @@ never excused by another one that happens to share its last name.
 | `system` | A container, not a setting. It carries no value of its own; every claim comes from the five fields inside it: four asserted twice — once against the file and once against the running system — and `country` as the regulatory domain the running kernel reports, where a wireless driver is there to use it. Asserting the block itself would mean asserting that its children exist, which is what they already do. |
 | `apps` | A container, not a setting. The list carries no value; every claim comes from the services in it — that the unit exists and carries the command that was written, that the service is running, that it keeps state where it said it would, and that it is reachable from exactly the networks it named and from no others. |
 | `tests` | A container, not a setting: every claim comes from the tests in it, each its own, `tests:<name>`. |
+| `containers` | A list, not a setting. Every claim comes from the containers in it -- that each runs from the image the build baked and from nothing fetched, in ids of its own, at its address with the machine as its resolver, and is reachable from exactly the networks it named. |
+| `pods` | A list, not a setting. Every claim comes from the pods in it -- that each runs with the containers that name it, in ids of its own, at its address, and is reachable from exactly the networks it named. |
 | `apps.databases` | The list itself: each entry is claimed by its name, `apps.databases.name` -- the app's account reaching the database, and what it is given there. |
 | `postgres.databases` | The list itself: each entry is claimed by its name, `postgres.databases.name` -- the database there, its owner's and open to nobody else. |
 | `tests.name` | Names the claim its test derives -- `tests:<name>` -- which carries it as its id in every report. |
@@ -76,7 +78,7 @@ never excused by another one that happens to share its last name.
 | `wireguard.peers` | A container, not a setting: every claim comes from the peers in it, each asserted by its key and its address. |
 | `wireguard.peers.name` | A name for the files the build writes and for the claims' ids: `WireGuard` has no name for a peer, so the machine holds none to ask about. Each peer is asserted by its key and its address (`wireguard:peer/<network>/<name>`). |
 | `dyndns` | A container, not a setting: every claim comes from its fields, each asked of what the program says it read as it starts, and the secret asked of the unit's credential directory. That the record is kept is the prober's (Q-169, Q-170). |
-| `exposure` | A container, not a setting. It holds only `apps`, and every claim comes from the names in it: each service reached from the public network on its port, or on 443 for a site, asked by the prober from there. |
+| `exposure` | A container, not a setting. It holds only `apps`, `containers` and `pods`, and every claim comes from the names in them: each service reached from the public network on its port, or on 443 for a site, asked by the prober from there. |
 
 ## Asserted, but named by another field
 

@@ -304,6 +304,18 @@ const ROWS: &[Row] = &[
         faults: Tests(&["atomos_test_opens_a_copy_of_the_vault_and_never_the_operator_s"]),
     },
     Row {
+        id: "containers",
+        oracle: Tests(&[
+            "podman_runs_an_image_from_the_store_the_build_writes",
+            "quadlet_makes_units_systemd_scores_under_their_ceiling",
+        ]),
+        scenario: Tests(&["a_machine_runs_its_containers_from_the_images_its_build_baked"]),
+        // Each container, its pod and its site stopped, the address of its
+        // network taken away, an image put in Podman's own store: each asked
+        // back, by the breaking run of the machine with containers.
+        faults: Tests(&["a_machine_runs_its_containers_from_the_images_its_build_baked"]),
+    },
+    Row {
         id: "keyring",
         oracle: Tests(&[
             "debian_says_the_keyring_s_libraries_come_with_the_packages_its_module_installs",

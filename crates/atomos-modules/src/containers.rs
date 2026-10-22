@@ -1,13 +1,27 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! `containers` — images from a registry, run by Podman (Q-142, Q-175).
+//! `containers` — images from a registry, run by root's Podman (Q-142,
+//! Q-175, master prompt §16): each container alone on a container network,
+//! or several in a pod, as the configuration declares them.
 //!
-//! What is built so far is where a container's image is: Podman's image
-//! store, written by the build (Q-177, Q-259) -- in the machine's image, as
-//! files Podman reads as a store of its own: read-only, named in
-//! `storage.conf` under `additionalimagestores`, beside the store Podman
-//! writes its containers into. Laid out as Podman's overlay driver lays out a
-//! store it pulls into, measured against Podman 5.4
+//! Three steps. **Podman**, from Debian. **The store**: each image the
+//! containers run, fetched by the build and baked into the machine's image
+//! ([below](#the-store)). **The units**: Podman's configuration -- the baked
+//! store named beside the one it writes containers into, which is in memory,
+//! and no firewall of its own, the rules being atomos's (Q-176) -- and a
+//! Quadlet file for each container network, pod and container, from which
+//! Podman's generator makes the units at boot (§16): each container from its
+//! image by name and never pulled, at its address, in a user namespace of its
+//! own whose ids are its range (Q-259).
+//!
+//! ## The store
+//!
+//! Where a container's image is: Podman's image store, written by the build
+//! (Q-177, Q-259) -- in the machine's image, as files Podman reads as a store
+//! of its own: read-only, named in `storage.conf` under
+//! `additionalimagestores`, beside the store Podman writes its containers
+//! into. Laid out as Podman's overlay driver lays out a store it pulls into,
+//! measured against Podman 5.4
 //! ([the plan](../../../docs/planning/containers.md)):
 //!
 //! - `overlay/<layer>/diff/`: the image's files; `overlay/<layer>/link`, a
@@ -47,14 +61,577 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 
+use atomos_config::Config;
+use atomos_config::schema::containers::{self, IDS, Placed};
+use atomos_config::schema::networks::{parse_cidr, subnet};
+use atomos_config::schema::{Network, at};
 use atomos_modulekit::images::Pulled;
 use atomos_modulekit::rootfs::{Content, Entry, Owner, PathError};
-use atomos_modulekit::{Error, Rootfs};
+use atomos_modulekit::{Build, Error, Generated, Module, Place, Rootfs, Step};
 
-/// The name its errors carry: the module's, which is registered when the
-/// block it builds from is there (W10, step 3 of
-/// [the plan](../../../docs/planning/containers.md)).
-const ID: &str = "containers";
+use crate::apt::{self, Request};
+use crate::systemd::{self, Capability, Quadlet};
+use crate::systemfile::{self, SystemFile};
+
+/// The name the configuration and the build log use.
+pub const ID: &str = "containers";
+
+/// What Podman is, from Debian; what runs a pod's infra container, which
+/// Podman builds from it where the pod first starts; and two of Podman's
+/// dependencies by name, so that apt takes what Podman runs (measurement
+/// 0056). `netavark` provides `container-network-stack` as the CNI plugins
+/// do: Podman 5 runs only the first, and apt, left to choose, took the
+/// plugins as well, with the `iptables` they need. `gpg` satisfies gpgme's
+/// `gnupg | gpg` with the program alone, where `gnupg` brings its agent,
+/// `dirmngr`, `gpgsm` and its translations -- for checking the signature of
+/// a pull no machine makes.
+const PACKAGES: [&str; 4] = ["podman", "catatonit", "netavark", "gpg"];
+
+/// Netavark's DHCP proxy, which Debian enables at boot and on a socket: it
+/// gives addresses on a macvlan network that takes them by DHCP, and a
+/// network atomos makes is a bridge whose addresses are written. Left on, it
+/// started as root at every boot, held 4.8 MB for its thirty idle seconds,
+/// and left its socket to start it again (measurement 0056).
+const NOT_ON_THIS_MACHINE: [(&str, &str); 2] = [
+    ("netavark-dhcp-proxy.service", "default.target"),
+    ("netavark-dhcp-proxy.socket", "sockets.target"),
+];
+
+/// Where Podman reads which stores it has: the administrator's file, beside
+/// the package's under `/usr/share/containers`, which stays as it is.
+const STORAGE: &str = "/etc/containers/storage.conf";
+
+/// Where Podman reads what atomos says of its engine: a drop-in of the
+/// administrator's, over the package's own file.
+const ENGINE: &str = "/etc/containers/containers.conf.d/50-atomos.conf";
+
+/// Where Podman's generator reads the Quadlet files from.
+const QUADLET: &str = "/etc/containers/systemd";
+
+/// Where Podman keeps the containers it runs: their own layers and what they
+/// write, in memory, as the rest of what a machine writes is.
+const GRAPHROOT: &str = "/var/lib/containers/storage";
+
+/// How much of the machine's memory that may take.
+const GRAPHROOT_SHARE: u8 = 50;
+
+/// Where systemd is told which kernel modules to load at boot.
+const MODULES: &str = "/etc/modules-load.d/atomos-containers.conf";
+
+/// The modules a container network is made of -- its bridge and each
+/// container's link -- loaded at boot, so that no container's unit loads one:
+/// each keeps `ProtectKernelModules`.
+const MODULES_CONF: &str = "# A container network's bridge, and each container's link to it (Q-219).\n\
+bridge\n\
+veth\n";
+
+/// Where systemd is told what to make in `/run` at every boot.
+const TMPFILES: &str = "/etc/tmpfiles.d/atomos-containers.conf";
+
+/// What Podman's storage records in its run directory of whether the kernel
+/// id-maps an overlay's lower layer, said before it asks (Q-259). The baked
+/// store is read through the machine's root, an overlay, which no id-mapped
+/// mount takes; asked, Podman would find that a tmpfs takes one, id-map the
+/// store's layer for each container, and fail to mount it. Told no, it runs
+/// each container from the copy already in the container's range. A file of
+/// Podman's own, which a test per Podman version holds it to (Q-177).
+const TMPFILES_CONF: &str = "# Podman's storage records here whether the kernel id-maps an overlay's\n\
+# lower layer. The baked store is read through the root, an overlay, which no\n\
+# id-mapped mount takes (Q-259): said before Podman asks, so that it runs each\n\
+# container from the copy already in the container's range.\n\
+d /run/containers 0700 root root -\n\
+d /run/containers/storage 0700 root root -\n\
+d /run/containers/storage/overlay 0700 root root -\n\
+f /run/containers/storage/overlay/idmapped-lower-dir-false 0600 root root -\n\
+# Where Podman and its runtime write at run time, there before a container's\n\
+# unit names it writable.\n\
+d /run/libpod 0700 root root -\n\
+d /run/netns 0755 root root -\n\
+d /run/crun 0700 root root -\n";
+
+/// Which of the module's steps a step is.
+const PART: &str = "part";
+
+/// The module.
+#[derive(Debug)]
+pub struct Containers;
+
+impl Module for Containers {
+    fn id(&self) -> &'static str {
+        ID
+    }
+
+    fn cache_epoch(&self) -> u64 {
+        crate::epochs::of(ID)
+    }
+
+    fn installs_packages(&self) -> bool {
+        crate::epochs::installs(ID)
+    }
+
+    fn after(&self) -> &'static [&'static str] {
+        &[systemd::ID]
+    }
+
+    fn steps(&self, config: &Config, _generated: &Generated) -> Result<Vec<Step>, Error> {
+        let Some(first) = config.containers.first() else {
+            return Ok(Vec::new());
+        };
+        let declared = at(&first.name);
+        let podman = apt::installing(Step::new(ID, "Install Podman"), PACKAGES)
+            .declared("containers", declared)
+            .with(PART, "podman");
+        Ok(vec![
+            podman,
+            store(config).declared("containers", declared),
+            units(config)?.declared("containers", declared),
+        ])
+    }
+
+    fn run(&self, step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
+        match step.inputs.get(PART).map(String::as_str) {
+            Some("podman") => installed(build),
+            Some("store") => baked(step, build),
+            Some("units") => configured(step, build.image),
+            _ => Err(Error::Unsupported {
+                module: ID,
+                problem: "a step that is none of the module's, which the planner does not \
+                          produce"
+                    .to_owned(),
+            }),
+        }
+    }
+}
+
+/// Podman, and none of what Debian enables of it that no machine of
+/// atomos's runs.
+fn installed(build: &mut Build<'_>) -> Result<(), Error> {
+    apt::install(
+        build,
+        &Request {
+            packages: PACKAGES.iter().map(|name| (*name).to_owned()).collect(),
+        },
+    )?;
+    for (unit, target) in NOT_ON_THIS_MACHINE {
+        systemd::disable(build.image, unit, target)?;
+    }
+    Ok(())
+}
+
+/// The step that bakes the images: each by its reference, with the ranges of
+/// ids its containers run in.
+fn store(config: &Config) -> Step {
+    let mut ranges: BTreeMap<&str, BTreeSet<u32>> = BTreeMap::new();
+    for container in &config.containers {
+        ranges
+            .entry(container.image.value.as_str())
+            .or_default()
+            .insert(config.first_id_of(container));
+    }
+    let references: Vec<&str> = ranges.keys().copied().collect();
+    let mut step = Step::new(
+        ID,
+        format!("Bake the container images: {}", references.join(", ")),
+    )
+    .reads_nothing()
+    .writes(Place::under(STORE))
+    .with(PART, "store");
+    for (reference, firsts) in ranges {
+        let firsts: Vec<String> = firsts.iter().map(ToString::to_string).collect();
+        step = step
+            .with(format!("image {reference}"), firsts.join(" "))
+            .pulling(reference);
+    }
+    step
+}
+
+/// Bake each image into the store, once per range of ids.
+fn baked(step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
+    let mut store = Store::new();
+    for reference in &step.pulls {
+        let firsts = step
+            .inputs
+            .get(&format!("image {reference}"))
+            .map(|firsts| {
+                firsts
+                    .split(' ')
+                    .filter_map(|first| first.parse::<u32>().ok())
+                    .collect::<Vec<_>>()
+            })
+            .unwrap_or_default();
+        let ranges: Vec<Range> = firsts
+            .into_iter()
+            .map(|first| Range { first, size: IDS })
+            .collect();
+        let pulled = build
+            .images
+            .pulled(reference)
+            .map_err(|problem| Error::Unsupported {
+                module: ID,
+                problem,
+            })?;
+        store.add(build.image, pulled, &ranges)?;
+    }
+    store.finish(build.image)
+}
+
+/// The step that writes Podman's configuration and every Quadlet file: each
+/// file's path and contents an input, so that the key is what is written.
+fn units(config: &Config) -> Result<Step, Error> {
+    let mut step = Step::new(
+        ID,
+        format!(
+            "Run the containers: {}",
+            config
+                .containers
+                .iter()
+                .map(|container| container.name.value.as_str())
+                .collect::<Vec<_>>()
+                .join(", ")
+        ),
+    )
+    .reads_nothing()
+    .writes(Place::path(STORAGE))
+    .writes(Place::path(ENGINE))
+    .writes(Place::path(TMPFILES))
+    .writes(Place::path(MODULES))
+    .writes(Place::under(QUADLET))
+    .writes(Place::path(format!(
+        "{}/{}",
+        systemd::DIRECTORY,
+        graphroot_unit()
+    )))
+    .writes(Place::path(format!(
+        "{}/local-fs.target.wants/{}",
+        systemd::DIRECTORY,
+        graphroot_unit()
+    )))
+    .with(PART, "units")
+    .with("units", hardened_units(config).join(" "));
+    for unit in hardened_units(config) {
+        step = step.writes(Place::path(format!(
+            "{}/{unit}.d/90-atomos-hardening.conf",
+            systemd::DIRECTORY
+        )));
+    }
+    for (path, contents) in files(config)? {
+        step = step.with(format!("file {path}"), contents);
+    }
+    Ok(step)
+}
+
+/// The mount unit of Podman's own store, as systemd names it.
+fn graphroot_unit() -> String {
+    format!("{}.mount", systemd::escaped_path(GRAPHROOT))
+}
+
+/// Every file the units step writes, by path.
+fn files(config: &Config) -> Result<Vec<(String, String)>, Error> {
+    let mut out = vec![
+        (STORAGE.to_owned(), STORAGE_CONF.to_owned()),
+        (ENGINE.to_owned(), ENGINE_CONF.to_owned()),
+        (TMPFILES.to_owned(), TMPFILES_CONF.to_owned()),
+        (MODULES.to_owned(), MODULES_CONF.to_owned()),
+    ];
+    for name in config.container_networks() {
+        let network = config
+            .networks
+            .iter()
+            .find(|network| network.name.value == name)
+            .ok_or_else(|| unchecked(&format!("the network {name:?}")))?;
+        out.push((format!("{QUADLET}/{name}.network"), network_file(network)?));
+    }
+    let placed = config.placed();
+    for pod in &config.pods {
+        let place = placed
+            .iter()
+            .find(|placed| placed.served.name.value == pod.name.value)
+            .ok_or_else(|| unchecked(&format!("the pod {:?}", pod.name.value)))?;
+        out.push((
+            format!("{QUADLET}/{}.pod", pod.name.value),
+            pod_file(config, place)?,
+        ));
+    }
+    for container in &config.containers {
+        let place = placed
+            .iter()
+            .find(|placed| placed.served.name.value == container.name.value);
+        out.push((
+            format!("{QUADLET}/{}.container", container.name.value),
+            container_file(config, container, place)?,
+        ));
+    }
+    Ok(out)
+}
+
+/// A failure the check makes impossible, said as one.
+fn unchecked(what: &str) -> Error {
+    Error::Unsupported {
+        module: ID,
+        problem: format!("{what} is not as the check holds it to be"),
+    }
+}
+
+/// Podman's stores: the one it writes the containers it runs into, in
+/// memory, and the one the build baked the images into, read-only.
+const STORAGE_CONF: &str = "[storage]\n\
+driver = \"overlay\"\n\
+graphroot = \"/var/lib/containers/storage\"\n\
+runroot = \"/run/containers/storage\"\n\
+\n\
+[storage.options]\n\
+# The images the build baked in (Q-142), read-only.\n\
+additionalimagestores = [\"/usr/lib/containers/storage\"]\n";
+
+/// What atomos says of Podman's engine: no firewall of its own -- every rule
+/// is in atomos's one ruleset (Q-176) -- Podman's own default network, which
+/// nothing joins, out of the way of the networks the configuration declares,
+/// and every event in the journal.
+const ENGINE_CONF: &str = "[network]\n\
+# Every rule is in atomos's one ruleset (Q-176): Podman makes the bridge,\n\
+# the links and the addresses, and no rule.\n\
+firewall_driver = \"none\"\n\
+# Podman's default network, which no container joins: every one joins a\n\
+# network the configuration declares (Q-219). Podman holds a network to be\n\
+# taken that overlaps it, so it is where no network of a machine's is.\n\
+default_subnet = \"192.0.2.0/24\"\n\
+\n\
+[engine]\n\
+events_logger = \"journald\"\n";
+
+/// A container network, as Podman's generator makes it: a bridge of the
+/// network's name, the machine's address on it the gateway, and no resolver
+/// of Podman's -- each container is told the machine's.
+fn network_file(network: &Network) -> Result<String, Error> {
+    let name = &network.name.value;
+    let unparsed = || unchecked(&format!("the address of {name:?}"));
+    let subnet = subnet(&network.address.value).ok_or_else(unparsed)?;
+    let (gateway, _) = network.address.value.split_once('/').ok_or_else(unparsed)?;
+    Ok(systemd::quadlet(
+        Quadlet::Network,
+        &format!("The container network {name} (atomos containers)"),
+        &format!(
+            "NetworkName={name}\n\
+             Driver=bridge\n\
+             Subnet={subnet}\n\
+             Gateway={gateway}\n\
+             DisableDNS=true\n\
+             PodmanArgs=--interface-name={name}\n"
+        ),
+    ))
+}
+
+/// Where a pod or a container in no pod is -- its address, and the hardware
+/// address that address gives it, so that the machine reaches it again at
+/// once when it starts again -- which resolver it asks -- the machine's, at
+/// its address on the network, as a host on any network the machine runs
+/// does -- and in which ids, as its Quadlet file says it.
+fn placement(config: &Config, place: &Placed<'_>) -> Result<String, Error> {
+    let name = &place.served.name.value;
+    let address = place
+        .address_text()
+        .ok_or_else(|| unchecked(&format!("the address of {name:?}")))?;
+    let machine = config
+        .networks
+        .iter()
+        .find(|network| network.name.value == place.network.value)
+        .and_then(|network| parse_cidr(&network.address.value))
+        .map(|([a, b, c, d], _)| format!("{a}.{b}.{c}.{d}"))
+        .ok_or_else(|| unchecked(&format!("the network of {name:?}")))?;
+    let hardware = place
+        .hardware_text()
+        .ok_or_else(|| unchecked(&format!("the address of {name:?}")))?;
+    let first = place.first_id;
+    Ok(format!(
+        "Network={}.network:ip={address},mac={hardware}\n\
+         DNS={machine}\n\
+         UIDMap=0:{first}:{IDS}\n\
+         GIDMap=0:{first}:{IDS}\n",
+        place.network.value
+    ))
+}
+
+/// A pod: kept running when one of its containers stops -- systemd starts
+/// each again, and a pod that stopped with it would take the others down
+/// and be in the way of the one starting again.
+fn pod_file(config: &Config, place: &Placed<'_>) -> Result<String, Error> {
+    let name = &place.served.name.value;
+    Ok(systemd::quadlet(
+        Quadlet::Pod,
+        &format!("The pod {name} (atomos containers)"),
+        &format!(
+            "PodName={name}\n\
+             {}\
+             PodmanArgs=--exit-policy=continue\n",
+            placement(config, place)?
+        ),
+    ))
+}
+
+/// A container: from its image by name, never pulled -- the image is baked
+/// in, and a name Podman did not find is a store that is wrong, not one to
+/// mend from a registry -- alone at its place, or in its pod.
+fn container_file(
+    config: &Config,
+    container: &containers::Container,
+    place: Option<&Placed<'_>>,
+) -> Result<String, Error> {
+    let name = &container.name.value;
+    let image = containers::podman_name(&container.image.value);
+    let mut keys = format!(
+        "ContainerName={name}\n\
+         Image={image}\n\
+         Pull=never\n\
+         NoNewPrivileges=true\n"
+    );
+    match (&container.pod, place) {
+        (Some(pod), _) => {
+            let _ = writeln!(keys, "Pod={}.pod", pod.value);
+        }
+        (None, Some(place)) => keys.push_str(&placement(config, place)?),
+        (None, None) => return Err(unchecked(&format!("the place of {name:?}"))),
+    }
+    Ok(systemd::quadlet(
+        Quadlet::Container,
+        &format!("The container {name}, from {image} (atomos containers)"),
+        &keys,
+    ))
+}
+
+/// Write every file of the units step, and the mount of Podman's own store.
+fn configured(step: &Step, image: &mut Rootfs) -> Result<(), Error> {
+    for (key, contents) in &step.inputs {
+        let Some(path) = key.strip_prefix("file ") else {
+            continue;
+        };
+        systemfile::install(
+            image,
+            &SystemFile {
+                path: path.to_owned(),
+                contents: contents.clone(),
+                because: "the machine's containers (containers, Q-142)".to_owned(),
+            },
+        )?;
+    }
+    systemd::in_memory(
+        image,
+        GRAPHROOT,
+        GRAPHROOT_SHARE,
+        "Podman's store of the containers it runs, in memory (atomos containers)",
+    )?;
+    for unit in step
+        .inputs
+        .get("units")
+        .map(|units| {
+            units
+                .split(' ')
+                .filter(|unit| !unit.is_empty())
+                .collect::<Vec<_>>()
+        })
+        .unwrap_or_default()
+    {
+        systemd::harden(image, &hardened(unit))?;
+    }
+    Ok(())
+}
+
+/// The units Podman's generator makes that run something: one per
+/// container, and one per pod, which runs the pod's own container.
+fn hardened_units(config: &Config) -> Vec<String> {
+    config
+        .containers
+        .iter()
+        .map(|container| format!("{}.service", container.name.value))
+        .chain(
+            config
+                .pods
+                .iter()
+                .map(|pod| format!("{}-pod.service", pod.name.value)),
+        )
+        .collect()
+}
+
+/// The baseline every unit of atomos's carries, over the unit Podman's
+/// generator makes of a container (Q-218), and what Podman needs beyond it:
+/// each grant and each lift named with its reason.
+fn hardened(unit: &str) -> systemd::Daemon<'_> {
+    systemd::Daemon {
+        unit,
+        because: &[
+            "A container, run by root's Podman from the unit its generator makes of the \
+             Quadlet file atomos writes (containers, Q-218).",
+        ],
+        // Podman's own sockets, the network's netlink, and both families a
+        // program in an image may listen on.
+        families: &["AF_UNIX", "AF_INET", "AF_INET6", "AF_NETLINK"],
+        // What Podman, its runtime and the network's helper were measured to
+        // need -- each taken away in turn stopped the container -- and the
+        // set Podman gives every container, which a program in an image may
+        // need in its own user namespace: to give a file away, to drop to
+        // another user, to listen below 1024. Measured, a container needed
+        // neither CAP_MKNOD nor CAP_NET_RAW nor CAP_AUDIT_WRITE.
+        capabilities: &[
+            Capability::Administer,
+            Capability::ChangeOwner,
+            Capability::SwitchUser,
+            Capability::OverridePermissions,
+            Capability::ManageNetwork,
+            Capability::TraceProcesses,
+            Capability::ChangeRoot,
+            Capability::NarrowCapabilities,
+            Capability::FileCapabilities,
+            Capability::ActAsOwner,
+            Capability::KeepSetId,
+            Capability::SignalOthers,
+            Capability::BindPrivilegedPort,
+        ],
+        writes: &["/var/lib/containers", "/run", "/var/tmp"],
+        runtime: None,
+        state: None,
+        devices: &[],
+        // Mounting a container's file systems, and setting its hostname:
+        // each measured.
+        system_calls: &["@mount", "@privileged"],
+        lifted: &[
+            (
+                "RestrictNamespaces",
+                "a container is the namespaces Podman makes for it",
+            ),
+            (
+                "ProtectControlGroups",
+                "Podman makes each container a control group of its own, below the unit's",
+            ),
+            (
+                "ProtectKernelTunables",
+                "the runtime sets the container's own sysctls, ping_group_range among them",
+            ),
+            (
+                "ProcSubset",
+                "the runtime reads /proc/sys/kernel/cap_last_cap, which a /proc of processes \
+                 alone does not have",
+            ),
+            (
+                "ProtectKernelLogs",
+                "a container's /proc is mounted anew, which the kernel refuses in a user \
+                 namespace where anything of /proc is hidden, as /proc/kmsg is",
+            ),
+            (
+                "ProtectHostname",
+                "the runtime gives the container its own hostname",
+            ),
+            (
+                "TemporaryFileSystem",
+                "Podman's locks are in /dev/shm, shared by every Podman on the machine: one \
+                 of the unit's own would have two Podmans hold one lock each",
+            ),
+            (
+                "MemoryDenyWriteExecute",
+                "it would bind every program in every image, which is somebody else's \
+                 software, a runtime that compiles while it runs among them",
+            ),
+        ],
+    }
+}
 
 /// Where the store is in the image: where `containers-storage.conf(5)` puts
 /// its example of a store Podman reads beside its own.

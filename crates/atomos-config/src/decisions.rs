@@ -352,11 +352,25 @@ fn exposure(config: &Config) -> Option<Decision> {
         about: "exposure",
         decided,
         because: match &config.exposure {
-            Some(exposure) => format!(
-                "{} is the public network, and `exposure.apps` names the rest at line {}",
-                public.name.value,
-                exposure.value.apps.defined.line()
-            ),
+            Some(exposure) => {
+                let lists: Vec<String> = exposure
+                    .value
+                    .written()
+                    .iter()
+                    .map(|(runs, names)| {
+                        format!(
+                            "`exposure.{}` at line {}",
+                            runs.block(),
+                            names.defined.line()
+                        )
+                    })
+                    .collect();
+                format!(
+                    "{} is the public network, and {} names the rest",
+                    public.name.value,
+                    lists.join(" and ")
+                )
+            }
             None => format!(
                 "{} is the public network, and no `exposure` block is written",
                 public.name.value

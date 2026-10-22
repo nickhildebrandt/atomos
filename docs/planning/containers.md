@@ -99,17 +99,40 @@ file as the base image's is (§13).
    digest is served from the cache with nothing asked. The record and the SBOM
    name each image by the digest of its manifest, the SBOM with OCI's package
    URL; SPDX's own tools read it.
-3. **The block and its check**: `containers` and `pod`, the image by a
-   reference, a tag or a digest.
-4. **The module**: Podman from Debian, the store in the image and named in
-   `storage.conf`, a Quadlet file per container through the unit module (the
-   contract stage refuses a `[Container]` section written anywhere else), the
-   network as Q-176 answers, and the summary's line of what the images cost.
-5. **The claims**: the container runs from the baked image and fetched
-   nothing; its published port answers from the networks named and from no
-   other (L4); the unit is confined under its ceiling.
-6. **Cut to atomos, measured**: what a container costs in memory beside the
-   root file system held in memory (§17), and what its network costs.
+3. **The block and its check. Built**: `containers` and `pods`, the image by
+   a reference, a tag or a digest; a network of containers declared under
+   `networks`, no wire carrying it; addresses derived from names or written,
+   and every one held to be its own; each container's range of ids picked by
+   its name, no two meeting (Q-259); a container or a pod on a port a site, as
+   an app is, through one view of what is reached on a port (`Served`). A port
+   opened as it is is refused as not built yet.
+4. **The module. Built**: Podman and `catatonit` from Debian; the store;
+   `storage.conf` naming it beside Podman's own store, which is in memory;
+   Podman's engine with no firewall of its own and its default network out of
+   the way; a Quadlet file for each network, pod and container, each
+   container `Pull=never` at its address in its ids, asking the machine's
+   resolver; the run directories and Podman's id-mapping answer said at boot
+   (Q-259); the network's modules loaded at boot; and a drop-in of the
+   baseline over each unit the generator makes, each loosening measured --
+   by laying each directive alone over the generator's unit, and taking each
+   grant away under the whole drop-in -- and named ([the
+   module](../modules/containers.md#hardening)). Booted: the units score 5.9
+   and 5.7, under a ceiling of 6.2.
+5. **The claims. Built**: each container runs from its baked image, nothing
+   was fetched, each is at its address in its range asking the machine's
+   resolver, a pod's container is in its pod, the network's bridge has the
+   machine's address, a site is reached from the networks it names and from
+   no other, each unit is confined under its ceiling. Every one held, broken
+   and mended in the acceptance test.
+6. **Cut to atomos, measured. Done**
+   ([0056](../measurements/0056-what-a-container-costs.md)): a first
+   container costs 47 MB of image and as much of memory, a further one its
+   program and, in ids of its own, its image's compressed size again; a pod
+   1.2 MB of processes. What it found is in the module: `netavark` and `gpg`
+   named, so that apt takes neither the CNI plugins nor all of GnuPG, 23.7 MB;
+   and Netavark's DHCP proxy, which Debian enables, off. Writing identical
+   files once in the squashfs would take a second range's copy off the
+   image and the memory: the writer's, later.
 
 ## Not here
 

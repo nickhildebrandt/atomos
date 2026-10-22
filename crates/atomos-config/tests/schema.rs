@@ -2313,6 +2313,58 @@ fn a_configuration_that_names_no_secret_names_none() {
     );
 }
 
+#[test]
+fn a_site_names_the_internal_ca_s_root_at_the_port_that_makes_it_one() {
+    // Every site is served from an intermediate of the CA's root, which the
+    // vault keeps: asked for at the first site's port, whatever runs behind
+    // it -- a container in no pod, or a pod, as an app's.
+    let machine = indoc! {"
+        domain: office.example.com
+        vault:
+          unlock: passphrase
+        dns:
+          upstream: [9.9.9.9, 149.112.112.112]
+        networks:
+          - name: office
+            role: provider
+            address: 192.168.10.1/24
+            vlan: 10
+            port: pci-0000:00:10.0
+            tagged: false
+          - name: pods
+            role: provider
+            address: 10.88.0.1/24
+    "};
+    let image = "docker.io/traefik/whoami@sha256:\
+                 1699d99cb4b9acc17f74ca670b3d8d0b7ba27c948b3445f0593b58ebece92f04";
+    for (block, field) in [
+        (
+            format!(
+                "containers:\n  - name: wiki\n    image: {image}\n    network: pods\n    \
+                 port: 80\n    reachable_from: [office]\n"
+            ),
+            "containers.port",
+        ),
+        (
+            format!(
+                "containers:\n  - name: web\n    image: {image}\n    pod: wiki\n\
+                 pods:\n  - name: wiki\n    network: pods\n    port: 80\n    \
+                 reachable_from: [office]\n"
+            ),
+            "pods.port",
+        ),
+    ] {
+        let config =
+            parse("t.yaml", &with_preamble(&format!("{machine}{block}"))).expect("it parses");
+        let references = config.references();
+        let named: Vec<(&str, &str)> = references
+            .iter()
+            .map(|reference| (reference.field, &*reference.entry))
+            .collect();
+        assert_eq!(named, [(field, "ca_root")], "{block}");
+    }
+}
+
 // --- which Debian release -------------------------------------------
 
 #[test]

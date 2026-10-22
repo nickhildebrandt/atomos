@@ -116,8 +116,8 @@ nameserver 127.0.0.1
 # For the PPPoE session it starts pppd, which opens /dev/ppp and a PPPoE socket
 # (AF_PPPOX).
 #
-# The unit is the package's; this is the baseline every unit of atomos's carries
-# (§12), and what this daemon is granted on top of it.
+# The unit is not atomos's -- a package's, or a generator's; this is the baseline
+# every unit of atomos's carries (§12), and what this daemon is granted on top of it.
 NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=yes
@@ -166,8 +166,8 @@ RuntimeDirectoryPreserve=yes
 # makes /run/dnsmasq and gives it to that user; leases are kept in /var/lib/misc,
 # and the time DNSSEC's checks wait for in a directory of that user's own.
 #
-# The unit is the package's; this is the baseline every unit of atomos's carries
-# (§12), and what this daemon is granted on top of it.
+# The unit is not atomos's -- a package's, or a generator's; this is the baseline
+# every unit of atomos's carries (§12), and what this daemon is granted on top of it.
 NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=yes

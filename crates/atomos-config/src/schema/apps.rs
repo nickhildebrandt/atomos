@@ -271,11 +271,11 @@ impl App {
 /// Returns the first [`ConfigError::Invalid`] found.
 pub(super) fn validate(path: &str, services: &[App]) -> Result<(), ConfigError> {
     for service in services {
-        validate_name(path, &service.name)?;
+        validate_unit_name(path, &service.name, "apps.name")?;
         validate_description(path, &service.description)?;
         validate_command(path, &service.command)?;
         if let Some(port) = &service.port {
-            validate_port(path, port)?;
+            validate_port(path, port, "apps.port")?;
         }
         super::once(
             path,
@@ -312,8 +312,14 @@ const UNITS_ATOMOS_ENABLES: &[&str] = &[
 /// this project adds itself.
 const NAMESPACES: &[&str] = &["systemd-", "atomos-"];
 
-/// A unit name: what systemd will call it, and what a person will type.
-fn validate_name(path: &str, name: &Spanned<String>) -> Result<(), ConfigError> {
+/// A unit name: what systemd will call it, and what a person will type --
+/// an app's, a container's or a pod's, each of which runs as a unit of its
+/// own name.
+pub(super) fn validate_unit_name(
+    path: &str,
+    name: &Spanned<String>,
+    field: &str,
+) -> Result<(), ConfigError> {
     let value = &name.value;
     if UNITS_ATOMOS_ENABLES.contains(&value.as_str())
         || NAMESPACES.iter().any(|prefix| value.starts_with(prefix))
@@ -321,7 +327,7 @@ fn validate_name(path: &str, name: &Spanned<String>) -> Result<(), ConfigError> 
         return Err(crate::error::Invalid {
             path: path.to_owned(),
             location: at(name),
-            field: "apps.name".to_owned(),
+            field: field.to_owned(),
             problem: "the name of a unit this image already runs".to_owned(),
             expected: "a name of the service's own".to_owned(),
             found: format!("{value:?}"),
@@ -344,7 +350,7 @@ fn validate_name(path: &str, name: &Spanned<String>) -> Result<(), ConfigError> 
     Err(crate::error::Invalid {
         path: path.to_owned(),
         location: at(name),
-        field: "apps.name".to_owned(),
+        field: field.to_owned(),
         problem: "not a usable service name".to_owned(),
         expected: "1 to 64 characters of a-z, 0-9 and hyphen, starting with a letter".to_owned(),
         found: format!("{value:?}"),
@@ -435,14 +441,18 @@ fn validate_command(path: &str, command: &Spanned<String>) -> Result<(), ConfigE
 }
 
 /// A port somebody could reach.
-fn validate_port(path: &str, port: &Spanned<u16>) -> Result<(), ConfigError> {
+pub(super) fn validate_port(
+    path: &str,
+    port: &Spanned<u16>,
+    field: &str,
+) -> Result<(), ConfigError> {
     if port.value != 0 {
         return Ok(());
     }
     Err(crate::error::Invalid {
         path: path.to_owned(),
         location: at(port),
-        field: "apps.port".to_owned(),
+        field: field.to_owned(),
         problem: "port zero".to_owned(),
         expected: "a port between 1 and 65535".to_owned(),
         found: "0".to_owned(),

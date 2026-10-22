@@ -383,8 +383,7 @@ fn reachability(config: &Config, service: &App, name: &str) -> Vec<Expectation> 
         return site_reachability(config, service, name, port);
     }
     config
-        .networks
-        .iter()
+        .hosts_networks()
         .map(|network| {
             let from = &network.name.value;
             // A permitted network points at the line that named it; a closed
@@ -435,7 +434,7 @@ fn site_reachability(
 ) -> Vec<Expectation> {
     let sited = config.sited();
     let mut out = Vec::new();
-    for network in &config.networks {
+    for network in config.hosts_networks() {
         let from = &network.name.value;
         if let Some(naming) = named(config, service, network) {
             out.push(Expectation {

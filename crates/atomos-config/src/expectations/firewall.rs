@@ -46,8 +46,8 @@ const DHCP: u16 = 67;
 pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     let mut out = Vec::new();
 
-    for from in &config.networks {
-        for to in &config.networks {
+    for from in config.hosts_networks() {
+        for to in config.hosts_networks() {
             if from.name.value == to.name.value {
                 continue;
             }
@@ -693,7 +693,7 @@ fn ceilings(config: &Config) -> Vec<Expectation> {
 /// answer where something does.
 fn core_services(config: &Config) -> Vec<Expectation> {
     let mut out = Vec::new();
-    for served in &config.networks {
+    for served in config.hosts_networks() {
         if served.role.value != Role::Provider {
             continue;
         }
@@ -733,7 +733,7 @@ fn core_services(config: &Config) -> Vec<Expectation> {
         }
 
         for (service, port) in CORE_SERVICES {
-            for from in &config.networks {
+            for from in config.hosts_networks() {
                 if from.name.value == *target {
                     // On the network it serves, the service answers.
                     out.push(Expectation {

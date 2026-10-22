@@ -83,7 +83,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     }
     // No port of PostgreSQL's answers from any network: the server listens
     // on none, and the firewall opens none for it.
-    for network in &config.networks {
+    for network in config.hosts_networks() {
         let name = &network.name.value;
         out.push(Expectation {
             breaker: Breaker::OfItsKind,

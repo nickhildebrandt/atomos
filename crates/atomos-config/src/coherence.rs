@@ -23,6 +23,7 @@ use std::collections::BTreeMap;
 use crate::error::{Anchor, ConfigError, Contradiction, Location};
 mod accounts;
 mod acknowledge;
+mod containers;
 mod dyndns;
 mod exposure;
 mod firewall;
@@ -88,6 +89,7 @@ pub(crate) fn validate(path: &str, config: &Config) -> Result<(), ConfigError> {
     an_isolated_service_is_not_also_reachable(path, config)?;
     a_reachable_service_says_on_which_port(path, config)?;
     services_reach_declared_networks(path, config)?;
+    containers::validate(path, config)?;
     tests::validate(path, config)?;
     postgres::validate(path, config)?;
     exposure::validate(path, config)?;
@@ -709,7 +711,7 @@ fn an_isolated_service_is_not_also_reachable(
 
 /// Something reachable has to say where.
 fn a_reachable_service_says_on_which_port(path: &str, config: &Config) -> Result<(), ConfigError> {
-    for service in &config.apps {
+    for service in config.served() {
         let Some(network) = service.reachable_from.first() else {
             continue;
         };
@@ -724,7 +726,7 @@ fn a_reachable_service_says_on_which_port(path: &str, config: &Config) -> Result
             ),
             primary: Anchor {
                 location: location(network),
-                field: "apps.reachable_from".to_owned(),
+                field: service.field("reachable_from"),
                 note: format!("names {:?}, and no `port` is written", network.value),
             },
             // The other half is the absent `port`, which has no line.
@@ -740,8 +742,8 @@ fn a_reachable_service_says_on_which_port(path: &str, config: &Config) -> Result
 
 /// A service answers on networks the file describes, and never outward.
 fn services_reach_declared_networks(path: &str, config: &Config) -> Result<(), ConfigError> {
-    for service in &config.apps {
-        for wanted in &service.reachable_from {
+    for service in config.served() {
+        for wanted in service.reachable_from {
             let found = config
                 .networks
                 .iter()
@@ -761,7 +763,7 @@ fn services_reach_declared_networks(path: &str, config: &Config) -> Result<(), C
                     ),
                     primary: Anchor {
                         location: location(wanted),
-                        field: "apps.reachable_from".to_owned(),
+                        field: service.field("reachable_from"),
                         note: format!("names {:?}", wanted.value),
                     },
                     related: Vec::new(),
@@ -783,7 +785,7 @@ fn services_reach_declared_networks(path: &str, config: &Config) -> Result<(), C
                     ),
                     primary: Anchor {
                         location: location(wanted),
-                        field: "apps.reachable_from".to_owned(),
+                        field: service.field("reachable_from"),
                         note: "makes it reachable from outside".to_owned(),
                     },
                     related: vec![Anchor {

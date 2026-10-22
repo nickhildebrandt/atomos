@@ -17,6 +17,7 @@
 mod apps;
 mod base;
 mod bus;
+mod containers;
 mod delivery;
 mod dns;
 mod drivers;
@@ -46,8 +47,8 @@ pub mod world;
 
 pub use apps::BASELINE_AS_SYSTEMD_SHOWS;
 pub use hardening::{
-    AS_SHIPPED, BACKEND_EXPOSURE, CLOCK_EXPOSURE, DATABASE_EXPOSURE, DYNDNS_EXPOSURE,
-    KEYRING_EXPOSURE, RESOLVER_EXPOSURE, SITES_EXPOSURE,
+    AS_SHIPPED, BACKEND_EXPOSURE, CLOCK_EXPOSURE, CONTAINER_EXPOSURE, DATABASE_EXPOSURE,
+    DYNDNS_EXPOSURE, KEYRING_EXPOSURE, RESOLVER_EXPOSURE, SITES_EXPOSURE,
 };
 pub use ssh::{SSH_CIPHERS, SSH_KEX, SSH_MACS};
 
@@ -946,6 +947,7 @@ pub fn derive(config: &Config) -> Vec<Expectation> {
     out.extend(tests::derive(config));
     out.extend(sites::derive(config));
     out.extend(postgres::derive(config));
+    out.extend(containers::derive(config));
     out.extend(kiosk::derive(config));
     out.extend(ssh::derive(config));
     out.extend(wireguard::derive(config));

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! What the machine runs that is reached on a port (Q-161): an app, and --
-//! as W10 brings them -- a container or a pod. One shape for all of them,
+//! What the machine runs that is reached on a port (Q-161): an app, a
+//! container or a pod (Q-142). One shape for all of them,
 //! so that a site, a port opened as it is and the exposure block mean one
 //! thing whatever runs behind them: whether something is a site, whose
 //! certificate it is served with, and which networks reach it are answered
@@ -11,12 +11,17 @@ use serde_saphyr::Spanned;
 
 use super::App;
 use super::apps::Certificate;
+use super::containers::{Container, Pod};
 
 /// What kind of thing it is, which decides where it is declared.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Runs {
     /// An app, under `apps`.
     App,
+    /// A container not in a pod, under `containers`.
+    Container,
+    /// A pod, under `pods`.
+    Pod,
 }
 
 impl Runs {
@@ -25,6 +30,8 @@ impl Runs {
     pub fn block(self) -> &'static str {
         match self {
             Self::App => "apps",
+            Self::Container => "containers",
+            Self::Pod => "pods",
         }
     }
 }
@@ -73,10 +80,50 @@ impl Served<'_> {
         format!("{}.{name}", self.runs.block())
     }
 
+    /// The unit that runs it: an app's and a container's own name, a pod's
+    /// with `-pod`, as Podman's generator names it.
+    #[must_use]
+    pub fn unit(&self) -> String {
+        match self.runs {
+            Runs::App | Runs::Container => format!("{}.service", self.name.value),
+            Runs::Pod => format!("{}-pod.service", self.name.value),
+        }
+    }
+
     /// The exposure block's list it is named in: `exposure.apps`.
     #[must_use]
     pub fn exposure_field(&self) -> String {
         format!("exposure.{}", self.runs.block())
+    }
+}
+
+impl Container {
+    /// The container, as it is reached: alone, for one in no pod.
+    #[must_use]
+    pub fn served(&self) -> Served<'_> {
+        Served {
+            runs: Runs::Container,
+            name: &self.name,
+            port: self.port.as_ref(),
+            proxied: self.proxied.as_ref(),
+            certificate: self.certificate.as_ref(),
+            reachable_from: &self.reachable_from,
+        }
+    }
+}
+
+impl Pod {
+    /// The pod, as it is reached.
+    #[must_use]
+    pub fn served(&self) -> Served<'_> {
+        Served {
+            runs: Runs::Pod,
+            name: &self.name,
+            port: self.port.as_ref(),
+            proxied: self.proxied.as_ref(),
+            certificate: self.certificate.as_ref(),
+            reachable_from: &self.reachable_from,
+        }
     }
 }
 

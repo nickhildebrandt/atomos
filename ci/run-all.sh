@@ -2056,6 +2056,10 @@ stage_mechanism() {
         # configuration and its user namespace the test's own; BusyBox, linked
         # statically, the program the image is (Q-177, Q-259).
         "atomos-modules:podman newuidmap /bin/busybox:podman_runs_an_image_from_the_store"
+        # And the Quadlet files it writes, made into units by Podman's own
+        # generator, each scored with its drop-in, offline, under its ceiling
+        # (Q-218).
+        "atomos-modules:/usr/libexec/podman/quadlet systemd-analyze:quadlet_makes_units"
         # And each site to the clients it is for, asked from an address of each
         # network and of the internet (Q-132).
         "atomos-modules:/usr/bin/caddy curl python3 ip unshare:caddy_keeps_each_site"

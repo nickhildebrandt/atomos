@@ -55,8 +55,7 @@ pub fn write(claims: &[Expectation]) -> String {
 pub fn networks(config: &Config) -> String {
     let mut out = String::new();
     for network in config
-        .networks
-        .iter()
+        .hosts_networks()
         .filter(|network| !config.is_tunnel(network))
     {
         let name = network.name.value.as_str();
