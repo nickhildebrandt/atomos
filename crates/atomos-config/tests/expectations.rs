@@ -330,6 +330,53 @@ const COHERENT: &str = indoc! {"
 "};
 
 #[test]
+fn what_answers_on_each_network_is_claimed_to_be_what_the_ruleset_opens_there_and_no_more() {
+    // Round 14's security scan by default: every TCP port asked on each of
+    // the machine's networks from that network, and the ruleset's openings
+    // there the answer -- of UDP what a scanner can tell answering, which a
+    // WireGuard access's port never is.
+    let expectations = derive(&config(
+        &format!(
+            "{COHERENT}wireguard:\n  - network: vpn\n    peers:\n      - name: phone\n        \
+         key: xTIBA5rboUvnH4htodjb6e697QjLERt1NAB4mZqp8Dg=\n        address: 10.99.0.2\n"
+        )
+        .replace(
+            "  - name: external\n    role: consumer\n    address: pppoe\n",
+            "  - name: vpn\n    role: provider\n    address: 10.99.0.1/24\n  - name: external\n    \
+         role: consumer\n    address: pppoe\n    public: true\n",
+        ),
+    ));
+    let ports = |network: &str| {
+        let Check::Exposed {
+            network: asked,
+            on,
+            ports,
+            answered,
+        } = check_of(&expectations, &format!("firewall:answers/{network}"))
+        else {
+            panic!("a scan of {network}");
+        };
+        assert_eq!(
+            (asked.as_str(), on.as_str(), answered),
+            (network, network, true)
+        );
+        ports
+            .iter()
+            .map(|port| format!("{}/{}", port.protocol.word(), port.number))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        ports("private"),
+        ["tcp/22", "tcp/53", "udp/53", "udp/123"],
+        "SSH, the resolver both ways, the clock: no DHCP where nothing is handed out"
+    );
+    assert!(
+        ports("external").is_empty(),
+        "WireGuard's port answers no scanner"
+    );
+}
+
+#[test]
 fn a_resolver_that_asks_only_the_internet_is_claimed_to_pass_on_no_private_address() {
     // The world the prober stands for answers rebinding.example with a
     // private address; the machine's resolver must give nothing of it.

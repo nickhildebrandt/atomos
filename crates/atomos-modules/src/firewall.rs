@@ -89,12 +89,13 @@
 use std::fmt::Write as _;
 
 use atomos_config::Config;
+use atomos_config::openings::{Of, forwards};
 use atomos_config::schema::firewall::{
     AT_ONCE, CONCURRENT, CONNECTION_TABLE, Connections, PER_SECOND,
 };
 use atomos_config::schema::{
-    Client, Clients, Group, Protocol as SchemaProtocol, Rated, Role, Route, Runs, Way, bound_set,
-    client_limit, group_limit, group_set, nft_named_limit, parse_port, route_limit,
+    Client, Clients, Group, Protocol, Rated, Role, Route, Way, bound_set, client_limit,
+    group_limit, group_set, nft_named_limit, parse_port, route_limit,
 };
 use atomos_modulekit::{Build, Error, Generated, Module, Step};
 
@@ -186,24 +187,6 @@ enum Counting {
     /// TCP: it is what a flood looks like, and it does not put a ceiling on a
     /// transfer somebody wanted.
     NewConnection,
-}
-
-/// TCP or UDP, and nothing else.
-#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-enum Protocol {
-    /// TCP.
-    Tcp,
-    /// UDP.
-    Udp,
-}
-
-impl Protocol {
-    fn directive(self) -> &'static str {
-        match self {
-            Self::Tcp => "tcp",
-            Self::Udp => "udp",
-        }
-    }
 }
 
 /// The state every machine starts from.
@@ -641,243 +624,106 @@ fn ruleset(template: &str, context: &atomos_template::Context) -> Result<String,
     })
 }
 
-/// What this machine serves on a network it runs.
-///
-/// Nothing in the configuration asked for these: they are what "this machine
-/// serves that network" means, and a served network whose clients cannot reach
-/// the server is a network that was configured and does not work. DHCP is the
-/// one that needs more than the role — a pool to hand out — and a port opened
-/// where nothing hands anything out is an opening nobody asked for.
-fn served(config: &Config) -> Vec<Opening> {
-    let mut out = Vec::new();
-    for network in &config.networks {
-        if network.role.value != Role::Provider {
-            continue;
-        }
-        let name = &network.name.value;
-        let hands_out_addresses = network.dhcp.is_some();
-        for (protocol, port, because, service, flood) in [
-            (
-                Protocol::Udp,
-                53,
-                "the resolver this machine runs",
-                "dns",
-                (Who::Address, DNS_RATE, "queries from one client"),
-            ),
-            (
-                Protocol::Tcp,
-                53,
-                "the same, for an answer too long for one packet",
-                "dns_tcp",
-                (Who::Address, DNS_RATE, "the same, over TCP"),
-            ),
-            (
-                Protocol::Udp,
-                67,
-                "the addresses this machine hands out",
-                "dhcp",
-                (
-                    Who::Hardware,
-                    DHCP_RATE,
-                    "requests from one piece of hardware, which is what a client has \
-                     before it has an address",
-                ),
-            ),
-            (
-                Protocol::Udp,
-                123,
-                "the clock this machine keeps",
-                "ntp",
-                (
-                    Who::Address,
-                    NTP_RATE,
-                    "questions about the time from one client",
-                ),
-            ),
-        ] {
-            if service == "dhcp" && !hands_out_addresses {
-                continue;
-            }
-            let (by, rate, why) = flood;
-            out.push(Opening {
-                from: name.clone(),
-                protocol,
-                port,
-                because: because.to_owned(),
-                flood: Flood {
-                    // Named like every set the ruleset declares: see
-                    // `group_set`.
-                    set: format!("served.{service}.{name}"),
-                    by,
-                    rate,
-                    // By the protocol, as everywhere: a question over TCP is
-                    // a handshake and several packets, and counting them all
-                    // would hold a client to a fraction of the rate.
-                    counting: match protocol {
-                        Protocol::Tcp => Counting::NewConnection,
-                        Protocol::Udp => Counting::EveryPacket,
-                    },
-                    because: why,
-                },
-            });
-        }
-    }
-    out
-}
-
-/// The sites' openings (Q-161): 443, and 80 to be redirected there, once on
-/// each network a site may be reached from; and the challenge of a
-/// certificate every browser trusts.
-fn sites(config: &Config) -> Vec<Opening> {
-    let mut out = Vec::new();
-    // The sites (Q-161): 443, and 80 to be redirected there, once on each
-    // network any site may be reached from -- the public one where the
-    // exposure block names a site -- however many sites that is: Caddy keeps
-    // each to its own networks by its clients' addresses.
-    for network in config.sited() {
-        for (port, because) in [
-            (443, "the sites, through Caddy"),
-            (80, "the sites' redirect to 443"),
-        ] {
-            out.push(Opening {
-                from: network.to_owned(),
-                protocol: Protocol::Tcp,
-                port,
-                because: because.to_owned(),
-                flood: Flood {
-                    set: format!("sites.{port}.{network}"),
-                    by: Who::Address,
-                    rate: SERVICE_RATE,
-                    counting: Counting::NewConnection,
-                    because: "connections from one client",
-                },
-            });
-        }
-    }
-
-    // The challenge of a certificate every browser trusts (Q-202, §11d):
-    // Let's Encrypt asks for it on 80, from the internet, whether the
-    // internet reaches the site or not -- unless 80 is open there for a site
-    // already.
-    if let Some(public) = config.public_network().filter(|public| {
-        config.served().iter().any(|served| {
-            served.site() && served.certificate() == atomos_config::schema::Certificate::Public
-        }) && !config.sited().contains(&public.name.value.as_str())
-    }) {
-        let network = &public.name.value;
-        out.push(Opening {
-            from: network.clone(),
-            protocol: Protocol::Tcp,
-            port: 80,
-            because: "the challenge of a certificate every browser trusts, which Let's \
-                      Encrypt asks from the internet"
-                .to_owned(),
-            flood: Flood {
-                set: format!("acme.80.{network}"),
-                by: Who::Address,
-                rate: SERVICE_RATE,
-                counting: Counting::NewConnection,
-                because: "connections from one client",
-            },
-        });
-    }
-    out
-}
-
-/// Everything the configuration asks to be reachable, and nothing else.
-///
-/// Derived here rather than declared by each module, because a ruleset is one
-/// file and one file has one writer (§11c). What each opening is *for* travels
-/// with it, and so does how much of it one client may have, so the rule in the
-/// image says why it exists and the one above it says how much.
+/// Everything the configuration asks to be reachable, and nothing else --
+/// [`atomos_config::openings`], each with how much of it one client may have,
+/// so that the rule in the image says why it exists and the one above it how
+/// much.
 fn openings(config: &Config) -> Vec<Opening> {
-    let mut out = served(config);
-
-    // What the operator asked to be reachable. A service says from where, and
-    // a service that says nowhere is reachable from nowhere -- which is the
-    // default and needs no rule.
-    for service in &config.apps {
-        let Some(port) = &service.port else {
-            continue;
-        };
-        // A site's own port is the loopback's: Caddy answers for it, below.
-        if service.site() {
-            continue;
-        }
-        // The networks it names, and the public one where the exposure block
-        // names it (Q-132).
-        for network in config.reaching(&service.served()) {
-            out.push(Opening {
-                from: network.to_owned(),
-                protocol: Protocol::Tcp,
-                port: port.value,
-                because: format!("the {} service", service.name.value),
-                flood: Flood {
-                    set: format!("service.{}.{network}", service.name.value),
-                    by: Who::Address,
-                    rate: SERVICE_RATE,
-                    counting: Counting::NewConnection,
-                    because: "connections from one client",
-                },
-            });
-        }
-    }
-
-    out.extend(sites(config));
-
-    if let Some(ssh) = &config.ssh {
-        for network in &ssh.reachable_from.value {
-            out.push(Opening {
-                from: network.value.clone(),
-                protocol: Protocol::Tcp,
-                port: SSH_PORT,
-                because: "ssh, which this file asked for".to_owned(),
-                flood: Flood {
-                    set: format!("ssh.{}", network.value),
-                    by: Who::Address,
-                    rate: SSH_RATE,
-                    counting: Counting::NewConnection,
-                    because: "attempts from one client",
-                },
-            });
-        }
-    }
-
-    // Each WireGuard access, from the public network and nowhere else: its
-    // port is what the outside reaches it on (Q-132). The ceiling counts the
-    // flows a peer starts, never what they carry.
-    if let Some(public) = config
-        .networks
-        .iter()
-        .find(|network| network.marked_public().is_some())
-    {
-        for access in &config.wireguard {
-            out.push(Opening {
-                from: public.name.value.clone(),
-                protocol: Protocol::Udp,
-                port: access.port_or_default(),
-                because: format!("WireGuard into {}", access.network.value),
-                flood: Flood {
-                    set: format!("wireguard.{}", access.network.value),
-                    by: Who::Address,
-                    rate: WIREGUARD_RATE,
-                    counting: Counting::NewConnection,
-                    because: "flows started from one address",
-                },
-            });
-        }
-    }
-
-    // Sorted, so that two configurations asking for the same thing produce the
-    // same ruleset and the same cache key (§13).
-    out.sort();
-    out.dedup();
-    out
+    atomos_config::openings::openings(config)
+        .into_iter()
+        .map(|opening| {
+            let flood = flood(&opening);
+            Opening {
+                from: opening.from,
+                protocol: opening.protocol,
+                port: opening.port,
+                because: opening.because,
+                flood,
+            }
+        })
+        .collect()
 }
 
-/// The port SSH answers on. Not configurable: a non-standard port is
-/// obscurity, and the firewall already decides who may reach it.
-const SSH_PORT: u16 = 22;
+/// How much of `opening` one client may have, by what it is for.
+fn flood(opening: &atomos_config::openings::Opening) -> Flood {
+    let from = &opening.from;
+    // By the protocol, as everywhere: a question over TCP is a handshake and
+    // several packets, and counting them all would hold a client to a
+    // fraction of the rate.
+    let counting = match opening.protocol {
+        Protocol::Tcp => Counting::NewConnection,
+        Protocol::Udp => Counting::EveryPacket,
+    };
+    // Named like every set the ruleset declares: see `group_set`.
+    let (set, by, rate, because) = match &opening.of {
+        Of::Resolver => (
+            format!("served.dns.{from}"),
+            Who::Address,
+            DNS_RATE,
+            "queries from one client",
+        ),
+        Of::ResolverOverTcp => (
+            format!("served.dns_tcp.{from}"),
+            Who::Address,
+            DNS_RATE,
+            "the same, over TCP",
+        ),
+        Of::Dhcp => (
+            format!("served.dhcp.{from}"),
+            Who::Hardware,
+            DHCP_RATE,
+            "requests from one piece of hardware, which is what a client has before it has \
+             an address",
+        ),
+        Of::Clock => (
+            format!("served.ntp.{from}"),
+            Who::Address,
+            NTP_RATE,
+            "questions about the time from one client",
+        ),
+        Of::App(name) => (
+            format!("service.{name}.{from}"),
+            Who::Address,
+            SERVICE_RATE,
+            "connections from one client",
+        ),
+        Of::Site => (
+            format!("sites.{}.{from}", opening.port),
+            Who::Address,
+            SERVICE_RATE,
+            "connections from one client",
+        ),
+        Of::Acme => (
+            format!("acme.80.{from}"),
+            Who::Address,
+            SERVICE_RATE,
+            "connections from one client",
+        ),
+        Of::Ssh => (
+            format!("ssh.{from}"),
+            Who::Address,
+            SSH_RATE,
+            "attempts from one client",
+        ),
+        // The ceiling counts the flows a peer starts, never what they carry.
+        Of::WireGuard(network) => (
+            format!("wireguard.{network}"),
+            Who::Address,
+            WIREGUARD_RATE,
+            "flows started from one address",
+        ),
+    };
+    Flood {
+        set,
+        by,
+        rate,
+        counting: match opening.of {
+            Of::WireGuard(_) => Counting::NewConnection,
+            _ => counting,
+        },
+        because,
+    }
+}
 
 /// How many queries one client may make of the resolver.
 ///
@@ -959,7 +805,7 @@ fn written(config: &Config, openings: &[Opening]) -> String {
             let _ = writeln!(
                 out,
                 "\t\tiifname \"{device}\" {} dport {} accept\t# {}",
-                opening.protocol.directive(),
+                opening.protocol.word(),
                 opening.port,
                 opening.because
             );
@@ -1205,7 +1051,7 @@ fn guards(config: &Config, openings: &[Opening]) -> String {
             let _ = writeln!(
                 out,
                 "\t\tiifname \"{device}\" {} dport {}{new} add @{} {{ {key} limit rate over {} }} drop\t# {}",
-                opening.protocol.directive(),
+                opening.protocol.word(),
                 opening.port,
                 opening.flood.set,
                 opening.flood.rate,
@@ -1500,8 +1346,8 @@ impl Carriage {
             .filter_map(|port| parse_port(&port.value))
         {
             let ports = match port.protocol {
-                SchemaProtocol::Tcp => &mut carriage.tcp,
-                SchemaProtocol::Udp => &mut carriage.udp,
+                Protocol::Tcp => &mut carriage.tcp,
+                Protocol::Udp => &mut carriage.udp,
             };
             if !ports.contains(&port.number) {
                 ports.push(port.number);
@@ -1751,54 +1597,6 @@ fn groups_of<'a>(config: &'a Config, route: &Route) -> Vec<&'a Group> {
                 .find(|group| group.name.value == named.value)
         })
         .collect()
-}
-
-/// A container's or a pod's port opened as it is (`proxied: false`):
-/// forwarded to it from each network it is reached from.
-struct Forward {
-    /// The network it is reached from.
-    from: String,
-    /// Its port, the same on the machine and in the container.
-    port: u16,
-    /// The network of containers it is on, by its bridge's name.
-    to: String,
-    /// Its address there.
-    address: String,
-    /// What it is, for the comment beside its rules.
-    because: String,
-}
-
-/// Every port forwarded to a container or a pod (Q-219), in the order they
-/// are placed.
-fn forwards(config: &Config) -> Vec<Forward> {
-    let mut out = Vec::new();
-    for place in config.placed() {
-        let (Some(port), Some(address)) = (place.served.port, place.address_text()) else {
-            continue;
-        };
-        if place.served.site() {
-            continue;
-        }
-        for from in config.reaching(&place.served) {
-            out.push(Forward {
-                from: from.to_owned(),
-                port: port.value,
-                to: place.network.value.clone(),
-                address: address.clone(),
-                // Placed is a container in no pod, or a pod.
-                because: format!(
-                    "{} {}",
-                    if place.served.runs == Runs::Pod {
-                        "pod"
-                    } else {
-                        "container"
-                    },
-                    place.served.name.value
-                ),
-            });
-        }
-    }
-    out
 }
 
 /// The address translation a route to the outside needs, and a port

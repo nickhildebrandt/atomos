@@ -1065,8 +1065,12 @@ machine runs.
   golden files, a pairwise generator over the schema, the environment as
   code, acceptance tests in parallel, test times measured, mutation tests,
   composition claims, the module author's fast inner loop — and on the user's
-  side the security scan by default and a report for a CI (`--report junit`,
-  **built** as `--report junit=<file>`);
+  side the security scan by default -- **built** for every port asked from
+  every network against the ruleset (`firewall:answers`,
+  [measurement 0060](../measurements/0060-every-port-from-every-network.md)),
+  the audits of every site and SSH server, and the run's traffic captured
+  and looked through for plaintext next -- and a report for a CI
+  (`--report junit`, **built** as `--report junit=<file>`);
   A2 as P-15, P-27 and P-28 changed it; A4 with P-02's and P-03's corrections.
   They are kept in [round 14](round-14.md#the-analyses).
 - **Older decisions** (Q-227): the newer stands, and each older entry says what

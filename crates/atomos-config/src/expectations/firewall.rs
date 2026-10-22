@@ -71,10 +71,59 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     out.extend(groups(config));
     out.extend(core_services(config));
     out.extend(ceilings(config));
+    out.extend(answering(config));
     if !config.networks.is_empty() {
         out.push(before_the_network());
     }
     out
+}
+
+/// What answers at this machine's address on each of its networks, asked
+/// from that network: what the ruleset opens there and what it forwards to a
+/// container, and nothing else -- every TCP port asked, round 14's security
+/// scan by default, so that a port nobody declared is found whatever opened
+/// it. Of UDP only what a scanner can tell answering is listed, the
+/// resolver, DHCP and the clock: a port that answers nothing it is not asked
+/// in its own protocol, as `WireGuard`'s, is to a scanner a port that is
+/// closed.
+fn answering(config: &Config) -> Vec<Expectation> {
+    let openings = crate::openings::openings(config);
+    let forwards = crate::openings::forwards(config);
+    config
+        .hosts_networks()
+        .map(|network| {
+            let name = &network.name.value;
+            let mut ports: Vec<Port> = openings
+                .iter()
+                .filter(|opening| &opening.from == name)
+                .filter(|opening| !matches!(opening.of, crate::openings::Of::WireGuard(_)))
+                .map(|opening| Port {
+                    protocol: opening.protocol,
+                    number: opening.port,
+                })
+                .chain(
+                    forwards
+                        .iter()
+                        .filter(|forward| &forward.from == name)
+                        .map(|forward| Port::tcp(forward.port)),
+                )
+                .collect();
+            ports.sort();
+            ports.dedup();
+            Expectation {
+                breaker: Breaker::OfItsKind,
+                id: format!("firewall:answers/{name}"),
+                level: Level::Four,
+                origin: Origin::declared("networks.name", network.name.defined.line()),
+                check: Check::Exposed {
+                    network: name.clone(),
+                    on: name.clone(),
+                    ports,
+                    answered: true,
+                },
+            }
+        })
+        .collect()
 }
 
 /// That the networks come up after the ruleset is loaded, and not at all

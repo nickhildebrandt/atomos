@@ -26,6 +26,7 @@ pub mod expectations;
 pub mod inputs;
 pub mod machine;
 pub mod near;
+pub mod openings;
 pub mod public;
 pub mod schema;
 pub mod unbuilt;

@@ -84,3 +84,4 @@ committed because of its size, say precisely how to regenerate it.
 | [0057](0057-files-stored-once.md) | What does storing files with the same contents once save in the image and in memory, and what does it cost? |
 | [0058](0058-a-cable-pulled-out.md) | Why did a network's resolver not answer again after its cable was pulled out and plugged back, and what keeps a machine's servers through it? |
 | [0059](0059-dhcp-gone.md) | How long after its DHCP server is back does a machine have its address again, and does that depend on how long it was gone? |
+| [0060](0060-every-port-from-every-network.md) | What does a scan of every port on each network cost a round of the prober's, and how fast can it ask without losing what it asks? |

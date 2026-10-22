@@ -849,8 +849,11 @@ const UDP_SCANNED: [u16; 17] = [
 const SCANNING: Duration = Duration::from_mins(6);
 
 /// How nmap is asked which ports answer: `scans` -- `-sT`, `-sU` -- of the
-/// ports `spec` names at `target`, each asked twice at the rate given, its
-/// findings in the form a line each that the prober reads.
+/// ports `spec` names at `target`, each asked twice, its findings in the form
+/// a line each that the prober reads. Fifteen thousand a second: a machine
+/// that drops what it does not answer leaves nearly every port to be asked
+/// again, and the rate is the scan's time -- 14 s a network rather than 28 at
+/// 5,000, finding the same (measurement 0060).
 fn nmap_scanning<'a>(scans: &[&'a str], spec: &'a str, target: &'a str) -> Vec<&'a str> {
     let mut argv = vec!["nmap", "-n", "-Pn"];
     argv.extend(scans);
@@ -860,7 +863,7 @@ fn nmap_scanning<'a>(scans: &[&'a str], spec: &'a str, target: &'a str) -> Vec<&
         "--max-retries",
         "1",
         "--min-rate",
-        "5000",
+        "15000",
         "--host-timeout",
         "5m",
         "-oG",

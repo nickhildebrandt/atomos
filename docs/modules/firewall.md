@@ -31,8 +31,11 @@ forwarded, in a connection table the image sizes itself.
 
 The ruleset is one file with one writer
 ([§11c](../../CONTRIBUTING.md#11c-the-home-zone-one-place-per-thing)), so the
-openings are derived here from the whole configuration rather than declared by
-each module.
+openings are derived from the whole configuration rather than declared by
+each module -- in `atomos_config::openings`, the one list of what the machine
+answers on, on each network: the ruleset is written from it, each opening with
+the ceiling of what it is for, and the claim `firewall:answers` holds the
+running machine to it.
 
 ## Parameters
 
@@ -352,6 +355,7 @@ configuration:
 | --- | --- | --- |
 | `firewall:routes/<from>-><to>` | L4 | Traffic crosses where a route permits it — sent, where every entry for the pair is narrowed to groups, as the first client of the first entry's first group, with its hardware address where the group bound it to one |
 | `firewall:closed/<from>-><to>` | L4 | Traffic does **not** cross, for every ordered pair of networks no route permits — the claims that catch a ruleset that grew a hole |
+| `firewall:answers/<network>` | L4 | What answers at the machine's address on the network, asked from it, is what the ruleset opens there and what it forwards to a container, and nothing else — every TCP port scanned, and of UDP the ports a scanner can tell answering: the resolver, DHCP and the clock, never a `WireGuard` access's, which answers nothing it is not asked in its own protocol. Round 14's security scan by default: a port nobody declared is found, whatever opened it. One list decides both, `atomos_config::openings`, which the ruleset is written from (§11c); broken by a listener of the breaker's own on one port more, opened on the network |
 | `firewall:port/<pair>/<port>` | L4 | A host on the route's destination network answers at the named port from its source network, through this machine ([`forwards-port`](../boot/testd.md#the-file-it-reads)) — as a client of the entry's group, where the entry is narrowed to groups |
 | `firewall:narrowed_out/<pair>/<port>`, `…/any` | L4 | For an entry narrowed to groups: a host on the source network that is in none of them does **not** get through, on each port the entry names — or, for an entry that names none, on a port nothing else on the pair opens. Where the claim above is the group's way through, this is its narrowing |
 | `services:dhcp/<net>`, `services:resolver/<net>`, `services:ntp/<net>` | L4 | Each provider network reaches what it is served — DHCP only where it has a pool |

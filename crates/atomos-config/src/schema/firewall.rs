@@ -297,13 +297,26 @@ pub struct Port {
     pub number: u16,
 }
 
-/// The two protocols a route may carry.
+/// The two protocols a route may carry -- and the only two this machine
+/// answers on: §12's "everything else is forbidden in principle" is kept by
+/// there being no way to write anything else.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Protocol {
     /// TCP.
     Tcp,
     /// UDP.
     Udp,
+}
+
+impl Protocol {
+    /// Its word, as the configuration and nftables write it.
+    #[must_use]
+    pub fn word(self) -> &'static str {
+        match self {
+            Self::Tcp => "tcp",
+            Self::Udp => "udp",
+        }
+    }
 }
 
 impl Port {
@@ -328,11 +341,7 @@ impl Port {
     /// As the configuration writes one: `tcp/443`.
     #[must_use]
     pub fn written(self) -> String {
-        let protocol = match self.protocol {
-            Protocol::Tcp => "tcp",
-            Protocol::Udp => "udp",
-        };
-        format!("{protocol}/{}", self.number)
+        format!("{}/{}", self.protocol.word(), self.number)
     }
 }
 
