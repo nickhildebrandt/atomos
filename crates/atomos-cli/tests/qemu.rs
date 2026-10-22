@@ -2020,9 +2020,28 @@ fn the_vaulted_machine_as_atomos_test_tests_it(at: &Path) {
                the-wiki-is-encrypted\n    encrypted: tcp/443\n    from: office\n  - name: \
                the-wiki-holds-up\n    audit: wiki.office.example.com\n    from: office\n"
     });
-    let (said, passed) = atomos_test_told(&beside, at, &["--yes", "--break"], &[PASSPHRASE]);
+    // Its cables and the world's resolvers are the containers' router's to
+    // disturb: a session's keepalive outlasts ten seconds of cable, and a
+    // resolver gone is the same to both. What only this machine is -- its
+    // provider hanging up, and a reset and a reboot, after which it dials
+    // again at another address its domain and its devices follow -- is
+    // disturbed here.
+    let (said, passed) = atomos_test_told(
+        &beside,
+        at,
+        &[
+            "--yes",
+            "--break",
+            "--leave-out",
+            "cables",
+            "--leave-out",
+            "dns",
+        ],
+        &[PASSPHRASE],
+    );
     assert!(passed, "the claims did not all hold:\n{said}");
     assert!(said.contains("Breaking passed"), "{said}");
+    assert!(said.contains("Disturbing passed"), "{said}");
     // The site of the internal CA's, asked by the instance's root from the
     // keys directory beside the configuration (Q-198): trusted as a device
     // that was given it trusts it, and audited with its chain. The sensor,
