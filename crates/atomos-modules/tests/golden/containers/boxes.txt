@@ -1,6 +1,12 @@
 == /etc/containers/containers.conf.d/50-atomos.conf  file, 0644, 0:0
 # Written by atomos: the machine's containers (containers, Q-142).
 # Changes here are replaced on the next build; change the configuration instead.
+[containers]
+# What a container says goes to the journal, as everything on an atomos
+# machine does (§12d): Podman's own default is the journal only where it
+# finds systemd, and a file in its store otherwise.
+log_driver = "journald"
+
 [network]
 # Every rule is in atomos's one ruleset (Q-176): Podman makes the bridge,
 # the links and the addresses, and no rule.

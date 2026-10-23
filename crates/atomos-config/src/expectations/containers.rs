@@ -100,6 +100,27 @@ fn of_the_container(config: &Config, container: &Container) -> Vec<Expectation> 
                 needle: "true".to_owned(),
             },
         },
+        // What it says, in the journal (§12d): the driver Podman started it
+        // with, which takes what it prints.
+        Expectation {
+            breaker: Breaker::Unbreakable(
+                "the log driver a container was started with: another is another start",
+            ),
+            id: format!("containers:journal/{name}"),
+            level: Level::Two,
+            origin: Origin::declared("containers.name", container.name.defined.line()),
+            check: Check::CommandOutputContains {
+                argv: vec![
+                    "podman".to_owned(),
+                    "container".to_owned(),
+                    "inspect".to_owned(),
+                    "--format".to_owned(),
+                    "[{{.HostConfig.LogConfig.Type}}]".to_owned(),
+                    name.clone(),
+                ],
+                needle: "[journald]".to_owned(),
+            },
+        },
         // From the image the build baked in, by its name, in the store Podman
         // reads and does not write.
         Expectation {

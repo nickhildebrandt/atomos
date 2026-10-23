@@ -515,8 +515,14 @@ additionalimagestores = [\"/usr/lib/containers/storage\"]\n";
 /// What atomos says of Podman's engine: no firewall of its own -- every rule
 /// is in atomos's one ruleset (Q-176) -- Podman's own default network, which
 /// nothing joins, out of the way of the networks the configuration declares,
-/// and every event in the journal.
-const ENGINE_CONF: &str = "[network]\n\
+/// and what every container says and every event in the journal (§12d).
+const ENGINE_CONF: &str = "[containers]\n\
+# What a container says goes to the journal, as everything on an atomos\n\
+# machine does (§12d): Podman's own default is the journal only where it\n\
+# finds systemd, and a file in its store otherwise.\n\
+log_driver = \"journald\"\n\
+\n\
+[network]\n\
 # Every rule is in atomos's one ruleset (Q-176): Podman makes the bridge,\n\
 # the links and the addresses, and no rule.\n\
 firewall_driver = \"none\"\n\

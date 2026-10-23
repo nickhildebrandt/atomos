@@ -79,9 +79,14 @@ journald is systemd's own and runs as systemd ships it. What this module adds:
 
 ## Cut to atomos
 
-**Checked:** 2026-10-17
+**Checked:** 2026-10-23
 
 What was read:
+
+- the journal rule (§12d) against every program an image runs, again: what
+  came since the first check — Caddy, PostgreSQL, Podman and its containers,
+  the apps, the kiosk, `wpa_supplicant` — each asked where it writes on a
+  booted machine ([who logs where](#who-logs-where));
 
 - systemd's [`journald.conf(5)`](https://manpages.debian.org/trixie/systemd/journald.conf.5.en.html)
   as Debian 13 ships it (systemd 257), and Debian's
@@ -99,6 +104,7 @@ What was decided:
 
 | For | Decision | Why |
 | --- | --- | --- |
+| Logging | What every container prints in the journal, `log_driver = "journald"` written where Podman would have chosen by whether it finds systemd | Nothing an atomos machine runs keeps a log of its own (§12d) |
 | Security | Nothing forwarded to syslog | There is no syslog daemon and none may be installed (§12d); CIS 6.1.1.1.4 |
 | Security | The pool's subvolume `noexec`, `nodev`, `nosuid`, its mount point atomos's | Nothing in the journal is run, and nobody mounts over it |
 | Security | The journal's files as systemd's own rules make them: readable by `root`, `adm` and `systemd-journal` | CIS 6.1.1.1.2 asks for exactly that, and atomos changes nothing of it |
@@ -120,8 +126,9 @@ What it costs: [measurement 0036](../measurements/0036-the-journal.md).
 
 Looked for on a built image and on a booted machine with every module that runs
 a daemon (2026-10-17), and again with a package installed by hand on the running
-machine. Every program atomos installs, and what it does with what it has to
-say:
+machine; and again for every module since — the sites, the database, the
+containers, the apps, the kiosk and the radio (2026-10-23). Every program
+atomos installs, and what it does with what it has to say:
 
 | Program | Where it writes | How |
 | --- | --- | --- |
@@ -132,6 +139,10 @@ say:
 | `chrony` | The journal | syslog; the file atomos writes for it has no `logdir` and no `log` line, so nothing is written into `/var/log/chrony` — the directory its unit makes stays empty |
 | `atomos-keyring` | The journal, and the console | its standard error, each line with its priority — `<2>` the reason the machine stops, `<3>` an error, `<4>` a warning, `<6>` what it gave or kept — which journald takes as the line's level; the unit hands it to the console as well, where a vault that does not open says why |
 | `atomos-dyndns` | The journal | its standard error, each line with its priority — `<3>` an error, `<4>` a warning, `<6>` what it did — which journald takes as the line's level ([dyndns](dyndns.md)) |
+| Caddy | The journal | its standard error, its own logger's default; no site has an access log of its own ([caddy](caddy.md)) |
+| PostgreSQL | The journal | its standard error: `log_destination = 'stderr'` and no collector of its own, so nothing is written into `/var/log/postgresql`, which Debian's own way of starting it would have ([postgres](postgres.md)) |
+| Podman, and each container | The journal | `events_logger` and `log_driver` are `journald`: Podman's own events, and what each container prints, under the container's name (`containers:journal/<name>`). Its record of a container's health check, `healthcheck.log` in its store in memory, is the state of a check, not anything said ([containers](containers.md)) |
+| Each app, the kiosk's session | The journal | its unit's standard output and error. What an app writes into its own state is the app's |
 | `dpkg` | The journal, under the name `dpkg` | its status logger: each package as it is unpacked, configured or removed. Its own log file is named in Debian's `dpkg.cfg`, which `dpkg` reads after every file of ours, so `/var/log/dpkg.log` is a link to `/dev/null` |
 | `update-alternatives` | Nowhere | its log is a link to `/dev/null`; what changes is a package being configured, which `dpkg` says |
 | `fontconfig`, when a package is configured | Nowhere | its script sends what `fc-cache` prints into `/var/log/fontconfig.log`, which is a link to `/dev/null` — found by the acceptance test, in a kiosk's image. A failure still fails the step, with fontconfig's own message |

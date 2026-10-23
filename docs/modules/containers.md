@@ -49,7 +49,9 @@ What the build writes:
   Podman's -- `firewall_driver = "none"`, every rule in atomos's one ruleset
   (Q-176) -- Podman's own default network moved to `192.0.2.0/24`, out of the
   way of the networks the configuration declares (Podman holds a network that
-  overlaps it to be taken), and every event in the journal.
+  overlaps it to be taken), and what every container says and every event
+  in the journal — `log_driver = "journald"`, which is Podman's own default
+  only where it finds systemd, said so that it is checked.
 - **A Quadlet file for each container network, pod and container**, under
   `/etc/containers/systemd/`:
   - `<network>.network`: a bridge of the network's name -- the interface the
@@ -232,6 +234,7 @@ taking parts away ([the plan](../planning/containers.md)).
 | Claim | Level | What is asked |
 | --- | --- | --- |
 | `containers:runs/<name>` | L3 | Podman says the container runs. Broken by stopping its unit |
+| `containers:journal/<name>` | L2 | Podman started it with the `journald` log driver: what it prints is in the journal (§12d), under its name. Not broken: another driver is another start |
 | `containers:baked/<name>` | L3 | It runs from its image by name, which Podman lists as read-only: the baked store's. Not broken: the store is under `/usr`, and a container from another image is another unit |
 | `containers:fetched_nothing` | L3 | Podman's own store holds no image but the one it builds itself for a pod's own container, from `catatonit`. Broken by importing an image into it |
 | `containers:no_dhcp_proxy` | L3 | Netavark's DHCP proxy, which Debian enables, is neither enabled nor running, nor the socket that would start it. Broken by starting the socket |
