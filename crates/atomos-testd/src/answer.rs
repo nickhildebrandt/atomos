@@ -448,6 +448,10 @@ pub(crate) fn not_from_here(kind: &str) -> Option<Answer> {
         "joined" | "joined-out" => Answer::Elsewhere(
             "a device joins as it does, from the internet, with the file it was handed",
         ),
+        "wires-encrypted" => Answer::Elsewhere(
+            "what crossed the wires is read by the run that captured it, once every round is \
+             over",
+        ),
         "logs-in" => Answer::Elsewhere(
             "an account logs in as the operator does, from a network, with the key the build \
              made it, which the machine holds no private half of",
@@ -766,7 +770,23 @@ const PATIENCE: std::time::Duration = std::time::Duration::from_secs(60);
 /// office` -- and a needle of `office` found there passed a claim about a
 /// profile that was not there. What it complained of is what a failure says.
 fn output_of(argv: &[&str]) -> Result<Ran, String> {
-    output_within(argv, PATIENCE)
+    output_within(argv, patience_of(argv))
+}
+
+/// How long `argv` is given: [`PATIENCE`] -- or, where it runs what it runs
+/// under a `timeout` of its own, as an operator's test does for as long as
+/// the test says (Q-186, up to ten minutes), that and ten seconds more, for
+/// `timeout` to end it and say so.
+fn patience_of(argv: &[&str]) -> std::time::Duration {
+    argv.windows(2)
+        .find_map(|pair| {
+            (pair[0] == "timeout")
+                .then(|| pair[1].parse::<u64>().ok())
+                .flatten()
+        })
+        .map_or(PATIENCE, |seconds| {
+            PATIENCE.max(std::time::Duration::from_secs(seconds + 10))
+        })
 }
 
 /// A program that runs until it is dropped: what the prober keeps going while
@@ -1254,6 +1274,27 @@ mod tests {
             about(&claim("command-succeeds", &["/nonexistent/program"])),
             Answer::Failed(_)
         ));
+    }
+
+    #[test]
+    fn a_command_under_a_timeout_of_its_own_is_given_that_long() {
+        // An operator's test of five minutes was ended after one: the
+        // daemon's own limit came first (Q-186).
+        use std::time::Duration;
+        assert_eq!(
+            super::patience_of(&["timeout", "300", "/bin/bash", "loop.sh"]),
+            Duration::from_secs(310)
+        );
+        assert_eq!(
+            super::patience_of(&["sh", "-c", "\"$@\"", "sh", "timeout", "120", "/bin/false"]),
+            Duration::from_secs(130),
+            "turned round, the timeout inside"
+        );
+        assert_eq!(
+            super::patience_of(&["timeout", "10", "/bin/true"]),
+            super::PATIENCE
+        );
+        assert_eq!(super::patience_of(&["nmcli", "-g", "x"]), super::PATIENCE);
     }
 
     #[test]

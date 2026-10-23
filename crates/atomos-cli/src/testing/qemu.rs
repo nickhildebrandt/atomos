@@ -89,6 +89,10 @@ pub(crate) struct Card {
     /// The QEMU network it is on, as `-netdev` takes one but for its name:
     /// one end of a wire ([`wire`]), or a provider's card.
     pub(crate) network: String,
+    /// Where every frame through it is kept, in pcap's format, where the
+    /// run looks through what crossed the wires: the first bytes of each,
+    /// as many as [`super::traffic::KEPT`].
+    pub(crate) dump: Option<PathBuf>,
 }
 
 /// One end of a wire between the two machines: a Unix socket in the run's
@@ -323,6 +327,16 @@ impl Machine<'_> {
                         .unwrap_or_default()
                 ),
             ]);
+            if let Some(dump) = &card.dump {
+                arguments.extend([
+                    "-object".to_owned(),
+                    format!(
+                        "filter-dump,id=dump{index},netdev=card{index},maxlen={},file={}",
+                        super::traffic::KEPT,
+                        quoted(dump)
+                    ),
+                ]);
+            }
         }
         for (name, file) in &self.handed {
             arguments.extend([
@@ -570,11 +584,13 @@ mod tests {
                     address: "52:54:00:00:30:01".to_owned(),
                     slot: None,
                     network: super::wire(Path::new("/run/wire0.sock"), false),
+                    dump: Some(PathBuf::from("/run/card0.pcap")),
                 },
                 Card {
                     address: "52:54:00:a0:00:00".to_owned(),
                     slot: Some(0x10),
                     network: super::wire(Path::new("/run/wire1.sock"), false),
+                    dump: None,
                 },
             ],
             handed: vec![("claims", PathBuf::from("/run/claims"))],
@@ -628,6 +644,15 @@ mod tests {
                 .contains("stream,server=off,addr.type=unix,addr.path=/run/wire1.sock,id=card1")
         );
         assert!(arguments.contains("-fw_cfg name=opt/org.atomos/claims,file=/run/claims"));
+        // Every frame of the card the run looks through kept, as far as its
+        // first bytes; none of the other's.
+        assert!(
+            arguments.contains(
+                "-object filter-dump,id=dump0,netdev=card0,maxlen=128,file=/run/card0.pcap"
+            ),
+            "{arguments}"
+        );
+        assert!(!arguments.contains("id=dump1"), "{arguments}");
         assert!(arguments.contains("-m 1536"));
         assert!(arguments.contains("-chardev file,id=serial,path=/run/gw.serial.log"));
         assert!(!arguments.contains("-smbios"));

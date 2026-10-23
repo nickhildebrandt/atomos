@@ -72,6 +72,19 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     out.extend(core_services(config));
     out.extend(ceilings(config));
     out.extend(answering(config));
+    if let Some(first) = config.hosts_networks().next() {
+        out.push(Expectation {
+            breaker: Breaker::Unbreakable(
+                "what crossed the wires is the run's capture, read once every round is over: \
+                 the reading is shown to find plaintext by its own tests, with frames made \
+                 for them",
+            ),
+            id: "traffic:encrypted".to_owned(),
+            level: Level::Four,
+            origin: Origin::declared("networks.name", first.name.defined.line()),
+            check: Check::WiresEncrypted,
+        });
+    }
     if !config.networks.is_empty() {
         out.push(before_the_network());
     }

@@ -55,12 +55,16 @@ enum Said {
 /// or every one a build just placed. The claim that the build wrote one of
 /// them is answered by the file being there; the claims about the others are
 /// not asked. A claim in `left` the run left out (Q-187), by the
-/// `--leave-out` given: neither machine asked it.
+/// `--leave-out` given: neither machine asked it. One in `here` the run
+/// answered itself, as it is there.
 pub(crate) fn answers(
     claims: &str,
     (image, prober): (&str, &str),
     written: &[&str],
-    left: &std::collections::BTreeMap<String, String>,
+    (left, here): (
+        &std::collections::BTreeMap<String, String>,
+        &std::collections::BTreeMap<String, Answer>,
+    ),
 ) -> Vec<Claim> {
     let from_the_image = heard(image, "TESTD ");
     let from_the_prober = heard(prober, "TESTD probed ");
@@ -81,6 +85,10 @@ pub(crate) fn answers(
             };
             if let Some(selector) = left.get(&id) {
                 let answer = Answer::Unasked(format!("left out: --leave-out {selector}"));
+                return Some(Claim { id, origin, answer });
+            }
+            if let Some(answer) = here.get(&id) {
+                let answer = answer.clone();
                 return Some(Claim { id, origin, answer });
             }
             let answer = match (said, artefact) {
@@ -458,7 +466,12 @@ mod tests {
         // Q-187: neither machine asks it, and a line about it -- there is
         // none, but were there one -- does not make it held or failed.
         let left = BTreeMap::from([("dns:reaches/9.9.9.9".to_owned(), "dns:reaches/".to_owned())]);
-        let claims = answers(CLAIMS, (IMAGE, PROBER), &["qcow2"], &left);
+        let claims = answers(
+            CLAIMS,
+            (IMAGE, PROBER),
+            &["qcow2"],
+            (&left, &BTreeMap::new()),
+        );
         assert_eq!(
             answer(&claims, "dns:reaches/9.9.9.9"),
             &Answer::Unasked("left out: --leave-out dns:reaches/".to_owned())
@@ -468,7 +481,12 @@ mod tests {
 
     #[test]
     fn every_claim_has_one_answer_the_prober_s_where_it_asked() {
-        let claims = answers(CLAIMS, (IMAGE, PROBER), &["qcow2"], &BTreeMap::new());
+        let claims = answers(
+            CLAIMS,
+            (IMAGE, PROBER),
+            &["qcow2"],
+            (&BTreeMap::new(), &BTreeMap::new()),
+        );
         assert_eq!(claims.len(), 8, "one per claim the image carries");
         assert_eq!(
             answer(&claims, "output:built/qcow2"),
@@ -515,7 +533,12 @@ mod tests {
     fn after_a_build_every_file_it_placed_is_there() {
         // `atomos build --test`: the build placed every format the
         // configuration names, so every claim that it wrote one holds.
-        let claims = answers(CLAIMS, (IMAGE, PROBER), &["qcow2", "raw"], &BTreeMap::new());
+        let claims = answers(
+            CLAIMS,
+            (IMAGE, PROBER),
+            &["qcow2", "raw"],
+            (&BTreeMap::new(), &BTreeMap::new()),
+        );
         assert_eq!(answer(&claims, "output:built/qcow2"), &Answer::Held);
         assert_eq!(answer(&claims, "output:built/raw"), &Answer::Held);
     }
@@ -526,7 +549,12 @@ mod tests {
                     TESTD ok system:hostname/live [system.hostname:4]\n";
         assert_eq!(
             answer(
-                &answers(CLAIMS, (said, ""), &["qcow2"], &BTreeMap::new()),
+                &answers(
+                    CLAIMS,
+                    (said, ""),
+                    &["qcow2"],
+                    (&BTreeMap::new(), &BTreeMap::new())
+                ),
                 "system:hostname/live"
             ),
             &Answer::Held
@@ -606,7 +634,12 @@ mod tests {
 
     /// The claims of [`CLAIMS`] as the image and the prober answered them.
     fn answered_claims() -> Vec<Claim> {
-        answers(CLAIMS, (IMAGE, PROBER), &["qcow2"], &BTreeMap::new())
+        answers(
+            CLAIMS,
+            (IMAGE, PROBER),
+            &["qcow2"],
+            (&BTreeMap::new(), &BTreeMap::new()),
+        )
     }
 
     #[test]

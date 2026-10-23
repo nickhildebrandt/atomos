@@ -133,7 +133,7 @@ Validate examples/office-gateway.atomos.yaml · 6 steps
 │ Description   Gateway and app host for the Berlin office                                         │
 │ Packages      3                                                                                  │
 │ Users         1                                                                                  │
-│ Expectations  207                                                                                │
+│ Expectations  208                                                                                │
 │ Build steps   26                                                                                 │
 │ Secrets       2 named; no vault at examples/office-gateway.atomos.vault                          │
 │ Vault         opened by the TPM, sealed by the installer to this machine's boot measurements     │
@@ -822,6 +822,33 @@ leave out nothing.
 ```text
 atomos test gw.qcow2 --leave-out sites:audited/ --leave-out tests:nightly-check
 ```
+
+### What crossed the wires
+
+Every frame of the image's cards is kept while it is tested — from its first
+boot to its last round, disturbances included, the breaking run not — as
+QEMU's `filter-dump` writes it, the first 128 bytes of each: the headers and
+the first bytes of what a frame carries. Once every round is over, the test
+looks through what the machine said for plaintext (round 14's security scan)
+and answers the claim every image with a network makes, `traffic:encrypted`:
+
+- **What it answers on its own ports** is what each is: SSH on 22, TLS on
+  443 — a refusal is a TLS record too — and on 80 a redirect. The resolver,
+  DHCP and the clock are exempt by protocol. An operator's own port opened as
+  it is (`proxied: false`) speaks the operator's protocol, which the build
+  warned of.
+- **What it opens itself** is TLS or SSH, or DNS, DHCP and NTP; a WireGuard
+  datagram is encrypted.
+- **What it only passes on** is not its own: a conversation is the machine's
+  where one end is an address it says it has — to ARP, or in a PPPoE session
+  — and what it masquerades for a client, from the client's port, is the
+  client's.
+
+A finding names the port, the other end and the first line of what was said
+in the clear. The captures are `card<N>.pcap` in the run's directory, which
+a failed run keeps: any tool that reads pcap reads them. A container's own
+traffic out to the world is masqueraded by the machine without a frame of
+it on a wire, and so is judged as the machine's.
 
 ### Breaking what it claims
 

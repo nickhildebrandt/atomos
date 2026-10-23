@@ -15,6 +15,7 @@ mod leaving;
 mod plan;
 mod qemu;
 mod report;
+mod traffic;
 
 use std::collections::BTreeMap;
 use std::io::Read as _;
@@ -384,6 +385,7 @@ fn tested(
     let testd = crate::shipped_program(asked.testd, crate::TESTD)?;
     let disturbing = Disturbance::chosen(asked.left_out, carried.world());
     let (left, left_ids) = left_out(asked.left_out, carried, &display)?;
+    let capture = capturing(carried, &left);
     // The copy of its vault the image opens instead of the operator's, made
     // before anything that takes minutes: its passphrase is asked for.
     let shadow = match carried.vault {
@@ -421,6 +423,7 @@ fn tested(
         },
         memory: asked.memory,
         disturbing: &disturbing,
+        capture,
     };
 
     let (image_said, prober_said, disturbed) =
@@ -435,7 +438,8 @@ fn tested(
             )
         })?;
     let said = (image_said.as_str(), prober_said.as_str());
-    let claims = report::answers(&carried.claims, said, written, &left);
+    let here = answered_here(carried, run, capture)?;
+    let claims = report::answers(&carried.claims, said, written, (&left, &here));
     let failed = claims
         .iter()
         .filter(|claim| matches!(claim.answer, Answer::Failed(_)))
@@ -473,6 +477,52 @@ fn tested(
     }
     std::fs::remove_dir_all(run)
         .with_context(|| format!("removing {}, which the test is done with", run.display()))
+}
+
+/// The claim the run answers itself, of what crossed the wires (round 14's
+/// security scan): neither daemon sees them.
+const WIRES: &str = "traffic:encrypted";
+
+/// Whether the run keeps every frame of the image's cards, in its first
+/// boot: where the image claims what crosses them is encrypted, the claim is
+/// not left out, and there are wires.
+fn capturing(carried: &Carried, left: &BTreeMap<String, String>) -> bool {
+    !carried.wires.is_empty()
+        && !left.contains_key(WIRES)
+        && carried
+            .claims
+            .lines()
+            .any(|line| line.split('\t').next() == Some(WIRES))
+}
+
+/// What the run answers itself: what crossed the wires, from the captures
+/// in `run` of the image's cards -- held where the machine said nothing in
+/// the clear it should not have, else what it said.
+fn answered_here(
+    carried: &Carried,
+    run: &Path,
+    captured: bool,
+) -> Result<BTreeMap<String, Answer>> {
+    if !captured {
+        return Ok(BTreeMap::new());
+    }
+    let mut machine = Vec::with_capacity(carried.wires.len());
+    let mut captured = traffic::Capture::default();
+    for (index, wire) in carried.wires.iter().enumerate() {
+        machine.push(traffic::hardware(&wire.card).map_err(|why| anyhow!(why))?);
+        let file = run.join(format!("card{index}.pcap"));
+        let capture =
+            std::fs::read(&file).with_context(|| format!("reading {}", file.display()))?;
+        traffic::read(&capture, &mut captured)
+            .map_err(|why| anyhow!("{}: {why}", file.display()))?;
+    }
+    let found = traffic::findings(&captured, &machine);
+    let answer = if found.is_empty() {
+        Answer::Held
+    } else {
+        Answer::Failed(found.join("; "))
+    };
+    Ok(BTreeMap::from([(WIRES.to_owned(), answer)]))
 }
 
 /// The claims `left_out` leaves out of what `carried` claims (Q-187), each
@@ -629,6 +679,9 @@ struct Boot<'a> {
     memory: Option<u64>,
     /// What is done to the machine once every claim held, in the first boot.
     disturbing: &'a [Disturbance],
+    /// Whether every frame of the image's cards is kept, in the first boot,
+    /// for what crossed the wires to be looked through.
+    capture: bool,
 }
 
 impl Boot<'_> {
@@ -731,6 +784,7 @@ impl Boot<'_> {
                 &providers,
                 self.memory,
                 breaking || !self.disturbing.is_empty(),
+                self.capture && !breaking,
             ),
         )
         .map_err(|why| anyhow!("{}: {why}", self.display))?;
@@ -1064,7 +1118,12 @@ fn machines<'a>(
         Vec<PathBuf>,
     ),
     prober: Option<(&'a Path, &'a Path, &str, Beside<'_>)>,
-    (providers, memory, asked): (&[(usize, atomos_pppoe::Concentrator)], Option<u64>, bool),
+    (providers, memory, asked, capture): (
+        &[(usize, atomos_pppoe::Concentrator)],
+        Option<u64>,
+        bool,
+        bool,
+    ),
 ) -> Result<(qemu::Machine<'a>, Option<qemu::Machine<'a>>)> {
     let wire = |index: usize| run.join(format!("wire{index}.sock"));
     // A wire a provider stands on is two: the image's card on the provider's,
@@ -1103,6 +1162,7 @@ fn machines<'a>(
                     || qemu::wire(&wire(index), false),
                     |provider| provider.netdev().to_owned(),
                 ),
+                dump: capture.then(|| run.join(format!("card{index}.pcap"))),
             })
             .collect(),
         handed: Vec::new(),
@@ -1137,6 +1197,7 @@ fn machines<'a>(
                     network: provider(index)
                         .and_then(atomos_pppoe::Concentrator::beyond_netdev)
                         .map_or_else(|| qemu::wire(&wire(index), true), str::to_owned),
+                    dump: None,
                 })
                 .collect(),
             handed: handed(run, carried, asking, keys)?,

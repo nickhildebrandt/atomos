@@ -590,6 +590,14 @@ pub enum Check {
     /// the same whether the ID came from the ESP or was made for this boot.
     MachineIdKept,
 
+    /// Nothing the machine sent on its wires is plaintext but what is so by
+    /// protocol -- DHCP, DNS, NTP, the sites' redirect -- and what an
+    /// operator's own port opened as it is speaks (round 14's security scan).
+    ///
+    /// Asked by the run that captured every frame of the machine's cards, of
+    /// the capture, once every round is over: neither daemon sees the wires.
+    WiresEncrypted,
+
     /// No file under this directory matches the shape of private key material.
     NoPrivateKeyMaterial {
         /// Absolute path inside the image to search.

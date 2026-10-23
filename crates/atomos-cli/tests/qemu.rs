@@ -2545,9 +2545,17 @@ fn a_login_that_fills_memory_takes_itself_down_and_nothing_else() {
         .filter(|line| line.contains("oom-kill:"))
         .collect();
     assert!(!kills.is_empty(), "nothing was killed:\n{}", tail(&killed));
+    // Held to the login's own limit and inside its session, by what a line
+    // says whatever byte of it the serial line doubled: `task__memcg=` once
+    // made a kill inside the login read as one outside it. A kill outside
+    // would be the whole machine's -- CONSTRAINT_NONE -- or name a
+    // service's slice.
     assert!(
         kills.iter().all(|kill| {
-            kill.contains("task_memcg=/user.slice/user-") && kill.contains(".slice/session-")
+            kill.contains("constraint=CONSTRAINT_MEMCG")
+                && kill.contains("/user.slice/user-")
+                && kill.contains(".slice/session-")
+                && !kill.contains("/system.slice/")
         }),
         "the kernel killed outside the login that filled what it may hold:\n{}",
         kills.join("\n")
