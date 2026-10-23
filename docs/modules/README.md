@@ -48,7 +48,7 @@ them.
 | [`files`](files.md) | What the operator shipped beside the configuration, copied byte for byte | `files` |
 | [`apt`](apt.md) | The one place a Debian package is installed, and the only module that runs somebody else's program | Every module that needs software in the image |
 | [`packages`](packages.md) | What a system needs, written down as a list of names | `packages` |
-| [`drivers`](drivers.md) | The hardware a machine has, in five coarse categories: the packages a category needs, and for graphics the video path without a display server | `drivers` |
+| [`drivers`](drivers.md) | The hardware a machine has, in five coarse categories: the packages a category needs, for graphics the video path without a display server, and for a radio the country it may transmit in and its supplicant confined | `drivers` |
 | [`dnsmasq`](dnsmasq.md) | The one place a network this machine runs is served: DHCP, DNS, the clock, and where the machine asks about everything else | `networks`, and whatever serves a network later |
 | [`manuals`](manuals.md) | The documentation in the image is documentation somebody can read: the reader, and no nightly rebuild of an index nothing changes | Nothing — a machine where `man nft` does not work is not one this project builds |
 | [`bus`](bus.md) | The system bus every service talks over, Debian's `dbus`, on every image (Q-165) | Nothing — a machine without its bus is not one this project builds |
@@ -59,7 +59,7 @@ them.
 | [`kernel`](kernel.md) | What the machine boots, the stub that starts it, both vendors' microcode, and the general firmware, installed into the image the UKI is made from | Nothing — a machine that cannot start is not one this project builds |
 | [`ssh`](ssh.md) | Remote access: keys only, nothing forwarded, and no host key that was made at build time | `ssh` |
 | [`time`](time.md) | The clock on every machine, and a time server on the networks it runs | Nothing — time is not a field |
-| [`hardening`](hardening.md) | The kernel settings every image gets, the one the role decides, and the modules no machine may load | Nothing — §12 is not a block |
+| [`hardening`](hardening.md) | The kernel settings every image gets — its command line and its sysctls — the one the role decides, and the modules no machine may load | Nothing — §12 is not a block |
 | [`storage`](storage.md) | The image's half of the pools: the tools, and a mount unit per subvolume that fails within seconds when the pool is not there | `storage`, and a service's `subvolume` |
 | [`kiosk`](kiosk.md) | One page on the screen, as one account: Weston and Chromium, on Wayland, in a session on the first console, confined as far as a browser goes | `kiosk` |
 | [`journal`](journal.md) | Where everything a machine runs is logged: on the first pool in a subvolume of its own, or in memory at most 64 MiB; ninety days unless `keep` says; no syslog daemon and no `logrotate`, and nothing beside the journal | Nothing — every machine logs, and `journal` only says how long and how much |

@@ -3,9 +3,10 @@
 ## Summary
 
 The kernel settings every image gets, the one the role decides, and the kernel
-modules no atomos machine may load. Two files: `/etc/sysctl.d/90-atomos.conf`
-and `/etc/modprobe.d/90-atomos-blocklist.conf`. There is no block for this in
-the configuration and there will not be one —
+modules no atomos machine may load. Two files, `/etc/sysctl.d/90-atomos.conf`
+and `/etc/modprobe.d/90-atomos-blocklist.conf`, and the kernel's command line,
+which the UKI carries ([below](#the-kernels-command-line)). There is no block
+for this in the configuration and there will not be one —
 [§12](../../CONTRIBUTING.md#12-the-hardening-maxim) says hardening is the
 default and not switchable — so every image gets one `hardening` step, and the
 configuration decides exactly one thing about it.
