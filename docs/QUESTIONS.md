@@ -1723,3 +1723,38 @@ c. **A warning**, `resolvers-unreachable`: the block as it is, said once at
 machine room -- is a thing people build on purpose, and a resolver that
 answers its own names and says no to the rest at once is what it wants; a
 field that has to be written and is never used is the kind §11b removes.
+
+## Q-269 — Whether a test that has grown fails
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-10-24 |
+| **Area** | round 14's A1 (proposal 7), [CONTRIBUTING](../CONTRIBUTING.md#the-test-stages-follow-the-level-hierarchy-not-cargos-target-kinds) |
+| **Status** | open — said, not failed |
+
+A1 proposed every test's time recorded per run, with its trend beside it,
+and a test that grows past its category's budget failing. Built: every
+stage's time and every acceptance test's, kept a line a run under
+`target/test-times/`; beside each acceptance test the median of its last
+five passing runs in the tier; the whole run's time, and for a merge whether
+it took longer than the hour the suite is given. An acceptance test that took
+twice its median, and two minutes more, is said in yellow as having grown --
+not failed. What a unit test takes is not kept one by one: Rust's test
+harness says it only with options stable Rust does not have.
+
+A test that grows on purpose -- more asked of it, a disturbance added -- is
+what makes failing on growth hard: held to the median of its last five runs,
+it fails three runs in a row before its new time is its median.
+
+a. **Said, as built**: a test that doubled is in the log of the run, for
+   whoever reads it; what fails is the merge's hour, once the suite keeps it
+   (the measurement of four tests at a time decides how).
+b. **Failed, with a way to say it grew on purpose**: a line beside the test
+   -- a comment its source carries, `// takes: 20 min` -- that the stage holds
+   it to, and that a growth past it has to change in the same commit.
+c. **Failed, against a budget per category** -- a booted machine five
+   minutes, one disturbed twenty -- with no history in it.
+
+**My recommendation: b.** It fails what nobody meant, says in the diff what
+somebody did mean, and costs a line per acceptance test; a's yellow line is
+read by nobody, c's categories are wide enough to hide a doubling.

@@ -94,6 +94,44 @@ action() { printf '        %s→ %s%s\n' "$DIM" "$*" "$OFF" >&2; }
 
 rel() { printf '%s' "${1#"$REPO_ROOT"/}"; }
 
+# ---------------------------------------------------------------------------
+# Times (round 14, A1): every stage's and every acceptance test's, a line a
+# run, kept under target/ -- when, the tier, the commit the run is on, the
+# seconds, how it came out, what it was -- for the trend each is held to.
+# ---------------------------------------------------------------------------
+
+TIMES="$REPO_ROOT/target/test-times"
+
+# What the merge tier may take, whole: CONTRIBUTING gives the suite an hour.
+MERGE_BUDGET=3600
+
+# The seconds since `began`, a `date +%s.%N`, with one decimal -- in awk,
+# which writes a point whatever the locale.
+seconds_since() {
+    awk -v a="$(date +%s.%N)" -v b="$1" 'BEGIN { printf "%.1f", a - b }'
+}
+
+# One run's time of `name`, which came out `result`, kept in `file`.
+keep_time() {
+    local file="$1" seconds="$2" result="$3" name="$4" commit
+    commit="$(git rev-parse --short HEAD 2>/dev/null || printf -- -)"
+    mkdir -p "$(dirname "$file")"
+    printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$(date +%s)" "$TIER" "$commit" "$seconds" "$result" \
+        "$name" >>"$file"
+}
+
+# The median of the last five times `name` passed in this tier, kept in
+# `file`, and how many it is of: nothing before three, too few to be a trend.
+recent_median() {
+    local file="$1" name="$2" values
+    [ -f "$file" ] || return 0
+    mapfile -t values < <(awk -F '\t' -v tier="$TIER" -v name="$name" \
+        '$2 == tier && $5 == "ok" && $6 == name { print $4 }' "$file" | tail -n 5 \
+        | LC_ALL=C sort -g)
+    [ "${#values[@]}" -ge 3 ] || return 0
+    printf '%s %s\n' "${values[$(( ${#values[@]} / 2 ))]}" "${#values[@]}"
+}
+
 in_list() {
     local stage="$1" entry
     shift
@@ -2785,7 +2823,8 @@ acceptance_tests() {
     local wall
     wall="$(awk -v a="$(date +%s.%N)" -v b="$started" 'BEGIN { print a - b }')"
 
-    local test status seconds failed=0 sum=0 times=()
+    local test status seconds failed=0 sum=0 times=() grew=()
+    local history="$TIMES/acceptance-$crate-$name.tsv"
     for test in "${tests[@]}"; do
         if [ ! -f "$results/$test.done" ]; then
             fail "$what: $test did not finish"
@@ -2794,9 +2833,22 @@ acceptance_tests() {
         fi
         read -r status seconds <"$results/$test.done"
         sum="$(awk -v a="$sum" -v b="$seconds" 'BEGIN { print a + b }')"
+        # Beside the time, the trend: the median of the last runs this test
+        # passed in this tier. One that took twice that, and minutes more, is
+        # said -- something in it waits for what it did not wait for before.
+        local recent trend=""
+        recent="$(recent_median "$history" "$test")"
+        if [ -n "$recent" ]; then
+            trend="$(awk -v s="$seconds" -v m="${recent% *}" -v n="${recent#* }" \
+                'BEGIN { printf "  (median %.1f s of %d, %+.0f %%)", m, n, (s - m) * 100 / m }')"
+            if awk -v s="$seconds" -v m="${recent% *}" 'BEGIN { exit !(s > 2 * m && s - m > 120) }'; then
+                grew+=("$test took $seconds s, twice its median of ${recent% *} s")
+            fi
+        fi
+        keep_time "$history" "$seconds" "$([ "$status" -eq 0 ] && echo ok || echo failed)" "$test"
         # In awk, which writes a point whatever the locale: the shell's printf
         # reads 12.3 as no number at all under a German one.
-        times+=("$(awk -v s="$seconds" -v t="$test" 'BEGIN { printf "%8.1f s  %s", s, t }')")
+        times+=("$(awk -v s="$seconds" -v t="$test" 'BEGIN { printf "%8.1f s  %s", s, t }')$trend")
         local reason
         while IFS= read -r reason; do
             skip "$what: $test: $reason"
@@ -2817,6 +2869,10 @@ each, slowest first:"
     # thousands separator.
     printf '%s\n' "${times[@]}" | LC_ALL=C sort -rn | while IFS= read -r line; do
         note "  $line"
+    done
+    local line
+    for line in "${grew[@]}"; do
+        printf '        %sgrew: %s%s\n' "$YELLOW" "$line" "$OFF"
     done
     if [ "$failed" -gt 0 ]; then
         return 1
@@ -3040,24 +3096,44 @@ sweep_build_directories() {
 
 run_stage() {
     local stage="$1"; shift
+    local began took
+    began="$(date +%s.%N)"
     FINDINGS=0
     STAGE_SKIPS=0
     SKIP_REASONS=()
     printf '\n%s== %s%s\n' "$BOLD" "$stage" "$OFF"
     "stage_$stage" "$@"
+    took="$(seconds_since "$began")"
     if [ "$STAGE_SKIPS" -gt 0 ]; then
         for reason in "${SKIP_REASONS[@]}"; do SKIPPED_STAGES+=("$stage: $reason"); done
     fi
     if [ "$FINDINGS" -eq 0 ]; then
+        keep_time "$TIMES/stages.tsv" "$took" ok "$stage"
         if [ "$STAGE_SKIPS" -gt 0 ]; then
-            printf '  %sok%s    %s %s(%d skipped)%s\n' "$GREEN" "$OFF" "$stage" "$DIM" "$STAGE_SKIPS" "$OFF"
+            printf '  %sok%s    %s %s(%d skipped, %s s)%s\n' "$GREEN" "$OFF" "$stage" "$DIM" \
+                "$STAGE_SKIPS" "$took" "$OFF"
         else
-            printf '  %sok%s    %s\n' "$GREEN" "$OFF" "$stage"
+            printf '  %sok%s    %s %s(%s s)%s\n' "$GREEN" "$OFF" "$stage" "$DIM" "$took" "$OFF"
         fi
         return 0
     fi
+    keep_time "$TIMES/stages.tsv" "$took" failed "$stage"
     printf '  %s%d finding(s) in stage %s%s\n' "$RED" "$FINDINGS" "$stage" "$OFF" >&2
     return 1
+}
+
+# What the whole run took, said, kept, and held to the tier's budget -- the
+# merge tier's hour, which it does not keep yet: said, until it does.
+said_the_whole() {
+    local took minutes
+    took="$(seconds_since "$1")"
+    minutes="$(awk -v s="$took" 'BEGIN { printf "%.0f", s / 60 }')"
+    keep_time "$TIMES/stages.tsv" "$took" ok "the $TIER tier"
+    printf '\n%sthe %s tier took %s min (%s s)%s\n' "$DIM" "$TIER" "$minutes" "$took" "$OFF"
+    if [ "$TIER" = "merge" ] && awk -v s="$took" -v b="$MERGE_BUDGET" 'BEGIN { exit !(s > b) }'; then
+        printf '%spast the hour CONTRIBUTING gives the suite (%s s)%s\n' "$YELLOW" "$MERGE_BUDGET" \
+            "$OFF"
+    fi
 }
 
 usage() {
@@ -3104,6 +3180,7 @@ if [ $# -eq 0 ]; then
     [ "$STRICT" -eq 1 ] && printf ' %s(strict)%s' "$DIM" "$OFF"
     printf '\n'
     sweep_build_directories
+    RUN_BEGAN="$(date +%s.%N)"
     for stage in "${STAGES[@]}"; do
         if ! runs_in_tier "$stage"; then
             printf '\n%s== %s%s\n' "$BOLD" "$stage" "$OFF"
@@ -3116,6 +3193,7 @@ if [ $# -eq 0 ]; then
             exit 1
         }
     done
+    said_the_whole "$RUN_BEGAN"
     summarise_and_exit
 fi
 

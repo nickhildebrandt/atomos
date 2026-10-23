@@ -1192,7 +1192,12 @@ the point — and its *level* decides which stage runs it.
 The `effect` stage runs every acceptance test as a process of its own, three
 at a time — `ATOMOS_ACCEPTANCE_JOBS` says otherwise — the slowest of the last
 run first, and says what each took in every run's log (Q-188,
-[measurement 0050](docs/measurements/0050-acceptance-tests-in-parallel.md)).
+[measurement 0050](docs/measurements/0050-acceptance-tests-in-parallel.md)),
+with the median of its last passing runs in the tier beside it; one that took
+twice that, and minutes more, is said to have grown. Every stage says what it
+took, and a whole run too — a merge that took longer than the hour the suite
+is given says so; each run's times are kept under `target/test-times/`, a line
+a run.
 Each runs alone just as well: `cargo test -p atomos-cli --test qemu --features
 atomos-cli/qemu -- --exact <name>`. So an acceptance test keeps to its own
 directory: a wire between two machines is a Unix socket in it, never a port on
@@ -1206,7 +1211,7 @@ One list of stages, and tiers deciding which of them run:
 | --- | --- | --- |
 | **commit** | every commit, and what `ci/run-all.sh` runs by default | everything that does not boot a machine |
 | **merge** | before anything reaches the main line | all of them, `effect` and `fuzz` included |
-| **long** | every night (Q-189) | all of them, `mutation` included; the acceptance tests with nothing left out — every disturbance, every claim; each fuzz target for half an hour. The long run, every fixture's variants and the measurements are being built ([round 14](docs/planning/round-14.md#w12--the-users-tests)) |
+| **long** | every night (Q-189) | all of them, `mutation` included; the acceptance tests with nothing left out — every disturbance, every claim, every one of the configuration's pairwise variants; each fuzz target for half an hour. The long run and the measurements are being built ([round 14](docs/planning/round-14.md#w12--the-users-tests)) |
 
 `ci/run-all.sh --tier merge` runs the second, `--tier long` the third. In the
 long tier an acceptance test asks what it leaves out to keep a merge under an
