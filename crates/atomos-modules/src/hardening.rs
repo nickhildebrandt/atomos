@@ -23,8 +23,9 @@
 //!
 //! - **Only signed modules load.** The kernel command line carries
 //!   `lockdown=integrity` and `module.sig_enforce=1` (the delivery step writes
-//!   it, because the command line is part of the UKI). Debian signs every module
-//!   it builds, so its own kernel loads everything it ships and nothing else.
+//!   it from `atomos_config::expectations::KERNEL_COMMAND_LINE`, because the
+//!   command line is part of the UKI). Debian signs every module it builds, so
+//!   its own kernel loads everything it ships and nothing else.
 //! - **A blocklist of what no atomos machine needs**, written here: signed is
 //!   not the same as wanted.
 //!
@@ -235,6 +236,16 @@ const ALWAYS: &[(&str, &str)] = &[
     // somebody else made is not opened for writing by its name.
     ("fs.protected_fifos", "2"),
     ("fs.protected_regular", "2"),
+    // Values the machine has already -- systemd's for the links, the Debian
+    // kernel's for the rest -- said so that they are checked: no link
+    // followed and no hard link made to a file somebody else owns, in a
+    // directory everybody may write to; no character pushed into another's
+    // terminal; and no page fault a user's program handles for the kernel,
+    // which is how a race in the kernel is held open long enough to win.
+    ("fs.protected_symlinks", "1"),
+    ("fs.protected_hardlinks", "1"),
+    ("dev.tty.legacy_tiocsti", "0"),
+    ("vm.unprivileged_userfaultfd", "0"),
 ];
 
 /// The module.

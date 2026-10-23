@@ -80,9 +80,12 @@ directories of units, among others ([the tree](../../crates/atomos-modulekit/src
 
 ### The boot
 
-- **The kernel's command line**: `atomos.upper_size=50% lockdown=integrity
-  module.sig_enforce=1`, and the serial console for a virtual machine or a
-  test ([the UKI](../output/uki.md), [`hardening`](../modules/hardening.md)).
+- **The kernel's command line**: `atomos.upper_size=50%`; only signed modules
+  (`lockdown=integrity module.sig_enforce=1`); memory wiped as it is handed
+  out and given back, caches unmerged, free pages shuffled, no forced writes
+  through `/proc/<pid>/mem`, KFENCE sampling, devices through a strict IOMMU
+  ([every word](../modules/hardening.md#the-kernels-command-line)); and the
+  serial console for a virtual machine or a test ([the UKI](../output/uki.md)).
 - **The initramfs**: `atomos-init`, the three modules it loads, early
   microcode for both vendors, and Debian's static busybox as the rescue shell
   that only `atomos.rescue` opens ([the initramfs](../output/initramfs.md)).

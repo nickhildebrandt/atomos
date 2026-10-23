@@ -86,7 +86,8 @@ What this module holds to:
   the one this project wrote.
 
 What it deliberately leaves to others: the kernel command line that enforces
-signed modules (`lockdown=integrity module.sig_enforce=1`) is written by the
+signed modules (`lockdown=integrity module.sig_enforce=1`) and hardens the
+rest ([every word](hardening.md#the-kernels-command-line)) is written by the
 delivery step, and the kernel settings and the module blocklist are the
 [hardening](hardening.md) module's.
 

@@ -7,7 +7,9 @@
 
 use std::collections::BTreeSet;
 
-use atomos_config::expectations::{Breaker, Check, Level, Member, SiteFrom, derive};
+use atomos_config::expectations::{
+    Breaker, Check, KERNEL_COMMAND_LINE, Level, Member, SiteFrom, derive,
+};
 use atomos_config::parse;
 use atomos_config::schema::{Port, Protocol};
 use indoc::indoc;
@@ -2616,6 +2618,78 @@ fn the_blocklist_is_asked_of_modprobe_and_squashfs_stays_loadable() {
     };
     assert_eq!(path, "/sys/module/module/parameters/sig_enforce");
     assert_eq!(needle, "Y");
+}
+
+#[test]
+fn every_word_that_hardens_the_kernel_is_asked_of_the_running_kernel() {
+    // Asked of what the kernel reports, says or does -- never of
+    // `/proc/cmdline`, which keeps a word the kernel did not understand as
+    // faithfully as one it did.
+    let expectations = derive(&config("name: gw\n"));
+    let find = |id: &str| {
+        expectations
+            .iter()
+            .find(|e| e.id == id)
+            .unwrap_or_else(|| panic!("{id} is not claimed"))
+    };
+    let mut asked = BTreeSet::new();
+    for word in KERNEL_COMMAND_LINE {
+        let id = match *word {
+            "lockdown=integrity" => "hardening:modules/lockdown",
+            "module.sig_enforce=1" => "hardening:modules/signed_only",
+            "init_on_alloc=1" => "hardening:kernel/init_on_alloc",
+            "init_on_free=1" => "hardening:kernel/init_on_free",
+            "slab_nomerge" => "hardening:kernel/slab_nomerge",
+            "page_alloc.shuffle=1" => "hardening:kernel/page_alloc_shuffle",
+            "vsyscall=none" => "hardening:kernel/vsyscall",
+            "iommu.passthrough=0" => "hardening:kernel/iommu_translated",
+            "iommu.strict=1" => "hardening:kernel/iommu_strict",
+            "proc_mem.force_override=never" => "hardening:kernel/proc_mem",
+            "kfence.sample_interval=100" => "hardening:kernel/kfence",
+            // The two the kernel reports nowhere: where a system call's stack
+            // starts, and whether a copy was checked, are the kernel's alone
+            // to see.
+            "randomize_kstack_offset=on" | "hardened_usercopy=1" => continue,
+            other => panic!("{other}: a word of the command line no claim asks the kernel about"),
+        };
+        let claim = find(id);
+        assert!(
+            !format!("{:?}", claim.check).contains("/proc/cmdline"),
+            "{id} reads the line back"
+        );
+        asked.insert(id);
+    }
+    // And no claim is left over from a word that went.
+    let claimed: BTreeSet<&str> = expectations
+        .iter()
+        .map(|e| e.id.as_str())
+        .filter(|id| id.starts_with("hardening:kernel/"))
+        .collect();
+    assert_eq!(
+        claimed,
+        asked
+            .iter()
+            .copied()
+            .filter(|id| id.starts_with("hardening:kernel/"))
+            .collect()
+    );
+
+    // The one a running machine can change is changed, and set back to the
+    // command line's own value -- the value the claim asks for.
+    let kfence = find("hardening:kernel/kfence");
+    let Check::FileEquals { path, content } = &kfence.check else {
+        panic!("a file claim");
+    };
+    assert!(KERNEL_COMMAND_LINE.contains(&format!("kfence.sample_interval={content}").as_str()));
+    let Breaker::Commands { breaks, mends } = &kfence.breaker else {
+        panic!("a breaker of its own");
+    };
+    assert_eq!(breaks, &format!("echo 0 > {path}"));
+    assert_eq!(mends, &format!("echo {content} > {path}"));
+    // The rest are read once, as the kernel boots.
+    for id in claimed.iter().filter(|id| **id != kfence.id) {
+        assert!(matches!(find(id).breaker, Breaker::Unbreakable(_)), "{id}");
+    }
 }
 
 #[test]

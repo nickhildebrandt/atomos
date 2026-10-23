@@ -1630,3 +1630,59 @@ the nightly tier.** c tests every mechanism the weeks exercise on real
 clocks, and its periods are the image's own settings, which a test image
 already differs in; b adds the real numbers overnight, faithfully. a's
 failures would need explaining one by one.
+
+## Q-267 — What the kernel gives up against attacks from code already on the machine
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-10-23 |
+| **Area** | §12, W13, [hardening](modules/hardening.md#cut-to-atomos), [measurement 0063](measurements/0063-the-kernels-command-line.md) |
+| **Status** | open — the command line is built without them |
+
+Of what the Kernel Self-Protection Project recommends for the kernel's
+command line and its settings, four cost an atomos machine something it uses
+-- speed, processors, programs, or staying up -- and are not taken until the
+owner says so. Each defends against code that is already running on the
+machine; the kiosk is the one machine that runs strangers' code, a page's
+JavaScript, and its browser's site isolation is its defence there.
+
+- **`pti=on`**: the kernel's page tables kept apart from a program's even
+  on a processor that Meltdown does not reach -- the kernel isolates them
+  itself on one it does. Against the kernel's addresses leaking through the
+  processor's caches. Measured in 0063 on an AMD processor the kernel says
+  is not affected: a system call costs twice as much (two million one-byte
+  reads 1,352 ms → 2,792 ms), a pipe 1.6 times (478 → 769 ms), starting a
+  program a tenth more (3,000 in 894 → 993 ms).
+- **`nosmt`**, or `mitigations=auto,nosmt`: every core's second thread
+  switched off, against one program reading another's secrets through the
+  core they share. Half the threads.
+- **`ia32_emulation=0`**: no 32-bit program runs; the kernel's second system
+  call interface is closed. Every Debian package on an atomos image is
+  64-bit; a container's image may hold a 32-bit program, which would fail
+  with "exec format error".
+- **`kernel.oops_limit=1`, `kernel.warn_limit=1`**: the kernel stops at its
+  first oops or warning, rather than running on after an exploit may have
+  half succeeded. Today nothing restarts a machine whose kernel stopped; it
+  would need `panic=10` too, to boot again ten seconds later. A warning is
+  also what a driver says about hardware that is merely odd -- graphics and
+  radios say it often -- and a machine that reboots for each one may never
+  stay up.
+
+Taken without asking, and named so the owner sees its price: `init_on_free`
+wipes all of a machine's memory as the kernel takes it over at boot -- about
+40 ms a GiB on eight threads, 0.6 s for 16 GiB -- and costs a program or the
+network one to two per cent at most (0063).
+
+a. **None of them**, as built.
+b. **`ia32_emulation=0`, and `kernel.oops_limit=1` with `panic=10`**: what no
+   atomos program uses closed, and a kernel that has failed once replaced by
+   a fresh boot of the same image. Not the warnings, not the two that cost
+   speed or threads.
+c. **b, and `nosmt`**: the threads too.
+d. **All of them**, as the Kernel Self-Protection Project writes it.
+
+**My recommendation: b.** It costs nothing a machine does today but a
+32-bit program in a container, and an oops is a kernel that hit a fault
+already. `pti=on` and `nosmt` pay every second, in speed and in threads,
+for attacks that need code on the machine first; `warn_limit=1` would make
+a machine with a chatty driver unusable.

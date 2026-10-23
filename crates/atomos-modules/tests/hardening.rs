@@ -144,15 +144,17 @@ fn every_setting_the_expectations_claim_is_a_setting_something_writes() {
             }
             // Some of the standing promises are not settings: that no image
             // carries private key material, that nothing periodic tries to
-            // administer the machine, which kernel modules may load, and that
-            // every running service is confined or named. Nothing in a sysctl
-            // file could say any of them; the machine is asked, the module
-            // claims have a test of their own below, and the services' script
-            // one beside the derivation.
+            // administer the machine, which kernel modules may load, what the
+            // kernel's command line says, and that every running service is
+            // confined or named. Nothing in a sysctl file could say any of
+            // them; the machine is asked, the module claims have a test of
+            // their own below, the command line's the delivery step's, and
+            // the services' script one beside the derivation.
             if matches!(claim.check, Check::NoPrivateKeyMaterial { .. })
                 || rest == "every_daemon_confined_or_named"
                 || rest.starts_with("not_periodic/")
                 || rest.starts_with("modules/")
+                || rest.starts_with("kernel/")
                 || rest.starts_with("blocked/")
             {
                 continue;

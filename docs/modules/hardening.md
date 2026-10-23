@@ -55,7 +55,36 @@ system's own answer belongs:
 | `kernel.unprivileged_bpf_disabled`, `net.core.bpf_jit_harden` | `1`, `2` | BPF for root alone, for good, and its compiled programs hardened (KSPP) | both |
 | `kernel.perf_event_paranoid` | `3` | No performance counters for an account that is not root — Debian's own value, said | yes |
 | `fs.protected_fifos`, `fs.protected_regular` | `2`, `2` | A FIFO or a file somebody else made in a directory everybody may write to is not opened for writing by its name (KSPP) — both were `0` on an atomos machine | both |
+| `fs.protected_symlinks`, `fs.protected_hardlinks` | `1`, `1` | No link followed, and no hard link made, to a file somebody else owns in a directory everybody may write to (KSPP) — systemd's own values, said so that they are checked | both |
+| `dev.tty.legacy_tiocsti` | `0` | Nothing pushes characters into somebody else's terminal as if they had been typed (KSPP) — the Debian kernel's value, said | yes |
+| `vm.unprivileged_userfaultfd` | `0` | No page fault handled for the kernel by a program of an account's, which is how a race in the kernel is held open long enough to win (KSPP) — the Debian kernel's value, said | yes |
 | `net.ipv4.ip_forward` | `1` or `0` | The role, as above. Written either way: "forwarding is off" is a setting somebody can read, and an absent line is a default somebody has to look up | yes |
+
+### The kernel's command line
+
+Not a file this module writes: the command line is part of the
+[UKI](../output/uki.md), so the delivery step writes it — from one list,
+`atomos_config::expectations::KERNEL_COMMAND_LINE`, which the claims below
+ask the running kernel about word by word. After the writable layer's share
+(`atomos.upper_size=50%`, [memory](memory.md)):
+
+| Word | Why | Claimed |
+| --- | --- | --- |
+| `lockdown=integrity`, `module.sig_enforce=1` | Only a signed module loads: what replaced locking module loading ([below](#hardening), §12, Q-064) | both |
+| `init_on_alloc=1`, `init_on_free=1` | Memory is wiped as it is handed out and as it is given back: what a freed page held is not there for whoever is given it next. The first is Debian's default | both |
+| `slab_nomerge` | Every kind of the kernel's objects in a cache of its own: an overflow in one cannot reach another that only happened to be the same size. Debian's kernel merged 124 caches into others | yes |
+| `page_alloc.shuffle=1` | Free pages handed out in an order nobody can predict | yes |
+| `randomize_kstack_offset=on`, `hardened_usercopy=1` | A system call's stack at an offset of its own each time; a copy between a program and the kernel checked against the bounds of its object. Debian's defaults, which the kernel reports nowhere | no — nothing reports them |
+| `vsyscall=none` | No page of code at the same address in every process. Debian's default | yes |
+| `iommu.passthrough=0`, `iommu.strict=1` | What a device reads and writes goes through the IOMMU, and a mapping taken back is gone at once rather than at the next batch. The first is Debian's default | both |
+| `proc_mem.force_override=never` | Nothing writes through `/proc/<pid>/mem` to what a process mapped read-only — a debugger's privilege, and a way past a process's protection of its own code. Debian's kernel lets root do it | yes |
+| `kfence.sample_interval=100` | A sample of the kernel's allocations watched for a write past their end and a use after they were freed, cheaply enough for a machine in use | yes |
+
+Five of them are Debian's defaults already, and written out as the writable
+layer's share is: a value somebody can read in the image they hold is worth
+more than one they have to look up, and a Debian kernel whose default moved
+does not move the image. What the rest cost is
+[measurement 0063](../measurements/0063-the-kernels-command-line.md).
 
 ### The blocklist
 
@@ -87,7 +116,7 @@ that is where the thing they are about is decided:
 
 | Promise | Kept by |
 | --- | --- |
-| Only signed modules load: `lockdown=integrity` and `module.sig_enforce=1` | The delivery step, because the kernel command line is part of the [UKI](../output/uki.md) |
+| [The kernel's command line](#the-kernels-command-line): only signed modules load, memory is wiped, and the rest | The delivery step, because the kernel command line is part of the [UKI](../output/uki.md) |
 | No daily `apt` run and no daily `dpkg` backup | The [package module](apt.md), after every install ([what a package arranges](../build/modules.md#what-a-package-arranges-that-this-machine-cannot-do)) |
 | No private key material in the image | The look through the finished tree before anything is packed ([what the finished image may not carry](../build/modules.md#what-the-finished-image-may-not-carry)) |
 | Debian's daemons run confined | The module that enables each, with a drop-in [`systemd-unit`](systemd-unit.md) writes: [dnsmasq](dnsmasq.md#hardening), [NetworkManager](networkmanager.md#hardening), [chrony](time.md#hardening) |
@@ -143,38 +172,72 @@ part of it:
 
 ## Cut to atomos
 
-**Checked:** 2026-10-17
+**Checked:** 2026-10-23
 
 What was read:
 
 - the [CIS Debian Linux 13 Benchmark](https://www.cisecurity.org/benchmark/debian_linux)
   1.0.0, sections 1.5 (process hardening) and 3.3 (network parameters), read
   through [ansible-lockdown's DEBIAN13-CIS](https://github.com/ansible-lockdown/DEBIAN13-CIS);
-- the Kernel Self-Protection Project's [recommended settings](https://kspp.github.io/Recommended_Settings);
+- the Kernel Self-Protection Project's [recommended settings](https://kspp.github.io/Recommended_Settings),
+  its `sysctl`s and its kernel command line, against Debian 13's kernel
+  6.12.113 and the configuration it is built with;
 - the kernel's own [`sysctl` documentation](https://docs.kernel.org/admin-guide/sysctl/kernel.html)
+  and [parameters](https://docs.kernel.org/admin-guide/kernel-parameters.html)
   for what each value means on Debian's 6.12.
 
-What was decided: the table above, every line with its reason; what it costs
-and what it changed on a running machine is [measurement 0041](../measurements/0041-kernel.md).
+What was decided: the tables above, every line with its reason; what the
+settings cost and what they changed on a running machine is
+[measurement 0041](../measurements/0041-kernel.md), the command line's
+[measurement 0063](../measurements/0063-the-kernels-command-line.md).
 
 Not taken, each with its reason:
 
-- **`kernel.unprivileged_userns_clone=0`**: the kiosk's browser confines every
-  page in user namespaces of its own, and systemd's `PrivateUsers=` needs them.
+- **`kernel.unprivileged_userns_clone=0`**, **`user.max_user_namespaces=0`**:
+  the kiosk's browser confines every page in user namespaces of its own,
+  systemd's `PrivateUsers=` needs them, and so does a container that runs
+  as an account.
 - **Locking module loading** (`kernel.modules_disabled`): hot-plug has to work;
   what is enforced instead is that only a signed module loads (§12, Q-064).
 - **`kernel.yama.ptrace_scope=3`**, which no reboot undoes: `2` gives root the
   debugger when it needs one.
+- **`pti=on`**: page tables isolated on a processor the kernel knows Meltdown
+  does not reach, which doubled what a system call costs in 0063; on one it
+  does reach, the kernel isolates them itself. The owner's to decide (Q-267).
+- **`nosmt`, `mitigations=auto,nosmt`**: half of every processor's threads
+  switched off against attacks between two programs sharing a core. The
+  owner's to decide (Q-267).
+- **`ia32_emulation=0`**: no 32-bit program runs at all, which a container's
+  image may still be. The owner's to decide (Q-267).
+- **`kernel.oops_limit=1`, `kernel.warn_limit=1`**: the machine stops at the
+  kernel's first oops or warning, rather than running on with a kernel that
+  may be under attack — or only buggy. The owner's to decide (Q-267).
+- **`slub_debug=FZ`, `page_poison=1`**: the second is what wiped freed pages
+  before `init_on_free`, which does it; the first checks every one of the
+  kernel's objects on every free, what `kfence` samples cheaply instead.
+- **`hash_pointers=always`**: Linux 6.17's, and Debian 13's kernel is 6.12;
+  `kernel.kptr_restrict=2` hides the pointers it would hash.
+- **`cfi=kcfi`**: control-flow integrity for a kernel built with Clang, and
+  Debian builds its kernel with GCC.
+- **`vdso32=0`**: against a 32-bit vDSO at a fixed address, which only
+  `COMPAT_VDSO` makes, and Debian's kernel is built without it.
 
 ## Tests
 
 | Claim | Level | What is asked | What it proves |
 | --- | --- | --- | --- |
-| `hardening:syncookies`, `rp_filter/…`, `arp_filter/…`, `redirects/accept`, `redirects/send`, `source_route`, `martians`, `martians/default`, `icmp/…`, `aslr`, `kptr`, `dmesg`, `ipv6/…`, `ptrace`, `core_dumps`, `core_dumps/setuid`, `ldisc_autoload`, `kexec`, `sysrq`, `bpf/…`, `perf`, `protected/…` | L3 | `sysctl -n <key>` on the running machine | The kernel is running with the value, not only a file asking for it. Twenty-eight claims, one per key marked claimed above |
+| `hardening:syncookies`, `rp_filter/…`, `arp_filter/…`, `redirects/accept`, `redirects/send`, `source_route`, `martians`, `martians/default`, `icmp/…`, `aslr`, `kptr`, `dmesg`, `ipv6/…`, `ptrace`, `core_dumps`, `core_dumps/setuid`, `ldisc_autoload`, `kexec`, `sysrq`, `bpf/…`, `perf`, `protected/…`, `tiocsti`, `userfaultfd` | L3 | `sysctl -n <key>` on the running machine | The kernel is running with the value, not only a file asking for it. Thirty-two claims, one per key marked claimed above |
 | `hardening:redirects/accept/everywhere`, `redirects/send/everywhere`, `redirects/secure/everywhere` | L3 | `sysctl --all --pattern` over every interface's value says no `= 1` | No interface accepts, sends or trusts a redirect — `lo` and the card included, which `all` alone left at `1` |
 | `hardening:ip_forward` | L3 | `sysctl -n net.ipv4.ip_forward` is `1` with a provider network and `0` without | Forwarding follows the role — the negative half is the one that catches a router nobody asked for |
 | `hardening:modules/signed_only` | L2 | `/sys/module/module/parameters/sig_enforce` says `Y` | The kernel enforces module signatures |
 | `hardening:modules/lockdown` | L2 | `/sys/kernel/security/lockdown` brackets `[integrity]` | The kernel is in integrity lockdown |
+| `hardening:kernel/init_on_alloc`, `kernel/init_on_free` | L2 | This boot's kernel log, `journalctl --dmesg --boot`, says `heap alloc:on` and `heap free:on` after `mem auto-init:` | The kernel wipes memory both ways — said by the kernel as it set itself up, which a word it did not understand would not make it say. None of the command line's claims reads `/proc/cmdline`, which keeps such a word as faithfully as any other |
+| `hardening:kernel/slab_nomerge` | L3 | `find /sys/kernel/slab -maxdepth 1 -type l` finds no link | No cache was merged into another: a merged one is a link to the one it went into |
+| `hardening:kernel/page_alloc_shuffle` | L2 | `/sys/module/page_alloc/parameters/shuffle` is `Y` | The kernel shuffles its free pages |
+| `hardening:kernel/vsyscall` | L3 | A process's map, `cat /proc/self/maps`, has no `[vsyscall]` | No page of code at a fixed address |
+| `hardening:kernel/iommu_translated`, `kernel/iommu_strict` | L2 | This boot's kernel log says `Default domain type: Translated` and `TLB invalidation policy: strict mode` | Devices go through the IOMMU, and what is taken back from them is gone at once |
+| `hardening:kernel/proc_mem` | L3 | `dd` writes one byte through its shell's `/proc/$$/mem` into the first page the shell mapped read-only, and says `Input/output error` | A forced write is refused — which Debian's own kernel lets through |
+| `hardening:kernel/kfence` | L2 | `/sys/module/kfence/parameters/sample_interval` is `100` | KFENCE samples. The one word a running machine can change, so the one with a breaker: sampling stopped, and started again |
 | `hardening:blocked/protocols`, `/firewire`, `/filesystems`, `/test_drivers` | L2 | `modprobe --dry-run --verbose` for `dccp`, `firewire-core`, `hfsplus`, `vivid` says `install /bin/false` | Each category is closed. One module per category, because the claim is about the category; the oracle below checks every name |
 | `hardening:blocked/not_squashfs` | L2 | `modprobe --showconfig` works and has no `install` or `blacklist` line for `squashfs`. Not a dry run: for a loaded module — and the root filesystem is a squashfs — that prints nothing whatever is configured | The image stays mountable |
 | `hardening:not_periodic/apt-daily.timer`, `apt-daily-upgrade.timer`, `dpkg-db-backup.timer` | L3 | `systemctl is-enabled <unit>` says `disabled` | Nothing periodic tries to administer a machine that is updated by being replaced |

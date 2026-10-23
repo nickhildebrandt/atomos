@@ -211,11 +211,16 @@ fn a_test_image_is_the_shipped_image_with_a_serial_line() {
     assert!(tested.contains(" console=ttyS0"));
 
     // Both images refuse unsigned modules, which is what replaced locking
-    // module loading after boot (§12, Q-064). A test image that did not would
-    // be a test of a different machine.
+    // module loading after boot (§12, Q-064), and carry every other word that
+    // hardens the kernel. A test image that did not would be a test of a
+    // different machine.
     for image in [&shipped, &tested] {
-        assert!(image.contains("lockdown=integrity"), "{image}");
-        assert!(image.contains("module.sig_enforce=1"), "{image}");
+        let words: Vec<&str> = image.split(' ').collect();
+        assert!(words.contains(&"lockdown=integrity"), "{image}");
+        assert!(words.contains(&"module.sig_enforce=1"), "{image}");
+        for word in atomos_config::expectations::KERNEL_COMMAND_LINE {
+            assert!(words.contains(word), "{word} is missing: {image}");
+        }
     }
     assert!(
         tested.contains("forward_to_console"),

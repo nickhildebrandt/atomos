@@ -83,6 +83,58 @@ const ALWAYS: &[(&str, &str, &str)] = &[
     ("perf", "kernel.perf_event_paranoid", "3"),
     ("protected/fifos", "fs.protected_fifos", "2"),
     ("protected/regular", "fs.protected_regular", "2"),
+    // Debian's or systemd's own values, said so that they are checked (the
+    // Kernel Self-Protection Project's, measurement 0063).
+    ("protected/symlinks", "fs.protected_symlinks", "1"),
+    ("protected/hardlinks", "fs.protected_hardlinks", "1"),
+    ("tiocsti", "dev.tty.legacy_tiocsti", "0"),
+    ("userfaultfd", "vm.unprivileged_userfaultfd", "0"),
+];
+
+/// What the kernel's command line hardens, word by word: the two that decide
+/// which modules load (§12), and of the rest the Kernel Self-Protection
+/// Project recommends, what an atomos machine can afford (measurement 0063).
+/// One list: the delivery step writes it into every image, and a claim asks
+/// the running kernel whether it took each word.
+///
+/// Five are Debian's defaults already, written out as the writable layer's
+/// share is: a value somebody can read in the image they hold is worth more
+/// than one they have to look up, and a Debian kernel whose default moved
+/// does not move the image.
+pub const KERNEL_COMMAND_LINE: &[&str] = &[
+    // Only a signed module loads (§12, Q-064): the kernel's own policy for
+    // it, and the one place it reports that back.
+    "lockdown=integrity",
+    "module.sig_enforce=1",
+    // Memory is wiped as it is handed out and as it is given back: what a
+    // freed page held is not there for whoever is given it next. Debian
+    // wipes it as it is handed out already.
+    "init_on_alloc=1",
+    "init_on_free=1",
+    // Every kind of object in a cache of its own: an overflow in one cannot
+    // reach another that only happened to be the same size.
+    "slab_nomerge",
+    // Free pages handed out in an order nobody can predict.
+    "page_alloc.shuffle=1",
+    // Debian's defaults that the kernel reports nowhere, so that no claim
+    // asks: a system call's stack starts at an offset of its own each time,
+    // and what is copied between a program and the kernel is checked against
+    // the bounds of the object it is copied from or to.
+    "randomize_kstack_offset=on",
+    "hardened_usercopy=1",
+    // No page of code at the same address in every process; Debian's default.
+    "vsyscall=none",
+    // What a device reads and writes goes through the IOMMU, and a mapping
+    // taken back is gone at once rather than at the next batch.
+    "iommu.passthrough=0",
+    "iommu.strict=1",
+    // Nothing writes through `/proc/<pid>/mem` to what a process mapped
+    // read-only -- a debugger's privilege, and a way past a process's own
+    // protection of its code.
+    "proc_mem.force_override=never",
+    // A sample of allocations watched for a write past their end and a use
+    // after they were freed, cheaply enough for a machine in use.
+    "kfence.sample_interval=100",
 ];
 
 /// The most `systemd-analyze security` may score the resolver at, in tenths:
@@ -468,6 +520,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     });
 
     out.extend(modules());
+    out.extend(command_line());
 
     out.extend(confinement(config));
     every_daemon(&mut out);
@@ -619,6 +672,122 @@ fn modules() -> Vec<Expectation> {
     });
     out
 }
+
+/// Whether the running kernel took each word of [`KERNEL_COMMAND_LINE`]
+/// beyond the two [`modules`] asks: asked of what it reports, what it said as
+/// it booted or what it does -- never of `/proc/cmdline`, which holds a word
+/// the kernel did not understand as faithfully as one it did.
+fn command_line() -> Vec<Expectation> {
+    let claim = |facet: &str, level, check| Expectation {
+        breaker: Breaker::Unbreakable(
+            "a word of the kernel's command line, read once as it boots: only another boot \
+             changes it",
+        ),
+        id: format!("hardening:kernel/{facet}"),
+        level,
+        origin: Origin::defaulted("hardening"),
+        check,
+    };
+    let reports = |path: &str, content: &str| Check::FileEquals {
+        path: path.to_owned(),
+        content: content.to_owned(),
+    };
+    let said = |start: &str, needle: &str| Check::CommandOutputContains {
+        argv: vec![
+            "journalctl".to_owned(),
+            "--dmesg".to_owned(),
+            "--boot".to_owned(),
+            "--output=cat".to_owned(),
+            format!("--grep=^{start}"),
+        ],
+        needle: needle.to_owned(),
+    };
+    let mut out = vec![
+        claim(
+            "init_on_alloc",
+            Level::Two,
+            said("mem auto-init: ", "heap alloc:on"),
+        ),
+        claim(
+            "init_on_free",
+            Level::Two,
+            said("mem auto-init: ", "heap free:on"),
+        ),
+        // A cache merged into another is a link in the slab directory to the
+        // one it was merged into: 124 of them on Debian's kernel as it boots.
+        claim(
+            "slab_nomerge",
+            Level::Three,
+            Check::CommandOutputExcludes {
+                argv: vec![
+                    "find".to_owned(),
+                    "/sys/kernel/slab".to_owned(),
+                    "-maxdepth".to_owned(),
+                    "1".to_owned(),
+                    "-type".to_owned(),
+                    "l".to_owned(),
+                ],
+                needle: "/sys/kernel/slab/".to_owned(),
+            },
+        ),
+        claim(
+            "page_alloc_shuffle",
+            Level::Two,
+            reports("/sys/module/page_alloc/parameters/shuffle", "Y"),
+        ),
+        claim(
+            "vsyscall",
+            Level::Three,
+            Check::CommandOutputExcludes {
+                argv: vec!["cat".to_owned(), "/proc/self/maps".to_owned()],
+                needle: "[vsyscall]".to_owned(),
+            },
+        ),
+        claim(
+            "iommu_translated",
+            Level::Two,
+            said("iommu: Default domain type: ", "Translated"),
+        ),
+        claim(
+            "iommu_strict",
+            Level::Two,
+            said("iommu: DMA domain TLB invalidation policy: ", "strict mode"),
+        ),
+        // `dd` writes one byte through its shell's memory file into the first
+        // page the shell mapped read-only -- its program's header -- which
+        // only a forced write reaches. The kernel refuses it as an I/O error;
+        // Debian's own kernel lets it through.
+        claim(
+            "proc_mem",
+            Level::Three,
+            Check::CommandOutputContains {
+                argv: vec![
+                    "sh".to_owned(),
+                    "-c".to_owned(),
+                    "line=$(grep -m1 ' r--p ' /proc/$$/maps) && printf '\\0' | LC_ALL=C dd \
+                     of=/proc/$$/mem bs=1 seek=$((0x${line%%-*})) conv=notrunc status=none 2>&1"
+                        .to_owned(),
+                ],
+                needle: "Input/output error".to_owned(),
+            },
+        ),
+    ];
+    // The one a running machine can change: sampling stopped, and started
+    // again.
+    let interval = "/sys/module/kfence/parameters/sample_interval";
+    out.push(Expectation {
+        breaker: Breaker::Commands {
+            breaks: format!("echo 0 > {interval}"),
+            mends: format!("echo {KFENCE_INTERVAL} > {interval}"),
+        },
+        ..claim("kfence", Level::Two, reports(interval, KFENCE_INTERVAL))
+    });
+    out
+}
+
+/// How often KFENCE samples an allocation, in milliseconds: the word of
+/// [`KERNEL_COMMAND_LINE`] a breaker sets back.
+const KFENCE_INTERVAL: &str = "100";
 
 /// What `modprobe` would do for a module, without doing it.
 fn modprobe(module: &str) -> Vec<String> {
