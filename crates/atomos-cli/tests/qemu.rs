@@ -947,6 +947,7 @@ fn broken_again(file: &Path, beside: &[&Path], at: &Path) {
             atomos_engine::deliver::TestParts {
                 shadow: None,
                 breaking: true,
+                aired: &[],
             },
         )
         .unwrap_or_else(|why| panic!("the image made from it to break it: {why}")),
@@ -1705,6 +1706,71 @@ fn the_same_configuration_built_twice_is_the_same_image() {
         sbom
     };
     assert_eq!(sbom(&first), sbom(&second));
+}
+
+/// A machine on a wire that joins a WLAN too, with a radio and a sound
+/// card: the drivers module's scenario.
+const RADIO_CONFIGURATION: &str = "tests/fixtures/radio.atomos.yaml";
+
+#[test]
+fn a_machine_joins_its_wlan_through_an_access_point_the_test_stands_for() {
+    // The radio fixture as `atomos test` tests it: its WLAN's access point
+    // stood for on the kernel's simulated radios, bridged to a wire the
+    // prober stands on the network at, letting in with the passphrase the
+    // vault holds -- which the keyring hands NetworkManager -- and the
+    // radio's supplicant confined. Booted twice, the second time to break
+    // what it claims, and disturbed: a cable pulled on the WLAN's wire is the
+    // access point's uplink gone.
+    let at = workspace("radio");
+    let configuration = at.join("radio.atomos.yaml");
+    std::fs::copy(RADIO_CONFIGURATION, &configuration).expect("the fixture");
+    let named = configuration.as_os_str();
+    atomos_typed(
+        &["vault".as_ref(), "init".as_ref(), named],
+        &[PASSPHRASE, PASSPHRASE],
+    );
+    atomos_typed(
+        &[
+            "vault".as_ref(),
+            "set".as_ref(),
+            named,
+            "shop_wifi".as_ref(),
+        ],
+        &[PASSPHRASE, "the shop floor's passphrase"],
+    );
+    // The world's resolvers gone are the containers' router's to disturb:
+    // the same to every machine. Its cables, its DHCP, a reset and a reboot
+    // are the WLAN's own here.
+    let (said, passed) = atomos_test_told(
+        &configuration,
+        &at,
+        &["--yes", "--break", "--leave-out", "dns"],
+        &[PASSPHRASE],
+    );
+    assert!(passed, "the claims did not all hold:\n{said}");
+    assert!(said.contains("Breaking passed"), "{said}");
+    assert!(said.contains("Disturbing passed"), "{said}");
+    assert!(
+        said.contains("from inside, by its daemon, and from its 2 networks"),
+        "{said}"
+    );
+    assert!(said.contains("Not asked  0"), "{said}");
+    // On its radio, as it ships; joined with the vault's passphrase; its
+    // supplicant confined; told its country; and asked from the WLAN as
+    // from any network.
+    for claim in [
+        "networks:on_port/shop",
+        "networks:up/shop",
+        "networks:secret_from_vault/shop",
+        "hardening:confined/wpa_supplicant.service",
+        "drivers:wifi/country",
+        "ssh:closed/shop",
+    ] {
+        assert!(
+            said.contains(&format!("\u{2713} {claim} [")),
+            "{claim} did not hold:\n{said}"
+        );
+    }
 }
 
 /// A virtual machine that opens its vault from its hypervisor.
@@ -3757,6 +3823,7 @@ fn every_claim_the_flagship_makes_fails_when_broken() {
         atomos_engine::deliver::TestParts {
             shadow: None,
             breaking: true,
+            aired: &[],
         },
     )
     .unwrap_or_else(|why| panic!("the image made from it for a test: {why}"));

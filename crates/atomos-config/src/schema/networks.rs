@@ -335,6 +335,8 @@ fn validate_name(path: &str, name: &Spanned<String>) -> Result<(), ConfigError> 
 
 /// A port, and whether the network is tagged on it: the two together or
 /// neither, and a port written as a socket or the name of a declared bond.
+/// A WLAN's port is its radio, which carries the one network and no tag, so
+/// it says nothing about tagging and is no bond.
 fn validate_port(
     path: &str,
     network: &Network,
@@ -353,6 +355,35 @@ fn validate_port(
             }
             .at()
         };
+    if network.wlan.is_some() {
+        if let Some(tagged) = network.tagged.as_ref().filter(|tagged| tagged.value) {
+            return Err(refused(
+                at(tagged),
+                "networks.tagged",
+                "a WLAN tagged",
+                "no `tagged` on a WLAN",
+                "true".to_owned(),
+                "a radio joins one network and carries it untagged: leave `tagged` out",
+            ));
+        }
+        return match &network.port {
+            Some(port)
+                if !super::bonds::is_hardware_address(&port.value)
+                    && !super::bonds::is_pci_path(&port.value) =>
+            {
+                Err(refused(
+                    at(port),
+                    "networks.port",
+                    "a WLAN on what is not a radio's socket",
+                    super::bonds::A_SOCKET,
+                    format!("{:?}", port.value),
+                    "a WLAN's port is its radio: the card's hardware address, or its slot as \
+                     ID_PATH -- a bond carries wires, not radios",
+                ))
+            }
+            _ => Ok(()),
+        };
+    }
     match (&network.port, &network.tagged) {
         (None, None) => Ok(()),
         (None, Some(tagged)) => Err(refused(

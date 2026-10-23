@@ -88,3 +88,4 @@ committed because of its size, say precisely how to regenerate it.
 | [0061](0061-weeks-in-minutes.md) | How fast does a machine's virtual time pass under QEMU's icount, idle -- can the long run's weeks pass that way in minutes? |
 | [0062](0062-mutants-of-the-core.md) | What does trying every mutant of the core cost a night, and how many survive the tests as they are? |
 | [0063](0063-the-kernels-command-line.md) | Which of the Kernel Self-Protection Project's command line words change a running atomos machine, and what does each cost a program, the network and the boot? |
+| [0064](0064-a-radio-of-its-own.md) | Can a test stand for a WLAN's access point on simulated radios faithfully enough to ask everything a wired network is asked, and what does confining wpa_supplicant cost? |

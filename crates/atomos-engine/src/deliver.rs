@@ -661,6 +661,153 @@ pub struct TestParts<'a> {
     /// Whether the daemon, once it has asked every claim, breaks each it can
     /// and asks again (Q-230): `atomos.break` on the command line.
     pub breaking: bool,
+    /// The WLANs the image joins, whose access points the test stands for.
+    pub aired: &'a [Aired<'a>],
+}
+
+/// A WLAN the image joins, as the test stands for its access point: a
+/// simulated radio of the test's own, in a network namespace of its own,
+/// beside the radio the machine is given -- both the kernel's
+/// `mac80211_hwsim`, which shares one air between them -- bridged to a wire
+/// the prober stands on the network at.
+#[derive(Clone, Copy)]
+pub struct Aired<'a> {
+    /// The network, by its name: what the machine's radio is called.
+    pub network: &'a str,
+    /// The radio the image binds the network to, by its hardware address,
+    /// which the machine's simulated one is given; none where it is bound
+    /// by its slot or by nothing, and is only named.
+    pub port: Option<&'a str>,
+    /// The name the access point broadcasts.
+    pub ssid: &'a str,
+    /// What it lets in with: the passphrase the test's copy of the vault
+    /// holds for the network.
+    pub passphrase: &'a str,
+    /// The hardware address of the card the test gives the machine for the
+    /// access point's wire, which the access point takes for its own.
+    pub wire: &'a str,
+}
+
+impl std::fmt::Debug for Aired<'_> {
+    /// Without the passphrase, which is a secret wherever it is printed.
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("Aired")
+            .field("network", &self.network)
+            .field("port", &self.port)
+            .field("ssid", &self.ssid)
+            .field("wire", &self.wire)
+            .finish_non_exhaustive()
+    }
+}
+
+/// Where the test's layer lists the access points the daemon stands for, a
+/// line each: the network, the name it broadcasts, the passphrase and the
+/// card of its wire, apart by tabs and escaped as the world's fields are.
+/// Root's alone: it holds the passphrases.
+const TEST_RADIOS: &str = "/usr/lib/atomos/test-radios";
+
+/// The unit that stands the access points up before NetworkManager looks
+/// for them.
+const RADIOS_UNIT: &str = "/etc/systemd/system/atomos-test-radios.service";
+
+/// The hardware address `mac80211_hwsim` gives its `index`th radio, which
+/// is how the test tells its radios apart: the machine's first, the
+/// access points' after them.
+#[must_use]
+pub fn simulated_radio(index: usize) -> String {
+    format!(
+        "02:00:00:{:02x}:{:02x}:00",
+        (index >> 8) & 0xff,
+        index & 0xff
+    )
+}
+
+/// What the test's layer holds for the access points it stands for, by
+/// path: the kernel told to load `mac80211_hwsim` with two radios a
+/// network, the machine's named for its networks -- and given the hardware
+/// address each is bound to -- the list the daemon reads, and the unit that
+/// has it stand them up. Nothing where the image joins no WLAN.
+fn radios(aired: &[Aired<'_>]) -> Vec<(String, u32, Content)> {
+    use atomos_config::expectations::wire::escape;
+    use std::fmt::Write as _;
+    if aired.is_empty() {
+        return Vec::new();
+    }
+    let file =
+        |path: &str, mode, text: String| (path.to_owned(), mode, Content::File(text.into_bytes()));
+    let mut out = vec![
+        file(
+            "/etc/modules-load.d/atomos-test-radios.conf",
+            0o644,
+            "# Written by atomos for a test: the simulated radios the test stands for\n\
+             # the image's WLANs on.\nmac80211_hwsim\n"
+                .to_owned(),
+        ),
+        file(
+            "/etc/modprobe.d/atomos-test-radios.conf",
+            0o644,
+            format!(
+                "# Written by atomos for a test: a radio for each WLAN the machine joins,\n\
+                 # and one for its access point.\noptions mac80211_hwsim radios={}\n",
+                aired.len() * 2
+            ),
+        ),
+    ];
+    let mut listed = String::new();
+    for (index, network) in aired.iter().enumerate() {
+        let given = network
+            .port
+            .map(|port| format!("MACAddressPolicy=none\nMACAddress={port}\n"))
+            .unwrap_or_default();
+        out.push(file(
+            &format!("/etc/systemd/network/05-atomos-test-radio-{index}.link"),
+            0o644,
+            format!(
+                "# Written by atomos for a test: the simulated radio that is the WLAN\n\
+                 # {name}'s, ahead of the image's own file for the card it stands for.\n\
+                 [Match]\nMACAddress={radio}\n\n[Link]\nName={name}\n{given}",
+                name = network.network,
+                radio = simulated_radio(index),
+            ),
+        ));
+        let _ = writeln!(
+            listed,
+            "{}\t{}\t{}\t{}",
+            escape(network.network),
+            escape(network.ssid),
+            escape(network.passphrase),
+            escape(network.wire)
+        );
+    }
+    out.push(file(TEST_RADIOS, 0o600, listed));
+    out.push(file(
+        RADIOS_UNIT,
+        0o644,
+        format!(
+            "[Unit]\n\
+             Description=Stand for the access points of the WLANs this image joins\n\
+             Documentation=file:///usr/share/doc/atomos/testd.md\n\
+             After=systemd-modules-load.service systemd-udevd.service\n\
+             Before=NetworkManager.service wpa_supplicant.service\n\
+             \n\
+             [Service]\n\
+             Type=oneshot\n\
+             RemainAfterExit=yes\n\
+             StandardOutput=journal+console\n\
+             StandardError=journal+console\n\
+             ExecStart={DAEMON} air {TEST_RADIOS}\n\
+             \n\
+             [Install]\n\
+             WantedBy=multi-user.target\n"
+        ),
+    ));
+    out.push((
+        "/etc/systemd/system/multi-user.target.wants/atomos-test-radios.service".to_owned(),
+        0o777,
+        Content::Symlink(RADIOS_UNIT.to_owned()),
+    ));
+    out
 }
 
 /// Start the file a machine is started from: everything in it but the root
@@ -926,6 +1073,7 @@ fn test_layer(
     testd: &[u8],
     testable: Testable<'_>,
     shadow: Option<&str>,
+    aired: &[Aired<'_>],
 ) -> Result<Initramfs, Error> {
     let unit = format!(
         "[Unit]\n\
@@ -1011,6 +1159,9 @@ fn test_layer(
             Content::File(shadow.as_bytes().to_vec()),
         )?;
     }
+    for (path, mode, content) in radios(aired) {
+        layer.add(&format!("{TEST_LAYER}{path}"), mode, content)?;
+    }
     Ok(layer)
 }
 
@@ -1025,8 +1176,9 @@ fn test_layer(
 /// Unsigned: a test image is no machine's, and the signature of the one it
 /// was made from covers bytes it no longer has.
 ///
-/// With `parts`, what a test stands in for: a copy of the vault, and whether
-/// the daemon breaks what it asked.
+/// With `parts`, what a test stands in for: a copy of the vault, the access
+/// points of the WLANs the image joins, and whether the daemon breaks what it
+/// asked.
 ///
 /// # Errors
 ///
@@ -1060,6 +1212,7 @@ pub fn tested(shipped: &[u8], testd: &[u8], parts: TestParts<'_>) -> Result<Vec<
             breakers: breakers.unwrap_or_default(),
         },
         parts.shadow,
+        parts.aired,
     )?;
     // In the order a build lays them out in: the test image differs from the
     // one it was made from in the command line and the archive after the

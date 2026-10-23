@@ -113,6 +113,74 @@ pub(crate) fn wires(bindings: &[Binding]) -> Result<Vec<Wire>, String> {
     Ok(wires)
 }
 
+/// A WLAN the image joins, as the test stands for its access point.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Aerial {
+    pub(crate) radio: atomos_config::expectations::wire::Radio,
+    /// The hardware address of the radio the image binds the network to,
+    /// which the machine's simulated radio takes on, so that the machine is
+    /// bound as it ships.
+    pub(crate) port: String,
+    /// The card the test gives the machine for the access point's wire.
+    pub(crate) wire: String,
+}
+
+/// The WLANs `radios` names, each with a wire of its own added to `wires`:
+/// from a card of the test's in the machine, which the access point the
+/// test stands for bridges its radio to, to the prober, which stands on the
+/// network there as on any wire.
+///
+/// # Errors
+///
+/// A WLAN bound to nothing, as a wired network bound to nothing is, or to a
+/// slot, which a simulated radio sits in none of.
+pub(crate) fn radios(
+    radios: &[atomos_config::expectations::wire::Radio],
+    bindings: &[Binding],
+    wires: &mut Vec<Wire>,
+) -> Result<Vec<Aerial>, String> {
+    let mut taken: Vec<String> = wires
+        .iter()
+        .flat_map(|wire| [wire.card.clone(), wire.prober.clone()])
+        .collect();
+    radios
+        .iter()
+        .map(|radio| {
+            let network = &radio.network;
+            let port = bindings
+                .iter()
+                .find(|binding| &binding.network == network)
+                .and_then(|binding| binding.socket.clone())
+                .ok_or_else(|| {
+                    format!(
+                        "the WLAN {network} is bound to no radio, so the image does not know \
+                         which one it joins on: build it with --settings for this machine, or \
+                         name the network's port in the configuration"
+                    )
+                })?;
+            if !hardware(&port) {
+                return Err(format!(
+                    "the WLAN {network} is bound to {port}: the test stands for its radio \
+                     with a simulated one, which sits in no slot -- bind the network by its \
+                     radio's hardware address to test it"
+                ));
+            }
+            let wire = fresh(&mut taken, 0xa2);
+            wires.push(Wire {
+                placed: Placed::Anywhere,
+                card: wire.clone(),
+                prober: fresh(&mut taken, 0xa1),
+                carries: vec![(network.clone(), false)],
+            });
+            Ok(Aerial {
+                radio: radio.clone(),
+                port,
+                wire,
+            })
+        })
+        .collect()
+}
+
 /// The slot the image's disk goes in: the first one no card is bound to.
 /// QEMU would otherwise put it in the first free slot when it reaches it,
 /// which may be one a card is bound to and has not been put in yet.
@@ -268,7 +336,8 @@ mod tests {
     use atomos_config::expectations::wire::Binding;
 
     use super::{
-        Placed, World, disk_slot, for_the_prober, memory, networks, start_slot, wires, world,
+        Placed, World, disk_slot, for_the_prober, memory, networks, radios, start_slot, wires,
+        world,
     };
 
     fn bound(network: &str, socket: Option<&str>, tagged: bool) -> Binding {
@@ -295,6 +364,50 @@ mod tests {
             for_the_prober(&wires),
             "uplink\t52:54:00:a1:00:00\tuntagged\nprivate\t52:54:00:a1:00:01\ttagged\n"
         );
+    }
+
+    #[test]
+    fn a_wlan_gets_a_wire_of_its_own_from_the_access_point_the_test_stands_for() {
+        // The machine's card on it is the access point's, which bridges the
+        // air to the prober: anywhere, and with addresses no other card has.
+        let mut wired = wires(&[bound("office", Some("pci-0000:00:10.0"), false)]).expect("wired");
+        let shop = atomos_config::expectations::wire::Radio {
+            network: "shop".to_owned(),
+            ssid: "Shop Floor".to_owned(),
+            entry: "shop_wifi".to_owned(),
+        };
+        let aired = radios(
+            std::slice::from_ref(&shop),
+            &[bound("shop", Some("3c:22:fb:5a:10:01"), false)],
+            &mut wired,
+        )
+        .expect("aired");
+        assert_eq!(aired[0].port, "3c:22:fb:5a:10:01");
+        assert_eq!(aired[0].wire, "52:54:00:a2:00:00");
+        assert_eq!(wired.len(), 2);
+        assert_eq!(wired[1].placed, Placed::Anywhere);
+        assert_eq!(wired[1].card, aired[0].wire);
+        assert_eq!(wired[1].carries, [("shop".to_owned(), false)]);
+        assert_ne!(
+            wired[1].prober, wired[0].prober,
+            "a card of the prober's own"
+        );
+
+        // Bound to nothing, or to a slot, a radio cannot be stood for.
+        for (socket, why) in [
+            (None, "bound to no radio"),
+            (Some("pci-0000:00:14.3"), "sits in no slot"),
+        ] {
+            let mut wired = Vec::new();
+            let refused = radios(
+                std::slice::from_ref(&shop),
+                &[bound("shop", socket, false)],
+                &mut wired,
+            )
+            .expect_err("refused");
+            assert!(refused.contains(why), "{refused}");
+            assert!(wired.is_empty(), "no wire for what is refused");
+        }
     }
 
     #[test]

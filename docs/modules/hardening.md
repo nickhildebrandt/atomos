@@ -119,7 +119,7 @@ that is where the thing they are about is decided:
 | [The kernel's command line](#the-kernels-command-line): only signed modules load, memory is wiped, and the rest | The delivery step, because the kernel command line is part of the [UKI](../output/uki.md) |
 | No daily `apt` run and no daily `dpkg` backup | The [package module](apt.md), after every install ([what a package arranges](../build/modules.md#what-a-package-arranges-that-this-machine-cannot-do)) |
 | No private key material in the image | The look through the finished tree before anything is packed ([what the finished image may not carry](../build/modules.md#what-the-finished-image-may-not-carry)) |
-| Debian's daemons run confined | The module that enables each, with a drop-in [`systemd-unit`](systemd-unit.md) writes: [dnsmasq](dnsmasq.md#hardening), [NetworkManager](networkmanager.md#hardening), [chrony](time.md#hardening) |
+| Debian's daemons run confined | The module that enables each, with a drop-in [`systemd-unit`](systemd-unit.md) writes: [dnsmasq](dnsmasq.md#hardening), [NetworkManager](networkmanager.md#hardening), [chrony](time.md#hardening), and `wpa_supplicant`, which [`drivers`](drivers.md#hardening) brings with `wifi` |
 
 ## Declared ports
 
@@ -154,12 +154,7 @@ part of it:
   dispatcher, which runs whatever scripts packages give it and exits; its
   privileged helper, which ships confined; the service manager logind
   starts beside a session that holds the screen — the kiosk's — which runs as
-  that account and has nothing to run; and **`wpa_supplicant`**, on a machine
-  with `wifi` among its drivers, which is a gap rather than a reason: it should
-  have a drop-in like NetworkManager's, and has none yet because no machine the
-  acceptance tests boot has a radio to prove one against. Two radios of the
-  kernel's `mac80211_hwsim` and an access point on one of them would be that
-  machine. A oneshot — `nftables`, the
+  that account and has nothing to run. A oneshot — `nftables`, the
   keyboard and console set-up, waiting for the network — needs no entry: it
   has finished before anything could reach it. Every other running service is
   confined, and the running machine is asked.
@@ -241,7 +236,7 @@ Not taken, each with its reason:
 | `hardening:blocked/protocols`, `/firewire`, `/filesystems`, `/test_drivers` | L2 | `modprobe --dry-run --verbose` for `dccp`, `firewire-core`, `hfsplus`, `vivid` says `install /bin/false` | Each category is closed. One module per category, because the claim is about the category; the oracle below checks every name |
 | `hardening:blocked/not_squashfs` | L2 | `modprobe --showconfig` works and has no `install` or `blacklist` line for `squashfs`. Not a dry run: for a loaded module — and the root filesystem is a squashfs — that prints nothing whatever is configured | The image stays mountable |
 | `hardening:not_periodic/apt-daily.timer`, `apt-daily-upgrade.timer`, `dpkg-db-backup.timer` | L3 | `systemctl is-enabled <unit>` says `disabled` | Nothing periodic tries to administer a machine that is updated by being replaced |
-| `hardening:confined/<unit>` | L3 | `systemd-analyze security --threshold=<ceiling> <unit>` passes, for chrony on every machine, NetworkManager where there are networks, dnsmasq where one is served, and `atomos-keyring` where the vault opens at boot ([the keyring](../boot/atomos-keyring.md)) | systemd's own measure of what the daemon may do is under its ceiling on the running machine — the drop-in applied, and nothing lifted it |
+| `hardening:confined/<unit>` | L3 | `systemd-analyze security --threshold=<ceiling> <unit>` passes, for chrony on every machine, NetworkManager where there are networks, dnsmasq where one is served, `wpa_supplicant` where `wifi` is among the drivers, and `atomos-keyring` where the vault opens at boot ([the keyring](../boot/atomos-keyring.md)) | systemd's own measure of what the daemon may do is under its ceiling on the running machine — the drop-in applied, and nothing lifted it |
 | `hardening:running/<unit>` | L3 | `systemctl show --property=ActiveState <unit>` says `ActiveState=active` | It runs, confined: a measure of a unit nothing started says nothing |
 | `hardening:every_daemon_confined_or_named` | L3 | Every service `systemctl` lists as running has its unit under `/etc/systemd/system` — written by atomos, with the baseline — or atomos's hardening drop-in, or is named in `AS_SHIPPED`; the answer names every one that is none of them | A daemon a new package starts does not run unconfined unnoticed: it fails the boot until somebody confines it or writes down why not |
 | `hardening:no_private_keys` | L2 | No file under `/` begins like a private key — the host keys `sshd` made for itself on the first boot excepted | Whoever put one there, it is not on every machine built from this configuration |

@@ -30,9 +30,12 @@
 //!
 //! ## What "configured" means here
 //!
-//! Installed, and nothing written beside it. The kernel's own device matching
-//! loads the right driver when the hardware is there, and module loading is
-//! open (§12) — so there is no list of modules to load early. There used to be
+//! Installed, and nothing written beside it — but for `wifi`: the country
+//! its radio may transmit in, and the confinement of the supplicant it
+//! brings, which Debian starts as root with nothing taken from it. The
+//! kernel's own device matching loads the right driver when the hardware is
+//! there, and module loading is open (§12) — so there is no list of modules
+//! to load early. There used to be
 //! one, for the graphics categories, and its only reason was the lock that has
 //! since gone: with loading locked after boot, a driver udev had not loaded yet
 //! was a driver that never would be. With the lock gone, a written-down list
@@ -46,6 +49,7 @@ use atomos_config::schema::{Driver, at};
 use atomos_modulekit::{Build, Error, Generated, Module, Step};
 
 use crate::apt::{self, Request};
+use crate::systemd;
 use crate::systemfile::{self, SystemFile};
 
 /// The name the configuration and the build log use.
@@ -63,6 +67,33 @@ const SEPARATOR: char = ' ';
 /// `wireless-regdb`, which the category installs and the kernel checks the
 /// signature of.
 const REGULATORY: &str = "/etc/modprobe.d/90-atomos-wireless.conf";
+
+/// What `wpa_supplicant` can live with (§12e): Debian's unit starts it as
+/// root with everything root has -- `systemd-analyze security` scores it 9.6
+/// -- and what it does is talk to the radio. Measured on a simulated one
+/// (measurement 0064): confined like this, it scores 2.5 and joins its
+/// network as before.
+pub(crate) const SUPPLICANT: systemd::Daemon<'static> = systemd::Daemon {
+    unit: "wpa_supplicant.service",
+    because: &[
+        "wpa_supplicant joins the wireless network NetworkManager asks it to over the bus.",
+        "It drives the radio over netlink and an interface ioctl (CAP_NET_ADMIN, AF_NETLINK,",
+        "AF_INET), sends and receives the key exchange as raw frames (CAP_NET_RAW, AF_PACKET),",
+        "watches /dev/rfkill for the radio being switched off, and keeps its control",
+        "sockets in its runtime directory.",
+    ],
+    families: &["AF_UNIX", "AF_INET", "AF_NETLINK", "AF_PACKET"],
+    capabilities: &[
+        systemd::Capability::ManageNetwork,
+        systemd::Capability::RawSocket,
+    ],
+    writes: &[],
+    runtime: Some("wpa_supplicant"),
+    state: None,
+    devices: &["/dev/rfkill rw"],
+    system_calls: &[],
+    lifted: &[],
+};
 
 /// What every graphics category needs, whoever made the card.
 ///
@@ -123,7 +154,8 @@ pub fn support(build: &mut Build<'_>, drivers: &[Driver], country: &str) -> Resu
                       and the locale unless system.country says otherwise (Q-067)"
                 .to_owned(),
         },
-    )
+    )?;
+    systemd::harden(build.image, &SUPPLICANT)
 }
 
 /// Every package these categories need, each one once.

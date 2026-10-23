@@ -1847,6 +1847,59 @@ fn a_wlan_claims_its_ssid_and_that_the_secret_did_not_leak() {
         "{argv:?}"
     );
     assert_eq!(secret.origin.field, "networks.wlan.passphrase");
+
+    // Broken by another name in the profile, and by a passphrase written down
+    // where the profiles are -- each mended again.
+    let Breaker::Commands { breaks, mends } = &expectations
+        .iter()
+        .find(|e| e.id == "networks:wlan/office")
+        .expect("the SSID claim")
+        .breaker
+    else {
+        panic!("a breaker of its own");
+    };
+    assert!(
+        breaks.ends_with("802-11-wireless.ssid 'atomos-broken'"),
+        "{breaks}"
+    );
+    assert!(mends.contains("nmcli connection load"), "{mends}");
+    let Breaker::Commands { breaks, mends } = &secret.breaker else {
+        panic!("a breaker of its own");
+    };
+    assert!(
+        breaks.contains("psk=") && breaks.contains("/etc/NetworkManager/system-connections/"),
+        "{breaks}"
+    );
+    assert!(mends.starts_with("rm "), "{mends}");
+}
+
+#[test]
+fn a_wlan_named_as_the_breaker_names_one_is_broken_by_another_name() {
+    let expectations = derive(&config(indoc! {"
+        name: laptop
+        drivers: [wifi]
+        networks:
+          - name: office
+            role: consumer
+            address: dhcp
+            wlan:
+              ssid: atomos-broken
+              passphrase: vault:office_wifi
+        vault:
+          unlock: passphrase
+    "}));
+    let Breaker::Commands { breaks, .. } = &expectations
+        .iter()
+        .find(|e| e.id == "networks:wlan/office")
+        .expect("the SSID claim")
+        .breaker
+    else {
+        panic!("a breaker of its own");
+    };
+    assert!(
+        breaks.ends_with("802-11-wireless.ssid 'atomos-broken-2'"),
+        "{breaks}"
+    );
 }
 
 #[test]

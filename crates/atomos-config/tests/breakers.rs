@@ -18,20 +18,6 @@ use common::configurations;
 
 const SPECIFIED: &str = include_str!("../../../docs/boot/testd.md");
 
-/// The claims, by what their id says before its first `/`, that have no
-/// breaker yet: they hold only on a machine with hardware no acceptance test
-/// boots -- a graphics card, a sound card, a radio. A list that only gets
-/// shorter: one that has its breakers now has to come off it.
-const NOT_YET: &[&str] = &[
-    "drivers:amd_graphics",
-    "drivers:audio",
-    "drivers:intel_graphics",
-    "drivers:nvidia_graphics",
-    "drivers:wifi",
-    "networks:wlan",
-    "networks:wlan_secret_not_in_image",
-];
-
 /// The words in backticks.
 fn quoted(text: &str) -> Vec<&str> {
     text.split('`').skip(1).step_by(2).collect()
@@ -61,7 +47,6 @@ fn every_claim_of_every_module_is_broken_by_its_kind_by_its_module_or_says_why_n
     let configurations = configurations();
     assert!(configurations.len() > 50, "{}", configurations.len());
     let mut wanting = BTreeSet::new();
-    let mut still_wanting = BTreeSet::new();
     for (name, config) in &configurations {
         for claim in derive(config) {
             if !matches!(claim.breaker, Breaker::OfItsKind) {
@@ -91,12 +76,7 @@ fn every_claim_of_every_module_is_broken_by_its_kind_by_its_module_or_says_why_n
             if by_the_daemon.contains(kind) {
                 continue;
             }
-            let family = claim.id.split('/').next().unwrap_or_default().to_owned();
-            if NOT_YET.contains(&family.as_str()) {
-                still_wanting.insert(family);
-            } else {
-                wanting.insert(format!("{} ({kind}), as {name} makes it", claim.id));
-            }
+            wanting.insert(format!("{} ({kind}), as {name} makes it", claim.id));
         }
     }
     assert!(
@@ -104,14 +84,6 @@ fn every_claim_of_every_module_is_broken_by_its_kind_by_its_module_or_says_why_n
         "{} claim(s) whose kind the daemon does not break and whose module says nothing:\n{}",
         wanting.len(),
         wanting.into_iter().collect::<Vec<_>>().join("\n")
-    );
-    let given: Vec<&&str> = NOT_YET
-        .iter()
-        .filter(|family| !still_wanting.contains(**family))
-        .collect();
-    assert!(
-        given.is_empty(),
-        "these have their breakers now, or are made no more: take them off NOT_YET: {given:?}"
     );
 }
 

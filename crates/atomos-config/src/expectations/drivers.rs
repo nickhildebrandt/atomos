@@ -54,7 +54,8 @@ pub(super) fn derive(
         let origin = Origin::declared("drivers", spanned.defined.line());
 
         out.push(Expectation {
-            breaker: Breaker::OfItsKind,
+            // Removed, as dpkg would say of it, and back.
+            breaker: super::in_dpkg(keystone(driver), "deinstall ok config-files"),
             id: format!("drivers:{name}/installed"),
             level: Level::Two,
             origin: origin.clone(),
@@ -85,8 +86,20 @@ pub(super) fn derive(
             // different answer.
             // Its origin is the override where there is one, because that is
             // the line a wrong country is fixed on.
+            // Another country asked for, as a user may, and the configured
+            // one again.
             Driver::Wifi => out.push(Expectation {
-                breaker: Breaker::OfItsKind,
+                breaker: Breaker::Commands {
+                    breaks: format!(
+                        "iw reg set {}",
+                        if country == crate::country::WORLD {
+                            "US"
+                        } else {
+                            crate::country::WORLD
+                        }
+                    ),
+                    mends: format!("iw reg set {country}"),
+                },
                 id: "drivers:wifi/country".to_owned(),
                 level: Level::Three,
                 origin: overridden.map_or(origin, |written| {

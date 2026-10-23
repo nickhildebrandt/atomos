@@ -225,6 +225,35 @@ fn a_socket_named_in_the_configuration_is_claimed_as_the_network_s_device() {
 }
 
 #[test]
+fn a_wlan_on_a_radio_it_names_is_claimed_on_that_radio_without_a_tag() {
+    // A radio carries its one network untagged and says nothing of tags,
+    // which leaves the claim that the device of the network's name is the
+    // radio the file names.
+    let source = "name: gw\nnetworks:\n  - name: shop\n    role: consumer\n    address: dhcp\n    \
+                  port: 3c:22:fb:5a:10:01\n    wlan:\n      ssid: Shop Floor\n      passphrase: \
+                  vault:shop_wifi\ndrivers: [wifi]\nvault:\n  unlock: passphrase\n";
+    let config = atomos_config::parse("gw.yaml", source).expect("parses");
+    let claims = atomos_config::expectations::derive(&config);
+    let on_port = claims
+        .iter()
+        .find(|claim| claim.id == "networks:on_port/shop")
+        .expect("the radio claimed");
+    assert_eq!(
+        on_port.check,
+        atomos_config::expectations::Check::FileContains {
+            path: "/sys/class/net/shop/address".to_owned(),
+            needle: "3c:22:fb:5a:10:01\n".to_owned(),
+        }
+    );
+    assert!(
+        !claims
+            .iter()
+            .any(|claim| claim.id.starts_with("networks:tagged/")),
+        "no tag"
+    );
+}
+
+#[test]
 fn a_session_s_claims_are_about_what_it_runs_over_and_the_session_itself() {
     // Q-112, Q-121: the device of the network's name is the session's; the
     // socket and the VLAN device under it have names of their own, are up,

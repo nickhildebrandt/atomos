@@ -79,8 +79,11 @@ const ROWS: &[Row] = &[
     },
     Row {
         id: "drivers",
-        oracle: Tests(&["every_package_a_category_names_is_a_package_debian_has"]),
-        scenario: Yet,
+        oracle: Tests(&[
+            "every_package_a_category_names_is_a_package_debian_has",
+            "systemd_analyze_scores_every_hardened_daemon_under_its_ceiling",
+        ]),
+        scenario: Tests(&["a_machine_joins_its_wlan_through_an_access_point_the_test_stands_for"]),
         faults: Yet,
     },
     Row {

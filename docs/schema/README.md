@@ -1251,7 +1251,8 @@ the same slot on every machine of one build — or a **hardware address**, which
 is one card's and so one machine's; or a **bond** under `bonds`, as the settings
 file declares one. `tagged` comes with every `port` and never without one:
 exactly one network arrives untagged on a port, and which one is written rather
-than guessed.
+than guessed. A WLAN's port is its radio, which joins one network and carries
+no tag, so a WLAN leaves `tagged` out.
 
 These bindings are the settings file's kind of thing, and held to the same
 rules — the port rule, a socket in one bond, no bond nothing uses — by the same

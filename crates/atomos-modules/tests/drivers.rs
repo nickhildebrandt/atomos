@@ -370,6 +370,46 @@ fn every_package_a_category_names_is_a_package_debian_has() {
 }
 
 #[test]
+fn a_tree_that_will_not_take_the_country_says_which_file() {
+    // The packages in, and the country refused where a link would put it
+    // somewhere else: said, naming the file, rather than a radio left in the
+    // world domain and its supplicant unconfined.
+    use atomos_modulekit::Build;
+
+    let mut image = Rootfs::new();
+    image
+        .write("/usr/lib/os-release", b"VERSION_CODENAME=trixie\n", 0o644)
+        .expect("it says which release it is");
+    image
+        .link("/etc/modprobe.d", "../usr/lib/modprobe.d")
+        .expect("a link");
+
+    let Err(error) = atomos_modules::drivers::support(
+        &mut Build {
+            image: &mut image,
+            sources: &base::nothing_to_read(),
+            sandbox: &Recording::default(),
+            written: &atomos_modulekit::Written::default(),
+            images: &atomos_modulekit::images::NoImages,
+        },
+        &[atomos_config::schema::Driver::Wifi],
+        "DE",
+    ) else {
+        panic!("nothing can be written through a link");
+    };
+    assert!(
+        error.to_string().contains("90-atomos-wireless.conf"),
+        "{error}"
+    );
+    assert!(
+        image
+            .read("/etc/systemd/system/wpa_supplicant.service.d/90-atomos-hardening.conf")
+            .is_none(),
+        "nothing after what failed"
+    );
+}
+
+#[test]
 fn a_tree_that_will_not_take_the_packages_says_so() {
     // `/etc` as a link is the way a base image makes a write land somewhere
     // else, which is what the package module refuses -- and the drivers module

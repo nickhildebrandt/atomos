@@ -206,6 +206,10 @@ for each name one of the operator's tests asks the machine's resolver for,
 `name`, the name and the address the test names or `-`, which the world's
 zone has -- at that address, or at the next of RFC 2544's -- so that what
 the machine answers is its own doing (Q-186);
+for each WLAN it joins, `radio`, the network, the name it is broadcast under
+and the vault entry its passphrase is in -- never the passphrase -- whose
+access point [`atomos test`](../cli.md#a-wlan) stands for
+([the test's own access points](#the-tests-own-access-points));
 and, for a vault opened at boot, how, `hypervisor` or `passphrase`: what its
 hypervisor or a person at its console hands it, which
 [`atomos test`](../cli.md#a-vault) hands it instead (Q-170):
@@ -265,6 +269,43 @@ same at every run, so a test image is still made once and kept; the prober
 is handed the private half where it stands on the network as that device.
 An image that ships has neither the list nor the daemon.
 
+### The test's own access points
+
+A WLAN the machine joins is in the air, where the prober's wires do not
+reach, so the test stands for its access point inside the machine, as an
+access point is on a network: a bridge from the air to a wire. The air is the
+kernel's `mac80211_hwsim`, whose simulated radios share one. The test's layer
+has the kernel load two a network and names the machine's -- the first,
+`02:00:00:00:00:00` and on -- after its networks, giving each the hardware
+address the network is bound to, ahead of the image's own file for the card
+it stands for. The wire is a card the test gives the machine, the prober on
+its other end. The layer lists, in `/usr/lib/atomos/test-radios`, root's
+alone, each network, the name it is broadcast under, the passphrase the
+test's copy of the vault holds for it -- which the machine's keyring gives
+NetworkManager -- and the card of its wire:
+
+```
+shop	Shop Floor	<the passphrase>	52:54:00:a2:00:00
+```
+
+A unit of the layer's runs the daemon as `air` with the list before
+NetworkManager starts. For the `n`th network it moves the access point's
+radio -- the one after the machine's -- and the card into a network namespace
+of their own, `air<n>`, so that the machine reaches the wire through the air
+alone; bridges the two, the radio made an access point first, which a bridge
+takes and a station it does not; and starts `wpa_supplicant` there as a WPA2
+access point on the 2.4 GHz band's first channel. The prober stands on the
+network at the wire's other end as on any wire -- its DHCP server, its names,
+its probes -- and a cable pulled there is the access point's uplink gone.
+Each is said on the console:
+
+```
+TESTD air shop broadcasts "Shop Floor" in air0, bridged to 52:54:00:a2:00:00
+```
+
+They outlive the daemon, in the unit that ran it. An image that ships has
+neither the list nor the unit.
+
 ### How each claim is broken
 
 And a fourth, `/usr/lib/atomos/breakers`, from the UKI's `.breaks`: how each
@@ -297,7 +338,7 @@ about something not built yet as the claim inside it:
 | `port-open` | Dropped as it arrives from the network it is asked from, before anything decides where it goes -- so a port forwarded to a container is dropped too, which no input hook sees -- in a table of the breaker's own |
 | `port-closed` | Let in from that network ahead of atomos's own rules, with something listening on it |
 | `routes`, `forwards-port` | Dropped on its way through, in a table of the breaker's own |
-| `no-route` | Let through ahead of atomos's own rules |
+| `no-route` | Let through ahead of atomos's own rules, with forwarding on for the moment: on a machine that forwards nothing a rule alone lets nothing cross |
 | `echoed` | Its echo dropped on its way through, in a table of the breaker's own |
 | `http` | Dropped on its way in at the page's port from the network it is asked from, in a table of the breaker's own |
 | `tls`, `clocked`, `leased` | Dropped on its way in from the network it is asked from, at the certificate's port, 123 or 67, in a table of the breaker's own |

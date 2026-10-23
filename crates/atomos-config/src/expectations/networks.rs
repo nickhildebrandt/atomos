@@ -266,16 +266,19 @@ fn up(network: &Network) -> Vec<Expectation> {
 /// A PPPoE session's claims are about what it runs over, which is the socket
 /// or the VLAN device: the device of its name is the session's (Q-112).
 fn on_its_port(network: &Network) -> Vec<Expectation> {
-    let (Some(port), Some(tagged)) = (&network.port, &network.tagged) else {
+    let Some(port) = &network.port else {
         return Vec::new();
     };
+    // Untagged unless it says so: a WLAN's radio carries its one network and
+    // says nothing of tags, which every other port says.
+    let tagged = network.tagged.as_ref().filter(|tagged| tagged.value);
     let own = &network.name.value;
-    let name = &match (network.dials(), tagged.value) {
+    let name = &match (network.dials(), tagged.is_some()) {
         (false, _) => own.clone(),
         (true, false) => pppoe_port(own),
         (true, true) => pppoe_vlan(own),
     };
-    if tagged.value {
+    if let Some(tagged) = tagged {
         // With its id, which the schema requires of a tagged network.
         return network
             .vlan
@@ -326,7 +329,22 @@ fn on_its_port(network: &Network) -> Vec<Expectation> {
     vec![Expectation {
         // A card answers to another address for a moment; the slot it sits
         // in is the machine's, and nothing that runs moves it.
-        breaker: if crate::schema::bonds::is_hardware_address(&port.value) {
+        breaker: if network.wlan.is_some() {
+            // A radio takes another address only while it is down, and
+            // joins its network again once it is up.
+            Breaker::Commands {
+                breaks: format!(
+                    "ip link set dev {name} down && ip link set dev {name} address {ANOTHER_CARD}",
+                    name = quoted(name)
+                ),
+                mends: format!(
+                    "ip link set dev {name} address {} && ip link set dev {name} up && nmcli \
+                     connection up {name}",
+                    port.value,
+                    name = quoted(name)
+                ),
+            }
+        } else if crate::schema::bonds::is_hardware_address(&port.value) {
             Breaker::Commands {
                 breaks: format!("ip link set dev {} address {ANOTHER_CARD}", quoted(name)),
                 mends: format!("ip link set dev {} address {}", quoted(name), port.value),
@@ -785,9 +803,19 @@ fn wlan(network: &Network) -> Vec<Expectation> {
     let Some(wlan) = &network.wlan else {
         return Vec::new();
     };
+    // Another name in the profile, for a moment: what is asked is the
+    // profile's, whatever the radio is joined to.
+    let another = if wlan.ssid.value == BROKEN_SSID {
+        "atomos-broken-2"
+    } else {
+        BROKEN_SSID
+    };
     vec![
         Expectation {
-            breaker: Breaker::OfItsKind,
+            breaker: modified(
+                &network.name.value,
+                &format!("802-11-wireless.ssid {}", quoted(another)),
+            ),
             id: format!("networks:wlan/{}", network.name.value),
             level: Level::Two,
             origin: Origin::declared("networks.wlan.ssid", wlan.ssid.defined.line()),
@@ -806,7 +834,13 @@ fn wlan(network: &Network) -> Vec<Expectation> {
         // configuration, and the plaintext must not have become a literal
         // anywhere on the way into the image.
         Expectation {
-            breaker: Breaker::OfItsKind,
+            // A file with a passphrase in it where the profiles are, which
+            // NetworkManager does not read until it is told to, and gone
+            // again.
+            breaker: Breaker::Commands {
+                breaks: format!("printf 'psk=broken\\n' > {LEAKED}"),
+                mends: format!("rm {LEAKED}"),
+            },
             id: format!("networks:wlan_secret_not_in_image/{}", network.name.value),
             level: Level::One,
             origin: Origin::declared("networks.wlan.passphrase", wlan.passphrase.defined.line()),
@@ -862,6 +896,13 @@ fn taken_away(profile: &str) -> Breaker {
 
 /// Where a breaker keeps the keyfile it changed or took away.
 const SAVED_PROFILE: &str = "/run/atomos-broken.nmconnection";
+
+/// The name a WLAN's profile is given for a moment, to break the claim that
+/// it is the declared one.
+const BROKEN_SSID: &str = "atomos-broken";
+
+/// Where a breaker leaves a passphrase written down, among the profiles.
+const LEAKED: &str = "/etc/NetworkManager/system-connections/zz-atomos-broken";
 
 /// An address that is nobody's (RFC 5737), for a moment where another was.
 const ANOTHER: &str = "198.51.100.254";

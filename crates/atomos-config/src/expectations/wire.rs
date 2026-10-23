@@ -218,6 +218,22 @@ pub struct World {
     /// each, so that what the machine answers is the machine's doing
     /// (Q-186).
     pub names: Vec<(String, Option<String>)>,
+    /// The WLANs it joins, whose access points a test stands for on radios
+    /// of its own.
+    pub radios: Vec<Radio>,
+}
+
+/// A WLAN the machine joins: what an access point of the test's own
+/// broadcasts, and the vault entry the passphrase is in -- never the
+/// passphrase.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Radio {
+    /// The network, by its name: its radio's interface's too.
+    pub network: String,
+    /// The name the network is broadcast under.
+    pub ssid: String,
+    /// The vault entry the passphrase is in.
+    pub entry: String,
 }
 
 /// A network of the machine's own that `WireGuard` makes: what a device of
@@ -304,6 +320,13 @@ pub fn world_read(text: &str) -> Result<World, String> {
                     entry: entry.clone(),
                 });
             }
+            [kind, network, ssid, entry] if kind == "radio" => {
+                read.radios.push(Radio {
+                    network: network.clone(),
+                    ssid: ssid.clone(),
+                    entry: entry.clone(),
+                });
+            }
             [kind, protocol, server, domain, account, entry, from] if kind == "dyndns" => {
                 let protocol =
                     crate::schema::dyndns::Protocol::named(protocol).ok_or_else(|| {
@@ -336,7 +359,7 @@ pub fn world_read(text: &str) -> Result<World, String> {
             _ => {
                 return Err(format!(
                     "line {}: neither a resolver, a provider, a clock, a site asking for a \
-                     certificate, a tunnel, the domain's provider, a name nor a vault",
+                     certificate, a tunnel, the domain's provider, a name, a radio nor a vault",
                     index + 1
                 ));
             }
@@ -361,8 +384,11 @@ pub fn world_read(text: &str) -> Result<World, String> {
 /// the key's name, the vault entry the secret is in, and `address_from` or
 /// `-`, which the prober stands for the provider of (Q-135); for each name
 /// an operator's test asks its resolver for, `name`, the name and the
-/// address the test names or `-`, which the world has (Q-186); and, for a
-/// vault opened at boot, `vault` and how,
+/// address the test names or `-`, which the world has (Q-186); for each
+/// WLAN it joins, `radio`, the network, the name it is broadcast under and
+/// the vault entry its passphrase is in -- never the passphrase -- which a
+/// test stands for the access point of; and, for a vault opened at boot,
+/// `vault` and how,
 /// `hypervisor` or `passphrase`: what its hypervisor or a person at its
 /// console hands it, which a test hands it instead (Q-170).
 #[must_use]
@@ -372,17 +398,7 @@ pub fn world(config: &Config) -> String {
         line(&mut out, &["resolver", &upstream.value]);
     }
     for network in &config.networks {
-        if let Some(pppoe) = &network.pppoe {
-            line(
-                &mut out,
-                &[
-                    "provider",
-                    &network.name.value,
-                    &pppoe.username.value,
-                    pppoe.password.value.entry(),
-                ],
-            );
-        }
+        in_front(&mut out, network);
     }
     for server in super::time::reached(config).unwrap_or_default() {
         line(&mut out, &["clock", server]);
@@ -462,6 +478,35 @@ pub fn world(config: &Config) -> String {
         line(&mut out, &["vault", way.as_str()]);
     }
     out
+}
+
+/// What of the world is in front of `network`: the provider it dials, or
+/// the access point of the WLAN it joins -- each with the vault entry the
+/// secret is in, never the secret.
+fn in_front(out: &mut String, network: &crate::schema::Network) {
+    let name = network.name.value.as_str();
+    if let Some(pppoe) = &network.pppoe {
+        line(
+            out,
+            &[
+                "provider",
+                name,
+                &pppoe.username.value,
+                pppoe.password.value.entry(),
+            ],
+        );
+    }
+    if let Some(wlan) = &network.wlan {
+        line(
+            out,
+            &[
+                "radio",
+                name,
+                &wlan.ssid.value,
+                wlan.passphrase.value.entry(),
+            ],
+        );
+    }
 }
 
 /// One line of the world file: its fields, each escaped, apart by tabs.
@@ -1014,6 +1059,34 @@ mod tests {
     }
 
     #[test]
+    fn a_wlan_is_a_radio_line_of_the_world_without_its_passphrase() {
+        // The access point a test stands for: the name it broadcasts, and
+        // where its passphrase is -- the vault's entry, never the secret.
+        let config = crate::parse(
+            "kiosk.yaml",
+            "name: kiosk\ntarget: vm\nnetworks:\n  - name: shop\n    role: consumer\n    \
+             address: dhcp\n    wlan:\n      ssid: 'Cafe\\Guest'\n      passphrase: \
+             vault:wifi\ndrivers: [wifi]\nvault:\n  unlock: hypervisor\n",
+        )
+        .expect("parses");
+        let world = super::world(&config);
+        // Escaped as every field is: the backslash twice.
+        assert!(
+            world.starts_with("radio\tshop\tCafe\\\\Guest\twifi\n"),
+            "{world}"
+        );
+        assert_eq!(
+            super::world_read(&world).map(|read| read.radios),
+            Ok(vec![super::Radio {
+                network: "shop".to_owned(),
+                ssid: "Cafe\\Guest".to_owned(),
+                entry: "wifi".to_owned(),
+            }])
+        );
+        assert!(super::world_read("radio\tshop\tShop").is_err());
+    }
+
+    #[test]
     fn a_name_a_test_resolves_is_a_name_line_of_the_world() {
         // Q-186: the world has it, at the test's address or at its own.
         let config = crate::parse(
@@ -1092,6 +1165,7 @@ mod tests {
                 keeper: None,
                 tunnels: Vec::new(),
                 names: Vec::new(),
+                radios: Vec::new(),
             })
         );
         // A site of Let's Encrypt's, which the world's ACME server issues

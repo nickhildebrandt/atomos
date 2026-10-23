@@ -400,6 +400,145 @@ fn a_network_of_its_own_gets_the_test_s_own_device_in_a_test_alone() {
     assert!(!full.contains("test-devices"), "no room, no device");
 }
 
+/// Two WLANs a machine joins, as a test stands for their access points.
+const AIRED: [deliver::Aired<'static>; 2] = [
+    deliver::Aired {
+        network: "shop",
+        port: Some("3c:22:fb:5a:10:01"),
+        ssid: "Shop\tFloor",
+        passphrase: "the floor's own",
+        wire: "52:54:00:a2:00:00",
+    },
+    deliver::Aired {
+        network: "store",
+        port: None,
+        ssid: "Store",
+        passphrase: "twelve chars",
+        wire: "52:54:00:a2:00:01",
+    },
+];
+
+/// The test's archive of an image that joins the WLANs `aired` names.
+fn aired_layer(aired: &[deliver::Aired<'_>]) -> Vec<u8> {
+    let shipped = uki(&bootable(CAPABLE), b"the root", true).expect("an image");
+    let tested = deliver::tested(
+        &shipped,
+        b"a daemon",
+        deliver::TestParts {
+            shadow: None,
+            breaking: false,
+            aired,
+        },
+    )
+    .expect("a test image");
+    let alone = carried(&shipped, Section::Initrd).expect("an initrd").len();
+    carried(&tested, Section::Initrd).expect("an initrd")[alone..].to_vec()
+}
+
+/// The file at `path` of the test's archive whose entries are `entries`.
+fn laid_at(entries: &[(String, Vec<u8>)], path: &str) -> String {
+    let name = format!("{}{path}", deliver::TEST_LAYER);
+    entries
+        .iter()
+        .find(|(entry, _)| *entry == name)
+        .map_or_else(
+            || panic!("no {path} in the test's layer"),
+            |(_, content)| String::from_utf8_lossy(content).into_owned(),
+        )
+}
+
+#[test]
+fn a_wlan_gets_simulated_radios_in_a_test_alone_the_machine_s_bound_as_it_ships() {
+    // Two of the kernel's simulated radios a network, sharing one air: the
+    // machine's named for its network and given the address it is bound to,
+    // ahead of the image's own file for the card it stands for.
+    let entries = entries_of(&aired_layer(&AIRED));
+    assert!(
+        laid_at(&entries, "/etc/modules-load.d/atomos-test-radios.conf")
+            .ends_with("\nmac80211_hwsim\n")
+    );
+    assert!(
+        laid_at(&entries, "/etc/modprobe.d/atomos-test-radios.conf")
+            .ends_with("\noptions mac80211_hwsim radios=4\n")
+    );
+    let bound = laid_at(&entries, "/etc/systemd/network/05-atomos-test-radio-0.link");
+    for line in [
+        "[Match]\nMACAddress=02:00:00:00:00:00\n",
+        "[Link]\nName=shop\n",
+        "MACAddressPolicy=none\nMACAddress=3c:22:fb:5a:10:01\n",
+    ] {
+        assert!(bound.contains(line), "{line:?} in:\n{bound}");
+    }
+    let named = laid_at(&entries, "/etc/systemd/network/05-atomos-test-radio-1.link");
+    assert!(named.contains("MACAddress=02:00:00:00:01:00\n"), "{named}");
+    assert!(named.contains("Name=store\n"), "{named}");
+    assert_eq!(
+        named.matches("MACAddress=").count(),
+        1,
+        "only named: {named}"
+    );
+
+    // An image that joins no WLAN is given no radio.
+    let none = String::from_utf8_lossy(&aired_layer(&[])).into_owned();
+    assert!(!none.contains("radio"), "{none}");
+}
+
+#[test]
+fn the_access_points_are_listed_for_root_alone_and_stood_up_before_networkmanager() {
+    // The list the daemon stands the access points up from -- each bridged
+    // to the card of its wire -- escaped as the world is, and root's alone,
+    // because it holds the passphrases; and the unit that has it do so
+    // before NetworkManager looks for them.
+    let laid = aired_layer(&AIRED);
+    let entries = entries_of(&laid);
+    assert_eq!(
+        laid_at(&entries, "/usr/lib/atomos/test-radios"),
+        "shop\tShop\\tFloor\tthe floor's own\t52:54:00:a2:00:00\n\
+         store\tStore\ttwelve chars\t52:54:00:a2:00:01\n"
+    );
+    let path = format!("{}/usr/lib/atomos/test-radios\0", deliver::TEST_LAYER);
+    let at = laid
+        .windows(path.len())
+        .position(|window| window == path.as_bytes())
+        .expect("the list");
+    let mode = u32::from_str_radix(
+        std::str::from_utf8(&laid[at - 110 + 14..at - 110 + 22]).expect("hex"),
+        16,
+    )
+    .expect("a mode");
+    assert_eq!(mode, 0o100_600, "root's alone");
+    // And the passphrases in that file and nowhere else.
+    for (name, content) in &entries {
+        if name.ends_with("/usr/lib/atomos/test-radios") {
+            continue;
+        }
+        for secret in ["the floor's own", "twelve chars"] {
+            assert!(
+                !String::from_utf8_lossy(content).contains(secret),
+                "{secret:?} in {name}"
+            );
+        }
+    }
+    let unit = laid_at(&entries, "/etc/systemd/system/atomos-test-radios.service");
+    assert!(
+        unit.contains(" air /usr/lib/atomos/test-radios\n"),
+        "{unit}"
+    );
+    assert!(unit.contains("Before=NetworkManager.service"), "{unit}");
+    assert!(
+        entries.iter().any(|(name, _)| name
+            .ends_with("/etc/systemd/system/multi-user.target.wants/atomos-test-radios.service")),
+        "the unit is started"
+    );
+}
+
+#[test]
+fn the_test_s_radios_are_told_apart_as_the_kernel_numbers_them() {
+    assert_eq!(deliver::simulated_radio(0), "02:00:00:00:00:00");
+    assert_eq!(deliver::simulated_radio(1), "02:00:00:00:01:00");
+    assert_eq!(deliver::simulated_radio(300), "02:00:00:01:2c:00");
+}
+
 #[test]
 fn a_shadow_vault_is_laid_over_the_one_the_image_carries_and_is_root_s_alone() {
     // Q-170: the test opens the operator's vault under a passphrase of its
@@ -418,6 +557,7 @@ fn a_shadow_vault_is_laid_over_the_one_the_image_carries_and_is_root_s_alone() {
             deliver::TestParts {
                 shadow,
                 breaking: false,
+                aired: &[],
             },
         )
         .expect("a test image");
@@ -459,6 +599,7 @@ fn a_test_image_that_breaks_what_it_asked_says_so_and_carries_how() {
         deliver::TestParts {
             shadow: None,
             breaking: true,
+            aired: &[],
         },
     )
     .expect("a test image");

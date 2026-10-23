@@ -14,7 +14,7 @@ use atomos_modulekit::{Rootfs, Sources};
 use atomos_modules::systemd::{Capability, Daemon, harden};
 
 /// A machine that runs a network, and so a resolver -- and a site on it, and
-/// so Caddy.
+/// so Caddy -- with a radio, and so a supplicant.
 const GATEWAY: &str = "\
 name: gw
 domain: office.example.com
@@ -36,6 +36,7 @@ apps:
     reachable_from: [private]
 vault:
   unlock: passphrase
+drivers: [wifi]
 ";
 
 const DROP_IN: &str = "/etc/systemd/system/dnsmasq.service.d/90-atomos-hardening.conf";
@@ -153,7 +154,7 @@ fn analysed(root: &std::path::Path, unit: &str, ceiling: u32) -> (bool, String, 
 #[ignore = "an oracle: needs systemd-analyze, and the mechanism stage runs it"]
 fn systemd_analyze_scores_every_hardened_daemon_under_its_ceiling() {
     use atomos_config::expectations::{
-        BACKEND_EXPOSURE, CLOCK_EXPOSURE, RESOLVER_EXPOSURE, SITES_EXPOSURE,
+        BACKEND_EXPOSURE, CLOCK_EXPOSURE, RESOLVER_EXPOSURE, SITES_EXPOSURE, SUPPLICANT_EXPOSURE,
     };
     let image = built();
     let written = |unit: &str| {
@@ -172,6 +173,7 @@ fn systemd_analyze_scores_every_hardened_daemon_under_its_ceiling() {
         ("NetworkManager.service", BACKEND_EXPOSURE),
         ("chrony.service", CLOCK_EXPOSURE),
         ("caddy.service", SITES_EXPOSURE),
+        ("wpa_supplicant.service", SUPPLICANT_EXPOSURE),
     ] {
         let (bare, hardened) = (tree(unit, None), tree(unit, Some(&written(unit))));
         let (bare_passes, bare_score, _) = analysed(&bare, unit, ceiling);

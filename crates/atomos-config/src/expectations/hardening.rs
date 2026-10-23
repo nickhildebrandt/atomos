@@ -182,6 +182,13 @@ pub const SITES_EXPOSURE: u32 = 20;
 /// a weight needs, as the keyring's does from the same score.
 pub const DATABASE_EXPOSURE: u32 = 12;
 
+/// The ceiling for the radio's supplicant, `wpa_supplicant`, in tenths: Debian's
+/// unit scores 9.6, root with everything root has; the drop-in brings it to
+/// 2.5 -- root still, as the bus policy it is addressed under asks, with the
+/// two network capabilities driving a radio needs (measurement 0064). 2.8
+/// leaves the room a systemd update moving a weight needs.
+pub const SUPPLICANT_EXPOSURE: u32 = 28;
+
 /// The ceiling for a container's unit, in tenths (Q-218): the unit Podman's
 /// generator makes, under atomos's drop-in, scores 6.0 -- root's Podman
 /// mounting the container's file systems, making its namespaces and its
@@ -233,13 +240,6 @@ pub const AS_SHIPPED: &[(&str, &str)] = &[
         "nm-priv-helper.service",
         "ships confined by NetworkManager: no network, and no capability but reading what \
          root reads",
-    ),
-    (
-        "wpa_supplicant.service",
-        "the radio's supplicant on a machine with `wifi` among its drivers, which Debian \
-         starts unconfined: not confined yet, because no machine the acceptance tests boot has \
-         a radio to prove a confinement against -- two radios of mac80211_hwsim's and an \
-         access point would be one",
     ),
     (
         "user@*.service",
@@ -395,6 +395,15 @@ fn confined(config: &Config) -> Vec<(String, u32)> {
     }
     if !config.networks.is_empty() {
         daemons.push(("NetworkManager.service".to_owned(), BACKEND_EXPOSURE));
+    }
+    // And the radio's supplicant, which a radio brings and Debian starts on
+    // every boot, a WLAN to join or not.
+    if config
+        .drivers
+        .iter()
+        .any(|driver| driver.value == crate::schema::Driver::Wifi)
+    {
+        daemons.push(("wpa_supplicant.service".to_owned(), SUPPLICANT_EXPOSURE));
     }
     if config
         .networks

@@ -15,8 +15,9 @@ default, nothing is removed, and a configuration that names no category gets a
 machine with exactly what Debian ships — a server image has no Mesa stack in it
 because nobody asked for one.
 
-"Configured" means installed and nothing written beside it, with one exception:
-for `wifi`, the country the radio may transmit in. The kernel's own device
+"Configured" means installed and nothing written beside it, with two
+exceptions, both `wifi`'s: the country the radio may transmit in, and the
+confinement of the supplicant it brings. The kernel's own device
 matching loads the right driver when the hardware is there, and module loading
 is open ([§12](../../CONTRIBUTING.md#module-loading-stays-open--a-guarantee-given-up-on-purpose)),
 so there is no list of modules to load early.
@@ -102,10 +103,41 @@ What it holds to:
 - **The radio is legal by default.** With nothing to derive a country from, the
   card is told `00`.
 
-What it does not do yet: confine `wpa_supplicant`, which `wifi` brings and
-Debian starts unconfined. It is named as such among the services that run as
-shipped ([hardening](hardening.md#hardening)) until a boot with a radio — the
-kernel's simulated ones — can prove a drop-in for it.
+- **The radio's supplicant runs confined.** `wifi` brings `wpa_supplicant`,
+  which Debian's unit starts on every boot as root with everything root has —
+  `systemd-analyze security` scores it 9.6. A drop-in over it gives it the
+  baseline every unit of atomos's carries and on top of it what driving a
+  radio takes: `CAP_NET_ADMIN` and `CAP_NET_RAW`, netlink, a packet socket
+  for the key exchange, an internet socket for the interface's ioctl, local
+  sockets for the bus and its control sockets, and `/dev/rfkill`. It stays
+  root, because the bus lets only root own its name. That scores 2.5, under a
+  ceiling of 2.8, and the running machine is asked
+  (`hardening:confined/wpa_supplicant.service`,
+  [measurement 0064](../measurements/0064-a-radio-of-its-own.md)).
+
+## Cut to atomos
+
+**Checked:** 2026-10-23
+
+What was read:
+
+- Debian's `wpasupplicant` 2:2.10-24 in trixie: its unit, its bus policy —
+  only root owns `fi.w1.wpa_supplicant1` — and what it opens on a running
+  machine;
+- [`systemd.exec`](https://www.freedesktop.org/software/systemd/man/latest/systemd.exec.html)
+  for each directive of the drop-in, and `systemd-analyze security` for what
+  each one is worth;
+- hostap's [`wpa_supplicant.conf`](https://w1.fi/cgit/hostap/plain/wpa_supplicant/wpa_supplicant.conf)
+  for the access point a test stands for.
+
+What was decided: the drop-in above, every grant with its reason; that the
+supplicant joins its network as before under it — on the kernel's simulated
+radios, through an access point the test stands for — and what that costs,
+nothing, is [measurement 0064](../measurements/0064-a-radio-of-its-own.md).
+
+Not taken: running it as an account of its own. The bus's policy for its
+name is Debian's, and a supplicant that cannot own it is one NetworkManager
+cannot reach (§12a).
 
 ## Tests
 
@@ -131,11 +163,22 @@ The claims, derived from the block and answered on the booted machine:
 | `drivers:audio/starts_for_a_user` | L1 | The link `/etc/systemd/user/sockets.target.wants/pipewire.socket` exists — the decision `pipewire`'s own maintainer script makes, which the [apt](apt.md#tests) network test shows surviving the sandbox |
 | `drivers:wifi/country` | L3 | `iw reg get` reports `country <XX>:` — the kernel's answer, not the file's, so a database that did not load, a signature the kernel refused or a card that ignored the hint all show as a different answer. It points at `system.country` when that was written |
 
-**Deliberately not claimed: that any hardware works.** The test machine is a
-virtual one with one emulated display adapter, no sound card and no wireless
-card, and a claim that fails for the right reason on every run is a claim nobody
-reads. So what is claimed is what is in the image and settled about it. The
-acceptance boot uses the office gateway example, which names no category.
+**Deliberately not claimed: that any hardware works.** A configuration names
+categories, not cards, and a claim that a card of an unknown chipset works is
+one nobody can make true. So what is claimed is what is in the image and
+settled about it.
+
+**The scenario** is the radio fixture's acceptance test,
+`a_machine_joins_its_wlan_through_an_access_point_the_test_stands_for`: a
+machine on a wire that joins a WLAN too, with `wifi` and `audio`, as
+[`atomos test`](../cli.md#a-wlan) tests it. Its radio is one of the kernel's
+simulated ones, bound as the image ships; the access point the test stands
+for is another, bridged to the prober's wire, letting in with the passphrase
+the vault holds. Every claim holds — the radio's country, the supplicant
+confined and running, the network up on its radio with the vault's secret —
+and is broken and mended, and asked again after the machine's world was
+disturbed: a cable pulled on the WLAN's wire is the access point's uplink
+gone.
 
 ## Pitfalls
 

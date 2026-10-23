@@ -296,6 +296,9 @@ fn quoted(path: &Path) -> String {
 /// of it.
 const SAVED_RULESET: &str = "/run/atomos-broken.nft";
 
+/// Where a breaker keeps whether the machine forwarded before it was told to.
+const SAVED_FORWARDING: &str = "/run/atomos-broken-forwarding";
+
 /// The port a breaker answers on where a closed one is asked: one no service
 /// of atomos's has.
 const ANSWERING: u16 = 47_391;
@@ -443,14 +446,21 @@ fn network_s(kind: &str, fields: &[&str]) -> Result<ByItsKind, String> {
             ),
             mends: format!("nft flush ruleset && nft -f {SAVED_RULESET}"),
         },
+        // Let through -- and forwarded at all, on a machine that forwards
+        // nothing, where a rule alone lets nothing cross: a machine on two
+        // networks of other people's.
         ("no-route", [from, to, ..]) => ByItsKind::Scripted {
             breaks: format!(
-                "nft list ruleset > {SAVED_RULESET} && nft insert rule inet atomos forward \
-                 iifname {} oifname {} accept",
+                "sysctl -n net.ipv4.ip_forward > {SAVED_FORWARDING} && sysctl -q -w \
+                 net.ipv4.ip_forward=1 && nft list ruleset > {SAVED_RULESET} && nft insert rule \
+                 inet atomos forward iifname {} oifname {} accept",
                 device(from)?,
                 device(to)?
             ),
-            mends: format!("nft flush ruleset && nft -f {SAVED_RULESET}"),
+            mends: format!(
+                "nft flush ruleset && nft -f {SAVED_RULESET} && sysctl -q -w \
+                 net.ipv4.ip_forward=\"$(cat {SAVED_FORWARDING})\" && rm {SAVED_FORWARDING}"
+            ),
         },
         ("answers-not-for", [network, address]) => {
             let address: std::net::Ipv4Addr = address
@@ -928,10 +938,25 @@ mod tests {
             mends.ends_with("nft flush ruleset && nft -f /run/atomos-broken.nft"),
             "{mends}"
         );
-        let (breaks, _) = planned("no-route", &["guests", "private"]);
+        let (breaks, mends) = planned("no-route", &["guests", "private"]);
         assert!(
             breaks.ends_with("iifname '\"guests\"' oifname '\"private\"' accept"),
             "{breaks}"
+        );
+        // Forwarded at all for the moment, and as it was again.
+        assert!(
+            breaks.starts_with(
+                "sysctl -n net.ipv4.ip_forward > /run/atomos-broken-forwarding && sysctl -q -w \
+                 net.ipv4.ip_forward=1 && "
+            ),
+            "{breaks}"
+        );
+        assert!(
+            mends.ends_with(
+                "sysctl -q -w net.ipv4.ip_forward=\"$(cat /run/atomos-broken-forwarding)\" && rm \
+                 /run/atomos-broken-forwarding"
+            ),
+            "{mends}"
         );
         let (breaks, _) = planned(
             "http",

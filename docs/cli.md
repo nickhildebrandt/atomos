@@ -746,6 +746,25 @@ What the provider saw is kept beside what both machines said when a claim does
 not hold. A network that dials on a wire it shares with another is refused: the
 provider stands on a wire of its own.
 
+### A WLAN
+
+A network the image joins over the air is tested through an access point the
+test stands for inside the machine, as an access point is on a network: a
+bridge from the air to a wire of its own, on whose other end the prober
+stands on the network as on any wire. The air is the kernel's
+`mac80211_hwsim`: the machine's radio is a simulated one, bound to the
+network as the image ships -- given the hardware address the network names
+-- and the access point's is the next, moved with the wire's card into a
+network namespace of its own, so the machine reaches the world through the
+air alone. The access point broadcasts the name the image's world says and
+lets in with the passphrase the vault holds for the network -- read from the
+test's copy of the vault, so it needs the vault as [a vault opened at
+boot](#a-vault) does, and handed to the machine's daemon in a file only root
+reads ([the specification](boot/testd.md#the-tests-own-access-points)). A
+WLAN bound by its radio's slot, or to nothing, is refused, as a wire is: a
+simulated radio sits in no slot, so bind the network by its hardware address
+to test it.
+
 ### The domain's provider
 
 An image that keeps its domain (`dyndns`, Q-135) is tested with the prober as

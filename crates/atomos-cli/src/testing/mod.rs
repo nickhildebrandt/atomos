@@ -173,6 +173,9 @@ struct Carried {
     /// world's zone has: at the address a test names, where one does
     /// (Q-186).
     names: Vec<(String, Option<std::net::Ipv4Addr>)>,
+    /// The WLANs it joins, whose access points the test stands for inside
+    /// the machine, each bridged to a wire of its own.
+    radios: Vec<plan::Aerial>,
     wires: Vec<plan::Wire>,
 }
 
@@ -388,10 +391,7 @@ fn tested(
     let capture = capturing(carried, &left);
     // The copy of its vault the image opens instead of the operator's, made
     // before anything that takes minutes: its passphrase is asked for.
-    let shadow = match carried.vault {
-        Some(way) if !carried.fitted => Some(shadow(asked, way, &display)?),
-        _ => None,
-    };
+    let shadow = copied(asked, carried, &display)?;
     let prober = if carried.wires.is_empty() {
         None
     } else {
@@ -663,6 +663,39 @@ fn provided(
     )?)
 }
 
+/// The passphrase of each WLAN the image joins, as the test's copy of its
+/// vault holds it: what the access point the test stands for lets in with.
+fn aired(carried: &Carried, shadow: Option<&Shadow>) -> Result<Vec<SecretBox<str>>> {
+    carried
+        .radios
+        .iter()
+        .map(|aerial| {
+            let radio = &aerial.radio;
+            let shadow = shadow.ok_or_else(|| {
+                anyhow!(
+                    "the WLAN {} is joined with a passphrase from a vault the test does not \
+                     open",
+                    radio.network
+                )
+            })?;
+            let secret = shadow.vault.get(&radio.entry).with_context(|| {
+                format!(
+                    "the passphrase of the WLAN {}, {:?} in the vault",
+                    radio.network, radio.entry
+                )
+            })?;
+            let text = std::str::from_utf8(secret.expose_secret()).map_err(|_| {
+                anyhow!(
+                    "the passphrase of the WLAN {}, {:?} in the vault, is not text",
+                    radio.network,
+                    radio.entry
+                )
+            })?;
+            Ok(SecretBox::new(Box::from(text)))
+        })
+        .collect()
+}
+
 /// What a boot of the image is made from: the image and what it carries,
 /// the daemon laid over it, the copy of its vault it opens, and the prober.
 struct Boot<'a> {
@@ -685,6 +718,36 @@ struct Boot<'a> {
 }
 
 impl Boot<'_> {
+    /// The image made from the one that ships for a test: with the copy of
+    /// its vault, the access points of the WLANs it joins, and whether it
+    /// breaks what it claims.
+    fn made(&self, shadow: Option<&Shadow>, breaking: bool) -> Result<Vec<u8>> {
+        let carried = self.carried;
+        let passphrases = aired(carried, shadow)?;
+        let aired: Vec<atomos_engine::deliver::Aired<'_>> = carried
+            .radios
+            .iter()
+            .zip(&passphrases)
+            .map(|(aerial, passphrase)| atomos_engine::deliver::Aired {
+                network: &aerial.radio.network,
+                port: Some(&aerial.port),
+                ssid: &aerial.radio.ssid,
+                passphrase: passphrase.expose_secret(),
+                wire: &aerial.wire,
+            })
+            .collect();
+        atomos_engine::deliver::tested(
+            &carried.image.uki,
+            self.testd,
+            atomos_engine::deliver::TestParts {
+                shadow: shadow.map(|shadow| shadow.written.as_str()),
+                breaking,
+                aired: &aired,
+            },
+        )
+        .context("making the image a test boots")
+    }
+
     /// Boot the image -- made for a test, or one that breaks what it claims
     /// once it has answered -- beside the prober and the providers it dials,
     /// their files in `at`, and wait for them as `waited` does, which is
@@ -712,17 +775,7 @@ impl Boot<'_> {
                 &carried.image.uki,
                 self.testd,
             )?),
-            (false, shadow, breaking) => Some(
-                atomos_engine::deliver::tested(
-                    &carried.image.uki,
-                    self.testd,
-                    atomos_engine::deliver::TestParts {
-                        shadow: shadow.map(|shadow| shadow.written.as_str()),
-                        breaking,
-                    },
-                )
-                .context("making the image a test boots")?,
-            ),
+            (false, shadow, breaking) => Some(self.made(shadow, breaking)?),
         };
         // The test image's UKI, wrapped in a disk of its own -- and, for an
         // image that is a disk, that disk beside it, with its pools.
@@ -999,6 +1052,25 @@ fn lent(
 /// The copy of the image's vault the test opens (Q-170): from the vault
 /// named for it, opened with its passphrase and sealed under one of the run's
 /// own.
+/// The copy of the image's vault the test opens, where it opens one at
+/// boot and is not fitted for a test already -- which a WLAN it joins needs:
+/// the access point the test stands for lets in with the passphrase the
+/// machine is given, which only that copy holds.
+fn copied(asked: &Asked<'_>, carried: &Carried, display: &str) -> Result<Option<Shadow>> {
+    let shadow = match carried.vault {
+        Some(way) if !carried.fitted => Some(shadow(asked, way, display)?),
+        _ => None,
+    };
+    if let (Some(aerial), None) = (carried.radios.first(), &shadow) {
+        bail!(
+            "{display} joins the WLAN {}, whose passphrase is in a vault the test does not open: \
+             one a TPM opens, or an image fitted for a test already",
+            aerial.radio.network
+        );
+    }
+    Ok(shadow)
+}
+
 fn shadow(asked: &Asked<'_>, way: Unlock, display: &str) -> Result<Shadow> {
     let Some(path) = asked.vault else {
         bail!(
@@ -1741,9 +1813,17 @@ fn carried(path: &Path) -> Result<Carried> {
     let fitted = atomos_engine::deliver::fitted_for_a_test(cmdline.trim_end_matches(['\0', '\n']));
     let bindings = atomos_config::expectations::wire::bindings(&networks)
         .map_err(|why| anyhow!("{display}: its networks, {why}"))?;
-    let wires = plan::wires(&bindings).map_err(|why| anyhow!("{display}: {why}"))?;
     let stood_in = atomos_config::expectations::wire::world_read(&world)
         .map_err(|why| anyhow!("{display}: its world, {why}"))?;
+    let (on_radios, on_wires): (Vec<_>, Vec<_>) = bindings.into_iter().partition(|binding| {
+        stood_in
+            .radios
+            .iter()
+            .any(|radio| radio.network == binding.network)
+    });
+    let mut wires = plan::wires(&on_wires).map_err(|why| anyhow!("{display}: {why}"))?;
+    let radios = plan::radios(&stood_in.radios, &on_radios, &mut wires)
+        .map_err(|why| anyhow!("{display}: {why}"))?;
     Ok(Carried {
         image,
         claims,
@@ -1769,6 +1849,7 @@ fn carried(path: &Path) -> Result<Carried> {
                 Ok((name, address))
             })
             .collect::<Result<_>>()?,
+        radios,
         wires,
     })
 }

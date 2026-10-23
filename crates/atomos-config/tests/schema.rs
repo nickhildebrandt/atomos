@@ -3161,6 +3161,50 @@ fn a_port_and_whether_it_is_tagged_come_together() {
 }
 
 #[test]
+fn a_wlan_is_on_its_radio_and_carries_no_tag() {
+    let wlan = |binding: &str| {
+        format!(
+            "networks:\n  - name: shop\n    role: consumer\n    address: dhcp\n{binding}    \
+             wlan:\n      ssid: shop\n      passphrase: vault:wifi\ndrivers: [wifi]\nvault:\n  \
+             unlock: passphrase\n"
+        )
+    };
+    // A radio carries the one network, so its port says nothing of a tag --
+    // and may say it is untagged, which is true.
+    for binding in [
+        "",
+        "    port: a4:bb:6d:00:1f:01\n",
+        "    port: pci-0000:03:00.0\n",
+        "    port: a4:bb:6d:00:1f:01\n    tagged: false\n",
+    ] {
+        parse("test.yaml", &with_preamble(&wlan(binding)))
+            .unwrap_or_else(|error| panic!("{binding:?}: {error}"));
+    }
+    for (binding, field, why) in [
+        (
+            "    port: a4:bb:6d:00:1f:01\n    tagged: true\n",
+            "networks.tagged",
+            "a WLAN tagged",
+        ),
+        ("    tagged: true\n", "networks.tagged", "a WLAN tagged"),
+        ("    port: trunk\n", "networks.port", "not a radio's socket"),
+        (
+            "    port: wlp2s0\n",
+            "networks.port",
+            "not a radio's socket",
+        ),
+    ] {
+        let invalid = expect_invalid(&wlan(binding));
+        assert_eq!(invalid.field, field, "{binding}");
+        assert!(
+            invalid.problem.contains(why),
+            "{binding}: {}",
+            invalid.problem
+        );
+    }
+}
+
+#[test]
 fn a_bond_is_named_once_and_bundles_sockets() {
     for (bonds, field, why) in [
         (

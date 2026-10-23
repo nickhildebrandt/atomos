@@ -54,18 +54,21 @@ its claims: text, nothing that runs.
   module's page shows makes it, is broken as its kind is — the kinds [the
   specification](../boot/testd.md#how-each-claim-is-broken) lists, which the
   daemon is held to as well, and never a file the kernel keeps, which nothing
-  writes — or carries its module's commands or a reason. The claims that hold
-  only on hardware no acceptance test boots — a graphics card, a sound card,
-  a radio — are listed; the list only gets shorter.
+  writes — or carries its module's commands or a reason. The claims about
+  hardware used to be the exception, listed because no acceptance test booted
+  a radio; the radio fixture's does, through an access point the test stands
+  for, and they have their breakers now: a package dpkg says was removed,
+  another country asked for, another name in a WLAN's profile, a passphrase
+  written down where the profiles are.
 - The acceptance tests: the flagship example booted from its ESP with
   `atomos.break`, no claim held while broken, none left unmended and none
   without a breaker; and on their wires, with their disks and the world at
   the other end, through [`atomos test --break`](../cli.md#breaking-what-it-claims)
   (Q-239) — the gateway with four networks, a machine that dials, a vault
   with its pools in both ways it opens, the vault and its tunnel beside a
-  wire and the program that keeps its domain — and the runner booted again
-  from its disk, with the filesystems somebody else made and its kiosk on the
-  console.
+  wire and the program that keeps its domain, a machine that joins a WLAN —
+  and the runner booted again from its disk, with the filesystems somebody
+  else made and its kiosk on the console.
 
 **What breaking found.** A claim that cannot fail is a claim that was never
 looked at closely, and a few were not:

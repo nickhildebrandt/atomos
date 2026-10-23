@@ -2,3 +2,50 @@
 # Written by atomos: the country a wireless card may transmit in, derived from the timezone and the locale unless system.country says otherwise (Q-067).
 # Changes here are replaced on the next build; change the configuration instead.
 options cfg80211 ieee80211_regdom=DE
+== /etc/systemd/system/wpa_supplicant.service.d/90-atomos-hardening.conf  file, 0644, 0:0
+# Written by atomos: the hardening of wpa_supplicant.service (Q-091).
+# Changes here are replaced on the next build; change the configuration instead.
+[Service]
+# wpa_supplicant joins the wireless network NetworkManager asks it to over the bus.
+# It drives the radio over netlink and an interface ioctl (CAP_NET_ADMIN, AF_NETLINK,
+# AF_INET), sends and receives the key exchange as raw frames (CAP_NET_RAW, AF_PACKET),
+# watches /dev/rfkill for the radio being switched off, and keeps its control
+# sockets in its runtime directory.
+#
+# The unit is not atomos's -- a package's, or a generator's; this is the baseline
+# every unit of atomos's carries (§12), and what this daemon is granted on top of it.
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=disconnected
+TemporaryFileSystem=/dev/shm:mode=1777
+ProtectProc=invisible
+ProcSubset=pid
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RemoveIPC=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallArchitectures=
+SystemCallArchitectures=native
+SystemCallFilter=
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+MemoryDenyWriteExecute=yes
+UMask=0077
+DevicePolicy=closed
+RestrictAddressFamilies=
+RestrictAddressFamilies=AF_UNIX AF_INET AF_NETLINK AF_PACKET
+CapabilityBoundingSet=
+CapabilityBoundingSet=CAP_NET_ADMIN CAP_NET_RAW
+ReadWritePaths=
+DeviceAllow=
+DeviceAllow=/dev/rfkill rw
+RuntimeDirectory=wpa_supplicant
+RuntimeDirectoryPreserve=yes

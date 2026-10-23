@@ -466,12 +466,16 @@ pub(crate) fn world(text: &str) -> Result<Beyond, String> {
             // The domain's provider: what it holds to comes from the test,
             // with the secret, as `provider`.
             [kind, _, _, _, _, _, _] if kind == "dyndns" => {}
+            // A WLAN's access point: in the machine's own air, which the
+            // machine's daemon stands for, and no wire of the prober's.
+            [kind, _network, _ssid, _entry] if kind == "radio" => {}
             _ => {
                 return Err(format!(
                     "world, line {}: a line is `resolver` and an address, `clock` and a time \
                      server, `acme` and a site, `tunnel` and a network and its address, \
                      `provider` and its network, account and entry, `dyndns` and the domain's \
-                     provider, `name` and a name a test asks for, or `vault` and how it opens",
+                     provider, `name` and a name a test asks for, `radio` and a WLAN, or \
+                     `vault` and how it opens",
                     index + 1
                 ));
             }
@@ -998,7 +1002,7 @@ fn echoed(namespace: &str, address: Ipv4Addr) -> bool {
 }
 
 /// This daemon, as the program a namespace runs to serve DHCP or to listen.
-fn itself() -> Result<String, String> {
+pub(crate) fn itself() -> Result<String, String> {
     std::env::current_exe()
         .map(|path| path.to_string_lossy().into_owned())
         .map_err(|error| format!("where this daemon is: {error}"))
@@ -3969,7 +3973,8 @@ mod tests {
                  office@isp.example\tisp\nclock\tptbtime1.ptb.de\nclock\t10.0.0.123\n\
                  acme\twiki.office.example.com\ntunnel\tvpn\t10.99.0.1/24\t51820\t10.99.0.254\n\
                  dyndns\trfc2136\tns1.example.net\toffice.example.com\t\
-                 office-update.example.net\ttsig\t-\nvault\thypervisor\n"
+                 office-update.example.net\ttsig\t-\nradio\tshop\tShop Floor\tshop_wifi\n\
+                 vault\thypervisor\n"
             )
             .expect("read"),
             super::Beyond {
@@ -3988,8 +3993,9 @@ mod tests {
                     range: None,
                 }],
             },
-            "neither the vault nor the domain's provider -- which comes with its secret, from \
-             the test -- is the world file's to stand for"
+            "neither the vault, the domain's provider -- which comes with its secret, from \
+             the test -- nor a WLAN's access point, which the machine's daemon stands for, is \
+             the prober's to stand for"
         );
         assert_eq!(super::world("").expect("nothing"), super::Beyond::default());
         assert!(super::world("resolver\tnine").is_err());
