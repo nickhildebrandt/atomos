@@ -37,7 +37,6 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     let Some(dns) = config.dns.as_ref().map(|dns| &dns.value) else {
         return out;
     };
-    out.reserve(dns.upstream.len() * 2 + 2);
     // The block as a whole has no line of its own; the list it holds does,
     // and the block exists for it. Never empty: the check step asks for two.
     let block = Origin::written(

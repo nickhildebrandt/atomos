@@ -202,7 +202,7 @@ the number meaningful, because code comments and documents refer to them.
 | Q-186 | (P-09) The full catalogue of test kinds, growing as needed. **Built for what a machine answers of itself**: `command`, `file`, `directory`, `mount`, `unit`, `process`, `sysctl`, `kernel`, `user`, each negatable, asked once; **and from outside**, by the prober on its line once the machine has answered: `port`, `route`, `ping` (which holds only turned round, Q-255), `resolves`, `http`, `tls`, `ntp`, `dhcp`, and the security kinds `exposed`, `encrypted`, `audit`; and `postgres`, a query of the machine's database; the rest follows [the plan](planning/tests.md) — [your own tests](schema/README.md#where-your-own-assertions-fit) |
 | Q-187 | (P-10) Every test and disturbance by default; options leave out tests or categories. **Built for six disturbances**: every cable pulled and plugged back, the provider hanging up on a dead line, DHCP gone past a lease, the world's resolvers gone, the reset button, a clean reboot -- each by default where the machine depends on it, after which every claim that held holds again; `--leave-out` leaves out all or one. A full disk is Q-265's. **Leaving out claims is built too**: `--leave-out` with an id, or a kind or family ending in `:` or `/`, which neither machine asks; whether breaking is a default too is Q-239's — [disturbing it](cli.md#disturbing-it), [decided](planning/decided.md#the-test-foundation) |
 | Q-188 | (P-11) The long run with a stepped clock and replayed load, under half an hour; the suite under an hour; sections on their own; load tests. The acceptance tests in parallel, each timed and runnable alone — [CONTRIBUTING](../CONTRIBUTING.md#the-test-stages-follow-the-level-hierarchy-not-cargos-target-kinds); the long run decided, not built — [decided](planning/decided.md#the-test-foundation) |
-| Q-189 | (P-12) A nightly tier, `long`. Decided, not built — [decided](planning/decided.md#the-test-foundation) |
+| Q-189 | (P-12) A nightly tier, `long`. Decided, built in part: nothing left out, long fuzzing, mutation over the core — [decided](planning/decided.md#the-test-foundation) |
 | Q-190 | (P-13) The network's time server over NTS first, the YAML's as fallback; NTS only to clients; DNSSEC over plain DNS; a captive portal per network. Decided; the network's server waits for Q-243, NTS to clients for W5's certificates — [decided](planning/decided.md#time-and-names) |
 | Q-191 | (P-14) A validating dnsmasq on every machine; a client may fall back, said in the journal, a router or server never. Decided, not built — [decided](planning/decided.md#time-and-names) |
 | Q-192 | (P-15) AFL-2.1 on §11's list; libdbus linked dynamically. Built — [decision 0041](decisions/0041-libdbus.md) |
@@ -1591,3 +1591,42 @@ c. **As a, and each bounded disk of a service too**, filled in turn while
 and the one its operator's mistakes fill, and the pools hold what must
 outlive a boot. The bounded disks are claimed already, and filling each
 would add minutes to every test for what one claim each says.
+
+## Q-266 — How the long run makes its weeks pass
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-10-23 |
+| **Area** | Q-149, Q-188, Q-189, W12, [measurement 0061](measurements/0061-weeks-in-minutes.md) |
+| **Status** | open — the long run waits for it; the nightly tier is built without it |
+
+Decided: the long run is "a machine living weeks with its clock stepped and
+its load replayed; nothing fills up -- well under half an hour". What lives
+weeks on a machine runs on two clocks: systemd's calendar timers, a
+certificate's end and a journal's retention on the wall clock; Caddy's check
+of its certificates every ten minutes, chrony's polls and every
+`OnUnitActiveSec` on the monotonic one. Weeks in half an hour is a factor of
+some 700.
+
+a. **The wall clock stepped**, on both machines, an hour at a time with the
+   load of that hour between: fast -- weeks in minutes -- and what runs on
+   the wall clock follows. What runs on the monotonic clock does not: Caddy
+   sees a certificate expire that it would have renewed long before, and
+   such a failure is the step's, not the machine's. Each would have to be
+   told apart, or the run would say less than it seems to.
+b. **The machine on virtual time**, QEMU's `icount` with `sleep=off`: every
+   clock inside together, as faithful as a real machine. Measured at 32
+   times real time idle (0061): a day in three quarters of an hour, two
+   weeks in ten hours and a half. Weeks in half an hour it is not.
+c. **The machine's own periods made short for the run**: a test image whose
+   certificates last an hour, whose journal keeps a day and rotates every
+   few minutes, whose timers run every few minutes -- each mechanism of the
+   weeks run several times over in a real half hour, with load. What it
+   proves is that each turns over and nothing fills up while it does, not
+   that the weeks' own numbers hold.
+
+**My recommendation: c for the long run within half an hour, b for days in
+the nightly tier.** c tests every mechanism the weeks exercise on real
+clocks, and its periods are the image's own settings, which a test image
+already differs in; b adds the real numbers overnight, faithfully. a's
+failures would need explaining one by one.

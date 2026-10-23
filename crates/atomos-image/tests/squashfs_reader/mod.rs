@@ -124,6 +124,13 @@ pub(crate) struct Image<'a> {
 impl<'a> Image<'a> {
     pub(crate) fn parse(bytes: &'a [u8]) -> Self {
         let superblock = Superblock::parse(bytes);
+        // The format keeps the block size twice, as a number and as its
+        // logarithm, and a reader may take either.
+        assert_eq!(
+            1u32 << superblock.block_log,
+            superblock.block_size,
+            "the block size and its logarithm"
+        );
         let ids = read_id_table(bytes, &superblock);
         let fragments = read_fragment_table(bytes, &superblock);
         let xattr_sets = read_xattr_table(bytes, &superblock);
@@ -153,13 +160,39 @@ impl<'a> Image<'a> {
         let Some((block, offset, size)) = inode.listing else {
             return;
         };
-        for (name, child) in self.read_listing(block, offset, size) {
+        for (name, child, (kind, number)) in self.read_listing(block, offset, size) {
             let path = if prefix.is_empty() {
                 name
             } else {
                 format!("{prefix}/{name}")
             };
             let found = self.describe(child);
+            // What the entry says of its inode is what the inode says: the
+            // kernel answers `readdir` from the entry alone.
+            let basic = match found.kind {
+                Kind::Directory => 1,
+                Kind::File(_) => 2,
+                Kind::Symlink(_) => 3,
+            };
+            assert_eq!(kind, basic, "{path}: the entry's type");
+            assert_eq!(
+                number, found.inode_number,
+                "{path}: the entry's inode number"
+            );
+            // Numbered as mksquashfs numbers them: everything inside a
+            // directory before the directory -- and a directory's inode says
+            // which directory it is in.
+            assert!(
+                found.inode_number < inode.number,
+                "{path} is numbered after the directory it is in"
+            );
+            if found.kind == Kind::Directory {
+                assert_eq!(
+                    self.read_inode(child).parent,
+                    inode.number,
+                    "{path}: its parent"
+                );
+            }
             let recurse = found.kind == Kind::Directory;
             out.insert(path.clone(), found);
             if recurse {
@@ -216,10 +249,12 @@ impl<'a> Image<'a> {
             xattr: ABSENT,
             kind: Kind::Directory,
             listing: None,
+            parent: 0,
         };
         match number {
             1 => {
                 inode.links = u32_at(bytes, 20);
+                inode.parent = u32_at(bytes, 28);
                 inode.listing = Some((
                     u32_at(bytes, 16),
                     u16_at(bytes, 26),
@@ -228,6 +263,7 @@ impl<'a> Image<'a> {
             }
             8 => {
                 inode.links = u32_at(bytes, 16);
+                inode.parent = u32_at(bytes, 28);
                 inode.listing = Some((
                     u32_at(bytes, 24),
                     u16_at(bytes, 34),
@@ -300,8 +336,9 @@ impl<'a> Image<'a> {
         out
     }
 
-    /// The names in one directory, each with the packed reference of its inode.
-    fn read_listing(&self, block: u32, offset: u16, size: u32) -> Vec<(String, u64)> {
+    /// The names in one directory, each with the packed reference of its
+    /// inode, and the type and inode number the entry says it has.
+    fn read_listing(&self, block: u32, offset: u16, size: u32) -> Vec<(String, u64, (u16, u32))> {
         let offset = usize::from(offset);
         let size = usize::try_from(size).unwrap();
         let stream = self.read_metadata(self.superblock.directory_table, block, offset + size);
@@ -312,15 +349,19 @@ impl<'a> Image<'a> {
         while at + 12 <= listing.len() {
             let count = u32_at(listing, at) + 1;
             let inode_block = u32_at(listing, at + 4);
+            let base = i64::from(u32_at(listing, at + 8));
             at += 12;
             for _ in 0..count {
                 let inode_offset = u16_at(listing, at);
+                let difference = i64::from(u16_at(listing, at + 2).cast_signed());
+                let kind = u16_at(listing, at + 4);
                 let name_len = usize::from(u16_at(listing, at + 6)) + 1;
                 let name =
                     String::from_utf8_lossy(&listing[at + 8..at + 8 + name_len]).into_owned();
                 out.push((
                     name,
                     (u64::from(inode_block) << 16) | u64::from(inode_offset),
+                    (kind, u32::try_from(base + difference).unwrap()),
                 ));
                 at += 8 + name_len;
             }
@@ -341,6 +382,8 @@ struct Inode {
     /// For a directory: which block its listing starts in, how far into it,
     /// and how long it is.
     listing: Option<(u32, u16, u32)>,
+    /// For a directory: the inode number of the one it is in.
+    parent: u32,
 }
 
 /// One data or fragment block, whichever way it was stored.
@@ -415,14 +458,14 @@ fn read_xattr_table(image: &[u8], superblock: &Superblock) -> Vec<BTreeMap<Strin
     for block in 0..count.div_ceil(BLOCK_SIZE / 16) {
         let at = usize_of(u64_at(image, header + 16 + block * 8));
         for chunk in read_stream(image, at, BLOCK_SIZE).as_chunks::<16>().0 {
-            entries.push((u64_at(chunk, 0), u32_at(chunk, 8)));
+            entries.push((u64_at(chunk, 0), u32_at(chunk, 8), u32_at(chunk, 12)));
         }
     }
     entries.truncate(count);
 
     entries
         .into_iter()
-        .map(|(reference, pair_count)| {
+        .map(|(reference, pair_count, size)| {
             // The same addressing as everywhere else: the upper bits are the
             // byte offset of a block header relative to the stream's start.
             let block = usize_of(reference >> 16);
@@ -448,6 +491,8 @@ fn read_xattr_table(image: &[u8], superblock: &Superblock) -> Vec<BTreeMap<Strin
                 set.insert(name, pairs[value_at + 4..value_at + 4 + value_len].to_vec());
                 at = value_at + 4 + value_len;
             }
+            // What the kernel sizes a listing's buffer by.
+            assert_eq!(size as usize, at - offset, "a set's size is its pairs'");
             set
         })
         .collect()

@@ -154,6 +154,36 @@ fn a_pool_s_filesystem_is_on_its_partition_where_the_kernel_looks() {
 }
 
 #[test]
+fn the_disk_ends_in_the_backup_table_and_its_header() {
+    // The last 33 sectors: the backup array, then the backup header in the
+    // very last one -- where a tool looks when the front is damaged.
+    let uki = vec![0xAB; 4096];
+    let layout = Layout {
+        guid: guid(0),
+        esp: guid(1),
+        uki: &uki,
+        data: two_pools(),
+    };
+    let laid = disk::lay_out(&layout).expect("laid out");
+    let extents = laid.extents(&layout.data);
+    let back = extents.last().expect("something");
+    let size = laid.sectors() * 512;
+    assert_eq!(
+        back.at + back.bytes.len() as u64,
+        size,
+        "it ends where the disk does"
+    );
+    assert_eq!(back.bytes.len(), 33 * 512);
+    let header = &back.bytes[32 * 512..];
+    assert_eq!(&header[..8], b"EFI PART");
+    assert_eq!(
+        u64::from_le_bytes(header[24..32].try_into().expect("eight")),
+        laid.sectors() - 1,
+        "the header says it is in the last sector"
+    );
+}
+
+#[test]
 fn the_esp_holds_three_images_half_again_as_large_and_never_less_than_five_gibibytes() {
     // Q-138: max(5 GiB, 3 × (1.5 × the UKI) + 2 × the configuration files).
     // Five gibibytes is the largest UKI there can be -- FAT32's largest file,
@@ -278,6 +308,24 @@ fn the_whole_disk_reads_back_as_firmware_and_a_kernel_would() {
         })
         .collect();
     assert_eq!(found, expected, "partx read:\n{listed}");
+
+    // The backup header in the disk's last sector, the two pointing at each
+    // other: where a tool looks when the front of the disk is damaged.
+    let whole = std::fs::read(&raw).expect("the raw disk");
+    let last = whole.len() as u64 / 512 - 1;
+    let header = |sector: u64| {
+        let at = usize::try_from(sector * 512).expect("in memory");
+        let field = |offset: usize| {
+            u64::from_le_bytes(
+                whole[at + offset..at + offset + 8]
+                    .try_into()
+                    .expect("eight"),
+            )
+        };
+        (&whole[at..at + 8], field(24), field(32))
+    };
+    assert_eq!(header(1), (&b"EFI PART"[..], 1, last), "the primary");
+    assert_eq!(header(last), (&b"EFI PART"[..], last, 1), "the backup");
 
     // The ESP: mtools, pointed at its offset, reads the UKI back byte for byte.
     let esp = format!("{}@@{}", path(&raw), placed.esp.0 * 512);

@@ -140,6 +140,58 @@ fn a_second_writer_is_refused_whether_or_not_the_first_came_from_the_cache() {
     assert!(matches!(warm, run::Error::Overwrites { .. }), "{warm}");
 }
 
+/// A module that writes a path and says another may replace it.
+struct Yields;
+
+impl Module for Yields {
+    fn id(&self) -> &'static str {
+        "yields"
+    }
+    fn cache_epoch(&self) -> u64 {
+        1
+    }
+    fn installs_packages(&self) -> bool {
+        false
+    }
+    fn replaceable(&self) -> &'static [&'static str] {
+        &["etc/one"]
+    }
+    fn steps(
+        &self,
+        _: &atomos_config::Config,
+        _: &atomos_modulekit::Generated,
+    ) -> Result<Vec<Step>, atomos_modulekit::Error> {
+        Ok(vec![
+            Step::new("yields", "write /etc/one")
+                .reads_nothing()
+                .writes(Place::path("/etc/one")),
+        ])
+    }
+    fn run(&self, _: &Step, build: &mut Build<'_>) -> Result<(), atomos_modulekit::Error> {
+        build
+            .image
+            .write("/etc/one", b"yields", 0o644)
+            .map_err(|source| atomos_modulekit::Error::tree("yields", "writing", source))
+    }
+}
+
+#[test]
+fn a_file_its_writer_says_may_be_replaced_is_written_over_without_a_refusal() {
+    // Declared where the file is written (§12): the one exception to one
+    // writer, and the module that would notice says so itself.
+    let mut registry = Registry::new();
+    registry.add(Box::new(Yields)).expect("registers");
+    registry
+        .add(Box::new(Touches {
+            id: "second",
+            after: &["yields"],
+            path: "/etc/one",
+            does: Does::Write,
+        }))
+        .expect("registers");
+    run_on(&registry, &Cache::none()).unwrap_or_else(|error| panic!("{error}"));
+}
+
 #[test]
 fn taking_away_what_another_module_wrote_is_refused_like_writing_over_it() {
     let error = run_on(&registry(Does::Remove), &Cache::none()).expect_err("refused");
@@ -465,4 +517,33 @@ fn a_file_another_module_wrote_is_not_turned_into_a_directory_either() {
         .expect("registers");
     let error = run_on(&registry, &Cache::none()).expect_err("written over");
     assert!(matches!(error, run::Error::Overwrites { .. }), "{error}");
+}
+
+#[test]
+fn a_step_that_fails_says_which_of_the_steps_it_is() {
+    // Counted from one, as a person counts them.
+    let mut registry = Registry::new();
+    for module in [
+        Touches {
+            id: "first",
+            after: &[],
+            path: "/etc/one",
+            does: Does::Write,
+        },
+        Touches {
+            id: "second",
+            after: &["first"],
+            path: "/etc/one/below",
+            does: Does::Write,
+        },
+    ] {
+        registry.add(Box::new(module)).expect("registers");
+    }
+    let said = run_on(&registry, &Cache::none())
+        .expect_err("nothing goes below a file")
+        .to_string();
+    assert!(
+        said.starts_with("step 2 of 2, \"touch /etc/one/below\""),
+        "{said}"
+    );
 }

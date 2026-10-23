@@ -692,9 +692,23 @@ fn a_hard_link_keeps_the_file_it_named_when_a_later_layer_changes_the_name() {
     assert_eq!(replaced["bin/b"].kind, Kind::File(b"old".to_vec()));
     assert_eq!(replaced["bin/c"].kind, Kind::HardLink("bin/b".to_owned()));
 
-    let removed = layer::flatten(vec![lower, entries(&[("bin/a", "removed")])]);
+    let removed = layer::flatten(vec![lower.clone(), entries(&[("bin/a", "removed")])]);
     assert!(!removed.contains_key("bin/a"));
     assert_eq!(removed["bin/b"].kind, Kind::File(b"old".to_vec()));
+    // The file is the link's now, under the link's own name.
+    assert_eq!(removed["bin/b"].path, "bin/b");
+
+    // A directory a later layer only describes again -- its mode, say --
+    // takes nothing below it, and a link into it from outside stays a link.
+    let described = layer::flatten(vec![
+        vec![
+            entries(&[("bin/a", "old")]).remove(0),
+            hard_link("lib/b", "bin/a"),
+        ],
+        entries(&[("bin", "dir")]),
+    ]);
+    assert_eq!(described["bin/a"].kind, Kind::File(b"old".to_vec()));
+    assert_eq!(described["lib/b"].kind, Kind::HardLink("bin/a".to_owned()));
 
     // And a directory emptied above the file, with the link outside it.
     let emptied = layer::flatten(vec![

@@ -46,12 +46,16 @@ cd "$REPO_ROOT"
 
 # Stages in execution order: cheap and fast first, so a typo fails in seconds
 # rather than after a QEMU boot.
-STAGES=(commit contract format lint unsafe deps docs mechanism coverage fuzz effect)
+STAGES=(commit contract format lint unsafe deps docs mechanism coverage fuzz effect mutation)
 
 # The stages that boot a machine or run for minutes. They belong to the merge
 # tier: running them for every commit is slow enough that they stop being run,
 # and a check nobody runs is a check that does not exist (§10).
 MERGE_ONLY_STAGES=(fuzz effect)
+
+# The stages that run for hours, every night (Q-189): too slow for a merge to
+# wait on, and a failure in them is fixed before the next merge all the same.
+LONG_ONLY_STAGES=(mutation)
 TIER=commit
 
 # ---------------------------------------------------------------------------
@@ -90,12 +94,34 @@ action() { printf '        %s→ %s%s\n' "$DIM" "$*" "$OFF" >&2; }
 
 rel() { printf '%s' "${1#"$REPO_ROOT"/}"; }
 
-in_merge_tier() {
+in_list() {
     local stage="$1" entry
-    for entry in "${MERGE_ONLY_STAGES[@]}"; do
+    shift
+    for entry in "$@"; do
         [ "$entry" = "$stage" ] && return 0
     done
     return 1
+}
+
+# The tier a whole run needs for a stage, if it is not the commit tier.
+tier_of() {
+    if in_list "$1" "${LONG_ONLY_STAGES[@]}"; then
+        printf 'long'
+    elif in_list "$1" "${MERGE_ONLY_STAGES[@]}"; then
+        printf 'merge'
+    else
+        printf 'commit'
+    fi
+}
+
+# Whether the tier this run is in runs a stage: each tier runs what the one
+# below it does.
+runs_in_tier() {
+    case "$(tier_of "$1")" in
+        commit) return 0 ;;
+        merge) [ "$TIER" != "commit" ] ;;
+        long) [ "$TIER" = "long" ] ;;
+    esac
 }
 
 # The repository's own sources: tracked files, plus new ones that are not
@@ -2254,107 +2280,107 @@ network_test_suite() {
     fail "$crate/$target over the network failed"
 }
 
+# The core, which §7 holds to 100 % coverage and the long tier to every
+# mutant caught: planner, cache-key derivation, composer expansion,
+# configuration validation, unit rendering, UKI section layout -- the places
+# where a silent mistake is expensive. Expectation derivation joins them,
+# because section 23 makes it the thing that decides whether anything is
+# checked at all. Paths that do not exist yet are not counted; the list grows
+# as they land.
+CORE_PATHS=(
+    "crates/atomos-engine/src/plan.rs"
+    "crates/atomos-engine/src/order.rs"
+    "crates/atomos-engine/src/keys.rs"
+    "crates/atomos-engine/src/run.rs"
+    "crates/atomos-engine/src/layer.rs"
+    "crates/atomos-engine/src/store.rs"
+    "crates/atomos-engine/src/variables.rs"
+    "crates/atomos-engine/src/sandbox/tree.rs"
+    "crates/atomos-cache/src/lib.rs"
+    "crates/atomos-modules/src/systemfile.rs"
+    "crates/atomos-modules/src/apt.rs"
+    "crates/atomos-modules/src/packages.rs"
+    "crates/atomos-modules/src/drivers.rs"
+    "crates/atomos-modules/src/dnsmasq.rs"
+    "crates/atomos-modules/src/networks.rs"
+    "crates/atomos-modules/src/firewall.rs"
+    "crates/atomos-modules/src/time.rs"
+    "crates/atomos-modules/src/account.rs"
+    "crates/atomos-modules/src/users.rs"
+    "crates/atomos-modules/src/hostname.rs"
+    "crates/atomos-modules/src/systemd.rs"
+    "crates/atomos-modules/src/hardening.rs"
+    "crates/atomos-modules/src/apps.rs"
+    "crates/atomos-image/src/fat.rs"
+    "crates/atomos-image/src/gpt.rs"
+    "crates/atomos-image/src/qcow2.rs"
+    "crates/atomos-image/src/disk.rs"
+    "crates/atomos-template/src/lib.rs"
+    "crates/atomos-template/src/yaml.rs"
+    "crates/atomos-settings/src/lib.rs"
+    "crates/atomos-settings/src/check.rs"
+    "crates/atomos-settings/src/text.rs"
+    "crates/atomos-config/src/schema/apps.rs"
+    "crates/atomos-config/src/expectations/apps.rs"
+    "crates/atomos-oci/src/reference.rs"
+    "crates/atomos-oci/src/manifest.rs"
+    "crates/atomos-oci/src/digest.rs"
+    "crates/atomos-oci/src/challenge.rs"
+    "crates/atomos-oci/src/layer.rs"
+    "crates/atomos-config/src/schema/mod.rs"
+    "crates/atomos-config/src/schema/packages.rs"
+    "crates/atomos-config/src/schema/system.rs"
+    "crates/atomos-config/src/schema/users.rs"
+    "crates/atomos-config/src/schema/networks.rs"
+    "crates/atomos-config/src/schema/ssh.rs"
+    "crates/atomos-config/src/schema/storage.rs"
+    "crates/atomos-config/src/schema/delivery.rs"
+    "crates/atomos-config/src/schema/firewall.rs"
+    "crates/atomos-config/src/schema/files.rs"
+    "crates/atomos-config/src/coherence.rs"
+    "crates/atomos-config/src/coherence/network.rs"
+    "crates/atomos-config/src/coherence/firewall.rs"
+    "crates/atomos-config/src/schema/vault_ref.rs"
+    "crates/atomos-config/src/schema/variables.rs"
+    "crates/atomos-config/src/schema/dns.rs"
+    "crates/atomos-config/src/schema/time.rs"
+    "crates/atomos-config/src/schema/drivers.rs"
+    "crates/atomos-config/src/expectations/dns.rs"
+    "crates/atomos-config/src/expectations/drivers.rs"
+    "crates/atomos-config/src/expectations/base.rs"
+    "crates/atomos-config/src/advisories.rs"
+    "crates/atomos-config/src/decisions.rs"
+    "crates/atomos-config/src/country.rs"
+    "crates/atomos-config/src/inputs.rs"
+    "crates/atomos-config/src/expectations/mod.rs"
+    "crates/atomos-config/src/expectations/packages.rs"
+    "crates/atomos-config/src/expectations/system.rs"
+    "crates/atomos-config/src/expectations/users.rs"
+    "crates/atomos-config/src/expectations/networks.rs"
+    "crates/atomos-config/src/expectations/ssh.rs"
+    "crates/atomos-config/src/expectations/storage.rs"
+    "crates/atomos-config/src/expectations/delivery.rs"
+    "crates/atomos-config/src/expectations/hardening.rs"
+    "crates/atomos-config/src/expectations/firewall.rs"
+    "crates/atomos-config/src/expectations/files.rs"
+    "crates/atomos-modulekit/src/unit.rs"
+    "crates/atomos-image/src/initramfs.rs"
+    "crates/atomos-image/src/squashfs/mod.rs"
+    "crates/atomos-image/src/squashfs/metadata.rs"
+    "crates/atomos-image/src/squashfs/inode.rs"
+    "crates/atomos-image/src/squashfs/directory.rs"
+    "crates/atomos-image/src/squashfs/tables.rs"
+    "crates/atomos-image/src/squashfs/write.rs"
+    "crates/atomos-modulekit/src/step.rs"
+    "crates/atomos-modulekit/src/sources.rs"
+    "crates/atomos-modulekit/src/registry.rs"
+    "crates/atomos-modulekit/src/rootfs.rs"
+    "crates/atomos-image/src/uki.rs"
+)
+
 stage_coverage() {
-    # §7: hard thresholds, and the core at 100 %. Core means planner, cache-key
-    # derivation, composer expansion, config validation, unit rendering, UKI
-    # section layout — the places where a silent mistake is expensive.
-    # §7 names the core: planner, cache-key derivation, composer expansion,
-    # configuration validation, unit rendering, UKI section layout. Expectation
-    # derivation joins them, because section 23 makes it the thing that decides
-    # whether anything is checked at all. Paths that do not exist yet are not
-    # counted; the list grows as they land.
-    local core_paths=(
-        "crates/atomos-engine/src/plan.rs"
-        "crates/atomos-engine/src/order.rs"
-        "crates/atomos-engine/src/keys.rs"
-        "crates/atomos-engine/src/run.rs"
-        "crates/atomos-engine/src/layer.rs"
-        "crates/atomos-engine/src/store.rs"
-        "crates/atomos-engine/src/variables.rs"
-        "crates/atomos-engine/src/sandbox/tree.rs"
-        "crates/atomos-cache/src/lib.rs"
-        "crates/atomos-modules/src/systemfile.rs"
-        "crates/atomos-modules/src/apt.rs"
-        "crates/atomos-modules/src/packages.rs"
-        "crates/atomos-modules/src/drivers.rs"
-        "crates/atomos-modules/src/dnsmasq.rs"
-        "crates/atomos-modules/src/networks.rs"
-        "crates/atomos-modules/src/firewall.rs"
-        "crates/atomos-modules/src/time.rs"
-        "crates/atomos-modules/src/account.rs"
-        "crates/atomos-modules/src/users.rs"
-        "crates/atomos-modules/src/hostname.rs"
-        "crates/atomos-modules/src/systemd.rs"
-        "crates/atomos-modules/src/hardening.rs"
-        "crates/atomos-modules/src/apps.rs"
-        "crates/atomos-image/src/fat.rs"
-        "crates/atomos-image/src/gpt.rs"
-        "crates/atomos-image/src/qcow2.rs"
-        "crates/atomos-image/src/disk.rs"
-        "crates/atomos-template/src/lib.rs"
-        "crates/atomos-template/src/yaml.rs"
-        "crates/atomos-settings/src/lib.rs"
-        "crates/atomos-settings/src/check.rs"
-        "crates/atomos-settings/src/text.rs"
-        "crates/atomos-config/src/schema/apps.rs"
-        "crates/atomos-config/src/expectations/apps.rs"
-        "crates/atomos-oci/src/reference.rs"
-        "crates/atomos-oci/src/manifest.rs"
-        "crates/atomos-oci/src/digest.rs"
-        "crates/atomos-oci/src/challenge.rs"
-        "crates/atomos-oci/src/layer.rs"
-        "crates/atomos-config/src/schema/mod.rs"
-        "crates/atomos-config/src/schema/packages.rs"
-        "crates/atomos-config/src/schema/system.rs"
-        "crates/atomos-config/src/schema/users.rs"
-        "crates/atomos-config/src/schema/networks.rs"
-        "crates/atomos-config/src/schema/ssh.rs"
-        "crates/atomos-config/src/schema/storage.rs"
-        "crates/atomos-config/src/schema/delivery.rs"
-        "crates/atomos-config/src/schema/firewall.rs"
-        "crates/atomos-config/src/schema/files.rs"
-        "crates/atomos-config/src/coherence.rs"
-        "crates/atomos-config/src/coherence/network.rs"
-        "crates/atomos-config/src/coherence/firewall.rs"
-        "crates/atomos-config/src/schema/vault_ref.rs"
-        "crates/atomos-config/src/schema/variables.rs"
-        "crates/atomos-config/src/schema/dns.rs"
-        "crates/atomos-config/src/schema/time.rs"
-        "crates/atomos-config/src/schema/drivers.rs"
-        "crates/atomos-config/src/expectations/dns.rs"
-        "crates/atomos-config/src/expectations/drivers.rs"
-        "crates/atomos-config/src/expectations/base.rs"
-        "crates/atomos-config/src/advisories.rs"
-        "crates/atomos-config/src/decisions.rs"
-        "crates/atomos-config/src/country.rs"
-        "crates/atomos-config/src/inputs.rs"
-        "crates/atomos-config/src/expectations/mod.rs"
-        "crates/atomos-config/src/expectations/packages.rs"
-        "crates/atomos-config/src/expectations/system.rs"
-        "crates/atomos-config/src/expectations/users.rs"
-        "crates/atomos-config/src/expectations/networks.rs"
-        "crates/atomos-config/src/expectations/ssh.rs"
-        "crates/atomos-config/src/expectations/storage.rs"
-        "crates/atomos-config/src/expectations/delivery.rs"
-        "crates/atomos-config/src/expectations/hardening.rs"
-        "crates/atomos-config/src/expectations/firewall.rs"
-        "crates/atomos-config/src/expectations/files.rs"
-        "crates/atomos-modulekit/src/unit.rs"
-        "crates/atomos-image/src/initramfs.rs"
-        "crates/atomos-image/src/squashfs/mod.rs"
-        "crates/atomos-image/src/squashfs/metadata.rs"
-        "crates/atomos-image/src/squashfs/inode.rs"
-        "crates/atomos-image/src/squashfs/directory.rs"
-        "crates/atomos-image/src/squashfs/tables.rs"
-        "crates/atomos-image/src/squashfs/write.rs"
-        "crates/atomos-modulekit/src/step.rs"
-        "crates/atomos-modulekit/src/sources.rs"
-        "crates/atomos-modulekit/src/registry.rs"
-        "crates/atomos-modulekit/src/rootfs.rs"
-        "crates/atomos-image/src/uki.rs"
-    )
     local present=0
-    for path in "${core_paths[@]}"; do [ -f "$REPO_ROOT/$path" ] && present=$((present + 1)); done
+    for path in "${CORE_PATHS[@]}"; do [ -f "$REPO_ROOT/$path" ] && present=$((present + 1)); done
     if [ "$present" -eq 0 ]; then skip "core coverage: no core paths exist yet"; return; fi
     if ! command -v cargo-llvm-cov >/dev/null 2>&1; then
         # A missing tool is a stage that did not run, not a stage that failed.
@@ -2395,7 +2421,7 @@ stage_coverage() {
     fi
 
     local covered=0
-    for path in "${core_paths[@]}"; do
+    for path in "${CORE_PATHS[@]}"; do
         [ -f "$REPO_ROOT/$path" ] || continue
         local uncovered
         uncovered="$(python3 - "$lcov" "$REPO_ROOT/$path" <<'PYEOF'
@@ -2457,7 +2483,7 @@ PYEOF
         esac
     done
     rm -f "$lcov"
-    note "$covered of ${#core_paths[@]} core path(s) fully covered; $((${#core_paths[@]} - present)) do not exist yet"
+    note "$covered of ${#CORE_PATHS[@]} core path(s) fully covered; $((${#CORE_PATHS[@]} - present)) do not exist yet"
 }
 
 # ---------------------------------------------------------------------------
@@ -2465,6 +2491,10 @@ PYEOF
 # test run. cargo-fuzz is not used: libFuzzer needs sanitizer flags that were
 # never stabilised, and §2 is not bent for it. See Q-003.
 # ---------------------------------------------------------------------------
+
+# How long each target is fuzzed in the long tier: half an hour, all of them
+# at once, one core each.
+FUZZ_LONG_SECONDS="${ATOMOS_FUZZ_SECONDS:-1800}"
 
 stage_fuzz() {
     local fuzz_dir="$REPO_ROOT/fuzz"
@@ -2531,9 +2561,9 @@ stage_fuzz() {
         return
     fi
 
-    # A smoke run only: enough to prove each target still runs under AFL and
-    # that nothing in the corpus has started crashing it. The long,
-    # coverage-guided campaigns run on a schedule, not per commit.
+    # A smoke run only, in the merge tier: enough to prove each target still
+    # runs under AFL and that nothing in the corpus has started crashing it.
+    # The long tier's campaigns are FUZZ_LONG_SECONDS each, every night.
     #
     # All of them at once rather than one after another: each is thirty seconds
     # of one core, they do not depend on each other, and a merge run that waits
@@ -2543,14 +2573,18 @@ stage_fuzz() {
     # AFL_SKIP_CPUFREQ because throughput is not what thirty seconds measures,
     # and the alternative is refusing to run on any machine whose governor is
     # on demand -- which is every laptop.
+    local seconds=30
+    [ "$TIER" = "long" ] && seconds="$FUZZ_LONG_SECONDS"
     mkdir -p "$fuzz_dir/out"
     local running=()
     for name in "${targets[@]}"; do
         local out="$fuzz_dir/out/$name"
         rm -rf "$out"
+        # Two and a half minutes past the campaign for AFL to start -- it
+        # calibrates every seed first -- and to stop.
         ( AFL_SKIP_CPUFREQ=1 AFL_NO_AFFINITY=1 \
-              timeout 180 cargo afl fuzz -i "$fuzz_dir/corpus/$name" -o "$out" -V 30 \
-              "$fuzz_dir/target-afl/debug/$name" >"$out.log" 2>&1
+              timeout $((seconds + 150)) cargo afl fuzz -i "$fuzz_dir/corpus/$name" -o "$out" \
+              -V "$seconds" "$fuzz_dir/target-afl/debug/$name" >"$out.log" 2>&1
           echo $? >"$out.status" ) &
         running+=("$!")
     done
@@ -2571,7 +2605,7 @@ stage_fuzz() {
             fail "fuzz target \"$name\" crashed on $found input(s) (§7)"
             action "reproduce: cargo run --manifest-path fuzz/Cargo.toml --bin $name < <one of> ${out#"$REPO_ROOT"/}/default/crashes/*"
         else
-            note "$name survived a 30 s run with no crashes"
+            note "$name survived a $seconds s run with no crashes"
         fi
     done
 }
@@ -2738,7 +2772,9 @@ acceptance_tests() {
     local results started
     results="$(mktemp -d)"
     started="$(date +%s.%N)"
-    printf '%s\n' "${tests[@]}" | xargs -P "$ACCEPTANCE_JOBS" -I '{}' \
+    # The tier, for what a test leaves out to keep a merge under an hour: in
+    # the long tier nothing is left out (Q-189).
+    printf '%s\n' "${tests[@]}" | ATOMOS_TIER="$TIER" xargs -P "$ACCEPTANCE_JOBS" -I '{}' \
         bash -c 'cd "$1" || exit 2
                  began="$(date +%s.%N)"
                  "$2" --exact "$3" --test-threads=1 >"$4/$3.log" 2>&1
@@ -2787,6 +2823,116 @@ each, slowest first:"
     fi
     note "$what passed (${#tests[@]} tests)"
     return 0
+}
+
+# ---------------------------------------------------------------------------
+# Stage: mutation — a mutant that survives is a missing test (round 14)
+# ---------------------------------------------------------------------------
+
+# How many nights it takes to try every mutant of the core once: one -- the
+# whole core is under two hours of this machine's, four at a time
+# (measurement 0062). A machine whose nights are shorter splits it, a part a
+# night by the day of the week.
+MUTATION_SHARDS="${ATOMOS_MUTATION_SHARDS:-1}"
+
+# How many mutants are built and tested at once: each its own copy of the
+# workspace and its own build directory, each test run already parallel.
+MUTATION_JOBS="${ATOMOS_MUTATION_JOBS:-4}"
+
+# The memory all of them may hold together: four compilers and their tests
+# take under ten gigabytes, and the rest of the machine keeps the rest.
+MUTATION_MEMORY="${ATOMOS_MUTATION_MEMORY:-24G}"
+
+stage_mutation() {
+    if ! have_workspace; then skip "mutation: no workspace yet"; return; fi
+    if ! command -v cargo-mutants >/dev/null 2>&1; then
+        skip "mutation: cargo-mutants is not installed (ci/host-setup.sh installs it)"
+        return
+    fi
+    # A mutant can make a loop that never ends and a list that never stops
+    # growing: one grew for thirteen minutes before it was stopped. Run in a
+    # scope of the user's own with a bound, the kernel stops that one program
+    # -- a test that fails -- and nothing else on the machine.
+    if ! systemd-run --user --scope -q -p MemoryMax=1G true 2>/dev/null; then
+        skip "mutation: no user scope to bound the mutants' memory (systemd-run --user)"
+        return
+    fi
+    # Over the core (round 14), the code §7 holds to 100 % coverage: where a
+    # line every test runs is still a line no test checks, a mutant says so.
+    local files=() path
+    for path in "${CORE_PATHS[@]}"; do
+        [ -f "$REPO_ROOT/$path" ] && files+=(--file "$path")
+    done
+    if [ ${#files[@]} -eq 0 ]; then skip "mutation: no core paths exist yet"; return; fi
+    local shard="${ATOMOS_MUTATION_SHARD:-$(( $(date +%u) % MUTATION_SHARDS ))}"
+    local out="$REPO_ROOT/target/mutants" home="$REPO_ROOT/target/mutants-home"
+    local work="$REPO_ROOT/target/mutants-tmp"
+    # Again: only what the last run did not catch, for whoever wrote the tests
+    # for what survived it -- the last run's answers kept for that.
+    local again=()
+    if [ -n "${ATOMOS_MUTATION_AGAIN:-}" ] && [ -d "$out/mutants.out" ]; then
+        again=(--iterate)
+    else
+        rm -rf -- "$out"
+    fi
+    # What a test a mutant stopped left: directories it had closed to show a
+    # refusal among them, which its end would have opened again.
+    chmod -R u+rwx -- "$home" "$work" 2>/dev/null
+    rm -rf -- "$home" "$work"
+    mkdir -p "$out" "$home" "$work"
+
+    # Each mutant is code nobody wrote, run with the tests' rights: its own
+    # home and its own temporary directory, under the build directory, so
+    # that a path a mutant got wrong is a path in there. The copies of the
+    # workspace go there too rather than into /tmp, which is memory.
+    # In a scope of its own, which is stopped when the run is done: a test a
+    # mutant hung is killed, and what it started in the sandbox's namespaces,
+    # waiting on a pipe nobody writes, is left behind -- and goes with the
+    # scope.
+    local status=0 scope="atomos-mutation-$$"
+    # The kernel stops the one program past the bound, and the scope goes on:
+    # systemd would otherwise stop all of it with that one.
+    systemd-run --user --scope -q --unit="$scope" \
+        -p MemoryMax="$MUTATION_MEMORY" -p MemorySwapMax=0 -p OOMPolicy=continue -- \
+        env CARGO_HOME="${CARGO_HOME:-$HOME/.cargo}" RUSTUP_HOME="${RUSTUP_HOME:-$HOME/.rustup}" \
+        HOME="$home" XDG_CONFIG_HOME="$home/.config" XDG_CACHE_HOME="$home/.cache" \
+        XDG_DATA_HOME="$home/.local/share" TMPDIR="$work" \
+        cargo mutants --workspace "${files[@]}" --shard "$shard/$MUTATION_SHARDS" \
+        "${again[@]}" -j "$MUTATION_JOBS" --output "$out" </dev/null >"$out/run.log" 2>&1 \
+        || status=$?
+    systemctl --user stop "$scope.scope" 2>/dev/null || true
+    local results="$out/mutants.out"
+
+    # cargo-mutants: 0 every mutant caught, 2 one survived, 3 one ran into the
+    # time it was given -- caught, as a test that never ends is a test that
+    # does not pass -- and 4 the tests failing before anything was changed.
+    case "$status" in
+        0|2|3) ;;
+        4)
+            fail "mutation: the tests do not pass on the unchanged workspace"
+            action "see $(rel "$out")/run.log"
+            return ;;
+        *)
+            fail "mutation: cargo mutants stopped with status $status"
+            action "see $(rel "$out")/run.log"
+            return ;;
+    esac
+
+    local mutant missed=0
+    while IFS= read -r mutant; do
+        [ -n "$mutant" ] || continue
+        fail "a mutant survived the tests: $mutant"
+        missed=$((missed + 1))
+    done <"$results/missed.txt"
+    if [ "$missed" -gt 0 ]; then
+        action "write the test that tells it from the code, or name it in .cargo/mutants.toml with why nothing can"
+        action "rerun one: cargo mutants --file <its file> --re '<what it changed>'"
+    fi
+    local caught timeouts unviable
+    caught="$(grep -c . "$results/caught.txt" 2>/dev/null)"
+    timeouts="$(grep -c . "$results/timeout.txt" 2>/dev/null)"
+    unviable="$(grep -c . "$results/unviable.txt" 2>/dev/null)"
+    note "shard $shard of $MUTATION_SHARDS: ${caught:-0} caught, ${timeouts:-0} by running out of time, ${unviable:-0} that do not compile, $missed survived"
 }
 
 # ---------------------------------------------------------------------------
@@ -2915,10 +3061,11 @@ run_stage() {
 }
 
 usage() {
-    printf 'usage: ci/run-all.sh [--strict] [stage ...]\n\nstages, in execution order:\n'
+    printf 'usage: ci/run-all.sh [--strict] [--tier commit|merge|long] [stage ...]\n\nstages, in execution order:\n'
     printf '  %s\n' "${STAGES[@]}"
     printf '\n  --strict        a skipped stage is a failure (release builds, pipeline)\n'
     printf '  --tier merge    also run the stages that boot a machine: %s\n' "${MERGE_ONLY_STAGES[*]}"
+    printf '  --tier long     and, every night, what runs for hours: %s; nothing left out\n' "${LONG_ONLY_STAGES[*]}"
     printf '\nci/run-all.sh commit <file>   check a single commit message\n'
     printf '\nexit: 0 all ran and passed, 2 passed with skips, 1 failed, 3 usage\n'
 }
@@ -2943,8 +3090,8 @@ while [ $# -gt 0 ]; do
         --tier)
             shift
             case "${1:-}" in
-                commit|merge) TIER="$1"; shift ;;
-                *) printf 'unknown tier: %s (expected commit or merge)\n' "${1:-}" >&2; exit 3 ;;
+                commit|merge|long) TIER="$1"; shift ;;
+                *) printf 'unknown tier: %s (expected commit, merge or long)\n' "${1:-}" >&2; exit 3 ;;
             esac ;;
         --list|-l|--help|-h) usage; exit 0 ;;
         --*) printf 'unknown option: %s\n\n' "$1" >&2; usage >&2; exit 3 ;;
@@ -2958,9 +3105,9 @@ if [ $# -eq 0 ]; then
     printf '\n'
     sweep_build_directories
     for stage in "${STAGES[@]}"; do
-        if [ "$TIER" = "commit" ] && in_merge_tier "$stage"; then
+        if ! runs_in_tier "$stage"; then
             printf '\n%s== %s%s\n' "$BOLD" "$stage" "$OFF"
-            note "merge tier only; run with --tier merge"
+            note "$(tier_of "$stage") tier only; run with --tier $(tier_of "$stage")"
             continue
         fi
         run_stage "$stage" || {

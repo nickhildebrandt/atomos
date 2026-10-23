@@ -141,6 +141,8 @@ fn what_it_writes_says_what_each_line_is_for() {
     assert!(written.contains("No secret belongs in here"), "{written}");
     assert!(written.contains("by serial number"), "{written}");
     assert!(written.contains("arrives untagged"), "{written}");
+    // And each value as it is, escaped only where it has to be.
+    assert!(written.contains("\nhostname: \"gw01\"\n"), "{written}");
 }
 
 #[test]
@@ -292,6 +294,11 @@ fn a_name_the_kernel_would_not_take_is_refused() {
         };
         assert!(error.to_string().contains("hostname"), "{error}");
     }
+    // Said where the name was written.
+    let Err(error) = Settings::read("# a machine\nhostname: GW01\n") else {
+        panic!("not a hostname");
+    };
+    assert_eq!(error.position, Some((2, 11)), "{error}");
     // Sixty-three is the label limit, and the limit is the last name that works.
     let source = format!("hostname: {}\n", "a".repeat(63));
     assert!(Settings::read(&source).is_ok());
@@ -406,6 +413,37 @@ fn a_socket_with_only_tagged_networks_is_refused_unless_they_are_sessions() {
 }
 
 #[test]
+fn settings_put_together_without_a_file_are_held_to_the_same_rules() {
+    // A configuration's own bindings (Q-119): what a file is refused for,
+    // they are refused for too.
+    let mut nameless = gateway();
+    nameless.hostname = "GW01".to_owned();
+    assert!(nameless.check().is_err(), "a name no machine can have");
+    gateway().check().expect("the gateway's");
+
+    let mut twice = gateway();
+    twice.networks[2].tagged = false;
+    let Err(error) = twice.check_bindings_with(&[declared("guests", false)]) else {
+        panic!("one socket, two untagged networks");
+    };
+    assert!(error.to_string().contains("both untagged"), "{error}");
+    let only_tagged = Settings {
+        networks: vec![Wiring {
+            name: "guests".to_owned(),
+            port: "a4:bb:6d:00:1f:01".to_owned(),
+            tagged: true,
+        }],
+        ..gateway()
+    };
+    assert!(
+        only_tagged
+            .check_bindings_with(&[declared("guests", false)])
+            .is_err(),
+        "and the port rule, which needs the image"
+    );
+}
+
+#[test]
 fn one_network_bound_twice_is_refused() {
     let source = bare(
         "networks:\n  - name: wan\n    port: a4:bb:6d:00:1f:01\n    tagged: false\n  \
@@ -458,6 +496,9 @@ fn a_name_no_image_could_have_given_is_refused() {
             "{error}"
         );
     }
+    // Digits and underscores after the letter are an image's too.
+    Settings::read(&bare("storage:\n  - pool: my_data2\n    disks: [S1]\n"))
+        .expect("a name an image gives");
 }
 
 #[test]

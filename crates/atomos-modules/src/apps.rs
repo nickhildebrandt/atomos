@@ -18,7 +18,7 @@ use atomos_config::Config;
 use atomos_config::schema::{at, postgres};
 use atomos_modulekit::{Build, Error, Generated, Module, Place, Step};
 
-use crate::systemd::{self, Capability, Directories, Network, Restart, Service};
+use crate::systemd::{self, Capability, Directories, Network, Service};
 
 /// The name the configuration and the build log use.
 pub const ID: &str = "apps";
@@ -234,7 +234,6 @@ impl Module for Apps {
                 },
                 ..Directories::default()
             },
-            restart: Restart::OnFailure,
             mounts: kept_on,
             environment,
             user,

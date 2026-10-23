@@ -46,7 +46,7 @@ use crate::layer;
 /// the keys would otherwise share a space: a step's key and a blob's digest
 /// are both sixty-four hexadecimal characters and mean entirely different
 /// things.
-#[derive(Debug, Default, Clone)]
+#[derive(Debug, Clone)]
 pub struct Cache {
     /// What steps produced. Absent means a build that neither reads nor
     /// writes — which is what most tests want, and is a real answer rather
@@ -69,11 +69,10 @@ pub struct Cache {
 
 /// The state of the outside a build installs from, as far as the cache needs
 /// it (Q-079).
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Beyond {
     /// Nothing was asked: nothing in this build installs from anywhere, or no
     /// module says where from. Every result is kept under its key alone.
-    #[default]
     Nothing,
     /// The state it was in, from an answer that was checked — or the last such
     /// answer, when this build's question was not answered.

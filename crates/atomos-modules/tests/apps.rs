@@ -173,3 +173,49 @@ fn a_service_that_names_its_runtime_has_one_directive_lifted_and_says_why() {
     .expect_err("no such runtime");
     assert!(refused.to_string().contains("\"python\""), "{refused}");
 }
+
+#[test]
+fn a_service_below_port_1024_is_given_the_right_to_it_and_restarted_when_it_fails() {
+    // Below 1024 only a program granted the right may listen; at 1024 and
+    // above, any -- and a service that fails is started again, whatever it
+    // listens on (§12).
+    let unit = |port: u16| {
+        let config = atomos_config::parse(
+            "gw.yaml",
+            &format!(
+                "name: gw\nnetworks:\n  - name: lan\n    role: provider\n    vlan: 10\n    \
+                 address: 192.168.10.1/24\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n\
+                 apps:\n  - name: app\n    description: x\n    command: /usr/bin/app\n    \
+                 isolated: false\n    port: {port}\n    proxied: false\n    reachable_from: \
+                 [lan]\n"
+            ),
+        )
+        .expect("it parses");
+        let registry = atomos_modules::registry().expect("it registers");
+        let plan =
+            atomos_engine::plan::derive(&config, &registry, &atomos_engine::plan::Auxiliary::new())
+                .expect("a plan");
+        let mut image = base::image();
+        atomos_engine::run::run(
+            &plan,
+            &registry,
+            &mut image,
+            &base::nothing_to_read(),
+            &base::Nothing,
+            &atomos_engine::store::Cache::none(),
+        )
+        .unwrap_or_else(|error| panic!("{}", atomos_modulekit::said(&error)));
+        String::from_utf8(
+            image
+                .read("/etc/systemd/system/app.service")
+                .expect("the unit")
+                .to_vec(),
+        )
+        .expect("text")
+    };
+    let below = unit(1023);
+    assert!(below.contains("CAP_NET_BIND_SERVICE"), "{below}");
+    assert!(below.contains("\nRestart=on-failure\n"), "{below}");
+    let at = unit(1024);
+    assert!(!at.contains("CAP_NET_BIND_SERVICE"), "{at}");
+}

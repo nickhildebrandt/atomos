@@ -149,6 +149,15 @@ fn a_pool_keeps_the_certificates_let_s_encrypt_gives_the_sites() {
             .because
             .contains("certificates")
     );
+    // Nor for a site of the internal CA's, whose certificate is made anew at
+    // every boot.
+    let internal = source.replace("certificate: public", "certificate: internal");
+    assert!(
+        !about(&decided(&internal), "persistence")
+            .because
+            .contains("certificates"),
+        "{internal}"
+    );
 }
 
 #[test]

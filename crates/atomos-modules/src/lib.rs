@@ -113,42 +113,74 @@ pub fn registry() -> Result<Registry, atomos_modulekit::registry::Error> {
 #[cfg(test)]
 mod tests {
     //! The generated epoch table, which is the one thing here that is not
-    //! written by hand.
+    //! written by hand -- and that every module answers from it.
 
     #[test]
-    fn a_name_the_table_does_not_know_still_gets_a_number_that_moves() {
-        // Something asking about a module that is not in this crate gets the
-        // number the crates underneath hash to: still a number that changes
-        // when they do, rather than a zero that would read as "never set" and
-        // would make two unknown modules share a cache.
-        let unknown = super::epochs::of("something-nobody-registered");
-        assert!(unknown > 0);
-        assert_ne!(
-            unknown,
-            super::epochs::of(super::apt::ID),
-            "and it is not any real module's, or a typo in a module name would \
-             quietly read that module's cache"
-        );
+    fn every_module_s_epoch_and_whether_it_installs_are_the_table_s() {
+        // One source for both (§11c): a module that answered with a number of
+        // its own would keep its cache when what it reaches changed.
+        let registry = super::registry().expect("the modules");
+        for module in registry.ordered().expect("an order") {
+            let id = module.id();
+            assert_eq!(module.cache_epoch(), super::epochs::of(id), "{id}");
+            assert_eq!(
+                module.installs_packages(),
+                super::epochs::installs(id),
+                "{id}"
+            );
+        }
     }
 
     #[test]
-    fn a_module_reaches_what_it_imports_in_a_group_as_well() {
-        // `use crate::{apt, networkmanager, packages}` is how the networks
-        // module names three others. Read as one empty name, the module's
-        // number did not move when NetworkManager's settings did, and the old
-        // layer was served.
-        let table = include_str!(concat!(env!("OUT_DIR"), "/epochs.rs"));
-        let reach = |id: &str| {
-            table
-                .lines()
-                .find(|line| line.trim_start().starts_with(&format!("// {id}:")))
-                .unwrap_or_else(|| panic!("{id} is not in the table"))
-                .to_owned()
-        };
-        assert!(
-            reach("networks").contains("networkmanager"),
-            "{}",
-            reach("networks")
-        );
+    fn the_modules_are_built_in_rounds_each_after_what_it_builds_on() {
+        // A round is every module whose predecessors are placed, by name: the
+        // library modules others write through first, then what writes
+        // through them -- the order a build's steps start from.
+        let registry = super::registry().expect("the modules");
+        let order: Vec<&str> = registry
+            .ordered()
+            .expect("an order")
+            .into_iter()
+            .map(atomos_modulekit::Module::id)
+            .collect();
+        assert_eq!(order, ROUNDS.concat());
     }
+
+    /// The order, as the modules' `after` lists make it, round by round.
+    const ROUNDS: &[&[&str]] = &[
+        &["account", "apt", "files", "system-file"],
+        &[
+            "bus",
+            "drivers",
+            "hardening",
+            "hostname",
+            "identity",
+            "journal",
+            "kernel",
+            "keyboard",
+            "keyring",
+            "locale",
+            "packages",
+            "systemd-unit",
+            "timezone",
+            "users",
+            "wireguard",
+        ],
+        &[
+            "apps",
+            "caddy",
+            "containers",
+            "dnsmasq",
+            "dyndns",
+            "firewall",
+            "manuals",
+            "memory",
+            "networkmanager",
+            "postgres",
+            "ssh",
+            "storage",
+            "time",
+        ],
+        &["kiosk", "networks"],
+    ];
 }

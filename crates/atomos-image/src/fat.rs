@@ -248,11 +248,11 @@ fn geometry(sectors: u32) -> (u32, u32) {
     };
     // Never more than the smallest that holds: a table of `t` sectors holds
     // what the space beside it makes only once `t` is past `usable / 1026`,
-    // which is where the search starts.
-    let mut table = usable / 1026;
-    while !holds(table) {
-        table += 1;
-    }
+    // which is where the search starts -- and a table of every usable sector
+    // holds whatever is left beside it, which is nothing.
+    let table = (usable / 1026..=usable)
+        .find(|&table| holds(table))
+        .unwrap_or(usable);
     (table, beside(table))
 }
 

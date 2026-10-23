@@ -228,6 +228,34 @@ fn the_step_is_there_whatever_the_configuration_says() {
     }
 }
 
+#[test]
+fn the_step_says_what_the_ruleset_lets_in() {
+    // In the build's log: nothing at all, or what is open, what crosses and
+    // what is forwarded to a container.
+    let said = |source: &str| {
+        let config = parse("gw.yaml", source).expect("the fixture parses");
+        let registry = atomos_modules::registry().expect("it registers");
+        let plan = plan::derive(&config, &registry, &Auxiliary::new()).expect("a plan");
+        plan::steps_of(&plan, "firewall")[0].step.summary.clone()
+    };
+    assert_eq!(
+        said("name: gw\n"),
+        "Configure firewall (nftables): deny everything"
+    );
+    let forwarded = "name: gw\nnetworks:\n  - name: wan\n    role: consumer\n    address: dhcp\n    \
+                     public: true\n  - name: pods\n    role: provider\n    address: 10.88.0.1/24\n\
+                     containers:\n  - name: echo\n    image: docker.io/traefik/whoami@sha256:\
+                     1699d99cb4b9acc17f74ca670b3d8d0b7ba27c948b3445f0593b58ebece92f04\n    \
+                     network: pods\n    port: 80\n    proxied: false\nexposure:\n  containers: \
+                     [echo]\nacknowledge:\n  - warning: service-on-the-internet\n    because: what a \
+                     test asks of the internet\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n";
+    // The network of containers is served, its resolver and its clock open.
+    assert_eq!(
+        said(forwarded),
+        "Configure firewall (nftables): deny by default, 3 openings, 1 forwarded port"
+    );
+}
+
 // --- what is refused ---------------------------------------------------
 
 /// A sandbox that installs nothing and refuses only the firewall's package:
@@ -879,6 +907,42 @@ fn a_group_narrowed_in_two_routes_is_one_bucket_each_way() {
 }
 
 #[test]
+fn a_group_narrowed_on_two_pairs_is_counted_on_each_by_what_each_carries() {
+    // From the same network to two others: each pair counted by what its own
+    // routes carry, not one pair's ports on the other's wire.
+    let sandbox = Recording::default();
+    let two = rules(&build(
+        &ROUTER
+            .replace(
+                "  - name: external\n",
+                "  - name: lab\n    role: provider\n    vlan: 21\n    address: \
+                 192.168.11.1/24\n  - name: external\n",
+            )
+            .replace(
+                "      rate: 1000/second\n",
+                "      rate: 1000/second\n    - from: private\n      to: lab\n      \
+                 only: [printers]\n      ports: [tcp/8080]\n",
+            ),
+        &sandbox,
+    ));
+    for line in [
+        "iifname \"private\" oifname \"external\" ip saddr @group.printers tcp dport { 443 } \
+         limit name \"group.printers.egress\" drop",
+        "iifname \"private\" oifname \"lab\" ip saddr @group.printers tcp dport { 8080 } \
+         limit name \"group.printers.egress\" drop",
+    ] {
+        assert!(two.contains(line), "{line}\n{two}");
+    }
+    for line in [
+        "oifname \"external\" ip saddr @group.printers tcp dport { 8080 }",
+        "oifname \"external\" ip saddr @group.printers tcp dport { 443, 8080 }",
+        "oifname \"lab\" ip saddr @group.printers tcp dport { 443",
+    ] {
+        assert!(!two.contains(line), "{line}\n{two}");
+    }
+}
+
+#[test]
 fn a_route_that_carries_everything_makes_the_group_count_everything_once() {
     // Two routes narrowed to the group on one pair, one of them open on every
     // port: together they carry every TCP and UDP port, which is one rule per
@@ -941,6 +1005,8 @@ fn every_client_has_its_ceiling_and_a_group_that_says_its_own_has_that_instead()
         ),
         "{everyone}"
     );
+    // And whom the ruleset says the ceiling is for, to whoever reads it.
+    assert!(everyone.contains("# Every client: "), "{everyone}");
     let image = build(
         &ROUTER.replace(
             "      rate: 100/minute\n",
@@ -949,6 +1015,10 @@ fn every_client_has_its_ceiling_and_a_group_that_says_its_own_has_that_instead()
         &sandbox,
     );
     let raised = rules(&image);
+    assert!(
+        raised.contains("# Every client no group gives its own: "),
+        "{raised}"
+    );
     for line in [
         "ct state new ip saddr { 192.168.10.50, 192.168.10.51 } add @atomos_concurrent_printers { ip saddr ct count \
          over 20000 } counter drop",

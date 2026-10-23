@@ -459,3 +459,311 @@ fn mtools_walks_a_tree_this_writer_made() {
         .expect("mtype");
     assert_eq!(produced.stdout, vec![b'R'; 10 * 1024]);
 }
+
+// --- read back by a reader of its own ---------------------------------
+
+/// FAT32 read as its specification says, written here rather than shared
+/// with the writer: what the two agree on is then the format and not a
+/// mistake they share. `mtools` asks the same of the volume where it is
+/// installed; this asks it in every run.
+struct Reading<'a> {
+    image: &'a [u8],
+    sector: usize,
+    per_cluster: usize,
+    table: usize,
+    table_bytes: usize,
+    data: usize,
+    clusters: u32,
+    root: u32,
+}
+
+/// One directory entry: its name as `stem.ext`, whether it is a directory,
+/// its first cluster and its size.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Listed {
+    name: String,
+    directory: bool,
+    cluster: u32,
+    size: u32,
+}
+
+impl<'a> Reading<'a> {
+    fn of(image: &'a [u8]) -> Self {
+        let u16_at = |at: usize| usize::from(u16::from_le_bytes([image[at], image[at + 1]]));
+        let u32_at =
+            |at: usize| u32::from_le_bytes(image[at..at + 4].try_into().expect("four bytes"));
+        let sector = u16_at(11);
+        let per_cluster = usize::from(image[13]) * sector;
+        let reserved = u16_at(14);
+        let tables = usize::from(image[16]);
+        let table_sectors = u32_at(36) as usize;
+        let data_sector = reserved + tables * table_sectors;
+        let total = u32_at(32) as usize;
+        Self {
+            image,
+            sector,
+            per_cluster,
+            table: reserved * sector,
+            table_bytes: table_sectors * sector,
+            data: data_sector * sector,
+            clusters: u32::try_from((total - data_sector) * sector / per_cluster).expect("a count"),
+            root: u32_at(44),
+        }
+    }
+
+    /// A table's entry, from the first copy or the second.
+    fn entry(&self, copy: usize, cluster: u32) -> u32 {
+        let at = self.table + copy * self.table_bytes + cluster as usize * 4;
+        u32::from_le_bytes(self.image[at..at + 4].try_into().expect("four bytes")) & 0x0FFF_FFFF
+    }
+
+    fn chain(&self, first: u32) -> Vec<u32> {
+        let mut out = vec![first];
+        loop {
+            let next = self.entry(0, *out.last().expect("one"));
+            if next >= 0x0FFF_FFF8 {
+                return out;
+            }
+            assert!(
+                (2..self.clusters + 2).contains(&next) && !out.contains(&next),
+                "a chain from {first} goes to {next}"
+            );
+            out.push(next);
+        }
+    }
+
+    fn bytes(&self, first: u32) -> Vec<u8> {
+        self.chain(first)
+            .into_iter()
+            .flat_map(|cluster| {
+                let at = self.data + (cluster as usize - 2) * self.per_cluster;
+                self.image[at..at + self.per_cluster].iter().copied()
+            })
+            .collect()
+    }
+
+    fn listed(&self, first: u32) -> Vec<Listed> {
+        let bytes = self.bytes(first);
+        bytes
+            .chunks(32)
+            .take_while(|entry| entry[0] != 0)
+            .map(|entry| {
+                let stem = String::from_utf8_lossy(&entry[..8]).trim_end().to_owned();
+                let extension = String::from_utf8_lossy(&entry[8..11]).trim_end().to_owned();
+                Listed {
+                    name: if extension.is_empty() {
+                        stem
+                    } else {
+                        format!("{stem}.{extension}")
+                    },
+                    directory: entry[11] & 0x10 != 0,
+                    cluster: u32::from(u16::from_le_bytes([entry[20], entry[21]])) << 16
+                        | u32::from(u16::from_le_bytes([entry[26], entry[27]])),
+                    size: u32::from_le_bytes(entry[28..32].try_into().expect("four bytes")),
+                }
+            })
+            .collect()
+    }
+
+    /// Every cluster the tree holds, its directories' and its files', with
+    /// each directory held to its `.` -- itself -- and its `..` -- the one
+    /// above it, zero for the root.
+    fn walked(&self) -> Vec<u32> {
+        let mut directories = vec![(self.root, 0u32, String::new())];
+        let mut used = Vec::new();
+        while let Some((cluster, parent, path)) = directories.pop() {
+            used.extend(self.chain(cluster));
+            let listed = self.listed(cluster);
+            let rest = if cluster == self.root {
+                &listed[..]
+            } else {
+                assert_eq!(
+                    listed[..2],
+                    [
+                        Listed {
+                            name: ".".to_owned(),
+                            directory: true,
+                            cluster,
+                            size: 0
+                        },
+                        Listed {
+                            name: "..".to_owned(),
+                            directory: true,
+                            cluster: parent,
+                            size: 0
+                        },
+                    ],
+                    "{path}"
+                );
+                &listed[2..]
+            };
+            for entry in rest {
+                let below = format!("{path}/{}", entry.name);
+                if entry.directory {
+                    let parent = if cluster == self.root { 0 } else { cluster };
+                    directories.push((entry.cluster, parent, below));
+                } else if entry.cluster != 0 {
+                    used.extend(self.chain(entry.cluster));
+                }
+            }
+        }
+        used
+    }
+
+    /// A directory's first cluster.
+    fn directory(&self, path: &str) -> u32 {
+        path.split('/').fold(self.root, |cluster, name| {
+            let found = self
+                .listed(cluster)
+                .into_iter()
+                .find(|listed| listed.name == name && listed.directory)
+                .unwrap_or_else(|| panic!("{path}: no directory {name}"));
+            found.cluster
+        })
+    }
+
+    fn file(&self, path: &str) -> Vec<u8> {
+        let mut cluster = self.root;
+        let names: Vec<&str> = path.split('/').collect();
+        for (index, name) in names.iter().enumerate() {
+            let found = self
+                .listed(cluster)
+                .into_iter()
+                .find(|listed| listed.name == *name)
+                .unwrap_or_else(|| panic!("{path}: no {name}"));
+            if index + 1 == names.len() {
+                assert!(!found.directory, "{path} is a directory");
+                if found.size == 0 {
+                    assert_eq!(found.cluster, 0, "{path}: an empty file has no cluster");
+                    return Vec::new();
+                }
+                let mut bytes = self.bytes(found.cluster);
+                bytes.truncate(found.size as usize);
+                return bytes;
+            }
+            assert!(found.directory, "{path}: {name} is a file");
+            cluster = found.cluster;
+        }
+        unreachable!("a path has a last name")
+    }
+}
+
+#[test]
+fn a_tree_reads_back_as_it_was_written() {
+    let deep: Vec<u8> = (0..9000u32).map(|at| (at % 251) as u8).collect();
+    let readme = vec![b'R'; 10 * 1024];
+    let many: Vec<String> = (0..127)
+        .map(|number| format!("EFI/MANY/F{number:03}"))
+        .collect();
+    let mut files = vec![
+        File {
+            path: "EFI/BOOT/BOOTX64.EFI",
+            contents: b"the loader",
+        },
+        File {
+            path: "EFI/ATOMOS/TARGET",
+            contents: b"vm\n",
+        },
+        File {
+            path: "EFI/ATOMOS/EMPTY",
+            contents: b"",
+        },
+        File {
+            path: "EFI/ATOMOS/DEEP/ER/FILE.BIN",
+            contents: &deep,
+        },
+        File {
+            path: "README.TXT",
+            contents: &readme,
+        },
+    ];
+    // A directory of one entry more than a cluster holds -- 127 files, `.`
+    // and `..` -- a chain of two.
+    files.extend(many.iter().map(|path| File {
+        path,
+        contents: b"x",
+    }));
+    let image = write(&files, SECTORS).expect("a filesystem");
+    let volume = Reading::of(&image);
+
+    for file in &files {
+        assert_eq!(volume.file(file.path), file.contents, "{}", file.path);
+    }
+
+    let used = volume.walked();
+    assert_eq!(volume.listed(volume.root).len(), 2, "EFI and README.TXT");
+    assert_eq!(
+        volume.chain(volume.directory("EFI/MANY")).len(),
+        2,
+        "129 entries are more than a cluster's 128"
+    );
+
+    // Nothing is in two chains, and nothing is taken that no chain holds:
+    // the table and the tree agree, and both copies of the table say it.
+    let held: std::collections::BTreeSet<u32> = used.iter().copied().collect();
+    assert_eq!(held.len(), used.len(), "a cluster in two chains");
+    let taken: Vec<u32> = (2..volume.clusters + 2)
+        .filter(|cluster| volume.entry(0, *cluster) != 0)
+        .collect();
+    assert_eq!(taken, held.iter().copied().collect::<Vec<_>>());
+    for cluster in 0..volume.clusters + 2 {
+        assert_eq!(
+            volume.entry(0, cluster),
+            volume.entry(1, cluster),
+            "{cluster}"
+        );
+    }
+
+    // The information sector: what is free, and the first free cluster.
+    let information = &image[volume.sector..2 * volume.sector];
+    let u32_at = |at: usize| u32::from_le_bytes(information[at..at + 4].try_into().expect("four"));
+    assert_eq!(
+        (u32_at(0), u32_at(484), u32_at(508)),
+        (0x4161_5252, 0x6141_7272, 0xAA55_0000)
+    );
+    assert_eq!(
+        u32_at(488),
+        volume.clusters - u32::try_from(taken.len()).expect("a count")
+    );
+    assert_eq!(u32_at(492), taken.last().expect("something") + 1);
+}
+
+#[test]
+fn a_volume_holds_exactly_as_much_as_it_has_clusters_for() {
+    // What a tree needs, counted before anything is written: a directory of
+    // exactly a cluster's 128 entries -- three directories, 123 files, `.`
+    // and `..` -- takes one, and one of 129 takes two; on a volume each, a
+    // file the rest of it to the byte fits, and a byte more does not.
+    let smallest = 32 + 2 * 512 + 65_525 * 8;
+    let mut full: Vec<String> = (0..123)
+        .map(|number| format!("EFI/MANY/F{number:03}"))
+        .collect();
+    full.extend(["A", "B", "C"].map(|name| format!("EFI/MANY/{name}/X")));
+    let over: Vec<String> = (0..127)
+        .map(|number| format!("EFI/MORE/F{number:03}"))
+        .collect();
+    let probe = vec![0u8; 300 * 1024 * 1024];
+    // The root, EFI and BOOT a cluster each, and what the tree adds.
+    for (paths, theirs) in [(&full, 4), (&over, 2)] {
+        let written = |big: &[u8]| -> Result<(), Error> {
+            let mut files = vec![File {
+                path: "EFI/BOOT/BOOTX64.EFI",
+                contents: big,
+            }];
+            files.extend(paths.iter().map(|path| File {
+                path,
+                contents: b"",
+            }));
+            fat::write(&files, smallest).map(|_| ())
+        };
+        let Err(Error::Full { clusters, .. }) = written(&probe) else {
+            panic!("three hundred megabytes do not fit");
+        };
+        let fits = (clusters as usize - 3 - theirs) * 4096;
+        written(&probe[..fits]).unwrap_or_else(|error| panic!("{error}"));
+        let Err(Error::Full { needed, .. }) = written(&probe[..=fits]) else {
+            panic!("a byte more does not fit");
+        };
+        assert_eq!(needed, clusters + 1);
+    }
+}

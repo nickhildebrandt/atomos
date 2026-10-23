@@ -124,3 +124,31 @@ fn a_warning_is_acknowledged_once() {
                  other reason too\n";
     assert!(refused(&isolated(twice)).contains("acknowledged twice"));
 }
+
+#[test]
+fn databases_are_warned_of_where_no_pool_keeps_them() {
+    // Q-172: on a machine with no pool PostgreSQL runs in memory, and every
+    // reboot begins with its databases empty -- said; on one with a pool it
+    // keeps them there, and there is nothing to say.
+    let postgres = "postgres:\n  databases:\n    - name: notes\n";
+    let warned = |source: &str| -> Vec<String> {
+        let config = parse("gw.yaml", source).expect("accepted");
+        atomos_config::caveats::derive(&config)
+            .iter()
+            .filter(|warning| warning.id() == "databases-in-memory")
+            .map(|warning| warning.text.clone())
+            .collect()
+    };
+    let in_memory = warned(&format!("name: gw\n{postgres}"));
+    assert_eq!(in_memory.len(), 1, "{in_memory:?}");
+    assert!(
+        in_memory[0].contains("keeps notes in memory"),
+        "{in_memory:?}"
+    );
+    let pooled = format!(
+        "name: gw\nstorage:\n  pools:\n    - name: data\n      disks: 1\n      \
+         enforce_integrity: false\n      subvolumes:\n        - name: srv\n          mount: \
+         /srv\n{postgres}"
+    );
+    assert_eq!(warned(&pooled), Vec::<String>::new());
+}

@@ -276,6 +276,19 @@ mod tests {
     use super::Step;
 
     #[test]
+    fn where_a_step_was_asked_for_is_said_as_a_person_finds_it() {
+        let step = Step::new("files", "copy /etc/motd").declared(
+            "files",
+            atomos_config::Location {
+                line: 12,
+                column: 5,
+            },
+        );
+        let declared = step.declared.expect("declared");
+        assert_eq!(declared.to_string(), "`files` at line 12, column 5");
+    }
+
+    #[test]
     fn the_order_a_module_records_its_inputs_in_does_not_reach_the_key() {
         // Two steps describing the same work must render identically, or the
         // cache turns into a source of differences (§13).

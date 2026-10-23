@@ -1,0 +1,92 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! Every command a claim asks the machine to run is a program the machine
+//! has, by the name it has it under: one the daemon cannot start is a claim
+//! that fails on every machine, its own fault and not the machine's -- or,
+//! asked to fail, one that passes for the wrong reason.
+
+mod common;
+
+use std::collections::BTreeSet;
+
+use atomos_config::expectations::{Check, derive};
+use common::configurations;
+
+/// The programs a claim may run, each with the Debian package that installs
+/// it where every atomos image or the module that asks it has it. A list that
+/// names only what is asked: one nothing asks any more comes off it.
+const PROGRAMS: &[(&str, &str)] = &[
+    ("/usr/sbin/modprobe", "kmod"),
+    ("blkid", "util-linux"),
+    ("btrfs", "btrfs-progs"),
+    ("busctl", "systemd"),
+    ("chronyc", "chrony"),
+    ("dig", "bind9-dnsutils"),
+    ("dpkg-query", "dpkg"),
+    ("findmnt", "util-linux"),
+    ("getent", "libc-bin"),
+    ("ip", "iproute2"),
+    ("iw", "iw"),
+    ("journalctl", "systemd"),
+    ("locale", "libc-bin"),
+    ("man", "man-db"),
+    ("nft", "nftables"),
+    ("nmcli", "network-manager"),
+    ("passwd", "passwd"),
+    ("podman", "podman"),
+    ("runuser", "util-linux"),
+    ("sh", "dash"),
+    ("su", "util-linux"),
+    ("sysctl", "procps"),
+    ("systemctl", "systemd"),
+    ("systemd-analyze", "systemd"),
+    ("test", "coreutils"),
+    ("timeout", "coreutils"),
+    ("udevadm", "udev"),
+    ("wg", "wireguard-tools"),
+];
+
+#[test]
+fn every_command_a_claim_asks_names_a_program_the_machine_has() {
+    let known: BTreeSet<&str> = PROGRAMS.iter().map(|(program, _)| *program).collect();
+    let mut asked = BTreeSet::new();
+    let mut strangers = BTreeSet::new();
+    for (from, config) in configurations() {
+        for claim in derive(&config) {
+            let (Check::CommandOutputContains { argv, .. }
+            | Check::CommandOutputExcludes { argv, .. }
+            | Check::CommandSucceeds { argv }) = &claim.check
+            else {
+                continue;
+            };
+            let program = argv.first().map_or("", String::as_str);
+            if known.contains(program) {
+                asked.insert(program.to_owned());
+            } else {
+                strangers.insert(format!("{} runs {program:?}, as {from} makes it", claim.id));
+            }
+            // A script is a script: `sh -c` and something for it to run.
+            if program == "sh" {
+                assert!(
+                    argv.len() >= 3 && argv[1] == "-c" && !argv[2].trim().is_empty(),
+                    "{} in {from}: {argv:?}",
+                    claim.id
+                );
+            }
+        }
+    }
+    assert!(
+        strangers.is_empty(),
+        "{} command(s) of a program no claim is known to run:\n{}",
+        strangers.len(),
+        strangers.into_iter().collect::<Vec<_>>().join("\n")
+    );
+    let unasked: Vec<&&str> = known
+        .iter()
+        .filter(|program| !asked.contains(**program))
+        .collect();
+    assert!(
+        unasked.is_empty(),
+        "nothing asks these any more: {unasked:?}"
+    );
+}

@@ -233,6 +233,15 @@ fn a_name_nobody_set_is_said_beside_the_names_there_are() {
         .to_string();
     assert!(said.contains("n19, and 5 more"), "{said}");
     assert!(!said.contains("n20"), "{said}");
+    // And twenty are all of them, with none more to count.
+    let mut twenty = Context::new();
+    for index in 0..20 {
+        twenty.set(format!("n{index:02}"), index);
+    }
+    let said = render("many.j2", "{{ missing }}", &twenty)
+        .expect_err("not among them")
+        .to_string();
+    assert!(said.ends_with("n18, n19"), "{said}");
 
     // Where the engine marks no name, the line, and still the names.
     let said = render("split.j2", "{{ 'a' ~\n   nope }}", &context)

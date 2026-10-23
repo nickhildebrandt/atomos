@@ -647,6 +647,33 @@ mod tests {
     }
 
     #[test]
+    fn a_layer_is_let_through_up_to_both_bounds_and_counted_against_the_fetching_one() {
+        // What 40 KiB of tar can be, stored: itself, five bytes a block --
+        // ten here -- and a header.
+        let stored = 40_960 + 10 + 4096;
+        let mut allowance = Allowance {
+            left: 40_960,
+            fetching: 1 << 30,
+        };
+        allowance
+            .admit(stored)
+            .expect("as much as it can be stored as");
+        assert!(matches!(
+            allowance.admit(stored + 1),
+            Err(Error::Declared { .. })
+        ));
+        // And what is fetched comes off what may be: what is left of it is
+        // let through, and not a byte more.
+        let mut allowance = Allowance {
+            left: 1 << 30,
+            fetching: 1000,
+        };
+        allowance.admit(100).expect("the first");
+        allowance.admit(900).expect("what is left, to the byte");
+        assert!(matches!(allowance.admit(1), Err(Error::Declared { .. })));
+    }
+
+    #[test]
     fn what_is_fetched_is_bounded_even_where_it_unpacks_to_nothing() {
         // A layer of gzip comments and empty members unpacks to nothing and
         // takes nothing from what is left to unpack; fetched, it still is

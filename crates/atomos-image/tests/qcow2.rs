@@ -331,6 +331,82 @@ fn a_disk_larger_than_one_l1_entry_covers_gets_the_tables_it_needs() {
     for index in 1..7 {
         assert_eq!(u64_at(&out, l1 + index * 8), 0, "and nothing between them");
     }
+    // Each table where it points, and what the last one points at what was
+    // put there.
+    assert_eq!(read(&out, 0, 512), bytes);
+    assert_eq!(read(&out, 4 * 1024 * 1024 * 1024 - 4096, 512), bytes);
+}
+
+/// `length` bytes of the disk from `at`, read through the tables as a
+/// hypervisor reads them: zeroes where no cluster is allocated.
+fn read(image: &[u8], at: u64, length: usize) -> Vec<u8> {
+    let l1 = usize::try_from(u64_at(image, 40)).expect("it fits");
+    let mask = (1u64 << 56) - 1 - (CLUSTER - 1);
+    (0..length as u64)
+        .map(|offset| {
+            let at = at + offset;
+            let entry = u64_at(
+                image,
+                l1 + usize::try_from(at / (CLUSTER * CLUSTER / 8) * 8).expect("small"),
+            );
+            if entry & mask == 0 {
+                return 0;
+            }
+            let l2 = usize::try_from(entry & mask).expect("it fits");
+            let index = (at / CLUSTER) % (CLUSTER / 8);
+            let data = u64_at(image, l2 + usize::try_from(index * 8).expect("small")) & mask;
+            if data == 0 {
+                return 0;
+            }
+            image[usize::try_from(data + at % CLUSTER).expect("it fits")]
+        })
+        .collect()
+}
+
+#[test]
+fn a_disk_written_from_one_long_extent_reads_back_cluster_for_cluster() {
+    // Three clusters and a little, from one piece of memory -- from the
+    // front of the disk, and further in: each cluster the file holds is the
+    // one of the disk the tables say it is.
+    let long: Vec<u8> = (0..3 * CLUSTER + 100).map(|at| (at % 251) as u8).collect();
+    for at in [0, CLUSTER] {
+        let image = written(&[Extent { at, bytes: &long }]);
+        assert_eq!(read(&image, at, long.len()), long, "from {at}");
+    }
+    let image = written(&[Extent {
+        at: CLUSTER,
+        bytes: &long,
+    }]);
+    assert_eq!(read(&image, 0, 16), [0; 16]);
+}
+
+#[test]
+fn a_disk_of_the_largest_size_a_qcow2_opens_at_is_written_with_its_whole_table() {
+    // Two pebibytes: an L1 table of 32 MiB, every entry of it in the file --
+    // and a disk past four tebibytes is the first whose table takes more than
+    // a cluster.
+    for sectors in [qcow2::LARGEST / 512, 5 << 31] {
+        let mut out = Vec::new();
+        qcow2::write(
+            &Disk {
+                sectors,
+                extents: &[],
+            },
+            &mut out,
+        )
+        .unwrap_or_else(|error| panic!("{sectors}: {error}"));
+        let entries = u64::from(u32_at(&out, 36));
+        assert_eq!(
+            entries,
+            (sectors * 512).div_ceil(CLUSTER * CLUSTER / 8),
+            "{sectors}"
+        );
+        let l1 = u64_at(&out, 40);
+        assert!(
+            l1 + entries * 8 <= out.len() as u64,
+            "{sectors}: the table runs past the file"
+        );
+    }
 }
 
 // --- the oracle --------------------------------------------------------

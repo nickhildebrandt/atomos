@@ -71,7 +71,7 @@ mod utils;
 mod value;
 mod vm;
 
-pub use self::environment::Environment;
+pub use self::environment::{DEFAULT_FUEL, Environment};
 pub use self::error::{Error, ErrorKind};
 pub use self::output::Output;
 pub use self::template::Template;

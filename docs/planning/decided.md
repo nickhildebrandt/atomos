@@ -760,7 +760,13 @@ machine runs.
   The long run itself is not built.
 - **A third tier, `long`, every night** (Q-189): the long run, variants of all
   fixtures, long AFL campaigns, mutation tests, measurements. Its failures are
-  failures like any other, fixed before the next merge.
+  failures like any other, fixed before the next merge. **Built in part**:
+  `ci/run-all.sh --tier long` runs every stage of the merge tier with the
+  acceptance tests leaving nothing out -- every disturbance, every claim --
+  each fuzz target for half an hour, and the `mutation` stage, every mutant
+  of the core every night ([measurement 0062](../measurements/0062-mutants-of-the-core.md)).
+  How it starts every night is Q-235's; the long run waits on Q-266, the
+  fixtures' variants on round 14's pairwise generator.
 - **The PPPoE simulator** is a host-side crate of its own (Q-157), used by the
   acceptance tests and `atomos test`, forwarding IP over a second wire to the
   prober, with the ugly cases. **Built**: `atomos-pppoe`, the account and the

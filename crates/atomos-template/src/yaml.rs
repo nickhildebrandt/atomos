@@ -306,10 +306,19 @@ impl<'a> Parsed<'a> {
                             places[index] = Place::Scalar(scalars.len());
                         }
                     }
+                    // A block scalar's span takes its last line break with
+                    // it, and so ends at the start of the line after it --
+                    // which holds nothing of the scalar's, and a key there at
+                    // the parent's indentation is not the block's.
+                    let last = if span.end.col() == 0 {
+                        span.end.line().saturating_sub(1)
+                    } else {
+                        span.end.line()
+                    };
                     scalars.push(Scalar {
                         style: *style,
                         span: characters,
-                        lines: span.start.line()..=span.end.line(),
+                        lines: span.start.line()..=last,
                         indentation: std::cell::OnceCell::new(),
                     });
                 }
@@ -873,7 +882,9 @@ fn escaped(text: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{CLOSE, Mark, OPEN, Printed, as_far_as_it_reads, held_to_what_was_meant, placed};
+    use super::{
+        CLOSE, Mark, OPEN, Printed, as_far_as_it_reads, held_to_what_was_meant, placed, starting_in,
+    };
 
     fn mark(number: usize) -> String {
         format!("{OPEN}{number}{CLOSE}")
@@ -889,6 +900,43 @@ mod tests {
             rendered = rendered.replacen('@', &mark(number), 1);
         }
         placed(&rendered, values).map_err(|unplaceable| unplaceable.why)
+    }
+
+    /// Where a value that cannot be placed is said to be, in what was
+    /// rendered.
+    fn refused_at(template: &str, values: &[Printed]) -> (usize, usize) {
+        let mut rendered = template.to_owned();
+        for number in 0..values.len() {
+            rendered = rendered.replacen('@', &mark(number), 1);
+        }
+        let refused = placed(&rendered, values).expect_err("refused");
+        (refused.line, refused.column)
+    }
+
+    #[test]
+    fn a_value_that_cannot_be_placed_is_said_where_it_was_rendered() {
+        // Lines from one, columns from one, in characters.
+        assert_eq!(refused_at("a: 1\nname: gw-@\n", &[text("x")]), (2, 10));
+        assert_eq!(refused_at("\u{e9}: gw-@\n", &[text("x")]), (1, 7));
+    }
+
+    #[test]
+    fn a_fault_in_the_text_away_from_a_value_is_none_of_the_value_s() {
+        // The text past the fault is never read, and a value before it, or
+        // more than an escape's length after it, is placed as anywhere.
+        for (template, expected) in [
+            ("kk: @\nz: \"\\q\"\n", "kk: \"x\"\nz: \"\\q\"\n"),
+            (
+                "a: \"\\q is broken\"\nk: @\n",
+                "a: \"\\q is broken\"\nk: \"x\"\n",
+            ),
+        ] {
+            assert_eq!(
+                place(template, &[text("x")]).as_deref(),
+                Ok(expected),
+                "{template:?}"
+            );
+        }
     }
 
     #[test]
@@ -949,6 +997,8 @@ mod tests {
             ),
             ("key: 'it@'\n", text("'s"), "key: 'it''s'\n"),
             ("key: '''@'\n", text("x"), "key: '''x'\n"),
+            // Spaces at its ends on one line, which nothing folds away.
+            ("key: 'a @'\n", text(" x "), "key: 'a  x '\n"),
             ("key: \"a\\\"@\"\n", text("x"), "key: \"a\\\"x\"\n"),
             (
                 "key: \"two\n  lines @\"\n",
@@ -985,6 +1035,18 @@ mod tests {
                 "- k: |\n    a\n- k: \"a\"\n",
             ),
             ("run: |2\n    @\n", text(" a"), "run: |2\n     a\n"),
+            // The block's indentation is its least indented line, the last
+            // one too, and nothing after the block's end.
+            (
+                "run: |2\n    x\n  @\n",
+                text("a\nb"),
+                "run: |2\n    x\n  a\n  b\n",
+            ),
+            (
+                "run: |\n  x\n  @\nnext: 1\n",
+                text("a\nb"),
+                "run: |\n  x\n  a\n  b\nnext: 1\n",
+            ),
             ("run: | # c\n  @\n", text("a # b"), "run: | # c\n  a # b\n"),
             (
                 "run: |\n\n  x\n  @\n",
@@ -1112,6 +1174,88 @@ mod tests {
             "{refused:?}"
         );
         assert!(held_to_what_was_meant(&read, &marks, &[text("v")], "a: [b\n").is_ok());
+
+        // Past the end of what was read, the value said is the last one.
+        let two = [
+            Mark {
+                number: 0,
+                bytes: 0..0,
+                at: 100,
+                length: 3,
+                line: 1,
+                column: 1,
+            },
+            Mark {
+                number: 1,
+                bytes: 0..0,
+                at: 200,
+                length: 3,
+                line: 2,
+                column: 1,
+            },
+        ];
+        let refused = held_to_what_was_meant(&read, &two, &[text("v"), text("w")], "a: [b]\n")
+            .expect_err("read further");
+        assert_eq!((refused.mark, refused.line), (1, 2));
+    }
+
+    #[test]
+    fn a_value_that_changes_what_yaml_reads_around_it_is_refused() {
+        // Read again, the text has another structure than it had with the
+        // marks in it -- a list where a scalar was: the value said is the
+        // one at or before where the two part.
+        let (read, broken) = as_far_as_it_reads("a: b\nc: d\n");
+        assert!(broken.is_none());
+        let marks = [Mark {
+            number: 0,
+            bytes: 0..0,
+            at: 0,
+            length: 3,
+            line: 1,
+            column: 1,
+        }];
+        let refused = held_to_what_was_meant(&read, &marks, &[text("v")], "a: [b]\nc: d\n")
+            .expect_err("another structure");
+        assert!(
+            refused.why.contains("read as something else"),
+            "{refused:?}"
+        );
+        assert_eq!(refused.mark, 0);
+    }
+
+    #[test]
+    fn the_marks_that_start_in_a_stretch_are_those_from_its_start_to_before_its_end() {
+        let at = |at: usize, number: usize| Mark {
+            number,
+            bytes: 0..0,
+            at,
+            length: 3,
+            line: 1,
+            column: at + 1,
+        };
+        let marks = [at(0, 0), at(5, 1), at(9, 2)];
+        assert_eq!(starting_in(&marks, &(0..5)), 0..1);
+        assert_eq!(starting_in(&marks, &(1..10)), 1..3);
+        assert_eq!(starting_in(&marks, &(5..9)), 1..2);
+    }
+
+    #[test]
+    fn a_plain_scalar_with_text_beside_a_value_is_held_to_the_text_with_the_value_in_it() {
+        // Not refused by the re-read: it is the same scalar, the value's text
+        // in it -- whether text beside a value is allowed is placement's to
+        // say, before.
+        let template = format!("k: x{}\n", mark(0));
+        let (read, broken) = as_far_as_it_reads(&template);
+        assert!(broken.is_none());
+        let marks = [Mark {
+            number: 0,
+            bytes: 4..4 + mark(0).len(),
+            at: 4,
+            length: 3,
+            line: 1,
+            column: 5,
+        }];
+        held_to_what_was_meant(&read, &marks, &[text("v")], "k: xv\n").expect("the same scalar");
     }
 
     #[test]

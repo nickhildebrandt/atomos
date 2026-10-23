@@ -48,7 +48,17 @@ fn symlink(target: &str) -> Node<'static> {
 fn build(tree: &Tree<'_>) -> Vec<u8> {
     let mut buffer = Cursor::new(Vec::new());
     write(tree, &mut buffer, &Zstd::default()).expect("a writable tree");
-    buffer.into_inner()
+    let image = buffer.into_inner();
+    // Padded to four kibibytes, so a device of larger blocks mounts it, and
+    // by less than that: what the superblock says it uses is what it holds.
+    let used = Image::parse(&image).superblock.bytes_used;
+    assert_eq!(image.len() % 4096, 0, "{} bytes", image.len());
+    assert!(
+        image.len() as u64 - used < 4096,
+        "{used} of {}",
+        image.len()
+    );
+    image
 }
 
 fn walk(tree: &Tree<'_>) -> BTreeMap<String, Found> {
@@ -135,6 +145,59 @@ fn several_tails_share_one_fragment_and_still_come_back_separate() {
     assert_eq!(found["a"].kind, Kind::File(b"first".to_vec()));
     assert_eq!(found["b"].kind, Kind::File(b"second".to_vec()));
     assert_eq!(found["c"].kind, Kind::File(b"third".to_vec()));
+}
+
+#[test]
+fn two_tails_that_fill_a_block_exactly_share_one_fragment() {
+    // Half a block and half a block are a block: one fragment, not two.
+    let half = vec![0x11; BLOCK_SIZE as usize / 2];
+    let other = vec![0x22; BLOCK_SIZE as usize / 2];
+    let mut tree = Tree::new();
+    tree.add("a", file(0o644, &half)).unwrap();
+    tree.add("b", file(0o644, &other)).unwrap();
+    let image = build(&tree);
+    let read = Image::parse(&image);
+    assert_eq!(read.superblock.fragment_count, 1);
+    let found = read.walk();
+    assert_eq!(found["a"].kind, Kind::File(half.clone()));
+    assert_eq!(found["b"].kind, Kind::File(other.clone()));
+}
+
+#[test]
+fn data_that_compresses_is_stored_compressed() {
+    // Half a mebibyte of zeroes is four blocks that each shrink to almost
+    // nothing; kept as they were, the image would be larger than they are.
+    let zeroes = vec![0; 4 * BLOCK_SIZE as usize];
+    let mut tree = Tree::new();
+    tree.add("zeroes", file(0o644, &zeroes)).unwrap();
+    let image = build(&tree);
+    assert!(image.len() < 64 * 1024, "{} bytes", image.len());
+    assert_eq!(walk(&tree)["zeroes"].kind, Kind::File(zeroes));
+}
+
+#[test]
+fn every_inode_has_a_number_of_its_own_from_one_to_the_count() {
+    let mut tree = Tree::new();
+    for path in [
+        "etc/hostname",
+        "etc/ssh/sshd_config",
+        "usr/bin/tool",
+        "usr/lib/x/y",
+    ] {
+        tree.add(path, file(0o644, b"x")).unwrap();
+    }
+    let image = build(&tree);
+    let read = Image::parse(&image);
+    let mut numbers: Vec<u32> = read
+        .walk()
+        .values()
+        .map(|found| found.inode_number)
+        .collect();
+    // The root is not in the walk: it is no entry of any directory.
+    numbers.push(read.superblock.inode_count);
+    numbers.sort_unstable();
+    let count = read.superblock.inode_count;
+    assert_eq!(numbers, (1..=count).collect::<Vec<_>>());
 }
 
 // --- files with the same contents --------------------------------------
@@ -257,21 +320,25 @@ fn a_directory_s_share_of_the_image_is_its_files_blocks_and_their_tails() {
     let block = BLOCK_SIZE as usize;
     let measured = random(block * 2 + 1000, 0x9E37_79B9_7F4A_7C15);
     let beside = random(block * 3, 0x2545_F491_4F6C_DD1D);
+    let other = random(block, 0x1234_5678_9ABC_DEF1);
     let mut tree = Tree::new();
     tree.add("store/a", file(0o644, &measured)).unwrap();
     tree.add("store/b", file(0o644, &measured)).unwrap();
+    tree.add("store/c", file(0o644, &other)).unwrap();
     tree.add("rest/c", file(0o644, &beside)).unwrap();
 
-    let mut out = Vec::new();
+    // After what was there already, as the initramfs's archive is.
+    let mut out = vec![0xAA; 100];
     let (total, share) =
         append_measuring(&tree, &mut out, &Zstd::default(), "store").expect("written");
-    assert_eq!(total, out.len() as u64);
+    assert_eq!(total, out.len() as u64 - 100);
+    assert_eq!(&out[..100], [0xAA; 100]);
     assert_eq!(
         share,
-        (block * 2 + 1000) as u64,
-        "one copy of its blocks and its tail"
+        (block * 3 + 1000) as u64,
+        "one copy of the twins' blocks and their tail, and the third's block"
     );
-    let mut again = Vec::new();
+    let mut again = vec![0xAA; 100];
     let (_, nothing) =
         append_measuring(&tree, &mut again, &Zstd::default(), "elsewhere").expect("written");
     assert_eq!(nothing, 0, "a directory nothing is under takes nothing");
@@ -370,6 +437,85 @@ fn attributes_survive_with_their_prefix() {
     assert_eq!(found.xattrs.len(), 2);
     assert_eq!(found.xattrs["security.capability"], vec![1, 0, 0, 2]);
     assert_eq!(found.xattrs["user.origin"], b"atomos");
+}
+
+#[test]
+fn attributes_past_one_metadata_block_come_back_from_the_next() {
+    // Six hundred sets of two hundred bytes each: the pairs run over many
+    // 8 KiB blocks, and the sets' own entries over two -- 512 to a block --
+    // and each set is found where it landed.
+    let mark = |index: u16| format!("{index:04}").repeat(50).into_bytes();
+    let mut tree = Tree::new();
+    for index in 0..600u16 {
+        tree.add(
+            &format!("f{index:03}"),
+            Node {
+                mode: 0o644,
+                uid: 0,
+                gid: 0,
+                mtime: 0,
+                xattrs: vec![Attribute {
+                    name: b"user.mark".to_vec(),
+                    value: mark(index),
+                }],
+                content: Content::File(b""),
+            },
+        )
+        .unwrap();
+    }
+    let found = walk(&tree);
+    for index in 0..600u16 {
+        assert_eq!(
+            found[&format!("f{index:03}")].xattrs["user.mark"],
+            mark(index),
+            "f{index:03}"
+        );
+    }
+}
+
+#[test]
+fn owners_past_one_block_of_the_id_table_are_found_in_the_next() {
+    // Two thousand and forty-eight ids to a metadata block: one owner more
+    // is in the second, found through the table's second offset.
+    let mut tree = Tree::new();
+    for uid in 0..2100u32 {
+        tree.add(
+            &format!("f{uid:04}"),
+            Node {
+                mode: 0o644,
+                uid,
+                gid: 0,
+                mtime: 0,
+                xattrs: Vec::new(),
+                content: Content::File(b""),
+            },
+        )
+        .unwrap();
+    }
+    let found = walk(&tree);
+    for uid in [0, 2047, 2048, 2099] {
+        assert_eq!(found[&format!("f{uid:04}")].uid, uid);
+    }
+}
+
+#[test]
+fn metadata_that_compresses_is_stored_compressed() {
+    // A block that gets smaller is kept smaller; the flag in its header says
+    // which it is.
+    let mut tree = Tree::new();
+    for index in 0..200 {
+        tree.add(&format!("etc/{index:03}"), file(0o644, b""))
+            .unwrap();
+    }
+    let image = build(&tree);
+    let table = usize::try_from(Image::parse(&image).superblock.inode_table).expect("small");
+    let header = u16::from_le_bytes([image[table], image[table + 1]]);
+    assert_eq!(
+        header & 0x8000,
+        0,
+        "the inode table's first block is compressed"
+    );
+    assert!(usize::from(header) < 8192, "and smaller than it was");
 }
 
 #[test]
@@ -638,6 +784,7 @@ fn a_path_an_image_cannot_carry_is_refused_with_the_reason() {
         ("usr//bin", "empty component"),
         ("usr/./bin", "relative component"),
         ("../escape", "relative component"),
+        ("srv/b\0in", "a NUL byte"),
         (&format!("srv/{}", "n".repeat(257)), "more than 256 bytes"),
     ] {
         let mut tree = Tree::new();
@@ -665,6 +812,10 @@ fn a_name_the_kernel_reads_and_a_link_target_linux_holds_are_the_limits() {
         .add("srv/farther", symlink(&"t".repeat(4096)))
         .expect_err("past it");
     assert!(error.to_string().contains("4095"), "{error}");
+    // And written, both are there to read.
+    let found = walk(&tree);
+    assert!(found.contains_key(&format!("srv/{}", "n".repeat(256))));
+    assert!(matches!(&found["srv/far"].kind, Kind::Symlink(target) if target.len() == 4095));
 }
 
 #[test]

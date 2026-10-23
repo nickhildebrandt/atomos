@@ -301,14 +301,9 @@ fn body_size(path: &str, len: usize) -> Result<u32, Error> {
 
 /// Every directory above a path, outermost first.
 fn parents(path: &str) -> Vec<&str> {
-    let mut out = Vec::new();
-    let mut cursor = 0;
-    while let Some(slash) = path[cursor..].find('/') {
-        cursor += slash;
-        out.push(&path[..cursor]);
-        cursor += 1;
-    }
-    out
+    path.match_indices('/')
+        .map(|(slash, _)| &path[..slash])
+        .collect()
 }
 
 /// A path as it will appear in the archive: relative, no `.` or `..`, no empty

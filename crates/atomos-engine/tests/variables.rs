@@ -331,6 +331,25 @@ fn a_value_larger_than_any_a_configuration_holds_is_refused_where_it_came_from()
 }
 
 #[test]
+fn a_value_of_exactly_the_bound_is_a_value() {
+    // 16 MiB is the most a value holds, and a value may hold the most.
+    let directory = beside("the-bound");
+    std::fs::File::create(directory.join("bound"))
+        .and_then(|file| file.set_len(16 << 20))
+        .expect("a file of the bound");
+    for source in [
+        "file: ./bound",
+        "command: [/usr/bin/head, -c, '16777216', /dev/zero]",
+    ] {
+        let resolved = resolve(&format!("variables:\n  v:\n    {source}\n"), &directory);
+        let Value::Text(held) = &resolved.values["v"] else {
+            panic!("{source}: {:?}", resolved.how);
+        };
+        assert_eq!(held.len(), 16 << 20, "{source}");
+    }
+}
+
+#[test]
 fn a_file_that_cannot_be_read_names_the_file_and_the_variable() {
     let directory = beside("unreadable");
     let error = variables::resolve(
@@ -370,6 +389,10 @@ variables:
         resolved.how[0].value, "3 lines of text",
         "and the log says so briefly"
     );
+    // One line is said as it is.
+    std::fs::write(directory.join("HOST"), "alpha\n").expect("a file");
+    let one = resolve("variables:\n  host:\n    file: HOST\n", &directory);
+    assert_eq!(one.how[0].value, "alpha");
 
     let rendered = variables::rendered(
         "gw.yaml",

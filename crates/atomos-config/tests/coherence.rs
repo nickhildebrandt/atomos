@@ -1205,41 +1205,47 @@ fn we_do_not_hand_out_addresses_on_somebody_elses_network() {
 
 #[test]
 fn a_dhcp_range_outside_its_own_network_is_refused() {
-    let c = expect_contradiction(&nets(indoc! {"
-        networks:
-          - name: private
-            role: provider
-            vlan: 220
-            address: 192.168.10.1/24
-            dhcp:
-              range: 192.168.99.100-192.168.99.200
-        dns:
-          upstream: [9.9.9.9, 149.112.112.112]
-    "}));
-    assert!(c.problem.contains("not inside it"), "{}", c.problem);
-    assert!(
-        c.remedy.contains("cannot reach its gateway"),
-        "{}",
-        c.remedy
-    );
+    // Wholly outside, or reaching out of it at either end.
+    for range in [
+        "192.168.99.100-192.168.99.200",
+        "192.168.10.100-192.168.11.20",
+        "192.168.9.250-192.168.10.20",
+    ] {
+        let c = expect_contradiction(&nets(&format!(
+            "networks:\n  - name: private\n    role: provider\n    vlan: 220\n    \
+             address: 192.168.10.1/24\n    dhcp:\n      range: {range}\n\
+             dns:\n  upstream: [9.9.9.9, 149.112.112.112]\n"
+        )));
+        assert!(
+            c.problem.contains("not inside it"),
+            "{range}: {}",
+            c.problem
+        );
+        assert!(
+            c.remedy.contains("cannot reach its gateway"),
+            "{}",
+            c.remedy
+        );
+    }
 }
 
 #[test]
 fn a_dhcp_range_containing_the_gateway_is_refused() {
     // Some client would be handed the gateway's own address, and the network
-    // would work until it did not.
-    let c = expect_contradiction(&nets(indoc! {"
-        networks:
-          - name: private
-            role: provider
-            vlan: 230
-            address: 192.168.10.1/24
-            dhcp:
-              range: 192.168.10.1-192.168.10.200
-        dns:
-          upstream: [9.9.9.9, 149.112.112.112]
-    "}));
-    assert!(c.problem.contains("own address"), "{}", c.problem);
+    // would work until it did not -- at either end of the range as anywhere
+    // in it.
+    for (address, range) in [
+        ("192.168.10.1", "192.168.10.1-192.168.10.200"),
+        ("192.168.10.254", "192.168.10.100-192.168.10.254"),
+        ("192.168.10.150", "192.168.10.100-192.168.10.200"),
+    ] {
+        let c = expect_contradiction(&nets(&format!(
+            "networks:\n  - name: private\n    role: provider\n    vlan: 230\n    \
+             address: {address}/24\n    dhcp:\n      range: {range}\n\
+             dns:\n  upstream: [9.9.9.9, 149.112.112.112]\n"
+        )));
+        assert!(c.problem.contains("own address"), "{range}: {}", c.problem);
+    }
 }
 
 #[test]
@@ -2109,6 +2115,35 @@ const KEPT: &str = "storage:\n  pools:\n    - name: data\n      disks: 1\n      
                     enforce_integrity: false\n      subvolumes:\n        - name: metrics\n";
 
 // --- where a service keeps its state (Q-093) -------------------------------
+
+#[test]
+fn a_service_has_a_state_directory_where_it_asks_for_one_or_is_given_a_subvolume() {
+    let has_state = |source: &str| parse("gw.yaml", source).expect("accepted").apps[0].has_state();
+    assert!(!has_state(&svc("    isolated: true\n")));
+    assert!(has_state(&format!(
+        "{}{KEPT}",
+        svc("    isolated: false\n    subvolume: metrics\n")
+    )));
+    assert!(has_state(&format!(
+        "{}storage:\n  pools:\n    - name: data\n      disks: 1\n      \
+         enforce_integrity: false\n      subvolumes:\n        - name: lib\n          \
+         mount: /var/lib/private\n",
+        svc("    isolated: false\n    state: true\n")
+    )));
+}
+
+#[test]
+fn a_runtime_is_said_by_the_word_it_was_written_as() {
+    for word in ["java", "node", "dotnet"] {
+        let config = parse(
+            "gw.yaml",
+            &svc(&format!("    isolated: true\n    runtime: {word}\n")),
+        )
+        .expect("accepted");
+        let runtime = config.apps[0].runtime.as_ref().expect("a runtime");
+        assert_eq!(runtime.value.word(), word);
+    }
+}
 
 #[test]
 fn state_in_memory_is_refused_with_a_subvolume_to_name() {
@@ -3698,6 +3733,43 @@ fn a_whole_tunnel_needs_the_machine_as_its_way_out() {
 }
 
 #[test]
+fn the_tunnel_beside_a_wire_is_the_one_its_access_makes() {
+    // One access, to a network with a wire: its tunnel is beside that
+    // network and no other.
+    let config = parse(
+        "gw.yaml",
+        &wireguard(
+            "  - network: vpn\n    port: 51821\n    peers:\n      - name: sensor-hall\n        \
+             address: 10.99.0.2\n        key: AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\n",
+            "",
+        )
+        .replace(
+            "  - name: vpn\n    role: provider\n    address: 10.99.0.1/24\n",
+            "",
+        )
+        .replace(
+            "key: generate",
+            "key: +/v8/f7/AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBk=",
+        )
+        .replace(
+            "users:\n  - name: nick\n",
+            "users:\n  - name: nick\nvault:\n  unlock: passphrase\n",
+        ),
+    )
+    .expect("accepted");
+    let beside = |name: &str| {
+        let network = config
+            .networks
+            .iter()
+            .find(|network| network.name.value == name)
+            .expect("declared");
+        config.beside(network)
+    };
+    assert_eq!(beside("office"), Some("office-wg".to_owned()));
+    assert_eq!(beside("uplink"), None);
+}
+
+#[test]
 fn two_tunnels_beside_wires_are_two_interfaces() {
     // Fifteen characters for an interface's name: the tunnel beside a
     // network is its first twelve and -wg, and two networks alike that far
@@ -3729,6 +3801,24 @@ fn two_tunnels_beside_wires_are_two_interfaces() {
     );
     assert_eq!(one.related.len(), 1, "both accesses named");
     accepts(&alike("headquarters", "branch_office"));
+
+    // A wire no access joins has no tunnel beside it, alike or not.
+    accepts(&alike("headquarters1", "vpn").replace(
+        "dns:\n",
+        "  - name: headquarters2\n    role: provider\n    vlan: 12\n    address: \
+         192.168.12.1/24\ndns:\n",
+    ));
+    // Nor has a network of the VPN's own: its interface is the tunnel, by
+    // the network's whole name.
+    accepts(
+        &alike("headquarters1", "headquarters2")
+            .replace("    vlan: 10\n", "")
+            .replace("    vlan: 11\n", "")
+            .replace(
+                "    dhcp:\n      range: 192.168.10.100-192.168.10.200\n",
+                "",
+            ),
+    );
 }
 
 #[test]

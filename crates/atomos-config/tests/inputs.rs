@@ -155,7 +155,13 @@ fn a_privilege_bit_buried_in_a_tree_is_refused_too() {
         "{}",
         invalid.problem
     );
-    assert!(invalid.found.contains("helper"), "{}", invalid.found);
+    // Which file, and its permissions as `chmod` takes them: nothing of the
+    // file's type around them.
+    assert!(
+        invalid.found.ends_with("helper is mode 4755"),
+        "{}",
+        invalid.found
+    );
 }
 
 #[test]

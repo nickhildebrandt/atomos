@@ -252,9 +252,18 @@ fn a_trees_top_is_the_directory_it_leads_to_and_nothing_else() {
     std::os::unix::fs::symlink("releases/42", workspace.0.join("site")).expect("a link");
     let sources = workspace.sources();
 
+    // Its permissions, as the copy's top directory takes them: not its type.
+    {
+        use std::os::unix::fs::PermissionsExt as _;
+        fs::set_permissions(
+            workspace.0.join("releases/42"),
+            fs::Permissions::from_mode(0o750),
+        )
+        .expect("set the mode");
+    }
     assert!(matches!(
         sources.tree_root("site").expect("a directory"),
-        Source::Directory { .. }
+        Source::Directory { mode: 0o750 }
     ));
     let Err(error) = sources.tree_root("releases/42/index.html") else {
         panic!("a file is not a tree");

@@ -361,6 +361,33 @@ fn a_description_is_one_line() {
     parse("test.yaml", &source).expect("anything printable is fine: it is escaped, not refused");
 }
 
+#[test]
+fn a_description_escaped_for_os_release_reads_back_as_it_was_written() {
+    // os-release is a file of shell assignments, and its readers -- a shell
+    // that sources it among them -- take back what was written, the four
+    // characters a shell would act on included.
+    let at = std::env::temp_dir().join(format!("atomos-os-release-{}", std::process::id()));
+    for written in [
+        "Ben's \"lab\" box, $5 a `month` \\o/",
+        "$(printf injected) and ${HOME}",
+        "",
+    ] {
+        let line = format!(
+            "PRETTY_NAME={}\n",
+            atomos_config::schema::os_release_quoted(written)
+        );
+        std::fs::write(&at, &line).expect("written");
+        let read = std::process::Command::new("sh")
+            .args(["-c", ". \"$1\" && printf %s \"$PRETTY_NAME\"", "sh"])
+            .arg(&at)
+            .output()
+            .expect("sh runs");
+        assert!(read.status.success(), "{line}");
+        assert_eq!(String::from_utf8_lossy(&read.stdout), written, "{line}");
+    }
+    let _ = std::fs::remove_file(&at);
+}
+
 // --- hostname ----------------------------------------------------------
 
 #[test]
@@ -680,6 +707,8 @@ fn a_private_key_is_called_out_as_such() {
 
 #[test]
 fn keys_that_are_not_keys_are_rejected() {
+    // A type sshd takes with a body that is not a key is a line pasted
+    // badly, and is told so -- not told to make another kind of key.
     for bad in [
         "ssh-ed25519",
         "not-a-type AAAAB3Nza",
@@ -690,7 +719,24 @@ fn keys_that_are_not_keys_are_rejected() {
             "users:\n  - name: nick\n    ssh_keys:\n      - {bad:?}\n"
         ));
         assert_eq!(invalid.field, "users.ssh_keys", "for {bad:?}");
+        assert!(
+            invalid.remedy.starts_with("paste the whole single line"),
+            "for {bad:?}: {}",
+            invalid.remedy
+        );
     }
+}
+
+#[test]
+fn a_pool_has_one_disk_at_least_and_not_more_than_a_machine_has() {
+    let pool = |disks: u32| {
+        expect_invalid(&format!(
+            "storage:\n  pools:\n    - name: data\n      disks: {disks}\n      \
+             enforce_integrity: false\n"
+        ))
+    };
+    assert_eq!(pool(0).problem, "a pool with no disks");
+    assert_eq!(pool(65).problem, "more disks than a machine plausibly has");
 }
 
 #[test]
@@ -760,15 +806,35 @@ fn an_rsa_key_shorter_than_the_bsi_s_three_thousand_bits_is_refused_by_its_lengt
 
 #[test]
 fn an_rsa_key_of_three_thousand_and_seventy_two_bits_is_accepted() {
-    // Granted, as a key on an account has to be: the ssh block names it.
-    let source = format!(
-        "name: gw\nusers:\n  - name: nick\n    ssh_keys:\n      - {RSA_3072:?}\n\
-         networks:\n  - name: lan\n    role: consumer\n    address: dhcp\n\
-         ssh:\n  reachable_from: [lan]\n  users:\n    - name: nick\n      keys: declared\n"
-    );
-    if let Err(error) = atomos_config::parse("gw.yaml", &source) {
-        panic!("an RSA key of 3072 bits was refused: {error}");
+    // Granted, as a key on an account has to be: the ssh block names it --
+    // and one of 4096, whose body ends in two characters of padding.
+    for key in [RSA_3072, RSA_4096] {
+        let source = format!(
+            "name: gw\nusers:\n  - name: nick\n    ssh_keys:\n      - {key:?}\n\
+             networks:\n  - name: lan\n    role: consumer\n    address: dhcp\n\
+             ssh:\n  reachable_from: [lan]\n  users:\n    - name: nick\n      keys: declared\n"
+        );
+        if let Err(error) = atomos_config::parse("gw.yaml", &source) {
+            panic!("{key} was refused: {error}");
+        }
     }
+}
+
+/// RSA keys of 3070 bits, whose modulus has no zero byte in front of it as a
+/// key of a multiple of eight has, and of 4096, as `ssh-keygen` made them.
+const RSA_3070: &str = "ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABgDYrm9kLBFglvhFYLda7iISOmagbWfBL9VYS5320uzhuUP9nWPYqAG8ZCqlF+vsTe3A7IeHjTYU8MB1a7iG2Vd0+9GMecYiJGVT6ZpD3UqBBsJ0qcN7Y4Fo+0u+A9PeergT17QUhsKZzmHhft2yax08Hg8yCHwSGOyKJxK9sASI8K5ZZ4GNliCA+fnwkGi2vPkqOgbIyfqvxOnWlZZEsZJ+ZHo2VEYOcBLy+VmzMp1FUP6qiBGJc0g7+2ntVZJK5wyBh8km9SJycUn36dd76UBbJ4KPOxW4kpucDpOacaOugvxEG1iSNvPSux2Yhp/HCMyVnqHPhG9BFtth/ohKJd/Qj09FJk6L6i+hb8p90yGAsucNAnEBTtIiso5oXFwMQaE8r3wCvPRlmgT+2FCloh3Gjsz5W63PPiRuLQvfhveEefID/w1AfFzLS9pV8CUw7bpP0srQkD+2EZPmLfa9x7hndGbgnP+Anr1ySYnuCKwuXjaULigroRlQe+hPxrWg+yw== odd@example";
+const RSA_4096: &str = "ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAACAQCt/B8brK+p82JFJulW/dSnLBFS2JZVBY6GBKz8Nt/Q6cv9zxGqju0yN9iMasjkAjHbLk9oEWML+HbxoWrqni6UDyrK7XiEmSmvaZOuNGwAeCuRspeuxFZ+plCLyxY2WI3vH7A68DluHvX5IWejv1EeKLPnVsPUY+1CuO8gKL4I/B1fmtSoyh9FrXc5tlcuhTlstxl3G5i5mKo+Lc+gwHV95rheCDStmHtUoMnyy3M51uByVeE79aizsLfwCyLYIKro194cwLtunrfMVxwM1m0OSRVWXTsfj42ZFbCbwaxt4p2flfIBe+++48AUG5JveM1YmRVzhSyFGDHBIe0hRbyPS8HcwUacJ+EwOE2Kd0z05LR0MNLX95husvagc4txYdfG2XAQ81zlvyws6w77sSs8PlsKIG6IgfcAFeUp4h7YS2h8g2KPzQTBwUZ7r8JAPm5e/zf9XifZ9Y7seP6tml6F064VxppIqHaOKSWu5qc37lMpRt5xjL24FEXnxQuJcvDCoHw6/7aufIcpr8S1a7CkRlm8/EkokLegfSoOKfsuw9nksgWpQ6l+EHw7YgLX4VbLfqNu8kmxahVWJ0kc9OFgtzrc35bnRC7Fr/hFlunCce7uqI9dwn7qPAMvlN24+z2Vqt7VyH1ilUOUAuIb+M5dA5XzsHvnOWIA9t5N02kPuw== four@example";
+
+#[test]
+fn an_rsa_key_s_length_is_counted_to_the_bit() {
+    let invalid = expect_invalid(&format!(
+        "users:\n  - name: nick\n    ssh_keys:\n      - {RSA_3070:?}\n"
+    ));
+    assert!(
+        invalid.problem.contains("an RSA key of 3070 bits"),
+        "{}",
+        invalid.problem
+    );
 }
 
 #[test]
@@ -1313,6 +1379,47 @@ fn an_owner_that_is_neither_a_name_nor_an_id_is_rejected() {
     let invalid =
         expect_invalid("files:\n  - from: ./m\n    to: /etc/motd\n    owner: \"Root User\"\n");
     assert_eq!(invalid.field, "files.owner");
+    // A name as Debian's adduser takes one: a lower-case letter or an
+    // underscore first, then letters, digits, `_` and `-`, 32 at most.
+    for refused in [
+        "1abc",
+        "-abc",
+        "abc def",
+        "abcDef",
+        "abc.def",
+        &"a".repeat(33),
+    ] {
+        let invalid = expect_invalid(&format!(
+            "files:\n  - from: ./m\n    to: /etc/motd\n    group: \"{refused}\"\n"
+        ));
+        assert_eq!(invalid.field, "files.group", "{refused}");
+    }
+    // Whether a group of that name is there is the next level's to say.
+    for shaped in ["_apt", "systemd-network", "www-data", "u2", &"a".repeat(32)] {
+        let source = with_preamble(&format!(
+            "files:\n  - from: ./m\n    to: /etc/motd\n    group: \"{shaped}\"\n"
+        ));
+        if let Err(ConfigError::Invalid(invalid)) = parse("test.yaml", &source) {
+            assert_ne!(
+                invalid.field, "files.group",
+                "{shaped}: {}",
+                invalid.problem
+            );
+        }
+    }
+}
+
+#[test]
+fn a_file_with_no_owner_or_group_said_is_root_s() {
+    let source = with_preamble("files:\n  - from: ./m\n    to: /etc/motd\n");
+    let config = parse("test.yaml", &source).expect("should parse");
+    assert_eq!(
+        (
+            config.files[0].owner_or_default(),
+            config.files[0].group_or_default()
+        ),
+        ("root", "root")
+    );
 }
 
 #[test]
@@ -2458,12 +2565,18 @@ fn the_variables_block_is_read_out_of_a_file_that_is_not_yet_renderable() {
           patient:
             command: [/usr/bin/make, version]
             timeout: 0
+          notes:
+            file: NOTES
 
         description: {{ release }}
         packages: [{{ release }}]
     "};
     let variables = block_of("gw.yaml", source).expect("the block parses on its own");
-    assert_eq!(variables.len(), 4);
+    assert_eq!(variables.len(), 5);
+    assert_eq!(
+        variables["notes"].value.from(),
+        Some(From::File("NOTES".to_owned()))
+    );
     assert_eq!(
         variables["release"].value.from(),
         Some(From::Literal(Datum::Text("2.4.1".to_owned())))
@@ -2515,6 +2628,22 @@ fn a_mistake_in_the_block_is_reported_against_the_line_in_the_file() {
     let said = error.to_string();
     assert!(said.contains("gw.yaml:6"), "{said}");
     assert!(said.contains("PATH"), "and why: {said}");
+}
+
+#[test]
+fn a_variable_is_named_as_a_template_tag_can_hold_it() {
+    use atomos_config::schema::variables::block_of;
+    let named = |name: &str| block_of("gw.yaml", &format!("variables:\n  {name}:\n    value: x\n"));
+    for refused in ["Release", "1st", "_x", "a-b", "a.b", &"a".repeat(65)] {
+        let error = named(refused).expect_err(refused).to_string();
+        assert!(
+            error.contains("not a name a template tag can hold"),
+            "{refused}: {error}"
+        );
+    }
+    for name in ["release", "r2", "a_b", &"a".repeat(64)] {
+        named(name).unwrap_or_else(|error| panic!("{name}: {error}"));
+    }
 }
 
 #[test]
@@ -3796,5 +3925,166 @@ fn a_query_of_the_machine_s_postgresql_says_its_database() {
         let refused = expect_invalid(&tests(block));
         assert_eq!(refused.field, field, "{block}");
         assert!(refused.problem.contains(said), "{block}: {refused:?}");
+    }
+}
+
+/// A network this machine runs, which a resolver is for.
+const SERVING: &str =
+    "networks:\n  - name: lan\n    role: provider\n    vlan: 10\n    address: 192.168.10.1/24\n";
+
+#[test]
+fn a_resolver_on_a_network_of_somebody_s_own_is_not_the_internet() {
+    // RFC 1918's three, the carriers' shared space (RFC 6598) and link-local,
+    // each to its edges, and the addresses just outside them.
+    let only_the_internet = |resolver: &str| {
+        let source = with_preamble(&format!(
+            "{SERVING}dns:\n  upstream: [{resolver}, 9.9.9.9]\n"
+        ));
+        parse("test.yaml", &source)
+            .expect("accepted")
+            .dns
+            .expect("a block")
+            .value
+            .asks_only_the_internet()
+    };
+    for private in [
+        "10.0.0.1",
+        "192.168.0.1",
+        "169.254.1.1",
+        "172.16.0.1",
+        "172.31.255.254",
+        "100.64.0.1",
+        "100.127.255.254",
+    ] {
+        assert!(!only_the_internet(private), "{private}");
+    }
+    for public in [
+        "149.112.112.112",
+        "172.15.255.254",
+        "172.32.0.1",
+        "100.63.255.254",
+        "100.128.0.1",
+        "171.16.0.1",
+        "101.64.0.1",
+    ] {
+        assert!(only_the_internet(public), "{public}");
+    }
+}
+
+#[test]
+fn answers_are_checked_unless_the_file_says_otherwise() {
+    let validates = |block: &str| {
+        let source = with_preamble(&format!(
+            "{SERVING}dns:\n  upstream: [9.9.9.9, 149.112.112.112]\n{block}"
+        ));
+        parse("test.yaml", &source)
+            .expect("accepted")
+            .dns
+            .expect("a block")
+            .value
+            .validates()
+    };
+    assert!(validates(""));
+    assert!(validates("  dnssec: true\n"));
+    assert!(!validates("  dnssec: false\n"));
+}
+
+#[test]
+fn the_three_graphics_vendors_and_nothing_else_need_a_graphics_stack() {
+    use atomos_config::schema::Driver;
+    for (driver, graphics) in [
+        (Driver::AmdGraphics, true),
+        (Driver::IntelGraphics, true),
+        (Driver::NvidiaGraphics, true),
+        (Driver::Audio, false),
+        (Driver::Wifi, false),
+    ] {
+        assert_eq!(driver.is_graphics(), graphics, "{driver:?}");
+    }
+}
+
+#[test]
+fn a_rate_in_neither_shape_says_the_two_it_may_take() {
+    let source = with_preamble(
+        "networks:\n  - name: lan\n    role: provider\n    vlan: 10\n    address: \
+         192.168.10.1/24\n  - name: wan\n    role: consumer\n    address: dhcp\nfirewall:\n  \
+         routes:\n    - from: lan\n      to: wan\n      rate: [1, 2]\n\
+         dns:\n  upstream: [9.9.9.9, 149.112.112.112]\n",
+    );
+    let said = parse("test.yaml", &source)
+        .expect_err("refused")
+        .to_string();
+    assert!(
+        said.contains("a rate such as 1mbyte/second, or the two ways apart"),
+        "{said}"
+    );
+}
+
+/// The field a configuration is refused for, if it is refused at level one.
+fn refused_field(source: &str) -> Option<String> {
+    match parse("test.yaml", source) {
+        Err(ConfigError::Invalid(invalid)) => Some(invalid.field),
+        _ => None,
+    }
+}
+
+#[test]
+fn a_group_is_named_as_a_route_can_refer_to_it() {
+    let group = |name: &str| {
+        with_preamble(&format!(
+            "{SERVING}firewall:\n  groups:\n    - name: \"{name}\"\n      network: lan\n      \
+             clients:\n        - ip: 192.168.10.50\n"
+        ))
+    };
+    let field = Some("firewall.groups.name".to_owned());
+    for refused in ["", "1abc", "Abc", "a-b", "a.b", "a b", &"a".repeat(33)] {
+        assert_eq!(refused_field(&group(refused)), field, "{refused:?}");
+    }
+    for named in ["a", "a_1", "printers", &"a".repeat(32)] {
+        assert_ne!(refused_field(&group(named)), field, "{named:?}");
+    }
+}
+
+#[test]
+fn a_subdomain_is_one_dns_label() {
+    let labelled = |label: &str| {
+        with_preamble(&format!(
+            "domain: example.com\nnetworks:\n  - name: lan\n    role: provider\n    vlan: 10\n    \
+             address: 192.168.10.1/24\n    subdomain: \"{label}\"\n"
+        ))
+    };
+    let field = Some("networks.subdomain".to_owned());
+    for refused in ["", "-lan", "lan-", "my_lan", "Lan", "a.b", &"a".repeat(64)] {
+        assert_eq!(refused_field(&labelled(refused)), field, "{refused:?}");
+    }
+    for label in ["lan", "my-lan", "l2", &"a".repeat(63)] {
+        assert_ne!(refused_field(&labelled(label)), field, "{label:?}");
+    }
+}
+
+#[test]
+fn a_network_s_own_and_broadcast_address_are_no_host_s_down_to_a_slash_30() {
+    let addressed = |address: &str| {
+        with_preamble(&format!(
+            "networks:\n  - name: lan\n    role: provider\n    vlan: 10\n    address: {address}\n"
+        ))
+    };
+    let field = Some("networks.address".to_owned());
+    for refused in [
+        "192.168.10.0/30",
+        "192.168.10.3/30",
+        "192.168.10.0/24",
+        "192.168.10.255/24",
+    ] {
+        assert_eq!(refused_field(&addressed(refused)), field, "{refused}");
+    }
+    // A /31 is two hosts and no broadcast (RFC 3021), a /32 one host.
+    for host in [
+        "192.168.10.1/30",
+        "192.168.10.0/31",
+        "192.168.10.1/31",
+        "192.168.10.7/32",
+    ] {
+        assert_ne!(refused_field(&addressed(host)), field, "{host}");
     }
 }

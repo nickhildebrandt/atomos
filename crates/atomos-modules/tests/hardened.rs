@@ -282,6 +282,22 @@ fn a_daemon_is_refused_where_its_description_cannot_be_said() {
             },
             "not a service's name",
         ),
+        // A name of a service's characters that is no service, and a
+        // service's that a unit's name cannot hold.
+        (
+            Daemon {
+                unit: "quiet.socket",
+                ..QUIET
+            },
+            "not a service's name",
+        ),
+        (
+            Daemon {
+                unit: "qui et.service",
+                ..QUIET
+            },
+            "not a service's name",
+        ),
         (
             Daemon {
                 because: &["two\nlines"],

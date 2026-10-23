@@ -924,6 +924,14 @@ Two rules govern them, and the second is the one that gets forgotten:
 - **The core is covered 100 %.** Core means: planner, cache-key derivation,
   composer expansion, configuration validation, unit rendering, UKI section
   layout.
+- **A mutant of the core that survives is a missing test** (round 14).
+  `cargo-mutants` changes the core a little at a time — an operator turned
+  round, a function made to return its default — and a change the tests do not
+  notice is code they run but do not check. The long tier's `mutation` stage
+  tries every mutant every night; one that survives is a test written before
+  the next merge, or an entry in `.cargo/mutants.toml` saying why no test can
+  tell it from the code — a boundary nothing can stand on, a change in how
+  long something takes rather than in what it does.
 - **Timeouts are assigned in categories**, not as one number. A unit test gets
   seconds; `apt-get` and `mksquashfs` legitimately run for minutes. A test
   without a category gets the strictest one.
@@ -1145,13 +1153,14 @@ The pipeline is a single shell script, `ci/run-all.sh`, divided into stages:
 | --- | --- |
 | `ci/run-all.sh` | the commit tier's stages in order, stopping at the first failure |
 | `ci/run-all.sh --tier merge` | as above, and the stages that boot a machine |
+| `ci/run-all.sh --tier long` | as above, with nothing left out, and the stages that run for hours |
 | `ci/run-all.sh --strict` | as above, but a skipped stage is a failure |
 | `ci/run-all.sh lint docs` | those stages alone |
 | `ci/run-all.sh --list` | the stages, in execution order |
 
 The stages are `commit`, `contract`, `format`, `lint`, `unsafe`, `deps`, `docs`,
-`mechanism`, `coverage`, `fuzz`, `effect` — cheap and fast first, so a typo
-fails in seconds rather than after a QEMU boot.
+`mechanism`, `coverage`, `fuzz`, `effect`, `mutation` — cheap and fast first,
+so a typo fails in seconds rather than after a QEMU boot.
 
 A whole run starts by sweeping the build directories, `target/`,
 `fuzz/target/` and `fuzz/target-afl/`: what no build has used for three days
@@ -1198,9 +1207,22 @@ One list of stages, and tiers deciding which of them run:
 | --- | --- | --- |
 | **commit** | every commit, and what `ci/run-all.sh` runs by default | everything that does not boot a machine |
 | **merge** | before anything reaches the main line | all of them, `effect` and `fuzz` included |
-| **long** | every night (Q-189) | the long run, every fixture's variants, long AFL campaigns, mutation tests, the measurements — being built ([round 14](docs/planning/round-14.md#w12--the-users-tests)) |
+| **long** | every night (Q-189) | all of them, `mutation` included; the acceptance tests with nothing left out — every disturbance, every claim; each fuzz target for half an hour. The long run, every fixture's variants and the measurements are being built ([round 14](docs/planning/round-14.md#w12--the-users-tests)) |
 
-`ci/run-all.sh --tier merge` runs the second. The split exists because booting
+`ci/run-all.sh --tier merge` runs the second, `--tier long` the third. In the
+long tier an acceptance test asks what it leaves out to keep a merge under an
+hour (`ATOMOS_TIER=long`, which the `effect` stage sets). The `mutation` stage
+tries every mutant of the core, under two hours four at a time
+([measurement 0062](docs/measurements/0062-mutants-of-the-core.md));
+`ATOMOS_MUTATION_SHARDS` splits it over that many nights, a part a night by the
+day of the week, `ATOMOS_MUTATION_SHARD` names the part and
+`ATOMOS_MUTATION_JOBS` how many at once; `ATOMOS_MUTATION_AGAIN=1` tries only
+what the last run did not catch, for whoever wrote the tests for it. Its
+mutants run in a scope of the user's own, bounded to 24 GiB of memory
+(`ATOMOS_MUTATION_MEMORY`) and stopped with everything in it when the run is
+done: a mutant can make a loop that never ends, and a test a mutant hung can
+leave a sandbox behind. `ATOMOS_FUZZ_SECONDS` says how long each fuzz target
+runs. The split exists because booting
 QEMU images for every commit is slow enough that it stops being run, and a
 check nobody runs is a check that does not exist. §11a ranks that friction
 second for a reason.

@@ -3019,10 +3019,36 @@ fn atomos_test(image: &Path, at: &Path) -> (String, bool) {
     atomos_test_told(image, at, &[], &[])
 }
 
+/// Whether this run is the long tier's (Q-189), which leaves out nothing a
+/// test leaves out to keep a merge under an hour: every disturbance, every
+/// claim.
+fn long_tier() -> bool {
+    std::env::var_os("ATOMOS_TIER").is_some_and(|tier| tier == "long")
+}
+
+/// `arguments` without what they leave out.
+fn leaving_nothing_out<'a>(arguments: &[&'a str]) -> Vec<&'a str> {
+    let mut kept = Vec::new();
+    let mut arguments = arguments.iter();
+    while let Some(argument) = arguments.next() {
+        if *argument == "--leave-out" {
+            arguments.next();
+        } else {
+            kept.push(*argument);
+        }
+    }
+    kept
+}
+
 /// The same, with more said on its command line and `typed` on its standard
 /// input, a line each.
 fn atomos_test_told(image: &Path, at: &Path, arguments: &[&str], typed: &[&str]) -> (String, bool) {
     use std::io::Write as _;
+    let arguments = if long_tier() {
+        leaving_nothing_out(arguments)
+    } else {
+        arguments.to_vec()
+    };
     let mut child = Command::new(env!("CARGO_BIN_EXE_atomos"))
         .arg("test")
         .arg(image)
@@ -3032,7 +3058,7 @@ fn atomos_test_told(image: &Path, at: &Path, arguments: &[&str], typed: &[&str])
         .arg(shipped("atomos-init"))
         .arg("--testd")
         .arg(shipped("atomos-testd"))
-        .args(arguments)
+        .args(&arguments)
         .stdin(std::process::Stdio::piped())
         .stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::piped())
@@ -3598,8 +3624,18 @@ const BOXES_HELD: &[&str] = &[
 ];
 
 /// That `atomos test` said each of `claims` was left out by `selector`, and
-/// asked none of them.
+/// asked none of them -- or, in the long tier, which leaves nothing out,
+/// that it asked each and each held.
 fn left_out(said: &str, selector: &str, claims: &[&str]) {
+    if long_tier() {
+        for claim in claims {
+            assert!(
+                said.contains(&format!("\u{2713} {claim} [")),
+                "{claim} was not answered:\n{said}"
+            );
+        }
+        return;
+    }
     for claim in claims {
         assert!(
             said.contains(claim) && said.contains(&format!("left out: --leave-out {selector}")),

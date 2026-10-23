@@ -223,7 +223,12 @@ pub enum Error {
 /// [`Error::Unrenderable`] for one it cannot render — above all a name nobody
 /// set.
 pub fn render(what: &str, template: &str, context: &Context) -> Result<String, Error> {
-    let environment = environment();
+    // The engine as atomos renders with it (decision 0030): it refuses a name
+    // nobody set, escapes nothing, keeps the line break a file ends with --
+    // every file this project renders is read by something that would choke
+    // on `&amp;` -- and bounds the work, so that a template is an answer and
+    // not a wait.
+    let environment = atomos_jinja::Environment::new();
     let compiled = compiled(&environment, what, template)?;
     // The engine writes no more than 16 MiB, which is [`LARGEST`]: the write
     // past it is refused, and its error says so.
@@ -259,7 +264,7 @@ pub fn render_yaml(what: &str, template: &str, context: &Context) -> Result<Stri
         });
     }
     let marks = Arc::new(Mutex::new(Marks::default()));
-    let mut environment = environment();
+    let mut environment = atomos_jinja::Environment::new();
     environment.set_formatter(printing(Arc::clone(&marks)));
     // Compiled once and the values converted once, however often it renders.
     let rendering = Rendering {
@@ -284,22 +289,6 @@ pub fn render_yaml(what: &str, template: &str, context: &Context) -> Result<Stri
             };
         }
     }
-}
-
-/// An engine set up the way every template here is rendered.
-fn environment<'source>() -> atomos_jinja::Environment<'source> {
-    // The engine refuses a name nobody set, escapes nothing and keeps the line
-    // break a file ends with, and has no way to do otherwise (decision 0030):
-    // every file this project renders is read by something that would choke
-    // on `&amp;`, and a configuration file without a final newline is one
-    // some parsers read and others do not.
-    let mut environment = atomos_jinja::Environment::new();
-
-    // A bound on the work, so that a template is an answer and not a wait: a
-    // loop over a sequence repeated a billion times is a few characters to
-    // write, and without a bound it ran for as long as anybody let it.
-    environment.set_fuel(FUEL);
-    environment
 }
 
 /// The template, compiled.
@@ -359,11 +348,6 @@ fn unrenderable(
     };
     Error::Unrenderable { at, why }
 }
-
-/// How much work a template may make the engine do: far past any file this
-/// project renders -- a loop over ten thousand hosts is a few hundred thousand
-/// -- and far short of a wait.
-const FUEL: u64 = 50_000_000;
 
 /// How long what a template renders to may be: the files this project writes
 /// are kilobytes, and a configuration that renders past this is not one
@@ -455,12 +439,12 @@ struct Marks {
 
 impl Marks {
     /// Ready for the next render: what the ones before learned, kept; what
-    /// one render finds, taken.
+    /// one render finds, taken -- and where it was asked to stop, which was
+    /// that render's question alone.
     fn taken(&mut self) -> Self {
         let kept = Self {
             into_captures: std::mem::take(&mut self.into_captures),
             spent: self.spent,
-            stop: self.stop,
             ..Self::default()
         };
         std::mem::replace(self, kept)
@@ -514,7 +498,7 @@ fn printing(
         let asked = state.asked;
         state.asked += 1;
         let spent = state.spent + engine.fuel_levels().0;
-        if spent > FUEL {
+        if spent > atomos_jinja::DEFAULT_FUEL {
             return Err(atomos_jinja::Error::new(
                 atomos_jinja::ErrorKind::InvalidOperation,
                 AGAIN_AND_AGAIN,
@@ -721,14 +705,14 @@ fn the_names_there_are(context: &Context) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{Capped, Context, LARGEST, Rendering, compiled, environment, yaml};
+    use super::{Capped, Context, LARGEST, Rendering, compiled, yaml};
     use std::io::Write as _;
 
     #[test]
     fn a_value_the_second_render_does_not_find_is_placed_in_what_was_rendered() {
         // The second render is the first one again, so it always finds the
         // value; a mark it was never asked about still gets a place.
-        let (environment, context) = (environment(), Context::new());
+        let (environment, context) = (atomos_jinja::Environment::new(), Context::new());
         let rendering = Rendering {
             what: "a.yaml",
             template: "a: b\n",

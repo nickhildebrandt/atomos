@@ -77,6 +77,7 @@ fn where_nothing_is_declared_the_name_decides() {
 #[test]
 fn a_declared_order_wins_over_the_alphabet() {
     let registry = registry(&[("apple", &["zebra"]), ("zebra", &[])]);
+    assert_eq!((registry.len(), registry.is_empty()), (2, false));
     assert_eq!(order(&registry), ["zebra", "apple"]);
 }
 
@@ -116,13 +117,15 @@ fn coming_after_a_module_that_is_not_there_says_which_one() {
 
 #[test]
 fn an_order_that_cannot_exist_names_everything_caught_in_it() {
-    // `e` comes after the cycle and waits because of it; it is not in it.
+    // `e` comes after the cycle and waits because of it, and `f` after `e`;
+    // neither is in it.
     let registry = registry(&[
         ("a", &["b"]),
         ("b", &["c"]),
         ("c", &["a"]),
         ("d", &[]),
         ("e", &["a"]),
+        ("f", &["e"]),
     ]);
     let Err(error) = registry.ordered() else {
         panic!("a cycle has no order");
@@ -132,7 +135,7 @@ fn an_order_that_cannot_exist_names_everything_caught_in_it() {
     };
     assert_eq!(
         stuck, "a, b, c",
-        "d and e are not part of it and must not be named"
+        "d, e and f are not part of it and must not be named"
     );
 }
 

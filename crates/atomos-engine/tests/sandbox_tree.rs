@@ -736,6 +736,25 @@ fn an_opaque_directory_hides_what_was_below_whatever_was_there() {
 }
 
 #[test]
+fn a_directory_marked_otherwise_than_opaque_hides_nothing() {
+    // Overlayfs marks a directory that holds whiteouts with `x` (Linux 6.7):
+    // laid over the one below, not replacing it.
+    let workspace = Workspace::new("not-opaque");
+    let (upper, lower) = (workspace.0.join("upper"), workspace.0.join("lower"));
+    left(&lower.join("d/kept"), "below");
+    fs::create_dir_all(upper.join("d")).expect("a directory");
+    rustix::fs::lsetxattr(
+        upper.join("d"),
+        "user.overlay.opaque",
+        b"x",
+        rustix::fs::XattrFlags::empty(),
+    )
+    .expect("marked");
+    let changes = read_upper(&upper, &lower).expect("read back");
+    assert!(changes.gone.is_empty(), "{:?}", changes.gone);
+}
+
+#[test]
 fn a_link_below_an_opaque_directory_hides_nothing_it_points_at() {
     // The lower layer is read by a process that does not stand in the tree:
     // a link there to a directory outside is not followed, and hides nothing.

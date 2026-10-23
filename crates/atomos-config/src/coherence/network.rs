@@ -335,17 +335,16 @@ fn networks_do_not_overlap(path: &str, config: &Config) -> Result<(), ConfigErro
         .iter()
         .filter_map(|n| {
             let (octets, prefix) = parse_cidr(&n.address.value)?;
-            let mask = mask(prefix);
-            Some((n, u32::from_be_bytes(octets) & mask, mask))
+            Some((n, u32::from_be_bytes(octets), mask(prefix)))
         })
         .collect();
 
-    for (index, (network, base, mask)) in ranges.iter().enumerate() {
-        for (other, other_base, other_mask) in ranges.iter().take(index) {
+    for (index, (network, address, mask)) in ranges.iter().enumerate() {
+        for (other, other_address, other_mask) in ranges.iter().take(index) {
             // Compared under the *less* specific of the two masks: using the
             // more specific one would miss a subnet sitting inside a larger.
             let wider = mask.min(other_mask);
-            if base & wider != other_base & wider {
+            if address & wider != other_address & wider {
                 continue;
             }
             return Err(two_of_a_kind(

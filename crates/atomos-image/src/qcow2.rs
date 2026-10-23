@@ -365,3 +365,59 @@ fn l2_tables(used: &[u64], l2_needed: &[u64], layout: &Layout) -> Vec<u8> {
     }
     clusters
 }
+
+#[cfg(test)]
+mod tests {
+    //! The arithmetic of a file larger than any a test writes: a refcount
+    //! block counts 32 768 clusters -- sixteen bits each in 64 KiB -- and the
+    //! refcount table holds 8 192 blocks, eight bytes each. Written here as
+    //! the format says them, not as this file's constants do.
+
+    use super::{CLUSTER, Layout, refcount_table};
+
+    #[test]
+    fn the_refcounts_count_every_cluster_their_own_included_and_no_more() {
+        // Every count of data clusters up to a few blocks' worth, so that
+        // every edge a block or a table cluster has is crossed, and a few
+        // far beyond.
+        for data in (0..=200_000).chain([300_000_000, 1 << 34]) {
+            let l2 = data / 8_192 + 1;
+            let layout = Layout::of(1, l2, data);
+            let total = layout.total();
+            assert_eq!(
+                total,
+                1 + layout.refcount_table + layout.refcount_blocks + 1 + l2 + data,
+                "{data}"
+            );
+            assert!(
+                layout.refcount_blocks * 32_768 >= total,
+                "{data}: uncounted"
+            );
+            assert!(
+                (layout.refcount_blocks - 1) * 32_768 < total,
+                "{data}: a block more than needed"
+            );
+            assert!(
+                layout.refcount_table * 8_192 >= layout.refcount_blocks,
+                "{data}"
+            );
+            assert!(
+                (layout.refcount_table - 1) * 8_192 < layout.refcount_blocks,
+                "{data}: a table cluster more than needed"
+            );
+        }
+    }
+
+    #[test]
+    fn the_refcount_table_points_at_each_block_in_turn() {
+        let layout = Layout::of(1, 40, 100_000);
+        assert_eq!(layout.refcount_blocks, 4);
+        let table = refcount_table(&layout);
+        for index in 0..4u64 {
+            let at = usize::try_from(index * 8).expect("small");
+            let entry = u64::from_be_bytes(table[at..at + 8].try_into().expect("eight bytes"));
+            assert_eq!(entry, (2 + index) * CLUSTER, "block {index}");
+        }
+        assert!(table[32..].iter().all(|byte| *byte == 0));
+    }
+}

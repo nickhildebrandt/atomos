@@ -263,14 +263,16 @@ pub fn stub_of(image: &[u8]) -> Result<Vec<u8>, Error> {
     let bad = |why: &str| Error::Unreadable(why.to_owned());
     let get16 = |offset: usize| {
         image
-            .get(offset..offset + 2)
-            .map(|bytes| u16::from_le_bytes([bytes[0], bytes[1]]))
+            .get(offset..)
+            .and_then(<[u8]>::first_chunk)
+            .map(|bytes| u16::from_le_bytes(*bytes))
             .ok_or_else(|| bad("its headers are cut short"))
     };
     let get32 = |offset: usize| {
         image
-            .get(offset..offset + 4)
-            .map(|bytes| u32::from_le_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]))
+            .get(offset..)
+            .and_then(<[u8]>::first_chunk)
+            .map(|bytes| u32::from_le_bytes(*bytes))
             .ok_or_else(|| bad("its headers are cut short"))
     };
     if image.get(..2) != Some(b"MZ".as_slice()) {
@@ -909,6 +911,85 @@ mod tests {
         )
         .expect_err("512 + 1024 is past the limit");
         assert!(matches!(error, Error::TooLarge { size: 1536 }), "{error:?}");
+    }
+
+    #[test]
+    fn a_payload_set_that_reaches_the_limit_exactly_is_built() {
+        // The limit is the most an image may be, and an image may be the most.
+        let stub = minimal_stub();
+        built(
+            &stub,
+            &[Payload {
+                section: Section::Linux,
+                data: &[0; 512],
+            }],
+            1024,
+        )
+        .unwrap_or_else(|error| panic!("512 and 512 are 1024: {error}"));
+    }
+
+    /// The minimal stub with one section of its own: `raw` bytes from 512 on,
+    /// mapped at 4096 for `loaded` bytes.
+    fn stub_with_a_section(raw: u32, loaded: u32) -> Vec<u8> {
+        let mut bytes = minimal_stub();
+        bytes[134..136].copy_from_slice(&1u16.to_le_bytes()); // NumberOfSections
+        let entry = 392; // the optional header's end: 152 + 240
+        bytes[entry..entry + 8].copy_from_slice(b".text\0\0\0");
+        bytes[entry + 8..entry + 12].copy_from_slice(&loaded.to_le_bytes());
+        bytes[entry + 12..entry + 16].copy_from_slice(&4096u32.to_le_bytes());
+        bytes[entry + 16..entry + 20].copy_from_slice(&raw.to_le_bytes());
+        let pointer: u32 = if raw == 0 { 0 } else { 512 };
+        bytes[entry + 20..entry + 24].copy_from_slice(&pointer.to_le_bytes());
+        bytes.resize(512 + raw as usize, 0x5A);
+        bytes
+    }
+
+    #[test]
+    fn a_stub_at_each_bound_is_read_and_past_it_refused() {
+        // Sixteen mebibytes of file, two gibibytes of memory: at them, a stub;
+        // a byte past them, none.
+        let limit = u32::try_from(super::STUB_LIMIT).expect("small");
+        Pe::parse(&stub_with_a_section(limit - 512, 4096)).expect("16 MiB to the byte");
+        let mut over = stub_with_a_section(limit - 512, 4096);
+        over.push(0);
+        assert!(Pe::parse(&over).is_err(), "a byte past 16 MiB");
+        let mapped = u32::try_from(super::SECTION_END_LIMIT).expect("small") - 4096;
+        Pe::parse(&stub_with_a_section(512, mapped)).expect("ends at 2 GiB in memory");
+        let Err(Error::Stub(why)) = Pe::parse(&stub_with_a_section(512, mapped + 1)) else {
+            panic!("a byte past 2 GiB in memory");
+        };
+        assert!(why.contains("ends past 2048 MiB"), "{why}");
+    }
+
+    #[test]
+    fn where_a_stub_s_data_starts_is_its_first_section_s_where_its_header_says_more() {
+        // A stub whose header claims more room for its headers than its first
+        // section leaves is held to the section: the table ends where data is.
+        let mut stub = stub_with_a_section(512, 4096);
+        stub[212..216].copy_from_slice(&1024u32.to_le_bytes()); // SizeOfHeaders
+        let pe = Pe::parse(&stub).expect("a stub");
+        assert_eq!(pe.first_section_data, 512);
+        assert!(pe.room_for(2).is_ok() && pe.room_for(3).is_err());
+    }
+
+    #[test]
+    fn a_section_that_holds_nothing_in_the_file_is_not_where_the_file_s_data_starts() {
+        // A section of uninitialised data has no bytes in the file, and its
+        // pointer to them is zero: neither the end of the headers nor the end
+        // of the stub's data is there.
+        let pe = Pe::parse(&stub_with_a_section(0, 8192)).expect("a stub");
+        assert_eq!(pe.first_section_data, 512);
+        assert_eq!(pe.end_of_data(), 512);
+        // 120 bytes between the table and the data: three entries, one taken.
+        pe.room_for(2).expect("two more fit");
+        assert!(matches!(
+            pe.room_for(3),
+            Err(Error::NoHeaderRoom {
+                capacity: 3,
+                used: 1,
+                wanted: 3
+            })
+        ));
     }
 
     #[test]

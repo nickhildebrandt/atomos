@@ -631,6 +631,53 @@ fn writing_onto_a_symbolic_link_is_refused_too() {
         .write("/etc/passwd", b"root:x:0:0\n", 0o644)
         .expect_err("a link at the destination");
     assert!(error.to_string().contains("symbolic link"), "{error}");
+    let PathError::ThroughLink { link, target, .. } = error else {
+        panic!("{error:?}");
+    };
+    assert_eq!((link.as_str(), target.as_str()), ("passwd", "/etc/shadow"));
+}
+
+#[test]
+fn what_a_module_wrote_is_told_apart_from_what_was_done_for_the_packages() {
+    // A module's write is the step's and the module's own; one put back as
+    // it was before -- by code acting for the packages -- is the step's
+    // alone, and the record of the module's says what it said before.
+    let mut image = Rootfs::new();
+    image
+        .write("/etc/hostname", b"gw\n", 0o644)
+        .expect("written");
+    let before = image.by_modules().clone();
+    image
+        .write("/etc/apt/sources.list", b"deb\n", 0o644)
+        .expect("written");
+    assert!(image.changes().contains("etc/apt/sources.list"));
+    assert!(image.by_modules().contains("etc/apt/sources.list"));
+    image.by_modules_as_before(before);
+    assert!(!image.by_modules().contains("etc/apt/sources.list"));
+    assert!(image.by_modules().contains("etc/hostname"));
+    assert!(
+        image.changes().contains("etc/apt/sources.list"),
+        "still the step's"
+    );
+}
+
+#[test]
+fn an_entry_put_back_is_there_as_it_was_and_is_a_change() {
+    let mut image = Rootfs::new();
+    image.take_changes();
+    let link = Entry {
+        content: Content::Symlink("/usr/share/zoneinfo/UTC".to_owned()),
+        mode: 0o777,
+        owner: Owner::ROOT,
+        xattrs: BTreeMap::new(),
+    };
+    image.restore("/etc/localtime", link).expect("put back");
+    assert_eq!(
+        image.entry("/etc/localtime").expect("there").content,
+        Content::Symlink("/usr/share/zoneinfo/UTC".to_owned())
+    );
+    assert!(image.changes().contains("etc/localtime"));
+    assert!(image.by_modules().is_empty(), "nobody's module wrote it");
 }
 
 #[test]

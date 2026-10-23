@@ -1718,6 +1718,32 @@ fn what_a_change_cannot_say_as_it_was_given_is_refused() {
     }
 }
 
+#[test]
+fn a_credential_a_unit_cannot_load_is_refused() {
+    // Every name a credential cannot have -- none, `.`, `..`, one with a
+    // slash or a colon -- and a source that is not an absolute path or holds
+    // a space or a control character.
+    for credential in [
+        ("", "/run/x"),
+        (".", "/run/x"),
+        ("..", "/run/x"),
+        ("a/b", "/run/x"),
+        ("a:b", "/run/x"),
+        ("k", "run/x"),
+        ("k", "/run/a b"),
+        ("k", "/run/x\u{7}"),
+    ] {
+        let changed = Changed {
+            credentials: &[credential],
+            ..keygen_changed()
+        };
+        let said = systemd::change(&mut Rootfs::new(), &changed)
+            .expect_err("refused")
+            .to_string();
+        assert!(said.contains("cannot be written"), "{credential:?}: {said}");
+    }
+}
+
 /// The logins' bounds, as the memory module lays them over `user.slice`.
 fn logins_bounded() -> Bounded<'static> {
     Bounded {

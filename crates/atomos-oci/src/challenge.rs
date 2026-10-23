@@ -136,6 +136,17 @@ mod tests {
     }
 
     #[test]
+    fn an_equals_sign_inside_a_value_is_the_value_s() {
+        // Base64 ends in them, quoted or not.
+        let challenge = Challenge::parse(
+            r#"Bearer realm="https://auth.example/token",nonce=YWJj=,service="a=b""#,
+        )
+        .expect("a bearer challenge");
+        assert_eq!(challenge.parameters["nonce"], "YWJj=");
+        assert_eq!(challenge.parameters["service"], "a=b");
+    }
+
+    #[test]
     fn a_comma_inside_a_value_does_not_split_it() {
         // The mistake this module exists to not make. Scopes contain commas
         // when more than one is asked for.

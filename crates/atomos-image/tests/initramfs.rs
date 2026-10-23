@@ -284,6 +284,45 @@ fn find(haystack: &[u8], needle: &[u8]) -> Option<usize> {
 // --- what is refused ---------------------------------------------------
 
 #[test]
+fn every_entry_has_an_inode_of_its_own() {
+    // A reader that sees two entries with one inode may take the second for
+    // a second name of the first.
+    let archive = built(|fs| {
+        fs.add("usr/bin/tool", 0o755, Content::File(b"x".to_vec()))
+            .expect("added");
+        fs.add("etc/hostname", 0o644, Content::File(b"gw\n".to_vec()))
+            .expect("added");
+        fs.add("bin", 0o777, Content::Symlink("usr/bin".to_owned()))
+            .expect("added");
+    });
+    let mut inodes = Vec::new();
+    let mut cursor = 0;
+    while cursor + 110 <= archive.len() {
+        let field = |n: usize| {
+            let start = cursor + 6 + n * 8;
+            usize::from_str_radix(
+                std::str::from_utf8(&archive[start..start + 8]).expect("hexadecimal"),
+                16,
+            )
+            .expect("hexadecimal")
+        };
+        let (inode, size, name_length) = (field(0), field(6), field(11));
+        let name_start = cursor + 110;
+        if &archive[name_start..name_start + name_length - 1] == b"TRAILER!!!" {
+            break;
+        }
+        inodes.push(inode);
+        let data = (name_start + name_length).div_ceil(4) * 4;
+        cursor = (data + size).div_ceil(4) * 4;
+    }
+    // usr, usr/bin, its tool, etc, the hostname, the link and the file
+    // written in place.
+    assert_eq!(inodes.len(), 7, "{inodes:?}");
+    let distinct: std::collections::BTreeSet<usize> = inodes.iter().copied().collect();
+    assert_eq!(distinct.len(), inodes.len(), "{inodes:?}");
+}
+
+#[test]
 fn a_path_an_archive_cannot_carry_is_refused_with_the_reason() {
     for (path, expected) in [
         ("", "names nothing"),
@@ -292,6 +331,7 @@ fn a_path_an_archive_cannot_carry_is_refused_with_the_reason() {
         ("usr//bin", "empty component"),
         ("usr/./bin", "relative component"),
         ("../escape", "relative component"),
+        ("usr/b\0in", "a NUL byte"),
     ] {
         let mut fs = Initramfs::new();
         let error = fs

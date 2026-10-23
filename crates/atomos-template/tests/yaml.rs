@@ -123,6 +123,16 @@ fn a_loop_writes_lines_and_each_value_is_placed_by_its_own() {
     assert_eq!(read["users"][1]["name"], "bob: admin");
 }
 
+#[test]
+fn a_value_of_several_lines_in_a_block_stays_in_it_before_the_next_key() {
+    // The block ends where a line is no more indented than its key; the
+    // value's lines take the block's indentation, not that line's.
+    let text = rendered("run: |\n  echo {{ v }}\nnext: 1\n", &with("a\nb: c"));
+    let read: BTreeMap<String, serde_json::Value> = read(&text);
+    assert_eq!(read["run"], "echo a\nb: c\n");
+    assert_eq!(read["next"], 1);
+}
+
 // --- what a block makes ------------------------------------------
 
 #[test]
@@ -259,6 +269,42 @@ fn a_name_nobody_set_is_still_named() {
         said,
         "a.yaml:1:7: `missing` is not set; the names that are: v"
     );
+}
+
+#[test]
+fn a_value_is_nested_as_deep_as_sixty_four_and_no_deeper() {
+    // Lists in lists, and tables in tables: at the bound printed, one past
+    // it refused.
+    let nested = |depth: usize, table: bool| {
+        (0..depth).fold(Value::from("x"), |inner, _| {
+            if table {
+                Value::Table(BTreeMap::from([("k".to_owned(), inner)]))
+            } else {
+                Value::List(vec![inner])
+            }
+        })
+    };
+    for table in [false, true] {
+        rendered("a: {{ v }}\n", &Context::new().with("v", nested(64, table)));
+        let said = refused("a: {{ v }}\n", &Context::new().with("v", nested(65, table)));
+        assert!(said.contains("nested more than 64 deep"), "{said}");
+    }
+}
+
+#[test]
+fn a_table_s_names_are_printed_with_it() {
+    // Ten names of a dozen letters: what a table holds is its names as well
+    // as its values, and they come back as written.
+    let table: BTreeMap<String, Value> = (0..10)
+        .map(|index| (format!("a_long_name_{index}"), Value::from(index)))
+        .collect();
+    let text = rendered(
+        "a: {{ v }}\n",
+        &Context::new().with("v", Value::Table(table)),
+    );
+    let read: BTreeMap<String, BTreeMap<String, i64>> = read(&text);
+    assert_eq!(read["a"].len(), 10);
+    assert_eq!(read["a"]["a_long_name_9"], 9);
 }
 
 #[test]

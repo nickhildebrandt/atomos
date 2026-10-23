@@ -29,14 +29,19 @@ impl Module for Users {
     fn installs_packages(&self) -> bool {
         false
     }
-    fn steps(&self, config: &Config, _generated: &Generated) -> Result<Vec<Step>, ModuleError> {
+    fn steps(&self, config: &Config, generated: &Generated) -> Result<Vec<Step>, ModuleError> {
         Ok(config
             .users
             .iter()
             .map(|user| {
-                Step::new("users", format!("create {}", user.name.value))
+                let step = Step::new("users", format!("create {}", user.name.value))
                     .with("name", &user.name.value)
-                    .with("shell", user.shell_or_default())
+                    .with("shell", user.shell_or_default());
+                // The machine's host key, where the build made one first.
+                match generated.public("host") {
+                    Some(key) => step.with("host", key),
+                    None => step,
+                }
             })
             .collect())
     }
@@ -122,6 +127,7 @@ fn nothing() -> Auxiliary {
 fn a_configuration_becomes_one_step_per_thing_it_asks_for() {
     let plan = plan::derive(&config(TWO_USERS), &with_users(1), &nothing()).expect("a plan");
     assert_eq!(plan.len(), 2);
+    assert!(!plan.is_empty());
     let summaries: Vec<&str> = plan
         .steps
         .iter()
@@ -129,6 +135,26 @@ fn a_configuration_becomes_one_step_per_thing_it_asks_for() {
         .collect();
     assert_eq!(summaries, ["create nick", "create ada"]);
     assert!(plan.steps.iter().all(|planned| planned.module == "users"));
+}
+
+#[test]
+fn what_the_build_generated_is_what_its_steps_are_planned_from() {
+    // A host key the build made before it planned reaches the steps that say
+    // it, and their keys: another key is another build.
+    let generated =
+        |key: &str| Auxiliary::generating(Generated::of([("host".to_owned(), key.to_owned())]));
+    let planned =
+        |aux: &Auxiliary| plan::derive(&config(TWO_USERS), &with_users(1), aux).expect("a plan");
+    let one = planned(&generated("ssh-ed25519 AAAAone"));
+    assert_eq!(
+        one.steps[0].step.inputs.get("host").map(String::as_str),
+        Some("ssh-ed25519 AAAAone")
+    );
+    assert_ne!(
+        one.result(),
+        planned(&generated("ssh-ed25519 AAAAother")).result()
+    );
+    assert_ne!(one.result(), planned(&nothing()).result());
 }
 
 #[test]
@@ -235,8 +261,10 @@ fn a_file_a_step_reads_reaches_its_key() {
     // and editing the file would leave the build serving the old contents.
     let plan_with = |contents: &[u8]| {
         let mut aux = Auxiliary::new();
+        assert!(aux.is_empty());
         aux.insert(Need::file("./motd"), digest(contents));
         aux.insert(Need::file("./issue"), digest(b"static"));
+        assert_eq!((aux.len(), aux.is_empty()), (2, false));
 
         let mut registry = Registry::new();
         registry

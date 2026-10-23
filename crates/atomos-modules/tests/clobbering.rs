@@ -121,6 +121,47 @@ fn a_package_that_replaces_one_of_our_files_stops_the_build() {
 }
 
 #[test]
+fn what_this_module_puts_right_after_every_run_is_not_a_package_taking_it() {
+    // The machine's identity a maintainer script made, and what a system
+    // with no package manager never reads: corrected after every run, and so
+    // the module's own doing -- each of the kinds of path it corrects.
+    for path in [
+        "etc/machine-id",
+        "var/lib/dbus/machine-id",
+        "etc/passwd-",
+        "var/log/dpkg.log",
+        "var/lib/apt/lists/deb.debian.org_debian_dists_trixie_InRelease",
+        "var/log/journal/0123/system.journal",
+        "etc/dpkg/dpkg.cfg.d/docker",
+        "etc/systemd/system/timers.target.wants/apt-daily.timer",
+    ] {
+        install_over(
+            &guarding("identity", path),
+            path,
+            "ours\n",
+            Entry::file("theirs\n", 0o644),
+        )
+        .unwrap_or_else(|why| panic!("{path}: {why}"));
+    }
+    // Beside them, a path of the same places' that is none of them is ours.
+    for path in [
+        "etc/machine-info",
+        "etc/systemd/system/timers.target.wants/other.timer",
+    ] {
+        assert!(
+            install_over(
+                &guarding("identity", path),
+                path,
+                "ours\n",
+                Entry::file("theirs\n", 0o644),
+            )
+            .is_err(),
+            "{path} was taken and nothing said"
+        );
+    }
+}
+
+#[test]
 fn a_symbolic_link_where_a_file_was_is_the_case_this_is_for() {
     // Exactly what happened: not different contents, a different kind of
     // thing, which is the shape a `tmpfiles` rule leaves behind.
@@ -145,17 +186,31 @@ fn a_symbolic_link_where_a_file_was_is_the_case_this_is_for() {
 #[test]
 fn a_path_the_module_that_wrote_it_expects_to_lose_is_left_alone() {
     // The account files are a registry rather than a configuration file: a
-    // package's maintainer script adds the system account its service runs as.
-    let mut written = Written::expecting([("etc/group".to_owned(), "account")]);
-    written.wrote("users", &["etc/group".to_owned()].into_iter().collect());
+    // package's maintainer script adds the system account its service runs as
+    // -- as the account module says of each of the four.
+    use atomos_modulekit::Module as _;
+    let account = atomos_modules::account::AccountModule;
+    for path in ["etc/passwd", "etc/group", "etc/shadow", "etc/gshadow"] {
+        let mut written = Written::expecting(
+            account
+                .replaceable()
+                .iter()
+                .map(|path| ((*path).to_owned(), account.id())),
+        );
+        written.wrote("users", &[path.to_owned()].into_iter().collect());
 
-    install_over(
-        &written,
-        "etc/group",
-        "root:x:0:\n",
-        Entry::file("root:x:0:\nsystemd-journal:x:101:\n", 0o644),
-    )
-    .expect("a package adding a system group is not a package taking ours");
+        install_over(
+            &written,
+            path,
+            "root:x:0:\n",
+            Entry::file("root:x:0:\nsystemd-journal:x:101:\n", 0o644),
+        )
+        .unwrap_or_else(|error| {
+            panic!(
+                "{path}: a package adding a system account is not a package taking ours: {error}"
+            )
+        });
+    }
 }
 
 #[test]

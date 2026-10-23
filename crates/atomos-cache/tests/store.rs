@@ -315,17 +315,22 @@ fn a_cache_that_cannot_be_made_says_so_rather_than_pretending() {
 #[test]
 fn an_entry_that_claims_to_be_enormous_is_a_miss_rather_than_an_allocation() {
     // A length field is a promise about what follows, and believing one that
-    // says eleven gigabytes would end the build rather than miss.
+    // says eleven gigabytes would end the build rather than miss -- or, as
+    // Linux promises memory it has not got, not end it until the pages are
+    // touched; one that says the most a length can is an allocation nothing
+    // makes, believed or not.
     let workspace = Workspace::new("enormous");
     let store = workspace.store();
     store.put(KEY, b"a layer").expect("written");
 
     let file = entries(&workspace.0).pop().expect("the entry");
-    let mut bytes = fs::read(&file).expect("read it back");
-    bytes[8..16].copy_from_slice(&(11u64 << 30).to_le_bytes());
-    fs::write(&file, &bytes).expect("claim more than there is");
+    for claimed in [11u64 << 30, u64::MAX] {
+        let mut bytes = fs::read(&file).expect("read it back");
+        bytes[8..16].copy_from_slice(&claimed.to_le_bytes());
+        fs::write(&file, &bytes).expect("claim more than there is");
 
-    assert_eq!(store.get(KEY).expect("readable"), None);
+        assert_eq!(store.get(KEY).expect("readable"), None, "{claimed}");
+    }
 }
 
 #[test]
@@ -386,21 +391,88 @@ fn a_store_that_is_full_throws_away_what_has_gone_longest_unused() {
 fn a_store_that_was_full_makes_room_rather_than_fitting_just_under() {
     // Trimmed to just under its ceiling, the next entry put it over again,
     // and every entry written into a full cache walked all of it: it is
-    // trimmed to a tenth below instead.
+    // trimmed to a tenth below instead. Each entry is 1,016 bytes with its
+    // header, so the tenth is the one over 10,000, and the walk it starts
+    // takes two -- one would leave 9,144, not under 9,000.
     let workspace = Workspace::new("room");
     let store = Store::with_ceiling(&workspace.0, 10_000).expect("a small cache");
     let keys: Vec<String> = (1..=11u32).map(|i| format!("{i:064x}")).collect();
-    for key in &keys {
+    // Of the first `written`, which are gone. Asked oldest first, as reading
+    // an entry is using it, and through a handle that never walks.
+    let gone = |written: usize| -> Vec<usize> {
+        let reader = Store::with_ceiling(&workspace.0, u64::MAX).expect("opened");
+        (0..written)
+            .filter(|index| !holds(&reader, &keys[*index]))
+            .collect()
+    };
+    for (index, key) in keys.iter().enumerate() {
         store.put(key, &vec![b'x'; 1_000]).expect("written");
         std::thread::sleep(std::time::Duration::from_millis(20));
+        if index == 9 {
+            assert_eq!(gone(10), [0, 1], "the walk the tenth started");
+        }
     }
-    let held: Vec<bool> = keys.iter().map(|key| holds(&store, key)).collect();
     assert_eq!(
-        held.iter().filter(|kept| !**kept).count(),
-        2,
-        "the two that went longest unused, and room for one more: {held:?}"
+        gone(keys.len()),
+        [0, 1],
+        "the two that went longest unused, and room for one more"
     );
-    assert!(!held[0] && !held[1], "{held:?}");
+}
+
+/// A file in the staging directory a day and more old: what a walk of the
+/// store takes away, and so a witness to whether there was one.
+fn left_long_ago(workspace: &Workspace) -> PathBuf {
+    let leftover = workspace.0.join("staging").join("4242-0");
+    fs::write(&leftover, b"half a layer").expect("written");
+    fs::File::options()
+        .write(true)
+        .open(&leftover)
+        .and_then(|file| {
+            file.set_modified(std::time::SystemTime::now() - std::time::Duration::from_hours(48))
+        })
+        .expect("made old");
+    leftover
+}
+
+#[test]
+fn a_write_the_store_has_room_for_does_not_walk_it() {
+    // A walk reads every entry's metadata, so a write walks the store only
+    // when its count says the store may be over: an entry of a hundred bytes
+    // is 116 with its header, and three fill 348 to the byte -- full, not
+    // over.
+    let workspace = Workspace::new("counting");
+    let store = Store::with_ceiling(&workspace.0, 348).expect("a small cache");
+    store.put("aa01", &[1u8; 100]).expect("written");
+    let leftover = left_long_ago(&workspace);
+    store.put("aa02", &[1u8; 100]).expect("written");
+    store.put("aa03", &[1u8; 100]).expect("written");
+    assert!(leftover.exists(), "a write walked a store it fitted in");
+
+    // One byte more is over, and walked.
+    store.put("aa04", &[1u8; 1]).expect("written");
+    assert!(
+        !leftover.exists(),
+        "the write that went over walked nothing"
+    );
+}
+
+#[test]
+fn a_store_exactly_full_keeps_everything() {
+    // The ceiling is what the store may hold, so holding exactly that is not
+    // over it: a walk that finds 348 bytes under a ceiling of 348 throws
+    // nothing away. A handle's first write walks, whatever it holds.
+    let workspace = Workspace::new("exactly-full");
+    let keys = ["aa01", "aa02", "aa03"];
+    let store = Store::with_ceiling(&workspace.0, 348).expect("a small cache");
+    for key in keys {
+        store.put(key, &[1u8; 100]).expect("written");
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    let again = Store::with_ceiling(&workspace.0, 348).expect("opened again");
+    again.put(keys[2], &[2u8; 100]).expect("written again");
+    for key in keys {
+        assert!(holds(&again, key), "{key} was thrown away");
+    }
 }
 
 #[test]

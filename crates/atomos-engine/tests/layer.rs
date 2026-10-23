@@ -77,6 +77,34 @@ fn a_path_a_step_removed_is_gone_after_the_layer() {
 }
 
 #[test]
+fn what_the_module_did_itself_is_said_again_when_its_layer_is_applied() {
+    // Of what a step changed, what its module wrote or removed itself rather
+    // than through a program it ran: kept in the layer and answered by it --
+    // a removal as much as a file written.
+    let mut worked = before();
+    worked
+        .write("/etc/hostname", b"gw01\n", 0o644)
+        .expect("written");
+    worked.remove("/etc/motd").expect("removed");
+    worked
+        .write("/etc/issue", b"by a program\n", 0o644)
+        .expect("written");
+    let changed = worked.take_changes();
+    // As the image names them.
+    let by_module: BTreeSet<String> = changed
+        .iter()
+        .filter(|path| path.ends_with("hostname") || path.ends_with("motd"))
+        .cloned()
+        .collect();
+    assert_eq!(by_module.len(), 2, "{changed:?}");
+    let bytes = layer::encode(&worked, &changed, &by_module);
+    let mut restored = before();
+    let said = layer::apply(&mut restored, &bytes).expect("a layer this version wrote");
+    assert_eq!(said, by_module);
+    same(&worked, &restored);
+}
+
+#[test]
 fn a_link_that_replaced_a_link_is_restored_over_it() {
     // The case that says why applying a layer is not the same as a module
     // writing: what is at the path is the link the step already wrote, and a

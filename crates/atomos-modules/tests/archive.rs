@@ -70,4 +70,16 @@ fn an_image_that_cannot_say_what_to_trust_or_which_release_it_is_asks_nothing() 
     assert_eq!(upstream.source, "Debian's archive");
     let why = upstream.asking.expect_err("no release");
     assert!(why.contains("VERSION_CODENAME"), "{why}");
+
+    // Nor one whose release is no name a suite has: empty, or not as Debian
+    // writes its codenames.
+    for said in ["VERSION_CODENAME=\n", "VERSION_CODENAME=\"Trixie\"\n"] {
+        let mut image = atomos_modulekit::Rootfs::new();
+        image
+            .write("/usr/lib/os-release", said.as_bytes(), 0o644)
+            .expect("written");
+        let upstream = Apt.upstream(&image).expect("described");
+        let why = upstream.asking.expect_err(said);
+        assert!(why.contains("VERSION_CODENAME"), "{said}: {why}");
+    }
 }

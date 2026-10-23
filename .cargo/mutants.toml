@@ -1,0 +1,131 @@
+# What cargo-mutants may leave alive, and why (CONTRIBUTING, "A mutant that
+# survives is a missing test"). Each is a mutant no test can tell from the
+# code: a change at a boundary nothing can stand on, or one that changes how
+# long something takes and not what it does. Matched against the mutant's
+# name as `cargo mutants --list` prints it, its file, line and column in
+# front: each is written without the line and column, which an edit above it
+# would move.
+exclude_re = [
+    # A leftover exactly a day old to the nanosecond, when the clock is read
+    # again: no file a test makes is that, and none a crash left either.
+    'replace < with <= in Store::abandoned',
+    # A network's broadcast address is its base with every host bit set, and
+    # the base has none set: or-ing and xor-ing the host bits into it are one.
+    'replace \| with \^ in clients_sit_inside_their_network',
+    'replace \| with \^ in dhcp_ranges_sit_inside_their_network',
+    # A permission bit and a special bit are never the same bit, so or-ing
+    # and xor-ing them together are one.
+    'replace \| with \^ in parse_symbolic',
+    # The same of a layer's kind and the bit that marks it the module's own,
+    # and of a base64 digit put below the six bits it was shifted past.
+    'replace \| with \^ in encoded',
+    'replace \| with \^ in base64',
+    # How much of a layer is written at a time: unbuffered, it is the same
+    # layer, written slower.
+    'atomos-engine/src/layer\.rs:\d+:\d+: replace << with >>$',
+    # What the log says of a plan as it is made -- a step's number, how many
+    # run a program -- and nothing of the plan itself.
+    'atomos-engine/src/plan\.rs:\d+:\d+: replace \+ with \* in derive$',
+    'atomos-engine/src/plan\.rs:\d+:\d+: replace == with != in derive$',
+    # How many pieces of a packed image are checked at once: on one core, the
+    # same answer, later.
+    'atomos-engine/src/store\.rs:\d+:\d+: replace cores -> usize with 1$',
+    # Flags to open(2) are bits of their own: or-ing and xor-ing them are one.
+    'replace \| with \^ in text_of',
+    # Every file of an upper layer taken for one with two names: its contents
+    # are then read in the pass that settles which name is the file -- the
+    # same entry, read on one core instead of all.
+    'replace > with >= in read_entry',
+    # An entry of the upper layer below an opaque directory that cannot be
+    # looked at, taken for one that is not there: the walk of the upper layer
+    # that follows cannot look at it either, and says so. Its column, as the
+    # same guard on the lower layer is told apart only by it.
+    'sandbox/tree\.rs:\d+:27: replace match guard error\.kind\(\) == io::ErrorKind::NotFound with true in hidden$',
+    # Directories taken away a depth at a time, so that none is asked to go
+    # before what is in it: grouped otherwise, the threads it starts still
+    # take the deepest first all but always, and no test can make the race
+    # that would show it lost on demand.
+    'sandbox/tree\.rs:\d+:\d+: replace == with != in empty$',
+    # A table's place with the flag that says it is the file's alone: the
+    # place is a whole number of clusters, which the flag's bit is not part
+    # of. The same of a GUID's version and variant put into bits cleared for
+    # them.
+    'replace \| with \^ in l1_table',
+    'replace \| with \^ in l2_tables',
+    'replace \| with \^ in Guid::from_bytes',
+    # And of an archive entry's type and its permission bits, which `add` and
+    # `open` cut to the twelve below the type's.
+    'atomos-image/src/initramfs\.rs:\d+:\d+: replace \| with \^ in ',
+    # And of the two flags a UKI's sections carry.
+    'atomos-image/src/uki\.rs:\d+:\d+: replace \| with \^$',
+    # Whether two inode numbers are close enough for one directory header: the
+    # inodes are written in the order they are numbered, so two in one
+    # metadata block are a few hundred apart at most, and the difference
+    # decides nothing -- a header begun early where it need not be is read as
+    # right as one begun late.
+    'squashfs/directory\.rs:\d+:\d+: replace - with (\+|/) in belongs_with$',
+    # A metadata reference's block in the upper bits and its offset in the
+    # lower sixteen, and a block's length below the flag bit: or and xor are
+    # one again.
+    'replace \| with \^ in Reference::packed',
+    'replace \| with \^ in Writer::seal',
+    # A block compressed to exactly its own length, kept compressed: as
+    # readable either way, and no block zstd is given comes out so.
+    'replace < with <= in Writer::seal',
+    # A buffer grown to a length it already has: nothing done either way.
+    'squashfs/write\.rs:\d+:\d+: replace > with >= in <impl Write for Within',
+    # A data block's size below the flag that says it was stored, the same;
+    # and a block compressed to its own length, kept either way.
+    'replace \| with \^ in Writer<.a>::write_data',
+    'replace < with <= in Writer<.a>::squeeze',
+    # How many blocks are compressed at once: fewer, the same image, later.
+    'squashfs/write\.rs:\d+:\d+: replace \* with \+ in Writer<.a>::write_data$',
+    # A fragment of no length divided by: there is none -- a fragment is made
+    # of the tails put in it.
+    'replace > with >= in Writer<.a>::share',
+    # Whether a file's ends are read to look for its twin: read for every
+    # file, the same twins are found, after more reading.
+    'squashfs/write\.rs:\d+:\d+: replace && with \|\| in Writer<.a>::plan_data$',
+    'squashfs/write\.rs:\d+:88: replace > with >= in Writer<.a>::plan_data$',
+    # What a file's ends hash to, which only spares comparing two files that
+    # could not be twins: a hash that says nothing, and every file of one
+    # length is compared whole -- the same twins found.
+    'replace ends -> u64 with [01]$',
+    # The superblock's flags, bits of their own: or and xor are one.
+    'replace \| with \^ in Writer<.a>::flags',
+    # The modules that contribute no step of their own -- accounts, packages,
+    # the resolver's files, units and system files are asked for by the
+    # modules that know why -- so no steps is what each says already.
+    'replace <impl Module for (AccountModule|Apt|Dnsmasq|SystemdUnit|SystemFileModule)>::steps -> Result<Vec<Step>, Error> with Ok\(vec!\[\]\)$',
+    # A firewall with nothing open and a port forwarded: a port is forwarded
+    # to a network of containers this machine serves, whose resolver and
+    # clock are open on it -- nothing open is nothing forwarded.
+    'replace match guard forwarded == 0 with true in <impl Module for Firewall>::steps$',
+    # A digest's two hexadecimal digits put together: the high one shifted
+    # past the low one's four bits.
+    'replace \| with \^ in Digest::parse',
+    # How much of a layer is decoded at a time: less, the same entries, in
+    # more reads.
+    'atomos-oci/src/layer\.rs:\d+:\d+: replace \* with (\+|/)$',
+    # Where the last part of a name begins, counted from its slash or from
+    # the character before it: neither is a colon in a name that parses.
+    'replace \+ with (-|\*) in split_tag',
+    # A render's work, and what the values it prints hold, at exactly their
+    # bounds: the work is counted in the engine's steps, which no template
+    # stops on a number of, and what is printed meets the bound on what comes
+    # out -- the same 16 MiB -- first.
+    'atomos-template/src/lib\.rs:\d+:\d+: replace > with >= in printing$',
+    # Whether a module installs packages, as the table generated from its
+    # source says -- the one answer of the two that is the table's own; the
+    # other is caught by the test that holds every module to the table.
+    'replace <impl Module for (Apt|Dnsmasq|Drivers|Firewall|Networks|Packages|Time)>::installs_packages -> bool with true$',
+    'replace <impl Module for (AccountModule|Apps|Hardening|Hostname|SystemdUnit|SystemFileModule|Users)>::installs_packages -> bool with false$',
+    # A qcow2 file's first guess at its refcount blocks, which the second
+    # round settles from the guess and the table: two clusters more or less
+    # in the guess leave the answer where it was, at every count of clusters
+    # up to a few blocks'.
+    'atomos-image/src/qcow2\.rs:\d+:30: replace \+ with - in Layout::of$',
+    # Where a squashfs image's last write leaves the writer: nothing counts
+    # from there.
+    'replace \+= with \*= in pad$',
+]

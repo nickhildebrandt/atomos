@@ -374,6 +374,19 @@ fn what_answers_on_each_network_is_claimed_to_be_what_the_ruleset_opens_there_an
         ports("external").is_empty(),
         "WireGuard's port answers no scanner"
     );
+
+    // A container's port forwarded from a network answers there, as the
+    // container does, and nowhere else.
+    let boxes = std::fs::read_to_string(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../atomos-cli/tests/fixtures/boxes.atomos.yaml"
+    ))
+    .expect("the containers' router");
+    let expectations = derive(&config(&boxes));
+    let Check::Exposed { ports, .. } = check_of(&expectations, "firewall:answers/wan") else {
+        panic!("a scan of wan");
+    };
+    assert_eq!(ports, [Port::tcp(80)], "the echo container, forwarded");
 }
 
 #[test]
@@ -1495,7 +1508,8 @@ fn encryption_is_claimed_in_both_directions() {
     // Each device carrying the label asked about itself, as a yes or no, and
     // no device at all a failure: with nothing named, `lsblk` lists every
     // device there is.
-    for (encrypted, comparison) in [(true, "= crypt"), (false, "!= crypt")] {
+    // The quote before it, so that `= crypt` is not found inside `!= crypt`.
+    for (encrypted, comparison) in [(true, "\" = crypt"), (false, "\" != crypt")] {
         let source = format!(
             "name: gw\nstorage:\n  pools:\n    - name: data\n      disks: 2\n      encrypted: {encrypted}\n      subvolumes:\n        - name: srv\n          mount: /srv\n"
         );
@@ -2168,6 +2182,84 @@ fn a_narrowing_is_claimed_port_by_port_of_what_nftables_holds() {
             ),
         ]
     );
+}
+
+#[test]
+fn a_narrowing_exempts_only_what_is_open_on_its_own_pair() {
+    // Open entries on other pairs -- from the same network to another, to
+    // the same network from another -- are theirs, and exempt nothing here.
+    let lab = routed(
+        "    - from: private\n      to: lab\n      ports: [tcp/8080]\n    - from: lab\n      \
+         to: external\n      ports: [tcp/25]\n    - from: private\n      to: external\n      \
+         only: [printers]\n",
+    )
+    .replace(
+        "  - name: external\n",
+        "  - name: lab\n    role: provider\n    vlan: 81\n    address: 192.168.11.1/24\n  - \
+         name: external\n",
+    );
+    let narrowed: Vec<(String, Check)> = derive(&config(&lab))
+        .into_iter()
+        .filter(|e| e.id.starts_with("firewall:narrowed/"))
+        .map(|e| (e.id, e.check))
+        .collect();
+    assert_eq!(
+        narrowed,
+        [(
+            "firewall:narrowed/private->external/any".to_owned(),
+            Check::NarrowedTo {
+                from: "private".to_owned(),
+                to: "external".to_owned(),
+                port: None,
+                exempt: Vec::new(),
+                sets: vec!["group.printers".to_owned()],
+            }
+        )]
+    );
+}
+
+#[test]
+fn a_group_is_claimed_by_the_set_its_clients_are_matched_by() {
+    // By address alone where any client is, by hardware and address where
+    // every client is bound: the set nftables lists the group as.
+    let set = |source: &str| -> String {
+        match derive(&config(source))
+            .into_iter()
+            .find(|e| e.id == "firewall:group/printers")
+            .expect("the group is claimed")
+            .check
+        {
+            Check::CommandOutputContains { needle, .. } => needle,
+            other => panic!("{other:?}"),
+        }
+    };
+    assert_eq!(set(NARROWED), "set group.printers.bound {");
+    assert_eq!(
+        set(&routed(
+            "    - from: private\n      to: external\n      only: [printers]\n"
+        )),
+        "set group.printers {"
+    );
+}
+
+#[test]
+fn an_address_is_kept_for_a_bound_client_only_where_this_machine_hands_them_out() {
+    // A group on a network this machine joins -- somebody else's DHCP --
+    // has nobody here to keep an address for it, however many networks this
+    // machine does serve.
+    let ids = |source: &str| -> Vec<String> {
+        derive(&config(source))
+            .into_iter()
+            .map(|e| e.id)
+            .filter(|id| id.starts_with("firewall:reserved/"))
+            .collect()
+    };
+    assert_eq!(ids(NARROWED), ["firewall:reserved/printers/192.168.10.50"]);
+    let theirs = NARROWED
+        .replace("      network: private\n", "      network: external\n")
+        .replace("      rate: 100/minute\n", "")
+        .replace("      only: [printers]\n", "");
+    assert_eq!(ids(&theirs), Vec::<String>::new());
 }
 
 #[test]
@@ -6042,5 +6134,197 @@ fn a_forwarded_port_is_not_claimed_closed_where_the_machine_answers_on_it() {
             .iter()
             .any(|e| e.id == "containers:reachable/broker/from/private"),
         "and it is reached from private"
+    );
+}
+
+#[test]
+fn how_the_machine_itself_resolves_follows_from_its_roles() {
+    // Q-053: a machine that runs a network asks its own resolver; one that
+    // only joins asks whoever the network it joined told it of -- decided by
+    // the first network it runs, whichever is written first.
+    let ids = |source: &str| -> BTreeSet<String> {
+        derive(&config(source))
+            .into_iter()
+            .map(|claim| claim.id)
+            .filter(|id| id.starts_with("dns:"))
+            .collect()
+    };
+    let asks_itself = ["dns:the_machine_asks_itself", "dns:answers_on_the_loopback"];
+    let told = [
+        "dns:the_machine_is_told_where_to_ask",
+        "dns:everybody_may_read_where_to_ask",
+    ];
+    let both = "name: gw\nnetworks:\n  - name: uplink\n    role: consumer\n    address: dhcp\n  \
+                - name: lan\n    role: provider\n    vlan: 10\n    address: 192.168.10.1/24\n\
+                dns:\n  upstream: [9.9.9.9, 149.112.112.112]\n";
+    let serving = ids(both);
+    for id in asks_itself {
+        assert!(serving.contains(id), "{id}: {serving:?}");
+    }
+    for id in told {
+        assert!(!serving.contains(id), "{id}: {serving:?}");
+    }
+
+    let joining =
+        ids("name: gw\nnetworks:\n  - name: uplink\n    role: consumer\n    address: dhcp\n");
+    for id in told {
+        assert!(joining.contains(id), "{id}: {joining:?}");
+    }
+    for id in asks_itself {
+        assert!(!joining.contains(id), "{id}: {joining:?}");
+    }
+    // With a domain to ask for, the answer itself.
+    let named = ids(
+        "name: gw\ndomain: office.example.com\nnetworks:\n  - name: uplink\n    role: \
+         consumer\n    address: dhcp\n",
+    );
+    assert!(
+        named.contains("dns:the_machine_asks_whoever_answers"),
+        "{named:?}"
+    );
+    assert!(!joining.contains("dns:the_machine_asks_whoever_answers"));
+
+    // On no network, nothing to say of either.
+    let alone = ids("name: gw\n");
+    for id in asks_itself.iter().chain(&told) {
+        assert!(!alone.contains(*id), "{id}: {alone:?}");
+    }
+}
+
+#[test]
+fn a_network_handed_no_addresses_is_broken_by_ten_at_the_top_of_it() {
+    // The claim that nothing answers DHCP on a network without a pool is
+    // broken by a pool after all: at most ten host addresses, the highest
+    // the network has, never its own address or its broadcast address.
+    let pool = |address: &str| -> String {
+        let source = format!(
+            "name: gw\nnetworks:\n  - name: lan\n    role: provider\n    vlan: 10\n    \
+             address: {address}\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n"
+        );
+        let claim = derive(&config(&source))
+            .into_iter()
+            .find(|e| e.id == "services:dhcp_closed/lan")
+            .expect("no pool, claimed");
+        let Breaker::Commands { breaks, .. } = claim.breaker else {
+            panic!("{:?}", claim.breaker);
+        };
+        let range = breaks
+            .split("dhcp-range=")
+            .nth(1)
+            .and_then(|rest| rest.split(",1h").next())
+            .unwrap_or_else(|| panic!("{breaks}"));
+        range.to_owned()
+    };
+    assert_eq!(pool("192.168.10.1/24"), "192.168.10.245,192.168.10.254");
+    assert_eq!(pool("192.168.20.1/28"), "192.168.20.5,192.168.20.14");
+    assert_eq!(pool("192.168.30.1/29"), "192.168.30.2,192.168.30.6");
+}
+
+#[test]
+fn a_running_service_is_broken_by_stopping_it_and_a_pod_mended_with_its_containers() {
+    // Q-230: stopped and started again -- a pod with the containers in it,
+    // which do not start with it -- but never the keyring holding the vault
+    // open, which would want a passphrase nothing on the machine has.
+    let boxes = std::fs::read_to_string(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../atomos-cli/tests/fixtures/boxes.atomos.yaml"
+    ))
+    .expect("the containers' router");
+    let expectations = derive(&config(&boxes));
+    let breaker = |unit: &str| {
+        expectations
+            .iter()
+            .find(|e| e.id == format!("hardening:running/{unit}"))
+            .unwrap_or_else(|| panic!("{unit} is claimed running"))
+            .breaker
+            .clone()
+    };
+    assert!(
+        matches!(breaker("atomos-keyring.service"), Breaker::Unbreakable(_)),
+        "{:?}",
+        breaker("atomos-keyring.service")
+    );
+    assert_eq!(
+        breaker("whoami.service"),
+        Breaker::Commands {
+            breaks: "systemctl stop 'whoami.service'".to_owned(),
+            mends: "systemctl start 'whoami.service'".to_owned(),
+        }
+    );
+    assert_eq!(
+        breaker("wiki-pod.service"),
+        Breaker::Commands {
+            breaks: "systemctl stop 'wiki-pod.service'".to_owned(),
+            mends: "systemctl start 'wiki-pod.service' 'wikiweb.service'".to_owned(),
+        }
+    );
+}
+
+/// FNV-1a, 64 bits, as its authors publish it.
+fn fnv1a(text: &str) -> u64 {
+    let mut hash: u64 = 14_695_981_039_346_656_037;
+    for byte in text.bytes() {
+        hash ^= u64::from(byte);
+        hash = hash.wrapping_mul(1_099_511_628_211);
+    }
+    hash
+}
+
+#[test]
+fn a_limit_whose_name_nftables_would_refuse_keeps_its_beginning_and_a_digest() {
+    use std::fmt::Write as _;
+    // Names past 255 characters make nftables refuse the whole ruleset: a
+    // route narrowed to a dozen groups of long names is named by the first
+    // 238 characters and FNV-1a of the whole, and a client's limit by its
+    // group and its address.
+    assert_eq!(fnv1a("a"), 0xaf63_dc4c_8601_ec8c, "the published vector");
+    let groups: Vec<String> = (10..22)
+        .map(|number| format!("a_group_whose_name_is_long_{number}"))
+        .collect();
+    let mut source = "name: gw\nnetworks:\n  - name: private\n    role: provider\n    vlan: \
+                      80\n    address: 192.168.10.1/24\n  - name: external\n    role: \
+                      consumer\n    address: dhcp\nfirewall:\n  groups:\n"
+        .to_owned();
+    for (index, group) in groups.iter().enumerate() {
+        let _ = write!(
+            source,
+            "    - name: {group}\n      network: private\n      clients:\n        - ip: \
+             192.168.10.{}\n",
+            index + 10
+        );
+        if index == 0 {
+            source.push_str("          rate: 5/second\n");
+        }
+    }
+    let _ = write!(
+        source,
+        "  routes:\n    - from: private\n      to: external\n      only: [{}]\n      rate: \
+         10/second\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n",
+        groups.join(", ")
+    );
+    let expectations = derive(&config(&source));
+    let needle = |prefix: &str| -> String {
+        let claim = expectations
+            .iter()
+            .find(|e| e.id.starts_with(prefix) && e.id.ends_with("/egress"))
+            .unwrap_or_else(|| panic!("{prefix}"));
+        match &claim.check {
+            Check::CommandOutputContains { needle, .. } => needle.clone(),
+            other => panic!("{other:?}"),
+        }
+    };
+    let whole = format!("route.private.external.for.{}.egress", groups.join("."));
+    assert!(whole.len() > 255, "{}", whole.len());
+    assert_eq!(
+        needle("firewall:rate_counts/private->external/"),
+        format!(
+            "limit name \"{}.{:016x}\" drop",
+            &whole[..238],
+            fnv1a(&whole)
+        )
+    );
+    assert_eq!(
+        needle("firewall:member_rate_counts/"),
+        "limit name \"client.a_group_whose_name_is_long_10.192.168.10.10.egress\" drop"
     );
 }

@@ -9,10 +9,12 @@
 //! all, is the specification's to say (`docs/boot/testd.md`); the daemon is
 //! held to the same lines.
 
+mod common;
+
 use std::collections::BTreeSet;
-use std::path::{Path, PathBuf};
 
 use atomos_config::expectations::{Breaker, derive, wire};
+use common::configurations;
 
 const SPECIFIED: &str = include_str!("../../../docs/boot/testd.md");
 
@@ -51,63 +53,6 @@ fn needing_no_module() -> BTreeSet<&'static str> {
     let to = from + SPECIFIED[from..].find(".\n").expect("a sentence");
     kinds.extend(quoted(&SPECIFIED[from..to]));
     kinds
-}
-
-/// Every configuration there is to read: each example, each the acceptance
-/// tests boot, the prober's, and each block a module's page shows.
-fn configurations() -> Vec<(String, atomos_config::Config)> {
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-    let mut found = Vec::new();
-    for (directory, extension) in [
-        ("examples", "yaml"),
-        ("crates/atomos-cli/tests/fixtures", "yaml"),
-        ("crates/atomos-cli/src/testing", "yaml"),
-        ("docs/modules", "md"),
-    ] {
-        let mut files: Vec<PathBuf> = std::fs::read_dir(root.join(directory))
-            .expect("a directory of configurations")
-            .flatten()
-            .map(|entry| entry.path())
-            .filter(|path| path.extension().is_some_and(|found| found == extension))
-            .collect();
-        files.sort();
-        for file in files {
-            let text = std::fs::read_to_string(&file).expect("readable");
-            let name = file.file_name().unwrap_or_default().to_string_lossy();
-            let blocks: Vec<(usize, String)> = if extension == "yaml" {
-                vec![(1, text)]
-            } else {
-                yaml_blocks(&text)
-            };
-            // Every one checks out: a pitfall a page shows is fenced
-            // `yaml refused`, which is not read here.
-            for (line, block) in blocks {
-                let at = format!("{name}:{line}");
-                let config = atomos_config::parse(&at, &block)
-                    .unwrap_or_else(|error| panic!("{at} does not check out: {error}"));
-                found.push((at, config));
-            }
-        }
-    }
-    found
-}
-
-/// The ```` ```yaml ```` blocks of a page, each with the line it starts on.
-fn yaml_blocks(page: &str) -> Vec<(usize, String)> {
-    let mut blocks = Vec::new();
-    let mut lines = page.lines().enumerate();
-    while let Some((number, line)) = lines.next() {
-        if line.trim() != "```yaml" {
-            continue;
-        }
-        let block: Vec<&str> = lines
-            .by_ref()
-            .map(|(_, line)| line)
-            .take_while(|line| line.trim() != "```")
-            .collect();
-        blocks.push((number + 1, block.join("\n")));
-    }
-    blocks
 }
 
 #[test]
@@ -209,4 +154,169 @@ fn every_drop_in_a_breaker_writes_is_one_systemd_reads() {
         }
     }
     assert!(seen > 0, "and some breaker writes one");
+}
+
+#[test]
+fn a_kernel_setting_is_broken_by_another_value_it_takes_and_mended_by_its_own() {
+    // `sysctl -w` refuses a word for a setting that is a number, and a breaker
+    // the kernel refuses breaks nothing: the claim holds while it is "broken".
+    // Every value a setting is held at, so that each is seen turned into
+    // another.
+    let assigned = |command: &str| -> (String, String) {
+        let pair = command
+            .strip_prefix("sysctl -q -w '")
+            .and_then(|rest| rest.strip_suffix('\''))
+            .unwrap_or_else(|| panic!("not one assignment: {command}"));
+        let (key, value) = pair.split_once('=').expect("key=value");
+        (key.to_owned(), value.to_owned())
+    };
+    let mut held = BTreeSet::new();
+    for (from, config) in configurations() {
+        for claim in derive(&config) {
+            let Breaker::Commands { breaks, mends } = &claim.breaker else {
+                continue;
+            };
+            if !mends.starts_with("sysctl -q -w '") {
+                continue;
+            }
+            let ((key, broken), (again, value)) = (assigned(breaks), assigned(mends));
+            assert_eq!(key, again, "{} in {from}", claim.id);
+            assert_ne!(
+                broken, value,
+                "{} in {from}: broken by what it holds",
+                claim.id
+            );
+            assert_eq!(
+                broken.parse::<u64>().is_ok(),
+                value.parse::<u64>().is_ok(),
+                "{} in {from}: {key} held at {value} is broken by {broken}",
+                claim.id
+            );
+            held.insert(value);
+        }
+    }
+    for value in ["0", "1", "2", "3"] {
+        assert!(
+            held.contains(value),
+            "no setting is held at {value}: {held:?}"
+        );
+    }
+}
+
+#[test]
+fn a_profile_s_breaker_keeps_and_puts_back_that_profile_s_own_keyfile() {
+    // NetworkManager keeps a profile as `<name>.nmconnection` under
+    // /etc/NetworkManager/system-connections: a breaker that changes one
+    // saves that file first and mends by loading it again, and a file of
+    // another name would be nothing to load -- the profile left broken.
+    let mut seen = 0;
+    for (from, config) in configurations() {
+        for claim in derive(&config) {
+            let Breaker::Commands { breaks, mends } = &claim.breaker else {
+                continue;
+            };
+            let profile = if let Some(rest) = breaks.split("nmcli connection modify '").nth(1) {
+                rest.split('\'').next().unwrap_or_default()
+            } else if breaks.starts_with("mv '/etc/NetworkManager/") {
+                let Some(rest) = mends.split("nmcli connection up '").nth(1) else {
+                    panic!("{} in {from}: {mends}", claim.id);
+                };
+                rest.split('\'').next().unwrap_or_default()
+            } else {
+                continue;
+            };
+            seen += 1;
+            let file = format!("'/etc/NetworkManager/system-connections/{profile}.nmconnection'");
+            assert!(
+                breaks.contains(&file) && mends.contains(&format!("nmcli connection load {file}")),
+                "{} in {from}: {breaks} / {mends}",
+                claim.id
+            );
+        }
+    }
+    assert!(seen > 10, "{seen}");
+}
+
+#[test]
+fn an_account_s_breakers_do_to_the_account_database_what_they_say() {
+    // Run as they are written, against a copy of the four files: the account
+    // gone, or its id or its home made another -- and every file put back
+    // byte for byte. Nothing but the account named is touched.
+    let config = atomos_config::parse(
+        "gw.yaml",
+        "name: gw\nusers:\n  - name: keeper\n    service: true\n",
+    )
+    .expect("accepted");
+    let at = std::env::temp_dir().join(format!("atomos-accounts-{}", std::process::id()));
+    let files = [
+        (
+            "passwd",
+            "root:x:0:0:root:/root:/bin/bash\nkeeper:x:998:998::/nonexistent:/usr/sbin/nologin\n",
+        ),
+        (
+            "shadow",
+            "root:*:20000:0:99999:7:::\nkeeper:!:20000::::::\n",
+        ),
+        ("group", "root:x:0:\nkeeper:x:998:\n"),
+        ("gshadow", "root:*::\nkeeper:!::\n"),
+    ];
+    let run = |command: &str| {
+        let command = command
+            .replace("/etc/", &format!("{}/etc/", at.display()))
+            .replace("/run/", &format!("{}/run/", at.display()));
+        let status = std::process::Command::new("sh")
+            .args(["-c", &command])
+            .status()
+            .expect("sh runs");
+        assert!(status.success(), "{command}");
+    };
+    let passwd = || std::fs::read_to_string(at.join("etc/passwd")).expect("readable");
+    let mut seen = BTreeSet::new();
+    for claim in derive(&config) {
+        let Breaker::Commands { breaks, mends } = &claim.breaker else {
+            continue;
+        };
+        if !breaks.contains("/etc/passwd") {
+            continue;
+        }
+        let _ = std::fs::remove_dir_all(&at);
+        std::fs::create_dir_all(at.join("etc")).expect("made");
+        std::fs::create_dir_all(at.join("run")).expect("made");
+        for (name, text) in files {
+            std::fs::write(at.join("etc").join(name), text).expect("written");
+        }
+        run(breaks);
+        let keeper = passwd()
+            .lines()
+            .find(|line| line.starts_with("keeper:"))
+            .map(str::to_owned);
+        let expected = match claim.id.as_str() {
+            "users:exists/keeper" | "users:runs_as/keeper" => None,
+            "users:service_id/keeper" => {
+                Some("keeper:x:4242:998::/nonexistent:/usr/sbin/nologin".to_owned())
+            }
+            "users:service_home/keeper" => {
+                Some("keeper:x:998:998::/broken:/usr/sbin/nologin".to_owned())
+            }
+            other => panic!("{other} breaks the account database: {breaks}"),
+        };
+        assert_eq!(keeper, expected, "{}", claim.id);
+        assert!(
+            passwd().starts_with("root:x:0:0:root:/root:/bin/bash\n"),
+            "{}",
+            claim.id
+        );
+        run(mends);
+        for (name, text) in files {
+            assert_eq!(
+                std::fs::read_to_string(at.join("etc").join(name)).expect("readable"),
+                text,
+                "{}: {name} put back",
+                claim.id
+            );
+        }
+        seen.insert(claim.id);
+    }
+    let _ = std::fs::remove_dir_all(&at);
+    assert_eq!(seen.len(), 4, "{seen:?}");
 }

@@ -335,6 +335,59 @@ fn more_partitions_than_the_array_holds_is_refused() {
     ));
 }
 
+#[test]
+fn every_limit_is_held_to_and_reached() {
+    // What may be is accepted at its very edge: the smallest disk a table
+    // fits on, a full array, a partition from the first usable sector to the
+    // last, a name as long as an entry holds.
+    let partition = |first: u64, sectors: u64, name: String| Partition {
+        kind: Kind::LinuxData,
+        guid: guid(1),
+        first,
+        sectors,
+        name,
+    };
+    let accepted = |table: Table, what: &str| {
+        gpt::write(&table).unwrap_or_else(|error| panic!("{what}: {error}"));
+    };
+    accepted(
+        Table {
+            sectors: 68,
+            partitions: Vec::new(),
+            ..two()
+        },
+        "68 sectors",
+    );
+    accepted(
+        Table {
+            partitions: (0..128u8)
+                .map(|index| Partition {
+                    guid: guid(index),
+                    ..partition(2048 + u64::from(index) * 8, 8, format!("p{index}"))
+                })
+                .collect(),
+            ..two()
+        },
+        "128 partitions",
+    );
+    accepted(
+        Table {
+            partitions: vec![partition(34, SECTORS - 34 - 33, "whole".to_owned())],
+            ..two()
+        },
+        "from sector 34 to the last usable",
+    );
+    for name in ["a".repeat(36), "\u{1F41F}".repeat(18)] {
+        accepted(
+            Table {
+                partitions: vec![partition(2048, 1024, name)],
+                ..two()
+            },
+            "36 units",
+        );
+    }
+}
+
 // --- the oracle --------------------------------------------------------
 
 /// A whole disk on disk, for the tools that read one.

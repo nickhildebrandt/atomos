@@ -56,7 +56,8 @@ impl Stub {
         assert_eq!(
             headers % FILE_ALIGNMENT,
             0,
-            "a capacity of {capacity} puts the first section's data at {headers}, which is              not a multiple of the file alignment. Usable capacities here are 3, 67, 131, ..."
+            "a capacity of {capacity} puts the first section's data at {headers}, which is \
+             not a multiple of the file alignment. Usable capacities here are 3, 67, 131, ..."
         );
 
         let mut bytes = vec![0u8; headers as usize];
@@ -84,6 +85,13 @@ impl Stub {
         }
         bytes.resize(offset as usize, 0x5A);
         put32(&mut bytes, OPTIONAL + 56, virtual_address);
+        // SizeOfInitializedData, as a linker counts it: what the sections
+        // hold. Zero would be a header a reader of the wrong field agrees with.
+        put32(
+            &mut bytes,
+            OPTIONAL + 8,
+            u32::from(sections) * FILE_ALIGNMENT,
+        );
         Self { bytes }
     }
 }

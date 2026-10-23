@@ -53,8 +53,10 @@ fn nothing_said_is_the_world_domain_which_is_legal_everywhere() {
     assert_eq!(nothing.code, WORLD);
     assert!(nothing.because.contains("legal everywhere"), "{nothing:?}");
 
-    // A locale with no territory is not a country either.
+    // A locale with no territory is not a country either, nor one whose
+    // territory is none tzdata knows.
     assert_eq!(of("  locale: C.UTF-8\n").code, WORLD);
+    assert_eq!(of("  locale: en_ZZ.UTF-8\n").code, WORLD);
 }
 
 #[test]

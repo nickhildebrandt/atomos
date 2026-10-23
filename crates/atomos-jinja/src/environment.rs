@@ -20,9 +20,10 @@ use crate::vm::State;
 type FormatterFunc = dyn Fn(&mut Output, &State, &Value) -> Result<(), Error> + Sync + Send;
 
 /// The fuel a render has unless [`Environment::set_fuel`] says otherwise:
-/// the bound atomos renders with, far past any template it ships and short
-/// of a loop over a billion items.
-const DEFAULT_FUEL: u64 = 50_000_000;
+/// the bound atomos renders with -- far past any file it renders, where a
+/// loop over ten thousand hosts is a few hundred thousand, and far short of
+/// a loop over a billion items, or a wait.
+pub const DEFAULT_FUEL: u64 = 50_000_000;
 
 /// How templates are compiled and rendered: the filters, tests and globals
 /// they can use, and the settings that hold for every one of them.

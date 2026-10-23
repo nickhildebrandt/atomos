@@ -820,12 +820,88 @@ mod tests {
 
     use std::collections::BTreeMap;
     use std::sync::Mutex;
+    use std::sync::atomic::{AtomicBool, Ordering};
 
     use atomos_modulekit::sandbox::{Refusal, Wanted};
     use atomos_modulekit::{Rootfs, Sandbox};
 
-    use super::{Pulled, Supplied, Supplies, unquoted};
+    use super::{Pulled, Supplied, Supplies, Watched, unquoted};
     use crate::index::{Catalogue, sha256};
+
+    /// A sandbox that answers every question with the question, and keeps
+    /// the programs it was asked to run.
+    #[derive(Default)]
+    struct Answering {
+        ran: Mutex<Vec<Vec<String>>>,
+    }
+
+    impl Sandbox for Answering {
+        fn run(
+            &self,
+            _: &mut Rootfs,
+            commands: &[Vec<String>],
+            _: &BTreeMap<String, String>,
+        ) -> Result<(), Refusal> {
+            self.ran
+                .lock()
+                .expect("held by nobody")
+                .extend(commands.iter().cloned());
+            Ok(())
+        }
+        fn ask(
+            &self,
+            _: &mut Rootfs,
+            command: &[String],
+            _: &BTreeMap<String, String>,
+        ) -> Result<Vec<u8>, Refusal> {
+            Ok(format!("asked {}", command.join(" ")).into_bytes())
+        }
+    }
+
+    #[test]
+    fn a_step_s_programs_and_questions_reach_the_sandbox_and_mark_the_step() {
+        // A step that ran a program or asked one can have written anywhere,
+        // and is held to having said so: both mark it, and both reach the
+        // sandbox as they were given -- the answer back as it was said.
+        let answering = Answering::default();
+        let watched = || Watched {
+            supplied: Supplied {
+                sandbox: &answering,
+                supplies: None,
+            },
+            used: AtomicBool::new(false),
+        };
+        let mut image = Rootfs::new();
+        let asking = watched();
+        let asked = ["dpkg".to_owned(), "--print-architecture".to_owned()];
+        assert_eq!(
+            asking
+                .ask(&mut image, &asked, &BTreeMap::new())
+                .expect("answered"),
+            b"asked dpkg --print-architecture"
+        );
+        assert!(asking.used.load(Ordering::Relaxed));
+        let running = watched();
+        running
+            .run(&mut image, &[vec!["true".to_owned()]], &BTreeMap::new())
+            .expect("ran");
+        assert!(running.used.load(Ordering::Relaxed));
+        assert_eq!(
+            answering.ran.lock().expect("held by nobody").as_slice(),
+            [vec!["true".to_owned()]]
+        );
+        // What the programs want fetched is the build's to fetch, and this
+        // one read no index: refused, and nothing ran for it.
+        let fetching = watched();
+        assert!(
+            fetching
+                .fetch(&[wanted()])
+                .expect_err("refused")
+                .to_string()
+                .contains("reach no network themselves")
+        );
+        assert!(!fetching.used.load(Ordering::Relaxed));
+    }
 
     #[test]
     fn what_the_steps_images_name_is_carried_and_not_knowing_it_too() {
@@ -959,11 +1035,25 @@ mod tests {
             .expect_err("refused")
             .to_string()
         };
-        // Other bytes than the index names, or more of them.
-        assert!(
-            refused(b"something else", wanted()).contains("is not the file the index"),
-            "other bytes"
-        );
+        // Other bytes than the index names, as many or more of them; or
+        // the bytes it names, and apt asking for a size they are not.
+        for (fetched, size) in [
+            (&b"something else"[..], DEB.len()),
+            (&b"a packagf"[..], DEB.len()),
+            (DEB, DEB.len() + 1),
+        ] {
+            assert!(
+                refused(
+                    fetched,
+                    Wanted {
+                        size: size as u64,
+                        ..wanted()
+                    }
+                )
+                .contains("is not the file the index"),
+                "{fetched:?} as {size} bytes"
+            );
+        }
         // A file no index this build verified names.
         let elsewhere = Wanted {
             url: "http://elsewhere/evil.deb".to_owned(),
