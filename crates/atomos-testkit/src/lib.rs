@@ -2,7 +2,8 @@
 
 //! The test harness that boots an image under QEMU and reads what it says.
 //! The claims it is booted for are made in `atomos-config` and answered on the
-//! machine by `atomos-testd`; this is what gets them there.
+//! machine by `atomos-testd`; this is what gets them there. And the
+//! configurations tests build: the schema's pairwise [`variants`].
 //!
 //! Level 1 is never proof on its own. Everything exposing a port, a user or a file
 //! is proven at level 3 or 4 against a running system (§7).
@@ -11,6 +12,8 @@
 #![warn(missing_docs)]
 
 pub mod monitor;
+pub mod pairwise;
 pub mod qemu;
 pub mod screen;
 pub mod served;
+pub mod variants;

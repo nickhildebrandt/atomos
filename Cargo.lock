@@ -231,6 +231,7 @@ dependencies = [
  "atomos-modulekit",
  "atomos-oci",
  "atomos-template",
+ "atomos-testkit",
  "atomos-vault",
  "flate2",
  "secrecy",

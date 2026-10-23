@@ -306,7 +306,7 @@ interface in the same crate as a file format is a crate nobody can test.
 | `atomos-cache` | The store a build keeps its results in |
 | `atomos-oci` | Fetching and unpacking container images, and fetching what Debian's archive signs about itself: the one place with network load (§14) |
 | `atomos-image` | squashfs, initramfs, UKI |
-| `atomos-testkit` | Test harness, QEMU, level hierarchy |
+| `atomos-testkit` | Test harness, QEMU, level hierarchy, the configuration's pairwise variants |
 | `atomos-init` | PID 1 inside the image |
 | `atomos-testd` | Assertion daemon inside the guest |
 | `atomos-vault` | Secrets, keys, TPM |

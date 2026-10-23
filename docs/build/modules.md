@@ -132,6 +132,31 @@ caller's, or one that only installs packages — is on the test's list, with its
 reason, and the test holds that it writes nothing in every case it builds. The
 `contract` stage refuses a module that has neither.
 
+## The configuration's variants
+
+The schema's blocks meet in pairwise variants (round 14, A1):
+`crates/atomos-testkit/src/variants.rs` makes each block a factor, with the
+levels a configuration takes it at — left out, and one or two ways in — and
+writes rows that between them hold every pair of levels of every two factors:
+a couple of dozen configurations for some twenty factors, where every
+combination would be hundreds of millions. `crates/atomos-modules/tests/pairwise.rs` reads each one, plans it,
+builds it in process as the golden cases do and derives its claims, and holds
+what each came to — its steps, its claims and the warnings it raised — to
+`tests/golden/pairwise/outcomes.txt`.
+
+Every row builds. Two levels the schema refuses together — a pool of two
+disks on a virtual machine, a vault a TPM opens on a machine nothing installs
+— are *apart*: in no row, and each pair tried in a variant of its own, which
+has to be refused saying what the table says it does
+(`tests/golden/pairwise/apart.txt`). A level brings what it names and no other
+level has to: a site the network it is reached from, a secret the vault it is
+in, a pool on a virtual machine its size. A level that acknowledges a warning
+its row does not raise fails the test.
+
+A block added to the schema is a factor, or a line in `NOT_VARIED` that says
+why it is none — a name, a text, something another factor brings; a test
+holds the two lists to the schema's blocks.
+
 ## Breakers
 
 Every claim a module makes carries how it is shown able to fail on a running

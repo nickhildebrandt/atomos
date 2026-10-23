@@ -28,6 +28,10 @@ atomos-vault = { version = "0.1.0", path = "../atomos-vault" }
 # The network test fetches what a build gives its package steps (§15.5) the
 # way a build does: through the archive client.
 atomos-oci = { version = "0.1.0", path = "../atomos-oci" }
+# The pairwise rows the configuration's variants are written from: the
+# harness's tool, not one of this crate's tests' own (CONTRIBUTING, further
+# obligations).
+atomos-testkit = { version = "0.1.0", path = "../atomos-testkit" }
 secrecy = "0.10.3"
 serde_json = "1.0.145"
 # The container image the store's oracle runs: layers written by a tar

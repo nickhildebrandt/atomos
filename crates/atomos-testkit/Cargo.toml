@@ -1,6 +1,6 @@
 [package]
 name = "atomos-testkit"
-description = "Test harness, QEMU driver and the level hierarchy"
+description = "Test harness, QEMU driver, the level hierarchy and the pairwise variants"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

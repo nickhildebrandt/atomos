@@ -332,29 +332,34 @@ impl Built {
     pub(crate) fn golden(&self, module: &str, case: &str) {
         let written = self.written_by(module);
         assert!(!written.is_empty(), "{module} wrote nothing for {case}");
-        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("tests/golden")
-            .join(format!("{case}.txt"));
-        if std::env::var_os("ATOMOS_BLESS").is_some_and(|value| value == "1") {
-            std::fs::create_dir_all(path.parent().expect("a directory"))
-                .expect("the golden directory");
-            std::fs::write(&path, &written).expect("the golden copy");
-            return;
-        }
-        let golden = std::fs::read_to_string(&path).unwrap_or_else(|_| {
-            panic!(
-                "{} is not there: write it with ATOMOS_BLESS=1 and read what it holds",
-                path.display()
-            )
-        });
-        assert!(
-            golden == written,
-            "{module} writes other than {} holds; if the change is meant, ATOMOS_BLESS=1 \
-             writes it again, for the diff to be read\n{}",
-            path.display(),
-            difference(&golden, &written)
-        );
+        golden_text(module, case, &written);
     }
+}
+
+/// `written`, what `what` came to, held to the golden copy of `case`; with
+/// `ATOMOS_BLESS=1` written as the golden copy instead.
+pub(crate) fn golden_text(what: &str, case: &str, written: &str) {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/golden")
+        .join(format!("{case}.txt"));
+    if std::env::var_os("ATOMOS_BLESS").is_some_and(|value| value == "1") {
+        std::fs::create_dir_all(path.parent().expect("a directory")).expect("the golden directory");
+        std::fs::write(&path, written).expect("the golden copy");
+        return;
+    }
+    let golden = std::fs::read_to_string(&path).unwrap_or_else(|_| {
+        panic!(
+            "{} is not there: write it with ATOMOS_BLESS=1 and read what it holds",
+            path.display()
+        )
+    });
+    assert!(
+        golden == written,
+        "{what} writes other than {} holds; if the change is meant, ATOMOS_BLESS=1 \
+         writes it again, for the diff to be read\n{}",
+        path.display(),
+        difference(&golden, written)
+    );
 }
 
 /// One entry as a golden copy holds it: a line saying what it is, then a
