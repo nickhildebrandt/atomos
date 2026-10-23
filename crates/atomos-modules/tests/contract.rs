@@ -84,7 +84,9 @@ const ROWS: &[Row] = &[
             "systemd_analyze_scores_every_hardened_daemon_under_its_ceiling",
         ]),
         scenario: Tests(&["a_machine_joins_its_wlan_through_an_access_point_the_test_stands_for"]),
-        faults: Yet,
+        // Its access point off the air a minute, and the machine joined
+        // again.
+        faults: Tests(&["a_machine_joins_its_wlan_through_an_access_point_the_test_stands_for"]),
     },
     Row {
         id: "systemd-unit",

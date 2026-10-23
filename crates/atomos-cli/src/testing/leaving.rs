@@ -15,6 +15,8 @@ pub(crate) enum LeftOut {
     Cables,
     /// Its provider hanging up, its line dead.
     Provider,
+    /// Its access points off the air.
+    Air,
     /// DHCP gone.
     Dhcp,
     /// The world's resolvers gone.
@@ -29,10 +31,11 @@ pub(crate) enum LeftOut {
 }
 
 /// The words that leave out a disturbance, and what each leaves out.
-const DISTURBANCES: [(&str, LeftOut); 7] = [
+const DISTURBANCES: [(&str, LeftOut); 8] = [
     ("disturbing", LeftOut::Disturbing),
     ("cables", LeftOut::Cables),
     ("provider", LeftOut::Provider),
+    ("air", LeftOut::Air),
     ("dhcp", LeftOut::Dhcp),
     ("dns", LeftOut::Dns),
     ("reset", LeftOut::Reset),
@@ -124,6 +127,7 @@ mod tests {
     fn a_word_is_a_disturbance_and_anything_with_a_colon_claims() {
         assert_eq!("disturbing".parse(), Ok(LeftOut::Disturbing));
         assert_eq!("dhcp".parse(), Ok(LeftOut::Dhcp));
+        assert_eq!("air".parse(), Ok(LeftOut::Air));
         assert_eq!(
             "sites:audited/".parse(),
             Ok(LeftOut::Claims("sites:audited/".to_owned()))
@@ -134,7 +138,7 @@ mod tests {
         );
         for refused in ["cable", "", "sites", "a: b"] {
             let said = refused.parse::<LeftOut>().expect_err("refused");
-            assert!(said.contains("cables, provider, dhcp"), "{said}");
+            assert!(said.contains("cables, provider, air, dhcp"), "{said}");
         }
     }
 

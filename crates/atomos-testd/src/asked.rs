@@ -44,6 +44,10 @@ pub(crate) enum Command {
     Gone(Service),
     /// `back <service>`: and given back.
     Back(Service),
+    /// `air off`, `air on`: the access points the machine's own daemon
+    /// stands for, taken off the air and put back -- a disturbance of a
+    /// machine that joins a WLAN.
+    Aired(bool),
 }
 
 /// What of the world the prober serves that a disturbance takes away.
@@ -84,6 +88,8 @@ pub(crate) fn command(line: &str) -> Option<Command> {
             }
             Some(Command::At(network.to_owned(), address.parse().ok()?))
         }
+        Some(("air", "off")) => Some(Command::Aired(false)),
+        Some(("air", "on")) => Some(Command::Aired(true)),
         Some((word @ ("gone" | "back"), service)) => {
             let service = match service {
                 "dhcp" => Service::Dhcp,
@@ -171,6 +177,8 @@ mod tests {
                 Some(Command::Back(Service::Dhcp)),
                 Some(Command::Gone(Service::Dns)),
                 Some(Command::Back(Service::Dns)),
+                Some(Command::Aired(false)),
+                Some(Command::Aired(true)),
             ]
         );
     }

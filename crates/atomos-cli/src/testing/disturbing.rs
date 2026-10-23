@@ -2,8 +2,9 @@
 
 //! The disturbed world (Q-148, Q-187): what is done to a machine once every
 //! claim about it held -- its cables pulled out and plugged back, its
-//! provider hanging up on a line gone dead, DHCP and the world's resolvers
-//! gone for a while, its reset button pressed, a clean reboot -- each
+//! provider hanging up on a line gone dead, the access points of its WLANs
+//! off the air, DHCP and the world's resolvers gone for a while, its reset
+//! button pressed, a clean reboot -- each
 //! followed by a round of every claim on both machines, which has to hold
 //! again as it held before. Every disturbance by default where the machine
 //! depends on what it disturbs; an option leaves out one, or all of them.
@@ -27,6 +28,10 @@ pub(crate) enum Disturbance {
     /// Every provider it dials hanging up, its line dead for [`DEAD`] and
     /// back: noticed by the machine, which dials again.
     Provider,
+    /// The access point of every WLAN it joins off the air for
+    /// [`SILENT`], and on it again: noticed by the machine, which joins
+    /// again.
+    Air,
     /// The DHCP server of every network it joins by DHCP gone for
     /// [`LEASELESS`], longer than a lease, and back.
     Dhcp,
@@ -44,9 +49,10 @@ impl Disturbance {
     /// Every disturbance, in the order they are done: what the world does to
     /// the machine before what is done to the machine itself, whose boot
     /// asks once more whether it came back from them.
-    const ALL: [Self; 6] = [
+    const ALL: [Self; 7] = [
         Self::Cables,
         Self::Provider,
+        Self::Air,
         Self::Dhcp,
         Self::Dns,
         Self::Reset,
@@ -73,6 +79,7 @@ impl Disturbance {
         match self {
             Self::Cables | Self::Reset | Self::Reboot => true,
             Self::Provider => world.dials,
+            Self::Air => world.aired,
             Self::Dhcp => world.leases,
             Self::Dns => world.resolves,
         }
@@ -83,6 +90,7 @@ impl Disturbance {
         match self {
             Self::Cables => LeftOut::Cables,
             Self::Provider => LeftOut::Provider,
+            Self::Air => LeftOut::Air,
             Self::Dhcp => LeftOut::Dhcp,
             Self::Dns => LeftOut::Dns,
             Self::Reset => LeftOut::Reset,
@@ -97,6 +105,7 @@ impl Disturbance {
             Self::Provider => {
                 "Hang its provider up, leave the line dead a while, and ask every claim again"
             }
+            Self::Air => "Take its access points off the air a while, and ask every claim again",
             Self::Dhcp => "Take DHCP away for longer than a lease, and ask every claim again",
             Self::Dns => "Take the world's resolvers away a while, and ask every claim again",
             Self::Reset => "Press its reset button, and ask every claim again",
@@ -109,6 +118,7 @@ impl Disturbance {
         match self {
             Self::Cables => "every cable pulled out and plugged back",
             Self::Provider => "its provider hung up, its line dead",
+            Self::Air => "its access points off the air",
             Self::Dhcp => "DHCP gone for longer than a lease",
             Self::Dns => "the world's resolvers gone",
             Self::Reset => "its reset button pressed",
@@ -132,6 +142,11 @@ const A_TEST: Duration = Duration::from_mins(2);
 /// notice -- its keepalive asks every ten seconds and gives up after three
 /// unanswered.
 const DEAD: Duration = Duration::from_secs(45);
+
+/// How long the access points stay off the air: as long as one takes to
+/// start again, and long enough that the machine has given up on it and
+/// looks for it anew.
+const SILENT: Duration = Duration::from_mins(1);
 
 /// How long DHCP stays gone: the prober's lease, a minute, and half a minute
 /// more, so that the machine's runs out without a server to renew it.
@@ -230,6 +245,12 @@ fn once(
             }
             image.tell("ask")?;
         }
+        Disturbance::Air => {
+            aired(image, false)?;
+            std::thread::sleep(SILENT);
+            aired(image, true)?;
+            image.tell("ask")?;
+        }
         Disturbance::Dhcp | Disturbance::Dns => {
             let (service, gone) = if what == Disturbance::Dhcp {
                 ("dhcp", LEASELESS)
@@ -309,6 +330,28 @@ fn served(prober: &mut Running, word: &str, service: &str) -> Result<()> {
     Ok(())
 }
 
+/// The access points the machine's own daemon stands for taken off the air,
+/// or put back on it.
+fn aired(image: &mut Running, on: bool) -> Result<()> {
+    let word = if on { "on" } else { "off" };
+    let told = format!("TESTD air {word}");
+    // Where the console has it, after the journal's stamp: the whole of it,
+    // or with why after a tab.
+    let after = |line: &str| {
+        line.split_once(&told)
+            .map(|(_, after)| after.to_owned())
+            .filter(|after| after.is_empty() || after.starts_with('\t'))
+    };
+    let line = image.told(&format!("air {word}"), A_TEST, |line| after(line).is_some())?;
+    if let Some(why) = after(&line)
+        .as_deref()
+        .and_then(|after| after.strip_prefix('\t'))
+    {
+        anyhow::bail!("its access points could not be put {word} the air: {why}");
+    }
+    Ok(())
+}
+
 /// The prober told where the machine is on each network it dials: a session
 /// dialed again after a disturbance is handed the next address, as a
 /// provider's are, and the world asks the machine there. A session that is
@@ -378,6 +421,7 @@ mod tests {
         // what is done to the machine itself.
         let everything = World {
             dials: true,
+            aired: true,
             leases: true,
             resolves: true,
         };
@@ -386,6 +430,7 @@ mod tests {
             [
                 Disturbance::Cables,
                 Disturbance::Provider,
+                Disturbance::Air,
                 Disturbance::Dhcp,
                 Disturbance::Dns,
                 Disturbance::Reset,
@@ -393,7 +438,7 @@ mod tests {
             ]
         );
         assert_eq!(
-            Disturbance::chosen(&[LeftOut::Reset, LeftOut::Dhcp], everything),
+            Disturbance::chosen(&[LeftOut::Reset, LeftOut::Dhcp, LeftOut::Air], everything),
             [
                 Disturbance::Cables,
                 Disturbance::Provider,
@@ -420,6 +465,17 @@ mod tests {
                 }
             ),
             [Disturbance::Provider]
+        );
+        // And one that joins a WLAN, its access points.
+        assert_eq!(
+            Disturbance::chosen(
+                &[LeftOut::Cables, LeftOut::Reset, LeftOut::Reboot],
+                World {
+                    aired: true,
+                    ..World::default()
+                }
+            ),
+            [Disturbance::Air]
         );
     }
 

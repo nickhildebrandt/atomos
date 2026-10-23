@@ -96,6 +96,21 @@ bridge to the prober makes the WLAN a network like any other.
 the fixes below; 26 with a reason why nothing on a running machine breaks
 them.
 
+The access point stopped and started again, by hand on the measurement
+fixture, joined through the bridged access point -- and, the same, as
+`atomos test` disturbs a machine that joins a WLAN (`air`):
+
+| Off the air for | NetworkManager, when it is back | Joined again |
+| --- | --- | ---: |
+| 10 s | still connected: it had not noticed | at once |
+| 60 s | disconnected | 19.5 s later |
+| 300 s | disconnected | 12.8 s later |
+| 60 s, as `atomos test` does it | | every claim held again, the step 2 min 05 s with its rounds |
+
+It does not give up on a radio, as it does on a wired network's DHCP after
+four tries (measurement 0059): a WLAN out of reach fails as `ssid-not-found`,
+which uses no try, and its next scan finds it.
+
 ## What breaking found
 
 - **A WLAN had to say `tagged: false`**, a word about VLANs, on a radio,
@@ -126,10 +141,12 @@ them.
 - **`wpa_supplicant` runs confined** where `wifi` is named, under a ceiling
   of 2.8, and is no longer among the services that run as shipped
   ([drivers](../modules/drivers.md#hardening)).
+- **A machine that joins a WLAN is disturbed by its access points going off
+  the air** for a minute, the drivers module's fault injection
+  ([disturbing it](../cli.md#disturbing-it)); a WLAN's profile keeps
+  NetworkManager's own tries, which do not run out.
 
 ## What is not measured here
 
-A real radio, and the time a real access point takes; the access point
-itself gone and back -- its radio, not its uplink -- which is the drivers
-module's fault injection still to come; 5 GHz and WPA3; and a WLAN bound by
-its radio's slot, which a simulated radio cannot stand for.
+A real radio, and the time a real access point takes; 5 GHz and WPA3; and
+a WLAN bound by its radio's slot, which a simulated radio cannot stand for.

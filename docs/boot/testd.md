@@ -425,6 +425,8 @@ gone dhcp
 back dhcp
 gone dns
 back dns
+air off
+air on
 ```
 
 **`ask`** is a round of its own: every claim answered again, with the same
@@ -487,6 +489,13 @@ dhcp`, and so on, or after a tab that the prober serves none. A lease is a
 minute, so that a server gone for longer is one the machine's lease runs out
 without — which is what [the disturbance](../cli.md#disturbing-it) asks it to
 come back from.
+
+**`air off`** and **`air on`**, to a machine that joins a WLAN, take the
+access points its own daemon stands for off the air -- each `wpa_supplicant`
+stopped, so nothing is broadcast and nothing joined -- and put them back on
+it, on the same radios and bridges ([the test's own access
+points](#the-tests-own-access-points)). Each says `TESTD air off`, or after a
+tab why it could not.
 
 `atomos test` gives the prober its line on every run, as that is how it asks
 the operator's own tests, and the machine under test its own wherever it is

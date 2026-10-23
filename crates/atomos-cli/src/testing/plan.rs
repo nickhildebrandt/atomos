@@ -244,9 +244,12 @@ pub(crate) fn for_the_prober(wires: &[Wire]) -> String {
 /// What of the world the test stands up the machine depends on: which of the
 /// world's disturbances (Q-187) there is anything to do for.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[allow(clippy::struct_excessive_bools)] // each is one thing of the world's, which a disturbance asks alone: no state among them
 pub(crate) struct World {
     /// It dials a provider, which the test stands in front of.
     pub(crate) dials: bool,
+    /// It joins a WLAN, whose access point the test stands for.
+    pub(crate) aired: bool,
     /// It joins a network on a wire by DHCP, whose server the prober is.
     pub(crate) leases: bool,
     /// It joins a network on a wire by DHCP or PPPoE, where the prober is
@@ -256,8 +259,9 @@ pub(crate) struct World {
 }
 
 /// What of the world the machine depends on: from its networks file, as
-/// the image carries it, the wires the test gives it, and whether it dials.
-pub(crate) fn world(networks: &str, wires: &[Wire], dials: bool) -> World {
+/// the image carries it, the wires the test gives it, whether it dials and
+/// whether it joins a WLAN.
+pub(crate) fn world(networks: &str, wires: &[Wire], dials: bool, aired: bool) -> World {
     let on_a_wire = |name: &str| {
         wires
             .iter()
@@ -265,6 +269,7 @@ pub(crate) fn world(networks: &str, wires: &[Wire], dials: bool) -> World {
     };
     let mut world = World {
         dials,
+        aired,
         ..World::default()
     };
     for line in networks.lines() {
@@ -425,25 +430,27 @@ mod tests {
                         52:54:00:00:30:02\tuntagged\n\
                         lab\tconsumer\tdhcp\t-\t-\t-\t-\t-\n";
         assert_eq!(
-            world(networks, &wired, false),
+            world(networks, &wired, false, false),
             World {
                 dials: false,
+                aired: false,
                 leases: true,
                 resolves: true
             }
         );
         let dialing = "uplink\tconsumer\tpppoe\t-\tpublic\t-\tpci-0000:00:10.0\tuntagged\n";
         assert_eq!(
-            world(dialing, &wired, true),
+            world(dialing, &wired, true, true),
             World {
                 dials: true,
+                aired: true,
                 leases: false,
                 resolves: true
             }
         );
         // The DHCP network on no wire is nobody's to take away.
         assert_eq!(
-            world("lab\tconsumer\tdhcp\t-\t-\t-\t-\t-\n", &wired, false),
+            world("lab\tconsumer\tdhcp\t-\t-\t-\t-\t-\n", &wired, false, false),
             World::default()
         );
     }

@@ -1720,7 +1720,7 @@ fn a_machine_joins_its_wlan_through_an_access_point_the_test_stands_for() {
     // vault holds -- which the keyring hands NetworkManager -- and the
     // radio's supplicant confined. Booted twice, the second time to break
     // what it claims, and disturbed: a cable pulled on the WLAN's wire is the
-    // access point's uplink gone.
+    // access point's uplink gone, and the access point is taken off the air.
     let at = workspace("radio");
     let configuration = at.join("radio.atomos.yaml");
     std::fs::copy(RADIO_CONFIGURATION, &configuration).expect("the fixture");
@@ -1750,6 +1750,9 @@ fn a_machine_joins_its_wlan_through_an_access_point_the_test_stands_for() {
     assert!(passed, "the claims did not all hold:\n{said}");
     assert!(said.contains("Breaking passed"), "{said}");
     assert!(said.contains("Disturbing passed"), "{said}");
+    // Its access point off the air a minute -- the drivers module's fault --
+    // and the machine joined again.
+    assert!(said.contains("its access points off the air"), "{said}");
     assert!(
         said.contains("from inside, by its daemon, and from its 2 networks"),
         "{said}"

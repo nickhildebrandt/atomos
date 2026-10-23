@@ -31,6 +31,13 @@ const ARRIVING: Duration = Duration::from_secs(30);
 /// What the access point's two sides are bridged by, in its namespace.
 const BRIDGE: &str = "bridge";
 
+/// Where the test's layer lists the access points: what `air` is handed,
+/// and what the access points are found by again to take them off the air.
+const LIST: &str = "/usr/lib/atomos/test-radios";
+
+/// How long an access point taken off the air is given to stop.
+const STOPPING: Duration = Duration::from_secs(10);
+
 /// The access point of one WLAN.
 #[derive(PartialEq, Eq)]
 struct Point {
@@ -191,7 +198,7 @@ fn stand(index: usize, count: usize, point: &Point) -> Result<String, String> {
     }
 
     // Root's alone, as the list it came from is.
-    let file = format!("/run/atomos-air{index}.conf");
+    let file = told(index);
     {
         use std::io::Write as _;
         use std::os::unix::fs::OpenOptionsExt as _;
@@ -204,21 +211,95 @@ fn stand(index: usize, count: usize, point: &Point) -> Result<String, String> {
             .and_then(|mut written| written.write_all(configuration.as_bytes()))
             .map_err(|error| format!("{file}: {error}"))?;
     }
-    within(&[
+    on_the_air(index, &radio)?;
+    Ok(namespace)
+}
+
+/// Where the `index`th access point's configuration is, as `wpa_supplicant`
+/// is told it.
+fn told(index: usize) -> String {
+    format!("/run/atomos-air{index}.conf")
+}
+
+/// Where the `index`th access point's process says it is.
+fn pid_of(index: usize) -> String {
+    format!("/run/atomos-air{index}.pid")
+}
+
+/// The `index`th access point broadcasting on `radio`, in its namespace.
+fn on_the_air(index: usize, radio: &str) -> Result<(), String> {
+    run(&[
+        "ip",
+        "netns",
+        "exec",
+        &format!("air{index}"),
         "wpa_supplicant",
         "-B",
         "-D",
         "nl80211",
         "-i",
-        &radio,
+        radio,
         "-b",
         BRIDGE,
         "-c",
-        &file,
+        &told(index),
         "-P",
-        &format!("/run/atomos-air{index}.pid"),
-    ])?;
-    Ok(namespace)
+        &pid_of(index),
+    ])
+    .map(drop)
+}
+
+/// The radio's interface in the `index`th access point's namespace, as
+/// `iw` lists the wireless ones there.
+fn radio_of(index: usize) -> Result<String, String> {
+    let namespace = format!("air{index}");
+    run(&["ip", "netns", "exec", &namespace, "iw", "dev"])?
+        .lines()
+        .find_map(|line| line.trim().strip_prefix("Interface "))
+        .map(str::to_owned)
+        .ok_or_else(|| format!("no radio in {namespace}"))
+}
+
+/// The `index`th access point off the air: its process stopped, and gone.
+fn off_the_air(index: usize) -> Result<(), String> {
+    let file = pid_of(index);
+    let pid = std::fs::read_to_string(&file)
+        .map_err(|error| format!("{file}: {error}"))?
+        .trim()
+        .to_owned();
+    run(&["kill", &pid])?;
+    let started = std::time::Instant::now();
+    while std::path::Path::new(&format!("/proc/{pid}")).exists() {
+        if started.elapsed() > STOPPING {
+            return Err(format!(
+                "the access point {index} did not stop within {} seconds",
+                STOPPING.as_secs()
+            ));
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    Ok(())
+}
+
+/// Every access point the test stands for taken off the air, or put back
+/// on it: what a disturbance does to a machine that joins a WLAN.
+///
+/// # Errors
+///
+/// One that could not be stopped or started again, naming it.
+pub(crate) fn aired(on: bool) -> Result<(), String> {
+    let points = read(&std::fs::read_to_string(LIST).unwrap_or_default());
+    if points.is_empty() {
+        return Err("the machine joins no WLAN the test stands for".to_owned());
+    }
+    for index in 0..points.len() {
+        if on {
+            on_the_air(index, &radio_of(index)?)?;
+        } else {
+            off_the_air(index)?;
+        }
+    }
+    Ok(())
 }
 
 /// `air <list>`: stand up the access point of every WLAN the list names,

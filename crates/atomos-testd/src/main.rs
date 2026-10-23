@@ -161,6 +161,9 @@ fn main() -> ExitCode {
                 Err(why) => println!("TESTD rebooting failed\t{why}"),
             }
         }
+        // Its access points, on a machine that joins a WLAN: off the air,
+        // and on it again.
+        asked::Command::Aired(on) => said("air", if on { "on" } else { "off" }, radios::aired(on)),
         asked::Command::Breaking
         | asked::Command::Ask(_)
         | asked::Command::At(..)

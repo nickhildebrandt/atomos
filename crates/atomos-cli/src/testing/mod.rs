@@ -182,7 +182,12 @@ struct Carried {
 impl Carried {
     /// What of the world the test stands up the image depends on.
     fn world(&self) -> plan::World {
-        plan::world(&self.networks, &self.wires, !self.providers.is_empty())
+        plan::world(
+            &self.networks,
+            &self.wires,
+            !self.providers.is_empty(),
+            !self.radios.is_empty(),
+        )
     }
 }
 

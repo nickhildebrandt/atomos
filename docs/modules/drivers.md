@@ -178,7 +178,9 @@ the vault holds. Every claim holds — the radio's country, the supplicant
 confined and running, the network up on its radio with the vault's secret —
 and is broken and mended, and asked again after the machine's world was
 disturbed: a cable pulled on the WLAN's wire is the access point's uplink
-gone.
+gone, and **the fault injection** is the access point itself off the air for
+a minute, after which the machine joins again within twenty seconds
+([measurement 0064](../measurements/0064-a-radio-of-its-own.md)).
 
 ## Pitfalls
 
