@@ -185,7 +185,10 @@ symmetric key, no log of chrony's own beside the journal, and no directory of
 servers that a script fills for plain NTP.
 
 The claim `time:command_closed` asks the kernel that no socket holds the
-command port. What it costs: [measurement 0038](../measurements/0038-time.md).
+command port. What it costs: [measurement 0038](../measurements/0038-time.md);
+what NTS costs against plain NTP from the same servers — two seconds to the
+first source, the handshakes' 33 KB and five megabytes — is
+[measurement 0065](../measurements/0065-what-nts-costs.md).
 
 ## Tests
 
