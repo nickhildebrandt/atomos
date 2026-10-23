@@ -193,7 +193,10 @@ The module's tests, `crates/atomos-modules/tests/postgres.rs`:
 
 The golden copies are `tests/golden/postgres/`. On a booted machine, the kept
 machine of `atomos_test_opens_a_copy_of_the_vault_and_never_the_operator_s`
-declares a database on its pool: every claim above held, broken and mended.
+declares a database on its pool: every claim above held, broken and mended
+-- and held again after the machine lost its power with the server running,
+its reset button pressed, which the server's own recovery brings the data
+back from.
 
 ## Pitfalls
 

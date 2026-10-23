@@ -127,8 +127,13 @@ acceptance test boots the runner from its disk and every one of them holds —
 the pool found by its label, one device, its data unmirrored, not encrypted,
 its subvolume mounted — and, shut down by its power button, the pool is
 `btrfs check`-clean with a generation past the one it was made in: the kernel
-used it. An installation's pool waits for the installer: the acceptance test
-excuses its claims by name and holds the gateway's two mounts to **failing at
+used it. **And its power lost**: the machine that keeps its journal and its
+databases on a pool, as `atomos test` tests it
+(`atomos_test_opens_a_copy_of_the_vault_and_never_the_operator_s`), has its
+reset button pressed while the pool is mounted and written to, and every
+claim of the pool's holds again in the boot after. An installation's pool
+waits for the installer: the acceptance test excuses its claims by name and
+holds the gateway's two mounts to **failing at
 boot by name** (`NOT_MOUNTED_YET` in `crates/atomos-cli/tests/qemu.rs`): a
 mount that waited in silence would be the boot Q-061 decided against, and the
 list falls away the day the installer makes a pool.

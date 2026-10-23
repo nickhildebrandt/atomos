@@ -173,8 +173,11 @@ held by one table, `crates/atomos-modules/tests/contract.rs`, a row a module:
 
 Each part names its tests, which the table's test finds where the tests are;
 or says why a module has none — a base module's are its callers', a module
-that runs nothing loses nothing — or says that it has none yet. The `contract`
-stage refuses the table's absence and counts what is not there yet.
+that runs nothing loses nothing. The `contract` stage refuses the table's
+absence. A part could once be written as still to come; the last of them —
+the drivers' scenario and fault, and the faults of storage and the journal —
+came with the radio fixture and the kept machine's power lost, and a module
+added now comes with every part.
 
 ## Related
 

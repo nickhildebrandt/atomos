@@ -3406,6 +3406,19 @@ fn names_in(directory: &Path) -> Vec<String> {
     names
 }
 
+/// What leaves a machine that neither dials nor joins a WLAN one
+/// disturbance, its power lost: the reset button.
+const LOSES_ITS_POWER: &[&str] = &[
+    "--leave-out",
+    "cables",
+    "--leave-out",
+    "dhcp",
+    "--leave-out",
+    "dns",
+    "--leave-out",
+    "reboot",
+];
+
 #[test]
 fn atomos_test_opens_a_copy_of_the_vault_and_never_the_operator_s() {
     // Q-170 from the command line: a machine whose vault opens at boot,
@@ -3432,16 +3445,27 @@ fn atomos_test_opens_a_copy_of_the_vault_and_never_the_operator_s() {
         let before = std::fs::read(&vault).expect("the vault");
         // Booted twice, the second time to break what it claims: handed the
         // copy again, its pools and the keyring's claims broken and mended.
-        // Not disturbed: the vaulted machine's test disturbs one that opens
-        // its vault, and this one is about the copy it is handed.
+        // Its power lost once, with the pool mounted, its journal and its
+        // database on it -- the fault the pool, the journal and PostgreSQL
+        // are to come back from -- where its hypervisor hands it the copy
+        // again; the rest of the world is the vaulted machine's to disturb.
+        let disturbed: &[&str] = if unlock == "hypervisor" {
+            LOSES_ITS_POWER
+        } else {
+            &["--leave-out", "disturbing"]
+        };
         let (said, passed) = atomos_test_told(
             &configuration,
             &at,
-            &["--yes", "--break", "--leave-out", "disturbing"],
+            &[&["--yes", "--break"], disturbed].concat(),
             &[PASSPHRASE],
         );
         assert!(passed, "{unlock}: the claims did not all hold:\n{said}");
         assert!(said.contains("Breaking passed"), "{unlock}: {said}");
+        if unlock == "hypervisor" {
+            assert!(said.contains("Disturbing passed"), "{said}");
+            assert!(said.contains("its reset button pressed"), "{said}");
+        }
         for claim in ["vault:held_open", "vault:opened_by"] {
             assert!(
                 said.contains(&format!("\u{2713} {claim}/{unlock} [")),

@@ -6,9 +6,11 @@
 //! page. The golden cases are `golden.rs`'s to hold, the breakers
 //! `atomos-config`'s `breakers.rs`'s; this holds the rest. Each module has a
 //! row naming the tests that are its oracle, its scenario and its fault
-//! injections -- every one a test that is there -- or saying why it has none;
-//! and what a module has not yet is written as such, where a reviewer sees
-//! it. The rows that say so only get fewer.
+//! injections -- every one a test that is there -- or saying why it has none.
+//! A part a module did not have yet used to be written as such; the last of
+//! them, the drivers' scenario and fault and the faults of storage and the
+//! journal, came with the radio fixture and the kept machine's power lost, and
+//! a module added now comes with all of it.
 
 use std::path::Path;
 
@@ -19,11 +21,9 @@ enum Part {
     Tests(&'static [&'static str]),
     /// None, and why none is needed.
     Not(&'static str),
-    /// None yet.
-    Yet,
 }
 
-use Part::{Not, Tests, Yet};
+use Part::{Not, Tests};
 
 /// One module's row: its id, and its oracle -- the program that reads what
 /// it writes, asked -- its virtual-machine scenario, and its fault
@@ -262,13 +262,17 @@ const ROWS: &[Row] = &[
         id: "storage",
         oracle: Tests(&["systemd_verifies_every_mount_under_the_name_it_insists_on"]),
         scenario: Tests(&["a_virtual_machine_boots_from_the_disk_it_was_built_as"]),
-        faults: Yet,
+        // Its power lost with the pool mounted -- the reset button -- and
+        // every claim of the pool's asked again.
+        faults: Tests(&["atomos_test_opens_a_copy_of_the_vault_and_never_the_operator_s"]),
     },
     Row {
         id: "journal",
         oracle: Tests(&["journald_reads_the_drop_ins_this_build_writes_without_a_word_about_them"]),
         scenario: Tests(EVERY_IMAGE),
-        faults: Yet,
+        // Its power lost while it writes to the pool it is kept on, and
+        // asked again whether it is kept there and read whole.
+        faults: Tests(&["atomos_test_opens_a_copy_of_the_vault_and_never_the_operator_s"]),
     },
     Row {
         id: "dyndns",
@@ -393,7 +397,6 @@ fn every_module_has_its_row_and_every_test_a_row_names_is_there() {
                     }
                 }
                 Not(why) => assert_ne!(*why, "", "{}'s {part}: why none", row.id),
-                Yet => {}
             }
         }
     }

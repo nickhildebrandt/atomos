@@ -987,8 +987,7 @@ among the modules that write nothing of their own, which that test holds true
 held by `atomos-config`'s breakers test, and the rest by
 `crates/atomos-modules/tests/contract.rs`: a row for every module naming the
 tests that are its oracle, its virtual-machine scenario and its fault
-injections — each a test that is there — or why it has none, or that it has
-none yet, where a reviewer reads it and a row only gets better
+injections — each a test that is there — or why it has none
 ([the contract](docs/build/modules.md#the-rest-of-the-contract)).
 
 ### Expectations derived from the configuration

@@ -164,6 +164,12 @@ nothing they would have written reaches the image ([`apt`](apt.md)).
 | `journal:not_forwarded` | L2 | What systemd makes of journald's configuration has `ForwardToSyslog` in effect as anything but `yes`: the last a file assigns, as later files override earlier ones |
 | `journal:in_memory_at_most`, `journal:compressed`, `journal:keep`, `journal:size` | L2 | The same view has `RuntimeMaxUse=64M`, `Compress=yes`, the days and the size in effect — not only written somewhere in it, where a later file could say otherwise |
 
+**Its fault**: the kept machine of
+`atomos_test_opens_a_copy_of_the_vault_and_never_the_operator_s` keeps its
+journal on its pool, and loses its power while journald writes there — its
+reset button, as `atomos test` presses it. In the boot after, the journal is
+kept on the pool again and its configuration read whole.
+
 Stopped short of, on purpose: journald does not say how long it keeps anything,
 and waiting ninety days is not a test; and the limit it does say is the smaller
 of the one it was given and what the filesystem leaves, so on a machine with
