@@ -43,11 +43,16 @@ const CORE_SERVICES: &[(&str, u16)] = &[("resolver", 53), ("ntp", 123)];
 const DHCP: u16 = 67;
 
 /// One claim per ordered pair, plus the narrowings and the standing promises.
+///
+/// Every pair, the networks containers join among them: what crosses from a
+/// container network to the machine's other networks, and into it, is a
+/// route like any other -- asked from where a test stands on it, as a
+/// container does (the world's `container` lines).
 pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     let mut out = Vec::new();
 
-    for from in config.hosts_networks() {
-        for to in config.hosts_networks() {
+    for from in &config.networks {
+        for to in &config.networks {
             if from.name.value == to.name.value {
                 continue;
             }

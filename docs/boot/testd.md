@@ -209,7 +209,11 @@ the machine answers is its own doing (Q-186);
 for each WLAN it joins, `radio`, the network, the name it is broadcast under
 and the vault entry its passphrase is in -- never the passphrase -- whose
 access point [`atomos test`](../cli.md#a-wlan) stands for
-([the test's own access points](#the-tests-own-access-points));
+([the test's own access points](#the-tests-own-access-points)); for each
+network its containers join, `container`, the network, the machine's address
+there with its prefix, and the highest address nobody is given, set aside
+for the test's own device
+([on a container network](#the-tests-own-device-on-a-container-network));
 and, for a vault opened at boot, how, `hypervisor` or `passphrase`: what its
 hypervisor or a person at its console hands it, which
 [`atomos test`](../cli.md#a-vault) hands it instead (Q-170):
@@ -268,6 +272,33 @@ profile names and no others. Its key is made from the network's name, the
 same at every run, so a test image is still made once and kept; the prober
 is handed the private half where it stands on the network as that device.
 An image that ships has neither the list nor the daemon.
+
+### The test's own device on a container network
+
+The prober stands on no network the machine's containers join: each is a
+bridge inside the machine. So the daemon keeps a device of the test's own on
+every one the world lists, as a container is on it -- a network namespace,
+`box<n>`, with a veth pair whose other end is on the network's bridge, at the
+address the build set aside, its way out the machine's address there. The
+bridge is Podman's, made when the first container on the network starts; the
+daemon looks every two seconds and puts the device on it, again where
+something made it anew. In the namespace it runs itself again as `listen`,
+on the crossing port, `tcp/7`.
+
+What crosses **into** a container network the prober asks as it asks any
+crossing: from its namespace on the other network, routed to the container
+network's subnet through the machine, to the device's listener. What crosses
+**out of** one the daemon asks itself, for a `routes` or `no-route` claim
+whose first network is a container network: three datagrams from the
+device, by itself again as `knock`, to an address on the other network that
+is not the machine's -- the first host address of the network's own, or the
+other container network's device -- empty, so that the look through what
+crossed the wires finds nothing of the test's said in the clear; each
+counted, in a table of the test's own,
+`inet atomos_crossing`, as it arrives and as it leaves the machine having
+come in from the container network. Left is crossed: routed, and let through
+by every rule on the way. Arrived and not left is closed. Neither is a device
+that is not there, which says so; and the table is gone again afterwards.
 
 ### The test's own access points
 

@@ -5,7 +5,9 @@
 # runs it in a range of ids of each container's own (Q-259). Each uses the
 # machine's PostgreSQL, one writing and one reading, as the role of its name
 # (Q-262). A third is reached from the internet on its own port, forwarded to
-# it (Q-219). The acceptance test asks every claim, then breaks and mends each.
+# it (Q-219). The containers reach the internet, as a route from their network
+# to the public one lets them, and nothing else beyond the machine. The
+# acceptance test asks every claim, then breaks and mends each.
 
 name: boxes
 domain: office.example.com
@@ -24,6 +26,11 @@ acknowledge:
 
 dns:
   upstream: [9.9.9.9, 149.112.112.112]
+
+firewall:
+  routes:
+    - from: pods
+      to: wan
 
 networks:
   - name: wan

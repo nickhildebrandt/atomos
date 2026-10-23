@@ -355,6 +355,13 @@ configuration:
 | --- | --- | --- |
 | `firewall:routes/<from>-><to>` | L4 | Traffic crosses where a route permits it — sent, where every entry for the pair is narrowed to groups, as the first client of the first entry's first group, with its hardware address where the group bound it to one |
 | `firewall:closed/<from>-><to>` | L4 | Traffic does **not** cross, for every ordered pair of networks no route permits — the claims that catch a ruleset that grew a hole |
+
+Both for every ordered pair, the networks containers join among them. The
+prober asks a pair it stands on both of, and what crosses **into** a
+container network, at the test's own device there; what crosses **out of**
+one, the machine's own daemon asks from that device — a datagram, counted
+where it arrives and where it leaves the machine
+([the test's own device on a container network](../boot/testd.md#the-tests-own-device-on-a-container-network)).
 | `firewall:answers/<network>` | L4 | What answers at the machine's address on the network, asked from it, is what the ruleset opens there and what it forwards to a container, and nothing else — every TCP port scanned, and of UDP the ports a scanner can tell answering: the resolver, DHCP and the clock, never a `WireGuard` access's, which answers nothing it is not asked in its own protocol. Round 14's security scan by default: a port nobody declared is found, whatever opened it. One list decides both, `atomos_config::openings`, which the ruleset is written from (§11c); broken by a listener of the breaker's own on one port more, opened on the network |
 | `firewall:port/<pair>/<port>` | L4 | A host on the route's destination network answers at the named port from its source network, through this machine ([`forwards-port`](../boot/testd.md#the-file-it-reads)) — as a client of the entry's group, where the entry is narrowed to groups |
 | `firewall:narrowed_out/<pair>/<port>`, `…/any` | L4 | For an entry narrowed to groups: a host on the source network that is in none of them does **not** get through, on each port the entry names — or, for an entry that names none, on a port nothing else on the pair opens. Where the claim above is the group's way through, this is its narrowing |

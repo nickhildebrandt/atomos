@@ -33,6 +33,7 @@
 
 mod answer;
 mod asked;
+mod boxes;
 mod breaking;
 mod claim;
 mod dhcp;
@@ -90,6 +91,17 @@ fn main() -> ExitCode {
         // And on a machine that joins a WLAN, the access points the test
         // stands for, before NetworkManager looks for them.
         Some("air") => return radios::air(&arguments[2..]),
+        // From the test's device on a container network, a datagram for
+        // the machine to count as it crosses.
+        Some("knock") => {
+            return match boxes::knock(&arguments[2..]) {
+                Ok(()) => ExitCode::SUCCESS,
+                Err(why) => {
+                    eprintln!("knock: {why}");
+                    ExitCode::FAILURE
+                }
+            };
+        }
         _ => {}
     }
     let path = arguments
@@ -110,8 +122,9 @@ fn main() -> ExitCode {
         &std::fs::read_to_string(LEFT_OUT).unwrap_or_default(),
     );
     // The test's own devices in the machine's tunnels, before anything is
-    // asked through them (Q-251).
+    // asked through them (Q-251), and on the networks its containers join.
     tunnels::keep();
+    boxes::keep();
     let (held, failed) = round(&claims, &unreadable);
 
     // Asked for on this boot: every claim that held, broken, asked again, and

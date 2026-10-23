@@ -6205,6 +6205,76 @@ fn a_container_s_forwarded_port_is_claimed_where_it_is_reached_and_closed_elsewh
 }
 
 #[test]
+fn what_crosses_from_and_into_a_container_network_is_claimed_as_any_route() {
+    // A route from the network containers join is a route like any other's
+    // (the containers' page): claimed where the firewall opens it, closed
+    // where it does not -- and into it, closed, as nothing routes there but
+    // a port the firewall forwards. And the world says where a test stands
+    // on it: the highest address nobody is given.
+    let config = config(indoc! {"
+        name: gw
+        networks:
+          - name: wan
+            role: consumer
+            address: dhcp
+            public: true
+          - name: private
+            role: provider
+            vlan: 100
+            address: 192.168.10.1/24
+          - name: pods
+            role: provider
+            address: 10.88.0.1/24
+        dns:
+          upstream: [9.9.9.9, 149.112.112.112]
+        firewall:
+          routes:
+            - from: pods
+              to: wan
+        containers:
+          - name: broker
+            image: docker.io/library/eclipse-mosquitto:2
+            network: pods
+            address: 10.88.0.254
+    "});
+    let expectations = derive(&config);
+    let check = |id: &str| {
+        expectations
+            .iter()
+            .find(|e| e.id == id)
+            .unwrap_or_else(|| panic!("{id} is not claimed"))
+            .check
+            .clone()
+    };
+    assert!(matches!(
+        check("firewall:routes/pods->wan"),
+        Check::RoutesFrom { from, to, member: None } if from == "pods" && to == "wan"
+    ));
+    for (from, to) in [("pods", "private"), ("wan", "pods"), ("private", "pods")] {
+        assert!(
+            matches!(
+                check(&format!("firewall:closed/{from}->{to}")),
+                Check::DoesNotRouteFrom { from: f, to: t, port: None } if f == from && t == to
+            ),
+            "{from}->{to}"
+        );
+    }
+    let world = atomos_config::expectations::wire::world_read(
+        &atomos_config::expectations::wire::world(&config),
+    )
+    .expect("the world");
+    assert_eq!(
+        world.containers,
+        vec![atomos_config::expectations::wire::ContainerNetwork {
+            network: "pods".to_owned(),
+            address: "10.88.0.1/24".to_owned(),
+            // .254 is the broker's.
+            aside: "10.88.0.253".to_owned(),
+        }]
+    );
+}
+
+#[test]
 fn a_forwarded_port_is_not_claimed_closed_where_the_machine_answers_on_it() {
     // SSH where it is reached, the resolver on a network the machine runs,
     // Caddy where a site is: the port is theirs there, not the container's.

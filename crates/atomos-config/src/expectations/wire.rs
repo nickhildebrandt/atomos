@@ -221,6 +221,23 @@ pub struct World {
     /// The WLANs it joins, whose access points a test stands for on radios
     /// of its own.
     pub radios: Vec<Radio>,
+    /// The networks its containers join, which a test stands on as a
+    /// container does.
+    pub containers: Vec<ContainerNetwork>,
+}
+
+/// A network containers join: the machine's address on it, with its
+/// prefix, and the address set aside there for a device of the test's own,
+/// which stands on it as a container does -- asking what crosses from it,
+/// and answering what is sent into it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ContainerNetwork {
+    /// The network, by its name: its bridge's too.
+    pub network: String,
+    /// The machine's address on it, with its prefix: its containers' way out.
+    pub address: String,
+    /// The address the build sets aside on it for the test's own device.
+    pub aside: String,
 }
 
 /// A WLAN the machine joins: what an access point of the test's own
@@ -327,6 +344,13 @@ pub fn world_read(text: &str) -> Result<World, String> {
                     entry: entry.clone(),
                 });
             }
+            [kind, network, address, aside] if kind == "container" => {
+                read.containers.push(ContainerNetwork {
+                    network: network.clone(),
+                    address: address.clone(),
+                    aside: aside.clone(),
+                });
+            }
             [kind, protocol, server, domain, account, entry, from] if kind == "dyndns" => {
                 let protocol =
                     crate::schema::dyndns::Protocol::named(protocol).ok_or_else(|| {
@@ -359,7 +383,8 @@ pub fn world_read(text: &str) -> Result<World, String> {
             _ => {
                 return Err(format!(
                     "line {}: neither a resolver, a provider, a clock, a site asking for a \
-                     certificate, a tunnel, the domain's provider, a name, a radio nor a vault",
+                     certificate, a tunnel, the domain's provider, a name, a radio, a container \
+                     network nor a vault",
                     index + 1
                 ));
             }
@@ -387,8 +412,10 @@ pub fn world_read(text: &str) -> Result<World, String> {
 /// address the test names or `-`, which the world has (Q-186); for each
 /// WLAN it joins, `radio`, the network, the name it is broadcast under and
 /// the vault entry its passphrase is in -- never the passphrase -- which a
-/// test stands for the access point of; and, for a vault opened at boot,
-/// `vault` and how,
+/// test stands for the access point of; for each network containers join,
+/// `container`, the network, the machine's address there with its prefix and
+/// the address set aside for a device of the test's own, which the test
+/// stands on it as; and, for a vault opened at boot, `vault` and how,
 /// `hypervisor` or `passphrase`: what its hypervisor or a person at its
 /// console hands it, which a test hands it instead (Q-170).
 #[must_use]
@@ -436,6 +463,20 @@ pub fn world(config: &Config) -> String {
                 aside.as_deref().unwrap_or("-"),
             ],
         );
+    }
+    for network in config.container_networks() {
+        let declared = config
+            .networks
+            .iter()
+            .find(|declared| declared.name.value == network);
+        if let (Some(declared), Some(aside)) =
+            (declared, super::containers::set_aside(config, network))
+        {
+            line(
+                &mut out,
+                &["container", network, &declared.address.value, &aside],
+            );
+        }
     }
     if let (Some(dyndns), Some(domain)) = (&config.dyndns, &config.domain) {
         let (account, secret) = match dyndns.protocol.value {
@@ -1166,6 +1207,7 @@ mod tests {
                 tunnels: Vec::new(),
                 names: Vec::new(),
                 radios: Vec::new(),
+                containers: Vec::new(),
             })
         );
         // A site of Let's Encrypt's, which the world's ACME server issues

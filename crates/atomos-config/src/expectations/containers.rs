@@ -485,3 +485,33 @@ fn fetched_nothing(first: &Container) -> Expectation {
         },
     }
 }
+
+/// The address a test's own device takes on the container network
+/// `network`: the highest host address the configuration gives nobody --
+/// neither the machine, the network's gateway, nor a container or a pod --
+/// where a test stands on the network, as a container does, to ask what
+/// crosses from it and into it. None where the network has no room.
+pub(super) fn set_aside(config: &Config, network: &str) -> Option<String> {
+    use crate::schema::networks::{mask, parse_cidr};
+    let declared = config
+        .networks
+        .iter()
+        .find(|declared| declared.name.value == network)?;
+    let (octets, prefix) = parse_cidr(&declared.address.value)?;
+    if prefix > 30 {
+        return None;
+    }
+    let machine = u32::from_be_bytes(octets);
+    let base = machine & mask(prefix);
+    let broadcast = base | !mask(prefix);
+    let held: Vec<u32> = config
+        .placed()
+        .iter()
+        .filter(|place| place.network.value == network)
+        .filter_map(|place| place.address.map(u32::from_be_bytes))
+        .collect();
+    ((base + 1)..broadcast)
+        .rev()
+        .find(|candidate| *candidate != machine && !held.contains(candidate))
+        .map(|free| std::net::Ipv4Addr::from(free).to_string())
+}

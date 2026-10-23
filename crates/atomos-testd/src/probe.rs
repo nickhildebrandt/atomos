@@ -400,6 +400,10 @@ pub(crate) struct Beyond {
     /// through the tunnel: no wire is on them, and the prober stands on each
     /// as a device does (Q-159).
     pub(crate) tunnels: Vec<Network>,
+    /// The networks its containers join, by name, each with its subnet and
+    /// the address of the test's own device there, which the machine's daemon
+    /// keeps: what crosses into one is asked of that device.
+    pub(crate) containers: Vec<(String, String, Ipv4Addr)>,
 }
 
 /// What the world beyond the public network is to the machine: the resolvers
@@ -466,6 +470,33 @@ pub(crate) fn world(text: &str) -> Result<Beyond, String> {
             // The domain's provider: what it holds to comes from the test,
             // with the secret, as `provider`.
             [kind, _, _, _, _, _, _] if kind == "dyndns" => {}
+            // A network containers join: its subnet, which every namespace
+            // reaches through the machine, and the test's own device on it,
+            // which the machine's daemon keeps and a crossing into the
+            // network reaches.
+            [kind, network, written, aside] if kind == "container" => {
+                let subnet = written
+                    .split_once('/')
+                    .and_then(|(address, prefix)| {
+                        let address = address.parse::<Ipv4Addr>().ok()?;
+                        let prefix = prefix.parse::<u8>().ok().filter(|prefix| *prefix <= 32)?;
+                        let mask = u32::MAX.checked_shl(32 - u32::from(prefix)).unwrap_or(0);
+                        Some(format!(
+                            "{}/{prefix}",
+                            Ipv4Addr::from(u32::from(address) & mask)
+                        ))
+                    })
+                    .ok_or_else(|| {
+                        format!(
+                            "world, line {}: {written:?} is no address with a prefix",
+                            index + 1
+                        )
+                    })?;
+                let aside = aside
+                    .parse()
+                    .map_err(|_| format!("world, line {}: {aside:?} is no address", index + 1))?;
+                out.containers.push((network.clone(), subnet, aside));
+            }
             // A WLAN's access point: in the machine's own air, which the
             // machine's daemon stands for, and no wire of the prober's.
             [kind, _network, _ssid, _entry] if kind == "radio" => {}
@@ -643,6 +674,9 @@ struct Prober {
     /// Whether the machine handed the prober an address, on each network it
     /// runs.
     leased: BTreeMap<String, bool>,
+    /// The networks the machine's containers join, which the prober stands
+    /// on none of: what crosses from one is the machine's daemon's to ask.
+    boxed: Vec<String>,
     /// The port a route narrowed to ports is crossed on, by its two networks
     /// and the client of a group it is crossed as, if any: one it lets
     /// through, as a route open to every port is crossed on the echo port.
@@ -1119,6 +1153,7 @@ impl Prober {
             targets: BTreeMap::new(),
             own: BTreeMap::new(),
             leased: BTreeMap::new(),
+            boxed: Vec::new(),
             narrowed: BTreeMap::new(),
             members: BTreeMap::new(),
             running: Vec::new(),
@@ -1177,6 +1212,7 @@ impl Prober {
         prober.taken();
         prober.joining(devices, &beyond.tunnels)?;
         prober.routed()?;
+        prober.boxed(&beyond.containers)?;
         prober.membered(claims)?;
         prober.listening(claims)?;
         // The first port each crossing names, for each client it is asked as.
@@ -2057,6 +2093,33 @@ impl Prober {
         Ok(())
     }
 
+    /// The networks the machine's containers join, from every namespace
+    /// through the machine -- and the test's own device on each as what a
+    /// crossing into it reaches, as the prober's own address on a network
+    /// it stands on is.
+    fn boxed(&mut self, containers: &[(String, String, Ipv4Addr)]) -> Result<(), String> {
+        for (network, subnet, aside) in containers {
+            for side in &self.sides {
+                let Some(via) = self.targets.get(&side.network.name) else {
+                    continue;
+                };
+                run(&[
+                    "ip",
+                    "-n",
+                    &side.namespace,
+                    "route",
+                    "replace",
+                    subnet,
+                    "via",
+                    &via.to_string(),
+                ])?;
+            }
+            self.own.insert(network.clone(), *aside);
+            self.boxed.push(network.clone());
+        }
+        Ok(())
+    }
+
     /// A listener in every namespace: on the crossing port, and on every
     /// port a route forwards to its network.
     fn listening(&mut self, claims: &[Claim]) -> Result<(), String> {
@@ -2207,6 +2270,13 @@ impl Prober {
     fn answered(&self, claim: &Claim, afresh: bool) -> Option<Answer> {
         let fields: Vec<&str> = claim.fields.iter().map(String::as_str).collect();
         let unasked = |why: String| Answer::Failed(format!("not asked: {why}"));
+        // What crosses from a network containers join is asked by the
+        // machine's daemon, from the test's device there.
+        if let ("routes" | "no-route", [from, ..]) = (claim.kind.as_str(), &fields[..])
+            && self.boxed.iter().any(|boxed| boxed == from)
+        {
+            return None;
+        }
         Some(match (claim.kind.as_str(), &fields[..]) {
             (kind @ ("port-open" | "port-closed"), [network, port, on]) => {
                 self.approached((network, on), port, kind == "port-open", afresh)
@@ -3974,7 +4044,7 @@ mod tests {
                  acme\twiki.office.example.com\ntunnel\tvpn\t10.99.0.1/24\t51820\t10.99.0.254\n\
                  dyndns\trfc2136\tns1.example.net\toffice.example.com\t\
                  office-update.example.net\ttsig\t-\nradio\tshop\tShop Floor\tshop_wifi\n\
-                 vault\thypervisor\n"
+                 container\tpods\t10.88.0.1/24\t10.88.0.254\nvault\thypervisor\n"
             )
             .expect("read"),
             super::Beyond {
@@ -3992,6 +4062,11 @@ mod tests {
                     public: false,
                     range: None,
                 }],
+                containers: vec![(
+                    "pods".to_owned(),
+                    "10.88.0.0/24".to_owned(),
+                    Ipv4Addr::new(10, 88, 0, 254)
+                )],
             },
             "neither the vault, the domain's provider -- which comes with its secret, from \
              the test -- nor a WLAN's access point, which the machine's daemon stands for, is \
@@ -4002,6 +4077,8 @@ mod tests {
         assert!(super::world("clock").is_err());
         assert!(super::world("clock\t").is_err());
         assert!(super::world("acme\t").is_err());
+        assert!(super::world("container\tpods\t10.88.0.1\t10.88.0.254").is_err());
+        assert!(super::world("container\tpods\t10.88.0.1/24\tnowhere").is_err());
         assert!(super::world("time\t10.0.0.1").is_err());
         assert!(
             super::world("vault\ttpm").is_err(),
@@ -4104,6 +4181,7 @@ mod tests {
             targets: std::collections::BTreeMap::new(),
             own: std::collections::BTreeMap::new(),
             leased: std::collections::BTreeMap::new(),
+            boxed: Vec::new(),
             narrowed: std::collections::BTreeMap::new(),
             members: std::collections::BTreeMap::new(),
             running: Vec::new(),
@@ -4114,6 +4192,37 @@ mod tests {
             provided: Err("none".to_owned()),
             logins: std::collections::BTreeMap::new(),
         }
+    }
+
+    #[test]
+    fn a_crossing_from_a_container_network_is_left_to_the_machine_s_daemon() {
+        // The prober stands on no network containers join: what crosses
+        // from one, the machine's daemon asks from the test's device there --
+        // and what crosses into one is the prober's again.
+        let mut prober = standing(Vec::new());
+        prober.boxed.push("pods".to_owned());
+        let claim = |kind: &str, fields: &[&str]| crate::claim::Claim {
+            id: format!("firewall:{kind}"),
+            live: true,
+            origin: "firewall.routes:-".to_owned(),
+            kind: kind.to_owned(),
+            fields: fields.iter().map(|field| (*field).to_owned()).collect(),
+        };
+        for (kind, fields) in [
+            ("no-route", &["pods", "office"][..]),
+            ("routes", &["pods", "wan"][..]),
+        ] {
+            assert!(
+                prober.answer(&claim(kind, fields)).is_none(),
+                "{kind} {fields:?}"
+            );
+        }
+        assert!(
+            prober
+                .answer(&claim("no-route", &["office", "pods"]))
+                .is_some(),
+            "into a container network, the prober's"
+        );
     }
 
     #[test]

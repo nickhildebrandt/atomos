@@ -149,7 +149,9 @@ firewall's too: what arrives for the machine on it, on a network the
 container is reached from, is translated to the container's address, and only
 what was translated passes to it. A route from a container network, under
 `firewall.routes`, is a route like any other network's: the way a container
-reaches anything beyond the machine.
+reaches anything beyond the machine — claimed as any route is, and closed
+where no route opens it, both ways, and asked from where a test stands on
+the network as a container does ([the firewall's claims](firewall.md#tests)).
 
 ## Hardening
 

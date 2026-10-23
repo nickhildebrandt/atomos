@@ -85,6 +85,12 @@ pub(crate) fn about(claim: &Claim) -> Answer {
     if let Some(answer) = about_the_clock(kind, &fields) {
         return answer;
     }
+    // What crosses from a network the machine's containers join is asked
+    // here, from the test's device on it: the prober stands on no such
+    // network.
+    if let Some(answer) = crate::boxes::about(kind, &fields) {
+        return answer;
+    }
     if let Some(answer) = not_from_here(kind) {
         return answer;
     }
