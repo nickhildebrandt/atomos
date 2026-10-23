@@ -103,6 +103,8 @@ struct Draft {
     containers: Vec<String>,
     pods: Vec<String>,
     drivers: BTreeSet<&'static str>,
+    /// What a level installs: the program it runs, or the packages' level's.
+    packages: BTreeSet<&'static str>,
     routes: Vec<String>,
     acknowledge: Vec<String>,
     /// How the vault opens, where something needs it to.
@@ -186,6 +188,12 @@ impl Draft {
         list("containers", &self.containers);
         list("pods", &self.pods);
         list("acknowledge", &self.acknowledge);
+        if !self.packages.is_empty() {
+            let packages: Vec<&str> = self.packages.iter().copied().collect();
+            out.push_str("packages: [");
+            out.push_str(&packages.join(", "));
+            out.push_str("]\n");
+        }
         if !self.drivers.is_empty() {
             let drivers: Vec<&str> = self.drivers.iter().copied().collect();
             out.push_str("drivers: [");
@@ -394,6 +402,7 @@ const FACTORS: &[Factor] = &[
                      false\n    reachable_from: [lan]\n"
                         .into(),
                 );
+                d.packages.insert("busybox");
                 d.needs.insert("lan");
             }),
         ],
@@ -495,6 +504,7 @@ const FACTORS: &[Factor] = &[
                      it\n"
                         .into(),
                 );
+                d.packages.insert("busybox");
                 d.needs.insert("lan");
                 // The internal CA's root, which the vault holds.
                 d.secrets = true;
@@ -547,7 +557,10 @@ const FACTORS: &[Factor] = &[
         name: "packages",
         levels: &[
             ("none", nothing),
-            ("two", |d| d.top.push("packages: [curl, jq]\n".into())),
+            ("two", |d| {
+                d.packages.insert("curl");
+                d.packages.insert("jq");
+            }),
         ],
     },
     Factor {

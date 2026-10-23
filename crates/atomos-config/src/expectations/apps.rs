@@ -437,15 +437,23 @@ fn site_reachability(
     for network in config.hosts_networks() {
         let from = &network.name.value;
         if let Some(naming) = named(config, service, network) {
+            let reachable = Check::PortReachableFrom {
+                network: from.clone(),
+                on: from.clone(),
+                port: Port::tcp(443),
+            };
             out.push(Expectation {
                 breaker: Breaker::OfItsKind,
                 id: format!("apps:reachable/{name}/from/{from}"),
                 level: Level::Four,
                 origin: naming,
-                check: Check::PortReachableFrom {
-                    network: from.clone(),
-                    on: from.clone(),
-                    port: Port::tcp(443),
+                // Caddy answers for it, where Caddy is built.
+                check: match super::sites::unbuilt(config) {
+                    Some(why) => Check::Unbuilt {
+                        why: why.to_owned(),
+                        claim: Box::new(reachable),
+                    },
+                    None => reachable,
                 },
             });
         } else if !sited.contains(&from.as_str()) {

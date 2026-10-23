@@ -301,14 +301,7 @@ fn confinement(config: &Config) -> Vec<Expectation> {
             id: format!("hardening:confined/{unit}"),
             level: Level::Three,
             origin: Origin::defaulted("hardening"),
-            check: Check::CommandSucceeds {
-                argv: vec![
-                    "systemd-analyze".to_owned(),
-                    "security".to_owned(),
-                    format!("--threshold={ceiling}"),
-                    unit.to_owned(),
-                ],
-            },
+            check: confined_under(config, unit, ceiling),
         });
         out.push(Expectation {
             breaker: if unit == KEYRING {
@@ -349,8 +342,30 @@ fn confinement(config: &Config) -> Vec<Expectation> {
     out
 }
 
+/// That `unit` is held under `ceiling` -- or, for the program that keeps
+/// the domain where the vault its secret is in is not opened at boot yet,
+/// and nothing of it is written, not built.
+fn confined_under(config: &Config, unit: &str, ceiling: u32) -> Check {
+    let claim = Check::CommandSucceeds {
+        argv: vec![
+            "systemd-analyze".to_owned(),
+            "security".to_owned(),
+            format!("--threshold={ceiling}"),
+            unit.to_owned(),
+        ],
+    };
+    match super::dyndns::unbuilt(config).filter(|_| unit == crate::schema::dyndns::UNIT) {
+        Some(why) => Check::Unbuilt {
+            why: why.to_owned(),
+            claim: Box::new(claim),
+        },
+        None => claim,
+    }
+}
+
 /// That `unit` is running -- or, for Caddy where the vault it is given its
-/// CA from is not opened at boot yet, not built.
+/// CA from is not opened at boot yet, and the program that keeps the domain
+/// where the vault its secret is in is not, not built.
 fn running(config: &Config, unit: &str) -> Check {
     let claim = Check::CommandOutputContains {
         argv: vec![
@@ -361,7 +376,12 @@ fn running(config: &Config, unit: &str) -> Check {
         ],
         needle: "ActiveState=active".to_owned(),
     };
-    match super::sites::unbuilt(config).filter(|_| unit == CADDY) {
+    let why = match unit {
+        CADDY => super::sites::unbuilt(config),
+        crate::schema::dyndns::UNIT => super::dyndns::unbuilt(config),
+        _ => None,
+    };
+    match why {
         Some(why) => Check::Unbuilt {
             why: why.to_owned(),
             claim: Box::new(claim),
@@ -414,7 +434,7 @@ fn confined(config: &Config) -> Vec<(String, u32)> {
     }
     // And PostgreSQL's server, where it runs.
     if config.postgres.is_some() {
-        daemons.push(("atomos-postgresql.service".to_owned(), DATABASE_EXPOSURE));
+        daemons.push((super::postgres::SERVER.to_owned(), DATABASE_EXPOSURE));
     }
     // And the sites' server, where there are sites.
     if config.domain.is_some() && config.served().iter().any(crate::schema::Served::site) {

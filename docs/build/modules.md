@@ -157,6 +157,19 @@ A block added to the schema is a factor, or a line in `NOT_VARIED` that says
 why it is none — a name, a text, something another factor brings; a test
 holds the two lists to the schema's blocks.
 
+**Booted, too.** The acceptance test
+`a_pairwise_variant_holds_every_claim_it_makes` boots the variants as
+`atomos test` boots a configuration, beside a vault that holds what each
+references, every claim asked from inside and from every network: one a merge,
+a different one each day, left undisturbed; every one in the long tier, two at
+a time and disturbed besides. `ATOMOS_VARIANT=v7` boots that one again. One
+`atomos test` cannot boot yet is a skip that says why: a variant whose
+networks' secrets are in a vault a TPM opens, which the installer seals and is
+not built. The first boots found what building in process cannot: an app whose
+program no package brought, which the build now refuses, a domain kept by a
+program the image did not have where the vault waits for the installer, and a
+claim that could not find the far end of a PPPoE session.
+
 ## Breakers
 
 Every claim a module makes carries how it is shown able to fail on a running
@@ -318,7 +331,7 @@ is-enabled` reads exactly the link a module removed.
 
 Every step has run, the tree is what will ship, and nothing has been packed
 yet: that is the one moment at which "this is the image" is a true statement,
-and it is where the build looks through the whole tree. Four rules today.
+and it is where the build looks through the whole tree. Six rules today.
 
 **No private key material.**
 
@@ -383,3 +396,24 @@ alias — and what the package meant to start quietly stops being started. A
 module can only ask about the packages installed before it, and the package
 that ships the unit may come later; here every package is in. It refuses,
 naming the unit and the package's file it would replace.
+
+**No log of its own.** Everything an atomos machine runs logs to the journal:
+no log daemon beside it, and nothing that rotates log files nobody should be
+writing. Neither is in Debian's minimal system, so one that is here came with
+a package somebody asked for — which the refusal names, since that is the line
+to change. Debian says what a log daemon is: every one provides
+`system-log-daemon`.
+
+**No service that starts what the image does not have.** Every service written
+for the machine under `/etc/systemd/system`, and every drop-in over one, starts
+its programs by path: each `ExecStart=` and its siblings, past what systemd
+reads before the path (`-`, `@`, `+`, `!`), and a bare name in the directories
+systemd searches. Each is looked for through every link on the way — `/bin` is
+one in every Debian image — and has to be a file that may be run. An app whose
+program came from no package is a service that fails every time it starts,
+and nothing but its boot would say so; a module writes its unit before every
+package is in, and a `files:` copy may bring the program after it, so this is
+the one place that can ask. What only the machine resolves — a specifier
+(`%h`), a variable — is not asked; nor is a line a shell runs (`|`), whose
+first word may be the shell's own, or a unit a package shipped, which is the
+package's.

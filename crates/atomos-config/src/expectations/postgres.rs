@@ -26,7 +26,7 @@ const ACCESS: &str = "/etc/atomos/postgresql/pg_hba.conf";
 const PORT: u16 = 5432;
 
 /// The server's unit.
-const SERVER: &str = "atomos-postgresql.service";
+pub(super) const SERVER: &str = "atomos-postgresql.service";
 
 /// The server's client, which every claim asks it with.
 pub(super) const PSQL: &str = "/usr/lib/postgresql/17/bin/psql";

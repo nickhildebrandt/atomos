@@ -407,7 +407,8 @@ pub fn world_read(text: &str) -> Result<World, String> {
 /// the prober stands on as a device does (Q-159); for a domain kept by
 /// `dyndns`, `dyndns`, the protocol, the server, the domain, the account or
 /// the key's name, the vault entry the secret is in, and `address_from` or
-/// `-`, which the prober stands for the provider of (Q-135); for each name
+/// `-`, which the prober stands for the provider of (Q-135) -- where the
+/// program is built, which needs a vault opened at boot; for each name
 /// an operator's test asks its resolver for, `name`, the name and the
 /// address the test names or `-`, which the world has (Q-186); for each
 /// WLAN it joins, `radio`, the network, the name it is broadcast under and
@@ -478,29 +479,7 @@ pub fn world(config: &Config) -> String {
             );
         }
     }
-    if let (Some(dyndns), Some(domain)) = (&config.dyndns, &config.domain) {
-        let (account, secret) = match dyndns.protocol.value {
-            crate::schema::dyndns::Protocol::Dyndns2 => (&dyndns.username, &dyndns.password),
-            crate::schema::dyndns::Protocol::Rfc2136 => (&dyndns.key_name, &dyndns.key),
-        };
-        if let (Some(account), Some(secret)) = (account, secret) {
-            line(
-                &mut out,
-                &[
-                    "dyndns",
-                    dyndns.protocol.value.as_str(),
-                    &dyndns.server.value,
-                    &domain.value,
-                    &account.value,
-                    secret.value.entry(),
-                    dyndns
-                        .address_from
-                        .as_ref()
-                        .map_or("-", |from| from.value.as_str()),
-                ],
-            );
-        }
-    }
+    kept_with(&mut out, config);
     for test in &config.tests {
         if let Some(name) = &test.resolves {
             let address = test
@@ -519,6 +498,39 @@ pub fn world(config: &Config) -> String {
         line(&mut out, &["vault", way.as_str()]);
     }
     out
+}
+
+/// The line for the provider a domain kept by `dyndns` is kept with, where
+/// the program keeps it: not where its secret is in a vault nothing opens at
+/// boot yet, which leaves the provider standing for nobody.
+fn kept_with(out: &mut String, config: &Config) {
+    if let (Some(dyndns), Some(domain), None) = (
+        &config.dyndns,
+        &config.domain,
+        super::dyndns::unbuilt(config),
+    ) {
+        let (account, secret) = match dyndns.protocol.value {
+            crate::schema::dyndns::Protocol::Dyndns2 => (&dyndns.username, &dyndns.password),
+            crate::schema::dyndns::Protocol::Rfc2136 => (&dyndns.key_name, &dyndns.key),
+        };
+        if let (Some(account), Some(secret)) = (account, secret) {
+            line(
+                out,
+                &[
+                    "dyndns",
+                    dyndns.protocol.value.as_str(),
+                    &dyndns.server.value,
+                    &domain.value,
+                    &account.value,
+                    secret.value.entry(),
+                    dyndns
+                        .address_from
+                        .as_ref()
+                        .map_or("-", |from| from.value.as_str()),
+                ],
+            );
+        }
+    }
 }
 
 /// What of the world is in front of `network`: the provider it dials, or

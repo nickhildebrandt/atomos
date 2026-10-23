@@ -641,3 +641,111 @@ fn a_published_key_that_is_no_configuration_file_is_held_to_the_package_s_sums()
         .expect("written");
     assert!(audit::fit_to_ship(&image).is_ok());
 }
+
+/// A Debian tree as far as starting a program goes: `/bin` a link to
+/// `usr/bin`, a program there, one reached through the alternatives, one
+/// that may not be run -- and these units written for the machine.
+fn starting(units: &[(&str, &str)]) -> Rootfs {
+    let mut tree = Rootfs::new();
+    tree.link("/bin", "usr/bin").expect("linked");
+    tree.put("/usr/bin/worker", Entry::file("\x7fELF", 0o755))
+        .expect("a program");
+    tree.put("/usr/bin/editor.real", Entry::file("\x7fELF", 0o755))
+        .expect("a program");
+    tree.link("/etc/alternatives/editor", "/usr/bin/editor.real")
+        .expect("linked");
+    tree.link("/usr/bin/editor", "../../etc/alternatives/editor")
+        .expect("linked");
+    tree.put("/usr/bin/notes", Entry::file("#!/bin/sh\n", 0o644))
+        .expect("a file");
+    // What a package's unit starts is the package's: not asked.
+    tree.put(
+        "/usr/lib/systemd/system/packaged.service",
+        Entry::file("[Service]\nExecStart=/usr/bin/gone\n", 0o644),
+    )
+    .expect("shipped");
+    for (path, contents) in units {
+        tree.put(
+            &format!("/etc/systemd/system/{path}"),
+            Entry::file(*contents, 0o644),
+        )
+        .expect("written");
+    }
+    tree
+}
+
+#[test]
+fn a_service_that_starts_what_the_image_does_not_have_is_refused() {
+    let refused = |units: &[(&str, &str)]| match audit::fit_to_ship(&starting(units)) {
+        Err(audit::Carries::Unstartable { unit, program, why }) => Some((unit, program, why)),
+        Ok(()) => None,
+        Err(other) => panic!("refused for something else: {other}"),
+    };
+    // Each line that starts something, past what systemd reads before the
+    // path; a unit and a drop-in over one alike.
+    for (path, line) in [
+        ("site.service", "ExecStart=/usr/bin/busybox httpd -f"),
+        ("site.service", "ExecStartPre=-/usr/bin/busybox true"),
+        ("site.service", "ExecStopPost=+@/usr/bin/busybox busybox"),
+        ("site.service", "ExecReload=!!/usr/bin/busybox"),
+        ("ssh.service.d/atomos.conf", "ExecStart=/usr/bin/busybox"),
+        // By its name alone, as systemd searches for it.
+        ("site.service", "ExecStart=busybox httpd"),
+    ] {
+        assert_eq!(
+            refused(&[(path, &format!("[Service]\n{line}\n"))]),
+            Some((
+                format!("/etc/systemd/system/{path}"),
+                if line.contains("=busybox") {
+                    "busybox".to_owned()
+                } else {
+                    "/usr/bin/busybox".to_owned()
+                },
+                "which the image does not have"
+            )),
+            "{path}: {line}"
+        );
+    }
+    // There, and not to be run.
+    assert_eq!(
+        refused(&[("notes.service", "[Service]\nExecStart=/usr/bin/notes\n")]),
+        Some((
+            "/etc/systemd/system/notes.service".to_owned(),
+            "/usr/bin/notes".to_owned(),
+            "which is not executable"
+        ))
+    );
+    // Found through every link on the way, and by name in each directory
+    // systemd searches.
+    for line in [
+        "ExecStart=/usr/bin/worker --once",
+        "ExecStart=/bin/worker",
+        "ExecStart=/usr/bin/editor",
+        "ExecStart=-worker",
+        // What only the machine resolves, and the empty value that takes
+        // back a line below.
+        "ExecStart=%h/bin/tool",
+        "ExecStart=${TOOL}",
+        "ExecStart=",
+        // A shell's to run, whose first word may be its own.
+        "ExecStart=|cd /srv && busybox httpd",
+        "ExecStart=-|cd /srv",
+        // Not a line that starts anything.
+        "# ExecStart=/usr/bin/busybox",
+        "Description=ExecStart=/usr/bin/busybox",
+    ] {
+        assert_eq!(
+            refused(&[("site.service", &format!("[Service]\n{line}\n"))]),
+            None,
+            "{line}"
+        );
+    }
+    // Neither is anything but a service or a drop-in over one.
+    assert_eq!(
+        refused(&[
+            ("nightly.timer", "[Timer]\nExecStart=/usr/bin/busybox\n"),
+            ("site.service.d/notes.txt", "ExecStart=/usr/bin/busybox\n"),
+        ]),
+        None
+    );
+}

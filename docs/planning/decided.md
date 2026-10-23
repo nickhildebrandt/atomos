@@ -765,8 +765,9 @@ machine runs.
   acceptance tests leaving nothing out -- every disturbance, every claim --
   each fuzz target for half an hour, and the `mutation` stage, every mutant
   of the core every night ([measurement 0062](../measurements/0062-mutants-of-the-core.md)).
-  How it starts every night is Q-235's; the long run waits on Q-266, the
-  fixtures' variants on round 14's pairwise generator.
+  How it starts every night is Q-235's; the long run waits on Q-266. The
+  configuration's pairwise variants are booted, every one, each night, and
+  one a merge ([the variants](../build/modules.md#the-configurations-variants)).
 - **The PPPoE simulator** is a host-side crate of its own (Q-157), used by the
   acceptance tests and `atomos test`, forwarding IP over a second wire to the
   prober, with the ugly cases. **Built**: `atomos-pppoe`, the account and the

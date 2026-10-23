@@ -94,7 +94,32 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     }
     out.extend(secret.map(given));
     out.push(kept(&domain.value, dyndns.server.defined.line()));
-    out
+    let Some(why) = unbuilt(config) else {
+        return out;
+    };
+    out.into_iter()
+        .map(|mut claim| {
+            claim.check = Check::Unbuilt {
+                why: why.to_owned(),
+                claim: Box::new(claim.check),
+            };
+            claim
+        })
+        .collect()
+}
+
+/// Why the program does not keep the domain yet, where it cannot: it is
+/// given its secret from the vault, and a vault a TPM opens is not opened at
+/// boot -- so the build writes nothing of it.
+pub(super) fn unbuilt(config: &Config) -> Option<&'static str> {
+    config
+        .vault
+        .as_ref()
+        .is_some_and(|vault| !vault.value.unlock.value.opens_at_boot())
+        .then_some(
+            "atomos-dyndns is given its secret from the vault, which a TPM opens, and the \
+             installer that seals it to the machine is not built",
+        )
 }
 
 /// The record the provider keeps is the machine's address: asked of the

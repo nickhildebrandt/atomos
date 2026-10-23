@@ -44,6 +44,11 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         dns.upstream.first().map(|first| first.defined.line()),
     );
 
+    // Asked of the world only where the machine has a way to it.
+    let world = dns
+        .upstream
+        .iter()
+        .any(|resolver| reaches(config, &resolver.value));
     for resolver in &dns.upstream {
         let address = &resolver.value;
         let origin = Origin::declared("dns.upstream", resolver.defined.line());
@@ -63,6 +68,9 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         // this machine can use. Level four, from the network, because "can
         // this machine reach that resolver" is a question about the machine's
         // own network and not about the one the build ran on.
+        if !reaches(config, address) {
+            continue;
+        }
         out.push(Expectation {
             breaker: dropped_on_the_way_out(&format!("ip daddr {address} udp dport 53")),
             id: format!("dns:reaches/{address}"),
@@ -98,16 +106,24 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         },
     });
 
-    // And the one that catches the whole thing from the other side: a query
-    // for a name nobody here serves is answered, which is only true if the
-    // forwarding works end to end.
-    // And what it does not pass on: where every resolver is on the internet,
-    // an answer naming an address of a private network is refused (the
-    // dnsmasq module's page). The world the prober stands for answers
-    // `rebinding.example` with one; what comes out is an answer -- the
-    // world was asked, which a resolver that reaches nothing could not say --
-    // with nothing of the address in it. The real internet says the name does
-    // not exist, which is an answer from the world too.
+    if world {
+        out.extend(of_the_world(dns, block));
+    }
+    out
+}
+
+/// What the resolver does with the world, asked of it: a name nobody here
+/// serves answered, an address of a private network not passed on where it
+/// asks only the internet, and the answers' signatures checked.
+fn of_the_world(dns: &crate::schema::Dns, block: Origin) -> Vec<Expectation> {
+    let mut out = Vec::new();
+    // What it does not pass on: where every resolver is on the internet, an
+    // answer naming an address of a private network is refused (the dnsmasq
+    // module's page). The world the prober stands for answers
+    // `rebinding.example` with one; what comes out is an answer -- the world
+    // was asked, which a resolver that reaches nothing could not say -- with
+    // nothing of the address in it. The real internet says the name does not
+    // exist, which is an answer from the world too.
     if dns.asks_only_the_internet() {
         out.push(Expectation {
             // The name let through as one the resolver may rebind, read
@@ -140,6 +156,9 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         });
     }
 
+    // And the one that catches the whole thing from the other side: a query
+    // for a name nobody here serves is answered, which is only true if the
+    // forwarding works end to end.
     out.push(Expectation {
         // Nothing asked beyond the machine reaches anyone, and what the
         // resolver remembers forgotten.
@@ -164,6 +183,28 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
 
     out.extend(checked(dns, block));
     out
+}
+
+/// Whether this machine has a way to `resolver`, as it has to a time server
+/// ([`super::time::reached`]): the network it marks public carries its
+/// default route, to the internet; a network it has an address of its own on
+/// holds that address's neighbours. A network it joins and does not mark
+/// public carries no default route.
+fn reaches(config: &Config, resolver: &str) -> bool {
+    use crate::schema::networks::{mask, parse_cidr, parse_octets};
+    let on = |network: &crate::schema::Network| {
+        let (Some((own, prefix)), Some(asked)) =
+            (parse_cidr(&network.address.value), parse_octets(resolver))
+        else {
+            return false;
+        };
+        let mask = mask(prefix);
+        u32::from_be_bytes(own) & mask == u32::from_be_bytes(asked) & mask
+    };
+    config
+        .networks
+        .iter()
+        .any(|network| network.marked_public().is_some() || on(network))
 }
 
 /// What the resolver checks, unless the configuration says otherwise in so
@@ -247,7 +288,12 @@ fn itself(config: &Config) -> Vec<Expectation> {
         // Told where to ask, by whoever runs the network it joined, in the
         // file NetworkManager writes under /run -- readable by every program,
         // which is why its confinement lifts the baseline's umask (Q-091).
-        let mut told = vec![
+        // That whoever answers there does answer is the clock's to show: its
+        // servers are names, looked up there before it can follow one
+        // (`time:synchronised`). The instance's own domain is no name to ask
+        // for: nothing but `dyndns` publishes it, whose claim asks the
+        // provider (`dyndns:kept`).
+        return vec![
             Expectation {
                 breaker: Breaker::OfItsKind,
                 id: "dns:the_machine_is_told_where_to_ask".to_owned(),
@@ -269,27 +315,6 @@ fn itself(config: &Config) -> Vec<Expectation> {
                 },
             },
         ];
-        // A real resolution and nothing smaller: on a machine with no resolver
-        // of its own there is nothing to look at but the answer. It needs the
-        // network the machine joined, which is the whole point of the claim.
-        let Some(domain) = &config.domain else {
-            return told;
-        };
-        told.push(Expectation {
-            breaker: dropped_on_the_way_out("udp dport 53"),
-            id: "dns:the_machine_asks_whoever_answers".to_owned(),
-            level: Level::Four,
-            origin,
-            check: Check::CommandOutputContains {
-                argv: vec![
-                    "getent".to_owned(),
-                    "hosts".to_owned(),
-                    domain.value.clone(),
-                ],
-                needle: domain.value.clone(),
-            },
-        });
-        return told;
     }
 
     vec![

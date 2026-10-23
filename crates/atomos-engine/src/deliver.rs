@@ -573,10 +573,10 @@ pub fn loadable(rootfs: &Rootfs, program: &[u8], name: &'static str) -> Result<(
 
 /// A file found by its path: where it really is, its bytes, and each link on
 /// the way, by the path it is at and what it says.
-type Found<'a> = (String, &'a [u8], Vec<(String, String)>);
+pub(crate) type Found<'a> = (String, &'a [u8], Vec<(String, String)>);
 
 /// The file at `path` in the image, followed through every link on the way.
-fn followed<'a>(
+pub(crate) fn followed<'a>(
     entries: &'a BTreeMap<String, atomos_modulekit::rootfs::Entry>,
     path: &str,
 ) -> Option<Found<'a>> {

@@ -138,6 +138,10 @@ Decided here and not offered:
   device or a site — a sensor, a camera, a branch office's router — and never a
   person (Q-183): it names no account.
 - **Nothing** without a `wireguard` block: no step, no package, no file.
+- **Not built** where the vault opens by the TPM, which the installer seals and
+  is not built: nothing gives the interface its key, so the tunnel does not come
+  up, and every claim of its, and every claim about a network of its own, is
+  said to be not built where it does not hold.
 
 ## Declared ports
 

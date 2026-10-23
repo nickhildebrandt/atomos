@@ -299,6 +299,48 @@ fn a_machine_that_keeps_no_domain_has_none_of_it() {
 }
 
 #[test]
+fn under_a_vault_a_tpm_opens_none_of_it_is_written_and_it_is_said_to_be_not_built() {
+    // An installation, whose vault the installer seals to its TPM: not
+    // opened at boot until the installer is built, so nothing would give
+    // the program its secret.
+    let source = KEYED.replace("unlock: passphrase", "unlock: tpm").replacen(
+        "name: gw\n",
+        "name: gw\ntarget: installation\n",
+        1,
+    );
+    let image = build(&source, &Recording::default());
+    assert!(!image.exists(SETTINGS));
+    assert!(!image.exists(&format!("/etc/systemd/system/{UNIT}")));
+    assert!(!image.exists("/etc/atomos/credentials.d/dyndns"));
+    // Each of its claims, and that it runs confined, said to be not built --
+    // and no provider for a test to stand for.
+    let config = parse("dyndns.yaml", &source).expect("the fixture parses");
+    let claims = expectations::derive(&config);
+    let of_it: Vec<&expectations::Expectation> = claims
+        .iter()
+        .filter(|claim| claim.id.starts_with("dyndns:") || claim.id.ends_with(UNIT))
+        .collect();
+    assert!(of_it.len() >= 6, "{of_it:?}");
+    for claim in of_it {
+        assert!(
+            matches!(claim.check, Check::Unbuilt { .. }),
+            "{} is asked as if it were built",
+            claim.id
+        );
+    }
+    let provider = |config: &atomos_config::Config| {
+        expectations::wire::world(config)
+            .lines()
+            .any(|line| line.starts_with("dyndns"))
+    };
+    assert!(!provider(&config));
+    // Where the vault opens at boot, there is one.
+    assert!(provider(
+        &parse("dyndns.yaml", KEYED).expect("the fixture parses")
+    ));
+}
+
+#[test]
 fn a_step_that_does_not_say_where_the_address_comes_from_is_refused() {
     use atomos_modulekit::{Build, Module as _, Step};
     let sandbox = Recording::default();

@@ -459,7 +459,8 @@ fn challenged(config: &Config) -> Option<Expectation> {
 
 /// That what Let's Encrypt gives Caddy is kept on the first pool, where the
 /// machine has one (Q-202): the pool's subvolume mounted at Caddy's home, and
-/// nothing on it that runs. Not built where the installer makes the pool.
+/// nothing on it that runs. Declared by the pool, and so not built where the
+/// installer makes it ([`super::derive`]).
 fn kept(config: &Config) -> Vec<Expectation> {
     use crate::schema::sites::{DIRECTORY, SUBVOLUME};
     let Some(pool) = config.sites_pool() else {
@@ -490,15 +491,7 @@ fn kept(config: &Config) -> Vec<Expectation> {
             id: format!("sites:{facet}"),
             level: Level::Three,
             origin: on_the_pool.clone(),
-            check: if config.target_or_default() == crate::schema::Target::Installation {
-                Check::Unbuilt {
-                    why: "the pool is the installer's to make, and the installer is not built"
-                        .to_owned(),
-                    claim: Box::new(claim),
-                }
-            } else {
-                claim
-            },
+            check: claim,
         }
     })
     .collect()

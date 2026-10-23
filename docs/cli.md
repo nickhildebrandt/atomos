@@ -777,8 +777,10 @@ holds for the image -- read from the test's copy of the vault, as [a
 provider](#a-provider)'s password is -- and nothing else, and the claim
 `dyndns:kept` asks it for the domain: the image's address as the world sees
 it, and nothing else ([the specification](boot/testd.md#the-worlds-provider-of-the-domain)).
-An image whose vault the test does not open -- one a TPM opens, or one made
-for a test already -- is refused, as the provider would be standing for nobody.
+An image whose vault the test does not open, as it was made for a test
+already, is refused, as the provider would be standing for nobody; one whose
+vault a TPM opens keeps no domain yet -- the installer that seals it is not
+built -- and names no provider to stand for.
 
 ### Disturbing it
 

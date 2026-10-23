@@ -74,6 +74,18 @@ impl Module for Dyndns {
         let (Some(dyndns), Some(domain)) = (&config.dyndns, &config.domain) else {
             return Ok(Vec::new());
         };
+        // A vault a TPM opens is not opened at boot until the installer that
+        // seals it is built: nothing would give the program its secret, and
+        // the build puts the program in with the vault alone. So nothing of
+        // it is written -- no unit that fails at every start -- and its
+        // claims say it is not built.
+        if !config
+            .vault
+            .as_ref()
+            .is_some_and(|vault| vault.value.unlock.value.opens_at_boot())
+        {
+            return Ok(Vec::new());
+        }
         let protocol = dyndns.protocol.value;
         let (account, secret) = match protocol {
             Protocol::Dyndns2 => (&dyndns.username, &dyndns.password),

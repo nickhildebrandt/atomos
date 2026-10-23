@@ -218,18 +218,33 @@ pub(crate) fn keep() {
 
 /// An address on the network `to` beyond the machine, which a datagram
 /// sent there leaves through it for: the device's, on another container
-/// network, and otherwise the first host address of the network's that is
-/// not the machine's own, read off its interface.
+/// network, and otherwise one read off the network's interface.
 fn beyond(to: &str, boxed: &[Boxed]) -> Result<String, String> {
     if let Some(other) = boxed.iter().find(|other| other.network == to) {
         return Ok(other.aside.clone());
     }
-    let listed = run(&["ip", "-4", "-o", "address", "show", "dev", to])?;
-    let (address, prefix) = listed
+    beyond_on(to, &run(&["ip", "-4", "-o", "address", "show", "dev", to])?)
+}
+
+/// An address beyond the machine on `to`, from what `ip -o address` lists
+/// of its interface: the other end of a point-to-point link -- a PPPoE
+/// session's, which names it beside the machine's own -- and otherwise the
+/// first host address of the network's that is not the machine's.
+fn beyond_on(to: &str, listed: &str) -> Result<String, String> {
+    let mut words = listed
         .split_whitespace()
         .skip_while(|word| *word != "inet")
-        .nth(1)
-        .and_then(|cidr| cidr.split_once('/'))
+        .skip(1);
+    let first = words
+        .next()
+        .ok_or_else(|| format!("the machine has no address on {to}"))?;
+    if words.next() == Some("peer")
+        && let Some(peer) = words.next()
+    {
+        return Ok(peer.split('/').next().unwrap_or(peer).to_owned());
+    }
+    let (address, prefix) = first
+        .split_once('/')
         .ok_or_else(|| format!("the machine has no address on {to}"))?;
     let own: std::net::Ipv4Addr = address
         .parse()
@@ -372,7 +387,41 @@ pub(crate) fn knock(arguments: &[String]) -> Result<(), String> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Boxed, about, counted, counting, read};
+    use super::{Boxed, about, beyond_on, counted, counting, read};
+
+    #[test]
+    fn beyond_the_machine_is_the_other_end_of_a_session_or_a_host_beside_it() {
+        // As `ip -4 -o address show dev wan` lists a network with a wire,
+        // and a PPPoE session, which has the network's name.
+        assert_eq!(
+            beyond_on(
+                "wan",
+                "2: wan    inet 192.168.1.5/24 brd 192.168.1.255 scope global dynamic \
+                 noprefixroute wan\\       valid_lft 86395sec preferred_lft 86395sec\n"
+            ),
+            Ok("192.168.1.1".to_owned())
+        );
+        assert_eq!(
+            beyond_on(
+                "wan",
+                "7: wan    inet 100.64.0.2 peer 100.64.0.1/32 scope global noprefixroute \
+                 wan\\       valid_lft forever preferred_lft forever\n"
+            ),
+            Ok("100.64.0.1".to_owned())
+        );
+        // The machine's own is the first host address: the next is taken.
+        assert_eq!(
+            beyond_on(
+                "lan",
+                "3: lan    inet 192.168.10.1/24 brd 192.168.10.255 scope global lan\n"
+            ),
+            Ok("192.168.10.2".to_owned())
+        );
+        assert_eq!(
+            beyond_on("wan", ""),
+            Err("the machine has no address on wan".to_owned())
+        );
+    }
 
     #[test]
     fn the_container_networks_are_read_as_the_world_lists_them() {

@@ -143,7 +143,12 @@ fn every_variant_builds() {
     let mut wrong = Vec::new();
     for variant in &rows {
         let source = variant.source.replace(variants::CONTAINER_IMAGE, &image);
-        let name = source.lines().next().unwrap_or_default().to_owned();
+        let name = source
+            .lines()
+            .next()
+            .and_then(|line| line.strip_prefix("name: "))
+            .unwrap_or_default()
+            .to_owned();
         let outcome = match std::panic::catch_unwind(|| tried(&source, &cache)) {
             Ok(Ok(outcome)) => outcome,
             Ok(Err(why)) => {

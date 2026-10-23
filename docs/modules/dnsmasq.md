@@ -248,6 +248,14 @@ level is the one the code assigns:
 | `services:dhcp_closed/<network>` | L4 | Port 67 not reachable on a served network without `dhcp` |
 | `services:resolver_closed/…` | L4 | The resolver on one network's address does not answer from another network, whatever the routes |
 
+The claims that ask the world — `dns:reaches/…`, `dns:answers_for_the_world`,
+`dns:validates`, `dns:refuses_forgeries` and `dns:refuses_rebinding` — are made
+only where the machine has a way to a resolver, as the clock's are: through the
+network it marks public, which carries its default route, or, for
+`dns:reaches/<address>`, on a network of its own whose addresses hold the
+resolver's. A machine that serves a network and has no way out names resolvers
+nothing reaches; what to do about that is [Q-268](../QUESTIONS.md).
+
 **Where they stand today.** The QEMU acceptance test
 (`crates/atomos-cli/tests/qemu.rs`) boots
 [the office gateway](../../examples/office-gateway.atomos.yaml) and requires

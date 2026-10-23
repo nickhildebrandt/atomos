@@ -331,6 +331,15 @@ const COHERENT: &str = indoc! {"
       unlock: passphrase
 "};
 
+/// The coherent gateway, its way out marked: the network its default route
+/// is on, through which the world's resolvers are reached.
+fn reaching() -> String {
+    COHERENT.replace(
+        "    address: pppoe\n",
+        "    address: pppoe\n    public: true\n",
+    )
+}
+
 #[test]
 fn what_answers_on_each_network_is_claimed_to_be_what_the_ruleset_opens_there_and_no_more() {
     // Round 14's security scan by default: every TCP port asked on each of
@@ -392,12 +401,144 @@ fn what_answers_on_each_network_is_claimed_to_be_what_the_ruleset_opens_there_an
 }
 
 #[test]
+fn a_site_under_a_vault_a_tpm_opens_is_neither_answered_for_nor_reached() {
+    // Caddy is given the internal CA from the vault, which a TPM opens and
+    // the installer -- not built -- seals: it answers on none of the ports
+    // opened for it, and the site is not reached through it.
+    let source = indoc! {"
+        name: gw
+        target: installation
+        domain: office.example.com
+        networks:
+          - name: lan
+            role: provider
+            vlan: 10
+            address: 192.168.10.1/24
+        dns:
+          upstream: [9.9.9.9, 149.112.112.112]
+        vault:
+          unlock: tpm
+        apps:
+          - name: intranet
+            description: The office's pages
+            command: /usr/bin/busybox httpd -f -p 8090
+            isolated: false
+            port: 8090
+            reachable_from: [lan]
+    "};
+    let answering = |source: &str| {
+        let Check::Exposed { ports, .. } =
+            check_of(&derive(&config(source)), "firewall:answers/lan")
+        else {
+            panic!("a scan of lan");
+        };
+        ports
+            .iter()
+            .map(|port| format!("{}/{}", port.protocol.word(), port.number))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(answering(source), ["tcp/53", "udp/53", "udp/123"]);
+    assert!(matches!(
+        check_of(&derive(&config(source)), "apps:reachable/intranet/from/lan"),
+        Check::Unbuilt { .. }
+    ));
+    // Where the vault opens at boot, Caddy answers, and the site is reached.
+    let opened = source
+        .replace("unlock: tpm", "unlock: passphrase")
+        .replace("target: installation\n", "");
+    assert_eq!(
+        answering(&opened),
+        ["tcp/53", "tcp/80", "tcp/443", "udp/53", "udp/123"]
+    );
+    assert!(matches!(
+        check_of(
+            &derive(&config(&opened)),
+            "apps:reachable/intranet/from/lan"
+        ),
+        Check::PortReachableFrom { .. }
+    ));
+}
+
+#[test]
+fn the_world_s_resolvers_are_asked_only_where_the_machine_has_a_way_to_them() {
+    // A machine that serves a network and has no way out: its resolvers are
+    // written down, and nothing it does reaches them, as nothing reaches a
+    // time server (`time::reached`).
+    let source = indoc! {"
+        name: gw
+        networks:
+          - name: lan
+            role: provider
+            vlan: 10
+            address: 192.168.10.1/24
+        dns:
+          upstream: [9.9.9.9, 192.168.10.53]
+    "};
+    let ids = |source: &str| -> Vec<String> {
+        derive(&config(source))
+            .into_iter()
+            .map(|claim| claim.id)
+            .filter(|id| id.starts_with("dns:"))
+            .collect()
+    };
+    let asked = ids(source);
+    for written in [
+        "dns:upstream/9.9.9.9",
+        "dns:upstream/192.168.10.53",
+        "dns:asks_nowhere_else",
+    ] {
+        assert!(asked.iter().any(|id| id == written), "{written}: {asked:?}");
+    }
+    // The one on its own network it reaches; the world's it does not.
+    assert!(
+        asked.iter().any(|id| id == "dns:reaches/192.168.10.53"),
+        "{asked:?}"
+    );
+    assert!(
+        !asked.iter().any(|id| id == "dns:reaches/9.9.9.9"),
+        "{asked:?}"
+    );
+    // What it answers for the world, it answers through the one it reaches.
+    assert!(
+        asked.iter().any(|id| id == "dns:answers_for_the_world"),
+        "{asked:?}"
+    );
+    // And with neither, nothing of the world is asked.
+    let nowhere = ids(&source.replace("192.168.10.53", "149.112.112.112"));
+    for world in [
+        "dns:reaches/9.9.9.9",
+        "dns:reaches/149.112.112.112",
+        "dns:answers_for_the_world",
+        "dns:refuses_rebinding",
+        "dns:validates",
+        "dns:refuses_forgeries",
+    ] {
+        assert!(
+            !nowhere.iter().any(|id| id == world),
+            "{world}: {nowhere:?}"
+        );
+    }
+    // Through the network it marks public, the world is reached.
+    let public = ids(&source.replace("192.168.10.53", "149.112.112.112").replace(
+        "networks:\n",
+        "networks:\n  - name: wan\n    role: consumer\n    address: dhcp\n    public: true\n",
+    ));
+    for world in [
+        "dns:reaches/9.9.9.9",
+        "dns:answers_for_the_world",
+        "dns:validates",
+    ] {
+        assert!(public.iter().any(|id| id == world), "{world}: {public:?}");
+    }
+}
+
+#[test]
 fn a_resolver_that_asks_only_the_internet_is_claimed_to_pass_on_no_private_address() {
     // The world the prober stands for answers rebinding.example with a
     // private address; the machine's resolver must give nothing of it.
     // An answer, and not a resolver that reached nothing, whose empty answer
     // has no address in it either.
-    let gateway = derive(&config(COHERENT));
+    let gateway = derive(&config(&reaching()));
     let Check::CommandSucceeds { argv: asked } = check_of(&gateway, "dns:refuses_rebinding") else {
         panic!("a command that succeeds");
     };
@@ -524,7 +665,7 @@ fn with_chronyc(argv: &[String], said: Option<&str>) -> bool {
 fn what_the_resolver_passes_on_is_checked_unless_the_configuration_says_not() {
     // Q-151: every answer checked, and claimed so -- that one checked is
     // marked so, and the world's forged one refused.
-    let checked = derive(&config(COHERENT));
+    let checked = derive(&config(&reaching()));
     let validates = checked
         .iter()
         .find(|claim| claim.id == "dns:validates")
@@ -536,7 +677,7 @@ fn what_the_resolver_passes_on_is_checked_unless_the_configuration_says_not() {
             .any(|claim| claim.id == "dns:refuses_forgeries")
     );
     // Said in so many words: the claims point there.
-    let said = derive(&config(&COHERENT.replace(
+    let said = derive(&config(&reaching().replace(
         "  upstream: [9.9.9.9, 149.112.112.112]\n",
         "  upstream: [9.9.9.9, 149.112.112.112]\n  dnssec: true\n",
     )));
@@ -552,7 +693,7 @@ fn what_the_resolver_passes_on_is_checked_unless_the_configuration_says_not() {
         ("dns.dnssec", true)
     );
     // Off: nothing is claimed of the signatures; the warning says the rest.
-    let unchecked = derive(&config(&COHERENT.replace(
+    let unchecked = derive(&config(&reaching().replace(
         "  upstream: [9.9.9.9, 149.112.112.112]\n",
         "  upstream: [9.9.9.9, 149.112.112.112]\n  dnssec: false\n",
     )));
@@ -1480,7 +1621,7 @@ fn integrity_is_claimed_from_whichever_side_was_asked_for() {
         .find(|e| e.id == "storage:integrity/data")
         .expect("the integrity claim");
     assert!(
-        matches!(&claim.check, Check::CommandOutputContains { needle, .. } if needle == "Data, RAID1"),
+        matches!(inside(&claim.check), Check::CommandOutputContains { needle, .. } if needle == "Data, RAID1"),
         "{:?}",
         claim.check
     );
@@ -1501,7 +1642,10 @@ fn integrity_is_claimed_from_whichever_side_was_asked_for() {
         .iter()
         .find(|e| e.id == "storage:integrity/data")
         .expect("the integrity claim");
-    assert!(matches!(claim.check, Check::CommandOutputContains { .. }));
+    assert!(matches!(
+        inside(&claim.check),
+        Check::CommandOutputContains { .. }
+    ));
     assert_eq!(claim.origin.line, Some(6), "it was written on line 6");
 }
 
@@ -1519,7 +1663,7 @@ fn encryption_is_claimed_in_both_directions() {
             .into_iter()
             .find(|e| e.id == "storage:encrypted/data")
             .expect("the encryption claim");
-        let Check::CommandSucceeds { argv } = &claim.check else {
+        let Check::CommandSucceeds { argv } = inside(&claim.check) else {
             panic!("a yes or no: {:?}", claim.check);
         };
         let script = argv.last().expect("a script");
@@ -1557,8 +1701,8 @@ fn a_subvolume_claims_both_its_filesystem_and_its_identity() {
     // the filesystem seen there, mounted last: one laid over the subvolume
     // hides it.
     assert_eq!(
-        subvol.check,
-        Check::CommandSucceeds {
+        inside(&subvol.check),
+        &Check::CommandSucceeds {
             argv: argv(&[
                 "sh",
                 "-c",
@@ -1587,12 +1731,62 @@ fn the_declared_disk_count_is_claimed() {
         .expect("the disk-count claim");
     // At least four, as a number: the pool needs four and may be given more,
     // and one disk is not found in "Total devices 10".
-    let Check::CommandSucceeds { argv } = &claim.check else {
+    let Check::CommandSucceeds { argv } = inside(&claim.check) else {
         panic!("expected a yes or no: {:?}", claim.check);
     };
     let script = argv.last().expect("a script");
     assert!(script.contains("btrfs filesystem show 'data'"), "{script}");
     assert!(script.ends_with("\" -ge 4"), "{script}");
+}
+
+#[test]
+fn an_installation_s_pool_is_the_installer_s_to_make_and_its_claims_say_so() {
+    // The pool's own claims, the journal's on it and PostgreSQL's, which
+    // keeps its databases there: not built where they do not hold, as the
+    // installer that makes the pool is not.
+    let source = indoc! {"
+        name: gw
+        target: installation
+        storage:
+          pools:
+            - name: data
+              disks: 1
+              enforce_integrity: false
+              subvolumes:
+                - name: srv
+                  mount: /srv
+        postgres:
+          databases:
+            - name: notes
+    "};
+    let claims = derive(&config(source));
+    let pooled: Vec<&atomos_config::expectations::Expectation> = claims
+        .iter()
+        .filter(|claim| {
+            ["storage:", "journal:kept", "postgres:"]
+                .iter()
+                .any(|start| claim.id.starts_with(start))
+                || claim.id == "hardening:running/atomos-postgresql.service"
+        })
+        .collect();
+    assert!(pooled.len() >= 9, "{pooled:?}");
+    for claim in &pooled {
+        assert!(
+            matches!(&claim.check, Check::Unbuilt { why, .. } if why.contains("installer")),
+            "{} is asked as if the pool were made",
+            claim.id
+        );
+    }
+    // A virtual machine's pool the build makes, on its disk: asked as it is.
+    let vm = derive(&config(&format!(
+        "{}vm:\n  pools:\n    data: 8GiB\n",
+        source.replace("target: installation", "target: vm")
+    )));
+    assert!(
+        vm.iter()
+            .filter(|claim| claim.id.starts_with("storage:") || claim.id.starts_with("postgres:"))
+            .all(|claim| !matches!(claim.check, Check::Unbuilt { .. }))
+    );
 }
 
 // --- firewall ----------------------------------------------------------
@@ -4375,6 +4569,15 @@ fn argv(words: &[&str]) -> Vec<String> {
     words.iter().map(|word| (*word).to_owned()).collect()
 }
 
+/// What a claim asks, where it is about what is not built yet too: an
+/// installation's pool, which the installer makes, says so of each claim.
+fn inside(check: &Check) -> &Check {
+    match check {
+        Check::Unbuilt { claim, .. } => claim,
+        other => other,
+    }
+}
+
 /// What a claim decides on a machine where `tool` prints `answer`: its script
 /// run by `sh`, with `tool` on the `PATH` a stand-in that prints just that.
 /// The claim's behaviour, rather than its text.
@@ -4471,8 +4674,8 @@ fn a_claim_looks_for_the_whole_answer_and_not_a_word_inside_another() {
              mount: /srv\n"
         )));
         assert_eq!(
-            check_of(&expectations, "storage:integrity/data"),
-            Check::CommandOutputContains {
+            inside(&check_of(&expectations, "storage:integrity/data")),
+            &Check::CommandOutputContains {
                 argv: argv(&["btrfs", "filesystem", "df", "/srv"]),
                 needle: profile.to_owned(),
             }
@@ -4994,6 +5197,86 @@ fn a_device_whose_pair_the_build_makes_is_claimed_joined_as_it_and_out_where_who
     assert_eq!(
         needle,
         "+/v8/f7/AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBk=\t10.99.0.2/32\n"
+    );
+}
+
+#[test]
+fn wireguard_under_a_vault_a_tpm_opens_is_said_to_be_not_built() {
+    // An installation whose vault the installer seals to its TPM: nothing
+    // gives the interface its key until the installer is built.
+    let source = indoc! {"
+        name: gw
+        target: installation
+        networks:
+          - name: uplink
+            role: consumer
+            address: dhcp
+            public: true
+          - name: vpn
+            role: provider
+            address: 10.99.0.1/24
+          - name: lan
+            role: provider
+            vlan: 10
+            address: 192.168.10.1/24
+            dhcp:
+              range: 192.168.10.100-192.168.10.200
+        dns:
+          upstream: [9.9.9.9, 149.112.112.112]
+        vault:
+          unlock: tpm
+        wireguard:
+          - network: vpn
+            peers:
+              - name: sensor-hall
+                address: 10.99.0.2
+                key: AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=
+    "};
+    let claims = derive(&config(source));
+    let unbuilt = |id: &str| {
+        matches!(
+            claims
+                .iter()
+                .find(|claim| claim.id == id)
+                .map(|claim| &claim.check),
+            Some(Check::Unbuilt { .. })
+        )
+    };
+    let named = |id: &str| claims.iter().any(|claim| claim.id == id);
+    // Its own claims, and those about the network it makes -- asked from
+    // it, of what crosses to it and from it.
+    for id in [
+        "wireguard:listens/vpn",
+        "wireguard:peer/vpn/sensor-hall",
+        "services:resolver/vpn",
+        "firewall:answers/vpn",
+        "firewall:closed/vpn->lan",
+        "firewall:closed/lan->vpn",
+    ] {
+        assert!(
+            named(id) && unbuilt(id),
+            "{id} is asked as if it were built"
+        );
+    }
+    // Every other network's, as built as it is.
+    for id in [
+        "services:resolver/lan",
+        "firewall:answers/lan",
+        "firewall:closed/lan->uplink",
+    ] {
+        assert!(named(id) && !unbuilt(id), "{id} is said to be not built");
+    }
+    // A vault opened at boot gives it its key.
+    let opened = derive(&config(
+        &source
+            .replace("unlock: tpm", "unlock: passphrase")
+            .replace("target: installation\n", ""),
+    ));
+    assert!(
+        opened
+            .iter()
+            .filter(|claim| claim.id.contains("vpn"))
+            .all(|claim| !matches!(claim.check, Check::Unbuilt { .. }))
     );
 }
 
@@ -6370,16 +6653,6 @@ fn how_the_machine_itself_resolves_follows_from_its_roles() {
     for id in asks_itself {
         assert!(!joining.contains(id), "{id}: {joining:?}");
     }
-    // With a domain to ask for, the answer itself.
-    let named = ids(
-        "name: gw\ndomain: office.example.com\nnetworks:\n  - name: uplink\n    role: \
-         consumer\n    address: dhcp\n",
-    );
-    assert!(
-        named.contains("dns:the_machine_asks_whoever_answers"),
-        "{named:?}"
-    );
-    assert!(!joining.contains("dns:the_machine_asks_whoever_answers"));
 
     // On no network, nothing to say of either.
     let alone = ids("name: gw\n");

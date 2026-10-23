@@ -295,9 +295,13 @@ apps:
     isolated: true
 ```
 
-**Nothing checks that the program is there.** Neither the check step nor the
-build looks for the command's path in the image. A typo is a unit that fails at
-boot — which `services:running` is there to notice.
+**The build checks that the program is there.** The check step cannot — the
+image is not built when it reads the file — but the build's last look at the
+finished tree does: a command whose path nothing in the image is at, followed
+through every link on the way, or a file that may not be run, is refused,
+naming the unit and the program
+([what the finished image may not carry](../build/modules.md#what-the-finished-image-may-not-carry)).
+A program comes from a package in `packages`, or from a file in `files`.
 
 **A port below 1024 is the one capability a service is given.** The service
 runs as a user of its own with an empty capability bounding set, and listening

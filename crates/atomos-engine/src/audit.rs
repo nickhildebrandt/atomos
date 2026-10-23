@@ -9,7 +9,7 @@
 //! itself. In between there is exactly one moment at which "this is what will
 //! ship" is a true statement, and this is it.
 //!
-//! ## Five rules
+//! ## Six rules
 //!
 //! **Private key material.** A private key inside the image is the same private key on
 //! every machine built from that configuration, which is the fault the `ssh`
@@ -57,6 +57,13 @@
 //! system, so one that is here came with a package somebody asked for --
 //! which is named, since that is the line to change. Debian says what a log
 //! daemon is: every one provides `system-log-daemon`.
+//!
+//! **A service that starts what the image does not have.** A unit written for
+//! this machine starts a program by its path, and a path nothing in the tree
+//! is at -- a package nobody asked for, a file never copied in -- is a service
+//! that fails every time it is started, said by nothing until the machine
+//! boots. A module writes its unit before every package is in, and a `files:`
+//! copy may bring the program after it; here everything is in.
 //!
 //! **It refuses rather than warns.** §12: an image that carries a secret is not
 //! an image to ship with a note attached.
@@ -191,6 +198,21 @@ pub enum Carries {
         wanted_by: Option<String>,
     },
 
+    /// A service that starts a program the image does not have.
+    #[error(
+        "{unit:?} in the finished image starts {program}, {why}, so the service fails every \
+         time it is started. A program a service runs comes from a package in `packages`, or \
+         from a file in `files`"
+    )]
+    Unstartable {
+        /// The unit, or the drop-in, as the image keys it.
+        unit: String,
+        /// The program, as the unit names it.
+        program: String,
+        /// What is wrong with it.
+        why: &'static str,
+    },
+
     /// An identity the build machine or its sandbox decided.
     #[error(
         "{path:?} in the finished image says who this machine is, and it was written where the \
@@ -256,7 +278,8 @@ pub fn fit_to_ship(image: &Rootfs) -> Result<(), Carries> {
         }
     }
     no_unit_in_a_packaged_ones_place(image)?;
-    no_log_of_its_own(image)
+    no_log_of_its_own(image)?;
+    every_service_starts_what_the_image_has(image)
 }
 
 /// The first file, in path order, that holds a private key.
@@ -392,6 +415,101 @@ fn no_unit_in_a_packaged_ones_place(image: &Rootfs) -> Result<(), Carries> {
         }
     }
     Ok(())
+}
+
+/// The lines of a unit that start a program.
+const STARTS: &[&str] = &[
+    "ExecCondition",
+    "ExecStartPre",
+    "ExecStart",
+    "ExecStartPost",
+    "ExecReload",
+    "ExecStop",
+    "ExecStopPost",
+];
+
+/// Where systemd looks for a program a unit names without a path.
+const SEARCHED: &[&str] = &[
+    "usr/local/sbin",
+    "usr/local/bin",
+    "usr/sbin",
+    "usr/bin",
+    "sbin",
+    "bin",
+];
+
+/// The sixth rule: every service written for this machine, and every
+/// drop-in over one, starts programs the image has -- found through every
+/// link on the way, as the kernel finds them, a file that may be run.
+fn every_service_starts_what_the_image_has(image: &Rootfs) -> Result<(), Carries> {
+    let entries = image.entries();
+    for (path, entry) in entries {
+        let Some(name) = path.strip_prefix(WRITTEN) else {
+            continue;
+        };
+        let a_service = match name.split_once('/') {
+            None => name.ends_with(".service"),
+            Some((unit, file)) => {
+                unit.ends_with(".service.d")
+                    && !file.contains('/')
+                    && std::path::Path::new(file)
+                        .extension()
+                        .is_some_and(|extension| extension == "conf")
+            }
+        };
+        let Content::File(contents) = &entry.content else {
+            continue;
+        };
+        if !a_service {
+            continue;
+        }
+        for program in String::from_utf8_lossy(contents)
+            .lines()
+            .filter_map(started)
+        {
+            let found = if program.starts_with('/') {
+                crate::deliver::followed(entries, program)
+            } else {
+                SEARCHED.iter().find_map(|directory| {
+                    crate::deliver::followed(entries, &format!("{directory}/{program}"))
+                })
+            };
+            let why = match found {
+                None => "which the image does not have",
+                Some((at, ..)) if entries.get(&at).is_some_and(|it| it.mode & 0o111 == 0) => {
+                    "which is not executable"
+                }
+                Some(_) => continue,
+            };
+            return Err(Carries::Unstartable {
+                unit: format!("/{path}"),
+                program: program.to_owned(),
+                why,
+            });
+        }
+    }
+    Ok(())
+}
+
+/// The program a line of a unit starts, where the build can look for it:
+/// not a specifier or a variable, which only systemd resolves on the
+/// machine; not a line a shell runs, whose first word may be the shell's
+/// own; and not the empty value that takes back what a unit below said.
+fn started(line: &str) -> Option<&str> {
+    let (key, value) = line.split_once('=')?;
+    if !STARTS.contains(&key.trim()) {
+        return None;
+    }
+    // What systemd reads before the path: whether a failure counts, what
+    // the process is called, with whose privileges it runs, and whether a
+    // shell runs it.
+    let value = value.trim_start();
+    let path = value.trim_start_matches(['-', '@', '+', '!', ':', '|']);
+    if value[..value.len() - path.len()].contains('|') {
+        return None;
+    }
+    let program = path.split_ascii_whitespace().next()?;
+    (!program.contains(['%', '$', '"', '\''])).then_some(program)
 }
 
 /// One package as dpkg's status file has it: its fields, by name.

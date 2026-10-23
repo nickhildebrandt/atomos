@@ -6,10 +6,12 @@
 use atomos_config::expectations::{Check, Expectation, Level, derive};
 use atomos_config::{ConfigError, parse};
 
-/// A machine with one pool, the first, called `data`.
-const WITH_A_POOL: &str = "name: gw\nstorage:\n  pools:\n    - name: data\n      disks: 1\n      \
-                           enforce_integrity: false\n      subvolumes:\n        - name: srv\n          \
-                           mount: /srv\n";
+/// A machine with one pool, the first, called `data`: a virtual machine's,
+/// which the build makes on its disk -- an installation's is the
+/// installer's, and its claims say they are not built.
+const WITH_A_POOL: &str = "name: gw\ntarget: vm\nvm:\n  pools:\n    data: 8GiB\nstorage:\n  pools:\n    \
+                           - name: data\n      disks: 1\n      enforce_integrity: false\n      \
+                           subvolumes:\n        - name: srv\n          mount: /srv\n";
 
 fn claims(source: &str) -> Vec<Expectation> {
     derive(&parse("gw.yaml", source).unwrap_or_else(|error| panic!("{error}")))
@@ -146,10 +148,10 @@ fn what_is_written_is_what_is_asked_and_where_it_was_written() {
         "test \"$value\" = '30d'"
     );
     assert_eq!(keep.origin.field, "journal.keep");
-    assert_eq!(keep.origin.line, Some(11));
+    assert_eq!(keep.origin.line, Some(15));
     let size = claim(&claims, "journal:size");
     assert_eq!(in_effect(size, "SystemMaxUse"), "test \"$value\" = '1536M'");
-    assert_eq!(size.origin.line, Some(12));
+    assert_eq!(size.origin.line, Some(16));
 }
 
 #[test]

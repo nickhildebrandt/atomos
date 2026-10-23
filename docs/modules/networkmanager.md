@@ -171,11 +171,10 @@ file NetworkManager writes under `/run` on a machine that only joins one.
 | --- | --- | --- |
 | `networks:backend` | L3 | `systemctl show --property=ActiveState NetworkManager.service` says `ActiveState=active` — the whole line, because `is-active`'s word is inside "inactive". One claim for the machine, made whenever `networks` is not empty: without it, every claim about a profile is about a profile nobody read |
 | `networks:root_only` | L3 | Asked as `nobody` (`setpriv`), `nmcli -t general permissions` prints its permissions, every one a plain `no`: `auth-polkit=root-only` in force, which no polkit rule can turn into an `auth` or a `yes` |
-| `dns:the_machine_is_told_where_to_ask` | L3 | On a machine that only joins networks: `/etc/resolv.conf` — through the link, the file NetworkManager wrote — has a `nameserver ` line |
+| `dns:the_machine_is_told_where_to_ask` | L3 | On a machine that only joins networks: `/etc/resolv.conf` — through the link, the file NetworkManager wrote — has a `nameserver ` line. That whoever it names answers is the clock's to show: its servers are names, looked up there before `time:synchronised` can hold |
 | `dns:everybody_may_read_where_to_ask` | L3 | The same file has the mode `0644`: written under the confinement's lifted `UMask`, and readable by every program that resolves a name |
 | `hardening:confined/NetworkManager.service` | L3 | `systemd-analyze security --threshold=35 NetworkManager.service` passes on the running machine |
 | `hardening:running/NetworkManager.service` | L3 | `systemctl show --property=ActiveState` says `ActiveState=active` |
-| `dns:the_machine_asks_whoever_answers` | L4 | On a machine that only joins networks and has a `domain`: `getent hosts <domain>` finds it, through whatever resolver the network handed out. A real lookup, because on such a machine there is nothing to look at but the answer |
 
 The claims about each profile — `networks:configured/…`, `networks:address/…`,
 `networks:vlan/…` and the rest — ask `nmcli`, and `networks:up/…` asks the

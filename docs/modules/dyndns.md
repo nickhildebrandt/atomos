@@ -87,9 +87,13 @@ Decided here and not offered:
 - **Declares** [`system-file`](system-file.md), [`systemd-unit`](systemd-unit.md)
   and [`apt`](apt.md).
 - **Needs** the instance's `domain`, a `public: true` network or `address_from`,
-  and a `vault:` that opens at boot — the keyring gives the program its secret;
-  the check refuses the block without them.
-- **Nothing** without a `dyndns` block: no step, no package, no file.
+  and a `vault:` — the keyring gives the program its secret; the check refuses
+  the block without them.
+- **Nothing** without a `dyndns` block: no step, no package, no file. Nor where
+  the vault opens by the TPM, which the installer seals and is not built:
+  nothing would give the program its secret, so nothing of it is written — no
+  unit that fails at every start — its claims are said to be not built, and a
+  test stands for no provider.
 
 ## Declared ports
 

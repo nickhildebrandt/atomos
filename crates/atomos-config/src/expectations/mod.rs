@@ -972,7 +972,89 @@ pub fn derive(config: &Config) -> Vec<Expectation> {
     out.extend(bus::derive());
     out.extend(memory::derive());
     out.extend(base::derive(config));
-    out
+    unmade_pools(config, sealed_tunnels(config, out))
+}
+
+/// Why a pool is not there yet.
+const UNMADE_POOL: &str = "the pool is the installer's to make, and the installer is not built";
+
+/// Every claim a pool declares -- its own, the journal's and the vault's
+/// runtime half kept on it, the sites' certificates -- and PostgreSQL's and
+/// its unit's, which keeps its databases on the first pool and starts once it
+/// is mounted, said to be not built where it does not hold, on an installation:
+/// the installer makes and encrypts the pools, and is not built
+/// (`unbuilt-storage-pools`).
+fn unmade_pools(config: &Config, claims: Vec<Expectation>) -> Vec<Expectation> {
+    // A machine with no pool keeps what it has in memory, which is built.
+    let pooled = config
+        .storage
+        .as_ref()
+        .is_some_and(|storage| !storage.pools.is_empty());
+    if config.target_or_default() != crate::schema::Target::Installation || !pooled {
+        return claims;
+    }
+    let databases = config.postgres_pool().is_some();
+    claims
+        .into_iter()
+        .map(|mut claim| {
+            let unbuilt = matches!(claim.check, Check::Unbuilt { .. });
+            let on_the_pool = claim.origin.field.starts_with("storage.pools")
+                || (databases
+                    && (claim.id.starts_with("postgres:") || claim.id.ends_with(postgres::SERVER)));
+            if on_the_pool && !unbuilt {
+                claim.check = Check::Unbuilt {
+                    why: UNMADE_POOL.to_owned(),
+                    claim: Box::new(claim.check),
+                };
+            }
+            claim
+        })
+        .collect()
+}
+
+/// Why `WireGuard` does not come up yet, where it cannot.
+const SEALED_TUNNEL: &str = "WireGuard is given its server key from the vault, which a TPM \
+                             opens, and the installer that seals it to the machine is not built";
+
+/// Every claim of `WireGuard`'s, and every claim about a network of its
+/// own, said to be not built where it does not hold, where its server key is
+/// in a vault a TPM opens: nothing gives the interface its key until the
+/// installer that seals the vault is built, so the tunnel does not come up.
+/// A claim is about a network where its id names it --
+/// `services:resolver/vpn`, `firewall:closed/vpn->lan`,
+/// `apps:closed/board/from/vpn`.
+fn sealed_tunnels(config: &Config, claims: Vec<Expectation>) -> Vec<Expectation> {
+    let sealed = config
+        .vault
+        .as_ref()
+        .is_some_and(|vault| !vault.value.unlock.value.opens_at_boot());
+    if !sealed || config.wireguard.is_empty() {
+        return claims;
+    }
+    let tunnels: Vec<&str> = config
+        .networks
+        .iter()
+        .filter(|network| config.is_tunnel(network))
+        .map(|network| network.name.value.as_str())
+        .collect();
+    claims
+        .into_iter()
+        .map(|mut claim| {
+            let about_one = claim
+                .id
+                .split(['/', ':'])
+                .flat_map(|part| part.split("->"))
+                .any(|named| tunnels.contains(&named));
+            let unbuilt = matches!(claim.check, Check::Unbuilt { .. });
+            if (claim.id.starts_with("wireguard:") || about_one) && !unbuilt {
+                claim.check = Check::Unbuilt {
+                    why: SEALED_TUNNEL.to_owned(),
+                    claim: Box::new(claim.check),
+                };
+            }
+            claim
+        })
+        .collect()
 }
 
 /// That the machine runs with the ID `atomos-init` kept on the ESP it booted

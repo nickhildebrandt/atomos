@@ -1686,3 +1686,40 @@ d. **All of them**, as the Kernel Self-Protection Project writes it.
 already. `pti=on` and `nosmt` pay every second, in speed and in threads,
 for attacks that need code on the machine first; `warn_limit=1` would make
 a machine with a chatty driver unusable.
+
+## Q-268 — What a machine that serves a network and has no way out resolves
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-10-23 |
+| **Area** | §11b, [dnsmasq](modules/dnsmasq.md), round 14's pairwise variants ([the variants](build/modules.md#the-configurations-variants)) |
+| **Status** | open — the claims are asked as below; the check is unchanged |
+
+A machine that serves a network runs its resolver there, and the check
+refuses one without a `dns` block: the resolvers it forwards to are the
+operator's to name. A machine with no way out -- no network marked
+`public`, which is the one its default route is on -- reaches no resolver on
+the internet: the ones it names are written down and never asked. A pairwise
+variant found it, booted: a network-booted machine serving `lan` and nothing
+else, its resolvers 9.9.9.9 and 149.112.112.112, every claim that asks the
+world failing.
+
+The claims now ask the world only where the machine has a way to it, as the
+clock's always did (`time::reached`): through the network marked public, or
+on a network of its own whose addresses hold the resolver's. What is left is
+the configuration: it has to name resolvers nothing uses, and the machine's
+clients get an answer for its own names and a failure for every other.
+
+a. **As built**: the `dns` block demanded wherever a network is served, its
+   resolvers unasked where nothing reaches them.
+b. **Refused**: resolvers no network reaches are a contradiction (§11b), and
+   a machine with no way out serves its networks without a `dns` block --
+   its own names answered, everything else refused at once, rather than
+   after a forwarding that times out.
+c. **A warning**, `resolvers-unreachable`: the block as it is, said once at
+   build time.
+
+**My recommendation: b.** An isolated network -- a lab, a plant floor, a
+machine room -- is a thing people build on purpose, and a resolver that
+answers its own names and says no to the rest at once is what it wants; a
+field that has to be written and is never used is the kind §11b removes.

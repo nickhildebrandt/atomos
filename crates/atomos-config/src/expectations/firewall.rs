@@ -105,8 +105,12 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
 /// in its own protocol, as `WireGuard`'s, is to a scanner a port that is
 /// closed.
 fn answering(config: &Config) -> Vec<Expectation> {
+    use crate::openings::Of;
     let openings = crate::openings::openings(config);
     let forwards = crate::openings::forwards(config);
+    // Caddy, where it is not built yet -- given the internal CA from a vault
+    // nothing opens at boot -- answers on none of the ports opened for it.
+    let caddy = super::sites::unbuilt(config).is_none();
     config
         .hosts_networks()
         .map(|network| {
@@ -114,7 +118,8 @@ fn answering(config: &Config) -> Vec<Expectation> {
             let mut ports: Vec<Port> = openings
                 .iter()
                 .filter(|opening| &opening.from == name)
-                .filter(|opening| !matches!(opening.of, crate::openings::Of::WireGuard(_)))
+                .filter(|opening| !matches!(opening.of, Of::WireGuard(_)))
+                .filter(|opening| caddy || !matches!(opening.of, Of::Site | Of::Acme))
                 .map(|opening| Port {
                     protocol: opening.protocol,
                     number: opening.port,
