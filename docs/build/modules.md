@@ -169,7 +169,11 @@ networks' secrets are in a vault a TPM opens, which the installer seals and is
 not built. The first boots found what building in process cannot: an app whose
 program no package brought, which the build now refuses, a domain kept by a
 program the image did not have where the vault waits for the installer, and a
-claim that could not find the far end of a PPPoE session.
+claim that could not find the far end of a PPPoE session. Booted with every
+disturbance, as the long tier boots them, they found a site of Let's Encrypt's
+on a machine that keeps nothing validated at the address its session had
+before a reset: the test world's ACME server is now told where the machine is
+as soon as it has dialed again.
 
 ## Breakers
 
