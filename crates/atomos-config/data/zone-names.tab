@@ -2,7 +2,7 @@
 # country owns -- Etc/*, UTC, the old fixed-offset ones -- and the names it
 # keeps as links to others, such as Europe/Kiev. Every Z and L line of
 # tzdata.zi, less zone.tab's zones; one name per line.
-# version 2026c
+# version 2026e
 Africa/Asmera
 Africa/Timbuktu
 America/Argentina/ComodRivadavia
