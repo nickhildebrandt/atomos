@@ -273,9 +273,11 @@ pub(crate) fn move_mount(from: &Path, to: &Path) -> io::Result<()> {
     raw::mount(&from, to, "", libc::MS_MOVE, "")
 }
 
-/// How `ioctl`'s request argument is declared by glibc, which the init is
-/// linked against (decision 0039).
-type IoctlRequest = libc::c_ulong;
+/// How `ioctl`'s request argument is declared by the C library the init is
+/// linked against: glibc's `unsigned long` for the build that ships (decision
+/// 0039), musl's `int` for one built against musl -- as `libc` declares it for
+/// each, so that the init compiles against either.
+type IoctlRequest = libc::Ioctl;
 
 /// The flag that tells `finit_module` the file is compressed.
 ///
