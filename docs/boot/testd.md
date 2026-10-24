@@ -507,9 +507,11 @@ address on a network it reaches through a provider: a session dialed again
 after a disturbance is handed the next address, as a provider's are, and
 `atomos test` reads which from the provider it stands up. From then on the
 world asks the machine there, the record the machine keeps with its domain's
-provider is held to it, and each device that joins from the internet sends to
+provider is held to it, each device that joins from the internet sends to
 it — as a device that reaches the machine by its name must look the name up
-again (see [`wireguard`](../modules/wireguard.md#pitfalls)). It says
+again (see [`wireguard`](../modules/wireguard.md#pitfalls)) — and the world's
+ACME server validates the machine's sites there, as a site of Let's Encrypt's
+on a machine that keeps nothing asks for its certificate again after a reset. It says
 `TESTD probed at external 203.0.113.3`, or after a tab why it could not.
 
 **`gone dhcp`** and **`back dhcp`**, to the prober, take away the DHCP

@@ -1827,8 +1827,9 @@ impl Prober {
     /// The machine at `address` on `network` from now on: a session dialed
     /// again is handed the next address, as a provider's are. The world asks
     /// it there; on the public network the provider's record is held to it,
-    /// and each device that joins from the internet sends to it, as a device
-    /// that reaches the machine by its name looks the name up again.
+    /// each device that joins from the internet sends to it, as a device that
+    /// reaches the machine by its name looks the name up again, and Let's
+    /// Encrypt's stand-in validates its sites there.
     fn moved(&mut self, network: &str, address: Ipv4Addr) -> Result<(), String> {
         let side = self
             .sides
@@ -1869,6 +1870,28 @@ impl Prober {
                     &stood.endpoint,
                 ])?;
             }
+        }
+        // Let's Encrypt's stand-in validates a site at the address its own
+        // resolver gives the site's name -- the machine's when the prober
+        // first stood: a certificate asked for again after a session dialed
+        // again is validated where the machine is now.
+        if self.acme_root.is_some()
+            && let Some((namespace, _)) = self.way_out()
+        {
+            run(&[
+                "ip",
+                "netns",
+                "exec",
+                &namespace,
+                "curl",
+                "--silent",
+                "--fail",
+                "--max-time",
+                "5",
+                "--data",
+                &format!("{{\"ip\":\"{address}\"}}"),
+                "http://127.0.0.53:8055/set-default-ipv4",
+            ])?;
         }
         Ok(())
     }

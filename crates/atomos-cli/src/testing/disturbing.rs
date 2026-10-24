@@ -211,6 +211,13 @@ fn once(
 ) -> Result<Disturbed> {
     let image = &mut *machines.image;
     let from = image.said().len();
+    // Where each session is now, which one dialed again after the
+    // disturbance is not.
+    let before: Vec<_> = machines
+        .dialed
+        .iter()
+        .map(|(_, provider)| provider.machine_at())
+        .collect();
     match what {
         Disturbance::Cables => {
             for card in 0..machines.cards {
@@ -223,26 +230,7 @@ fn once(
             image.tell("ask")?;
         }
         Disturbance::Provider => {
-            for (_, provider) in machines.dialed {
-                provider.hang_up();
-                provider.go_silent();
-            }
-            std::thread::sleep(DEAD);
-            for (_, provider) in machines.dialed {
-                provider.speak_again();
-            }
-            // Its round once it has dialed again: a session that takes the
-            // round's whole settling to come up would have its claims asked
-            // before it.
-            let started = std::time::Instant::now();
-            while machines
-                .dialed
-                .iter()
-                .any(|(_, provider)| provider.machine_at().is_none())
-                && started.elapsed() < RECOVERING
-            {
-                std::thread::sleep(Duration::from_secs(1));
-            }
+            hung_up(machines.dialed);
             image.tell("ask")?;
         }
         Disturbance::Air => {
@@ -278,6 +266,13 @@ fn once(
             image.tell("reboot")?;
         }
     }
+    told_early(
+        what,
+        image,
+        machines.prober.as_deref_mut(),
+        machines.dialed,
+        &before,
+    )?;
     // Its round: asked for after the cables, and the first round of a boot
     // after a reset or a reboot -- each ending in its summary.
     let said = image.until("every claim answered again", RECOVERING, |said| {
@@ -348,6 +343,66 @@ fn aired(image: &mut Running, on: bool) -> Result<()> {
         .and_then(|after| after.strip_prefix('\t'))
     {
         anyhow::bail!("its access points could not be put {word} the air: {why}");
+    }
+    Ok(())
+}
+
+/// Every provider the machine dials hung up, its line dead a while, and
+/// back -- until the machine has dialed again: its round once it has, as a
+/// session that takes the round's whole settling to come up would have its
+/// claims asked before it.
+fn hung_up(dialed: &[(&str, &atomos_pppoe::Concentrator)]) {
+    for (_, provider) in dialed {
+        provider.hang_up();
+        provider.go_silent();
+    }
+    std::thread::sleep(DEAD);
+    for (_, provider) in dialed {
+        provider.speak_again();
+    }
+    let started = std::time::Instant::now();
+    while dialed
+        .iter()
+        .any(|(_, provider)| provider.machine_at().is_none())
+        && started.elapsed() < RECOVERING
+    {
+        std::thread::sleep(Duration::from_secs(1));
+    }
+}
+
+/// The prober told where the machine is as soon as a session dialed again
+/// after `what` is up, rather than after the machine's round: what the
+/// machine asks itself may need the world to have found it there -- a site of
+/// Let's Encrypt's, validated at the address its certificate is asked for
+/// from. Waited for as its console is, every session at another address than
+/// `before`: a vault that asks for its passphrase there is answered while it
+/// is waited for. One that does not come up is told after the round.
+fn told_early(
+    what: Disturbance,
+    image: &mut Running,
+    prober: Option<&mut Running>,
+    dialed: &[(&str, &atomos_pppoe::Concentrator)],
+    before: &[Option<std::net::Ipv4Addr>],
+) -> Result<()> {
+    let Some(prober) = prober else {
+        return Ok(());
+    };
+    let redials = matches!(
+        what,
+        Disturbance::Provider | Disturbance::Reset | Disturbance::Reboot
+    );
+    let up_again = |_: &str| {
+        dialed
+            .iter()
+            .zip(before)
+            .all(|((_, provider), was)| provider.machine_at().is_some_and(|at| Some(at) != *was))
+    };
+    if redials
+        && image
+            .until("its sessions dialed again", RECOVERING, up_again)
+            .is_ok()
+    {
+        told_where(prober, dialed)?;
     }
     Ok(())
 }
