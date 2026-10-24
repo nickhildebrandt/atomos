@@ -110,16 +110,26 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
 }
 
 /// Why Caddy cannot serve the sites yet, where it cannot: the internal CA's
-/// root is in the vault, and a vault a TPM opens is not opened at boot.
+/// root is in the vault, and a vault a TPM opens is not opened at boot; and
+/// what Let's Encrypt gives it is kept on the first pool, which on an
+/// installation the installer makes -- Caddy starts once it is mounted.
 pub(super) fn unbuilt(config: &Config) -> Option<&'static str> {
-    config
+    if config
         .vault
         .as_ref()
         .is_some_and(|vault| !vault.value.unlock.value.opens_at_boot())
-        .then_some(
+    {
+        return Some(
             "Caddy is given the internal CA from the vault, which a TPM opens, and the \
              installer that seals it to the machine is not built",
-        )
+        );
+    }
+    (config.target_or_default() == crate::schema::Target::Installation
+        && config.sites_pool().is_some())
+    .then_some(
+        "Caddy keeps what Let's Encrypt gives it on the first pool, which the installer \
+         makes, and the installer is not built",
+    )
 }
 
 /// A request for `/` of `name`, over TLS to Caddy, and the lines of the

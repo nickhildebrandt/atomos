@@ -177,7 +177,10 @@ and three milliseconds for each new connection
 `openssl` is on every machine: `ca-certificates` depends on it, which the
 clock's NTS needs ([`time`](time.md)). Where the vault opens by the TPM, which
 the installer seals and is not built, the claims about Caddy serving are said
-to be not built rather than failed.
+to be not built rather than failed -- and so on an installation whose sites of
+Let's Encrypt's keep their certificates on the first pool, which the installer
+makes: Caddy starts once it is mounted. Its ports are then not asked to answer
+in `firewall:answers`.
 
 The module's tests, `crates/atomos-modules/tests/caddy.rs`:
 

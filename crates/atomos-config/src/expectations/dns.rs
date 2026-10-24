@@ -48,7 +48,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     let world = dns
         .upstream
         .iter()
-        .any(|resolver| reaches(config, &resolver.value));
+        .any(|resolver| has_a_way_to(config, &resolver.value));
     for resolver in &dns.upstream {
         let address = &resolver.value;
         let origin = Origin::declared("dns.upstream", resolver.defined.line());
@@ -68,7 +68,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         // this machine can use. Level four, from the network, because "can
         // this machine reach that resolver" is a question about the machine's
         // own network and not about the one the build ran on.
-        if !reaches(config, address) {
+        if !has_a_way_to(config, address) {
             continue;
         }
         out.push(Expectation {
@@ -185,16 +185,15 @@ fn of_the_world(dns: &crate::schema::Dns, block: Origin) -> Vec<Expectation> {
     out
 }
 
-/// Whether this machine has a way to `resolver`, as it has to a time server
-/// ([`super::time::reached`]): the network it marks public carries its
-/// default route, to the internet; a network it has an address of its own on
-/// holds that address's neighbours. A network it joins and does not mark
-/// public carries no default route.
-fn reaches(config: &Config, resolver: &str) -> bool {
+/// Whether this machine has a way to the resolver at `address`: the network it marks public carries its default route, to the
+/// internet -- and the world's resolvers, which a name is asked of; a network
+/// it has an address of its own on holds that address's neighbours. A
+/// network it joins and does not mark public carries no default route.
+fn has_a_way_to(config: &Config, address: &str) -> bool {
     use crate::schema::networks::{mask, parse_cidr, parse_octets};
     let on = |network: &crate::schema::Network| {
         let (Some((own, prefix)), Some(asked)) =
-            (parse_cidr(&network.address.value), parse_octets(resolver))
+            (parse_cidr(&network.address.value), parse_octets(address))
         else {
             return false;
         };

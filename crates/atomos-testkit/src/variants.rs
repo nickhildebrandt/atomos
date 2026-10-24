@@ -105,6 +105,9 @@ struct Draft {
     drivers: BTreeSet<&'static str>,
     /// What a level installs: the program it runs, or the packages' level's.
     packages: BTreeSet<&'static str>,
+    /// The subvolumes, with no mount, an app keeps its state on: on the
+    /// first pool, where there is one.
+    kept: BTreeSet<&'static str>,
     routes: Vec<String>,
     acknowledge: Vec<String>,
     /// How the vault opens, where something needs it to.
@@ -160,6 +163,19 @@ impl Draft {
         if self.secrets || (pooled && has(&self.top, "ssh:")) {
             self.top
                 .push(format!("vault:\n  unlock: {}\n", self.unlock));
+        }
+        // A subvolume the state is kept on, which an app names, the pool's
+        // last: the storage block ends with its subvolumes.
+        for subvolume in &self.kept {
+            if let Some(block) = self
+                .top
+                .iter_mut()
+                .find(|block| block.starts_with("storage:"))
+            {
+                block.push_str("        - name: ");
+                block.push_str(subvolume);
+                block.push('\n');
+            }
         }
         if pooled && has(&self.top, "target: vm") {
             self.top.push("vm:\n  pools:\n    data: 8GiB\n".to_owned());
@@ -405,6 +421,14 @@ const FACTORS: &[Factor] = &[
                 d.packages.insert("busybox");
                 d.needs.insert("lan");
             }),
+            ("with state", |d| {
+                d.apps.push(
+                    "  - name: keeper\n    description: Keeps what it learns\n    command: \
+                     /usr/bin/sleep infinity\n    isolated: false\n    subvolume: keeper\n"
+                        .into(),
+                );
+                d.kept.insert("keeper");
+            }),
         ],
     },
     Factor {
@@ -428,6 +452,16 @@ const FACTORS: &[Factor] = &[
                         .into(),
                 );
             }),
+            ("a container on a port", |d| {
+                d.networks
+                    .push("  - name: pods\n    role: provider\n    address: 10.88.0.1/24\n".into());
+                d.containers.push(
+                    "  - name: echo\n    image: docker.io/traefik/whoami:v1\n    network: pods\n    \
+                     port: 80\n    proxied: false\n    reachable_from: [lan]\n"
+                        .into(),
+                );
+                d.needs.insert("lan");
+            }),
         ],
     },
     Factor {
@@ -438,6 +472,18 @@ const FACTORS: &[Factor] = &[
                 d.top
                     .push("postgres:\n  databases:\n    - name: notes\n".into());
                 d.databases = true;
+            }),
+            ("used by an app", |d| {
+                d.top
+                    .push("postgres:\n  databases:\n    - name: notes\n".into());
+                d.databases = true;
+                d.users.push("  - name: reader\n    service: true\n".into());
+                d.apps.push(
+                    "  - name: notes-reader\n    description: Reads the notes\n    command: \
+                     /usr/bin/sleep infinity\n    isolated: true\n    user: reader\n    \
+                     databases:\n      - name: notes\n        access: read\n"
+                        .into(),
+                );
             }),
         ],
     },
@@ -507,6 +553,26 @@ const FACTORS: &[Factor] = &[
                 d.packages.insert("busybox");
                 d.needs.insert("lan");
                 // The internal CA's root, which the vault holds.
+                d.secrets = true;
+            }),
+            ("a public site", |d| {
+                d.top.push("domain: office.example.com\n".into());
+                d.apps.push(
+                    "  - name: intranet\n    description: The office's pages\n    command: \
+                     /usr/bin/busybox httpd -f -p 8090 -h /srv\n    isolated: false\n    port: \
+                     8090\n    reachable_from: [lan]\n    certificate: public\n"
+                        .into(),
+                );
+                d.top.push("exposure:\n  apps: [intranet]\n".into());
+                d.acknowledge.push(
+                    "  - warning: public-site\n    because: the office's shop is on the internet\n"
+                        .into(),
+                );
+                d.packages.insert("busybox");
+                // Reached from the internet, through the public network, and
+                // from its own.
+                d.needs.insert("lan");
+                d.needs.insert("wan");
                 d.secrets = true;
             }),
         ],
@@ -593,7 +659,7 @@ pub const NOT_VARIED: &[(&str, &str)] = &[
     ("bonds", "the settings' and the router's acceptance test's"),
     (
         "exposure",
-        "what a site is reached from beyond the machine: the sites' tests'",
+        "brought by the sites' factor, with a public site",
     ),
     (
         "mounts",
@@ -675,6 +741,35 @@ const APART: &[Apart] = &[
         pair: [("target", "network_boot"), ("vault", "hypervisor")],
         with: A_SECRET,
         says: "the vault opens by hypervisor, which a target of network_boot cannot",
+    },
+    // An app's state is kept on a subvolume of a pool.
+    Apart {
+        pair: [("storage", "none"), ("apps", "with state")],
+        with: &[],
+        says: "keeps its state on a subvolume nobody declares",
+    },
+    Apart {
+        pair: [("target", "network_boot"), ("apps", "with state")],
+        with: &[],
+        says: "keeps state on a machine that keeps nothing between boots",
+    },
+    // Caddy answers on 80 for the sites, where a container's port would be
+    // forwarded.
+    Apart {
+        pair: [
+            ("containers and pods", "a container on a port"),
+            ("domain and sites", "a site"),
+        ],
+        with: &[],
+        says: "where Caddy answers on it for the sites",
+    },
+    Apart {
+        pair: [
+            ("containers and pods", "a container on a port"),
+            ("domain and sites", "a public site"),
+        ],
+        with: &[],
+        says: "where Caddy answers on it for the sites",
     },
     // Which follows from the first and the one before: a hypervisor is a
     // virtual machine's, which has one disk.

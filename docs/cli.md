@@ -856,8 +856,10 @@ looks through what the machine said for plaintext (round 14's security scan)
 and answers the claim every image with a network makes, `traffic:encrypted`:
 
 - **What it answers on its own ports** is what each is: SSH on 22, TLS on
-  443 — a refusal is a TLS record too — and on 80 a redirect. The resolver,
-  DHCP and the clock are exempt by protocol. An operator's own port opened as
+  443 — a refusal is a TLS record too — and on 80 a redirect, or the token an
+  ACME server asked a site of Let's Encrypt's for at
+  `/.well-known/acme-challenge/`, which that protocol carries over HTTP. The
+  resolver, DHCP and the clock are exempt by protocol. An operator's own port opened as
   it is (`proxied: false`) speaks the operator's protocol, which the build
   warned of.
 - **What it opens itself** is TLS or SSH, or DNS, DHCP and NTP; a WireGuard

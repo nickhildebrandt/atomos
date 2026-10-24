@@ -103,33 +103,34 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
 
 /// The time servers this machine keeps time from, where it has a way to
 /// them: for atomos's own, on the internet, the network it marks public; for
-/// those its configuration names, any network it has. None on a machine with
-/// no network, or with atomos's servers and no way out: a network it joins
-/// but does not mark public carries no default route.
+/// those its configuration names, an address on any network it has, and a
+/// name through the network it marks public too -- a name is asked of the
+/// world's resolvers, which only that network reaches. None on a machine with
+/// a way to none: a network it joins but does not mark public carries no
+/// default route.
 pub(crate) fn reached(config: &Config) -> Option<Vec<&str>> {
-    let reaches = if config.time.is_some() {
-        // The servers its configuration names may be on any network it has.
-        !config.networks.is_empty()
-    } else {
-        // atomos's own are on the internet, which a machine reaches through
-        // the network it marks public: the one its default route is on.
-        config
-            .networks
+    let public = config
+        .networks
+        .iter()
+        .any(|network| network.marked_public().is_some());
+    let reached: Vec<&str> = match &config.time {
+        None if public => crate::schema::time::SERVERS.to_vec(),
+        None => Vec::new(),
+        Some(time) => time
+            .value
+            .servers
             .iter()
-            .any(|network| network.marked_public().is_some())
+            .map(|server| server.value.as_str())
+            .filter(|server| {
+                if crate::schema::networks::parse_octets(server).is_some() {
+                    !config.networks.is_empty()
+                } else {
+                    public
+                }
+            })
+            .collect(),
     };
-    reaches.then(|| {
-        config.time.as_ref().map_or_else(
-            || crate::schema::time::SERVERS.to_vec(),
-            |time| {
-                time.value
-                    .servers
-                    .iter()
-                    .map(|server| server.value.as_str())
-                    .collect()
-            },
-        )
-    })
+    (!reached.is_empty()).then_some(reached)
 }
 
 /// Where the clock comes from, and how its servers prove who they are:

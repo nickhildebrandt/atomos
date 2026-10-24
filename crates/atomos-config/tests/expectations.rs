@@ -815,6 +815,15 @@ fn a_machine_with_a_way_to_its_servers_follows_one() {
         .find(|claim| claim.id == "time:synchronised")
         .expect("servers it names are on a network it has");
     assert_eq!(synchronised.origin.line, Some(10));
+    // A name, though, is asked of the world's resolvers, which only the
+    // network marked public reaches: on a machine with none, the clock it
+    // names is claimed of nobody.
+    let by_name = derive(&config(&format!(
+        "{}time:\n  servers: [clock.example.net]\n",
+        "name: gw\nnetworks:\n  - name: lan\n    role: provider\n    vlan: 10\n    \
+         address: 192.168.10.1/24\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n"
+    )));
+    assert!(!by_name.iter().any(|claim| claim.id == "time:synchronised"));
 
     // Over plain NTP, following any of them is what is claimed.
     let plain = derive(&config(
@@ -1755,21 +1764,34 @@ fn an_installation_s_pool_is_the_installer_s_to_make_and_its_claims_say_so() {
               subvolumes:
                 - name: srv
                   mount: /srv
+                - name: keeper
         postgres:
           databases:
             - name: notes
+        apps:
+          - name: keeper
+            description: Keeps what it learns
+            command: /usr/bin/sleep infinity
+            isolated: false
+            subvolume: keeper
     "};
     let claims = derive(&config(source));
     let pooled: Vec<&atomos_config::expectations::Expectation> = claims
         .iter()
         .filter(|claim| {
-            ["storage:", "journal:kept", "postgres:"]
-                .iter()
-                .any(|start| claim.id.starts_with(start))
+            [
+                "storage:",
+                "journal:kept",
+                "postgres:",
+                "apps:running/keeper",
+                "apps:state/keeper",
+            ]
+            .iter()
+            .any(|start| claim.id.starts_with(start))
                 || claim.id == "hardening:running/atomos-postgresql.service"
         })
         .collect();
-    assert!(pooled.len() >= 9, "{pooled:?}");
+    assert!(pooled.len() >= 11, "{pooled:?}");
     for claim in &pooled {
         assert!(
             matches!(&claim.check, Check::Unbuilt { why, .. } if why.contains("installer")),
@@ -1784,7 +1806,9 @@ fn an_installation_s_pool_is_the_installer_s_to_make_and_its_claims_say_so() {
     )));
     assert!(
         vm.iter()
-            .filter(|claim| claim.id.starts_with("storage:") || claim.id.starts_with("postgres:"))
+            .filter(|claim| ["storage:", "postgres:", "apps:"]
+                .iter()
+                .any(|start| claim.id.starts_with(start)))
             .all(|claim| !matches!(claim.check, Check::Unbuilt { .. }))
     );
 }
@@ -4467,7 +4491,7 @@ fn a_service_s_state_is_claimed_where_systemd_keeps_it() {
         derive(&config(source))
             .into_iter()
             .find(|e| e.id == "apps:state/metrics")
-            .map(|claim| claim.check)
+            .map(|claim| inside(&claim.check).clone())
             .expect("a state claim")
     };
     let made_up = state_of(&format!(

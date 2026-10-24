@@ -10,6 +10,10 @@
 use std::collections::BTreeMap;
 use std::net::Ipv4Addr;
 
+/// How an ACME server asks a site of Let's Encrypt's for its token, over
+/// HTTP on 80 (RFC 8555, 8.3).
+const CHALLENGED: &[u8] = b"GET /.well-known/acme-challenge/";
+
 /// How much of each frame QEMU keeps: the headers, and the first bytes of
 /// what a frame carries -- enough to tell a TLS record, an SSH banner and an
 /// HTTP status line apart.
@@ -235,6 +239,7 @@ pub(crate) fn findings(capture: &Capture, machine: &[[u8; 6]]) -> Vec<String> {
                 opened_by: packet.source,
                 opened_at: packet.at,
                 first_said: None,
+                asked: None,
             });
         if packet.opens {
             flow.opened_by = packet.source;
@@ -247,6 +252,9 @@ pub(crate) fn findings(capture: &Capture, machine: &[[u8; 6]]) -> Vec<String> {
         {
             flow.first_said = Some((packet.source, packet.payload.clone()));
         }
+        if !ours(packet) && !packet.payload.is_empty() && flow.asked.is_none() {
+            flow.asked = Some(packet.payload.clone());
+        }
     }
     let mut out: Vec<String> = Vec::new();
     for ((protocol, ends), flow) in &flows {
@@ -258,8 +266,12 @@ pub(crate) fn findings(capture: &Capture, machine: &[[u8; 6]]) -> Vec<String> {
         if !answering && masqueraded(&capture.packets, *protocol, (*end, peer), flow, &ours) {
             continue;
         }
-        if let Some(why) = judged(*protocol, answering, (*end, peer), said)
-            && !out.contains(&why)
+        if let Some(why) = judged(
+            *protocol,
+            answering,
+            (*end, peer),
+            (said, flow.asked.as_deref()),
+        ) && !out.contains(&why)
         {
             out.push(why);
         }
@@ -277,6 +289,8 @@ struct Conversation {
     opened_at: f64,
     /// What the machine's end said first, and which end that is.
     first_said: Option<((Ipv4Addr, u16), Vec<u8>)>,
+    /// What the other end said first.
+    asked: Option<Vec<u8>>,
 }
 
 /// Whether a conversation the machine opened from `from` to `to` is a
@@ -301,12 +315,12 @@ fn masqueraded(
 
 /// Why what the machine said first in a conversation, at `end` to `peer`,
 /// is plaintext it should not have sent -- `answering` where the other end
-/// opened it -- or nothing.
+/// opened it, having `asked` what it said first -- or nothing.
 fn judged(
     protocol: Transport,
     answering: bool,
     (end, peer): ((Ipv4Addr, u16), (Ipv4Addr, u16)),
-    said: &[u8],
+    (said, asked): (&[u8], Option<&[u8]>),
 ) -> Option<String> {
     // A TLS record of any kind: a handshake, an alert -- a server refusing
     // what an auditor offers it says so in one -- a change of cipher spec,
@@ -339,8 +353,15 @@ fn judged(
             22 => ssh,
             443 => tls,
             // The sites' redirect to 443: plaintext by protocol, and nothing
-            // but where to go.
-            80 => said.starts_with(b"HTTP/1.1 30") || said.starts_with(b"HTTP/1.0 30"),
+            // but where to go. And an ACME server's challenge of a site of
+            // Let's Encrypt's, answered there as the protocol has it
+            // (RFC 8555, 8.3): the token the server asked about, which is no
+            // secret.
+            80 => {
+                said.starts_with(b"HTTP/1.1 30")
+                    || said.starts_with(b"HTTP/1.0 30")
+                    || asked.is_some_and(|asked| asked.starts_with(CHALLENGED))
+            }
             // The resolver over TCP, exempt by protocol; and an operator's
             // own port, opened as it is: the operator's protocol, which the
             // build warned of.
@@ -552,6 +573,41 @@ mod tests {
             ["tcp/443 answered 192.168.10.131 in the clear: HTTP/1.1 400 Bad Request"]
         );
         assert_eq!(answered(22, b"hello\n").len(), 1);
+        // On 80, a page answered to an ACME server's challenge -- the token,
+        // over HTTP as the protocol has it -- and to nothing else.
+        let to = |asked: &[u8]| {
+            found(&[
+                frame(
+                    CLIENT,
+                    Transport::Tcp,
+                    ((LAPTOP, 40000), (OFFICE, 80)),
+                    true,
+                    b"",
+                ),
+                frame(
+                    CLIENT,
+                    Transport::Tcp,
+                    ((LAPTOP, 40000), (OFFICE, 80)),
+                    false,
+                    asked,
+                ),
+                frame(
+                    MACHINE,
+                    Transport::Tcp,
+                    ((OFFICE, 80), (LAPTOP, 40000)),
+                    false,
+                    b"HTTP/1.1 200 OK\r\n",
+                ),
+            ])
+        };
+        assert_eq!(
+            to(b"GET /.well-known/acme-challenge/LoqXcYV8q5ONbJQxbmR7SCTNo3tiAXDfowyjxAjEuX0 HTTP/1.1\r\n"),
+            Vec::<String>::new()
+        );
+        assert_eq!(
+            to(b"GET /wiki HTTP/1.1\r\n"),
+            ["tcp/80 answered 192.168.10.131 in the clear: HTTP/1.1 200 OK"]
+        );
     }
 
     #[test]

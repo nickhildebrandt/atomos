@@ -979,11 +979,12 @@ pub fn derive(config: &Config) -> Vec<Expectation> {
 const UNMADE_POOL: &str = "the pool is the installer's to make, and the installer is not built";
 
 /// Every claim a pool declares -- its own, the journal's and the vault's
-/// runtime half kept on it, the sites' certificates -- and PostgreSQL's and
-/// its unit's, which keeps its databases on the first pool and starts once it
-/// is mounted, said to be not built where it does not hold, on an installation:
-/// the installer makes and encrypts the pools, and is not built
-/// (`unbuilt-storage-pools`).
+/// runtime half kept on it, the sites' certificates, an app's state -- and
+/// those of what starts only once its subvolume is mounted -- PostgreSQL and
+/// its unit, which keeps its databases on the first pool, and an app that
+/// keeps its state on one -- said to be not built where it does not hold, on
+/// an installation: the installer makes and encrypts the pools, and is not
+/// built (`unbuilt-storage-pools`).
 fn unmade_pools(config: &Config, claims: Vec<Expectation>) -> Vec<Expectation> {
     // A machine with no pool keeps what it has in memory, which is built.
     let pooled = config
@@ -994,11 +995,26 @@ fn unmade_pools(config: &Config, claims: Vec<Expectation>) -> Vec<Expectation> {
         return claims;
     }
     let databases = config.postgres_pool().is_some();
+    let kept: Vec<&str> = config
+        .apps
+        .iter()
+        .filter(|app| app.subvolume.is_some())
+        .map(|app| app.name.value.as_str())
+        .collect();
     claims
         .into_iter()
         .map(|mut claim| {
             let unbuilt = matches!(claim.check, Check::Unbuilt { .. });
+            // An app's claims name it after their kind: `apps:running/keeper`.
+            let an_app_kept = claim.id.starts_with("apps:")
+                && claim
+                    .id
+                    .split('/')
+                    .nth(1)
+                    .is_some_and(|name| kept.contains(&name));
             let on_the_pool = claim.origin.field.starts_with("storage.pools")
+                || claim.origin.field == "apps.subvolume"
+                || an_app_kept
                 || (databases
                     && (claim.id.starts_with("postgres:") || claim.id.ends_with(postgres::SERVER)));
             if on_the_pool && !unbuilt {
