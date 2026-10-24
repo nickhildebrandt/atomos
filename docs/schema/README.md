@@ -347,9 +347,7 @@ the other might.
 
 A VM with no pools is a disk with only the ESP — stateless, for a pipeline runner
 that is thrown away — and **repeats its first-boot work every time**; with a pool
-it has somewhere to remember it (Q-071) — though the unit that would record it
-is not built yet, and every acceptance test excuses `first_boot:runs_once` by
-name. Both are printed when the
+it has somewhere to remember it (Q-071). Both are printed when the
 machine is built. Its console is the serial line, where a pipeline reads it, and
 it carries no firmware blobs, because virtual hardware needs none.
 
@@ -494,9 +492,9 @@ rather than shown: `web_apps`. It arrives with its phase, and its examples
 arrive with it — held to the same rule, that an example which does not
 validate fails the build.
 
-The **WireGuard** block is checked as it will be built, and what of it is not
-built yet is refused ([below](#wireguard-joins-a-network-it-never-makes-one)).
-What it is, is settled — WireGuard joins a network and never creates one
+The **WireGuard** block is built
+([below](#wireguard-joins-a-network-it-never-makes-one)). What it is, is
+settled — WireGuard joins a network and never creates one
 (Q-017) — and so is how it is written
 ([Q-132](../planning/decided.md#q-132--how-wireguard-and-the-exposure-block-are-written)).
 
@@ -1560,9 +1558,8 @@ expression: `reachable_from` on the service — and it answers one question only
 there is a contradiction, not a shortcut to exposing the service outward.
 Whether anything outside reaches this machine at all is one decision for the
 whole machine, in one place, precisely so that it cannot be assembled by hand
-out of parts that each look harmless. That block is not written yet
-([Q-018](../QUESTIONS.md)); until it is, the check refuses rather than quietly
-honours.
+out of parts that each look harmless: the
+[`exposure`](#what-the-internet-reaches) block (Q-018, Q-132).
 
 ## Pools decide what the first boot remembers
 
@@ -1570,10 +1567,10 @@ Whether anything a machine writes outlives a boot is **a property of the
 configuration, not of how it is delivered** (Q-063, Q-114): a configuration
 with a pool is persistent, and one without is **stateless** — an installation,
 a virtual machine and a network-booted machine alike. A persistent machine
-is to record that first-boot work already happened, on its pool — the unit that
-records it is not built yet, and `first_boot:runs_once` says so on every
-machine booted today; a stateless one has nowhere to, so the work runs every
-time — which is correct, and why the two cannot be confused. The summary of `validate` and `build` says of a stateless
+keeps on its pool what its services made the first time they started — the
+SSH host key in the vault's runtime half, a database's files — and finds it
+there at every boot after; a stateless one has nowhere to, so that work runs
+every time — which is correct, and why the two cannot be confused. The summary of `validate` and `build` says of a stateless
 image that it is one, among the decisions: a fact, not a warning.
 
 A network-booted system cannot declare storage pools or ship a live installer:

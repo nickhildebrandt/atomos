@@ -186,10 +186,12 @@ settings, because its `external` network is PPPoE (Q-112), and excuses by name
 `networks:public/` and `networks:pppoe_`: each asks about a profile there is
 none of, or what would have come of it. The gateway's other excuses are not
 the networks': `time:answers/`, which needs the served network's address from
-its keyfile; `dns:reaches/` and `dns:answers_for_the_world`, which need a
-network to reach the world through, and the harness gives this machine none;
-`storage:`, for a pool nothing makes yet; and `first_boot:runs_once`, which the
-kiosk excuses too. Every other claim either example derives has to pass.
+its keyfile; and what its resolver and its clock ask of the world —
+`dns:reaches/`, `dns:answers_for_the_world`, `dns:refuses_rebinding`,
+`dns:validates`, `dns:refuses_forgeries` and `time:synchronised` — which need a
+network to reach the world through, and the harness gives this machine none.
+Its pool, which nothing makes yet, says so of its own claims. Every other claim
+either example derives has to pass.
 
 A router and a client boot side by side on **two wires**, each machine bundling
 its two cards into a bond in LACP (Q-116): the router serves two networks over

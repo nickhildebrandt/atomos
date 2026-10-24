@@ -264,10 +264,10 @@ rather than a number that is allowed to be non-zero: the gateway is built
 without its wiring, so its networks have no keyfiles and what would come of
 them — an address, a VLAN, a default route, the PPPoE session, the clock served
 on them — is excused ([the network phase](../planning/the-network-phase.md));
-what the resolver asks of the world needs a network the harness does not give
-it; the pool is one nothing makes yet, the installer's; and nothing runs the
-first boot yet. A failure outside the list fails the test, and so does a line
-in it that stops matching — which is what a gap being closed looks like.
+what the resolver and the clock ask of the world needs a network the harness
+does not give it. The pool, the installer's to make, says so of its own claims.
+A failure outside the list fails the test, and so does a line in it that stops
+matching — which is what a gap being closed looks like.
 
 ## Related
 

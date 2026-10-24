@@ -94,8 +94,8 @@ with a control character, a directory's name with a double quote, a
 credential's name with a slash or a colon or read from a path that is not
 absolute.
 
-Today the `apps` block and the [kiosk](kiosk.md) are the callers of
-`install`. `enable` is called
+The `apps` block, the [kiosk](kiosk.md), [dyndns](dyndns.md) and
+[postgres](postgres.md) are the callers of `install`. `enable` is called
 by [firewall](firewall.md), [ssh](ssh.md), [time](time.md),
 [networkmanager](networkmanager.md) and [dnsmasq](dnsmasq.md) for the units their
 packages ship; `disable` by [apt](apt.md) and [manuals](manuals.md) for timers a

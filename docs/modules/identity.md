@@ -25,7 +25,7 @@ What it decides without a field:
 | Path | What it becomes | Why |
 | --- | --- | --- |
 | `/usr/lib/os-release` | The distribution's file, minus any `IMAGE_ID` line (and its `PRETTY_NAME` when there is a description), plus this build's lines. `ID`, `VERSION_ID` and the URLs are kept | What the distribution said about *itself* is still true, and a tool asking "whose packages am I holding" should still find the answer. `/etc/os-release` is a link to it, so both names say the same |
-| `/etc/atomos/target` | `installation`, `network_boot` or `vm` | The one thing about an image that changes what the **first boot** may assume. Its reader is the first boot, which does not exist yet — the claim about it does |
+| `/etc/atomos/target` | `installation`, `network_boot` or `vm` | The one thing about an image that changes what an installer or an update may assume of the machine. Its readers are those two, which do not exist yet — the claim about it does |
 | `/etc/machine-id` | Empty, mode `0444` | Empty rather than absent: systemd makes an ID for the boot and does not take it for a first boot, which an absent file would be at every start (`machine-id(5)`) |
 | `/var/lib/dbus/machine-id` | A link to `/etc/machine-id`, where something made the file | D-Bus's copy of the same identity, made by a maintainer script inside the build sandbox |
 
@@ -73,7 +73,7 @@ condition — the first-boot wizard among them — do not run, which is meant: a
 image is configured when it is built.
 
 `/etc/atomos/target` goes through [system-file](system-file.md) as a value — a
-single word read by this project's own first boot, with no header. The empty
+single word, for the installer and updates to read, with no header. The empty
 `/etc/machine-id` is the one write here that does not: systemd ships it `0444`,
 and a system file is `0644` with no argument to say otherwise.
 
@@ -90,8 +90,8 @@ delivery (Q-114): a machine with a storage pool has somewhere to remember it and
 does, one without — an installation, a virtual machine or a network-booted
 machine — repeats it at every boot
 ([the schema](../schema/README.md#pools-decide-what-the-first-boot-remembers)).
-The claim about it, `first_boot:runs_once`, is the pools' and on the
-[`storage`](storage.md#tests) page.
+What is kept is on the [`storage`](storage.md#tests) page; no unit records a
+first boot.
 
 The module's own tests (`crates/atomos-modules/tests/identity.rs`) are L1 and
 assert the parts no claim reaches: the distribution's lines are kept, a

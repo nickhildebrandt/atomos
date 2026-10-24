@@ -94,9 +94,10 @@ in the image with the tree below it is something an image cannot hold.
 ## What the build generated
 
 Beside the configuration, a module is handed the public halves of whatever this
-build made for itself — a key pair behind `keys: generate` today, a certificate
-later ([decision 0013](../decisions/0013-generated-key-material.md)). Almost
-every module ignores it.
+build made for itself — a key pair behind `keys: generate`
+([decision 0013](../decisions/0013-generated-key-material.md)). Almost every
+module ignores it; [`users`](../modules/users.md) puts it where SSH reads an
+account's keys.
 
 A module that uses it puts what it took **into the step**, and that is the whole
 reason it arrives when it does: material in a step is material in the step's

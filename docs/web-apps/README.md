@@ -18,8 +18,10 @@ Router 5.4, Nuxt 4.6 (Nitro v2), React 19.3, Angular 22.2, Next.js 16.4,
 Vite 8.3. The frameworks change this area often: an adapter is built against
 its page only after the page is checked again.
 
-The Caddy lines on these pages are suggestions, untested until the reverse
-proxy exists (Q-133) — except Vue Router's documented `try_files {path} /`.
+The Caddy lines on these pages are suggestions, untested — except Vue
+Router's documented `try_files {path} /`: the reverse proxy exists now
+([`caddy`](../modules/caddy.md)), and what a web app adapter writes for it is
+tested with the adapter, which waits for how an app is built (Q-252, Q-253).
 
 Pages: [svelte.md](svelte.md), [sveltekit.md](sveltekit.md), [vue.md](vue.md),
 [nuxt.md](nuxt.md), [react.md](react.md), [angular.md](angular.md),

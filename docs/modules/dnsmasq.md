@@ -259,8 +259,10 @@ nothing reaches; what to do about that is [Q-268](../QUESTIONS.md).
 **Where they stand today.** The QEMU acceptance test
 (`crates/atomos-cli/tests/qemu.rs`) boots
 [the office gateway](../../examples/office-gateway.atomos.yaml) and requires
-the claims about files to pass. `dns:reaches/…`, `dns:answers_for_the_world` and `dns:refuses_rebinding` are listed as
-not built, because the harness boots the machine with no network card. dnsmasq
+the claims about files to pass. `dns:reaches/…`, `dns:answers_for_the_world`,
+`dns:refuses_rebinding`, `dns:validates` and `dns:refuses_forgeries` are listed
+as not built, because the harness boots the machine with no network card — and
+every one of them holds where `atomos test` boots it beside the prober. dnsmasq
 starts — `bind-dynamic` binds a served network's interface when it appears,
 rather than refusing to start without it — and `dns:resolves_through_itself`
 passes: the machine asks itself, on the loopback dnsmasq always answers on, and

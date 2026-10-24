@@ -354,10 +354,10 @@ fn ssh_reaches_declared_networks(path: &str, config: &Config) -> Result<(), Conf
 /// service by service — that is what keeps "reachable from the internet" from
 /// being assembled by hand out of parts that each look harmless.
 ///
-/// Until that global setting exists (Q-018), naming the public network here is
-/// refused rather than quietly honoured. Silently opening a port outward
-/// because a list contains a name is exactly the side effect the file is meant
-/// to make impossible.
+/// That setting is `exposure` (Q-018, Q-132), which names apps, containers and
+/// pods and not SSH: naming the public network here is refused rather than
+/// quietly honoured. Silently opening a port outward because a list contains a
+/// name is exactly the side effect the file is meant to make impossible.
 fn ssh_is_not_reachable_from_outside(path: &str, config: &Config) -> Result<(), ConfigError> {
     let Some(ssh) = &config.ssh else {
         return Ok(());

@@ -421,7 +421,9 @@ ssh:
 ```
 
 **Not from the public network.** Naming the network marked `public: true` is
-refused until the global exposure decision exists.
+refused: what the internet reaches is the
+[`exposure`](../schema/README.md#what-the-internet-reaches) block's to say, and
+it names apps, containers and pods — not SSH.
 
 ```yaml refused ssh.reachable_from
 name: exposed

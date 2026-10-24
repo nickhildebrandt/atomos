@@ -26,6 +26,6 @@ self-signed or internal certificate warns).
 Give every device that reaches the site the root's certificate,
 `ca-root.crt`, which `atomos vault ca` writes beside the configuration's keys
 -- by the devices' management where there is one, by hand where there is not
--- and acknowledge the warning with how they are given it. A certificate of
-Let's Encrypt's, which every device already trusts, is the next step of
-[the plan](../planning/reverse-proxy.md) and not built yet.
+-- and acknowledge the warning with how they are given it. Or serve the site
+with a certificate of Let's Encrypt's, which every device already trusts:
+`certificate: public` on the site ([`caddy`](../modules/caddy.md)).
