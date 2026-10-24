@@ -292,3 +292,89 @@ fn an_account_s_breakers_do_to_the_account_database_what_they_say() {
     let _ = std::fs::remove_dir_all(&at);
     assert_eq!(seen.len(), 4, "{seen:?}");
 }
+
+/// What a profile's mend asks of a NetworkManager written here, and whether
+/// it held: one that brings the profile up as it is loaded, where
+/// `autoconnects`, and one that brings it up when asked, where `answers`.
+/// `mv` and `sleep` stand in too, the one moving nothing, the other not
+/// waiting.
+fn mended_on(mends: &str, autoconnects: bool, answers: bool) -> (Vec<String>, bool) {
+    use std::os::unix::fs::PermissionsExt as _;
+    static CALLS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    let at = std::env::temp_dir().join(format!(
+        "atomos-mended-{}-{}",
+        std::process::id(),
+        CALLS.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+    ));
+    std::fs::create_dir_all(&at).expect("a directory");
+    let yes = |on: bool| if on { "yes" } else { "no" };
+    for (program, body) in [
+        (
+            "nmcli",
+            format!(
+                "echo \"$*\" >> '{at}/asked'\ncase \"$*\" in\n  'connection load '*) [ {auto} = \
+                 yes ] && touch '{at}/up' ;;\n  'connection up '*) [ {answers} = yes ] && touch \
+                 '{at}/up' ;;\n  '-g GENERAL.STATE connection show '*) [ -f '{at}/up' ] && echo \
+                 activated ;;\nesac\nexit 0\n",
+                at = at.display(),
+                auto = yes(autoconnects),
+                answers = yes(answers)
+            ),
+        ),
+        ("mv", String::new()),
+        ("sleep", String::new()),
+    ] {
+        let path = at.join(program);
+        std::fs::write(&path, format!("#!/bin/sh\n{body}")).expect("a stand-in");
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).expect("runnable");
+    }
+    let held = std::process::Command::new("sh")
+        .args(["-c", mends])
+        .env("PATH", format!("{}:/usr/bin:/bin", at.display()))
+        .status()
+        .expect("sh runs")
+        .success();
+    let asked = std::fs::read_to_string(at.join("asked"))
+        .unwrap_or_default()
+        .lines()
+        .filter(|line| !line.starts_with("-g GENERAL.STATE"))
+        .map(str::to_owned)
+        .collect();
+    let _ = std::fs::remove_dir_all(&at);
+    (asked, held)
+}
+
+#[test]
+fn a_profile_put_back_comes_up_by_itself_and_is_asked_for_only_late() {
+    // A PPPoE session's profile taken away is put back and loaded, which
+    // NetworkManager brings up by itself: asked for at once besides, it raced
+    // the activation already begun -- two of one session, both lost.
+    let source = "name: gw\nnetworks:\n  - name: external\n    role: consumer\n    address: \
+                  pppoe\n    public: true\n    pppoe:\n      username: ISP-user\n      password: \
+                  vault:isp\nvault:\n  unlock: passphrase\n";
+    let config = atomos_config::parse("gw.yaml", source).expect("it parses");
+    let claims = derive(&config);
+    let Breaker::Commands { mends, .. } = &claims
+        .iter()
+        .find(|claim| claim.id == "networks:configured/external")
+        .expect("the profile's claim")
+        .breaker
+    else {
+        panic!("a breaker of its own");
+    };
+    // As the stand-in is handed them, the shell's quotes taken off.
+    let load = "connection load /etc/NetworkManager/system-connections/external.nmconnection";
+    // Up by itself: loaded, and nothing asked for.
+    assert_eq!(mended_on(mends, true, true), (vec![load.to_owned()], true));
+    // Not by itself: asked for once, twenty seconds on.
+    assert_eq!(
+        mended_on(mends, false, true),
+        (
+            vec![load.to_owned(), "connection up external".to_owned()],
+            true
+        )
+    );
+    // Never: the mend fails, saying the machine was not given it back.
+    let (asked, held) = mended_on(mends, false, false);
+    assert!(!held, "{asked:?}");
+}

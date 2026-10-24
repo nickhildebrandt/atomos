@@ -882,14 +882,21 @@ fn modified(profile: &str, changes: &str) -> Breaker {
 }
 
 /// A profile gone from NetworkManager, and its network down with it -- and
-/// back, and up again.
+/// back, and up again: as NetworkManager brings up a profile it is handed
+/// that connects by itself, which it begins as the profile is loaded. Asked
+/// for only where it has not come up in twenty seconds: asked for at once, it
+/// raced the activation NetworkManager had begun -- two activations of one
+/// PPPoE session, the first torn down for the second, and both lost.
 fn taken_away(profile: &str) -> Breaker {
     let file = quoted(&keyfile(profile));
+    let name = quoted(profile);
     Breaker::Commands {
         breaks: format!("mv {file} {SAVED_PROFILE} && nmcli connection reload"),
         mends: format!(
-            "mv {SAVED_PROFILE} {file} && nmcli connection load {file} && nmcli connection up {}",
-            quoted(profile)
+            "mv {SAVED_PROFILE} {file} && nmcli connection load {file} && n=0 && until nmcli -g \
+             GENERAL.STATE connection show {name} 2>/dev/null | grep -qx activated; do \
+             n=$((n + 1)); test $n -lt 90 || exit 1; if [ $n -eq 20 ]; then nmcli connection up \
+             {name} >/dev/null 2>&1 || true; fi; sleep 1; done"
         ),
     }
 }
