@@ -1736,8 +1736,8 @@ A1 proposed every test's time recorded per run, with its trend beside it,
 and a test that grows past its category's budget failing. Built: every
 stage's time and every acceptance test's, kept a line a run under
 `target/test-times/`; beside each acceptance test the median of its last
-five passing runs in the tier; the whole run's time, and for a merge whether
-it took longer than the hour the suite is given. An acceptance test that took
+five passing runs in the tier; the whole run's time, and a merge that took
+longer than the hour the suite is given failed. An acceptance test that took
 twice its median, and two minutes more, is said in yellow as having grown --
 not failed. What a unit test takes is not kept one by one: Rust's test
 harness says it only with options stable Rust does not have.
@@ -1747,8 +1747,8 @@ what makes failing on growth hard: held to the median of its last five runs,
 it fails three runs in a row before its new time is its median.
 
 a. **Said, as built**: a test that doubled is in the log of the run, for
-   whoever reads it; what fails is the merge's hour, once the suite keeps it
-   (the measurement of four tests at a time decides how).
+   whoever reads it; what fails is the merge's hour, which the suite keeps
+   four tests at a time ([measurement 0066](measurements/0066-acceptance-tests-four-at-a-time.md)).
 b. **Failed, with a way to say it grew on purpose**: a line beside the test
    -- a comment its source carries, `// takes: 20 min` -- that the stage holds
    it to, and that a growth past it has to change in the same commit.

@@ -754,9 +754,11 @@ machine runs.
   whole suite under an hour; each section runnable on its own; everything in
   parallel. Load and performance tests besides: the machine driven to its
   limits to see how everything behaves — not hardware benchmarks. **Built for
-  the acceptance tests:** each a process of its own, three at a time, every
-  one's time in each run's log, each runnable alone
-  ([measurement 0050](../measurements/0050-acceptance-tests-in-parallel.md)).
+  the acceptance tests:** each a process of its own, four at a time, every
+  one's time in each run's log with its trend, each runnable alone, and a
+  merge held to its hour
+  ([measurements 0050](../measurements/0050-acceptance-tests-in-parallel.md) and
+  [0066](../measurements/0066-acceptance-tests-four-at-a-time.md)).
   The long run itself is not built.
 - **A third tier, `long`, every night** (Q-189): the long run, variants of all
   fixtures, long AFL campaigns, mutation tests, measurements. Its failures are

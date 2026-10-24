@@ -2760,8 +2760,10 @@ stage_effect() {
 # How many acceptance tests run at once (Q-188). Each boots one or two
 # machines of two gigabytes and most build an image first; five at once lost
 # name lookups on a busy machine -- a red stage about the host rather than the
-# code -- and three keep well inside this one's cores and memory.
-ACCEPTANCE_JOBS="${ATOMOS_ACCEPTANCE_JOBS:-3}"
+# code. Four keep the merge tier inside its hour, two per cent slower each,
+# with three quarters of this machine's memory at the fullest (measurement
+# 0066).
+ACCEPTANCE_JOBS="${ATOMOS_ACCEPTANCE_JOBS:-4}"
 
 # The acceptance tests of one target, ACCEPTANCE_JOBS at a time, each a
 # process of its own (Q-188): built once, listed, each run alone with its time
@@ -3122,8 +3124,8 @@ run_stage() {
     return 1
 }
 
-# What the whole run took, said, kept, and held to the tier's budget -- the
-# merge tier's hour, which it does not keep yet: said, until it does.
+# What the whole run took, said, kept, and held to the tier's budget: the
+# merge tier's hour, past which it fails.
 said_the_whole() {
     local took minutes
     took="$(seconds_since "$1")"
@@ -3131,8 +3133,10 @@ said_the_whole() {
     keep_time "$TIMES/stages.tsv" "$took" ok "the $TIER tier"
     printf '\n%sthe %s tier took %s min (%s s)%s\n' "$DIM" "$TIER" "$minutes" "$took" "$OFF"
     if [ "$TIER" = "merge" ] && awk -v s="$took" -v b="$MERGE_BUDGET" 'BEGIN { exit !(s > b) }'; then
-        printf '%spast the hour CONTRIBUTING gives the suite (%s s)%s\n' "$YELLOW" "$MERGE_BUDGET" \
-            "$OFF"
+        printf '  %sFAIL%s  the merge tier took longer than the hour CONTRIBUTING gives the suite (%s s)\n' \
+            "$RED" "$OFF" "$MERGE_BUDGET" >&2
+        action "the stages' times above say where it went; target/test-times/ keeps each run's"
+        return 1
     fi
 }
 
@@ -3193,7 +3197,7 @@ if [ $# -eq 0 ]; then
             exit 1
         }
     done
-    said_the_whole "$RUN_BEGAN"
+    said_the_whole "$RUN_BEGAN" || exit 1
     summarise_and_exit
 fi
 

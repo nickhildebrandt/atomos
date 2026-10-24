@@ -90,3 +90,4 @@ committed because of its size, say precisely how to regenerate it.
 | [0063](0063-the-kernels-command-line.md) | Which of the Kernel Self-Protection Project's command line words change a running atomos machine, and what does each cost a program, the network and the boot? |
 | [0064](0064-a-radio-of-its-own.md) | Can a test stand for a WLAN's access point on simulated radios faithfully enough to ask everything a wired network is asked, and what does confining wpa_supplicant cost? |
 | [0065](0065-what-nts-costs.md) | What does keeping the clock over NTS cost a machine against plain NTP from the same servers: time to a clock, traffic, processor and memory? |
+| [0066](0066-acceptance-tests-four-at-a-time.md) | The suite has an hour and the merge tier took 62 minutes: what does a fourth acceptance test at a time buy, and what does it cost each test and the memory? |
