@@ -238,7 +238,8 @@ storage:
 
 vm:
   pools:
-    data: 4GiB
+    - pool: data
+      size: 4GiB
 ```
 
 ## See also

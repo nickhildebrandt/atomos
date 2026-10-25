@@ -413,7 +413,8 @@ fn a_virtual_machine_keeps_what_it_writes_exactly_when_it_has_a_pool() {
                   mount: /srv/work
         vm:
           pools:
-            data: 8GiB
+            - pool: data
+              size: 8GiB
     "});
     let kept = about(&stateful, "persistence");
     assert_eq!(kept.decided, "on the pool data");

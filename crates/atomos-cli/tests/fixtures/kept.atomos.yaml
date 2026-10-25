@@ -112,7 +112,8 @@ storage:
 
 vm:
   pools:
-    data: 1GiB
+    - pool: data
+      size: 1GiB
 
 vault:
   unlock: hypervisor

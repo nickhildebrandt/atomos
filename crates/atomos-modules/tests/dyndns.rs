@@ -83,7 +83,7 @@ const BEHIND: &str = "name: gw\ndomain: office.example.com\nnetworks:\n  - name:
      role: consumer\n    address: dhcp\nvault:\n  unlock: passphrase\n\
      dyndns:\n  protocol: dyndns2\n  server: https://dyndns.example.net/nic/update\n  \
      username: office\n  password: vault:dyndns\n  address_from: https://checkip.example.net\n  \
-     every: 10m\n";
+     every: 10min\n";
 
 #[test]
 fn the_program_and_the_build_agree_on_every_name() {

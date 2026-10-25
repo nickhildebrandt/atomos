@@ -1889,7 +1889,11 @@ fn every_vm_pool_is_one_sized_partition(path: &str, config: &Config) -> Result<(
             }
             .at());
         }
-        if sizes.is_some_and(|sizes| sizes.contains_key(&pool.name.value)) {
+        if sizes.is_some_and(|sizes| {
+            sizes
+                .iter()
+                .any(|partition| partition.pool.value == pool.name.value)
+        }) {
             continue;
         }
         return Err(Contradiction {
@@ -1902,8 +1906,8 @@ fn every_vm_pool_is_one_sized_partition(path: &str, config: &Config) -> Result<(
             },
             related: target_anchor(config, "vm: the build makes the disk, so it needs the size"),
             remedy: format!(
-                "add it under `vm.pools`: `{}: 8GiB`. The size belongs to the image, not the \
-                 pool (Q-070)",
+                "add it under `vm.pools`: `- pool: {}` with `size: 8GiB`. The size belongs to \
+                 the image, not the pool (Q-070)",
                 pool.name.value
             ),
         }
@@ -1912,14 +1916,17 @@ fn every_vm_pool_is_one_sized_partition(path: &str, config: &Config) -> Result<(
 
     // And a size for a pool nobody declared is a partition for nothing.
     if let Some(sizes) = sizes
-        && let Some((name, size)) = sizes
-            .iter()
-            .find(|(name, _)| !pools.iter().any(|pool| &pool.name.value == *name))
+        && let Some(partition) = sizes.iter().find(|partition| {
+            !pools
+                .iter()
+                .any(|pool| pool.name.value == partition.pool.value)
+        })
     {
+        let name = &partition.pool.value;
         return Err(crate::error::Invalid {
             path: path.to_owned(),
-            location: location(size),
-            field: format!("vm.pools.{name}"),
+            location: location(&partition.pool),
+            field: "vm.pools.pool".to_owned(),
             problem: "a size for a pool that does not exist".to_owned(),
             expected: format!(
                 "one of the pools under `storage`: {}",

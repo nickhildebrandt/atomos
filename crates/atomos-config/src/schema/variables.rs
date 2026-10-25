@@ -52,6 +52,7 @@ use serde::Deserialize;
 use serde_saphyr::Spanned;
 
 use super::at;
+use super::units::Limit;
 use crate::error::{ConfigError, Location};
 
 /// A value written in the file: whatever YAML can hold.
@@ -186,12 +187,12 @@ pub struct Variable {
     #[serde(default)]
     pub working_directory: Option<Spanned<String>>,
 
-    /// How many seconds the command may run before it is stopped and the
-    /// variable refused: [`PATIENCE`] seconds when this is not written, and
-    /// none at all when it is `0` -- the operator's deliberate, visible choice,
+    /// How long the command may run before it is stopped and the variable
+    /// refused: [`PATIENCE`] seconds when this is not written, and no limit at
+    /// all when it is `unlimited` -- the operator's deliberate, visible choice,
     /// so that leaving the field out never means waiting for ever (Q-086).
     #[serde(default)]
-    pub timeout: Option<Spanned<u64>>,
+    pub timeout: Option<Spanned<Limit>>,
 
     /// How a command's output or a file's contents is read, when it is not
     /// text: `yaml` reads it as YAML, and JSON with it, since JSON is a subset
@@ -263,7 +264,7 @@ pub enum From {
         /// Relative to the configuration's directory, when it was named.
         working_directory: Option<String>,
         /// How many seconds it may run, or `None` for as long as it takes --
-        /// which only `timeout: 0` asks for.
+        /// which only `timeout: unlimited` asks for.
         seconds: Option<u64>,
     },
 }
@@ -287,9 +288,10 @@ impl Variable {
                     .working_directory
                     .as_ref()
                     .map(|directory| directory.value.clone()),
-                seconds: match self.timeout.as_ref().map_or(PATIENCE, |given| given.value) {
-                    0 => None,
-                    seconds => Some(seconds),
+                seconds: match self.timeout.as_ref().map(|given| &given.value) {
+                    None => Some(PATIENCE),
+                    Some(Limit::Unlimited) => None,
+                    Some(Limit::Within(limit)) => Some(limit.seconds()),
                 },
             }),
             _ => None,

@@ -178,7 +178,8 @@ impl Draft {
             }
         }
         if pooled && has(&self.top, "target: vm") {
-            self.top.push("vm:\n  pools:\n    data: 8GiB\n".to_owned());
+            self.top
+                .push("vm:\n  pools:\n    - pool: data\n      size: 8GiB\n".to_owned());
         }
         if self.databases && !pooled {
             self.acknowledge.push(

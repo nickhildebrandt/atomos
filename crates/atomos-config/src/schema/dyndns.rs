@@ -10,7 +10,7 @@
 //!   username: office
 //!   password: vault:dyndns       # rfc2136: key_name, key: vault:...
 //!   address_from: https://checkip.example.net   # only behind NAT
-//!   every: 5m                    # only behind NAT; default 5m
+//!   every: 5min                  # only behind NAT; default 5min
 //! ```
 //!
 //! The name kept is the instance's `domain`, which is no field here. The
@@ -21,6 +21,7 @@
 use serde::Deserialize;
 use serde_saphyr::Spanned;
 
+use super::units::Duration;
 use super::{VaultRef, at};
 use crate::error::ConfigError;
 
@@ -145,9 +146,9 @@ pub struct Dyndns {
     #[serde(default)]
     pub address_from: Option<Spanned<String>>,
 
-    /// How often to ask `address_from`: `5m`, `1h`.
+    /// How often to ask `address_from`: `5min`, `1h`.
     #[serde(default)]
-    pub every: Option<Spanned<String>>,
+    pub every: Option<Spanned<Duration>>,
 }
 
 impl Dyndns {
@@ -156,24 +157,9 @@ impl Dyndns {
     pub fn every_seconds(&self) -> u32 {
         self.every
             .as_ref()
-            .and_then(|every| seconds_of(&every.value))
+            .and_then(|every| u32::try_from(every.value.seconds()).ok())
             .unwrap_or(EVERY)
     }
-}
-
-/// A period as the configuration writes one: a whole number of minutes or of
-/// hours, `5m`, `1h`.
-#[must_use]
-pub fn seconds_of(text: &str) -> Option<u32> {
-    let (digits, factor) = if let Some(minutes) = text.strip_suffix('m') {
-        (minutes, 60)
-    } else {
-        (text.strip_suffix('h')?, 3600)
-    };
-    if digits.is_empty() || !digits.bytes().all(|byte| byte.is_ascii_digit()) {
-        return None;
-    }
-    digits.parse::<u32>().ok()?.checked_mul(factor)
 }
 
 /// Check the block on its own terms. Whether the instance has the domain it
@@ -346,22 +332,22 @@ fn asking(path: &str, dyndns: &Dyndns) -> Result<(), ConfigError> {
                 "dyndns.every",
                 "how often to ask, with nothing to ask",
                 "every together with address_from",
-                format!("{:?}", every.value),
+                format!("{:?}", every.value.to_string()),
                 "without address_from the address is the public network's own, noticed the \
                  moment it changes; take every out, or say where to ask",
             ));
         }
-        if !seconds_of(&every.value)
-            .is_some_and(|seconds| (OFTENEST..=SELDOMEST).contains(&seconds))
+        if !u32::try_from(every.value.seconds())
+            .is_ok_and(|seconds| (OFTENEST..=SELDOMEST).contains(&seconds))
         {
             return Err(invalid(
                 path,
                 at(every),
                 "dyndns.every",
                 "not a period the address can be asked at",
-                "minutes or hours, 1m to 24h: 5m, 30m, 1h",
-                format!("{:?}", every.value),
-                "write it as minutes or hours, between once a minute and once a day",
+                "1min to 1d: 5min, 30min, 1h",
+                format!("{:?}", every.value.to_string()),
+                "between once a minute and once a day",
             ));
         }
     }

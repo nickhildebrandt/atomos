@@ -1801,7 +1801,7 @@ fn an_installation_s_pool_is_the_installer_s_to_make_and_its_claims_say_so() {
     }
     // A virtual machine's pool the build makes, on its disk: asked as it is.
     let vm = derive(&config(&format!(
-        "{}vm:\n  pools:\n    data: 8GiB\n",
+        "{}vm:\n  pools:\n    - pool: data\n      size: 8GiB\n",
         source.replace("target: installation", "target: vm")
     )));
     assert!(
@@ -3973,7 +3973,7 @@ fn what_let_s_encrypt_gives_is_claimed_kept_on_the_pool_and_not_built_where_the_
         )
     };
     let expectations = derive(&config(&pooled(
-        "vault:\n  unlock: hypervisor\ntarget: vm\nvm:\n  pools:\n    data: 8GiB\n",
+        "vault:\n  unlock: hypervisor\ntarget: vm\nvm:\n  pools:\n    - pool: data\n      size: 8GiB\n",
     )));
     let kept = expectations
         .iter()
@@ -4404,7 +4404,8 @@ fn a_virtual_machine_claims_its_console_and_its_disk() {
               subvolumes: [{ name: work, mount: /srv/work }]
         vm:
           pools:
-            data: 8GiB
+            - pool: data
+              size: 8GiB
     "}));
     let find = |id: &str| {
         claims
@@ -4434,8 +4435,8 @@ fn a_virtual_machine_claims_its_console_and_its_disk() {
     };
     assert_eq!(path, "/sys/block/vda/vda2/size");
     assert_eq!(content, &(8_u64 * 1024 * 1024 * 1024 / 512).to_string());
-    assert_eq!(partition.origin.field, "vm.pools");
-    assert_eq!(partition.origin.line, Some(11));
+    assert_eq!(partition.origin.field, "vm.pools.size");
+    assert_eq!(partition.origin.line, Some(12));
 
     // And it claims no firmware blobs, which a virtual machine is built without
     // (Q-068) -- the booted machine is what found this claim being made of it.
@@ -5100,7 +5101,7 @@ fn sshd_answers_with_one_ed25519_host_key_where_the_machine_keeps_it() {
         (machine(""), made, given),
         (
             machine(
-                "target: vm\nvm:\n  pools:\n    data: 1GiB\nstorage:\n  pools:\n    \
+                "target: vm\nvm:\n  pools:\n    - pool: data\n      size: 1GiB\nstorage:\n  pools:\n    \
                  - name: data\n      disks: 1\n      enforce_integrity: false\n      \
                  subvolumes:\n        - name: home\n          mount: /srv/home\n\
                  vault:\n  unlock: hypervisor\n",

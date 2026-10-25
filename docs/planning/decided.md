@@ -303,7 +303,7 @@ dyndns:
   username: office
   password: vault:dyndns       # rfc2136: key_name, key: vault:...
   address_from: https://checkip.example.net   # only behind NAT
-  every: 5m                    # only behind NAT; default 5m
+  every: 5min                  # only behind NAT; default 5min
 ```
 
 Without `address_from` the address is the public network's own; where that is

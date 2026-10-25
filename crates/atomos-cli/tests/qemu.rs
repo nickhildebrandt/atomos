@@ -2690,7 +2690,7 @@ const GATEWAY_WIREGUARD: &str = "  - name: wiki\n    description: The private ne
      false\n    port: 8081\n    certificate: public\n    reachable_from: [private]\n\nexposure:\n  apps: [wiki]\n\n\
      domain: office.example.com\n\nvault:\n  unlock: hypervisor\n\nwireguard:\n  - network: private\n    peers:\n      \
      - name: camera-lobby\n        address: 192.168.10.30\n        \
-     key: AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\n\nvm:\n  pools:\n    data: 1GiB\n\n\
+     key: AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\n\nvm:\n  pools:\n    - pool: data\n      size: 1GiB\n\n\
      storage:\n  pools:\n    - name: data\n      disks: 1\n      enforce_integrity: false\n      \
      subvolumes:\n        - name: srv\n          mount: /srv\n\nacknowledge:\n  - warning: \
      public-site\n    because: the internet it is reached from is the test's prober\n";

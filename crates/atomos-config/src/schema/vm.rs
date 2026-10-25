@@ -13,19 +13,19 @@
 //! target: vm
 //! vm:
 //!   pools:
-//!     data: 8GiB
+//!     - pool: data
+//!       size: 8GiB
 //! ```
 //!
 //! One partition per pool, in the order `storage` declares them; the ESP is a
 //! gibibyte, or the UKI and room around it when that is more; the disk is the
 //! sum.
 
-use std::collections::BTreeMap;
-
 use serde::Deserialize;
 use serde_saphyr::Spanned;
 
 use super::at;
+use super::units::Size;
 use crate::error::ConfigError;
 
 /// The smallest partition a pool may be given: 128 MiB.
@@ -37,82 +37,81 @@ use crate::error::ConfigError;
 /// still holds.
 pub const MINIMUM_POOL: u64 = 128 * 1024 * 1024;
 
-/// What to do about a size that is not one, or is too small to hold a
-/// filesystem.
-const UNIT: &str = "write the unit: KiB, MiB, GiB or TiB. A number alone, or GB, leaves it \
-                    open whether a thousand or 1024 was meant, and btrfs cannot make a \
-                    filesystem much under 110 MiB";
-
 /// The most the pools of one virtual machine may come to together: a
 /// pebibyte. The disk they are on is a qcow2 file, and QEMU opens none past two
 /// pebibytes; the rest is room for the EFI System Partition and the table.
 pub const LARGEST_DISK: u64 = 1 << 50;
 
-/// The units a size is written in: powers of two, and nothing without one.
-const UNITS: &[(&str, u64)] = &[
-    ("KiB", 1 << 10),
-    ("MiB", 1 << 20),
-    ("GiB", 1 << 30),
-    ("TiB", 1 << 40),
-];
-
 /// The block itself.
 #[derive(Debug, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Vm {
-    /// Each pool's partition, by the pool's name: `data: 8GiB`.
+    /// Each pool's partition: the pool, by its name, and its size.
     #[serde(default)]
-    pub pools: BTreeMap<String, Spanned<String>>,
+    pub pools: Vec<Partition>,
 }
 
-/// A size in bytes, from how the configuration writes one: `8GiB`.
-///
-/// A number and a unit, nothing else: `8G` and `8GB` are refused, because one of
-/// them means a power of ten and the other might, and a disk that is seven
-/// percent smaller than somebody thought is a disk that fills up early.
-#[must_use]
-pub fn size_of(text: &str) -> Option<u64> {
-    UNITS.iter().find_map(|(unit, factor)| {
-        let digits = text.strip_suffix(unit)?;
-        if digits.is_empty() || !digits.bytes().all(|b| b.is_ascii_digit()) {
-            return None;
-        }
-        digits.parse::<u64>().ok()?.checked_mul(*factor)
-    })
+/// One pool's partition on the virtual machine's disk.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Partition {
+    /// The pool, by its name under `storage.pools`.
+    pub pool: Spanned<String>,
+    /// How large its partition is.
+    pub size: Spanned<Size>,
 }
 
-/// Check every size in the block.
+impl Vm {
+    /// The partition a pool is given, by the pool's name.
+    #[must_use]
+    pub fn size(&self, pool: &str) -> Option<&Spanned<Size>> {
+        self.pools
+            .iter()
+            .find(|partition| partition.pool.value == pool)
+            .map(|partition| &partition.size)
+    }
+}
+
+/// Check every size in the block, and that it names each pool once.
 ///
 /// # Errors
 ///
 /// The first [`ConfigError::Invalid`] found.
 pub(super) fn validate(path: &str, vm: &Vm) -> Result<(), ConfigError> {
+    let pools: Vec<Spanned<String>> = vm
+        .pools
+        .iter()
+        .map(|partition| partition.pool.clone())
+        .collect();
+    super::once(path, &pools, "vm.pools.pool", "pool")?;
     let mut together = 0u64;
-    for (pool, size) in &vm.pools {
-        let (problem, remedy) = match size_of(&size.value) {
-            None => ("not a size", UNIT),
-            Some(bytes) if bytes < MINIMUM_POOL => ("smaller than a filesystem can be", UNIT),
-            Some(bytes) => {
-                together = together.saturating_add(bytes);
-                if together <= LARGEST_DISK {
-                    continue;
-                }
-                (
-                    "with the pools before it, larger than a virtual machine's disk can be",
-                    "a pebibyte for all the pools together is the most: the disk is a qcow2 \
-                     file, and QEMU opens none past two",
-                )
+    for partition in &vm.pools {
+        let (size, bytes) = (&partition.size, partition.size.value.bytes());
+        let (problem, remedy) = if bytes < MINIMUM_POOL {
+            (
+                "smaller than a filesystem can be",
+                "btrfs cannot make a filesystem much under 110 MiB",
+            )
+        } else {
+            together = together.saturating_add(bytes);
+            if together <= LARGEST_DISK {
+                continue;
             }
+            (
+                "with the pools before it, larger than a virtual machine's disk can be",
+                "a pebibyte for all the pools together is the most: the disk is a qcow2 \
+                 file, and QEMU opens none past two",
+            )
         };
         return Err(crate::error::Invalid {
             path: path.to_owned(),
             location: at(size),
-            field: format!("vm.pools.{pool}"),
+            field: "vm.pools.size".to_owned(),
             problem: problem.to_owned(),
-            expected: "a whole number and a binary unit, at least 128MiB, and 1024TiB at most \
-                       for all the pools together: 512MiB, 8GiB, 2TiB"
+            expected: "at least 128MiB, and 1024TiB at most for all the pools together: \
+                       512MiB, 8GiB, 2TiB"
                 .to_owned(),
-            found: format!("{:?}", size.value),
+            found: format!("{:?}", size.value.to_string()),
             remedy: remedy.to_owned(),
         }
         .at());

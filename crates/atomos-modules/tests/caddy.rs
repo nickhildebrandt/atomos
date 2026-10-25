@@ -185,7 +185,7 @@ fn what_let_s_encrypt_gives_is_kept_on_the_first_pool_where_there_is_one() {
         );
     let pooled = built(&public.replace(
         "vault:\n  unlock: passphrase\n",
-        "vault:\n  unlock: hypervisor\ntarget: vm\nvm:\n  pools:\n    data: 8GiB\nstorage:\n  \
+        "vault:\n  unlock: hypervisor\ntarget: vm\nvm:\n  pools:\n    - pool: data\n      size: 8GiB\nstorage:\n  \
          pools:\n    - name: data\n      disks: 1\n      enforce_integrity: false\n      \
          subvolumes:\n        - name: srv\n          mount: /srv\n",
     ));

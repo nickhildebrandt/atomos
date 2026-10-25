@@ -67,7 +67,7 @@ fn dyndns() {
                   consumer\n    address: dhcp\nvault:\n  unlock: passphrase\ndyndns:\n  \
                   protocol: dyndns2\n  server: https://dyndns.example.net/nic/update\n  username: \
                   office\n  password: vault:dyndns\n  address_from: https://checkip.example.net\n  \
-                  every: 10m\n";
+                  every: 10min\n";
     built(behind).golden("dyndns", "dyndns/behind-nat");
 }
 
@@ -119,7 +119,7 @@ fn postgres() {
     let kept = "name: gw\ntarget: vm\npostgres:\n  databases:\n    - name: wiki\nstorage:\n  \
                 pools:\n    - name: data\n      disks: 1\n      enforce_integrity: false\n      \
                 subvolumes:\n        - name: srv\n          mount: /srv\nvm:\n  pools:\n    \
-                data: 1GiB\n";
+                - pool: data\n      size: 1GiB\n";
     built(kept).golden("postgres", "postgres/kept");
     // And two apps of one database, one writing, one reading, each told
     // where it is.

@@ -77,7 +77,7 @@ accident — which is how ports get left open.
 | `kiosk` | map | What it shows — `url`, a page, with `allow` and `deny` for where it may and may not go besides its own origin, or `command`, any application — on which `display` (`weston`, the default, or `console`), as whom — `user`, a service account `users` declares, never root — and the `service` that serves it. Absent means the machine shows nothing of its own accord ([a kiosk](#a-kiosk-shows-one-thing)) |
 | `tests` | list | The operator's own tests (Q-186): each a `name` and one kind -- `command`, `file` (with `contains`), `directory`, `mount`, `unit`, `process`, `sysctl` (with `value`), `kernel`, `user`, and from outside, from the network `from` names, `port` (with `at`), `route` (with `port`), `ping`, `resolves` (with `at`, `address`, `dnssec`), `http` (with `at`, `status`, `contains`, `timeout`), `tls` (with `at`), `ntp`, `dhcp`, `exposed`, `encrypted`, `audit` (each with `at`), and of the machine's PostgreSQL `postgres` (with `database`, `contains`, `timeout`) -- turned round by `not`, a command or a page limited by `timeout` ([your own tests](#where-your-own-assertions-fit)) |
 | `target` | `installation` \| `network_boot` \| `vm` | How the image reaches its machine. Defaults to `installation`; whether first-boot work is remembered follows from the pools ([pools decide](#pools-decide-what-the-first-boot-remembers)) |
-| `vm` | map | `pools`: each pool's partition size on a virtual machine's disk, `data: 8GiB`. Only with `target: vm` |
+| `vm` | map | `pools`: each pool's partition on a virtual machine's disk, a `pool` by its name and its `size`. Only with `target: vm` |
 | `acknowledge` | list | Warnings the configuration knows it raises: each a `warning`, the identifier it is said with, and `because`, the reason the configuration is right anyway — required, a sentence. Only a warning about what the configuration decides may be acknowledged ([the warnings](../warnings/README.md#acknowledging-a-warning)) |
 | `output` | list | What is written, as many at once as listed, from one build: `uki`; `raw`, the disk byte for byte — for a machine that is not virtual only its ESP, a boot stick, which the build says loudly; `live_installer` (not built yet); and a virtual machine's disks, `qcow2`, `vmdk` and `vhd`, for `vm` and nothing else — which needs one of them or `raw`. Defaults from the target: `uki`, or `qcow2` for `vm`. Last in the file ([the formats](../output/disks.md)) |
 
@@ -140,7 +140,7 @@ One name, one source, three kinds of source, and the name may then be used
 | `file` | A file on the build machine, relative to the configuration: a regular file — a device or a named pipe gives for as long as it likes, and is refused — of at most 16 MiB |
 | `command` | A program and its arguments, run on the build machine — with no environment it did not set, nothing on its standard input, and a minute to finish, output included, before it is stopped and named. Whatever it started in the background is stopped with it. At most 16 MiB on either of its outputs: past that it is stopped too, because a value is a version, a list or a table and not whatever a program prints |
 | `working_directory` | Where that program runs. The configuration's own directory unless this says otherwise, and it may point outside it |
-| `timeout` | How many seconds that program has, beside `command` only: 60 when it is not written, and no limit at all with `0` — the one way to ask for that, written where everybody sees it, so that leaving the field out never means waiting for ever (Q-086). The commands run one after another, because one may read what another wrote |
+| `timeout` | How long that program has, beside `command` only, a duration: `60s` when it is not written, and no limit at all with `unlimited` — the one way to ask for that, written where everybody sees it, so that leaving the field out never means waiting for ever (Q-086). The commands run one after another, because one may read what another wrote |
 | `parse` | `yaml`, beside `command` or `file`: the output is read as YAML — JSON included — and the value is a table or a list, held to the same rule as a `value`. Output that does not parse is an error at the variable, naming the command |
 
 ### What resolution is, and when it happens
@@ -322,7 +322,8 @@ storage:
           mount: /srv/work
 vm:
   pools:
-    data: 8GiB
+    - pool: data
+      size: 8GiB
 ```
 
 `target: vm` builds one `qcow2` file: a partition table, an EFI System Partition
@@ -830,7 +831,8 @@ storage:
           mount: /srv
 vm:
   pools:
-    data: 4GiB
+    - pool: data
+      size: 4GiB
 ```
 
 Debian's server serves them through its socket, `/run/postgresql`, and no
@@ -870,7 +872,8 @@ storage:
           mount: /srv
 vm:
   pools:
-    data: 4GiB
+    - pool: data
+      size: 4GiB
 ```
 
 A writer works as the database's owner; one that says `access: read` reads
@@ -950,7 +953,8 @@ storage:
           mount: /srv
 vm:
   pools:
-    data: 4GiB
+    - pool: data
+      size: 4GiB
 ```
 
 Its name is then no account the machine has already, and not `postgres`; two
@@ -973,7 +977,7 @@ dyndns:
   username: office
   password: vault:dyndns       # rfc2136: key_name, key: vault:...
   address_from: https://checkip.example.net   # only behind NAT
-  every: 5m                    # only behind NAT; default 5m
+  every: 5min                  # only behind NAT; default 5min
 ```
 
 The address is the public network's own, noticed the moment it changes;

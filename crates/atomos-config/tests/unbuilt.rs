@@ -55,7 +55,10 @@ fn what_is_missing_of_storage_is_said_for_the_target_it_is_missing_on() {
         installed.contains("each mount fails at boot"),
         "{installed}"
     );
-    assert_eq!(said("target: vm\nvm:\n  pools:\n    data: 1GiB\n"), None);
+    assert_eq!(
+        said("target: vm\nvm:\n  pools:\n    - pool: data\n      size: 1GiB\n"),
+        None
+    );
 }
 
 #[test]
@@ -90,7 +93,7 @@ fn a_host_key_is_kept_only_where_the_vault_opens_at_boot() {
              mount: /srv/home\n{machine}"
         ))
     };
-    let virtual_machine = "target: vm\nvm:\n  pools:\n    data: 1GiB\n";
+    let virtual_machine = "target: vm\nvm:\n  pools:\n    - pool: data\n      size: 1GiB\n";
     // The network is bound to no socket, which is said either way.
     assert_eq!(
         with(&format!("{virtual_machine}vault:\n  unlock: hypervisor\n")),

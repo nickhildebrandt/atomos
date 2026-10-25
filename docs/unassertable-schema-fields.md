@@ -52,6 +52,8 @@ never excused by another one that happens to share its last name.
 | `storage` | A container, not a setting. It holds only `pools`, and every claim comes from the pools and their subvolumes. |
 | `storage.pools` | A container, as above: the list carries no value of its own. |
 | `storage.pools.subvolumes` | A container, as above. |
+| `vm.pools` | A container, not a setting: every claim comes from the partitions in it. |
+| `vm.pools.pool` | A reference, not a setting: the pool a partition is for, by its name. The partition's claim, from `vm.pools.size`, is named by it (`target:vm/partition/<pool>`). |
 | `kiosk.allow` | Where a page may go is the browser's policy, and a machine cannot ask its own browser where it was refused to go without driving it. The acceptance test drives it: the kiosk goes to an allowed origin, and an origin not allowed is never even asked for. And Chromium itself is asked, on the build machine under the policy the build wrote, about every kind of entry: it goes where the list allows and nowhere else (`chromium_goes_where_the_kiosk_s_list_says_and_nowhere_else`). |
 | `kiosk.deny` | As `kiosk.allow`: the browser's policy, which Chromium itself is asked about on the build machine under the policy the build wrote — it refuses what the list denies, through a redirect too, and a tie between an allowing and a denying entry among it. |
 | `mounts` | A container, not a setting. Every claim comes from the mounts in it: that something is mounted at the path, that it is the filesystem the UUID or label names, the subvolume where one is named, and that it carries no device nodes and no set-user-ID. |

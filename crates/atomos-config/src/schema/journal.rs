@@ -26,7 +26,8 @@
 use serde::Deserialize;
 use serde_saphyr::Spanned;
 
-use super::{at, vm};
+use super::at;
+use super::units::{Duration, Size};
 use crate::error::ConfigError;
 
 /// How many days an entry is kept when `keep` is not written.
@@ -52,14 +53,14 @@ pub const DIRECTORY: &str = "/var/log/journal";
 #[derive(Debug, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Journal {
-    /// How long an entry is kept: a whole number of days, `90d`.
+    /// How long an entry is kept: whole days, `90d`.
     #[serde(default)]
-    pub keep: Option<Spanned<String>>,
+    pub keep: Option<Spanned<Duration>>,
 
     /// How much of the pool the journal may take: `2GiB`. Only where there
     /// is a pool; in memory the journal is at most [`IN_MEMORY`].
     #[serde(default)]
-    pub size: Option<Spanned<String>>,
+    pub size: Option<Spanned<Size>>,
 }
 
 impl Journal {
@@ -75,7 +76,7 @@ impl Journal {
     /// How many bytes of the pool it may take, where somebody said.
     #[must_use]
     pub fn size_bytes(&self) -> Option<u64> {
-        self.size.as_ref().and_then(|size| vm::size_of(&size.value))
+        self.size.as_ref().map(|size| size.value.bytes())
     }
 }
 
@@ -96,14 +97,14 @@ pub fn for_journald(bytes: u64) -> String {
     bytes.to_string()
 }
 
-/// A number of days, from how the configuration writes one: `90d`.
-#[must_use]
-pub fn days_of(text: &str) -> Option<u32> {
-    let digits = text.strip_suffix('d')?;
-    if digits.is_empty() || !digits.bytes().all(|byte| byte.is_ascii_digit()) {
-        return None;
-    }
-    digits.parse().ok()
+/// How many whole days a duration is, where it is a whole number of them.
+fn days_of(keep: &Duration) -> Option<u32> {
+    const DAY: u64 = 86_400_000;
+    let milliseconds = keep.milliseconds();
+    milliseconds
+        .is_multiple_of(DAY)
+        .then(|| u32::try_from(milliseconds / DAY).ok())
+        .flatten()
 }
 
 /// Check the block's own fields; whether `size` has a pool to be on is the
@@ -121,24 +122,24 @@ pub(super) fn validate(path: &str, journal: &Journal) -> Result<(), ConfigError>
             location: at(keep),
             field: "journal.keep".to_owned(),
             problem: "not a number of days the journal can keep".to_owned(),
-            expected: "a whole number of days, from 1d to 3650d: 30d, 90d, 365d".to_owned(),
-            found: format!("{:?}", keep.value),
+            expected: "whole days, from 1d to 3650d: 30d, 90d, 365d".to_owned(),
+            found: format!("{:?}", keep.value.to_string()),
             remedy: "write it in days; a week is 7d, a year 365d".to_owned(),
         }
         .at());
     }
     if let Some(size) = &journal.size
-        && vm::size_of(&size.value).is_none_or(|bytes| bytes < IN_MEMORY)
+        && size.value.bytes() < IN_MEMORY
     {
         return Err(crate::error::Invalid {
             path: path.to_owned(),
             location: at(size),
             field: "journal.size".to_owned(),
-            problem: "not a size the journal can be kept in".to_owned(),
-            expected: "a whole number and a binary unit, 64MiB at least: 512MiB, 2GiB".to_owned(),
-            found: format!("{:?}", size.value),
-            remedy: "write the unit, KiB, MiB, GiB or TiB; and no smaller than the 64 MiB the \
-                     journal holds in memory, or the pool would keep less of it than memory does"
+            problem: "smaller than the journal is kept in memory".to_owned(),
+            expected: "64MiB at least: 512MiB, 2GiB".to_owned(),
+            found: format!("{:?}", size.value.to_string()),
+            remedy: "no smaller than the 64 MiB the journal holds in memory, or the pool would \
+                     keep less of it than memory does"
                 .to_owned(),
         }
         .at());

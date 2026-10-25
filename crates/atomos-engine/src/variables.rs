@@ -150,8 +150,8 @@ pub enum Error {
     #[error(
         "the variable {name:?} runs {argv}, which had not finished after {seconds} seconds \
          and was stopped\n  \
-         a command that needs longer says so with `timeout:` on the variable -- seconds, or \
-         `0` for no limit; one that waits on a network or a person belongs before the \
+         a command that needs longer says so with `timeout:` on the variable -- `5min`, or \
+         `unlimited` for no limit; one that waits on a network or a person belongs before the \
          build, writing a file the variable reads"
     )]
     Slow {
@@ -508,7 +508,7 @@ fn heard_by(
 }
 
 /// Run one command and take what it printed, given this long -- or, with
-/// `None`, as long as it takes, which only a variable's `timeout: 0` asks for.
+/// `None`, as long as it takes, which only a variable's `timeout: unlimited` asks for.
 fn ran_within(
     name: &str,
     argv: &[String],
@@ -765,7 +765,7 @@ mod tests {
 
     #[test]
     fn a_command_given_no_limit_is_waited_for() {
-        // `timeout: 0`: the operator said so, and the command takes its time.
+        // `timeout: unlimited`: the operator said so, and the command takes its time.
         let said = ran_within(
             "slow",
             &[

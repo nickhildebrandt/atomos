@@ -9,7 +9,7 @@ use atomos_config::{ConfigError, parse};
 /// A machine with one pool, the first, called `data`: a virtual machine's,
 /// which the build makes on its disk -- an installation's is the
 /// installer's, and its claims say they are not built.
-const WITH_A_POOL: &str = "name: gw\ntarget: vm\nvm:\n  pools:\n    data: 8GiB\nstorage:\n  pools:\n    \
+const WITH_A_POOL: &str = "name: gw\ntarget: vm\nvm:\n  pools:\n    - pool: data\n      size: 8GiB\nstorage:\n  pools:\n    \
                            - name: data\n      disks: 1\n      enforce_integrity: false\n      \
                            subvolumes:\n        - name: srv\n          mount: /srv\n";
 
@@ -148,10 +148,10 @@ fn what_is_written_is_what_is_asked_and_where_it_was_written() {
         "test \"$value\" = '30d'"
     );
     assert_eq!(keep.origin.field, "journal.keep");
-    assert_eq!(keep.origin.line, Some(15));
+    assert_eq!(keep.origin.line, Some(16));
     let size = claim(&claims, "journal:size");
     assert_eq!(in_effect(size, "SystemMaxUse"), "test \"$value\" = '1536M'");
-    assert_eq!(size.origin.line, Some(16));
+    assert_eq!(size.origin.line, Some(17));
 }
 
 #[test]
@@ -164,6 +164,15 @@ fn a_size_is_written_for_journald_in_the_largest_unit_it_is_whole_in() {
     assert_eq!(for_journald((64 << 20) + 1), "67108865");
 }
 
+/// What the reader says of a value that is not of its kind at all.
+fn unreadable(body: &str) -> String {
+    match parse("gw.yaml", body) {
+        Err(ConfigError::Parse { message, .. }) => message,
+        Err(other) => panic!("refused for something else: {other}"),
+        Ok(_) => panic!("accepted:\n{body}"),
+    }
+}
+
 fn refused(body: &str) -> String {
     match parse("gw.yaml", body) {
         Err(error @ (ConfigError::Invalid(_) | ConfigError::Contradiction(_))) => error.to_string(),
@@ -174,12 +183,16 @@ fn refused(body: &str) -> String {
 
 #[test]
 fn a_keep_that_is_not_days_is_refused_saying_how_to_write_it() {
-    for keep in ["90", "3m", "0d", "3651d", "d", "-1d", "1.5d", "90 d"] {
+    for keep in ["90", "3m", "0d", "d", "-1d", "1.5d", "90 d"] {
+        let said = unreadable(&format!("name: gw\njournal:\n  keep: \"{keep}\"\n"));
+        assert!(said.contains("a duration"), "{keep}: {said}");
+    }
+    for keep in ["3651d", "36h", "1h", "90min"] {
         let said = refused(&format!("name: gw\njournal:\n  keep: \"{keep}\"\n"));
         assert!(said.contains("journal.keep"), "{keep}: {said}");
         assert!(said.contains("a week is 7d"), "{keep}: {said}");
     }
-    for keep in ["1d", "90d", "3650d"] {
+    for keep in ["1d", "90d", "3650d", "48h"] {
         parse("gw.yaml", &format!("name: gw\njournal:\n  keep: {keep}\n"))
             .unwrap_or_else(|error| panic!("{keep}: {error}"));
     }
@@ -187,7 +200,11 @@ fn a_keep_that_is_not_days_is_refused_saying_how_to_write_it() {
 
 #[test]
 fn a_size_below_what_memory_holds_or_without_a_unit_is_refused() {
-    for size in ["2G", "2GB", "2048", "32MiB", "63MiB"] {
+    for size in ["2G", "2GB", "2048"] {
+        let said = unreadable(&format!("{WITH_A_POOL}journal:\n  size: \"{size}\"\n"));
+        assert!(said.contains("a size"), "{size}: {said}");
+    }
+    for size in ["32MiB", "63MiB"] {
         let said = refused(&format!("{WITH_A_POOL}journal:\n  size: \"{size}\"\n"));
         assert!(said.contains("journal.size"), "{size}: {said}");
     }

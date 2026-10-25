@@ -20,7 +20,8 @@ storage:
 
 vm:
   pools:
-    data: 2GiB
+    - pool: data
+      size: 2GiB
 
 # The disk in every format a hypervisor takes (Q-085): qcow2 for QEMU and
 # Proxmox, vmdk for VMware and VirtualBox, vhd for Hyper-V and Azure, and the

@@ -19,6 +19,7 @@ use serde_saphyr::Spanned;
 
 use super::at;
 use super::firewall::parse_port;
+use super::units::Duration;
 use crate::error::{ConfigError, Location};
 
 /// How long a command or a page is given where its test says nothing: ten
@@ -152,7 +153,7 @@ pub struct Test {
     pub not: Option<Spanned<bool>>,
     /// A command's or a page's time limit: `30s`, `2m`.
     #[serde(default)]
-    pub timeout: Option<Spanned<String>>,
+    pub timeout: Option<Spanned<Duration>>,
 }
 
 /// What a test is, by the kind its entry writes.
@@ -312,21 +313,9 @@ impl Test {
     pub fn timeout_seconds(&self) -> u32 {
         self.timeout
             .as_ref()
-            .and_then(|timeout| seconds(&timeout.value))
+            .and_then(|timeout| u32::try_from(timeout.value.seconds()).ok())
             .unwrap_or(TIMEOUT)
     }
-}
-
-/// A time limit as a test writes it: whole seconds or minutes, `30s`, `2m`.
-fn seconds(written: &str) -> Option<u32> {
-    let (digits, factor) = match written.strip_suffix('s') {
-        Some(digits) => (digits, 1),
-        None => (written.strip_suffix('m')?, 60),
-    };
-    if digits.is_empty() || !digits.bytes().all(|byte| byte.is_ascii_digit()) {
-        return None;
-    }
-    digits.parse::<u32>().ok()?.checked_mul(factor)
 }
 
 /// Check the block: each test named once, with one kind and what that kind
@@ -761,16 +750,16 @@ fn beside(path: &str, test: &Test) -> Result<(), ConfigError> {
         ));
     }
     if let Some(timeout) = &test.timeout
-        && !seconds(&timeout.value).is_some_and(|seconds| (1..=LONGEST).contains(&seconds))
+        && !(1_000..=u64::from(LONGEST) * 1_000).contains(&timeout.value.milliseconds())
     {
         return Err(invalid(
             path,
             at(timeout),
             "tests.timeout",
             "not a time limit a test can have",
-            "whole seconds or minutes, 1s to 10m: 30s, 2m",
-            format!("{:?}", timeout.value),
-            "write it as seconds or minutes, at most ten minutes",
+            "1s to 10min: 30s, 2min",
+            format!("{:?}", timeout.value.to_string()),
+            "a second at least, and ten minutes at most",
         ));
     }
     Ok(())

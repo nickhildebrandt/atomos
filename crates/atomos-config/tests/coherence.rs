@@ -2903,7 +2903,8 @@ storage:
           mount: /srv/work
 vm:
   pools:
-    data: 8GiB
+    - pool: data
+      size: 8GiB
 ";
 
 #[test]
@@ -2980,11 +2981,14 @@ fn what_would_make_a_virtual_machine_contradict_itself_is_refused() {
             "sizes for a virtual machine's disk",
         ),
         (
-            VM.replace("    data: 8GiB\n", "    data: 8GiB\n    logs: 1GiB\n"),
+            VM.replace(
+                "      size: 8GiB\n",
+                "      size: 8GiB\n    - pool: logs\n      size: 1GiB\n",
+            ),
             "a pool that does not exist",
         ),
         (
-            VM.replace("vm:\n  pools:\n    data: 8GiB\n", ""),
+            VM.replace("vm:\n  pools:\n    - pool: data\n      size: 8GiB\n", ""),
             "has no size",
         ),
         (VM.replace("disks: 1", "disks: 2"), "more than one disk"),
@@ -3018,29 +3022,26 @@ fn what_would_make_a_virtual_machine_contradict_itself_is_refused() {
 }
 
 #[test]
-fn a_size_is_a_whole_number_and_a_binary_unit_and_large_enough_for_a_filesystem() {
+fn a_pool_s_size_is_large_enough_for_a_filesystem_and_small_enough_for_a_disk() {
     use atomos_config::ConfigError;
-    use atomos_config::schema::vm::{MINIMUM_POOL, size_of};
+    use atomos_config::schema::vm::MINIMUM_POOL;
 
-    assert_eq!(size_of("8GiB"), Some(8 << 30));
-    assert_eq!(size_of("512MiB"), Some(512 << 20));
-    assert_eq!(size_of("2TiB"), Some(2 << 40));
-    assert_eq!(size_of("64KiB"), Some(64 << 10));
-    for refused in ["8G", "8GB", "8", "GiB", "8.5GiB", "-1GiB", "99999999999TiB"] {
-        assert_eq!(size_of(refused), None, "{refused}");
-    }
-
+    let Err(ConfigError::Parse { message, .. }) =
+        atomos_config::parse("vm.yaml", &VM.replace("size: 8GiB", "size: 8GB"))
+    else {
+        panic!("8GB is no size");
+    };
+    assert!(message.contains("a size"), "{message}");
     for (size, problem) in [
-        ("8GB", "not a size"),
         ("64MiB", "smaller than a filesystem"),
         // Past what a qcow2 disk can be and still be opened.
         ("1025TiB", "larger than a virtual machine's disk"),
     ] {
-        let source = VM.replace("data: 8GiB", &format!("data: {size}"));
+        let source = VM.replace("size: 8GiB", &format!("size: {size}"));
         let Err(ConfigError::Invalid(invalid)) = atomos_config::parse("vm.yaml", &source) else {
             panic!("{size} should be refused");
         };
-        assert_eq!(invalid.field, "vm.pools.data");
+        assert_eq!(invalid.field, "vm.pools.size");
         assert!(invalid.problem.contains(problem), "{}", invalid.problem);
     }
     const { assert!(MINIMUM_POOL >= 110 << 20) };
@@ -3083,11 +3084,11 @@ fn a_size_on_a_virtual_machine_with_no_pools_says_there_are_none() {
 
     let Err(ConfigError::Invalid(invalid)) = atomos_config::parse(
         "vm.yaml",
-        "name: runner\ntarget: vm\nvm:\n  pools:\n    data: 8GiB\n",
+        "name: runner\ntarget: vm\nvm:\n  pools:\n    - pool: data\n      size: 8GiB\n",
     ) else {
         panic!("a size for a pool that is not there");
     };
-    assert_eq!(invalid.field, "vm.pools.data");
+    assert_eq!(invalid.field, "vm.pools.pool");
     assert!(
         invalid.expected.contains("there are none"),
         "{}",
@@ -3473,7 +3474,7 @@ fn a_host_key_kept_needs_the_way_its_vault_opens() {
     assert!(c.remedy.contains("atomos vault init"), "{}", c.remedy);
     accepts(&keeping("vault:\n  unlock: tpm\n"));
     accepts(&keeping(
-        "target: vm\nvm:\n  pools:\n    data: 1GiB\nvault:\n  unlock: hypervisor\n",
+        "target: vm\nvm:\n  pools:\n    - pool: data\n      size: 1GiB\nvault:\n  unlock: hypervisor\n",
     ));
     // Without a pool there is nothing to keep it on, and no vault is needed.
     let without_a_pool = keeping("");
@@ -3512,7 +3513,7 @@ fn a_virtual_machine_s_first_pool_makes_room_for_the_journal_and_the_runtime_vau
     };
     let machine = |count: usize, vault: &str| {
         format!(
-            "name: runner\ntarget: vm\nvm:\n  pools:\n    data: 1GiB\nstorage:\n  pools:\n    \
+            "name: runner\ntarget: vm\nvm:\n  pools:\n    - pool: data\n      size: 1GiB\nstorage:\n  pools:\n    \
              - name: data\n      disks: 1\n      enforce_integrity: false\n      \
              subvolumes:\n{}{vault}",
             subvolumes(count)
@@ -3554,7 +3555,7 @@ fn a_virtual_machine_s_first_pool_makes_room_for_the_journal_and_the_runtime_vau
     // The second pool is the configuration's alone.
     let second = |count: usize| {
         format!(
-            "name: runner\ntarget: vm\nvm:\n  pools:\n    data: 1GiB\n    more: 1GiB\n\
+            "name: runner\ntarget: vm\nvm:\n  pools:\n    - pool: data\n      size: 1GiB\n    - pool: more\n      size: 1GiB\n\
              storage:\n  pools:\n    - name: data\n      disks: 1\n      \
              enforce_integrity: false\n      subvolumes:\n        - name: srv\n          \
              mount: /srv\n    - name: more\n      disks: 1\n      enforce_integrity: false\n      \

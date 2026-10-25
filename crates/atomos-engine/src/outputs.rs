@@ -274,15 +274,16 @@ fn layout<'a>(config: &Config, uki: &'a [u8]) -> Result<disk::Layout<'a>, Error>
         bytes
     };
     let guid = |role: &str| atomos_image::gpt::Guid::from_bytes(derived(role));
-    let sizes = config.vm.as_ref().map(|vm| &vm.value.pools);
+    let sizes = config.vm.as_ref().map(|vm| &vm.value);
     let mut data = Vec::new();
     if config.target_or_default() == Target::Vm {
         for pool in config.storage.iter().flat_map(|storage| &storage.pools) {
             let name = &pool.name.value;
             let bytes = sizes
-                .and_then(|sizes| sizes.get(name))
-                .and_then(|size| atomos_config::schema::vm::size_of(&size.value))
-                .unwrap_or(atomos_config::schema::vm::MINIMUM_POOL);
+                .and_then(|vm| vm.size(name))
+                .map_or(atomos_config::schema::vm::MINIMUM_POOL, |size| {
+                    size.value.bytes()
+                });
             let role = |what: &str| uuid(&format!("pool:{name}:{what}"));
             let filesystem = atomos_image::btrfs::write(&atomos_image::btrfs::Filesystem {
                 bytes,
@@ -378,8 +379,10 @@ storage:
       subvolumes: [{ name: cache, mount: /var/cache/runner }]
 vm:
   pools:
-    cache: 1GiB
-    data: 8GiB
+    - pool: cache
+      size: 1GiB
+    - pool: data
+      size: 8GiB
 ";
 
     #[test]
@@ -534,7 +537,7 @@ vm:
         // Its pools are its real disks, which the installer lays out (Q-085).
         let installed = TWO_POOLS
             .replace("target: vm\n", "")
-            .replace("vm:\n  pools:\n    cache: 1GiB\n    data: 8GiB\n", "");
+            .replace("vm:\n  pools:\n    - pool: cache\n      size: 1GiB\n    - pool: data\n      size: 8GiB\n", "");
         assert!(
             layout(&config(&installed), b"a uki")
                 .expect("laid out")

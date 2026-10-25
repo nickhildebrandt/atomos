@@ -59,7 +59,7 @@ The block is the schema's
 | `dyndns.key_name` | DNS name | with `rfc2136` | The name the key has on the server |
 | `dyndns.key` | `vault:<entry>` | with `rfc2136` | The key, base64, as `tsig-keygen` prints its secret |
 | `dyndns.address_from` | `https://` URL | none | Behind somebody else's NAT: where to ask what the public address is; the answer is the address alone |
-| `dyndns.every` | `<n>m` \| `<n>h`, 1m–24h | `5m` | How often `address_from` is asked |
+| `dyndns.every` | a duration, `1min`–`1d` | `5min` | How often `address_from` is asked |
 
 Decided here and not offered:
 
@@ -254,7 +254,7 @@ dyndns:
   username: office
   password: vault:dyndns
   address_from: https://checkip.example.net
-  every: 10m
+  every: 10min
 ```
 
 ## See also

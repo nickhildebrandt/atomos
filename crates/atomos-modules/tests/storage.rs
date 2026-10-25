@@ -150,7 +150,7 @@ fn a_virtual_machine_s_pool_is_mounted_as_an_installation_s_is() {
     let image = build(
         "name: runner\ntarget: vm\nstorage:\n  pools:\n    - name: data\n      \
          disks: 1\n      enforce_integrity: false\n      subvolumes:\n        - name: work\n          \
-         mount: /srv/work\nvm:\n  pools:\n    data: 2GiB\n",
+         mount: /srv/work\nvm:\n  pools:\n    - pool: data\n      size: 2GiB\n",
         &sandbox,
     );
     let unit = text(&image, "/etc/systemd/system/srv-work.mount");

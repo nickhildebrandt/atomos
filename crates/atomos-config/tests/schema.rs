@@ -25,6 +25,21 @@ fn expect_invalid(body: &str) -> atomos_config::error::Invalid {
     }
 }
 
+/// What the reader says of a value that is not of its field's kind: a size,
+/// a duration, a rate -- refused where it is read, by its line and column.
+fn expect_unreadable(body: &str) -> String {
+    let source = with_preamble(body);
+    match parse("test.yaml", &source) {
+        Err(ConfigError::Parse {
+            message,
+            location: Some(_),
+            ..
+        }) => message,
+        Err(other) => panic!("expected the value to be unreadable, got: {other}"),
+        Ok(_) => panic!("expected {body:?} to be rejected, but it parsed"),
+    }
+}
+
 #[test]
 fn minimal_file_is_valid() {
     let config = parse("test.yaml", "name: minimal\n").expect("should parse");
@@ -2561,10 +2576,10 @@ fn the_variables_block_is_read_out_of_a_file_that_is_not_yet_renderable() {
             working_directory: ../source
           slow:
             command: [/usr/bin/make, version]
-            timeout: 600
+            timeout: 10min
           patient:
             command: [/usr/bin/make, version]
-            timeout: 0
+            timeout: unlimited
           notes:
             file: NOTES
 
@@ -2600,7 +2615,11 @@ fn the_variables_block_is_read_out_of_a_file_that_is_not_yet_renderable() {
         other => panic!("{other:?}"),
     };
     assert_eq!(seconds("slow"), Some(600));
-    assert_eq!(seconds("patient"), None, "`0` is no limit, said on purpose");
+    assert_eq!(
+        seconds("patient"),
+        None,
+        "`unlimited` is no limit, said on purpose"
+    );
 
     // And a file with no block at all is not an error; it has no variables.
     assert!(
@@ -2678,7 +2697,7 @@ fn a_working_directory_without_a_command_is_refused() {
 #[test]
 fn a_time_limit_without_a_command_is_refused() {
     // Only a command can take long; a file is read and a value is written.
-    let error = expect_invalid("variables:\n  a:\n    file: VERSION\n    timeout: 30\n");
+    let error = expect_invalid("variables:\n  a:\n    file: VERSION\n    timeout: 30s\n");
     assert_eq!(error.field, "variables.a.timeout");
     assert!(error.expected.contains("beside `command`"), "{error}");
 }
@@ -3466,17 +3485,21 @@ fn a_dyndns_server_is_reached_at_its_host_its_port_and_its_path() {
 
 #[test]
 fn every_asks_address_from_at_a_period_between_a_minute_and_a_day() {
-    let alone = expect_invalid(&dyndns(&format!("{DYNDNS2}  every: 5m\n")));
+    let alone = expect_invalid(&dyndns(&format!("{DYNDNS2}  every: 5min\n")));
     assert_eq!(alone.field, "dyndns.every");
     assert!(alone.problem.contains("nothing to ask"), "{alone:?}");
     let asked = format!("{DYNDNS2}  address_from: https://checkip.example.net\n");
+    for unreadable in ["5", "5m"] {
+        let said = expect_unreadable(&dyndns(&format!("{asked}  every: {unreadable}\n")));
+        assert!(said.contains("a duration"), "{unreadable}: {said}");
+    }
     for (every, fine) in [
-        ("5m", true),
-        ("1m", true),
+        ("5min", true),
+        ("1min", true),
         ("24h", true),
+        ("1d", true),
         ("30s", false),
         ("25h", false),
-        ("5", false),
     ] {
         let body = dyndns(&format!("{asked}  every: {every}\n"));
         if fine {
@@ -3529,16 +3552,6 @@ fn a_dyndns_secret_is_a_vault_reference() {
 }
 
 #[test]
-fn a_dyndns_period_is_minutes_or_hours() {
-    use atomos_config::schema::dyndns::seconds_of;
-    assert_eq!(seconds_of("5m"), Some(300));
-    assert_eq!(seconds_of("2h"), Some(7200));
-    for written in ["", "m", "5", "5s", "-5m", "5 m", "1.5h"] {
-        assert_eq!(seconds_of(written), None, "{written:?}");
-    }
-}
-
-#[test]
 fn a_machine_is_reached_at_its_domain_else_at_its_fixed_public_address() {
     // Q-158: where a device's file says the machine is -- and nowhere, where
     // neither says, or there is no public network to be reached on.
@@ -3578,10 +3591,20 @@ fn every_kind_of_test_is_written_as_the_page_writes_it() {
              \x20 - name: forwarding\n    sysctl: net.ipv4.ip_forward\n    value: \"1\"\n\
              \x20 - name: wireguard\n    kernel: wireguard\n\
              \x20 - name: ada\n    user: ada\n\
-             \x20 - name: check\n    command: [/usr/lib/office/check, --quick]\n    timeout: 2m\n",
+             \x20 - name: check\n    command: [/usr/lib/office/check, --quick]\n    timeout: 2min\n",
         )),
     )
     .expect("every kind, as the page writes it");
+}
+
+#[test]
+fn a_time_limit_without_its_unit_is_no_time_limit() {
+    for unreadable in ["5", "2m", "1h30min"] {
+        let said = expect_unreadable(&format!(
+            "tests:\n  - name: x\n    command: [/bin/true]\n    timeout: {unreadable}\n"
+        ));
+        assert!(said.contains("a duration"), "{unreadable}: {said}");
+    }
 }
 
 #[test]
@@ -3625,12 +3648,7 @@ fn a_test_is_one_kind_and_what_that_kind_takes() {
             "another kind",
         ),
         (
-            "  - name: x\n    command: [/bin/true]\n    timeout: 11m\n",
-            "tests.timeout",
-            "time limit",
-        ),
-        (
-            "  - name: x\n    command: [/bin/true]\n    timeout: 5\n",
+            "  - name: x\n    command: [/bin/true]\n    timeout: 11min\n",
             "tests.timeout",
             "time limit",
         ),

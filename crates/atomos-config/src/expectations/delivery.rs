@@ -105,8 +105,8 @@ fn partitions(config: &Config) -> Vec<Expectation> {
         .flat_map(|storage| &storage.pools)
         .enumerate()
         .filter_map(|(index, pool)| {
-            let size = vm.value.pools.get(&pool.name.value)?;
-            let bytes = crate::schema::vm::size_of(&size.value)?;
+            let size = vm.value.size(&pool.name.value)?;
+            let bytes = size.value.bytes();
             let number = index + 2;
             Some(Expectation {
                 breaker: Breaker::Unbreakable(
@@ -115,7 +115,7 @@ fn partitions(config: &Config) -> Vec<Expectation> {
                 ),
                 id: format!("target:vm/partition/{}", pool.name.value),
                 level: Level::Two,
-                origin: Origin::declared("vm.pools", size.defined.line()),
+                origin: Origin::declared("vm.pools.size", size.defined.line()),
                 check: Check::FileEquals {
                     path: format!("/sys/block/vda/vda{number}/size"),
                     content: (bytes / 512).to_string(),

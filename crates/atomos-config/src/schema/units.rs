@@ -1,0 +1,673 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The values every block writes alike: sizes, shares, durations, rates, line
+//! speeds and times of day, each a type with one reader ([the
+//! rules](../../../../docs/schema/rules.md#values)).
+//!
+//! A field that holds one of these holds the type, never text it reads
+//! itself, so that `8GiB` is a size wherever it is written and one reader
+//! says what is wrong with one that is not. What a field allows of it -- a
+//! journal of 64 MiB at least, a test's time limit of ten minutes at most --
+//! is the field's own check, on the value read.
+//!
+//! Every value keeps the text it was written as, so that a message quoting it
+//! quotes what the person wrote.
+
+use std::fmt;
+
+use serde::de::{self, Deserialize, Deserializer, Visitor};
+
+/// The binary units a size is written in, smallest first.
+const SIZES: &[(&str, u64)] = &[
+    ("B", 1),
+    ("KiB", 1 << 10),
+    ("MiB", 1 << 20),
+    ("GiB", 1 << 30),
+    ("TiB", 1 << 40),
+];
+
+/// The units a duration is written in, in milliseconds.
+const DURATIONS: &[(&str, u64)] = &[
+    ("ms", 1),
+    ("s", 1_000),
+    ("min", 60_000),
+    ("h", 3_600_000),
+    ("d", 86_400_000),
+];
+
+/// The units of time a rate is counted over, in seconds.
+const PERIODS: &[(&str, Per)] = &[("s", Per::Second), ("min", Per::Minute), ("h", Per::Hour)];
+
+/// The units a line's speed is written in, in bits a second: powers of ten,
+/// as lines are sold.
+const SPEEDS: &[(&str, u64)] = &[
+    ("kbit/s", 1_000),
+    ("Mbit/s", 1_000_000),
+    ("Gbit/s", 1_000_000_000),
+];
+
+/// The digits of a whole number from 1, alone: no sign, no space, no point,
+/// no leading zero.
+fn whole(digits: &str) -> Option<u64> {
+    let valid = !digits.is_empty()
+        && digits.bytes().all(|byte| byte.is_ascii_digit())
+        && !digits.starts_with('0');
+    valid.then(|| digits.parse().ok()).flatten()
+}
+
+/// A number and the unit after it, the longest unit that ends the text.
+fn counted<T: Copy>(text: &str, units: &[(&str, T)]) -> Option<(u64, T)> {
+    units
+        .iter()
+        .filter(|(unit, _)| text.ends_with(unit))
+        .max_by_key(|(unit, _)| unit.len())
+        .and_then(|(unit, factor)| Some((whole(&text[..text.len() - unit.len()])?, *factor)))
+}
+
+/// Read a value of one of these kinds from the text a field holds, and say
+/// what the field expected where it is not one.
+fn read<'de, D, T>(
+    deserializer: D,
+    expecting: &'static str,
+    from: fn(&str) -> Option<T>,
+) -> Result<T, D::Error>
+where
+    D: Deserializer<'de>,
+{
+    /// What the field expects, and how its text is read: a pair rather than
+    /// named fields, as nothing of it is a field of the configuration.
+    struct Text<T>(&'static str, fn(&str) -> Option<T>);
+
+    impl<T> Visitor<'_> for Text<T> {
+        type Value = T;
+
+        fn expecting(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+            formatter.write_str(self.0)
+        }
+
+        fn visit_str<E: de::Error>(self, written: &str) -> Result<T, E> {
+            (self.1)(written)
+                .ok_or_else(|| E::custom(format!("expected {}, and found {written:?}", self.0)))
+        }
+
+        fn visit_u64<E: de::Error>(self, written: u64) -> Result<T, E> {
+            Err(E::custom(format!(
+                "expected {}, and found {written}, a number without its unit",
+                self.0
+            )))
+        }
+
+        fn visit_i64<E: de::Error>(self, written: i64) -> Result<T, E> {
+            Err(E::custom(format!(
+                "expected {}, and found {written}, a number without its unit",
+                self.0
+            )))
+        }
+    }
+
+    deserializer.deserialize_any(Text(expecting, from))
+}
+
+/// How much room something takes: a whole number and a binary unit, `512MiB`.
+///
+/// `8G` and `8GB` are not sizes: one of them means a power of ten and the
+/// other might, and a disk seven per cent smaller than somebody thought fills
+/// up early.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Size {
+    bytes: u64,
+    written: String,
+}
+
+impl Size {
+    /// What a size is, for a message that says what was expected.
+    pub const EXPECTED: &'static str =
+        "a size: a whole number and a binary unit, B, KiB, MiB, GiB or TiB -- 512MiB, 8GiB";
+
+    /// Read one from its text.
+    #[must_use]
+    pub fn from_text(text: &str) -> Option<Self> {
+        let (count, factor) = counted(text, SIZES)?;
+        Some(Self {
+            bytes: count.checked_mul(factor)?,
+            written: text.to_owned(),
+        })
+    }
+
+    /// How many bytes.
+    #[must_use]
+    pub fn bytes(&self) -> u64 {
+        self.bytes
+    }
+}
+
+impl fmt::Display for Size {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(&self.written)
+    }
+}
+
+impl<'de> Deserialize<'de> for Size {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        read(deserializer, Self::EXPECTED, Self::from_text)
+    }
+}
+
+/// A part of something, in per cent: a whole number from 1 to 100 and `%`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Share {
+    percent: u8,
+}
+
+impl Share {
+    /// What a share is.
+    pub const EXPECTED: &'static str = "a share: a whole number from 1 to 100 and % -- 10%";
+
+    /// Read one from its text.
+    #[must_use]
+    pub fn from_text(text: &str) -> Option<Self> {
+        let percent = whole(text.strip_suffix('%')?)?;
+        (percent <= 100).then(|| Self {
+            percent: u8::try_from(percent).unwrap_or(100),
+        })
+    }
+
+    /// How many per cent.
+    #[must_use]
+    pub fn percent(self) -> u8 {
+        self.percent
+    }
+}
+
+impl fmt::Display for Share {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(formatter, "{}%", self.percent)
+    }
+}
+
+impl<'de> Deserialize<'de> for Share {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        read(deserializer, Self::EXPECTED, Self::from_text)
+    }
+}
+
+/// How long: a whole number and one unit, `ms`, `s`, `min`, `h` or `d`.
+///
+/// One unit, so that a duration is read one way: `5m` could be minutes or
+/// months, and `1h30min` is `90min`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Duration {
+    milliseconds: u64,
+    written: String,
+}
+
+impl Duration {
+    /// What a duration is.
+    pub const EXPECTED: &'static str =
+        "a duration: a whole number and one unit, ms, s, min, h or d -- 30s, 5min, 90d";
+
+    /// Read one from its text.
+    #[must_use]
+    pub fn from_text(text: &str) -> Option<Self> {
+        let (count, factor) = counted(text, DURATIONS)?;
+        Some(Self {
+            milliseconds: count.checked_mul(factor)?,
+            written: text.to_owned(),
+        })
+    }
+
+    /// How many milliseconds.
+    #[must_use]
+    pub fn milliseconds(&self) -> u64 {
+        self.milliseconds
+    }
+
+    /// How many whole seconds, a part of one counted as one: a limit is never
+    /// shortened by being said in seconds.
+    #[must_use]
+    pub fn seconds(&self) -> u64 {
+        self.milliseconds.div_ceil(1_000)
+    }
+
+    /// As a standard library duration.
+    #[must_use]
+    pub fn as_std(&self) -> std::time::Duration {
+        std::time::Duration::from_millis(self.milliseconds)
+    }
+}
+
+impl fmt::Display for Duration {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(&self.written)
+    }
+}
+
+impl<'de> Deserialize<'de> for Duration {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        read(deserializer, Self::EXPECTED, Self::from_text)
+    }
+}
+
+/// A limit that may be lifted: a duration, or `unlimited`, written where
+/// everybody sees it, so that leaving the field out never means waiting for
+/// ever (Q-086).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Limit {
+    /// No limit at all.
+    Unlimited,
+    /// At most this long.
+    Within(Duration),
+}
+
+impl Limit {
+    /// What a limit is.
+    pub const EXPECTED: &'static str =
+        "a duration -- 30s, 5min -- or unlimited, for no limit at all";
+
+    /// Read one from its text.
+    #[must_use]
+    pub fn from_text(text: &str) -> Option<Self> {
+        if text == "unlimited" {
+            return Some(Self::Unlimited);
+        }
+        Duration::from_text(text).map(Self::Within)
+    }
+}
+
+impl fmt::Display for Limit {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Unlimited => formatter.write_str("unlimited"),
+            Self::Within(duration) => duration.fmt(formatter),
+        }
+    }
+}
+
+impl<'de> Deserialize<'de> for Limit {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        read(deserializer, Self::EXPECTED, Self::from_text)
+    }
+}
+
+/// The unit of time a rate is counted over.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Per {
+    /// A second.
+    Second,
+    /// A minute.
+    Minute,
+    /// An hour.
+    Hour,
+}
+
+impl Per {
+    /// The word nftables, and a person reading its ruleset, use for it.
+    #[must_use]
+    pub fn word(self) -> &'static str {
+        match self {
+            Self::Second => "second",
+            Self::Minute => "minute",
+            Self::Hour => "hour",
+        }
+    }
+
+    /// How many seconds.
+    #[must_use]
+    pub fn seconds(self) -> u64 {
+        match self {
+            Self::Second => 1,
+            Self::Minute => 60,
+            Self::Hour => 3_600,
+        }
+    }
+}
+
+/// What a rate counts.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Counted {
+    /// Packets, or requests: a count alone.
+    Packets(u64),
+    /// Bytes: a size.
+    Bytes(u64),
+}
+
+/// How much may pass in a unit of time: a count, `100/s`, or a size,
+/// `10MiB/s`, over `s`, `min` or `h`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Rate {
+    counted: Counted,
+    per: Per,
+    written: String,
+}
+
+impl Rate {
+    /// What a rate is.
+    pub const EXPECTED: &'static str = "a rate: a count or a size, / and s, min or h -- \
+                                        100/s, 1000/min, 10MiB/s";
+
+    /// Read one from its text.
+    #[must_use]
+    pub fn from_text(text: &str) -> Option<Self> {
+        let (amount, period) = text.split_once('/')?;
+        let per = PERIODS
+            .iter()
+            .find_map(|(unit, per)| (*unit == period).then_some(*per))?;
+        let counted = match whole(amount) {
+            Some(count) => Counted::Packets(count),
+            None => Counted::Bytes(Size::from_text(amount)?.bytes()),
+        };
+        Some(Self {
+            counted,
+            per,
+            written: text.to_owned(),
+        })
+    }
+
+    /// What it counts, and how many of them.
+    #[must_use]
+    pub fn counted(&self) -> Counted {
+        self.counted
+    }
+
+    /// Over what time.
+    #[must_use]
+    pub fn per(&self) -> Per {
+        self.per
+    }
+}
+
+impl fmt::Display for Rate {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(&self.written)
+    }
+}
+
+impl<'de> Deserialize<'de> for Rate {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        read(deserializer, Self::EXPECTED, Self::from_text)
+    }
+}
+
+/// How fast a line carries: a whole number and `kbit/s`, `Mbit/s` or
+/// `Gbit/s`, powers of ten as lines are sold.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Speed {
+    bits: u64,
+    written: String,
+}
+
+impl Speed {
+    /// What a speed is.
+    pub const EXPECTED: &'static str =
+        "a speed: a whole number and kbit/s, Mbit/s or Gbit/s -- 100Mbit/s";
+
+    /// Read one from its text.
+    #[must_use]
+    pub fn from_text(text: &str) -> Option<Self> {
+        let (count, factor) = counted(text, SPEEDS)?;
+        Some(Self {
+            bits: count.checked_mul(factor)?,
+            written: text.to_owned(),
+        })
+    }
+
+    /// How many bits a second.
+    #[must_use]
+    pub fn bits_per_second(&self) -> u64 {
+        self.bits
+    }
+}
+
+impl fmt::Display for Speed {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(&self.written)
+    }
+}
+
+impl<'de> Deserialize<'de> for Speed {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        read(deserializer, Self::EXPECTED, Self::from_text)
+    }
+}
+
+/// A time of day, `HH:MM` on a clock of 24 hours, in the machine's timezone.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub struct TimeOfDay {
+    hour: u8,
+    minute: u8,
+}
+
+impl TimeOfDay {
+    /// What a time of day is.
+    pub const EXPECTED: &'static str = "a time of day: HH:MM on 24 hours -- 03:30, 22:00";
+
+    /// Read one from its text.
+    #[must_use]
+    pub fn from_text(text: &str) -> Option<Self> {
+        let (hour, minute) = text.split_once(':')?;
+        let two = |digits: &str| {
+            (digits.len() == 2 && digits.bytes().all(|byte| byte.is_ascii_digit()))
+                .then(|| digits.parse::<u8>().ok())
+                .flatten()
+        };
+        let (hour, minute) = (two(hour)?, two(minute)?);
+        (hour < 24 && minute < 60).then_some(Self { hour, minute })
+    }
+
+    /// The hour, 0 to 23.
+    #[must_use]
+    pub fn hour(self) -> u8 {
+        self.hour
+    }
+
+    /// The minute, 0 to 59.
+    #[must_use]
+    pub fn minute(self) -> u8 {
+        self.minute
+    }
+}
+
+impl fmt::Display for TimeOfDay {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(formatter, "{:02}:{:02}", self.hour, self.minute)
+    }
+}
+
+impl<'de> Deserialize<'de> for TimeOfDay {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        read(deserializer, Self::EXPECTED, Self::from_text)
+    }
+}
+
+/// The longest name: one DNS label, since apps, containers and pods become
+/// `<name>.<domain>` and machines host names.
+pub const NAME: usize = 63;
+
+/// The longest name of a network: what an interface name holds.
+pub const NETWORK_NAME: usize = 15;
+
+/// Whether `text` is a name by the one grammar every name the operator gives
+/// follows: lowercase letters, digits and hyphens, a letter first, no hyphen
+/// last, `longest` characters at most.
+#[must_use]
+pub fn is_name(text: &str, longest: usize) -> bool {
+    text.len() <= longest
+        && text.starts_with(|first: char| first.is_ascii_lowercase())
+        && !text.ends_with('-')
+        && text
+            .bytes()
+            .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-')
+}
+
+/// What a name is, for a message that says what was expected.
+#[must_use]
+pub fn name_expected(longest: usize) -> String {
+    format!(
+        "a name: lowercase letters, digits and hyphens, a letter first and no hyphen last, \
+         {longest} characters at most"
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_size_is_a_whole_number_and_a_binary_unit_and_nothing_else() {
+        for (written, bytes) in [
+            ("1B", 1),
+            ("512MiB", 512 << 20),
+            ("8GiB", 8 << 30),
+            ("2TiB", 2 << 40),
+            ("64KiB", 64 << 10),
+        ] {
+            assert_eq!(
+                Size::from_text(written).map(|size| size.bytes()),
+                Some(bytes),
+                "{written}"
+            );
+        }
+        for refused in [
+            "8G",
+            "8GB",
+            "8 GiB",
+            "1.5GiB",
+            "0MiB",
+            "08MiB",
+            "-1MiB",
+            "GiB",
+            "8gib",
+            "8",
+            "",
+            "99999999999TiB",
+        ] {
+            assert_eq!(Size::from_text(refused), None, "{refused}");
+        }
+    }
+
+    #[test]
+    fn a_duration_has_one_unit_and_minutes_are_min() {
+        for (written, milliseconds) in [
+            ("5ms", 5),
+            ("30s", 30_000),
+            ("5min", 300_000),
+            ("2h", 7_200_000),
+            ("90d", 7_776_000_000),
+        ] {
+            assert_eq!(
+                Duration::from_text(written).map(|duration| duration.milliseconds()),
+                Some(milliseconds),
+                "{written}"
+            );
+        }
+        for refused in [
+            "5m", "1h30min", "30", "0s", "1.5h", "30 s", "s", "1w", "30S",
+        ] {
+            assert_eq!(Duration::from_text(refused), None, "{refused}");
+        }
+        assert_eq!(Duration::from_text("1500ms").map(|d| d.seconds()), Some(2));
+    }
+
+    #[test]
+    fn a_limit_is_a_duration_or_said_to_be_none() {
+        assert_eq!(Limit::from_text("unlimited"), Some(Limit::Unlimited));
+        assert!(matches!(Limit::from_text("60s"), Some(Limit::Within(_))));
+        for refused in ["0", "none", "-1", "0s", "forever"] {
+            assert_eq!(Limit::from_text(refused), None, "{refused}");
+        }
+    }
+
+    #[test]
+    fn a_rate_counts_packets_or_bytes_over_a_second_a_minute_or_an_hour() {
+        let rate = |written| Rate::from_text(written).map(|rate| (rate.counted(), rate.per()));
+        assert_eq!(rate("100/s"), Some((Counted::Packets(100), Per::Second)));
+        assert_eq!(
+            rate("1000/min"),
+            Some((Counted::Packets(1000), Per::Minute))
+        );
+        assert_eq!(
+            rate("10MiB/s"),
+            Some((Counted::Bytes(10 << 20), Per::Second))
+        );
+        assert_eq!(
+            rate("512KiB/h"),
+            Some((Counted::Bytes(512 << 10), Per::Hour))
+        );
+        for refused in [
+            "100/minute",
+            "100/second",
+            "10mbyte/second",
+            "100",
+            "/s",
+            "100/",
+            "0/s",
+            "10MB/s",
+            "100 / s",
+            "100/d",
+        ] {
+            assert_eq!(Rate::from_text(refused), None, "{refused}");
+        }
+    }
+
+    #[test]
+    fn a_speed_is_in_bits_and_powers_of_ten() {
+        assert_eq!(
+            Speed::from_text("100Mbit/s").map(|speed| speed.bits_per_second()),
+            Some(100_000_000)
+        );
+        assert_eq!(
+            Speed::from_text("1Gbit/s").map(|speed| speed.bits_per_second()),
+            Some(1_000_000_000)
+        );
+        for refused in ["100M", "100mbps", "100Mbit", "100MiB/s", "100mbit/s"] {
+            assert_eq!(Speed::from_text(refused), None, "{refused}");
+        }
+    }
+
+    #[test]
+    fn a_share_is_a_whole_per_cent() {
+        assert_eq!(Share::from_text("10%").map(Share::percent), Some(10));
+        assert_eq!(Share::from_text("100%").map(Share::percent), Some(100));
+        for refused in ["0%", "101%", "10", "0.1", "10 %", "%"] {
+            assert_eq!(Share::from_text(refused), None, "{refused}");
+        }
+    }
+
+    #[test]
+    fn a_time_of_day_is_two_digits_each_on_a_clock_of_twenty_four_hours() {
+        assert_eq!(
+            TimeOfDay::from_text("03:30").map(|at| (at.hour(), at.minute())),
+            Some((3, 30))
+        );
+        assert_eq!(
+            TimeOfDay::from_text("23:59").map(|at| at.to_string()),
+            Some("23:59".into())
+        );
+        for refused in ["3:30", "24:00", "12:60", "03:30:00", "3am", "0330"] {
+            assert_eq!(TimeOfDay::from_text(refused), None, "{refused}");
+        }
+    }
+
+    #[test]
+    fn a_name_is_one_grammar_for_everything_the_operator_names() {
+        for name in ["lan", "gw-berlin", "a", "app2", "x-1-y"] {
+            assert!(is_name(name, NAME), "{name}");
+        }
+        for refused in [
+            "",
+            "Lan",
+            "1lan",
+            "-lan",
+            "lan-",
+            "lan_2",
+            "l.an",
+            "l\u{e4}den",
+            "a b",
+        ] {
+            assert!(!is_name(refused, NAME), "{refused}");
+        }
+        assert!(is_name(&"a".repeat(NAME), NAME));
+        assert!(!is_name(&"a".repeat(NAME + 1), NAME));
+        assert!(!is_name("sixteen-letters1", NETWORK_NAME));
+    }
+}
