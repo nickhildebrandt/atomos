@@ -153,6 +153,17 @@ const MOUNTS: &[&str] = &["sys", "dev"];
 /// shared memory.
 const DEVICES: &[&str] = &["null", "zero", "full", "random", "urandom", "tty"];
 
+/// Where a build instrumented for coverage writes its record of what ran.
+///
+/// The sandbox starts this binary again with an environment of the build's
+/// making, which had none of this one in it: an instrumented helper then wrote
+/// its record under a name of the runtime's own into whatever directory it
+/// stood in -- the crate's, when it was a test -- and the coverage stage left
+/// thirty thousand of them there. Kept for the sandbox's own processes, which
+/// stand outside the tree; not for the programs' process, which stands in it
+/// and would make the directories of this path in the image (see [`runner`]).
+const PROFILE: &str = "LLVM_PROFILE_FILE";
+
 /// Why a sandbox did not do what was asked.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
@@ -439,6 +450,7 @@ impl Sandbox {
             .args(commands.join(&SEPARATOR.to_owned()))
             .env_clear()
             .envs(environment)
+            .envs(std::env::var_os(PROFILE).map(|path| (PROFILE, path)))
             .stdin(Stdio::piped())
             // Read as it comes -- a pipe nobody drains is a program that stops
             // when it has written sixty-four kilobytes, which is what happened
@@ -1267,14 +1279,17 @@ fn launch(work: &Path, arguments: &[String], marks: usize) -> Result<(), Error> 
             "this process was not started as the sandbox",
         ))
     })?;
-    let status = Command::new(helper)
+    let mut command = Command::new(helper);
+    command
         .arg(sentinel)
         .arg(work)
         .args(std::iter::repeat_n(SEPARATOR, marks))
         .args(arguments)
-        .stdin(Stdio::null())
-        .status()
-        .map_err(unavailable)?;
+        .stdin(Stdio::null());
+    if marks == 3 {
+        command.env_remove(PROFILE);
+    }
+    let status = command.status().map_err(unavailable)?;
     if status.success() {
         Ok(())
     } else {
