@@ -960,6 +960,37 @@ for path in sorted(paths):
 PYEOF
 }
 
+# The rules' words (docs/schema/rules.md): every key of the schema is a
+# whole English word in snake_case, and none is a word the glossary names as
+# the one not to use -- `ip` where `address` is the word, a flag spelled
+# `enable_` or `no_` where the property is named positively.
+check_schema_words() {
+    have_python "the schema's words" || return
+    local schema="$REPO_ROOT/crates/atomos-config/src/schema"
+    [ -d "$schema" ] || { note "no schema yet"; return; }
+    local refused
+    refused="$(schema_fields "$schema" | python3 -c '
+import re, sys
+NOT = {"ip", "cmd", "exec", "src", "dst", "source_address", "interval", "period",
+       "retention", "max_age", "max_size", "deadline", "egress", "ingress", "comment",
+       "allowed_from", "expose", "account"}
+for path in sys.stdin.read().split():
+    for word in path.split("."):
+        if not re.fullmatch(r"[a-z][a-z0-9]*(_[a-z0-9]+)*", word):
+            print(f"{path}: {word} is not a word in snake_case")
+        elif word in NOT or re.match(r"(enable|disable|no|use)_", word):
+            print(f"{path}: {word} is a word the rules name the one not to use")
+')"
+    if [ -n "$refused" ]; then
+        while IFS= read -r line; do
+            fail "schema field $line"
+            action "take the glossary's word in docs/schema/rules.md#the-glossary, or name the property positively"
+        done <<<"$refused"
+        return
+    fi
+    note "every key of the schema is a word of the rules'"
+}
+
 check_expectation_coverage() {
     have_python "expectation coverage" || return
     # CONTRIBUTING.md §7 / master prompt section 23: every schema field either
@@ -1327,6 +1358,7 @@ stage_contract() {
     check_hardening
     check_argon2_floor
     check_expectation_coverage
+    check_schema_words
     check_documented_schema_fields
 }
 

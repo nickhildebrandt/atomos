@@ -131,6 +131,89 @@ fn strip_restated_location(message: &str) -> String {
     }
 }
 
+/// The fields where an empty list says something of its own: `exposed: []`,
+/// no port answers.
+const EMPTY_MEANS_SOMETHING: &[&str] = &["exposed"];
+
+/// Refuse a field written with nothing in it -- `key:` alone, `~`, `null`,
+/// `[]` or `{}` -- where leaving it out says the same: it is the absent field
+/// with more letters, and a reader cannot tell whether something was meant to
+/// be there ([the rules](../../../docs/schema/rules.md#present-absent-empty)).
+/// Read off the text, as the schema's types cannot tell a list written
+/// empty from one not written.
+fn nothing_written(path: &str, source: &str) -> Result<(), ConfigError> {
+    let lines: Vec<&str> = source.lines().collect();
+    // The keys above this line, by the column each starts at, so that a
+    // refusal names the field as the configuration writes its path.
+    let mut above: Vec<(usize, &str)> = Vec::new();
+    for (index, line) in lines.iter().enumerate() {
+        let code = line.split(" #").next().unwrap_or(line).trim_end();
+        let indent = code.len() - code.trim_start().len();
+        let (column, content) = match code.trim_start().strip_prefix("- ") {
+            Some(item) => (indent + 2, item.trim_start()),
+            None => (indent, code.trim_start()),
+        };
+        let Some((key, value)) = content.split_once(':') else {
+            continue;
+        };
+        if key.is_empty()
+            || !key
+                .bytes()
+                .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'_')
+        {
+            continue;
+        }
+        above.retain(|(at, _)| *at < column);
+        let field = above
+            .iter()
+            .map(|(_, key)| *key)
+            .chain([key])
+            .collect::<Vec<_>>()
+            .join(".");
+        above.push((column, key));
+        let value = value.trim();
+        let empty = match value {
+            "~" | "null" | "{}" => true,
+            "[]" => !EMPTY_MEANS_SOMETHING.contains(&key),
+            "" => {
+                // Something below it, deeper -- or a list at its own depth,
+                // which YAML lets a key have -- is what it holds.
+                !lines[index + 1..]
+                    .iter()
+                    .map(|next| next.split(" #").next().unwrap_or(next).trim_end())
+                    .find(|next| !next.trim().is_empty() && !next.trim_start().starts_with('#'))
+                    .is_some_and(|next| {
+                        let at = next.len() - next.trim_start().len();
+                        at > column || (at == column && next.trim_start().starts_with("- "))
+                    })
+            }
+            _ => false,
+        };
+        if empty {
+            return Err(error::Invalid {
+                path: path.to_owned(),
+                location: Location {
+                    line: u64::try_from(index + 1).unwrap_or(u64::MAX),
+                    column: u64::try_from(column + 1).unwrap_or(1),
+                },
+                field,
+                problem: "written with nothing in it".to_owned(),
+                expected: "what the field holds, or the field left out".to_owned(),
+                found: if value.is_empty() {
+                    format!("{key}: and nothing after it")
+                } else {
+                    format!("{key}: {value}")
+                },
+                remedy: "a field with nothing in it says what leaving it out says; take it out, \
+                         or write what it was meant to hold"
+                    .to_owned(),
+            }
+            .at());
+        }
+    }
+    Ok(())
+}
+
 /// Parse a configuration and check it against itself.
 ///
 /// This is levels one and two of the check step: the text is well formed, and
@@ -160,5 +243,8 @@ pub fn parse(path: &str, source: &str) -> Result<Config, ConfigError> {
         }
     })?;
     config.validate(path)?;
+    // After the fields' own checks, which say more about an empty list where
+    // one is required: what is left is a field nobody needed to write.
+    nothing_written(path, source)?;
     Ok(config)
 }

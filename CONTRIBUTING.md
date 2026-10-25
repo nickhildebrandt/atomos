@@ -2037,7 +2037,7 @@ byte-identical from identical inputs, with the one further exception named next.
 **Cryptographic material is the second exception, and it is there for the
 opposite reason.** A key two builds agree on is a key that was derived from
 something both builds had, and anything both builds had is in the repository or
-in the YAML — which makes it not a secret. So `keys: generate`, a self-signed
+in the YAML — which makes it not a secret. So a pair `generate` makes, a self-signed
 certificate and the CA that signed it, a WireGuard server key: each is fresh
 randomness, and two builds from the same YAML differ in exactly those bytes and
 no others. Reproducibility is not a reason to reuse a key. It is the reason not

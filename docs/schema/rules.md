@@ -270,7 +270,9 @@ involves.
 | --- | --- |
 | Values' forms | The schema's types: one type and one reader for each kind of value |
 | Names' grammar | One reader for every name |
-| Keys in `snake_case`, blocks' plurals, the glossary's words | A test that walks the schema |
+| Keys in `snake_case`, the glossary's words | The contract stage, walking every field of the schema (`check_schema_words`) |
+| Blocks' plurals, one word for one thing | Review: a word's sense is not a program's to judge |
+| Nothing written where nothing is meant | The check, on the text, after every field's own |
 | One type per field, a source per field | The schema's types |
 | References resolved | The check, before anything is built |
 | Acknowledgements | The warnings' catalogue: each warning says whether it weakens security |

@@ -4085,3 +4085,41 @@ fn a_network_s_own_and_broadcast_address_are_no_host_s_down_to_a_slash_30() {
         assert_ne!(refused_field(&addressed(host)), field, "{host}");
     }
 }
+
+// --- present, absent, empty ----------------------------------------------
+
+#[test]
+fn a_field_written_with_nothing_in_it_is_refused_by_its_path() {
+    // The absent field with more letters: a reader cannot tell whether
+    // something was meant to be there.
+    for (body, field, line) in [
+        ("packages: []\n", "packages", 2),
+        ("dns:\n", "dns", 2),
+        ("dns: ~\n", "dns", 2),
+        ("system: {}\n", "system", 2),
+        ("firewall:\n  routes: null\n", "firewall.routes", 3),
+        (
+            "users:\n  - name: nick\n    groups: []\n",
+            "users.groups",
+            4,
+        ),
+    ] {
+        let invalid = expect_invalid(body);
+        assert_eq!(invalid.field, field, "{body}");
+        assert_eq!(invalid.location.line, line, "{body}");
+        assert!(invalid.problem.contains("nothing in it"), "{body}");
+    }
+    // A list at its own depth is what a key holds, as YAML lets it be.
+    parse("t.yaml", "name: t\npackages:\n- vim\n").expect("a list at the key's own depth");
+}
+
+#[test]
+fn an_empty_list_that_says_something_of_its_own_is_kept() {
+    // `exposed: []`: no port answers -- not the same as no test.
+    parse(
+        "t.yaml",
+        "name: t\nnetworks:\n  - name: lan\n    role: consumer\n    address: dhcp\ntests:\n  - \
+         name: nothing-open\n    exposed: []\n    from: lan\n",
+    )
+    .expect("an empty list that means something");
+}
