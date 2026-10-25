@@ -462,11 +462,11 @@ firewall:
   groups:
     - name: printers
       network: private
-      rate: 1000/minute
+      rate: 1000/min
       clients:
-        - ip: 192.168.10.50
+        - address: 192.168.10.50
           mac: "aa:bb:cc:dd:ee:ff"
-          rate: 100/minute
+          rate: 100/min
 
   routes:
     - from: private
@@ -1444,20 +1444,20 @@ firewall:
   groups:
     - name: printers
       network: private
-      rate: 1000/minute            # the group together
-      connections:                 # optional: what each client may have forwarded
-        per_second: 10             #   new connections a second; or concurrent, at once
+      rate: 1000/min             # the group together
+      connections:               # optional: what each client may have forwarded
+        new: 10/s                #   new connections a second; or concurrent, at once
       clients:
-        - ip: 192.168.10.50
+        - address: 192.168.10.50
           mac: "aa:bb:cc:dd:ee:ff"
-          rate: 100/minute         # one client inside it
+          rate: 100/min          # one client inside it
 
   routes:
     - from: private
       to: external
-      only: [printers]     # optional: whose traffic
-      ports: [tcp/443]     # optional: which ports
-      rate: 10000/minute   # optional: what this entry permits, counted together
+      only: [printers]           # optional: whose traffic
+      ports: [tcp/443]           # optional: which ports
+      rate: 10000/min            # optional: what this entry permits, counted together
 ```
 
 **The firewall is always on.** There is no field to disable it, globally or
@@ -1478,20 +1478,20 @@ a limit never widens anything. The rules that enforce one sit above the state
 check, so that a limit counts every packet rather than only the first of each
 conversation.
 
-**A rate is packets, or bytes if you say so.** `100/minute` is a hundred
-packets a minute; `10mbyte/second` is ten megabytes a second, which is what
-somebody means by "slow this guest network down". The byte units are `byte`,
-`kbyte` and `mbyte`, and a byte rate is per second or per minute — the target
-counts no further than that, and the check step says so rather than quietly
-turning your number into a different one.
+**A rate is packets, or bytes if you say so.** `100/min` is a hundred
+packets a minute; `10MiB/s` is ten mebibytes a second, which is what somebody
+means by "slow this guest network down". A byte rate is per second or per
+minute — the target counts no further than that, and the check step says so
+rather than quietly turning your number into a different one.
 
 **A rate holds each way on its own** (Q-124): what the source network sends,
-`egress`, and what comes back to it, `ingress`. Written once it holds both
-alike, the way a line is sold; written as the two ways, each its own, and a way
-left out is not held:
+`upload`, and what comes back to it, `download`. `rate` holds both alike, the
+way a line is sold; `upload` and `download` each their own, and a way left out
+is not held:
 
 ```yaml
-      rate: { ingress: 10mbyte/second, egress: 1mbyte/second }
+      download: 10MiB/s
+      upload: 1MiB/s
 ```
 
 A group's and a client's rate count what the routes narrowed to the group carry
@@ -1511,7 +1511,7 @@ them and add limits of your own; there is nothing here to turn them on with.
 8192 connections through this machine at once and start 256 new ones a second,
 in a connection table the image sizes to 131072 whatever its memory, so that
 no one client fills it for everybody. A group's `connections` says more or less
-for each of its clients — `concurrent`, at once, and `per_second`, new ones a
+for each of its clients — `concurrent`, at once, and `new`, new ones a
 second — and is refused where no route from its network carries what they
 forward.
 

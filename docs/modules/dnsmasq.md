@@ -311,7 +311,7 @@ address to another machine, and the rule written for the first one would then
 apply to the second — so the check step refuses it. Give the client its `mac`,
 which reserves the address, or an address outside the range:
 
-```yaml refused firewall.groups.clients.ip
+```yaml refused firewall.groups.clients.address
 name: gw
 networks:
   - name: private
@@ -327,7 +327,7 @@ firewall:
     - name: printers
       network: private
       clients:
-        - ip: 192.168.10.150
+        - address: 192.168.10.150
 ```
 
 **A served network needs somewhere to forward to.** A `provider` network with
@@ -420,7 +420,7 @@ firewall:
     - name: printers
       network: private
       clients:
-        - ip: 192.168.10.50
+        - address: 192.168.10.50
           mac: "aa:bb:cc:dd:ee:ff"
   routes:
     - from: private

@@ -328,7 +328,12 @@ impl Room {
                     .groups
                     .iter()
                     .filter(|group| group.network.value == network.name.value)
-                    .flat_map(|group| group.clients.iter().map(|client| client.ip.value.as_str())),
+                    .flat_map(|group| {
+                        group
+                            .clients
+                            .iter()
+                            .map(|client| client.address.value.as_str())
+                    }),
             )
             .filter_map(|address| parse_octets(address).map(u32::from_be_bytes))
             .collect();

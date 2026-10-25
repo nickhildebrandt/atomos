@@ -93,8 +93,9 @@ use atomos_config::openings::{Of, forwards};
 use atomos_config::schema::firewall::{
     AT_ONCE, CONCURRENT, CONNECTION_TABLE, Connections, PER_SECOND,
 };
+use atomos_config::schema::units::Rate;
 use atomos_config::schema::{
-    Client, Clients, Group, Protocol, Rated, Role, Route, Way, bound_set, client_limit,
+    Client, Clients, Group, Protocol, Rated, Role, Route, Spanned, Way, bound_set, client_limit,
     group_limit, group_set, nft_named_limit, parse_port, route_limit,
 };
 use atomos_modulekit::{Build, Error, Generated, Module, Step};
@@ -353,7 +354,7 @@ fn ceiling_sets(config: &Config) -> String {
                 false,
             );
         }
-        if connections.value.per_second.is_some() {
+        if connections.value.new.is_some() {
             set(
                 new_set(name),
                 &format!("The {name} group's clients' new forwarded connections, a second."),
@@ -380,7 +381,7 @@ fn ceilings(config: &Config) -> String {
             .collect()
     };
     let concurrent = raised(|connections| connections.concurrent.as_ref().map(|n| n.value));
-    let per_second = raised(|connections| connections.per_second.as_ref().map(|n| n.value));
+    let per_second = raised(Connections::new_a_second);
     let clients = |group: &Group| addresses(&group.clients.iter().collect::<Vec<_>>());
     // Everyone's ceiling holds nobody a group gives its own; an address in
     // two such groups is left out once.
@@ -392,8 +393,8 @@ fn ceilings(config: &Config) -> String {
         if held.is_empty() {
             return String::new();
         }
-        held.sort_by(|a, b| a.ip.value.cmp(&b.ip.value));
-        held.dedup_by(|a, b| a.ip.value == b.ip.value);
+        held.sort_by(|a, b| a.address.value.cmp(&b.address.value));
+        held.dedup_by(|a, b| a.address.value == b.address.value);
         format!(" ip saddr != {}", addresses(&held))
     };
     let mut out = String::new();
@@ -936,7 +937,7 @@ fn sets(config: &Config, openings: &[Opening]) -> String {
                 "\t\telements = {{ {} }}",
                 loose
                     .iter()
-                    .map(|client| client.ip.value.clone())
+                    .map(|client| client.address.value.clone())
                     .collect::<Vec<_>>()
                     .join(", ")
             );
@@ -966,7 +967,7 @@ fn sets(config: &Config, openings: &[Opening]) -> String {
                     .iter()
                     .map(|client| {
                         let mac = client.mac.as_ref().map_or("", |mac| mac.value.as_str());
-                        format!("{mac} . {}", client.ip.value)
+                        format!("{mac} . {}", client.address.value)
                     })
                     .collect::<Vec<_>>()
                     .join(", ")
@@ -1102,13 +1103,15 @@ fn limits(config: &Config) -> String {
         let pairs_of_group = narrowed_to(config, group);
         let name = &group.name.value;
         for client in &group.clients {
-            let Some(rate) = &client.rate else { continue };
-            let ip = &client.ip.value;
+            let Some(rated) = client.rated() else {
+                continue;
+            };
+            let ip = &client.address.value;
             let (sent, replied) = (
                 vec![format!(" ip saddr {ip}")],
                 vec![format!(" ct original ip saddr {ip}")],
             );
-            for (way, (from, to, carriage)) in held(&rate.value, &pairs_of_group) {
+            for (way, (from, to, carriage)) in held(rated, &pairs_of_group) {
                 for (from, to) in pairs(config, from, to) {
                     // A client bound to its hardware is on the wire alone.
                     if client.mac.is_some() && !from.wired {
@@ -1127,8 +1130,8 @@ fn limits(config: &Config) -> String {
                 }
             }
         }
-        let Some(rate) = &group.rate else { continue };
-        for (way, (from, to, carriage)) in held(&rate.value, &pairs_of_group) {
+        let Some(rated) = group.rated() else { continue };
+        for (way, (from, to, carriage)) in held(rated, &pairs_of_group) {
             for (from, to) in pairs(config, from, to) {
                 out.extend(through(
                     way,
@@ -1147,7 +1150,7 @@ fn limits(config: &Config) -> String {
     // whole: a rate on the web for everyone does not slow the administrators'
     // SSH beside it.
     for route in &config.firewall.routes {
-        let Some(rate) = &route.rate else { continue };
+        let Some(rated) = route.rated() else { continue };
         let carriage = Carriage::of(route);
         for (from, to) in pairs(config, &route.from.value, &route.to.value) {
             let (sent, replied) = if route.only.is_empty() {
@@ -1166,7 +1169,7 @@ fn limits(config: &Config) -> String {
                 )
             };
             for way in Way::BOTH {
-                if rate.value.way(way).is_none() {
+                if rated.way(way).is_none() {
                     continue;
                 }
                 out.extend(through(
@@ -1199,7 +1202,7 @@ fn limits(config: &Config) -> String {
 
 /// The ways a rate holds, each with every pair the rate is counted on.
 fn held<'a>(
-    rate: &Rated,
+    rate: Rated<'_>,
     pairs: &'a [(String, String, Carriage)],
 ) -> Vec<(Way, (&'a str, &'a str, &'a Carriage))> {
     Way::BOTH
@@ -1293,7 +1296,7 @@ fn replied_to(group: &Group, wired: bool) -> Vec<String> {
 fn addresses(clients: &[&Client]) -> String {
     let mut sorted: Vec<&str> = clients
         .iter()
-        .map(|client| client.ip.value.as_str())
+        .map(|client| client.address.value.as_str())
         .collect();
     sorted.sort_by_key(|address| atomos_config::schema::networks::parse_octets(address));
     match sorted.as_slice() {
@@ -1402,33 +1405,33 @@ impl Carriage {
 /// used by every rule that counts through them.
 fn named_limits(config: &Config) -> String {
     let mut declared: Vec<(String, String)> = Vec::new();
-    let mut declare = |name: String, rate: Option<&str>| {
-        if let Some(limit) = rate.and_then(nft_named_limit) {
-            declared.push((name, limit));
+    let mut declare = |name: String, rate: Option<&Spanned<Rate>>| {
+        if let Some(rate) = rate {
+            declared.push((name, nft_named_limit(&rate.value)));
         }
     };
     for group in &config.firewall.groups {
         let name = &group.name.value;
         for client in &group.clients {
-            if let Some(rate) = &client.rate {
+            if let Some(rated) = client.rated() {
                 for way in Way::BOTH {
                     declare(
-                        client_limit(name, &client.ip.value, way),
-                        rate.value.way(way),
+                        client_limit(name, &client.address.value, way),
+                        rated.way(way),
                     );
                 }
             }
         }
-        if let Some(rate) = &group.rate {
+        if let Some(rated) = group.rated() {
             for way in Way::BOTH {
-                declare(group_limit(name, way), rate.value.way(way));
+                declare(group_limit(name, way), rated.way(way));
             }
         }
     }
     for route in &config.firewall.routes {
-        if let Some(rate) = &route.rate {
+        if let Some(rated) = route.rated() {
             for way in Way::BOTH {
-                declare(route_limit(route, way), rate.value.way(way));
+                declare(route_limit(route, way), rated.way(way));
             }
         }
     }

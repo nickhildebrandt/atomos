@@ -36,9 +36,9 @@
 //! ## Each way on its own
 //!
 //! A rate holds each direction separately (Q-124): what the source network
-//! sends -- `egress` -- and what comes back to it -- `ingress`. One rate holds
-//! both alike, the way a line is sold; `{ ingress: …, egress: … }` holds them
-//! apart, and a way left out is not held at all. A group's and a client's
+//! sends -- `upload` -- and what comes back to it -- `download`. `rate` holds
+//! both alike, the way a line is sold; `upload` and `download` hold them
+//! apart, each a field of its own, and a way left out is not held at all. A group's and a client's
 //! rate count what the routes narrowed to the group carry and nothing else,
 //! one bucket each way however many routes those are.
 //!
@@ -47,14 +47,12 @@
 //! TCP and UDP. Everything else is forbidden in principle, including ICMP from
 //! outside — there is no field for it.
 
-use std::fmt;
-
 use serde::Deserialize;
-use serde::de::{self, Deserializer, MapAccess, Visitor};
 use serde_saphyr::Spanned;
 
 use super::at;
 use super::networks::parse_octets;
+use super::units::{Counted, Per, Rate};
 use crate::error::ConfigError;
 
 /// The whole firewall.
@@ -83,9 +81,17 @@ pub struct Group {
     /// The clients.
     pub clients: Vec<Client>,
 
-    /// A limit on the group's traffic taken together, each way.
+    /// A limit on the group's traffic taken together, each way alike.
     #[serde(default)]
-    pub rate: Option<Spanned<Rated>>,
+    pub rate: Option<Spanned<Rate>>,
+
+    /// What the group may send, where it is held apart from what comes back.
+    #[serde(default)]
+    pub upload: Option<Spanned<Rate>>,
+
+    /// What may come back to the group, held apart from what it sends.
+    #[serde(default)]
+    pub download: Option<Spanned<Rate>>,
 
     /// What each of its clients may have forwarded, where it is not what
     /// every client may (Q-156, Q-196).
@@ -115,10 +121,26 @@ pub struct Connections {
     /// Forwarded connections each client may have at once.
     #[serde(default)]
     pub concurrent: Option<Spanned<u32>>,
-    /// New forwarded connections each client may start a second; four
-    /// times as many at once.
+    /// New forwarded connections each client may start, a rate a second;
+    /// four times as many at once.
     #[serde(default)]
-    pub per_second: Option<Spanned<u32>>,
+    pub new: Option<Spanned<Rate>>,
+}
+
+impl Connections {
+    /// New forwarded connections each client may start a second, where
+    /// `new` says so: a count a second, 1 to 65,535 -- what the firewall
+    /// counts them over.
+    #[must_use]
+    pub fn new_a_second(&self) -> Option<u32> {
+        let new = &self.new.as_ref()?.value;
+        match new.counted() {
+            Counted::Packets(count) if new.per() == Per::Second && count <= 65_535 => {
+                u32::try_from(count).ok()
+            }
+            _ => None,
+        }
+    }
 }
 
 /// One client.
@@ -126,7 +148,7 @@ pub struct Connections {
 #[serde(deny_unknown_fields)]
 pub struct Client {
     /// The address.
-    pub ip: Spanned<String>,
+    pub address: Spanned<String>,
 
     /// The hardware address, when it should also have to match.
     ///
@@ -141,7 +163,15 @@ pub struct Client {
     /// The innermost of the three levels. A group limit caps the group's
     /// traffic together; this catches a single outlier inside it.
     #[serde(default)]
-    pub rate: Option<Spanned<Rated>>,
+    pub rate: Option<Spanned<Rate>>,
+
+    /// What this client may send, held apart from what comes back.
+    #[serde(default)]
+    pub upload: Option<Spanned<Rate>>,
+
+    /// What may come back to this client, held apart from what it sends.
+    #[serde(default)]
+    pub download: Option<Spanned<Rate>>,
 }
 
 /// One permission.
@@ -164,36 +194,59 @@ pub struct Route {
     #[serde(default)]
     pub ports: Vec<Spanned<String>>,
 
-    /// A limit on this route as a whole, each way.
+    /// A limit on this route as a whole, each way alike.
     #[serde(default)]
-    pub rate: Option<Spanned<Rated>>,
+    pub rate: Option<Spanned<Rate>>,
+
+    /// What the source network may send through this route, held apart.
+    #[serde(default)]
+    pub upload: Option<Spanned<Rate>>,
+
+    /// What may come back to it through this route, held apart.
+    #[serde(default)]
+    pub download: Option<Spanned<Rate>>,
 }
 
-/// How much may pass, each way (Q-124).
-///
-/// One rate holds both ways alike -- `rate: 1mbyte/second`, the way a line is
-/// sold. A map holds them apart -- `rate: { ingress: 10mbyte/second, egress:
-/// 1mbyte/second }` -- `ingress` what comes back to the source network and
-/// `egress` what it sends, and a way left out is not held at all.
-#[derive(Debug, Clone)]
-pub enum Rated {
-    /// The same rate each way.
-    Alike(String),
-    /// Each way its own rate, or none.
-    Apart {
-        /// What comes back to the source network.
-        ingress: Option<Spanned<String>>,
-        /// What the source network sends.
-        egress: Option<Spanned<String>>,
-    },
+/// The three fields a rate is held by, on a route, a group or a client.
+macro_rules! rated {
+    ($($kind:ty),*) => {$(
+        impl $kind {
+            /// The rates it is held to, each way; `None` where it is held
+            /// to none.
+            #[must_use]
+            pub fn rated(&self) -> Option<Rated<'_>> {
+                let rated = Rated {
+                    alike: self.rate.as_ref(),
+                    upload: self.upload.as_ref(),
+                    download: self.download.as_ref(),
+                };
+                (rated.alike.is_some() || rated.upload.is_some() || rated.download.is_some())
+                    .then_some(rated)
+            }
+        }
+    )*};
+}
+rated!(Route, Group, Client);
+
+/// How much may pass, each way (Q-124): `rate`, both ways alike -- the way a
+/// line is sold -- or `upload` and `download`, each its own, and a way left
+/// out is not held at all.
+#[derive(Debug, Clone, Copy)]
+pub struct Rated<'a> {
+    /// Both ways alike.
+    pub alike: Option<&'a Spanned<Rate>>,
+    /// What the source network sends.
+    pub upload: Option<&'a Spanned<Rate>>,
+    /// What comes back to it.
+    pub download: Option<&'a Spanned<Rate>>,
 }
 
 /// A way traffic crosses, as a rate holds it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Way {
-    /// What comes back to the source network: the replies.
+    /// What comes back to the source network: the replies, `download`.
     Ingress,
-    /// What the source network sends: the route's own direction.
+    /// What the source network sends: the route's own direction, `upload`.
     Egress,
 }
 
@@ -201,7 +254,7 @@ impl Way {
     /// Both, in the order the ruleset writes them.
     pub const BOTH: [Self; 2] = [Self::Egress, Self::Ingress];
 
-    /// The word for it, as the configuration and the ruleset write it.
+    /// The word the ruleset names its limits with.
     #[must_use]
     pub fn as_str(self) -> &'static str {
         match self {
@@ -211,80 +264,25 @@ impl Way {
     }
 }
 
-impl Rated {
-    /// The rate held one way, as written; `None` for a way not held.
+impl<'a> Rated<'a> {
+    /// The rate held one way, where one is.
     #[must_use]
-    pub fn way(&self, way: Way) -> Option<&str> {
-        match (self, way) {
-            (Self::Alike(rate), _) => Some(rate),
-            (Self::Apart { ingress, .. }, Way::Ingress) => {
-                ingress.as_ref().map(|rate| rate.value.as_str())
-            }
-            (Self::Apart { egress, .. }, Way::Egress) => {
-                egress.as_ref().map(|rate| rate.value.as_str())
-            }
-        }
+    pub fn way(&self, way: Way) -> Option<&'a Spanned<Rate>> {
+        self.alike.or(match way {
+            Way::Egress => self.upload,
+            Way::Ingress => self.download,
+        })
     }
-}
 
-impl fmt::Display for Rated {
-    /// As the configuration writes it, for a message that quotes it.
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::Alike(rate) => formatter.write_str(rate),
-            Self::Apart { .. } => {
-                let ways: Vec<String> = Way::BOTH
-                    .into_iter()
-                    .rev()
-                    .filter_map(|way| Some(format!("{}: {}", way.as_str(), self.way(way)?)))
-                    .collect();
-                write!(formatter, "{{ {} }}", ways.join(", "))
-            }
-        }
-    }
-}
-
-impl<'de> Deserialize<'de> for Rated {
-    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
-    where
-        D: Deserializer<'de>,
-    {
-        /// A rate, or a map of the two ways: two shapes of one field, told
-        /// apart by the shape rather than by a guess at the text.
-        struct Shape;
-
-        impl<'de> Visitor<'de> for Shape {
-            type Value = Rated;
-
-            fn expecting(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-                formatter.write_str(
-                    "a rate such as 1mbyte/second, or the two ways apart: { ingress: …, egress: … }",
-                )
-            }
-
-            fn visit_str<E: de::Error>(self, rate: &str) -> Result<Rated, E> {
-                Ok(Rated::Alike(rate.to_owned()))
-            }
-
-            fn visit_map<M: MapAccess<'de>>(self, mut map: M) -> Result<Rated, M::Error> {
-                let (mut ingress, mut egress) = (None, None);
-                while let Some(key) = map.next_key::<String>()? {
-                    let slot = match key.as_str() {
-                        "ingress" => &mut ingress,
-                        "egress" => &mut egress,
-                        other => {
-                            return Err(de::Error::unknown_field(other, &["ingress", "egress"]));
-                        }
-                    };
-                    // A key given twice the reader refuses before it gets
-                    // here.
-                    *slot = Some(map.next_value::<Spanned<String>>()?);
-                }
-                Ok(Rated::Apart { ingress, egress })
-            }
-        }
-
-        deserializer.deserialize_any(Shape)
+    /// The field that holds it one way, under `at` -- `firewall.routes`, say.
+    #[must_use]
+    pub fn field(&self, at: &str, way: Way) -> String {
+        let field = match (self.alike, way) {
+            (Some(_), _) => "rate",
+            (None, Way::Egress) => "upload",
+            (None, Way::Ingress) => "download",
+        };
+        format!("{at}.{field}")
     }
 }
 
@@ -356,87 +354,6 @@ pub fn parse_port(value: &str) -> Option<Port> {
     };
     let number: u16 = super::networks::decimal(number)?;
     (number != 0).then_some(Port { protocol, number })
-}
-
-/// How much may pass, and of what.
-///
-/// Two shapes, and the difference is one word: `100/minute` is a hundred
-/// **packets** a minute, and `10mbyte/second` is ten megabytes a second. A
-/// packet rate is what a firewall is good at and what stops something
-/// shouting; a byte rate is what somebody means by "slow this guest network
-/// down".
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-struct Rate {
-    /// The number in front of the unit.
-    count: u32,
-    /// What is being counted.
-    counted: Counted,
-    /// The window it is counted over.
-    window: Window,
-}
-
-/// What a rate counts.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Counted {
-    /// Packets, which is what a unit-less rate means.
-    Packets,
-    /// Bytes.
-    Bytes,
-    /// Kilobytes as nftables counts them: 1024 bytes.
-    Kilobytes,
-    /// Megabytes as nftables counts them: 1024 kilobytes.
-    Megabytes,
-}
-
-/// The window a rate is counted over.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Window {
-    /// Per second.
-    Second,
-    /// Per minute.
-    Minute,
-    /// Per hour. Packets only — see [`parse_rate`].
-    Hour,
-}
-
-/// `<count>[<byte unit>]/<window>`: `100/minute`, `10mbyte/second`.
-///
-/// Two limits are the target's rather than this project's, and they are
-/// refused here so that they are refused where somebody can read the reason:
-/// nftables has no unit above `mbyte`, and it counts bytes per second or
-/// minute but not per hour.
-#[must_use]
-fn parse_rate(value: &str) -> Option<Rate> {
-    let (amount, window) = value.split_once('/')?;
-
-    let digits = amount
-        .find(|character: char| !character.is_ascii_digit())
-        .unwrap_or(amount.len());
-    let (count, unit) = amount.split_at(digits);
-    let count: u32 = count.parse().ok()?;
-
-    let counted = match unit {
-        "" => Counted::Packets,
-        "byte" => Counted::Bytes,
-        "kbyte" => Counted::Kilobytes,
-        "mbyte" => Counted::Megabytes,
-        _ => return None,
-    };
-    let window = match window {
-        "second" => Window::Second,
-        "minute" => Window::Minute,
-        // A byte rate per hour is not something the target can express, and a
-        // rate this project quietly rewrote into something else would be a
-        // number nobody could reason about.
-        "hour" if counted == Counted::Packets => Window::Hour,
-        _ => return None,
-    };
-
-    (count > 0).then_some(Rate {
-        count,
-        counted,
-        window,
-    })
 }
 
 /// The set a group's clients are kept in, as the ruleset names it.
@@ -517,28 +434,20 @@ pub fn bound_set(group: &str) -> String {
 /// nftables has loaded it.
 ///
 /// nftables keeps what it understood rather than what it was told: a byte rate
-/// is put in the largest unit that divides it — `1024kbyte` comes back as
-/// `1 mbytes` — and a packet limit keeps the burst it defaults to, five
+/// is put in the largest unit that divides it -- `1024KiB/s` comes back as
+/// `1 mbytes` -- and a packet limit keeps the burst it defaults to, five
 /// packets, without listing it. The ruleset is written in this form, so that
 /// the file and the running ruleset say the same, and a claim about a limit
 /// looks for this form, so that what it is matched against on the machine can
-/// contain it. Level one accepted every rate; `None` only for one it did not.
+/// contain it.
 #[must_use]
-pub fn nft_named_limit(written: &str) -> Option<String> {
+pub fn nft_named_limit(rate: &Rate) -> String {
     const KILO: u64 = 1024;
-    let rate = parse_rate(written)?;
-    let window = match rate.window {
-        Window::Second => "second",
-        Window::Minute => "minute",
-        Window::Hour => "hour",
+    let window = rate.per().word();
+    let bytes = match rate.counted() {
+        Counted::Packets(count) => return format!("rate over {count}/{window}"),
+        Counted::Bytes(bytes) => bytes,
     };
-    let bytes = u64::from(rate.count)
-        * match rate.counted {
-            Counted::Packets => return Some(format!("rate over {}/{window}", rate.count)),
-            Counted::Bytes => 1,
-            Counted::Kilobytes => KILO,
-            Counted::Megabytes => KILO * KILO,
-        };
     let (count, unit) = if bytes % (KILO * KILO) == 0 {
         (bytes / (KILO * KILO), "mbytes")
     } else if bytes % KILO == 0 {
@@ -546,7 +455,7 @@ pub fn nft_named_limit(written: &str) -> Option<String> {
     } else {
         (bytes, "bytes")
     };
-    Some(format!("rate over {count} {unit}/{window}"))
+    format!("rate over {count} {unit}/{window}")
 }
 
 /// Six colon-separated hex octets, lowercase.
@@ -579,20 +488,20 @@ pub(super) fn validate(path: &str, firewall: &Firewall) -> Result<(), ConfigErro
     for group in &firewall.groups {
         validate_group_name(path, &group.name)?;
         for client in &group.clients {
-            validate_ip(path, &client.ip)?;
+            validate_address(path, &client.address)?;
             if let Some(mac) = &client.mac {
                 validate_mac(path, mac)?;
             }
         }
-        if let Some(rate) = &group.rate {
-            validate_rated(path, rate, "firewall.groups.rate")?;
+        if let Some(rated) = group.rated() {
+            validate_rated(path, rated, "firewall.groups")?;
         }
         if let Some(connections) = &group.connections {
             validate_connections(path, connections)?;
         }
         for client in &group.clients {
-            if let Some(rate) = &client.rate {
-                validate_rated(path, rate, "firewall.groups.clients.rate")?;
+            if let Some(rated) = client.rated() {
+                validate_rated(path, rated, "firewall.groups.clients")?;
             }
         }
     }
@@ -600,8 +509,8 @@ pub(super) fn validate(path: &str, firewall: &Firewall) -> Result<(), ConfigErro
         for port in &route.ports {
             validate_port(path, port)?;
         }
-        if let Some(rate) = &route.rate {
-            validate_rated(path, rate, "firewall.routes.rate")?;
+        if let Some(rated) = route.rated() {
+            validate_rated(path, rated, "firewall.routes")?;
         }
     }
     Ok(())
@@ -615,8 +524,8 @@ fn validate_connections(path: &str, connections: &Spanned<Connections>) -> Resul
             field: format!("firewall.groups.connections{field}"),
             problem: problem.to_owned(),
             expected: format!(
-                "concurrent: 1 to {CONNECTION_TABLE}, the connection table's size; per_second: 1 \
-                 to 65535"
+                "concurrent: 1 to {CONNECTION_TABLE}, the connection table's size; new: 1/s \
+                 to 65535/s"
             ),
             found,
             remedy: format!(
@@ -626,8 +535,8 @@ fn validate_connections(path: &str, connections: &Spanned<Connections>) -> Resul
         }
         .at())
     };
-    let (concurrent, per_second) = (&connections.value.concurrent, &connections.value.per_second);
-    if concurrent.is_none() && per_second.is_none() {
+    let (concurrent, new) = (&connections.value.concurrent, &connections.value.new);
+    if concurrent.is_none() && new.is_none() {
         return wrong(
             "",
             at(connections),
@@ -646,15 +555,15 @@ fn validate_connections(path: &str, connections: &Spanned<Connections>) -> Resul
             concurrent.value.to_string(),
         );
     }
-    if let Some(per_second) = per_second
+    if let Some(new) = new
         .as_ref()
-        .filter(|n| !(1..=65_535).contains(&n.value))
+        .filter(|_| connections.value.new_a_second().is_none())
     {
         return wrong(
-            ".per_second",
-            at(per_second),
+            ".new",
+            at(new),
             "not a rate a client's new connections can be held to",
-            per_second.value.to_string(),
+            new.value.to_string(),
         );
     }
     Ok(())
@@ -684,14 +593,14 @@ fn validate_group_name(path: &str, name: &Spanned<String>) -> Result<(), ConfigE
     .at())
 }
 
-fn validate_ip(path: &str, ip: &Spanned<String>) -> Result<(), ConfigError> {
+fn validate_address(path: &str, ip: &Spanned<String>) -> Result<(), ConfigError> {
     if parse_octets(&ip.value).is_some() {
         return Ok(());
     }
     Err(crate::error::Invalid {
         path: path.to_owned(),
         location: at(ip),
-        field: "firewall.groups.clients.ip".to_owned(),
+        field: "firewall.groups.clients.address".to_owned(),
         problem: "not an IPv4 address".to_owned(),
         expected: "four dotted octets, such as 192.168.10.50".to_owned(),
         found: format!("{:?}", ip.value),
@@ -736,58 +645,66 @@ fn validate_port(path: &str, port: &Spanned<String>) -> Result<(), ConfigError> 
     .at())
 }
 
-/// One rate for both ways, or each of the ways given apart -- and at least
-/// one of them: a map that holds neither way limits nothing, and a limit
-/// written down that does nothing is one somebody believes in.
-fn validate_rated(path: &str, rated: &Spanned<Rated>, field: &str) -> Result<(), ConfigError> {
-    match &rated.value {
-        Rated::Alike(rate) => validate_rate(path, rate, at(rated), field),
-        Rated::Apart {
-            ingress: None,
-            egress: None,
-        } => Err(crate::error::Invalid {
+/// One rate for both ways, or the ways apart -- never both, which would be
+/// two answers to how much one way may carry -- and each a rate the target
+/// can hold.
+fn validate_rated(path: &str, rated: Rated<'_>, at_field: &str) -> Result<(), ConfigError> {
+    if let (Some(alike), Some(apart)) = (rated.alike, rated.upload.or(rated.download)) {
+        return Err(crate::error::Contradiction {
             path: path.to_owned(),
-            location: at(rated),
-            field: field.to_owned(),
-            problem: "a rate that holds neither way".to_owned(),
-            expected: "ingress, egress or both, each a rate such as 10mbyte/second".to_owned(),
-            found: "{}".to_owned(),
-            remedy: "leave the rate out to hold nothing, or give the way it is to hold".to_owned(),
+            problem: "a rate held both ways alike and one way apart".to_owned(),
+            primary: crate::error::Anchor {
+                location: at(alike),
+                field: format!("{at_field}.rate"),
+                note: "holds both ways alike".to_owned(),
+            },
+            related: vec![crate::error::Anchor {
+                location: at(apart),
+                field: format!(
+                    "{at_field}.{}",
+                    if rated.upload.is_some() {
+                        "upload"
+                    } else {
+                        "download"
+                    }
+                ),
+                note: "and holds one of them again".to_owned(),
+            }],
+            remedy: "write `rate` for both ways alike, or `upload` and `download` for each its \
+                     own"
+            .to_owned(),
         }
-        .at()),
-        Rated::Apart { ingress, egress } => {
-            for (way, rate) in [("ingress", ingress), ("egress", egress)] {
-                if let Some(rate) = rate {
-                    validate_rate(path, &rate.value, at(rate), &format!("{field}.{way}"))?;
-                }
+        .at());
+    }
+    for way in Way::BOTH {
+        let Some(rate) = rated.way(way) else { continue };
+        let refused = match rate.value.counted() {
+            Counted::Bytes(_) if rate.value.per() == Per::Hour => {
+                "a byte rate an hour, which the firewall cannot count: it counts bytes a second \
+                 or a minute"
             }
-            Ok(())
+            Counted::Bytes(bytes) if bytes / (1 << 20) > u64::from(u32::MAX) => {
+                "more bytes than the firewall can count"
+            }
+            Counted::Packets(count) if count > u64::from(u32::MAX) => {
+                "more packets than the firewall can count"
+            }
+            _ => continue,
+        };
+        return Err(crate::error::Invalid {
+            path: path.to_owned(),
+            location: at(rate),
+            field: rated.field(at_field, way),
+            problem: refused.to_owned(),
+            expected: "packets a second, a minute or an hour -- 100/s, 1000/min -- or bytes a \
+                       second or a minute -- 10MiB/s"
+                .to_owned(),
+            found: format!("{:?}", rate.value.to_string()),
+            remedy: "where several rates apply they count independently and the strictest bites \
+                     first; they are not added together"
+                .to_owned(),
         }
+        .at());
     }
-}
-
-fn validate_rate(
-    path: &str,
-    rate: &str,
-    location: crate::error::Location,
-    field: &str,
-) -> Result<(), ConfigError> {
-    if parse_rate(rate).is_some() {
-        return Ok(());
-    }
-    Err(crate::error::Invalid {
-        path: path.to_owned(),
-        location,
-        field: field.to_owned(),
-        problem: "not a rate".to_owned(),
-        expected: "a count and a window: 100/minute for packets, 10mbyte/second for bytes. \
-                   The byte units are byte, kbyte and mbyte, and a byte rate is per second or \
-                   per minute -- the target counts no further than that"
-            .to_owned(),
-        found: format!("{rate:?}"),
-        remedy: "where several rates apply they count independently and the strictest bites \
-                 first; they are not added together"
-            .to_owned(),
-    }
-    .at())
+    Ok(())
 }

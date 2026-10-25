@@ -494,7 +494,7 @@ fn reservations(config: &Config, network: &str) -> Vec<String> {
         .flat_map(|group| &group.clients)
         .filter_map(|client| {
             let mac = client.mac.as_ref()?;
-            Some(format!("{}={}", mac.value, client.ip.value))
+            Some(format!("{}={}", mac.value, client.address.value))
         })
         .collect::<std::collections::BTreeSet<String>>()
         .into_iter()

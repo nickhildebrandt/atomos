@@ -25,8 +25,6 @@ use super::{BROKEN_DNSMASQ, Breaker, Check, Expectation, Level, Member, Origin};
 use std::collections::{BTreeMap, BTreeSet};
 use std::net::Ipv4Addr;
 
-use serde_saphyr::Spanned;
-
 use crate::schema::{
     Config, Group, Port, Rated, Role, Route, Way, bound_set, client_limit, firewall::parse_port,
     group_limit, group_set, nft_named_limit, route_limit,
@@ -238,7 +236,7 @@ fn member_of(config: &Config, route: &Route) -> Option<Member> {
         .find(|group| group.name.value == named.value)?;
     let client = group.clients.first()?;
     Some(Member {
-        ip: client.ip.value.clone(),
+        ip: client.address.value.clone(),
         mac: client.mac.as_ref().map(|mac| mac.value.clone()),
     })
 }
@@ -324,7 +322,7 @@ fn narrowing(config: &Config, route: &Route) -> Vec<Expectation> {
             },
         });
     }
-    if let Some(rate) = &route.rate {
+    if let Some(rated) = route.rated() {
         // An entry's own: a pair may have one for each set of groups, and the
         // check step refuses two for the same set.
         let entry = if route.only.is_empty() {
@@ -336,8 +334,12 @@ fn narrowing(config: &Config, route: &Route) -> Vec<Expectation> {
         };
         out.extend(limited(
             ("firewall:rate", &entry),
-            "firewall.routes.rate",
-            rate,
+            [
+                "firewall.routes.rate",
+                "firewall.routes.upload",
+                "firewall.routes.download",
+            ],
+            rated,
             |way| route_limit(route, way),
         ));
     }
@@ -352,31 +354,22 @@ fn narrowing(config: &Config, route: &Route) -> Vec<Expectation> {
 /// the second's.
 fn limited(
     (kind, subject): (&str, &str),
-    field: &str,
-    rate: &Spanned<Rated>,
+    [alike, upload, download]: [&str; 3],
+    rated: Rated<'_>,
     name: impl Fn(Way) -> String,
 ) -> Vec<Expectation> {
     let mut out = Vec::new();
     for way in Way::BOTH {
-        let Some(limit) = rate.value.way(way).and_then(nft_named_limit) else {
+        let Some(rate) = rated.way(way) else {
             continue;
         };
-        let line = match (&rate.value, way) {
-            (
-                Rated::Apart {
-                    ingress: Some(held),
-                    ..
-                },
-                Way::Ingress,
-            )
-            | (
-                Rated::Apart {
-                    egress: Some(held), ..
-                },
-                Way::Egress,
-            ) => held.defined.line(),
-            _ => rate.defined.line(),
+        let limit = nft_named_limit(&rate.value);
+        let field = match (rated.alike, way) {
+            (Some(_), _) => alike,
+            (None, Way::Egress) => upload,
+            (None, Way::Ingress) => download,
         };
+        let line = rate.defined.line();
         let origin = Origin::declared(field, line);
         let name = name(way);
         let way = way.as_str();
@@ -570,7 +563,7 @@ fn groups(config: &Config) -> Vec<Expectation> {
         });
 
         for client in &group.clients {
-            let ip = &client.ip.value;
+            let ip = &client.address.value;
             let (set, element) = match &client.mac {
                 None => (group_set(name), ip.clone()),
                 Some(mac) => (bound_set(name), format!("{} . {ip}", mac.value)),
@@ -579,7 +572,10 @@ fn groups(config: &Config) -> Vec<Expectation> {
                 breaker: flushed(),
                 id: format!("firewall:member/{name}/{ip}"),
                 level: Level::Two,
-                origin: Origin::declared("firewall.groups.clients.ip", client.ip.defined.line()),
+                origin: Origin::declared(
+                    "firewall.groups.clients.address",
+                    client.address.defined.line(),
+                ),
                 check: Check::CommandOutputContains {
                     argv: nft_element(&set, &element),
                     needle: format!("elements = {{ {element} }}"),
@@ -607,21 +603,29 @@ fn groups(config: &Config) -> Vec<Expectation> {
                 }
             }
 
-            if let Some(rate) = client.rate.as_ref().filter(|_| routed) {
+            if let Some(rated) = client.rated().filter(|_| routed) {
                 out.extend(limited(
                     ("firewall:member_rate", &format!("{name}/{ip}")),
-                    "firewall.groups.clients.rate",
-                    rate,
+                    [
+                        "firewall.groups.clients.rate",
+                        "firewall.groups.clients.upload",
+                        "firewall.groups.clients.download",
+                    ],
+                    rated,
                     |way| client_limit(name, ip, way),
                 ));
             }
         }
 
-        if let Some(rate) = group.rate.as_ref().filter(|_| routed) {
+        if let Some(rated) = group.rated().filter(|_| routed) {
             out.extend(limited(
                 ("firewall:group_rate", name),
-                "firewall.groups.rate",
-                rate,
+                [
+                    "firewall.groups.rate",
+                    "firewall.groups.upload",
+                    "firewall.groups.download",
+                ],
+                rated,
                 |way| group_limit(name, way),
             ));
         }
@@ -738,18 +742,16 @@ fn ceilings(config: &Config) -> Vec<Expectation> {
                 ),
             ));
         }
-        if let Some(per_second) = &connections.value.per_second {
+        if let (Some(new), Some(per_second)) =
+            (&connections.value.new, connections.value.new_a_second())
+        {
             out.push(ruled(
                 format!("firewall:ceiling/{name}/new"),
-                Origin::declared(
-                    "firewall.groups.connections.per_second",
-                    per_second.defined.line(),
-                ),
+                Origin::declared("firewall.groups.connections.new", new.defined.line()),
                 format!(
-                    "add @atomos_new_{name} {{ ip saddr limit rate over {}/second burst {} \
-                     packets }}",
-                    per_second.value,
-                    per_second.value.saturating_mul(4)
+                    "add @atomos_new_{name} {{ ip saddr limit rate over {per_second}/second burst \
+                     {} packets }}",
+                    per_second.saturating_mul(4)
                 ),
             ));
         }

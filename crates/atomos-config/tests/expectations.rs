@@ -2161,15 +2161,15 @@ const NARROWED: &str = indoc! {"
             - name: printers
               network: private
               clients:
-                - ip: 192.168.10.50
+                - address: 192.168.10.50
                   mac: \"aa:bb:cc:dd:ee:ff\"
-              rate: 100/minute
+              rate: 100/min
           routes:
             - from: private
               to: external
               only: [printers]
               ports: [tcp/443]
-              rate: 1000/second
+              rate: 1000/s
         dns:
           upstream: [9.9.9.9, 149.112.112.112]
         vault:
@@ -2313,9 +2313,9 @@ fn every_client_s_ceilings_are_claimed_and_a_group_s_own_beside_them() {
     // Q-156, Q-196: the table as the kernel holds it, everyone's ceilings in
     // the ruleset, and a group's own, each from the line that said it.
     let raised = NARROWED.replace(
-        "      rate: 100/minute\n",
-        "      rate: 100/minute\n      connections:\n        concurrent: 20000\n        \
-         per_second: 10\n",
+        "      rate: 100/min\n",
+        "      rate: 100/min\n      connections:\n        concurrent: 20000\n        \
+         new: 10/s\n",
     );
     assert_ne!(raised, NARROWED, "the group's rate is where it was");
     let expectations = derive(&config(&raised));
@@ -2347,7 +2347,7 @@ fn every_client_s_ceilings_are_claimed_and_a_group_s_own_beside_them() {
         ),
         (
             "firewall:ceiling/printers/new",
-            "firewall.groups.connections.per_second",
+            "firewall.groups.connections.new",
         ),
     ] {
         assert_eq!(find(id).origin.field, field, "{id}");
@@ -2380,8 +2380,8 @@ fn routed(routes: &str) -> String {
         "name: gw\nnetworks:\n  - name: private\n    role: provider\n    \
          vlan: 80\n    address: 192.168.10.1/24\n  - name: external\n    role: consumer\n    \
          address: dhcp\nfirewall:\n  groups:\n    - name: printers\n      network: private\n      \
-         clients:\n        - ip: 192.168.10.50\n    - name: admins\n      network: private\n      \
-         clients:\n        - ip: 192.168.10.60\n  routes:\n{routes}\
+         clients:\n        - address: 192.168.10.50\n    - name: admins\n      network: private\n      \
+         clients:\n        - address: 192.168.10.60\n  routes:\n{routes}\
          dns:\n  upstream: [9.9.9.9, 149.112.112.112]\n"
     )
 }
@@ -2530,7 +2530,7 @@ fn an_address_is_kept_for_a_bound_client_only_where_this_machine_hands_them_out(
     assert_eq!(ids(NARROWED), ["firewall:reserved/printers/192.168.10.50"]);
     let theirs = NARROWED
         .replace("      network: private\n", "      network: external\n")
-        .replace("      rate: 100/minute\n", "")
+        .replace("      rate: 100/min\n", "")
         .replace("      only: [printers]\n", "");
     assert_eq!(ids(&theirs), Vec::<String>::new());
 }
@@ -2542,8 +2542,8 @@ fn a_pair_with_an_entry_for_each_group_claims_each_entry_once() {
     // both name are the pair's, and no two claims share a name.
     let expectations = derive(&config(&routed(
         "    - from: private\n      to: external\n      only: [printers]\n      \
-         ports: [tcp/443]\n      rate: 10/second\n    - from: private\n      to: external\n      \
-         only: [admins, printers]\n      ports: [tcp/22, tcp/443]\n      rate: 20/second\n",
+         ports: [tcp/443]\n      rate: 10/s\n    - from: private\n      to: external\n      \
+         only: [admins, printers]\n      ports: [tcp/22, tcp/443]\n      rate: 20/s\n",
     )));
     let ids: Vec<&str> = expectations.iter().map(|e| e.id.as_str()).collect();
     let unique: BTreeSet<&str> = ids.iter().copied().collect();
@@ -2564,7 +2564,7 @@ fn a_pair_with_an_entry_for_each_group_claims_each_entry_once() {
     // An entry open to the whole network is the pair's only one, and its rate
     // is named by the pair alone.
     let expectations = derive(&config(&routed(
-        "    - from: private\n      to: external\n      rate: 10/second\n",
+        "    - from: private\n      to: external\n      rate: 10/s\n",
     )));
     assert!(
         expectations
@@ -2594,7 +2594,7 @@ fn a_group_without_a_rate_or_a_mac_claims_neither() {
             - name: printers
               network: private
               clients:
-                - ip: 192.168.10.50
+                - address: 192.168.10.50
           routes:
             - from: private
               to: external
@@ -2747,15 +2747,15 @@ fn a_client_may_carry_its_own_limit() {
           groups:
             - name: printers
               network: private
-              rate: 1000/minute
+              rate: 1000/min
               clients:
-                - ip: 192.168.10.50
-                  rate: 100/minute
+                - address: 192.168.10.50
+                  rate: 100/min
           routes:
             - from: private
               to: external
               only: [printers]
-              rate: 10000/minute
+              rate: 10000/min
         dns:
           upstream: [9.9.9.9, 149.112.112.112]
         vault:
@@ -2777,8 +2777,7 @@ fn a_rate_apart_claims_the_ways_it_holds_where_each_was_written() {
     // Q-124: a way left out is not held, so it is not claimed either; each
     // way that is, from the line it was written on.
     let expectations = derive(&config(&routed(
-        "    - from: private\n      to: external\n      rate:\n        \
-         ingress: 10mbyte/second\n",
+        "    - from: private\n      to: external\n      download: 10MiB/s\n",
     )));
     let ingress = expectations
         .iter()
@@ -2790,8 +2789,8 @@ fn a_rate_apart_claims_the_ways_it_holds_where_each_was_written() {
             .any(|e| e.id == "firewall:rate/private->external/egress"),
         "and the way left out is not"
     );
-    assert_eq!(ingress.origin.field, "firewall.routes.rate");
-    assert_eq!(ingress.origin.line, Some(24), "the line `ingress:` is on");
+    assert_eq!(ingress.origin.field, "firewall.routes.download");
+    assert_eq!(ingress.origin.line, Some(23), "the line `download:` is on");
     let Check::CommandOutputContains { argv, needle } = &ingress.check else {
         panic!("{:?}", ingress.check);
     };
@@ -2803,14 +2802,15 @@ fn a_rate_apart_claims_the_ways_it_holds_where_each_was_written() {
 
     // And the way out from its own line, where both are given apart.
     let expectations = derive(&config(&routed(
-        "    - from: private\n      to: external\n      rate:\n        \
-         ingress: 10mbyte/second\n        egress: 1mbyte/second\n",
+        "    - from: private\n      to: external\n      download: 10MiB/s\n      \
+         upload: 1MiB/s\n",
     )));
     let egress = expectations
         .iter()
         .find(|e| e.id == "firewall:rate/private->external/egress")
         .expect("the way out is claimed");
-    assert_eq!(egress.origin.line, Some(25), "the line `egress:` is on");
+    assert_eq!(egress.origin.field, "firewall.routes.upload");
+    assert_eq!(egress.origin.line, Some(24), "the line `upload:` is on");
 }
 
 // --- hardening ---------------------------------------------------------
@@ -4535,7 +4535,7 @@ fn a_bound_client_of_a_group_that_is_all_bound_claims_there_is_no_loose_set() {
             - name: printers
               network: private
               clients:
-                - ip: 192.168.10.51
+                - address: 192.168.10.51
                   mac: \"aa:bb:cc:dd:ee:ff\"
           routes:
             - from: private
@@ -4561,7 +4561,7 @@ fn a_bound_client_of_a_group_that_is_all_bound_claims_there_is_no_loose_set() {
     // the bound client's address is the one thing not in it.
     let mixed = source.replace(
         "      clients:\n",
-        "      clients:\n        - ip: 192.168.10.50\n",
+        "      clients:\n        - address: 192.168.10.50\n",
     );
     let claim = derive(&config(&mixed))
         .into_iter()
@@ -5476,7 +5476,7 @@ fn the_address_nobody_holds_is_nobody_s_the_configuration_knows() {
             - name: admins
               network: office
               clients:
-                - ip: 192.168.10.1
+                - address: 192.168.10.1
         wireguard:
           - network: office
             peers:
@@ -6783,18 +6783,18 @@ fn a_limit_whose_name_nftables_would_refuse_keeps_its_beginning_and_a_digest() {
     for (index, group) in groups.iter().enumerate() {
         let _ = write!(
             source,
-            "    - name: {group}\n      network: private\n      clients:\n        - ip: \
+            "    - name: {group}\n      network: private\n      clients:\n        - address: \
              192.168.10.{}\n",
             index + 10
         );
         if index == 0 {
-            source.push_str("          rate: 5/second\n");
+            source.push_str("          rate: 5/s\n");
         }
     }
     let _ = write!(
         source,
         "  routes:\n    - from: private\n      to: external\n      only: [{}]\n      rate: \
-         10/second\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n",
+         10/s\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n",
         groups.join(", ")
     );
     let expectations = derive(&config(&source));

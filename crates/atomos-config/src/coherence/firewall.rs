@@ -23,9 +23,10 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use super::{Anchor, Contradiction, location};
 use crate::error::{ConfigError, Location};
+use crate::schema::units::Rate;
 use crate::schema::{
-    Config, Port, Role, Route, networks::mask, networks::parse_cidr, networks::parse_octets,
-    networks::parse_range, parse_port,
+    Config, Port, Rated, Role, Route, Spanned, Way, networks::mask, networks::parse_cidr,
+    networks::parse_octets, networks::parse_range, parse_port,
 };
 
 /// Every firewall check.
@@ -155,7 +156,7 @@ fn clients_sit_inside_their_network(path: &str, config: &Config) -> Result<(), C
         let clients = group
             .clients
             .iter()
-            .filter_map(|client| parse_octets(&client.ip.value).map(|a| (client, a)));
+            .filter_map(|client| parse_octets(&client.address.value).map(|a| (client, a)));
 
         for (client, address) in clients {
             let address = u32::from_be_bytes(address);
@@ -182,11 +183,11 @@ fn clients_sit_inside_their_network(path: &str, config: &Config) -> Result<(), C
             };
             return Err(pair(
                 path,
-                format!("{} {what} {:?}", client.ip.value, group.network.value),
+                format!("{} {what} {:?}", client.address.value, group.network.value),
                 (
-                    location(&client.ip),
-                    "firewall.groups.clients.ip",
-                    client.ip.value.clone(),
+                    location(&client.address),
+                    "firewall.groups.clients.address",
+                    client.address.value.clone(),
                 ),
                 Some((
                     location(&network.address),
@@ -215,8 +216,8 @@ fn a_reserved_address_is_one_machine_s(path: &str, config: &Config) -> Result<()
                 continue;
             };
             // One spelling of each, which the schema holds them to.
-            let (ip, hardware) = (client.ip.value.as_str(), mac.value.as_str());
-            let here = location(&client.ip);
+            let (ip, hardware) = (client.address.value.as_str(), mac.value.as_str());
+            let here = location(&client.address);
             let clash = match (
                 by_address.get(&(network, ip)),
                 by_hardware.get(&(network, hardware)),
@@ -243,10 +244,14 @@ fn a_reserved_address_is_one_machine_s(path: &str, config: &Config) -> Result<()
                     problem,
                     (
                         here,
-                        "firewall.groups.clients.ip",
+                        "firewall.groups.clients.address",
                         "reserved here".to_owned(),
                     ),
-                    Some((there, "firewall.groups.clients.ip", "and here".to_owned())),
+                    Some((
+                        there,
+                        "firewall.groups.clients.address",
+                        "and here".to_owned(),
+                    )),
                     "a reservation is one address for one machine: give each machine its own \
                      address, and the same machine the same one in every group it is in",
                 ));
@@ -285,7 +290,9 @@ fn a_client_nobody_reserved_is_outside_the_pool(
             .clients
             .iter()
             .filter(|client| client.mac.is_none())
-            .filter_map(move |client| Some((group, client, pool?, parse_octets(&client.ip.value)?)))
+            .filter_map(move |client| {
+                Some((group, client, pool?, parse_octets(&client.address.value)?))
+            })
     });
     let mut inside = unreserved.filter(|(_, _, (_, _, (first, last)), address)| {
         (*first..=*last).contains(&u32::from_be_bytes(*address))
@@ -297,14 +304,14 @@ fn a_client_nobody_reserved_is_outside_the_pool(
         path,
         format!(
             "{} is in the pool {:?} hands out, and nothing reserves it",
-            client.ip.value, network.name.value
+            client.address.value, network.name.value
         ),
         (
-            location(&client.ip),
-            "firewall.groups.clients.ip",
+            location(&client.address),
+            "firewall.groups.clients.address",
             format!(
                 "{} in group {:?}, with no mac",
-                client.ip.value, group.name.value
+                client.address.value, group.name.value
             ),
         ),
         Some((
@@ -407,6 +414,14 @@ fn routes_name_declared_groups(path: &str, config: &Config) -> Result<(), Config
     Ok(())
 }
 
+/// The first rate a route, a group or a client is held to, and its field
+/// under `at`.
+fn held<'a>(rated: Rated<'a>, at: &str) -> Option<(&'a Spanned<Rate>, String)> {
+    Way::BOTH
+        .into_iter()
+        .find_map(|way| Some((rated.way(way)?, rated.field(at, way))))
+}
+
 /// A group's rates, and its clients', limit the routes narrowed to the group.
 ///
 /// So a rate on a group no route lists in `only` limits nothing, and is the
@@ -425,23 +440,21 @@ fn a_rate_has_a_route_to_limit(path: &str, config: &Config) -> Result<(), Config
             continue;
         }
         let rates = group
-            .rate
-            .iter()
-            .map(|rate| (rate, "firewall.groups.rate"))
-            .chain(
-                group
-                    .clients
-                    .iter()
-                    .filter_map(|client| client.rate.as_ref())
-                    .map(|rate| (rate, "firewall.groups.clients.rate")),
-            );
+            .rated()
+            .and_then(|rated| held(rated, "firewall.groups"))
+            .into_iter()
+            .chain(group.clients.iter().filter_map(|client| {
+                client
+                    .rated()
+                    .and_then(|rated| held(rated, "firewall.groups.clients"))
+            }));
         if let Some((rate, field)) = rates.into_iter().next() {
             return Err(pair(
                 path,
                 format!("a rate in group {name:?}, which no route is narrowed to"),
                 (
                     location(rate),
-                    field,
+                    &field,
                     format!("{}, which limits nothing", rate.value),
                 ),
                 Some((

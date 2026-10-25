@@ -502,13 +502,13 @@ firewall:
     - name: printers
       network: private
       clients:
-        - ip: 192.168.10.50
+        - address: 192.168.10.50
           mac: \"aa:bb:cc:dd:ee:ff\"
-        - ip: 192.168.10.51
+        - address: 192.168.10.51
     - name: office
       network: private
       clients:
-        - ip: 192.168.10.50
+        - address: 192.168.10.50
           mac: \"aa:bb:cc:dd:ee:ff\"
 ",
     );
@@ -684,7 +684,7 @@ fn dnsmasq_reads_every_file_this_build_writes_for_it() {
          - name: lab\n    role: provider\n    vlan: 30\n    address: 192.168.30.1/24\n  \
          - name: external\n",
     ) + "firewall:\n  groups:\n    - name: printers\n      network: private\n      clients:\n        \
-         - ip: 192.168.10.50\n          mac: \"aa:bb:cc:dd:ee:ff\"\n";
+         - address: 192.168.10.50\n          mac: \"aa:bb:cc:dd:ee:ff\"\n";
     // And the private network joined by WireGuard peers beside the wire.
     let image = build(&format!("{source}{JOINED}"));
 

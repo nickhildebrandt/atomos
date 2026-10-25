@@ -411,11 +411,11 @@ const ROUTER: &str = "name: gw\nnetworks:\n  - name: private\n    \
                       range: 192.168.10.100-192.168.10.200\n  - name: external\n    \
                       role: consumer\n    address: dhcp\n    public: true\ndns:\n  \
                       upstream: [9.9.9.9, 149.112.112.112]\nfirewall:\n  groups:\n    \
-                      - name: printers\n      network: private\n      rate: 100/minute\n      \
-                      clients:\n        - ip: 192.168.10.50\n        - ip: 192.168.10.51\n          \
-                      mac: \"aa:bb:cc:dd:ee:ff\"\n          rate: 10/second\n  routes:\n    \
+                      - name: printers\n      network: private\n      rate: 100/min\n      \
+                      clients:\n        - address: 192.168.10.50\n        - address: 192.168.10.51\n          \
+                      mac: \"aa:bb:cc:dd:ee:ff\"\n          rate: 10/s\n  routes:\n    \
                       - from: private\n      to: external\n      only: [printers]\n      \
-                      ports: [tcp/443, udp/123]\n      rate: 1000/second\n";
+                      ports: [tcp/443, udp/123]\n      rate: 1000/s\n";
 
 /// The router, its private network joined by a `WireGuard` access (Q-132):
 /// a branch office's router beside the wire, at an address of the network's.
@@ -541,7 +541,7 @@ fn many_groups() -> String {
         let _ = std::fmt::Write::write_fmt(
             &mut groups,
             format_args!(
-                "    - name: {name}\n      network: private\n      clients:\n        - ip: \
+                "    - name: {name}\n      network: private\n      clients:\n        - address: \
                  192.168.10.{}\n",
                 60 + i
             ),
@@ -703,7 +703,7 @@ fn a_group_nobody_bound_to_hardware_is_one_set() {
 
     let sandbox = Recording::default();
     let bound = rules(&build(
-        &ROUTER.replace("        - ip: 192.168.10.50\n", ""),
+        &ROUTER.replace("        - address: 192.168.10.50\n", ""),
         &sandbox,
     ));
     assert!(
@@ -793,10 +793,7 @@ fn the_split_form_holds_each_way_apart_and_a_way_left_out_not_at_all() {
     // the way back has nothing counted on the way out.
     let sandbox = Recording::default();
     let apart = rules(&build(
-        &ROUTER.replace(
-            "rate: 1000/second",
-            "rate: { ingress: 10mbyte/second, egress: 1mbyte/second }",
-        ),
+        &ROUTER.replace("rate: 1000/s", "download: 10MiB/s\n      upload: 1MiB/s"),
         &sandbox,
     ));
     for limit in [
@@ -806,7 +803,7 @@ fn the_split_form_holds_each_way_apart_and_a_way_left_out_not_at_all() {
         assert!(apart.contains(limit), "{limit} is missing:\n{apart}");
     }
     let back_only = rules(&build(
-        &ROUTER.replace("rate: 1000/second", "rate: { ingress: 10mbyte/second }"),
+        &ROUTER.replace("rate: 1000/s", "download: 10MiB/s"),
         &sandbox,
     ));
     assert!(back_only.contains("route.private.external.for.printers.ingress"));
@@ -826,7 +823,7 @@ fn an_open_route_counts_its_whole_network_each_way() {
          address: 192.168.10.1/24\n  - name: external\n    role: consumer\n    \
          address: dhcp\n    public: true\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n\
          firewall:\n  routes:\n    - from: private\n      to: external\n      \
-         rate: 1mbyte/second\n",
+         rate: 1MiB/s\n",
         &sandbox,
     ));
     for rule in [
@@ -847,9 +844,9 @@ fn the_replies_to_clients_bound_to_hardware_are_told_by_their_addresses() {
     let sandbox = Recording::default();
     let bound = rules(&build(
         &ROUTER.replace(
-            "        - ip: 192.168.10.50\n",
-            "        - ip: 192.168.10.10\n          mac: \"aa:bb:cc:dd:ee:01\"\n        \
-             - ip: 192.168.10.9\n          mac: \"aa:bb:cc:dd:ee:02\"\n",
+            "        - address: 192.168.10.50\n",
+            "        - address: 192.168.10.10\n          mac: \"aa:bb:cc:dd:ee:01\"\n        \
+             - address: 192.168.10.9\n          mac: \"aa:bb:cc:dd:ee:02\"\n",
         ),
         &sandbox,
     ));
@@ -871,8 +868,8 @@ fn a_group_narrowed_in_two_routes_is_one_bucket_each_way() {
     let sandbox = Recording::default();
     let two = rules(&build(
         &with_admins(&ROUTER.replace(
-            "      rate: 1000/second\n",
-            "      rate: 1000/second\n    - from: private\n      to: external\n      \
+            "      rate: 1000/s\n",
+            "      rate: 1000/s\n    - from: private\n      to: external\n      \
              only: [printers, admins]\n      ports: [tcp/22]\n",
         )),
         &sandbox,
@@ -919,8 +916,8 @@ fn a_group_narrowed_on_two_pairs_is_counted_on_each_by_what_each_carries() {
                  192.168.11.1/24\n  - name: external\n",
             )
             .replace(
-                "      rate: 1000/second\n",
-                "      rate: 1000/second\n    - from: private\n      to: lab\n      \
+                "      rate: 1000/s\n",
+                "      rate: 1000/s\n    - from: private\n      to: lab\n      \
                  only: [printers]\n      ports: [tcp/8080]\n",
             ),
         &sandbox,
@@ -950,8 +947,8 @@ fn a_route_that_carries_everything_makes_the_group_count_everything_once() {
     let sandbox = Recording::default();
     let open = rules(&build(
         &with_admins(&ROUTER.replace(
-            "      rate: 1000/second\n",
-            "      rate: 1000/second\n    - from: private\n      to: external\n      \
+            "      rate: 1000/s\n",
+            "      rate: 1000/s\n    - from: private\n      to: external\n      \
              only: [printers, admins]\n",
         )),
         &sandbox,
@@ -1009,8 +1006,8 @@ fn every_client_has_its_ceiling_and_a_group_that_says_its_own_has_that_instead()
     assert!(everyone.contains("# Every client: "), "{everyone}");
     let image = build(
         &ROUTER.replace(
-            "      rate: 100/minute\n",
-            "      rate: 100/minute\n      connections: { concurrent: 20000 }\n",
+            "      rate: 100/min\n",
+            "      rate: 100/min\n      connections: { concurrent: 20000 }\n",
         ),
         &sandbox,
     );
@@ -1048,13 +1045,13 @@ fn every_client_has_its_ceiling_and_a_group_that_says_its_own_has_that_instead()
     let two = rules(&build(
         &ROUTER
             .replace(
-                "      rate: 100/minute\n",
-                "      rate: 100/minute\n      connections: { concurrent: 20000 }\n",
+                "      rate: 100/min\n",
+                "      rate: 100/min\n      connections: { concurrent: 20000 }\n",
             )
             .replace(
                 "  routes:\n",
                 "    - name: scanners\n      network: private\n      connections: { concurrent: \
-                 100 }\n      clients:\n        - ip: 192.168.10.52\n        - ip: 192.168.10.51\n  \
+                 100 }\n      clients:\n        - address: 192.168.10.52\n        - address: 192.168.10.51\n  \
                  routes:\n",
             )
             .replace("only: [printers]", "only: [printers, scanners]"),
@@ -1073,8 +1070,8 @@ fn every_client_has_its_ceiling_and_a_group_that_says_its_own_has_that_instead()
     // in a set of their own that forgets them; their count stays everyone's.
     let fewer = rules(&build(
         &ROUTER.replace(
-            "      rate: 100/minute\n",
-            "      rate: 100/minute\n      connections: { per_second: 10 }\n",
+            "      rate: 100/min\n",
+            "      rate: 100/min\n      connections: { new: 10/s }\n",
         ),
         &sandbox,
     ));
@@ -1715,9 +1712,9 @@ fn a_rate_in_bytes_is_written_as_the_target_writes_it() {
     let sandbox = Recording::default();
     let baseline = rules(&build(
         &ROUTER
-            .replace("rate: 100/minute", "rate: 10mbyte/second")
-            .replace("rate: 10/second", "rate: 500kbyte/minute")
-            .replace("rate: 1000/second", "rate: 4096byte/second"),
+            .replace("rate: 100/min", "rate: 10MiB/s")
+            .replace("rate: 10/s", "rate: 500KiB/min")
+            .replace("rate: 1000/s", "rate: 4096B/s"),
         &sandbox,
     ));
 
@@ -1781,8 +1778,8 @@ fn nftables_accepts_every_ruleset_this_module_writes() {
         (
             "a router whose limits are in bytes",
             &ROUTER
-                .replace("rate: 100/minute", "rate: 10mbyte/second")
-                .replace("rate: 10/second", "rate: 500kbyte/minute"),
+                .replace("rate: 100/min", "rate: 10MiB/s")
+                .replace("rate: 10/s", "rate: 500KiB/min"),
         ),
         (
             "a group nobody bound to hardware",
@@ -1791,25 +1788,25 @@ fn nftables_accepts_every_ruleset_this_module_writes() {
         (
             "a group whose clients may have more connections, and start more",
             &ROUTER.replace(
-                "      rate: 100/minute\n",
-                "      rate: 100/minute\n      connections: { concurrent: 20000, per_second: 1000 }\n",
+                "      rate: 100/min\n",
+                "      rate: 100/min\n      connections: { concurrent: 20000, new: 1000/s }\n",
             ),
         ),
         (
             "a group whose clients may start fewer, and have as many as everyone",
             &ROUTER.replace(
-                "      rate: 100/minute\n",
-                "      rate: 100/minute\n      connections: { per_second: 10 }\n",
+                "      rate: 100/min\n",
+                "      rate: 100/min\n      connections: { new: 10/s }\n",
             ),
         ),
         (
             "rates held each way apart, one way left out",
             &ROUTER
                 .replace(
-                    "rate: 1000/second",
-                    "rate: { ingress: 10mbyte/second, egress: 1mbyte/second }",
+                    "rate: 1000/s",
+                    "download: 10MiB/s\n      upload: 1MiB/s",
                 )
-                .replace("rate: 100/minute", "rate: { egress: 100/minute }"),
+                .replace("rate: 100/min", "upload: 100/min"),
         ),
         (
             // Names that, joined with `_`, were the names of other sets: the
@@ -1819,8 +1816,8 @@ fn nftables_accepts_every_ruleset_this_module_writes() {
                 .replace(
                     "  routes:\n",
                     "    - name: dhcp_private\n      network: private\n      clients:\n        \
-                     - ip: 192.168.10.60\n    - name: printers_bound\n      network: private\n      \
-                     clients:\n        - ip: 192.168.10.61\n  routes:\n",
+                     - address: 192.168.10.60\n    - name: printers_bound\n      network: private\n      \
+                     clients:\n        - address: 192.168.10.61\n  routes:\n",
                 )
                 .replace("only: [printers]", "only: [printers, dhcp_private, printers_bound]"),
         ),
@@ -1873,7 +1870,7 @@ fn a_group_nobody_limited_gets_no_limit_invented_for_it() {
     // in with a number somebody would then have to discover.
     let sandbox = Recording::default();
     let baseline = rules(&build(
-        &ROUTER.replace("      rate: 100/minute\n", ""),
+        &ROUTER.replace("      rate: 100/min\n", ""),
         &sandbox,
     ));
 
@@ -1889,7 +1886,7 @@ fn an_hour_is_a_window_like_the_other_two() {
     // For something that should happen a handful of times a day at most.
     let sandbox = Recording::default();
     let baseline = rules(&build(
-        &ROUTER.replace("rate: 1000/second", "rate: 500/hour"),
+        &ROUTER.replace("rate: 1000/s", "rate: 500/h"),
         &sandbox,
     ));
     assert!(baseline.contains("\t\trate over 500/hour\n"), "{baseline}");
@@ -1959,7 +1956,7 @@ fn with_admins(source: &str) -> String {
     source.replace(
         "  routes:\n",
         "    - name: admins\n      network: private\n      clients:\n        \
-         - ip: 192.168.10.60\n  routes:\n",
+         - address: 192.168.10.60\n  routes:\n",
     )
 }
 
@@ -2096,8 +2093,8 @@ fn the_narrowing_claim_fails_where_the_port_crosses_without_its_groups() {
         rules(&build(
             &ROUTER
                 .replace("      only: [printers]\n", "")
-                .replace("      rate: 100/minute\n", "")
-                .replace("          rate: 10/second\n", ""),
+                .replace("      rate: 100/min\n", "")
+                .replace("          rate: 10/s\n", ""),
             &sandbox,
         )),
         narrowed.replace(
@@ -2129,36 +2126,36 @@ fn every_claim_about_the_ruleset_is_answered_by_nftables_itself() {
     let fixtures = [
         ROUTER.to_owned(),
         ROUTER
-            .replace("rate: 100/minute", "rate: 10mbyte/second")
-            .replace("rate: 10/second", "rate: 2048kbyte/minute")
-            .replace("rate: 1000/second", "rate: 5mbyte/minute"),
+            .replace("rate: 100/min", "rate: 10MiB/s")
+            .replace("rate: 10/s", "rate: 2048KiB/min")
+            .replace("rate: 1000/s", "rate: 5MiB/min"),
         // Each way apart, and one way left out (Q-124).
         ROUTER
             .replace(
-                "rate: 1000/second",
-                "rate: { ingress: 10mbyte/second, egress: 1mbyte/second }",
+                "rate: 1000/s",
+                "download: 10MiB/s\n      upload: 1MiB/s",
             )
-            .replace("rate: 10/second", "rate: { ingress: 20/second }"),
+            .replace("rate: 10/s", "download: 20/s"),
         // Every client bound to its hardware, so the group is one set.
         ROUTER.replace(
-            "        - ip: 192.168.10.50\n",
-            "        - ip: 192.168.10.50\n          mac: \"aa:bb:cc:dd:ee:01\"\n",
+            "        - address: 192.168.10.50\n",
+            "        - address: 192.168.10.50\n          mac: \"aa:bb:cc:dd:ee:01\"\n",
         ),
         // A route that names no port, so its narrowing is over any protocol.
         ROUTER.replace("      ports: [tcp/443, udp/123]\n", ""),
         // The web for everyone, SSH for the administrators, and everything
         // else for the printers, each entry with a ceiling of its own (Q-095).
         with_admins(&ROUTER.replace(
-            "      only: [printers]\n      ports: [tcp/443, udp/123]\n      rate: 1000/second\n",
-            "      ports: [tcp/80]\n      rate: 50/second\n    - from: private\n      to: external\n      \
+            "      only: [printers]\n      ports: [tcp/443, udp/123]\n      rate: 1000/s\n",
+            "      ports: [tcp/80]\n      rate: 50/s\n    - from: private\n      to: external\n      \
              only: [admins]\n      ports: [tcp/22]\n    - from: private\n      to: external\n      \
-             only: [printers]\n      rate: 1000/second\n",
+             only: [printers]\n      rate: 1000/s\n",
         )),
         // Two entries for the pair, one for each set of groups, each with a
         // ceiling of its own.
         with_admins(&format!(
             "{ROUTER}    - from: private\n      to: external\n      only: [admins, printers]\n      \
-             ports: [tcp/22, tcp/443]\n      rate: 500/second\n"
+             ports: [tcp/22, tcp/443]\n      rate: 500/s\n"
         )),
     ];
     let listing = ["nft", "-j", "list", "ruleset"].map(str::to_owned).to_vec();

@@ -1445,7 +1445,7 @@ fn the_same_clients_on_other_ports_are_one_entry_and_said_to_be() {
             - from: private
               to: external
               ports: [tcp/443]
-              rate: 100/second
+              rate: 100/s
     "}));
     assert!(
         c.problem.contains("two entries for the same clients"),
@@ -1461,7 +1461,7 @@ fn a_port_open_to_everyone_and_narrowed_to_groups_is_refused() {
     // Q-095: two answers to who may use one port, and the open one is what
     // holds. An open entry with no ports carries every port.
     let groups = "  groups:\n    - name: printers\n      network: private\n      clients:\n        \
-                  - ip: 192.168.10.50\n";
+                  - address: 192.168.10.50\n";
     for (open, narrowed, port) in [
         ("", "\n      ports: [tcp/22]", None),
         (
@@ -1511,7 +1511,7 @@ fn a_pair_may_be_open_on_some_ports_and_narrowed_on_others() {
     for narrowed in ["\n      ports: [tcp/22]", ""] {
         accepts(&fw(&format!(
             "  groups:\n    - name: admins\n      network: private\n      clients:\n        \
-             - ip: 192.168.10.50\n  routes:\n    - from: private\n      to: external\n      \
+             - address: 192.168.10.50\n  routes:\n    - from: private\n      to: external\n      \
              ports: [tcp/80]\n    - from: private\n      to: external\n      only: [admins]\
              {narrowed}\n"
         )));
@@ -1545,8 +1545,8 @@ fn ceilings_no_route_carries_are_refused_and_ones_a_route_carries_are_kept() {
     let group = |connections: &str| {
         format!(
             "  groups:\n    - name: printers\n      network: private\n      clients:\n        \
-             - ip: 192.168.10.50\n      connections: {connections}\n    - name: admins\n      \
-             network: private\n      clients:\n        - ip: 192.168.10.60\n"
+             - address: 192.168.10.50\n      connections: {connections}\n    - name: admins\n      \
+             network: private\n      clients:\n        - address: 192.168.10.60\n"
         )
     };
     for routes in [
@@ -1565,9 +1565,9 @@ fn ceilings_no_route_carries_are_refused_and_ones_a_route_carries_are_kept() {
     for (connections, only) in [
         ("{concurrent: 1}", ""),
         ("{concurrent: 131072}", "      only: [printers]\n"),
-        ("{per_second: 1}", "      only: [admins, printers]\n"),
-        ("{per_second: 65535}", ""),
-        ("{concurrent: 20000, per_second: 1000}", ""),
+        ("{new: 1/s}", "      only: [admins, printers]\n"),
+        ("{new: 65535/s}", ""),
+        ("{concurrent: 20000, new: 1000/s}", ""),
     ] {
         accepts(&fw(&format!(
             "{}  routes:\n    - from: private\n      to: external\n{only}",
@@ -1582,11 +1582,11 @@ fn a_rate_no_route_applies_is_refused_and_the_group_stays_allowed() {
     // a line that does nothing (Q-089) -- on the group or on a client in it.
     for (rated, field) in [
         (
-            "      rate: 100/minute\n      clients:\n        - ip: 192.168.10.50\n",
+            "      rate: 100/min\n      clients:\n        - address: 192.168.10.50\n",
             "firewall.groups.rate",
         ),
         (
-            "      clients:\n        - ip: 192.168.10.50\n          rate: 10/second\n",
+            "      clients:\n        - address: 192.168.10.50\n          rate: 10/s\n",
             "firewall.groups.clients.rate",
         ),
     ] {
@@ -1601,12 +1601,12 @@ fn a_rate_no_route_applies_is_refused_and_the_group_stays_allowed() {
     // Without a rate it is a group for its reservations, and stays.
     accepts(&fw(
         "  groups:\n    - name: printers\n      network: private\n      clients:\n        \
-         - ip: 192.168.10.50\n          mac: \"52:54:00:12:34:56\"\n",
+         - address: 192.168.10.50\n          mac: \"52:54:00:12:34:56\"\n",
     ));
     // And with a route narrowed to it, its rates limit that route.
     accepts(&fw(
-        "  groups:\n    - name: printers\n      network: private\n      rate: 100/minute\n      \
-         clients:\n        - ip: 192.168.10.50\n  routes:\n    - from: private\n      \
+        "  groups:\n    - name: printers\n      network: private\n      rate: 100/min\n      \
+         clients:\n        - address: 192.168.10.50\n  routes:\n    - from: private\n      \
          to: external\n      only: [printers]\n",
     ));
 }
@@ -1629,7 +1629,7 @@ fn a_group_used_from_the_wrong_network_is_refused() {
             - name: printers
               network: private
               clients:
-                - ip: 192.168.10.50
+                - address: 192.168.10.50
           routes:
             - from: external
               to: private
@@ -1649,13 +1649,13 @@ fn a_client_outside_its_own_network_is_refused() {
             - name: printers
               network: private
               clients:
-                - ip: 10.0.0.5
+                - address: 10.0.0.5
           routes:
             - from: private
               to: external
               only: [printers]
     "}));
-    assert_eq!(c.primary.field, "firewall.groups.clients.ip");
+    assert_eq!(c.primary.field, "firewall.groups.clients.address");
     assert!(c.remedy.contains("never matches"), "{}", c.remedy);
 }
 
@@ -1670,10 +1670,10 @@ fn a_client_is_another_host_on_its_network() {
     ] {
         let c = expect_contradiction(&fw(&format!(
             "groups:\n  - name: printers\n    network: private\n    clients:\n      \
-             - ip: {address}\nroutes:\n  - from: private\n    to: external\n    \
+             - address: {address}\nroutes:\n  - from: private\n    to: external\n    \
              only: [printers]\n"
         )));
-        assert_eq!(c.primary.field, "firewall.groups.clients.ip");
+        assert_eq!(c.primary.field, "firewall.groups.clients.address");
         assert!(c.problem.contains(expected), "for {address}: {}", c.problem);
     }
 }
@@ -1694,8 +1694,11 @@ fn a_client_in_the_pool_that_nothing_reserves_is_refused() {
     // DHCP may hand its address to another machine, and the rule written for
     // this one then applies to that one.
     for address in ["192.168.10.100", "192.168.10.150", "192.168.10.200"] {
-        let c = expect_contradiction(&pooled(&format!("        - ip: {address}\n")));
-        assert_eq!(c.primary.field, "firewall.groups.clients.ip", "{address}");
+        let c = expect_contradiction(&pooled(&format!("        - address: {address}\n")));
+        assert_eq!(
+            c.primary.field, "firewall.groups.clients.address",
+            "{address}"
+        );
         assert_eq!(c.related[0].field, "networks.dhcp.range");
         assert!(c.remedy.contains("mac"), "{}", c.remedy);
     }
@@ -1705,10 +1708,10 @@ fn a_client_in_the_pool_that_nothing_reserves_is_refused() {
 fn a_client_outside_the_pool_or_reserved_in_it_is_accepted() {
     // The edges just outside, and an address inside that a reservation keeps
     // for the machine it was written for.
-    accepts(&pooled("        - ip: 192.168.10.99\n"));
-    accepts(&pooled("        - ip: 192.168.10.201\n"));
+    accepts(&pooled("        - address: 192.168.10.99\n"));
+    accepts(&pooled("        - address: 192.168.10.201\n"));
     accepts(&pooled(
-        "        - ip: 192.168.10.150\n          mac: \"aa:bb:cc:dd:ee:ff\"\n",
+        "        - address: 192.168.10.150\n          mac: \"aa:bb:cc:dd:ee:ff\"\n",
     ));
 }
 
@@ -1722,7 +1725,7 @@ fn a_mac_rule_used_across_a_boundary_is_refused() {
             - name: printers
               network: private
               clients:
-                - ip: 192.168.10.50
+                - address: 192.168.10.50
                   mac: \"aa:bb:cc:dd:ee:ff\"
           routes:
             - from: external
@@ -1800,14 +1803,14 @@ fn a_full_router_configuration_is_accepted() {
             - name: printers
               network: private
               clients:
-                - ip: 192.168.10.50
+                - address: 192.168.10.50
                   mac: \"aa:bb:cc:dd:ee:ff\"
-              rate: 100/minute
+              rate: 100/min
           routes:
             - from: private
               to: external
               ports: [tcp/443, tcp/80]
-              rate: 1000/second
+              rate: 1000/s
             - from: private
               to: external
               only: [printers]
@@ -1826,11 +1829,11 @@ fn two_groups_under_one_name_are_refused() {
           - name: printers
             network: private
             clients:
-              - ip: 192.168.10.50
+              - address: 192.168.10.50
           - name: printers
             network: private
             clients:
-              - ip: 192.168.10.51
+              - address: 192.168.10.51
     "}));
     assert_eq!(c.primary.field, "firewall.groups.name");
     assert_eq!(c.related.len(), 1);
@@ -1843,7 +1846,7 @@ fn a_group_on_an_undeclared_network_is_refused() {
           - name: printers
             network: guest
             clients:
-              - ip: 192.168.10.50
+              - address: 192.168.10.50
     "}));
     assert_eq!(c.primary.field, "firewall.groups.network");
     assert!(c.remedy.contains("private, external"), "{}", c.remedy);
@@ -1858,7 +1861,7 @@ fn a_group_on_a_network_with_no_fixed_range_is_accepted() {
           - name: laptops
             network: external
             clients:
-              - ip: 10.0.0.5
+              - address: 10.0.0.5
         routes:
           - from: external
             to: private
@@ -1873,7 +1876,7 @@ fn a_route_naming_the_wrong_group_lists_the_groups_that_exist() {
           - name: printers
             network: private
             clients:
-              - ip: 192.168.10.50
+              - address: 192.168.10.50
         routes:
           - from: private
             to: external
@@ -3380,8 +3383,8 @@ fn a_reserved_address_is_one_machine_s_in_every_group_it_is_in() {
             "name: gw\nnetworks:\n  - name: private\n    role: provider\n    vlan: 20\n    \
              address: 192.168.10.1/24\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n\
              firewall:\n  groups:\n    - name: admins\n      network: private\n      clients:\n\
-             \x20       - ip: {}\n          mac: \"{}\"\n    - name: backup\n      network: \
-             private\n      clients:\n        - ip: {}\n          mac: \"{}\"\n",
+             \x20       - address: {}\n          mac: \"{}\"\n    - name: backup\n      network: \
+             private\n      clients:\n        - address: {}\n          mac: \"{}\"\n",
             first.0, first.1, second.0, second.1
         )
     };
@@ -3714,7 +3717,7 @@ fn a_whole_tunnel_needs_the_machine_as_its_way_out() {
     let grouped = |client: &str| {
         routed(&format!(
             "  groups:\n    - name: sensors\n      network: vpn\n      clients:\n        \
-             - ip: {client}\n  routes:\n    - from: vpn\n      to: uplink\n      only: \
+             - address: {client}\n  routes:\n    - from: vpn\n      to: uplink\n      only: \
              [sensors]\n"
         ))
     };

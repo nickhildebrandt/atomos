@@ -60,7 +60,7 @@ firewall:
     - name: printers
       network: private
       clients:
-        - ip: 192.168.10.50
+        - address: 192.168.10.50
           mac: "aa:bb:cc:dd:ee:ff"
 
   routes:

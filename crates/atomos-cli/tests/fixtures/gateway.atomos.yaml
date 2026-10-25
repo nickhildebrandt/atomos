@@ -60,12 +60,12 @@ firewall:
     - name: admins
       network: private
       clients:
-        - ip: 192.168.10.20
+        - address: 192.168.10.20
           mac: "52:54:00:00:32:01"
     - name: cameras
       network: dmz
       clients:
-        - ip: 172.16.20.30
+        - address: 172.16.20.30
   routes:
     - from: private
       to: uplink

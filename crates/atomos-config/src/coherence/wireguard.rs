@@ -88,7 +88,7 @@ fn way_out(config: &Config, network: &str, address: &str) -> bool {
                             && group
                                 .clients
                                 .iter()
-                                .any(|client| client.ip.value == address)
+                                .any(|client| client.address.value == address)
                     })
                 }))
     })

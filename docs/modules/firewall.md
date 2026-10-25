@@ -53,39 +53,39 @@ not, and cannot permit more.
 | `groups[].clients` | list | — | yes, not empty | The clients |
 | `clients[].ip` | IPv4 address | — | yes | Another host's on the network, when the network has a static address: inside its range, and not this machine's address, the network's own or its broadcast address. Outside its DHCP pool, unless the client has a `mac` |
 | `clients[].mac` | six lowercase hex octets, `aa:bb:cc:dd:ee:ff` | none | no | The client must also come from this hardware — and on a network with a pool, the address is reserved for it |
-| `clients[].rate` | rate | none | no | A limit on this client alone, each way, on the routes narrowed to its group |
-| `groups[].rate` | rate | none | no | A limit on the group's traffic taken together, each way: one bucket however many routes are narrowed to it |
-| `groups[].connections` | map: `concurrent`, `per_second`, either or both | 8192 at once, 256 new a second | no | What each of the group's clients may have forwarded instead of what every client may: `concurrent` connections at once, 1 to 131072, and `per_second` new ones a second, 1 to 65535, four seconds' worth at once. What it leaves out stays everyone's |
+| `clients[].rate` | rate | none | no | A limit on this client alone, both ways alike, on the routes narrowed to its group |
+| `clients[].upload`, `clients[].download` | rate | none | no | The same, each way its own: what the client sends, and what comes back to it |
+| `groups[].rate` | rate | none | no | A limit on the group's traffic taken together, both ways alike: one bucket each way however many routes are narrowed to it |
+| `groups[].upload`, `groups[].download` | rate | none | no | The same, each way its own |
+| `groups[].connections` | map: `concurrent`, `new`, either or both | 8192 at once, 256 new a second | no | What each of the group's clients may have forwarded instead of what every client may: `concurrent` connections at once, 1 to 131072, and `new` ones a second, `1/s` to `65535/s`, four seconds' worth at once. What it leaves out stays everyone's |
 | `firewall.routes` | list | empty | no | What may cross between networks. Everything else is denied |
 | `routes[].from` | network name | — | yes | Where the traffic starts |
 | `routes[].to` | network name | — | yes | Where it may go — a different network |
 | `routes[].only` | list of group names | the whole source network | no | Narrows the route to these groups' clients |
 | `routes[].ports` | list of `tcp/<n>` or `udp/<n>` | any TCP or UDP port | no | Narrows the route to these ports |
-| `routes[].rate` | rate | none | no | A limit on what this entry permits — its groups and its ports — counted together across all of its rules, each way |
+| `routes[].rate` | rate | none | no | A limit on what this entry permits — its groups and its ports — counted together across all of its rules, both ways alike |
+| `routes[].upload`, `routes[].download` | rate | none | no | The same, each way its own: what the source network sends, and what comes back to it |
 
-A **rate** is `<count>/<window>` in packets — `100/minute` — or, with a byte
-unit, in bytes: `10mbyte/second`. The units are `byte`, `kbyte` and `mbyte`, as
-nftables counts them — a `kbyte` is 1024 bytes, and `1024kbyte` is written and
-listed as `1 mbytes`; the
-windows are `second`, `minute` and `hour`, and a byte rate is per second or per
+A **rate** is a count, `/` and a unit of time in packets — `100/min` — or a
+size in bytes: `10MiB/s` ([the rules](../schema/rules.md#values)). Sizes are
+binary, as nftables counts them — `1024KiB/s` is listed as `1 mbytes`; the
+units of time are `s`, `min` and `h`, and a byte rate is per second or per
 minute only, because nftables counts no further. The three levels — route,
 group, client — each count on their own, and the strictest bites first. Nothing
 is summed, and a limit never widens anything.
 
-**A rate holds each way on its own** (Q-124): `egress`, what the source network
-sends, and `ingress`, what comes back to it. Written once —
-`rate: 1mbyte/second` — it is the same limit each way, the way a line is sold.
-Written as the two ways — `rate: { ingress: 10mbyte/second, egress:
-1mbyte/second }` — each is its own, and a way left out is not held at all; the
-example below holds its guests' way out apart from their way back.
+**A rate holds each way on its own** (Q-124): `upload`, what the source
+network sends, and `download`, what comes back to it. `rate: 1MiB/s` is the
+same limit each way, the way a line is sold; `upload: 1MiB/s` and `download:
+10MiB/s` hold each its own, and a way left out is not held at all; `rate`
+beside either is two answers to one question, and refused. The example below
+holds its guests' way out apart from their way back.
 
 Until this, a rate counted the route's own direction only, and the replies came
-back by the state check uncounted: `rate: 1mbyte/second` on the guests' way out
+back by the state check uncounted: `rate: 1MiB/s` on the guests' way out
 held their uploads and let their downloads run at the line's speed. The way back
 is told by what conntrack recorded when the conversation began — who began it,
-and to which port — because a reply carries neither as its own; a map that holds
-neither way is refused, since a limit that limits nothing is one somebody
-believes in.
+and to which port — because a reply carries neither as its own.
 
 **Every client has a ceiling on what it has forwarded** (Q-156, Q-196): each
 address that starts connections through this machine may have 8192 of them at
@@ -99,7 +99,7 @@ on a machine of 1 GiB — one client's worth — and moves it with the memory,
 where the ceilings are written into the ruleset
 ([measurement 0051](../measurements/0051-the-connection-table.md)). A group
 says more, or less, for its clients — `connections: { concurrent: 20000 }` for
-a server that holds many, `{ per_second: 10 }` for printers that have no
+a server that holds many, `{ new: 10/s }` for printers that have no
 business starting more — and each of its clients is held to it on its own, not
 the group together.
 
@@ -538,14 +538,14 @@ firewall:
   groups:
     - name: printers
       network: private
-      rate: 1000/minute
+      rate: 1000/min
       clients:
-        - ip: 192.168.10.50
+        - address: 192.168.10.50
           mac: "aa:bb:cc:dd:ee:ff"
-          rate: 100/minute
-        - ip: 192.168.10.51
+          rate: 100/min
+        - address: 192.168.10.51
       connections:
-        per_second: 10
+        new: 10/s
 
   routes:
     - from: private
@@ -553,14 +553,13 @@ firewall:
     - from: guests
       to: external
       ports: [tcp/80, tcp/443, udp/443]
-      rate:
-        ingress: 10mbyte/second
-        egress: 2mbyte/second
+      download: 10MiB/s
+      upload: 2MiB/s
     - from: private
       to: guests
       only: [printers]
       ports: [tcp/631]
-      rate: 500/hour
+      rate: 500/h
 ```
 
 ### Refused
@@ -589,7 +588,7 @@ firewall:
     - name: printers
       network: private
       clients:
-        - ip: 192.168.10.50
+        - address: 192.168.10.50
   routes:
     - from: guests
       to: private
@@ -614,9 +613,9 @@ firewall:
   groups:
     - name: printers
       network: private
-      rate: 100/minute
+      rate: 100/min
       clients:
-        - ip: 192.168.10.50
+        - address: 192.168.10.50
 ```
 
 Ceilings on a group whose clients no route carries:
@@ -640,7 +639,7 @@ firewall:
       connections:
         concurrent: 64
       clients:
-        - ip: 192.168.10.50
+        - address: 192.168.10.50
 ```
 
 nftables counts bytes per second or per minute, and no further:
@@ -665,7 +664,7 @@ firewall:
   routes:
     - from: guests
       to: external
-      rate: 100mbyte/hour
+      rate: 100MiB/h
 ```
 
 ## See also
