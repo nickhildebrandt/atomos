@@ -248,7 +248,7 @@ users:
 apps:
   - name: nightly
     description: Copies what matters somewhere else
-    command: /usr/local/bin/backup --once
+    command: [/usr/local/bin/backup, --once]
     isolated: false
     subvolume: nightly
     user: backups

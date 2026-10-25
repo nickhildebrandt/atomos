@@ -28,6 +28,7 @@ use serde::Deserialize;
 use serde_saphyr::Spanned;
 
 use super::at;
+use super::units::Program;
 use crate::error::ConfigError;
 
 /// The unit the kiosk runs in, without `.service`: named once, for the module
@@ -51,7 +52,7 @@ pub struct Kiosk {
     /// The application it shows instead of a page: an absolute path and its
     /// arguments, run as they are written.
     #[serde(default)]
-    pub command: Option<Spanned<Vec<String>>>,
+    pub command: Option<Spanned<Program>>,
 
     /// Where a page may go besides its own origin: `https://intranet.example.com`,
     /// `https://*.example.com` for a domain and every name under it,
@@ -335,37 +336,28 @@ pub(super) fn validate(path: &str, kiosk: &Kiosk) -> Result<(), ConfigError> {
             }
         }
     }
-    if let Some(command) = &kiosk.command {
-        let first = command.value.first();
-        let unusable = if first.is_none_or(|program| !program.starts_with('/')) {
-            Some("a command whose program is not an absolute path")
-        } else if command
+    // The program names the kiosk's unit in its description, where a
+    // backslash at the end of the line joins the next line to it.
+    if let Some(command) = kiosk.command.as_ref().filter(|command| {
+        command
             .value
-            .iter()
-            .any(|word| word.chars().any(char::is_control))
-        {
-            Some("a word with a line break or another control character in it")
-        } else if first.is_some_and(|program| program.ends_with('\\')) {
-            // The program names the kiosk's unit in its description, where a
-            // backslash at the end of the line joins the next line to it.
-            Some("a program whose path ends in a backslash")
-        } else {
-            None
-        };
-        if let Some(problem) = unusable {
-            return Err(crate::error::Invalid {
-                path: path.to_owned(),
-                location: at(command),
-                field: "kiosk.command".to_owned(),
-                problem: problem.to_owned(),
-                expected: "the program by its absolute path, then its arguments: \
-                           [/usr/bin/foot, --fullscreen]"
-                    .to_owned(),
-                found: format!("{:?}", command.value),
-                remedy: "a command is run as written, with no shell and no PATH lookup".to_owned(),
-            }
-            .at());
+            .first()
+            .is_some_and(|program| program.ends_with('\\'))
+    }) {
+        return Err(crate::error::Invalid {
+            path: path.to_owned(),
+            location: at(command),
+            field: "kiosk.command".to_owned(),
+            problem: "a program whose path ends in a backslash".to_owned(),
+            expected: "the program by its absolute path, then its arguments: \
+                       [/usr/bin/foot, --fullscreen]"
+                .to_owned(),
+            found: format!("{:?}", command.value.words()),
+            remedy: "the program's path names the kiosk's unit in its description, where a \
+                     backslash at the end joins the next line to it"
+                .to_owned(),
         }
+        .at());
     }
     Ok(())
 }

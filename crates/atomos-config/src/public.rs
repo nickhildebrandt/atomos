@@ -441,9 +441,9 @@ mod tests {
             &format!(
                 "name: gw\ndomain: {domain}\nnetworks:\n  - name: uplink\n    role: consumer\n    \
                  address: dhcp\n    public: true\napps:\n  - name: shop\n    description: A \
-                 thing\n    command: /usr/bin/thing\n    isolated: false\n    port: 8080\n    \
+                 thing\n    command: [/usr/bin/thing]\n    isolated: false\n    port: 8080\n    \
                  certificate: public\n  - name: wiki\n    description: A thing\n    command: \
-                 /usr/bin/thing\n    isolated: false\n    port: 8081\nvault:\n  unlock: \
+                 [/usr/bin/thing]\n    isolated: false\n    port: 8081\nvault:\n  unlock: \
                  passphrase\n"
             ),
         )

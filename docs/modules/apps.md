@@ -33,7 +33,7 @@ does not speak HTTP -- a database, a message broker -- says
 | --- | --- | --- | --- | --- |
 | `apps[].name` | string | — | yes | The unit's name and its journal identifier. 1 to 64 characters of `a-z`, `0-9` and `-`, starting with a letter. Each name once |
 | `apps[].description` | string | — | yes | One line, shown by `systemctl status`. Anything printable; a line break, another control character or a backslash at the end is refused |
-| `apps[].command` | string | — | yes | An absolute path and its arguments, split on whitespace and nothing else. There is no shell and no quoting: `\|`, `>`, `<`, `&`, `;`, `$`, backticks, quotes, backslashes and control characters other than a tab, which separates words like a space, are refused |
+| `apps[].command` | a [program to run](../schema/rules.md#values) | — | yes | A list: the program by its absolute path, then each argument, handed to the program as written. No shell reads it: a space, a quote or a `\|` in an argument is that character and nothing else |
 | `apps[].isolated` | boolean | **none** | yes | Whether it is cut off from the network and from anywhere to write. No default, on purpose: a service that reaches the network because nobody said otherwise is a service nobody decided about |
 | `apps[].port` | 1–65535 | none | with `reachable_from` | The TCP port it listens on, handed to it in `PORT` -- and a site, in `HOST`, the loopback to listen on (Q-208). A site's, which Caddy proxies to on the loopback and no network reaches; with `proxied: false`, the port the firewall opens. One listener's: another service's, 22 with SSH, 53 where the machine serves a network, and 443 and 80 where there are sites are refused |
 | `apps[].proxied` | boolean | `true` | no | `false`: the service does not speak HTTP, so it is no site and its port is opened as it is. Only beside a `port` |
@@ -142,7 +142,7 @@ name: shop
 apps:
   - name: app
     description: The order service
-    command: /usr/bin/java -jar /srv/app/orders.jar
+    command: [/usr/bin/java, -jar, /srv/app/orders.jar]
     isolated: false
     runtime: java
 ```
@@ -203,7 +203,7 @@ networks:
 apps:
   - name: metrics
     description: Node exporter
-    command: /usr/bin/prometheus-node-exporter
+    command: [/usr/bin/prometheus-node-exporter]
     isolated: true
     port: 9100
     reachable_from: [office]
@@ -225,7 +225,7 @@ networks:
 apps:
   - name: wiki
     description: The office's wiki
-    command: /usr/bin/wiki
+    command: [/usr/bin/wiki]
     isolated: false
     port: 8080
     reachable_from: [office]
@@ -242,13 +242,15 @@ SSH is on, on 53 where the machine serves a network, or on 443 or 80 where
 there are sites -- Caddy's -- are refused: the second listener would not start,
 and only its journal would say so.
 
-**The command is run, not interpreted.** A pipe, a redirection, a `&&` or a
-variable is refused, because systemd runs the program directly and they would
-otherwise quietly do nothing. A command that needs one wants a small script in
-the image — copied with [files](files.md) or installed by a package — and the
-script is visible where the command line is not:
+**The command is run, not interpreted.** It is a list, each argument an item,
+and systemd hands the program exactly those words: a `|`, a `>` or a `&&`
+written as an argument is that word, and nothing a shell would have made of
+it happens. A command that needs a shell wants a small script in the image —
+copied with [files](files.md) or installed by a package — and the script is
+visible where the command line is not. A command written as one line of text
+is refused, saying to write the words as a list:
 
-```yaml refused apps.command
+```yaml refused syntax
 name: gw
 apps:
   - name: report
@@ -260,22 +262,7 @@ apps:
 **A relative command is refused.** systemd has no working directory and no
 `PATH` to search.
 
-**No quoting.** The command is split on spaces and nothing else, so a quote
-or a backslash would reach the program as a quote or a backslash — not what a
-shell would have done with it. Both are refused rather than guessed at, and so
-is a line break, which ends a command in a shell and in a unit alike. An
-argument with a space in it wants a script:
-
-```yaml refused apps.command
-name: gw
-apps:
-  - name: greeter
-    description: Says hello
-    command: /usr/bin/logger "hello world"
-    isolated: true
-```
-
-What means nothing to a shell's quoting reaches the program as written, `%`
+An argument reaches the program as written, `%`
 included: systemd would read `%h` as the home directory, and the unit says
 `%%h` so that it does not.
 
@@ -291,7 +278,7 @@ name: gw
 apps:
   - name: nftables
     description: My own rules
-    command: /usr/local/bin/rules
+    command: [/usr/local/bin/rules]
     isolated: true
 ```
 
@@ -340,7 +327,7 @@ name: gw
 apps:
   - name: tidy
     description: Clears what yesterday left behind
-    command: /usr/local/bin/tidy --once
+    command: [/usr/local/bin/tidy, --once]
     isolated: true
 ```
 
@@ -367,14 +354,14 @@ users:
 apps:
   - name: broker
     description: The office's sensors report here
-    command: /usr/sbin/mosquitto -c /etc/mosquitto/mosquitto.conf
+    command: [/usr/sbin/mosquitto, -c, /etc/mosquitto/mosquitto.conf]
     isolated: false
     port: 8883
     proxied: false
     reachable_from: [office]
   - name: nightly
     description: Copies what matters somewhere else
-    command: /usr/local/bin/backup --once
+    command: [/usr/local/bin/backup, --once]
     isolated: false
     subvolume: nightly
     user: backups
@@ -410,7 +397,7 @@ dns:
 apps:
   - name: wiki
     description: The office's wiki
-    command: /usr/bin/busybox httpd -f -p 8080 -h /srv
+    command: [/usr/bin/busybox, httpd, -f, -p, "8080", -h, /srv]
     isolated: false
     port: 8080
     reachable_from: [private]

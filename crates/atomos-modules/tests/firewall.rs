@@ -1288,7 +1288,7 @@ fn a_service_is_reachable_from_where_it_said_and_nowhere_else() {
          address: 192.168.10.1/24\n  - name: external\n    role: consumer\n    \
          address: dhcp\n    public: true\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n\
          apps:\n  - name: metrics\n    description: A thing\n    \
-         command: /usr/bin/thing\n    isolated: false\n    port: 9100\n    \
+         command: [/usr/bin/thing]\n    isolated: false\n    port: 9100\n    \
          proxied: false\n    reachable_from: [private]\n",
         &sandbox,
     ));
@@ -1310,9 +1310,9 @@ const SITES: &str = "name: gw\ndomain: office.example.com\nnetworks:\n  - name: 
      role: provider\n    vlan: 110\n    address: 192.168.20.1/24\n  - name: guests\n    \
      role: provider\n    vlan: 120\n    address: 192.168.30.1/24\ndns:\n  upstream: [9.9.9.9, \
      149.112.112.112]\napps:\n  - name: wiki\n    description: The wiki\n    \
-     command: /usr/bin/wiki\n    isolated: false\n    port: 8080\n    \
+     command: [/usr/bin/wiki]\n    isolated: false\n    port: 8080\n    \
      reachable_from: [private, lab]\n  - name: books\n    description: The books\n    \
-     command: /usr/bin/books\n    isolated: false\n    port: 8081\n    \
+     command: [/usr/bin/books]\n    isolated: false\n    port: 8081\n    \
      reachable_from: [private]\nvault:\n  unlock: passphrase\n";
 
 /// A machine with a container reached on its own port from `private`, and a
@@ -1425,7 +1425,7 @@ fn what_the_exposure_block_names_is_opened_on_the_public_network_and_nothing_els
         .replace(
             "vault:\n",
             "  - name: postgres\n    description: The database\n    \
-             command: /usr/bin/postgres\n    isolated: false\n    port: 5432\n    \
+             command: [/usr/bin/postgres]\n    isolated: false\n    port: 5432\n    \
              proxied: false\n    reachable_from: [private]\nexposure:\n  \
              apps: [wiki, postgres]\nvault:\n",
         );
@@ -1546,9 +1546,9 @@ fn the_same_configuration_written_twice_opens_the_same_ports() {
     };
     // A site and a port opened as it is, each from both networks in another
     // order.
-    let thing = "  - name: thing\n    description: A\n    command: /usr/bin/a\n    \
+    let thing = "  - name: thing\n    description: A\n    command: [/usr/bin/a]\n    \
                  isolated: false\n    port: 8080\n    reachable_from: [private, lab]\n";
-    let other_thing = "  - name: other\n    description: B\n    command: /usr/bin/b\n    \
+    let other_thing = "  - name: other\n    description: B\n    command: [/usr/bin/b]\n    \
                        isolated: false\n    port: 9090\n    proxied: false\n    \
                        reachable_from: [lab, private]\n";
 

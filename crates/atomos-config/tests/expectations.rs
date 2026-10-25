@@ -421,7 +421,7 @@ fn a_site_under_a_vault_a_tpm_opens_is_neither_answered_for_nor_reached() {
         apps:
           - name: intranet
             description: The office's pages
-            command: /usr/bin/busybox httpd -f -p 8090
+            command: [/usr/bin/busybox, httpd, -f, -p, \"8090\"]
             isolated: false
             port: 8090
             reachable_from: [lan]
@@ -1143,7 +1143,7 @@ fn an_application_is_claimed_shown_on_what_it_is_shown_on_and_confined_as_any_se
     let claims = |kiosk: &str| -> Vec<(String, String)> {
         derive(&config(&format!(
             "name: lobby\nusers:\n  - name: kiosk\n    service: true\napps:\n  - name: \
-             app\n    description: The app\n    command: /usr/bin/app\n    isolated: true\n\
+             app\n    description: The app\n    command: [/usr/bin/app]\n    isolated: true\n\
              kiosk:\n{kiosk}"
         )))
         .into_iter()
@@ -1771,7 +1771,7 @@ fn an_installation_s_pool_is_the_installer_s_to_make_and_its_claims_say_so() {
         apps:
           - name: keeper
             description: Keeps what it learns
-            command: /usr/bin/sleep infinity
+            command: [/usr/bin/sleep, infinity]
             isolated: false
             subvolume: keeper
     "};
@@ -3124,7 +3124,7 @@ fn a_service_claims_that_it_is_running_and_not_only_that_a_file_exists() {
         apps:
           - name: metrics
             description: A thing
-            command: /usr/bin/thing --flag
+            command: [/usr/bin/thing, --flag]
             isolated: true
     "};
     let expectations = derive(&config(source));
@@ -3155,7 +3155,7 @@ fn the_command_that_was_written_is_the_command_systemd_runs() {
         apps:
           - name: metrics
             description: Done 100%
-            command: /usr/bin/thing  --share=50%
+            command: [/usr/bin/thing, --share=50%]
             isolated: true
     "};
     let claims = derive(&config(source));
@@ -3209,7 +3209,7 @@ fn an_app_that_listens_is_told_where_and_its_process_is_asked() {
         format!(
             "name: gw\ndomain: office.example.com\nnetworks:\n  - name: lan\n    role: provider\n    \
              vlan: 10\n    address: 192.168.10.1/24\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n\
-             apps:\n  - name: shop\n    description: The shop\n    command: /usr/bin/shop\n    \
+             apps:\n  - name: shop\n    description: The shop\n    command: [/usr/bin/shop]\n    \
              isolated: false\n    port: 8080\n    reachable_from: [lan]\n{extra}vault:\n  \
              unlock: passphrase\n"
         )
@@ -3297,7 +3297,7 @@ fn reachability_is_claimed_from_every_network_in_both_directions() {
         apps:
           - name: metrics
             description: A thing
-            command: /usr/bin/thing
+            command: [/usr/bin/thing]
             isolated: false
             port: 9100
             proxied: false
@@ -3365,13 +3365,13 @@ const SITES: &str = indoc! {"
     apps:
       - name: wiki
         description: The wiki
-        command: /usr/bin/wiki
+        command: [/usr/bin/wiki]
         isolated: false
         port: 8080
         reachable_from: [private]
       - name: books
         description: The books
-        command: /usr/bin/books
+        command: [/usr/bin/books]
         isolated: false
         port: 8081
         reachable_from: [lab]
@@ -3580,7 +3580,7 @@ fn what_the_exposure_block_names_is_claimed_from_the_public_network_and_nothing_
         .replace(
             "dns:\n",
             "  - name: postgres\n    description: The database\n    \
-             command: /usr/bin/postgres\n    isolated: false\n    port: 5432\n    \
+             command: [/usr/bin/postgres]\n    isolated: false\n    port: 5432\n    \
              proxied: false\n    reachable_from: [private]\nexposure:\n  \
              apps: [wiki, postgres]\ndns:\n",
         );
@@ -4066,7 +4066,7 @@ fn a_service_with_no_port_claims_nothing_about_reachability() {
         apps:
           - name: metrics
             description: A thing
-            command: /usr/bin/thing
+            command: [/usr/bin/thing]
             isolated: true
         dns:
           upstream: [9.9.9.9, 149.112.112.112]
@@ -4086,7 +4086,7 @@ fn keeping_state_is_claimed_and_not_keeping_it_is_not() {
         apps:
           - name: metrics
             description: A thing
-            command: /usr/bin/thing
+            command: [/usr/bin/thing]
             isolated: false
             subvolume: metrics
         storage:
@@ -4225,7 +4225,7 @@ fn a_service_that_names_its_user_claims_to_run_as_it() {
         apps:
           - name: nightly
             description: Copies what matters
-            command: /usr/local/bin/backup
+            command: [/usr/local/bin/backup]
             isolated: false
             user: backups
     "}));
@@ -4254,7 +4254,7 @@ fn a_service_that_names_nobody_claims_nothing_about_a_user() {
         apps:
           - name: once
             description: Does a thing
-            command: /usr/local/bin/thing
+            command: [/usr/local/bin/thing]
             isolated: true
     "}));
     assert!(
@@ -4497,7 +4497,7 @@ fn a_service_s_state_is_claimed_where_systemd_keeps_it() {
     };
     let made_up = state_of(&format!(
         "name: gw\napps:\n  - name: metrics\n    description: x\n    \
-             command: /usr/bin/thing\n    isolated: false\n    subvolume: metrics\n{KEPT}"
+             command: [/usr/bin/thing]\n    isolated: false\n    subvolume: metrics\n{KEPT}"
     ));
     assert!(
         matches!(&made_up, Check::PathIs { path, .. } if path == "/var/lib/private/metrics"),
@@ -4505,7 +4505,7 @@ fn a_service_s_state_is_claimed_where_systemd_keeps_it() {
     );
     let named = state_of(&format!(
         "name: gw\nusers:\n  - name: metrics\n    service: true\napps:\n  - name: metrics\n    \
-             description: x\n    command: /usr/bin/thing\n    isolated: false\n    subvolume: metrics\n    user: metrics\n{KEPT}"
+             description: x\n    command: [/usr/bin/thing]\n    isolated: false\n    subvolume: metrics\n    user: metrics\n{KEPT}"
     ));
     assert!(
         matches!(&named, Check::PathIs { path, .. } if path == "/var/lib/metrics"),
@@ -4655,7 +4655,7 @@ fn a_claim_looks_for_the_whole_answer_and_not_a_word_inside_another() {
         apps:
           - name: metrics
             description: A thing
-            command: /usr/bin/thing --flag
+            command: [/usr/bin/thing, --flag]
             isolated: true
     "}));
     let running = |unit: &str| Check::CommandOutputContains {
@@ -4764,11 +4764,11 @@ fn every_service_claims_the_baseline_and_a_runtime_only_its_one_exception() {
         apps:
           - name: tool
             description: A tool
-            command: /usr/bin/tool
+            command: [/usr/bin/tool]
             isolated: true
           - name: app
             description: An app
-            command: /usr/bin/java -jar /srv/app.jar
+            command: [/usr/bin/java, -jar, /srv/app.jar]
             isolated: true
             runtime: java
     "};
@@ -6139,10 +6139,10 @@ fn an_app_s_databases_are_asked_as_its_account_and_of_what_it_was_given() {
     let used = "name: gw\nusers:\n  - name: keeper\n    service: true\n  - name: seer\n    \
                 service: true\npostgres:\n  databases:\n    - name: notes\nacknowledge:\n  - \
                 warning: databases-in-memory\n    because: a test bench\napps:\n  - name: \
-                notekeeper\n    description: Keeps the notes\n    command: /usr/bin/sleep \
-                infinity\n    isolated: true\n    user: keeper\n    databases:\n      - name: \
+                notekeeper\n    description: Keeps the notes\n    command: [/usr/bin/sleep, \
+                infinity]\n    isolated: true\n    user: keeper\n    databases:\n      - name: \
                 notes\n  - name: noteseer\n    description: Reads the notes\n    command: \
-                /usr/bin/sleep infinity\n    isolated: true\n    user: seer\n    databases:\n      \
+                [/usr/bin/sleep, infinity]\n    isolated: true\n    user: seer\n    databases:\n      \
                 - name: notes\n        access: read\n";
     let claims = derive(&config(used));
     let claim = |id: &str| {
@@ -6478,7 +6478,7 @@ fn a_container_s_forwarded_port_is_claimed_where_it_is_reached_and_closed_elsewh
         apps:
           - name: relay
             description: Another broker
-            command: /usr/bin/relay
+            command: [/usr/bin/relay]
             isolated: false
             port: 1883
             proxied: false
@@ -6628,7 +6628,7 @@ fn a_forwarded_port_is_not_claimed_closed_where_the_machine_answers_on_it() {
         "",
         &format!(
             "vault:\n  unlock: passphrase\napps:\n  - name: wiki\n    description: The wiki\n    \
-             command: /usr/bin/wiki\n    isolated: false\n    port: 8080\n    reachable_from: \
+             command: [/usr/bin/wiki]\n    isolated: false\n    port: 8080\n    reachable_from: \
              [lab]\n{}",
             broker(80, "    reachable_from: [private]\n")
         ),

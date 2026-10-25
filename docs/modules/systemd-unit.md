@@ -31,7 +31,7 @@ and this is what each becomes in the unit:
 | --- | --- | --- | --- | --- |
 | `apps.name` | a [name](../schema/rules.md#names) | — | yes | The file `/etc/systemd/system/<name>.service` |
 | `apps.description` | string | — | yes | `Description=` |
-| `apps.command` | an absolute path and its arguments | — | yes | `ExecStart=`, split on spaces, each word escaped so systemd reads it back as itself; no shell, no quoting |
+| `apps.command` | a [program to run](../schema/rules.md#values): a list, the program by its absolute path, then each argument | — | yes | `ExecStart=`, each word escaped so systemd reads it back as itself; no shell |
 | `apps.isolated` | boolean | none — it must be written | yes | `true`: `PrivateNetwork=yes` and `RestrictAddressFamilies=none`. `false`: `RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6` |
 | `apps.state` | boolean | `false` | no | `true`: `StateDirectory=<name>`, which is `/var/lib/<name>`, made and owned by systemd |
 | `apps.user` | the name of a service user under `users` | none | no | Absent: `DynamicUser=yes`. Named: `User=` and `Group=` with that name |
@@ -295,12 +295,11 @@ the machine (L3).
   `subvolume` — one
   switch over several things contradicts each of them rather than quietly
   winning.
-- **The command is not run by a shell.** It is split on spaces and nothing else:
-  a pipe, a redirection, `&&`, `;`, `$`, a quote or a backslash is refused, and
-  an argument containing a space cannot be written. A command that needs either
-  wants a small script in the image. The internal interface takes words rather
-  than a line, so a module can pass any word at all; each is escaped on its way
-  into `ExecStart=`.
+- **The command is not run by a shell.** It is a list of words, and each
+  reaches the program as written: a `|`, a `$`, a quote or a space inside an
+  argument is that character, and nothing a shell would have made of it
+  happens. A command that needs a shell wants a small script in the image.
+  Each word is escaped on its way into `ExecStart=`.
 - **The command has to be an absolute path**, the one the image has. systemd has
   no `PATH` to search here.
 - **A service writes nowhere but its state directory.** `ProtectSystem=strict`
@@ -330,7 +329,7 @@ name: worker
 apps:
   - name: rotate
     description: Rotates the reports nobody reads
-    command: /usr/local/bin/rotate --once
+    command: [/usr/local/bin/rotate, --once]
     isolated: true
 ```
 
@@ -370,7 +369,7 @@ users:
 apps:
   - name: metrics
     description: Node exporter for the office dashboard
-    command: /usr/bin/prometheus-node-exporter --web.listen-address=:9100
+    command: [/usr/bin/prometheus-node-exporter, --web.listen-address=:9100]
     isolated: false
     subvolume: metrics
     user: metrics
@@ -408,7 +407,7 @@ dns:
 apps:
   - name: worker
     description: Works
-    command: /usr/local/bin/worker
+    command: [/usr/local/bin/worker]
     isolated: true
     port: 8080
     reachable_from: [private]
@@ -426,7 +425,7 @@ users:
 apps:
   - name: worker
     description: Works
-    command: /usr/local/bin/worker
+    command: [/usr/local/bin/worker]
     isolated: false
     user: ada
 ```

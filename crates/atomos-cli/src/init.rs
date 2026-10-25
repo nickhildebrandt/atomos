@@ -201,7 +201,7 @@ fn template(name: &str) -> String {
          # apps:\n\
          #   - name: wiki\n\
          #     description: The office's wiki\n\
-         #     command: /usr/bin/wiki\n\
+         #     command: [/usr/bin/wiki]\n\
          #     isolated: false\n\
          #     port: 8080\n\
          #     reachable_from: [office]\n\

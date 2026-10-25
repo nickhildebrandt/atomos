@@ -407,15 +407,15 @@ const FACTORS: &[Factor] = &[
             ("none", nothing),
             ("isolated", |d| {
                 d.apps.push(
-                    "  - name: worker\n    description: Works alone\n    command: /usr/bin/sleep \
-                     infinity\n    isolated: true\n"
+                    "  - name: worker\n    description: Works alone\n    command: [/usr/bin/sleep, \
+                     infinity]\n    isolated: true\n"
                         .into(),
                 );
             }),
             ("on a port", |d| {
                 d.apps.push(
-                    "  - name: board\n    description: A board\n    command: /usr/bin/busybox \
-                     httpd -f -p 8080 -h /srv\n    isolated: false\n    port: 8080\n    proxied: \
+                    "  - name: board\n    description: A board\n    command: [/usr/bin/busybox, \
+                     httpd, -f, -p, \"8080\", -h, /srv]\n    isolated: false\n    port: 8080\n    proxied: \
                      false\n    reachable_from: [lan]\n"
                         .into(),
                 );
@@ -425,7 +425,7 @@ const FACTORS: &[Factor] = &[
             ("with state", |d| {
                 d.apps.push(
                     "  - name: keeper\n    description: Keeps what it learns\n    command: \
-                     /usr/bin/sleep infinity\n    isolated: false\n    subvolume: keeper\n"
+                     [/usr/bin/sleep, infinity]\n    isolated: false\n    subvolume: keeper\n"
                         .into(),
                 );
                 d.kept.insert("keeper");
@@ -481,7 +481,7 @@ const FACTORS: &[Factor] = &[
                 d.users.push("  - name: reader\n    service: true\n".into());
                 d.apps.push(
                     "  - name: notes-reader\n    description: Reads the notes\n    command: \
-                     /usr/bin/sleep infinity\n    isolated: true\n    user: reader\n    \
+                     [/usr/bin/sleep, infinity]\n    isolated: true\n    user: reader\n    \
                      databases:\n      - name: notes\n        access: read\n"
                         .into(),
                 );
@@ -542,7 +542,7 @@ const FACTORS: &[Factor] = &[
                 d.top.push("domain: office.example.com\n".into());
                 d.apps.push(
                     "  - name: intranet\n    description: The office's pages\n    command: \
-                     /usr/bin/busybox httpd -f -p 8090 -h /srv\n    isolated: false\n    port: \
+                     [/usr/bin/busybox, httpd, -f, -p, \"8090\", -h, /srv]\n    isolated: false\n    port: \
                      8090\n    reachable_from: [lan]\n"
                         .into(),
                 );
@@ -560,7 +560,7 @@ const FACTORS: &[Factor] = &[
                 d.top.push("domain: office.example.com\n".into());
                 d.apps.push(
                     "  - name: intranet\n    description: The office's pages\n    command: \
-                     /usr/bin/busybox httpd -f -p 8090 -h /srv\n    isolated: false\n    port: \
+                     [/usr/bin/busybox, httpd, -f, -p, \"8090\", -h, /srv]\n    isolated: false\n    port: \
                      8090\n    reachable_from: [lan]\n    certificate: public\n"
                         .into(),
                 );

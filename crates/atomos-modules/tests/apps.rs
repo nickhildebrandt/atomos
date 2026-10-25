@@ -44,7 +44,7 @@ fn every_unit_the_modules_enable_is_refused_as_a_service_name() {
             continue;
         }
         let source = format!(
-            "name: gw\napps:\n  - name: {unit}\n    description: x\n    command: /bin/true\n    isolated: true\n"
+            "name: gw\napps:\n  - name: {unit}\n    description: x\n    command: [/bin/true]\n    isolated: true\n"
         );
         match atomos_config::parse("gw.yaml", &source) {
             Err(atomos_config::ConfigError::Invalid(invalid)) if invalid.field == "apps.name" => {}
@@ -65,7 +65,7 @@ fn a_service_named_like_a_unit_a_package_installed_is_refused() {
         .expect("a packaged unit");
     let config = atomos_config::parse(
         "gw.yaml",
-        "name: gw\napps:\n  - name: cron\n    description: x\n    command: /bin/true\n    isolated: true\n",
+        "name: gw\napps:\n  - name: cron\n    description: x\n    command: [/bin/true]\n    isolated: true\n",
     )
     .expect("a name the check step cannot know a package brings");
     let registry = atomos_modules::registry().expect("it registers");
@@ -99,7 +99,7 @@ fn a_service_that_names_its_runtime_has_one_directive_lifted_and_says_why() {
             "gw.yaml",
             &format!(
                 "name: gw\napps:\n  - name: app\n    description: x\n    \
-                 command: /usr/bin/java -jar /srv/app.jar\n    isolated: true\n{runtime}"
+                 command: [/usr/bin/java, -jar, /srv/app.jar]\n    isolated: true\n{runtime}"
             ),
         )
         .expect("it parses");
@@ -185,7 +185,7 @@ fn a_service_below_port_1024_is_given_the_right_to_it_and_restarted_when_it_fail
             &format!(
                 "name: gw\nnetworks:\n  - name: lan\n    role: provider\n    vlan: 10\n    \
                  address: 192.168.10.1/24\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n\
-                 apps:\n  - name: app\n    description: x\n    command: /usr/bin/app\n    \
+                 apps:\n  - name: app\n    description: x\n    command: [/usr/bin/app]\n    \
                  isolated: false\n    port: {port}\n    proxied: false\n    reachable_from: \
                  [lan]\n"
             ),

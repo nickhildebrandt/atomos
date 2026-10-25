@@ -377,11 +377,11 @@ mod tests {
              consumer\n    address: dhcp\n    public: true\n  - name: lan\n    role: \
              provider\n    vlan: 10\n    address: 192.168.10.1/24\ndns:\n  upstream: \
              [9.9.9.9, 149.112.112.112]\napps:\n  - name: shop\n    description: A \
-             thing\n    command: /usr/bin/thing\n    isolated: false\n    port: 8080\n    \
+             thing\n    command: [/usr/bin/thing]\n    isolated: false\n    port: 8080\n    \
              reachable_from: [lan]\n  - name: mqtt\n    description: A thing\n    command: \
-             /usr/bin/thing\n    isolated: false\n    port: 8883\n    proxied: false\n    \
+             [/usr/bin/thing]\n    isolated: false\n    port: 8883\n    proxied: false\n    \
              reachable_from: [lan]\n  - name: wiki\n    description: A thing\n    command: \
-             /usr/bin/thing\n    isolated: false\n    port: 8081\n    reachable_from: [lan]\n\
+             [/usr/bin/thing]\n    isolated: false\n    port: 8081\n    reachable_from: [lan]\n\
              exposure:\n  apps: [shop, mqtt]\nvault:\n  unlock: passphrase\n",
         )
         .expect("parses");
@@ -438,7 +438,7 @@ mod tests {
             "gw.yaml",
             "name: gw\ndomain: office.example.com\nnetworks:\n  - name: uplink\n    role: \
              consumer\n    address: dhcp\n    public: true\napps:\n  - name: shop\n    \
-             description: A thing\n    command: /usr/bin/thing\n    isolated: false\n    \
+             description: A thing\n    command: [/usr/bin/thing]\n    isolated: false\n    \
              port: 8080\n    certificate: public\nvault:\n  unlock: passphrase\n",
         )
         .expect("parses");
@@ -463,7 +463,7 @@ mod tests {
             "gw.yaml",
             "name: gw\ndomain: office.example.com\nnetworks:\n  - name: uplink\n    role: \
              consumer\n    address: dhcp\n    public: true\napps:\n  - name: shop\n    \
-             description: A thing\n    command: /usr/bin/thing\n    isolated: false\n    \
+             description: A thing\n    command: [/usr/bin/thing]\n    isolated: false\n    \
              port: 8080\n    certificate: public\nvault:\n  unlock: passphrase\nstorage:\n  \
              pools:\n    - name: data\n      disks: 1\n      enforce_integrity: false\n      \
              subvolumes:\n        - name: srv\n          mount: /srv\n",
@@ -483,7 +483,7 @@ mod tests {
         // is nothing to say.
         let service = |name: &str, port: u16, proxied: &str| {
             format!(
-                "  - name: {name}\n    description: A thing\n    command: /usr/bin/thing\n    \
+                "  - name: {name}\n    description: A thing\n    command: [/usr/bin/thing]\n    \
                  isolated: false\n    port: {port}\n{proxied}"
             )
         };

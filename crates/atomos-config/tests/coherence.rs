@@ -2026,7 +2026,7 @@ fn svc(body: &str) -> String {
          address: 192.168.10.1/24\n  - name: external\n    role: consumer\n    \
          address: dhcp\n    public: true\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n\
          apps:\n  - name: metrics\n    description: A thing\n    \
-         command: /usr/bin/thing\n{body}"
+         command: [/usr/bin/thing]\n{body}"
     )
 }
 
@@ -2037,11 +2037,11 @@ fn two_services_under_one_name_are_refused_naming_both() {
         apps:
           - name: metrics
             description: One
-            command: /usr/bin/one
+            command: [/usr/bin/one]
             isolated: true
           - name: metrics
             description: Another
-            command: /usr/bin/another
+            command: [/usr/bin/another]
             isolated: true
     "});
     assert_eq!(c.primary.location.line, 7);
@@ -2207,7 +2207,7 @@ fn a_named_subvolume_is_one_declared_waiting_for_the_service() {
 #[test]
 fn a_subvolume_is_one_services_and_mounted_somewhere() {
     let two = format!(
-        "{}  - name: other\n    description: Another\n    command: /usr/bin/other\n    \
+        "{}  - name: other\n    description: Another\n    command: [/usr/bin/other]\n    \
          isolated: false\n    subvolume: metrics\n{KEPT}",
         svc("    isolated: false\n    subvolume: metrics\n")
     );
@@ -2264,7 +2264,7 @@ fn a_service_reaching_for_a_network_in_a_file_with_none_says_so() {
         apps:
           - name: metrics
             description: A thing
-            command: /usr/bin/thing
+            command: [/usr/bin/thing]
             isolated: false
             port: 9100
             reachable_from: [private]
@@ -2360,9 +2360,9 @@ fn two_sites(books: &str) -> String {
          role: provider\n    vlan: 40\n    address: 192.168.10.1/24\n  - name: lab\n    \
          role: provider\n    vlan: 50\n    address: 192.168.20.1/24\n  - name: office\n    \
          role: consumer\n    address: dhcp\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n\
-         apps:\n  - name: wiki\n    description: The wiki\n    command: /usr/bin/wiki\n    \
+         apps:\n  - name: wiki\n    description: The wiki\n    command: [/usr/bin/wiki]\n    \
          isolated: false\n    port: 8080\n    reachable_from: [private, lab, office]\n  - \
-         name: books\n    description: The books\n    command: /usr/bin/books\n    \
+         name: books\n    description: The books\n    command: [/usr/bin/books]\n    \
          isolated: false\n    port: 8081\n    reachable_from: [{books}]\nvault:\n  unlock: \
          passphrase\n"
     )
@@ -2447,9 +2447,9 @@ fn exposed_wiki(wiki: &str, books: &str) -> String {
          role: consumer\n    vlan: 60\n    address: dhcp\n  - name: external\n    \
          role: consumer\n    address: dhcp\n    public: true\ndns:\n  upstream: [9.9.9.9, \
          149.112.112.112]\napps:\n  - name: wiki\n    description: The wiki\n    \
-         command: /usr/bin/wiki\n    isolated: false\n    port: 8080\n    \
+         command: [/usr/bin/wiki]\n    isolated: false\n    port: 8080\n    \
          reachable_from: [{wiki}]\n  - name: books\n    description: The books\n    \
-         command: /usr/bin/books\n    isolated: false\n    port: 8081\n    \
+         command: [/usr/bin/books]\n    isolated: false\n    port: 8081\n    \
          reachable_from: [{books}]\nexposure:\n  apps: [wiki]\nvault:\n  unlock: \
          passphrase\n"
     )
@@ -2506,7 +2506,7 @@ fn a_certificate_is_a_site_s_and_a_public_one_is_asked_for_from_the_internet() {
 #[test]
 fn two_services_on_one_port_are_refused_naming_both() {
     let source = format!(
-        "{}  - name: other\n    description: Another\n    command: /usr/bin/other\n    \
+        "{}  - name: other\n    description: Another\n    command: [/usr/bin/other]\n    \
          isolated: false\n    port: 9100\n    proxied: false\n",
         svc("    isolated: false\n    port: 9100\n    proxied: false\n")
     );
@@ -2542,7 +2542,7 @@ fn a_service_is_refused_the_ports_the_machine_answers_on_itself() {
     // 443 and 80 where there is a site, a site or not itself.
     for port in [443, 80] {
         let c = expect_contradiction(&site(&format!(
-            "{SITED}  - name: other\n    description: Another\n    command: /usr/bin/other\n    \
+            "{SITED}  - name: other\n    description: Another\n    command: [/usr/bin/other]\n    \
              isolated: false\n    port: {port}\n    proxied: false\n"
         )));
         assert_eq!(c.related[0].field, "apps.port", "{port}");
@@ -2805,7 +2805,7 @@ fn a_service_that_runs_as_nobody_declared_is_refused() {
         apps:
           - name: nightly
             description: Copies what matters
-            command: /usr/local/bin/backup
+            command: [/usr/local/bin/backup]
             isolated: false
             user: backups
     "});
@@ -2830,7 +2830,7 @@ fn a_service_naming_an_unknown_user_is_told_which_ones_exist() {
         apps:
           - name: nightly
             description: Copies what matters
-            command: /usr/local/bin/backup
+            command: [/usr/local/bin/backup]
             isolated: false
             user: backup
     "});
@@ -2852,7 +2852,7 @@ fn a_service_that_runs_as_a_person_is_refused() {
         apps:
           - name: nightly
             description: Copies what matters
-            command: /usr/local/bin/backup
+            command: [/usr/local/bin/backup]
             isolated: false
             user: ada
     "});
@@ -2871,7 +2871,7 @@ fn a_service_and_the_service_user_it_names_are_coherent() {
         apps:
           - name: nightly
             description: Copies what matters
-            command: /usr/local/bin/backup
+            command: [/usr/local/bin/backup]
             isolated: false
             subvolume: nightly
             user: backups
@@ -3346,7 +3346,7 @@ fn a_kiosk_waits_for_a_declared_service() {
     );
     accepts(&waits(
         "apps:\n  - name: dashboard\n    description: The dashboard\n    command: \
-         /usr/bin/dashboard\n    isolated: true\n",
+         [/usr/bin/dashboard]\n    isolated: true\n",
     ));
 }
 
@@ -3547,7 +3547,7 @@ fn a_virtual_machine_s_first_pool_makes_room_for_the_journal_and_the_runtime_vau
     // And Caddy's, where a site is of Let's Encrypt's (Q-202).
     let site = format!(
         "{dialled}domain: office.example.com\napps:\n  - name: shop\n    description: A \
-         thing\n    command: /usr/bin/thing\n    isolated: false\n    port: 8080\n    \
+         thing\n    command: [/usr/bin/thing]\n    isolated: false\n    port: 8080\n    \
          certificate: public\n"
     )
     .replace(
@@ -4062,7 +4062,7 @@ fn an_app_uses_declared_databases_as_an_account_of_its_own() {
             "name: gw\nusers:\n  - name: keeper\n    service: true\npostgres:\n  databases:\n    \
              - name: notes\nacknowledge:\n  - warning: databases-in-memory\n    because: a test \
              bench\napps:\n  - name: notekeeper\n    description: Keeps the notes\n    command: \
-             /usr/bin/sleep infinity\n    isolated: true\n{app}"
+             [/usr/bin/sleep, infinity]\n    isolated: true\n{app}"
         )
     };
     accepts(&with(
@@ -4086,7 +4086,7 @@ fn an_app_uses_declared_databases_as_an_account_of_its_own() {
     }
     let nothing_runs = expect_contradiction(
         "name: gw\nusers:\n  - name: keeper\n    service: true\napps:\n  - name: notekeeper\n    \
-         description: Keeps the notes\n    command: /usr/bin/sleep infinity\n    isolated: true\n    \
+         description: Keeps the notes\n    command: [/usr/bin/sleep, infinity]\n    isolated: true\n    \
          user: keeper\n    databases:\n      - name: notes\n",
     );
     assert!(
@@ -4321,7 +4321,7 @@ fn no_two_ranges_of_ids_meet() {
 fn a_name_is_one_app_s_one_container_s_or_one_pod_s() {
     let c = expect_contradiction(&boxed(&format!(
         "{WHOAMI}{WIKI}apps:\n  - name: wiki\n    description: The wiki\n    command: \
-         /usr/bin/wiki\n    isolated: true\n"
+         [/usr/bin/wiki]\n    isolated: true\n"
     )));
     assert!(c.problem.contains("\"wiki\""), "{}", c.problem);
     assert_eq!(
@@ -4375,7 +4375,7 @@ fn a_container_s_port_opened_as_it_is_is_forwarded_where_nothing_else_answers() 
     assert_eq!(c.related[0].field, "containers.port");
     let c = refused(
         &format!(
-            "{}apps:\n  - name: broker\n    description: A broker\n    command: /usr/bin/broker\n    \
+            "{}apps:\n  - name: broker\n    description: A broker\n    command: [/usr/bin/broker]\n    \
              isolated: false\n    port: 1883\n    proxied: false\n    reachable_from: [lan]\n",
             forwarded(1883, "")
         ),

@@ -30,7 +30,7 @@ networks:
 apps:
   - name: intranet
     description: The office's pages
-    command: /usr/bin/busybox httpd -f -p 8080 -h /srv
+    command: [/usr/bin/busybox, httpd, -f, -p, \"8080\", -h, /srv]
     isolated: false
     port: 8080
     reachable_from: [private]

@@ -201,9 +201,9 @@ fn a_site_s_name_is_this_machine_s_address_on_each_network_that_may_reach_it() {
     // from, and nowhere else.
     let source = format!(
         "{}apps:\n  - name: wiki\n    description: The wiki\n    \
-         command: /usr/bin/wiki\n    isolated: false\n    port: 8080\n    \
+         command: [/usr/bin/wiki]\n    isolated: false\n    port: 8080\n    \
          reachable_from: [private]\n  - name: postgres\n    description: The database\n    \
-         command: /usr/bin/postgres\n    isolated: false\n    port: 5432\n    \
+         command: [/usr/bin/postgres]\n    isolated: false\n    port: 5432\n    \
          proxied: false\n    reachable_from: [private, guest]\nvault:\n  unlock: passphrase\n",
         GATEWAY.replace(
             "  - name: external\n",

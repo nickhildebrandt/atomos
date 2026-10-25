@@ -213,9 +213,9 @@ fn systemd_analyze_scores_the_server_under_its_ceiling() {
 const USED: &str = "name: gw\nusers:\n  - name: note-keeper\n    service: true\n  - name: \
                     note-seer\n    service: true\npostgres:\n  databases:\n    - name: \
                     team-notes\napps:\n  - name: notekeeper\n    description: Keeps the notes\n    \
-                    command: /usr/bin/sleep infinity\n    isolated: true\n    user: note-keeper\n    \
+                    command: [/usr/bin/sleep, infinity]\n    isolated: true\n    user: note-keeper\n    \
                     databases:\n      - name: team-notes\n  - name: noteseer\n    description: \
-                    Reads the notes\n    command: /usr/bin/sleep infinity\n    isolated: true\n    \
+                    Reads the notes\n    command: [/usr/bin/sleep, infinity]\n    isolated: true\n    \
                     user: note-seer\n    databases:\n      - name: team-notes\n        access: \
                     read\n";
 

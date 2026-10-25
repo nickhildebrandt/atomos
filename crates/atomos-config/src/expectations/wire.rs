@@ -1228,7 +1228,7 @@ mod tests {
             "gw.yaml",
             "name: gw\ntarget: vm\ndomain: office.example.com\nnetworks:\n  - name: uplink\n    \
              role: consumer\n    address: dhcp\n    public: true\napps:\n  - name: shop\n    \
-             description: A thing\n    command: /usr/bin/thing\n    isolated: false\n    \
+             description: A thing\n    command: [/usr/bin/thing]\n    isolated: false\n    \
              port: 8080\n    certificate: public\nvault:\n  unlock: hypervisor\n",
         )
         .expect("parses");

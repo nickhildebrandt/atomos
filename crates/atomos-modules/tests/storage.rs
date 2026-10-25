@@ -75,7 +75,7 @@ name: gw
 apps:
   - name: metrics
     description: Counts things
-    command: /usr/bin/metrics
+    command: [/usr/bin/metrics]
     isolated: false
     subvolume: metrics
 storage:

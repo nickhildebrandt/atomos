@@ -470,7 +470,7 @@ fn a_declared_service_becomes_a_unit_with_the_baseline_in_it() {
     let report = build(
         &mut workspace,
         "name: gw\napps:\n  - name: metrics\n    description: A thing\n    \
-         command: /usr/bin/thing --flag\n    isolated: false\n    subvolume: metrics\n\
+         command: [/usr/bin/thing, --flag]\n    isolated: false\n    subvolume: metrics\n\
          storage:\n  pools:\n    - name: data\n      disks: 1\n      enforce_integrity: false\n      \
          subvolumes:\n        - name: metrics\n",
     );
@@ -514,9 +514,9 @@ fn a_service_on_a_port_below_1024_may_bind_it_and_no_other_may() {
         &mut workspace,
         "name: gw\nnetworks:\n  - name: office\n    role: consumer\n    \
          address: dhcp\napps:\n  - name: directory\n    description: LDAP\n    \
-         command: /usr/bin/directory\n    isolated: false\n    port: 389\n    \
+         command: [/usr/bin/directory]\n    isolated: false\n    port: 389\n    \
          proxied: false\n    reachable_from: [office]\n  - name: metrics\n    \
-         description: Numbers\n    command: /usr/bin/numbers\n    isolated: false\n    \
+         description: Numbers\n    command: [/usr/bin/numbers]\n    isolated: false\n    \
          port: 9100\n    proxied: false\n    reachable_from: [office]\n",
     );
 
@@ -543,7 +543,7 @@ fn one_switch_in_the_configuration_decides_three_things_in_the_unit() {
     build(
         &mut workspace,
         "name: gw\napps:\n  - name: once\n    description: A thing\n    \
-         command: /usr/bin/thing\n    isolated: true\n",
+         command: [/usr/bin/thing]\n    isolated: true\n",
     );
 
     let unit = workspace.read("etc/systemd/system/once.service");
@@ -558,8 +558,8 @@ fn two_services_are_two_units_and_two_steps() {
     let report = build(
         &mut workspace,
         "name: gw\napps:\n  - name: one\n    description: One\n    \
-         command: /usr/bin/one\n    isolated: true\n  - name: two\n    description: Two\n    \
-         command: /usr/bin/two\n    isolated: true\n",
+         command: [/usr/bin/one]\n    isolated: true\n  - name: two\n    description: Two\n    \
+         command: [/usr/bin/two]\n    isolated: true\n",
     );
     let services: Vec<&String> = report
         .ran
@@ -761,7 +761,7 @@ fn a_step_says_where_it_was_asked_for_and_its_key_does_not() {
     let at_line = |blank_lines: usize| {
         let source = format!(
             "name: gw\n{}apps:\n  - name: metrics\n    description: A thing\n    \
-             command: /usr/bin/thing\n    isolated: true\n",
+             command: [/usr/bin/thing]\n    isolated: true\n",
             "\n".repeat(blank_lines)
         );
         plan::derive(&config(&source), &registry, &Auxiliary::new()).expect("a plan")

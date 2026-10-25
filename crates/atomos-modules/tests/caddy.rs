@@ -28,11 +28,11 @@ const SITES: &str = "name: gw\ndomain: office.example.com\nnetworks:\n  - name: 
      role: provider\n    vlan: 10\n    address: 192.168.10.1/24\n  - name: lab\n    \
      role: provider\n    vlan: 20\n    address: 192.168.20.1/24\ndns:\n  upstream: [9.9.9.9, \
      149.112.112.112]\napps:\n  - name: wiki\n    description: The wiki\n    \
-     command: /usr/bin/wiki\n    isolated: false\n    port: 8080\n    \
+     command: [/usr/bin/wiki]\n    isolated: false\n    port: 8080\n    \
      reachable_from: [private]\n  - name: books\n    description: The books\n    \
-     command: /usr/bin/books\n    isolated: false\n    port: 8081\n    \
+     command: [/usr/bin/books]\n    isolated: false\n    port: 8081\n    \
      reachable_from: [private, lab]\n  - name: postgres\n    description: The database\n    \
-     command: /usr/bin/postgres\n    isolated: false\n    port: 5432\n    proxied: false\n    \
+     command: [/usr/bin/postgres]\n    isolated: false\n    port: 5432\n    proxied: false\n    \
      reachable_from: [private]\nvault:\n  unlock: passphrase\n";
 
 const CADDYFILE: &str = "/etc/caddy/Caddyfile";

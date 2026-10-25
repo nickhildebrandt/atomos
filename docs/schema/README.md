@@ -552,7 +552,7 @@ configuration that would want to.
 apps:
   - name: metrics
     description: Node exporter for the office dashboard
-    command: /usr/bin/node_exporter --web.listen-address=:9100
+    command: [/usr/bin/node_exporter, --web.listen-address=:9100]
     isolated: false
     port: 9100
     reachable_from: [private]
@@ -587,7 +587,7 @@ users:
 apps:
   - name: nightly
     description: Copies what matters somewhere else
-    command: /usr/local/bin/backup --once
+    command: [/usr/local/bin/backup, --once]
     isolated: false
     subvolume: nightly     # its state, kept between boots
     user: backups          # a reference, never a declaration
@@ -637,10 +637,12 @@ by picking one.
 
 ### The command is run, not interpreted
 
-An absolute path and its arguments. There is no shell: systemd runs the program
-directly, so a pipe, a redirection or a `&&` is an error rather than something
-that quietly does nothing. A command that needs one wants a small script in the
-image, and that script is visible where the command is not.
+A list: the program by its absolute path, then each argument, as every program
+to run is written ([the rules](rules.md#values)). There is no shell: systemd
+hands the program the words as they are, so a `|`, a `>` or a `&&` is an
+argument like any other and nothing a shell would have made of it happens. A
+command that needs a shell wants a small script in the image, and that script
+is visible where the command is not.
 
 ### Reachability
 
@@ -857,7 +859,7 @@ postgres:
 apps:
   - name: notekeeper
     description: Keeps the notes
-    command: /usr/bin/sleep infinity
+    command: [/usr/bin/sleep, infinity]
     isolated: true
     user: keeper
     databases:

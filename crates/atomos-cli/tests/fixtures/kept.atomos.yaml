@@ -87,14 +87,14 @@ postgres:
 apps:
   - name: notekeeper
     description: Keeps the notes
-    command: /usr/bin/sleep infinity
+    command: [/usr/bin/sleep, infinity]
     isolated: true
     user: keeper
     databases:
       - name: notes
   - name: noteseer
     description: Reads the notes
-    command: /usr/bin/sleep infinity
+    command: [/usr/bin/sleep, infinity]
     isolated: true
     user: seer
     databases:

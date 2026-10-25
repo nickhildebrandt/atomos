@@ -80,7 +80,8 @@ impl Module for Apps {
                     .declared("apps", at(&service.name))
                     .with("name", &service.name.value)
                     .with("description", &service.description.value)
-                    .with("command", service.command.value.trim())
+                    // One word a line: no word has a line break in it.
+                    .with("command", service.command.value.join("\n"))
                     .with("isolated", service.isolated.value.to_string())
                     .with("state", service.has_state().to_string());
                 // Kept on a subvolume: the unit waits for it to be mounted
@@ -193,7 +194,7 @@ impl Module for Apps {
             });
         }
 
-        let argv: Vec<&str> = command.split_ascii_whitespace().collect();
+        let argv: Vec<&str> = command.lines().collect();
         // Named means a service user declared under `users`; absent means
         // systemd invents one for the life of the service. The check step has
         // already refused a name that is not a service user (§12b).

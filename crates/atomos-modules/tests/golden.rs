@@ -79,11 +79,11 @@ fn caddy() {
                  role: provider\n    vlan: 10\n    address: 192.168.10.1/24\n  - name: lab\n    \
                  role: provider\n    vlan: 20\n    address: 192.168.20.1/24\ndns:\n  \
                  upstream: [9.9.9.9, 149.112.112.112]\napps:\n  - name: wiki\n    \
-                 description: The wiki\n    command: /usr/bin/wiki\n    isolated: false\n    \
+                 description: The wiki\n    command: [/usr/bin/wiki]\n    isolated: false\n    \
                  port: 8080\n    reachable_from: [private]\n  - name: books\n    \
-                 description: The books\n    command: /usr/bin/books\n    isolated: false\n    \
+                 description: The books\n    command: [/usr/bin/books]\n    isolated: false\n    \
                  port: 8081\n    reachable_from: [private, lab]\n  - name: postgres\n    \
-                 description: The database\n    command: /usr/bin/postgres\n    \
+                 description: The database\n    command: [/usr/bin/postgres]\n    \
                  isolated: false\n    port: 5432\n    proxied: false\n    \
                  reachable_from: [private]\nvault:\n  unlock: passphrase\n";
     built(sites).golden("caddy", "caddy/sites");
@@ -126,9 +126,9 @@ fn postgres() {
     let used = "name: gw\nusers:\n  - name: keeper\n    service: true\n  - name: seer\n    \
                 service: true\npostgres:\n  databases:\n    - name: notes\n    - name: \
                 archive\napps:\n  - name: notekeeper\n    description: Keeps the notes\n    \
-                command: /usr/bin/sleep infinity\n    isolated: true\n    user: keeper\n    \
+                command: [/usr/bin/sleep, infinity]\n    isolated: true\n    user: keeper\n    \
                 databases:\n      - name: notes\n  - name: noteseer\n    description: Reads \
-                the notes\n    command: /usr/bin/sleep infinity\n    isolated: true\n    user: \
+                the notes\n    command: [/usr/bin/sleep, infinity]\n    isolated: true\n    user: \
                 seer\n    databases:\n      - name: notes\n        access: read\n      - name: \
                 archive\nacknowledge:\n  - warning: databases-in-memory\n    because: a test \
                 bench, which begins empty\n";
@@ -156,7 +156,7 @@ fn the_kiosk() {
 #[test]
 fn a_service() {
     let source = "name: gw\napps:\n  - name: app\n    description: The office's app\n    \
-                  command: /usr/bin/app --serve\n    isolated: true\n";
+                  command: [/usr/bin/app, --serve]\n    isolated: true\n";
     built(source).golden("apps", "apps/isolated");
 }
 

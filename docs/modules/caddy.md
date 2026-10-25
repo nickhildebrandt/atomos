@@ -287,13 +287,13 @@ dns:
 apps:
   - name: wiki
     description: The office's wiki
-    command: /usr/bin/busybox httpd -f -p 8080 -h /srv/wiki
+    command: [/usr/bin/busybox, httpd, -f, -p, "8080", -h, /srv/wiki]
     isolated: false
     port: 8080
     reachable_from: [private]
   - name: lab
     description: The lab's page
-    command: /usr/bin/busybox httpd -f -p 8081 -h /srv/lab
+    command: [/usr/bin/busybox, httpd, -f, -p, "8081", -h, /srv/lab]
     isolated: false
     port: 8081
     reachable_from: [private, lab]

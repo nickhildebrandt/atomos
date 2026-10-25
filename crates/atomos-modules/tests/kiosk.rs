@@ -363,7 +363,7 @@ fn a_kiosk_that_waits_for_its_service_waits() {
         &build(
             &kiosk(
                 "apps:\n  - name: dashboard\n    description: The dashboard\n    command: \
-                 /usr/bin/dashboard\n    isolated: true\n",
+                 [/usr/bin/dashboard]\n    isolated: true\n",
             )
             .replace(
                 "  url: https://intranet.example.com/lobby\n",

@@ -135,7 +135,7 @@ fn a_pool_keeps_the_certificates_let_s_encrypt_gives_the_sites() {
     let source = format!(
         "{WITH_A_POOL}domain: office.example.com\nnetworks:\n  - name: uplink\n    role: \
          consumer\n    address: dhcp\n    public: true\napps:\n  - name: shop\n    \
-         description: A thing\n    command: /usr/bin/thing\n    isolated: false\n    port: \
+         description: A thing\n    command: [/usr/bin/thing]\n    isolated: false\n    port: \
          8080\n    certificate: public\nvault:\n  unlock: passphrase\n"
     );
     let kept = about(&decided(&source), "persistence").clone();
@@ -251,7 +251,7 @@ fn the_sites_are_said_with_their_names_and_a_port_that_is_none_is_not() {
     // Q-161: each service on a port is a site unless it says it is not.
     let service = |name: &str, port: u16, proxied: &str| {
         format!(
-            "  - name: {name}\n    description: A thing\n    command: /usr/bin/thing\n    \
+            "  - name: {name}\n    description: A thing\n    command: [/usr/bin/thing]\n    \
              isolated: false\n    port: {port}\n{proxied}"
         )
     };
@@ -300,9 +300,9 @@ fn the_sites_say_whose_certificates_they_are_served_with() {
         let source = format!(
             "name: gw\ndomain: office.example.com\nnetworks:\n  - name: uplink\n    role: \
              consumer\n    address: dhcp\n    public: true\napps:\n  - name: wiki\n    \
-             description: A thing\n    command: /usr/bin/thing\n    isolated: false\n    \
+             description: A thing\n    command: [/usr/bin/thing]\n    isolated: false\n    \
              port: 8080\n{wiki}  - name: books\n    description: A thing\n    command: \
-             /usr/bin/thing\n    isolated: false\n    port: 8081\n{books}vault:\n  unlock: \
+             [/usr/bin/thing]\n    isolated: false\n    port: 8081\n{books}vault:\n  unlock: \
              passphrase\n"
         );
         about(&decided(&source), "sites").decided.clone()
@@ -334,8 +334,8 @@ fn what_the_internet_reaches_is_said_where_there_is_an_internet() {
     assert!(said.because.contains("no `exposure` block"), "{said:?}");
     let exposed = format!(
         "{public}apps:\n  - name: shop\n    description: A thing\n    command: \
-         /usr/bin/thing\n    isolated: false\n    port: 8080\n    reachable_from: [lan]\n  \
-         - name: mqtt\n    description: A thing\n    command: /usr/bin/thing\n    isolated: \
+         [/usr/bin/thing]\n    isolated: false\n    port: 8080\n    reachable_from: [lan]\n  \
+         - name: mqtt\n    description: A thing\n    command: [/usr/bin/thing]\n    isolated: \
          false\n    port: 8883\n    proxied: false\n    reachable_from: [lan]\nexposure:\n  \
          apps: [shop, mqtt]\nwireguard:\n  - network: lan\n    peers:\n      - name: \
          phone\n        address: 192.168.10.30\n        key: \

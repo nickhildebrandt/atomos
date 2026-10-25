@@ -479,6 +479,80 @@ impl<'de> Deserialize<'de> for TimeOfDay {
     }
 }
 
+/// A program to run: a list, the program by its absolute path first, then
+/// each argument, as it is handed to the program -- no shell reads it, so a
+/// space, a quote or a `|` in an argument is that character and nothing else.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Program(Vec<String>);
+
+impl Program {
+    /// What a program is.
+    pub const EXPECTED: &'static str = "a program to run: a list, the program by its absolute \
+                                        path, then each argument -- [/usr/bin/git, rev-parse, \
+                                        HEAD]; no shell reads it";
+
+    /// One from its words, where they are one: a program first, by its
+    /// absolute path, and no control character in any word.
+    #[must_use]
+    pub fn from_words(words: Vec<String>) -> Option<Self> {
+        let fine = words
+            .first()
+            .is_some_and(|program| program.starts_with('/'))
+            && words.iter().all(|word| !word.chars().any(char::is_control));
+        fine.then_some(Self(words))
+    }
+
+    /// The program and its arguments.
+    #[must_use]
+    pub fn words(&self) -> &[String] {
+        &self.0
+    }
+}
+
+impl std::ops::Deref for Program {
+    type Target = [String];
+
+    fn deref(&self) -> &[String] {
+        &self.0
+    }
+}
+
+impl<'de> Deserialize<'de> for Program {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        /// The words, as a list and nothing else.
+        struct Words;
+
+        impl<'de> Visitor<'de> for Words {
+            type Value = Program;
+
+            fn expecting(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+                formatter.write_str(Program::EXPECTED)
+            }
+
+            fn visit_str<E: de::Error>(self, written: &str) -> Result<Program, E> {
+                Err(E::custom(format!(
+                    "expected {}, and found the text {written:?}: write each word an item of \
+                     the list",
+                    Program::EXPECTED
+                )))
+            }
+
+            fn visit_seq<A: de::SeqAccess<'de>>(self, mut seq: A) -> Result<Program, A::Error> {
+                let mut words = Vec::new();
+                while let Some(word) = seq.next_element::<String>()? {
+                    words.push(word);
+                }
+                let shown = format!("{words:?}");
+                Program::from_words(words).ok_or_else(|| {
+                    de::Error::custom(format!("expected {}, and found {shown}", Program::EXPECTED))
+                })
+            }
+        }
+
+        deserializer.deserialize_any(Words)
+    }
+}
+
 /// The longest name: one DNS label, since apps, containers and pods become
 /// `<name>.<domain>` and machines host names.
 pub const NAME: usize = 63;

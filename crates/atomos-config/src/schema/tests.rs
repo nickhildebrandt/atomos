@@ -19,7 +19,7 @@ use serde_saphyr::Spanned;
 
 use super::at;
 use super::firewall::parse_port;
-use super::units::Duration;
+use super::units::{Duration, Program};
 use crate::error::{ConfigError, Location};
 
 /// How long a command or a page is given where its test says nothing: ten
@@ -43,7 +43,7 @@ pub struct Test {
     /// A program and its arguments, run on the machine with no shell: the
     /// test holds where it ends with 0.
     #[serde(default)]
-    pub command: Option<Spanned<Vec<String>>>,
+    pub command: Option<Spanned<Program>>,
     /// A file that is there -- holding `contains`, where it says.
     #[serde(default)]
     pub file: Option<Spanned<String>>,
@@ -160,7 +160,7 @@ pub struct Test {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Kind<'a> {
     /// `command`.
-    Command(&'a Spanned<Vec<String>>),
+    Command(&'a Spanned<Program>),
     /// `file`, and what it holds.
     File(&'a Spanned<String>, Option<&'a Spanned<String>>),
     /// `directory`.
@@ -361,7 +361,6 @@ fn one(path: &str, test: &Test) -> Result<(), ConfigError> {
     }
     beside(path, test)?;
     match test.kind() {
-        Some(Kind::Command(argv)) => command(path, argv),
         Some(Kind::File(where_, _) | Kind::Directory(where_) | Kind::Mount(where_)) => {
             absolute(path, where_, field_of(test))
         }
@@ -415,7 +414,7 @@ fn one(path: &str, test: &Test) -> Result<(), ConfigError> {
         Some(Kind::Audit(target)) => audited(path, target),
         Some(Kind::Postgres(query, _)) => queried(path, test, query),
         // A clock's network, which the file as a whole is held to declaring.
-        Some(Kind::Ntp(_)) | None => Ok(()),
+        Some(Kind::Command(_) | Kind::Ntp(_)) | None => Ok(()),
     }
 }
 
@@ -855,29 +854,6 @@ fn another_kind(path: &str, location: Location, field: &str, kind: &str) -> Conf
 }
 
 /// A command: a program by its absolute path, and words no line breaks.
-fn command(path: &str, argv: &Spanned<Vec<String>>) -> Result<(), ConfigError> {
-    let fine = argv
-        .value
-        .first()
-        .is_some_and(|program| program.starts_with('/'))
-        && argv
-            .value
-            .iter()
-            .all(|word| !word.chars().any(char::is_control));
-    if fine {
-        return Ok(());
-    }
-    Err(invalid(
-        path,
-        at(argv),
-        "tests.command",
-        "not a program and its arguments",
-        "a list: the program by its absolute path, then each argument -- no shell runs it",
-        format!("{:?}", argv.value),
-        "write [/usr/bin/program, --flag, value]: what a shell would do with it, nothing does",
-    ))
-}
-
 /// A path a file kind names: absolute, and no `..` in it.
 fn absolute(path: &str, where_: &Spanned<String>, field: &str) -> Result<(), ConfigError> {
     let value = &where_.value;

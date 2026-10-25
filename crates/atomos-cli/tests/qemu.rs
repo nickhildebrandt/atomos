@@ -2686,7 +2686,7 @@ const UNTRUE: [(&str, &str); 4] = [
 /// network's wire, a camera whose address the wire answers for, which only a
 /// host on the wire can ask.
 const GATEWAY_WIREGUARD: &str = "  - name: wiki\n    description: The private network's \
-     wiki, a site\n    command: /usr/bin/busybox httpd -f -p 8081 -h /srv\n    isolated: \
+     wiki, a site\n    command: [/usr/bin/busybox, httpd, -f, -p, \"8081\", -h, /srv]\n    isolated: \
      false\n    port: 8081\n    certificate: public\n    reachable_from: [private]\n\nexposure:\n  apps: [wiki]\n\n\
      domain: office.example.com\n\nvault:\n  unlock: hypervisor\n\nwireguard:\n  - network: private\n    peers:\n      \
      - name: camera-lobby\n        address: 192.168.10.30\n        \

@@ -226,17 +226,6 @@ fn a_kiosk_allows_and_denies_addresses_and_runs_a_command_as_written() {
             "kiosk.allow",
             "not an http or https address",
         ),
-        (
-            "  command: [foot]\n",
-            "kiosk.command",
-            "not an absolute path",
-        ),
-        ("  command: []\n", "kiosk.command", "not an absolute path"),
-        (
-            "  command: [/usr/bin/foot, \"a\\nb\"]\n",
-            "kiosk.command",
-            "control character",
-        ),
         // The unit's description names the program, and a backslash at the
         // end of that line would join the next one to it.
         (
@@ -936,7 +925,7 @@ fn a_service_cannot_take_the_name_of_a_unit_the_image_runs() {
         "atomos-testd",
     ] {
         let invalid = expect_invalid(&format!(
-            "apps:\n  - name: {name}\n    description: x\n    command: /bin/true\n    isolated: true\n"
+            "apps:\n  - name: {name}\n    description: x\n    command: [/bin/true]\n    isolated: true\n"
         ));
         assert_eq!(invalid.field, "apps.name", "for {name}");
         assert!(
@@ -2072,7 +2061,7 @@ fn a_service_is_four_things_and_no_more() {
         apps:
           - name: metrics
             description: Node exporter for the dashboard
-            command: /usr/bin/node_exporter --web.listen-address=:9100
+            command: [/usr/bin/node_exporter, --web.listen-address=:9100]
             isolated: false
             port: 9100
             proxied: false
@@ -2109,7 +2098,7 @@ fn whether_a_service_is_isolated_has_no_default() {
         apps:
           - name: metrics
             description: A thing
-            command: /usr/bin/thing
+            command: [/usr/bin/thing]
     "};
     assert!(
         parse("gw.yaml", source).is_err(),
@@ -2118,85 +2107,27 @@ fn whether_a_service_is_isolated_has_no_default() {
 }
 
 #[test]
-fn a_command_has_to_be_something_systemd_can_run() {
-    for (command, expected) in [
-        ("", "empty command"),
-        ("node_exporter", "not an absolute path"),
-        ("/usr/bin/thing | tee /var/log/thing", "shell punctuation"),
-        ("/usr/bin/thing > /var/log/thing", "shell punctuation"),
-        ("/bin/sh -c 'a && b'", "quoting"),
-        ("/bin/sh -c a && b", "shell punctuation"),
+fn every_program_to_run_is_a_list_its_program_first_by_its_absolute_path() {
+    // One type for an app's, a kiosk's and a test's: refused where it is read.
+    for (body, shown) in [
+        (
+            "apps:\n  - name: thing\n    description: A thing\n    command: []\n    \
+             isolated: true\n",
+            "[]",
+        ),
+        (
+            "apps:\n  - name: thing\n    description: A thing\n    command: \
+             [node_exporter]\n    isolated: true\n",
+            "node_exporter",
+        ),
+        ("kiosk:\n  command: [foot]\n", "foot"),
+        ("kiosk:\n  command: [/usr/bin/foot, \"a\\nb\"]\n", "a\\nb"),
+        ("tests:\n  - name: x\n    command: [true]\n", "true"),
     ] {
-        let source = format!(
-            "name: gw\napps:\n  - name: thing\n    description: A thing\n    \
-             command: \"{command}\"\n    isolated: true\n"
-        );
-        let ConfigError::Invalid(invalid) =
-            parse("gw.yaml", &source).expect_err("not a usable command")
-        else {
-            panic!("expected a validation error for {command:?}");
-        };
-        assert!(
-            invalid.problem.contains(expected),
-            "for {command:?} expected {expected:?}, got: {}",
-            invalid.problem
-        );
+        let said = expect_unreadable(body);
+        assert!(said.contains("a program to run"), "{body}: {said}");
+        assert!(said.contains(shown), "{body}: {said}");
     }
-}
-
-#[test]
-fn a_command_that_needs_a_shell_is_told_where_the_shell_went() {
-    let source = indoc! {"
-        name: gw
-        apps:
-          - name: thing
-            description: A thing
-            command: /usr/bin/thing | logger
-            isolated: true
-    "};
-    let ConfigError::Invalid(invalid) = parse("gw.yaml", source).expect_err("no shell") else {
-        panic!("expected a validation error");
-    };
-    assert!(
-        invalid.remedy.contains("small script"),
-        "{}",
-        invalid.remedy
-    );
-}
-
-#[test]
-fn a_command_is_split_on_spaces_and_nothing_else_so_quoting_is_refused() {
-    // Passed on, a quote would reach the program as a quote, which is not what
-    // a shell would have done with it; read as quoting, it would be a shell the
-    // configuration says is not there. Neither is a guess worth making (§6a).
-    // As YAML spells them: in single quotes, a backslash is a backslash.
-    for (command, expected) in [
-        (r#"'/usr/bin/echo "two words"'"#, "quoting"),
-        (r"'/usr/bin/echo it\s'", "quoting"),
-        (r"'/usr/bin/grep \d+'", "quoting"),
-        (r#""/usr/bin/thing\nsecond""#, "control character"),
-    ] {
-        let source = format!(
-            "name: gw\napps:\n  - name: thing\n    description: A thing\n    \
-             command: {command}\n    isolated: true\n"
-        );
-        let ConfigError::Invalid(invalid) = parse("gw.yaml", &source).expect_err("refused") else {
-            panic!("expected a validation error for {command}");
-        };
-        assert_eq!(invalid.field, "apps.command");
-        assert!(
-            invalid.problem.contains(expected),
-            "{command}: {}",
-            invalid.problem
-        );
-    }
-    // What has no meaning to a shell is not refused, and reaches the program as
-    // written: systemd's own `%` included.
-    let source = with_preamble(
-        "apps:\n  - name: thing\n    description: A thing\n    \
-         command: /usr/bin/thing --share=50% --glob=*.log\n    isolated: true\n",
-    );
-    parse("test.yaml", &source).expect("nothing here means anything to a shell's quoting");
 }
 
 #[test]
@@ -2209,7 +2140,7 @@ fn a_service_description_is_one_line_of_a_unit() {
     ] {
         let invalid = expect_invalid(&format!(
             "apps:\n  - name: thing\n    description: {description}\n    \
-             command: /usr/bin/thing\n    isolated: true\n"
+             command: [/usr/bin/thing]\n    isolated: true\n"
         ));
         assert_eq!(invalid.field, "apps.description", "for {description}");
         assert!(invalid.problem.contains(expected), "{}", invalid.problem);
@@ -2224,9 +2155,42 @@ fn a_service_description_is_one_line_of_a_unit() {
     }
     let source = with_preamble(
         "apps:\n  - name: thing\n    description: Done 100% for $HOME\n    \
-         command: /usr/bin/thing\n    isolated: true\n",
+         command: [/usr/bin/thing]\n    isolated: true\n",
     );
     parse("test.yaml", &source).expect("anything printable is written so systemd shows it");
+}
+
+#[test]
+fn a_command_is_a_list_its_program_handed_each_word_as_written() {
+    let app = |command: &str| {
+        format!(
+            "name: gw\napps:\n  - name: thing\n    description: A thing\n    \
+             command: {command}\n    isolated: true\n"
+        )
+    };
+    // A shell's characters are words like any other: no shell reads them.
+    let config = parse(
+        "gw.yaml",
+        &app(r#"[/usr/bin/echo, "two words", "|", it\s]"#),
+    )
+    .expect("a list of words");
+    assert_eq!(
+        config.apps[0].argv(),
+        ["/usr/bin/echo", "two words", "|", "it\\s"]
+    );
+    // Text is no list, a program is found by its absolute path, and a line
+    // break ends a directive in a unit.
+    for (command, said) in [
+        ("/usr/bin/report > /var/log/report.txt", "the text"),
+        ("[report, --daily]", "absolute path"),
+        (r#"["/usr/bin/thing\nsecond"]"#, "absolute path"),
+    ] {
+        let error = parse("gw.yaml", &app(command)).expect_err("refused");
+        let ConfigError::Parse { message, .. } = &error else {
+            panic!("{command}: {error}");
+        };
+        assert!(message.contains(said), "{command}: {message}");
+    }
 }
 
 #[test]
@@ -2234,7 +2198,7 @@ fn a_service_name_becomes_a_unit_file_so_it_has_to_be_one() {
     for name in ["Metrics", "my service", "-leading", "a".repeat(65).as_str()] {
         let source = format!(
             "name: gw\napps:\n  - name: \"{name}\"\n    description: A thing\n    \
-             command: /usr/bin/thing\n    isolated: true\n"
+             command: [/usr/bin/thing]\n    isolated: true\n"
         );
         assert!(
             parse("gw.yaml", &source).is_err(),
@@ -2250,7 +2214,7 @@ fn a_port_of_zero_is_not_a_port_anybody_can_be_told_to_reach() {
         apps:
           - name: thing
             description: A thing
-            command: /usr/bin/thing
+            command: [/usr/bin/thing]
             isolated: false
             port: 0
     "};
@@ -2958,7 +2922,7 @@ fn a_list_that_says_one_thing_twice_is_refused_at_the_second() {
         ),
         (
             format!(
-                "{network}apps:\n  - name: m\n    description: d\n    command: /usr/bin/m\n    \
+                "{network}apps:\n  - name: m\n    description: d\n    command: [/usr/bin/m]\n    \
                  isolated: false\n    port: 9100\n    reachable_from: [private, private]\n"
             ),
             "apps.reachable_from",
@@ -2976,7 +2940,7 @@ fn a_list_that_says_one_thing_twice_is_refused_at_the_second() {
 fn a_runtime_is_one_of_three_and_nothing_else() {
     let service = |runtime: &str| {
         format!(
-            "apps:\n  - name: app\n    description: x\n    command: /usr/bin/app\n    \
+            "apps:\n  - name: app\n    description: x\n    command: [/usr/bin/app]\n    \
              isolated: true\n    runtime: {runtime}\n"
         )
     };
@@ -3644,11 +3608,6 @@ fn a_test_is_one_kind_and_what_that_kind_takes() {
             "  - name: x\n    directory: /srv/../etc\n",
             "tests.directory",
             "not a path",
-        ),
-        (
-            "  - name: x\n    command: [true]\n",
-            "tests.command",
-            "not a program",
         ),
         ("  - name: x\n    unit: wiki\n", "tests.unit", "not a name"),
         (

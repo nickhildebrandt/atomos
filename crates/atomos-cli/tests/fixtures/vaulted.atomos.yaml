@@ -49,7 +49,7 @@ packages:
 apps:
   - name: wiki
     description: The office's wiki
-    command: /usr/bin/busybox httpd -f -p 8080 -h /srv
+    command: [/usr/bin/busybox, httpd, -f, -p, "8080", -h, /srv]
     isolated: false
     port: 8080
     reachable_from: [office]

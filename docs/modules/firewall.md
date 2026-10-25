@@ -526,7 +526,7 @@ ssh:
 apps:
   - name: metrics
     description: Node exporter for the office dashboard
-    command: /usr/bin/prometheus-node-exporter
+    command: [/usr/bin/prometheus-node-exporter]
     isolated: false
     port: 9100
     reachable_from: [private]
