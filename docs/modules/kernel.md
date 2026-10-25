@@ -151,7 +151,7 @@ A machine installed onto real hardware — the default, written out — gets the
 kernel, the stub, both vendors' microcode and the general firmware:
 
 ```yaml
-name: office_gateway
+name: office-gateway
 system:
   hostname: gw01
 description: Gateway for the Berlin office

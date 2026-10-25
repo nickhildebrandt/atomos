@@ -146,7 +146,7 @@ name: gw
 A machine somebody stands in front of in Germany:
 
 ```yaml
-name: office_gateway
+name: office-gateway
 system:
   hostname: gw01
   timezone: Europe/Berlin

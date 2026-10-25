@@ -29,7 +29,7 @@ and this is what each becomes in the unit:
 
 | Field | Type | Default | Required | In the unit |
 | --- | --- | --- | --- | --- |
-| `apps.name` | string: a-z, 0-9 and hyphen, starting with a letter, at most 64 | — | yes | The file `/etc/systemd/system/<name>.service` |
+| `apps.name` | a [name](../schema/rules.md#names) | — | yes | The file `/etc/systemd/system/<name>.service` |
 | `apps.description` | string | — | yes | `Description=` |
 | `apps.command` | an absolute path and its arguments | — | yes | `ExecStart=`, split on spaces, each word escaped so systemd reads it back as itself; no shell, no quoting |
 | `apps.isolated` | boolean | none — it must be written | yes | `true`: `PrivateNetwork=yes` and `RestrictAddressFamilies=none`. `false`: `RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6` |
@@ -342,7 +342,7 @@ whole baseline; Caddy serves it as `metrics.office.example.com`, and the
 firewall opens 443 for it ([`caddy`](caddy.md)):
 
 ```yaml
-name: office_gateway
+name: office-gateway
 domain: office.example.com
 system:
   hostname: gw01

@@ -480,7 +480,7 @@ fn a_name_no_image_could_have_given_is_refused() {
             "networks.name",
         ),
         (
-            "storage:\n  - pool: my-data\n    disks: [S1]\n",
+            "storage:\n  - pool: my_data\n    disks: [S1]\n",
             "storage.pool",
         ),
     ] {
@@ -491,13 +491,10 @@ fn a_name_no_image_could_have_given_is_refused() {
             panic!("{error}");
         };
         assert_eq!(*named, field);
-        assert!(
-            error.to_string().contains("starting with a letter"),
-            "{error}"
-        );
+        assert!(error.to_string().contains("a letter first"), "{error}");
     }
-    // Digits and underscores after the letter are an image's too.
-    Settings::read(&bare("storage:\n  - pool: my_data2\n    disks: [S1]\n"))
+    // Digits and hyphens after the letter are an image's too.
+    Settings::read(&bare("storage:\n  - pool: my-data2\n    disks: [S1]\n"))
         .expect("a name an image gives");
 }
 

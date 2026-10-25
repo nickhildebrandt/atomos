@@ -220,7 +220,7 @@ Two people, one with a shell of their own and supplementary groups, one with no
 shell at all, and a service user a service runs as:
 
 ```yaml
-name: office_gateway
+name: office-gateway
 system:
   hostname: gw01
 

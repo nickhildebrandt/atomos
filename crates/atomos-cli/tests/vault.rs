@@ -20,7 +20,7 @@ fn workspace(name: &str) -> Workspace {
         at.join("gw.atomos.yaml"),
         "name: gw\nnetworks:\n  - name: wan\n    role: consumer\n    \
          address: pppoe\n    pppoe:\n      username: ISP-user\n      \
-         password: vault:pppoe_isp\nvault:\n  unlock: passphrase\n",
+         password: vault:pppoe-isp\nvault:\n  unlock: passphrase\n",
     )
     .expect("a configuration");
     at
@@ -64,7 +64,7 @@ fn a_vault_is_made_filled_and_listed() {
 
     let (ok, said) = run(
         &at,
-        &["vault", "set", "gw.atomos.yaml", "pppoe_isp"],
+        &["vault", "set", "gw.atomos.yaml", "pppoe-isp"],
         &[PHRASE, "hunter2"],
     );
     assert!(ok, "{said}");
@@ -72,7 +72,7 @@ fn a_vault_is_made_filled_and_listed() {
     // No passphrase: the names are in the clear on purpose.
     let (ok, said) = run(&at, &["vault", "list", "gw.atomos.yaml"], &[]);
     assert!(ok, "{said}");
-    assert!(said.contains("pppoe_isp"), "{said}");
+    assert!(said.contains("pppoe-isp"), "{said}");
 
     let written = std::fs::read_to_string(at.join("gw.atomos.vault")).expect("it is there");
     assert!(written.starts_with("atomos vault\n"), "{written}");
@@ -137,7 +137,7 @@ fn another_passphrase_does_not_open_it() {
 
     let (ok, said) = run(
         &at,
-        &["vault", "set", "gw.atomos.yaml", "pppoe_isp"],
+        &["vault", "set", "gw.atomos.yaml", "pppoe-isp"],
         &["not the passphrase", "hunter2"],
     );
     assert!(!ok, "{said}");
@@ -162,13 +162,13 @@ fn the_check_step_resolves_a_reference_against_the_vault() {
     run(&at, &["vault", "init", "gw.atomos.yaml"], &[PHRASE, PHRASE]);
     let (ok, said) = run(&at, &["validate", "gw.atomos.yaml"], &[]);
     assert!(!ok, "{said}");
-    assert!(said.contains("no entry called \"pppoe_isp\""), "{said}");
+    assert!(said.contains("no entry called \"pppoe-isp\""), "{said}");
     assert!(said.contains(":8:17:"), "and where it is written: {said}");
 
     // And with it: nothing to say beyond the count.
     run(
         &at,
-        &["vault", "set", "gw.atomos.yaml", "pppoe_isp"],
+        &["vault", "set", "gw.atomos.yaml", "pppoe-isp"],
         &[PHRASE, "hunter2"],
     );
     let (ok, said) = run(&at, &["validate", "gw.atomos.yaml"], &[]);
@@ -181,8 +181,8 @@ fn a_vault_that_is_not_there_is_named_with_what_makes_one() {
     // Before a passphrase is asked for, and with the command that answers it.
     let at = workspace("absent");
     for arguments in [
-        &["vault", "set", "gw.atomos.yaml", "pppoe_isp"][..],
-        &["vault", "remove", "gw.atomos.yaml", "pppoe_isp"][..],
+        &["vault", "set", "gw.atomos.yaml", "pppoe-isp"][..],
+        &["vault", "remove", "gw.atomos.yaml", "pppoe-isp"][..],
         &["vault", "list", "gw.atomos.yaml"][..],
     ] {
         let (ok, said) = run(&at, arguments, &[]);
@@ -243,7 +243,7 @@ fn a_file_left_where_the_vault_is_written_is_neither_reused_nor_followed() {
     std::fs::set_permissions(&readable, std::fs::Permissions::from_mode(0o644)).expect("set");
     let (ok, said) = run(
         &at,
-        &["vault", "set", "gw.atomos.yaml", "pppoe_isp"],
+        &["vault", "set", "gw.atomos.yaml", "pppoe-isp"],
         &[PHRASE, "hunter2"],
     );
     assert!(ok, "{said}");
@@ -258,7 +258,7 @@ fn a_file_left_where_the_vault_is_written_is_neither_reused_nor_followed() {
     std::os::unix::fs::symlink(&elsewhere, &readable).expect("a link");
     let (ok, said) = run(
         &at,
-        &["vault", "set", "gw.atomos.yaml", "wlan_office"],
+        &["vault", "set", "gw.atomos.yaml", "wlan-office"],
         &[PHRASE, "hunter3"],
     );
     assert!(ok, "{said}");
@@ -279,7 +279,7 @@ fn an_empty_secret_is_refused_and_changes_nothing() {
 
     let (ok, said) = run(
         &at,
-        &["vault", "set", "gw.atomos.yaml", "pppoe_isp"],
+        &["vault", "set", "gw.atomos.yaml", "pppoe-isp"],
         &[PHRASE],
     );
     assert!(!ok, "{said}");
@@ -314,7 +314,7 @@ fn a_passphrase_from_a_script_with_windows_line_endings_is_the_same_one() {
     assert!(ok, "{said}");
     let (ok, said) = run(
         &at,
-        &["vault", "set", "gw.atomos.yaml", "pppoe_isp"],
+        &["vault", "set", "gw.atomos.yaml", "pppoe-isp"],
         &[PHRASE, "hunter2"],
     );
     assert!(ok, "the same passphrase without it opens it: {said}");
@@ -511,7 +511,7 @@ fn an_internal_ca_is_a_root_in_the_vault_made_once_and_renewed_on_purpose() {
         at.join("gw.atomos.yaml"),
         "name: gw\ndomain: office.example.com\nvault:\n  unlock: passphrase\nnetworks:\n  - \
          name: wan\n    role: consumer\n    address: pppoe\n    pppoe:\n      username: \
-         ISP-user\n      password: vault:pppoe_isp\n",
+         ISP-user\n      password: vault:pppoe-isp\n",
     )
     .expect("a configuration");
     let (ok, said) = run(&at, &["vault", "init", "gw.atomos.yaml"], &[PHRASE, PHRASE]);
@@ -583,14 +583,14 @@ fn an_internal_ca_needs_the_domain_it_vouches_for() {
     );
 }
 
-/// A vault with the configuration's one entry in it, `pppoe_isp`.
+/// A vault with the configuration's one entry in it, `pppoe-isp`.
 fn filled(name: &str) -> Workspace {
     let at = workspace(name);
     let (ok, said) = run(&at, &["vault", "init", "gw.atomos.yaml"], &[PHRASE, PHRASE]);
     assert!(ok, "{said}");
     let (ok, said) = run(
         &at,
-        &["vault", "set", "gw.atomos.yaml", "pppoe_isp"],
+        &["vault", "set", "gw.atomos.yaml", "pppoe-isp"],
         &[PHRASE, "hunter2"],
     );
     assert!(ok, "{said}");
@@ -623,16 +623,16 @@ fn a_secret_is_shown_only_when_it_is_asked_for_by_name() {
     // a script takes from it is the secret; refused without, before anything
     // is asked.
     let at = filled("show");
-    let (ok, said) = run(&at, &["vault", "show", "gw.atomos.yaml", "pppoe_isp"], &[]);
+    let (ok, said) = run(&at, &["vault", "show", "gw.atomos.yaml", "pppoe-isp"], &[]);
     assert!(!ok, "{said}");
     assert!(said.contains("--reveal"), "{said}");
     assert_eq!(
-        revealed(&at, "pppoe_isp", PHRASE),
+        revealed(&at, "pppoe-isp", PHRASE),
         (true, "hunter2".to_owned())
     );
     let (ok, _) = revealed(&at, "nothing_here", PHRASE);
     assert!(!ok);
-    let (ok, _) = revealed(&at, "pppoe_isp", "not the passphrase at all");
+    let (ok, _) = revealed(&at, "pppoe-isp", "not the passphrase at all");
     assert!(!ok);
 }
 
@@ -688,7 +688,7 @@ fn a_generated_secret_is_letters_and_digits_nobody_typed() {
             "vault",
             "generate",
             "gw.atomos.yaml",
-            "db_password",
+            "db-password",
             "--length",
             "40",
         ],
@@ -696,7 +696,7 @@ fn a_generated_secret_is_letters_and_digits_nobody_typed() {
     );
     assert!(ok, "{said}");
     assert!(said.contains("40 letters and digits"), "{said}");
-    let (ok, shown) = revealed(&at, "db_password", PHRASE);
+    let (ok, shown) = revealed(&at, "db-password", PHRASE);
     assert!(ok);
     let shown = shown.trim_end();
     assert_eq!(shown.len(), 40);
@@ -725,14 +725,14 @@ fn an_entry_renamed_keeps_its_secret_and_its_references_are_named() {
     let at = filled("rename");
     let (ok, said) = run(
         &at,
-        &["vault", "rename", "gw.atomos.yaml", "pppoe_isp", "isp"],
+        &["vault", "rename", "gw.atomos.yaml", "pppoe-isp", "isp"],
         &[PHRASE],
     );
     assert!(ok, "{said}");
     // The configuration still says the old name, on its eighth line.
-    assert!(said.contains("vault:pppoe_isp on line(s) 8"), "{said}");
+    assert!(said.contains("vault:pppoe-isp on line(s) 8"), "{said}");
     assert_eq!(revealed(&at, "isp", PHRASE), (true, "hunter2".to_owned()));
-    assert!(!revealed(&at, "pppoe_isp", PHRASE).0);
+    assert!(!revealed(&at, "pppoe-isp", PHRASE).0);
     // A name taken already, and one that is not there: refused before
     // anything is asked.
     let (ok, said) = run(
@@ -762,11 +762,11 @@ fn a_new_passphrase_opens_every_entry_and_the_old_one_nothing() {
     );
     assert!(ok, "{said}");
     assert_eq!(
-        revealed(&at, "pppoe_isp", NEW),
+        revealed(&at, "pppoe-isp", NEW),
         (true, "hunter2".to_owned())
     );
     assert!(
-        !revealed(&at, "pppoe_isp", PHRASE).0,
+        !revealed(&at, "pppoe-isp", PHRASE).0,
         "the old one opens nothing"
     );
     // Too weak, or not the same twice: nothing changed.
@@ -786,7 +786,7 @@ fn a_new_passphrase_opens_every_entry_and_the_old_one_nothing() {
         );
         assert!(!ok && said.contains(said_it), "{new}: {said}");
     }
-    assert!(revealed(&at, "pppoe_isp", NEW).0);
+    assert!(revealed(&at, "pppoe-isp", NEW).0);
 }
 
 #[test]
@@ -820,7 +820,7 @@ fn a_vault_verb_takes_the_configuration_in_the_working_directory_where_none_is_n
     assert!(ok, "{said}");
     let (ok, said) = run(&at, &["vault", "list"], &[]);
     assert!(ok && said.contains("token"), "{said}");
-    let (ok, said) = run(&at, &["vault", "rename", "token", "api_token"], &[PHRASE]);
+    let (ok, said) = run(&at, &["vault", "rename", "token", "api-token"], &[PHRASE]);
     assert!(ok, "{said}");
-    assert!(revealed(&at, "api_token", PHRASE).0);
+    assert!(revealed(&at, "api-token", PHRASE).0);
 }

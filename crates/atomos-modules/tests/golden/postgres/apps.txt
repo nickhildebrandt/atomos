@@ -178,7 +178,7 @@ ALTER ROLE "keeper" IN DATABASE "notes" SET role = 'notes_owner';
 SELECT format('CREATE ROLE %I LOGIN', 'seer')
   WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'seer')\gexec
 GRANT CONNECT ON DATABASE "notes" TO "seer";
-\connect notes
+\connect "notes"
 GRANT USAGE ON SCHEMA public TO "seer";
 GRANT SELECT ON ALL TABLES IN SCHEMA public TO "seer";
 ALTER DEFAULT PRIVILEGES FOR ROLE "notes_owner" IN SCHEMA public GRANT SELECT ON TABLES TO "seer";

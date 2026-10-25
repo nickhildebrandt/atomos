@@ -231,7 +231,7 @@ fn a_wlan_on_a_radio_it_names_is_claimed_on_that_radio_without_a_tag() {
     // radio the file names.
     let source = "name: gw\nnetworks:\n  - name: shop\n    role: consumer\n    address: dhcp\n    \
                   port: 3c:22:fb:5a:10:01\n    wlan:\n      ssid: Shop Floor\n      passphrase: \
-                  vault:shop_wifi\ndrivers: [wifi]\nvault:\n  unlock: passphrase\n";
+                  vault:shop-wifi\ndrivers: [wifi]\nvault:\n  unlock: passphrase\n";
     let config = atomos_config::parse("gw.yaml", source).expect("parses");
     let claims = atomos_config::expectations::derive(&config);
     let on_port = claims

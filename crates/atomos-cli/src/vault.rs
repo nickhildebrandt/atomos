@@ -243,20 +243,24 @@ pub(crate) fn set(
     Ok(())
 }
 
-/// An entry a person may name: one the vault can hold, and none of the
-/// internal CA's, whose names `vault ca` makes alone -- a root set by hand is
-/// one nothing checked. Asked before anything is typed: a name refused after
-/// the passphrase, the key derived from it and the secret is a person asked
-/// for all three for nothing.
+/// An entry a person may name: a name as every name of the configuration is
+/// written (docs/schema/rules.md#names), which a `vault:` reference can then
+/// name -- and so none of atomos's own, whose underscores (`ca_root`,
+/// `wireguard_<network>`) no such name has: a root set by hand would be one
+/// nothing checked. Asked before anything is typed: a name refused after the
+/// passphrase, the key derived from it and the secret is a person asked for
+/// all three for nothing.
 fn ours(entry: &str) -> Result<()> {
-    atomos_vault::usable_name(entry).context("naming the entry")?;
-    if entry.starts_with("ca_") {
-        anyhow::bail!(
-            "{entry:?} begins with ca_, and every such name is the internal CA's: `atomos vault \
-             ca` makes its root, and the keyring issues the rest from it"
-        );
+    use atomos_config::schema::units;
+    if units::is_name(entry, units::NAME) {
+        return Ok(());
     }
-    Ok(())
+    anyhow::bail!(
+        "{entry:?} is not a name an entry can have: {}. An underscore is in the names atomos \
+         keeps itself -- the internal CA's, which `atomos vault ca` makes, and the WireGuard \
+         servers', which `atomos vault wireguard` makes",
+        units::name_expected(units::NAME)
+    )
 }
 
 /// Put a secret nobody chose in (Q-224): `length` letters and digits, which

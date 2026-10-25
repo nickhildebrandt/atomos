@@ -48,7 +48,7 @@ not, and cannot permit more.
 | Field | Type | Default | Required | Meaning |
 | --- | --- | --- | --- | --- |
 | `firewall.groups` | list | empty | no | Named sets of clients, each on one network |
-| `groups[].name` | 1–32 of a-z, 0-9 and `_`, starting with a letter | — | yes | How a route refers to it; its set in the ruleset is `group.<name>` |
+| `groups[].name` | a [name](../schema/rules.md#names) | — | yes | How a route refers to it; its set in the ruleset is `group.<name>` |
 | `groups[].network` | network name | — | yes | The declared network these clients are on. A group does not span networks |
 | `groups[].clients` | list | — | yes, not empty | The clients |
 | `clients[].ip` | IPv4 address | — | yes | Another host's on the network, when the network has a static address: inside its range, and not this machine's address, the network's own or its broadcast address. Outside its DHCP pool, unless the client has a `mac` |
@@ -490,7 +490,7 @@ slowed to ten megabytes a second down and two up; and everything leaving
 through `external` leaves as this machine:
 
 ```yaml
-name: office_router
+name: office-router
 domain: office.example.com
 system:
   hostname: router01

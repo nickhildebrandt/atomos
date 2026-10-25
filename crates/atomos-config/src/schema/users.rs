@@ -127,8 +127,8 @@ pub(super) fn validate(path: &str, users: &[User]) -> Result<(), ConfigError> {
     Ok(())
 }
 
-/// POSIX portable: starts with a lowercase letter or underscore, then
-/// lowercase letters, digits, underscore and hyphen, at most 32 characters.
+/// A name by the one grammar, at most 32 characters, which `useradd` takes;
+/// a group it joins keeps the system's own spelling (`_ssh` is Debian's).
 fn validate_name(path: &str, name: &Spanned<String>) -> Result<(), ConfigError> {
     if name.value == "root" {
         return Err(crate::error::Invalid {
@@ -145,23 +145,13 @@ fn validate_name(path: &str, name: &Spanned<String>) -> Result<(), ConfigError> 
         }
         .at());
     }
-    if is_login_name(&name.value) {
-        return Ok(());
-    }
-    Err(crate::error::Invalid {
-        path: path.to_owned(),
-        location: at(name),
-        field: "users.name".to_owned(),
-        problem: "not a usable login name".to_owned(),
-        expected: "1 to 32 characters, starting with a lowercase letter or underscore, then \
-                   lowercase letters, digits, underscore or hyphen"
-            .to_owned(),
-        found: format!("{:?}", name.value),
-        remedy: "uppercase and dots work on some tools and not others, which is worse than \
-                 not working at all"
-            .to_owned(),
-    }
-    .at())
+    super::units::named(
+        path,
+        "users.name",
+        name,
+        super::units::ACCOUNT_NAME,
+        "is an account's login name, and a role's where it reaches PostgreSQL",
+    )
 }
 
 fn validate_group(path: &str, group: &Spanned<String>) -> Result<(), ConfigError> {

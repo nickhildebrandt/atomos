@@ -6,7 +6,7 @@
 # implemented, and a test asserts that it parses. The shape it is growing
 # towards is in docs/schema/README.md.
 
-name: office_gateway
+name: office-gateway
 description: Gateway and app host for the Berlin office
 
 # One domain, inside and out. Networks take subdomains below it.
@@ -49,7 +49,7 @@ networks:
     address: pppoe
     pppoe:
       username: ISP-user-12345
-      password: vault:pppoe_isp
+      password: vault:pppoe-isp
     public: true
 
 # We answer for the names on the networks we run, and ask these about the rest.

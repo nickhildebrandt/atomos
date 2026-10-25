@@ -349,7 +349,7 @@ else may -- it speaks MQTT over TLS, not HTTP, so it is no site -- and a
 nightly job that keeps state as a named service user:
 
 ```yaml
-name: office_gateway
+name: office-gateway
 system:
   hostname: gw01
 packages:

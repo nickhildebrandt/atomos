@@ -403,7 +403,7 @@ in this documentation that is a whole configuration — its first field is
 step, so an example that goes stale fails the build (§8).
 
 ```yaml
-name: office_gateway
+name: office-gateway
 description: Gateway and app host for the Berlin office
 
 domain: office.example.com
@@ -452,7 +452,7 @@ networks:
     address: pppoe
     pppoe:
       username: ISP-user
-      password: vault:pppoe_isp
+      password: vault:pppoe-isp
     public: true
 
 dns:
@@ -1285,7 +1285,7 @@ networks:
     public: true
     pppoe:
       username: ISP-user-12345
-      password: vault:pppoe_isp
+      password: vault:pppoe-isp
 ```
 
 The check step refuses `address: pppoe` without the block and the block without
@@ -1363,7 +1363,7 @@ networks:
     address: dhcp
     wlan:
       ssid: Office 5GHz
-      passphrase: vault:office_wifi
+      passphrase: vault:office-wifi
 ```
 
 `ssid` is what an access point announces, so it is taken as written —

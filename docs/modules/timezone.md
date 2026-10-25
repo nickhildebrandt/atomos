@@ -103,7 +103,7 @@ name: gw
 A machine in an office in Berlin:
 
 ```yaml
-name: office_gateway
+name: office-gateway
 system:
   hostname: gw01
   timezone: Europe/Berlin

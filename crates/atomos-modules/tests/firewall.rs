@@ -537,7 +537,7 @@ fn many_groups() -> String {
     let mut groups = String::new();
     let mut names = Vec::new();
     for i in 0..8 {
-        let name = format!("a_group_with_a_long_name_{i:03}");
+        let name = format!("a-group-with-a-long-name-{i:03}");
         let _ = std::fmt::Write::write_fmt(
             &mut groups,
             format_args!(
@@ -1815,11 +1815,11 @@ fn nftables_accepts_every_ruleset_this_module_writes() {
             &ROUTER
                 .replace(
                     "  routes:\n",
-                    "    - name: dhcp_private\n      network: private\n      clients:\n        \
-                     - address: 192.168.10.60\n    - name: printers_bound\n      network: private\n      \
+                    "    - name: dhcp-private\n      network: private\n      clients:\n        \
+                     - address: 192.168.10.60\n    - name: printers-bound\n      network: private\n      \
                      clients:\n        - address: 192.168.10.61\n  routes:\n",
                 )
-                .replace("only: [printers]", "only: [printers, dhcp_private, printers_bound]"),
+                .replace("only: [printers]", "only: [printers, dhcp-private, printers-bound]"),
         ),
     ] {
         let sandbox = Recording::default();

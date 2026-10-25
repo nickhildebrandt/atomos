@@ -165,7 +165,7 @@ fn record() -> atomos_engine::manifest::Manifest {
     {
         atomos_engine::manifest::Manifest {
             atomos: "0.1.0",
-            configuration: "office_gateway".to_owned(),
+            configuration: "office-gateway".to_owned(),
             built: "2026-10-07T12:00:00Z".to_owned(),
             image: atomos_engine::manifest::Image {
                 bytes: 1,
@@ -240,7 +240,7 @@ fn the_sbom_is_spdx_with_the_image_and_every_package_in_it() {
     assert_eq!(
         sbom["documentNamespace"],
         format!(
-            "https://atomos.invalid/spdx/office_gateway/{}",
+            "https://atomos.invalid/spdx/office-gateway/{}",
             "ab".repeat(32)
         )
     );

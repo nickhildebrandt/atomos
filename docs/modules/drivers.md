@@ -205,7 +205,7 @@ a minute, after which the machine joins again within twenty seconds
 ### Minimal
 
 ```yaml
-name: render_node
+name: render-node
 system:
   hostname: render01
 
@@ -239,7 +239,7 @@ drivers: [nvidia_graphics, audio]
 ```
 
 ```yaml
-name: lobby_kiosk
+name: lobby-kiosk
 
 system:
   hostname: kiosk01

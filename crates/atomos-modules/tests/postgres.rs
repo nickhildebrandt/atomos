@@ -207,14 +207,17 @@ fn systemd_analyze_scores_the_server_under_its_ceiling() {
     assert!(out.status.success(), "over {DATABASE_EXPOSURE}: {score}");
 }
 
-/// Two apps of one database: one that writes it, one that reads it.
-const USED: &str = "name: gw\nusers:\n  - name: keeper\n    service: true\n  - name: seer\n    \
-                    service: true\npostgres:\n  databases:\n    - name: notes\napps:\n  - name: \
-                    notekeeper\n    description: Keeps the notes\n    command: /usr/bin/sleep \
-                    infinity\n    isolated: true\n    user: keeper\n    databases:\n      - name: \
-                    notes\n  - name: noteseer\n    description: Reads the notes\n    command: \
-                    /usr/bin/sleep infinity\n    isolated: true\n    user: seer\n    databases:\n      \
-                    - name: notes\n        access: read\n";
+/// Two apps of one database: one that writes it, one that reads it -- with
+/// hyphens in every name, which every name may have and SQL takes only
+/// quoted.
+const USED: &str = "name: gw\nusers:\n  - name: note-keeper\n    service: true\n  - name: \
+                    note-seer\n    service: true\npostgres:\n  databases:\n    - name: \
+                    team-notes\napps:\n  - name: notekeeper\n    description: Keeps the notes\n    \
+                    command: /usr/bin/sleep infinity\n    isolated: true\n    user: note-keeper\n    \
+                    databases:\n      - name: team-notes\n  - name: noteseer\n    description: \
+                    Reads the notes\n    command: /usr/bin/sleep infinity\n    isolated: true\n    \
+                    user: note-seer\n    databases:\n      - name: team-notes\n        access: \
+                    read\n";
 
 #[test]
 #[ignore = "an oracle: needs Debian's PostgreSQL 17, and the mechanism stage runs it"]
@@ -282,28 +285,35 @@ fn each_app_works_in_its_database_as_it_is_given() {
             &place("databases.sql"),
         ],
     );
-    let writer = as_role("keeper", "notes", "select current_user");
+    let writer = as_role("note-keeper", "team-notes", "select current_user");
     let made = as_role(
-        "keeper",
-        "notes",
+        "note-keeper",
+        "team-notes",
         "create table note (said text); insert into note values ('kept')",
     );
     let read = as_role(
-        "seer",
-        "notes",
+        "note-seer",
+        "team-notes",
         "select current_user || ' ' || said from note",
     );
-    let wrote = as_role("seer", "notes", "insert into note values ('not hers')");
+    let wrote = as_role(
+        "note-seer",
+        "team-notes",
+        "insert into note values ('not hers')",
+    );
     let _ = std::process::Command::new("kill")
         .args(["-INT", &server.id().to_string()])
         .status();
     let _ = server.wait();
     let _ = std::fs::remove_dir_all(&at);
     assert!(declared.0, "declared: {declared:?}");
-    assert_eq!(writer.1, "notes_owner\n", "the writer works as the owner");
+    assert_eq!(
+        writer.1, "team-notes_owner\n",
+        "the writer works as the owner"
+    );
     assert!(made.0, "and makes a table: {made:?}");
     assert_eq!(
-        read.1, "seer kept\n",
+        read.1, "note-seer kept\n",
         "the reader reads it, as itself: {read:?}"
     );
     assert!(!wrote.0, "and may not write it: {wrote:?}");

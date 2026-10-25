@@ -338,27 +338,13 @@ pub(super) fn validate_unit_name(
         }
         .at());
     }
-    let ok = !value.is_empty()
-        && value.len() <= 64
-        && value.chars().next().is_some_and(|c| c.is_ascii_lowercase())
-        && value
-            .chars()
-            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-');
-    if ok {
-        return Ok(());
-    }
-    Err(crate::error::Invalid {
-        path: path.to_owned(),
-        location: at(name),
-        field: field.to_owned(),
-        problem: "not a usable service name".to_owned(),
-        expected: "1 to 64 characters of a-z, 0-9 and hyphen, starting with a letter".to_owned(),
-        found: format!("{value:?}"),
-        remedy: "the name becomes a unit file and a journal identifier, and both have \
-                 opinions about what a name is"
-            .to_owned(),
-    }
-    .at())
+    super::units::named(
+        path,
+        field,
+        name,
+        super::units::NAME,
+        "becomes a unit, a journal identifier and a site's name",
+    )
 }
 
 /// One line of a unit file, and one that stays one line.

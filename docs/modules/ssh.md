@@ -469,7 +469,7 @@ person who brings a key, a deployment account whose key the build makes, and an
 account that exists and is not let in:
 
 ```yaml
-name: office_gateway
+name: office-gateway
 system:
   hostname: gw01
 domain: office.example.com
@@ -520,8 +520,8 @@ firewall:
 The fragment ends with `AllowUsers nick` and `AllowUsers deploy`. The ruleset
 opens 22/tcp on `private` and `admin`, and the derived claims say it is closed
 from `external` and that `archivist` is not let in. The first build writes
-`deploy`'s private key into `office_gateway.atomos.keys/` if the file is called
-`office_gateway.atomos.yaml`, and every later build uses it again.
+`deploy`'s private key into `office-gateway.atomos.keys/` if the file is called
+`office-gateway.atomos.yaml`, and every later build uses it again.
 
 ## See also
 

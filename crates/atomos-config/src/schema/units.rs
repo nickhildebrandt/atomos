@@ -508,6 +508,44 @@ pub fn name_expected(longest: usize) -> String {
     )
 }
 
+/// The longest name of an account: what `useradd` takes.
+pub const ACCOUNT_NAME: usize = 32;
+
+/// Refuse what is not a name by the one grammar, at its field, saying what
+/// the name becomes -- the reason it is held to the grammar there.
+///
+/// # Errors
+///
+/// [`crate::error::ConfigError::Invalid`] at the name.
+pub fn named(
+    path: &str,
+    field: &str,
+    name: &serde_saphyr::Spanned<String>,
+    longest: usize,
+    becomes: &str,
+) -> Result<(), crate::error::ConfigError> {
+    if is_name(&name.value, longest) {
+        return Ok(());
+    }
+    Err(crate::error::Invalid {
+        path: path.to_owned(),
+        location: super::at(name),
+        field: field.to_owned(),
+        problem: "not a name".to_owned(),
+        expected: name_expected(longest),
+        found: if name.value.is_empty() {
+            "an empty string".to_owned()
+        } else {
+            format!("{:?}", name.value)
+        },
+        remedy: format!(
+            "every name the configuration gives is written alike (docs/schema/rules.md#names); \
+             this one {becomes}"
+        ),
+    }
+    .at())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

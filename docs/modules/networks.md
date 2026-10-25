@@ -334,7 +334,7 @@ joins as a fallback — on a machine that says it has a wireless card, without
 which a `wlan` block is refused (Q-096) — and a printer that keeps its address.
 
 ```yaml
-name: branch_gateway
+name: branch-gateway
 system:
   hostname: gw02
 description: Gateway for the Hamburg branch
@@ -365,7 +365,7 @@ networks:
     public: true
     pppoe:
       username: ISP-user-12345
-      password: vault:pppoe_isp
+      password: vault:pppoe-isp
       authentication: chap
 
   - name: fallback
@@ -373,7 +373,7 @@ networks:
     address: dhcp
     wlan:
       ssid: Shop Floor 5GHz
-      passphrase: vault:shop_wifi
+      passphrase: vault:shop-wifi
 
 dns:
   upstream: [9.9.9.9, 149.112.112.112]

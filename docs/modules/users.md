@@ -183,7 +183,7 @@ The minimum: an account with no keys, for a machine somebody uses at its own
 screen.
 
 ```yaml
-name: lobby_kiosk
+name: lobby-kiosk
 system:
   hostname: kiosk01
 users:
@@ -196,7 +196,7 @@ A gateway with an administrator who brings their own key, a colleague whose key
 the build makes, and a service user for a nightly job:
 
 ```yaml
-name: office_gateway
+name: office-gateway
 system:
   hostname: gw01
 networks:

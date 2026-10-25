@@ -14,16 +14,12 @@ use crate::error::{ConfigError, Contradiction};
 use crate::schema::networks::subnet;
 use crate::schema::{Config, Served, at as location};
 
-/// The longest name one label of a DNS name may be (RFC 1035).
-const LABEL: usize = 63;
-
 /// Every check about sites.
 pub(super) fn validate(path: &str, config: &Config) -> Result<(), ConfigError> {
     proxied_says_how_a_port_is_reached(path, config)?;
     a_certificate_is_a_site_s(path, config)?;
     a_site_has_a_domain(path, config)?;
     a_public_certificate_is_asked_for_from_the_internet(path, config)?;
-    a_site_s_name_is_one_label(path, config)?;
     sites_tell_their_networks_apart(path, config)
 }
 
@@ -148,33 +144,6 @@ fn a_site_has_a_domain(path: &str, config: &Config) -> Result<(), ConfigError> {
         remedy: "write `domain:`, the instance's one name, inside and out -- or `proxied: \
                  false` beside the port, for a service that does not speak HTTP"
             .to_owned(),
-    }
-    .at())
-}
-
-/// The site's name is the service's, one label of the name it is served as.
-fn a_site_s_name_is_one_label(path: &str, config: &Config) -> Result<(), ConfigError> {
-    let Some(service) = config
-        .served()
-        .into_iter()
-        .find(|service| service.site() && service.name.value.len() > LABEL)
-    else {
-        return Ok(());
-    };
-    Err(Contradiction {
-        path: path.to_owned(),
-        problem: format!(
-            "{:?} is a site, and its name is {} characters, which no label of a DNS name may be",
-            service.name.value,
-            service.name.value.len()
-        ),
-        primary: Anchor {
-            location: location(service.name),
-            field: service.field("name"),
-            note: format!("served as {}.<domain>", service.name.value),
-        },
-        related: Vec::new(),
-        remedy: format!("a name of at most {LABEL} characters (RFC 1035)"),
     }
     .at())
 }

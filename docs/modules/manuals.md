@@ -100,7 +100,7 @@ A machine with tools somebody will want to read about at the console. Each
 package's pages come with it:
 
 ```yaml
-name: office_gateway
+name: office-gateway
 system:
   hostname: gw01
 packages:

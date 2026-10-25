@@ -335,32 +335,18 @@ pub(super) fn validate(path: &str, tests: &[Test]) -> Result<(), ConfigError> {
 
 /// One test, on its own terms.
 fn one(path: &str, test: &Test) -> Result<(), ConfigError> {
-    let name = &test.name;
-    let fine = !name.value.is_empty()
-        && name.value.len() <= 64
-        && name
-            .value
-            .starts_with(|first: char| first.is_ascii_lowercase())
-        && name
-            .value
-            .bytes()
-            .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-');
-    if !fine {
-        return Err(invalid(
-            path,
-            at(name),
-            "tests.name",
-            "not a name a claim can carry",
-            "1 to 64 characters of a-z, 0-9 and -, a letter first",
-            format!("{:?}", name.value),
-            "its claim is tests:<name>, in every report the test is in",
-        ));
-    }
+    super::units::named(
+        path,
+        "tests.name",
+        &test.name,
+        super::units::NAME,
+        "is its claim's, tests:<name>, in every report the test is in",
+    )?;
     let written = test.kinds().into_iter().flatten().count();
     if written != 1 {
         return Err(invalid(
             path,
-            at(name),
+            at(&test.name),
             "tests",
             if written == 0 {
                 "a test that says no kind"

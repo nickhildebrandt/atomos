@@ -161,7 +161,7 @@ Every field of the `system` block, the domain and the description each become a
 file or a link written through this module:
 
 ```yaml
-name: office_gateway
+name: office-gateway
 description: Gateway for the Berlin office
 domain: office.example.com
 

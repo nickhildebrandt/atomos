@@ -67,6 +67,12 @@ and a grammar that held for some names and not others would be one more thing
 to remember. An account's name follows the same grammar, which is Debian's
 own with the underscore left out.
 
+**What atomos names itself is told apart by its spelling**: its vault
+entries carry an underscore (`ca_root`, `wireguard_<network>`), which no
+name has; its subvolumes begin with `atomos-`, which no subvolume's name may;
+a network's WireGuard interface ends in `-wg`, which no network's name may.
+So nothing the operator names is ever one of atomos's own.
+
 A name is **unique among the things of its kind** — machines, networks and
 sites in a project; apps, containers, pods, pools, users and tests on a
 machine — and **apps, containers and pods share one space**, since each is a

@@ -570,27 +570,13 @@ fn validate_connections(path: &str, connections: &Spanned<Connections>) -> Resul
 }
 
 fn validate_group_name(path: &str, name: &Spanned<String>) -> Result<(), ConfigError> {
-    let value = &name.value;
-    let ok = !value.is_empty()
-        && value.len() <= 32
-        && value.chars().next().is_some_and(|c| c.is_ascii_lowercase())
-        && value
-            .chars()
-            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_');
-    if ok {
-        return Ok(());
-    }
-    Err(crate::error::Invalid {
-        path: path.to_owned(),
-        location: at(name),
-        field: "firewall.groups.name".to_owned(),
-        problem: "not a usable group name".to_owned(),
-        expected: "1 to 32 characters of a-z, 0-9 and underscore, starting with a letter"
-            .to_owned(),
-        found: format!("{value:?}"),
-        remedy: "the name is how a route refers to the group".to_owned(),
-    }
-    .at())
+    super::units::named(
+        path,
+        "firewall.groups.name",
+        name,
+        super::units::NAME,
+        "is how a route refers to the group, and names its sets in the ruleset",
+    )
 }
 
 fn validate_address(path: &str, ip: &Spanned<String>) -> Result<(), ConfigError> {

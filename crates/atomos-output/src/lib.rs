@@ -147,7 +147,7 @@ impl Output {
     }
 
     /// A route, under a title that says what the command does to what:
-    /// `Build office_gateway`.
+    /// `Build office-gateway`.
     #[must_use]
     pub fn route(&self, title: impl Into<String>) -> Route {
         Route::new(self.clone(), title.into())

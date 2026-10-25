@@ -115,24 +115,15 @@ pub(super) fn validate(path: &str, block: &Spanned<Postgres>) -> Result<(), Conf
     for name in &names {
         let value = &name.value;
         // The owner's name is the database's and `_owner`, which PostgreSQL
-        // takes at 63 bytes too.
-        let fine = (1..=57).contains(&value.len())
-            && value.starts_with(|first: char| first.is_ascii_lowercase())
-            && value
-                .bytes()
-                .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'_');
-        if !fine {
-            return Err(invalid(
-                path,
-                at(name),
-                "postgres.databases.name",
-                "not a name PostgreSQL takes as it is written",
-                "1 to 57 characters of a-z, 0-9 and _, a letter first",
-                format!("{value:?}"),
-                "a name a client writes without quotes, and whose owner's, with _owner, \
-                 still fits",
-            ));
-        }
+        // takes at 63 bytes too -- and an underscore, which no name has, so
+        // that it is never another role's.
+        super::units::named(
+            path,
+            "postgres.databases.name",
+            name,
+            super::units::NAME - "_owner".len(),
+            "is the database's, and with _owner its owner's role's",
+        )?;
         if ITS_OWN.contains(&value.as_str()) {
             return Err(invalid(
                 path,

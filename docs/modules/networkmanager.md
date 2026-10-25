@@ -268,7 +268,7 @@ networks:
     public: true
     pppoe:
       username: ISP-user-12345
-      password: vault:pppoe_isp
+      password: vault:pppoe-isp
 
 dns:
   upstream: [9.9.9.9, 149.112.112.112]

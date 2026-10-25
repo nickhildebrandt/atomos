@@ -304,7 +304,7 @@ A gateway with two networks it runs and one it joins. chrony allows
 `private` and `guest` and not on `external`.
 
 ```yaml
-name: office_gateway
+name: office-gateway
 system:
   hostname: gw01
 

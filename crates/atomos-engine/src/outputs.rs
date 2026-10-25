@@ -418,7 +418,7 @@ vm:
         };
         let opening = format!(
             "{TWO_POOLS}networks:\n  - name: wan\n    role: consumer\n    address: pppoe\n    \
-             pppoe:\n      username: isp\n      password: vault:pppoe_isp\n\
+             pppoe:\n      username: isp\n      password: vault:pppoe-isp\n\
              vault:\n  unlock: hypervisor\n"
         );
         assert!(holds(&opening, 0));

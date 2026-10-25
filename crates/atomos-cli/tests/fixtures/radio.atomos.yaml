@@ -21,7 +21,7 @@ networks:
     port: 3c:22:fb:5a:10:01
     wlan:
       ssid: Shop Floor
-      passphrase: vault:shop_wifi
+      passphrase: vault:shop-wifi
 
 drivers: [wifi, audio]
 

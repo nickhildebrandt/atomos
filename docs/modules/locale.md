@@ -123,7 +123,7 @@ name: gw
 A machine for German speakers:
 
 ```yaml
-name: office_gateway
+name: office-gateway
 system:
   hostname: gw01
   timezone: Europe/Berlin

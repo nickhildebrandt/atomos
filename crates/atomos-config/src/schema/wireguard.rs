@@ -175,25 +175,13 @@ pub(super) fn validate(path: &str, accesses: &[WireGuard]) -> Result<(), ConfigE
 
 /// A peer's name, address and key, each as it can be used.
 fn validate_peer(path: &str, peer: &Peer) -> Result<(), ConfigError> {
-    let name = &peer.name.value;
-    let named = !name.is_empty()
-        && name.len() <= 32
-        && name.starts_with(|c: char| c.is_ascii_lowercase())
-        && name
-            .bytes()
-            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-');
-    if !named {
-        return Err(invalid(
-            path,
-            at(&peer.name),
-            "wireguard.peers.name",
-            "not a name a file can carry",
-            "1 to 32 of a-z, 0-9 and -, starting with a letter",
-            format!("{name:?}"),
-            "the name is part of the files the build writes for the device; \
-             branch-office, say",
-        ));
-    }
+    super::units::named(
+        path,
+        "wireguard.peers.name",
+        &peer.name,
+        super::units::NAME,
+        "names the files the build writes for the device; branch-office, say",
+    )?;
     if super::networks::parse_octets(&peer.address.value).is_none() {
         return Err(invalid(
             path,

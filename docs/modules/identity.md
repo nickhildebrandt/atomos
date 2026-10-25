@@ -16,7 +16,7 @@ reach this module, and what it does with each is decided here:
 
 | Field | Type | Default | Required | Meaning |
 | --- | --- | --- | --- | --- |
-| `name` | string | — | yes | Identifies the build. 1 to 64 characters of `a-z`, `0-9` and `_`, because it reaches `os-release` and the cache chain unquoted. Written as `IMAGE_ID=<name>` |
+| `name` | a [name](../schema/rules.md#names) | — | yes | Identifies the build; it reaches `os-release` and the cache chain unquoted. Written as `IMAGE_ID=<name>` |
 | `description` | string | none | no | Free text for a human reader, on one line. Written as `PRETTY_NAME="<description>"`, in place of the distribution's, with `\`, `"`, `$` and the backtick escaped. Absent, the distribution's `PRETTY_NAME` stays |
 | `target` | `installation` \| `network_boot` \| `vm` | `installation` | no | How the image reaches its machine. Written as one word to `/etc/atomos/target` |
 
@@ -151,7 +151,7 @@ name: gw
 An image fetched by the firmware on every boot, with a name a person can read:
 
 ```yaml
-name: lobby_kiosk
+name: lobby-kiosk
 system:
   hostname: kiosk01
 description: Display in the entrance hall, booted over the network

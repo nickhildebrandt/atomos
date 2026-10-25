@@ -53,7 +53,7 @@ fn the_worked_example_parses() {
     // documentation is wrong and CI should say so.
     let source = include_str!("../../../examples/office-gateway.atomos.yaml");
     let config = parse("examples/office-gateway.atomos.yaml", source).expect("example must parse");
-    assert_eq!(config.name.value, "office_gateway");
+    assert_eq!(config.name.value, "office-gateway");
     let system = config.system.expect("the example declares a system block");
     assert_eq!(system.hostname.as_ref().expect("hostname").value, "gw01");
     assert_eq!(system.timezone_or_default(), "Europe/Berlin");
@@ -69,7 +69,7 @@ fn the_network_booted_example_parses_and_is_the_other_end_of_the_range() {
     // rules that *only* apply to a network-booted system do.
     let source = include_str!("../../../examples/kiosk.atomos.yaml");
     let config = parse("examples/kiosk.atomos.yaml", source).expect("example must parse");
-    assert_eq!(config.name.value, "lobby_kiosk");
+    assert_eq!(config.name.value, "lobby-kiosk");
     assert_eq!(
         config.target.expect("the example declares a target").value,
         Target::NetworkBoot
@@ -304,7 +304,9 @@ fn build_names_that_cannot_work_are_rejected() {
         ("", "empty"),
         ("Office", "uppercase"),
         ("office gateway", "a space"),
-        ("office-gateway", "hyphen"),
+        ("office_gateway", "underscore"),
+        ("gateway-", "a hyphen last"),
+        ("1gateway", "a digit first"),
         ("\u{c4}", "non-ascii"), // written escaped: the source stays ASCII (§1)
         ("a.b", "dot"),
     ] {
@@ -320,18 +322,18 @@ fn build_names_that_cannot_work_are_rejected() {
 fn a_build_name_at_the_length_limit_is_accepted_and_one_over_is_not() {
     // With a hostname of its own: a name that long would not be one, and the
     // limit tested here is the build name's.
-    let at_limit = "a".repeat(64);
+    let at_limit = "a".repeat(63);
     parse(
         "t.yaml",
         &format!("name: {at_limit}\nsystem:\n  hostname: gw\n"),
     )
-    .expect("64 is allowed");
-    let over = "a".repeat(65);
+    .expect("63 is allowed");
+    let over = "a".repeat(64);
     let Err(ConfigError::Invalid(invalid)) = parse(
         "t.yaml",
         &format!("name: {over}\nsystem:\n  hostname: gw\n"),
     ) else {
-        panic!("65 is not");
+        panic!("64 is not");
     };
     assert_eq!(invalid.field, "name");
 }
@@ -404,26 +406,11 @@ fn a_description_escaped_for_os_release_reads_back_as_it_was_written() {
 // --- hostname ----------------------------------------------------------
 
 #[test]
-fn a_name_that_would_be_an_invalid_hostname_needs_one_of_its_own() {
-    // With no system.hostname the build name is the hostname, and a name may
-    // carry an underscore that a hostname may not. Refused rather than
-    // changed: picking office-gateway or officegateway would be a guess (§6a).
-    let ConfigError::Invalid(invalid) =
-        parse("t.yaml", "name: office_gateway\n").expect_err("refused")
-    else {
-        panic!("expected a validation error");
-    };
-    assert_eq!(invalid.field, "name");
-    assert!(
-        invalid.remedy.contains("system.hostname"),
-        "{}",
-        invalid.remedy
-    );
-    parse(
-        "t.yaml",
-        "name: office_gateway\nsystem:\n  hostname: gw01\n",
-    )
-    .expect("with a hostname of its own, the name may keep its underscore");
+fn a_name_is_a_host_name_by_its_grammar() {
+    // With no system.hostname the build name is the hostname: the one grammar
+    // every name follows is a host name's, so none needs changing to be one.
+    let config = parse("t.yaml", "name: office-gateway\n").expect("a name is a host name");
+    assert_eq!(config.hostname_or_default(), "office-gateway");
 }
 
 #[test]
@@ -570,7 +557,7 @@ fn a_validation_error_names_the_line_it_came_from() {
     // §6: the location is carried, not reconstructed. The bad value sits on
     // line 4, and that is what the reader must be pointed at.
     let source = indoc! {"
-        name: test_build
+        name: test-build
         system:
           hostname: -nope
     "};
@@ -1194,7 +1181,17 @@ fn a_tree_never_replaces_what_atomos_writes() {
 fn network_names_that_cannot_be_interface_aliases_are_rejected() {
     // The name becomes an interface alias and a firewall chain name, and both
     // have opinions about length and character set.
-    for bad in ["Private", "2lan", "lan-guest", "", &"n".repeat(16), "lan.1"] {
+    for bad in [
+        "Private",
+        "2lan",
+        "lan_guest",
+        "lan-",
+        "",
+        &"n".repeat(16),
+        "lan.1",
+        // The name another network's WireGuard interface takes.
+        "lan-wg",
+    ] {
         let invalid = expect_invalid(&format!(
             "networks:\n  - name: {bad:?}\n    role: consumer\n    address: dhcp\n"
         ));
@@ -1230,7 +1227,7 @@ fn the_three_ways_of_having_an_address_are_accepted() {
         // and a reference to the password -- one without the other is refused.
         (
             "pppoe",
-            "    pppoe:\n      username: ISP-user\n      password: vault:pppoe_isp\n\
+            "    pppoe:\n      username: ISP-user\n      password: vault:pppoe-isp\n\
              vault:\n  unlock: passphrase\n",
         ),
         ("10.0.0.2/8", ""),
@@ -1671,7 +1668,7 @@ fn a_passphrase_written_out_is_refused_and_never_repeated() {
 
     let lenient = format!(
         "{}vault:\n  unlock: passphrase\n",
-        source.replace("hunter2", "vault:office_wifi")
+        source.replace("hunter2", "vault:office-wifi")
     );
     let config = parse("t.yaml", &lenient).expect("a reference is fine");
     let passphrase = &config.networks[0]
@@ -1680,7 +1677,7 @@ fn a_passphrase_written_out_is_refused_and_never_repeated() {
         .expect("wlan")
         .passphrase
         .value;
-    assert_eq!(format!("{passphrase:?}"), "VaultRef(\"vault:office_wifi\")");
+    assert_eq!(format!("{passphrase:?}"), "VaultRef(\"vault:office-wifi\")");
 }
 
 #[test]
@@ -1736,7 +1733,7 @@ fn a_vault_reference_names_what_the_vault_can_keep() {
             invalid.problem
         );
     }
-    for good in ["vault:wifi-psk", "vault:wifi_psk2"] {
+    for good in ["vault:wifi-psk", "vault:wifi-psk2"] {
         let source = with_preamble(&format!(
             "networks:\n  - name: office\n    role: consumer\n    address: dhcp\n    wlan:\n      ssid: Net\n      passphrase: {good:?}\ndrivers: [wifi]\nvault:\n  unlock: passphrase\n"
         ));
@@ -1753,15 +1750,15 @@ fn a_vault_reference_keeps_its_entry_name() {
             address: dhcp
             wlan:
               ssid: OfficeNet
-              passphrase: vault:office_wifi
+              passphrase: vault:office-wifi
         drivers: [wifi]
         vault:
           unlock: passphrase
     "});
     let config = parse("t.yaml", &source).expect("should parse");
     let wlan = config.networks[0].wlan.as_ref().expect("wlan");
-    assert_eq!(wlan.passphrase.value.entry(), "office_wifi");
-    assert_eq!(wlan.passphrase.value.to_string(), "vault:office_wifi");
+    assert_eq!(wlan.passphrase.value.entry(), "office-wifi");
+    assert_eq!(wlan.passphrase.value.to_string(), "vault:office-wifi");
 }
 
 // --- firewall, the new fields ------------------------------------------
@@ -2388,9 +2385,9 @@ fn every_secret_a_configuration_names_is_collected_in_one_place() {
     // is the same failure as a field added without an expectation.
     let source = with_preamble(
         "networks:\n  - name: wan\n    role: consumer\n    address: pppoe\n    \
-         pppoe:\n      username: ISP-user\n      password: vault:pppoe_isp\n  \
+         pppoe:\n      username: ISP-user\n      password: vault:pppoe-isp\n  \
          - name: office\n    role: consumer\n    address: dhcp\n    \
-         wlan:\n      ssid: Office 5GHz\n      passphrase: vault:office_wifi\n\
+         wlan:\n      ssid: Office 5GHz\n      passphrase: vault:office-wifi\n\
          drivers: [wifi]\nvault:\n  unlock: passphrase\n",
     );
     let config = parse("t.yaml", &source).expect("it parses");
@@ -2403,8 +2400,8 @@ fn every_secret_a_configuration_names_is_collected_in_one_place() {
     assert_eq!(
         named,
         [
-            ("networks.pppoe.password", "pppoe_isp"),
-            ("networks.wlan.passphrase", "office_wifi"),
+            ("networks.pppoe.password", "pppoe-isp"),
+            ("networks.wlan.passphrase", "office-wifi"),
         ]
     );
     assert!(
@@ -3219,7 +3216,7 @@ fn a_bond_is_named_once_and_bundles_sockets() {
         (
             "bonds:\n  - name: Trunk\n    ports: [a4:bb:6d:00:1f:01, a4:bb:6d:00:1f:02]\n",
             "bonds.name",
-            "not a usable bond name",
+            "not a name",
         ),
         (
             "bonds:\n  - name: trunk\n    ports: [a4:bb:6d:00:1f:01, a4:bb:6d:00:1f:02]\n  - \
@@ -3297,8 +3294,8 @@ fn peer_with(field: &str, value: &str) -> String {
 #[test]
 fn a_wireguard_peer_is_a_name_an_address_and_a_public_key_or_generate() {
     for (field, value, said) in [
-        ("name", "Nick Phone", "not a name a file can carry"),
-        ("name", "9phone", "not a name a file can carry"),
+        ("name", "Sensor Hall", "not a name"),
+        ("name", "9phone", "not a name"),
         ("address", "10.99.0", "not an IPv4 address"),
         (
             "key",
@@ -3918,7 +3915,7 @@ fn a_database_is_named_as_postgresql_takes_a_name_and_once() {
     let block = |databases: &str| format!("postgres:\n  databases:\n{databases}");
     parse(
         "test.yaml",
-        &with_preamble(&block("    - name: wiki\n    - name: shop_2\n")),
+        &with_preamble(&block("    - name: wiki\n    - name: shop-2\n")),
     )
     .expect("two databases, as the page writes them");
     // Fifty-eight letters: and `_owner` makes sixty-four, past the
@@ -4086,10 +4083,19 @@ fn a_group_is_named_as_a_route_can_refer_to_it() {
         ))
     };
     let field = Some("firewall.groups.name".to_owned());
-    for refused in ["", "1abc", "Abc", "a-b", "a.b", "a b", &"a".repeat(33)] {
+    for refused in [
+        "",
+        "1abc",
+        "Abc",
+        "a_b",
+        "a-",
+        "a.b",
+        "a b",
+        &"a".repeat(64),
+    ] {
         assert_eq!(refused_field(&group(refused)), field, "{refused:?}");
     }
-    for named in ["a", "a_1", "printers", &"a".repeat(32)] {
+    for named in ["a", "a-1", "printers", &"a".repeat(63)] {
         assert_ne!(refused_field(&group(named)), field, "{named:?}");
     }
 }

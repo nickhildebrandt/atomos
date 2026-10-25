@@ -219,10 +219,12 @@ pub(crate) fn bindings(settings: &Settings) -> Result<(), Error> {
 /// twice because this crate depends on nothing (Q-054), and
 /// `the_names_settings_take_are_the_names_an_image_gives` keeps them one rule.
 fn named_by_an_image(value: &str, longest: usize) -> bool {
-    let mut chars = value.chars();
-    chars.next().is_some_and(|c| c.is_ascii_lowercase())
-        && value.len() <= longest
-        && chars.all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_')
+    value.len() <= longest
+        && value.starts_with(|first: char| first.is_ascii_lowercase())
+        && !value.ends_with('-')
+        && value
+            .bytes()
+            .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-')
 }
 
 /// Free text the machine reports and a terminal can show.
@@ -315,7 +317,8 @@ fn bonds(settings: &Settings) -> Result<(), Error> {
             return Err(Error::Unusable {
                 field: "bonds.name",
                 value: bond.name.clone(),
-                expected: "1 to 15 characters of a-z, 0-9 and underscore, starting with a letter",
+                expected: "a name: lowercase letters, digits and hyphens, a letter first and no \
+                           hyphen last, 15 characters at most",
             });
         }
         if !names.insert(bond.name.as_str()) {
@@ -375,8 +378,8 @@ fn networks(settings: &Settings) -> Result<(), Error> {
             return Err(Error::Unusable {
                 field: "networks.name",
                 value: wiring.name.clone(),
-                expected: "the name the image gave the network: 1 to 15 characters of a-z, \
-                           0-9 and underscore, starting with a letter",
+                expected: "the name the image gave the network: lowercase letters, digits and \
+                           hyphens, a letter first and no hyphen last, 15 characters at most",
             });
         }
         if settings.bond(&wiring.port).is_none() {
@@ -465,12 +468,12 @@ fn storage(settings: &Settings) -> Result<(), Error> {
     let mut disks: BTreeMap<&str, &str> = BTreeMap::new();
 
     for pool in &settings.storage {
-        if !named_by_an_image(&pool.pool, 32) {
+        if !named_by_an_image(&pool.pool, 63) {
             return Err(Error::Unusable {
                 field: "storage.pool",
                 value: pool.pool.clone(),
-                expected: "the name the image gave the pool: 1 to 32 characters of a-z, 0-9 \
-                           and underscore, starting with a letter",
+                expected: "the name the image gave the pool: lowercase letters, digits and \
+                           hyphens, a letter first and no hyphen last, 63 characters at most",
             });
         }
         if !pools.insert(pool.pool.as_str()) {

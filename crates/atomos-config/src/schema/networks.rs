@@ -197,8 +197,8 @@ pub fn pppoe_vlan(network: &str) -> String {
 
 /// The name of the `WireGuard` interface beside a network with a wire, which
 /// an access's peers are on (Q-132): the network's name and `-wg`, shortened
-/// as the kernel's fifteen characters require. A dash, which no network's
-/// name has, so that it is never another network's; two networks whose names
+/// as the kernel's fifteen characters require. No network's name ends in
+/// it, so that it is never another network's; two networks whose names
 /// shorten alike are refused by the check.
 #[must_use]
 pub fn beside_the_wire(network: &str) -> String {
@@ -304,30 +304,31 @@ pub(super) fn validate(
     Ok(())
 }
 
-/// Logical names are lowercase words. The restriction is not cosmetic: the
-/// name becomes an interface alias and a firewall chain name, and both have
-/// opinions about length and character set.
+/// A name by the one grammar, at most fifteen characters: it becomes an
+/// interface's alias, which the kernel holds to fifteen. Not one ending in
+/// `-wg`, which is the name another network's `WireGuard` interface takes
+/// ([`beside_the_wire`]).
 fn validate_name(path: &str, name: &Spanned<String>) -> Result<(), ConfigError> {
-    let value = &name.value;
-    let ok = !value.is_empty()
-        && value.len() <= 15
-        && value.chars().next().is_some_and(|c| c.is_ascii_lowercase())
-        && value
-            .chars()
-            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_');
-    if ok {
+    super::units::named(
+        path,
+        "networks.name",
+        name,
+        super::units::NETWORK_NAME,
+        "becomes an interface's name; name the network by what it is -- private, \
+         external, guests -- not by the socket it will end up on",
+    )?;
+    if !name.value.ends_with("-wg") {
         return Ok(());
     }
     Err(crate::error::Invalid {
         path: path.to_owned(),
         location: at(name),
         field: "networks.name".to_owned(),
-        problem: "not a usable network name".to_owned(),
-        expected: "1 to 15 characters of a-z, 0-9 and underscore, starting with a letter"
-            .to_owned(),
-        found: format!("{value:?}"),
-        remedy: "name the network by what it is -- private, external, guest -- not by the \
-                 socket it will end up on"
+        problem: "the name a network's WireGuard interface takes".to_owned(),
+        expected: "a name that does not end in -wg".to_owned(),
+        found: format!("{:?}", name.value),
+        remedy: "the WireGuard devices beside a network's wire are on an interface of the \
+                 network's name and -wg; name this network without it"
             .to_owned(),
     }
     .at())

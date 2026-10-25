@@ -366,7 +366,7 @@ The smallest machine that is served: one network it runs, names and no
 addresses, and the two resolvers it forwards to.
 
 ```yaml
-name: names_only
+name: names-only
 system:
   hostname: names
 networks:
@@ -386,7 +386,7 @@ A gateway with two networks it runs, a subdomain on one, a printer that keeps
 its address and an uplink it only joins:
 
 ```yaml
-name: office_gateway
+name: office-gateway
 system:
   hostname: gw01
 domain: office.example.com

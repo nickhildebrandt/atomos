@@ -89,23 +89,13 @@ in `system.hostname`. Together they are two answers to one question, and the
 check step refuses the pair, naming both lines:
 
 ```yaml refused system.hostname
-name: office_gateway
+name: office-gateway
 domain: office.example.com
 system:
   hostname: gw01.other.test
 ```
 
 Write `hostname: gw01` and let `domain` say the rest.
-
-**A build name with an underscore needs a hostname of its own.** The build
-`name` may contain `_`; a hostname may not (RFC 1123). With no
-`system.hostname`, the name is the hostname, so such a name is refused rather
-than changed on the way — `office-gateway` and `officegateway` are both
-plausible, and picking one would be a guess (§6a). Write `system.hostname`:
-
-```yaml refused name
-name: office_gateway
-```
 
 **Copying `/etc/hostname` or `/etc/hosts` in with `files`.** Refused: two
 writers for one file, and which one survives would depend on the order of the
@@ -124,7 +114,7 @@ A machine with a name of its own under the instance's domain. `hostname` says
 `gw01`, `hostname -f` says `gw01.office.example.com`:
 
 ```yaml
-name: office_gateway
+name: office-gateway
 domain: office.example.com
 system:
   hostname: gw01

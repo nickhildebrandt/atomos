@@ -134,7 +134,7 @@ packages:
 A router's operator tools, and a few things for whoever sits at its console:
 
 ```yaml
-name: office_gateway
+name: office-gateway
 system:
   hostname: gw01
 description: Gateway for the Berlin office

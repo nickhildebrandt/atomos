@@ -424,7 +424,7 @@ fn declared(databases: &[&str], connectors: &[(&str, &str, bool)]) -> String {
         } else {
             let _ = write!(
                 out,
-                "\\connect {database}\n\
+                "\\connect \"{database}\"\n\
                  GRANT USAGE ON SCHEMA public TO \"{role}\";\n\
                  GRANT SELECT ON ALL TABLES IN SCHEMA public TO \"{role}\";\n\
                  ALTER DEFAULT PRIVILEGES FOR ROLE \"{owner}\" IN SCHEMA public GRANT SELECT ON \

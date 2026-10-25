@@ -21,7 +21,7 @@ described [at the end](#how-it-speaks).
 it is then the one `*.atomos.yaml` in the working directory. None there, or
 several, is said with what was found, and the command asks for a name --
 `atomos validate`, `atomos build`, `atomos test`, and every `atomos vault`
-verb, whose entry then comes first: `atomos vault set pppoe_isp`.
+verb, whose entry then comes first: `atomos vault set pppoe-isp`.
 
 ## `atomos init [directory]`
 
@@ -129,7 +129,7 @@ Validate examples/office-gateway.atomos.yaml · 6 steps
  ✓ [6/6] Derive build plan
 ┌─ Configuration valid ────────────────────────────────────────────────────────────────────────────┐
 │ File          examples/office-gateway.atomos.yaml                                                │
-│ Name          office_gateway                                                                     │
+│ Name          office-gateway                                                                     │
 │ Description   Gateway and app host for the Berlin office                                         │
 │ Packages      3                                                                                  │
 │ Users         1                                                                                  │
@@ -249,16 +249,16 @@ Create vault examples/office-gateway.atomos.vault · 2 steps
 │ Entries  none yet                                                                                │
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘
 
-$ atomos vault set examples/office-gateway.atomos.yaml pppoe_isp
+$ atomos vault set examples/office-gateway.atomos.yaml pppoe-isp
 the vault's passphrase:
-the secret for "pppoe_isp":
-Store pppoe_isp in examples/office-gateway.atomos.vault · 3 steps
+the secret for "pppoe-isp":
+Store pppoe-isp in examples/office-gateway.atomos.vault · 3 steps
  ✓ [1/3] Open the vault (Argon2id)                                                             1.7 s
- ✓ [2/3] Store entry pppoe_isp                                                                 0.0 s
+ ✓ [2/3] Store entry pppoe-isp                                                                 0.0 s
  ✓ [3/3] Seal and write the vault                                                              0.0 s
 ┌─ Entry stored ───────────────────────────────────────────────────────────────────────────────────┐
 │ Vault    examples/office-gateway.atomos.vault                                                    │
-│ Entry    pppoe_isp                                                                               │
+│ Entry    pppoe-isp                                                                               │
 │ Entries  1                                                                                       │
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘
 
@@ -268,7 +268,7 @@ List examples/office-gateway.atomos.vault · 1 step
 ┌─ Vault examples/office-gateway.atomos.vault ─────────────────────────────────────────────────────┐
 │ Entries  1                                                                                       │
 ├─ Names ──────────────────────────────────────────────────────────────────────────────────────────┤
-│ pppoe_isp                                                                                        │
+│ pppoe-isp                                                                                        │
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -393,7 +393,7 @@ Build examples/office-gateway.atomos.yaml · 43 steps
  ✓ [25/43] Harden kernel settings, and enable IP forwarding                                    0.0 s
  ✓ [26/43] Configure the journal: on the pool system, 90 days                                  0.0 s
  ✓ [27/43] Set hostname: gw01                                                                  0.0 s
- ✓ [28/43] Write OS identification: office_gateway                                             0.0 s
+ ✓ [28/43] Write OS identification: office-gateway                                             0.0 s
  ✓ [29/43] Configure DHCP and DNS for network private                                          0.0 s
  ✓ [30/43] Install service unit: intranet                                                      0.0 s
  ✓ [31/43] Allow SSH login: nick                                                               0.0 s

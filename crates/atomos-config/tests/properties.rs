@@ -76,7 +76,7 @@ proptest! {
 fn networks() -> impl Strategy<Value = (Vec<(String, &'static str, String, u16)>, usize)> {
     proptest::collection::vec(
         (
-            "[a-z][a-z0-9_]{0,8}",
+            "[a-z]([a-z0-9-]{0,7}[a-z0-9])?",
             prop_oneof![Just("provider"), Just("consumer")],
             prop_oneof![
                 Just("dhcp".to_owned()),
@@ -122,7 +122,7 @@ fn plausible_source() -> impl Strategy<Value = String> {
 
     let users = proptest::collection::vec(
         (
-            "[a-z_][a-z0-9_-]{0,12}",
+            "[a-z]([a-z0-9-]{0,11}[a-z0-9])?",
             proptest::option::of("[a-z/]{0,12}"),
         ),
         0..3,
@@ -138,10 +138,8 @@ fn plausible_source() -> impl Strategy<Value = String> {
     );
 
     (
-        // No underscore: a build name with one needs `system.hostname` beside
-        // it, a pairing the hostname tests own, and generating the unpaired
-        // half here would only exercise the rejection.
-        "[a-z][a-z0-9]{0,12}",
+        // A name by the one grammar, which is a host name's too.
+        "[a-z]([a-z0-9-]{0,11}[a-z0-9])?",
         proptest::option::of("[a-z][a-z0-9]{0,8}(\\.[a-z][a-z0-9]{0,8}){1,2}"),
         system,
         networks,

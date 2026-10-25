@@ -207,7 +207,7 @@ fn networks_that_do_not_overlap_are_accepted() {
             address: pppoe
             pppoe:
               username: ISP-user
-              password: vault:pppoe_isp
+              password: vault:pppoe-isp
         dns:
           upstream: [9.9.9.9, 149.112.112.112]
         vault:
@@ -423,7 +423,7 @@ fn a_coherent_file_is_accepted() {
             address: pppoe
             pppoe:
               username: ISP-user
-              password: vault:pppoe_isp
+              password: vault:pppoe-isp
         ssh:
           reachable_from: [private]
           users:
@@ -1079,7 +1079,7 @@ const LAN_AND_UPLINK: &str = indoc! {"
         address: pppoe
         pppoe:
           username: ISP-user
-          password: vault:pppoe_isp
+          password: vault:pppoe-isp
     dns:
       upstream: [9.9.9.9, 149.112.112.112]
     vault:
@@ -1109,11 +1109,11 @@ fn two_networks_on_one_vlan_are_refused() {
 fn only_one_network_can_be_the_public_one() {
     let c = expect_contradiction(&nets(indoc! {"
         networks:
-          - name: wan_a
+          - name: wan-a
             role: consumer
             address: dhcp
             public: true
-          - name: wan_b
+          - name: wan-b
             role: consumer
             address: dhcp
             public: true
@@ -1286,7 +1286,7 @@ fn being_a_wireless_access_point_is_refused_rather_than_ignored() {
             address: 192.168.10.1/24
             wlan:
               ssid: OfficeNet
-              passphrase: vault:office_wifi
+              passphrase: vault:office-wifi
         dns:
           upstream: [9.9.9.9, 149.112.112.112]
         vault:
@@ -1305,7 +1305,7 @@ fn joining_a_wireless_network_is_accepted() {
             address: dhcp
             wlan:
               ssid: OfficeNet
-              passphrase: vault:office_wifi
+              passphrase: vault:office-wifi
         vault:
           unlock: passphrase
     "}));
@@ -1323,7 +1323,7 @@ fn a_wireless_network_needs_the_machine_to_say_it_has_a_wireless_card() {
             address: dhcp
             wlan:
               ssid: OfficeNet
-              passphrase: vault:office_wifi
+              passphrase: vault:office-wifi
         vault:
           unlock: passphrase
     "};
@@ -1796,7 +1796,7 @@ fn a_full_router_configuration_is_accepted() {
             address: pppoe
             pppoe:
               username: ISP-user
-              password: vault:pppoe_isp
+              password: vault:pppoe-isp
             public: true
         firewall:
           groups:
@@ -2337,7 +2337,8 @@ fn proxied_without_a_port_is_refused() {
 
 #[test]
 fn a_site_s_name_is_one_label_of_the_name_it_is_served_as() {
-    // 64 characters are a service's name and no label's (RFC 1035).
+    // Every name is one label at most (RFC 1035), which is what a site's
+    // name has to be: 64 characters are refused as a name, site or not.
     let named = |length: usize| {
         site(SITED).replacen(
             "name: metrics",
@@ -2345,15 +2346,9 @@ fn a_site_s_name_is_one_label_of_the_name_it_is_served_as() {
             1,
         )
     };
-    let c = expect_contradiction(&named(64));
-    assert_eq!(c.primary.field, "apps.name");
-    assert!(c.problem.contains("64 characters"), "{}", c.problem);
+    let refused = expect_invalid(&named(64));
+    assert_eq!(refused.field, "apps.name");
     accepts(&named(63));
-    // Not a site, not a label: the service keeps its longer name.
-    accepts(&format!(
-        "{}    proxied: false\n",
-        svc(SITED).replacen("name: metrics", &format!("name: m{}", "e".repeat(63)), 1)
-    ));
 }
 
 /// Two sites, `wiki` reached from `private` and `office`, and `books` from
@@ -2664,7 +2659,7 @@ fn saying_who_is_logging_in_without_dialling_is_refused_too() {
             address: dhcp
             pppoe:
               username: ISP-user
-              password: vault:pppoe_isp
+              password: vault:pppoe-isp
         vault:
           unlock: passphrase
     "});
@@ -2684,7 +2679,7 @@ fn a_pppoe_connection_with_its_credentials_is_accepted() {
             vlan: 7
             pppoe:
               username: ISP-user-12345
-              password: vault:pppoe_isp
+              password: vault:pppoe-isp
               authentication: ms_chap_v2
         vault:
           unlock: passphrase
@@ -3358,18 +3353,21 @@ fn a_kiosk_waits_for_a_declared_service() {
 #[test]
 fn a_device_a_session_runs_over_is_named_apart_from_every_network() {
     // Q-112: the port and the VLAN device of a PPPoE session have names of
-    // their own, and a name is one device's.
-    let source = "name: gw\nnetworks:\n  - name: lab\n    role: consumer\n    address: \
-                  pppoe\n    pppoe:\n      username: isp\n      password: vault:isp\n    \
-                  public: true\n    vlan: 7\n  - name: lab_vlan\n    role: consumer\n    \
-                  address: dhcp\nvault:\n  unlock: passphrase\n";
+    // their own, and a name is one device's. No network's name has the
+    // underscore they end in; two sessions whose names are cut alike to fit
+    // the kernel's fifteen characters would still share one.
+    let source = "name: gw\nnetworks:\n  - name: uplink-office-a\n    role: consumer\n    \
+                  address: pppoe\n    pppoe:\n      username: isp\n      password: vault:isp\n    \
+                  public: true\n  - name: uplink-office-b\n    role: consumer\n    address: \
+                  pppoe\n    pppoe:\n      username: isp\n      password: vault:isp\n\
+                  vault:\n  unlock: passphrase\n";
     let error = atomos_config::parse("gw.yaml", source).expect_err("one name, two devices");
     let said = error.to_string();
     assert!(
-        said.contains("the PPPoE session \"lab\" runs over \"lab_vlan\""),
+        said.contains("the PPPoE session \"uplink-office-b\" runs over \"uplink-off_port\""),
         "{said}"
     );
-    atomos_config::parse("gw.yaml", &source.replace("lab_vlan", "lab_guests"))
+    atomos_config::parse("gw.yaml", &source.replace("uplink-office-b", "branch"))
         .expect("named apart");
 }
 
@@ -3422,7 +3420,7 @@ fn accounts_that_join_each_other_s_groups_are_refused() {
 fn dialled(rest: &str) -> String {
     format!(
         "name: gw\nnetworks:\n  - name: wan\n    role: consumer\n    address: pppoe\n    \
-         pppoe:\n      username: isp\n      password: vault:pppoe_isp\n{rest}"
+         pppoe:\n      username: isp\n      password: vault:pppoe-isp\n{rest}"
     )
 }
 
@@ -3488,7 +3486,8 @@ fn a_host_key_kept_needs_the_way_its_vault_opens() {
 #[test]
 fn the_runtime_vault_s_subvolume_is_one_no_configuration_can_declare() {
     // The keyring's subvolume is named so that no pool's own can be called the
-    // same: a hyphen, which a configuration's subvolume name has not.
+    // same: `atomos-`, which a configuration's subvolume name may not begin
+    // with -- and every other subvolume of atomos's own begins with it too.
     let name = atomos_config::schema::vault::RUNTIME_SUBVOLUME;
     let refused = expect_invalid(&pool(&format!(
         "- name: data\n  disks: 1\n  enforce_integrity: false\n  subvolumes:\n    \
@@ -3496,10 +3495,17 @@ fn the_runtime_vault_s_subvolume_is_one_no_configuration_can_declare() {
     )));
     assert_eq!(refused.field, "storage.pools.subvolumes.name");
     assert!(
-        refused.problem.contains("not a usable subvolume name"),
+        refused.problem.contains("atomos keeps for its own"),
         "{}",
         refused.problem
     );
+    for own in [
+        atomos_config::schema::journal::SUBVOLUME,
+        atomos_config::schema::sites::SUBVOLUME,
+        atomos_config::schema::postgres::SUBVOLUME,
+    ] {
+        assert!(own.starts_with("atomos-"), "{own}");
+    }
 }
 
 #[test]
@@ -3529,7 +3535,7 @@ fn a_virtual_machine_s_first_pool_makes_room_for_the_journal_and_the_runtime_vau
         "at most 15: of the 16 the pool is made with, the journal's is atomos's"
     );
     let dialled = "networks:\n  - name: wan\n    role: consumer\n    address: pppoe\n    \
-                   pppoe:\n      username: isp\n      password: vault:pppoe_isp\n\
+                   pppoe:\n      username: isp\n      password: vault:pppoe-isp\n\
                    vault:\n  unlock: hypervisor\n";
     accepts(&machine(14, dialled));
     let refused = expect_invalid(&machine(15, dialled));
@@ -3804,7 +3810,7 @@ fn two_tunnels_beside_wires_are_two_interfaces() {
         "{one:?}"
     );
     assert_eq!(one.related.len(), 1, "both accesses named");
-    accepts(&alike("headquarters", "branch_office"));
+    accepts(&alike("headquarters", "branch-office"));
 
     // A wire no access joins has no tunnel beside it, alike or not.
     accepts(&alike("headquarters1", "vpn").replace(

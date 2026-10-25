@@ -138,7 +138,7 @@ impl Shared {
 }
 
 impl Route {
-    /// A route with nothing on it yet, under a title: `Build office_gateway`.
+    /// A route with nothing on it yet, under a title: `Build office-gateway`.
     pub(crate) fn new(output: Output, title: String) -> Self {
         let shared = Arc::new(Shared {
             title,

@@ -1722,7 +1722,7 @@ fn a_machine_joins_its_wlan_through_an_access_point_the_test_stands_for() {
             "vault".as_ref(),
             "set".as_ref(),
             named,
-            "shop_wifi".as_ref(),
+            "shop-wifi".as_ref(),
         ],
         &[PASSPHRASE, "the shop floor's passphrase"],
     );

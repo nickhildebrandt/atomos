@@ -527,13 +527,6 @@ impl Config {
         if let Some(description) = &self.description {
             validate_description(path, description)?;
         }
-        if self
-            .system
-            .as_ref()
-            .is_none_or(|system| system.hostname.is_none())
-        {
-            name_as_hostname(path, &self.name)?;
-        }
         if let Some(system) = &self.system {
             system.validate(path)?;
         }
@@ -640,57 +633,17 @@ fn validate_description(path: &str, description: &Spanned<String>) -> Result<(),
     .at())
 }
 
-/// With no `system.hostname`, the build name is the hostname — so it has to be
-/// one. A name may carry an underscore and a hostname may not (RFC 1123), and
-/// changing it on the way would be a guess nobody wrote down (§6a).
-fn name_as_hostname(path: &str, name: &Spanned<String>) -> Result<(), ConfigError> {
-    let value = &name.value;
-    if !value.contains('_') && value.len() <= 63 {
-        return Ok(());
-    }
-    Err(crate::error::Invalid {
-        path: path.to_owned(),
-        location: at(name),
-        field: "name".to_owned(),
-        problem: "becomes the hostname, and is not one".to_owned(),
-        expected: "a hostname: letters, digits and hyphens, at most 63 characters (RFC 1123)"
-            .to_owned(),
-        found: format!("{value:?}"),
-        remedy: "write `system.hostname`, which the name is only the default for -- or give the \
-                 build a name without an underscore"
-            .to_owned(),
-    }
-    .at())
-}
-
-/// The build name reaches `os-release` and the cache chain, so it is restricted
-/// to what both can carry without quoting.
+/// The machine's name, by the one grammar: it reaches `os-release`, the
+/// cache's chain, and the host name where `system.hostname` says none.
 fn validate_name(path: &str, name: &Spanned<String>) -> Result<(), ConfigError> {
-    let value = &name.value;
-    let ok = !value.is_empty()
-        && value.len() <= 64
-        && value
-            .chars()
-            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_');
-    if ok {
-        return Ok(());
-    }
-    Err(crate::error::Invalid {
-        path: path.to_owned(),
-        location: at(name),
-        field: "name".to_owned(),
-        problem: "not a usable build name".to_owned(),
-        expected: "1 to 64 characters of a-z, 0-9 and underscore".to_owned(),
-        found: if value.is_empty() {
-            "an empty string".to_owned()
-        } else {
-            format!("{value:?}")
-        },
-        remedy: "the name reaches os-release and the cache chain, so it cannot contain spaces, \
-                 uppercase or punctuation"
-            .to_owned(),
-    }
-    .at())
+    units::named(
+        path,
+        "name",
+        name,
+        units::NAME,
+        "reaches os-release and the cache, and is the host name unless system.hostname says \
+         another",
+    )
 }
 
 /// A fully qualified domain name: dot-separated labels, at most 253 characters.

@@ -225,37 +225,40 @@ pub(super) fn validate(path: &str, storage: &Storage) -> Result<(), ConfigError>
 /// length limit of 255 -- kept much shorter here so it stays readable in
 /// `lsblk` output.
 fn validate_pool_name(path: &str, name: &Spanned<String>) -> Result<(), ConfigError> {
-    if is_identifier(&name.value, 32) {
-        return Ok(());
-    }
-    Err(crate::error::Invalid {
-        path: path.to_owned(),
-        location: at(name),
-        field: "storage.pools.name".to_owned(),
-        problem: "not a usable pool name".to_owned(),
-        expected: "1 to 32 characters of a-z, 0-9 and underscore, starting with a letter"
-            .to_owned(),
-        found: format!("{:?}", name.value),
-        remedy: "the name becomes the filesystem label and appears in lsblk; name the pool by \
-                 what it holds"
-            .to_owned(),
-    }
-    .at())
+    super::units::named(
+        path,
+        "storage.pools.name",
+        name,
+        super::units::NAME,
+        "becomes the filesystem's label, in lsblk; name the pool by what it holds",
+    )
 }
 
+/// A name by the one grammar, and none of atomos's own: the journal, Caddy,
+/// PostgreSQL and the vault's runtime half keep subvolumes named `atomos-`
+/// on the first pool.
 fn validate_subvolume_name(path: &str, name: &Spanned<String>) -> Result<(), ConfigError> {
-    if is_identifier(&name.value, 64) {
+    super::units::named(
+        path,
+        "storage.pools.subvolumes.name",
+        name,
+        super::units::NAME,
+        "appears in the mount source as subvol=<name>",
+    )?;
+    if !name.value.starts_with("atomos-") {
         return Ok(());
     }
     Err(crate::error::Invalid {
         path: path.to_owned(),
         location: at(name),
         field: "storage.pools.subvolumes.name".to_owned(),
-        problem: "not a usable subvolume name".to_owned(),
-        expected: "1 to 64 characters of a-z, 0-9 and underscore, starting with a letter"
-            .to_owned(),
+        problem: "a name atomos keeps for its own subvolumes".to_owned(),
+        expected: "a name that does not begin with atomos-".to_owned(),
         found: format!("{:?}", name.value),
-        remedy: "the name appears in the mount source as subvol=<name>".to_owned(),
+        remedy: "atomos keeps the journal, Caddy's store, PostgreSQL's data and the vault's \
+                 runtime half in subvolumes named atomos- on the first pool; name this one by \
+                 what it holds"
+            .to_owned(),
     }
     .at())
 }
@@ -283,11 +286,4 @@ fn validate_disk_count(path: &str, pool: &Pool) -> Result<(), ConfigError> {
             .to_owned(),
     }
     .at())
-}
-
-fn is_identifier(value: &str, max: usize) -> bool {
-    let mut chars = value.chars();
-    chars.next().is_some_and(|c| c.is_ascii_lowercase())
-        && value.len() <= max
-        && chars.all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_')
 }

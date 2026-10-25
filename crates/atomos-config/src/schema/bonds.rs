@@ -132,21 +132,13 @@ pub(super) fn validate(path: &str, bonds: &[Bond]) -> Result<(), ConfigError> {
     let mut seen: Vec<&str> = Vec::new();
     for bond in bonds {
         let name = &bond.name.value;
-        let usable = name.len() <= 15
-            && name.chars().next().is_some_and(|c| c.is_ascii_lowercase())
-            && name
-                .chars()
-                .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_');
-        if !usable {
-            return Err(invalid(
-                path,
-                &bond.name,
-                "bonds.name",
-                "not a usable bond name",
-                "1 to 15 characters of a-z, 0-9 and underscore, starting with a letter",
-                "a network's `port` names the bond by it, as it names a network by its name",
-            ));
-        }
+        super::units::named(
+            path,
+            "bonds.name",
+            &bond.name,
+            super::units::NETWORK_NAME,
+            "becomes an interface's name, and a network's `port` names the bond by it",
+        )?;
         if seen.contains(&name.as_str()) {
             return Err(invalid(
                 path,

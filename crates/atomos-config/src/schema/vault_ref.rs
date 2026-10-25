@@ -21,7 +21,7 @@ use super::at;
 use crate::error::ConfigError;
 
 /// The longest entry name the vault keeps.
-const LONGEST: usize = 64;
+const LONGEST: usize = super::units::NAME;
 
 /// The name of a vault entry.
 ///
@@ -73,7 +73,7 @@ pub(crate) fn validate(
             location: at(reference),
             field: field.to_owned(),
             problem: problem.to_owned(),
-            expected: "vault:<entry>, such as vault:wifi_passphrase".to_owned(),
+            expected: "vault:<entry>, such as vault:wifi-passphrase".to_owned(),
             found,
             remedy: remedy.to_owned(),
         }
@@ -88,21 +88,18 @@ pub(crate) fn validate(
              of the file -- and out of its history, if the file is in version control",
         );
     };
-    // The vault's own rule for a name, so that what `atomos vault set` keeps is
-    // what a reference can name.
-    let usable = !entry.is_empty()
-        && entry.len() <= LONGEST
-        && entry
-            .chars()
-            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_' || c == '-');
+    // A name as every name is written. The vault holds underscores too, for
+    // the entries atomos keeps itself -- `ca_root`, `wireguard_<network>` --
+    // which no reference can then name by mistake.
+    let usable = super::units::is_name(entry, LONGEST);
     if usable {
         return Ok(());
     }
     refuse(
         "not a usable entry name",
         format!("{entry:?}"),
-        "an entry name is 1 to 64 characters of a-z, 0-9, underscore and hyphen, as the vault \
-         keeps it",
+        "an entry is named as everything is (docs/schema/rules.md#names): lowercase letters, \
+         digits and hyphens, a letter first, as the vault keeps it",
     )
 }
 

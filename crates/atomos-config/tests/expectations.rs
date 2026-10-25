@@ -319,7 +319,7 @@ const COHERENT: &str = indoc! {"
         address: pppoe
         pppoe:
           username: ISP-user
-          password: vault:pppoe_isp
+          password: vault:pppoe-isp
     ssh:
       reachable_from: [private]
       users:
@@ -1371,7 +1371,7 @@ fn no_ssh_block_claims_the_port_is_shut_on_every_network() {
             address: pppoe
             pppoe:
               username: ISP-user
-              password: vault:pppoe_isp
+              password: vault:pppoe-isp
         dns:
           upstream: [9.9.9.9, 149.112.112.112]
         vault:
@@ -1574,7 +1574,7 @@ fn a_network_is_claimed_up_with_its_address_or_a_lease() {
             address: pppoe
             pppoe:
               username: ISP-user
-              password: vault:pppoe_isp
+              password: vault:pppoe-isp
         dns:
           upstream: [9.9.9.9, 149.112.112.112]
         vault:
@@ -1835,7 +1835,7 @@ fn every_ordered_pair_of_networks_is_claimed_one_way_or_the_other() {
             address: pppoe
             pppoe:
               username: ISP-user
-              password: vault:pppoe_isp
+              password: vault:pppoe-isp
         firewall:
           routes:
             - from: private
@@ -1878,7 +1878,7 @@ fn a_pair_with_no_rule_is_claimed_from_the_default() {
             address: pppoe
             pppoe:
               username: ISP-user
-              password: vault:pppoe_isp
+              password: vault:pppoe-isp
         dns:
           upstream: [9.9.9.9, 149.112.112.112]
         vault:
@@ -2003,7 +2003,7 @@ fn the_public_network_is_claimed_to_carry_the_default_route() {
             address: pppoe
             pppoe:
               username: ISP-user
-              password: vault:pppoe_isp
+              password: vault:pppoe-isp
             public: true
         dns:
           upstream: [9.9.9.9, 149.112.112.112]
@@ -2035,7 +2035,7 @@ fn a_wlan_claims_its_ssid_and_that_the_secret_did_not_leak() {
             address: dhcp
             wlan:
               ssid: 'Cafe:Gu\\est'
-              passphrase: vault:office_wifi
+              passphrase: vault:office-wifi
         vault:
           unlock: passphrase
     "}));
@@ -2102,7 +2102,7 @@ fn a_wlan_named_as_the_breaker_names_one_is_broken_by_another_name() {
             address: dhcp
             wlan:
               ssid: atomos-broken
-              passphrase: vault:office_wifi
+              passphrase: vault:office-wifi
         vault:
           unlock: passphrase
     "}));
@@ -2155,7 +2155,7 @@ const NARROWED: &str = indoc! {"
             address: pppoe
             pppoe:
               username: ISP-user
-              password: vault:pppoe_isp
+              password: vault:pppoe-isp
         firewall:
           groups:
             - name: printers
@@ -2588,7 +2588,7 @@ fn a_group_without_a_rate_or_a_mac_claims_neither() {
             address: pppoe
             pppoe:
               username: ISP-user
-              password: vault:pppoe_isp
+              password: vault:pppoe-isp
         firewall:
           groups:
             - name: printers
@@ -2633,7 +2633,7 @@ fn the_resolver_follows_the_matrix_in_both_directions() {
             address: pppoe
             pppoe:
               username: ISP-user
-              password: vault:pppoe_isp
+              password: vault:pppoe-isp
         firewall:
           routes:
             - from: guest
@@ -2710,7 +2710,7 @@ fn dhcp_is_only_claimed_where_it_serves() {
             address: pppoe
             pppoe:
               username: ISP-user
-              password: vault:pppoe_isp
+              password: vault:pppoe-isp
         dns:
           upstream: [9.9.9.9, 149.112.112.112]
         vault:
@@ -2742,7 +2742,7 @@ fn a_client_may_carry_its_own_limit() {
             address: pppoe
             pppoe:
               username: ISP-user
-              password: vault:pppoe_isp
+              password: vault:pppoe-isp
         firewall:
           groups:
             - name: printers
@@ -4118,7 +4118,7 @@ fn a_pppoe_connection_claims_its_account_and_that_it_holds_no_password() {
             vlan: 7
             pppoe:
               username: ISP-user-12345
-              password: vault:pppoe_isp
+              password: vault:pppoe-isp
         vault:
           unlock: passphrase
     "}));
@@ -4145,7 +4145,7 @@ fn a_pppoe_connection_claims_its_account_and_that_it_holds_no_password() {
             address: pppoe
             pppoe:
               username: 'user:1@isp'
-              password: vault:pppoe_isp
+              password: vault:pppoe-isp
         vault:
           unlock: passphrase
     "}));
@@ -5045,7 +5045,7 @@ fn a_network_s_secret_is_claimed_given_by_the_vault_where_it_opens_at_boot() {
             address: dhcp
             wlan:
               ssid: Office
-              passphrase: vault:office_wifi
+              passphrase: vault:office-wifi
         vault:
           unlock: passphrase
     "}));
@@ -6774,7 +6774,7 @@ fn a_limit_whose_name_nftables_would_refuse_keeps_its_beginning_and_a_digest() {
     // group and its address.
     assert_eq!(fnv1a("a"), 0xaf63_dc4c_8601_ec8c, "the published vector");
     let groups: Vec<String> = (10..22)
-        .map(|number| format!("a_group_whose_name_is_long_{number}"))
+        .map(|number| format!("a-group-whose-name-is-long-{number}"))
         .collect();
     let mut source = "name: gw\nnetworks:\n  - name: private\n    role: provider\n    vlan: \
                       80\n    address: 192.168.10.1/24\n  - name: external\n    role: \
@@ -6820,6 +6820,6 @@ fn a_limit_whose_name_nftables_would_refuse_keeps_its_beginning_and_a_digest() {
     );
     assert_eq!(
         needle("firewall:member_rate_counts/"),
-        "limit name \"client.a_group_whose_name_is_long_10.192.168.10.10.egress\" drop"
+        "limit name \"client.a-group-whose-name-is-long-10.192.168.10.10.egress\" drop"
     );
 }
