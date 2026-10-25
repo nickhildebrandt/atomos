@@ -1,8 +1,8 @@
 # time-without-nts
 
 **The clock is kept over plain NTP, which anybody on the path can answer.** ·
-Category: security · Acknowledgeable: Yes, with a reason — [acknowledging a
-warning](README.md#acknowledging-a-warning).
+Category: security · Acknowledgeable: Yes, with a reason, and a build error until it is — [settings
+that weaken the machine](README.md#settings-that-weaken-the-machine).
 
 ## What it says
 

@@ -834,6 +834,9 @@ vm:
   pools:
     - pool: data
       size: 4GiB
+acknowledge:
+  - warning: pool-without-integrity
+    because: the hypervisor keeps the virtual disk on redundant storage
 ```
 
 Debian's server serves them through its socket, `/run/postgresql`, and no
@@ -875,6 +878,9 @@ vm:
   pools:
     - pool: data
       size: 4GiB
+acknowledge:
+  - warning: pool-without-integrity
+    because: the hypervisor keeps the virtual disk on redundant storage
 ```
 
 A writer works as the database's owner; one that says `access: read` reads
@@ -956,6 +962,9 @@ vm:
   pools:
     - pool: data
       size: 4GiB
+acknowledge:
+  - warning: pool-without-integrity
+    because: the hypervisor keeps the virtual disk on redundant storage
 ```
 
 Its name is then no account the machine has already, and not `postgres`; two

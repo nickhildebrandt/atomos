@@ -694,6 +694,14 @@ The owner's rule (2026-10-18):
 - A warning may be acknowledged by its identifier, and only with a reason
   beside it in the configuration, a field that is required. A hard error can
   never be acknowledged (Q-225).
+- **A setting that weakens security is a build error until it is
+  acknowledged** (the owner's rule 3.1, 2026-10-25): its catalogue entry says
+  it weakens, and `validate` and `build` refuse it at its line, naming the
+  acknowledgement that lets it build. Every module's weakening setting is one —
+  `enforce_integrity: false`, NTS or DNSSEC off, a container that writes its
+  root, a desktop's home without a pool — and a new one is added to the
+  catalogue as weakening, not as a warning. What cannot work stays a hard
+  error and is never acknowledgeable.
 - A warning without an entry, or an entry no code raises, is a defect.
 
 **Enforcement:** a `Warning` is made from a catalogue entry or not at all

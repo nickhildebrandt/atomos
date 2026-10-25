@@ -330,6 +330,9 @@ const FACTORS: &[Factor] = &[
                      mount: /srv\n"
                         .into(),
                 );
+                d.acknowledge.push(
+                    "  - warning: pool-without-integrity\n    because: the pool of a test\n".into(),
+                );
             }),
             ("two disks", |d| {
                 d.top.push(
@@ -376,6 +379,9 @@ const FACTORS: &[Factor] = &[
             ("unchecked", |d| {
                 d.top
                     .push("dns:\n  upstream: [9.9.9.9, 149.112.112.112]\n  dnssec: false\n".into());
+                d.acknowledge.push(
+                    "  - warning: dns-without-dnssec\n    because: the names of a test\n".into(),
+                );
             }),
         ],
     },

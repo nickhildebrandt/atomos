@@ -1,7 +1,8 @@
 # root-over-ssh
 
 **Root may log in over SSH, by key.** · Category: security · Acknowledgeable:
-Yes, with a reason — [acknowledging a warning](README.md#acknowledging-a-warning).
+Yes, with a reason, and a build error until it is — [settings that weaken the
+machine](README.md#settings-that-weaken-the-machine).
 
 ## What it says
 

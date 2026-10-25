@@ -1,8 +1,8 @@
 # service-on-the-internet
 
 **A service's own port is reachable from the internet.** · Category: security
-· Acknowledgeable: Yes, with a reason — [acknowledging a
-warning](README.md#acknowledging-a-warning).
+· Acknowledgeable: Yes, with a reason, and a build error until it is — [settings
+that weaken the machine](README.md#settings-that-weaken-the-machine).
 
 ## What it says
 

@@ -1,8 +1,8 @@
 # dns-without-dnssec
 
 **Names are passed on without their signatures checked.** · Category:
-security · Acknowledgeable: Yes, with a reason — [acknowledging a
-warning](README.md#acknowledging-a-warning).
+security · Acknowledgeable: Yes, with a reason, and a build error until it is — [settings
+that weaken the machine](README.md#settings-that-weaken-the-machine).
 
 ## What it says
 

@@ -6,8 +6,9 @@
 //! are read by tests that boot machines, which only the slower tiers run; a
 //! fixture that a change to the schema left behind would be found there, an
 //! hour later, as a machine that never built. Here it is found in a second,
-//! by its file and line. What is checked is syntax and coherence, as
-//! `atomos validate` checks them short of the files on the disk.
+//! by its file and line. What is checked is syntax, coherence and the
+//! settings that weaken a machine acknowledged, as `atomos validate` checks
+//! them short of the files on the disk.
 
 use std::path::{Path, PathBuf};
 
@@ -58,6 +59,7 @@ fn every_configuration_the_repository_keeps_passes_the_check() {
                 .display()
                 .to_string();
             atomos_config::parse(&shown, &source)
+                .and_then(|config| atomos_config::warnings::weakening(&shown, &config))
                 .err()
                 .map(|error| error.to_string())
         })

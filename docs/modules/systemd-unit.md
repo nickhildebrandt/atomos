@@ -386,6 +386,9 @@ storage:
       enforce_integrity: false
       subvolumes:
         - name: metrics
+acknowledge:
+  - warning: pool-without-integrity
+    because: its one disk is backed up every night, and that copy is the repair
 ```
 
 ### Refused

@@ -33,6 +33,7 @@ pub fn derive(config: &Config) -> Vec<Warning> {
             ));
         }
     }
+    out.extend(pools_without_integrity(config));
     out.extend(on_the_internet(config));
     out.extend(root_over_ssh(config));
     out.extend(not_kept(config));
@@ -55,47 +56,7 @@ pub fn derive(config: &Config) -> Vec<Warning> {
             ));
         }
     }
-    // Answers passed on unchecked, which the configuration has to say in
-    // so many words too (Q-151, Q-220).
-    if let Some(dnssec) = config
-        .dns
-        .as_ref()
-        .and_then(|dns| dns.value.dnssec.as_ref())
-        .filter(|dnssec| !dnssec.value)
-    {
-        out.push(Warning::new(
-            &warnings::DNS_WITHOUT_DNSSEC,
-            format!(
-                "this machine passes every answer on without checking its signatures \
-                 (dns.dnssec, line {}): a forged address reaches it and every client it \
-                 serves as the true one would",
-                dnssec.defined.line()
-            ),
-        ));
-    }
-    // The clock over plain NTP, which the configuration has to say in so
-    // many words (Q-150, Q-220): every build that does is told what it costs.
-    if let Some(time) = &config.time
-        && let Some(nts) = &time.value.nts
-        && !nts.value
-    {
-        let servers: Vec<&str> = time
-            .value
-            .servers
-            .iter()
-            .map(|server| server.value.as_str())
-            .collect();
-        out.push(Warning::new(
-            &warnings::TIME_WITHOUT_NTS,
-            format!(
-                "this machine keeps its clock from {} over plain NTP (time.nts, line {}): \
-                 anybody on the path between it and them can set it, and with it decide which \
-                 certificates are valid and in which order its log was written",
-                servers.join(", "),
-                nts.defined.line()
-            ),
-        ));
-    }
+    out.extend(unproved(config));
     // Two names that lead to one id (Q-125): the second by name is given
     // another, and keeps it only while the first is there.
     for (name, own, given, holder) in crate::accounts::displaced(&config.users) {
@@ -181,6 +142,87 @@ fn not_kept(config: &Config) -> Vec<Warning> {
         .collect()
 }
 
+/// Names and time taken without proof of who gave them, which the
+/// configuration has to say in so many words (Q-150, Q-151, Q-220).
+fn unproved(config: &Config) -> Vec<Warning> {
+    let mut out = Vec::new();
+    // Answers passed on unchecked, which the configuration has to say in
+    // so many words too (Q-151, Q-220).
+    if let Some(dnssec) = config
+        .dns
+        .as_ref()
+        .and_then(|dns| dns.value.dnssec.as_ref())
+        .filter(|dnssec| !dnssec.value)
+    {
+        out.push(
+            Warning::new(
+                &warnings::DNS_WITHOUT_DNSSEC,
+                format!(
+                    "this machine passes every answer on without checking its signatures \
+                 (dns.dnssec, line {}): a forged address reaches it and every client it \
+                 serves as the true one would",
+                    dnssec.defined.line()
+                ),
+            )
+            .at("dns.dnssec", crate::schema::at(dnssec)),
+        );
+    }
+    // The clock over plain NTP, which the configuration has to say in so
+    // many words (Q-150, Q-220): every build that does is told what it costs.
+    if let Some(time) = &config.time
+        && let Some(nts) = &time.value.nts
+        && !nts.value
+    {
+        let servers: Vec<&str> = time
+            .value
+            .servers
+            .iter()
+            .map(|server| server.value.as_str())
+            .collect();
+        out.push(
+            Warning::new(
+                &warnings::TIME_WITHOUT_NTS,
+                format!(
+                    "this machine keeps its clock from {} over plain NTP (time.nts, line {}): \
+                 anybody on the path between it and them can set it, and with it decide which \
+                 certificates are valid and in which order its log was written",
+                    servers.join(", "),
+                    nts.defined.line()
+                ),
+            )
+            .at("time.nts", crate::schema::at(nts)),
+        );
+    }
+    out
+}
+
+/// A pool that finds its checksum errors and does not repair them (§12):
+/// what a second good copy would have mended is lost.
+fn pools_without_integrity(config: &Config) -> Vec<Warning> {
+    config
+        .storage
+        .iter()
+        .flat_map(|storage| &storage.pools)
+        .filter(|pool| !pool.enforce_integrity.value)
+        .map(|pool| {
+            Warning::new(
+                &warnings::POOL_WITHOUT_INTEGRITY,
+                format!(
+                    "the pool {:?} finds its checksum errors and does not repair them \
+                     (storage.pools.enforce_integrity, line {}): a block that rots on its disk \
+                     is read as an error, and what it held is gone unless a backup has it",
+                    pool.name.value,
+                    pool.enforce_integrity.defined.line()
+                ),
+            )
+            .at(
+                "storage.pools.enforce_integrity",
+                crate::schema::at(&pool.enforce_integrity),
+            )
+        })
+        .collect()
+}
+
 /// Root logging in over SSH (Q-178): allowed, by key alone, and said, as
 /// CIS 5.1.20 has it off -- whoever holds the key holds the whole machine,
 /// and the journal names no account of a person's for what was done.
@@ -192,15 +234,18 @@ fn root_over_ssh(config: &Config) -> Option<Warning> {
         .value
         .iter()
         .find(|granted| granted.name.value == "root")?;
-    Some(Warning::new(
-        &warnings::ROOT_OVER_SSH,
-        format!(
-            "root may log in over SSH (ssh.users, line {}), by the key the build made for it: \
+    Some(
+        Warning::new(
+            &warnings::ROOT_OVER_SSH,
+            format!(
+                "root may log in over SSH (ssh.users, line {}), by the key the build made for it: \
              whoever holds that key holds the whole machine, with no account of a person's in \
              the journal for what was done -- an account of one's own and sudo say who it was",
-            root.name.defined.line()
-        ),
-    ))
+                root.name.defined.line()
+            ),
+        )
+        .at("ssh.users.name", crate::schema::at(&root.name)),
+    )
 }
 
 /// What the internet reaches besides `WireGuard` (Q-132): the user's own,
@@ -230,15 +275,18 @@ fn on_the_internet(config: &Config) -> Vec<Warning> {
                 ),
             ),
         };
-        out.push(Warning::new(
-            entry,
-            format!(
-                "{what} ({}, line {}): everybody can try it, and every flaw in it is one the \
-                 internet finds",
-                service.exposure_field(),
-                exposed.defined.line()
-            ),
-        ));
+        out.push(
+            Warning::new(
+                entry,
+                format!(
+                    "{what} ({}, line {}): everybody can try it, and every flaw in it is one the \
+                     internet finds",
+                    service.exposure_field(),
+                    exposed.defined.line()
+                ),
+            )
+            .at(service.exposure_field(), crate::schema::at(exposed)),
+        );
     }
     out
 }

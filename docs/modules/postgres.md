@@ -240,6 +240,9 @@ vm:
   pools:
     - pool: data
       size: 4GiB
+acknowledge:
+  - warning: pool-without-integrity
+    because: the hypervisor keeps the virtual disk on redundant storage
 ```
 
 ## See also

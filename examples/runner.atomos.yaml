@@ -23,6 +23,10 @@ vm:
     - pool: data
       size: 2GiB
 
+acknowledge:
+  - warning: pool-without-integrity
+    because: the hypervisor keeps the virtual disk on redundant storage
+
 # The disk in every format a hypervisor takes (Q-085): qcow2 for QEMU and
 # Proxmox, vmdk for VMware and VirtualBox, vhd for Hyper-V and Azure, and the
 # raw disk, which every one of them imports. One system, written four times.

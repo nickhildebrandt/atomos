@@ -45,6 +45,18 @@ raises is a warning of its own,
 [`acknowledged-but-not-raised`](acknowledged-but-not-raised.md). An error is
 never a warning, and cannot be acknowledged.
 
+## Settings that weaken the machine
+
+Some warnings say that a setting makes the machine weaker than it would be
+without it: names passed on without their signatures checked, a clock over
+plain NTP, root over SSH, a service's own port on the internet, a pool that
+does not repair what it finds. Each is a **build error until the
+configuration acknowledges it**, with its reason (round 15, rule 3.1):
+`atomos validate` and `atomos build` refuse it at the setting's line, saying
+the acknowledgement that lets it build. Acknowledged, it is said with its
+reason at every build, as every acknowledged warning is. They are marked
+*required* in the catalogue below.
+
 ## The catalogue
 
 | Identifier | Category | What it warns of | Acknowledgeable |
@@ -53,10 +65,11 @@ never a warning, and cannot be acknowledged.
 | [`internal-certificate`](internal-certificate.md) | security | A site is served with a certificate of the internal CA | yes |
 | [`caa-missing`](caa-missing.md) | security | No CAA record says who may issue a site's certificate | yes |
 | [`public-site`](public-site.md) | security | A site is reachable from the internet | yes |
-| [`service-on-the-internet`](service-on-the-internet.md) | security | A service's own port is reachable from the internet | yes |
-| [`root-over-ssh`](root-over-ssh.md) | security | Root may log in over SSH, by key | yes |
-| [`dns-without-dnssec`](dns-without-dnssec.md) | security | Names are passed on without their signatures checked | yes |
-| [`time-without-nts`](time-without-nts.md) | security | The clock is kept over plain NTP, which anybody on the path can answer | yes |
+| [`service-on-the-internet`](service-on-the-internet.md) | security | A service's own port is reachable from the internet | yes, required |
+| [`pool-without-integrity`](pool-without-integrity.md) | security | A pool finds its checksum errors and does not repair them | yes, required |
+| [`root-over-ssh`](root-over-ssh.md) | security | Root may log in over SSH, by key | yes, required |
+| [`dns-without-dnssec`](dns-without-dnssec.md) | security | Names are passed on without their signatures checked | yes, required |
+| [`time-without-nts`](time-without-nts.md) | security | The clock is kept over plain NTP, which anybody on the path can answer | yes, required |
 | [`archive-not-asked`](archive-not-asked.md) | security | The archive could not be asked: security updates since may be missing | no |
 | [`archive-never-answered`](archive-never-answered.md) | security | The archive has never answered on this machine | no |
 | [`packages-not-checked`](packages-not-checked.md) | security | Packages from the cache were not checked against the archive | no |

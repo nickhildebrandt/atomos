@@ -2692,7 +2692,8 @@ const GATEWAY_WIREGUARD: &str = "  - name: wiki\n    description: The private ne
      key: AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\n\nvm:\n  pools:\n    - pool: data\n      size: 1GiB\n\n\
      storage:\n  pools:\n    - name: data\n      disks: 1\n      enforce_integrity: false\n      \
      subvolumes:\n        - name: srv\n          mount: /srv\n\nacknowledge:\n  - warning: \
-     public-site\n    because: the internet it is reached from is the test's prober\n";
+     public-site\n    because: the internet it is reached from is the test's prober\n  - \
+     warning: pool-without-integrity\n    because: the test's disk is thrown away after it\n";
 
 /// The gateway with its site and its `WireGuard` access, written into `at`
 /// with its vault made as an operator makes it -- its internal CA too -- and

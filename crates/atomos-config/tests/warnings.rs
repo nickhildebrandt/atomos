@@ -152,3 +152,68 @@ fn databases_are_warned_of_where_no_pool_keeps_them() {
     );
     assert_eq!(warned(&pooled), Vec::<String>::new());
 }
+
+#[test]
+fn a_setting_that_weakens_the_machine_builds_only_acknowledged() {
+    // Rule 3.1 of round 15: each of these is a build error at its setting
+    // until the configuration acknowledges it, with a reason.
+    let lan = "networks:\n  - name: lan\n    role: provider\n    vlan: 10\n    address: \
+               192.168.10.1/24\n  - name: wan\n    role: consumer\n    address: dhcp\n    public: \
+               true\n";
+    for (id, body, field, line) in [
+        (
+            "pool-without-integrity",
+            "storage:\n  pools:\n    - name: data\n      disks: 1\n      enforce_integrity: \
+             false\n      subvolumes:\n        - name: srv\n          mount: /srv\n"
+                .to_owned(),
+            "storage.pools.enforce_integrity",
+            6,
+        ),
+        (
+            "dns-without-dnssec",
+            format!("{lan}dns:\n  upstream: [9.9.9.9, 149.112.112.112]\n  dnssec: false\n"),
+            "dns.dnssec",
+            13,
+        ),
+        (
+            "time-without-nts",
+            "time:\n  servers: [time.example.net]\n  nts: false\n".to_owned(),
+            "time.nts",
+            4,
+        ),
+        (
+            "root-over-ssh",
+            format!(
+                "{lan}dns:\n  upstream: [9.9.9.9, 149.112.112.112]\nssh:\n  reachable_from: \
+                 [lan]\n  users:\n    - name: root\n      keys: [generate]\n"
+            ),
+            "ssh.users.name",
+            16,
+        ),
+        (
+            "service-on-the-internet",
+            format!(
+                "{lan}dns:\n  upstream: [9.9.9.9, 149.112.112.112]\napps:\n  - name: game\n    \
+                 description: A game server\n    command: [/usr/bin/game]\n    isolated: false\n    \
+                 port: 27015\n    proxied: false\n    reachable_from: [lan]\nexposure:\n  apps: \
+                 [game]\n"
+            ),
+            "exposure.apps",
+            22,
+        ),
+    ] {
+        let source = format!("name: gw\n{body}");
+        let config = parse("gw.yaml", &source).unwrap_or_else(|error| panic!("{id}: {error}"));
+        let Err(ConfigError::Invalid(refused)) = warnings::weakening("gw.yaml", &config) else {
+            panic!("{id} builds unacknowledged");
+        };
+        assert_eq!(refused.field, field, "{id}");
+        assert_eq!(refused.location.line, line, "{id}");
+        assert!(refused.expected.contains(id), "{id}: {}", refused.expected);
+        let acknowledged = format!(
+            "{source}acknowledge:\n  - warning: {id}\n    because: this machine is right anyway\n"
+        );
+        let config = parse("gw.yaml", &acknowledged).expect("acknowledged");
+        warnings::weakening("gw.yaml", &config).unwrap_or_else(|error| panic!("{id}: {error}"));
+    }
+}

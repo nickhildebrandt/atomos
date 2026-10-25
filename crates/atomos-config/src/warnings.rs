@@ -59,15 +59,22 @@ pub struct Entry {
     /// Whether a configuration may acknowledge it: what the configuration
     /// decides, never what is about one build's machine.
     pub acknowledgeable: bool,
+    /// Whether it says a setting weakens the machine: then it is a build
+    /// error until the configuration acknowledges it, with a reason (round
+    /// 15, rule 3.1).
+    pub weakens: bool,
 }
 
-/// One warning raised: its entry, and what it says this time.
+/// One warning raised: its entry, what it says this time, and the setting
+/// that raised it where it is one.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Warning {
     /// The entry it is.
     pub entry: &'static Entry,
     /// What it says, about what.
     pub text: String,
+    /// The field that raised it, and where it was written.
+    pub at: Option<(String, crate::error::Location)>,
 }
 
 impl Warning {
@@ -77,6 +84,16 @@ impl Warning {
         Self {
             entry,
             text: text.into(),
+            at: None,
+        }
+    }
+
+    /// The same, raised by `field` where it was written.
+    #[must_use]
+    pub fn at(self, field: impl Into<String>, location: crate::error::Location) -> Self {
+        Self {
+            at: Some((field.into(), location)),
+            ..self
         }
     }
 
@@ -89,7 +106,7 @@ impl Warning {
 
 /// An entry, declared once: its constant, and its line in [`CATALOGUE`].
 macro_rules! entries {
-    ($($(#[$doc:meta])* $name:ident = $id:literal, $category:ident, $acknowledgeable:literal, $title:literal;)+) => {
+    ($($(#[$doc:meta])* $name:ident = $id:literal, $category:ident, $acknowledgeable:literal, $weakens:literal, $title:literal;)+) => {
         $(
             $(#[$doc])*
             pub static $name: Entry = Entry {
@@ -97,6 +114,7 @@ macro_rules! entries {
                 category: Category::$category,
                 title: $title,
                 acknowledgeable: $acknowledgeable,
+                weakens: $weakens,
             };
         )+
 
@@ -108,106 +126,110 @@ macro_rules! entries {
 entries! {
     /// A provider network's clients kept apart only where they pass this
     /// machine: on a wire, the switch decides (Q-199).
-    CLIENTS_ISOLATED_ON_A_WIRE = "clients-isolated-on-a-wire", Security, true,
+    CLIENTS_ISOLATED_ON_A_WIRE = "clients-isolated-on-a-wire", Security, true, false,
         "Isolated clients on a wire reach each other through the switch";
     /// A site served with the internal CA's certificate, which every device
     /// has to be told to trust (Q-202).
-    INTERNAL_CERTIFICATE = "internal-certificate", Security, true,
+    INTERNAL_CERTIFICATE = "internal-certificate", Security, true, false,
         "A site is served with a certificate of the internal CA";
     /// No CAA record says who may issue for a site of Let's Encrypt's, as
     /// public DNS told the build (Q-202).
-    CAA_MISSING = "caa-missing", Security, true,
+    CAA_MISSING = "caa-missing", Security, true, false,
         "No CAA record says who may issue a site's certificate";
     /// A site of the user's own the internet reaches (Q-132, the owner's
     /// line of 2026-10-18).
-    PUBLIC_SITE = "public-site", Security, true,
+    PUBLIC_SITE = "public-site", Security, true, false,
         "A site is reachable from the internet";
     /// A service's own port the internet reaches, with no proxy in front of
     /// it (Q-200).
-    SERVICE_ON_THE_INTERNET = "service-on-the-internet", Security, true,
+    SERVICE_ON_THE_INTERNET = "service-on-the-internet", Security, true, true,
         "A service's own port is reachable from the internet";
     /// `ssh.users` names root, which logs in by a generated key (Q-178).
-    ROOT_OVER_SSH = "root-over-ssh", Security, true,
+    ROOT_OVER_SSH = "root-over-ssh", Security, true, true,
         "Root may log in over SSH, by key";
+    /// `enforce_integrity: false`: a pool's checksum errors found and not
+    /// repaired (§12, round 15's rule 3.1).
+    POOL_WITHOUT_INTEGRITY = "pool-without-integrity", Security, true, true,
+        "A pool finds its checksum errors and does not repair them";
     /// `dns.dnssec: false`: answers passed on unchecked (Q-151, Q-220).
-    DNS_WITHOUT_DNSSEC = "dns-without-dnssec", Security, true,
+    DNS_WITHOUT_DNSSEC = "dns-without-dnssec", Security, true, true,
         "Names are passed on without their signatures checked";
     /// `time.nts: false`: the clock kept over plain NTP (Q-150, Q-220).
-    TIME_WITHOUT_NTS = "time-without-nts", Security, true,
+    TIME_WITHOUT_NTS = "time-without-nts", Security, true, true,
         "The clock is kept over plain NTP, which anybody on the path can answer";
     /// The archive could not be asked, and the packages are as of its last
     /// answer (decision 0034).
-    ARCHIVE_NOT_ASKED = "archive-not-asked", Security, false,
+    ARCHIVE_NOT_ASKED = "archive-not-asked", Security, false, false,
         "The archive could not be asked: security updates since may be missing";
     /// The archive could not be asked and never was on this machine.
-    ARCHIVE_NEVER_ANSWERED = "archive-never-answered", Security, false,
+    ARCHIVE_NEVER_ANSWERED = "archive-never-answered", Security, false, false,
         "The archive has never answered on this machine";
     /// A cached step installed packages, and nothing said where from.
-    PACKAGES_NOT_CHECKED = "packages-not-checked", Security, false,
+    PACKAGES_NOT_CHECKED = "packages-not-checked", Security, false, false,
         "Packages from the cache were not checked against the archive";
     /// Installed packages the archive's indexes do not name.
-    PACKAGES_WITHOUT_CHECKSUM = "packages-without-checksum", Security, false,
+    PACKAGES_WITHOUT_CHECKSUM = "packages-without-checksum", Security, false, false,
         "Installed packages are recorded without a checksum";
     /// Two declared accounts whose names lead to one id (Q-125).
-    ACCOUNT_ID_DISPLACED = "account-id-displaced", Sense, true,
+    ACCOUNT_ID_DISPLACED = "account-id-displaced", Sense, true, false,
         "An account has another id than its name leads to";
     /// A declared account whose id the image already held (Q-125).
-    ACCOUNT_ID_HELD_BY_THE_IMAGE = "account-id-held-by-the-image", Sense, true,
+    ACCOUNT_ID_HELD_BY_THE_IMAGE = "account-id-held-by-the-image", Sense, true, false,
         "An account's id is held by one the image already had";
     /// A raw disk of a machine that is not virtual: a boot stick.
-    RAW_IMAGE_IS_ONLY_THE_ESP = "raw-image-is-only-the-esp", Sense, true,
+    RAW_IMAGE_IS_ONLY_THE_ESP = "raw-image-is-only-the-esp", Sense, true, false,
         "The raw image is a boot stick, not an installed system";
     /// A site's certificate of Let's Encrypt's, asked for again at every
     /// boot by a machine that keeps nothing (Q-202).
-    CERTIFICATE_NOT_KEPT = "certificate-not-kept", Sense, true,
+    CERTIFICATE_NOT_KEPT = "certificate-not-kept", Sense, true, false,
         "A site's certificate is asked for again at every boot";
     /// PostgreSQL's databases on a machine with no pool, in memory and gone
     /// at every reboot (Q-172).
-    DATABASES_IN_MEMORY = "databases-in-memory", Sense, true,
+    DATABASES_IN_MEMORY = "databases-in-memory", Sense, true, false,
         "PostgreSQL keeps its databases in memory, and loses them at every reboot";
     /// A site of Let's Encrypt's whose name public DNS does not have, as it
     /// told the build (Q-202).
-    PUBLIC_NAME_UNKNOWN = "public-name-unknown", Sense, true,
+    PUBLIC_NAME_UNKNOWN = "public-name-unknown", Sense, true, false,
         "A site of Let's Encrypt's has no address in public DNS";
     /// A CAA record that does not let Let's Encrypt issue for a site of its,
     /// as public DNS told the build (Q-202).
-    CAA_REFUSES_LETS_ENCRYPT = "caa-refuses-lets-encrypt", Sense, true,
+    CAA_REFUSES_LETS_ENCRYPT = "caa-refuses-lets-encrypt", Sense, true, false,
         "A CAA record keeps Let's Encrypt from issuing a site's certificate";
     /// An acknowledgement of a warning this configuration does not raise.
-    ACKNOWLEDGED_BUT_NOT_RAISED = "acknowledged-but-not-raised", Sense, false,
+    ACKNOWLEDGED_BUT_NOT_RAISED = "acknowledged-but-not-raised", Sense, false, false,
         "A warning is acknowledged that nothing raises";
     /// `output: live_installer`, which nothing builds yet.
-    UNBUILT_LIVE_INSTALLER = "unbuilt-live-installer", Unbuilt, true,
+    UNBUILT_LIVE_INSTALLER = "unbuilt-live-installer", Unbuilt, true, false,
         "The live installer is not built yet";
     /// An installation's pools, which nobody makes yet.
-    UNBUILT_STORAGE_POOLS = "unbuilt-storage-pools", Unbuilt, true,
+    UNBUILT_STORAGE_POOLS = "unbuilt-storage-pools", Unbuilt, true, false,
         "An installation's pools are not made yet";
     /// A network without `port:`, whose socket only the installer knows.
-    UNBUILT_NETWORK_PORTS = "unbuilt-network-ports", Unbuilt, true,
+    UNBUILT_NETWORK_PORTS = "unbuilt-network-ports", Unbuilt, true, false,
         "A network without a port does not come up";
     /// A vault opened at boot by a TPM, which only the installer seals.
-    UNBUILT_VAULT_AT_BOOT = "unbuilt-vault-at-boot", Unbuilt, true,
+    UNBUILT_VAULT_AT_BOOT = "unbuilt-vault-at-boot", Unbuilt, true, false,
         "The vault is not opened at boot";
     /// The SSH host key kept in the vault, which is not opened at boot.
-    UNBUILT_SSH_HOST_KEY = "unbuilt-ssh-host-key", Unbuilt, true,
+    UNBUILT_SSH_HOST_KEY = "unbuilt-ssh-host-key", Unbuilt, true, false,
         "The SSH host key is not kept from one boot to the next";
     /// The image is another Debian than the accounts the check step knows.
-    RELEASE_NOT_KNOWN = "release-not-known", Build, false,
+    RELEASE_NOT_KNOWN = "release-not-known", Build, false, false,
         "The image is a Debian release the account check does not know";
     /// The initramfs carries no rescue shell (Q-094).
-    NO_RESCUE_SHELL = "no-rescue-shell", Build, false,
+    NO_RESCUE_SHELL = "no-rescue-shell", Build, false, false,
         "The initramfs carries no rescue shell";
     /// The archive's package indexes could not be read.
-    INDEXES_UNREAD = "indexes-unread", Build, false,
+    INDEXES_UNREAD = "indexes-unread", Build, false, false,
         "The archive's package indexes could not be read";
     /// Something built was not kept in the cache.
-    NOT_KEPT = "not-kept", Build, false,
+    NOT_KEPT = "not-kept", Build, false, false,
         "Something built was not kept in the cache";
     /// `build --test` built the image and could not test it (Q-185).
-    NOT_TESTED = "not-tested", Test, false,
+    NOT_TESTED = "not-tested", Test, false, false,
         "The image was built and not tested";
     /// The prober's claims about itself did not all hold.
-    PROBER_DOUBTS_ITSELF = "prober-doubts-itself", Test, false,
+    PROBER_DOUBTS_ITSELF = "prober-doubts-itself", Test, false, false,
         "The prober's claims about itself did not all hold";
 }
 
@@ -274,6 +296,52 @@ pub fn said(config: &crate::schema::Config, raised: Vec<Warning>, every: bool) -
 #[must_use]
 pub fn entry(id: &str) -> Option<&'static Entry> {
     CATALOGUE.iter().copied().find(|entry| entry.id == id)
+}
+
+/// Refuse a setting that weakens the machine and that the configuration does
+/// not acknowledge (round 15, rule 3.1): what was a warning is a build error
+/// until the configuration says, by the warning's identifier and with a
+/// reason, that it is right anyway.
+///
+/// # Errors
+///
+/// [`crate::ConfigError::Invalid`] at the first such setting.
+pub fn weakening(path: &str, config: &crate::schema::Config) -> Result<(), crate::ConfigError> {
+    let acknowledged = |id: &str| {
+        config
+            .acknowledge
+            .iter()
+            .any(|acknowledged| acknowledged.warning.value == id)
+    };
+    // Every such warning is raised at its setting, which is where it is
+    // refused: a test holds each of them to it.
+    let Some(((field, location), warning)) = crate::caveats::derive(config)
+        .into_iter()
+        .filter(|warning| warning.entry.weakens && !acknowledged(warning.id()))
+        .find_map(|warning| Some((warning.at.clone()?, warning)))
+    else {
+        return Ok(());
+    };
+    Err(crate::error::Invalid {
+        path: path.to_owned(),
+        location,
+        field,
+        problem: format!(
+            "{} -- which weakens the machine, and is not acknowledged",
+            warning.entry.title
+        ),
+        expected: format!(
+            "an acknowledgement: `acknowledge: [{{ warning: {}, because: <the reason> }}]`",
+            warning.id()
+        ),
+        found: warning.text.clone(),
+        remedy: format!(
+            "say why this machine is right anyway, or take the setting out: \
+             docs/warnings/{}.md says what it costs",
+            warning.id()
+        ),
+    }
+    .at())
 }
 
 #[cfg(test)]

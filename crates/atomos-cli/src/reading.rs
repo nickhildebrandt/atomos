@@ -87,6 +87,9 @@ pub(crate) fn checked(path: &Path, route: &Route, reading: &Reading) -> Result<(
     // well formed".
     let config = route.run(reading.check, || {
         let config = atomos_config::parse(&display, &rendered).map_err(|error| lines.of(error))?;
+        // A setting that weakens the machine builds only acknowledged, with
+        // a reason (round 15, rule 3.1).
+        atomos_config::warnings::weakening(&display, &config).map_err(|error| lines.of(error))?;
         // The sockets the configuration names itself are held to the
         // settings' rules here, before anything is built: whether the rest is
         // bound is the build's to say, which knows whether it has a file.
