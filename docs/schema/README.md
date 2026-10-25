@@ -3,6 +3,12 @@
 One file describes one system. It carries no version: the format is the one
 this atomos reads, and a field it does not know is refused like any other.
 
+Every rule the language follows — how a size, a duration or a rate is
+written, what a name may be, how a reference looks, when a field is a yes/no
+— is in [the rules](rules.md), and every block is held to them. Round 15
+brings the language to them block by block, and makes every undertaking a
+[project](../planning/projects.md); this page says what is built.
+
 ## The guiding principle
 
 > **One must be able to see at a glance what is being built.**

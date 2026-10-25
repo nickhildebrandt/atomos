@@ -1,0 +1,270 @@
+# The configuration's rules
+
+Every rule the configuration language follows, in one place, for every block
+there is and every block still to come (round 15, [decided](../planning/decided.md#the-configurations-rulebook)).
+A block that breaks one is wrong, and the block changes — never the rule for
+one block. Where a rule can be checked by a program it is: the types the
+schema is read into hold the values' rules, and a test walks the schema for
+the names' ([where each rule is held](#where-each-rule-is-held)).
+
+There is no second spelling of anything, no spelling "for before", and no
+version of the format: a file says what this atomos reads, or it is refused.
+
+## The files
+
+- **A project** is a directory with one project file, `atomos.project.yaml`,
+  and a file for each machine, `<name>.atomos.yaml`. Every atomos undertaking
+  is one, a single machine too ([projects](../planning/projects.md)).
+- **The project file** holds only what several machines share; **a machine's
+  file** holds only that machine. Nothing is said in both.
+- A file is YAML, read by YAML 1.2's rules: `true` and `false` are the only
+  yes and no, and `yes`, `on` or `y` are text.
+- A file is rendered before it is read ([the template language](README.md#the-whole-template-language)):
+  its `variables` are looked up and printed into it. What the rest of atomos
+  reads is the rendered text, so nothing below meets a template.
+
+## Words
+
+- **Keys are English words in `snake_case`**: `reachable_from`,
+  `working_directory`. A key is a whole word, never an abbreviation, but for
+  the abbreviations that are the thing's own name: `dns`, `dhcp`, `vlan`,
+  `mac`, `ssh`, `tls`, `url`, `vm`, `nts`, `uki`, `acme`, `pppoe`, `wlan`,
+  `ssid`.
+- **One word for one thing, everywhere.** An address is `address` — a
+  client's in a firewall group as much as a machine's on a network; a network
+  named is `network`; a port is `port`. The [glossary](#the-glossary) lists the
+  words, and a new field takes one of them before it takes a new one.
+- **Enumerated values are `snake_case` English words** (`consumer`,
+  `active_backup`), and a proper noun keeps its owner's spelling (`nextjs`,
+  `sveltekit`).
+
+## Blocks
+
+- **A block that is a list is named by a plural noun** — `networks`, `apps`,
+  `tests`, `outputs`; **a block that is one map by a singular noun** — `ssh`,
+  `storage`, `postgres`. The one block named for what the file does rather
+  than what it holds is `acknowledge`.
+- **Nesting only where something belongs to something**: a pool owns its
+  subvolumes, a network its peers. Nothing is nested to group fields that
+  merely sit well together.
+- **What only one kind of thing has is said on that thing**, and what every
+  kind has is said the same way on each: a site's `port`, `certificate` and
+  `reachable_from` are spelled alike on an app, a container and a pod.
+
+## Names
+
+What the operator names — a machine, a network, an app, a pool, a peer, a
+vault entry, a test — is one grammar:
+
+- **lowercase letters `a`–`z`, digits and hyphens**, beginning with a letter
+  and not ending with a hyphen;
+- **at most 63 characters**, which is one DNS label: apps, containers and
+  pods become `<name>.<domain>`, machines become host names;
+- **at most 15 for a network**, which is what an interface name holds.
+
+No underscore anywhere: a name that becomes a host name cannot carry one,
+and a grammar that held for some names and not others would be one more thing
+to remember. An account's name follows the same grammar, which is Debian's
+own with the underscore left out.
+
+A name is **unique among the things of its kind** — machines, networks and
+sites in a project; apps, containers, pods, pools, users and tests on a
+machine — and **apps, containers and pods share one space**, since each is a
+unit and a site of that name.
+
+## Values
+
+| A value that is | Is written | Refused |
+| --- | --- | --- |
+| **Yes or no** | `true` or `false` | `yes`, `on`, `1`, a quoted `"true"` |
+| **A count** | a whole number: `disks: 2`, `concurrent: 8192` | a unit beside it |
+| **A size** | a whole number and a binary unit, `B`, `KiB`, `MiB`, `GiB`, `TiB`: `512MiB`, `8GiB` | `8G`, `8GB`, `8 GiB`, a fraction |
+| **A share** | a whole number and `%`: `10%` | `0.1`, `10 %` |
+| **A duration** | a whole number and one unit, `ms`, `s`, `min`, `h`, `d`: `30s`, `5min`, `90d` | `5m`, `1h30min`, a number alone |
+| **No limit**, where one may be lifted | `unlimited` | `0`, `-1`, `none` |
+| **A rate of packets or requests** | a count, `/` and a unit of time, `s`, `min`, `h`: `100/s`, `1000/min` | `100/minute`, `100 per second` |
+| **A rate of bytes** | a size, `/` and a unit of time: `10MiB/s` | `10mbyte/second` |
+| **A line's speed** | `kbit/s`, `Mbit/s` or `Gbit/s`, powers of ten as lines are sold: `100Mbit/s` | `100M`, `100mbps` |
+| **An IPv4 address** | dotted: `192.168.10.5` | a leading zero, `localhost` |
+| **An address on a network** | the address and the network's prefix length: `192.168.10.1/24` | a netmask |
+| **A network's range** | its first address and prefix length: `192.168.10.0/24` | a host bit set |
+| **A run of addresses** | first and last, joined by `-`: `192.168.10.100-192.168.10.200` | a count |
+| **A port with its protocol** | `tcp/22`, `udp/53` | `22/tcp`, `ssh` |
+| **A port whose protocol the field says** | the number: an app's `port: 3000` (HTTP, TCP), WireGuard's `port: 51820` (UDP) | `tcp/3000` |
+| **A path on the machine** | absolute: `/srv/backup` | relative, `~` |
+| **A path on the build machine** | relative to the file that names it, or absolute | `~`, a variable of the shell |
+| **A URL** | absolute, with its scheme: `https://intranet.example.com/` | a host alone |
+| **A program to run** | a list: the program by its absolute path, then each argument — `[/usr/bin/git, rev-parse, HEAD]` | a string, a name looked up on `PATH` |
+| **A shell line** | text, only where a build environment's shell runs it: an app's `build` and `test` (Q-252) | anywhere else |
+| **A secret** | a reference, `vault:<entry>` | the secret itself |
+| **A time of day** | `HH:MM`, 24 hours, in the machine's timezone: `03:30` | `3:30am` |
+
+Every one of these is a type of its own in the schema, with one reader, so
+that a size is a size wherever it is written and one parser says what is wrong
+with one.
+
+## One spelling per field
+
+- **A field has one type.** Never a text or a list, a number or a map: two
+  shapes are two syntaxes to learn and two paths to test.
+- **Where a thing comes from one of several sources, each source is a field of
+  its own, and exactly one is written**: a variable's `value`, `file` or
+  `command`; a mount's `uuid` or `label`; an app's source's `git` or `path`; a
+  test's kind. Two are refused, and so is none, naming both.
+- **A rate held each way alike is `rate`; held apart, `upload` and
+  `download`** — each a field of its own, never `rate` as a map.
+- **A reserved word inside a field's own domain** is not a second type: a
+  WireGuard peer's `key` is a public key or `generate`, a network's
+  `address` an address or `dhcp` — text either way, and the word cannot be
+  mistaken for a value.
+
+## Yes, no, or one of several
+
+- **A yes/no names the property, positively**: `isolated`, `public`,
+  `encrypted`, `writable`, `tagged`. Never `enable_…`, `disable_…`, `no_…`,
+  `use_…`.
+- **Its default is the safe answer.** A yes/no whose other answer weakens the
+  machine is written only to say that answer, and only beside an
+  acknowledgement ([below](#acknowledging-a-deviation)).
+- **Where neither answer is safe for everyone, there is no default** and the
+  field is required: `isolated` on an app, `dot_files` on a copied tree,
+  `instances` on a machine. A thing nobody decided about is refused rather
+  than guessed.
+- **An enumeration, not a yes/no**, where the two answers are not "with" and
+  "without" one thing, or where a third answer is conceivable:
+  `clients: together | isolated`, `tunnel: split | full`,
+  `access: read | write`, `instances: one | many`.
+
+## Present, absent, empty
+
+- **Absent means the default the documentation names**, and the default is
+  printed among the build's decisions where it is a decision.
+- **A field that does nothing where it is written is refused** (§11b), never
+  read and ignored.
+- **`null` is refused.** An empty list is refused where the field may be left
+  out — it is the absent field with more letters — and written only where
+  empty means something of its own: `exposed: []`, no port answers.
+- **A list names nothing twice.** The second entry is refused, naming the
+  first.
+
+## References
+
+- **A thing is declared once, in its block, and referred to by its name**
+  everywhere else (§11c). A reference is the bare name; there is no path, no
+  quoting, no `$`.
+- **A field holding a reference is named for what it refers to** — `network`,
+  `user`, `pool`, `app`, `machine` — and the plural for a list of them;
+  **or for the relation, where the relation is the point**: `reachable_from`,
+  `from`, `to`, `only`.
+- **Across files, a reference names a machine or a project's thing** — a
+  network, a site — by its name, and nothing of another machine's but the
+  machine itself. What one machine needs of another's services is derived,
+  not referred to ([projects](../planning/projects.md#derivation)).
+- **A reference only reads.** Nothing a file writes changes what another file
+  says.
+- **Every reference is resolved before anything is built**, and one that does
+  not resolve is an error with its file, line and column, naming what it
+  could have meant.
+
+## Single machine or class
+
+Every machine entry of a project says how many there are — `instances: one`
+or `instances: many` — and has no default
+([projects](../planning/projects.md#a-single-machine-or-a-class)). Only a
+single machine provides anything, is referred to by name, has a fixed
+address, or has a secret made for it at build time; a class's devices are
+told apart by the installer.
+
+## Reachability
+
+- **What reaches a thing is said on the thing reached**, by
+  `reachable_from: [<network>, …]`, naming networks the project declares and
+  that are not public. Absent, nothing reaches it.
+- **What the internet reaches is said once per machine**, in `exposure`, by
+  the names of what it reaches (Q-018).
+- **What one network may reach of another through a machine** is that
+  machine's `firewall.routes`.
+- There is no other way to open anything: no port field that opens, no
+  "everywhere", no flag.
+
+## Secrets
+
+- **A secret is a reference, `vault:<entry>`**, and the field's type admits
+  nothing else: a literal password in a file is refused by the type, not by a
+  check that can be forgotten on the next field.
+- **A key the build may make** is the word `generate` in the field that holds
+  the public half.
+- **What must differ between devices is never made at build time for a
+  class** — machine id, host keys, client certificates, WireGuard keys, the
+  runtime vault's key — and the build refuses to bake one into a class's
+  image.
+- **Across the network, a certificate, never a password** (Q-264): what is
+  reached over a network proves who connects with a certificate of the
+  internal CA or a key, and no field takes a password for it.
+
+## Acknowledging a deviation
+
+```yaml
+acknowledge:
+  - warning: time-without-nts
+    because: the plant's clocks speak plain NTP and are on a network of their own
+```
+
+- **A warning has an identifier and a page** in [`docs/warnings`](../warnings/README.md).
+- **A setting that weakens security is a build error until it is
+  acknowledged** (rule 3.1) — the warning's identifier and `because`, a
+  sentence. Acknowledged, it is said as a warning with its reason at every
+  build.
+- **What cannot work is an error and never acknowledgeable**; neither is
+  what is about one build rather than the file — the archive's answer, the
+  cache.
+- **An acknowledgement nothing raises** is a warning of its own.
+
+## Derived, and said
+
+- **What the whole says, nobody writes**: a value that follows from the rest
+  of the project is derived, never asked for — a provider used by all where
+  the project has one, the other half of a relationship, an address from a
+  name.
+- **Every derivation is printed** among the build's decisions, with what it
+  was derived from. Nothing is decided in the shadow (§6a).
+- **No loops, no conditions, no inheritance, no overrides** in what the files
+  describe: declare once, refer by name, derive the relationships.
+
+## Errors
+
+Every error names the file, the line and the column; says what was expected
+and what was found; and says what to do. A contradiction names every line it
+involves.
+
+## The glossary
+
+| Word | Means | Not |
+| --- | --- | --- |
+| `name` | What the operator calls a thing, by the grammar above | `id`, `label` (but a filesystem's label, which is its own) |
+| `address` | An IPv4 address: a machine's on a network, a client's, a service's | `ip`, `host` |
+| `network` | A network the project declares, by its name | `net`, `lan` |
+| `port` | A port, or a machine's socket where a network is bound | — |
+| `from`, `to` | Where something starts and where it goes | `source`, `destination`, `src` |
+| `reachable_from` | The networks that reach a thing | `allowed_from`, `expose` |
+| `user` | An account the machine has, by name | `account`, `owner` (but a file's owner) |
+| `command` | A program to run, as a list | `exec`, `cmd`, `run` |
+| `timeout` | How long something may take before it is stopped | `limit`, `deadline` |
+| `every` | How often something is done | `interval`, `period` |
+| `at` | A time of day something is done | `time`, `when` |
+| `upload`, `download` | A rate held one way: what a network sends through a machine, and what comes back to it | `egress`, `ingress` |
+| `keep` | How long something is kept | `retention`, `max_age` |
+| `size` | How much room something may take | `max_size`, `limit` |
+| `description` | Text for a human reader | `comment`, `summary` |
+
+## Where each rule is held
+
+| Rule | Held by |
+| --- | --- |
+| Values' forms | The schema's types: one type and one reader for each kind of value |
+| Names' grammar | One reader for every name |
+| Keys in `snake_case`, blocks' plurals, the glossary's words | A test that walks the schema |
+| One type per field, a source per field | The schema's types |
+| References resolved | The check, before anything is built |
+| Acknowledgements | The warnings' catalogue: each warning says whether it weakens security |
+| Every example follows them | Every whole configuration in the documentation is checked |

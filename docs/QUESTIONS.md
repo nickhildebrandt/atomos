@@ -286,4 +286,62 @@ the number meaningful, because code comments and documents refer to them.
 
 ---
 
-Nothing is open.
+## Q-270 — The template language, beside "no loops, no conditions"
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-10-25 |
+| **Area** | the [project](planning/projects.md) (round 15, 1.4), Q-069, [the template language](schema/README.md#the-whole-template-language) |
+| **Status** | open — built as recommended (a) until answered |
+
+Round 15's guard rail says the project has no loops, no conditions, no
+inheritance and no overrides — declare once, refer by name, derive — or
+atomos becomes a second Ansible. Q-069 gave every file the whole of Jinja's
+expressiveness: `variables` looked up on the build machine, and loops and
+conditions over them, rendered once before the file is read
+([decision 0030](decisions/0030-the-template-engine-is-ours.md)). The two
+meet in every project file and machine file.
+
+a. **The template language stays, each file's own**: rendering happens
+   before anything reads the file, `atomos render` shows what it produced,
+   and the project — what the files describe — has none of it. No value
+   passes from one file to another through a template; what a machine reads
+   of another is a reference, resolved by the check.
+b. **Variables stay, loops and conditions go**: a value from the build
+   machine (a revision, a version) is still printed into a file, and nothing
+   else is computed.
+c. **The template language goes**: every value written.
+
+**My recommendation: a.** The guard rail is about what the files describe
+and how machines relate; the template language is a way of writing one
+file's text, finished before the description exists, and the rendered text
+is what the check, the build and the reader of `atomos render` see. b would
+take away what Q-069 asked for — a list of accounts written once and laid
+out — without making a project any simpler.
+
+## Q-271 — A machine's file without a project
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-10-25 |
+| **Area** | the [project](planning/projects.md#the-files), Q-222, [the command line](cli.md) |
+| **Status** | open — built as recommended (a) until answered |
+
+Round 15 says every undertaking is a project, a single device too, and that
+Q-222's "exactly one `*.atomos.yaml` in the directory" holds only outside
+projects. With networks on the project and a machine's file saying only
+which it is on, a machine's file alone has nothing to say its networks,
+domain or vault with — unless it may also carry the project's blocks, which
+would be a second way to write each of them.
+
+a. **No machine outside a project**: a directory is a project when it has
+   `atomos.project.yaml`, and a command run where there is none says so and
+   points at `atomos init`, which makes one for one machine as for many.
+   Q-222's rule goes; what a command finds is the project file.
+b. **A single file is a project of one**: a `*.atomos.yaml` alone may carry
+   the project's blocks beside its own. Two places to write a network, a
+   domain and a vault, depending on whether there is a project.
+
+**My recommendation: a.** One way to write everything, and the cost is one
+short file `atomos init` writes; b keeps the old single file at the price of
+the rule the rulebook is for.

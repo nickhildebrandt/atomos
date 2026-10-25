@@ -1,0 +1,298 @@
+# Projects — the design
+
+Every atomos undertaking is a project: a directory with a project file and a
+file per machine, a single device included (round 15,
+[decided](decided.md#the-project)). This page is the design, made whole
+before anything of it is built, as the owner asked; the configuration's
+[rules](../schema/rules.md) hold for every line of it.
+
+## The files
+
+```text
+office/
+  atomos.project.yaml        the project: what several machines share
+  gateway.atomos.yaml        a machine: only itself
+  files.atomos.yaml
+  desk.atomos.yaml
+  atomos.vault               the project's vault: never shipped
+  atomos.keys/               what the build makes and hands over
+```
+
+- **`atomos.project.yaml`** is the project file, one per directory, found by
+  its name: a fixed name, so a directory is a project or is not, and nothing
+  is guessed between several files.
+- **A machine's file** is the one its entry names, `<name>.atomos.yaml`
+  unless the entry says `file:`. Two entries may name one file: two gateways
+  built alike, at two sites, are one description.
+- **A machine's file has no `name`**: its name is its entry's. A name written
+  in both places would be one thing said twice, and a file two entries share
+  could not carry one.
+- **There is no machine outside a project.** `atomos build` in a directory
+  without a project file says so and points at `atomos init`, which makes one
+  for a single machine as for many. Q-222's "one `*.atomos.yaml` in the
+  directory" goes: what a command finds is the project file.
+
+## The project file
+
+The blocks below are the design, not yet read by atomos, so they are shown
+as text rather than checked as configurations.
+
+```text
+name: office
+description: The Berlin office and its branch in Hamburg
+domain: office.example.com
+
+sites:
+  - name: berlin
+    timezone: Europe/Berlin
+  - name: hamburg
+    timezone: Europe/Berlin
+
+networks:
+  - name: uplink-ber
+    public: true
+  - name: lan
+    range: 192.168.10.0/24
+    vlan: 10
+    subdomain: lan
+    dhcp: 192.168.10.100-192.168.10.200
+  - name: guests
+    range: 192.168.30.0/24
+    vlan: 30
+    clients: isolated
+  - name: vpn
+    range: 10.99.0.0/24
+    wireguard:
+      peers:
+        - name: sensor-hall
+          address: 10.99.0.2
+          key: generate
+
+machines:
+  - name: gw-berlin
+    file: gateway.atomos.yaml
+    site: berlin
+    instances: one
+  - name: files
+    site: berlin
+    instances: one
+  - name: desk
+    site: berlin
+    instances: many
+
+links:
+  - between: [gw-berlin, gw-hamburg]
+
+tests:
+  - name: desks-reach-the-wiki
+    http: https://wiki.office.example.com/health
+    from: desk
+```
+
+| Block | Holds |
+| --- | --- |
+| `name`, `description` | The project's |
+| `domain` | The one name the instance answers to, inside and out; every site and machine below it |
+| `sites` | Each place: `name`, `timezone`, and `country` where the timezone does not settle it. A machine's clock is its site's: `system.timezone` goes from the machine's file |
+| `networks` | Each network, once ([below](#networks)) |
+| `machines` | Each machine: `name`, `file`, `site`, `instances` |
+| `links` | WireGuard between two sites' machines, declared once ([below](#links-between-sites)) |
+| `tests` | Tests between machines ([below](#testing-a-project)) |
+| `variables` | As a machine's: looked up before the file is read, for this file alone |
+| `acknowledge` | What the project knows it is warned of |
+
+`site` on a machine is derived where the project has one site, and required
+where it has several; `sites` has at least one.
+
+## Networks
+
+**A network is declared once, in the project, with what is the network's
+own; a machine says it is on it, in which role, and what is its own there.**
+
+On the project:
+
+| Field | |
+| --- | --- |
+| `name` | The network's |
+| `range` | Its addresses, `192.168.10.0/24`; absent for a network somebody else runs and hands an address on |
+| `public` | `true` for the network the internet is behind |
+| `vlan` | Its id, which every machine on it and the switch agree on; required on a network a machine of the project provides with a wire |
+| `subdomain` | Its names below the domain |
+| `clients` | `together` or `isolated` |
+| `dhcp` | The run of addresses its provider hands out |
+| `wlan` | `ssid` and `passphrase`, a vault reference, for a wireless network machines join |
+| `wireguard` | `port` and `peers`, for a network devices reach through a tunnel ([WireGuard](#wireguard)) |
+
+In a machine's file:
+
+```yaml
+networks:
+  - name: lan
+    role: provider            # this machine runs it
+    port: trunk
+    tagged: false
+  - name: uplink-ber
+    role: consumer
+    address: pppoe
+    pppoe:
+      username: ISP-user
+      password: vault:pppoe-isp
+```
+
+| Field | |
+| --- | --- |
+| `name` | A network the project declares |
+| `role` | `provider` — this machine runs it: addresses, DHCP, names, time — or `consumer` |
+| `address` | This machine's: an address on the network's range, `dhcp`, or `pppoe`. Derived where it can be ([addresses](#addresses)) |
+| `pppoe` | The session's login, with `address: pppoe` |
+| `port`, `tagged` | Where every machine of this entry has the same socket (Q-119) |
+
+**Exactly one provider per network.** Two machines that say `role: provider`
+for one network are a build error naming both — two DHCP servers on one wire
+are a riddle in operation, and here they are refused before anything is
+built. A class never provides.
+
+### Addresses
+
+- **A provider's address** is the network's first host unless written.
+- **A single machine on a network the project provides** gets an address
+  derived from its name, outside the `dhcp` run, unless written: it sets it
+  itself, and the provider's resolver answers its name with it. Two names
+  that derive one address take the next; the build says which.
+- **A class gets its address by DHCP** and never a fixed one.
+- **On a network nobody in the project provides** the address is written:
+  `dhcp`, `pppoe` or an address.
+
+Every derived address is printed.
+
+## Derivation
+
+What one machine needs because of another is derived, and printed with what
+it was derived from. The rule for choosing: **exactly one provider of a thing
+in the project is used by everyone without being named; several, and the
+machine names one, or the build fails naming the candidates.**
+
+| What a machine says | What the others get |
+| --- | --- |
+| `role: provider` on a network | Its DHCP, its resolver and its clock on that network, for every machine on it |
+| An app, a container or a pod on a port, `reachable_from` a network | Its name answered by every provider resolver of those networks; its port opened on its machine from them; a route on the machine that connects them where it is not on them itself |
+| A site with a certificate of the internal CA | Every machine trusts the CA's root |
+| A time server (a provider, Q-243) | Its clients ask it first, over NTS, with the CA's root to check it |
+| A print server | Every machine with the printing client uses it |
+| A backup target | Every machine that backs up sends there, each to a repository of its own |
+| The build service | Every machine downloads its image from it |
+| A link | Both halves ([below](#links-between-sites)) |
+
+**One side declares a relationship**, where it is a decision: the server
+says who reaches it; the client does not say it reaches the server. Only a
+link between two sites, which neither owns, is declared between both — once,
+in the project.
+
+**References** go one way and only read: a machine names another machine, a
+network or a site of the project, never a value of another machine's file.
+Every one is resolved before anything is built.
+
+## A single machine or a class
+
+`instances: one` or `instances: many`, written on every entry, no default.
+
+1. **Only a single machine provides**: a network, DNS, DHCP, time, a backup
+   target, a print server, the build service, a WireGuard endpoint. A class
+   that would is refused.
+2. **Only a single machine is named** by another machine, a link or a test's
+   target.
+3. **A class's address comes from DHCP.**
+4. **What must differ per device is made at install time for a class**:
+   machine id, SSH host keys, client certificates, WireGuard keys, the
+   runtime vault's key, the host name. The build refuses to bake such a
+   secret into a class's image, and the check that refuses it is a test of
+   its own.
+5. **A class's data is each device's**: a class's backup goes to a
+   repository per device.
+
+A class's host name is made by the installer: the class's name and a part of
+the machine's id.
+
+## Vaults
+
+- **The project's vault**, `atomos.vault`, beside the project file on the build
+  machine: every secret of the project — the CA's root and key, every
+  WireGuard key, backup credentials, a WLAN's passphrase. **Never shipped.**
+- **A machine's vault**, made by every build of it from the project's: only
+  the entries its configuration gives a reason for, the other side of a
+  relationship by its public half alone, the CA's key only on the machine
+  that issues; sealed anew under the machine's own passphrase, which the
+  project's vault keeps, so that one machine's vault opens nothing of
+  another's.
+- **Every entry has a reason**, and the build says each: an entry it would
+  put in without one is a build error; an entry of the project's vault no
+  machine uses is a warning.
+- **A machine claims what its vault holds**, and the breaking run checks
+  the other direction: another machine's entry is not in it.
+- **A class's vault holds nothing unique** — only what every device shares,
+  a WLAN's passphrase, the CA's root.
+- **The runtime vault** on the pool stays the machine's alone (Q-128).
+
+## WireGuard
+
+A network devices reach through a tunnel says so on the network, with its
+peers — the devices — and the machine that provides the network is the
+tunnel's end: the top-level `wireguard` block goes.
+
+```yaml
+networks:
+  - name: vpn
+    range: 10.99.0.0/24
+    wireguard:
+      port: 51821
+      peers:
+        - name: sensor-hall
+          address: 10.99.0.2
+          key: generate
+```
+
+## Links between sites
+
+```yaml
+links:
+  - between: [gw-berlin, gw-hamburg]
+```
+
+Both ends single machines, each the provider of its site's networks and on a
+public network. Derived: a key pair for each end, its private half in that
+machine's vault and its public half in the other's; each end a peer of the
+other with its endpoint (the `domain`'s name for the site, or its fixed
+public address) and the networks it provides as what it carries; the
+firewall on each end letting exactly those networks through, as routes
+between them. A field `networks:` narrows what each side shares where not
+all of it should cross. Tested project-wide: the tunnel carries both ways.
+
+## Building a project
+
+`atomos build` builds every machine; `atomos build gw-berlin desk` the ones
+named. Machines share every step they have in common through the step cache.
+Each machine's image is its own, with its own vault, its own claims and its
+share of the derivations; the build's summary says, per machine, what was
+derived for it and from whom.
+
+## Testing a project
+
+`atomos test` boots the project's machines in one test world, on the wires
+the project's networks are: a single machine once, a class as a sample of
+two — the second is what shows two devices of one class in each other's way.
+The claims between machines are derived as each machine's are: the desk
+reaches the wiki, the backup lands, the tunnel carries both networks, the
+client prints, the client's clock follows the router. Project `tests:` are a
+machine's kinds with a machine more: `from` names a machine (or a network, as
+on a machine) and `on` the machine asked, where the kind does not say.
+
+Machines boot as many at once as memory and cores allow (rule 3.3).
+
+## What is built in which order
+
+1. The rules' types — sizes, durations, rates, names — and every block held
+   to them, the files still single.
+2. The project file read and checked; machine files without `name`, with
+   networks as attachments; one machine's project building as today.
+3. Derivation, the five rules, the vaults.
+4. Several machines in one test world; links.
