@@ -8,12 +8,12 @@
 //! nobody outside the named accounts can log in. Only the first is visible in
 //! the configuration; the other two are what an operator actually cares about.
 //!
-//! One more, for `keys: generate`: the private key never enters the image. That
+//! One more, for `keys: [generate]`: the private key never enters the image. That
 //! claim is checked by looking, because a build that got it wrong would put the
 //! same key on every machine made from this file.
 
 use super::{Breaker, Check, Expectation, Level, Origin};
-use crate::schema::{Config, KeySource, Port, SECURITY_KEY};
+use crate::schema::{Config, Port, SECURITY_KEY};
 
 /// The key exchange the machine's `sshd` offers: post-quantum hybrids alone
 /// (the `ssh` module's page says why). One list for the module that writes it
@@ -256,23 +256,19 @@ fn access(config: &Config, ssh: &crate::schema::Ssh) -> Vec<Expectation> {
             },
         });
 
+        out.extend(declared_keys(granted));
+
         // A security key is accepted, and only touched: sshd's own reading of
         // both, for an account that has one.
-        let account = config
-            .users
-            .iter()
-            .find(|account| &account.name.value == name);
-        if let Some(key) = account.and_then(|account| {
-            account
-                .ssh_keys
-                .iter()
-                .find(|key| key.value.trim_start().starts_with(SECURITY_KEY))
-        }) {
+        if let Some(key) = granted
+            .declared()
+            .find(|key| key.value.trim_start().starts_with(SECURITY_KEY))
+        {
             out.push(Expectation {
                 breaker: set_aside(),
                 id: format!("ssh:security_key/{name}"),
                 level: Level::Two,
-                origin: Origin::declared("users.ssh_keys", key.defined.line()),
+                origin: Origin::declared("ssh.users.keys", key.defined.line()),
                 check: Check::CommandSucceeds {
                     argv: vec![
                         "sh".to_owned(),
@@ -287,7 +283,7 @@ fn access(config: &Config, ssh: &crate::schema::Ssh) -> Vec<Expectation> {
             });
         }
 
-        if granted.keys.value == KeySource::Generate {
+        if granted.generates() {
             let authorized = if name == "root" {
                 "/root/.ssh/authorized_keys".to_owned()
             } else {
@@ -417,4 +413,35 @@ fn allows(name: &str, allowed: bool) -> Vec<String> {
             "read=$(sshd -T -C user={name}) && {not}printf '%s\\n' \"$read\" | grep -qx 'allowusers {name}'"
         ),
     ]
+}
+
+/// The base64 body of a public key, which is the part that authenticates.
+fn key_body(key: &str) -> String {
+    key.split_whitespace().nth(1).unwrap_or(key).to_owned()
+}
+
+/// Each key the `ssh` block writes for an account, in its `authorized_keys`:
+/// the body alone, as the comment at the end of a key line is free text that
+/// no part of the system depends on.
+fn declared_keys(granted: &crate::schema::SshUser) -> Vec<Expectation> {
+    let name = &granted.name.value;
+    let home = if name == "root" {
+        "/root".to_owned()
+    } else {
+        format!("/home/{name}")
+    };
+    granted
+        .declared()
+        .enumerate()
+        .map(|(index, key)| Expectation {
+            breaker: Breaker::OfItsKind,
+            id: format!("ssh:key/{name}/{index}"),
+            level: Level::One,
+            origin: Origin::declared("ssh.users.keys", key.defined.line()),
+            check: Check::FileContains {
+                path: format!("{home}/.ssh/authorized_keys"),
+                needle: key_body(&key.value),
+            },
+        })
+        .collect()
 }

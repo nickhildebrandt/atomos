@@ -30,10 +30,6 @@ files:
 users:
   - name: nick
     groups: [sudo]
-    ssh_keys:
-      - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyDoNotUse nick@workstation
-      # On a security key: it signs only when touched.
-      - sk-ssh-ed25519@openssh.com AAAAGnNrLXNzaC1lZDI1NTE5QG9wZW5zc2guY29tAAAAIExampleKeyDoNotUse nick@token
 
 networks:
   - name: private
@@ -80,7 +76,10 @@ ssh:
   reachable_from: [private]
   users:
     - name: nick
-      keys: declared
+      keys:
+        - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyDoNotUse nick@workstation
+        # On a security key: it signs only when touched.
+        - sk-ssh-ed25519@openssh.com AAAAGnNrLXNzaC1lZDI1NTE5QG9wZW5zc2guY29tAAAAIExampleKeyDoNotUse nick@token
 
 # How the vault the PPPoE password is in opens at boot: sealed to this
 # machine's TPM by the installer, so the gateway comes back up after a power

@@ -514,14 +514,13 @@ dns:
 
 users:
   - name: ada
-    ssh_keys:
-      - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyDoNotUse ada@laptop
 
 ssh:
   reachable_from: [private]
   users:
     - name: ada
-      keys: declared
+      keys:
+        - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyDoNotUse ada@laptop
 
 apps:
   - name: metrics

@@ -36,11 +36,10 @@ a system where access is declared and one where it accumulates.
 | `ssh.reachable_from` | list of network names | — | yes, at least one | The networks port 22 is opened on. Each must be declared under `networks`, and none may be the `public` one. Read by [`firewall`](firewall.md), which writes the opening; this module does not open anything itself |
 | `ssh.users` | list | — | yes | The accounts allowed in |
 | `ssh.users.name` | string | — | yes | An account declared under `users`, listed once — or `root`, every image's, which has no entry there (Q-178). It becomes `AllowUsers <name>` |
-| `ssh.users.keys` | `declared` \| `generate` | — | yes | Where the account's key comes from. `declared`: the public keys written under that account's `users.ssh_keys`, of which there must be at least one. `generate`: an ed25519 pair is made at build time; the public half goes into the account's `authorized_keys` and the private half into the build's key directory, `<configuration>.keys/`, at 0600, and never into the image ([decision 0013](../decisions/0013-generated-key-material.md)). The account must then declare no `ssh_keys`. Root's is `generate` alone: it has no entry under `users` to declare a key on |
+| `ssh.users.keys` | list: public keys, and `generate` | — | yes, at least one | What the account logs in with (Q-250). A public key as a `.pub` file holds it, one line each in the account's `authorized_keys`; `generate`, an ed25519 pair made at build time, its public half into `authorized_keys` and its private half into the build's key directory, `<configuration>.keys/`, at 0600, and never into the image ([decision 0013](../decisions/0013-generated-key-material.md)). Root takes either, as every account does |
 
-`users.ssh_keys` is the account's own field, written by [`users`](users.md),
-and it is only ever a key for this module: keys on an account the `ssh` block
-does not name are refused.
+The keys are written here and nowhere else: what lets an account in is said
+where it is let in, so no key can sit on an account nothing serves.
 
 What is decided here and cannot be set:
 
@@ -78,7 +77,7 @@ overwritten.
 - **Every named network exists.** The check step refuses a network that is not
   declared, and lists the ones that are.
 - **A generated key was generated.** A build that produced no key for an
-  account set to `keys: generate` stops at planning, naming the account and the
+  account set to `keys: [generate]` stops at planning, naming the account and the
   material (`ssh-<name>`) it expected: otherwise the account would be let in
   with nothing to get in with. `atomos validate` plans without making a key, and
   is not refused for it.
@@ -272,8 +271,9 @@ level is the one the code assigns:
 | `ssh:closed/<network>` | L4 | Without a block: port 22 not reachable from any declared network |
 | `ssh:allowed/<account>` | L2 | sshd's own reading for that account (`sshd -T`) has exactly `allowusers <account>` — not a line for a longer name that begins with it |
 | `ssh:denied/<account>` | L2 | For every account the block does not name: `sshd -T -C user=<account>` does not print `allowusers <account>` |
-| `ssh:generated_key/<account>` | L1 | For `keys: generate`: the account's `authorized_keys` holds an `ssh-ed25519` key — root's in `/root` |
-| `ssh:logs_in/<account>` | L4 | For `keys: generate`: the account logs in from the first network SSH answers on, asked by [the prober](../planning/the-prober.md) with the private half the build kept in the keys directory, as the operator logs in with it (Q-159) -- sshd says it let that account in. Broken by the account's `authorized_keys` set aside |
+| `ssh:key/<account>/<n>` | L1 | For each public key `keys` writes: the account's `authorized_keys` holds its body — the comment at the end of a key line is free text nothing depends on; root's in `/root` |
+| `ssh:generated_key/<account>` | L1 | For `keys: [generate]`: the account's `authorized_keys` holds an `ssh-ed25519` key — root's in `/root` |
+| `ssh:logs_in/<account>` | L4 | For `keys: [generate]`: the account logs in from the first network SSH answers on, asked by [the prober](../planning/the-prober.md) with the private half the build kept in the keys directory, as the operator logs in with it (Q-159) -- sshd says it let that account in. Broken by the account's `authorized_keys` set aside |
 | `ssh:root_by_key_only`, `ssh:root_refused` | L2 | sshd's own reading for root (`sshd -T -C user=root`): `permitrootlogin without-password` — `prohibit-password` by its older name — where the block names root, `permitrootlogin no` where it does not. Broken by a first line that permits root's login outright |
 | `ssh:host_key_ed25519` | L3 | sshd's own reading (`sshd -T`) has exactly one `hostkey`: the credential where the machine keeps it, `/etc/ssh/ssh_host_ed25519_key` where it does not |
 | `ssh:algorithms` | L3 | sshd's own reading (`sshd -T`) offers exactly the key exchanges, ciphers and MACs it was [cut to](#cut-to-atomos), and no others |
@@ -334,7 +334,7 @@ and with `PubkeyAuthOptions touch-required` every login needs it touched, which
 no line in `authorized_keys` can turn off (Q-087). An `ssh-rsa` key still works,
 signed with SHA-2.
 
-```yaml refused users.ssh_keys
+```yaml refused ssh.users.keys
 name: gw
 networks:
   - name: office
@@ -342,13 +342,12 @@ networks:
     address: dhcp
 users:
   - name: nick
-    ssh_keys:
-      - ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTY= nick@laptop
 ssh:
   reachable_from: [office]
   users:
     - name: nick
-      keys: declared
+      keys:
+        - ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTY= nick@laptop
 ```
 
 **Three attempts.** `MaxAuthTries 3` counts every key a client offers. An agent
@@ -375,7 +374,7 @@ ssh:
   users: []
 ```
 
-**Keep the key directory.** With `keys: generate`, `<configuration>.keys/` holds
+**Keep the key directory.** With `keys: [generate]`, `<configuration>.keys/` holds
 the only copy of the private key. A second build uses what it finds there, so
 clients keep trusting the machine, and nothing in it is ever overwritten.
 
@@ -383,25 +382,8 @@ clients keep trusting the machine, and nothing in it is ever overwritten.
 `/etc/ssh/sshd_config.d/10-atomos.conf` with `files` is refused: one path, one
 writer.
 
-**Access is granted in the block, not by having a key.** Keys on an account the
-block does not name are refused — the file would look as if it granted access
-and would not.
-
-```yaml refused users.ssh_keys
-name: gw
-networks:
-  - name: office
-    role: consumer
-    address: dhcp
-users:
-  - name: nick
-    ssh_keys:
-      - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyDoNotUse nick@workstation
-```
-
-**One key source per account.** `generate` beside a declared key would leave two
-ways in, only one of which the file describes; `declared` with no keys would let
-the account in with nothing to get in with. Both are refused.
+**Something to get in with.** An account let in with no key at all is
+refused: it would be in the file and locked out of the machine.
 
 ```yaml refused ssh.users.keys
 name: gw
@@ -411,13 +393,11 @@ networks:
     address: dhcp
 users:
   - name: nick
-    ssh_keys:
-      - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyDoNotUse nick@workstation
 ssh:
   reachable_from: [office]
   users:
     - name: nick
-      keys: generate
+      keys: []
 ```
 
 **Not from the public network.** Naming the network marked `public: true` is
@@ -434,13 +414,12 @@ networks:
     public: true
 users:
   - name: nick
-    ssh_keys:
-      - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyDoNotUse nick@workstation
 ssh:
   reachable_from: [external]
   users:
     - name: nick
-      keys: declared
+      keys:
+        - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyDoNotUse nick@workstation
 ```
 
 ## Example
@@ -455,13 +434,12 @@ networks:
     address: dhcp
 users:
   - name: nick
-    ssh_keys:
-      - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyDoNotUse nick@workstation
 ssh:
   reachable_from: [office]
   users:
     - name: nick
-      keys: declared
+      keys:
+        - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyDoNotUse nick@workstation
 ```
 
 A gateway reachable from the two networks it runs and from nowhere else, with a
@@ -498,8 +476,6 @@ dns:
 users:
   - name: nick
     groups: [sudo]
-    ssh_keys:
-      - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyDoNotUse nick@workstation
   - name: deploy
   - name: archivist
 
@@ -507,9 +483,10 @@ ssh:
   reachable_from: [private, admin]
   users:
     - name: nick
-      keys: declared
+      keys:
+        - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyDoNotUse nick@workstation
     - name: deploy
-      keys: generate
+      keys: [generate]
 
 firewall:
   routes:

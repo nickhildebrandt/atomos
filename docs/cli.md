@@ -511,7 +511,7 @@ it, and `--leave-out` leaves out what it does there; refused without
 
 ### A build delivers two things
 
-For a configuration that asks for a key of its own — `ssh.users.keys: generate`,
+For a configuration that asks for a key of its own — `ssh.users.keys: [generate]`,
 or a WireGuard peer's `key: generate`, whose device is handed a file of its own
 ([the module](modules/wireguard.md)) — the build also writes the material the
 operator has to keep, and says so:

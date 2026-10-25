@@ -232,7 +232,7 @@ fn ssh_cannot_answer_on_an_undeclared_network() {
           reachable_from: [guest]
           users:
             - name: nick
-              keys: generate
+              keys: [generate]
         dns:
           upstream: [9.9.9.9, 149.112.112.112]
     "});
@@ -259,7 +259,7 @@ fn ssh_cannot_grant_access_to_an_account_that_does_not_exist() {
           reachable_from: [private]
           users:
             - name: ops
-              keys: generate
+              keys: [generate]
         dns:
           upstream: [9.9.9.9, 149.112.112.112]
     "});
@@ -272,120 +272,23 @@ fn ssh_cannot_grant_access_to_an_account_that_does_not_exist() {
 }
 
 #[test]
-fn root_logs_in_by_a_generated_key_and_by_no_declared_one() {
-    // Q-178: root is every image's, with no entry under `users` to declare a
-    // key on -- so `keys: generate`, and nothing else.
+fn root_logs_in_by_a_generated_key_or_by_a_key_of_its_own() {
+    // Q-178, Q-250: root is every image's, with no entry under `users` -- its
+    // keys are the ones the ssh block gives it, as everybody's are.
     let root = |keys: &str| {
         format!(
             "name: gw\nusers:\n  - name: nick\nnetworks:\n  - name: private\n    role: provider\n    \
              vlan: 90\n    address: 192.168.10.1/24\nssh:\n  reachable_from: [private]\n  users:\n    \
-             - name: nick\n      keys: generate\n    - name: root\n      keys: {keys}\ndns:\n  \
+             - name: nick\n      keys: [generate]\n    - name: root\n      keys: {keys}\ndns:\n  \
              upstream: [9.9.9.9, 149.112.112.112]\n"
         )
     };
-    atomos_config::parse("gw.yaml", &root("generate")).expect("root by a generated key");
-    let c = expect_contradiction(&root("declared"));
-    assert_eq!(c.primary.field, "ssh.users.keys");
-    assert!(c.remedy.contains("keys: generate"), "{}", c.remedy);
-    assert!(c.problem.contains("root"), "{}", c.problem);
-}
-
-#[test]
-fn declared_keys_that_do_not_exist_are_a_contradiction() {
-    let c = expect_contradiction(indoc! {"
-        name: gw
-        users:
-          - name: nick
-        networks:
-          - name: private
-            role: provider
-            vlan: 90
-            address: 192.168.10.1/24
-        ssh:
-          reachable_from: [private]
-          users:
-            - name: nick
-              keys: declared
-        dns:
-          upstream: [9.9.9.9, 149.112.112.112]
-    "});
-    assert_eq!(c.primary.field, "ssh.users.keys");
-    assert_eq!(c.related[0].field, "users.name");
-    assert!(c.remedy.contains("generate"), "{}", c.remedy);
-}
-
-#[test]
-fn generating_a_key_for_an_account_that_declares_one_is_a_contradiction() {
-    let c = expect_contradiction(indoc! {"
-        name: gw
-        users:
-          - name: nick
-            ssh_keys:
-              - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyDoNotUse nick@ws
-        networks:
-          - name: private
-            role: provider
-            vlan: 100
-            address: 192.168.10.1/24
-        ssh:
-          reachable_from: [private]
-          users:
-            - name: nick
-              keys: generate
-        dns:
-          upstream: [9.9.9.9, 149.112.112.112]
-    "});
-    assert_eq!(c.primary.field, "ssh.users.keys");
-    assert_eq!(c.related[0].field, "users.ssh_keys");
-    assert_eq!(c.related[0].location.line, 5, "the declared key's own line");
-    assert!(c.remedy.contains("two ways in"), "{}", c.remedy);
-}
-
-#[test]
-fn keys_with_no_ssh_block_are_a_contradiction() {
-    let c = expect_contradiction(indoc! {"
-        name: gw
-        users:
-          - name: nick
-            ssh_keys:
-              - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyDoNotUse nick@ws
-    "});
-    assert!(c.problem.contains("nothing serves"), "{}", c.problem);
-    assert!(
-        c.remedy
-            .contains("looks like it grants access and does not"),
-        "{}",
-        c.remedy
-    );
-}
-
-#[test]
-fn keys_for_an_account_the_ssh_block_omits_are_a_contradiction() {
-    let c = expect_contradiction(indoc! {"
-        name: gw
-        users:
-          - name: nick
-            ssh_keys:
-              - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyDoNotUse nick@ws
-          - name: ops
-        networks:
-          - name: private
-            role: provider
-            vlan: 110
-            address: 192.168.10.1/24
-        ssh:
-          reachable_from: [private]
-          users:
-            - name: ops
-              keys: generate
-        dns:
-          upstream: [9.9.9.9, 149.112.112.112]
-    "});
-    assert!(
-        c.related[0].note.contains("does not name this account"),
-        "{}",
-        c.related[0].note
-    );
+    atomos_config::parse("gw.yaml", &root("[generate]")).expect("root by a generated key");
+    atomos_config::parse(
+        "gw.yaml",
+        &root("[\"ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyDoNotUse root@desk\"]"),
+    )
+    .expect("root by a key of its own");
 }
 
 #[test]
@@ -399,7 +302,7 @@ fn an_ssh_block_reachable_from_nowhere_is_rejected() {
           reachable_from: []
           users:
             - name: nick
-              keys: generate
+              keys: [generate]
     "};
     let err = parse("gw.yaml", source).expect_err("rejected");
     assert!(matches!(err, ConfigError::Invalid(_)), "{err}");
@@ -411,8 +314,6 @@ fn a_coherent_file_is_accepted() {
         name: gw
         users:
           - name: nick
-            ssh_keys:
-              - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyDoNotUse nick@ws
         networks:
           - name: private
             role: provider
@@ -428,7 +329,8 @@ fn a_coherent_file_is_accepted() {
           reachable_from: [private]
           users:
             - name: nick
-              keys: declared
+              keys:
+                - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyDoNotUse nick@ws
         dns:
           upstream: [9.9.9.9, 149.112.112.112]
         vault:
@@ -468,7 +370,7 @@ fn an_empty_file_says_so_rather_than_listing_nothing() {
           reachable_from: [private]
           users:
             - name: nick
-              keys: generate
+              keys: [generate]
     "});
     assert!(
         c.remedy.contains("no networks are declared at all"),
@@ -490,7 +392,7 @@ fn granting_access_with_no_accounts_at_all_says_so() {
           reachable_from: [private]
           users:
             - name: nick
-              keys: generate
+              keys: [generate]
         dns:
           upstream: [9.9.9.9, 149.112.112.112]
     "});
@@ -503,9 +405,8 @@ fn granting_access_with_no_accounts_at_all_says_so() {
 
 #[test]
 fn the_missing_account_is_reported_once_not_twice() {
-    // `keys: declared` for an account that does not exist could be reported
-    // either as a missing account or as missing keys. It is the first, because
-    // the second would send the reader to fix the wrong thing.
+    // Keys for an account that does not exist are reported as the missing
+    // account, which is what the reader has to fix.
     let c = expect_contradiction(indoc! {"
         name: gw
         users:
@@ -519,7 +420,8 @@ fn the_missing_account_is_reported_once_not_twice() {
           reachable_from: [private]
           users:
             - name: ops
-              keys: declared
+              keys:
+                - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyDoNotUse ops@desk
         dns:
           upstream: [9.9.9.9, 149.112.112.112]
     "});
@@ -1918,13 +1820,12 @@ fn ssh_reachable_from_the_public_network_is_refused_naming_both_lines() {
             public: true
         users:
           - name: nick
-            ssh_keys:
-              - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIexample nick@host
         ssh:
           reachable_from: [external]
           users:
             - name: nick
-              keys: declared
+              keys:
+                - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIexample nick@host
         dns:
           upstream: [9.9.9.9, 149.112.112.112]
     "});
@@ -1954,13 +1855,12 @@ fn ssh_on_an_inward_network_is_accepted_even_when_a_public_one_exists() {
             public: true
         users:
           - name: nick
-            ssh_keys:
-              - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIexample nick@host
         ssh:
           reachable_from: [private]
           users:
             - name: nick
-              keys: declared
+              keys:
+                - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIexample nick@host
         dns:
           upstream: [9.9.9.9, 149.112.112.112]
     "});
@@ -2533,9 +2433,9 @@ fn a_service_is_refused_the_ports_the_machine_answers_on_itself() {
     assert!(c.problem.contains("resolver"), "{}", c.problem);
     // 22 where SSH is on.
     let c = expect_contradiction(&format!(
-        "{}users:\n  - name: ada\n    ssh_keys:\n      - ssh-ed25519 \
-         AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyDoNotUse ada@ws\nssh:\n  reachable_from: [private]\n  \
-         users:\n    - name: ada\n      keys: declared\n",
+        "{}users:\n  - name: ada\nssh:\n  reachable_from: [private]\n  users:\n    - name: \
+         ada\n      keys:\n        - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyDoNotUse \
+         ada@ws\n",
         svc("    isolated: false\n    port: 22\n    proxied: false\n")
     ));
     assert_eq!(c.related[0].field, "ssh.reachable_from");
@@ -2705,46 +2605,10 @@ fn a_service_user_with_a_shell_is_refused() {
 }
 
 #[test]
-fn a_service_user_with_a_key_on_it_is_refused() {
-    let error = expect_contradiction(indoc! {"
-        name: gw
-        networks:
-          - name: private
-            role: provider
-            vlan: 30
-            address: 192.168.10.1/24
-        dns:
-          upstream: [9.9.9.9, 149.112.112.112]
-        users:
-          - name: backups
-            service: true
-            ssh_keys: [\"ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOpKbGPinFIKvvVQexMuxfmVR3auvr57kkIe6mkURtIs b@c\"]
-        ssh:
-          reachable_from: [private]
-          users:
-            - name: backups
-              keys: declared
-    "});
-    assert!(error.to_string().contains("log in as it"), "{error}");
-
-    // With no ssh block, it is still the service user that is wrong: telling
-    // it to add one would lead into the refusal of granting it SSH.
-    let error = expect_contradiction(indoc! {"
-        name: gw
-        users:
-          - name: backups
-            service: true
-            ssh_keys: [\"ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOpKbGPinFIKvvVQexMuxfmVR3auvr57kkIe6mkURtIs b@c\"]
-    "});
-    assert!(error.to_string().contains("log in as it"), "{error}");
-    assert!(!error.remedy.contains("ssh"), "{}", error.remedy);
-}
-
-#[test]
 fn a_service_user_granted_ssh_access_is_refused() {
-    // The other way round: no key on the account, and the ssh block letting it
-    // in anyway. It has no shell, so what is granted is access to nothing --
-    // which is a sentence in a file that says something it does not do.
+    // The ssh block letting it in: it has no shell, so what is granted is
+    // access to nothing -- a sentence in a file that says something it does
+    // not do.
     let error = expect_contradiction(indoc! {"
         name: gw
         networks:
@@ -2761,7 +2625,7 @@ fn a_service_user_granted_ssh_access_is_refused() {
           reachable_from: [private]
           users:
             - name: backups
-              keys: generate
+              keys: [generate]
     "});
     assert!(error.to_string().contains("granted SSH access"), "{error}");
 }
@@ -3451,12 +3315,12 @@ fn a_vault_nothing_reads_is_refused() {
 /// host key (Q-128).
 fn keeping(rest: &str) -> String {
     format!(
-        "name: gw\nnetworks:\n  - name: lan\n    role: consumer\n    address: dhcp\n\
-         users:\n  - name: ada\n    ssh_keys:\n      - ssh-ed25519 \
-         AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyDoNotUse ada@laptop\n\
-         ssh:\n  reachable_from: [lan]\n  users:\n    - name: ada\n      keys: declared\n\
-         storage:\n  pools:\n    - name: data\n      disks: 1\n      enforce_integrity: false\n\
-         \x20     subvolumes:\n        - name: home\n          mount: /srv/home\n{rest}"
+        "name: gw\nnetworks:\n  - name: lan\n    role: consumer\n    address: \
+         dhcp\nusers:\n  - name: ada\nssh:\n  reachable_from: [lan]\n  users:\n    - name: \
+         ada\n      keys:\n        - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyDoNotUse \
+         ada@laptop\nstorage:\n  pools:\n    - name: data\n      disks: \
+         1\n      enforce_integrity: false\n\x20     subvolumes:\n        - name: \
+         home\n          mount: /srv/home\n{rest}"
     )
 }
 
@@ -4356,9 +4220,9 @@ fn a_container_s_port_opened_as_it_is_is_forwarded_where_nothing_else_answers() 
     refused(&forwarded(53, ""), "resolver");
     let c = refused(
         &format!(
-            "{}users:\n  - name: ada\n    ssh_keys:\n      - ssh-ed25519 \
-             AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyDoNotUse ada@ws\nssh:\n  reachable_from: [lan]\n  \
-             users:\n    - name: ada\n      keys: declared\n",
+            "{}users:\n  - name: ada\nssh:\n  reachable_from: [lan]\n  users:\n    - name: \
+             ada\n      keys:\n        - ssh-ed25519 \
+             AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyDoNotUse ada@ws\n",
             forwarded(22, "")
         ),
         "SSH",

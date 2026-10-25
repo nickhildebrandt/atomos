@@ -35,29 +35,38 @@ pub struct Ssh {
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SshUser {
-    /// The account, which must exist under `users`.
+    /// The account, which must exist under `users` -- or root, which every
+    /// image has.
     pub name: Spanned<String>,
 
-    /// Where this account's key material comes from.
-    pub keys: Spanned<KeySource>,
+    /// What it logs in with: public keys, each as a `.pub` file holds it,
+    /// and [`GENERATE`] for a pair the build makes (Q-250). Declared here
+    /// and nowhere else, so that what lets an account in is written where it
+    /// is let in.
+    pub keys: Spanned<Vec<Spanned<String>>>,
 }
 
-/// How an account's key material is obtained. Declared, never guessed.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum KeySource {
-    /// The public keys written on the account under `users.ssh_keys`.
-    Declared,
+/// The word in `keys` for a pair the build makes, the first time; a later
+/// build uses the pair it finds in the key directory, so clients keep
+/// trusting the machine (decision 0013).
+///
+/// The private key never enters the image and never enters the vault: the
+/// key directory beside the configuration holds the only copy. A private key
+/// inside the image would mean every machine built from this configuration
+/// carries the same one.
+pub const GENERATE: &str = "generate";
 
-    /// A pair is generated at build time, the first time; a later build uses
-    /// the pair it finds in the key directory, so clients keep trusting the
-    /// machine (decision 0013).
-    ///
-    /// The private key never enters the image and never enters the vault: the
-    /// key directory beside the configuration holds the only copy. A private
-    /// key inside the image would mean every machine built from this
-    /// configuration carries the same one.
-    Generate,
+impl SshUser {
+    /// Whether the build makes this account a pair.
+    #[must_use]
+    pub fn generates(&self) -> bool {
+        self.keys.value.iter().any(|key| key.value == GENERATE)
+    }
+
+    /// The public keys written for it, as written.
+    pub fn declared(&self) -> impl Iterator<Item = &Spanned<String>> {
+        self.keys.value.iter().filter(|key| key.value != GENERATE)
+    }
 }
 
 /// Check the block on its own terms. Whether the accounts exist is coherence,
@@ -124,6 +133,26 @@ pub(super) fn validate(path: &str, ssh: &Ssh) -> Result<(), ConfigError> {
             .at());
         }
         seen.push(&user.name.value);
+    }
+    for granted in &ssh.users.value {
+        if granted.keys.value.is_empty() {
+            return Err(crate::error::Invalid {
+                path: path.to_owned(),
+                location: at(&granted.keys),
+                field: "ssh.users.keys".to_owned(),
+                problem: "an account let in with nothing to get in with".to_owned(),
+                expected: "a public key at least, or `generate`".to_owned(),
+                found: "an empty list".to_owned(),
+                remedy: "write the account's public key, as its .pub file holds it, or \
+                         `generate` for a pair the build makes"
+                    .to_owned(),
+            }
+            .at());
+        }
+        super::once(path, &granted.keys.value, "ssh.users.keys", "key")?;
+        for key in granted.declared() {
+            super::users::validate_ssh_key(path, key, "ssh.users.keys")?;
+        }
     }
     Ok(())
 }

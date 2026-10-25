@@ -27,7 +27,6 @@ what the module makes of each:
 | --- | --- | --- | --- | --- |
 | `users.name` | login name: a lowercase letter or `_`, then lowercase letters, digits, `_` or `-`, at most 32 | — | yes | The login name, the comment field, a group of the same name, and `/home/<name>` for a person |
 | `users.groups` | list of group names | empty | no | Membership of each, beside its own group. Each group has to be in the image already |
-| `users.ssh_keys` | list of public keys | empty | no | One line each in `/home/<name>/.ssh/authorized_keys` |
 | `users.shell` | absolute path | `/bin/bash` | no | The login shell |
 | `users.service` | boolean | `false` | no | `true`: a service user — see below |
 
@@ -35,8 +34,8 @@ A service user ([§12b](../../CONTRIBUTING.md#12b-a-service-user-is-a-service-us
 is one call, `Account::service`, and the same six things every time: an id from
 the system range, a group of its own containing only it, no password, the shell
 `/usr/sbin/nologin`, the home `/nonexistent` (which is not created), and no keys.
-The check step refuses a service user with a `shell`, with `ssh_keys`, or named
-in `ssh.users`.
+The check step refuses a service user with a `shell`, or named in
+`ssh.users`.
 
 One field of another block reaches the account as well: `ssh.users[].keys:
 generate` makes a key pair at build time, and the public half is what goes into
@@ -163,7 +162,6 @@ the `users` block and answered on the booted machine:
 | `users:service_id/<name>`, `users:service_home/<name>` | L2 | A service user's id is below 1000 and its home is `/nonexistent` |
 | `users:no_password/<name>` | L2 | `passwd -S` reports the account locked. The negative claim, and the one that matters |
 | `users:group/<name>/<group>` | L3 | A process running as the account has the group, as a whole word |
-| `users:ssh_key/<name>/<n>` | L1 | `authorized_keys` holds the key's body. Whether the key lets anybody in is the `ssh` block's claim |
 
 The acceptance boot of the office gateway example answers these for its one
 account, `nick`.
@@ -199,14 +197,13 @@ name: workstation
 
 users:
   - name: ada
-    ssh_keys:
-      - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyDoNotUse ada@laptop
 
 ssh:
   reachable_from: [private]
   users:
     - name: ada
-      keys: declared
+      keys:
+        - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyDoNotUse ada@laptop
 
 networks:
   - name: private
@@ -237,8 +234,6 @@ users:
   - name: ada
     groups: [sudo, adm]
     shell: /bin/bash
-    ssh_keys:
-      - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyDoNotUse ada@laptop
   - name: kiosk
     shell: /usr/sbin/nologin
     groups: [video]
@@ -257,7 +252,8 @@ ssh:
   reachable_from: [private]
   users:
     - name: ada
-      keys: declared
+      keys:
+        - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyDoNotUse ada@laptop
 
 # SSH and a pool: the host key is to be kept in the vault (Q-128), so the
 # configuration says how it opens. A TPM opens it once the installer seals it.

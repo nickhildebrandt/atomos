@@ -4,7 +4,7 @@
 //!
 //! Some of what a machine needs cannot be written in a configuration, because
 //! writing it down would make it not a secret: the key pair behind
-//! `keys: generate`, a self-signed certificate and the CA that signed it, a
+//! `keys: [generate]`, a self-signed certificate and the CA that signed it, a
 //! `WireGuard` server key. The build makes those, hands the operator the halves
 //! they have to keep, and puts the other halves into the image
 //! ([§13](../../../CONTRIBUTING.md)).

@@ -632,8 +632,6 @@ fn a_declared_user_becomes_an_account_with_its_keys_in_place() {
 name: gw
 users:
   - name: ada
-    ssh_keys:
-      - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyDoNotUse ada@laptop
 networks:
   - name: private
     role: provider
@@ -645,7 +643,8 @@ ssh:
   reachable_from: [private]
   users:
     - name: ada
-      keys: declared
+      keys:
+        - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyDoNotUse ada@laptop
 ";
 
     let mut workspace = Workspace::new();

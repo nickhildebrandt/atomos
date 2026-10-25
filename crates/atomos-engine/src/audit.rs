@@ -14,7 +14,7 @@
 //! **Private key material.** A private key inside the image is the same private key on
 //! every machine built from that configuration, which is the fault the `ssh`
 //! module takes the packaged host keys out again to avoid, which
-//! `keys: generate` hands to the operator instead of writing down
+//! `keys: [generate]` hands to the operator instead of writing down
 //! ([decision 0013](../../../docs/decisions/0013-generated-key-material.md)),
 //! and which the vault exists so that nobody has to commit.
 //!
@@ -147,7 +147,7 @@ pub enum Carries {
         "{path:?} in the finished image looks like private key material, and an image that \
          carries one carries it to every machine built from this configuration. If a package \
          shipped it, remove it in a step; if it is a secret this machine needs, it belongs in \
-         the vault; if it is somebody's own key, `keys: generate` hands the private half to the \
+         the vault; if it is somebody's own key, `keys: [generate]` hands the private half to the \
          operator instead"
     )]
     Secret {

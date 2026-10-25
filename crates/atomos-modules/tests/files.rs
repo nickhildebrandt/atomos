@@ -260,12 +260,12 @@ dns:
   upstream: [9.9.9.9, 149.112.112.112]
 users:
   - name: ada
-    ssh_keys: [\"ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOpKbGPinFIKvvVQexMuxfmVR3auvr57kkIe6mkURtIs ada\"]
 ssh:
   reachable_from: [private]
   users:
     - name: ada
-      keys: declared
+      keys:
+        - \"ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOpKbGPinFIKvvVQexMuxfmVR3auvr57kkIe6mkURtIs ada\"
 files:
   - from: ssh_config
     to: /home/ada/.ssh/config

@@ -3,7 +3,7 @@
 //! The other thing a build hands over: the cryptographic material.
 //!
 //! A build produces an image **and** the material its operator has to keep —
-//! the private half of a `keys: generate` pair for an account's SSH, and of a
+//! the private half of a `keys: [generate]` pair for an account's SSH, and of a
 //! `WireGuard` peer's whose key is `generate`
 //! ([§13](../../../CONTRIBUTING.md)). The public halves go into the image; the
 //! private halves go to the operator and nowhere else: not into the image, not
@@ -30,7 +30,6 @@
 use std::collections::BTreeMap;
 
 use atomos_config::Config;
-use atomos_config::schema::KeySource;
 use atomos_modulekit::Generated;
 use zeroize::Zeroizing;
 
@@ -135,7 +134,7 @@ impl Material {
             ssh.users
                 .value
                 .iter()
-                .filter(|granted| granted.keys.value == KeySource::Generate)
+                .filter(|granted| granted.generates())
                 .map(|granted| Want {
                     name: named_for_an_account(&granted.name.value),
                     comment: format!("{}@{}", granted.name.value, config.name.value),

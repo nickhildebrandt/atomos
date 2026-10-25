@@ -111,13 +111,12 @@ fn text(image: &Rootfs, path: &str) -> String {
 /// the block, and therefore cannot log in. It carries no keys, because
 /// declaring keys for an account nothing lets in is itself a contradiction the
 /// check step refuses -- which is the same rule seen from the other side.
-const GRANTED: &str = "name: gw\nnetworks:\n  - name: private\n    \
-                       role: provider\n    vlan: 10\n    address: 192.168.10.1/24\ndns:\n  \
-                       upstream: [9.9.9.9, 149.112.112.112]\nusers:\n  - name: nick\n    \
-                       ssh_keys:\n      - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExample nick@x\n  \
-                       - name: archivist\n\
-                       ssh:\n  reachable_from: [private]\n  users:\n    - name: nick\n      \
-                       keys: declared\n";
+const GRANTED: &str = "name: gw\nnetworks:\n  - name: private\n    role: provider\n    vlan: \
+                       10\n    address: 192.168.10.1/24\ndns:\n  upstream: [9.9.9.9, \
+                       149.112.112.112]\nusers:\n  - name: nick\n  - name: \
+                       archivist\nssh:\n  reachable_from: [private]\n  users:\n    - name: \
+                       nick\n      keys:\n        - ssh-ed25519 \
+                       AAAAC3NzaC1lZDI1NTE5AAAAIExample nick@x\n";
 
 /// The same machine, without the block -- and so without the keys either.
 const WITHOUT: &str = "name: gw\nnetworks:\n  - name: private\n    \
@@ -385,10 +384,10 @@ fn the_port_is_open_where_the_block_said_and_nowhere_else() {
 // --- what is refused ---------------------------------------------------
 
 /// A machine whose one account gets a key pair from the build.
-const GENERATED: &str = "name: gw\nnetworks:\n  - name: private\n    role: provider\n    \
-     vlan: 30\n    address: 192.168.10.1/24\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n\
-     users:\n  - name: nick\nssh:\n  reachable_from: [private]\n  users:\n    \
-     - name: nick\n      keys: generate\n";
+const GENERATED: &str = "name: gw\nnetworks:\n  - name: private\n    role: provider\n    vlan: \
+     30\n    address: 192.168.10.1/24\ndns:\n  upstream: [9.9.9.9, \
+     149.112.112.112]\nusers:\n  - name: nick\nssh:\n  reachable_from: \
+     [private]\n  users:\n    - name: nick\n      keys: [generate]\n";
 
 #[test]
 fn a_generated_public_key_is_the_one_the_account_gets() {
@@ -424,8 +423,8 @@ fn a_generated_public_key_is_the_one_the_account_gets() {
 /// The same machine, and root let in too, by the key the build makes it.
 fn rooted() -> String {
     GENERATED.replace(
-        "      keys: generate\n",
-        "      keys: generate\n    - name: root\n      keys: generate\n",
+        "      keys: [generate]\n",
+        "      keys: [generate]\n    - name: root\n      keys: [generate]\n",
     )
 }
 

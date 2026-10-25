@@ -55,14 +55,14 @@ dns:
   upstream: [9.9.9.9, 149.112.112.112]
 users:
   - name: ada
-    ssh_keys: [\"ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOpKbGPinFIKvvVQexMuxfmVR3auvr57kkIe6mkURtIs ada@somewhere\"]
   - name: backups
     service: true
 ssh:
   reachable_from: [private]
   users:
     - name: ada
-      keys: declared
+      keys:
+        - \"ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOpKbGPinFIKvvVQexMuxfmVR3auvr57kkIe6mkURtIs ada@somewhere\"
 apps:
   - name: nightly
     description: Copies what matters somewhere else
@@ -246,15 +246,14 @@ dns:
   upstream: [9.9.9.9, 149.112.112.112]
 users:
   - name: ada
-    ssh_keys:
-      - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOpKbGPinFIKvvVQexMuxfmVR3auvr57kkIe6mkURtIs one
-      - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOpKbGPinFIKvvVQexMuxfmVR3auvr57kkIe6mkURtIt two
   - name: grace
 ssh:
   reachable_from: [private]
   users:
     - name: ada
-      keys: declared
+      keys:
+        - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOpKbGPinFIKvvVQexMuxfmVR3auvr57kkIe6mkURtIs one
+        - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOpKbGPinFIKvvVQexMuxfmVR3auvr57kkIe6mkURtIt two
 ",
     )
     .expect("the fixture parses");

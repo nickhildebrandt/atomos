@@ -38,10 +38,6 @@ pub struct User {
     #[serde(default)]
     pub groups: Vec<Spanned<String>>,
 
-    /// Authorised SSH public keys, in `authorized_keys` form.
-    #[serde(default)]
-    pub ssh_keys: Vec<Spanned<String>>,
-
     /// Login shell. Defaults to `/bin/bash`, and a service user has none.
     #[serde(default)]
     pub shell: Option<Spanned<String>>,
@@ -116,10 +112,6 @@ pub(super) fn validate(path: &str, users: &[User]) -> Result<(), ConfigError> {
             validate_group(path, group)?;
         }
         super::once(path, &user.groups, "users.groups", "group")?;
-        for key in &user.ssh_keys {
-            validate_ssh_key(path, key)?;
-        }
-        super::once(path, &user.ssh_keys, "users.ssh_keys", "key")?;
         if let Some(shell) = &user.shell {
             validate_shell(path, shell)?;
         }
@@ -140,7 +132,7 @@ fn validate_name(path: &str, name: &Spanned<String>) -> Result<(), ConfigError> 
             found: "\"root\"".to_owned(),
             remedy: "name the person; an account for root itself is not declared, and root \
                      logs in over SSH only where the ssh block names it, by the key the build \
-                     makes it (`keys: generate`)"
+                     makes it (`keys: [generate]`)"
                 .to_owned(),
         }
         .at());
@@ -213,14 +205,18 @@ const REFUSED_BY_SSHD: &[&str] = &[
 /// A private key pasted here is called out by name rather than reported as a
 /// malformed public key: it is a mistake with consequences, and the message
 /// should say so.
-fn validate_ssh_key(path: &str, key: &Spanned<String>) -> Result<(), ConfigError> {
+pub(super) fn validate_ssh_key(
+    path: &str,
+    key: &Spanned<String>,
+    field: &str,
+) -> Result<(), ConfigError> {
     let value = key.value.trim();
 
     if value.contains("PRIVATE KEY") {
         return Err(crate::error::Invalid {
             path: path.to_owned(),
             location: at(key),
-            field: "users.ssh_keys".to_owned(),
+            field: field.to_owned(),
             problem: "this is a private key".to_owned(),
             expected: "a public key, as found in a .pub file".to_owned(),
             found: "a PEM private key block".to_owned(),
@@ -239,7 +235,7 @@ fn validate_ssh_key(path: &str, key: &Spanned<String>) -> Result<(), ConfigError
         return Err(crate::error::Invalid {
             path: path.to_owned(),
             location: at(key),
-            field: "users.ssh_keys".to_owned(),
+            field: field.to_owned(),
             problem: "the key is more than one line".to_owned(),
             expected: "one key on one line, as a .pub file holds it".to_owned(),
             found: format!("{:?}", truncate(value, 40)),
@@ -259,7 +255,7 @@ fn validate_ssh_key(path: &str, key: &Spanned<String>) -> Result<(), ConfigError
             .all(|c| c.is_ascii_alphanumeric() || matches!(c, '+' | '/' | '='));
 
     if type_ok && body_ok && key_type == "ssh-rsa" {
-        return rsa_long_enough(path, key, body);
+        return rsa_long_enough(path, key, body, field);
     }
     if type_ok && body_ok {
         return Ok(());
@@ -267,7 +263,7 @@ fn validate_ssh_key(path: &str, key: &Spanned<String>) -> Result<(), ConfigError
     Err(crate::error::Invalid {
         path: path.to_owned(),
         location: at(key),
-        field: "users.ssh_keys".to_owned(),
+        field: field.to_owned(),
         problem: if type_ok {
             "the key body is not base64".to_owned()
         } else if REFUSED_BY_SSHD.contains(&key_type) {
@@ -294,12 +290,17 @@ fn validate_ssh_key(path: &str, key: &Spanned<String>) -> Result<(), ConfigError
 /// An RSA key whose modulus is at least [`SHORTEST_RSA`] bits: one shorter is
 /// refused by `sshd` on the machine, and a login that fails there with nothing
 /// at build time saying why is what this check is for.
-fn rsa_long_enough(path: &str, key: &Spanned<String>, body: &str) -> Result<(), ConfigError> {
+fn rsa_long_enough(
+    path: &str,
+    key: &Spanned<String>,
+    body: &str,
+    field: &str,
+) -> Result<(), ConfigError> {
     let refused = |problem: String, remedy: &str| {
         Err(crate::error::Invalid {
             path: path.to_owned(),
             location: at(key),
-            field: "users.ssh_keys".to_owned(),
+            field: field.to_owned(),
             problem,
             expected: format!("an RSA key of at least {SHORTEST_RSA} bits, or an Ed25519 key"),
             found: format!("{:?}", truncate(key.value.trim(), 40)),

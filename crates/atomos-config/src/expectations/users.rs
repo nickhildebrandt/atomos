@@ -122,21 +122,6 @@ pub(super) fn derive(users: &[User]) -> Vec<Expectation> {
         });
 
         out.extend(as_a_process(user, &origin));
-
-        for (index, key) in user.ssh_keys.iter().enumerate() {
-            out.push(Expectation {
-                breaker: Breaker::OfItsKind,
-                id: format!("users:ssh_key/{name}/{index}"),
-                level: Level::One,
-                origin: Origin::declared("users.ssh_keys", key.defined.line()),
-                check: Check::FileContains {
-                    path: format!("/home/{name}/.ssh/authorized_keys"),
-                    // The body alone: the comment at the end of a key line is
-                    // free text that no part of the system depends on.
-                    needle: key_body(&key.value),
-                },
-            });
-        }
     }
 
     out
@@ -217,9 +202,4 @@ fn accounts(command: &str) -> Breaker {
 /// are held to a login name's characters.
 fn shell(script: &str) -> Vec<String> {
     vec!["sh".to_owned(), "-c".to_owned(), script.to_owned()]
-}
-
-/// The base64 body, which is the part that actually authenticates.
-fn key_body(key: &str) -> String {
-    key.split_whitespace().nth(1).unwrap_or(key).to_owned()
 }

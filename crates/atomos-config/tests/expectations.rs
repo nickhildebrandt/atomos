@@ -259,7 +259,7 @@ fn a_declared_key_is_claimed_present_by_its_body_not_its_comment() {
     let expectations = derive(&config(COHERENT));
     let claim = expectations
         .iter()
-        .find(|e| e.id == "users:ssh_key/nick/0")
+        .find(|e| e.id == "ssh:key/nick/0")
         .expect("the key claim");
     let Check::FileContains { path, needle } = &claim.check else {
         panic!("expected a file check");
@@ -306,8 +306,6 @@ const COHERENT: &str = indoc! {"
     name: gw
     users:
       - name: nick
-        ssh_keys:
-          - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyDoNotUse nick@ws
       - name: archivist
     networks:
       - name: private
@@ -324,7 +322,8 @@ const COHERENT: &str = indoc! {"
       reachable_from: [private]
       users:
         - name: nick
-          keys: declared
+          keys:
+            - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyDoNotUse nick@ws
     dns:
       upstream: [9.9.9.9, 149.112.112.112]
     vault:
@@ -1317,11 +1316,7 @@ fn a_security_key_is_claimed_accepted_and_only_when_touched() {
         name: gw
         users:
           - name: nick
-            ssh_keys:
-              - sk-ssh-ed25519@openssh.com AAAAGnNrLXNzaC1lZDI1NTE5QG9wZW5zc2guY29tAAAAIA== nick@token
           - name: ada
-            ssh_keys:
-              - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOpKbGPinFIKvvVQexMuxfmVR3auvr57kkIe6mkURtIs ada
         networks:
           - name: private
             role: provider
@@ -1331,9 +1326,11 @@ fn a_security_key_is_claimed_accepted_and_only_when_touched() {
           reachable_from: [private]
           users:
             - name: nick
-              keys: declared
+              keys:
+                - sk-ssh-ed25519@openssh.com AAAAGnNrLXNzaC1lZDI1NTE5QG9wZW5zc2guY29tAAAAIA== nick@token
             - name: ada
-              keys: declared
+              keys:
+                - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOpKbGPinFIKvvVQexMuxfmVR3auvr57kkIe6mkURtIs ada
         dns:
           upstream: [9.9.9.9, 149.112.112.112]
     "};
@@ -1421,7 +1418,7 @@ fn generating_a_key_claims_none_of_it_reached_the_image() {
           reachable_from: [private]
           users:
             - name: nick
-              keys: generate
+              keys: [generate]
         dns:
           upstream: [9.9.9.9, 149.112.112.112]
     "};
@@ -3716,9 +3713,10 @@ fn root_is_claimed_refused_unless_the_block_lets_it_in_by_key() {
     // Q-178: sshd's own reading of its file for root, either way.
     let source = |also: &str| {
         format!(
-            "name: gw\nusers:\n  - name: nick\nnetworks:\n  - name: lan\n    role: provider\n    \
-             vlan: 10\n    address: 192.168.10.1/24\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n\
-             ssh:\n  reachable_from: [lan]\n  users:\n    - name: nick\n      keys: generate\n{also}"
+            "name: gw\nusers:\n  - name: nick\nnetworks:\n  - name: lan\n    role: \
+             provider\n    vlan: 10\n    address: 192.168.10.1/24\ndns:\n  upstream: [9.9.9.9, \
+             149.112.112.112]\nssh:\n  reachable_from: [lan]\n  users:\n    - name: \
+             nick\n      keys: [generate]\n{also}"
         )
     };
     let read = |expectations: &[atomos_config::expectations::Expectation], id: &str| {
@@ -3740,7 +3738,9 @@ fn root_is_claimed_refused_unless_the_block_lets_it_in_by_key() {
         )
     );
     assert!(!refused.iter().any(|e| e.id == "ssh:root_by_key_only"));
-    let rooted = derive(&config(&source("    - name: root\n      keys: generate\n")));
+    let rooted = derive(&config(&source(
+        "    - name: root\n      keys: [generate]\n",
+    )));
     assert_eq!(
         read(&rooted, "ssh:root_by_key_only").0,
         "sshd -T -C user=root | grep -qx 'permitrootlogin without-password'"
@@ -3793,15 +3793,10 @@ fn root_is_claimed_refused_unless_the_block_lets_it_in_by_key() {
         );
     }
     // A key the configuration writes is the operator's, which no test holds.
-    let declared = derive(&config(
-        &source("")
-            .replace("keys: generate", "keys: declared")
-            .replace(
-                "  - name: nick\nnetworks",
-                "  - name: nick\n    ssh_keys:\n      - ssh-ed25519 \
-                 AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyDoNotUse nick@laptop\nnetworks",
-            ),
-    ));
+    let declared = derive(&config(&source("").replace(
+        "keys: [generate]",
+        "keys:\n        - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyDoNotUse nick@desk",
+    )));
     assert!(!declared.iter().any(|e| e.id.starts_with("ssh:logs_in/")));
 }
 
@@ -5088,11 +5083,10 @@ fn sshd_answers_with_one_ed25519_host_key_where_the_machine_keeps_it() {
     // -T` prints, every `hostkey` line of it.
     let machine = |rest: &str| {
         config(&format!(
-            "name: gw\nnetworks:\n  - name: lan\n    role: consumer\n    address: dhcp\n\
-             users:\n  - name: ada\n    ssh_keys:\n      - ssh-ed25519 \
-             AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyDoNotUse ada@laptop\n\
-             ssh:\n  reachable_from: [lan]\n  users:\n    - name: ada\n      keys: declared\n\
-             {rest}"
+            "name: gw\nnetworks:\n  - name: lan\n    role: consumer\n    address: \
+             dhcp\nusers:\n  - name: ada\nssh:\n  reachable_from: [lan]\n  users:\n    - name: \
+             ada\n      keys:\n        - ssh-ed25519 \
+             AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyDoNotUse ada@laptop\n{rest}"
         ))
     };
     let made = "/etc/ssh/ssh_host_ed25519_key";
@@ -6610,9 +6604,9 @@ fn a_forwarded_port_is_not_claimed_closed_where_the_machine_answers_on_it() {
     let ssh = machine(
         "",
         &format!(
-            "users:\n  - name: ada\n    ssh_keys:\n      - ssh-ed25519 \
-             AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyDoNotUse ada@ws\nssh:\n  reachable_from: [lab]\n  \
-             users:\n    - name: ada\n      keys: declared\n{}",
+            "users:\n  - name: ada\nssh:\n  reachable_from: [lab]\n  users:\n    - name: \
+             ada\n      keys:\n        - ssh-ed25519 \
+             AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyDoNotUse ada@ws\n{}",
             broker(22, "    reachable_from: [private]\n")
         ),
     );

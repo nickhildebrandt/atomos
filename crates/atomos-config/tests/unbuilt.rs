@@ -84,13 +84,13 @@ fn a_host_key_is_kept_only_where_the_vault_opens_at_boot() {
     // does yet, and the machine makes a new key at every boot.
     let with = |machine: &str| {
         about(&format!(
-            "name: gw\nnetworks:\n  - name: lan\n    role: consumer\n    address: dhcp\n\
-             users:\n  - name: ada\n    ssh_keys:\n      - ssh-ed25519 \
-             AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyDoNotUse ada@laptop\n\
-             ssh:\n  reachable_from: [lan]\n  users:\n    - name: ada\n      keys: declared\n\
-             storage:\n  pools:\n    - name: data\n      disks: 1\n      \
-             enforce_integrity: false\n      subvolumes:\n        - name: home\n          \
-             mount: /srv/home\n{machine}"
+            "name: gw\nnetworks:\n  - name: lan\n    role: consumer\n    address: \
+             dhcp\nusers:\n  - name: ada\nssh:\n  reachable_from: [lan]\n  users:\n    - name: \
+             ada\n      keys:\n        - ssh-ed25519 \
+             AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyDoNotUse ada@laptop\nstorage:\n  pools:\n    - \
+             name: data\n      disks: 1\n      enforce_integrity: \
+             false\n      subvolumes:\n        - name: home\n          mount: \
+             /srv/home\n{machine}"
         ))
     };
     let virtual_machine = "target: vm\nvm:\n  pools:\n    - pool: data\n      size: 1GiB\n";

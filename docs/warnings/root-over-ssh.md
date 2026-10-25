@@ -6,7 +6,7 @@ Yes, with a reason — [acknowledging a warning](README.md#acknowledging-a-warni
 ## What it says
 
 The `ssh` block names `root` among its users, which lets root in by the key
-the build makes it -- `keys: generate`, the private half kept in the keys
+the build makes it -- `keys: [generate]`, the private half kept in the keys
 directory beside the configuration, never in the image (Q-178). Said once,
 naming the line.
 

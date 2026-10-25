@@ -22,12 +22,11 @@ picks which ([§12b](../../CONTRIBUTING.md#12b-a-service-user-is-a-service-user)
 | --- | --- | --- | --- | --- |
 | `users[].name` | string | — | yes | The login name. 1 to 32 characters: a lowercase letter or `_`, then lowercase letters, digits, `_` and `-`. Each name once per file |
 | `users[].groups` | list of strings | `[]` | no | Groups it joins besides its own. Each is one Debian makes or one a declared account brings, and has to exist in the image when the account is made |
-| `users[].ssh_keys` | list of strings | `[]` | no | Public keys, one `authorized_keys` line each: `ssh-ed25519`, `sk-ssh-ed25519@openssh.com` (a security key) or `ssh-rsa`, then the base64 body — the three key types `sshd` here accepts ([ssh](ssh.md)). Allowed only when the `ssh` block names the account |
 | `users[].shell` | absolute path | `/bin/bash` | no | The login shell of a person's account. Refused on a service user |
 | `users[].service` | boolean | `false` | no | `true` makes this a service user rather than a person's account |
 
 One field outside the block reaches this module too: `ssh.users[].keys`. With
-`keys: generate`, the build makes a pair, the private half goes to the operator
+`keys: [generate]`, the build makes a pair, the private half goes to the operator
 and never into the image ([decision 0013](../decisions/0013-generated-key-material.md)),
 and the public half is put into this account's `authorized_keys` as if it had
 been declared. The account does not decide *whether* it may log in — that is
@@ -101,7 +100,6 @@ step refuses every field that would contradict one of them.
 | `users:no_password/<name>` | L2 | `passwd -S <name>` reports the account locked (`L`) — not merely no `P`, because `NP`, an empty password field, lets a login with no password in | The negative claim, and the one that matters: nobody gets in with a password. The account database's answer: asking the running system would need a password to try |
 | `users:runs_as/<name>` | L3 | `runuser -u <name> -- id -un` prints the name | A process can run as the account, and is it |
 | `users:group/<name>/<group>` | L3 | A process running as the account (`runuser … id -nG`) has the group, as a whole word | The membership is in effect, not only written. One per group |
-| `users:ssh_key/<name>/<n>` | L1 | `/home/<name>/.ssh/authorized_keys` contains the key's body | The key is where `sshd` looks. The comment at the end of a key line is ignored: nothing depends on it. One per declared key |
 
 One more is made about every image, with or without this block:
 `system:root/no_password`, L2 — `root` is locked too.
@@ -127,18 +125,6 @@ a service user beside it: both find nothing; and `pwck` speaks up for a line
 cut short. The `mechanism` stage runs it.
 
 ## Pitfalls
-
-**Keys with nothing to serve them.** A key on an account no `ssh` block names
-is refused: as written, the file looks as though it grants access, and it does
-not.
-
-```yaml refused users.ssh_keys
-name: gw
-users:
-  - name: nick
-    ssh_keys:
-      - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyDoNotUse nick@workstation
-```
 
 **A service user with a way in.** A shell, a key or an SSH grant on a service
 user is refused, naming both lines — a service that needs a shell is a service
@@ -207,8 +193,6 @@ users:
   - name: nick
     groups: [sudo]
     shell: /bin/bash
-    ssh_keys:
-      - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyDoNotUse nick@workstation
   - name: ada
     groups: [sudo]
   - name: backups
@@ -224,9 +208,10 @@ ssh:
   reachable_from: [office]
   users:
     - name: nick
-      keys: declared
+      keys:
+        - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyDoNotUse nick@workstation
     - name: ada
-      keys: generate
+      keys: [generate]
 
 # SSH and a pool: the host key is to be kept in the vault (Q-128), so the
 # configuration says how it opens. A TPM opens it once the installer seals it.

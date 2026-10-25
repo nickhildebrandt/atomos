@@ -2426,16 +2426,15 @@ networks:
 
 users:
   - name: ada
-    ssh_keys:
-      - {key}
 
 ssh:
   reachable_from: [lan]
   users:
     - name: ada
-      keys: declared
+      keys:
+        - {key}
     - name: root
-      keys: generate
+      keys: [generate]
 
 acknowledge:
   - warning: root-over-ssh

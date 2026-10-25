@@ -53,7 +53,7 @@ accident — which is how ports get left open.
 | `system` | map | `hostname`, `timezone`, `keyboard`, `locale`, and — rarely — `country` |
 | `packages` | list of strings | Debian packages to install. Recommends are never pulled in |
 | `files` | list | `from`, `to`, `mode` (octal or absolute symbolic; absent keeps the source's), `owner`, `group` (both default `root`), `recursive`, `dot_files`, and — to replace a file atomos writes, said in so many words — `replaces_atomos` |
-| `users` | list | `name`, `groups`, `ssh_keys`, `shell` (default `/bin/bash`) |
+| `users` | list | `name`, `groups`, `shell` (default `/bin/bash`), `service` |
 | `storage` | map | `pools`, each with `disks`, `enforce_integrity` (default **true**), `encrypted`, `subvolumes` — each a `name` and a `mount`, or a `name` alone for a subvolume a service keeps its state on, which is then mounted where that state is |
 | `mounts` | list | `path`, and the filesystem by `uuid` or by `label`; `subvolume` for a subvolume of a btrfs one. A filesystem that exists already, mounted at every boot — on every target |
 | `journal` | map | `keep`, days an entry is kept (default `90d`), and `size`, how much of the pool it may take — only where there is a pool. Where the journal is kept is not a field: on the first pool, or in memory at most 64 MiB ([the journal](#everything-logs-to-the-journal)) |
@@ -425,8 +425,6 @@ files:
 users:
   - name: nick
     groups: [sudo]
-    ssh_keys:
-      - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExample nick@workstation
 
 storage:
   pools:
@@ -481,7 +479,8 @@ ssh:
   reachable_from: [private]
   users:
     - name: nick
-      keys: declared
+      keys:
+        - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExample nick@workstation
 
 vault:
   unlock: tpm
@@ -726,19 +725,19 @@ ciphers — because none of that is optional.
 Two rules in it are worth stating on their own:
 
 **Access is never inferred from keys.** A user is allowed in because `ssh.users`
-names them, and for no other reason. Keys on an account that the block does not
-name are a validation error, not a silent grant and not a silent waste.
+names them, and the keys they log in with are written there and nowhere else:
+no key sits on an account the block does not name.
 
-**The key source is declared, never guessed.** `keys: declared` uses the public
-keys written on the account. `keys: generate` makes a pair at build time — and
-the private half **never enters the image and never enters the vault**. It is
+**The keys are written, never guessed.** `keys:` lists the public keys the
+account logs in with, each as its `.pub` file holds it, and `generate` among
+them makes a pair at build time — and the private half **never enters the image and never enters the vault**. It is
 written into the build's key directory, `<configuration>.keys/`, at 0600, and
 that is the only copy: a private key inside the image would mean every machine
 built from that file carries the same one.
 
-**Root logs in only where the block names it, by a generated key** (Q-178):
-`- name: root` with `keys: generate`, as root has no entry under `users` to
-declare a key on. `sshd` is then told `PermitRootLogin prohibit-password`, and
+**Root logs in only where the block names it, by key** (Q-178, Q-250):
+`- name: root` with `keys: [generate]`, or with a public key of the
+operator's own, as every account. `sshd` is then told `PermitRootLogin prohibit-password`, and
 the build warns ([`root-over-ssh`](../warnings/root-over-ssh.md)); without it,
 `PermitRootLogin no`.
 
@@ -1065,11 +1064,10 @@ errors that do not announce themselves, because both halves are individually
 valid:
 
 ```
-error: gw.yaml:14:13: "nick" has a key generated and a key declared
-  line 14: ssh.users.keys: generate: a pair is made at build time
-  line 6: users.ssh_keys: and a public key is declared here
-  pick one: `declared` uses the key above, `generate` replaces it. Both
-  together would leave two ways in, only one of which the file describes
+error: gw.yaml:4:14: "backups" is a service user and is granted SSH access
+  line 4: users.service: a service user has no shell and no keys
+  line 12: ssh.users.name: and this lets it in
+  grant the person who administers the service, not the account the service runs as
 ```
 
 A contradiction names **every** line it involves. Pointing at one of them and

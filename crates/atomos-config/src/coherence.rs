@@ -39,7 +39,7 @@ mod vault;
 mod wireguard;
 
 use crate::schema::{
-    Artefact, Config, KeySource, Mounted, RESILIENT, Role, Target, at as location, networks,
+    Artefact, Config, Mounted, RESILIENT, Role, Target, at as location, networks,
     storage::hides_the_system,
 };
 
@@ -60,10 +60,7 @@ pub(crate) fn validate(path: &str, config: &Config) -> Result<(), ConfigError> {
     // Resolving once and reusing the pairs is not only tidier: it is what
     // keeps the later checks from having to handle an account that cannot be
     // missing, which would be a branch nothing could ever reach.
-    let granted = resolve_granted_accounts(path, config)?;
-    declared_key_sources_have_keys(path, &granted)?;
-    generated_key_sources_have_no_keys(path, &granted)?;
-    keys_are_served_by_something(path, config)?;
+    granted_accounts_exist(path, config)?;
 
     pools_are_named_once(path, config)?;
     integrity_has_something_to_heal_from(path, config)?;
@@ -509,34 +506,10 @@ fn a_service_user_is_not_a_person(path: &str, config: &Config) -> Result<(), Con
     Ok(())
 }
 
-/// A service user with a key on it is a way in nobody declared.
+/// A service user granted SSH access is a way in nobody should have.
 fn a_service_user_has_no_way_in(path: &str, config: &Config) -> Result<(), ConfigError> {
     for user in config.users.iter().filter(|user| user.is_a_service()) {
-        if let Some(key) = user.ssh_keys.first() {
-            return Err(Contradiction {
-                path: path.to_owned(),
-                problem: format!(
-                    "{:?} is a service user and has a key that would let somebody log in as it",
-                    user.name.value
-                ),
-                primary: Anchor {
-                    location: location(&user.service),
-                    field: "users.service".to_owned(),
-                    note: "a service user is not an account anybody logs into".to_owned(),
-                },
-                related: vec![Anchor {
-                    location: location(key),
-                    field: "users.ssh_keys".to_owned(),
-                    note: "and this is a way in".to_owned(),
-                }],
-                remedy: "a person who needs to reach what this service owns gets their own \
-                         account and joins its group"
-                    .to_owned(),
-            }
-            .at());
-        }
-
-        // And the other way round: access granted to it in the `ssh` block.
+        // Access granted to it in the `ssh` block.
         let granted = config
             .ssh
             .as_ref()
@@ -805,50 +778,22 @@ fn services_reach_declared_networks(path: &str, config: &Config) -> Result<(), C
     Ok(())
 }
 
-/// One granted SSH user, paired with the account it refers to.
-type Granted<'a> = (&'a crate::schema::SshUser, &'a crate::schema::User);
-
-/// Pair every granted SSH user with its account, rejecting access granted to an
-/// account nobody creates.
-fn resolve_granted_accounts<'a>(
-    path: &str,
-    config: &'a Config,
-) -> Result<Vec<Granted<'a>>, ConfigError> {
+/// Refuse access granted to an account nobody creates.
+fn granted_accounts_exist(path: &str, config: &Config) -> Result<(), ConfigError> {
     let Some(ssh) = &config.ssh else {
-        return Ok(Vec::new());
+        return Ok(());
     };
-    let mut pairs = Vec::with_capacity(ssh.users.value.len());
     for granted in &ssh.users.value {
-        // Root is every image's, with no entry under `users` to declare a key
-        // on: it logs in by the key the build makes it alone (Q-178).
+        // Root is every image's, with no entry under `users`: its keys are
+        // the ones the `ssh` block gives it, as everybody's are (Q-178, Q-250).
         if granted.name.value == "root" {
-            if granted.keys.value != KeySource::Generate {
-                return Err(Contradiction {
-                    path: path.to_owned(),
-                    problem: "root may log in with declared keys, and root has no entry under \
-                              `users` to declare one on"
-                        .to_owned(),
-                    primary: Anchor {
-                        location: location(&granted.keys),
-                        field: "ssh.users.keys".to_owned(),
-                        note: "declared: use the keys written on the account".to_owned(),
-                    },
-                    related: Vec::new(),
-                    remedy: "`keys: generate`: the build makes root a pair, and its private half \
-                             is kept in the keys directory beside the configuration, never in the \
-                             image"
-                        .to_owned(),
-                }
-                .at());
-            }
             continue;
         }
-        if let Some(account) = config
+        if config
             .users
             .iter()
-            .find(|u| u.name.value == granted.name.value)
+            .any(|u| u.name.value == granted.name.value)
         {
-            pairs.push((granted, account));
             continue;
         }
         let known: Vec<&str> = config.users.iter().map(|u| u.name.value.as_str()).collect();
@@ -869,131 +814,6 @@ fn resolve_granted_accounts<'a>(
             } else {
                 format!("the declared accounts are: {}", known.join(", "))
             },
-        }
-        .at());
-    }
-    Ok(pairs)
-}
-
-/// `keys: declared` with nothing declared: the account is allowed in and has
-/// nothing to get in with.
-fn declared_key_sources_have_keys(path: &str, granted: &[Granted]) -> Result<(), ConfigError> {
-    for (granted, account) in granted {
-        if granted.keys.value != KeySource::Declared {
-            continue;
-        }
-        if account.ssh_keys.is_empty() {
-            return Err(Contradiction {
-                path: path.to_owned(),
-                problem: format!(
-                    "{:?} may log in with declared keys, and declares none",
-                    granted.name.value
-                ),
-                primary: Anchor {
-                    location: location(&granted.keys),
-                    field: "ssh.users.keys".to_owned(),
-                    note: "declared: use the keys written on the account".to_owned(),
-                },
-                related: vec![Anchor {
-                    location: location(&account.name),
-                    field: "users.name".to_owned(),
-                    note: "this account has no ssh_keys".to_owned(),
-                }],
-                remedy: "add the public key under the account's ssh_keys, or set \
-                         `keys: generate` to have a pair made at build time"
-                    .to_owned(),
-            }
-            .at());
-        }
-    }
-    Ok(())
-}
-
-/// `keys: generate` alongside declared keys: the file says the key material
-/// comes from two places, and nothing decides between them.
-fn generated_key_sources_have_no_keys(path: &str, granted: &[Granted]) -> Result<(), ConfigError> {
-    for (granted, account) in granted {
-        if granted.keys.value != KeySource::Generate {
-            continue;
-        }
-        let Some(first_key) = account.ssh_keys.first() else {
-            continue;
-        };
-        return Err(Contradiction {
-            path: path.to_owned(),
-            problem: format!(
-                "{:?} has a key generated and a key declared",
-                granted.name.value
-            ),
-            primary: Anchor {
-                location: location(&granted.keys),
-                field: "ssh.users.keys".to_owned(),
-                note: "generate: a pair is made at build time".to_owned(),
-            },
-            related: vec![Anchor {
-                location: location(first_key),
-                field: "users.ssh_keys".to_owned(),
-                note: "and a public key is declared here".to_owned(),
-            }],
-            remedy: "pick one: `declared` uses the key above, `generate` replaces it. Both \
-                     together would leave two ways in, only one of which the file describes"
-                .to_owned(),
-        }
-        .at());
-    }
-    Ok(())
-}
-
-/// Keys on an account that nothing serves. Harmless in effect and misleading in
-/// intent: the file looks like it grants access and does not.
-///
-/// Not about a service user: serving its keys is refused too, so the remedy
-/// here would lead into the next refusal. [`a_service_user_has_no_way_in`]
-/// says what is wrong with them.
-fn keys_are_served_by_something(path: &str, config: &Config) -> Result<(), ConfigError> {
-    for account in config.users.iter().filter(|user| !user.is_a_service()) {
-        let Some(first_key) = account.ssh_keys.first() else {
-            continue;
-        };
-        let granted = config.ssh.as_ref().is_some_and(|ssh| {
-            ssh.users
-                .value
-                .iter()
-                .any(|u| u.name.value == account.name.value)
-        });
-        if granted {
-            continue;
-        }
-        let (note, remedy) = if config.ssh.is_none() {
-            (
-                "and no ssh block exists, so nothing serves them".to_owned(),
-                "add an `ssh` block naming this account, or remove the keys: as written, the \
-                 file looks like it grants access and does not"
-                    .to_owned(),
-            )
-        } else {
-            (
-                "and the ssh block does not name this account".to_owned(),
-                "add the account to `ssh.users`, or remove the keys".to_owned(),
-            )
-        };
-        return Err(Contradiction {
-            path: path.to_owned(),
-            problem: format!(
-                "{:?} declares SSH keys that nothing serves",
-                account.name.value
-            ),
-            primary: Anchor {
-                location: location(first_key),
-                field: "users.ssh_keys".to_owned(),
-                note: "a key is declared here".to_owned(),
-            },
-            related: vec![Anchor {
-                location: location(&account.name),
-                field: "users.name".to_owned(),
-                note,
-            }],
-            remedy,
         }
         .at());
     }

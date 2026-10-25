@@ -640,10 +640,10 @@ fn a_user_with_a_key_and_a_group_is_accepted() {
     // A key needs something to serve it, or the file is incoherent -- see the
     // coherence tests. This one is a level-one fixture, so it is made whole.
     let source = with_preamble(&format!(
-        "users:\n  - name: nick\n    groups: [sudo]\n    ssh_keys:\n      - {EXAMPLE_KEY}\n\
+        "users:\n  - name: nick\n    groups: [sudo]\n\
          networks:\n  - name: private\n    role: provider\n    vlan: 10\n    address: 192.168.10.1/24\n\
          dns:\n  upstream: [9.9.9.9, 149.112.112.112]\n\
-         ssh:\n  reachable_from: [private]\n  users:\n    - name: nick\n      keys: declared\n"
+         ssh:\n  reachable_from: [private]\n  users:\n    - name: nick\n      keys:\n        - {EXAMPLE_KEY}\n"
     ));
     let config = parse("test.yaml", &source).expect("should parse");
     let user = &config.users[0];
@@ -673,11 +673,15 @@ fn a_private_key_is_called_out_as_such() {
     let source = with_preamble(indoc! {"
         users:
           - name: nick
-            ssh_keys:
-              - |
-                -----BEGIN OPENSSH PRIVATE KEY-----
-                b3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAEbm9uZQAAAAAAAAAB
-                -----END OPENSSH PRIVATE KEY-----
+        ssh:
+          reachable_from: [lan]
+          users:
+            - name: nick
+              keys:
+                - |
+                  -----BEGIN OPENSSH PRIVATE KEY-----
+                  b3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAEbm9uZQAAAAAAAAAB
+                  -----END OPENSSH PRIVATE KEY-----
     "});
     let ConfigError::Invalid(invalid) = parse("t.yaml", &source).expect_err("rejected") else {
         panic!("expected a validation error");
@@ -705,9 +709,9 @@ fn keys_that_are_not_keys_are_rejected() {
         "ssh-ed25519 !!!!!!!!!!!!!!!!!!",
     ] {
         let invalid = expect_invalid(&format!(
-            "users:\n  - name: nick\n    ssh_keys:\n      - {bad:?}\n"
+            "users:\n  - name: nick\nssh:\n  reachable_from: [lan]\n  users:\n    - name: nick\n      keys:\n        - {bad:?}\n"
         ));
-        assert_eq!(invalid.field, "users.ssh_keys", "for {bad:?}");
+        assert_eq!(invalid.field, "ssh.users.keys", "for {bad:?}");
         assert!(
             invalid.remedy.starts_with("paste the whole single line"),
             "for {bad:?}: {}",
@@ -738,7 +742,7 @@ fn a_key_sshd_is_told_to_refuse_is_refused_here_and_says_what_to_use() {
         "sk-ecdsa-sha2-nistp256@openssh.com AAAAInNrLWVjZHNhLXNoYTItbmlzdHAyNTY=",
     ] {
         let invalid = expect_invalid(&format!(
-            "users:\n  - name: nick\n    ssh_keys:\n      - {refused:?}\n"
+            "users:\n  - name: nick\nssh:\n  reachable_from: [lan]\n  users:\n    - name: nick\n      keys:\n        - {refused:?}\n"
         ));
         assert!(
             invalid
@@ -763,9 +767,13 @@ const RSA_3072: &str = "ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABgQDFHunt468J1JRLcWk/
 fn an_rsa_key_shorter_than_the_bsi_s_three_thousand_bits_is_refused_by_its_length() {
     // sshd on the machine refuses it (`RequiredRSASize 3072`): refused here
     // first, with its length and what to make instead.
-    let granted = |key: &str| format!("users:\n  - name: nick\n    ssh_keys:\n      - {key:?}\n");
+    let granted = |key: &str| {
+        format!(
+            "users:\n  - name: nick\nssh:\n  reachable_from: [lan]\n  users:\n    - name: nick\n      keys:\n        - {key:?}\n"
+        )
+    };
     let invalid = expect_invalid(&granted(RSA_2048));
-    assert_eq!(invalid.field, "users.ssh_keys");
+    assert_eq!(invalid.field, "ssh.users.keys");
     assert!(
         invalid.problem.contains("an RSA key of 2048 bits"),
         "{}",
@@ -799,9 +807,9 @@ fn an_rsa_key_of_three_thousand_and_seventy_two_bits_is_accepted() {
     // and one of 4096, whose body ends in two characters of padding.
     for key in [RSA_3072, RSA_4096] {
         let source = format!(
-            "name: gw\nusers:\n  - name: nick\n    ssh_keys:\n      - {key:?}\n\
+            "name: gw\nusers:\n  - name: nick\n\
              networks:\n  - name: lan\n    role: consumer\n    address: dhcp\n\
-             ssh:\n  reachable_from: [lan]\n  users:\n    - name: nick\n      keys: declared\n"
+             ssh:\n  reachable_from: [lan]\n  users:\n    - name: nick\n      keys:\n        - {key:?}\n"
         );
         if let Err(error) = atomos_config::parse("gw.yaml", &source) {
             panic!("{key} was refused: {error}");
@@ -817,7 +825,7 @@ const RSA_4096: &str = "ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAACAQCt/B8brK+p82JFJulW
 #[test]
 fn an_rsa_key_s_length_is_counted_to_the_bit() {
     let invalid = expect_invalid(&format!(
-        "users:\n  - name: nick\n    ssh_keys:\n      - {RSA_3070:?}\n"
+        "users:\n  - name: nick\nssh:\n  reachable_from: [lan]\n  users:\n    - name: nick\n      keys:\n        - {RSA_3070:?}\n"
     ));
     assert!(
         invalid.problem.contains("an RSA key of 3070 bits"),
@@ -833,8 +841,6 @@ fn a_security_key_is_accepted() {
         name: gw
         users:
           - name: nick
-            ssh_keys:
-              - sk-ssh-ed25519@openssh.com AAAAGnNrLXNzaC1lZDI1NTE5QG9wZW5zc2guY29tAAAAIA== nick@token
         networks:
           - name: private
             role: provider
@@ -844,7 +850,8 @@ fn a_security_key_is_accepted() {
           reachable_from: [private]
           users:
             - name: nick
-              keys: declared
+              keys:
+                - sk-ssh-ed25519@openssh.com AAAAGnNrLXNzaC1lZDI1NTE5QG9wZW5zc2guY29tAAAAIA== nick@token
         dns:
           upstream: [9.9.9.9, 149.112.112.112]
     "};
@@ -874,7 +881,7 @@ fn an_ssh_block_that_lets_nobody_in_is_refused() {
 fn an_ssh_block_reachable_from_nowhere_points_at_the_empty_list() {
     let invalid = expect_invalid(
         "users:\n  - name: nick\n\
-         ssh:\n  reachable_from: []\n  users:\n    - name: nick\n      keys: generate\n",
+         ssh:\n  reachable_from: []\n  users:\n    - name: nick\n      keys: [generate]\n",
     );
     assert_eq!(invalid.field, "ssh.reachable_from");
     assert_eq!((invalid.location.line, invalid.location.column), (5, 19));
@@ -955,9 +962,9 @@ fn a_key_on_more_than_one_line_is_rejected() {
     let key = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFakeKeyBodyForTestingOnly c\\n\
                from=* ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTY";
     let invalid = expect_invalid(&format!(
-        "users:\n  - name: nick\n    ssh_keys:\n      - \"{key}\"\n"
+        "users:\n  - name: nick\nssh:\n  reachable_from: [lan]\n  users:\n    - name: nick\n      keys:\n        - \"{key}\"\n"
     ));
-    assert_eq!(invalid.field, "users.ssh_keys");
+    assert_eq!(invalid.field, "ssh.users.keys");
     assert!(
         invalid.problem.contains("more than one line"),
         "{}",
@@ -986,7 +993,7 @@ fn a_long_bad_key_is_truncated_in_the_error() {
     // key body would bury everything around it.
     let long = format!("ssh-bogus {}", "A".repeat(400));
     let invalid = expect_invalid(&format!(
-        "users:\n  - name: nick\n    ssh_keys:\n      - {long:?}\n"
+        "users:\n  - name: nick\nssh:\n  reachable_from: [lan]\n  users:\n    - name: nick\n      keys:\n        - {long:?}\n"
     ));
     assert!(
         invalid.found.contains("..."),
@@ -1253,9 +1260,9 @@ fn granting_the_same_account_access_twice_is_rejected() {
           reachable_from: [private]
           users:
             - name: nick
-              keys: generate
+              keys: [generate]
             - name: nick
-              keys: declared
+              keys: [generate]
         dns:
           upstream: [9.9.9.9, 149.112.112.112]
     "});
@@ -2908,14 +2915,16 @@ fn a_list_that_says_one_thing_twice_is_refused_at_the_second() {
             4,
         ),
         (
-            format!("users:\n  - name: nick\n    ssh_keys:\n      - {key}\n      - {key}\n"),
-            "users.ssh_keys",
-            6,
+            format!(
+                "users:\n  - name: nick\nssh:\n  reachable_from: [lan]\n  users:\n    - name: nick\n      keys:\n        - {key}\n        - {key}\n"
+            ),
+            "ssh.users.keys",
+            10,
         ),
         (
             format!(
                 "{network}ssh:\n  reachable_from: [private, private]\n  users:\n    \
-                 - name: nick\n      keys: generate\n"
+                 - name: nick\n      keys: [generate]\n"
             ),
             "ssh.reachable_from",
             8,

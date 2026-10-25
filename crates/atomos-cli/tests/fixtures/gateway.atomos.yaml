@@ -16,8 +16,6 @@ packages:
 
 users:
   - name: ada
-    ssh_keys:
-      - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyDoNotUse ada@prober
   # The account a service runs as, and nobody logs in as.
   - name: tidy
     service: true
@@ -84,7 +82,8 @@ ssh:
   reachable_from: [private]
   users:
     - name: ada
-      keys: declared
+      keys:
+        - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyDoNotUse ada@prober
 
 # The operator's own tests asked from outside (Q-186): by the prober, from
 # the network each names, once the machine has answered for itself.

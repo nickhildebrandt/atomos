@@ -388,13 +388,10 @@ const FACTORS: &[Factor] = &[
                     .push("  - name: ada\n    groups: [sudo]\n    shell: /bin/bash\n".into());
             }),
             ("ssh", |d| {
-                d.users.push(
-                    "  - name: ada\n    ssh_keys:\n      - ssh-ed25519 \
-                     AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyDoNotUse ada@laptop\n"
-                        .into(),
-                );
+                d.users.push("  - name: ada\n".into());
                 d.top.push(
-                    "ssh:\n  reachable_from: [lan]\n  users:\n    - name: ada\n      keys: declared\n"
+                    "ssh:\n  reachable_from: [lan]\n  users:\n    - name: ada\n      keys:\n        \
+                     - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyDoNotUse ada@laptop\n"
                         .into(),
                 );
                 d.needs.insert("lan");

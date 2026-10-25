@@ -1679,10 +1679,11 @@ fn a_ceiling_is_counted_before_the_state_check_like_the_others() {
 fn a_connection_is_counted_when_it_starts_and_a_packet_whenever_it_arrives() {
     let sandbox = Recording::default();
     let baseline = rules(&build(
-        "name: gw\nnetworks:\n  - name: private\n    role: provider\n    vlan: 140\n    \
-         address: 192.168.10.1/24\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n\
-         users:\n  - name: nick\n    ssh_keys:\n      - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIEx nick@x\n\
-         ssh:\n  reachable_from: [private]\n  users:\n    - name: nick\n      keys: declared\n",
+        "name: gw\nnetworks:\n  - name: private\n    role: provider\n    vlan: \
+         140\n    address: 192.168.10.1/24\ndns:\n  upstream: [9.9.9.9, \
+         149.112.112.112]\nusers:\n  - name: nick\nssh:\n  reachable_from: \
+         [private]\n  users:\n    - name: nick\n      keys:\n        - ssh-ed25519 \
+         AAAAC3NzaC1lZDI1NTE5AAAAIEx nick@x\n",
         &sandbox,
     ));
 

@@ -26,7 +26,7 @@
 //!
 //! ## A key the configuration does not contain
 //!
-//! `ssh.users.keys: generate` means the pair is made by the build and the
+//! `ssh.users.keys: [generate]` means the pair is made by the build and the
 //! private half goes to the operator, so the public half is not in the YAML —
 //! it arrives as generated material and is put into the step like any other
 //! key. That is what keeps the cache honest: an account whose key changed is a
@@ -39,8 +39,7 @@
 //! [§5b]: ../../../CONTRIBUTING.md
 
 use atomos_config::Config;
-use atomos_config::schema::KeySource;
-use atomos_config::schema::at;
+use atomos_config::schema::{SshUser, at};
 use atomos_modulekit::{Build, Error, Generated, Module, Place, Step};
 
 use crate::account::{self, Account};
@@ -169,17 +168,23 @@ impl Module for Users {
             })
             .collect();
 
-        for user in config.users.iter().filter(|user| !user.is_a_service()) {
-            // The keys are in the step because a key that changed is a step
-            // that changed: leaving them out would let a build serve an image
-            // whose `authorized_keys` is the previous one (§13).
-            let keys = keys_for(config, user, generated)?;
+        // Every account the `ssh` block lets in, root among them: its keys
+        // are in the step because a key that changed is a step that changed --
+        // leaving them out would let a build serve an image whose
+        // `authorized_keys` is the previous one (§13). Root's home is every
+        // image's; a service account is refused by the check step.
+        for granted in config.ssh.iter().flat_map(|ssh| &ssh.users.value) {
+            let keys = keys_for(granted, generated)?;
             let count = keys.lines().filter(|line| !line.is_empty()).count();
             if count == 0 {
                 continue;
             }
-            let name = &user.name.value;
-            let home = home_of(name);
+            let name = &granted.name.value;
+            let home = if name == ROOT {
+                ROOT.to_owned()
+            } else {
+                home_of(name)
+            };
             steps.push(
                 Step::new(
                     ID,
@@ -199,30 +204,8 @@ impl Module for Users {
                 .writes(Place::under(format!("{home}/.ssh")))
                 .with("name", name)
                 .with("keys", keys)
-                .declared("users", at(&user.name)),
+                .declared("ssh.users", at(&granted.name)),
             );
-        }
-        // Root's key, where `ssh.users` lets root in: the one the build made
-        // for it, as root has no entry under `users` to declare one on
-        // (Q-178). Its home is every image's.
-        if let Some(root) = config.ssh.as_ref().and_then(|ssh| {
-            ssh.users
-                .value
-                .iter()
-                .find(|granted| granted.name.value == ROOT)
-        }) {
-            let keys = generated_key(ROOT, generated)?;
-            if !keys.is_empty() {
-                steps.push(
-                    Step::new(ID, "Authorize SSH keys for root: 1 key")
-                        .reads(Place::path(account::PASSWD))
-                        .reads(Place::path(ROOT))
-                        .writes(Place::under(format!("{ROOT}/.ssh")))
-                        .with("name", ROOT)
-                        .with("keys", keys)
-                        .declared("ssh.users", at(&root.name)),
-                );
-            }
         }
         Ok(steps)
     }
@@ -287,37 +270,21 @@ fn home_of(name: &str) -> String {
     format!("home/{name}")
 }
 
-/// Every public key that may log in as this account, one per line.
-///
-/// Either what the configuration declared or what the build generated, never
-/// both: `keys: generate` beside a declared key is a contradiction the check
-/// step refuses, so there is nothing to merge here.
-///
-/// An account with keys is one an `ssh` block grants: keys nothing serves are
-/// refused before the build (`keys_are_served_by_something`), so declared
-/// keys here are keys that let their account in.
-fn keys_for(
-    config: &Config,
-    user: &atomos_config::schema::User,
-    generated: &Generated,
-) -> Result<String, Error> {
-    let declared = || {
-        user.ssh_keys
-            .iter()
-            .map(|key| key.value.trim())
-            .collect::<Vec<_>>()
-            .join("\n")
-    };
-
-    let asked_to_generate = config.ssh.as_ref().is_some_and(|ssh| {
-        ssh.users.value.iter().any(|granted| {
-            granted.name.value == user.name.value && granted.keys.value == KeySource::Generate
-        })
-    });
-    if !asked_to_generate {
-        return Ok(declared());
+/// Every public key that may log in as this account, one per line: the ones
+/// the `ssh` block writes for it, and the pair the build made where it says
+/// `generate` (Q-250).
+fn keys_for(granted: &SshUser, generated: &Generated) -> Result<String, Error> {
+    let mut keys: Vec<String> = granted
+        .declared()
+        .map(|key| key.value.trim().to_owned())
+        .collect();
+    if granted.generates() {
+        let made = generated_key(&granted.name.value, generated)?;
+        if !made.is_empty() {
+            keys.push(made);
+        }
     }
-    generated_key(&user.name.value, generated)
+    Ok(keys.join("\n"))
 }
 
 /// The public half of the pair the build made for `account`: none where the

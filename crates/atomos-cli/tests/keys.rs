@@ -21,10 +21,10 @@ fn workspace(name: &str) -> Workspace {
     let at = Workspace::new(&format!("keys-{name}"));
     std::fs::write(
         at.join("gw.atomos.yaml"),
-        "name: gw\nnetworks:\n  - name: private\n    role: provider\n    vlan: 30\n    \
-         address: 192.168.10.1/24\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n\
-         users:\n  - name: nick\nssh:\n  reachable_from: [private]\n  users:\n    \
-         - name: nick\n      keys: generate\n",
+        "name: gw\nnetworks:\n  - name: private\n    role: provider\n    vlan: \
+         30\n    address: 192.168.10.1/24\ndns:\n  upstream: [9.9.9.9, \
+         149.112.112.112]\nusers:\n  - name: nick\nssh:\n  reachable_from: \
+         [private]\n  users:\n    - name: nick\n      keys: [generate]\n",
     )
     .expect("a configuration");
     at

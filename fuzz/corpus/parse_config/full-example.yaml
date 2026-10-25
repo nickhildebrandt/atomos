@@ -29,8 +29,6 @@ files:
 users:
   - name: nick
     groups: [sudo]
-    ssh_keys:
-      - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyDoNotUse nick@workstation
 
 networks:
   - name: private
@@ -73,7 +71,8 @@ ssh:
   reachable_from: [private]
   users:
     - name: nick
-      keys: declared
+      keys:
+        - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyDoNotUse nick@workstation
 
 # No device paths and no serial numbers: the pool says what it needs, and the
 # installer decides which disks those are against the machine in front of it.

@@ -63,7 +63,7 @@ fn the_refusal_says_what_to_do_about_it() {
     let said = carries.to_string();
     assert!(said.contains("/etc/ssl/private/site.key"), "{said}");
     assert!(said.contains("vault"), "{said}");
-    assert!(said.contains("keys: generate"), "{said}");
+    assert!(said.contains("keys: [generate]"), "{said}");
 }
 
 #[test]

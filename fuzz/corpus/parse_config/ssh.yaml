@@ -1,12 +1,12 @@
 name: gw
 users:
   - name: nick
-    ssh_keys: ["ssh-ed25519 AAAA x@y"]
 ssh:
   reachable_from: [lan]
   users:
     - name: nick
-      keys: declared
+      keys:
+        - "ssh-ed25519 AAAA x@y"
 networks:
   - name: lan
     role: provider

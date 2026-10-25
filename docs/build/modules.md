@@ -94,7 +94,7 @@ in the image with the tree below it is something an image cannot hold.
 ## What the build generated
 
 Beside the configuration, a module is handed the public halves of whatever this
-build made for itself — a key pair behind `keys: generate`
+build made for itself — a key pair behind `keys: [generate]`
 ([decision 0013](../decisions/0013-generated-key-material.md)). Almost every
 module ignores it; [`users`](../modules/users.md) puts it where SSH reads an
 account's keys.
@@ -342,7 +342,7 @@ and it is where the build looks through the whole tree. Six rules today.
 
 A private key inside an image is the same private key on every machine built
 from that configuration. Three separate rules exist to prevent it — the `ssh`
-module takes the packaged host keys out again, `keys: generate` hands the
+module takes the packaged host keys out again, `keys: [generate]` hands the
 private half to the operator instead of writing it down
 ([decision 0013](../decisions/0013-generated-key-material.md)), and every
 secret a machine needs at runtime lives in the vault — and each of them is a

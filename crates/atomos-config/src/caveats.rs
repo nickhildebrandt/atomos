@@ -416,12 +416,12 @@ mod tests {
                     "name: gw\nusers:\n  - name: nick\nnetworks:\n  - name: lan\n    role: \
                      provider\n    vlan: 10\n    address: 192.168.10.1/24\ndns:\n  upstream: \
                      [9.9.9.9, 149.112.112.112]\nssh:\n  reachable_from: [lan]\n  users:\n    \
-                     - name: nick\n      keys: generate\n{also}"
+                     - name: nick\n      keys: [generate]\n{also}"
                 ),
             )
             .expect("parses")
         };
-        let said = super::derive(&rooted("    - name: root\n      keys: generate\n"));
+        let said = super::derive(&rooted("    - name: root\n      keys: [generate]\n"));
         assert_eq!(said.len(), 1, "{said:?}");
         assert_eq!(said[0].id(), "root-over-ssh");
         assert!(
