@@ -4,9 +4,9 @@
 internal CA, Secure Boot's signature, SSH and WireGuard keys, the OpenPGP
 verifier, TSIG and the vault's derivation, base64 and randomness are
 OpenSSL's; HTTPS waits for
-[Q-237](../QUESTIONS.md#q-237--one-https-client-on-openssl-for-two-crates) —
+[Q-237](../QUESTIONS.md#settled) —
 `ureq`'s `native-tls` comes only with a bundled root list — and the vault's
-cipher for [Q-236](../QUESTIONS.md#q-236--the-vaults-cipher-which-openssl-does-not-have); the rest moves with [W2](../planning/round-14.md#w2--dependencies-and-linking) · **Paragraphs:** §3, §4 ·
+cipher for [Q-236](../QUESTIONS.md#settled); the rest moves with [W2](../planning/round-14.md#w2--dependencies-and-linking) · **Paragraphs:** §3, §4 ·
 Q-163, Q-203, Q-204, Q-205; supersedes the cryptography of
 [0012](0012-the-vault-format.md), [0024](0024-a-verifier-of-our-own.md),
 [0033](0033-the-runtime-vault.md), [0035](0035-x25519-dalek.md),
@@ -36,7 +36,7 @@ operation:
 | What | Where | Was | Now |
 | --- | --- | --- | --- |
 | The vault's key derivation, Argon2id | `atomos-vault` | `argon2` | `openssl::kdf::argon2id` (OpenSSL 3.2 and later), the same parameters, the lanes in sequence as before: 1.40 s rather than 1.09 s ([measurement 0048](../measurements/0048-openssls-argon2id.md)) |
-| The vault's seal | `atomos-vault` | `chacha20poly1305`, XChaCha20-Poly1305 | open: OpenSSL has no XChaCha20 ([Q-236](../QUESTIONS.md#q-236--the-vaults-cipher-which-openssl-does-not-have)) |
+| The vault's seal | `atomos-vault` | `chacha20poly1305`, XChaCha20-Poly1305 | open: OpenSSL has no XChaCha20 ([Q-236](../QUESTIONS.md#settled)) |
 | The runtime vault's key, HKDF-SHA256 | `atomos-vault` | `hkdf` | OpenSSL's HKDF |
 | base64 | `atomos-vault`, `atomos-dyndns` | `base64ct`, a decoder of our own | `openssl::base64` |
 | SHA-256 | config, settings, oci, engine, vault | `sha2` | `openssl::sha` |
@@ -58,7 +58,7 @@ file format. Each is held to the standard tool that reads it — `gpgv` and
 parameters and HKDF with the same labels give the same keys, which the tests
 hold with vaults written by the old code. Its cipher is the one thing OpenSSL
 does not have, XChaCha20-Poly1305's 192-bit nonce: what it becomes is
-[Q-236](../QUESTIONS.md#q-236--the-vaults-cipher-which-openssl-does-not-have),
+[Q-236](../QUESTIONS.md#settled),
 and until it is answered the vault keeps `chacha20poly1305` for it alone.
 
 ## The alternatives

@@ -149,7 +149,7 @@ program carrying a C library of its own. It follows that:
 **Status:** libzstd, liblzma, zlib, jemalloc, OpenSSL and libdbus are
 Debian's, every program is built for the GNU target, and what each links is
 checked; what is left of bundled C — `ring`, under `rustls` until
-[Q-237](docs/QUESTIONS.md#q-237--one-https-client-on-openssl-for-two-crates) — goes
+[Q-237](docs/QUESTIONS.md#settled) — goes
 with the rest of
 [round 14's W2](docs/planning/round-14.md#w2--dependencies-and-linking).
 
@@ -263,8 +263,8 @@ The owner's rule (2026-10-18), and not one to argue with:
 
 **Status:** `rcgen`, `x25519-dalek`, `ssh-key` and the vault's `argon2`, `hkdf`,
 `sha2` and `base64ct` are gone, and `ring` is left under `rustls` alone; HTTPS
-([Q-237](docs/QUESTIONS.md#q-237--one-https-client-on-openssl-for-two-crates)) and the
-vault's cipher ([Q-236](docs/QUESTIONS.md#q-236--the-vaults-cipher-which-openssl-does-not-have))
+([Q-237](docs/QUESTIONS.md#settled)) and the
+vault's cipher ([Q-236](docs/QUESTIONS.md#settled))
 move to OpenSSL with [round 14's
 W2](docs/planning/round-14.md#w2--dependencies-and-linking).
 

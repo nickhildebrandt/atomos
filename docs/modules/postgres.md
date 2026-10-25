@@ -3,7 +3,7 @@
 ## Summary
 
 The machine's PostgreSQL ([Q-141](../planning/decided.md#q-141--postgresql),
-[Q-257](../QUESTIONS.md#q-257--how-the-postgresql-block-is-written-and-what-runs-it)):
+[Q-257](../QUESTIONS.md#settled)):
 Debian's server and its programs, run by units of atomos's own, serving the
 databases the `postgres` block declares -- through its socket alone, to the
 account a client runs as, by `peer`. Each database is owned by a role of its

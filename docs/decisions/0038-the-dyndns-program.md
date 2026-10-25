@@ -5,7 +5,7 @@ against the image's libraries rather than static against musl, so `clang` compil
 for it ([decision 0039](0039-linked-against-debian.md)), and its cryptography superseded by
 [0040](0040-openssl-everywhere.md): HMAC-SHA256, the id's randomness and base64 are OpenSSL's,
 and the module installs `libssl3t64` with every block; HTTPS stays on `rustls` until
-[Q-237](../QUESTIONS.md#q-237--one-https-client-on-openssl-for-two-crates) says where its
+[Q-237](../QUESTIONS.md#settled) says where its
 OpenSSL client lives · **Paragraphs:** §3, §4, §5 ·
 [decision 0033](0033-the-runtime-vault.md), [Q-135](../planning/decided.md#q-135--dyndns)
 

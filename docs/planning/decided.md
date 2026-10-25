@@ -843,7 +843,7 @@ machine runs.
   test image. **Built for the generated files**: `atomos test` hands the
   prober every device file in the keys directory, and it joins as each
   (`wireguard:joined`, `wireguard:out`). **And the test's own keys**
-  ([Q-251](../QUESTIONS.md#q-251--a-network-whose-devices-keys-the-test-holds-none-of)):
+  ([Q-251](../QUESTIONS.md#settled)):
   on a network where the build made no device's pair, a device of the test's
   own, which a test image alone lets in; and a device's own file, handed with
   `--peer`, which the prober stands as instead.
@@ -1088,3 +1088,615 @@ machine runs.
   replaced it and when.
 - **`third_party`** (Q-228): there is none, and decision 0014 never mentioned
   one; nothing to delete.
+
+## Round 15 — answered 2026-10-25
+
+The owner's answers to Q-232 … Q-269, with a new central concept (the
+project), a rulebook for the whole configuration language, new rules and
+seven new areas. [Round 15](round-15.md) is the plan that builds them. Each
+entry leaves this page as it is built, like every other.
+
+### The project
+
+Until now a configuration describes one machine. From now on **every atomos
+undertaking is a project** — a directory with a **project file** describing
+the whole layout, and one file per machine describing that machine alone —
+**even a single device**, which is then a project of one machine: a second
+joins without a rebuild of anything, and the build service (below) can tell
+a machine which image is its own. `atomos init` makes both.
+
+- **The project file holds only what several machines share**: the domain,
+  the **networks**, the sites, the vault, the internal CA, and the list of
+  machines with their file and their site.
+- **Networks move to the project.** A network is declared once; a machine says
+  which networks it is on and in which role. Two machines that both claim DHCP
+  for one network are a build error, not a riddle in operation.
+- **Nothing is written twice — the most important principle.** What can be
+  derived from the whole is derived. A machine declares its services — a web
+  app, a database, a print server, a build service, a backup target — and the
+  project repeats none of it. atomos reads off the whole who offers what on
+  which network and derives what the other machines need for it: the
+  service's address, the internal CA's root, both sides' certificates, the
+  peer entries, the time server, the firewall's rules.
+- **Choosing a provider**: where the project has **exactly one** provider of a
+  thing, everyone uses it without anybody writing it. Where it has
+  **several**, the machine chooses — and a missing choice is a build error
+  naming the candidates, never a guess. Only a single machine can be a
+  provider, never a class, or "exactly one" could not be counted.
+- **Every relationship is declared on exactly one side**, the side where it is
+  a decision; atomos derives the other half. Only a truly symmetric
+  relationship — a WireGuard link between two sites' routers, which neither
+  owns — is declared as a relationship between both, and then once.
+- This agrees with "nothing in the shadow" (§6a) **because every derived
+  decision is printed at build time**: every derivation introduced appears in
+  the build's summary.
+- **The guard rail**: no loops, no conditions, no inheritance, no overrides.
+  Three things only: declare once, refer by name, derive relationships —
+  otherwise atomos becomes a second Ansible. References go one way and only
+  read: a machine may read values of the project or of another machine, never
+  write into them. The check resolves every reference before anything is
+  built; one that does not resolve is an error with file, line and column.
+
+**A single machine or a class — every entry says which**, explicitly and
+with no default (as `isolated` has none): the gateway, the database server,
+the build server exist once in a project; workstations and IoT devices are a
+class of which any number run. The word (`one`/`many` or another pair) is set
+by the rulebook. No bounded count: three application servers with fixed
+addresses are three single machines. Five rules follow, and they are the
+reason for the distinction:
+
+1. **Only a single machine provides anything** — DHCP, DNS, a backup target,
+   a print server, the build service, NTS, a WireGuard endpoint. A class that
+   declares one is a build error. This is what makes "exactly one provider"
+   decidable.
+2. **Only a single machine is referred to by name**, from another machine or
+   from a relationship. A class has no address to point at.
+3. **A class gets its address by DHCP**, never a fixed one; a fixed address
+   on a class is a contradiction and refused.
+4. **What must be unique per machine is made at install time, not at build
+   time**: machine id, SSH host keys, client certificates, WireGuard keys,
+   the runtime vault's key, and a class's host name. atomos **refuses** to
+   bake a secret made at build time into a class's image — otherwise fifty
+   devices share one private key. A checkable rule, and a real safety net.
+5. **Data belongs to the single device, not to the class**: a class's backup
+   needs a path or a repository per device, never one all write into.
+
+No inheritance and no overrides: what differs between the devices of a class
+is their hardware bindings, which the installer makes anyway.
+
+**One project vault, and a vault of its own per machine.** The shared secrets
+— the internal CA's root, WireGuard keys, backup credentials — belong to the
+relationship, so there is **one project vault**. It lies beside the
+configuration on the build machine and **is never shipped**: it is the source,
+not the product. **What goes onto a machine is a vault of its own, made at
+build time**, holding exactly the entries that machine needs, **sealed anew**.
+Expressly not a visibility rule on one file: whoever holds the machine can
+open its vault, so what is not its business must not be in it.
+
+- **Only its own half**: of every relationship a machine gets its private
+  part and the other side's **public** part only. Every machine gets the
+  internal CA's root certificate; the CA's **private key** only the machine
+  that actually issues.
+- **Every entry needs a reason**: for each entry of a machine's vault its
+  configuration must show what it needs it for. An entry without one is a
+  build error — as an acknowledgement that triggers nothing is a warning
+  itself.
+- **Claim and counter-check**: every machine claims which entries its vault
+  holds, and the breaking run checks the other direction too: that a
+  machine's vault does **not** hold an entry that belongs to another.
+- **A class's** shipped vault holds **no machine-unique secret at all** —
+  only shared material such as a Wi-Fi passphrase or the CA's root.
+  Everything unique is made at install time.
+- The runtime vault on the pool (Q-128) stays purely local to the machine.
+
+**Building and testing a project.** `atomos build` in a project directory
+builds every machine; single ones can be chosen. Machines of a project share
+almost every step, which the global step cache pays for. **`atomos test`
+boots several machines in one test world** and checks the claims that exist
+only between them: the tunnel carries both networks, the workstation reaches
+the service on the server, the backup lands there, the client prints through
+the print server, the client gets its time from the router — **global
+testability**, which the owner calls most important. The operator can declare
+**project-wide tests**: a `tests:` block in the project file whose entries
+can say from which machine a test asks and which machine it asks — the same
+kinds as on a machine (Q-254, Q-256) with one machine more. A single machine
+is booted once, a class as a **sample** — two instances by default, since
+only the second shows whether two devices of one class get in each other's
+way (the same address, name, key or backup target). Rule 3.3's automatic
+parallelism is what lets several machines boot at once without overrunning
+the host.
+
+**What follows**: "exactly one `*.atomos.yaml` in the directory" (Q-222)
+holds only outside projects; `atomos init` makes a project, for a single
+machine too. It touches schema, check, plan, cache, test world and command
+line — designed whole before it is built.
+
+### The configuration's rulebook
+
+**First** a fixed rulebook for everything in the configuration language,
+valid everywhere, and then **every** block brought strictly to it. It sets,
+among other things: how sizes, times, rates and counts are written; what a
+reference to another thing looks like; when a field is a yes/no and when an
+enumeration; how blocks and fields are named (singular and plural, choice of
+words); how optionality is expressed; where reachability is written; how
+secrets are referenced; how a deviation is acknowledged.
+
+**Deep changes and breaking changes are expressly allowed; backward
+compatibility is neither needed nor wanted** — nothing runs in production. No
+migration aids, no leftovers, no second spelling "for before". The aim is to
+simplify, unify and make understandable; the unrest is in round 14's new
+blocks (`apps`, `postgres`, `containers`, `tests`), and that is where code is
+still being written — hence the order. With it comes a **complete example
+configuration as the reference**, passing the check, and a project example
+with several machines.
+
+### Rules
+
+- **Acknowledging with a reason, everywhere (3.1).** Every setting that
+  weakens security without a matching acknowledgement is a **hard build
+  error**, not a warning: `enforce_integrity` off on a pool, NTS or DNSSEC
+  off, `writable: true` on a container, a desktop's home without a pool, and
+  every other in every module. Only with the reason does it build. Technical
+  impossibilities stay hard errors and are never acknowledgeable.
+- **Test output: one test, one step (3.2).** Under `atomos test` every test is
+  a step of its own, as in a build: at the start how many tests there are,
+  then a counter "X of Y", and each test's result shown **at once**, live, as
+  it finishes. Possible because the claims are derived at build time and the
+  number is known before the boot.
+- **Test parallelism, sized by itself (3.3).** Parallel at the level of
+  boots: variants, disturbances and a project's machines each need a boot of
+  their own (measured: four at a time, 40 instead of 51 minutes, each test
+  only 2 % slower). Replicas within one scenario only where the claims are
+  shown independent — a port scan, a capture and disturbances need the whole
+  machine. **atomos sizes the degree itself from free memory and cores.**
+- **Expensive interventions are reported first (3.4).** Changes that cost
+  noticeable speed, processor threads or function are put to the owner
+  before they are built, not built and reported (from Q-267, in general).
+- **One atomos version supports exactly one Debian version (3.5).**
+  `BASE_IMAGE` (`crates/atomos-engine/src/bootstrap.rs`) points at
+  `debian:trixie-slim`; the supported version is in one place and argued in a
+  decision. Reading `VERSION_CODENAME` back (`build.rs`) becomes a **hard
+  error** naming both versions. Point releases (13.1, 13.2) are no new
+  version. A new Debian is a prepared port: a branch of its own, the whole
+  suite green, every measurement taken again, then a new atomos stable.
+  **And a build warning** as the supported Debian nears the end of its
+  security support — pinning without an end date would be a silent trap.
+
+### Answers
+
+- **Q-232** — `DynamicUser` is simply the default for an app that names no
+  account, **not** printed as a derived decision: no "user" object comes
+  into being, and its point is confinement alone. An account can still be
+  given by hand. **And `libnss-systemd` is shipped**, so that dynamic accounts
+  are found by name — an app with database access then needs no fixed
+  account either. A fixed account only for logins and for files two services
+  share.
+- **Q-233** — The flowtable is **not built** and removed entirely: an
+  offloaded connection's packets pass the firewall's chains, limits, counters
+  and logging stop seeing them, and TCP tracking is loosened. Equal security
+  is not reachable in principle.
+- **Q-234** — a: `dnssec-check-unsigned` **on**, dnsmasq's own default.
+- **Q-235** — The long tier is **started by the agent itself**, which may use
+  the whole machine. No timer at lowest priority.
+- **Q-236** — a: **AES-256-GCM-SIV**; `atomos vault check` converts old vaults.
+- **Q-237** — a: a new crate **`atomos-https`** (only `openssl` and `ureq`),
+  with Debian's certificate list and no second built-in trust store. **And**:
+  a list for the owner of **every place in the code that downloads anything**
+  — file, source and check — explained in plain words.
+- **Q-238** — Against the recommendation: **`tracing` stays.** No logger of
+  our own, no `atomos-log`; this revises Q-205 so far. **And**: since the
+  journal rule puts everything in the journal, the layer underneath writes
+  **journal priorities correctly** — an error arrives there as an error, not
+  as information (Caddy's case, Q-248). For clarity: `indicatif` and
+  `console` are gone, the tar reader of our own is built, and the crate `tar`
+  **stays as a dev-dependency** — the independent oracle the tests write
+  archives with, as `mksquashfs`, `nft --check`, `systemd-analyze verify`,
+  `gpgv`, `sqv` and real Jinja2 are.
+- **Q-239** — c: the breaking run runs **by default**, `--leave-out
+  breaking` leaves it out.
+- **Q-240** — a: no field. A tenth of the memory for what is thrown away;
+  more goes to a pool subvolume.
+- **Q-241** — a: services have `audio` only, documented as "can record
+  too". In the browser — the kiosk and now Chromium — the policy decides, and
+  there `microphone` and `camera` are apart.
+- **Q-242** — c: **a pure client does not validate DNSSEC itself**, with no
+  build warning for it. Only a machine responsible for networks must. The
+  program planned for the purpose goes.
+- **Q-243** — **Time is always encrypted.** The time server comes from a DHCP
+  option or is named in the configuration as an atomos time server; **no
+  NetworkManager script**. The public servers (PTB, Netnod) are the fallback,
+  since a machine may not reach the internet. atomos never uses unencrypted
+  NTP for itself.
+- **Q-244** — a, extended: the builder takes the time securely over NTS at
+  build time and writes it into the image as its **image date**; systemd
+  never starts the clock before it (`clock-epoch`). Anything before the build
+  is implausible. For the fallback chrony stays encrypted on the **very
+  first** query and checks the certificate fully except its **dates**; after
+  that everything is checked fully again.
+- **Q-245** — Argon2's default drops to **128 MiB**; if decision 0001's floor
+  does not allow it, 256 MiB. Old vaults keep their cost.
+- **Q-246** — c: no choice "self-signed". The internal CA is exactly that,
+  once for all sites.
+- **Q-247** — a: a field `acme: { email }`. The same address goes to Let's
+  Encrypt and ZeroSSL; Caddy makes the ZeroSSL account itself.
+- **Q-248** — **No watcher of our own.** Renewing is Caddy's job, and Caddy
+  must log it properly (the journal priorities of Q-238). Evaluating all
+  events and logs — the new hardware topics too — is later a central tool's,
+  which atomos does not model yet.
+- **Q-249** — **`testssl.sh` goes.** Instead **a TLS checker of our own in
+  Rust over OpenSSL**: TLS 1.3 works, everything older is refused, only modern
+  and safe ciphers, the certificate matches name, chain and lifetime, HSTS is
+  set. What counts as safe is deliberately narrow in atomos — think through
+  exactly what is checked. **No crate of its own**: the TLS basics belong in
+  `atomos-https`, the check in the test daemon. The checker is used for
+  **every** encrypted connection, not only web sites — which also ends the
+  exception list for the shipped keys.
+- **Q-250** — a **plus**: root gets either a generated key (`keys:
+  generate`) **or** a public key of the operator's own. Both in the SSH
+  block.
+- **Q-251** — c: always a device of the test's own in the test image, and
+  `--peer` to borrow a real device's file.
+- **Q-252** — a: **the ninth §15 exception**: an app's build command runs
+  through a shell **in the sandbox**, from the build image and never the
+  host's, with the internet; only the artifact leaves; command, output and
+  commit are in the build log.
+- **Q-253** — a: every field of an app flat at one level (`name`, `source`
+  with git/ref/key or path, `preset`, `runtime`, `build`, `test`,
+  `artifact`, `start`, `port` or `listen: socket`, `reachable_from` …),
+  fitted to the rulebook.
+- **Q-254** — a **plus a test kind `http`**. The kind as the key, its target
+  as the value, its own fields beside; `not` turns any kind round, `timeout`
+  ten seconds by default, `from` names the network. **And**: give the operator
+  very many ready kinds with very many options, so that as much as possible
+  is said **without** `command` — which stays important as the way out.
+- **Q-255** — b: a route without ports carries echo too, and the machine
+  answers echo on the networks it **serves**, rate-limited per client and
+  **never** on a public network. Whether a network is public is in the
+  configuration and never guessed.
+- **Q-256** — a: the bound beside the kind, its direction the kind's own
+  (`memory: 256MiB` means at least, `latency: tcp/22` with `within: 5ms` at
+  most), `not` turns it round.
+- **Q-257** — a and d: `postgres: { databases }`, the apps naming their
+  databases; atomos's own systemd unit with Debian's programs, the
+  configuration in the image, everything in the journal. **And**: the **major
+  version upgrade** (17 to 18, say) is atomos's to solve cleanly —
+  `pg_upgrade`, a btrfs snapshot before, a rollback on failure — with a test
+  in `atomos test` (see [data that outlives versions](#data-that-outlives-versions)).
+- **Q-258** — a: Debian's packages as shipped; the ballast (LLVM, Perl, some
+  93 MB of image) accepted and documented. **No external PostgreSQL
+  archive.** The JIT is **always off** and expressly **not** a field — it
+  would weaken W^X. **Exposed as fields**, since they really differ between
+  machines: the memory share (by default computed by atomos), the maximum
+  connections, the statement timeout, the threshold for logging slow
+  statements.
+- **Q-259** — b: a fixed id range per container, derived from its name, the
+  files written to match at build time. Podman stays.
+- **Q-260** — a: the tag asked at every build, the result kept by digest, the
+  digest in the build log. Who wants exactly one image writes it by digest.
+- **Q-261** — a: read-only by default, tmpfs on `/tmp`, `/run` and
+  `/var/tmp`. `writable: true` is acknowledgeable by rule 3.1, with a reason.
+- **Q-262** — a: the id the image says it runs as; atomos makes an account of
+  that name without a shell at build time, no ident map. **And**: containers
+  **and** apps always prefer the socket; network access to PostgreSQL is
+  turned on only where really needed.
+- **Q-263** — a: a machine that serves networks needs the vault; without it,
+  refused. **NTS is always offered first and propagated.** **And** beside it
+  an ordinary NTP server as the **fallback** for devices that cannot speak
+  NTS. atomos machines themselves use NTS alone.
+- **Q-264** — a, but **certificate only, no password**: PostgreSQL's method
+  `cert`, issued by the internal CA from the vault (`atomos vault postgres`).
+  **The general rule**: what goes over the network goes encrypted and with a
+  certificate only. Without a client entry PostgreSQL listens on no network.
+- **Q-265** — c: the writable layer, every pool **and each bounded service
+  area on its own**, to prove a full service does not disturb the others —
+  in the nightly run if need be.
+- **Q-266** — b and c **combined, as one solution, an hour at most**:
+  shortened periods in the test image on accelerated virtual time (QEMU
+  `icount`). In an hour about a day and a half passes inside, and every
+  mechanism runs dozens of times — over thirty certificate renewals, many
+  log rotations and timer runs, all on real, consistent clocks. A
+  **developer's test** in the nightly tier, not the end user's. Look for
+  more speed.
+- **Q-267** — **Only `ia32_emulation=0`.** Not `pti=on`, not `nosmt`, not
+  `oops_limit`/`warn_limit`/`panic=10`: they cost speed, threads or stability
+  for good, and atomos does not intervene that deeply. Rule 3.4 follows.
+- **Q-268** — b: resolvers no network reaches are refused as a contradiction,
+  with a build error and its reason. A machine with no way out serves its
+  networks **without** a `dns` block: its own names — the machine, its
+  services, the devices DHCP knows — answered, every external name refused
+  **at once**, without waiting. **And** a fixed **offline variant** in
+  `atomos test` that checks exactly that, and that can be simulated well.
+- **Q-269** — **No fixed time limits**, no comment beside the test. Run times
+  are collected **per measuring machine as statistics**, better the more
+  often it tests; a mathematically sound, robust method that fits the data —
+  some tests hang on hardware or the internet. **Real outliers fail the
+  run.**
+
+### Health and long operation
+
+So far nothing; the schema's page even calls a scrub the user's business.
+**That turns round**: the system looks after itself, with a default that
+could in principle run forever while integrity, function, authenticity,
+security and stability of every part stay assured, and **hardware faults
+are caught early**. Built in, each with claims and tests, everything into the
+journal:
+
+1. **btrfs scrub** monthly, and the device error counters watched — more
+   important for atomos than SMART, since it finds silent corruption.
+2. **SMART** through `smartd` with regular self-tests — real disks only, not
+   in virtual machines.
+3. **rasdaemon**: memory and processor hardware errors (EDAC, MCE) reported
+   early.
+4. **A hardware watchdog** resets a hung machine.
+5. **Temperature and fans** through the kernel's sensors.
+6. An occasional **light btrfs balance**, so btrfs does not report a full
+   disk with space still free.
+
+**Not** built: defragmentation — it breaks the sharing between snapshots, so
+the backup snapshots would suddenly need twice the space, and on SSDs it buys
+nothing. **No fstrim timer of our own**: a **fixed test** in `atomos test`
+that the kernel really has trim active on SSDs, not a service on the running
+system. And: propose what else long unattended operation lacks.
+
+### Backup
+
+**`restic` from Debian 13.** No own build, no Borg, no btrfs send outward:
+restic needs nothing on the other side but SFTP, encrypts, deduplicates,
+resumes after an interruption and restores single files. An own build's
+dangers are in pruning, locking and interrupted uploads, where restic and
+Borg had their data-loss bugs despite many years; in 2025 two papers broke
+the secret chunker parameters of several tools, which restic has fixed.
+
+- **A read-only btrfs snapshot**, and restic backs up **from the snapshot**.
+  **Nothing is stopped**; the system runs on.
+- **PostgreSQL runs on undisturbed.** The snapshot is like the state after a
+  power cut; PostgreSQL replays its write-ahead log at start. **No
+  `pg_dump`.** The condition — data, `pg_wal` and every tablespace in one
+  subvolume — **is checked at build time**, and the build fails otherwise.
+  Before, a short `CHECKPOINT`, which blocks nothing.
+- **Targets, generalised**: **any SFTP target** is the default, and **a
+  second atomos machine** as target through `restic-rest-server
+  --append-only` behind Caddy on 443, no port of its own.
+- **Certificates only**: HTTPS with a client certificate, SFTP with an SSH
+  key or SSH certificate. No password anywhere; every key from the vault.
+- The interval per pool, or once for all pools.
+- **Pruning and forgetting old backups run apart** from backing up, with
+  credentials of their own — never from the host that backs up. Each run
+  logs the repository's size and number of snapshots, and an unexpected
+  shrink raises the alarm.
+- **Restoring**: restic restores files, **not** the subvolume structure;
+  atomos rebuilds the pool layout declaratively from the configuration. This
+  is tested too.
+- **The test**: `atomos test` plays a backup through **completely**, with a
+  simulated SSH target in the test world, including a real restore. A test of
+  the suite, **not** something that runs after every backup in operation —
+  there, data is fetched with restic when needed.
+
+### Updating and reconfiguring the running system
+
+The installer's plan knows three jobs: install, update (every binding kept)
+and reconfigure (only when asked). **Both update and reconfigure must also
+work on the running system against itself**, interactively and without
+questions. The architecture carries it: the root is a squashfs in memory, so
+the machine does not need its disk while it runs and can rewrite its own ESP.
+**The hard line**: whatever takes effect only at the next boot — networks to
+ports, say — may be reconfigured on the running system. For **disks and
+pools** the installer stops with a clear message that the live medium must be
+booted.
+
+### The desktop
+
+A new module: **a minimal GNOME, Wayland only** — GNOME 48 from Debian 13.
+**It starts with a measurement, not code**: the package list built, its
+installed size, the squashfs size, the UKI's size against the 4 GiB limit,
+memory idle and under load. The owner's research expects 1.5–2.2 GB installed
+and 500–730 MB as squashfs; the unpacked cache comes on top in operation —
+confirm or refute with real numbers, and say how much memory a desktop
+machine needs.
+
+- **The promise: no X server, no Xwayland, no X11 session.** Some X libraries
+  stay, as GDM depends on them hard and GTK and Mutter are built with them in
+  Debian — accepted, and worded exactly so.
+- `gnome-core` is unusable (it pulls cups, evolution-data-server,
+  gnome-keyring, gnome-software, orca, gnome-user-docs, gnome-maps and more):
+  a hand-picked list with `--no-install-recommends`.
+- **Applications**: gnome-shell, gnome-session, gdm3, gnome-control-center,
+  gnome-console (not gnome-terminal), nautilus, gnome-text-editor (not
+  gedit), **papers** (not Evince), **loupe** (not Eye of GNOME), **showtime**
+  (not Totem), gnome-calculator, simple-scan, baobab, gnome-disk-utility,
+  gnome-system-monitor, gnome-clocks, fonts.
+- **Struck**: gnome-sound-recorder (Debian 13's is a 2022 beta, unmaintained).
+- **Left out**: evolution-data-server (costs only the calendar's agenda in
+  the top bar), avahi, **gnome-keyring** (the vault provides
+  NetworkManager's secrets system-wide), gnome-remote-desktop,
+  gnome-user-share, rygel, the indexer `tracker-miners` (the library
+  `tinysparql` stays; Nautilus needs it), gnome-initial-setup, gnome-tour,
+  locales-all, gnome-user-docs.
+- **Kept**: PipeWire (a hard dependency of gnome-shell; no sound without it)
+  and **printing** (below).
+- **Login**: GDM; **autologin an option**. Local users come from `users:`;
+  central user management is planned for later and is not atomos's.
+- **A home without a pool** is empty after every restart: an error that must
+  be acknowledged by rule 3.1. Whoever keeps files puts the home on a pool
+  subvolume.
+- **Traps of a read-only root and a volatile home**: dconf defaults as a
+  system database and a gschema override **at build time**;
+  `/var/lib/gdm3`, `/var/lib/AccountsService`, `/var/lib/systemd`,
+  `/var/lib/dbus`, `/var/log`, `/var/tmp` and `/etc/machine-id` writable; the
+  Mesa shader cache bounded; `fc-cache`, `gdk-pixbuf-query-loaders`,
+  `gio-querymodules` and `glib-compile-schemas` at build time.
+- **Mesa** is the biggest saving: drivers for hardware the machine does not
+  have can go; `libllvm` alone is some 150 MB.
+- Hardware, drivers and the interplay of every part tested and optimised in
+  full. The owner built something similar before: look for "TSSH" in the
+  home directory.
+- To look at: `gnome-kiosk 48.0-1` in Debian 13, a mutter-based kiosk
+  compositor — possibly a better base for the kiosk module; an opinion for
+  the owner.
+
+### Printing
+
+A new module in two parts. **The client**: no print service of its own —
+the CUPS client library and one line naming the server, which by the
+principle of the project it does not even need where the project has
+exactly one print server. **The server**: an atomos module of its own,
+locally behind Caddy, **reachable over HTTPS/IPPS only**, **no web
+interface**, login by client certificate at Caddy. **Network printers only**,
+drivers on the server alone, IPP Everywhere the default; no large driver
+packages on the client. Fully configurable: printers (name, address,
+driver); defaults (paper size, duplex, colour or greyscale, quality);
+printer classes (several printers as one queue, load spread); access (which
+networks or certificates reach which queue); quotas (page limits per
+period); error behaviour (retry, abort, stop the printer); job history (how
+long finished jobs are kept); the default printer. Which printer serves
+which network is atomos's to decide — as simply as possible, ideally
+derived rather than written.
+
+### Chromium
+
+A new module: Chromium from Debian is the default browser, **with a warning
+where no desktop is installed**. Configured by a few fields **or** by a
+policy file of the operator's own, which then overrides everything; the
+language and the like follow the system. The fields: home page and pages
+opened at start; extensions, as a Web Store id or a file of the operator's;
+fixed bookmarks; allowed and blocked addresses; the default search engine;
+downloads allowed or blocked, with a target folder.
+
+- **The address lists use the kiosk's own allow/deny format** (Q-193),
+  translated for Chromium — no second format. Chromium lets **allowing** win
+  a tie, atomos lets **denying** win: the translation writes it out.
+  Chromium's `*` does **not** cover `chrome://`, and a list holds 1500
+  entries at most.
+- **Fixed security defaults** under `/etc/chromium/policies/managed/`,
+  overridable only by the operator's own file: no sign-in and no sync, no
+  password manager and no autofill, no telemetry and no variations seeds,
+  Safe Browsing at the standard level (not "Enhanced", which sends visited
+  addresses to Google), warnings that cannot be clicked away, HTTPS only, a
+  minimum TLS version, developer tools and remote debugging off, site
+  isolation pinned, extensions forbidden by default with an allow list, every
+  sensitive permission blocked (location, notifications, sensors, serial,
+  Bluetooth, USB, file system access, clipboard, window management, local
+  fonts, pop-ups), third-party cookies blocked, incognito off, DNS over HTTPS
+  off (the system has its resolver), no prefetch, WebRTC without leaking LAN
+  addresses, the disk cache capped.
+- **Four traps**: (1) **the sandbox** — its first layer uses unprivileged user
+  namespaces; where those are closed Chromium falls back to
+  `/usr/lib/chromium/chrome-sandbox`, which must be **setuid root** in the
+  image, or Chromium starts without a sandbox or not at all — checked,
+  claimed and tested; (2) **no gnome-keyring** — `--password-store=basic`
+  through Debian's wrapper configuration; (3) **the cache on tmpfs** —
+  Chromium sizes it by free space, the tmpfs's size, up to 320 MiB in
+  memory: capped; (4) **the default browser on a read-only root** —
+  `xdg-settings` writes the home alone; the system-wide MIME association
+  under `/etc/xdg` and `update-alternatives`, both at build time.
+- `/dev/shm` at least 1 GiB. Safe Browsing needs Debian's API key in the
+  image — check it is there. Wayland set **hard**, so that a missing Wayland
+  shows instead of falling back to XWayland silently. Manifest V2 is gone in
+  2026; DNS filtering is the sturdier filter anyway.
+- **A question to the owner before it is built**: switching off
+  JavaScript's JIT removes most renderer attack chains — the W^X argument
+  that forbade PostgreSQL's JIT — but costs browsing speed. Measured, and
+  put with numbers.
+
+### The build service, updates and PXE
+
+**Two roles.** One machine **builds**, tests, signs and publishes; only it
+carries the tool chain. Every other machine is a **client** and loads the
+finished image. A machine rebuilding itself stays possible, as an explicit
+option. **The build service works on a whole project**: everything or chosen
+machines; whether the **build service's own machine** is among them, so that
+a server running it updates its own image too; at what time it happens. Since
+a single machine is a project, the own image is always found. Each run:
+build, **always test**, only then roll out or publish, and restart at the
+set time.
+
+- **No second signature**: the UKI is signed with the own Secure Boot keys,
+  and a tampered image does not boot. HTTPS and a checksum for the transport,
+  so a broken download is caught before it is booted.
+- **"Breaking" is detected by itself**: an update is unproblematic where
+  every binding the machine's settings file holds still meets the new
+  image's requirements and **no new binding** is needed — no new network
+  needing a port, no new pool or subvolume, no new vault secret, no changed
+  partitioning. Then it is installed by itself and there at the next
+  restart, without the user noticing. Otherwise it is reported only. **The
+  result of this check is part of the update artifact**, so the client
+  decides without building.
+- **PXE without a server of its own**: dnsmasq does discovery and the DHCP
+  options; the image comes by **UEFI HTTP boot through Caddy** — faster than
+  TFTP, no new protocol. Secure Boot again is the security: a foreign image
+  on the network would not start.
+
+### WireGuard between sites
+
+Two atomos machines connect as companies connect their sites: each knows the
+other as a peer with the networks it shares, and the firewall lets exactly
+those through. Declared **once** in the project (the principle), atomos
+derives both halves: both key pairs made, the private halves into each
+machine's vault, each side given the other with its public key and
+endpoint, the firewall's rules from it. Tested project-wide.
+
+### Data that outlives versions
+
+Everything of the user's data on pools must **survive atomos versions and
+Debian versions**, always adapted cleanly to the software of the day. A
+general problem, not a detail: designed with care and tested in every
+conceivable behaviour. The first case is PostgreSQL's major upgrade
+(Q-257). The others are searched for — data formats on pools, Caddy's
+certificate store, Podman's store, the vault, the journal — and solved by
+one pattern: a snapshot before, the conversion, a rollback on failure, and a
+test that plays exactly that through.
+
+### Struck
+
+- **Raspberry Pi and generic arm64**: atomos stays x86_64. The Pi does not
+  boot through UEFI, the community firmware is discontinued for the Pi 5 and
+  has no Ethernet there, Secure Boot and the UKI path exclude each other on
+  it, and QEMU emulates the Pi 4 without a network.
+- **The flowtable** (Q-233), **testssl.sh** (Q-249), **a logger of our own**
+  (Q-238), **a watcher of Let's Encrypt's certificates** (Q-248),
+  **`atomos-resolver` for DNSSEC on clients** (Q-242).
+- The base image keeps coming from the registry as it is. That the Debian
+  keyring every package is checked against comes from that image, and so the
+  root of trust is the registry, **is a deliberate decision**, recorded as a
+  decision record so that nobody later thinks it overlooked.
+
+### Research to check
+
+The research on GNOME, the backup and Chromium is **the starting point, not
+the result**: checked **empirically with real commands** on a real Debian —
+`apt-cache policy` for every named package (in trixie, which version);
+`apt-get install -s --no-install-recommends <list>` for the full closure and
+the real installed size; whether anything of the desktop list pulls
+`xwayland`; `apt-cache policy restic restic-rest-server` and a real restic
+run against a local SFTP server in the test world, with measured dedup ratio,
+run time and restore time; `chrome://policy` in the built image, every set
+policy showing "OK". And the owner is told where the research was wrong.
+
+### Standing orders
+
+- **Testing at every level** — unit, integration, system and simulation
+  tests of the project itself, the derived claims, the shipped tests and the
+  operator's own. **Every new module at the level of the existing ones**:
+  module contract, oracle, golden files, claims with counter-check and
+  breaker, fault injection, VM scenario, documentation page. Look for bugs
+  and for speed. The goal stays a fully unit-testable operating system
+  image.
+- **Modules use and call each other more.**
+- **Caching**: every step cached globally. New: a two-stage check — cheap as
+  today, a hit at once while Debian's index is unchanged; where it changed,
+  the resolved package list compared, and the same packages are a hit all
+  the same. And a step that ran anew and gave a byte-identical result does
+  **not** make the steps after it run again. Whether to cache per target as
+  well is atomos's decision.
+- **Speed** of our software and of the built system: safe, fast and stable
+  defaults, only with what Debian brings — nothing from obscure sources —
+  each change named to the owner.
+- **Cleanup** every iteration: old code, leftovers, what architecture solves
+  better; look for everything that can go or become simpler.
+- **Documentation** kept current throughout. `openpgp/mod.rs`'s head comment
+  still calls its cryptography `ring`'s, which is declared nowhere any more —
+  checked and corrected, and the like looked for.
+- **The status page** kept current: progress, forecast, open topics.
+- **`target/`** never above 200 GB again.
+- **Quality**: excellent, clean architecture, code without faults; old code
+  held to the same standard as new.

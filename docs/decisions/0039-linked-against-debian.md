@@ -5,7 +5,7 @@ zlib, jemalloc and OpenSSL are linked, every program is built for the GNU
 target, `atomos-init`'s initramfs carrying its loader and libraries, and each
 program's libraries are checked, libdbus the keyring's
 ([0041](0041-libdbus.md)); `ring` goes with
-[Q-237](../QUESTIONS.md#q-237--one-https-client-on-openssl-for-two-crates) · **Paragraphs:** §3, §4, §5 ·
+[Q-237](../QUESTIONS.md#settled) · **Paragraphs:** §3, §4, §5 ·
 the owner's rule of 2026-10-18 (CONTRIBUTING §3), Q-192, Q-203
 
 ## Context

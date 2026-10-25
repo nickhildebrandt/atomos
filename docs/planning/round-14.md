@@ -72,7 +72,7 @@ The CLI and the documentation move beside every layer. The cleanup came first
   digests, randomness, HTTPS through a TLS step of our own on OpenSSL in
   `ureq`'s connector chain (`ureq`'s native TLS comes only with a bundled root
   list; where the step lives is
-  [Q-237](../QUESTIONS.md#q-237--one-https-client-on-openssl-for-two-crates)). `ring`,
+  [Q-237](../QUESTIONS.md#settled)). `ring`,
   `rustls`, RustCrypto, `rcgen`, `x25519-dalek`, `ssh-key` go.
 - `zbus` replaced by `dbus` (Q-152); `lzma-rust2` by liblzma; libzstd, zlib
   and jemalloc linked from Debian.

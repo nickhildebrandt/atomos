@@ -87,7 +87,7 @@ package's checksum, checks every name a step installs (Q-090), and has the
 rescue shell, which is **kept as well**, under its package's hash (Q-094).
 
 **And, from the first step that writes a container image, on what each image's
-reference names** ([Q-260](../QUESTIONS.md#q-260--what-a-containers-image-is-from-one-build-to-the-next)).
+reference names** ([Q-260](../QUESTIONS.md#settled)).
 A step says which images it writes; before any step runs, the build asks each
 reference's registry what it names, as it asks for the base image -- with a
 `HEAD` a registry does not count as a pull, and for a reference by digest not
