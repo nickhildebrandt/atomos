@@ -213,7 +213,7 @@ fn what_it_waits_for_is_declared(
     config: &Config,
     kiosk: &Kiosk,
 ) -> Result<(), ConfigError> {
-    let Some(named) = &kiosk.service else {
+    let Some(named) = &kiosk.app else {
         return Ok(());
     };
     if config
@@ -236,7 +236,7 @@ fn what_it_waits_for_is_declared(
         ),
         (
             location(named),
-            "kiosk.service",
+            "kiosk.app",
             "this is a reference, never a declaration (§11c)",
         ),
         &if declared.is_empty() {

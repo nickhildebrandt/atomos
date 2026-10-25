@@ -14,7 +14,7 @@ pub(super) fn validate(path: &str, config: &Config) -> Result<(), ConfigError> {
     for test in &config.tests {
         let named = [
             ("tests.from", test.from.as_ref()),
-            ("tests.at", test.at.as_ref()),
+            ("tests.network", test.network.as_ref()),
             ("tests.route", test.route.as_ref()),
             ("tests.ping", test.ping.as_ref()),
             ("tests.ntp", test.ntp.as_ref()),

@@ -35,8 +35,9 @@ version of the format: a file says what this atomos reads, or it is refused.
   named is `network`; a port is `port`. The [glossary](#the-glossary) lists the
   words, and a new field takes one of them before it takes a new one.
 - **Enumerated values are `snake_case` English words** (`consumer`,
-  `active_backup`), and a proper noun keeps its owner's spelling (`nextjs`,
-  `sveltekit`).
+  `together`), and a proper noun or a term of its owner's keeps its owner's
+  spelling: `nextjs`, `sveltekit`, the kernel's bonding modes
+  `active-backup` and `balance-rr`.
 
 ## Blocks
 

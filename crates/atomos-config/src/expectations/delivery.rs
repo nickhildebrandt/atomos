@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! Expectations derived from `target` and `output`.
+//! Expectations derived from `target` and `outputs`.
 //!
 //! `target` is observable in the running system: the image records it, and a
-//! virtual machine's console and disk are what the target made them. `output`
+//! virtual machine's console and disk are what the target made them. `outputs`
 //! is not: the running system cannot see which files came out of the build
 //! that made it, so those claims are checked offline against what the build
 //! wrote. Whether first-boot work is remembered is not the target's but the
@@ -19,20 +19,20 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
 
     // What was written, each from its own line; or what the target makes
     // when nothing was.
-    let asked: Vec<(Artefact, Origin)> = if config.output.is_empty() {
+    let asked: Vec<(Artefact, Origin)> = if config.outputs.is_empty() {
         config
             .artefacts()
             .into_iter()
-            .map(|artefact| (artefact, Origin::defaulted("output")))
+            .map(|artefact| (artefact, Origin::defaulted("outputs")))
             .collect()
     } else {
         config
-            .output
+            .outputs
             .iter()
             .map(|written| {
                 (
                     written.value,
-                    Origin::declared("output", written.defined.line()),
+                    Origin::declared("outputs", written.defined.line()),
                 )
             })
             .collect()

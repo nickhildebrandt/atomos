@@ -100,7 +100,7 @@ tests:
   # network answers at no other network's address.
   - name: no-ssh-at-private-from-dmz
     port: tcp/22
-    at: private
+    network: private
     from: dmz
     not: true
   - name: private-goes-out

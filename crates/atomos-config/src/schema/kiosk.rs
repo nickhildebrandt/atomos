@@ -70,10 +70,10 @@ pub struct Kiosk {
     #[serde(default)]
     pub display: Option<Spanned<Display>>,
 
-    /// The service on this machine that serves what it shows, which it waits
-    /// for: a reference to `services`.
+    /// The app on this machine that serves what it shows, which it waits
+    /// for: a reference to `apps`.
     #[serde(default)]
-    pub service: Option<Spanned<String>>,
+    pub app: Option<Spanned<String>>,
 }
 
 /// What a kiosk is shown on.

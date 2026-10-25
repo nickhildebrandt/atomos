@@ -51,7 +51,7 @@ enum Said {
 /// what the image said and what the prober said.
 ///
 /// `written` are the files known to be there, by their formats as a
-/// configuration names them in `output`: the one `atomos test` was handed,
+/// configuration names them in `outputs`: the one `atomos test` was handed,
 /// or every one a build just placed. The claim that the build wrote one of
 /// them is answered by the file being there; the claims about the others are
 /// not asked. A claim in `left` the run left out (Q-187), by the

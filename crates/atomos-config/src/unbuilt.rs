@@ -43,10 +43,10 @@ impl Unbuilt {
 #[must_use]
 pub fn derive(config: &Config) -> Vec<Unbuilt> {
     let mut out = Vec::new();
-    if artefacts(&config.output, config.target_or_default()).contains(&Artefact::LiveInstaller) {
+    if artefacts(&config.outputs, config.target_or_default()).contains(&Artefact::LiveInstaller) {
         out.push(Unbuilt {
             entry: &warnings::UNBUILT_LIVE_INSTALLER,
-            about: "output: live_installer",
+            about: "outputs: live_installer",
             instead: "this build writes the other formats it names and no installer medium: \
                       the installer that would be on it is the installer phase",
         });

@@ -156,7 +156,7 @@ fn a_build_that_cannot_install_stops_at_its_first_stage() {
 fn every_stage_is_known_before_the_first_begins() {
     let mut registry = Registry::new();
     registry.add(Box::new(Installs)).expect("registers");
-    let config = atomos_config::parse("gw.yaml", "name: gw\noutput: [uki, raw, live_installer]\n")
+    let config = atomos_config::parse("gw.yaml", "name: gw\noutputs: [uki, raw, live_installer]\n")
         .expect("it parses");
     let prepared = atomos_engine::build::prepare(
         &config,

@@ -30,7 +30,8 @@ account (Q-232).
    with the same check, the same unit, the same claims and the same breakers,
    under the new name -- `apps.<field>`, claims `apps:<kind>/<name>`, and
    `exposure.apps` naming the apps the internet reaches; a configuration that
-   still says `services:` is refused, with the line and the rename. Every
+   still says `services:` was refused, with the line and the rename, until
+   round 15's rules took that aid out. Every
    page, fixture and example moved with it; `docs/modules/apps.md` in place
    of `services.md`. *Built.*
 2. **Where it listens** (Q-208): `listen: port` -- the default, `PORT` and

@@ -381,15 +381,15 @@ fn exposure(config: &Config) -> Option<Decision> {
 
 /// What a build produces, when the configuration does not say.
 fn output(config: &Config) -> Option<Decision> {
-    if !config.output.is_empty() {
+    if !config.outputs.is_empty() {
         return None;
     }
     let made: Vec<&str> = config.artefacts().iter().map(|a| a.as_str()).collect();
     Some(Decision {
-        about: "output",
+        about: "outputs",
         decided: made.join(", "),
         because: format!(
-            "`output` is not written, and a {} is booted from that",
+            "`outputs` is not written, and a {} is booted from that",
             match config.target_or_default() {
                 Target::Vm => "virtual machine",
                 Target::Installation | Target::NetworkBoot => "machine",

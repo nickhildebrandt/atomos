@@ -33,8 +33,8 @@ fn each_unbuilt_part_is_named_when_it_is_declared() {
         ["storage", "networks", "vault: references", "ssh: host key"]
     );
 
-    let installer = "name: gw\noutput: [uki, live_installer]\n";
-    assert_eq!(about(installer), ["output: live_installer"]);
+    let installer = "name: gw\noutputs: [uki, live_installer]\n";
+    assert_eq!(about(installer), ["outputs: live_installer"]);
 }
 
 #[test]

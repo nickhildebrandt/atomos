@@ -307,7 +307,7 @@ mod tests {
     #[test]
     fn a_raw_disk_of_a_machine_that_is_not_virtual_is_said_to_be_only_its_esp() {
         let said = |source: &str| super::derive(&crate::parse("gw.yaml", source).expect("parses"));
-        let raw = said("name: gw\noutput: [uki, raw]\n");
+        let raw = said("name: gw\noutputs: [uki, raw]\n");
         assert_eq!(raw.len(), 1, "{raw:?}");
         assert_eq!(raw[0].id(), "raw-image-is-only-the-esp");
         assert!(
@@ -322,7 +322,10 @@ mod tests {
         );
         // A virtual machine's raw disk is the whole machine, and the UKI alone
         // says nothing.
-        for quiet in ["name: vm\ntarget: vm\noutput: [qcow2, raw]\n", "name: gw\n"] {
+        for quiet in [
+            "name: vm\ntarget: vm\noutputs: [qcow2, raw]\n",
+            "name: gw\n",
+        ] {
             assert_eq!(said(quiet), Vec::new(), "{quiet}");
         }
     }

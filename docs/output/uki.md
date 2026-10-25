@@ -187,4 +187,4 @@ about bytes: the QEMU acceptance tests, which boot the result.
 - [decision 0002](../decisions/0002-efi-size-limit.md) — where the size limit comes from
 - [decision 0005](../decisions/0005-own-squashfs-writer.md) — the same reasoning, applied to squashfs
 - [The initramfs](initramfs.md) — what goes into `.initrd`
-- [The schema](../schema/README.md) — where `output` decides whether a UKI is shipped on its own
+- [The schema](../schema/README.md) — where `outputs` decides whether a UKI is shipped on its own

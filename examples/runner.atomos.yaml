@@ -26,4 +26,4 @@ vm:
 # The disk in every format a hypervisor takes (Q-085): qcow2 for QEMU and
 # Proxmox, vmdk for VMware and VirtualBox, vhd for Hyper-V and Azure, and the
 # raw disk, which every one of them imports. One system, written four times.
-output: [qcow2, vmdk, vhd, raw]
+outputs: [qcow2, vmdk, vhd, raw]

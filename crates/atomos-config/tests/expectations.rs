@@ -1153,7 +1153,7 @@ fn an_application_is_claimed_shown_on_what_it_is_shown_on_and_confined_as_any_se
     };
     let console = claims(
         "  user: kiosk\n  command: [/usr/bin/htop, -d, '10']\n  display: console\n  \
-         service: app\n",
+         app: app\n",
     );
     let said = |id: &str| {
         console.iter().find(|(claim, _)| claim == id).map_or_else(
@@ -1949,7 +1949,7 @@ fn the_default_output_is_claimed_as_a_default() {
 
 #[test]
 fn a_declared_output_carries_its_line() {
-    let expectations = derive(&config("name: gw\noutput:\n  - live_installer\n"));
+    let expectations = derive(&config("name: gw\noutputs:\n  - live_installer\n"));
     let claim = expectations
         .iter()
         .find(|e| e.id == "output:built/live_installer")
@@ -5795,7 +5795,7 @@ fn an_operators_test_from_outside_is_the_prober_s_claim_of_its_kind() {
         ("tests.port", Level::Three, &Breaker::OfItsKind)
     );
     let elsewhere = outside_claim(
-        "  - name: ssh\n    port: tcp/22\n    at: lan\n    from: dmz\n    not: true\n",
+        "  - name: ssh\n    port: tcp/22\n    network: lan\n    from: dmz\n    not: true\n",
         "ssh",
     );
     assert_eq!(
@@ -5860,7 +5860,7 @@ fn an_operators_test_from_outside_is_the_prober_s_claim_of_its_kind() {
 #[test]
 fn an_operators_name_is_asked_of_the_resolver_and_broken_by_telling_it_otherwise() {
     let found = outside_claim(
-        "  - name: n\n    resolves: wiki.example.org\n    dnssec: true\n    at: lan\n    \
+        "  - name: n\n    resolves: wiki.example.org\n    dnssec: true\n    network: lan\n    \
          from: dmz\n",
         "n",
     );
@@ -5909,7 +5909,7 @@ fn an_operators_name_is_asked_of_the_resolver_and_broken_by_telling_it_otherwise
 fn an_operators_page_is_asked_as_a_browser_asks_it() {
     let page = outside_claim(
         "  - name: p\n    http: https://wiki.example.org/health\n    contains: ok\n    \
-         timeout: 30s\n    at: lan\n    from: dmz\n",
+         timeout: 30s\n    network: lan\n    from: dmz\n",
         "p",
     );
     assert_eq!(
@@ -5944,7 +5944,8 @@ fn an_operators_page_is_asked_as_a_browser_asks_it() {
 #[test]
 fn an_operators_certificate_clock_and_address_are_the_prober_s_claims() {
     let claim = |block: &str| outside_claim(block, "t");
-    let site = claim("  - name: t\n    tls: wiki.example.org:8443\n    at: lan\n    from: dmz\n");
+    let site =
+        claim("  - name: t\n    tls: wiki.example.org:8443\n    network: lan\n    from: dmz\n");
     assert_eq!(
         site.check,
         Check::Certified(atomos_config::expectations::CertFrom {
@@ -6024,7 +6025,7 @@ fn an_operators_security_tests_are_asked_as_a_stranger_asks() {
     assert!(matches!(clear.breaker, Breaker::Unbreakable(_)));
     // An SSH server's audit broken as its own claim's is: a weak MAC
     // offered first; a site this file does not serve, not at all.
-    let ssh = claim("  - name: t\n    audit: ssh\n    at: lan\n    from: dmz\n");
+    let ssh = claim("  - name: t\n    audit: ssh\n    network: lan\n    from: dmz\n");
     assert_eq!(
         ssh.check,
         Check::Audited {

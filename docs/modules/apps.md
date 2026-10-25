@@ -12,8 +12,9 @@ not something it can say, because the answer is the same for every app
 ([§12](../../CONTRIBUTING.md#12-the-hardening-maxim)). Each entry is one step,
 in the order the file lists them.
 
-A configuration that still says `services:` is refused, naming the line:
-the block is `apps:` now, every field as it was.
+The block was called `services` before Q-217; a configuration that still
+says so is refused as any unknown field is, with no second spelling kept for
+it (round 15's [rules](../schema/rules.md)).
 
 This is [§5b](../../CONTRIBUTING.md#5b-two-levels-rich-inside-curated-outside)
 in twenty lines: one `isolated: true` becomes a network namespace of its own,

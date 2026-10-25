@@ -880,7 +880,7 @@ fn an_ordinary_mode_is_not_mistaken_for_a_privilege_grant() {
 
 #[test]
 fn an_artefact_asked_for_twice_is_refused() {
-    let c = expect_contradiction("name: gw\noutput:\n  - uki\n  - uki\n");
+    let c = expect_contradiction("name: gw\noutputs:\n  - uki\n  - uki\n");
     assert!(c.problem.contains("asked for twice"), "{}", c.problem);
     assert_eq!(c.related.len(), 1);
 }
@@ -890,11 +890,11 @@ fn a_network_booted_system_cannot_ship_an_installer() {
     let c = expect_contradiction(indoc! {"
         name: gw
         target: network_boot
-        output:
+        outputs:
           - uki
           - live_installer
     "});
-    assert_eq!(c.primary.field, "output");
+    assert_eq!(c.primary.field, "outputs");
     assert_eq!(c.related[0].field, "target");
     assert!(c.remedy.contains("no installation step"), "{}", c.remedy);
 }
@@ -930,7 +930,7 @@ fn an_installation_with_pools_and_a_live_medium_is_accepted() {
               subvolumes:
                 - name: srv
                   mount: /srv
-        output:
+        outputs:
           - uki
           - live_installer
     "});
@@ -2924,15 +2924,15 @@ fn each_target_takes_every_format_that_fits_it_at_once() {
     // beside them (Q-085).
     let config = atomos_config::parse(
         "vm.yaml",
-        &format!("{VM}output: [qcow2, vmdk, vhd, raw, uki]\n"),
+        &format!("{VM}outputs: [qcow2, vmdk, vhd, raw, uki]\n"),
     )
     .expect("a vm built as every disk");
     assert_eq!(config.artefacts().len(), 5);
     // A real machine as its UKI and a boot stick, and one booted over the
     // network as a stick as well.
     for source in [
-        "name: gw\noutput: [uki, raw]\n",
-        "name: gw\ntarget: network_boot\noutput: [uki, raw]\n",
+        "name: gw\noutputs: [uki, raw]\n",
+        "name: gw\ntarget: network_boot\noutputs: [uki, raw]\n",
     ] {
         atomos_config::parse("gw.yaml", source).unwrap_or_else(|error| panic!("{error}"));
     }
@@ -2954,7 +2954,7 @@ fn a_target_nobody_wrote_is_said_rather_than_pointed_at() {
     assert_eq!(c.related.len(), 1, "a written target is pointed at: {c}");
     assert!(!c.problem.contains("not written"), "{}", c.problem);
 
-    let c = expect_contradiction("name: gw\noutput: [qcow2]\n");
+    let c = expect_contradiction("name: gw\noutputs: [qcow2]\n");
     assert!(c.related.is_empty(), "{c}");
     assert!(c.problem.contains("not written"), "{}", c.problem);
 }
@@ -2999,15 +2999,15 @@ fn what_would_make_a_virtual_machine_contradict_itself_is_refused() {
             VM.replace("      subvolumes:\n", &seventeen),
             "more subvolumes than a virtual machine's pool",
         ),
-        (format!("{VM}output: [uki]\n"), "asked for no disk"),
+        (format!("{VM}outputs: [uki]\n"), "asked for no disk"),
         (
-            format!("{VM}output: [qcow2, live_installer]\n"),
+            format!("{VM}outputs: [qcow2, live_installer]\n"),
             "asked for an installer",
         ),
-        ("name: gw\noutput: [qcow2]\n".to_owned(), "not virtual"),
-        ("name: gw\noutput: [uki, vmdk]\n".to_owned(), "not virtual"),
+        ("name: gw\noutputs: [qcow2]\n".to_owned(), "not virtual"),
+        ("name: gw\noutputs: [uki, vmdk]\n".to_owned(), "not virtual"),
         (
-            "name: gw\ntarget: network_boot\noutput: [vhd]\n".to_owned(),
+            "name: gw\ntarget: network_boot\noutputs: [vhd]\n".to_owned(),
             "not virtual",
         ),
     ] {
@@ -3335,7 +3335,7 @@ fn a_kiosk_waits_for_a_declared_service() {
     let waits = |services: &str| {
         format!(
             "name: lobby\nusers:\n  - name: kiosk\n    service: true\n{services}\
-             kiosk:\n  user: kiosk\n  url: http://localhost:8080/\n  service: dashboard\n"
+             kiosk:\n  user: kiosk\n  url: http://localhost:8080/\n  app: dashboard\n"
         )
     };
     let refused = expect_contradiction(&waits(""));
@@ -4013,7 +4013,7 @@ fn a_test_asked_from_outside_names_networks_a_wire_carries() {
     };
     accepts(&with(
         "  - name: out\n    route: uplink\n    from: lan\n  - name: ssh\n    port: tcp/22\n    \
-         at: lan\n    from: uplink\n    not: true\n",
+         network: lan\n    from: uplink\n    not: true\n",
     ));
     for (tests, field, said) in [
         (
@@ -4022,8 +4022,8 @@ fn a_test_asked_from_outside_names_networks_a_wire_carries() {
             "not declared",
         ),
         (
-            "  - name: x\n    port: tcp/22\n    at: office\n    from: lan\n",
-            "tests.at",
+            "  - name: x\n    port: tcp/22\n    network: office\n    from: lan\n",
+            "tests.network",
             "not declared",
         ),
         (

@@ -369,7 +369,7 @@ fn the_order_is_settled_so_two_runs_print_the_same_log() {
             "persistence",
             "journal",
             "clock",
-            "output"
+            "outputs"
         ]
     );
 }
@@ -421,7 +421,7 @@ fn a_virtual_machine_keeps_what_it_writes_exactly_when_it_has_a_pool() {
     assert!(kept.because.contains("data partition"), "{kept:?}");
 
     // And what it is built as, when the file does not say.
-    let output = about(&stateless, "output");
+    let output = about(&stateless, "outputs");
     assert_eq!(output.decided, "qcow2");
     assert!(output.because.contains("virtual machine"), "{output:?}");
 }

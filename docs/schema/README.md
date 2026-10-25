@@ -74,12 +74,12 @@ accident — which is how ports get left open.
 | `dyndns` | map | The instance's `domain` kept pointing at the public address: `protocol` (`dyndns2` or `rfc2136`), `server`, `username` and `password` for dyndns2 or `key_name` and `key` for rfc2136 — the secrets as `vault:` references — and, behind somebody else's NAT, `address_from` and `every` ([DynDNS](#dyndns-keeps-the-domain-pointing-at-the-machine)) |
 | `vault` | map | `unlock`: how the vault opens at boot — `passphrase`, `tpm` (an installation's) or `hypervisor` (a virtual machine's). Required once any field references a secret, or the machine has SSH and a pool, whose host key the vault keeps; refused without either ([how the vault opens](#how-the-vault-opens)) |
 | `postgres` | map | The machine's PostgreSQL: `databases`, each a `name`, owned by a role of its own that logs in as nobody, reached through the server's socket alone ([PostgreSQL](#postgresql-keeps-the-databases)) |
-| `kiosk` | map | What it shows — `url`, a page, with `allow` and `deny` for where it may and may not go besides its own origin, or `command`, any application — on which `display` (`weston`, the default, or `console`), as whom — `user`, a service account `users` declares, never root — and the `service` that serves it. Absent means the machine shows nothing of its own accord ([a kiosk](#a-kiosk-shows-one-thing)) |
-| `tests` | list | The operator's own tests (Q-186): each a `name` and one kind -- `command`, `file` (with `contains`), `directory`, `mount`, `unit`, `process`, `sysctl` (with `value`), `kernel`, `user`, and from outside, from the network `from` names, `port` (with `at`), `route` (with `port`), `ping`, `resolves` (with `at`, `address`, `dnssec`), `http` (with `at`, `status`, `contains`, `timeout`), `tls` (with `at`), `ntp`, `dhcp`, `exposed`, `encrypted`, `audit` (each with `at`), and of the machine's PostgreSQL `postgres` (with `database`, `contains`, `timeout`) -- turned round by `not`, a command or a page limited by `timeout` ([your own tests](#where-your-own-assertions-fit)) |
+| `kiosk` | map | What it shows — `url`, a page, with `allow` and `deny` for where it may and may not go besides its own origin, or `command`, any application — on which `display` (`weston`, the default, or `console`), as whom — `user`, a service account `users` declares, never root — and the `app` that serves it. Absent means the machine shows nothing of its own accord ([a kiosk](#a-kiosk-shows-one-thing)) |
+| `tests` | list | The operator's own tests (Q-186): each a `name` and one kind -- `command`, `file` (with `contains`), `directory`, `mount`, `unit`, `process`, `sysctl` (with `value`), `kernel`, `user`, and from outside, from the network `from` names, `port` (with `network`), `route` (with `port`), `ping`, `resolves` (with `network`, `address`, `dnssec`), `http` (with `network`, `status`, `contains`, `timeout`), `tls` (with `network`), `ntp`, `dhcp`, `exposed`, `encrypted`, `audit` (each with `network`), and of the machine's PostgreSQL `postgres` (with `database`, `contains`, `timeout`) -- turned round by `not`, a command or a page limited by `timeout` ([your own tests](#where-your-own-assertions-fit)) |
 | `target` | `installation` \| `network_boot` \| `vm` | How the image reaches its machine. Defaults to `installation`; whether first-boot work is remembered follows from the pools ([pools decide](#pools-decide-what-the-first-boot-remembers)) |
 | `vm` | map | `pools`: each pool's partition on a virtual machine's disk, a `pool` by its name and its `size`. Only with `target: vm` |
 | `acknowledge` | list | Warnings the configuration knows it raises: each a `warning`, the identifier it is said with, and `because`, the reason the configuration is right anyway — required, a sentence. Only a warning about what the configuration decides may be acknowledged ([the warnings](../warnings/README.md#acknowledging-a-warning)) |
-| `output` | list | What is written, as many at once as listed, from one build: `uki`; `raw`, the disk byte for byte — for a machine that is not virtual only its ESP, a boot stick, which the build says loudly; `live_installer` (not built yet); and a virtual machine's disks, `qcow2`, `vmdk` and `vhd`, for `vm` and nothing else — which needs one of them or `raw`. Defaults from the target: `uki`, or `qcow2` for `vm`. Last in the file ([the formats](../output/disks.md)) |
+| `outputs` | list | What is written, as many at once as listed, from one build: `uki`; `raw`, the disk byte for byte — for a machine that is not virtual only its ESP, a boot stick, which the build says loudly; `live_installer` (not built yet); and a virtual machine's disks, `qcow2`, `vmdk` and `vhd`, for `vm` and nothing else — which needs one of them or `raw`. Defaults from the target: `uki`, or `qcow2` for `vm`. Last in the file ([the formats](../output/disks.md)) |
 
 Every block is optional except `name`. A file with only a name builds a
 minimal, hardened Debian system that boots to a console.
@@ -488,7 +488,7 @@ vault:
 
 target: installation
 
-output:
+outputs:
   - uki
 ```
 
@@ -675,7 +675,7 @@ else about it is decided ([the kiosk module](../modules/kiosk.md)): on the
 first console, confined as far as what it shows goes.
 
 **What it shows.** A web page, `url` — on the network, or served on the machine
-itself by a service the kiosk then waits for, `service: <name>` — shown by
+itself by an app the kiosk then waits for, `app: <name>` — shown by
 Chromium in kiosk mode. The page goes nowhere but **its own origin and what
 `allow` lists, and not to what `deny` lists** (Q-153, Q-194): an entry is a
 scheme, a host — `*.example.com` for the domain and every name under it — a
@@ -1699,7 +1699,7 @@ tests:
     not: true
   - name: resolver-not-at-lan-from-guests
     port: udp/53
-    at: lan
+    network: lan
     from: guests
     not: true
   - name: lan-goes-out
@@ -1757,17 +1757,17 @@ tests:
 
 | Kind | Holds where |
 | --- | --- |
-| `port` | The port, `tcp/<number>` or `udp/<number>`, answers at the machine's address on `at` -- on `from` where `at` names none -- asked from `from` |
+| `port` | The port, `tcp/<number>` or `udp/<number>`, answers at the machine's address on `network` -- on `from` where `network` names none -- asked from `from` |
 | `route` | A connection from a host on `from` reaches a host on the network `route` names, through the machine; with `port`, on that port |
 | `ping` | An echo from a host on `from` is answered by a host on the network `ping` names, through the machine. A route carries TCP and UDP and no echo, so today it holds only turned round (Q-255) |
-| `resolves` | The machine's resolver at its address on `at` -- on `from` where `at` names none -- answers the name with an address, asked from `from`; with `address`, that one among them; with `dnssec: true`, marked authenticated. Turned round, it answers and gives no address, or not that one |
-| `tls` | The name, on 443 or the port after a colon, asked from `from` at the machine's address on `at`, is served with a certificate for it that the root the world's ACME server issues under or the instance's trusts. Turned round, it is served one neither trusts; a port that serves none fails either way |
+| `resolves` | The machine's resolver at its address on `network` -- on `from` where `network` names none -- answers the name with an address, asked from `from`; with `address`, that one among them; with `dnssec: true`, marked authenticated. Turned round, it answers and gives no address, or not that one |
+| `tls` | The name, on 443 or the port after a colon, asked from `from` at the machine's address on `network`, is served with a certificate for it that the root the world's ACME server issues under or the instance's trusts. Turned round, it is served one neither trusts; a port that serves none fails either way |
 | `ntp` | The machine's clock, at its address on the network `ntp` names, answers a time request sent from `from`. Turned round, nothing answers |
 | `dhcp` | A client on `from` is handed an address by the machine within what `dhcp` says: `any`, a range `first-last`, or a network `address/prefix`. Turned round, it is handed none within it |
-| `exposed` | Exactly these ports answer at the machine's address on `at`, asked from `from` -- of every TCP port, and of UDP the ones named and those a scanner can tell answering: a resolver, DHCP, the clock, WireGuard and the like; `[]` for none. Turned round, none of them answers. A scan takes up to a minute |
-| `encrypted` | The TCP port at the machine's address on `at`, asked from `from`, speaks TLS, whatever its certificate (`tls` asks whom it is trusted by). Turned round, it answers in the clear; a port that does not answer fails either way |
-| `audit` | An auditor run from `from` against the machine's address on `at` finds nothing it counts weak: `ssh`, by `ssh-audit`, or a site by its name, by `testssl.sh` trusting the roots the world's ACME server and the instance issue under. Turned round, it finds something; an auditor that could not audit fails either way. An audit of a site takes minutes |
-| `http` | The page, by its URL, asked from `from` with its host at the machine's address on `at`, is answered with `status` -- 200 unless written -- within `timeout` (ten seconds unless written, ten minutes at most), and, with `contains`, holds that text. Over TLS it is trusted by the root the world's ACME server issues under or the instance's. Turned round, it is answered otherwise; a page not answered at all fails either way, and what is not to be reached at all is asked with `port` |
+| `exposed` | Exactly these ports answer at the machine's address on `network`, asked from `from` -- of every TCP port, and of UDP the ones named and those a scanner can tell answering: a resolver, DHCP, the clock, WireGuard and the like; `[]` for none. Turned round, none of them answers. A scan takes up to a minute |
+| `encrypted` | The TCP port at the machine's address on `network`, asked from `from`, speaks TLS, whatever its certificate (`tls` asks whom it is trusted by). Turned round, it answers in the clear; a port that does not answer fails either way |
+| `audit` | An auditor run from `from` against the machine's address on `network` finds nothing it counts weak: `ssh`, by `ssh-audit`, or a site by its name, by `testssl.sh` trusting the roots the world's ACME server and the instance issue under. Turned round, it finds something; an auditor that could not audit fails either way. An audit of a site takes minutes |
+| `http` | The page, by its URL, asked from `from` with its host at the machine's address on `network`, is answered with `status` -- 200 unless written -- within `timeout` (ten seconds unless written, ten minutes at most), and, with `contains`, holds that text. Over TLS it is trusted by the root the world's ACME server issues under or the instance's. Turned round, it is answered otherwise; a page not answered at all fails either way, and what is not to be reached at all is asked with `port` |
 
 Each names networks a wire carries: a `WireGuard` network of its own is
 asked as its devices are, not from it. A port is given twenty seconds, an

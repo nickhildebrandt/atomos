@@ -262,7 +262,7 @@ fn refused(front: &[u8; 1024], back: &[u8; 512]) -> Option<String> {
     }
     (front[510..512] != [0x55, 0xaa] || &front[512..520] != b"EFI PART").then(|| {
         "not a disk image with a GUID partition table, which is what atomos writes: a `raw` \
-         image from `output`"
+         image from `outputs`"
             .to_owned()
     })
 }

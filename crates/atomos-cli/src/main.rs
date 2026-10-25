@@ -60,7 +60,7 @@ enum Command {
     },
 
     /// Write a raw disk image onto a device, with the progress on the screen:
-    /// a boot stick from `output: [raw]` (Q-085).
+    /// a boot stick from `outputs: [raw]` (Q-085).
     ///
     /// Everything that would stop it is asked first: whether the image is a
     /// disk image, whether the device is a whole disk, large enough and in use

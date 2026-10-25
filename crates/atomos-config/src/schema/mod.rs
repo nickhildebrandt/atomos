@@ -231,7 +231,7 @@ pub struct Config {
     /// What a build run produces. Defaults to the UKI alone, and sits last in
     /// the file because it is the last thing worth knowing.
     #[serde(default)]
-    pub output: Vec<Spanned<Artefact>>,
+    pub outputs: Vec<Spanned<Artefact>>,
 
     /// The one machine this configuration is built for, when the build is
     /// given its settings: never in the file, which describes a system and
@@ -402,7 +402,7 @@ impl Config {
     /// The artefacts this configuration produces, declared or defaulted.
     #[must_use]
     pub fn artefacts(&self) -> Vec<Artefact> {
-        artefacts(&self.output, self.target_or_default())
+        artefacts(&self.outputs, self.target_or_default())
     }
 
     /// The network the public address comes from, if the machine has one.

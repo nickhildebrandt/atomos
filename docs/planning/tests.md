@@ -32,7 +32,7 @@ test case coverable with what is built in. How an entry is written is Q-254.
 Each kind is a row and an example in [the schema's page](../schema/README.md#where-your-own-assertions-fit),
 whose examples are held to the schema as every page's are.
 
-**Built:** step 1; all of step 2 -- `port` (with `at`, the network whose
+**Built:** step 1; all of step 2 -- `port` (with `network`, the network whose
 address is asked), `route` (with `port`), `ping`, `resolves` (with `address`
 and `dnssec`, the world's zone holding every name a test asks for), `http`
 (with `status`, `contains` and `timeout`), `tls`, `ntp` and `dhcp`; and step

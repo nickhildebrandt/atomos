@@ -43,4 +43,4 @@ kiosk:
 # firmware every time, which is why there is no `storage` block here: a pool
 # would describe disks this machine is not going to look at.
 target: network_boot
-output: [uki]
+outputs: [uki]

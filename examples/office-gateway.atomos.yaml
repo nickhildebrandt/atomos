@@ -122,5 +122,5 @@ storage:
 # system is, then what to build from it.
 target: installation
 
-output:
+outputs:
   - uki

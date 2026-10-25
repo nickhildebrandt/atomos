@@ -113,7 +113,7 @@ Validate gateway.atomos.yaml · 6 steps
 │              ptbtime4.ptb.de,                each of PTB's and Netnod's, which keep Germany's    │
 │              sth1.nts.netnod.se,             and Sweden's legal time, so that one that lies is   │
 │              sth2.nts.netnod.se, over NTS    outvoted                                            │
-│ output       uki                             because `output` is not written, and a machine is   │
+│ outputs      uki                             because `outputs` is not written, and a machine is  │
 │                                              booted from that                                    │
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘
 ```
@@ -470,7 +470,7 @@ reads it and, in brackets, to the byte. A machine that runs containers has a
 third, **Containers**: how many images it carries and how much of the root
 filesystem their store takes -- what they cost it in memory, as it holds the
 root there as packed ([containers](modules/containers.md)). Then one row per
-file the build wrote: the UKI here, and for a configuration whose `output`
+file the build wrote: the UKI here, and for a configuration whose `outputs`
 names disks, each disk — written from the one system, at once, each a step of
 its own on the route ([the disks](output/disks.md)).
 
@@ -560,7 +560,7 @@ then they are the operator's, made with OpenSSL.
 
 | Option | |
 | --- | --- |
-| `--output`, `-o` | What to name the files, before their endings: one per format the configuration's `output` names — `gw.efi`, `gw.qcow2`, `gw.vmdk`, `gw.vhd`, `gw.img` — and the record and bill of materials beside them, `gw.manifest.json` and `gw.spdx.json`. An ending of one of the formats is taken off, so `-o gw.efi` and `-o gw` are the same. Defaults to the configuration's `name` in the current directory. A name that names no file — `dist/`, `.` — is refused before the build starts, with the `--output dist/gw` that puts the files in that directory, and so is a directory where one of the files goes |
+| `--output`, `-o` | What to name the files, before their endings: one per format the configuration's `outputs` names — `gw.efi`, `gw.qcow2`, `gw.vmdk`, `gw.vhd`, `gw.img` — and the record and bill of materials beside them, `gw.manifest.json` and `gw.spdx.json`. An ending of one of the formats is taken off, so `-o gw.efi` and `-o gw` are the same. Defaults to the configuration's `name` in the current directory. A name that names no file — `dist/`, `.` — is refused before the build starts, with the `--output dist/gw` that puts the files in that directory, and so is a directory where one of the files goes |
 | `--init` | The program that becomes PID 1 inside the image. Defaults to `atomos-init` beside this one |
 | `--cache` | Where results are kept between builds. Defaults to `$XDG_CACHE_HOME/atomos`, or `~/.cache/atomos`; an empty or relative value says nothing. With neither, the build asks for this rather than use a name in the temporary directory that another user could make first |
 | `--keys` | Where the cryptographic material this build produces is kept, and read from again. Defaults to `<configuration>.keys` beside the configuration |

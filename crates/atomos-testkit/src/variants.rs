@@ -671,7 +671,7 @@ pub const NOT_VARIED: &[(&str, &str)] = &[
         "the sizes of a virtual machine's pools, given where a pool is",
     ),
     ("acknowledge", "said beside each level that warns"),
-    ("output", "what a target writes by default"),
+    ("outputs", "what a target writes by default"),
     ("domain", "brought by the sites' factor"),
     ("users", "brought by the users' and the kiosk's factors"),
     ("ssh", "brought by the users' factor"),

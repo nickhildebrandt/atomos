@@ -367,7 +367,7 @@ fn a_kiosk_that_waits_for_its_service_waits() {
             )
             .replace(
                 "  url: https://intranet.example.com/lobby\n",
-                "  url: http://localhost:8080/\n  service: dashboard\n",
+                "  url: http://localhost:8080/\n  app: dashboard\n",
             ),
             &Recording::default(),
         ),

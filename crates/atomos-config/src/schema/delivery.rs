@@ -4,7 +4,7 @@
 //!
 //! `target` says how the image reaches its machine, and what a disk image of
 //! it holds; whether anything outlives a boot is the pools' (Q-114), not the
-//! target's. `output` sits last in the file on purpose: it is the last thing a
+//! target's. `outputs` sits last in the file on purpose: it is the last thing a
 //! reader wants to know, after what the system *is*.
 
 use serde::Deserialize;
@@ -23,7 +23,7 @@ pub enum Target {
     /// first-boot work on every boot.
     NetworkBoot,
 
-    /// A virtual machine: its disk, in whichever formats `output` names,
+    /// A virtual machine: its disk, in whichever formats `outputs` names,
     /// `virtio` hardware, the console on the serial line. Its pools are
     /// partitions of that disk (§14a).
     Vm,
@@ -127,11 +127,11 @@ impl Artefact {
     }
 }
 
-/// The artefacts produced when `output` is not written, for every target but
+/// The artefacts produced when `outputs` is not written, for every target but
 /// a virtual machine.
 pub const DEFAULT_OUTPUT: &[Artefact] = &[Artefact::Uki];
 
-/// The artefacts produced for a virtual machine when `output` is not written.
+/// The artefacts produced for a virtual machine when `outputs` is not written.
 pub const DEFAULT_VM_OUTPUT: &[Artefact] = &[Artefact::Qcow2];
 
 /// The artefacts this configuration produces, declared or defaulted.

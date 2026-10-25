@@ -17,4 +17,4 @@ medium.
 ## What to do
 
 Acknowledge it, with the reason, while the installer is not built; or leave
-`live_installer` out of `output`.
+`live_installer` out of `outputs`.

@@ -2074,7 +2074,7 @@ fn handed(
     .collect()
 }
 
-/// What a configuration's `output` calls a file of this format.
+/// What a configuration's `outputs` calls a file of this format.
 fn artefact(format: Format) -> &'static str {
     use atomos_config::schema::Artefact;
     match format {

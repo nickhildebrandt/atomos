@@ -2415,7 +2415,7 @@ fn a_machine_asks_for_its_vault_s_passphrase_until_it_is_the_one() {
 const BOUNDED_CONFIGURATION: &str = "\
 name: bounded
 target: vm
-output: [qcow2]
+outputs: [qcow2]
 
 networks:
   - name: lan
@@ -2945,7 +2945,7 @@ fn a_prober_asks_a_gateway_what_only_its_networks_can_answer() {
 
 /// A virtual machine with nothing else to it, written as a disk and as its
 /// UKI on its own.
-const SIGNED_CONFIGURATION: &str = "name: signed\ntarget: vm\noutput: [qcow2, uki]\n";
+const SIGNED_CONFIGURATION: &str = "name: signed\ntarget: vm\noutputs: [qcow2, uki]\n";
 
 #[test]
 fn a_signed_image_boots_under_secure_boot_and_one_changed_byte_does_not() {
@@ -3251,7 +3251,7 @@ fn atomos_test_answers_every_claim_an_image_carries_and_fails_on_an_untrue_one()
 
 /// A virtual machine with nothing else to it, built and tested by one
 /// command.
-const TESTED_CONFIGURATION: &str = "name: tested\ntarget: vm\noutput: [qcow2, uki]\n";
+const TESTED_CONFIGURATION: &str = "name: tested\ntarget: vm\noutputs: [qcow2, uki]\n";
 
 #[test]
 fn a_build_with_test_places_what_ships_and_then_tests_it() {

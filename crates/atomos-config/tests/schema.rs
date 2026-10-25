@@ -3467,32 +3467,6 @@ fn every_asks_address_from_at_a_period_between_a_minute_and_a_day() {
 }
 
 #[test]
-fn a_configuration_that_still_says_services_is_told_it_is_apps_now() {
-    // Q-217: one block for everything that runs, by its new name -- refused
-    // by the line, saying what it is called now, rather than as an unknown
-    // field.
-    let source = "name: gw\nservices:\n  - name: wiki\n";
-    let refused = expect_invalid(source);
-    assert_eq!(refused.field, "services");
-    let line = with_preamble(source)
-        .lines()
-        .position(|line| line == "services:")
-        .expect("there");
-    assert_eq!(refused.location.line, line as u64 + 1, "its own line");
-    assert_eq!(refused.expected, "apps:");
-    assert!(
-        refused.remedy.contains("rename the block to apps:"),
-        "{refused:?}"
-    );
-    // A key that only starts the same is no such block.
-    let services_note = "name: gw\nservices_note: x\n";
-    assert!(
-        parse("test.yaml", services_note).is_err_and(|error| !error.to_string().contains("Q-217")),
-        "refused as the field it is, not as the block"
-    );
-}
-
-#[test]
 fn a_dyndns_secret_is_a_vault_reference() {
     let written = expect_invalid(&dyndns(&DYNDNS2.replace("vault:dyndns", "hunter2")));
     assert_eq!(written.field, "dyndns.password");
@@ -3678,8 +3652,8 @@ fn a_test_from_outside_is_asked_from_somewhere_and_of_somewhere_else() {
             "another kind",
         ),
         (
-            "  - name: x\n    route: wan\n    at: lan\n    from: dmz\n",
-            "tests.at",
+            "  - name: x\n    route: wan\n    network: lan\n    from: dmz\n",
+            "tests.network",
             "another kind",
         ),
         (
@@ -3739,7 +3713,7 @@ fn a_page_is_asked_for_by_its_url_with_a_status_a_text_and_a_time() {
         "test.yaml",
         &with_preamble(&tests(
             "  - name: up\n    http: https://wiki.example.org:8443/health?full\n    status: 204\n    \
-             contains: ok\n    timeout: 30s\n    at: lan\n    from: dmz\n",
+             contains: ok\n    timeout: 30s\n    network: lan\n    from: dmz\n",
         )),
     );
     assert!(
@@ -3805,8 +3779,8 @@ fn a_certificate_the_time_and_an_address_are_asked_for_as_a_client_asks() {
         ),
         ("  - name: x\n    ntp: lan\n", "tests.from", "from nowhere"),
         (
-            "  - name: x\n    ntp: lan\n    at: lan\n    from: lan\n",
-            "tests.at",
+            "  - name: x\n    ntp: lan\n    network: lan\n    from: lan\n",
+            "tests.network",
             "another kind",
         ),
         (

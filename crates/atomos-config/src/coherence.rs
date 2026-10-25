@@ -1547,7 +1547,7 @@ fn files_land_somewhere_that_persists(path: &str, config: &Config) -> Result<(),
 /// writer disagree about what the list means.
 fn artefacts_are_asked_for_once(path: &str, config: &Config) -> Result<(), ConfigError> {
     let mut seen: BTreeMap<&str, Location> = BTreeMap::new();
-    for artefact in &config.output {
+    for artefact in &config.outputs {
         let name = artefact.value.as_str();
         if let Some(there) = seen.get(name) {
             return Err(Contradiction {
@@ -1555,12 +1555,12 @@ fn artefacts_are_asked_for_once(path: &str, config: &Config) -> Result<(), Confi
                 problem: format!("{name} is asked for twice"),
                 primary: Anchor {
                     location: location(artefact),
-                    field: "output".to_owned(),
+                    field: "outputs".to_owned(),
                     note: name.to_owned(),
                 },
                 related: vec![Anchor {
                     location: *there,
-                    field: "output".to_owned(),
+                    field: "outputs".to_owned(),
                     note: "already listed here".to_owned(),
                 }],
                 remedy: "the list says what to build, not how many times".to_owned(),
@@ -1587,7 +1587,7 @@ fn a_network_booted_system_has_no_installer(
     }
 
     if let Some(live) = config
-        .output
+        .outputs
         .iter()
         .find(|a| a.value == Artefact::LiveInstaller)
     {
@@ -1596,7 +1596,7 @@ fn a_network_booted_system_has_no_installer(
             problem: "a network-booted system is asked to ship an installer".to_owned(),
             primary: Anchor {
                 location: location(live),
-                field: "output".to_owned(),
+                field: "outputs".to_owned(),
                 note: "live_installer: a medium whose purpose is to install to a disk".to_owned(),
             },
             related: vec![Anchor {
@@ -1795,7 +1795,7 @@ fn the_vm_block_belongs_to_a_vm(path: &str, config: &Config) -> Result<(), Confi
 /// a disk any machine boots.
 fn the_outputs_fit_the_target(path: &str, config: &Config) -> Result<(), ConfigError> {
     let is_vm = config.target_or_default() == Target::Vm;
-    for artefact in &config.output {
+    for artefact in &config.outputs {
         let wrong = if is_vm {
             artefact.value == Artefact::LiveInstaller
         } else {
@@ -1816,7 +1816,7 @@ fn the_outputs_fit_the_target(path: &str, config: &Config) -> Result<(), ConfigE
             },
             primary: Anchor {
                 location: location(artefact),
-                field: "output".to_owned(),
+                field: "outputs".to_owned(),
                 note: artefact.value.as_str().to_owned(),
             },
             related: target_anchor(config, config.target_or_default().as_str()),
@@ -1826,7 +1826,7 @@ fn the_outputs_fit_the_target(path: &str, config: &Config) -> Result<(), ConfigE
                     .to_owned()
             } else {
                 "qcow2, vmdk and vhd are a virtual machine's disks; a real machine is built as a \
-                 uki, an installer medium, or raw -- a boot stick. Leave `output` out and the \
+                 uki, an installer medium, or raw -- a boot stick. Leave `outputs` out and the \
                  target decides"
                     .to_owned()
             },
@@ -1837,19 +1837,19 @@ fn the_outputs_fit_the_target(path: &str, config: &Config) -> Result<(), ConfigE
     // And a virtual machine whose list has no disk in it is one that has
     // nothing to start from: its pools are partitions of that disk.
     if is_vm
-        && !config.output.is_empty()
+        && !config.outputs.is_empty()
         && !config
-            .output
+            .outputs
             .iter()
             .any(|artefact| artefact.value.is_disk())
     {
-        let first = &config.output[0];
+        let first = &config.outputs[0];
         return Err(Contradiction {
             path: path.to_owned(),
             problem: "a virtual machine asked for no disk".to_owned(),
             primary: Anchor {
                 location: location(first),
-                field: "output".to_owned(),
+                field: "outputs".to_owned(),
                 note: first.value.as_str().to_owned(),
             },
             related: target_anchor(config, "vm"),

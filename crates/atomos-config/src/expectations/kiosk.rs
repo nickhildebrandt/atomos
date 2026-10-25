@@ -105,12 +105,12 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         },
     });
     out.push(shown_on(kiosk, account, &program));
-    if let Some(service) = &kiosk.service {
+    if let Some(service) = &kiosk.app {
         out.push(Expectation {
             breaker: Breaker::OfItsKind,
             id: "kiosk:waits".to_owned(),
             level: Level::Two,
-            origin: Origin::declared("kiosk.service", service.defined.line()),
+            origin: Origin::declared("kiosk.app", service.defined.line()),
             check: Check::CommandSucceeds {
                 argv: vec![
                     "sh".to_owned(),

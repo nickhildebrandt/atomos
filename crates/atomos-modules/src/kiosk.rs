@@ -277,7 +277,7 @@ impl Module for Kiosk {
         .with("keyboard", keyboard)
         .with("graphics", if graphics { "yes" } else { "no" })
         .with("packages", packages.join(" "));
-        if let Some(service) = &kiosk.service {
+        if let Some(service) = &kiosk.app {
             step = step.with("service", service.value.as_str());
         }
         Ok(vec![step])

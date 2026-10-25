@@ -137,7 +137,7 @@ pub struct Test {
     /// The network whose address of the machine a `port`, a name or a page
     /// is asked at: `from`, where it names none.
     #[serde(default)]
-    pub at: Option<Spanned<String>>,
+    pub network: Option<Spanned<String>>,
     /// An address a name `resolves` to, among those it is answered with.
     #[serde(default)]
     pub address: Option<Spanned<String>>,
@@ -293,7 +293,7 @@ impl Test {
     /// `from`.
     #[must_use]
     pub fn asked_at(&self) -> Option<&Spanned<String>> {
-        self.at.as_ref().or(self.from.as_ref())
+        self.network.as_ref().or(self.from.as_ref())
     }
 
     /// Whether the answer to a name is to be authenticated.
@@ -775,8 +775,8 @@ fn from_outside(path: &str, test: &Test) -> Result<(), ConfigError> {
             "a kind asked from outside",
         ),
         (
-            "tests.at",
-            test.at.as_ref().map(at),
+            "tests.network",
+            test.network.as_ref().map(at),
             !asked_at,
             "port, resolves, http, tls, exposed, encrypted or audit",
         ),

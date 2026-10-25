@@ -1,6 +1,6 @@
 # The disks a build writes
 
-One system, written in every format the configuration's `output` names (Q-085):
+One system, written in every format the configuration's `outputs` names (Q-085):
 the build lays the disk out once — the [partition table](gpt.md), the
 [ESP](fat.md) with the [UKI](uki.md) on it, and for a virtual machine a partition
 per pool holding [the pool's filesystem](btrfs.md) — and each format is another
