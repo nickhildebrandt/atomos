@@ -769,7 +769,11 @@ is on, a switch the test runs joins its card, the machine under test's and the
 prober's. On a network another machine runs, the prober does not stand for it:
 the machine takes its address from that machine, the prober takes its own
 there too and finds the machine under test by its name, and the test takes
-away only what it stands for. Each machine's test is said as one machine's
+away only what it stands for. On a network another machine goes out by, the
+prober stands as the world behind it, with that machine's resolvers and
+clocks: a desk asks its names and its clock through the router it goes out
+by, as it will in the office. Each machine beside another is booted as its
+own test boots it, made for a test. Each machine's test is said as one machine's
 is, under its own file's name; the builds are kept until the last test is
 done, and a failure of one does not keep the others from being tested.
 Machines on a bond, and a network dialed through a provider another machine

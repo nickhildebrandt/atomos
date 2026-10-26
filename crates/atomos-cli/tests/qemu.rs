@@ -4324,3 +4324,41 @@ fn atomos_test_boots_a_project_s_machines_beside_each_other() {
         );
     }
 }
+
+/// A desk behind a router that goes out by an uplink (round 15,
+/// docs/planning/the-project-test-world.md).
+const BEHIND: &str = "tests/fixtures/behind";
+
+#[test]
+fn a_desk_keeps_its_clock_through_the_router_it_goes_out_by() {
+    // The world behind a router: in the desk's test, the router booted
+    // beside it goes out by its uplink, on which the prober stands as the
+    // world -- the router's resolvers and the clocks the desk keeps time
+    // from among it -- so that the desk's names and its clock are asked
+    // through the router, as a desk's are. Every claim holds on both: the
+    // desk's clock synchronised over NTS, which it reached only through the
+    // router, and the router's own, through the prober as its world.
+    let at = workspace("atomos-test-behind");
+    let project = at.join("behind");
+    std::fs::create_dir_all(&project).expect("a directory for the project");
+    for file in [
+        "atomos.project.yaml",
+        "router.atomos.yaml",
+        "desk.atomos.yaml",
+    ] {
+        std::fs::copy(Path::new(BEHIND).join(file), project.join(file)).expect("the fixture");
+    }
+    let (said, passed) = atomos_test_told(&project, &at, &[], &[]);
+    assert!(passed, "the claims did not all hold:\n{said}");
+    assert_eq!(said.matches("Test passed").count(), 2, "{said}");
+    assert_eq!(
+        said.matches("\u{2713} time:synchronised [").count(),
+        2,
+        "both clocks, the desk's through the router:\n{said}"
+    );
+    assert_eq!(
+        said.matches("\u{2713} networks:public/lan [").count(),
+        1,
+        "the desk's way out, the router's network:\n{said}"
+    );
+}

@@ -64,10 +64,16 @@ with what each machine says, until a segment can be told its ports' modes.
    derivation answers it with. Built, for single machines on networks of
    their own making: the neighbours project -- a router and a desk on its
    network -- passes, every claim of each held with the other beside it
-   (`atomos_test_boots_a_project_s_machines_beside_each_other`). Next in this
-   step: the world behind a router, which the prober stands for on a
-   neighbour's way out, so that a desk asks its clock and its names through
-   the router it goes out by.
+   (`atomos_test_boots_a_project_s_machines_beside_each_other`). And the
+   world behind a router: on a neighbour's way out the image is not on, the
+   prober has a card of its own and stands as the world there, as it does
+   behind a machine tested alone, answering the neighbours' resolvers and
+   clocks as well as the image's -- so a desk asks its names and its clock
+   through the router it goes out by
+   (`a_desk_keeps_its_clock_through_the_router_it_goes_out_by`). A neighbour
+   boots the image made for its own test, which trusts the world the prober
+   signs and certifies: as it ships, a router refuses every name of that
+   world, and its desk gets none.
 4. **The claims between machines**: a machine's name answered by the
    network's provider, asked from the machine itself; a site reached from a
    machine on the network it is reachable from; the clock followed; the

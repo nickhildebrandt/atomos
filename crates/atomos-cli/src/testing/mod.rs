@@ -579,8 +579,6 @@ fn tested(
     }
     let root = crate::cache_root(asked.building.cache)?;
     let testd = crate::shipped_program(asked.testd, crate::TESTD)?;
-    // What the test takes away is what it stands for: not a network another
-    // machine of the project runs beside it.
     let disturbing = Disturbance::chosen(asked.left_out, carried.world_beside(asked.neighbours));
     let (left, left_ids) = left_out(asked.left_out, carried, &display)?;
     let capture = capturing(carried, &left);
@@ -615,7 +613,7 @@ fn tested(
             logins: logins.as_deref(),
             provider: provided.as_ref(),
             left_out: (!left_ids.is_empty()).then_some(left_ids.as_str()),
-            provided: None,
+            ..Beside::default()
         },
         memory: asked.memory,
         disturbing: &disturbing,
@@ -792,7 +790,7 @@ fn came_back(output: &Output, display: &str, disturbed: &[Disturbed], run: &Path
 /// made the accounts, which it logs in with (Q-159) -- each where the
 /// directory holds it -- and the terms of the provider it stands for, the
 /// secret from the test's copy of the vault among them (Q-135, Q-170).
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Default)]
 struct Beside<'a> {
     authority: Option<&'a str>,
     devices: Option<&'a str>,
@@ -804,6 +802,9 @@ struct Beside<'a> {
     /// The networks the image joins that another machine of the project
     /// runs, each with the image's name: handed to the prober.
     provided: Option<&'a str>,
+    /// What the prober stands for beside the image's own world: the world
+    /// behind the project's other machines.
+    besides: Option<&'a Besides>,
 }
 
 /// The keys the build made the accounts it lets in over SSH, from the keys
@@ -931,6 +932,9 @@ type Overrides = BTreeMap<usize, (String, String)>;
 struct Wiring<'a> {
     providers: &'a [(usize, atomos_pppoe::Concentrator)],
     overrides: &'a Overrides,
+    /// The prober's cards beyond the image's wires: the world behind a
+    /// neighbour.
+    beyond: &'a [qemu::Card],
 }
 
 /// What the project's other machines are beside the image under test: the
@@ -944,6 +948,32 @@ struct Besides {
     wires: Vec<Vec<plan::Wire>>,
     cards: Vec<Vec<qemu::Card>>,
     provided: String,
+    /// The prober's cards on a neighbour's way out, where it stands as the
+    /// world behind that machine as it does behind one tested alone.
+    world_cards: Vec<qemu::Card>,
+    /// What the prober is handed of those networks beside the image's: a
+    /// network's line, and a wire's.
+    world_networks: String,
+    world_wires: String,
+    /// The neighbours' resolvers and clocks, which the world it stands for
+    /// answers as well: a line each, as a world file writes it.
+    world: String,
+    /// The neighbours' time servers, which the world's clock is certified
+    /// for.
+    clocks: Vec<String>,
+}
+
+/// A neighbour's way out: its line in the networks its image carries,
+/// where it joins `network` by DHCP and the network is public -- what the
+/// prober stands as the world on.
+fn way_out<'a>(networks: &'a str, network: &str) -> Option<&'a str> {
+    networks.lines().find(|line| {
+        let fields: Vec<&str> = line.split('\t').collect();
+        matches!(
+            fields[..],
+            [name, "consumer", "dhcp", _, "public", ..] if name == network
+        )
+    })
 }
 
 /// Whether the networks a machine's image carries say it runs `network`.
@@ -996,6 +1026,8 @@ impl Boot<'_> {
                 .iter()
                 .find(|(machine, _)| *machine == 0)
                 .map(|(_, wire)| *wire);
+            // A neighbour's way out the image is not on: the world behind it.
+            let world = image.is_none().then(|| self.way_out_on(segment)).flatten();
             if let Some(wire) = image
                 && providers.iter().any(|(on, _)| *on == wire)
             {
@@ -1008,9 +1040,23 @@ impl Boot<'_> {
                 );
             }
             let prober = segment.ports.len();
-            let switch =
-                switch::Switch::start(at, &segment.name, prober + usize::from(image.is_some()))
-                    .with_context(|| format!("starting the switch on {}", segment.name))?;
+            let stood_on = image.is_some() || world.is_some();
+            let switch = switch::Switch::start(at, &segment.name, prober + usize::from(stood_on))
+                .with_context(|| format!("starting the switch on {}", segment.name))?;
+            if let Some(line) = world {
+                let _ = writeln!(besides.world_networks, "{line}");
+                let _ = writeln!(
+                    besides.world_wires,
+                    "{}\t{}\tuntagged",
+                    segment.name, segment.prober
+                );
+                besides.world_cards.push(qemu::Card {
+                    address: segment.prober.clone(),
+                    slot: None,
+                    network: switch.netdev(prober).to_owned(),
+                    dump: None,
+                });
+            }
             for (port, (machine, wire)) in segment.ports.iter().enumerate() {
                 if *machine == 0 {
                     besides.overrides.insert(
@@ -1040,19 +1086,64 @@ impl Boot<'_> {
             .map(|cards| cards.into_iter().flatten().collect())
             .collect();
         besides.wires = all.into_iter().skip(1).map(|(_, wires)| wires).collect();
+        besides.provided = self.provided();
+        (besides.world, besides.clocks) = self.worlds();
+        Ok(besides)
+    }
+
+    /// A neighbour's way out on `segment`, which the image is not on: where
+    /// the prober stands as the world behind it, the neighbour's line of it.
+    fn way_out_on(&self, segment: &plan::Segment) -> Option<&str> {
+        segment.ports.iter().find_map(|(machine, _)| {
+            way_out(
+                &self.neighbours[machine - 1].carried.networks,
+                &segment.name,
+            )
+        })
+    }
+
+    /// The networks the image joins that a neighbour runs, each with the
+    /// image's name, as the prober is handed them.
+    fn provided(&self) -> String {
+        use std::fmt::Write as _;
         let named = self.named.unwrap_or(self.display);
-        for wire in &carried.wires {
+        let mut provided = String::new();
+        for wire in &self.carried.wires {
             for (network, _) in &wire.carries {
                 if self
                     .neighbours
                     .iter()
                     .any(|neighbour| runs(&neighbour.carried.networks, network))
                 {
-                    let _ = writeln!(besides.provided, "{network}\t{named}");
+                    let _ = writeln!(provided, "{network}\t{named}");
                 }
             }
         }
-        Ok(besides)
+        provided
+    }
+
+    /// What the world the prober stands for answers beside the image's own:
+    /// the neighbours' resolvers and clocks, a line each, and their clocks'
+    /// names.
+    fn worlds(&self) -> (String, Vec<String>) {
+        use std::fmt::Write as _;
+        let (mut world, mut clocks) = (String::new(), Vec::new());
+        for neighbour in self.neighbours {
+            for line in neighbour.carried.world.lines().filter(|line| {
+                (line.starts_with("resolver\t") || line.starts_with("clock\t"))
+                    && !self.carried.world.lines().any(|own| own == *line)
+            }) {
+                if !world.lines().any(|seen| seen == line) {
+                    let _ = writeln!(world, "{line}");
+                }
+                if let Some(clock) = line.strip_prefix("clock\t")
+                    && !clocks.iter().any(|seen: &String| seen == clock)
+                {
+                    clocks.push(clock.to_owned());
+                }
+            }
+        }
+        (world, clocks)
     }
 
     /// The image made from the one that ships for a test: with the copy of
@@ -1142,6 +1233,7 @@ impl Boot<'_> {
         let besides = self.beside_it(at, &providers)?;
         let mut keys = self.keys;
         keys.provided = (!besides.provided.is_empty()).then_some(besides.provided.as_str());
+        keys.besides = Some(&besides);
         let neighbours = self.neighbours_started(at, &besides)?;
         // On a run that breaks what the image claims, each machine has a line
         // to its daemon, which takes turns on it: the image breaking a claim,
@@ -1180,6 +1272,7 @@ impl Boot<'_> {
                 Wiring {
                     providers: &providers,
                     overrides: &besides.overrides,
+                    beyond: &besides.world_cards,
                 },
                 self.memory,
                 breaking || !self.disturbing.is_empty(),
@@ -1221,9 +1314,24 @@ impl Boot<'_> {
             .zip(&besides.cards)
         {
             let carried = &neighbour.carried;
-            let disk = match carried.image.format {
-                Format::Uki => around(at, &neighbour.name, &carried.image.uki)?,
-                _ => neighbour.path.clone(),
+            // As its own test boots it: made for a test, which trusts the
+            // world the prober signs and certifies -- a router as it ships
+            // refuses every name of that world, and its desk gets none.
+            let fitted = if carried.fitted {
+                carried.image.uki.clone()
+            } else {
+                fitted_for_a_test(self.root, &carried.image.uki, self.testd)?
+            };
+            let disk_slot = plan::disk_slot(wires).map_err(|why| anyhow!(why))?;
+            let (disk, started_from) = match carried.image.format {
+                Format::Uki => (around(at, &neighbour.name, &fitted)?, None),
+                _ => (
+                    neighbour.path.clone(),
+                    Some((
+                        around(at, &neighbour.name, &fitted)?,
+                        plan::start_slot(wires, disk_slot).map_err(|why| anyhow!(why))?,
+                    )),
+                ),
             };
             let credential = at.join(format!("{}.vault.credential", neighbour.name));
             let vault = match (carried.vault, &neighbour.passphrase) {
@@ -1257,11 +1365,13 @@ impl Boot<'_> {
                 name: &neighbour.name,
                 disk: &disk,
                 format: qemu_format(carried.image.format),
-                disk_slot: plan::disk_slot(wires).map_err(|why| anyhow!(why))?,
+                disk_slot,
                 memory: plan::memory(carried.image.uki.len() as u64),
                 cards: cards.clone(),
                 handed: Vec::new(),
-                started_from: None,
+                started_from: started_from
+                    .as_ref()
+                    .map(|(disk, slot)| qemu::Start { disk, slot: *slot }),
                 vault,
                 credentials: Vec::new(),
                 asked: None,
@@ -1614,6 +1724,7 @@ fn machines<'a>(
         Wiring {
             providers,
             overrides,
+            beyond,
         },
         memory,
         asked,
@@ -1705,6 +1816,7 @@ fn machines<'a>(
                     ),
                     dump: None,
                 })
+                .chain(beyond.iter().cloned())
                 .collect(),
             handed: handed(run, carried, asking, keys)?,
             started_from: Some(qemu::Start {
@@ -2479,16 +2591,28 @@ fn handed(
         .clocks
         .iter()
         .chain(keys.provider.iter().flat_map(|provided| &provided.hosts))
+        .chain(keys.besides.iter().flat_map(|besides| &besides.clocks))
         .cloned()
         .collect();
+    let beside = |own: &str, theirs: fn(&Besides) -> &str| {
+        format!("{own}{}", keys.besides.map(theirs).unwrap_or_default())
+    };
     let world =
         atomos_engine::world::signed_naming(std::time::SystemTime::now(), &served, &carried.names)
             .context("signing the world the prober serves")?;
     [
         ("claims", asking.to_owned()),
-        ("networks", carried.networks.clone()),
-        ("world", carried.world.clone()),
-        ("wires", plan::for_the_prober(&carried.wires)),
+        (
+            "networks",
+            beside(&carried.networks, |besides| &besides.world_networks),
+        ),
+        ("world", beside(&carried.world, |besides| &besides.world)),
+        (
+            "wires",
+            beside(&plan::for_the_prober(&carried.wires), |besides| {
+                &besides.world_wires
+            }),
+        ),
         ("zone", world.zone),
         ("clock", world.clock),
     ]

@@ -1,0 +1,26 @@
+# A desk behind a router: the router goes out by `uplink`, the desk by the
+# router's network, which the router routes out -- so that what the desk
+# asks of the world, its clock and its names, it asks through the router,
+# booted beside it in its test, with the prober standing as the world behind
+# the router (docs/planning/the-project-test-world.md).
+
+name: behind
+
+sites:
+  - name: lab
+    timezone: UTC
+
+networks:
+  - name: uplink
+    public: true
+
+  - name: lan
+    range: 192.168.31.0/24
+    vlan: 31
+    dhcp: 192.168.31.100-192.168.31.200
+
+machines:
+  - name: router
+    instances: one
+  - name: desk
+    instances: one

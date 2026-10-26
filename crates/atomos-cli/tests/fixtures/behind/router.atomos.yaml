@@ -1,0 +1,23 @@
+# The router: out by `uplink`, the network the internet is behind, and the
+# provider of `lan`, which it routes out.
+
+target: vm
+
+networks:
+  - name: uplink
+    role: consumer
+    address: dhcp
+    port: "52:54:00:00:33:01"
+    tagged: false
+  - name: lan
+    role: provider
+    port: "52:54:00:00:33:02"
+    tagged: false
+
+dns:
+  upstream: [9.9.9.9, 149.112.112.112]
+
+firewall:
+  routes:
+    - from: lan
+      to: uplink

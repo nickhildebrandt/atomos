@@ -1,0 +1,12 @@
+# A desk on the router's network: its address, its resolver and its way out
+# the router's -- its way out derived, as the router routes `lan` to the
+# public network (Q-272).
+
+target: vm
+
+networks:
+  - name: lan
+    role: consumer
+    address: dhcp
+    port: "52:54:00:00:34:01"
+    tagged: false
