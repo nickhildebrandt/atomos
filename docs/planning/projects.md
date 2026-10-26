@@ -343,6 +343,11 @@ on a machine) and `on` the machine asked, where the kind does not say.
 
 Machines boot as many at once as memory and cores allow (rule 3.3).
 
+How it is built, in order -- the switch on each segment, the segments of a
+project, the boot, the claims between machines, classes:
+[the project's test world](the-project-test-world.md). Built so far: the
+switch.
+
 ## How it is built
 
 ### One machine's configuration, assembled

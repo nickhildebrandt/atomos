@@ -1,0 +1,65 @@
+# The project's test world — the plan
+
+`atomos test` of a project boots its machines together, on the wires its
+networks are, with the prober on each of them, and asks every machine's
+claims and the claims between machines
+([projects](projects.md#testing-a-project)). Today a test is one image and
+the prober, each wire a point-to-point socket between the two
+([the prober](the-prober.md)). This page is how it grows into several
+machines, in the order it is built.
+
+## The switch
+
+Two machines and the prober on one network are three cards on one wire, and
+QEMU's socket networks join two ends and no more. So the test runs a
+**switch** of its own on each segment, in the command's own process, as it
+runs a PPPoE provider: one datagram socket per card, a thread per port; it
+learns which port a source address came in on, sends a frame for a known
+address to that port alone, floods broadcast, multicast and frames for an
+unknown address to every other port, and never sends a frame back where it
+came from. A VLAN tag is part of the frame it passes as it is: a trunk is a
+segment like any other, each machine tagging what it sends.
+
+A switch rather than a hub, because a test that floods every frame to every
+card tests machines that see each other's unicast traffic, which no switched
+network does; and a learning one, because that is the switch on a desk.
+
+## Segments
+
+A segment is one broadcast domain: the cards that are on the same wire.
+Each machine's wires come from its bindings, as one machine's do today --
+one per socket, with the networks the socket carries, tagged or not -- and
+the wires of all the machines are put on segments by **the network a wire
+carries untagged**: every machine's wire carrying `private` untagged is on
+the `private` segment, with whatever it carries tagged. A wire carrying
+tagged networks only is on the segment of those networks together. The
+prober has one card on each segment and stands on each network the segment
+carries, as it does on a wire today.
+
+Two machines whose wires disagree -- `private` untagged on one and tagged on
+the other's trunk, a VLAN on one segment and on another elsewhere -- are a
+world a switch can be configured for and a hub cannot be; they are refused
+with what each machine says, until a segment can be told its ports' modes.
+
+## In the order it is built
+
+1. **The switch**, with tests that play the cards: flooding, learning, no
+   echo, tags passed.
+2. **The segments of a project**: every single machine's wires from its
+   bindings, the segments they make, the refusals.
+3. **`atomos test <project>`**: every single machine built, booted on its
+   segments with the prober on each, and every machine's claims asked as one
+   machine's are today -- the prober asking from each network what it asks
+   of the one image now.
+4. **The claims between machines**: a machine's name answered by the
+   network's provider, asked from the machine itself; a site reached from a
+   machine on the network it is reachable from; the clock followed; the
+   desk's way out through the router -- derived as one machine's claims are,
+   asked on the machine that makes them.
+5. **Classes**: a sample of two devices of a class, the second the one that
+   shows two devices of one class in each other's way.
+
+**Bonds** keep the direct wires of their own acceptance test at first: LACP
+between two machines across a learning switch is two links the switch does
+not know are one, and a test of that is a test of nothing. A segment of
+bonded machines is refused, saying so, until the switch can aggregate.

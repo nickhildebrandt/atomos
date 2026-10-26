@@ -15,6 +15,8 @@ mod leaving;
 mod plan;
 mod qemu;
 mod report;
+#[allow(dead_code)] // started by `atomos test <project>`, step 3 of the-project-test-world.md
+mod switch;
 mod traffic;
 
 use std::collections::BTreeMap;
