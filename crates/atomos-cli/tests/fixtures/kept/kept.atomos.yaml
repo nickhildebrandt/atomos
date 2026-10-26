@@ -4,8 +4,13 @@
 # same key, which nothing made again. The acceptance test asks the key of the
 # machine's sshd from outside it, on both boots -- and `atomos test` logs in
 # as root with the key the build made it (Q-159).
+#
+# A machine of a project (round 15): the vault it carries is its own, made
+# from the project's at every build -- the entries it refers to, under a
+# passphrase of its own the project's vault keeps -- and kept beside its keys,
+# so that its runtime vault, whose key is derived from it, opens on every
+# build after the first.
 
-name: kept
 target: vm
 
 networks:

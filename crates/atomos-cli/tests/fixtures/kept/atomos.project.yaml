@@ -1,0 +1,15 @@
+# The project of the machine that keeps its host key: one machine, on a
+# network somebody else runs.
+
+name: kept
+
+sites:
+  - name: lab
+    timezone: UTC
+
+networks:
+  - name: lan
+
+machines:
+  - name: kept
+    instances: one

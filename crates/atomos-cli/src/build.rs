@@ -54,9 +54,35 @@ struct Carried {
     keyring: Vec<u8>,
     dyndns: Option<Vec<u8>>,
     vault: String,
+    /// A machine of a project's own vault, which the image carries.
+    own: Option<crate::vault::MachineVault>,
 }
 
 impl Carried {
+    /// What an image whose vault opens at boot by `way` carries: the
+    /// machine's own vault, for a machine of a project, or the one beside
+    /// the configuration.
+    fn of(
+        way: atomos_config::schema::vault::Unlock,
+        own: Option<crate::vault::MachineVault>,
+        (place, config): (&Place, &atomos_config::Config),
+        asked: &Where<'_>,
+    ) -> Result<Self> {
+        Ok(Self {
+            keyring: crate::shipped_program(asked.keyring, crate::KEYRING)?,
+            vault: match &own {
+                Some(own) => own.written.clone(),
+                None => crate::vault::carried(place.home(), way.as_str())?,
+            },
+            dyndns: config
+                .dyndns
+                .as_ref()
+                .map(|_| crate::shipped_program(asked.dyndns, crate::DYNDNS))
+                .transpose()?,
+            own,
+        })
+    }
+
     /// As the engine takes it.
     fn delivered(&self) -> atomos_engine::deliver::Vaulted<'_> {
         atomos_engine::deliver::Vaulted {
@@ -97,13 +123,57 @@ fn bound(display: &str, read: &mut Read, file: Option<&PathBuf>) -> Result<()> {
     })
 }
 
+/// How the machine's vault opens, where it opens at boot -- and, for a
+/// machine of a project, the vault of its own it carries, made from the
+/// project's, whose passphrase is asked before anything takes minutes.
+fn own_vault(
+    place: &Place,
+    config: &atomos_config::Config,
+    kept_in: &Path,
+    (route, asking): (&Route, &crate::vault::Asking),
+) -> Result<(
+    Option<atomos_config::schema::vault::Unlock>,
+    Option<crate::vault::MachineVault>,
+)> {
+    let opens = config
+        .vault
+        .as_ref()
+        .map(|vault| vault.value.unlock.value)
+        .filter(|way| way.opens_at_boot());
+    let (Place::Machine { name, .. }, Some(_)) = (place, opens) else {
+        return Ok((opens, None));
+    };
+    let passphrase = crate::vault::project_s_passphrase(asking)?;
+    let own = route.step(
+        format!(
+            "Bring the machine's vault in {} up to date",
+            kept_in.display()
+        ),
+        || {
+            let wanted = config
+                .references()
+                .iter()
+                .map(|reference| reference.entry.to_string())
+                .collect();
+            crate::vault::of_the_machine(
+                &crate::vault::beside(place.home()),
+                &passphrase,
+                name,
+                &wanted,
+                kept_in,
+            )
+        },
+    )?;
+    Ok((opens, Some(own)))
+}
+
 /// The steps before the route is known.
 fn ready(
     place: &Place,
     asked: &Where<'_>,
     fresh: bool,
     wanted: Wanted<'_>,
-    route: &Route,
+    (route, asking): (&Route, &crate::vault::Asking),
 ) -> Result<Ready> {
     let reading = Reading::on(route);
     let (display, mut read) = reading::checked(place, route, &reading)?;
@@ -148,6 +218,7 @@ fn ready(
         route.step(step, || bound(&display, &mut read, asked.settings))?;
     }
     let config = &read.config;
+    let (opens, own) = own_vault(place, config, &kept_in, (route, asking))?;
     let (init, vaulted, named, servers) =
         route.step("Check output paths and boot programs", || {
             let init = crate::init_binary(asked.init)?;
@@ -156,18 +227,9 @@ fn ready(
             if let Wanted::ATest(named) = wanted {
                 crate::shipped_program(named, crate::TESTD)?;
             }
-            let vaulted = match config.vault.as_ref().map(|vault| vault.value.unlock.value) {
-                Some(way) if way.opens_at_boot() => Some(Carried {
-                    keyring: crate::shipped_program(asked.keyring, crate::KEYRING)?,
-                    vault: crate::vault::carried(place.home(), way.as_str())?,
-                    dyndns: config
-                        .dyndns
-                        .as_ref()
-                        .map(|_| crate::shipped_program(asked.dyndns, crate::DYNDNS))
-                        .transpose()?,
-                }),
-                _ => None,
-            };
+            let vaulted = opens
+                .map(|way| Carried::of(way, own, (place, config), asked))
+                .transpose()?;
             let named = placing::Named::new(asked.output.map(PathBuf::as_path), config);
             named.can_go(config)?;
             // The server's public half each generated peer's file names, from
@@ -243,6 +305,10 @@ pub(crate) struct Made {
     /// Every warning the build raised, for the command to say at the end of
     /// what it says -- after a test, where one follows.
     pub(crate) warnings: Vec<Said>,
+    /// The machine's own vault the image carries, for a machine of a project
+    /// whose vault opens at boot: where it is kept, and its passphrase, which
+    /// a test opens a copy of it by rather than asking again.
+    pub(crate) vault: Option<(PathBuf, secrecy::SecretBox<str>)>,
 }
 
 /// Build the image a configuration describes.
@@ -251,7 +317,7 @@ pub(crate) fn build(
     asked: &Where<'_>,
     fresh: bool,
     wanted: Wanted<'_>,
-    output: &Output,
+    (output, asking): (&Output, &crate::vault::Asking),
     afterwards: Afterwards,
 ) -> Result<Made> {
     let route = output.route(format!("Build {}", place.file().display()));
@@ -271,7 +337,7 @@ pub(crate) fn build(
         servers,
         sources,
         prepared,
-    } = ready(place, asked, fresh, wanted, &route)?;
+    } = ready(place, asked, fresh, wanted, (&route, asking))?;
     let config = &read.config;
 
     let stages = prepared.stages(config);
@@ -367,10 +433,20 @@ pub(crate) fn build(
             &route,
         );
     }
-    Ok(Made::of(config, &named, built))
+    Ok(Made::of(config, &named, built).carrying(vaulted, output))
 }
 
 impl Made {
+    /// With the machine's own vault the image carries, where it carries one
+    /// -- said, after the summary.
+    fn carrying(mut self, vaulted: Option<Carried>, output: &Output) -> Self {
+        if let Some(own) = vaulted.and_then(|carried| carried.own) {
+            output.note(&own.said());
+            self.vault = Some((own.path, own.passphrase));
+        }
+        self
+    }
+
     /// What a build placed, named as `named` names the files of `config`.
     fn of(
         config: &atomos_config::Config,
@@ -406,6 +482,7 @@ impl Made {
             first: written.first().map(|artefact| named.file(*artefact)),
             written: written.iter().map(|artefact| artefact.as_str()).collect(),
             warnings,
+            vault: None,
         }
     }
 }

@@ -105,6 +105,9 @@ pub(crate) struct Asked<'a> {
     /// For an image whose vault opens at boot, the vault it was built with,
     /// which the test opens a copy of (Q-170); and how its passphrase is had.
     pub(crate) vault: Option<&'a Path>,
+    /// The passphrase `vault` opens with, where the build that made it --
+    /// a machine of a project's own vault -- knows it, rather than asking.
+    pub(crate) opened: Option<&'a SecretBox<str>>,
     pub(crate) asking: &'a crate::vault::Asking,
     /// Whether the image is booted once more, once every claim held, to break
     /// each and ask it again (Q-239).
@@ -312,9 +315,19 @@ fn built_then_tested(
         },
         false,
         Wanted::ATest(asked.testd),
-        output,
+        (output, asked.asking),
         Afterwards::Told,
     )?;
+    // A machine of a project carries a vault of its own, which the test
+    // opens a copy of by the passphrase the build had.
+    let asked = &match &made.vault {
+        Some((own, passphrase)) => Asked {
+            vault: Some(own),
+            opened: Some(passphrase),
+            ..*asked
+        },
+        None => Asked { ..*asked },
+    };
     let tested = match made.first.as_deref() {
         Some(first) => carried(first).and_then(|carried| {
             tested(
@@ -1105,7 +1118,7 @@ fn shadow(asked: &Asked<'_>, way: Unlock, display: &str) -> Result<Shadow> {
             way.as_str()
         );
     };
-    let (written, passphrase, vault) = crate::vault::shadow(path, asked.asking)
+    let (written, passphrase, vault) = crate::vault::shadow(path, asked.opened, asked.asking)
         .with_context(|| format!("{display}: the test's copy of its vault"))?;
     Ok(Shadow {
         written,
@@ -1915,7 +1928,7 @@ fn prober(
         },
         false,
         Wanted::WhatShips,
-        output,
+        (output, asked.asking),
         Afterwards::Untold,
     )
     .context("building the prober")?;

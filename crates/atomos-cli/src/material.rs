@@ -350,7 +350,7 @@ pub(crate) fn replace_file(directory: &Path, file: &str, contents: &str, mode: u
 }
 
 /// The directory, at 0700, made if it is not there.
-fn make(directory: &Path) -> Result<()> {
+pub(crate) fn make(directory: &Path) -> Result<()> {
     use std::os::unix::fs::DirBuilderExt as _;
 
     if directory.is_dir() {

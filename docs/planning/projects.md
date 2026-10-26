@@ -242,6 +242,29 @@ serve.
   a WLAN's passphrase, the CA's root.
 - **The runtime vault** on the pool stays the machine's alone (Q-128).
 
+Built so far: a machine of a project whose vault opens at boot carries a
+vault of its own. It is **kept**, as `vault` in the machine's key directory
+(`atomos.project.keys/<machine>/`), and brought up to date at every build
+rather than made anew: the key its runtime vault is wrapped with is derived
+from its master key, and a new one at every build would be a machine that
+cannot open what it keeps on its pool. At every build it holds exactly the
+entries the machine's configuration refers to, as the project's vault holds
+them now, and is sealed again only when that changed -- an image that carries
+it is the same as the last one built from the same configuration otherwise.
+Its passphrase, `passphrase_<machine>`, is made by its first build and kept
+in the project's vault; `atomos vault show <project> passphrase_<machine>
+--reveal` gives it to whoever types it at a machine that asks. The build asks
+the project's vault's passphrase for it, before anything takes minutes, and
+`build --test` and `atomos test` open the test's copy by the passphrase the
+build had, asking nothing twice. A kept vault whose passphrase the project's
+vault lost is refused, naming both, and nothing is made in its place.
+Booted: the kept machine's host key, made at its first boot and kept in its
+runtime vault, is the same at the second, its hypervisor handed the
+machine's own passphrase; and `atomos test` of it, by hypervisor and by
+passphrase, opens a copy with the project's passphrase asked once. Still to
+come: the build saying each entry's reason, the warning of an entry no
+machine uses, the claims of what a vault holds, and a class's vault.
+
 ## WireGuard
 
 A network devices reach through a tunnel says so on the network, with its

@@ -176,9 +176,37 @@ fn output(at: &Path, ending: &str) -> PathBuf {
 /// credential from the hypervisor, a provider on a wire -- is more than a
 /// test of an image asks.
 fn built(at: &Path, configuration: &str, test: bool, settings: Option<&Path>) -> Vec<u8> {
-    let out = atomos_build(at, configuration, settings)
-        .output()
-        .expect("atomos runs");
+    built_answering(at, configuration, (test, settings), &[])
+}
+
+/// [`built`], with `typed` on standard input, a line each, under `--yes`:
+/// the project's vault's passphrase, for a machine of a project whose vault
+/// opens at boot.
+fn built_answering(
+    at: &Path,
+    configuration: &str,
+    (test, settings): (bool, Option<&Path>),
+    typed: &[&str],
+) -> Vec<u8> {
+    use std::io::Write as _;
+    let mut build = atomos_build(at, configuration, settings);
+    let out = if typed.is_empty() {
+        build.output().expect("atomos runs")
+    } else {
+        let mut child = build
+            .arg("--yes")
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::piped())
+            .spawn()
+            .expect("atomos runs");
+        let mut input = child.stdin.take().expect("a pipe");
+        for line in typed {
+            writeln!(input, "{line}").expect("it is still listening");
+        }
+        drop(input);
+        child.wait_with_output().expect("it finishes")
+    };
     let said = format!(
         "{}{}",
         String::from_utf8_lossy(&out.stdout),
@@ -2222,7 +2250,51 @@ fn the_sensor_is_handed_its_file(at: &Path) {
 }
 
 /// A virtual machine that keeps its SSH host key in its vault.
-const KEPT_CONFIGURATION: &str = "tests/fixtures/kept.atomos.yaml";
+const KEPT_CONFIGURATION: &str = "tests/fixtures/kept/kept.atomos.yaml";
+
+/// The kept machine's project, copied into `at` with the machine's file as
+/// `changed` makes it of the fixture's; and its vault made under
+/// [`PASSPHRASE`]. Answers the machine's file.
+fn kept_in_its_project(at: &Path, changed: impl FnOnce(String) -> String) -> PathBuf {
+    std::fs::create_dir_all(at).expect("a directory for the project");
+    in_its_project(at, KEPT_CONFIGURATION);
+    let configuration = at.join("kept.atomos.yaml");
+    std::fs::write(
+        &configuration,
+        changed(std::fs::read_to_string(KEPT_CONFIGURATION).expect("the fixture")),
+    )
+    .expect("a writable configuration");
+    atomos_typed(
+        &["vault".as_ref(), "init".as_ref(), at.as_os_str()],
+        &[PASSPHRASE, PASSPHRASE],
+    );
+    configuration
+}
+
+/// What the project's vault in `project` holds as `entry`, revealed: a
+/// machine's own passphrase, which its hypervisor is handed.
+fn revealed(project: &Path, entry: &str) -> String {
+    use std::io::Write as _;
+    let mut child = Command::new(env!("CARGO_BIN_EXE_atomos"))
+        .args(["--yes", "vault", "show"])
+        .arg(project)
+        .args([entry, "--reveal"])
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .spawn()
+        .expect("atomos runs");
+    let mut input = child.stdin.take().expect("a pipe");
+    writeln!(input, "{PASSPHRASE}").expect("it is still listening");
+    drop(input);
+    let out = child.wait_with_output().expect("it finishes");
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    String::from_utf8(out.stdout).expect("text")
+}
 
 /// The claims a machine that keeps its host key answers, on every boot.
 const KEPT_CLAIMS: &[&str] = &[
@@ -2281,18 +2353,20 @@ fn a_machine_keeps_the_host_key_its_first_boot_made() {
     // second boot makes none, and a client is shown the same key. And Q-130:
     // the first boot makes the machine's ID on the ESP it booted from, the
     // second reads the same one there.
+    //
+    // A machine of a project (round 15): its build makes the vault it
+    // carries from the project's, under a passphrase of its own -- which its
+    // hypervisor is handed, and which the project's vault keeps.
     let at = workspace("built-kept");
-    let configuration = at.join("kept.atomos.yaml");
-    std::fs::write(
-        &configuration,
-        std::fs::read_to_string(KEPT_CONFIGURATION).expect("the fixture"),
-    )
-    .expect("a writable configuration");
-    atomos_typed(
-        &["vault".as_ref(), "init".as_ref(), configuration.as_os_str()],
-        &[PASSPHRASE, PASSPHRASE],
+    let configuration = kept_in_its_project(&at, |fixture| fixture);
+    let disk = built_answering(
+        &at,
+        &configuration.display().to_string(),
+        (true, None),
+        &[PASSPHRASE],
     );
-    let disk = build_from(&at, &configuration.display().to_string());
+    let own = revealed(&at, "passphrase_kept");
+    assert_ne!(own, PASSPHRASE, "the machine's passphrase is its own");
     let file = at.join("kept.qcow2");
     std::fs::write(&file, &disk).expect("a writable disk file");
 
@@ -2311,7 +2385,7 @@ fn a_machine_keeps_the_host_key_its_first_boot_made() {
                 netdev: &netdev,
                 slot: Some(0x10),
             }],
-            &[("atomos.vault", PASSPHRASE)],
+            &[("atomos.vault", own.as_str())],
         );
         let said = plain(&machine.until(
             &["TESTD summary", "Reached target multi-user.target"],
@@ -3484,20 +3558,17 @@ fn atomos_test_opens_a_copy_of_the_vault_and_never_the_operator_s() {
     // hypervisor's credential, or typed at its console when it asks. The
     // operator's vault is the same file afterwards, and its passphrase is in
     // nothing that was said.
+    //
+    // A machine of a project (round 15): the project's vault's passphrase is
+    // asked once, by the build, which makes the machine's own vault from it;
+    // the test opens a copy of that one by the passphrase the build had.
     let at = workspace("atomos-test-vault");
-    let fixture = std::fs::read_to_string(KEPT_CONFIGURATION).expect("the fixture");
     for unlock in ["hypervisor", "passphrase"] {
-        let configuration = at.join(format!("{unlock}.atomos.yaml"));
-        std::fs::write(
-            &configuration,
-            fixture.replace("unlock: hypervisor", &format!("unlock: {unlock}")),
-        )
-        .expect("a writable configuration");
-        atomos_typed(
-            &["vault".as_ref(), "init".as_ref(), configuration.as_os_str()],
-            &[PASSPHRASE, PASSPHRASE],
-        );
-        let vault = configuration.with_extension("vault");
+        let project = at.join(unlock);
+        let configuration = kept_in_its_project(&project, |fixture| {
+            fixture.replace("unlock: hypervisor", &format!("unlock: {unlock}"))
+        });
+        let vault = project.join("atomos.project.vault");
         let before = std::fs::read(&vault).expect("the vault");
         // Booted twice, the second time to break what it claims: handed the
         // copy again, its pools and the keyring's claims broken and mended.
@@ -3581,10 +3652,17 @@ fn atomos_test_opens_a_copy_of_the_vault_and_never_the_operator_s() {
                 "{unlock}: tests:{test} did not hold:\n{said}"
             );
         }
-        assert_eq!(
-            std::fs::read(&vault).expect("the vault"),
-            before,
-            "{unlock}: the operator's vault, unchanged"
+        // The operator's vault gained the machine's passphrase, the first
+        // time it was built, and nothing else; the machine's own is beside
+        // its keys.
+        assert_ne!(std::fs::read(&vault).expect("the vault"), before);
+        let listed = atomos_typed(
+            &["vault".as_ref(), "list".as_ref(), project.as_os_str()],
+            &[],
+        );
+        assert!(
+            listed.contains("passphrase_kept") && listed.contains("Entries  1"),
+            "{unlock}: {listed}"
         );
         assert!(
             !said.contains(PASSPHRASE),

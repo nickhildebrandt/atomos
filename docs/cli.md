@@ -514,6 +514,17 @@ It checks the configuration first, exactly as `validate` does — a build that
 checked less than the check step would be a build that succeeds on a
 configuration the check refuses.
 
+**A machine of a project whose vault opens at boot carries a vault of its
+own**, not the project's: the build asks the project's vault's passphrase —
+before anything takes minutes — and brings the machine's vault, `vault` in
+its key directory, up to date from it: the entries its configuration refers
+to and no other, under the machine's own passphrase, which the project's vault
+keeps as `passphrase_<machine>`, made by the first build. A note after the
+summary says what it holds. It is kept rather than made anew, as the
+machine's runtime vault opens by a key derived from it
+([projects](planning/projects.md#vaults)); `atomos vault show <project>
+passphrase_<machine> --reveal` is what to type at a machine that asks for it.
+
 Beside the files, named like them, is **the record of the build**: which base
 image and which release, the state of the archive, every step with its key and
 whether it ran, and every package installed with the checksum of its `.deb` —

@@ -558,12 +558,26 @@ fn build_and_test(
     asking: &vault::Asking,
     output: &Output,
 ) -> Result<()> {
-    let made = build::build(place, asked, fresh, wanted, output, build::Afterwards::Told)?;
+    let made = build::build(
+        place,
+        asked,
+        fresh,
+        wanted,
+        (output, asking),
+        build::Afterwards::Told,
+    )?;
     // The keys directory the build kept its material in, beside the
     // configuration where nothing names another: the instance's root there is
     // what the test asks the sites of the internal CA's by (Q-198).
     let keys = asked.keys.cloned().unwrap_or_else(|| place.keys());
     let root = asked.keys.cloned().unwrap_or_else(|| place.shared_keys());
+    // The vault the build carried: beside the configuration, or the
+    // machine's own of a project, opened by the passphrase the build had.
+    let beside = vault::beside(place.home());
+    let (carried, opened) = match &made.vault {
+        Some((own, passphrase)) => (own.as_path(), Some(passphrase)),
+        None => (beside.as_path(), None),
+    };
     let tested = match wanted {
         Wanted::ATest(testd) => testing::after_a_build(
             made.first.as_deref(),
@@ -572,8 +586,8 @@ fn build_and_test(
                 memory: None,
                 testd,
                 report,
-                // The vault the build carried, beside the configuration.
-                vault: Some(&vault::beside(place.home())),
+                vault: Some(carried),
+                opened,
                 root: Some(&root),
                 asking,
                 breaking: false,
@@ -621,6 +635,7 @@ fn test(arguments: &TestArguments, yes: bool, output: &Output) -> Result<()> {
                 testd: testd.as_ref(),
                 report: report.as_ref(),
                 vault: vault.as_deref(),
+                opened: None,
                 root: keys.as_deref(),
                 asking: &vault::Asking::new(yes),
                 breaking: *breaking,

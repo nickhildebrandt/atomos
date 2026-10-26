@@ -8,7 +8,8 @@ use std::path::{Path, PathBuf};
 /// tests boot, the prober's, and each block a module's page shows.
 pub(crate) fn configurations() -> Vec<(String, atomos_config::Config)> {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-    let mut found = examples(&root.join("examples"));
+    let mut found = projects(&root.join("examples"));
+    found.extend(projects(&root.join("crates/atomos-cli/tests/fixtures")));
     for (directory, extension) in [
         ("crates/atomos-cli/tests/fixtures", "yaml"),
         ("crates/atomos-cli/src/testing", "yaml"),
@@ -42,13 +43,14 @@ pub(crate) fn configurations() -> Vec<(String, atomos_config::Config)> {
     found
 }
 
-/// Every machine of every example project, assembled as `atomos validate`
-/// assembles it, each called by its project's directory and its file:
+/// Every machine of every project in a directory of `root` -- the examples,
+/// the acceptance tests' fixtures -- assembled as `atomos validate` assembles
+/// it, each called by its project's directory and its file:
 /// `office/gateway.atomos.yaml`.
-fn examples(root: &Path) -> Vec<(String, atomos_config::Config)> {
+fn projects(root: &Path) -> Vec<(String, atomos_config::Config)> {
     use atomos_config::project;
     let mut directories: Vec<PathBuf> = std::fs::read_dir(root)
-        .expect("the examples")
+        .expect("a directory of projects")
         .flatten()
         .map(|entry| entry.path())
         .filter(|path| path.join(project::FILE).is_file())
