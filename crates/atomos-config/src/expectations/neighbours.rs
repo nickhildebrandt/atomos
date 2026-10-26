@@ -7,12 +7,24 @@
 //! Asked by the prober from the network, as a client there asks. A machine
 //! that takes its address by DHCP is answered by its lease, which only a
 //! test world with that machine in it has; its names are asked there.
+//!
+//! And on each of those machines, of itself (the project's test world, step
+//! 4): its name, asked of the network's resolver as every client of the
+//! network asks it, is its own address there -- the one it was written, or
+//! the lease it was handed, which only the machine itself knows.
 
 use super::tests::answered_otherwise;
-use super::{Check, Expectation, Level, NameFrom, Origin};
+use super::{Breaker, Check, Expectation, Level, NameFrom, Origin, dropped_on_the_way_out};
 use crate::schema::{Config, Role};
 
 pub(super) fn derive(config: &Config) -> Vec<Expectation> {
+    let mut out = answered(config);
+    out.extend(named(config));
+    out
+}
+
+/// What this machine answers of the others, on each network it runs.
+fn answered(config: &Config) -> Vec<Expectation> {
     let mut out = Vec::new();
     for network in config
         .networks
@@ -60,4 +72,66 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         }
     }
     out
+}
+
+/// Where a claim's resolver is written for the moment it is bound over the
+/// machine's, in the namespace the claim asks in: one file per asking, as
+/// the claims of two networks may be asked at once.
+const ASKED: &str = "/run/atomos-named-$$.conf";
+
+/// This machine's own name, on each network another machine of its project
+/// runs: answered there with its address on it.
+fn named(config: &Config) -> Vec<Expectation> {
+    let name = match &config.domain {
+        Some(domain) => format!("{}.{}", config.hostname_or_default(), domain.value),
+        None => config.hostname_or_default().to_owned(),
+    };
+    config
+        .networks
+        .iter()
+        .filter(|network| network.address.value != "pppoe")
+        .filter_map(|network| Some((network, network.named_by.as_ref()?)))
+        .map(|(network, runs)| {
+            let on = &network.name.value;
+            // From the project's entry of the machine that runs the
+            // network, which answers it.
+            let mut origin = Origin::declared("machines.name", runs.entered.line);
+            origin.in_project = true;
+            Expectation {
+                id: format!("networks:named/{on}"),
+                level: Level::Four,
+                origin,
+                // Of the network's resolver alone: past the hosts file,
+                // which names the machine too, and past the resolvers of
+                // its other networks, which answer it with its address
+                // there -- told it in a mount namespace of the check's own.
+                // Any address answered that is the machine's on the
+                // network's device.
+                check: Check::CommandSucceeds {
+                    argv: vec![
+                        "unshare".to_owned(),
+                        "--mount".to_owned(),
+                        "sh".to_owned(),
+                        "-c".to_owned(),
+                        format!(
+                            "echo 'nameserver {resolver}' > {ASKED} && mount --bind {ASKED} \
+                             /etc/resolv.conf && rm {ASKED} && for a in $(getent -s dns \
+                             ahostsv4 '{name}' | cut -d' ' -f1 | sort -u); do ip -4 -o address \
+                             show dev '{on}' | grep -qF \" inet $a/\" && exit 0; done; exit 1",
+                            resolver = runs.resolver,
+                        ),
+                    ],
+                },
+                // Its questions to the network's resolver dropped.
+                breaker: dropped_on_the_way(on),
+            }
+        })
+        .collect()
+}
+
+/// Every name this machine asks on `on` dropped before it leaves: over
+/// UDP, as the C library asks, and over TCP only for an answer too long for
+/// it.
+fn dropped_on_the_way(on: &str) -> Breaker {
+    dropped_on_the_way_out(&format!("oifname '\"{on}\"' udp dport 53"))
 }

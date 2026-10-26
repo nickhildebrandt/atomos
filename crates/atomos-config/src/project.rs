@@ -24,7 +24,7 @@ use crate::schema::{
 
 mod introduce;
 
-pub use introduce::{Neighbour, Reached, Trust};
+pub use introduce::{NamedBy, Neighbour, Reached, Trust};
 
 /// The project file's name, one in a project's directory.
 pub const FILE: &str = "atomos.project.yaml";
@@ -915,6 +915,7 @@ fn network(
         tagged: attachment.tagged,
         clients: declared.clients.clone().filter(|_| runs),
         neighbours: Vec::new(),
+        named_by: None,
         way_out: attachment
             .way_out
             .as_ref()

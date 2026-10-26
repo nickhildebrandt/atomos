@@ -108,6 +108,12 @@ pub struct Network {
     /// (Q-272): never in a whole configuration's file, which says `public`.
     #[serde(skip)]
     pub way_out: Option<crate::error::Location>,
+
+    /// The machine of its project that runs it, and answers this machine's
+    /// name on it: never in a file, told as the project's machines are
+    /// assembled.
+    #[serde(skip)]
+    pub named_by: Option<crate::project::NamedBy>,
 }
 
 /// Whether a network's clients reach each other.

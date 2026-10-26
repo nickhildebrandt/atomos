@@ -4322,6 +4322,9 @@ fn atomos_test_boots_a_project_s_machines_beside_each_other() {
         ("networks:served/lan", 1),
         // The desk's address, which the router handed it.
         ("networks:serves_nothing/lan", 1),
+        // And its name, which the router answers with that address, asked
+        // on the desk of the router alone.
+        ("networks:named/lan", 1),
     ] {
         assert_eq!(
             said.matches(&format!("\u{2713} {claim} [")).count(),
@@ -4417,7 +4420,12 @@ fn a_desk_reaches_the_router_s_site_by_its_name_trusting_the_instance_s_root() {
         1,
         "the desk reached the router's wiki:\n{said}"
     );
-    for claim in ["trust:root_installed", "trust:root_trusted"] {
+    // And the desk's name, which the router answers with its lease.
+    for claim in [
+        "trust:root_installed",
+        "trust:root_trusted",
+        "networks:named/lan",
+    ] {
         assert!(
             said.contains(&format!("\u{2713} {claim} [")),
             "{claim}:\n{said}"

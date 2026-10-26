@@ -46,6 +46,7 @@ const PROGRAMS: &[(&str, &str)] = &[
     ("test", "coreutils"),
     ("timeout", "coreutils"),
     ("udevadm", "udev"),
+    ("unshare", "util-linux"),
     ("wg", "wireguard-tools"),
 ];
 

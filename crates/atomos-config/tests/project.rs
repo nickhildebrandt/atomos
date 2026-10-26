@@ -974,6 +974,70 @@ fn a_machine_s_way_out_is_derived_where_there_is_one_and_said_where_there_are_se
 }
 
 #[test]
+fn a_machine_asks_its_own_name_of_the_network_another_runs() {
+    let machines = office(&[
+        ("gw", ROUTER),
+        ("files", SERVER),
+        ("desk", DESK),
+        ("kiosk", KIOSK),
+    ])
+    .expect("the office assembles");
+    // Every single machine on `lan` but the router, which answers it: a
+    // class is no name the router answers, and `uplink` is nobody's in
+    // the project.
+    let named: Vec<(&str, Vec<String>)> = machines
+        .iter()
+        .map(|machine| {
+            (
+                machine.name.value.as_str(),
+                atomos_config::expectations::derive(machine)
+                    .into_iter()
+                    .filter(|claim| claim.id.starts_with("networks:named/"))
+                    .map(|claim| claim.id)
+                    .collect(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        named,
+        [
+            ("gw", vec![]),
+            ("files", vec!["networks:named/lan".to_owned()]),
+            ("desk", vec!["networks:named/lan".to_owned()]),
+            ("kiosk", vec![]),
+        ]
+    );
+    let claim = atomos_config::expectations::derive(&machines[2])
+        .into_iter()
+        .find(|claim| claim.id == "networks:named/lan")
+        .expect("the desk's claim");
+    // Said of the router's entry, which answers it.
+    assert_eq!(
+        (
+            claim.origin.file(),
+            claim.origin.field.as_str(),
+            claim.origin.line
+        ),
+        (
+            "atomos.project.yaml: ".to_owned(),
+            "machines.name",
+            Some(15)
+        )
+    );
+    let atomos_config::expectations::Check::CommandSucceeds { argv } = &claim.check else {
+        panic!("a command: {:?}", claim.check);
+    };
+    // Asked of the router's address on `lan`, the network's resolver.
+    let asked = argv.last().expect("a script");
+    assert!(
+        asked.contains("echo 'nameserver 192.168.10.1' > ")
+            && asked.contains("ahostsv4 'desk.office.example.com'")
+            && asked.contains("show dev 'lan'"),
+        "{argv:?}"
+    );
+}
+
+#[test]
 fn every_machine_on_a_site_s_network_reaches_it_where_the_root_is_trusted() {
     let mut machines = office(&[
         ("gw", ROUTER),

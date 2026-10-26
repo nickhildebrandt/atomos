@@ -258,6 +258,18 @@ pub(crate) fn neighbouring_router() -> atomos_config::Config {
 /// The router of [`neighbouring_router`]'s project -- or, not `named`, of
 /// one with no domain and no subdomain, whose machines serve no site.
 pub(crate) fn router_of(named: bool) -> atomos_config::Config {
+    office(named).swap_remove(0)
+}
+
+/// `files` of [`neighbouring_router`]'s project: on `lan` at an address of
+/// its own, which the router runs.
+pub(crate) fn the_router_s_neighbour() -> atomos_config::Config {
+    office(true).swap_remove(1)
+}
+
+/// The machines of [`router_of`]'s project, assembled: the router, `files`
+/// and `desk`.
+fn office(named: bool) -> Vec<atomos_config::Config> {
     use atomos_config::project;
     let source = format!(
         "name: office\n{}sites:\n  - name: berlin\n    timezone: Europe/Berlin\nnetworks:\n  - \
@@ -302,9 +314,8 @@ pub(crate) fn router_of(named: bool) -> atomos_config::Config {
     project::assemble_every(&office, "atomos.project.yaml", read)
         .expect("assembled")
         .into_iter()
-        .next()
-        .expect("the router")
-        .2
+        .map(|(_, _, config)| config)
+        .collect()
 }
 
 /// A configuration already read -- a machine of a project, assembled --

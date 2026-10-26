@@ -837,6 +837,103 @@ fn dnsmasq_answers_the_project_s_other_machines_as_it_is_told() {
     );
 }
 
+/// A machine's own name, as its claim asks it on the machine (round 15, the
+/// project's test world, step 4): the router's dnsmasq, told what the build
+/// tells it, in a network namespace of its own across a pair of cards from
+/// the machine's -- which asks it past its hosts file, breaks the claim by
+/// dropping what it asks on the way out, and mends it.
+#[test]
+#[ignore = "an oracle: needs dnsmasq, nft, nsenter and unshare, and the mechanism stage runs it"]
+fn a_machine_s_own_name_is_answered_by_the_router_as_its_claim_asks() {
+    use atomos_config::expectations::{Breaker, Check, derive};
+
+    let built = base::built_assembled(base::neighbouring_router());
+    let served = built
+        .image
+        .read("/etc/dnsmasq.d/10-lan.conf")
+        .expect("the network's file");
+    let told: String = String::from_utf8_lossy(served)
+        .lines()
+        .filter(|line| line.starts_with("host-record=") || line.starts_with("cname="))
+        .flat_map(|line| [line, "\n"])
+        .collect();
+    let at = std::env::temp_dir().join(format!("atomos-named-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&at);
+    std::fs::create_dir_all(&at).expect("a directory");
+    std::fs::write(at.join("told.conf"), told).expect("written");
+    std::fs::write(at.join("hosts"), "127.0.0.1 localhost\n").expect("written");
+    // The machine's resolvers, which are some other network's: the claim
+    // asks the network's own, the router's address on it, past them.
+    std::fs::write(at.join("resolv.conf"), "nameserver 192.0.2.1\n").expect("written");
+
+    let files = base::the_router_s_neighbour();
+    let claim = derive(&files)
+        .into_iter()
+        .find(|claim| claim.id == "networks:named/lan")
+        .expect("files asks its name on lan");
+    let Check::CommandSucceeds { argv } = &claim.check else {
+        panic!("a command: {:?}", claim.check);
+    };
+    let Breaker::Commands { breaks, mends } = &claim.breaker else {
+        panic!("broken by commands: {:?}", claim.breaker);
+    };
+    let asked = argv
+        .iter()
+        .map(|word| format!("'{}'", word.replace('\'', "'\\''")))
+        .collect::<Vec<_>>()
+        .join(" ");
+    let held = |status: &str| {
+        format!("if {asked}; then echo {status}=held; else echo {status}=failed; fi")
+    };
+    // The router across the pair, in a namespace a process of its own
+    // holds; dnsmasq told no user and no group to become, as it is root
+    // there already and the kernel refuses it the groups it would drop to.
+    let router = format!(
+        "ip link set lo up && ip address add 192.168.10.1/24 dev router && ip link set router \
+         up && (/usr/sbin/dnsmasq --keep-in-foreground --conf-file={at}/told.conf --no-resolv \
+         --no-hosts --listen-address=192.168.10.1 --bind-interfaces --pid-file= --user= \
+         --group= >/dev/null 2>&1 &)",
+        at = at.display()
+    );
+    let script = format!(
+        "mount --bind {at}/hosts /etc/hosts && mount --bind {at}/resolv.conf /etc/resolv.conf && \
+         mount -t tmpfs tmpfs /run && ip link set lo up && ip link add lan type veth peer name router && \
+         {{ unshare --net sleep 600 & }} && sleep 0.5 && ip link set router netns $! && \
+         nsenter -t $! -n sh -c '{router}' && \
+         ip address add 192.168.10.5/24 dev lan && ip link set lan up && sleep 2 && \
+         {} && {breaks} && {} ; {mends} && {}",
+        held("before"),
+        held("broken"),
+        held("mended"),
+        at = at.display(),
+    );
+    let out = std::process::Command::new("unshare")
+        .args([
+            "--user",
+            "--map-root-user",
+            "--mount",
+            "--net",
+            "--pid",
+            "--fork",
+            "--kill-child",
+            "--mount-proc",
+            "sh",
+            "-c",
+        ])
+        .arg(format!("PATH=/usr/sbin:/usr/bin:/sbin:/bin; {script}"))
+        .output()
+        .expect("unshare runs");
+    let said = String::from_utf8_lossy(&out.stdout);
+    let _ = std::fs::remove_dir_all(&at);
+    assert!(
+        said.contains("before=held")
+            && said.contains("broken=failed")
+            && said.contains("mended=held"),
+        "{said}{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+}
+
 // --- bound to one machine ----------------------------------------------
 
 #[test]

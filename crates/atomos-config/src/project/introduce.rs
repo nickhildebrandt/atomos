@@ -62,6 +62,19 @@ pub struct Reached {
     pub entered: Location,
 }
 
+/// The machine of a project that runs a network another is on, as that
+/// one is told of it (round 15, the project's test world, step 4): which
+/// resolver answers its name there.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NamedBy {
+    /// Its address on the network, without its prefix length: the resolver
+    /// the network's clients are told to ask.
+    pub resolver: String,
+    /// Where it is entered in the project file: what the claim is derived
+    /// from.
+    pub entered: Location,
+}
+
 impl Trust {
     /// Where the root is put, as Debian's `ca-certificates` takes a local
     /// authority from.
@@ -105,28 +118,58 @@ pub(super) fn introduce(
     machines: &mut [(&Entry, String, Config)],
 ) -> Result<(), ConfigError> {
     let mut told: Vec<(usize, usize, Vec<Neighbour>)> = Vec::new();
-    for (index, (_, _, provider)) in machines.iter().enumerate() {
+    let mut named: Vec<(usize, String, NamedBy)> = Vec::new();
+    for (index, (runs, _, provider)) in machines.iter().enumerate() {
         for (attached, network) in provider.networks.iter().enumerate() {
             if network.role.value != Role::Provider {
                 continue;
             }
             let on = network.name.value.as_str();
-            let neighbours: Vec<Neighbour> = machines
+            let neighbours: Vec<(usize, Neighbour)> = machines
                 .iter()
                 .enumerate()
                 .filter(|(other, (entry, _, _))| {
                     *other != index && entry.instances.value == Instances::One
                 })
-                .filter_map(|(_, (entry, _, machine))| neighbour(entry, machine, on))
+                .filter_map(|(other, (entry, _, machine))| {
+                    Some((other, neighbour(entry, machine, on)?))
+                })
                 .collect();
             answered_once(project_path, machines, index, on)?;
+            // Each told in turn who answers its name there.
+            let address = &network.address.value;
+            let resolver = address.split('/').next().unwrap_or(address);
+            named.extend(neighbours.iter().map(|(other, _)| {
+                (
+                    *other,
+                    on.to_owned(),
+                    NamedBy {
+                        resolver: resolver.to_owned(),
+                        entered: at(&runs.name),
+                    },
+                )
+            }));
             if !neighbours.is_empty() {
-                told.push((index, attached, neighbours));
+                told.push((
+                    index,
+                    attached,
+                    neighbours.into_iter().map(|(_, told)| told).collect(),
+                ));
             }
         }
     }
     for (index, attached, neighbours) in told {
         machines[index].2.networks[attached].neighbours = neighbours;
+    }
+    for (index, on, runs) in named {
+        if let Some(network) = machines[index]
+            .2
+            .networks
+            .iter_mut()
+            .find(|network| network.name.value == on)
+        {
+            network.named_by = Some(runs);
+        }
     }
     ways_out(machines)?;
     trusted(machines);
