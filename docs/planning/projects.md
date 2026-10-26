@@ -346,7 +346,8 @@ Machines boot as many at once as memory and cores allow (rule 3.3).
 How it is built, in order -- the switch on each segment, the segments of a
 project, the boot, the claims between machines, classes:
 [the project's test world](the-project-test-world.md). Built so far: the
-switch.
+switch, the segments, and each machine's test with the project's other
+machines booted beside it on the networks they share.
 
 ## How it is built
 

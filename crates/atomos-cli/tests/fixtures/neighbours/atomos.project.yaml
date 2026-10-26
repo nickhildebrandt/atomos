@@ -1,0 +1,23 @@
+# Two machines on one network: a router that runs it and a desk that joins
+# it -- the first project `atomos test` boots together, each machine tested
+# with the other beside it (docs/planning/the-project-test-world.md). The
+# network has no way out: what is asked is what the two make true of each
+# other, and nothing of a world behind the router.
+
+name: neighbours
+
+sites:
+  - name: lab
+    timezone: UTC
+
+networks:
+  - name: lan
+    range: 192.168.30.0/24
+    vlan: 30
+    dhcp: 192.168.30.100-192.168.30.200
+
+machines:
+  - name: router
+    instances: one
+  - name: desk
+    instances: one

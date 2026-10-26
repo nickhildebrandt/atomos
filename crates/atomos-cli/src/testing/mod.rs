@@ -15,7 +15,6 @@ mod leaving;
 mod plan;
 mod qemu;
 mod report;
-#[allow(dead_code)] // started by `atomos test <project>`, step 3 of the-project-test-world.md
 mod switch;
 mod traffic;
 
@@ -131,6 +130,26 @@ pub(crate) struct Asked<'a> {
     /// program that keeps its domain, its keys and its settings. Where it is
     /// written is the test's to say.
     pub(crate) building: Where<'a>,
+    /// The project's other machines, booted beside the one under test
+    /// (docs/planning/the-project-test-world.md): none where it is tested
+    /// alone.
+    pub(crate) neighbours: &'a [Neighbour],
+    /// The name the machine under test is answered by on its networks, for
+    /// the prober to find it where another machine runs one.
+    pub(crate) named: Option<&'a str>,
+}
+
+/// Another machine of the project, booted beside the one under test: as it
+/// was built, and what its vault opens with, where it opens one at boot.
+pub(crate) struct Neighbour {
+    /// Its name, which is its host name.
+    name: String,
+    /// What its image carries.
+    carried: Carried,
+    /// The file its build placed, which it is booted from.
+    path: PathBuf,
+    /// What its vault opens with: its own passphrase, which its build had.
+    passphrase: Option<SecretBox<str>>,
 }
 
 /// The prober's configuration, compiled into this program: the machine at
@@ -190,10 +209,22 @@ struct Carried {
 }
 
 impl Carried {
-    /// What of the world the test stands up the image depends on.
-    fn world(&self) -> plan::World {
+    /// What of the world the test stands up the image depends on, with
+    /// `neighbours` beside it: the networks one of them runs are theirs.
+    fn world_beside(&self, neighbours: &[Neighbour]) -> plan::World {
+        let networks: String = self
+            .networks
+            .lines()
+            .filter(|line| {
+                let network = line.split('\t').next().unwrap_or_default();
+                !neighbours
+                    .iter()
+                    .any(|neighbour| runs(&neighbour.carried.networks, network))
+            })
+            .flat_map(|line| [line, "\n"])
+            .collect();
         plan::world(
-            &self.networks,
+            &networks,
             &self.wires,
             !self.providers.is_empty(),
             !self.radios.is_empty(),
@@ -270,16 +301,30 @@ fn a_configuration(start: &[u8]) -> bool {
     !text.is_empty() && !text.contains('\0')
 }
 
-/// `atomos test <configuration>` (Q-185): the image it describes built as
-/// `atomos build` builds it -- its keys beside it, its route and summary --
-/// into the run's own directory in the cache rather than beside it, then
-/// tested. Removed with the run's other files once the test passed; kept
-/// with them, for a second look, when it did not.
-fn built_then_tested(
+/// One machine built for its test: the place it was built from, where its
+/// build is kept, what the build made and the image carries, and what its
+/// test is handed of the build's -- the vault beside it, its keys, the
+/// instance's root.
+struct Built {
+    path: PathBuf,
+    /// The file it is described in: what its test is called.
+    file: PathBuf,
+    run: PathBuf,
+    made: crate::build::Made,
+    vault: PathBuf,
+    keys: PathBuf,
+    root: PathBuf,
+}
+
+/// `atomos test <configuration>`'s build (Q-185): the image it describes
+/// built as `atomos build` builds it -- its keys beside it, its route and
+/// summary -- into a directory of its own in the cache rather than beside
+/// it.
+fn built_for_a_test(
     place: &crate::reading::Place,
     asked: &Asked<'_>,
     output: &Output,
-) -> Result<()> {
+) -> Result<Built> {
     let path = place.home();
     // Refused rather than ignored: the vault a configuration's image carries
     // is the one beside it, which its build reads.
@@ -291,24 +336,16 @@ fn built_then_tested(
             crate::vault::beside(path).display()
         );
     }
-    let beside = crate::vault::beside(path);
+    let vault = crate::vault::beside(path);
     let keys = asked.building.keys.cloned().unwrap_or_else(|| place.keys());
     let root = place.root_in(asked.building.keys);
-    let asked = &Asked {
-        vault: Some(&beside),
-        root: Some(&root),
-        building: Where {
-            keys: Some(&keys),
-            ..asked.building
-        },
-        ..*asked
-    };
     let run = workspace(&crate::cache_root(asked.building.cache)?)?;
     let named = run.join("image");
     let made = crate::build::build(
         place,
         &Where {
             output: Some(&named),
+            keys: Some(&keys),
             ..asked.building
         },
         false,
@@ -316,34 +353,154 @@ fn built_then_tested(
         (output, asked.asking),
         Afterwards::Told,
     )?;
-    // A machine of a project carries a vault of its own, which the test
-    // opens a copy of by the passphrase the build had.
-    let asked = &match &made.vault {
-        Some((own, passphrase)) => Asked {
-            vault: Some(own),
-            opened: Some(passphrase),
+    Ok(Built {
+        path: path.to_owned(),
+        file: place.file().to_owned(),
+        run,
+        made,
+        vault,
+        keys,
+        root,
+    })
+}
+
+impl Built {
+    /// Its test, in `run`, with `neighbours` booted beside it and `named` the
+    /// name it is found by: the build's vault -- a machine of a project's own,
+    /// opened by the passphrase the build had -- its keys and its root.
+    fn tested(
+        &self,
+        run: &Path,
+        (neighbours, named): (&[Neighbour], Option<&str>),
+        asked: &Asked<'_>,
+        output: &Output,
+    ) -> Result<()> {
+        let (vault, opened) = match &self.made.vault {
+            Some((own, passphrase)) => (own.as_path(), Some(passphrase)),
+            None => (self.vault.as_path(), None),
+        };
+        let asked = &Asked {
+            vault: Some(vault),
+            opened,
+            root: Some(&self.root),
+            building: Where {
+                keys: Some(&self.keys),
+                ..asked.building
+            },
+            neighbours,
+            named,
             ..*asked
-        },
-        None => Asked { ..*asked },
-    };
-    let tested = match made.first.as_deref() {
-        Some(first) => carried(first).and_then(|carried| {
-            tested(
-                (first, &path.display().to_string()),
-                &carried,
-                &made.written,
-                &run,
-                asked,
-                output,
+        };
+        let path = &self.path;
+        let tested = match self.made.first.as_deref() {
+            Some(first) => carried(first).and_then(|carried| {
+                tested(
+                    (first, &self.file.display().to_string()),
+                    &carried,
+                    &self.made.written,
+                    run,
+                    asked,
+                    output,
+                )
+            }),
+            None => Err(anyhow!(
+                "{}: the build wrote no file a machine starts from, so there is nothing to test",
+                path.display()
+            )),
+        };
+        crate::reading::warned(output, &self.made.warnings);
+        tested
+    }
+
+    /// It, as another machine of its project boots it beside one under test.
+    fn beside(&self, name: &str) -> Result<Neighbour> {
+        let first = self.made.first.as_deref().ok_or_else(|| {
+            anyhow!(
+                "{}: the build wrote no file a machine starts from, so it cannot be booted \
+                 beside another",
+                self.path.display()
             )
-        }),
-        None => Err(anyhow!(
-            "{}: the build wrote no file a machine starts from, so there is nothing to test",
-            path.display()
-        )),
-    };
-    crate::reading::warned(output, &made.warnings);
-    tested
+        })?;
+        Ok(Neighbour {
+            name: name.to_owned(),
+            carried: carried(first)?,
+            path: first.to_owned(),
+            passphrase: self
+                .made
+                .vault
+                .as_ref()
+                .map(|(_, passphrase)| SecretBox::new(Box::from(passphrase.expose_secret()))),
+        })
+    }
+}
+
+/// `atomos test <configuration>` (Q-185): the image it describes built as
+/// `atomos build` builds it, then tested in the directory it was built in --
+/// removed with the run's other files once the test passed; kept with them,
+/// for a second look, when it did not.
+fn built_then_tested(
+    place: &crate::reading::Place,
+    asked: &Asked<'_>,
+    output: &Output,
+) -> Result<()> {
+    let built = built_for_a_test(place, asked, output)?;
+    built.tested(&built.run, (&[], None), asked, output)
+}
+
+/// `atomos test <project>`: every machine of the project built once, then
+/// each tested with the others booted beside it on the segments they share
+/// (docs/planning/the-project-test-world.md) -- the builds kept until the
+/// last test is done, as each is booted again beside the next.
+///
+/// # Errors
+///
+/// As [`test()`], for any of them -- each tested whether one before it
+/// failed or not, and the first failure said.
+pub(crate) fn project(
+    places: &[crate::reading::Place],
+    asked: &Asked<'_>,
+    output: &Output,
+) -> Result<()> {
+    let missing = qemu::missing();
+    if !missing.is_empty() {
+        bail!(
+            "this machine cannot start the machines a test needs:\n  {}",
+            missing.join("\n  ")
+        );
+    }
+    let mut built = Vec::with_capacity(places.len());
+    for place in places {
+        let crate::reading::Place::Machine { name, .. } = place else {
+            bail!("{} is no machine of a project", place.file().display());
+        };
+        built.push((name.as_str(), built_for_a_test(place, asked, output)?));
+    }
+    let mut failed = None;
+    for (index, (name, under_test)) in built.iter().enumerate() {
+        let neighbours = built
+            .iter()
+            .enumerate()
+            .filter(|(other, _)| *other != index)
+            .map(|(_, (name, other))| other.beside(name))
+            .collect::<Result<Vec<_>>>()?;
+        let run = workspace(&crate::cache_root(asked.building.cache)?)?;
+        if let Err(error) = under_test.tested(&run, (&neighbours, Some(name)), asked, output) {
+            output.note(&format!("{name}: {error:#}"));
+            failed.get_or_insert(error);
+        }
+    }
+    if let Some(error) = failed {
+        return Err(error);
+    }
+    for (_, under_test) in &built {
+        std::fs::remove_dir_all(&under_test.run).with_context(|| {
+            format!(
+                "removing {}, which the test is done with",
+                under_test.run.display()
+            )
+        })?;
+    }
+    Ok(())
 }
 
 /// `atomos build --test`: the image a build just placed, tested, with every
@@ -422,7 +579,9 @@ fn tested(
     }
     let root = crate::cache_root(asked.building.cache)?;
     let testd = crate::shipped_program(asked.testd, crate::TESTD)?;
-    let disturbing = Disturbance::chosen(asked.left_out, carried.world());
+    // What the test takes away is what it stands for: not a network another
+    // machine of the project runs beside it.
+    let disturbing = Disturbance::chosen(asked.left_out, carried.world_beside(asked.neighbours));
     let (left, left_ids) = left_out(asked.left_out, carried, &display)?;
     let capture = capturing(carried, &left);
     // The copy of its vault the image opens instead of the operator's, made
@@ -456,10 +615,13 @@ fn tested(
             logins: logins.as_deref(),
             provider: provided.as_ref(),
             left_out: (!left_ids.is_empty()).then_some(left_ids.as_str()),
+            provided: None,
         },
         memory: asked.memory,
         disturbing: &disturbing,
         capture,
+        neighbours: asked.neighbours,
+        named: asked.named,
     };
 
     let (image_said, prober_said, disturbed) =
@@ -639,6 +801,9 @@ struct Beside<'a> {
     /// The claims the run leaves out, an id a line -- handed to both
     /// machines.
     left_out: Option<&'a str>,
+    /// The networks the image joins that another machine of the project
+    /// runs, each with the image's name: handed to the prober.
+    provided: Option<&'a str>,
 }
 
 /// The keys the build made the accounts it lets in over SSH, from the keys
@@ -751,9 +916,145 @@ struct Boot<'a> {
     /// Whether every frame of the image's cards is kept, in the first boot,
     /// for what crossed the wires to be looked through.
     capture: bool,
+    /// The project's other machines, booted beside it.
+    neighbours: &'a [Neighbour],
+    /// The image's name on its networks.
+    named: Option<&'a str>,
+}
+
+/// The image's wires a switch joins, each by its index: its card's network
+/// there, and the prober's.
+type Overrides = BTreeMap<usize, (String, String)>;
+
+/// What the image's wires are, other than a wire to the prober: a provider
+/// in front of one it dials, a switch where another machine shares it.
+struct Wiring<'a> {
+    providers: &'a [(usize, atomos_pppoe::Concentrator)],
+    overrides: &'a Overrides,
+}
+
+/// What the project's other machines are beside the image under test: the
+/// switch on each segment one of them is on, what the image's and the
+/// prober's cards are on there, each neighbour's wires and cards, and the
+/// networks one of them runs that the image joins.
+#[derive(Default)]
+struct Besides {
+    switches: Vec<switch::Switch>,
+    overrides: Overrides,
+    wires: Vec<Vec<plan::Wire>>,
+    cards: Vec<Vec<qemu::Card>>,
+    provided: String,
+}
+
+/// Whether the networks a machine's image carries say it runs `network`.
+fn runs(networks: &str, network: &str) -> bool {
+    networks.lines().any(|line| {
+        let mut fields = line.split('\t');
+        fields.next() == Some(network) && fields.next() == Some("provider")
+    })
 }
 
 impl Boot<'_> {
+    /// The project's other machines beside the image, on the segments they
+    /// share with it -- each a switch, every card on one -- and on theirs.
+    fn beside_it(
+        &self,
+        at: &Path,
+        providers: &[(usize, atomos_pppoe::Concentrator)],
+    ) -> Result<Besides> {
+        use std::fmt::Write as _;
+        let carried = self.carried;
+        if self.neighbours.is_empty() {
+            return Ok(Besides::default());
+        }
+        let mut taken: Vec<String> = carried
+            .wires
+            .iter()
+            .flat_map(|wire| [wire.card.clone(), wire.prober.clone()])
+            .collect();
+        let mut all: Vec<(&str, Vec<plan::Wire>)> =
+            vec![(self.named.unwrap_or(self.display), carried.wires.clone())];
+        for neighbour in self.neighbours {
+            let bindings = atomos_config::expectations::wire::bindings(&neighbour.carried.networks)
+                .map_err(|why| anyhow!("{}: its networks, {why}", neighbour.name))?;
+            let wires = plan::wires_beside(&bindings, &mut taken)
+                .map_err(|why| anyhow!("{}: {why}", neighbour.name))?;
+            all.push((neighbour.name.as_str(), wires));
+        }
+        let segments = plan::segments(&all, &mut taken).map_err(|why| anyhow!(why))?;
+        let mut cards: Vec<Vec<Option<qemu::Card>>> = all[1..]
+            .iter()
+            .map(|(_, wires)| vec![None; wires.len()])
+            .collect();
+        let mut besides = Besides::default();
+        for segment in &segments {
+            if segment.ports.iter().all(|(machine, _)| *machine == 0) {
+                continue;
+            }
+            let image = segment
+                .ports
+                .iter()
+                .find(|(machine, _)| *machine == 0)
+                .map(|(_, wire)| *wire);
+            if let Some(wire) = image
+                && providers.iter().any(|(on, _)| *on == wire)
+            {
+                bail!(
+                    "{}: {} is dialed through a provider the test stands in front of, and \
+                     another machine of the project is on it, which the test does not boot \
+                     beside a provider yet",
+                    self.display,
+                    segment.name
+                );
+            }
+            let prober = segment.ports.len();
+            let switch =
+                switch::Switch::start(at, &segment.name, prober + usize::from(image.is_some()))
+                    .with_context(|| format!("starting the switch on {}", segment.name))?;
+            for (port, (machine, wire)) in segment.ports.iter().enumerate() {
+                if *machine == 0 {
+                    besides.overrides.insert(
+                        *wire,
+                        (
+                            switch.netdev(port).to_owned(),
+                            switch.netdev(prober).to_owned(),
+                        ),
+                    );
+                    continue;
+                }
+                let on = &all[*machine].1[*wire];
+                cards[machine - 1][*wire] = Some(qemu::Card {
+                    address: on.card.clone(),
+                    slot: match on.placed {
+                        plan::Placed::Slot(slot) => Some(slot),
+                        plan::Placed::Anywhere => None,
+                    },
+                    network: switch.netdev(port).to_owned(),
+                    dump: None,
+                });
+            }
+            besides.switches.push(switch);
+        }
+        besides.cards = cards
+            .into_iter()
+            .map(|cards| cards.into_iter().flatten().collect())
+            .collect();
+        besides.wires = all.into_iter().skip(1).map(|(_, wires)| wires).collect();
+        let named = self.named.unwrap_or(self.display);
+        for wire in &carried.wires {
+            for (network, _) in &wire.carries {
+                if self
+                    .neighbours
+                    .iter()
+                    .any(|neighbour| runs(&neighbour.carried.networks, network))
+                {
+                    let _ = writeln!(besides.provided, "{network}\t{named}");
+                }
+            }
+        }
+        Ok(besides)
+    }
+
     /// The image made from the one that ships for a test: with the copy of
     /// its vault, the access points of the WLANs it joins, and whether it
     /// breaks what it claims.
@@ -836,6 +1137,12 @@ impl Boot<'_> {
         // beyond it (Q-157).
         let providers = providers(carried, self.shadow, at)
             .with_context(|| format!("{}: the providers it dials", self.display))?;
+        // The project's other machines beside it, started before it so that
+        // the networks they run are there when it comes up.
+        let besides = self.beside_it(at, &providers)?;
+        let mut keys = self.keys;
+        keys.provided = (!besides.provided.is_empty()).then_some(besides.provided.as_str());
+        let neighbours = self.neighbours_started(at, &besides)?;
         // On a run that breaks what the image claims, each machine has a line
         // to its daemon, which takes turns on it: the image breaking a claim,
         // the prober asking it (docs/boot/testd.md, "Asked on its line"). And
@@ -866,11 +1173,14 @@ impl Boot<'_> {
                     disk.as_path(),
                     started_from.as_path(),
                     carried.claims.as_str(),
-                    self.keys,
+                    keys,
                 )
             }),
             (
-                &providers,
+                Wiring {
+                    providers: &providers,
+                    overrides: &besides.overrides,
+                },
                 self.memory,
                 breaking || !self.disturbing.is_empty(),
                 self.capture && !breaking,
@@ -884,6 +1194,9 @@ impl Boot<'_> {
             .map(|(provider, (_, concentrator))| (provider.network.as_str(), concentrator))
             .collect();
         let waited = waited(&image, prober.as_ref(), &dialed);
+        // The neighbours down, and the switches between them with them.
+        drop(neighbours);
+        drop(besides);
         // What each provider saw, beside what both machines said: why a
         // session did not come up is the provider's to say.
         for (index, (_, provider)) in providers.iter().enumerate() {
@@ -893,6 +1206,73 @@ impl Boot<'_> {
             );
         }
         waited
+    }
+}
+
+impl Boot<'_> {
+    /// Each of the project's other machines, started on its cards: as it was
+    /// built, its vault opened by its own passphrase, where it opens one.
+    fn neighbours_started(&self, at: &Path, besides: &Besides) -> Result<Vec<qemu::Running>> {
+        let mut running = Vec::with_capacity(self.neighbours.len());
+        for ((neighbour, wires), cards) in self
+            .neighbours
+            .iter()
+            .zip(&besides.wires)
+            .zip(&besides.cards)
+        {
+            let carried = &neighbour.carried;
+            let disk = match carried.image.format {
+                Format::Uki => around(at, &neighbour.name, &carried.image.uki)?,
+                _ => neighbour.path.clone(),
+            };
+            let credential = at.join(format!("{}.vault.credential", neighbour.name));
+            let vault = match (carried.vault, &neighbour.passphrase) {
+                (Some(Unlock::Hypervisor), Some(passphrase)) => {
+                    use std::os::unix::fs::OpenOptionsExt as _;
+                    let mut file = std::fs::OpenOptions::new()
+                        .write(true)
+                        .create_new(true)
+                        .mode(0o600)
+                        .open(&credential)
+                        .with_context(|| format!("creating {}", credential.display()))?;
+                    std::io::Write::write_all(
+                        &mut file,
+                        format!(
+                            "io.systemd.credential:atomos.vault={}",
+                            passphrase.expose_secret()
+                        )
+                        .as_bytes(),
+                    )
+                    .with_context(|| format!("writing {}", credential.display()))?;
+                    Some(qemu::Opened::Credential(&credential))
+                }
+                (Some(_), Some(passphrase)) => Some(qemu::Opened::Typed(passphrase)),
+                (Some(_), None) => bail!(
+                    "{} opens its vault at boot, and nothing beside it has its passphrase",
+                    neighbour.name
+                ),
+                (None, _) => None,
+            };
+            let machine = qemu::Machine {
+                name: &neighbour.name,
+                disk: &disk,
+                format: qemu_format(carried.image.format),
+                disk_slot: plan::disk_slot(wires).map_err(|why| anyhow!(why))?,
+                memory: plan::memory(carried.image.uki.len() as u64),
+                cards: cards.clone(),
+                handed: Vec::new(),
+                started_from: None,
+                vault,
+                credentials: Vec::new(),
+                asked: None,
+            };
+            running.push(
+                machine
+                    .start(at)
+                    .with_context(|| format!("starting {} beside it", neighbour.name))?,
+            );
+        }
+        Ok(running)
     }
 }
 
@@ -1230,12 +1610,15 @@ fn machines<'a>(
         Vec<PathBuf>,
     ),
     prober: Option<(&'a Path, &'a Path, &str, Beside<'_>)>,
-    (providers, memory, asked, capture): (
-        &[(usize, atomos_pppoe::Concentrator)],
-        Option<u64>,
-        bool,
-        bool,
-    ),
+    (
+        Wiring {
+            providers,
+            overrides,
+        },
+        memory,
+        asked,
+        capture,
+    ): (Wiring<'_>, Option<u64>, bool, bool),
 ) -> Result<(qemu::Machine<'a>, Option<qemu::Machine<'a>>)> {
     let wire = |index: usize| run.join(format!("wire{index}.sock"));
     // A wire a provider stands on is two: the image's card on the provider's,
@@ -1270,9 +1653,15 @@ fn machines<'a>(
                     plan::Placed::Slot(slot) => Some(slot),
                     plan::Placed::Anywhere => None,
                 },
-                network: provider(index).map_or_else(
-                    || qemu::wire(&wire(index), false),
-                    |provider| provider.netdev().to_owned(),
+                // A switch's port where another machine shares the wire.
+                network: overrides.get(&index).map_or_else(
+                    || {
+                        provider(index).map_or_else(
+                            || qemu::wire(&wire(index), false),
+                            |provider| provider.netdev().to_owned(),
+                        )
+                    },
+                    |(ours, _)| ours.clone(),
                 ),
                 dump: capture.then(|| run.join(format!("card{index}.pcap"))),
             })
@@ -1306,9 +1695,14 @@ fn machines<'a>(
                 .map(|(index, on)| qemu::Card {
                     address: on.prober.clone(),
                     slot: None,
-                    network: provider(index)
-                        .and_then(atomos_pppoe::Concentrator::beyond_netdev)
-                        .map_or_else(|| qemu::wire(&wire(index), true), str::to_owned),
+                    network: overrides.get(&index).map_or_else(
+                        || {
+                            provider(index)
+                                .and_then(atomos_pppoe::Concentrator::beyond_netdev)
+                                .map_or_else(|| qemu::wire(&wire(index), true), str::to_owned)
+                        },
+                        |(_, theirs)| theirs.clone(),
+                    ),
                     dump: None,
                 })
                 .collect(),
@@ -1980,9 +2374,15 @@ fn whole(file: &Path, text: &str) -> std::io::Result<()> {
 /// whoever can open it is on the network.
 fn workspace(root: &Path) -> Result<PathBuf> {
     use std::os::unix::fs::DirBuilderExt as _;
+    // One a run, and a command that makes several -- a project's, a build
+    // for each machine and a test for each -- a number after the first.
+    static MADE: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
     let runs = root.join("test");
     std::fs::create_dir_all(&runs).with_context(|| format!("creating {}", runs.display()))?;
-    let run = runs.join(std::process::id().to_string());
+    let run = match MADE.fetch_add(1, std::sync::atomic::Ordering::Relaxed) {
+        0 => runs.join(std::process::id().to_string()),
+        later => runs.join(format!("{}-{later}", std::process::id())),
+    };
     // A run of this number before, which ended without cleaning up: its files
     // are this user's, and no run is using them.
     if run.exists() {
@@ -2101,6 +2501,10 @@ fn handed(
             .map(|provided| ("provider", provided.terms.clone())),
     )
     .chain(keys.left_out.map(|left| ("left-out", left.to_owned())))
+    .chain(
+        keys.provided
+            .map(|provided| ("provided", provided.to_owned())),
+    )
     .map(|(name, text)| {
         let file = run.join(name);
         std::fs::write(&file, text).with_context(|| format!("writing {}", file.display()))?;

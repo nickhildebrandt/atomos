@@ -61,7 +61,13 @@ with what each machine says, until a segment can be told its ports' modes.
    are (`provided`, handed beside the networks), takes its lease from the
    provider as a client does, and learns the address of the machine under
    test by its name from the provider's resolver, which the project's
-   derivation answers it with.
+   derivation answers it with. Built, for single machines on networks of
+   their own making: the neighbours project -- a router and a desk on its
+   network -- passes, every claim of each held with the other beside it
+   (`atomos_test_boots_a_project_s_machines_beside_each_other`). Next in this
+   step: the world behind a router, which the prober stands for on a
+   neighbour's way out, so that a desk asks its clock and its names through
+   the router it goes out by.
 4. **The claims between machines**: a machine's name answered by the
    network's provider, asked from the machine itself; a site reached from a
    machine on the network it is reachable from; the clock followed; the

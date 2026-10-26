@@ -36,12 +36,18 @@ use secrecy::{ExposeSecret as _, SecretBox};
 /// read from standard input when nobody is there.
 pub(crate) struct Asking {
     yes: bool,
+    /// The project's vault's passphrase, once asked: a command that builds
+    /// every machine of a project asks it once.
+    project: std::sync::Mutex<Option<SecretBox<str>>>,
 }
 
 impl Asking {
     /// Under `--yes` or not.
     pub(crate) fn new(yes: bool) -> Self {
-        Self { yes }
+        Self {
+            yes,
+            project: std::sync::Mutex::new(None),
+        }
     }
 
     /// Before the first step: whether every answer the command needs can be
@@ -296,8 +302,17 @@ pub(crate) fn of_the_machine(
 ///
 /// Nobody there to ask and nothing on standard input, or nothing typed.
 pub(crate) fn project_s_passphrase(asking: &Asking) -> Result<SecretBox<str>> {
+    let mut kept = asking
+        .project
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    if let Some(passphrase) = kept.as_ref() {
+        return Ok(SecretBox::new(Box::from(passphrase.expose_secret())));
+    }
     asking.ready(&["the project's vault's passphrase"])?;
-    Asking::secret("the project's vault's passphrase")
+    let asked = Asking::secret("the project's vault's passphrase")?;
+    *kept = Some(SecretBox::new(Box::from(asked.expose_secret())));
+    Ok(asked)
 }
 
 /// Make a vault that does not exist yet, beside a configuration.

@@ -599,6 +599,8 @@ fn build_and_test(
                     keys: Some(&keys),
                     ..*asked
                 },
+                neighbours: &[],
+                named: None,
             },
             output,
         ),
@@ -627,32 +629,48 @@ fn test(arguments: &TestArguments, yes: bool, output: &Output) -> Result<()> {
         settings,
         peer,
     } = arguments;
-    for place in reading::places(file.as_deref())? {
-        testing::test(
-            &place,
-            &testing::Asked {
-                memory: *memory,
-                testd: testd.as_ref(),
-                report: report.as_ref(),
-                vault: vault.as_deref(),
-                opened: None,
-                root: keys.as_deref(),
-                asking: &vault::Asking::new(yes),
-                breaking: *breaking,
-                left_out: leave_out,
-                borrowed: peer,
-                building: Where {
-                    output: None,
-                    init: init.as_ref(),
-                    keyring: keyring.as_ref(),
-                    dyndns: dyndns.as_ref(),
-                    cache: cache.as_ref(),
-                    keys: keys.as_ref(),
-                    settings: settings.as_ref(),
-                },
-            },
-            output,
-        )?;
+    // One asker for the command: the project's vault's passphrase, asked
+    // once for every machine it builds.
+    let asking = vault::Asking::new(yes);
+    let places = reading::places(file.as_deref())?;
+    let asked = testing::Asked {
+        memory: *memory,
+        testd: testd.as_ref(),
+        report: report.as_ref(),
+        vault: vault.as_deref(),
+        opened: None,
+        root: keys.as_deref(),
+        asking: &asking,
+        breaking: *breaking,
+        left_out: leave_out,
+        borrowed: peer,
+        building: Where {
+            output: None,
+            init: init.as_ref(),
+            keyring: keyring.as_ref(),
+            dyndns: dyndns.as_ref(),
+            cache: cache.as_ref(),
+            keys: keys.as_ref(),
+            settings: settings.as_ref(),
+        },
+        neighbours: &[],
+        named: None,
+    };
+    // Several machines of a project: booted together, each beside the
+    // others.
+    if places.len() > 1
+        && places
+            .iter()
+            .all(|place| matches!(place, reading::Place::Machine { .. }))
+    {
+        return testing::project(&places, &asked, output);
+    }
+    for place in &places {
+        let named = match place {
+            reading::Place::Machine { name, .. } => Some(name.as_str()),
+            reading::Place::File(_) => None,
+        };
+        testing::test(place, &testing::Asked { named, ..asked }, output)?;
     }
     Ok(())
 }

@@ -131,7 +131,6 @@ pub(crate) fn wires_beside(
 /// ([the plan](../../../../docs/planning/the-project-test-world.md), step 2):
 /// one broadcast domain -- the wire of each machine that is on it, a switch
 /// between them, and the prober's card.
-#[allow(dead_code)] // booted by `atomos test <project>`, step 3 of the-project-test-world.md
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Segment {
     /// What it is called: the network it carries untagged, or else the
@@ -156,7 +155,6 @@ pub(crate) struct Segment {
 /// A world a switch would have to be told about, naming both machines: a
 /// network that arrives untagged on one and tagged on another, or on two
 /// segments.
-#[allow(dead_code)] // booted by `atomos test <project>`, step 3 of the-project-test-world.md
 pub(crate) fn segments(
     machines: &[(&str, Vec<Wire>)],
     taken: &mut Vec<String>,

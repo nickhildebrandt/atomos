@@ -758,6 +758,22 @@ cache rather than beside the configuration, and tests the first file it wrote
 (Q-185). Every file the build wrote is there, so every claim that it wrote one
 holds. Nothing is placed beside the configuration; the image goes with the
 run's other files when the test passed, and is kept with them when it did not.
+
+### A project
+
+`atomos test` of a project with several machines builds each once -- the
+project's vault's passphrase asked once for all of them -- and then tests each
+**with the others booted beside it** ([the project's test
+world](planning/the-project-test-world.md)): on each network another machine
+is on, a switch the test runs joins its card, the machine under test's and the
+prober's. On a network another machine runs, the prober does not stand for it:
+the machine takes its address from that machine, the prober takes its own
+there too and finds the machine under test by its name, and the test takes
+away only what it stands for. Each machine's test is said as one machine's
+is, under its own file's name; the builds are kept until the last test is
+done, and a failure of one does not keep the others from being tested.
+Machines on a bond, and a network dialed through a provider another machine
+of the project is on too, are not booted together yet.
 Which of the two a file is, is what it is: a configuration is text, and every
 image has a zero in its first bytes.
 

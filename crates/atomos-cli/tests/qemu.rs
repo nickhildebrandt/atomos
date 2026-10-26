@@ -4280,3 +4280,47 @@ fn booted(
         tail(&said)
     ))
 }
+
+/// A project of two machines on one network, a router and a desk (round 15,
+/// docs/planning/the-project-test-world.md).
+const NEIGHBOURS: &str = "tests/fixtures/neighbours";
+
+#[test]
+fn atomos_test_boots_a_project_s_machines_beside_each_other() {
+    // Each machine of the project built once, and each tested with the other
+    // booted beside it, a switch on the network they share: the router serves
+    // the desk and the prober, and the desk -- tested with the router beside
+    // it -- takes its address from the router, where the prober takes its
+    // own, and is found by the prober by its name, which the router's
+    // resolver answers. Every claim holds on both, the prober's from the
+    // network among them, and every disturbance passes.
+    let at = workspace("atomos-test-project");
+    let project = at.join("neighbours");
+    std::fs::create_dir_all(&project).expect("a directory for the project");
+    for file in [
+        "atomos.project.yaml",
+        "router.atomos.yaml",
+        "desk.atomos.yaml",
+    ] {
+        std::fs::copy(Path::new(NEIGHBOURS).join(file), project.join(file)).expect("the fixture");
+    }
+    let (said, passed) = atomos_test_told(&project, &at, &[], &[]);
+    assert!(passed, "the claims did not all hold:\n{said}");
+    assert_eq!(said.matches("Test passed").count(), 2, "{said}");
+    assert_eq!(said.matches("Disturbing passed").count(), 2, "{said}");
+    for (claim, times) in [
+        // Asked of each from the network, by the prober across the switch.
+        ("ssh:closed/lan", 2),
+        ("firewall:answers/lan", 2),
+        // The router's DHCP, which served the desk.
+        ("networks:served/lan", 1),
+        // The desk's address, which the router handed it.
+        ("networks:serves_nothing/lan", 1),
+    ] {
+        assert_eq!(
+            said.matches(&format!("\u{2713} {claim} [")).count(),
+            times,
+            "{claim}:\n{said}"
+        );
+    }
+}
