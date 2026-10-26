@@ -14,8 +14,9 @@ office/
   gateway.atomos.yaml        a machine: only itself
   files.atomos.yaml
   desk.atomos.yaml
-  atomos.vault               the project's vault: never shipped
-  atomos.keys/               what the build makes and hands over
+  atomos.project.vault       the project's vault: never shipped
+  atomos.project.keys/       what the build makes and hands over, a
+                             directory per machine
 ```
 
 - **`atomos.project.yaml`** is the project file, one per directory, found by
@@ -215,7 +216,7 @@ the machine's id.
 
 ## Vaults
 
-- **The project's vault**, `atomos.vault`, beside the project file on the build
+- **The project's vault**, `atomos.project.vault`, beside the project file on the build
   machine: every secret of the project — the CA's root and key, every
   WireGuard key, backup credentials, a WLAN's passphrase. **Never shipped.**
 - **A machine's vault**, made by every build of it from the project's: only

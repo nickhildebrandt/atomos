@@ -419,3 +419,88 @@ fn the_one_configuration_in_the_working_directory_is_taken_where_none_is_named()
     assert!(out.status.success());
     let _ = std::fs::remove_dir_all(&at);
 }
+
+/// A project of a router and a server, written into a directory of its own.
+fn project() -> std::path::PathBuf {
+    let at = std::env::temp_dir().join(format!("atomos-project-{}", std::process::id()));
+    std::fs::create_dir_all(&at).expect("a directory");
+    for (file, text) in [
+        (
+            "atomos.project.yaml",
+            "name: office\nsites:\n  - name: berlin\n    timezone: Europe/Berlin\nnetworks:\n  \
+             - name: uplink\n    public: true\n  - name: lan\n    range: 192.168.10.0/24\n    \
+             vlan: 10\nmachines:\n  - name: gw\n    instances: one\n  - name: files\n    \
+             instances: one\n",
+        ),
+        (
+            "gw.atomos.yaml",
+            "networks:\n  - name: lan\n    role: provider\n  - name: uplink\n    role: \
+             consumer\n    address: dhcp\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n",
+        ),
+        (
+            "files.atomos.yaml",
+            "networks:\n  - name: lan\n    role: consumer\n    address: 192.168.10.5\n",
+        ),
+    ] {
+        std::fs::write(at.join(file), text).expect("written");
+    }
+    at
+}
+
+#[test]
+fn a_project_validates_machine_by_machine_or_one_by_its_name() {
+    let at = project();
+    let every = atomos()
+        .arg("validate")
+        .current_dir(&at)
+        .output()
+        .expect("run");
+    let said = String::from_utf8_lossy(&every.stdout);
+    assert!(
+        every.status.success(),
+        "{}",
+        String::from_utf8_lossy(&every.stderr)
+    );
+    assert!(
+        said.contains("gw.atomos.yaml") && said.contains("files.atomos.yaml"),
+        "{said}"
+    );
+
+    let one = atomos()
+        .args(["validate", "files"])
+        .current_dir(&at)
+        .output()
+        .expect("run");
+    let said = String::from_utf8_lossy(&one.stdout);
+    assert!(
+        one.status.success(),
+        "{}",
+        String::from_utf8_lossy(&one.stderr)
+    );
+    assert!(!said.contains("gw.atomos.yaml"), "{said}");
+
+    let unknown = atomos()
+        .args(["validate", "printer"])
+        .current_dir(&at)
+        .output()
+        .expect("run");
+    let said = String::from_utf8_lossy(&unknown.stderr);
+    assert!(!unknown.status.success());
+    assert!(
+        said.contains("no machine called \"printer\"") && said.contains("gw, files"),
+        "{said}"
+    );
+
+    let named = atomos()
+        .args(["build", "--output", "x"])
+        .current_dir(&at)
+        .output()
+        .expect("run");
+    let said = String::from_utf8_lossy(&named.stderr);
+    assert!(!named.status.success());
+    assert!(
+        said.contains("--output names one machine's files"),
+        "{said}"
+    );
+    let _ = std::fs::remove_dir_all(&at);
+}

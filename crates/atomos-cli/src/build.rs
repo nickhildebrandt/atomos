@@ -18,7 +18,7 @@ use atomos_engine::store::Cache;
 use atomos_engine::upstream::Asked;
 use atomos_output::{Output, Route, Summary, size};
 
-use crate::reading::{self, Read, Reading};
+use crate::reading::{self, Place, Read, Reading};
 use crate::{Wanted, Where, material, peers, placing};
 
 /// Everything a build has before its route is known: the configuration read,
@@ -99,23 +99,20 @@ fn bound(display: &str, read: &mut Read, file: Option<&PathBuf>) -> Result<()> {
 
 /// The steps before the route is known.
 fn ready(
-    path: &Path,
+    place: &Place,
     asked: &Where<'_>,
     fresh: bool,
     wanted: Wanted<'_>,
     route: &Route,
 ) -> Result<Ready> {
     let reading = Reading::on(route);
-    let (display, mut read) = reading::checked(path, route, &reading)?;
+    let (display, mut read) = reading::checked(place, route, &reading)?;
     // What the operator already has, before anything is built: a second image
     // of one machine is an update, and an update that rotates the identity
     // every client trusts is an update that breaks them all (§13). Made
     // before the configuration is bound, as a generated peer's public half
     // is in the profiles that binding writes (Q-158).
-    let kept_in = asked
-        .keys
-        .cloned()
-        .unwrap_or_else(|| material::beside(path));
+    let kept_in = asked.keys.cloned().unwrap_or_else(|| place.keys());
     let wants = atomos_engine::material::Material::wanted(&read.config);
     let (made, handed) = if wants.is_empty() {
         (atomos_engine::material::Material::default(), Vec::new())
@@ -156,7 +153,7 @@ fn ready(
             let vaulted = match config.vault.as_ref().map(|vault| vault.value.unlock.value) {
                 Some(way) if way.opens_at_boot() => Some(Carried {
                     keyring: crate::shipped_program(asked.keyring, crate::KEYRING)?,
-                    vault: crate::vault::carried(path, way.as_str())?,
+                    vault: crate::vault::carried(place.home(), way.as_str())?,
                     dyndns: config
                         .dyndns
                         .as_ref()
@@ -170,7 +167,7 @@ fn ready(
             // The server's public half each generated peer's file names, from
             // the keys or from beside the configuration, before minutes of
             // building (Q-158).
-            let servers = material::servers_of_peers(&kept_in, path, &handed)?;
+            let servers = material::servers_of_peers(&kept_in, place.home(), &handed)?;
             Ok::<_, anyhow::Error>((init, vaulted, named, servers))
         })?;
     let registry = atomos_modules::registry().context("building the module registry")?;
@@ -194,7 +191,7 @@ fn ready(
         .map(|(key, certificate)| atomos_engine::secure_boot::Signer::new(&key, &certificate))
         .transpose()
         .with_context(|| format!("the Secure Boot db key in {}", kept_in.display()))?;
-    let sources = crate::sources_beside(path);
+    let sources = crate::sources_beside(place.file());
     let prepared = route.step("Derive build plan", || {
         atomos_engine::build::prepare(config, &registry, &sources, made)
             .with_context(|| format!("{display}: working out what to build"))
@@ -244,14 +241,14 @@ pub(crate) struct Made {
 
 /// Build the image a configuration describes.
 pub(crate) fn build(
-    path: &Path,
+    place: &Place,
     asked: &Where<'_>,
     fresh: bool,
     wanted: Wanted<'_>,
     output: &Output,
     afterwards: Afterwards,
 ) -> Result<Made> {
-    let route = output.route(format!("Build {}", path.display()));
+    let route = output.route(format!("Build {}", place.file().display()));
     let Ready {
         display,
         read,
@@ -268,7 +265,7 @@ pub(crate) fn build(
         servers,
         sources,
         prepared,
-    } = ready(path, asked, fresh, wanted, &route)?;
+    } = ready(place, asked, fresh, wanted, &route)?;
     let config = &read.config;
 
     let stages = prepared.stages(config);
@@ -352,7 +349,7 @@ pub(crate) fn build(
         told(
             output,
             &Done {
-                path,
+                path: place.home(),
                 display: &display,
                 named: &named,
                 read: &read,

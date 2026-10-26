@@ -66,10 +66,160 @@ pub(crate) enum Secrets {
     NoVault { names: usize, vault: PathBuf },
 }
 
+/// What a command reads: one configuration's file, or one machine of a
+/// project (round 15) -- assembled from the project's file and its own.
+#[derive(Debug, Clone)]
+pub(crate) enum Place {
+    /// A configuration in a file of its own.
+    File(PathBuf),
+    /// A machine of the project whose file `project` is.
+    Machine {
+        /// The project's file.
+        project: PathBuf,
+        /// The machine's name, its entry's.
+        name: String,
+        /// The machine's own file.
+        file: PathBuf,
+    },
+}
+
+impl Place {
+    /// What is kept beside: the configuration's file, or the project's --
+    /// its vault, its keys.
+    pub(crate) fn home(&self) -> &Path {
+        match self {
+            Self::File(file) => file,
+            Self::Machine { project, .. } => project,
+        }
+    }
+
+    /// The file the machine is described in, whose directory its inputs are
+    /// read from.
+    pub(crate) fn file(&self) -> &Path {
+        match self {
+            Self::File(file) | Self::Machine { file, .. } => file,
+        }
+    }
+
+    /// Where the material a build makes is kept: beside the configuration,
+    /// or beside the project in a directory of the machine's own -- two
+    /// machines of one project are two identities.
+    pub(crate) fn keys(&self) -> PathBuf {
+        match self {
+            Self::File(file) => crate::material::beside(file),
+            Self::Machine { project, name, .. } => crate::material::beside(project).join(name),
+        }
+    }
+}
+
+/// What a command was given, or found: a configuration's file, a project --
+/// its file, or its directory -- or a machine of the project in the working
+/// directory by its name. Nothing given: the project in the working
+/// directory, every machine of it, or else its one `*.atomos.yaml` (Q-222).
+///
+/// # Errors
+///
+/// Nothing that names a configuration, a project or one of its machines; a
+/// project that does not read.
+pub(crate) fn places(named: Option<&Path>) -> Result<Vec<Place>> {
+    let project_in = |directory: &Path| {
+        let file = directory.join(atomos_config::project::FILE);
+        file.is_file().then_some(file)
+    };
+    let (project, only) = match named {
+        Some(named) if named.is_dir() => match project_in(named) {
+            Some(project) => (project, None),
+            None => anyhow::bail!(
+                "{} holds no {}: a project is a directory with one; `atomos init` makes one",
+                named.display(),
+                atomos_config::project::FILE
+            ),
+        },
+        Some(named) if named.file_name() == Some(atomos_config::project::FILE.as_ref()) => {
+            (named.to_owned(), None)
+        }
+        Some(named) if named.exists() || named.components().count() > 1 => {
+            return Ok(vec![Place::File(named.to_owned())]);
+        }
+        Some(machine) => match project_in(Path::new(".")) {
+            Some(project) => (project, machine.to_str().map(str::to_owned)),
+            None => return Ok(vec![Place::File(machine.to_owned())]),
+        },
+        None => match project_in(Path::new(".")) {
+            Some(project) => (project, None),
+            None => return Ok(vec![Place::File(found(None)?)]),
+        },
+    };
+    let display = project.display().to_string();
+    let source = hand_written(&project)?;
+    let (_, rendered) = resolved(&project, &display, &source)?;
+    let read = atomos_config::project::read(&display, &rendered)?;
+    let directory = crate::directory_of(&project);
+    let machines: Vec<Place> = read
+        .machines
+        .iter()
+        .filter(|entry| only.as_deref().is_none_or(|only| entry.name.value == only))
+        .map(|entry| Place::Machine {
+            project: project.clone(),
+            name: entry.name.value.clone(),
+            file: directory.join(entry.file()),
+        })
+        .collect();
+    if machines.is_empty()
+        && let Some(only) = only
+    {
+        anyhow::bail!(
+            "{display} has no machine called {only:?}; its machines are {}",
+            read.machines
+                .iter()
+                .map(|entry| entry.name.value.as_str())
+                .collect::<Vec<_>>()
+                .join(", ")
+        );
+    }
+    Ok(machines)
+}
+
+/// One machine of a project, assembled: the project read, every machine's
+/// file read -- one provider of each network is a fact about all of them --
+/// and this one put together with what of the project it is on.
+fn assembled(project: &Path, name: &str) -> Result<(String, String, atomos_config::Config)> {
+    let project_display = project.display().to_string();
+    let source = hand_written(project)?;
+    let (_, rendered) = resolved(project, &project_display, &source)?;
+    let read = atomos_config::project::read(&project_display, &rendered)?;
+    let directory = crate::directory_of(project);
+    let mut machines = Vec::with_capacity(read.machines.len());
+    for entry in &read.machines {
+        let file = directory.join(entry.file());
+        let display = file.display().to_string();
+        let source = hand_written(&file)?;
+        let (_, rendered) = resolved(&file, &display, &source)?;
+        let machine = atomos_config::project::machine(&display, &rendered, entry)?;
+        machines.push((entry, display, rendered, machine));
+    }
+    let all: Vec<(
+        &str,
+        &atomos_config::Config<atomos_config::project::Attachment>,
+    )> = machines
+        .iter()
+        .map(|(_, display, _, machine)| (display.as_str(), machine))
+        .collect();
+    atomos_config::project::one_provider_each(&all)?;
+    let (entry, display, rendered, machine) = machines
+        .into_iter()
+        .find(|(entry, ..)| entry.name.value == name)
+        .with_context(|| format!("{project_display} has no machine called {name:?}"))?;
+    let config =
+        atomos_config::project::assemble(&read, &project_display, entry, machine, &display)?;
+    Ok((display, rendered, config))
+}
+
 /// Read a configuration, resolve it, and check it, as steps on `route`.
 ///
 /// Answers the configuration as the commands name it, and what was read.
-pub(crate) fn checked(path: &Path, route: &Route, reading: &Reading) -> Result<(String, Read)> {
+pub(crate) fn checked(place: &Place, route: &Route, reading: &Reading) -> Result<(String, Read)> {
+    let path = place.file();
     let display = path.display().to_string();
     let (source, variables, rendered) = route.run(reading.read, || {
         let source = hand_written(path)?;
@@ -86,21 +236,22 @@ pub(crate) fn checked(path: &Path, route: &Route, reading: &Reading) -> Result<(
     // "would this build run through here and now" rather than "is this text
     // well formed".
     let config = route.run(reading.check, || {
-        let config = atomos_config::parse(&display, &rendered).map_err(|error| lines.of(error))?;
-        // A setting that weakens the machine builds only acknowledged, with
-        // a reason (round 15, rule 3.1).
-        atomos_config::warnings::weakening(&display, &config).map_err(|error| lines.of(error))?;
-        // The sockets the configuration names itself are held to the
-        // settings' rules here, before anything is built: whether the rest is
-        // bound is the build's to say, which knows whether it has a file.
-        crate::machine::settings_for(&display, &config, None).map_err(|error| lines.of(error))?;
-        Ok::<_, anyhow::Error>(config)
+        let config = match place {
+            Place::File(_) => atomos_config::parse(&display, &rendered),
+            Place::Machine { project, name, .. } => {
+                return assembled(project, name)
+                    .map_err(|error| lines.of(error))
+                    .and_then(|(_, _, config)| sound(&display, config, &lines));
+            }
+        }
+        .map_err(|error| lines.of(error))?;
+        sound(&display, config, &lines)
     })?;
     route.run(reading.inputs, || {
         inputs::check(&config, path).map_err(|error| lines.of(error))
     })?;
     let secrets = route.run(reading.secrets, || {
-        secrets(&display, &config, path).map_err(|error| lines.of(error))
+        secrets(&display, &config, place.home()).map_err(|error| lines.of(error))
     })?;
     Ok((
         display,
@@ -111,6 +262,23 @@ pub(crate) fn checked(path: &Path, route: &Route, reading: &Reading) -> Result<(
             lines,
         },
     ))
+}
+
+/// What is asked of a configuration once it reads, whichever way it was
+/// written.
+fn sound(
+    display: &str,
+    config: atomos_config::Config,
+    lines: &Lines,
+) -> Result<atomos_config::Config> {
+    // A setting that weakens the machine builds only acknowledged, with a
+    // reason (round 15, rule 3.1).
+    atomos_config::warnings::weakening(display, &config).map_err(|error| lines.of(error))?;
+    // The sockets the configuration names itself are held to the settings'
+    // rules here, before anything is built: whether the rest is bound is the
+    // build's to say, which knows whether it has a file.
+    crate::machine::settings_for(display, &config, None).map_err(|error| lines.of(error))?;
+    Ok(config)
 }
 
 /// Resolve every `vault:` reference against the vault beside the
@@ -268,8 +436,9 @@ pub(crate) fn settings_read(path: &Path) -> Result<atomos_settings::Settings> {
 }
 
 /// The configuration a command reads: `named`, or -- where nothing is named
-/// -- the one `*.atomos.yaml` in the working directory (Q-222). None there,
-/// or several, is said with what was found, and the command asks for a name.
+/// -- the project's file in the working directory, or else the one
+/// `*.atomos.yaml` there (Q-222). None there, or several, is said with what
+/// was found, and the command asks for a name.
 ///
 /// # Errors
 ///
@@ -278,6 +447,12 @@ pub(crate) fn settings_read(path: &Path) -> Result<atomos_settings::Settings> {
 pub(crate) fn found(named: Option<&Path>) -> Result<PathBuf> {
     if let Some(named) = named {
         return Ok(named.to_owned());
+    }
+    // A project's directory: its file, which its vault is kept beside and
+    // which is rendered.
+    let project = Path::new(atomos_config::project::FILE);
+    if project.is_file() {
+        return Ok(project.to_owned());
     }
     let mut here: Vec<PathBuf> = std::fs::read_dir(".")
         .context("reading the working directory for its configuration")?

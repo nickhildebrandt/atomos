@@ -242,3 +242,78 @@ fn a_project_is_held_to_its_own_rules() {
     assert_eq!(read().machines[1].file(), "server.atomos.yaml");
     assert_eq!(read().machines[0].file(), "gw.atomos.yaml");
 }
+
+#[test]
+fn a_refusal_of_the_assembled_machine_names_the_file_each_line_is_in() {
+    // The run handed out holds the address the router derives: both lines
+    // are the project's, and the refusal says so.
+    let source = PROJECT.replacen(
+        "dhcp: 192.168.10.100-192.168.10.200",
+        "dhcp: 192.168.10.1-192.168.10.200",
+        1,
+    );
+    let project = project::read("atomos.project.yaml", &source).expect("reads");
+    let entry = &project.machines[0];
+    let gw = project::machine("gw.atomos.yaml", ROUTER, entry).expect("read");
+    let Err(ConfigError::Contradiction(contradiction)) =
+        project::assemble(&project, "atomos.project.yaml", entry, gw, "gw.atomos.yaml")
+    else {
+        panic!("a run holding the router's address");
+    };
+    assert_eq!(contradiction.path, "atomos.project.yaml");
+    assert!(
+        contradiction
+            .related
+            .iter()
+            .all(|anchor| !anchor.field.contains("gw.atomos.yaml")),
+        "{contradiction}"
+    );
+    // A machine's written address is its file's, beside the project's run.
+    let gw = project::machine(
+        "gw.atomos.yaml",
+        &ROUTER.replacen(
+            "    role: provider\n",
+            "    role: provider\n    address: 192.168.10.1\n",
+            1,
+        ),
+        entry,
+    )
+    .expect("read");
+    let Err(ConfigError::Contradiction(contradiction)) =
+        project::assemble(&project, "atomos.project.yaml", entry, gw, "gw.atomos.yaml")
+    else {
+        panic!("a run holding the router's address");
+    };
+    assert!(
+        contradiction
+            .related
+            .iter()
+            .any(|anchor| anchor.field.starts_with("gw.atomos.yaml: ")),
+        "{contradiction}"
+    );
+}
+
+#[test]
+fn a_network_s_own_fields_are_checked_where_the_project_declares_them() {
+    for (from, to, field) in [
+        ("subdomain: lan", "subdomain: Lan", "networks.subdomain"),
+        (
+            "dhcp: 192.168.10.100-192.168.10.200",
+            "dhcp: 192.168.10.100-192.168.11.200",
+            "networks.dhcp",
+        ),
+        (
+            "dhcp: 192.168.10.100-192.168.10.200",
+            "dhcp: 192.168.10.200-192.168.10.100",
+            "networks.dhcp.range",
+        ),
+    ] {
+        let source = PROJECT.replacen(from, to, 1);
+        let Err(ConfigError::Invalid(invalid)) = project::read("atomos.project.yaml", &source)
+        else {
+            panic!("{to}: refused");
+        };
+        assert_eq!(invalid.field, field, "{to}");
+        assert_eq!(invalid.path, "atomos.project.yaml", "{to}");
+    }
+}

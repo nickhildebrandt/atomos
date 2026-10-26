@@ -582,7 +582,11 @@ pub(crate) fn validate_vlan(path: &str, vlan: &Spanned<u16>) -> Result<(), Confi
 }
 
 /// A single DNS label: letters, digits and hyphens, not at the ends.
-fn validate_label(path: &str, label: &Spanned<String>, field: &str) -> Result<(), ConfigError> {
+pub(crate) fn validate_label(
+    path: &str,
+    label: &Spanned<String>,
+    field: &str,
+) -> Result<(), ConfigError> {
     let value = &label.value;
     let ok = !value.is_empty()
         && value.len() <= 63
@@ -609,7 +613,7 @@ fn validate_label(path: &str, label: &Spanned<String>, field: &str) -> Result<()
 }
 
 /// `first-last`, both IPv4 addresses without a prefix length.
-fn validate_range(path: &str, range: &Spanned<String>) -> Result<(), ConfigError> {
+pub(crate) fn validate_range(path: &str, range: &Spanned<String>) -> Result<(), ConfigError> {
     if parse_range(&range.value).is_some() {
         return Ok(());
     }
@@ -628,7 +632,7 @@ fn validate_range(path: &str, range: &Spanned<String>) -> Result<(), ConfigError
 
 /// 1 to 32 octets, and printable: an SSID with a control character in it is
 /// not something anybody typed on purpose.
-fn validate_ssid(path: &str, ssid: &Spanned<String>) -> Result<(), ConfigError> {
+pub(crate) fn validate_ssid(path: &str, ssid: &Spanned<String>) -> Result<(), ConfigError> {
     let value = &ssid.value;
     let ok = !value.is_empty() && value.len() <= 32 && !value.chars().any(char::is_control);
     if ok {

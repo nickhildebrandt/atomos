@@ -17,11 +17,23 @@ standard output. Two options are the same on every command — `--verbose` for
 everything that is logged, `--yes` for a run with nobody there — and are
 described [at the end](#how-it-speaks).
 
+**A project is read machine by machine** (round 15,
+[projects](planning/projects.md)): in a directory with an
+`atomos.project.yaml`, `atomos validate`, `atomos build` and `atomos test`
+read every machine of it, one after another, each assembled from the
+project and its own file -- or the one named, `atomos build gw` -- and a
+directory or the project's file may be named instead. Its vault is
+`atomos.project.vault` beside the project's file, and what a build makes is
+kept in `atomos.project.keys/<machine>/`, a directory per machine: two
+machines are two identities. `--output` names one machine's files, and is
+refused where several are built.
+
 **The configuration may be left out** wherever a command takes one (Q-222):
-it is then the one `*.atomos.yaml` in the working directory. None there, or
-several, is said with what was found, and the command asks for a name --
-`atomos validate`, `atomos build`, `atomos test`, and every `atomos vault`
-verb, whose entry then comes first: `atomos vault set pppoe-isp`.
+it is then the project's file in the working directory, or else the one
+`*.atomos.yaml` there. None there, or several, is said with what was found,
+and the command asks for a name -- `atomos validate`, `atomos build`, `atomos
+test`, `atomos render`, and every `atomos vault` verb, whose entry then
+comes first: `atomos vault set pppoe-isp`.
 
 ## `atomos init [directory]`
 

@@ -271,6 +271,15 @@ impl Project {
             if let Some(vlan) = &network.vlan {
                 crate::schema::networks::validate_vlan(path, vlan)?;
             }
+            if let Some(subdomain) = &network.subdomain {
+                crate::schema::networks::validate_label(path, subdomain, "networks.subdomain")?;
+            }
+            if let Some(wlan) = &network.wlan {
+                crate::schema::networks::validate_ssid(path, &wlan.ssid)?;
+            }
+            if let Some(dhcp) = &network.dhcp {
+                crate::schema::networks::validate_range(path, dhcp)?;
+            }
             if let Some(range) = &network.range {
                 let fine = crate::schema::networks::parse_cidr(&range.value).is_some_and(
                     |(octets, prefix)| {
@@ -291,6 +300,29 @@ impl Project {
                         format!("{:?}", range.value),
                         "a machine's own address on it is the machine's to say, beside the \
                          network it is on",
+                    ));
+                }
+            }
+            if let (Some(dhcp), Some(range)) = (&network.dhcp, &network.range)
+                && let (Some((octets, prefix)), Some((first, last))) = (
+                    crate::schema::networks::parse_cidr(&range.value),
+                    crate::schema::networks::parse_range(&dhcp.value),
+                )
+            {
+                let mask = crate::schema::networks::mask(prefix);
+                let base = u32::from_be_bytes(octets);
+                let inside = |address: u32| address & mask == base;
+                if !inside(first) || !inside(last) || first == base || last == base | !mask {
+                    return Err(refused(
+                        path,
+                        at(dhcp),
+                        "networks.dhcp",
+                        (
+                            "addresses handed out that are not the network's",
+                            "a run of host addresses inside the network's range",
+                        ),
+                        format!("{:?} in {}", dhcp.value, range.value),
+                        "every address handed out is one a host on the network can hold",
                     ));
                 }
             }
@@ -524,8 +556,15 @@ pub fn assemble(
     let site = project.site_of(project_path, entry)?;
     let many = entry.instances.value == Instances::Many;
     let mut networks = Vec::with_capacity(machine.networks.len());
+    // An address no machine wrote is its network's range's: the project's.
+    let mut derived = Vec::new();
     for attachment in machine.networks {
-        networks.push(network(project, path, attachment, many)?);
+        let written = attachment.address.is_some();
+        let network = network(project, path, attachment, many)?;
+        if !written {
+            derived.push((at(&network.address), "networks.address"));
+        }
+        networks.push(network);
     }
     let mut system = machine.system.unwrap_or_default();
     system.timezone = Some(site.timezone.clone());
@@ -565,8 +604,108 @@ pub fn assemble(
         outputs: machine.outputs,
         machine: machine.machine,
     };
-    config.validate(path)?;
+    let mut owned = from_the_project(&config);
+    owned.extend(derived);
+    config
+        .validate(path)
+        .map_err(|error| attributed(error, (project_path, path), &owned))?;
     Ok(config)
+}
+
+/// Where the assembled configuration's values from the project file were
+/// written there, and the field each is: what a refusal of them is said of.
+fn from_the_project(config: &Config) -> Vec<(Location, &'static str)> {
+    let mut owned: Vec<(Location, &'static str)> = Vec::new();
+    if let Some(domain) = &config.domain {
+        owned.push((at(domain), "domain"));
+    }
+    if let Some(system) = &config.system {
+        owned.extend(
+            system
+                .timezone
+                .as_ref()
+                .map(|zone| (at(zone), "system.timezone")),
+        );
+        owned.extend(
+            system
+                .country
+                .as_ref()
+                .map(|country| (at(country), "system.country")),
+        );
+    }
+    for network in &config.networks {
+        owned.extend(
+            network
+                .vlan
+                .as_ref()
+                .map(|vlan| (at(vlan), "networks.vlan")),
+        );
+        owned.extend(
+            network
+                .public
+                .as_ref()
+                .map(|public| (at(public), "networks.public")),
+        );
+        owned.extend(
+            network
+                .subdomain
+                .as_ref()
+                .map(|subdomain| (at(subdomain), "networks.subdomain")),
+        );
+        owned.extend(
+            network
+                .dhcp
+                .as_ref()
+                .map(|dhcp| (at(&dhcp.range), "networks.dhcp.range")),
+        );
+        owned.extend(
+            network
+                .clients
+                .as_ref()
+                .map(|clients| (at(clients), "networks.clients")),
+        );
+        if let Some(wlan) = &network.wlan {
+            owned.push((at(&wlan.ssid), "networks.wlan.ssid"));
+            owned.push((at(&wlan.passphrase), "networks.wlan.passphrase"));
+        }
+    }
+    owned
+}
+
+/// A refusal of the assembled configuration, said of the file each of its
+/// lines is in: a value the project gave is the project file's line.
+fn attributed(
+    error: ConfigError,
+    (project, machine): (&str, &str),
+    owned: &[(Location, &str)],
+) -> ConfigError {
+    let ours = |location: Location, field: &str| {
+        owned
+            .iter()
+            .any(|(at, owned)| *at == location && field.starts_with(owned))
+    };
+    match error {
+        ConfigError::Invalid(mut invalid) if ours(invalid.location, &invalid.field) => {
+            project.clone_into(&mut invalid.path);
+            ConfigError::Invalid(invalid)
+        }
+        ConfigError::Contradiction(mut contradiction) => {
+            let primary = ours(contradiction.primary.location, &contradiction.primary.field);
+            let (own, other) = if primary {
+                (project, machine)
+            } else {
+                (machine, project)
+            };
+            own.clone_into(&mut contradiction.path);
+            for anchor in &mut contradiction.related {
+                if ours(anchor.location, &anchor.field) != primary {
+                    anchor.field = format!("{other}: {}", anchor.field);
+                }
+            }
+            ConfigError::Contradiction(contradiction)
+        }
+        other => other,
+    }
 }
 
 /// One network as the machine is on it: the project's network, and the

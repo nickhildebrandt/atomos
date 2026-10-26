@@ -3,28 +3,26 @@
 //! `atomos validate`: whether a configuration would build, here and now,
 //! without building anything.
 
-use std::path::Path;
-
 use anyhow::{Context as _, Result};
 use atomos_config::{advisories, expectations};
 use atomos_output::{Output, Summary};
 
-use crate::reading::{self, Reading};
+use crate::reading::{self, Place, Reading};
 
 /// Check a configuration, and say what it is and what a build of it would do.
 pub(crate) fn validate(
-    path: &Path,
+    place: &Place,
     show_expectations: bool,
     show_plan: bool,
     output: &Output,
 ) -> Result<()> {
-    let route = output.route(format!("Validate {}", path.display()));
+    let route = output.route(format!("Validate {}", place.file().display()));
     let reading = Reading::on(&route);
     let gathering = route.add("Gather the files and values the build reads");
     let deriving = route.add("Derive build plan");
     route.plan();
 
-    let (display, mut read) = reading::checked(path, &route, &reading)?;
+    let (display, mut read) = reading::checked(place, &route, &reading)?;
     // What the configuration binds itself is bound here as the build binds it,
     // so that its claims and its plan are the build's; what it leaves is the
     // installer's or a settings file's, which validating has neither of.
@@ -40,7 +38,7 @@ pub(crate) fn validate(
     // build cannot read is found by reading it, the way the build will, and a
     // "valid" above that error would be the one line a script looks for.
     let registry = atomos_modules::registry().context("building the module registry")?;
-    let sources = crate::sources_beside(path);
+    let sources = crate::sources_beside(place.file());
     // Against no material: validating makes no key, because a command that
     // reads a configuration should not leave a private key on the disk. A
     // generated key is therefore absent from this plan and present in the
@@ -106,7 +104,7 @@ pub(crate) fn validate(
     }
     output.summary(&summary);
 
-    read.noted(path, output);
+    read.noted(place.home(), output);
     crate::reading::warned(output, &read.warnings());
     // Never an error, and never silent: whether a resolver answers depends on
     // the network the target will be on, and the build machine is somewhere

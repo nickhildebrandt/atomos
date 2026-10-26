@@ -208,7 +208,11 @@ struct Shadow {
 /// What this machine lacks to start one, an image that cannot be read or
 /// wired, a machine that does not start or answer -- and, once everything
 /// was asked, a claim that does not hold.
-pub(crate) fn test(path: &Path, asked: &Asked<'_>, output: &Output) -> Result<()> {
+pub(crate) fn test(
+    place: &crate::reading::Place,
+    asked: &Asked<'_>,
+    output: &Output,
+) -> Result<()> {
     let missing = qemu::missing();
     if !missing.is_empty() {
         bail!(
@@ -216,12 +220,16 @@ pub(crate) fn test(path: &Path, asked: &Asked<'_>, output: &Output) -> Result<()
             missing.join("\n  ")
         );
     }
+    let path = match place {
+        crate::reading::Place::File(path) => path.as_path(),
+        crate::reading::Place::Machine { .. } => return built_then_tested(place, asked, output),
+    };
     let mut start = Vec::with_capacity(LOOKED_AT);
     std::fs::File::open(path)
         .and_then(|file| file.take(LOOKED_AT as u64).read_to_end(&mut start))
         .with_context(|| format!("reading {}", path.display()))?;
     if a_configuration(&start) {
-        return built_then_tested(path, asked, output);
+        return built_then_tested(place, asked, output);
     }
     let carried = carried(path)?;
     let handed = [artefact(carried.image.format)];
@@ -257,7 +265,12 @@ fn a_configuration(start: &[u8]) -> bool {
 /// into the run's own directory in the cache rather than beside it, then
 /// tested. Removed with the run's other files once the test passed; kept
 /// with them, for a second look, when it did not.
-fn built_then_tested(path: &Path, asked: &Asked<'_>, output: &Output) -> Result<()> {
+fn built_then_tested(
+    place: &crate::reading::Place,
+    asked: &Asked<'_>,
+    output: &Output,
+) -> Result<()> {
+    let path = place.home();
     // Refused rather than ignored: the vault a configuration's image carries
     // is the one beside it, which its build reads.
     if asked.vault.is_some() {
@@ -269,11 +282,7 @@ fn built_then_tested(path: &Path, asked: &Asked<'_>, output: &Output) -> Result<
         );
     }
     let beside = crate::vault::beside(path);
-    let keys = asked
-        .building
-        .keys
-        .cloned()
-        .unwrap_or_else(|| crate::material::beside(path));
+    let keys = asked.building.keys.cloned().unwrap_or_else(|| place.keys());
     let asked = &Asked {
         vault: Some(&beside),
         building: Where {
@@ -285,7 +294,7 @@ fn built_then_tested(path: &Path, asked: &Asked<'_>, output: &Output) -> Result<
     let run = workspace(&crate::cache_root(asked.building.cache)?)?;
     let named = run.join("image");
     let made = crate::build::build(
-        path,
+        place,
         &Where {
             output: Some(&named),
             ..asked.building
@@ -1883,7 +1892,7 @@ fn prober(
     }
     let named = at.join("prober");
     let made = crate::build::build(
-        &config,
+        &crate::reading::Place::File(config.clone()),
         &Where {
             output: Some(&named),
             init: asked.building.init,

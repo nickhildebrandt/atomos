@@ -429,12 +429,12 @@ fn run(cli: &Cli, output: &Output) -> Result<()> {
             config,
             expectations,
             plan,
-        } => validate::validate(
-            &reading::found(config.as_deref())?,
-            *expectations,
-            *plan,
-            output,
-        ),
+        } => {
+            for place in reading::places(config.as_deref())? {
+                validate::validate(&place, *expectations, *plan, output)?;
+            }
+            Ok(())
+        }
         Command::Render { config } => render(&reading::found(config.as_deref())?),
         Command::WriteImage {
             source,
@@ -454,27 +454,40 @@ fn run(cli: &Cli, output: &Output) -> Result<()> {
             leave_out,
             keyring,
             dyndns,
-        } => build_and_test(
-            &reading::found(config.as_deref())?,
-            &Where {
-                output: named.as_ref(),
-                init: init.as_ref(),
-                keyring: keyring.as_ref(),
-                dyndns: dyndns.as_ref(),
-                cache: cache.as_ref(),
-                keys: keys.as_ref(),
-                settings: settings.as_ref(),
-            },
-            *fresh,
-            if *for_a_test {
-                Wanted::ATest(testd.as_ref())
-            } else {
-                Wanted::WhatShips
-            },
-            (report.as_ref(), leave_out),
-            &vault::Asking::new(cli.yes),
-            output,
-        ),
+        } => {
+            let places = reading::places(config.as_deref())?;
+            if places.len() > 1 && named.is_some() {
+                anyhow::bail!(
+                    "--output names one machine's files, and this builds {} of them: name the \
+                     machine, or leave --output out and each is named after itself",
+                    places.len()
+                );
+            }
+            for place in &places {
+                build_and_test(
+                    place,
+                    &Where {
+                        output: named.as_ref(),
+                        init: init.as_ref(),
+                        keyring: keyring.as_ref(),
+                        dyndns: dyndns.as_ref(),
+                        cache: cache.as_ref(),
+                        keys: keys.as_ref(),
+                        settings: settings.as_ref(),
+                    },
+                    *fresh,
+                    if *for_a_test {
+                        Wanted::ATest(testd.as_ref())
+                    } else {
+                        Wanted::WhatShips
+                    },
+                    (report.as_ref(), leave_out),
+                    &vault::Asking::new(cli.yes),
+                    output,
+                )?;
+            }
+            Ok(())
+        }
         Command::Test(arguments) => test(arguments, cli.yes, output),
         Command::Completions { shell } => {
             completions(*shell);
@@ -537,7 +550,7 @@ fn secrets(what: &Secrets, yes: bool, output: &Output) -> Result<()> {
 /// warning of the build at the end of everything the command says, after the
 /// test, whether it passed or not.
 fn build_and_test(
-    config: &Path,
+    place: &reading::Place,
     asked: &Where<'_>,
     fresh: bool,
     wanted: Wanted<'_>,
@@ -545,21 +558,11 @@ fn build_and_test(
     asking: &vault::Asking,
     output: &Output,
 ) -> Result<()> {
-    let made = build::build(
-        config,
-        asked,
-        fresh,
-        wanted,
-        output,
-        build::Afterwards::Told,
-    )?;
+    let made = build::build(place, asked, fresh, wanted, output, build::Afterwards::Told)?;
     // The keys directory the build kept its material in, beside the
     // configuration where nothing names another: the instance's root there is
     // what the test asks the sites of the internal CA's by (Q-198).
-    let keys = asked
-        .keys
-        .cloned()
-        .unwrap_or_else(|| material::beside(config));
+    let keys = asked.keys.cloned().unwrap_or_else(|| place.keys());
     let tested = match wanted {
         Wanted::ATest(testd) => testing::after_a_build(
             made.first.as_deref(),
@@ -569,7 +572,7 @@ fn build_and_test(
                 testd,
                 report,
                 // The vault the build carried, beside the configuration.
-                vault: Some(&vault::beside(config)),
+                vault: Some(&vault::beside(place.home())),
                 asking,
                 breaking: false,
                 left_out,
@@ -608,29 +611,32 @@ fn test(arguments: &TestArguments, yes: bool, output: &Output) -> Result<()> {
         settings,
         peer,
     } = arguments;
-    testing::test(
-        &reading::found(file.as_deref())?,
-        &testing::Asked {
-            memory: *memory,
-            testd: testd.as_ref(),
-            report: report.as_ref(),
-            vault: vault.as_deref(),
-            asking: &vault::Asking::new(yes),
-            breaking: *breaking,
-            left_out: leave_out,
-            borrowed: peer,
-            building: Where {
-                output: None,
-                init: init.as_ref(),
-                keyring: keyring.as_ref(),
-                dyndns: dyndns.as_ref(),
-                cache: cache.as_ref(),
-                keys: keys.as_ref(),
-                settings: settings.as_ref(),
+    for place in reading::places(file.as_deref())? {
+        testing::test(
+            &place,
+            &testing::Asked {
+                memory: *memory,
+                testd: testd.as_ref(),
+                report: report.as_ref(),
+                vault: vault.as_deref(),
+                asking: &vault::Asking::new(yes),
+                breaking: *breaking,
+                left_out: leave_out,
+                borrowed: peer,
+                building: Where {
+                    output: None,
+                    init: init.as_ref(),
+                    keyring: keyring.as_ref(),
+                    dyndns: dyndns.as_ref(),
+                    cache: cache.as_ref(),
+                    keys: keys.as_ref(),
+                    settings: settings.as_ref(),
+                },
             },
-        },
-        output,
-    )
+            output,
+        )?;
+    }
+    Ok(())
 }
 
 /// Print the rendered configuration, and nothing else, so it can be piped.
