@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! `atomos init`: a project's first configuration (Q-223) -- named after the
-//! directory, every block but the name commented out, the vault beside it
-//! under a passphrase strong enough to be committed, the keys directory, and
-//! the lines `.gitignore` needs so that neither the keys nor the project's
-//! cache are.
+//! `atomos init`: a project (Q-223, round 15) -- its file, named after the
+//! directory, with one site and one machine, and that machine's file, every
+//! block commented out; the project's vault beside it under a passphrase
+//! strong enough to be committed, the keys directory, and the lines
+//! `.gitignore` needs so that neither the keys nor the project's cache are.
+//! A single machine is a project of one: a second joins without anything of
+//! the first rewritten.
 //!
 //! The vault is committed, not ignored: it is sealed, and whoever builds the
 //! project needs it. The keys directory holds private halves in the clear,
@@ -15,7 +17,7 @@ use std::path::{Path, PathBuf};
 use anyhow::{Context as _, Result};
 use atomos_output::{Output, Summary};
 
-/// Make a project's first configuration in `directory`.
+/// Make a project in `directory`.
 ///
 /// # Errors
 ///
@@ -28,7 +30,7 @@ pub(crate) fn init(directory: &Path, asking: &crate::vault::Asking, output: &Out
         .with_context(|| format!("reading {}", directory.display()))?
         .filter_map(Result::ok)
         .filter_map(|entry| entry.file_name().into_string().ok())
-        .filter(|name| name.ends_with(".atomos.yaml"))
+        .filter(|name| name.ends_with(".atomos.yaml") || name == atomos_config::project::FILE)
         .collect();
     if !held.is_empty() {
         anyhow::bail!(
@@ -38,17 +40,21 @@ pub(crate) fn init(directory: &Path, asking: &crate::vault::Asking, output: &Out
         );
     }
     let name = named(&absolute)?;
-    let configuration = directory.join(format!("{name}.atomos.yaml"));
-    std::fs::write(&configuration, template(&name))
-        .with_context(|| format!("writing {}", configuration.display()))?;
+    let project = directory.join(atomos_config::project::FILE);
+    let machine = directory.join(format!("{name}.atomos.yaml"));
+    std::fs::write(&project, project_file(&name))
+        .with_context(|| format!("writing {}", project.display()))?;
+    std::fs::write(&machine, machine_file(&name))
+        .with_context(|| format!("writing {}", machine.display()))?;
     // The vault, its passphrase asked for and held to what a committed vault
-    // needs; the configuration taken back out where it cannot be made, so
-    // that init can be run again.
-    if let Err(error) = crate::vault::create(&configuration, asking, output) {
-        let _ = std::fs::remove_file(&configuration);
+    // needs; the files taken back out where it cannot be made, so that init
+    // can be run again.
+    if let Err(error) = crate::vault::create(&project, asking, output) {
+        let _ = std::fs::remove_file(&project);
+        let _ = std::fs::remove_file(&machine);
         return Err(error);
     }
-    let keys = crate::material::beside(&configuration);
+    let keys = crate::material::beside(&project);
     keys_directory(&keys)?;
     let ignored = ignored(
         directory,
@@ -56,10 +62,11 @@ pub(crate) fn init(directory: &Path, asking: &crate::vault::Asking, output: &Out
     )?;
 
     let mut summary = Summary::new("Project made");
-    summary.row(["Configuration", &configuration.display().to_string()]);
+    summary.row(["Project", &project.display().to_string()]);
+    summary.row(["Machine", &machine.display().to_string()]);
     summary.row([
         "Vault",
-        &crate::vault::beside(&configuration).display().to_string(),
+        &crate::vault::beside(&project).display().to_string(),
     ]);
     summary.row(["Keys", &keys.display().to_string()]);
     summary.row([
@@ -80,22 +87,24 @@ pub(crate) fn init(directory: &Path, asking: &crate::vault::Asking, output: &Out
     Ok(())
 }
 
-/// The build's name, from the directory's: its letters and digits, in lower
-/// case -- what a build name and a hostname both take.
+/// The project's name, and its machine's, from the directory's: its letters,
+/// digits and hyphens, in lower case -- a name by the rules', which a host
+/// name takes.
 fn named(directory: &Path) -> Result<String> {
     let name: String = directory
         .file_name()
         .and_then(|name| name.to_str())
         .unwrap_or_default()
         .chars()
-        .filter(char::is_ascii_alphanumeric)
+        .filter(|character| character.is_ascii_alphanumeric() || *character == '-')
         .map(|character| character.to_ascii_lowercase())
         .take(63)
         .collect();
-    if name.is_empty() || !name.starts_with(|first: char| first.is_ascii_lowercase()) {
+    let name = name.trim_end_matches('-').to_owned();
+    if !atomos_config::schema::units::is_name(&name, atomos_config::schema::units::NAME) {
         anyhow::bail!(
-            "{} gives no name a build can have -- letters and digits, a letter first: run init \
-             in a directory named for the machine",
+            "{} gives no name a project can have -- letters, digits and hyphens, a letter \
+             first: run init in a directory named for the project",
             directory.display()
         );
     }
@@ -153,47 +162,77 @@ fn ignored(directory: &Path, lines: &[String]) -> Result<Vec<String>> {
     Ok(added)
 }
 
-/// The configuration `atomos init` writes for `name`: the name, and every
-/// other block commented out, as the schema's page writes it.
-fn template(name: &str) -> String {
+/// The project file `atomos init` writes for `name`: one site, one machine.
+fn project_file(name: &str) -> String {
     format!(
-        "# {name} -- made by `atomos init`. Every block below the name is commented out:\n\
-         # take the `#` off one to say what this machine is. `atomos validate` checks\n\
-         # what is written; the blocks are in docs/schema/README.md.\n\
+        "# {name} -- made by `atomos init`: what the project's machines share. The\n\
+         # rules every block follows are in docs/schema/rules.md, the project in\n\
+         # docs/planning/projects.md.\n\
          \n\
          name: {name}\n\
+         \n\
+         # The one name the machines answer to, inside and out.\n\
+         # domain: example.com\n\
+         \n\
+         # Where the machines are; a machine's clock is its site's.\n\
+         sites:\n\
+         \x20 - name: {name}\n\
+         \x20   timezone: UTC\n\
+         \n\
+         # Every network, once: a machine says only that it is on one.\n\
+         # networks:\n\
+         #   - name: uplink\n\
+         #     public: true\n\
+         #   - name: office\n\
+         #     range: 192.168.10.0/24\n\
+         #     vlan: 10\n\
+         \n\
+         # Every machine: one of its own, or `instances: many` for a class of\n\
+         # devices alike. Its file is <name>.atomos.yaml beside this one.\n\
+         machines:\n\
+         \x20 - name: {name}\n\
+         \x20   instances: one\n\
+         \n\
+         # The secrets the blocks name as vault:<entry> are in atomos.project.vault\n\
+         # beside this file -- `atomos vault set <entry>` puts one in.\n"
+    )
+}
+
+/// The machine's file `atomos init` writes: every block commented out, as
+/// the schema's page writes it.
+fn machine_file(name: &str) -> String {
+    format!(
+        "# {name} -- one machine of the project. Every block is commented out: take the\n\
+         # `#` off one to say what this machine is. `atomos validate` checks what is\n\
+         # written; the blocks are in docs/schema/README.md.\n\
          \n\
          # How the image reaches its machine: installation, network_boot or vm.\n\
          # target: installation\n\
          \n\
          # system:\n\
-         #   timezone: Europe/Berlin\n\
          #   keyboard: de\n\
          #   locale: de_DE.UTF-8\n\
          \n\
+         # The project's networks this machine is on, and what it is on each.\n\
          # networks:\n\
          #   - name: uplink\n\
          #     role: consumer\n\
          #     address: dhcp\n\
-         #     public: true\n\
          #   - name: office\n\
          #     role: provider\n\
-         #     vlan: 10\n\
-         #     address: 192.168.10.1/24\n\
          \n\
          # dns:\n\
          #   upstream: [9.9.9.9, 149.112.112.112]\n\
          \n\
          # users:\n\
          #   - name: ada\n\
-         #     ssh_keys:\n\
-         #       - ssh-ed25519 AAAA... ada@laptop\n\
          \n\
          # ssh:\n\
          #   reachable_from: [office]\n\
          #   users:\n\
          #     - name: ada\n\
-         #       keys: declared\n\
+         #       keys:\n\
+         #         - ssh-ed25519 AAAA... ada@laptop\n\
          \n\
          # packages:\n\
          #   - htop\n\
@@ -206,9 +245,7 @@ fn template(name: &str) -> String {
          #     port: 8080\n\
          #     reachable_from: [office]\n\
          \n\
-         # The secrets the blocks name as vault:<entry> are in {name}.atomos.vault\n\
-         # beside this file -- `atomos vault set <entry>` puts one in. How the machine\n\
-         # opens it at boot:\n\
+         # How the machine opens the project's secrets it is given, at boot:\n\
          # vault:\n\
          #   unlock: passphrase\n"
     )
@@ -216,14 +253,18 @@ fn template(name: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{named, template};
+    use super::{machine_file, named, project_file};
     use std::path::Path;
 
     #[test]
-    fn a_name_is_made_of_the_directory_s_letters_and_digits() {
+    fn a_name_is_made_of_the_directory_s_letters_digits_and_hyphens() {
         assert_eq!(
             named(Path::new("/home/ada/Office-Gateway_2")).ok(),
-            Some("officegateway2".to_owned())
+            Some("office-gateway2".to_owned())
+        );
+        assert_eq!(
+            named(Path::new("/home/ada/gateway-")).ok(),
+            Some("gateway".to_owned())
         );
         assert!(
             named(Path::new("/home/ada/2fast")).is_err(),
@@ -234,11 +275,24 @@ mod tests {
     }
 
     #[test]
-    fn what_init_writes_is_a_configuration_that_builds() {
-        // The name, and every other block a comment: a minimal, hardened
-        // Debian that boots to a console.
-        let written = template("office");
-        let config = atomos_config::parse("office.atomos.yaml", &written).expect("it parses");
+    fn what_init_writes_is_a_project_that_builds() {
+        // One site, one machine, every block of the machine a comment: a
+        // minimal, hardened Debian that boots to a console.
+        let project = atomos_config::project::read("atomos.project.yaml", &project_file("office"))
+            .expect("the project reads");
+        let entry = &project.machines[0];
+        assert_eq!(entry.file(), "office.atomos.yaml");
+        let machine =
+            atomos_config::project::machine("office.atomos.yaml", &machine_file("office"), entry)
+                .expect("the machine reads");
+        let config = atomos_config::project::assemble(
+            &project,
+            "atomos.project.yaml",
+            entry,
+            machine,
+            "office.atomos.yaml",
+        )
+        .expect("it assembles");
         assert_eq!(config.name.value, "office");
         assert!(config.apps.is_empty() && config.networks.is_empty());
     }

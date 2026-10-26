@@ -46,26 +46,27 @@ fn run(at: &Path, arguments: &[&str], typed: &[&str]) -> (bool, String) {
 const PHRASE: &str = "a passphrase for the new project";
 
 #[test]
-fn a_project_s_first_configuration_validates_and_its_secrets_stay_out_of_git() {
+fn a_project_made_by_init_validates_and_its_secrets_stay_out_of_git() {
     let at = project("Office-GW");
     std::fs::write(at.join(".gitignore"), "target/").expect("one there already");
     let (ok, said) = run(&at, &["init"], &[PHRASE, PHRASE]);
     assert!(ok, "{said}");
-    // Named after the directory, as a build name and a hostname both take it.
-    let configuration = at.join("officegw.atomos.yaml");
-    assert!(configuration.is_file(), "{said}");
+    // A project, and its one machine named after the directory, as a name
+    // and a host name both take it.
+    assert!(at.join("atomos.project.yaml").is_file(), "{said}");
+    assert!(at.join("office-gw.atomos.yaml").is_file(), "{said}");
     let mode = |path: &Path| std::fs::metadata(path).expect("there").permissions().mode() & 0o777;
-    assert_eq!(mode(&at.join("officegw.atomos.vault")), 0o600);
-    assert_eq!(mode(&at.join("officegw.atomos.keys")), 0o700);
+    assert_eq!(mode(&at.join("atomos.project.vault")), 0o600);
+    assert_eq!(mode(&at.join("atomos.project.keys")), 0o700);
     assert_eq!(
         std::fs::read_to_string(at.join(".gitignore")).expect("there"),
         "target/\n# The private halves of the keys atomos makes, and what a build makes again.\n\
-         /officegw.atomos.keys/\n/.atomos/\n",
+         /atomos.project.keys/\n/.atomos/\n",
         "the keys and the project's cache, and not the vault, which is committed"
     );
-    // What it wrote is a configuration, taken from the directory as it is.
+    // What it wrote is a project, taken from the directory as it is.
     let (ok, said) = run(&at, &["validate"], &[]);
-    assert!(ok && said.contains("officegw"), "{said}");
+    assert!(ok && said.contains("office-gw.atomos.yaml"), "{said}");
     // A second init where there is one is refused.
     let (ok, said) = run(&at, &["init"], &[PHRASE, PHRASE]);
     assert!(
