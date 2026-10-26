@@ -16,10 +16,10 @@ thiserror = "2.0.20"
 # found by pkg-config (decision 0039). Default features off: the ones we drop
 # pull in a threading runtime and a legacy-format decoder that nothing here
 # asks for.
-zstd = { version = "0.13.3", default-features = false, features = ["pkg-config"] }
+zstd = { version = "0.14.3", default-features = false, features = ["pkg-config"] }
 
 [lints]
 workspace = true
 
 [dev-dependencies]
-zstd = { version = "0.13.3", default-features = false, features = ["pkg-config"] }
+zstd = { version = "0.14.3", default-features = false, features = ["pkg-config"] }
