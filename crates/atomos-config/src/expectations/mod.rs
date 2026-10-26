@@ -34,6 +34,7 @@ mod neighbours;
 mod networks;
 mod packages;
 mod postgres;
+mod reaches;
 mod sites;
 mod ssh;
 mod storage;
@@ -985,6 +986,7 @@ pub fn derive(config: &Config) -> Vec<Expectation> {
     out.extend(networks::derive(config));
     out.extend(neighbours::derive(config));
     out.extend(trust::derive(config));
+    out.extend(reaches::derive(config));
     out.extend(dns::derive(config));
     out.extend(time::derive(config));
     out.extend(drivers::derive(

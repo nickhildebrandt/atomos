@@ -24,7 +24,7 @@ use crate::schema::{
 
 mod introduce;
 
-pub use introduce::{Neighbour, Trust};
+pub use introduce::{Neighbour, Reached, Trust};
 
 /// The project file's name, one in a project's directory.
 pub const FILE: &str = "atomos.project.yaml";
@@ -651,6 +651,7 @@ pub fn assemble(
         machine: machine.machine,
         from_the_project: Vec::new(),
         trust: None,
+        reaches: Vec::new(),
     };
     if many {
         nothing_of_one_in_a_class(path, &config)?;

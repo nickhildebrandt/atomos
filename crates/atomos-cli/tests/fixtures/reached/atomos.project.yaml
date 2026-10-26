@@ -1,0 +1,25 @@
+# A desk that reaches a site of the router's: the router serves `wiki` with a
+# certificate of the instance's own CA, reachable from the network it runs;
+# the desk, on that network, trusts the instance's root -- and reaches the
+# site by its name, which the router's resolver answers, with a certificate
+# it verifies, the router booted beside it in its test
+# (docs/planning/the-project-test-world.md).
+
+name: reached
+domain: lab.example.com
+
+sites:
+  - name: lab
+    timezone: UTC
+
+networks:
+  - name: lan
+    range: 192.168.35.0/24
+    vlan: 35
+    dhcp: 192.168.35.100-192.168.35.200
+
+machines:
+  - name: router
+    instances: one
+  - name: desk
+    instances: one

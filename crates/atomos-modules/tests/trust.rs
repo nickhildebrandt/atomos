@@ -123,3 +123,153 @@ fn update_ca_certificates_puts_the_root_the_module_writes_in_the_bundle_its_clai
     assert!(mended, "not mended: {said}");
     let _ = std::fs::remove_dir_all(&at);
 }
+
+#[test]
+#[ignore = "an oracle: needs openssl, dnsmasq and unshare, and the mechanism stage runs it"]
+fn a_site_of_the_instance_s_root_is_reached_by_its_name_as_its_claim_asks() {
+    use atomos_config::expectations::{Breaker, Check, derive};
+
+    let at = std::env::temp_dir().join(format!("atomos-reaches-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&at);
+    std::fs::create_dir_all(at.join("certs")).expect("a directory");
+    let site = "wiki.office.example.com";
+    issued(&at, site);
+    std::fs::copy(at.join("root.crt"), at.join("certs/ca-certificates.crt")).expect("a bundle");
+    // The site's name answered as a provider's resolver answers it, and the
+    // hosts file the machine's own: localhost alone.
+    std::fs::write(at.join("hosts"), "127.0.0.1 localhost\n").expect("written");
+    std::fs::write(at.join("resolv.conf"), "nameserver 127.0.0.1\n").expect("written");
+
+    // The desk of a project whose file server serves the site, the root
+    // trusted: its claim, as the derivation makes it.
+    let mut desk = base::neighbouring_router();
+    desk.trust.as_mut().expect("trusted").root =
+        Some(std::fs::read_to_string(at.join("root.crt")).expect("the root"));
+    let claim = derive(&desk)
+        .into_iter()
+        .find(|claim| claim.id == format!("sites:reaches/{site}"))
+        .expect("the router reaches the wiki");
+    let Check::CommandSucceeds { argv } = &claim.check else {
+        panic!("a command: {:?}", claim.check);
+    };
+    let Breaker::Commands { breaks, mends } = &claim.breaker else {
+        panic!("broken by commands: {:?}", claim.breaker);
+    };
+    let asked = argv
+        .iter()
+        .map(|word| format!("'{}'", word.replace('\'', "'\\''")))
+        .collect::<Vec<_>>()
+        .join(" ");
+    let held = |status: &str| {
+        format!("if {asked}; then echo {status}=held; else echo {status}=failed; fi")
+    };
+    // dnsmasq told no user and no group to become: in a namespace of its
+    // own it is root already, and the kernel refuses it the groups it would
+    // otherwise drop to.
+    let script = format!(
+        "mount --bind {at}/certs /etc/ssl/certs && mount --bind {at}/hosts /etc/hosts && \
+         mount --bind {at}/resolv.conf /etc/resolv.conf && \
+         mount -t tmpfs tmpfs /run && ip link set lo up && \
+         (/usr/sbin/dnsmasq --keep-in-foreground --conf-file=/dev/null --no-resolv --no-hosts \
+         --listen-address=127.0.0.1 --bind-interfaces --pid-file= --user= --group= \
+         --address=/{site}/127.0.0.1 >/dev/null 2>&1 &) && \
+         (openssl s_server -accept 443 -cert {at}/site.crt -key {at}/site.key -www -quiet \
+         >/dev/null 2>&1 &) && sleep 1 && {} && {breaks} && {} ; {mends} && {}",
+        held("before"),
+        held("broken"),
+        held("mended"),
+        at = at.display(),
+    );
+    let out = std::process::Command::new("unshare")
+        .args([
+            "--user",
+            "--map-root-user",
+            "--mount",
+            "--net",
+            "--pid",
+            "--fork",
+            "--kill-child",
+            "--mount-proc",
+            "sh",
+            "-c",
+        ])
+        .arg(format!("PATH=/usr/sbin:/usr/bin:/sbin:/bin; {script}"))
+        .output()
+        .expect("unshare runs");
+    let said = String::from_utf8_lossy(&out.stdout);
+    let _ = std::fs::remove_dir_all(&at);
+    assert!(
+        said.contains("before=held")
+            && said.contains("broken=failed")
+            && said.contains("mended=held"),
+        "{said}{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+}
+
+/// The instance's root in `at`, and a server's certificate it issued for
+/// `site` -- as the keyring issues Caddy's: `root.crt`, `site.crt` and
+/// `site.key`.
+fn issued(at: &std::path::Path, site: &str) {
+    let openssl = |arguments: &[&str]| {
+        let made = std::process::Command::new("openssl")
+            .args(arguments)
+            .current_dir(at)
+            .output()
+            .expect("openssl runs");
+        assert!(
+            made.status.success(),
+            "{}",
+            String::from_utf8_lossy(&made.stderr)
+        );
+    };
+    openssl(&[
+        "req",
+        "-x509",
+        "-newkey",
+        "ec",
+        "-pkeyopt",
+        "ec_paramgen_curve:P-384",
+        "-nodes",
+        "-keyout",
+        "root.key",
+        "-out",
+        "root.crt",
+        "-subj",
+        "/CN=office root",
+        "-days",
+        "30",
+    ]);
+    openssl(&[
+        "req",
+        "-newkey",
+        "ec",
+        "-pkeyopt",
+        "ec_paramgen_curve:P-256",
+        "-nodes",
+        "-keyout",
+        "site.key",
+        "-out",
+        "site.csr",
+        "-subj",
+        &format!("/CN={site}"),
+    ]);
+    std::fs::write(at.join("site.ext"), format!("subjectAltName=DNS:{site}\n")).expect("written");
+    openssl(&[
+        "x509",
+        "-req",
+        "-in",
+        "site.csr",
+        "-CA",
+        "root.crt",
+        "-CAkey",
+        "root.key",
+        "-CAcreateserial",
+        "-out",
+        "site.crt",
+        "-days",
+        "30",
+        "-extfile",
+        "site.ext",
+    ]);
+}

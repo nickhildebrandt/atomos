@@ -2136,6 +2136,9 @@ stage_mechanism() {
         # The instance's root, put in the bundle by Debian's own program in a
         # namespace of its own, and asked as its claim asks (round 15).
         "atomos-modules:/usr/sbin/update-ca-certificates openssl unshare:update_ca_certificates_puts"
+        # And a site it issued for, reached by its name from a machine that
+        # trusts it, as the claim between two machines asks (round 15).
+        "atomos-modules:/usr/sbin/dnsmasq openssl unshare:a_site_of_the_instance_s_root_is_reached"
         # What a machine's vault holds, asked as its claims ask it of a vault
         # this build's own code wrote, broken and mended (round 15).
         "atomos-cli:grep sed cut tr:the_claims_of_what_a_machine_s_vault_holds"

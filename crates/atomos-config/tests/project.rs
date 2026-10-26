@@ -972,3 +972,70 @@ fn a_machine_s_way_out_is_derived_where_there_is_one_and_said_where_there_are_se
         assert!(refused.remedy.contains(why), "{desk}: {}", refused.remedy);
     }
 }
+
+#[test]
+fn every_machine_on_a_site_s_network_reaches_it_where_the_root_is_trusted() {
+    let mut machines = office(&[
+        ("gw", ROUTER),
+        ("files", SERVER),
+        ("desk", DESK),
+        ("kiosk", KIOSK),
+    ])
+    .expect("the office assembles");
+    // Every machine on `lan` but the server itself: the router, the desk,
+    // and the class's devices.
+    let reaching: Vec<(&str, Vec<&str>)> = machines
+        .iter()
+        .map(|machine| {
+            (
+                machine.name.value.as_str(),
+                machine
+                    .reaches
+                    .iter()
+                    .map(|reached| reached.site.as_str())
+                    .collect(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        reaching,
+        [
+            ("gw", vec!["wiki.office.example.com"]),
+            ("files", vec![]),
+            ("desk", vec!["wiki.office.example.com"]),
+            ("kiosk", vec!["wiki.office.example.com"]),
+        ]
+    );
+    assert_eq!(machines[2].reaches[0].machine, "files");
+    assert_eq!(machines[2].reaches[0].entered.line, 17);
+
+    // Asked only where the root is there to trust.
+    let reaches = |config: &atomos_config::Config| -> Vec<String> {
+        atomos_config::expectations::derive(config)
+            .into_iter()
+            .filter(|claim| claim.id.starts_with("sites:reaches/"))
+            .map(|claim| claim.id)
+            .collect()
+    };
+    let desk = &mut machines[2];
+    assert_eq!(reaches(desk), Vec::<String>::new());
+    desk.trust.as_mut().expect("trusted").root =
+        Some("-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----\n".to_owned());
+    assert_eq!(reaches(desk), ["sites:reaches/wiki.office.example.com"]);
+    let claim = atomos_config::expectations::derive(desk)
+        .into_iter()
+        .find(|claim| claim.id.starts_with("sites:reaches/"))
+        .expect("the claim");
+    assert_eq!(
+        (
+            claim.origin.file(),
+            claim.origin.field.as_str(),
+            claim.origin.line
+        ),
+        (
+            "atomos.project.yaml: ".to_owned(),
+            "machines.name",
+            Some(17)
+        )
+    );
+}

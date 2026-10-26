@@ -48,6 +48,20 @@ pub struct Trust {
     pub root: Option<String>,
 }
 
+/// A site of another machine of the project this machine reaches (round
+/// 15, the project's test world, step 4): served with a certificate of the
+/// internal CA, and reachable from a network this machine is on.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Reached {
+    /// Its name: the site's under the instance's domain.
+    pub site: String,
+    /// The machine that serves it.
+    pub machine: String,
+    /// Where that machine is entered in the project file: what the claim
+    /// is derived from.
+    pub entered: Location,
+}
+
 impl Trust {
     /// Where the root is put, as Debian's `ca-certificates` takes a local
     /// authority from.
@@ -116,7 +130,48 @@ pub(super) fn introduce(
     }
     ways_out(machines)?;
     trusted(machines);
+    reached(machines);
     Ok(())
+}
+
+/// Each machine told the sites of the project's other single machines it
+/// reaches: of the internal CA, and reachable from a network it is on.
+fn reached(machines: &mut [(&Entry, String, Config)]) {
+    let mut told: Vec<(usize, Reached)> = Vec::new();
+    for (index, (_, _, client)) in machines.iter().enumerate() {
+        for (other, (entry, _, server)) in machines.iter().enumerate() {
+            if other == index || entry.instances.value != Instances::One {
+                continue;
+            }
+            let Some(domain) = &server.domain else {
+                continue;
+            };
+            for served in server.served() {
+                let on_it = served.reachable_from.iter().any(|from| {
+                    client
+                        .networks
+                        .iter()
+                        .any(|network| network.name.value == from.value)
+                });
+                if served.site()
+                    && served.certificate() == crate::schema::Certificate::Internal
+                    && on_it
+                {
+                    told.push((
+                        index,
+                        Reached {
+                            site: served.site_name(&domain.value),
+                            machine: server.name.value.clone(),
+                            entered: at(&entry.name),
+                        },
+                    ));
+                }
+            }
+        }
+    }
+    for (index, reached) in told {
+        machines[index].2.reaches.push(reached);
+    }
 }
 
 /// Each machine's way out (Q-272): a public network it is on; else the one

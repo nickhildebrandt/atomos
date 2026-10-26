@@ -663,7 +663,16 @@ fn test(arguments: &TestArguments, yes: bool, output: &Output) -> Result<()> {
             .iter()
             .all(|place| matches!(place, reading::Place::Machine { .. }))
     {
-        return testing::project(&places, &asked, output);
+        return testing::project(&places, None, &asked, output);
+    }
+    // One machine of a project of several: tested as the project's test
+    // tests it, with the others booted beside it -- what it is to reach of
+    // them is there to be reached.
+    if let [reading::Place::Machine { project, name, .. }] = places.as_slice() {
+        let every = reading::places(Some(project))?;
+        if every.len() > 1 {
+            return testing::project(&every, Some(name), &asked, output);
+        }
     }
     for place in &places {
         let named = match place {

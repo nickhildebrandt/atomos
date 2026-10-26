@@ -257,6 +257,11 @@ pub struct Config<N = Network> {
     /// the project is assembled ([`crate::project::assemble_every`]).
     #[serde(skip)]
     pub trust: Option<crate::project::Trust>,
+
+    /// The sites of the project's other machines this one reaches: never in
+    /// a file, derived as the project is assembled.
+    #[serde(skip)]
+    pub reaches: Vec<crate::project::Reached>,
 }
 
 impl Config {

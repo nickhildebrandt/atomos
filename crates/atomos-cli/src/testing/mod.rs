@@ -450,7 +450,9 @@ fn built_then_tested(
 /// `atomos test <project>`: every machine of the project built once, then
 /// each tested with the others booted beside it on the segments they share
 /// (docs/planning/the-project-test-world.md) -- the builds kept until the
-/// last test is done, as each is booted again beside the next.
+/// last test is done, as each is booted again beside the next. With
+/// `under_test`, that machine alone is tested, the others built to be booted
+/// beside it.
 ///
 /// # Errors
 ///
@@ -458,6 +460,7 @@ fn built_then_tested(
 /// failed or not, and the first failure said.
 pub(crate) fn project(
     places: &[crate::reading::Place],
+    under_test: Option<&str>,
     asked: &Asked<'_>,
     output: &Output,
 ) -> Result<()> {
@@ -476,7 +479,10 @@ pub(crate) fn project(
         built.push((name.as_str(), built_for_a_test(place, asked, output)?));
     }
     let mut failed = None;
-    for (index, (name, under_test)) in built.iter().enumerate() {
+    for (index, (name, machine)) in built.iter().enumerate() {
+        if under_test.is_some_and(|only| only != *name) {
+            continue;
+        }
         let neighbours = built
             .iter()
             .enumerate()
@@ -484,7 +490,7 @@ pub(crate) fn project(
             .map(|(_, (name, other))| other.beside(name))
             .collect::<Result<Vec<_>>>()?;
         let run = workspace(&crate::cache_root(asked.building.cache)?)?;
-        if let Err(error) = under_test.tested(&run, (&neighbours, Some(name)), asked, output) {
+        if let Err(error) = machine.tested(&run, (&neighbours, Some(name)), asked, output) {
             output.note(&format!("{name}: {error:#}"));
             failed.get_or_insert(error);
         }
@@ -492,11 +498,11 @@ pub(crate) fn project(
     if let Some(error) = failed {
         return Err(error);
     }
-    for (_, under_test) in &built {
-        std::fs::remove_dir_all(&under_test.run).with_context(|| {
+    for (_, done) in &built {
+        std::fs::remove_dir_all(&done.run).with_context(|| {
             format!(
                 "removing {}, which the test is done with",
-                under_test.run.display()
+                done.run.display()
             )
         })?;
     }

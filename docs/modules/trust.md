@@ -70,6 +70,39 @@ project's file server serves its wiki with a certificate of the internal CA,
 built with a root in its keys directory, and requires both claims to hold;
 the breaking run breaks and mends `trust:root_trusted`.
 
+### Reaching the others' sites
+
+What the trust is for, asked between machines
+([the project's test world](../planning/the-project-test-world.md)): a
+machine of a project reaches each site of another single machine served with
+a certificate of the internal CA and reachable from a network it is on -- by
+its name, which the network's provider answers, through the firewalls, with
+a certificate it verifies. Derived from the project's entry of the machine
+that serves the site, on each machine that reaches it, and made only where
+the root was there to give: without it no certificate of the internal CA
+verifies, and that is the warning
+[`instance-root-not-made`](../warnings/instance-root-not-made.md), not a
+claim that fails. A machine does not reach its own sites by this claim:
+those are [`sites:serves`](caddy.md#tests)'.
+
+| Claim | Level | What is asked | What it proves |
+| --- | --- | --- | --- |
+| `sites:reaches/<site>` | L4 | OpenSSL's client, which every image has beside the authorities, connects to the site by its name on 443 and verifies the chain against `/etc/ssl/certs/ca-certificates.crt`, the name included | The site is there for the machine as a desk asks for it: named, routed, let through, trusted. Broken by pointing the name at TEST-NET-1 on the first line of `/etc/hosts`, written in place; mended by taking the line out |
+
+**Oracle.** `a_site_of_the_instance_s_root_is_reached_by_its_name_as_its_claim_asks`
+(`crates/atomos-modules/tests/trust.rs`): a root and a site's certificate
+OpenSSL made, the site served by `openssl s_server` and its name answered by
+dnsmasq, in user, mount, network and PID namespaces of the test's own; the
+claim's own command holds, broken by the claim's own breaker it fails,
+mended it holds again.
+
+**Scenario.** `a_desk_reaches_the_router_s_site_by_its_name_trusting_the_instance_s_root`
+(`crates/atomos-cli/tests/qemu.rs`): the desk of the `reached` fixture,
+tested by its file, with the router booted beside it -- its vault opened by
+its hypervisor, its wiki served with the certificate the keyring issued --
+holds `sites:reaches/wiki.lab.example.com`. A machine booted alone, without
+the others, cannot make the claim true: the flagship's boot excuses it.
+
 ## Pitfalls
 
 **A root made after the build is not in the image.** The root is read when

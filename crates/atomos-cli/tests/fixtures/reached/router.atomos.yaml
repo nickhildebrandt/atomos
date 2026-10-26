@@ -1,0 +1,34 @@
+# The machine that runs `lan` and serves a site on it: the wiki, by Caddy,
+# with a certificate the keyring issues from the instance's CA at every
+# boot -- its intermediate in the vault the hypervisor opens.
+
+target: vm
+
+networks:
+  - name: lan
+    role: provider
+    port: "52:54:00:00:35:01"
+    tagged: false
+
+# A machine that serves a network says where it asks about names it does
+# not serve, though nothing here reaches them.
+dns:
+  upstream: [9.9.9.9, 149.112.112.112]
+
+packages:
+  - busybox
+
+apps:
+  - name: wiki
+    description: The lab's wiki
+    command: [/usr/bin/busybox, httpd, -f, -p, "8080", -h, /srv]
+    isolated: false
+    port: 8080
+    reachable_from: [lan]
+
+vault:
+  unlock: hypervisor
+
+acknowledge:
+  - warning: internal-certificate
+    because: every machine of the project trusts the instance's root

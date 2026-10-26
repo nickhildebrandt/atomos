@@ -778,6 +778,12 @@ is, under its own file's name; the builds are kept until the last test is
 done, and a failure of one does not keep the others from being tested.
 Machines on a bond, and a network dialed through a provider another machine
 of the project is on too, are not booted together yet.
+
+One machine of such a project -- `atomos test desk`, or the file that
+describes it -- is tested alone, and the others are built and booted beside
+it as in the project's test: what it reaches of them, a site of another
+machine's by its name and its certificate (`sites:reaches/<site>`), is there
+to be reached.
 Which of the two a file is, is what it is: a configuration is text, and every
 image has a zero in its first bytes.
 

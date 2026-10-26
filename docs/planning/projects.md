@@ -346,8 +346,9 @@ Machines boot as many at once as memory and cores allow (rule 3.3).
 How it is built, in order -- the switch on each segment, the segments of a
 project, the boot, the claims between machines, classes:
 [the project's test world](the-project-test-world.md). Built so far: the
-switch, the segments, and each machine's test with the project's other
-machines booted beside it on the networks they share.
+switch, the segments, each machine's test with the project's other
+machines booted beside it on the networks they share -- one machine's
+test too -- and of the claims between machines, the site reached.
 
 ## How it is built
 
@@ -415,7 +416,9 @@ the CA's root: the command that reads the project binds the root from
 module puts it in the bundle every client reads. A root not made yet is the
 warning `instance-root-not-made`, and an image that trusts nothing of the
 instance's. Booted: the office gateway, built with a root, holds both its
-claims, and breaks and mends them.
+claims, and breaks and mends them. And every machine on a network such a
+site is reachable from, another's, claims to reach it by its name
+(`sites:reaches/<site>`, [trust](../modules/trust.md#reaching-the-others-sites)).
 
 ### What is a whole configuration, internally
 

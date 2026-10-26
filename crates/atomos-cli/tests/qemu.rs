@@ -687,6 +687,12 @@ const NOT_BUILT_YET: &[(&str, &str)] = &[
         "time:synchronised",
         "and so does following a time server, which only a network reaches",
     ),
+    // Of its project, it is booted alone: what it reaches of the others is
+    // asked in the project's test, which boots them beside it.
+    (
+        "sites:reaches/",
+        "and so does reaching the file server's wiki, which is not booted beside it",
+    ),
 ];
 
 /// Every claim the configuration produced, answered on the machine itself.
@@ -4361,4 +4367,60 @@ fn a_desk_keeps_its_clock_through_the_router_it_goes_out_by() {
         1,
         "the desk's way out, the router's network:\n{said}"
     );
+}
+
+/// A desk that reaches a site the router serves with a certificate of the
+/// instance's own CA (round 15, docs/planning/the-project-test-world.md).
+const REACHED: &str = "tests/fixtures/reached";
+
+#[test]
+fn a_desk_reaches_the_router_s_site_by_its_name_trusting_the_instance_s_root() {
+    // The claims between machines: one machine of a project tested -- the
+    // desk, named by its file -- and the other booted beside it, as the
+    // project's test boots it. The router opens its vault, the keyring
+    // issues Caddy the wiki's certificate from the instance's CA, and the
+    // router's resolver answers the wiki's name on the network it runs; the
+    // desk, which trusts the root its build was given, connects to the wiki
+    // by that name and verifies the certificate it is shown.
+    let at = workspace("atomos-test-reached");
+    let project = at.join("reached");
+    std::fs::create_dir_all(&project).expect("a directory for the project");
+    for file in [
+        "atomos.project.yaml",
+        "router.atomos.yaml",
+        "desk.atomos.yaml",
+    ] {
+        std::fs::copy(Path::new(REACHED).join(file), project.join(file)).expect("the fixture");
+    }
+    let vault = project.as_os_str();
+    atomos_typed(
+        &["vault".as_ref(), "init".as_ref(), vault],
+        &[PASSPHRASE, PASSPHRASE],
+    );
+    atomos_typed(&["vault".as_ref(), "ca".as_ref(), vault], &[PASSPHRASE]);
+    // The project's passphrase asked once, for both builds.
+    let (said, passed) = atomos_test_told(
+        &project.join("desk.atomos.yaml"),
+        &at,
+        &["--yes"],
+        &[PASSPHRASE],
+    );
+    assert!(passed, "the claims did not all hold:\n{said}");
+    assert_eq!(
+        said.matches("Test passed").count(),
+        1,
+        "the desk's alone:\n{said}"
+    );
+    assert_eq!(
+        said.matches("\u{2713} sites:reaches/wiki.lab.example.com [")
+            .count(),
+        1,
+        "the desk reached the router's wiki:\n{said}"
+    );
+    for claim in ["trust:root_installed", "trust:root_trusted"] {
+        assert!(
+            said.contains(&format!("\u{2713} {claim} [")),
+            "{claim}:\n{said}"
+        );
+    }
 }

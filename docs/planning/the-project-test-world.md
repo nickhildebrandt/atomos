@@ -79,6 +79,17 @@ with what each machine says, until a segment can be told its ports' modes.
    machine on the network it is reachable from; the clock followed; the
    desk's way out through the router -- derived as one machine's claims are,
    asked on the machine that makes them.
+   The site reached is built: `sites:reaches/<site>` on every machine on a
+   network another single machine's site of the internal CA is reachable
+   from, where it trusts the instance's root -- OpenSSL's client connects by
+   the name and verifies the chain against the bundle
+   ([trust](../modules/trust.md#reaching-the-others-sites)); the `reached`
+   fixture's desk holds it, the router booted beside it
+   (`a_desk_reaches_the_router_s_site_by_its_name_trusting_the_instance_s_root`).
+   And `atomos test` of one machine of a project of several -- named, or by
+   its file -- tests that one alone, with the others built and booted beside
+   it, so that what it is to reach of them is there. A machine booted
+   without its project, as the flagship's boot is, excuses the claim.
 5. **Classes**: a sample of two devices of a class, the second the one that
    shows two devices of one class in each other's way.
 
