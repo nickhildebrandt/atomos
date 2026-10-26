@@ -974,6 +974,34 @@ fn a_machine_s_way_out_is_derived_where_there_is_one_and_said_where_there_are_se
 }
 
 #[test]
+fn a_machine_on_two_of_a_router_s_networks_asks_its_name_of_it_once() {
+    // dnsmasq gives a name to one lease, the last asked for: the desk's name
+    // is answered with its address on whichever of the two that is.
+    let machines = routed(
+        "networks:\n  - name: lan\n    role: consumer\n    address: dhcp\n    way_out: true\n  \
+         - name: guests\n    role: consumer\n    address: dhcp\n",
+    )
+    .expect("assembles");
+    let named: Vec<(String, String)> = atomos_config::expectations::derive(&machines[1])
+        .into_iter()
+        .filter(|claim| claim.id.starts_with("networks:named/"))
+        .map(|claim| {
+            let atomos_config::expectations::Check::CommandSucceeds { argv } = claim.check else {
+                panic!("a command: {:?}", claim.check);
+            };
+            (claim.id, argv.last().cloned().unwrap_or_default())
+        })
+        .collect();
+    assert_eq!(named.len(), 1, "{named:?}");
+    assert_eq!(named[0].0, "networks:named/lan");
+    assert!(
+        named[0].1.contains("echo 'nameserver 192.168.10.1' > ")
+            && named[0].1.contains("for d in 'lan' 'guests';"),
+        "{named:?}"
+    );
+}
+
+#[test]
 fn a_machine_asks_its_own_name_of_the_network_another_runs() {
     let machines = office(&[
         ("gw", ROUTER),
@@ -1032,7 +1060,7 @@ fn a_machine_asks_its_own_name_of_the_network_another_runs() {
     assert!(
         asked.contains("echo 'nameserver 192.168.10.1' > ")
             && asked.contains("ahostsv4 'desk.office.example.com'")
-            && asked.contains("show dev 'lan'"),
+            && asked.contains("for d in 'lan';"),
         "{argv:?}"
     );
 }

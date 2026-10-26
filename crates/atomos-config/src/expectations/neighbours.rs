@@ -79,8 +79,10 @@ fn answered(config: &Config) -> Vec<Expectation> {
 /// the claims of two networks may be asked at once.
 const ASKED: &str = "/run/atomos-named-$$.conf";
 
-/// This machine's own name, on each network another machine of its project
-/// runs: answered there with its address on it.
+/// This machine's own name, asked of each machine of its project that runs
+/// a network it is on: answered with its address on one of them -- on a
+/// machine on several, that of the lease it asked for last, as dnsmasq gives
+/// a name to one lease.
 fn named(config: &Config) -> Vec<Expectation> {
     let name = match &config.domain {
         Some(domain) => format!("{}.{}", config.hostname_or_default(), domain.value),
@@ -93,6 +95,10 @@ fn named(config: &Config) -> Vec<Expectation> {
         .filter_map(|network| Some((network, network.named_by.as_ref()?)))
         .map(|(network, runs)| {
             let on = &network.name.value;
+            let devices: Vec<String> = std::iter::once(on)
+                .chain(&runs.also)
+                .map(|device| format!("'{device}'"))
+                .collect();
             // From the project's entry of the machine that runs the
             // network, which answers it.
             let mut origin = Origin::declared("machines.name", runs.entered.line);
@@ -105,8 +111,8 @@ fn named(config: &Config) -> Vec<Expectation> {
                 // which names the machine too, and past the resolvers of
                 // its other networks, which answer it with its address
                 // there -- told it in a mount namespace of the check's own.
-                // Any address answered that is the machine's on the
-                // network's device.
+                // Any address answered that is the machine's on one of the
+                // networks that machine runs.
                 check: Check::CommandSucceeds {
                     argv: vec![
                         "unshare".to_owned(),
@@ -116,9 +122,11 @@ fn named(config: &Config) -> Vec<Expectation> {
                         format!(
                             "echo 'nameserver {resolver}' > {ASKED} && mount --bind {ASKED} \
                              /etc/resolv.conf && rm {ASKED} && for a in $(getent -s dns \
-                             ahostsv4 '{name}' | cut -d' ' -f1 | sort -u); do ip -4 -o address \
-                             show dev '{on}' | grep -qF \" inet $a/\" && exit 0; done; exit 1",
+                             ahostsv4 '{name}' | cut -d' ' -f1 | sort -u); do for d in {devices}; \
+                             do ip -4 -o address show dev \"$d\" | grep -qF \" inet $a/\" && exit \
+                             0; done; done; exit 1",
                             resolver = runs.resolver,
+                            devices = devices.join(" "),
                         ),
                     ],
                 },

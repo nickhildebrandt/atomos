@@ -93,9 +93,11 @@ with what each machine says, until a segment can be told its ports' modes.
    The name is built too: `networks:named/<network>` on every single
    machine on a network another machine of the project runs -- its name
    asked of that network's resolver alone, the router's address there, and
-   answered with an address the machine has on the network: written, or
-   the lease only the machine knows
-   ([dnsmasq](../modules/dnsmasq.md#tests)). The clock followed waits for
+   answered with an address the machine has there: written, or the lease
+   only the machine knows ([dnsmasq](../modules/dnsmasq.md#tests)). Once
+   per router: dnsmasq gives a name to one lease, the last asked for, and a
+   machine on two of its networks is answered on whichever that is -- which
+   the wired client showed, its two leases coming in either order. The clock followed waits for
    the network's own time server over NTS (round 15's V3, Q-243): until a
    router serves NTS, a desk keeps its time from the servers its file
    names, through the router, which the `behind` project holds.

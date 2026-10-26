@@ -73,6 +73,11 @@ pub struct NamedBy {
     /// Where it is entered in the project file: what the claim is derived
     /// from.
     pub entered: Location,
+    /// The other networks it runs that this machine is on: told on the first
+    /// of them alone, as dnsmasq gives a name to one lease -- the last
+    /// asked for -- and answers it with that lease's address, on whichever
+    /// of them.
+    pub also: Vec<String>,
 }
 
 impl Trust {
@@ -139,16 +144,23 @@ pub(super) fn introduce(
             // Each told in turn who answers its name there.
             let address = &network.address.value;
             let resolver = address.split('/').next().unwrap_or(address);
-            named.extend(neighbours.iter().map(|(other, _)| {
-                (
-                    *other,
-                    on.to_owned(),
-                    NamedBy {
-                        resolver: resolver.to_owned(),
-                        entered: at(&runs.name),
-                    },
-                )
-            }));
+            for (other, _) in &neighbours {
+                match named
+                    .iter_mut()
+                    .find(|(told, _, by)| *told == *other && by.entered == at(&runs.name))
+                {
+                    Some((_, _, by)) => by.also.push(on.to_owned()),
+                    None => named.push((
+                        *other,
+                        on.to_owned(),
+                        NamedBy {
+                            resolver: resolver.to_owned(),
+                            entered: at(&runs.name),
+                            also: Vec::new(),
+                        },
+                    )),
+                }
+            }
             if !neighbours.is_empty() {
                 told.push((
                     index,
