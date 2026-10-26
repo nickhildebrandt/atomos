@@ -107,6 +107,12 @@ fn ready(
 ) -> Result<Ready> {
     let reading = Reading::on(route);
     let (display, mut read) = reading::checked(place, route, &reading)?;
+    // The instance's root, from where the build keeps the rest of the keys
+    // when it is told, or beside the project.
+    reading::trusting(
+        &mut read.config,
+        &asked.keys.cloned().unwrap_or_else(|| place.shared_keys()),
+    )?;
     // What the operator already has, before anything is built: a second image
     // of one machine is an update, and an update that rotates the identity
     // every client trusts is an update that breaks them all (§13). Made

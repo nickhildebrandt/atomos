@@ -214,6 +214,14 @@ Every one is resolved before anything is built.
 A class's host name is made by the installer: the class's name and a part of
 the machine's id.
 
+Built so far: a class's address is DHCP's, and a fixed one is refused; a class
+provides no network; it is not among the machines a provider answers by name;
+and a class's file is refused a site with a certificate of the internal CA --
+issuing one needs the CA's key, which is on the one machine that issues -- and
+a `dyndns` block, one name kept by whichever device asked last. A site with
+`certificate: public`, and an app on a port of its own, every device may
+serve.
+
 ## Vaults
 
 - **The project's vault**, `atomos.project.vault`, beside the project file on the build
@@ -347,6 +355,15 @@ machine with an address of its own is claimed, asked from the network. A name
 a network would answer for two things is refused, naming both lines. The
 office example is a project of two machines for this: the gateway answers the
 file server and its wiki.
+
+**Trust.** Where a single machine serves a site with a certificate of the
+internal CA, every machine of the project -- a class's devices too -- trusts
+the CA's root: the command that reads the project binds the root from
+`atomos.project.keys/ca-root.crt` (or `--keys`), and the [trust](../modules/trust.md)
+module puts it in the bundle every client reads. A root not made yet is the
+warning `instance-root-not-made`, and an image that trusts nothing of the
+instance's. Booted: the office gateway, built with a root, holds both its
+claims, and breaks and mends them.
 
 ### What is a whole configuration, internally
 

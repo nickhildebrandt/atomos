@@ -156,6 +156,42 @@ fn a_router_answers_the_other_machines_of_its_project() {
 }
 
 #[test]
+fn a_machine_of_a_project_trusts_the_instance_s_root() {
+    // The router of a project whose file server serves a site of the
+    // internal CA, with the root `atomos vault ca` made bound to it.
+    let mut gw = base::neighbouring_router();
+    gw.trust
+        .as_mut()
+        .expect("the wiki is of the internal CA")
+        .root =
+        Some("-----BEGIN CERTIFICATE-----\nMIIBroot\n-----END CERTIFICATE-----\n".to_owned());
+    let built = built_assembled(gw);
+    built.golden("trust", "trust/root");
+    // And the bundle made again with it, by Debian's own program.
+    assert!(
+        built
+            .asked
+            .iter()
+            .any(|command| command == &["/usr/sbin/update-ca-certificates"]),
+        "{:?}",
+        built.asked
+    );
+    assert!(built.installs("ca-certificates"));
+}
+
+#[test]
+fn a_machine_whose_root_is_not_made_trusts_nothing_of_the_instance_s() {
+    let built = built_assembled(base::neighbouring_router());
+    assert_eq!(built.written_by("trust"), "");
+    assert!(
+        !built
+            .asked
+            .iter()
+            .any(|command| command == &["/usr/sbin/update-ca-certificates"])
+    );
+}
+
+#[test]
 fn the_kiosk() {
     built_example("lobby/kiosk.atomos.yaml").golden("kiosk", "kiosk/example");
 }

@@ -32,6 +32,32 @@ pub struct Neighbour {
     pub entered: Location,
 }
 
+/// What every machine of a project trusts of its own (round 15): the internal
+/// CA's root, where a machine of the project serves a site with a certificate
+/// of it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Trust {
+    /// The sites it is trusted for, each with the machine that serves it.
+    pub for_sites: Vec<(String, String)>,
+    /// Where the first machine serving one is entered in the project file:
+    /// what the trust is derived from.
+    pub entered: Location,
+    /// The root's certificate as `atomos vault ca` made it, bound by the
+    /// command that reads the project from beside it: none where it is not
+    /// made yet.
+    pub root: Option<String>,
+}
+
+impl Trust {
+    /// Where the root is put, as Debian's `ca-certificates` takes a local
+    /// authority from.
+    pub const FILE: &'static str = "/usr/local/share/ca-certificates/atomos-instance.crt";
+
+    /// The bundle every client reads the authorities from, which
+    /// `update-ca-certificates` makes.
+    pub const BUNDLE: &'static str = "/etc/ssl/certs/ca-certificates.crt";
+}
+
 impl Neighbour {
     /// Its address on the network, where it has one of its own.
     #[must_use]
@@ -88,7 +114,48 @@ pub(super) fn introduce(
     for (index, attached, neighbours) in told {
         machines[index].2.networks[attached].neighbours = neighbours;
     }
+    trusted(machines);
     Ok(())
+}
+
+/// Every machine told to trust the internal CA's root, where a single machine
+/// of the project serves a site with a certificate of it: a class among them,
+/// whose devices reach the sites as every machine does.
+fn trusted(machines: &mut [(&Entry, String, Config)]) {
+    let issuing: Vec<(Location, String, String)> = machines
+        .iter()
+        .filter(|(entry, _, _)| entry.instances.value == Instances::One)
+        .flat_map(|(entry, _, machine)| {
+            machine
+                .served()
+                .into_iter()
+                .filter(|served| {
+                    served.site() && served.certificate() == crate::schema::Certificate::Internal
+                })
+                .map(|served| {
+                    (
+                        at(&entry.name),
+                        machine.name.value.clone(),
+                        served.name.value.clone(),
+                    )
+                })
+                .collect::<Vec<_>>()
+        })
+        .collect();
+    let Some((entered, ..)) = issuing.first() else {
+        return;
+    };
+    let trust = Trust {
+        entered: *entered,
+        for_sites: issuing
+            .iter()
+            .map(|(_, machine, site)| (machine.clone(), site.clone()))
+            .collect(),
+        root: None,
+    };
+    for (_, _, machine) in machines.iter_mut() {
+        machine.trust = Some(trust.clone());
+    }
 }
 
 /// `machine` as the provider of `network` answers it, where it is on it.

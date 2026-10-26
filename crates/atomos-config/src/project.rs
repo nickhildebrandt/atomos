@@ -24,7 +24,7 @@ use crate::schema::{
 
 mod introduce;
 
-pub use introduce::Neighbour;
+pub use introduce::{Neighbour, Trust};
 
 /// The project file's name, one in a project's directory.
 pub const FILE: &str = "atomos.project.yaml";
@@ -612,7 +612,11 @@ pub fn assemble(
         outputs: machine.outputs,
         machine: machine.machine,
         from_the_project: Vec::new(),
+        trust: None,
     };
+    if many {
+        nothing_of_one_in_a_class(path, &config)?;
+    }
     let mut owned = from_the_project(&config);
     owned.extend(derived);
     config
@@ -635,6 +639,49 @@ pub struct FromTheProject {
     pub field: &'static str,
     /// The field it is written as in the project file.
     pub written: &'static str,
+}
+
+/// What only a single machine may say, refused in a class's file (round 15,
+/// a single machine or a class, rules 1 and 4): every device of a class is
+/// the same image, so what it holds, every device holds.
+///
+/// - A site with a certificate of the internal CA: issuing one needs the
+///   CA's key in the machine's vault, and the CA's key is on the one machine
+///   that issues, not on any number of them.
+/// - The instance's domain kept pointing at the machine: one name, kept by
+///   whichever device asked last.
+fn nothing_of_one_in_a_class(path: &str, config: &Config) -> Result<(), ConfigError> {
+    if let Some(site) = config.served().into_iter().find(|served| {
+        served.site() && served.certificate() == crate::schema::Certificate::Internal
+    }) {
+        return Err(refused(
+            path,
+            at(site.name),
+            &site.field("name"),
+            (
+                "a site of the internal CA on a class",
+                "a single machine that serves it, or `certificate: public`",
+            ),
+            format!("{:?}", site.name.value),
+            "issuing its certificate needs the CA's key in the machine's vault, and the CA's key \
+             is on the one machine that issues -- not on every device of a class",
+        ));
+    }
+    if let Some(dyndns) = &config.dyndns {
+        return Err(refused(
+            path,
+            at(&dyndns.protocol),
+            "dyndns",
+            (
+                "the instance's domain kept by a class",
+                "a single machine that keeps it",
+            ),
+            "a dyndns block".to_owned(),
+            "one name points at one machine: kept by every device of a class, it points at \
+             whichever asked last",
+        ));
+    }
+    Ok(())
 }
 
 /// Where the assembled configuration's values from the project file were

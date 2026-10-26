@@ -132,6 +132,10 @@ entries! {
     /// has to be told to trust (Q-202).
     INTERNAL_CERTIFICATE = "internal-certificate", Security, true, false,
         "A site is served with a certificate of the internal CA";
+    /// The machines of a project are to trust the internal CA's root, and
+    /// there is none to give them yet (round 15).
+    INSTANCE_ROOT_NOT_MADE = "instance-root-not-made", Security, false, false,
+        "The project's machines are to trust a root that is not made yet";
     /// No CAA record says who may issue for a site of Let's Encrypt's, as
     /// public DNS told the build (Q-202).
     CAA_MISSING = "caa-missing", Security, true, false,

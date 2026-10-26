@@ -47,6 +47,7 @@ pub mod systemd;
 pub mod systemfile;
 pub mod time;
 pub mod timezone;
+pub mod trust;
 pub mod users;
 pub mod wireguard;
 
@@ -107,6 +108,7 @@ pub fn registry() -> Result<Registry, atomos_modulekit::registry::Error> {
     registry.add(Box::new(caddy::Caddy))?;
     registry.add(Box::new(postgres::Postgres))?;
     registry.add(Box::new(containers::Containers))?;
+    registry.add(Box::new(trust::TrustModule))?;
     Ok(registry)
 }
 
@@ -163,6 +165,7 @@ mod tests {
             "packages",
             "systemd-unit",
             "timezone",
+            "trust",
             "users",
             "wireguard",
         ],

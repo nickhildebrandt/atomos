@@ -177,13 +177,17 @@ Validate examples/office/gateway.atomos.yaml · 6 steps
 │              redirecting, with certificates  false`                                              │
 │              of the internal CA                                                                  │
 │ names        on private: files,              because this machine runs private, and the          │
-│              wiki.office.example.com as      project's other machines on it are asked for        │
-│              192.168.10.5                    there, by their names and their sites'              │
+│              wiki.office.example.com as      project's other machines on it are asked for there, │
+│              192.168.10.5                    by their names and their sites'                     │
+│ trust        nothing of the instance's yet:  because gw01's intranet, files's wiki are served    │
+│              its root is not made            with a certificate of the internal CA, and every    │
+│                                              machine of the project may reach them               │
 │ exposure     nothing                         because external is the public network, and no      │
 │                                              `exposure` block is written                         │
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘
 note: the secrets' names would be checked against a vault without a passphrase; `atomos vault init examples/office/atomos.project.yaml` makes one
 note: warning[internal-certificate] is acknowledged: the office's laptops are given ca-root.crt by their management
+warning[instance-root-not-made]: every machine of the project is to trust the internal CA's root, as gw01's intranet, files's wiki are served with a certificate of it -- and the root is not made: this image trusts it not, until `atomos vault ca` makes it and the image is built again
 warning[unbuilt-storage-pools]: storage is not built yet: each subvolume is mounted from its pool, and no pool is made or encrypted yet, so each mount fails at boot, a service that keeps its state there does not start and the journal stays in memory; making the pool is the installer phase
 warning[unbuilt-network-ports]: networks is not built yet: a network without `port:` does not come up: which socket it is on is the machine's settings', written by the installer, which is not built -- `--settings` builds the image for one machine whose wiring is known
 warning[unbuilt-vault-at-boot]: vault: references is not built yet: the vault is not opened at boot: a TPM opens what the installer seals to it, and the installer is not built
@@ -313,7 +317,7 @@ secret has been typed too, rather than in the middle of a route.
 | `check` | Open the vault and each entry in it, and say so -- or which does not open |
 | `show <entry> --reveal` | Print one secret on standard output, as it was put in and nothing added -- in base64, said beside it, where it is no text. Without `--reveal` it is refused before anything is asked |
 | `wireguard <network>` | Make the server key of the WireGuard access to `network` (Q-132): its private half into the vault as `wireguard_<network>`, its public half — shown, and no secret — into the configuration's keys directory as `wireguard-<network>.pub`, where a peer configured by hand finds it. Once: every peer trusts it, so a second one is refused, saying how to start again |
-| `ca` | Make the internal CA's root (Q-134, as Q-201 changed it): ECDSA over P-384, ten years, for names under the instance's `domain` and no others. Its certificate and key into the vault as one entry, `ca_root`, from which [the keyring](boot/atomos-keyring.md) issues the intermediates at every boot; its certificate into the project's keys directory, `atomos.project.keys/`, as `ca-root.crt`, what a device of any of its machines is given to trust. Once: a second is refused, as every device trusts the first — `--renew` makes one in its place before the old one ends, which a machine that serves with it says every day from sixty days before ([the expiry watch](boot/atomos-keyring.md#the-expiry-watch)), and every device has to trust the new one then. Names beginning `ca_` are the CA's, and `vault set` refuses them |
+| `ca` | Make the internal CA's root (Q-134, as Q-201 changed it): ECDSA over P-384, ten years, for names under the instance's `domain` and no others. Its certificate and key into the vault as one entry, `ca_root`, from which [the keyring](boot/atomos-keyring.md) issues the intermediates at every boot; its certificate into the project's keys directory, `atomos.project.keys/`, as `ca-root.crt`, which every machine of the project built from then on trusts ([trust](modules/trust.md)) and a device outside it is given to trust. Once: a second is refused, as every device trusts the first — `--renew` makes one in its place before the old one ends, which a machine that serves with it says every day from sixty days before ([the expiry watch](boot/atomos-keyring.md#the-expiry-watch)), and every device has to trust the new one then. Names beginning `ca_` are the CA's, and `vault set` refuses them |
 
 **A secret is printed only when it is asked for by name** (Q-224): a command
 that prints secrets is one that ends up in a shell history, a terminal
@@ -467,8 +471,11 @@ Build examples/office/gateway.atomos.yaml · 43 steps
 │              redirecting, with certificates  false`                                              │
 │              of the internal CA                                                                  │
 │ names        on private: files,              because this machine runs private, and the          │
-│              wiki.office.example.com as      project's other machines on it are asked for        │
-│              192.168.10.5                    there, by their names and their sites'              │
+│              wiki.office.example.com as      project's other machines on it are asked for there, │
+│              192.168.10.5                    by their names and their sites'                     │
+│ trust        nothing of the instance's yet:  because gw01's intranet, files's wiki are served    │
+│              its root is not made            with a certificate of the internal CA, and every    │
+│                                              machine of the project may reach them               │
 │ exposure     nothing                         because external is the public network, and no      │
 │                                              `exposure` block is written                         │
 ├─ Files ──────────────────────────────────────────────────────────────────────────────────────────┤
@@ -478,6 +485,7 @@ Build examples/office/gateway.atomos.yaml · 43 steps
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘
 note: the secrets' names would be checked against a vault without a passphrase; `atomos vault init examples/office/atomos.project.yaml` makes one
 note: warning[internal-certificate] is acknowledged: the office's laptops are given ca-root.crt by their management
+warning[instance-root-not-made]: every machine of the project is to trust the internal CA's root, as gw01's intranet, files's wiki are served with a certificate of it -- and the root is not made: this image trusts it not, until `atomos vault ca` makes it and the image is built again
 warning[unbuilt-storage-pools]: storage is not built yet: each subvolume is mounted from its pool, and no pool is made or encrypted yet, so each mount fails at boot, a service that keeps its state there does not start and the journal stays in memory; making the pool is the installer phase
 warning[unbuilt-network-ports]: networks is not built yet: a network without `port:` does not come up: which socket it is on is the machine's settings', written by the installer, which is not built -- `--settings` builds the image for one machine whose wiring is known
 warning[unbuilt-vault-at-boot]: vault: references is not built yet: the vault is not opened at boot: a TPM opens what the installer seals to it, and the installer is not built

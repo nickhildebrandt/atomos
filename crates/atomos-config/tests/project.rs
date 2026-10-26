@@ -544,6 +544,7 @@ fn the_machine_that_runs_a_network_is_told_of_the_others_on_it() {
         names.decided,
         "on lan: files, wiki.office.example.com as 192.168.10.5; desk as its lease"
     );
+    assert!(!names.because.contains("  "), "{}", names.because);
 }
 
 #[test]
@@ -588,5 +589,144 @@ fn a_name_a_network_would_answer_for_two_things_is_refused() {
     assert!(
         two.related[0].field.starts_with("files.atomos.yaml: "),
         "{two}"
+    );
+}
+
+#[test]
+fn what_only_a_single_machine_may_say_is_refused_in_a_class() {
+    // A site of the internal CA: its certificate is issued with the CA's
+    // key, which is on the one machine that issues.
+    let site = "networks:\n  - name: lan\n    role: consumer\nusers:\n  - name: board\n    \
+                service: true\napps:\n  - name: board\n    description: A board\n    command: \
+                [/usr/bin/sleep, infinity]\n    user: board\n    isolated: false\n    port: \
+                8080\n    reachable_from: [lan]\nvault:\n  unlock: passphrase\n";
+    let refused_site = refused(machine("desk", site));
+    assert_eq!(refused_site.field, "apps.name");
+    assert_eq!(refused_site.path, "desk.atomos.yaml");
+    assert!(
+        refused_site.problem.contains("internal CA on a class"),
+        "{}",
+        refused_site.problem
+    );
+    // The same app on a port of its own is no site, and no certificate is
+    // issued for it: every device may run it.
+    machine(
+        "desk",
+        &site
+            .replace(
+                "    reachable_from",
+                "    proxied: false\n    reachable_from",
+            )
+            .replace("vault:\n  unlock: passphrase\n", ""),
+    )
+    .expect("a class runs an app on a port of its own");
+    // And as a single machine, it serves the site.
+    machine(
+        "files",
+        &site.replace(
+            "role: consumer\n",
+            "role: consumer\n    address: 192.168.10.7\n",
+        ),
+    )
+    .expect("a single machine serves a site of the internal CA");
+
+    // The instance's domain kept pointing at a class.
+    let keeping = "networks:\n  - name: lan\n    role: consumer\n  - name: uplink\n    role: \
+                   consumer\nvault:\n  unlock: passphrase\ndyndns:\n  protocol: rfc2136\n  \
+                   server: ns1.example.net\n  key_name: office-update.example.net\n  key: \
+                   vault:tsig\n";
+    let refused_keeping = refused(machine("desk", keeping));
+    assert_eq!(refused_keeping.field, "dyndns");
+    assert!(
+        refused_keeping.problem.contains("kept by a class"),
+        "{}",
+        refused_keeping.problem
+    );
+}
+
+#[test]
+fn every_machine_of_a_project_trusts_its_root_where_a_site_is_of_the_internal_ca() {
+    let mut machines = office(&[
+        ("gw", ROUTER),
+        ("files", SERVER),
+        ("desk", DESK),
+        ("kiosk", KIOSK),
+    ])
+    .expect("the office assembles");
+    // Every one, the class among them, and the server itself.
+    for machine in &machines {
+        let trust = machine.trust.as_ref().expect("trusted");
+        assert_eq!(
+            trust.for_sites,
+            [("files".to_owned(), "wiki".to_owned())],
+            "{}",
+            machine.name.value
+        );
+        assert_eq!(trust.entered.line, 17);
+    }
+
+    // No root made: said, and nothing claimed of it.
+    let desk = &mut machines[2];
+    let warned: Vec<String> = atomos_config::caveats::derive(desk)
+        .iter()
+        .filter(|warning| warning.id() == "instance-root-not-made")
+        .map(|warning| warning.text.clone())
+        .collect();
+    assert_eq!(warned.len(), 1);
+    assert!(
+        warned[0].contains("files's wiki is served") && !warned[0].contains("  "),
+        "{}",
+        warned[0]
+    );
+    let claimed = |config: &atomos_config::Config| -> Vec<String> {
+        atomos_config::expectations::derive(config)
+            .into_iter()
+            .filter(|claim| claim.id.starts_with("trust:"))
+            .map(|claim| claim.id)
+            .collect()
+    };
+    assert_eq!(claimed(desk), Vec::<String>::new());
+    let decided = |config: &atomos_config::Config| {
+        atomos_config::decisions::derive(config)
+            .into_iter()
+            .find(|decision| decision.about == "trust")
+            .expect("the trust decided")
+    };
+    assert!(decided(desk).decided.contains("not made"));
+
+    // Made: put in, and asked.
+    let root = "-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----\n";
+    desk.trust.as_mut().expect("trusted").root = Some(root.to_owned());
+    assert_eq!(
+        claimed(desk),
+        ["trust:root_installed", "trust:root_trusted"]
+    );
+    assert!(
+        atomos_config::caveats::derive(desk)
+            .iter()
+            .all(|warning| warning.id() != "instance-root-not-made")
+    );
+    let trusted = decided(desk);
+    assert!(
+        trusted.decided.contains("the instance's root") && !trusted.because.contains("  "),
+        "{trusted:?}"
+    );
+
+    // No site of the internal CA: nothing to trust.
+    let none = office(&[
+        ("gw", ROUTER),
+        (
+            "files",
+            &SERVER
+                .replace("    port: 8080\n", "    port: 8080\n    proxied: false\n")
+                .replace("vault:\n  unlock: passphrase\n", ""),
+        ),
+        ("desk", DESK),
+        ("kiosk", KIOSK),
+    ]);
+    assert!(
+        none.expect("assembles")
+            .iter()
+            .all(|machine| machine.trust.is_none())
     );
 }

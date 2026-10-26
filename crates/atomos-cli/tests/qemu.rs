@@ -74,12 +74,64 @@ fn a_configuration_becomes_a_machine_that_starts() {
     the_system_came_up(&said);
     every_claim_it_makes_about_itself(&said, NOT_BUILT_YET, 40);
     nothing_failed_to_start(&said, NOT_MOUNTED_YET);
+    // The instance's root, which its build was given: among the
+    // authorities every client on the machine reads (round 15).
+    let reported = reported(&said);
+    for claim in ["trust:root_installed", "trust:root_trusted"] {
+        assert!(
+            reported
+                .iter()
+                .any(|line| line.starts_with(&format!("TESTD ok {claim} "))),
+            "{claim} was not asked and held:\n{}",
+            tail(&said)
+        );
+    }
 }
 
 /// Build the flagship example as it ships, and the image made from it for a
-/// test: its UKI.
+/// test: its UKI. With the instance's root made -- its file server serves a
+/// site of the internal CA, so the gateway trusts the root -- in the keys
+/// directory the build is given, where `atomos vault ca` writes it.
 fn build_the_image(at: &Path) -> Vec<u8> {
+    with_a_root(at);
     build_from(at, CONFIGURATION)
+}
+
+/// The instance's root, as `atomos vault ca` makes one, in the keys
+/// directory a build in `at` is given: a certificate OpenSSL made, which is
+/// all a machine that trusts it needs.
+fn with_a_root(at: &Path) -> PathBuf {
+    let keys = at.join("keys");
+    std::fs::create_dir_all(&keys).expect("a keys directory");
+    let root = keys.join("ca-root.crt");
+    let made = Command::new("openssl")
+        .args([
+            "req",
+            "-x509",
+            "-newkey",
+            "ec",
+            "-pkeyopt",
+            "ec_paramgen_curve:P-384",
+        ])
+        .args([
+            "-nodes",
+            "-keyout",
+            "/dev/null",
+            "-subj",
+            "/CN=office root",
+            "-days",
+            "30",
+        ])
+        .arg("-out")
+        .arg(&root)
+        .output()
+        .expect("openssl runs");
+    assert!(
+        made.status.success(),
+        "{}",
+        String::from_utf8_lossy(&made.stderr)
+    );
+    root
 }
 
 /// `atomos build`: the program itself, from its arguments to the file and its
@@ -1676,6 +1728,10 @@ fn the_same_configuration_built_twice_is_the_same_image() {
     // needs what the acceptance tests need: the archive, and a merge run's time.
     let first = workspace("reproducible-first");
     let second = workspace("reproducible-second");
+    // One root, which both images trust.
+    let root = with_a_root(&first);
+    std::fs::create_dir_all(second.join("keys")).expect("a keys directory");
+    std::fs::copy(&root, second.join("keys/ca-root.crt")).expect("the same root");
     let one = built(&first, CONFIGURATION, false, None);
     let other = built(&second, CONFIGURATION, false, None);
     assert!(

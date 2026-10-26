@@ -37,6 +37,7 @@ pub fn derive(config: &Config) -> Vec<Decision> {
     out.push(clock(config));
     out.extend(sites(config));
     out.extend(neighbours(config));
+    out.extend(trust(config));
     out.extend(exposure(config));
     out.extend(output(config));
     out.extend(wireless_country(config));
@@ -351,11 +352,46 @@ fn neighbours(config: &Config) -> impl Iterator<Item = Decision> + '_ {
                 about: "names",
                 decided: format!("on {}: {}", network.name.value, told.join("; ")),
                 because: format!(
-                    "this machine runs {}, and the project's other machines on it are asked for                      there, by their names and their sites'",
+                    "this machine runs {}, and the project's other machines on it are asked for \
+                     there, by their names and their sites'",
                     network.name.value
                 ),
             }
         })
+}
+
+/// What a machine of a project trusts of its own (round 15): the internal
+/// CA's root, where a machine of the project serves a site of it.
+fn trust(config: &Config) -> Option<Decision> {
+    let trust = config.trust.as_ref()?;
+    Some(Decision {
+        about: "trust",
+        decided: if trust.root.is_some() {
+            "the instance's root, among the authorities every client here reads".to_owned()
+        } else {
+            "nothing of the instance's yet: its root is not made".to_owned()
+        },
+        because: format!(
+            "{} {} served with a certificate of the internal CA, and every machine of the \
+             project may reach {}",
+            trust
+                .for_sites
+                .iter()
+                .map(|(machine, site)| format!("{machine}'s {site}"))
+                .collect::<Vec<_>>()
+                .join(", "),
+            if trust.for_sites.len() == 1 {
+                "is"
+            } else {
+                "are"
+            },
+            if trust.for_sites.len() == 1 {
+                "it"
+            } else {
+                "them"
+            },
+        ),
+    })
 }
 
 /// What the internet reaches, on a machine with a public network (Q-132):

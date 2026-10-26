@@ -57,6 +57,28 @@ pub fn derive(config: &Config) -> Vec<Warning> {
         }
     }
     out.extend(unproved(config));
+    // The project's machines trust its own root, and it is not made.
+    if let Some(trust) = config.trust.as_ref().filter(|trust| trust.root.is_none()) {
+        out.push(Warning::new(
+            &warnings::INSTANCE_ROOT_NOT_MADE,
+            format!(
+                "every machine of the project is to trust the internal CA's root, as {} {} \
+                 served with a certificate of it -- and the root is not made: this image \
+                 trusts it not, until `atomos vault ca` makes it and the image is built again",
+                trust
+                    .for_sites
+                    .iter()
+                    .map(|(machine, site)| format!("{machine}'s {site}"))
+                    .collect::<Vec<_>>()
+                    .join(", "),
+                if trust.for_sites.len() == 1 {
+                    "is"
+                } else {
+                    "are"
+                },
+            ),
+        ));
+    }
     // Two names that lead to one id (Q-125): the second by name is given
     // another, and keeps it only while the first is there.
     for (name, own, given, holder) in crate::accounts::displaced(&config.users) {

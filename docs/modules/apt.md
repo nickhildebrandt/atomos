@@ -62,6 +62,7 @@ leads here:
 | every image | [manuals](manuals.md), [time](time.md), [keyboard](keyboard.md) | `man-db`, `chrony` and `ca-certificates`, `console-setup` |
 | `networks` | [networkmanager](networkmanager.md), [dnsmasq](dnsmasq.md) | `network-manager`; `dnsmasq` and `bind9-dnsutils` on a machine that runs a network |
 | `ssh` | [ssh](ssh.md) | `openssh-server` |
+| a site of the internal CA in the project | [trust](trust.md) | `ca-certificates` |
 | `system.locale` | [locale](locale.md) | `locales`, when the locale is anything but `C.UTF-8` |
 
 ### The interface other modules call

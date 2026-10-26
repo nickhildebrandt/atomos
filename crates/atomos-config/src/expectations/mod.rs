@@ -40,6 +40,7 @@ mod storage;
 mod system;
 mod tests;
 mod time;
+mod trust;
 mod users;
 mod vault;
 pub mod wire;
@@ -983,6 +984,7 @@ pub fn derive(config: &Config) -> Vec<Expectation> {
     out.extend(users::derive(&config.users));
     out.extend(networks::derive(config));
     out.extend(neighbours::derive(config));
+    out.extend(trust::derive(config));
     out.extend(dns::derive(config));
     out.extend(time::derive(config));
     out.extend(drivers::derive(

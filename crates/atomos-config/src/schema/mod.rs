@@ -251,6 +251,12 @@ pub struct Config<N = Network> {
     /// that a claim's line is the project file's rather than the machine's.
     #[serde(skip)]
     pub from_the_project: Vec<crate::project::FromTheProject>,
+
+    /// The instance's own root this machine trusts, where a machine of its
+    /// project serves a site of the internal CA: never in a file, derived as
+    /// the project is assembled ([`crate::project::assemble_every`]).
+    #[serde(skip)]
+    pub trust: Option<crate::project::Trust>,
 }
 
 impl Config {

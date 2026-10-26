@@ -1,0 +1,4 @@
+== /usr/local/share/ca-certificates/atomos-instance.crt  file, 0644, 0:0
+-----BEGIN CERTIFICATE-----
+MIIBroot
+-----END CERTIFICATE-----

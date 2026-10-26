@@ -104,6 +104,7 @@ directories of units, among others ([the tree](../../crates/atomos-modulekit/src
 | `storage` | the subvolumes `atomos-keyring` and `atomos-journal` on the first pool, with their mounts; and `atomos-caddy`, mounted at `/var/lib/caddy`, where a site is of Let's Encrypt's | [`storage`](../modules/storage.md), [`journal`](../modules/journal.md), [`caddy`](../modules/caddy.md) |
 | a service on a `port` that says no `proxied: false` -- a site | Debian's `caddy`, and what it depends on: `libnss3-tools`, `libnss3`, `libnspr4`, `media-types`; the Caddyfile, its drop-ins and the keyring's table for it; TCP 443 and 80 opened where a site is reached, and 80 on the public network for a site of Let's Encrypt's; the site's name answered by the machine's resolver | [`caddy`](../modules/caddy.md), [`apps`](../modules/apps.md) |
 | `kiosk` | `weston` (or nothing, on the console), `chromium` for a page, `libpam-systemd`, its PAM file, `weston.ini`, Chromium's managed policy, `/var/lib/atomos-kiosk` and `/run/atomos-kiosk` | [`kiosk`](../modules/kiosk.md) |
+| a site of the internal CA on any machine of the project | on every machine of the project, `ca-certificates`, the instance's root in `/usr/local/share/ca-certificates/` and in the bundle every client reads | [`trust`](../modules/trust.md) |
 | `dyndns` | `atomos-dyndns` and its unit, `libssl3t64` it is linked against, `ca-certificates` for HTTPS | [`dyndns`](../modules/dyndns.md) |
 | `drivers: wifi` | the wireless country, from the time zone or the locale | [`drivers`](../modules/drivers.md) |
 
