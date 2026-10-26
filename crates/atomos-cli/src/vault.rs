@@ -23,7 +23,7 @@
 //! without a terminal -- read from standard input, one line per answer, which
 //! is what a script should be using anyway.
 
-use std::collections::BTreeSet;
+use std::collections::BTreeMap;
 use std::io::{IsTerminal as _, Write as _};
 use std::path::{Path, PathBuf};
 
@@ -146,8 +146,9 @@ pub(crate) struct MachineVault {
     pub(crate) written: String,
     /// What it opens with, which a test of the image opens a copy of it by.
     pub(crate) passphrase: SecretBox<str>,
-    /// The entries it holds.
-    pub(crate) holds: Vec<String>,
+    /// The entries it holds, each with what refers to it: the field, and
+    /// its line.
+    pub(crate) holds: Vec<(String, Vec<String>)>,
     /// Whether its passphrase was made by this build.
     pub(crate) made: bool,
 }
@@ -164,7 +165,11 @@ impl MachineVault {
             if self.holds.is_empty() {
                 "nothing".to_owned()
             } else {
-                self.holds.join(", ")
+                self.holds
+                    .iter()
+                    .map(|(entry, reasons)| format!("{entry} (for {})", reasons.join(", ")))
+                    .collect::<Vec<_>>()
+                    .join(", ")
             },
             if self.made {
                 ", made by this build"
@@ -185,7 +190,8 @@ pub(crate) const MACHINE_VAULT: &str = "vault";
 
 /// [`MachineVault`], made or brought up to date from the project's vault at
 /// `project` with `passphrase`, for the machine `name` whose configuration
-/// refers to `wanted`, kept in `keys`.
+/// refers to `wanted` -- each entry with the fields that refer to it -- kept
+/// in `keys`.
 ///
 /// # Errors
 ///
@@ -195,7 +201,7 @@ pub(crate) fn of_the_machine(
     project: &Path,
     passphrase: &SecretBox<str>,
     name: &str,
-    wanted: &BTreeSet<String>,
+    wanted: &BTreeMap<String, Vec<String>>,
     keys: &Path,
 ) -> Result<MachineVault> {
     let mut theirs = open(project, passphrase)?;
@@ -248,11 +254,11 @@ pub(crate) fn of_the_machine(
     // randomness, and an image that carries it would differ from the last
     // one built from the same configuration.
     let mut changed = kept.is_none();
-    for gone in held.iter().filter(|name| !wanted.contains(*name)) {
+    for gone in held.iter().filter(|name| !wanted.contains_key(*name)) {
         vault.remove(gone);
         changed = true;
     }
-    for wanted in wanted {
+    for wanted in wanted.keys() {
         let secret = theirs
             .get(wanted)
             .with_context(|| format!("{} holds no entry called {wanted:?}", project.display()))?;
@@ -275,7 +281,10 @@ pub(crate) fn of_the_machine(
         written,
         path,
         passphrase: own,
-        holds: wanted.iter().cloned().collect(),
+        holds: wanted
+            .iter()
+            .map(|(entry, reasons)| (entry.clone(), reasons.clone()))
+            .collect(),
         made,
     })
 }
@@ -1031,7 +1040,7 @@ fn same(one: &SecretBox<str>, other: &SecretBox<str>) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use std::collections::BTreeSet;
+    use std::collections::BTreeMap;
 
     use atomos_vault::{Cost, Runtime, Vault};
     use secrecy::{ExposeSecret as _, SecretBox};
@@ -1042,12 +1051,16 @@ mod tests {
         SecretBox::new(Box::new(text.as_bytes().to_vec()))
     }
 
-    fn wanted(names: &[&str]) -> BTreeSet<String> {
-        names.iter().map(|name| (*name).to_owned()).collect()
+    fn wanted(names: &[&str]) -> BTreeMap<String, Vec<String>> {
+        names
+            .iter()
+            .map(|name| ((*name).to_owned(), vec![format!("{name}'s field, line 1")]))
+            .collect()
     }
 
-    #[test]
-    fn a_machine_s_vault_holds_what_it_refers_to_under_a_passphrase_of_its_own() {
+    /// A directory of its own, and in it a project's vault holding three
+    /// machines' worth of secrets, with its passphrase.
+    fn a_project_s_vault() -> (std::path::PathBuf, std::path::PathBuf, SecretBox<str>) {
         let at = std::env::temp_dir().join(format!("atomos-machine-vault-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&at);
         std::fs::create_dir_all(&at).expect("a directory");
@@ -1058,6 +1071,12 @@ mod tests {
             made.put(name, &secret(value)).expect("put");
         }
         write(&project, &made).expect("written");
+        (at, project, theirs)
+    }
+
+    #[test]
+    fn a_machine_s_vault_holds_what_it_refers_to_under_a_passphrase_of_its_own() {
+        let (at, project, theirs) = a_project_s_vault();
         let keys = at.join("atomos.project.keys/gw");
 
         // Made: what it refers to and nothing else, under a passphrase of its
@@ -1071,7 +1090,14 @@ mod tests {
         )
         .expect("made");
         assert!(first.made);
-        assert_eq!(first.holds, ["ca_root", "pppoe-isp"]);
+        assert_eq!(
+            first
+                .holds
+                .iter()
+                .map(|(entry, _)| entry.as_str())
+                .collect::<Vec<_>>(),
+            ["ca_root", "pppoe-isp"]
+        );
         assert_eq!(first.path, keys.join(MACHINE_VAULT));
         let project_s = open(&project, &theirs).expect("the project's");
         let kept = project_s.get(&passphrase_of("gw")).expect("its passphrase");
@@ -1092,7 +1118,14 @@ mod tests {
             Vault::open(&first.written, &theirs).is_err(),
             "the project's passphrase opens nothing of it"
         );
-        assert!(first.said().contains("ca_root, pppoe-isp") && first.said().contains("made"));
+        assert!(
+            first
+                .said()
+                .contains("ca_root (for ca_root's field, line 1), pppoe-isp (for")
+                && first.said().contains("made"),
+            "{}",
+            first.said()
+        );
 
         // Nothing changed: the same bytes, so that the image is the same.
         let again = of_the_machine(

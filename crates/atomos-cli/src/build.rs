@@ -150,11 +150,28 @@ fn own_vault(
             kept_in.display()
         ),
         || {
-            let wanted = config
-                .references()
-                .iter()
-                .map(|reference| reference.entry.to_string())
-                .collect();
+            let mut wanted: std::collections::BTreeMap<String, Vec<String>> =
+                std::collections::BTreeMap::new();
+            for reference in config.references() {
+                // A line of the project file's, where the field is one the
+                // machine takes from the project.
+                let file = config
+                    .from_the_project
+                    .iter()
+                    .any(|owned| {
+                        owned.at == reference.at && reference.field.starts_with(owned.field)
+                    })
+                    .then_some(atomos_config::project::FILE);
+                wanted
+                    .entry(reference.entry.to_string())
+                    .or_default()
+                    .push(match file {
+                        Some(file) => {
+                            format!("{file}: {}, line {}", reference.field, reference.at.line)
+                        }
+                        None => format!("{}, line {}", reference.field, reference.at.line),
+                    });
+            }
             crate::vault::of_the_machine(
                 &crate::vault::beside(place.home()),
                 &passphrase,

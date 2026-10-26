@@ -4953,9 +4953,18 @@ fn a_vault_that_opens_at_boot_is_claimed_open_by_its_one_way() {
                 format!("vault:opened_by/{unlock}"),
                 format!("vault:not_opened_halts/{unlock}"),
                 "vault:known_to_networkmanager".to_owned(),
+                "vault:holds/isp".to_owned(),
             ],
             "{unlock}"
         );
+        // The entry it refers to is in the vault the image carries, asked by
+        // its name, which the file keeps in the clear; a single file's vault
+        // is the configuration's whole, so nothing is claimed of what else.
+        assert_eq!(vault[4].origin.field, "networks.pppoe.password");
+        let Check::CommandSucceeds { argv } = &vault[4].check else {
+            panic!("{:?}", vault[4].check);
+        };
+        assert_eq!(argv, &["grep", "-qP", "^isp\\t", "/usr/lib/atomos/vault"]);
         for expectation in &vault[..3] {
             assert_eq!(
                 expectation.origin.field, "vault.unlock",

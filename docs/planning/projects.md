@@ -261,9 +261,14 @@ vault lost is refused, naming both, and nothing is made in its place.
 Booted: the kept machine's host key, made at its first boot and kept in its
 runtime vault, is the same at the second, its hypervisor handed the
 machine's own passphrase; and `atomos test` of it, by hypervisor and by
-passphrase, opens a copy with the project's passphrase asked once. Still to
-come: the build saying each entry's reason, the warning of an entry no
-machine uses, the claims of what a vault holds, and a class's vault.
+passphrase, opens a copy with the project's passphrase asked once. The build says each entry the machine's vault holds with the fields that
+refer to it, a line of the project file named as such; an entry of the
+project's vault no machine refers to -- the machines' passphrases aside -- is
+the warning [`vault-entry-unused`](../warnings/vault-entry-unused.md); and a
+machine claims what its vault holds, each entry by its name, and, as a
+machine of a project, nothing else (`vault:holds/<entry>`,
+`vault:holds_only`). Still to come: a class's vault, which the installer
+makes each device's.
 
 ## WireGuard
 

@@ -101,6 +101,8 @@ the unit as each way of opening writes it, offline, in the mechanism stage.
 | --- | --- | --- |
 | `vault:held_open/<way>` | L3 | The keyring says the vault is open ([decision 0031](../decisions/0031-the-vault-opened-at-boot.md)) |
 | `vault:opened_by/<way>`, `vault:not_opened_halts/<way>` | L2 | Its unit opens it the configured way, and a vault that does not open halts the machine |
+| `vault:holds/<entry>` | L1 | The vault the image carries, `/usr/lib/atomos/vault`, holds each entry the configuration refers to: `grep -qP '^<entry>\t'`, the names being in the clear. From the field that refers to it. Broken by taking the entry's line out of the file for a moment |
+| `vault:holds_only` | L1 | For a machine of a project, whose vault is its own: the entries it holds are those it refers to and no other -- no other machine's secret is in it. Broken by adding one |
 | `hardening:confined/atomos-keyring.service` | L3 | `systemd-analyze security --threshold=12 atomos-keyring.service` passes on the running machine |
 | `hardening:running/atomos-keyring.service` | L3 | `systemctl show --property=ActiveState` says `ActiveState=active` |
 

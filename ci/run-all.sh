@@ -2136,6 +2136,9 @@ stage_mechanism() {
         # The instance's root, put in the bundle by Debian's own program in a
         # namespace of its own, and asked as its claim asks (round 15).
         "atomos-modules:/usr/sbin/update-ca-certificates openssl unshare:update_ca_certificates_puts"
+        # What a machine's vault holds, asked as its claims ask it of a vault
+        # this build's own code wrote, broken and mended (round 15).
+        "atomos-cli:grep sed cut tr:the_claims_of_what_a_machine_s_vault_holds"
         "atomos-modules:/usr/sbin/chronyd:chronyd_reads"
         # And chrony as the machine and as the world's clock, in a namespace
         # of their own, the machine's claims about its clock asked of it.

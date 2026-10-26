@@ -64,6 +64,7 @@ reason at every build, as every acknowledged warning is. They are marked
 | [`clients-isolated-on-a-wire`](clients-isolated-on-a-wire.md) | security | Isolated clients on a wire reach each other through the switch | yes |
 | [`internal-certificate`](internal-certificate.md) | security | A site is served with a certificate of the internal CA | yes |
 | [`instance-root-not-made`](instance-root-not-made.md) | security | The project's machines are to trust a root that is not made yet | no |
+| [`vault-entry-unused`](vault-entry-unused.md) | security | The project's vault holds an entry no machine refers to | no |
 | [`caa-missing`](caa-missing.md) | security | No CAA record says who may issue a site's certificate | yes |
 | [`public-site`](public-site.md) | security | A site is reachable from the internet | yes |
 | [`service-on-the-internet`](service-on-the-internet.md) | security | A service's own port is reachable from the internet | yes, required |

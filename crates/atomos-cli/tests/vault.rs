@@ -875,3 +875,143 @@ fn a_vault_verb_takes_the_configuration_in_the_working_directory_where_none_is_n
     assert!(ok, "{said}");
     assert!(revealed(&at, "api-token", PHRASE).0);
 }
+
+#[test]
+fn an_entry_no_machine_of_the_project_refers_to_is_said() {
+    // Every entry has a reason: one no machine refers to is a secret kept
+    // for nothing, said by name -- and a machine's own passphrase, which its
+    // build keeps there, is not one of them.
+    let at = workspace("unused");
+    std::fs::remove_file(at.join("gw.atomos.yaml")).expect("no single file here");
+    std::fs::write(
+        at.join("atomos.project.yaml"),
+        "name: office\nsites:\n  - name: berlin\n    timezone: Europe/Berlin\nnetworks:\n  - \
+         name: wan\n    public: true\nmachines:\n  - name: gw\n    instances: one\n",
+    )
+    .expect("a project");
+    std::fs::write(
+        at.join("gw.atomos.yaml"),
+        "networks:\n  - name: wan\n    role: consumer\n    address: pppoe\n    pppoe:\n      \
+         username: ISP-user\n      password: vault:isp\nvault:\n  unlock: passphrase\n",
+    )
+    .expect("a machine");
+    let (ok, said) = run(&at, &["vault", "init"], &[PHRASE, PHRASE]);
+    assert!(ok, "{said}");
+    for entry in ["isp", "stale"] {
+        let (ok, said) = run(
+            &at,
+            &["--yes", "vault", "set", entry],
+            &[PHRASE, "a secret"],
+        );
+        assert!(ok, "{said}");
+    }
+    let (ok, said) = run(&at, &["validate"], &[]);
+    assert!(ok, "{said}");
+    let warned: Vec<&str> = said
+        .lines()
+        .filter(|line| line.starts_with("warning[vault-entry-unused]"))
+        .collect();
+    assert_eq!(warned.len(), 1, "{said}");
+    assert!(
+        warned[0].contains("holds stale that") && !warned[0].contains("isp"),
+        "{said}"
+    );
+}
+
+/// What `script` says, and whether it worked, run by `sh` with the vault an
+/// image carries and the place a breaker keeps it aside both under `at`.
+fn asked_of(at: &Path, script: &str) -> bool {
+    let script = script
+        .replace(
+            "/usr/lib/atomos/vault",
+            &at.join("vault").display().to_string(),
+        )
+        .replace(
+            "/run/atomos-vault.kept",
+            &at.join("kept").display().to_string(),
+        );
+    Command::new("sh")
+        .args(["-c", &script])
+        .status()
+        .expect("sh runs")
+        .success()
+}
+
+#[test]
+#[ignore = "an oracle: needs sh, grep, sed, cut and tr, and the mechanism stage runs it"]
+fn the_claims_of_what_a_machine_s_vault_holds_hold_broken_and_mended() {
+    use atomos_config::expectations::{Breaker, Check, derive};
+    use atomos_config::project;
+    use secrecy::SecretBox;
+
+    // A machine of a project whose vault is its own: what it refers to, as
+    // its build makes it.
+    let source = "name: office\nsites:\n  - name: berlin\n    timezone: Europe/Berlin\nnetworks:\n  \
+                  - name: wan\n    public: true\nmachines:\n  - name: gw\n    instances: one\n";
+    let machine = "networks:\n  - name: wan\n    role: consumer\n    address: pppoe\n    pppoe:\n      \
+                   username: ISP-user\n      password: vault:isp\nvault:\n  unlock: passphrase\n";
+    let office = project::read("atomos.project.yaml", source).expect("the project");
+    let entry = &office.machines[0];
+    let read = project::machine("gw.atomos.yaml", machine, entry).expect("read");
+    let gw = project::assemble(
+        &office,
+        "atomos.project.yaml",
+        entry,
+        read,
+        "gw.atomos.yaml",
+    )
+    .expect("assembled");
+    let claims: Vec<_> = derive(&gw)
+        .into_iter()
+        .filter(|claim| claim.id.starts_with("vault:holds"))
+        .collect();
+    let ids: Vec<&str> = claims.iter().map(|claim| claim.id.as_str()).collect();
+    assert_eq!(ids, ["vault:holds/isp", "vault:holds_only"]);
+
+    let at = workspace("holds");
+    let passphrase: SecretBox<str> = SecretBox::new(Box::from(PHRASE));
+    let mut vault =
+        atomos_vault::Vault::create(&passphrase, atomos_vault::Cost::DEFAULT).expect("a vault");
+    vault
+        .put("isp", &SecretBox::new(Box::new(b"line".to_vec())))
+        .expect("put");
+    std::fs::write(at.join("vault"), vault.written().expect("written")).expect("written");
+
+    for claim in &claims {
+        let Check::CommandSucceeds { argv } = &claim.check else {
+            panic!("{}: {:?}", claim.id, claim.check);
+        };
+        // As the machine's daemon runs it: the program and its arguments,
+        // no shell between unless the claim asks for one.
+        let asked = argv
+            .iter()
+            .map(|word| format!("'{}'", word.replace('\'', "'\\''")))
+            .collect::<Vec<_>>()
+            .join(" ");
+        let Breaker::Commands { breaks, mends } = &claim.breaker else {
+            panic!("{}: {:?}", claim.id, claim.breaker);
+        };
+        assert!(asked_of(&at, &asked), "{} does not hold", claim.id);
+        assert!(asked_of(&at, breaks), "{}: the breaker failed", claim.id);
+        assert!(!asked_of(&at, &asked), "{} held while broken", claim.id);
+        assert!(asked_of(&at, mends), "{}: the mender failed", claim.id);
+        assert!(asked_of(&at, &asked), "{} does not hold mended", claim.id);
+    }
+    // And a vault that holds another machine's secret is not this one's.
+    vault
+        .put("tsig", &SecretBox::new(Box::new(b"zone".to_vec())))
+        .expect("put");
+    std::fs::write(at.join("vault"), vault.written().expect("written")).expect("written");
+    let Check::CommandSucceeds { argv } = &claims[1].check else {
+        panic!("a command");
+    };
+    let asked = argv
+        .iter()
+        .map(|word| format!("'{}'", word.replace('\'', "'\\''")))
+        .collect::<Vec<_>>()
+        .join(" ");
+    assert!(
+        !asked_of(&at, &asked),
+        "another machine's entry went unseen"
+    );
+}

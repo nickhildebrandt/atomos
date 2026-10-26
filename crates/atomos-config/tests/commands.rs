@@ -27,6 +27,7 @@ const PROGRAMS: &[(&str, &str)] = &[
     ("find", "findutils"),
     ("findmnt", "util-linux"),
     ("getent", "libc-bin"),
+    ("grep", "grep"),
     ("ip", "iproute2"),
     ("iw", "iw"),
     ("journalctl", "systemd"),

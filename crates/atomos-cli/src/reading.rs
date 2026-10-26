@@ -13,6 +13,7 @@
 //! with the values. What is parsed, checked, planned and built is that
 //! rendered text, so there is nothing left to look up anywhere behind it.
 
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context as _, Result};
@@ -54,6 +55,8 @@ pub(crate) struct Read {
     pub(crate) secrets: Secrets,
     /// Whose lines an error's line numbers are.
     pub(crate) lines: Lines,
+    /// The entries of a project's vault no machine of it refers to.
+    pub(crate) unused: Vec<String>,
 }
 
 /// What the secrets a configuration names come to.
@@ -221,34 +224,49 @@ pub(crate) fn places(named: Option<&Path>) -> Result<Vec<Place>> {
 
 /// One machine of a project, assembled: the project read, every machine's
 /// file read -- one provider of each network is a fact about all of them --
-/// and this one put together with what of the project it is on.
-fn assembled(project: &Path, name: &str) -> Result<(String, String, atomos_config::Config)> {
+/// and this one put together with what of the project it is on. With every
+/// entry of the vault any machine of the project refers to.
+fn assembled(project: &Path, name: &str) -> Result<(atomos_config::Config, BTreeSet<String>)> {
     let project_display = project.display().to_string();
     let source = hand_written(project)?;
     let (_, rendered) = resolved(project, &project_display, &source)?;
     let read = atomos_config::project::read(&project_display, &rendered)?;
     let directory = crate::directory_of(project);
     let mut machines = Vec::with_capacity(read.machines.len());
-    let mut sources = Vec::with_capacity(read.machines.len());
     for entry in &read.machines {
         let file = directory.join(entry.file());
         let display = file.display().to_string();
         let source = hand_written(&file)?;
         let (_, rendered) = resolved(&file, &display, &source)?;
         let machine = atomos_config::project::machine(&display, &rendered, entry)?;
-        sources.push(rendered);
         machines.push((entry, display, machine));
     }
     // Every one, though one is asked for: what a machine is told of the
     // others is part of it.
     let assembled = atomos_config::project::assemble_every(&read, &project_display, machines)?;
-    let (_, display, config, rendered) = assembled
+    let referred = assembled
+        .iter()
+        .flat_map(|(_, _, config)| config.references())
+        .map(|reference| reference.entry.into_owned())
+        .collect();
+    let config = assembled
         .into_iter()
-        .zip(sources)
-        .map(|((entry, display, config), rendered)| (entry, display, config, rendered))
-        .find(|(entry, ..)| entry.name.value == name)
+        .find_map(|(entry, _, config)| (entry.name.value == name).then_some(config))
         .with_context(|| format!("{project_display} has no machine called {name:?}"))?;
-    Ok((display, rendered, config))
+    Ok((config, referred))
+}
+
+/// The entries of the project's vault `vault` that no machine of the project
+/// refers to -- but for the machines' own passphrases, which the build keeps
+/// there. Read without a passphrase: the names are in the clear.
+fn unused(vault: &Path, referred: &BTreeSet<String>) -> Result<Vec<String>> {
+    if !vault.exists() {
+        return Ok(Vec::new());
+    }
+    Ok(crate::vault::names(vault)?
+        .into_iter()
+        .filter(|name| !referred.contains(name) && !name.starts_with("passphrase_"))
+        .collect())
 }
 
 /// Read a configuration, resolve it, and check it, as steps on `route`.
@@ -271,23 +289,30 @@ pub(crate) fn checked(place: &Place, route: &Route, reading: &Reading) -> Result
     // the only one that looks at the machine, and it is why `validate` answers
     // "would this build run through here and now" rather than "is this text
     // well formed".
-    let config = route.run(reading.check, || {
-        let config = match place {
-            Place::File(_) => atomos_config::parse(&display, &rendered),
+    let (config, referred) = route.run(reading.check, || {
+        let (config, referred) = match place {
+            Place::File(_) => (
+                atomos_config::parse(&display, &rendered).map_err(|error| lines.of(error))?,
+                None,
+            ),
             Place::Machine { project, name, .. } => {
-                return assembled(project, name)
-                    .map_err(|error| lines.of(error))
-                    .and_then(|(_, _, config)| sound(&display, config, &lines));
+                let (config, referred) =
+                    assembled(project, name).map_err(|error| lines.of(error))?;
+                (config, Some(referred))
             }
-        }
-        .map_err(|error| lines.of(error))?;
-        sound(&display, config, &lines)
+        };
+        Ok::<_, anyhow::Error>((sound(&display, config, &lines)?, referred))
     })?;
     route.run(reading.inputs, || {
         inputs::check(&config, path).map_err(|error| lines.of(error))
     })?;
-    let secrets = route.run(reading.secrets, || {
-        secrets(&display, &config, place.home()).map_err(|error| lines.of(error))
+    let (secrets, unused) = route.run(reading.secrets, || {
+        let secrets = secrets(&display, &config, place.home()).map_err(|error| lines.of(error))?;
+        let unused = match &referred {
+            Some(referred) => unused(&crate::vault::beside(place.home()), referred)?,
+            None => Vec::new(),
+        };
+        Ok::<_, anyhow::Error>((secrets, unused))
     })?;
     Ok((
         display,
@@ -296,6 +321,7 @@ pub(crate) fn checked(place: &Place, route: &Route, reading: &Reading) -> Result
             variables,
             secrets,
             lines,
+            unused,
         },
     ))
 }
@@ -442,6 +468,17 @@ impl Read {
                     .map(atomos_config::unbuilt::Unbuilt::warning),
             )
             .chain(atomos_config::public::checked(&self.config))
+            .chain((!self.unused.is_empty()).then(|| {
+                atomos_config::warnings::Warning::new(
+                    &atomos_config::warnings::VAULT_ENTRY_UNUSED,
+                    format!(
+                        "the project's vault holds {} that no machine of the project refers \
+                         to: a secret kept for nothing is one more to lose, and the next to \
+                         refer to one by that name gets whatever it is",
+                        self.unused.join(", ")
+                    ),
+                )
+            }))
             .collect();
         atomos_config::warnings::said(&self.config, raised, false)
     }

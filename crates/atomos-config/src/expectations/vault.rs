@@ -11,7 +11,7 @@
 
 use super::{Breaker, Check, Expectation, Level, Origin, Section, dropped_in};
 use crate::schema::Config;
-use crate::schema::vault::{PROGRAM, RUNTIME_MOUNT, RUNTIME_SUBVOLUME};
+use crate::schema::vault::{CARRIED, PROGRAM, RUNTIME_MOUNT, RUNTIME_SUBVOLUME};
 
 /// The unit that opens the vault and holds it.
 const KEYRING: &str = "atomos-keyring.service";
@@ -132,6 +132,75 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
                 "StatusText",
                 "NetworkManager asks it for its networks' secrets".to_owned(),
             ),
+        });
+    }
+    [claims, held(config, origin())].concat()
+}
+
+/// Where the carried vault keeps an entry aside while a claim about it is
+/// broken.
+const ASIDE: &str = "/run/atomos-vault.kept";
+
+/// What the vault the image carries holds: each entry the configuration
+/// refers to -- by its name, which the file keeps in the clear -- and, for a
+/// machine of a project, whose vault is its own (round 15), nothing else: no
+/// other machine's secret is in it.
+fn held(config: &Config, block: Origin) -> Vec<Expectation> {
+    let mut wanted: Vec<(String, Origin)> = Vec::new();
+    for reference in config.references() {
+        if wanted.iter().all(|(entry, _)| *entry != reference.entry) {
+            wanted.push((
+                reference.entry.clone().into_owned(),
+                Origin::declared(reference.field, reference.at.line),
+            ));
+        }
+    }
+    let aside = format!("cp {CARRIED} {ASIDE}");
+    let back = format!("cp {ASIDE} {CARRIED}");
+    let mut claims: Vec<Expectation> = wanted
+        .iter()
+        .map(|(entry, origin)| Expectation {
+            id: format!("vault:holds/{entry}"),
+            level: Level::One,
+            origin: origin.clone(),
+            // An entry's line is its name and a tab: only an entry has one.
+            check: Check::CommandSucceeds {
+                argv: vec![
+                    "grep".to_owned(),
+                    "-qP".to_owned(),
+                    format!("^{entry}\\t"),
+                    CARRIED.to_owned(),
+                ],
+            },
+            breaker: Breaker::Commands {
+                breaks: format!("{aside} && sed -i '/^{entry}\t/d' {CARRIED}"),
+                mends: back.clone(),
+            },
+        })
+        .collect();
+    if !config.from_the_project.is_empty() {
+        let mut names: Vec<&str> = wanted.iter().map(|(entry, _)| entry.as_str()).collect();
+        names.sort_unstable();
+        let listed: String = names.iter().flat_map(|name| [*name, " "]).collect();
+        claims.push(Expectation {
+            id: "vault:holds_only".to_owned(),
+            level: Level::One,
+            origin: block,
+            // Its entries, in the order the file keeps them -- by name -- and
+            // no other.
+            check: Check::CommandSucceeds {
+                argv: vec![
+                    "sh".to_owned(),
+                    "-c".to_owned(),
+                    format!(
+                        "test \"$(grep -P '\\t' {CARRIED} | cut -f1 | tr '\\n' ' ')\" = '{listed}'"
+                    ),
+                ],
+            },
+            breaker: Breaker::Commands {
+                breaks: format!("{aside} && printf 'stranger\\tAAAA\\n' >> {CARRIED}"),
+                mends: back,
+            },
         });
     }
     claims
