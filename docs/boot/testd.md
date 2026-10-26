@@ -565,7 +565,22 @@ TESTD probed summary 45 answered, 1 failed
 ```
 
 A wire is a line of its own: the network, the hardware address of the card on
-it, and `tagged` or `untagged`. What it could not stand up is
+it, and `tagged` or `untagged`.
+
+**On a network another machine of the project runs** -- in a test that boots
+the project's other machines beside the one under test
+([the project's test world](../planning/the-project-test-world.md)) -- the
+prober does not serve: handed `provided`, a line each of the network and the
+name the machine under test is answered by there, tab-separated and escaped
+as the claims are, it takes its lease from that network's provider as any
+client does, and finds the machine under test by asking that provider --
+the router its lease names, whose resolver answers the machines on it by
+their leases' names -- for the name, until it answers or the machine's time
+to arrive is up. A network the machine joins at an address of its own it
+stands beside as alone. Not handed `provided`, it is the network wherever the
+machine only joins one, as it always was.
+
+What it could not stand up is
 `TESTD probed nothing` and why; a claim it could not ask fails, saying
 `not asked:` and why, so that an unasked claim is never a pass.
 
