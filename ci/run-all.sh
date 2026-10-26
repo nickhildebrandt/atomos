@@ -918,18 +918,22 @@ for dirpath, _, names in os.walk(sys.argv[1]):
         # Only structs serde fills in are schema shapes. A value type with a
         # hand-written Deserialize -- or none at all -- has fields that never
         # appear in the YAML.
-        for m in re.finditer(r"struct\s+(\w+)(?:<[^>]*>)?\s*\{(.*?)\n\}", text, re.S):
+        for m in re.finditer(r"struct\s+(\w+)(<[^>]*>)?\s*\{(.*?)\n\}", text, re.S):
             if "Deserialize" not in text[max(0, m.start() - 400):m.start()].rsplit("}", 1)[-1]:
                 continue
             fields, pending = [], None
-            for line in m.group(2).splitlines():
+            # A type parameter with a default stands for its default: the
+            # configuration's networks are `N = Network`.
+            defaults = dict(re.findall(r"(\w+)\s*=\s*(\w+)", m.group(2) or ""))
+            for line in m.group(3).splitlines():
                 r = RENAME.search(line)
                 if r:
                     pending = r.group(1)
                     continue
                 f = FIELD.match(line)
                 if f:
-                    fields.append((pending or f.group(1), f.group(2)))
+                    kind = re.sub(r"\b\w+\b", lambda w: defaults.get(w.group(0), w.group(0)), f.group(2))
+                    fields.append((pending or f.group(1), kind))
                     pending = None
             structs[m.group(1)] = fields
 

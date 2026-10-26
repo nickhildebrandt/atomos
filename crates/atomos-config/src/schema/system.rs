@@ -137,7 +137,7 @@ fn validate_hostname(path: &str, hostname: &Spanned<String>) -> Result<(), Confi
 /// A relative path under the zoneinfo database, e.g. `Europe/Berlin`. Whether it
 /// exists is decided at build time against the real database; here we only
 /// reject shapes that cannot be a zone name.
-fn validate_timezone(path: &str, timezone: &Spanned<String>) -> Result<(), ConfigError> {
+pub(crate) fn validate_timezone(path: &str, timezone: &Spanned<String>) -> Result<(), ConfigError> {
     let value = &timezone.value;
     let ok = !value.is_empty()
         && !value.starts_with('/')
@@ -164,7 +164,7 @@ fn validate_timezone(path: &str, timezone: &Spanned<String>) -> Result<(), Confi
 /// Refused rather than lower-cased: `de` is also a language, and a field that
 /// silently read a language as a country would be the ambiguity this field
 /// exists to settle.
-fn validate_country(path: &str, country: &Spanned<String>) -> Result<(), ConfigError> {
+pub(crate) fn validate_country(path: &str, country: &Spanned<String>) -> Result<(), ConfigError> {
     let value = &country.value;
     if value.len() == 2 && crate::country::is_known(value) {
         return Ok(());

@@ -1,0 +1,762 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! A project: what several machines share, and each machine's own file
+//! (round 15, [projects](../../../../docs/planning/projects.md)).
+//!
+//! The project file, `atomos.project.yaml`, holds the domain, the sites, the
+//! networks and the list of machines; each machine's file holds that machine
+//! alone. Everything after the check reads one machine at a time, so a
+//! machine's configuration is **assembled** here from its entry, its file and
+//! the project's blocks it is on -- [`assemble`] -- and the rest of atomos
+//! reads it as it always read one.
+
+use std::collections::BTreeMap;
+
+use serde::Deserialize;
+use serde_saphyr::Spanned;
+
+use crate::error::{ConfigError, Location};
+use crate::schema::units::{self, NAME, NETWORK_NAME};
+use crate::schema::{
+    Clients, Config, Dhcp, Network, Pppoe, Role, Wlan, acknowledge::Acknowledgement, at,
+    variables::Variable,
+};
+
+/// The project file's name, one in a project's directory.
+pub const FILE: &str = "atomos.project.yaml";
+
+/// The project file.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Project {
+    /// The project's name.
+    pub name: Spanned<String>,
+    /// For a human reader.
+    #[serde(default)]
+    pub description: Option<Spanned<String>>,
+    /// Values looked up before the file is read, for this file alone.
+    #[serde(default)]
+    pub variables: BTreeMap<String, Spanned<Variable>>,
+    /// The one name the instance answers to, inside and out.
+    #[serde(default)]
+    pub domain: Option<Spanned<String>>,
+    /// The places the machines are.
+    pub sites: Vec<Site>,
+    /// Every network, once.
+    #[serde(default)]
+    pub networks: Vec<ProjectNetwork>,
+    /// Every machine: its name, file, site and how many there are.
+    pub machines: Vec<Entry>,
+    /// What the project knows it is warned of.
+    #[serde(default)]
+    pub acknowledge: Vec<Acknowledgement>,
+}
+
+/// A place machines are at.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Site {
+    /// Its name.
+    pub name: Spanned<String>,
+    /// The clock of every machine at it.
+    pub timezone: Spanned<String>,
+    /// Where the timezone does not settle which country it is in.
+    #[serde(default)]
+    pub country: Option<Spanned<String>>,
+}
+
+/// A network, as the project declares it: what is the network's own.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ProjectNetwork {
+    /// Its name.
+    pub name: Spanned<String>,
+    /// Its addresses, `192.168.10.0/24`; absent where somebody else hands
+    /// an address on it.
+    #[serde(default)]
+    pub range: Option<Spanned<String>>,
+    /// The network the internet is behind.
+    #[serde(default)]
+    pub public: Option<Spanned<bool>>,
+    /// Its VLAN id.
+    #[serde(default)]
+    pub vlan: Option<Spanned<u16>>,
+    /// Its names below the domain.
+    #[serde(default)]
+    pub subdomain: Option<Spanned<String>>,
+    /// Whether its clients reach each other.
+    #[serde(default)]
+    pub clients: Option<Spanned<Clients>>,
+    /// The run of addresses its provider hands out.
+    #[serde(default)]
+    pub dhcp: Option<Spanned<String>>,
+    /// A wireless network machines join.
+    #[serde(default)]
+    pub wlan: Option<Wlan>,
+}
+
+/// How many machines an entry is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Instances {
+    /// One machine, with an identity in the project.
+    One,
+    /// A class: any number, told apart by the installer.
+    Many,
+}
+
+/// A machine of the project.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Entry {
+    /// Its name: the host name of a single machine, a class's name.
+    pub name: Spanned<String>,
+    /// Its file, `<name>.atomos.yaml` unless written.
+    #[serde(default)]
+    pub file: Option<Spanned<String>>,
+    /// Its site; derived where the project has one.
+    #[serde(default)]
+    pub site: Option<Spanned<String>>,
+    /// One or many -- no default (round 15, 1.5).
+    pub instances: Spanned<Instances>,
+}
+
+impl Entry {
+    /// The file it is described in, relative to the project's directory.
+    #[must_use]
+    pub fn file(&self) -> String {
+        self.file.as_ref().map_or_else(
+            || format!("{}.atomos.yaml", self.name.value),
+            |file| file.value.clone(),
+        )
+    }
+}
+
+/// A machine's attachment to a network of the project: what is the
+/// machine's own on it.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Attachment {
+    /// The project's network.
+    pub name: Spanned<String>,
+    /// Whether this machine runs it.
+    pub role: Spanned<Role>,
+    /// Its address on it; a provider's is the range's first host unless
+    /// written.
+    #[serde(default)]
+    pub address: Option<Spanned<String>>,
+    /// The session's login, with `address: pppoe`.
+    #[serde(default)]
+    pub pppoe: Option<Pppoe>,
+    /// Its socket, where every machine of the entry has the same.
+    #[serde(default)]
+    pub port: Option<Spanned<String>>,
+    /// Whether the network arrives tagged on that socket.
+    #[serde(default)]
+    pub tagged: Option<Spanned<bool>>,
+}
+
+/// A refusal of one field of the project file.
+fn refused(
+    path: &str,
+    location: Location,
+    field: &str,
+    (problem, expected): (&str, &str),
+    found: String,
+    remedy: &str,
+) -> ConfigError {
+    crate::error::Invalid {
+        path: path.to_owned(),
+        location,
+        field: field.to_owned(),
+        problem: problem.to_owned(),
+        expected: expected.to_owned(),
+        found,
+        remedy: remedy.to_owned(),
+    }
+    .at()
+}
+
+/// Read a project file and check it on its own terms: its names, its sites,
+/// its networks and its machines.
+///
+/// # Errors
+///
+/// [`ConfigError`] naming the file, the line and the column.
+pub fn read(path: &str, source: &str) -> Result<Project, ConfigError> {
+    let project: Project = serde_saphyr::from_str(source).map_err(|error| {
+        let location = error.location().map(|at| Location {
+            line: at.line(),
+            column: at.column(),
+        });
+        ConfigError::Parse {
+            path: path.to_owned(),
+            location,
+            message: crate::parser_said(&error),
+        }
+    })?;
+    project.check(path)?;
+    crate::nothing_written(path, source)?;
+    Ok(project)
+}
+
+impl Project {
+    /// Its fields on their own terms.
+    fn check(&self, path: &str) -> Result<(), ConfigError> {
+        units::named(path, "name", &self.name, NAME, "names the project")?;
+        if let Some(description) = &self.description {
+            crate::schema::validate_description(path, description)?;
+        }
+        if let Some(domain) = &self.domain {
+            crate::schema::validate_domain(path, domain)?;
+        }
+        self.check_sites(path)?;
+        self.check_networks(path)?;
+        self.check_machines(path)
+    }
+
+    fn check_sites(&self, path: &str) -> Result<(), ConfigError> {
+        if self.sites.is_empty() {
+            return Err(refused(
+                path,
+                Location { line: 1, column: 1 },
+                "sites",
+                (
+                    "a project at no place",
+                    "a site at least: its name and its timezone",
+                ),
+                "no site".to_owned(),
+                "every machine is somewhere, and its clock is its site's",
+            ));
+        }
+        let names: Vec<Spanned<String>> = self.sites.iter().map(|site| site.name.clone()).collect();
+        crate::schema::once(path, &names, "sites.name", "site")?;
+        for site in &self.sites {
+            units::named(
+                path,
+                "sites.name",
+                &site.name,
+                NAME,
+                "names a place machines are at",
+            )?;
+            crate::schema::system::validate_timezone(path, &site.timezone)?;
+            if let Some(country) = &site.country {
+                crate::schema::system::validate_country(path, country)?;
+            }
+        }
+        Ok(())
+    }
+
+    fn check_networks(&self, path: &str) -> Result<(), ConfigError> {
+        let names: Vec<Spanned<String>> = self
+            .networks
+            .iter()
+            .map(|network| network.name.clone())
+            .collect();
+        crate::schema::once(path, &names, "networks.name", "network")?;
+        let vlans: Vec<Spanned<u16>> = self
+            .networks
+            .iter()
+            .filter_map(|network| network.vlan.clone())
+            .collect();
+        crate::schema::once(path, &vlans, "networks.vlan", "VLAN id")?;
+        for network in &self.networks {
+            units::named(
+                path,
+                "networks.name",
+                &network.name,
+                NETWORK_NAME,
+                "becomes an interface's name",
+            )?;
+            if let Some(vlan) = &network.vlan {
+                crate::schema::networks::validate_vlan(path, vlan)?;
+            }
+            if let Some(range) = &network.range {
+                let fine = crate::schema::networks::parse_cidr(&range.value).is_some_and(
+                    |(octets, prefix)| {
+                        u32::from_be_bytes(octets) & !crate::schema::networks::mask(prefix) == 0
+                            && prefix <= 30
+                    },
+                );
+                if !fine {
+                    return Err(refused(
+                        path,
+                        at(range),
+                        "networks.range",
+                        (
+                            "not a network's range",
+                            "its first address and prefix length, no host bit set, a /30 at \
+                             the most: 192.168.10.0/24",
+                        ),
+                        format!("{:?}", range.value),
+                        "a machine's own address on it is the machine's to say, beside the \
+                         network it is on",
+                    ));
+                }
+            }
+            if let (Some(dhcp), None) = (&network.dhcp, &network.range) {
+                return Err(refused(
+                    path,
+                    at(dhcp),
+                    "networks.dhcp",
+                    (
+                        "addresses handed out of a range nobody declared",
+                        "dhcp beside the network's range",
+                    ),
+                    format!("{:?}", dhcp.value),
+                    "write the network's range, which the run of addresses is in",
+                ));
+            }
+        }
+        Ok(())
+    }
+
+    fn check_machines(&self, path: &str) -> Result<(), ConfigError> {
+        if self.machines.is_empty() {
+            return Err(refused(
+                path,
+                at(&self.name),
+                "machines",
+                ("a project with no machine", "a machine at least"),
+                "no machine".to_owned(),
+                "a project is the machines it builds; `atomos init` writes one",
+            ));
+        }
+        let names: Vec<Spanned<String>> = self
+            .machines
+            .iter()
+            .map(|machine| machine.name.clone())
+            .collect();
+        crate::schema::once(path, &names, "machines.name", "machine")?;
+        for machine in &self.machines {
+            units::named(
+                path,
+                "machines.name",
+                &machine.name,
+                NAME,
+                "is the machine's host name, and its files' and its image's",
+            )?;
+            if let Some(file) = &machine.file {
+                let fine = file.value.ends_with(".atomos.yaml")
+                    && !file.value.starts_with('/')
+                    && !file.value.split('/').any(|part| part == "..");
+                if !fine {
+                    return Err(refused(
+                        path,
+                        at(file),
+                        "machines.file",
+                        (
+                            "not a machine's file in the project",
+                            "a path in the project's directory, ending in .atomos.yaml",
+                        ),
+                        format!("{:?}", file.value),
+                        "a machine's file is the project's: beside the project file, or below it",
+                    ));
+                }
+            }
+            self.site_of(path, machine)?;
+        }
+        Ok(())
+    }
+
+    /// The site a machine is at: its entry's, or the project's one.
+    ///
+    /// # Errors
+    ///
+    /// A site no site of the project's is, or none where there are several.
+    pub fn site_of(&self, path: &str, machine: &Entry) -> Result<&Site, ConfigError> {
+        let known = || {
+            self.sites
+                .iter()
+                .map(|site| site.name.value.as_str())
+                .collect::<Vec<_>>()
+                .join(", ")
+        };
+        match (&machine.site, &self.sites[..]) {
+            (Some(named), sites) => sites
+                .iter()
+                .find(|site| site.name.value == named.value)
+                .ok_or_else(|| {
+                    refused(
+                        path,
+                        at(named),
+                        "machines.site",
+                        (
+                            "a site the project does not have",
+                            "one of the project's sites",
+                        ),
+                        format!("{:?}; the sites are {}", named.value, known()),
+                        "declare the site under `sites`, or name one that is there",
+                    )
+                }),
+            (None, [one]) => Ok(one),
+            (None, _) => Err(refused(
+                path,
+                at(&machine.name),
+                "machines.site",
+                (
+                    "a machine at no site, in a project of several",
+                    "the site it is at",
+                ),
+                format!("no site; the sites are {}", known()),
+                "where a project has one site every machine is at it; with several, each says \
+                 which",
+            )),
+        }
+    }
+
+    /// The project's network of that name.
+    #[must_use]
+    pub fn network(&self, name: &str) -> Option<&ProjectNetwork> {
+        self.networks
+            .iter()
+            .find(|network| network.name.value == name)
+    }
+}
+
+/// Read a machine's file: everything a configuration has but its name, which
+/// is its entry's, and the project's blocks, which it is on rather than
+/// declares.
+///
+/// The name is given to the reader at the end of the text, where it moves no
+/// line, so that what is read is the configuration everything after the
+/// check knows -- with each network an [`Attachment`].
+///
+/// # Errors
+///
+/// [`ConfigError`] naming the file, the line and the column -- for a name, a
+/// domain, a tunnel or a clock written here, the project's to say.
+pub fn machine(path: &str, source: &str, entry: &Entry) -> Result<Config<Attachment>, ConfigError> {
+    if let Some(line) = source
+        .lines()
+        .position(|line| line.starts_with("name:") || line.starts_with("domain:"))
+    {
+        let key = source
+            .lines()
+            .nth(line)
+            .and_then(|line| line.split(':').next());
+        return Err(refused(
+            path,
+            Location {
+                line: u64::try_from(line + 1).unwrap_or(u64::MAX),
+                column: 1,
+            },
+            key.unwrap_or("name"),
+            (
+                "the project's to say, in a machine's file",
+                "the machine's own blocks alone",
+            ),
+            format!("{} written here", key.unwrap_or("name")),
+            "a machine's name is its entry's in the project, and the domain the project's: \
+             one thing said in one place",
+        ));
+    }
+    let named = format!(
+        "{}\nname: {}\n",
+        source.trim_end_matches('\n'),
+        entry.name.value
+    );
+    let machine: Config<Attachment> = serde_saphyr::from_str(&named).map_err(|error| {
+        let location = error.location().map(|at| Location {
+            line: at.line(),
+            column: at.column(),
+        });
+        ConfigError::Parse {
+            path: path.to_owned(),
+            location,
+            message: crate::parser_said(&error),
+        }
+    })?;
+    if let Some(access) = machine.wireguard.first() {
+        return Err(refused(
+            path,
+            at(&access.network),
+            "wireguard",
+            (
+                "a tunnel declared by a machine",
+                "the tunnel on the project's network, with its peers",
+            ),
+            format!("an access to {:?}", access.network.value),
+            "a network devices reach through a tunnel says so in the project, where the \
+             network is declared",
+        ));
+    }
+    crate::nothing_written(path, source)?;
+    if let Some((field, written)) = machine.system.as_ref().and_then(|system| {
+        [
+            ("system.hostname", system.hostname.as_ref()),
+            ("system.timezone", system.timezone.as_ref()),
+            ("system.country", system.country.as_ref()),
+        ]
+        .into_iter()
+        .find_map(|(field, value)| Some((field, value?)))
+    }) {
+        return Err(refused(
+            path,
+            at(written),
+            field,
+            (
+                "the project's to say, in a machine's file",
+                "the machine's own fields alone",
+            ),
+            format!("{:?}", written.value),
+            "a machine's host name is its name in the project, and its clock and country its \
+             site's",
+        ));
+    }
+    Ok(machine)
+}
+
+/// Assemble one machine of the project: its entry, its file, and what of the
+/// project it is on, into the configuration everything after the check
+/// reads -- and check that whole.
+///
+/// # Errors
+///
+/// [`ConfigError`] at the line of whichever file says what is wrong.
+pub fn assemble(
+    project: &Project,
+    project_path: &str,
+    entry: &Entry,
+    machine: Config<Attachment>,
+    path: &str,
+) -> Result<Config, ConfigError> {
+    let site = project.site_of(project_path, entry)?;
+    let many = entry.instances.value == Instances::Many;
+    let mut networks = Vec::with_capacity(machine.networks.len());
+    for attachment in machine.networks {
+        networks.push(network(project, path, attachment, many)?);
+    }
+    let mut system = machine.system.unwrap_or_default();
+    system.timezone = Some(site.timezone.clone());
+    system.country.clone_from(&site.country);
+    let config = Config {
+        name: entry.name.clone(),
+        domain: project.domain.clone(),
+        description: machine.description,
+        variables: machine.variables,
+        system: Some(system),
+        packages: machine.packages,
+        files: machine.files,
+        users: machine.users,
+        networks,
+        bonds: machine.bonds,
+        drivers: machine.drivers,
+        dns: machine.dns,
+        firewall: machine.firewall,
+        apps: machine.apps,
+        containers: machine.containers,
+        pods: machine.pods,
+        tests: machine.tests,
+        exposure: machine.exposure,
+        kiosk: machine.kiosk,
+        ssh: machine.ssh,
+        wireguard: Vec::new(),
+        dyndns: machine.dyndns,
+        postgres: machine.postgres,
+        vault: machine.vault,
+        storage: machine.storage,
+        mounts: machine.mounts,
+        journal: machine.journal,
+        time: machine.time,
+        target: machine.target,
+        vm: machine.vm,
+        acknowledge: machine.acknowledge,
+        outputs: machine.outputs,
+        machine: machine.machine,
+    };
+    config.validate(path)?;
+    Ok(config)
+}
+
+/// One network as the machine is on it: the project's network, and the
+/// machine's attachment to it.
+fn network(
+    project: &Project,
+    path: &str,
+    attachment: Attachment,
+    many: bool,
+) -> Result<Network, ConfigError> {
+    let Some(declared) = project.network(&attachment.name.value) else {
+        let known: Vec<&str> = project
+            .networks
+            .iter()
+            .map(|network| network.name.value.as_str())
+            .collect();
+        return Err(refused(
+            path,
+            at(&attachment.name),
+            "networks.name",
+            (
+                "a network the project does not declare",
+                "one of the project's networks",
+            ),
+            format!(
+                "{:?}; the project's are {}",
+                attachment.name.value,
+                known.join(", ")
+            ),
+            "declare the network once, in the project, and say here that the machine is on it",
+        ));
+    };
+    if many && attachment.role.value == Role::Provider {
+        return Err(refused(
+            path,
+            at(&attachment.role),
+            "networks.role",
+            (
+                "a class that provides a network",
+                "consumer: only a single machine provides anything",
+            ),
+            format!(
+                "{:?} provided by every device of a class",
+                attachment.name.value
+            ),
+            "make the provider a machine of its own, `instances: one`: of a network, there is \
+             one provider, and a class is any number",
+        ));
+    }
+    let address = address(declared, path, &attachment, many)?;
+    // What its provider does on it -- its names, its addresses handed out,
+    // its clients kept apart -- is the provider's alone; every machine on it
+    // is on its VLAN, and joins its radio.
+    let runs = attachment.role.value == Role::Provider;
+    Ok(Network {
+        name: attachment.name,
+        role: attachment.role,
+        address,
+        vlan: declared.vlan.clone(),
+        public: declared.public.clone(),
+        subdomain: declared.subdomain.clone().filter(|_| runs),
+        dhcp: declared
+            .dhcp
+            .clone()
+            .filter(|_| runs)
+            .map(|range| Dhcp { range }),
+        wlan: declared.wlan.clone(),
+        pppoe: attachment.pppoe,
+        port: attachment.port,
+        tagged: attachment.tagged,
+        clients: declared.clients.clone().filter(|_| runs),
+    })
+}
+
+/// The machine's address on a network: as written -- with the network's
+/// prefix length, where the project declares its range -- or, for the
+/// provider of a network with a range, its first host, derived.
+fn address(
+    declared: &ProjectNetwork,
+    path: &str,
+    attachment: &Attachment,
+    many: bool,
+) -> Result<Spanned<String>, ConfigError> {
+    let prefix = declared
+        .range
+        .as_ref()
+        .and_then(|range| crate::schema::networks::parse_cidr(&range.value));
+    match (&attachment.address, prefix) {
+        (Some(written), _) if many && written.value != "dhcp" => Err(refused(
+            path,
+            at(written),
+            "networks.address",
+            (
+                "a fixed address on a class",
+                "dhcp: a class's devices are told theirs",
+            ),
+            format!("{:?}", written.value),
+            "every device of a class is the same image: one fixed address would be every \
+             device's",
+        )),
+        (Some(written), Some(_)) if written.value.contains('/') => Err(refused(
+            path,
+            at(written),
+            "networks.address",
+            (
+                "a prefix length the network has already",
+                "the address alone; its prefix length is the network's range's",
+            ),
+            format!("{:?}", written.value),
+            "the project says the network's range once",
+        )),
+        (Some(written), Some((_, length)))
+            if written.value != "dhcp" && written.value != "pppoe" =>
+        {
+            Ok(Spanned::new(
+                format!("{}/{length}", written.value),
+                written.referenced,
+                written.defined,
+            ))
+        }
+        (Some(written), _) => Ok(written.clone()),
+        (None, Some((octets, length))) if attachment.role.value == Role::Provider => {
+            let range = declared.range.as_ref().unwrap_or(&declared.name);
+            let first = std::net::Ipv4Addr::from(u32::from_be_bytes(octets).wrapping_add(1));
+            Ok(Spanned::new(
+                format!("{first}/{length}"),
+                range.referenced,
+                range.defined,
+            ))
+        }
+        (None, _) if many => Ok(Spanned::new(
+            "dhcp".to_owned(),
+            attachment.name.referenced,
+            attachment.name.defined,
+        )),
+        (None, _) => Err(refused(
+            path,
+            at(&attachment.name),
+            "networks.address",
+            (
+                "a machine on a network with no address on it",
+                "dhcp, pppoe or an address -- a provider's is its range's first host",
+            ),
+            "no address".to_owned(),
+            "write how the machine gets its address on this network",
+        )),
+    }
+}
+
+/// One provider of each network: two machines that both run one -- both
+/// hand out its addresses, both answer for its names -- are a riddle in
+/// operation, and refused here, naming both.
+///
+/// # Errors
+///
+/// [`ConfigError::Contradiction`] naming both machines' lines.
+pub fn one_provider_each(machines: &[(&str, &Config<Attachment>)]) -> Result<(), ConfigError> {
+    let mut providers: BTreeMap<&str, (&str, &Attachment)> = BTreeMap::new();
+    for (path, machine) in machines {
+        let name = machine.name.value.as_str();
+        for attachment in &machine.networks {
+            if attachment.role.value != Role::Provider {
+                continue;
+            }
+            if let Some((first, earlier)) =
+                providers.insert(&attachment.name.value, (name, attachment))
+            {
+                return Err(crate::error::Contradiction {
+                    path: (*path).to_owned(),
+                    problem: format!(
+                        "two machines provide {:?}: {name} and {first}",
+                        attachment.name.value
+                    ),
+                    primary: crate::error::Anchor {
+                        location: at(&attachment.role),
+                        field: "networks.role".to_owned(),
+                        note: format!("{name} provides it"),
+                    },
+                    related: vec![crate::error::Anchor {
+                        location: at(&earlier.role),
+                        field: format!("{first}'s networks.role"),
+                        note: "and so does this machine".to_owned(),
+                    }],
+                    remedy: "one machine runs a network -- its addresses, its names, its clock; \
+                             the other is a consumer on it"
+                        .to_owned(),
+                }
+                .at());
+            }
+        }
+    }
+    Ok(())
+}

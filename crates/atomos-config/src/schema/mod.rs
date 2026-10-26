@@ -29,7 +29,7 @@ mod served;
 pub mod sites;
 mod ssh;
 pub mod storage;
-mod system;
+pub(crate) mod system;
 pub mod tests;
 pub mod time;
 pub mod units;
@@ -71,10 +71,16 @@ use serde::Deserialize;
 
 use crate::error::{ConfigError, Location};
 
-/// A complete system description.
+/// A complete system description: one machine, as everything after the
+/// check reads it.
+///
+/// `N` is what a network entry is: the whole [`Network`] in the machine as it
+/// is assembled, and a [`crate::project::Attachment`] -- what is the
+/// machine's own on a network of its project -- in the file a person writes
+/// for one machine of a project.
 #[derive(Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Config {
+#[serde(deny_unknown_fields, bound(deserialize = "N: Deserialize<'de>"))]
+pub struct Config<N = Network> {
     /// Identifies the build. Mixed into the cache chain, so renaming it forks a
     /// fresh chain rather than invalidating the old one.
     pub name: Spanned<String>,
@@ -115,7 +121,7 @@ pub struct Config {
 
     /// Logical networks and what we are on each of them.
     #[serde(default)]
-    pub networks: Vec<Network>,
+    pub networks: Vec<N>,
 
     /// Sockets bundled into one port, for a network's `port` to name, when
     /// every machine this file builds has the same ones (Q-119).
@@ -615,7 +621,10 @@ pub fn os_release_quoted(value: &str) -> String {
 
 /// A description is a line of `os-release`, so it is one line: a newline in it
 /// would end the value and start a line nobody wrote.
-fn validate_description(path: &str, description: &Spanned<String>) -> Result<(), ConfigError> {
+pub(crate) fn validate_description(
+    path: &str,
+    description: &Spanned<String>,
+) -> Result<(), ConfigError> {
     if !description.value.chars().any(char::is_control) {
         return Ok(());
     }
@@ -652,7 +661,7 @@ fn validate_name(path: &str, name: &Spanned<String>) -> Result<(), ConfigError> 
 /// either a local FQDN or a public one. A machine that answers to two
 /// different names depending on where you ask from is a machine nobody can
 /// write a certificate for.
-fn validate_domain(path: &str, domain: &Spanned<String>) -> Result<(), ConfigError> {
+pub(crate) fn validate_domain(path: &str, domain: &Spanned<String>) -> Result<(), ConfigError> {
     let value = &domain.value;
     let label_ok = |l: &str| {
         !l.is_empty()

@@ -233,7 +233,7 @@ pub struct Dhcp {
 }
 
 /// A wireless network to join.
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Wlan {
     /// The network name as it is broadcast.
@@ -563,7 +563,7 @@ fn validate_pppoe_username(path: &str, username: &Spanned<String>) -> Result<(),
 }
 
 /// 802.1Q: 1 to 4094. Zero and 4095 are reserved.
-fn validate_vlan(path: &str, vlan: &Spanned<u16>) -> Result<(), ConfigError> {
+pub(crate) fn validate_vlan(path: &str, vlan: &Spanned<u16>) -> Result<(), ConfigError> {
     if (1..=4094).contains(&vlan.value) {
         return Ok(());
     }

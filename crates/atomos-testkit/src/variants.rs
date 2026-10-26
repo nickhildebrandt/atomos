@@ -839,7 +839,7 @@ mod tests {
         )
         .expect("the schema");
         let start = schema
-            .find("pub struct Config {")
+            .find("pub struct Config<N = Network> {")
             .expect("the configuration's struct");
         let body = &schema[start..start + schema[start..].find("\n}\n").expect("its end")];
         let blocks: Vec<&str> = body

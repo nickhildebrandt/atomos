@@ -288,6 +288,53 @@ on a machine) and `on` the machine asked, where the kind does not say.
 
 Machines boot as many at once as memory and cores allow (rule 3.3).
 
+## How it is built
+
+### One machine's configuration, assembled
+
+Everything after the check -- the claims, the plan, the modules, the build,
+the test -- reads one machine at a time, as it does today. So the project is
+read, and then **each machine's configuration is assembled** from its entry,
+its file and the project's blocks it is on: its name from the entry, the
+domain from the project, its networks from the project's network and its own
+attachment together, its clock from its site, a tunnel's peers from the
+network. The rest of the pipeline is unchanged, and every derivation is a
+value put into the assembled configuration, printed with where it came from.
+
+An error is said where its line is. A value taken from the project keeps the
+line it was written on there, and a refusal of the assembled configuration
+names the project file for the fields that are the project's.
+
+### The documentation's project
+
+A module's page shows a machine's file. One project file of the
+documentation's own, `docs/project/atomos.project.yaml`, declares the
+networks, sites and domain the pages' examples are on, once, and the
+documentation's check reads every example as a machine of it. A page that
+needs a network the project does not have adds it there, so that two pages
+never declare one network two ways.
+
+### A machine's file, read
+
+A machine's file is read as a configuration whose networks are
+attachments -- the machine's role, its address, its socket -- and whose
+name is its entry's. What is the project's is refused in it, at its line: a
+`name`, the `domain`, a `wireguard` block, and the host name, timezone and
+country, which are the machine's entry and its site. A provider's address on
+a network with a range is the range's first host unless written; an address
+written on such a network is the address alone, the prefix length being the
+range's. What only the network's provider does on it -- its subdomain, its
+addresses handed out, its clients kept apart -- reaches the provider's
+assembled configuration and no other machine's. Built: reading, assembling
+and the one provider of each network (`crates/atomos-config/src/project.rs`).
+
+### What is a whole configuration, internally
+
+The assembled form -- one file with the networks written whole -- stays what
+the configuration crate's own tests write: it is the machine as the pipeline
+reads it, and a test of one field is a test of the assembled machine. It is
+not read from a user's directory: `atomos` reads projects.
+
 ## What is built in which order
 
 1. The rules' types — sizes, durations, rates, names — and every block held
