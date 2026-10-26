@@ -2135,7 +2135,7 @@ stage_mechanism() {
         "atomos-modules:/usr/sbin/dnsmasq dig:dnsmasq_answers_the_project"
         # And a machine's own name asked of it as its claim asks, on the
         # machine, past its hosts file, broken and mended (round 15).
-        "atomos-modules:/usr/sbin/dnsmasq nft nsenter unshare:a_machine_s_own_name_is_answered"
+        "atomos-modules:/usr/sbin/dnsmasq /usr/sbin/nft nsenter unshare:a_machine_s_own_name_is_answered"
         # The instance's root, put in the bundle by Debian's own program in a
         # namespace of its own, and asked as its claim asks (round 15).
         "atomos-modules:/usr/sbin/update-ca-certificates openssl unshare:update_ca_certificates_puts"
