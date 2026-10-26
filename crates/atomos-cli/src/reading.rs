@@ -114,6 +114,14 @@ impl Place {
         }
     }
 
+    /// Where the instance's root is for a command given `keys`: there where
+    /// it holds one, or else where [`Place::shared_keys`] keeps it.
+    pub(crate) fn root_in(&self, keys: Option<&PathBuf>) -> PathBuf {
+        keys.filter(|keys| keys.join(crate::vault::CA_ROOT_FILE).is_file())
+            .cloned()
+            .unwrap_or_else(|| self.shared_keys())
+    }
+
     /// Where what is the whole instance's rather than one machine's is kept
     /// -- the internal CA's root, which every machine's devices trust: beside
     /// the configuration, or beside the project, above its machines' own.
@@ -496,24 +504,35 @@ impl Read {
     }
 }
 
-/// The internal CA's root a machine of a project is to trust, bound from
-/// `keys` -- the project's keys beside it, or the directory `--keys` names --
-/// where `atomos vault ca` writes it. Not there, the image trusts nothing of
-/// the instance's, and the configuration's warnings say so
-/// (`instance-root-not-made`).
+/// The internal CA's root a machine of a project is to trust, bound from the
+/// first of `keys` that holds it -- the directory `--keys` names, then the
+/// project's keys beside it, where `atomos vault ca` writes it. In none, the
+/// image trusts nothing of the instance's, and the configuration's warnings
+/// say so (`instance-root-not-made`).
 ///
 /// # Errors
 ///
 /// A file there that cannot be read, or is not one certificate.
-pub(crate) fn trusting(config: &mut atomos_config::Config, keys: &Path) -> Result<()> {
+pub(crate) fn trusting(config: &mut atomos_config::Config, keys: &[&Path]) -> Result<()> {
     let Some(trust) = config.trust.as_mut() else {
         return Ok(());
     };
-    let file = keys.join(crate::vault::CA_ROOT_FILE);
-    let root = match std::fs::read_to_string(&file) {
-        Ok(root) => root,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
-        Err(error) => return Err(error).with_context(|| format!("reading {}", file.display())),
+    let mut found = None;
+    for keys in keys {
+        let file = keys.join(crate::vault::CA_ROOT_FILE);
+        match std::fs::read_to_string(&file) {
+            Ok(root) => {
+                found = Some((file, root));
+                break;
+            }
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(error) => {
+                return Err(error).with_context(|| format!("reading {}", file.display()));
+            }
+        }
+    }
+    let Some((file, root)) = found else {
+        return Ok(());
     };
     let blocks = root.matches("-----BEGIN CERTIFICATE-----").count();
     anyhow::ensure!(
@@ -729,6 +748,14 @@ mod tests {
         assert_eq!(machine.home(), Path::new("office/atomos.project.yaml"));
         let single = Place::File(PathBuf::from("gw.atomos.yaml"));
         assert_eq!(single.keys(), single.shared_keys());
+        // The root where `--keys` holds one, else beside the project.
+        let given = std::env::temp_dir().join(format!("atomos-root-in-{}", std::process::id()));
+        std::fs::create_dir_all(&given).expect("a directory");
+        assert_eq!(machine.root_in(None), machine.shared_keys());
+        assert_eq!(machine.root_in(Some(&given)), machine.shared_keys());
+        std::fs::write(given.join("ca-root.crt"), "a root").expect("written");
+        assert_eq!(machine.root_in(Some(&given)), given);
+        let _ = std::fs::remove_dir_all(&given);
     }
 
     #[test]

@@ -1,0 +1,50 @@
+# The project of the virtual machine that opens its vault at boot: one
+# machine, the provider of three networks, two of them reached by WireGuard
+# alone and one beside an office's wire -- each tunnel declared with its
+# network, whose provider is its end (round 15).
+
+name: vaulted
+domain: office.example.com
+
+sites:
+  - name: lab
+    timezone: UTC
+
+networks:
+  - name: external
+    public: true
+
+  # The sensor's pair is the build's to make (Q-158): its key in the keys
+  # directory, and the file it is handed beside it.
+  - name: vpn
+    range: 10.99.0.0/24
+    wireguard:
+      peers:
+        - name: sensor-hall
+          address: 10.99.0.2
+          key: generate
+
+  # A camera whose key is its own: the test stands on the lab as a device of
+  # its own (Q-251).
+  - name: lab
+    range: 10.98.0.0/24
+    wireguard:
+      port: 51822
+      peers:
+        - name: camera
+          address: 10.98.0.2
+          key: AwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8gISI=
+
+  - name: office
+    range: 192.168.10.0/24
+    vlan: 10
+    wireguard:
+      port: 51821
+      peers:
+        - name: branch-office
+          address: 192.168.10.20
+          key: +/v8/f7/AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBk=
+
+machines:
+  - name: vaulted
+    instances: one

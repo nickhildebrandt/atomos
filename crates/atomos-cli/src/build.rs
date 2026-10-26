@@ -140,9 +140,21 @@ fn own_vault(
         .as_ref()
         .map(|vault| vault.value.unlock.value)
         .filter(|way| way.opens_at_boot());
-    let (Place::Machine { name, .. }, Some(_)) = (place, opens) else {
+    let (Place::Machine { name, .. }, Some(way)) = (place, opens) else {
         return Ok((opens, None));
     };
+    // Said before anybody is asked for a passphrase of a vault that is not
+    // there.
+    let theirs = crate::vault::beside(place.home());
+    anyhow::ensure!(
+        theirs.is_file(),
+        "the machine's vault opens by its {} at boot, so the image carries a vault of its own, \
+         made from the project's -- and there is no vault to make it from at {}: `atomos vault \
+         init {}` makes one, and `atomos vault set` puts the entries in",
+        way.as_str(),
+        theirs.display(),
+        place.home().display()
+    );
     let passphrase = crate::vault::project_s_passphrase(asking)?;
     let own = route.step(
         format!(
@@ -172,13 +184,7 @@ fn own_vault(
                         None => format!("{}, line {}", reference.field, reference.at.line),
                     });
             }
-            crate::vault::of_the_machine(
-                &crate::vault::beside(place.home()),
-                &passphrase,
-                name,
-                &wanted,
-                kept_in,
-            )
+            crate::vault::of_the_machine(&theirs, &passphrase, name, &wanted, kept_in)
         },
     )?;
     Ok((opens, Some(own)))
@@ -195,11 +201,15 @@ fn ready(
     let reading = Reading::on(route);
     let (display, mut read) = reading::checked(place, route, &reading)?;
     // The instance's root, from where the build keeps the rest of the keys
-    // when it is told, or beside the project.
-    reading::trusting(
-        &mut read.config,
-        &asked.keys.cloned().unwrap_or_else(|| place.shared_keys()),
-    )?;
+    // when it is told, or else beside the project.
+    let shared = place.shared_keys();
+    let given: Vec<&Path> = asked
+        .keys
+        .map(PathBuf::as_path)
+        .into_iter()
+        .chain([shared.as_path()])
+        .collect();
+    reading::trusting(&mut read.config, &given)?;
     // What the operator already has, before anything is built: a second image
     // of one machine is an update, and an update that rotates the identity
     // every client trusts is an update that breaks them all (§13). Made

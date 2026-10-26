@@ -339,9 +339,14 @@ fn an_image_whose_vault_opens_at_boot_is_not_built_without_the_vault() {
     let at = workspace("carried");
     std::fs::write(
         at.join("vaulted.atomos.yaml"),
-        include_str!("fixtures/vaulted.atomos.yaml"),
+        include_str!("fixtures/vaulted/vaulted.atomos.yaml"),
     )
     .expect("a configuration");
+    std::fs::write(
+        at.join("atomos.project.yaml"),
+        include_str!("fixtures/vaulted/atomos.project.yaml"),
+    )
+    .expect("its project");
     std::fs::write(at.join("program"), a_static_program()).expect("a program");
     let (ok, said) = run(
         &at,
@@ -361,11 +366,12 @@ fn an_image_whose_vault_opens_at_boot_is_not_built_without_the_vault() {
         &[],
     );
     assert!(!ok, "{said}");
-    assert!(said.contains("there is no vault to carry at"), "{said}");
     assert!(
-        said.contains("atomos vault set vaulted.atomos.yaml"),
+        said.contains("there is no vault to make it from at ./atomos.project.vault"),
         "{said}"
     );
+    assert!(said.contains("atomos vault init"), "{said}");
+    assert!(!said.contains("passphrase:"), "nobody was asked: {said}");
     assert!(!at.join("cache").exists(), "nothing was fetched: {said}");
 }
 

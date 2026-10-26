@@ -1861,7 +1861,7 @@ fn a_machine_joins_its_wlan_through_an_access_point_the_test_stands_for() {
 }
 
 /// A virtual machine that opens its vault from its hypervisor.
-const VAULTED_CONFIGURATION: &str = "tests/fixtures/vaulted.atomos.yaml";
+const VAULTED_CONFIGURATION: &str = "tests/fixtures/vaulted/vaulted.atomos.yaml";
 
 /// Its one card, in the slot its configuration names: on QEMU's own network
 /// where nothing is to answer it, as for a machine that halts before its
@@ -1945,49 +1945,73 @@ const BEHIND_THE_PROVIDER: &[(&str, &str)] = &[
     ("time:synchronised", "nor a time server to follow"),
 ];
 
-/// The vaulted fixture in `at` as `named`, changed as `changed` says, with
-/// its vault made as an operator makes it: the ISP's password set, the
-/// server key of each `WireGuard` access, and the key its domain is kept with.
-fn vaulted(at: &Path, named: &str, changed: impl FnOnce(String) -> String) -> PathBuf {
-    let configuration = at.join(named);
+/// The vaulted fixture's project in `at`, its machine's file changed as
+/// `changed` says, with the project's vault made as an operator makes it:
+/// the ISP's password set, the server key of each `WireGuard` access the
+/// project declares, the key its domain is kept with, and the internal CA's
+/// root. Answers the machine's file.
+fn vaulted(at: &Path, changed: impl FnOnce(String) -> String) -> PathBuf {
+    std::fs::create_dir_all(at).expect("a directory for the project");
+    in_its_project(at, VAULTED_CONFIGURATION);
+    let configuration = at.join("vaulted.atomos.yaml");
     std::fs::write(
         &configuration,
         changed(std::fs::read_to_string(VAULTED_CONFIGURATION).expect("the fixture")),
     )
     .expect("a writable configuration");
-    let named = configuration.as_os_str();
+    let project = at.as_os_str();
     atomos_typed(
-        &["vault".as_ref(), "init".as_ref(), named],
+        &["vault".as_ref(), "init".as_ref(), project],
         &[PASSPHRASE, PASSPHRASE],
     );
     atomos_typed(
-        &["vault".as_ref(), "set".as_ref(), named, "isp".as_ref()],
+        &["vault".as_ref(), "set".as_ref(), project, "isp".as_ref()],
         &[PASSPHRASE, "the ISP's password"],
     );
-    // A server key for each WireGuard access the configuration still has.
-    let written = std::fs::read_to_string(&configuration).expect("the configuration");
-    for network in ["vpn", "office", "lab"]
-        .into_iter()
-        .filter(|network| written.contains(&format!("  - network: {network}\n")))
+    // A server key for each network the project reaches by WireGuard.
+    let declared = atomos_config::project::read(
+        "atomos.project.yaml",
+        &std::fs::read_to_string(at.join(atomos_config::project::FILE)).expect("the project"),
+    )
+    .expect("the project reads");
+    for network in declared
+        .networks
+        .iter()
+        .filter(|network| network.wireguard.is_some())
     {
         atomos_typed(
             &[
                 "vault".as_ref(),
                 "wireguard".as_ref(),
-                named,
-                network.as_ref(),
+                project,
+                network.name.value.as_ref(),
             ],
             &[PASSPHRASE],
         );
     }
     // As `tsig-keygen` prints a key's secret: 32 bytes, base64.
     atomos_typed(
-        &["vault".as_ref(), "set".as_ref(), named, "tsig".as_ref()],
+        &["vault".as_ref(), "set".as_ref(), project, "tsig".as_ref()],
         &[PASSPHRASE, "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY="],
     );
     // The internal CA's root, which the site is served from.
-    atomos_typed(&["vault".as_ref(), "ca".as_ref(), named], &[PASSPHRASE]);
+    atomos_typed(&["vault".as_ref(), "ca".as_ref(), project], &[PASSPHRASE]);
     configuration
+}
+
+/// A build of the vaulted machine's project in `at`: the project's vault's
+/// passphrase typed, from which the build makes the machine's own vault --
+/// and the machine's own passphrase, which its hypervisor is handed.
+fn vaulted_built(at: &Path, configuration: &Path) -> (Vec<u8>, String) {
+    let disk = built_answering(
+        at,
+        &configuration.display().to_string(),
+        (true, None),
+        &[PASSPHRASE],
+    );
+    let own = revealed(at, "passphrase_vaulted");
+    assert_ne!(own, PASSPHRASE, "the machine's passphrase is its own");
+    (disk, own)
 }
 
 /// What the vaulted machine answers of what its vault opens, each by its
@@ -2059,8 +2083,8 @@ fn a_virtual_machine_opens_its_vault_from_its_hypervisor() {
     // NetworkManager starts. With a credential that does not open it, the
     // machine stops and says why -- never a way around it.
     let at = workspace("built-vaulted");
-    let configuration = vaulted(&at, "vaulted.atomos.yaml", |fixture| fixture);
-    let disk = build_from(&at, &configuration.display().to_string());
+    let configuration = vaulted(&at, |fixture| fixture);
+    let (disk, own) = vaulted_built(&at, &configuration);
     assert_eq!(&disk[..4], b"QFI\xfb", "what came out is a qcow2 disk");
     the_sensor_is_handed_its_file(&at);
     let file = at.join("vaulted.qcow2");
@@ -2079,7 +2103,7 @@ fn a_virtual_machine_opens_its_vault_from_its_hypervisor() {
             },
             VAULTED_OFFICE,
         ],
-        &[("atomos.vault", PASSPHRASE)],
+        &[("atomos.vault", own.as_str())],
     );
     let said = plain(&machine.until(
         &["TESTD summary", "Reached target multi-user.target"],
@@ -2165,7 +2189,7 @@ fn the_vaulted_machine_as_atomos_test_tests_it(at: &Path) {
     // trusted as a device given the instance's root trusts it; its page,
     // over TLS, which answers that nothing is published; its port, which
     // speaks TLS; and what an auditor finds of it, nothing.
-    let beside = vaulted(at, "beside.atomos.yaml", |fixture| {
+    let beside = vaulted(&at.join("beside"), |fixture| {
         fixture
             + "\ntests:\n  - name: the-wiki-is-trusted\n    tls: wiki.office.example.com\n    \
                from: office\n  - name: the-wiki-answers\n    http: \
@@ -2234,7 +2258,8 @@ fn the_sensor_is_handed_its_file(at: &Path) {
         .permissions()
         .mode();
     assert_eq!(mode & 0o777, 0o600, "the operator's alone");
-    let server = std::fs::read_to_string(at.join("vaulted.atomos.keys/wireguard-vpn.pub"))
+    // Beside the project, where `atomos vault wireguard` writes it.
+    let server = std::fs::read_to_string(at.join("atomos.project.keys/wireguard-vpn.pub"))
         .expect("the server's public half");
     for line in [
         format!("PublicKey = {}\n", server.trim()),
@@ -2484,7 +2509,7 @@ fn a_machine_asks_for_its_vault_s_passphrase_until_it_is_the_one() {
     // on its console -- here the serial line -- through systemd's password
     // agents, and asks again when what was typed does not open the vault.
     let at = workspace("built-asking");
-    let configuration = vaulted(&at, "asking.atomos.yaml", |fixture| {
+    let configuration = vaulted(&at, |fixture| {
         fixture
             .replace("unlock: hypervisor", "unlock: passphrase")
             // PAP, chosen, where the other machine negotiates: the provider
@@ -2494,7 +2519,7 @@ fn a_machine_asks_for_its_vault_s_passphrase_until_it_is_the_one() {
                 "      password: vault:isp\n      authentication: pap\n",
             )
     });
-    let disk = build_from(&at, &configuration.display().to_string());
+    let (disk, own) = vaulted_built(&at, &configuration);
     let file = at.join("asking.qcow2");
     std::fs::write(&file, &disk).expect("a writable disk file");
 
@@ -2529,7 +2554,7 @@ fn a_machine_asks_for_its_vault_s_passphrase_until_it_is_the_one() {
         tail(&said)
     );
     std::thread::sleep(Duration::from_secs(1));
-    machine.type_line(PASSPHRASE);
+    machine.type_line(&own);
     let said = plain(&machine.until(
         &["TESTD summary", "Reached target multi-user.target"],
         Duration::from_secs(240),

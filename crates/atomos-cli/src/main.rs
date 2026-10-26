@@ -570,7 +570,7 @@ fn build_and_test(
     // configuration where nothing names another: the instance's root there is
     // what the test asks the sites of the internal CA's by (Q-198).
     let keys = asked.keys.cloned().unwrap_or_else(|| place.keys());
-    let root = asked.keys.cloned().unwrap_or_else(|| place.shared_keys());
+    let root = place.root_in(asked.keys);
     // The vault the build carried: beside the configuration, or the
     // machine's own of a project, opened by the passphrase the build had.
     let beside = vault::beside(place.home());

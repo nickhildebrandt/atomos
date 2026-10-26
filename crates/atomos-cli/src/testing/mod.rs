@@ -291,11 +291,7 @@ fn built_then_tested(
     }
     let beside = crate::vault::beside(path);
     let keys = asked.building.keys.cloned().unwrap_or_else(|| place.keys());
-    let root = asked
-        .building
-        .keys
-        .cloned()
-        .unwrap_or_else(|| place.shared_keys());
+    let root = place.root_in(asked.building.keys);
     let asked = &Asked {
         vault: Some(&beside),
         root: Some(&root),
