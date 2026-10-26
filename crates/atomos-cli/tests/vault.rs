@@ -1015,3 +1015,48 @@ fn the_claims_of_what_a_machine_s_vault_holds_hold_broken_and_mended() {
         "another machine's entry went unseen"
     );
 }
+
+#[test]
+fn a_project_s_tunnel_takes_its_server_key_from_the_project_s_vault() {
+    // The access is the network's, declared in the project; its end is the
+    // network's provider, whose server key `atomos vault wireguard` makes
+    // into the project's vault and whose public half it writes beside it.
+    let at = workspace("project-tunnel");
+    std::fs::remove_file(at.join("gw.atomos.yaml")).expect("no single file here");
+    std::fs::write(
+        at.join("atomos.project.yaml"),
+        "name: office\ndomain: office.example.com\nsites:\n  - name: berlin\n    timezone: \
+         Europe/Berlin\nnetworks:\n  - name: uplink\n    public: true\n  - name: vpn\n    \
+         range: 10.99.0.0/24\n    wireguard:\n      peers:\n        - name: sensor-hall\n          \
+         address: 10.99.0.2\n          key: AwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8gISI=\n\
+         machines:\n  - name: gw\n    instances: one\n",
+    )
+    .expect("a project");
+    std::fs::write(
+        at.join("gw.atomos.yaml"),
+        "networks:\n  - name: vpn\n    role: provider\n  - name: uplink\n    role: consumer\n    \
+         address: dhcp\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\nvault:\n  unlock: \
+         passphrase\n",
+    )
+    .expect("a machine");
+    let (ok, said) = run(&at, &["vault", "init"], &[PHRASE, PHRASE]);
+    assert!(ok, "{said}");
+    // Before its key is made, the router names a secret the vault lacks.
+    let (ok, said) = run(&at, &["validate"], &[]);
+    assert!(
+        !ok && said.contains("wireguard_vpn") && said.contains("atomos vault wireguard"),
+        "{said}"
+    );
+    let (ok, said) = run(&at, &["--yes", "vault", "wireguard", "vpn"], &[PHRASE]);
+    assert!(ok, "{said}");
+    assert!(at.join("atomos.project.keys/wireguard-vpn.pub").is_file());
+    let (ok, said) = run(&at, &["validate", "--expectations"], &[]);
+    assert!(ok, "{said}");
+    assert!(said.contains("1 named, all in the vault"), "{said}");
+    assert!(said.contains("vault:holds/wireguard_vpn"), "{said}");
+    assert!(
+        said.contains("networks.wireguard.peers.address:14") && said.contains("networks.name:9"),
+        "{said}"
+    );
+    assert!(!said.contains("vault-entry-unused"), "{said}");
+}

@@ -27,7 +27,7 @@ pub const DEFAULT_PORT: u16 = 51_820;
 pub const GENERATE: &str = "generate";
 
 /// One access: a network, the port it is reached on, and who may join it.
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct WireGuard {
     /// The network the peers join, by its name under `networks`.
@@ -52,7 +52,7 @@ impl WireGuard {
 }
 
 /// One device that may join.
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Peer {
     /// What it is called, in the files the build writes for it and in what

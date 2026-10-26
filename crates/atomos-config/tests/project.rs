@@ -730,3 +730,101 @@ fn every_machine_of_a_project_trusts_its_root_where_a_site_is_of_the_internal_ca
             .all(|machine| machine.trust.is_none())
     );
 }
+
+#[test]
+fn a_tunnel_on_a_project_s_network_ends_at_its_provider() {
+    let source = "\
+name: office
+domain: office.example.com
+sites:
+  - name: berlin
+    timezone: Europe/Berlin
+networks:
+  - name: uplink
+    public: true
+  - name: vpn
+    range: 10.99.0.0/24
+    wireguard:
+      port: 51821
+      peers:
+        - name: sensor-hall
+          address: 10.99.0.2
+          key: generate
+machines:
+  - name: gw
+    instances: one
+  - name: files
+    instances: one
+";
+    let gw = "\
+networks:
+  - name: vpn
+    role: provider
+  - name: uplink
+    role: consumer
+    address: dhcp
+dns:
+  upstream: [9.9.9.9, 149.112.112.112]
+vault:
+  unlock: passphrase
+";
+    let files = "networks:\n  - name: vpn\n    role: consumer\n    address: 10.99.0.5\n";
+    let assembled = |source: &str| {
+        let office = project::read("atomos.project.yaml", source).expect("the project");
+        let read = office
+            .machines
+            .iter()
+            .zip([gw, files])
+            .map(|(entry, text)| {
+                let machine = project::machine(&entry.file(), text, entry).expect("read");
+                (entry, entry.file(), machine)
+            })
+            .collect();
+        project::assemble_every(&office, "atomos.project.yaml", read).map(|machines| {
+            machines
+                .into_iter()
+                .map(|(_, _, config)| config)
+                .collect::<Vec<_>>()
+        })
+    };
+    let machines = assembled(source).expect("the office assembles");
+    // Its end is the network's provider, and nobody else's.
+    let tunnel = &machines[0].wireguard;
+    assert_eq!(tunnel.len(), 1);
+    assert_eq!(tunnel[0].network.value, "vpn");
+    assert_eq!(tunnel[0].port_or_default(), 51821);
+    assert_eq!(tunnel[0].peers.value[0].name.value, "sensor-hall");
+    assert!(machines[1].wireguard.is_empty());
+    // Its server key is the provider's secret, which its vault holds.
+    assert!(
+        machines[0]
+            .references()
+            .iter()
+            .any(|reference| reference.entry == "wireguard_vpn")
+    );
+    // A claim about a peer is of the project file's line.
+    let claims = atomos_config::expectations::derive(&machines[0]);
+    let peer = claims
+        .iter()
+        .find(|claim| claim.origin.field.contains("peers"))
+        .expect("a claim about the peer");
+    assert_eq!(peer.origin.file(), "atomos.project.yaml: ");
+    assert!(
+        peer.origin.field.starts_with("networks.wireguard.peers"),
+        "{}",
+        peer.origin.field
+    );
+
+    // A peer outside the network is refused where it is written: the
+    // project file.
+    let outside = source.replace("address: 10.99.0.2", "address: 10.98.0.2");
+    let Err(ConfigError::Contradiction(refused)) = assembled(&outside) else {
+        panic!("a peer outside its network");
+    };
+    assert_eq!(refused.path, "atomos.project.yaml", "{refused}");
+    assert_eq!(
+        refused.primary.field, "wireguard.peers.address",
+        "{refused}"
+    );
+    assert_eq!(refused.primary.location.line, 15, "{refused}");
+}

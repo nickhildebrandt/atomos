@@ -97,6 +97,23 @@ pub struct ProjectNetwork {
     /// A wireless network machines join.
     #[serde(default)]
     pub wlan: Option<Wlan>,
+    /// The devices that reach it through a tunnel, whose end is its
+    /// provider.
+    #[serde(default)]
+    pub wireguard: Option<Tunnelled>,
+}
+
+/// A network devices reach through a tunnel: the port its provider answers
+/// on, and who may join (round 15, projects' `WireGuard`).
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Tunnelled {
+    /// The UDP port the provider answers on from the public network;
+    /// `WireGuard`'s own unless written.
+    #[serde(default)]
+    pub port: Option<Spanned<u16>>,
+    /// The devices that may join.
+    pub peers: Spanned<Vec<crate::schema::wireguard::Peer>>,
 }
 
 /// How many machines an entry is.
@@ -574,6 +591,23 @@ pub fn assemble(
         }
         networks.push(network);
     }
+    // A tunnel's end is its network's provider.
+    let wireguard: Vec<crate::schema::wireguard::WireGuard> = networks
+        .iter()
+        .filter(|network| network.role.value == Role::Provider)
+        .filter_map(|network| {
+            let declared = project
+                .networks
+                .iter()
+                .find(|declared| declared.name.value == network.name.value)?;
+            let tunnelled = declared.wireguard.as_ref()?;
+            Some(crate::schema::wireguard::WireGuard {
+                network: declared.name.clone(),
+                port: tunnelled.port.clone(),
+                peers: tunnelled.peers.clone(),
+            })
+        })
+        .collect();
     let mut system = machine.system.unwrap_or_default();
     system.timezone = Some(site.timezone.clone());
     system.country.clone_from(&site.country);
@@ -598,7 +632,7 @@ pub fn assemble(
         exposure: machine.exposure,
         kiosk: machine.kiosk,
         ssh: machine.ssh,
-        wireguard: Vec::new(),
+        wireguard,
         dyndns: machine.dyndns,
         postgres: machine.postgres,
         vault: machine.vault,
@@ -726,6 +760,20 @@ fn from_the_project(config: &Config) -> Vec<FromTheProject> {
                 "networks.wlan.passphrase",
                 "networks.wlan.passphrase",
             );
+        }
+    }
+    // A tunnel is its network's, every line of it.
+    for access in &config.wireguard {
+        // The network it is on is the network's own line.
+        take(at(&access.network), "wireguard.network", "networks.name");
+        let mut lines = vec![at(&access.network), at(&access.peers)];
+        lines.extend(access.port.as_ref().map(at));
+        for peer in &access.peers.value {
+            lines.extend([at(&peer.name), at(&peer.address), at(&peer.key)]);
+            lines.extend(peer.tunnel.as_ref().map(at));
+        }
+        for line in lines {
+            take(line, "wireguard", "networks.wireguard");
         }
     }
     owned

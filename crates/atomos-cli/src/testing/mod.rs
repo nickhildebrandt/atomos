@@ -437,7 +437,7 @@ fn tested(
     };
     let authority = instance_root(asked.root)?;
     let networks = (carried.tunnels.as_slice(), carried.claims.as_str());
-    let devices = devices(asked.building.keys, networks, asked.borrowed)?;
+    let devices = devices((asked.building.keys, asked.root), networks, asked.borrowed)?;
     let logins = logins(asked.building.keys)?;
     let provided = carried
         .keeper
@@ -924,7 +924,8 @@ const THE_TESTS: &str = "atomos-test";
 /// `claims` say it lets in (Q-251); then those whose files the build wrote
 /// into the keys directory `keys` (Q-158); and, on each network of `tunnels`
 /// none of them is on, the test's own device (Q-251), where the directory
-/// holds the machine's public half for it and the build set an address
+/// -- or, for a machine of a project, the project's keys beside it, `shared`
+/// -- holds the machine's public half for it and the build set an address
 /// aside. None where there are none: what only a device asks is then not
 /// asked, and said so.
 ///
@@ -934,7 +935,7 @@ const THE_TESTS: &str = "atomos-test";
 /// not let in by that key -- which it would then not get in with -- or a file
 /// in the directory the build would not have written.
 fn devices(
-    keys: Option<&PathBuf>,
+    (keys, shared): (Option<&PathBuf>, Option<&Path>),
     (tunnels, claims): (&[atomos_config::expectations::wire::Tunnel], &str),
     borrowed: &[Borrowed],
 ) -> Result<Option<String>> {
@@ -991,9 +992,12 @@ fn devices(
         .iter()
         .filter(|tunnel| !joined.contains(&tunnel.network))
     {
-        let server = keys.and_then(|keys| {
-            std::fs::read_to_string(keys.join(format!("wireguard-{}.pub", tunnel.network))).ok()
-        });
+        let server = [keys.map(PathBuf::as_path), shared]
+            .into_iter()
+            .flatten()
+            .find_map(|keys| {
+                std::fs::read_to_string(keys.join(format!("wireguard-{}.pub", tunnel.network))).ok()
+            });
         let (Some(aside), Some(server)) = (&tunnel.aside, server) else {
             continue;
         };
@@ -2386,7 +2390,7 @@ mod tests {
         let own = written("camera.conf", camera.private(), 0);
         let lent = |file: &Path| -> anyhow::Result<Option<String>> {
             devices(
-                None,
+                (None, None),
                 (&world.tunnels, &claims),
                 &[format!("lab/camera={}", file.display())
                     .parse::<Borrowed>()
@@ -2433,7 +2437,7 @@ mod tests {
             ("lab/camera=/nowhere/camera.conf".to_owned(), "reading it"),
         ] {
             let refused = devices(
-                None,
+                (None, None),
                 (&world.tunnels, &claims),
                 &[borrowed.parse::<Borrowed>().expect("a device's file")],
             )

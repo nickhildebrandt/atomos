@@ -276,7 +276,7 @@ A network devices reach through a tunnel says so on the network, with its
 peers — the devices — and the machine that provides the network is the
 tunnel's end: the top-level `wireguard` block goes.
 
-```yaml
+```text
 networks:
   - name: vpn
     range: 10.99.0.0/24
@@ -287,6 +287,13 @@ networks:
           address: 10.99.0.2
           key: generate
 ```
+
+Built: the access is assembled into its provider's configuration, its lines
+the project file's; its server key is made by `atomos vault wireguard
+<project> <network>` into the project's vault, its public half beside the
+project, where the build and the test's own device read it; the provider's
+vault holds the key, and no other machine's
+([wireguard](../modules/wireguard.md)).
 
 ## Links between sites
 

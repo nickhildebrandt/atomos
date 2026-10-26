@@ -25,6 +25,30 @@ An access is one of two kinds, by the network it names:
 A device whose key is `generate` has its pair made by the build and is handed
 a file to join with ([below](#a-device-whose-key-is-generate)).
 
+**In a project** (round 15) the access is the network's, declared once with
+it in `atomos.project.yaml` — `wireguard:` with its `port` and `peers` under
+the network — and its end is the network's provider: that machine's build is
+given the access as if its own file had a `wireguard` block naming the
+network, and a machine's file may not declare one. Every line of it is the
+project file's, and a refusal or a claim says so
+(`atomos.project.yaml: networks.wireguard.peers.address:14`). The server's key
+is the project's secret, `wireguard_<network>`, which `atomos vault wireguard`
+makes into the project's vault and whose public half it writes beside the
+project, `atomos.project.keys/wireguard-<network>.pub`; the provider's own
+vault holds it, and no other machine's.
+
+```text
+networks:
+  - name: vpn
+    range: 10.99.0.0/24
+    wireguard:
+      port: 51821
+      peers:
+        - name: sensor-hall
+          address: 10.99.0.2
+          key: generate
+```
+
 Three parts of the build make an access, and this module is the smallest:
 
 - **The profile** is written by the profiles' maker beside every other
