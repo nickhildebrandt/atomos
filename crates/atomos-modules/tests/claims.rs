@@ -124,9 +124,9 @@ fn every_file_claim_holds_for_the_files_the_modules_write() {
     let mut kinds: BTreeSet<&'static str> = BTreeSet::new();
     let mut wrong = Vec::new();
     for example in [
-        "office-gateway.atomos.yaml",
-        "runner.atomos.yaml",
-        "kiosk.atomos.yaml",
+        "office/gateway.atomos.yaml",
+        "ci/runner.atomos.yaml",
+        "lobby/kiosk.atomos.yaml",
     ] {
         let (config, image) = base::example(example);
         for claim in expectations::derive(&config) {

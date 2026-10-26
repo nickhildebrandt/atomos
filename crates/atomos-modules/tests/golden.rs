@@ -143,14 +143,14 @@ fn the_office_gateway() {
     // uplink by PPPoE, SSH, accounts, a file copied, packages, the firewall
     // -- and what every image has, the hardening, the journal, the kernel.
     every_writer(
-        &built_example("office-gateway.atomos.yaml"),
+        &built_example("office/gateway.atomos.yaml"),
         "office-gateway",
     );
 }
 
 #[test]
 fn the_kiosk() {
-    built_example("kiosk.atomos.yaml").golden("kiosk", "kiosk/example");
+    built_example("lobby/kiosk.atomos.yaml").golden("kiosk", "kiosk/example");
 }
 
 #[test]
@@ -216,8 +216,8 @@ fn what_writes_nothing_of_its_own_writes_nothing() {
     // In every case here: a module on the list that started writing would
     // need golden cases of its own.
     for built in [
-        built_example("office-gateway.atomos.yaml"),
-        built_example("kiosk.atomos.yaml"),
+        built_example("office/gateway.atomos.yaml"),
+        built_example("lobby/kiosk.atomos.yaml"),
     ] {
         for (module, why) in WRITE_NOTHING {
             assert_eq!(built.written_by(module), "", "{module}: {why}");

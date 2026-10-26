@@ -78,6 +78,14 @@ pub struct Origin {
     /// value has no line, and saying so is better than pointing at a line the
     /// user never typed.
     pub line: Option<u64>,
+    /// Its column, where the field is one a machine of a project and its
+    /// project can both hold -- an address on a network -- and the line alone
+    /// does not say which file it is a line of.
+    pub column: Option<u64>,
+    /// Whether that line is the project file's rather than the machine's own:
+    /// a machine of a project takes its name, its domain, its clock and what
+    /// is a network's own from there.
+    pub in_project: bool,
 }
 
 impl Origin {
@@ -87,6 +95,8 @@ impl Origin {
         Self {
             field: field.to_owned(),
             line: Some(line),
+            column: None,
+            in_project: false,
         }
     }
 
@@ -96,6 +106,8 @@ impl Origin {
         Self {
             field: field.to_owned(),
             line: None,
+            column: None,
+            in_project: false,
         }
     }
 
@@ -107,6 +119,34 @@ impl Origin {
         Self {
             field: field.to_owned(),
             line,
+            column: None,
+            in_project: false,
+        }
+    }
+
+    /// An expectation derived from a declared value, by its place in the
+    /// file: its line and its column.
+    #[must_use]
+    pub fn placed<T>(field: &str, value: &serde_saphyr::Spanned<T>) -> Self {
+        Self {
+            field: field.to_owned(),
+            line: Some(value.defined.line()),
+            column: Some(value.defined.column()),
+            in_project: false,
+        }
+    }
+
+    /// The file its line is in, said before it where that is not the
+    /// machine's own: `atomos.project.yaml: domain:9`. By the project file's
+    /// name, which is every project's, rather than by the path it was read
+    /// at -- the claims are in the image, and an image does not depend on the
+    /// directory it was built from.
+    #[must_use]
+    pub fn file(&self) -> String {
+        if self.in_project {
+            format!("{}: ", crate::project::FILE)
+        } else {
+            String::new()
         }
     }
 }
@@ -972,7 +1012,41 @@ pub fn derive(config: &Config) -> Vec<Expectation> {
     out.extend(bus::derive());
     out.extend(memory::derive());
     out.extend(base::derive(config));
-    unmade_pools(config, sealed_tunnels(config, out))
+    in_the_project(config, unmade_pools(config, sealed_tunnels(config, out)))
+}
+
+/// Every claim whose line is the project file's said to be, by the field it
+/// is written as there: a machine of a project is assembled from two files,
+/// and a line number is a line of one of them.
+fn in_the_project(config: &Config, mut claims: Vec<Expectation>) -> Vec<Expectation> {
+    // `networks.dhcp` and `networks.dhcp.range` are one value: either path
+    // within the other, a dot apart.
+    let within = |longer: &str, shorter: &str| {
+        longer
+            .strip_prefix(shorter)
+            .filter(|rest| rest.is_empty() || rest.starts_with('.'))
+            .map(str::len)
+    };
+    for claim in &mut claims {
+        let Some(line) = claim.origin.line else {
+            continue;
+        };
+        let field = claim.origin.field.as_str();
+        let written = config.from_the_project.iter().find_map(|owned| {
+            if owned.at.line != line || claim.origin.column.is_some_and(|c| c != owned.at.column) {
+                return None;
+            }
+            match within(field, owned.field) {
+                Some(rest) => Some(format!("{}{}", owned.written, &field[field.len() - rest..])),
+                None => within(owned.field, field).map(|_| owned.written.to_owned()),
+            }
+        });
+        if let Some(written) = written {
+            claim.origin.field = written;
+            claim.origin.in_project = true;
+        }
+    }
+    claims
 }
 
 /// Why a pool is not there yet.

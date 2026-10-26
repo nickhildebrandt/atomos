@@ -244,6 +244,13 @@ pub struct Config<N = Network> {
     /// not a machine ([`crate::machine`]).
     #[serde(skip)]
     pub machine: Option<crate::machine::Machine>,
+
+    /// Where the values a machine of a project takes from the project were
+    /// written there, each with the field it is: never in a file, recorded as
+    /// the machine is assembled ([`crate::project::assemble`]), and what says
+    /// that a claim's line is the project file's rather than the machine's.
+    #[serde(skip)]
+    pub from_the_project: Vec<crate::project::FromTheProject>,
 }
 
 impl Config {

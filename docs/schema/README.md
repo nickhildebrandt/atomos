@@ -529,15 +529,15 @@ have to be the machine's own ([`caddy`](../modules/caddy.md)).
 `domains`, plural, is gone rather than pending: there is **one** domain for the
 whole instance, inside and out, and networks take subdomains below it.
 
-Three examples hold the part of this that is implemented today, and a test
-asserts each one validates. They grow as the schema does, so the examples and the
+Three example projects hold the part of this that is implemented today, and a
+test asserts each of their machines validates. They grow as the schema does, so the examples and the
 code cannot drift.
 
 | | |
 | --- | --- |
-| [`office-gateway.atomos.yaml`](../../examples/office-gateway.atomos.yaml) | A router and application host: two networks, a firewall matrix, storage pools, SSH |
-| [`kiosk.atomos.yaml`](../../examples/kiosk.atomos.yaml) | The other end of the range: booted over the network, no disks, no SSH, one network it does not run, and one page on its screen |
-| [`runner.atomos.yaml`](../../examples/runner.atomos.yaml) | A pipeline runner: a virtual machine, built as one `qcow2` disk with a partition per pool |
+| [`office/`](../../examples/office/atomos.project.yaml), [`gateway.atomos.yaml`](../../examples/office/gateway.atomos.yaml) | A router and application host: two networks, a firewall matrix, storage pools, SSH |
+| [`lobby/`](../../examples/lobby/atomos.project.yaml), [`kiosk.atomos.yaml`](../../examples/lobby/kiosk.atomos.yaml) | The other end of the range: booted over the network, no disks, no SSH, one network it does not run, and one page on its screen |
+| [`ci/`](../../examples/ci/atomos.project.yaml), [`runner.atomos.yaml`](../../examples/ci/runner.atomos.yaml) | A pipeline runner: a virtual machine, built as one `qcow2` disk with a partition per pool |
 
 Several rather than one because the interesting rules are the ones that apply to
 only some machines. A network-booted system has nowhere to record that
@@ -731,7 +731,7 @@ no key sits on an account the block does not name.
 **The keys are written, never guessed.** `keys:` lists the public keys the
 account logs in with, each as its `.pub` file holds it, and `generate` among
 them makes a pair at build time — and the private half **never enters the image and never enters the vault**. It is
-written into the build's key directory, `<configuration>.keys/`, at 0600, and
+written into the machine's key directory, `atomos.project.keys/<machine>/`, at 0600, and
 that is the only copy: a private key inside the image would mean every machine
 built from that file carries the same one.
 

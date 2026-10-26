@@ -139,8 +139,8 @@ Validate gateway.atomos.yaml · 6 steps
 ```
 
 ```
-$ atomos validate examples/office-gateway.atomos.yaml
-Validate examples/office-gateway.atomos.yaml · 6 steps
+$ atomos validate examples/office
+Validate examples/office/gateway.atomos.yaml · 6 steps
  ✓ [1/6] Read configuration and resolve variables
  ✓ [2/6] Check schema and coherence
  ✓ [3/6] Check build inputs on this machine
@@ -148,14 +148,14 @@ Validate examples/office-gateway.atomos.yaml · 6 steps
  ✓ [5/6] Gather the files and values the build reads
  ✓ [6/6] Derive build plan
 ┌─ Configuration valid ────────────────────────────────────────────────────────────────────────────┐
-│ File          examples/office-gateway.atomos.yaml                                                │
-│ Name          office-gateway                                                                     │
+│ File          examples/office/gateway.atomos.yaml                                                │
+│ Name          gw01                                                                               │
 │ Description   Gateway and app host for the Berlin office                                         │
 │ Packages      3                                                                                  │
 │ Users         1                                                                                  │
 │ Expectations  221                                                                                │
 │ Build steps   26                                                                                 │
-│ Secrets       2 named; no vault at examples/office-gateway.atomos.vault                          │
+│ Secrets       2 named; no vault at examples/office/atomos.project.vault                          │
 │ Vault         opened by the TPM, sealed by the installer to this machine's boot measurements     │
 ├─ Decisions ──────────────────────────────────────────────────────────────────────────────────────┤
 │ resolver     this machine, on the loopback   because it serves private                           │
@@ -179,7 +179,7 @@ Validate examples/office-gateway.atomos.yaml · 6 steps
 │ exposure     nothing                         because external is the public network, and no      │
 │                                              `exposure` block is written                         │
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘
-note: the secrets' names would be checked against a vault without a passphrase; `atomos vault init examples/office-gateway.atomos.yaml` makes one
+note: the secrets' names would be checked against a vault without a passphrase; `atomos vault init examples/office/atomos.project.yaml` makes one
 note: warning[internal-certificate] is acknowledged: the office's laptops are given ca-root.crt by their management
 warning[unbuilt-storage-pools]: storage is not built yet: each subvolume is mounted from its pool, and no pool is made or encrypted yet, so each mount fails at boot, a service that keeps its state there does not start and the journal stays in memory; making the pool is the installer phase
 warning[unbuilt-network-ports]: networks is not built yet: a network without `port:` does not come up: which socket it is on is the machine's settings', written by the installer, which is not built -- `--settings` builds the image for one machine whose wiring is known
@@ -225,24 +225,24 @@ names are tried, with what this machine noticed printed and never a reason to
 fail.
 
 ```
-$ atomos validate examples/office-gateway.atomos.yaml --expectations
+$ atomos validate examples/office --expectations
 ...
 ├─ Expectations ───────────────────────────────────────────────────────────────────────────────────┤
-│ identity:image_id               level One    from name:9                                         │
+│ identity:image_id               level One    from atomos.project.yaml: machines.name:30          │
 │ identity:pretty_name            level One    from description:10                                 │
-│ system:hostname/file            level One    from system.hostname:16                             │
-│ system:hostname/live            level Three  from system.hostname:16                             │
-│ system:fqdn                     level Three  from domain:13                                      │
+│ system:hostname/file            level One    from system.hostname (default)                      │
+│ system:hostname/live            level Three  from system.hostname (default)                      │
+│ system:fqdn                     level Three  from atomos.project.yaml: domain:9                  │
 ...
 ```
 
 ```
-$ atomos validate examples/runner.atomos.yaml --plan
+$ atomos validate examples/ci --plan
 ...
 ├─ Build plan ─────────────────────────────────────────────────────────────────────────────────────┤
-│ 1.    firewall   ...  Configure firewall (nftables): deny everything
-│ 2.    kernel     ...  Install Linux kernel and microcode
-│ 3.    keyboard   ...  Set keyboard layout: us
+│ 1.    bus        ...  Install the system bus (dbus)
+│ 2.    firewall   ...  Configure firewall (nftables): deny everything
+│ 3.    kernel     ...  Install Linux kernel and microcode
 ...
 ```
 
@@ -253,39 +253,41 @@ the user never wrote is worse than saying there is no line.
 ## `atomos vault <verb> [config]`
 
 The configuration never holds a secret — it holds `vault:<entry>` — so this is
-where the secrets themselves are typed, into a file beside the configuration
-and named after it. One vault per configuration, because that is what a
-`vault:` reference means.
+where the secrets themselves are typed, into a file beside the project's,
+`atomos.project.vault`. One vault per project, for all its machines, because
+that is what a `vault:` reference means: the same name is the same secret in
+every file of the project. A project is named by its directory, its file or a
+machine's file in it, or by nothing in its directory.
 
 ```
-$ atomos vault init examples/office-gateway.atomos.yaml
+$ atomos vault init examples/office
 a passphrase for the new vault:
 the same passphrase again:
-Create vault examples/office-gateway.atomos.vault · 2 steps
+Create vault examples/office/atomos.project.vault · 2 steps
  ✓ [1/2] Derive the vault key from the passphrase (Argon2id)                                   1.8 s
  ✓ [2/2] Seal and write the vault                                                              0.0 s
 ┌─ Vault created ──────────────────────────────────────────────────────────────────────────────────┐
-│ Vault    examples/office-gateway.atomos.vault                                                    │
+│ Vault    examples/office/atomos.project.vault                                                    │
 │ Entries  none yet                                                                                │
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘
 
-$ atomos vault set examples/office-gateway.atomos.yaml pppoe-isp
+$ atomos vault set examples/office pppoe-isp
 the vault's passphrase:
 the secret for "pppoe-isp":
-Store pppoe-isp in examples/office-gateway.atomos.vault · 3 steps
+Store pppoe-isp in examples/office/atomos.project.vault · 3 steps
  ✓ [1/3] Open the vault (Argon2id)                                                             1.7 s
  ✓ [2/3] Store entry pppoe-isp                                                                 0.0 s
  ✓ [3/3] Seal and write the vault                                                              0.0 s
 ┌─ Entry stored ───────────────────────────────────────────────────────────────────────────────────┐
-│ Vault    examples/office-gateway.atomos.vault                                                    │
+│ Vault    examples/office/atomos.project.vault                                                    │
 │ Entry    pppoe-isp                                                                               │
 │ Entries  1                                                                                       │
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘
 
-$ atomos vault list examples/office-gateway.atomos.yaml
-List examples/office-gateway.atomos.vault · 1 step
+$ atomos vault list examples/office
+List examples/office/atomos.project.vault · 1 step
  ✓ [1/1] Read the entry names, which are in the clear                                          0.0 s
-┌─ Vault examples/office-gateway.atomos.vault ─────────────────────────────────────────────────────┐
+┌─ Vault examples/office/atomos.project.vault ─────────────────────────────────────────────────────┐
 │ Entries  1                                                                                       │
 ├─ Names ──────────────────────────────────────────────────────────────────────────────────────────┤
 │ pppoe-isp                                                                                        │
@@ -298,7 +300,7 @@ secret has been typed too, rather than in the middle of a route.
 
 | Verb | |
 | --- | --- |
-| `init` | Make a vault that does not exist yet, under a passphrase of twelve characters at least and not one or two repeated (Q-223): the vault is committed beside the configuration, where anybody with the repository can try passphrases against it. A second one where one exists is refused: it would take every secret in the old one with no way back |
+| `init` | Make a vault that does not exist yet, under a passphrase of twelve characters at least and not one or two repeated (Q-223): the vault is committed beside the project's file, where anybody with the repository can try passphrases against it. A second one where one exists is refused: it would take every secret in the old one with no way back |
 | `set` | Put a secret in, or replace the one that is there: typed, or read from standard input under `--yes`, or with `--file <file>` the file's content as it is -- a key, a certificate, a token handed over in one |
 | `generate` | Put a secret nobody chose in: `--length` letters and digits, 32 unless said, 16 to 4096, each drawn from the machine's randomness -- and never shown |
 | `rename <from> <to>` | Give an entry another name, its secret as it was. A name taken already is refused; where the configuration still says `vault:<from>`, the summary names the lines that have to say `vault:<to>` |
@@ -308,7 +310,7 @@ secret has been typed too, rather than in the middle of a route.
 | `check` | Open the vault and each entry in it, and say so -- or which does not open |
 | `show <entry> --reveal` | Print one secret on standard output, as it was put in and nothing added -- in base64, said beside it, where it is no text. Without `--reveal` it is refused before anything is asked |
 | `wireguard <network>` | Make the server key of the WireGuard access to `network` (Q-132): its private half into the vault as `wireguard_<network>`, its public half — shown, and no secret — into the configuration's keys directory as `wireguard-<network>.pub`, where a peer configured by hand finds it. Once: every peer trusts it, so a second one is refused, saying how to start again |
-| `ca` | Make the internal CA's root (Q-134, as Q-201 changed it): ECDSA over P-384, ten years, for names under the instance's `domain` and no others. Its certificate and key into the vault as one entry, `ca_root`, from which [the keyring](boot/atomos-keyring.md) issues the intermediates at every boot; its certificate into the configuration's keys directory as `ca-root.crt`, what a device is given to trust. Once: a second is refused, as every device trusts the first — `--renew` makes one in its place before the old one ends, which a machine that serves with it says every day from sixty days before ([the expiry watch](boot/atomos-keyring.md#the-expiry-watch)), and every device has to trust the new one then. Names beginning `ca_` are the CA's, and `vault set` refuses them |
+| `ca` | Make the internal CA's root (Q-134, as Q-201 changed it): ECDSA over P-384, ten years, for names under the instance's `domain` and no others. Its certificate and key into the vault as one entry, `ca_root`, from which [the keyring](boot/atomos-keyring.md) issues the intermediates at every boot; its certificate into the project's keys directory, `atomos.project.keys/`, as `ca-root.crt`, what a device of any of its machines is given to trust. Once: a second is refused, as every device trusts the first — `--renew` makes one in its place before the old one ends, which a machine that serves with it says every day from sixty days before ([the expiry watch](boot/atomos-keyring.md#the-expiry-watch)), and every device has to trust the new one then. Names beginning `ca_` are the CA's, and `vault set` refuses them |
 
 **A secret is printed only when it is asked for by name** (Q-224): a command
 that prints secrets is one that ends up in a shell history, a terminal
@@ -384,8 +386,8 @@ Builds the system the configuration describes and writes it as one file a
 machine can be started from: a Unified Kernel Image.
 
 ```
-$ atomos build examples/office-gateway.atomos.yaml --output gw.efi
-Build examples/office-gateway.atomos.yaml · 43 steps
+$ atomos build examples/office --output gw.efi
+Build examples/office/gateway.atomos.yaml · 43 steps
  ✓ [ 1/43] Read configuration and resolve variables                                            0.0 s
  ✓ [ 2/43] Check schema and coherence                                                          0.0 s
  ✓ [ 3/43] Check build inputs on this machine                                                  0.0 s
@@ -413,7 +415,7 @@ Build examples/office-gateway.atomos.yaml · 43 steps
  ✓ [25/43] Harden kernel settings, and enable IP forwarding                                    0.0 s
  ✓ [26/43] Configure the journal: on the pool system, 90 days                                  0.0 s
  ✓ [27/43] Set hostname: gw01                                                                  0.0 s
- ✓ [28/43] Write OS identification: office-gateway                                             0.0 s
+ ✓ [28/43] Write OS identification: gw01                                                       0.0 s
  ✓ [29/43] Configure DHCP and DNS for network private                                          0.0 s
  ✓ [30/43] Install service unit: intranet                                                      0.0 s
  ✓ [31/43] Allow SSH login: nick                                                               0.0 s
@@ -430,7 +432,7 @@ Build examples/office-gateway.atomos.yaml · 43 steps
  ✓ [42/43] Write build record and SBOM                                                         0.0 s
  ✓ [43/43] Move outputs into place                                                             0.0 s
 ┌─ Build complete ─────────────────────────────────────────────────────────────────────────────────┐
-│ Configuration    examples/office-gateway.atomos.yaml                                             │
+│ Configuration    examples/office/gateway.atomos.yaml                                             │
 │ Base image       sha256:d405c1e1d9eecbf30022d23766a0eea235e7f499aa33e357dfd29271a839f82a         │
 │ Debian           stable, which is trixie for this build                                          │
 │ Archive          Debian's archive: trixie, trixie-updates and trixie-security, for amd64, asked  │
@@ -440,7 +442,7 @@ Build examples/office-gateway.atomos.yaml · 43 steps
 │ Root filesystem  18921 paths, 237.8 MiB (249360384 bytes)                                        │
 │ Boot image       272.5 MiB (285754368 bytes)                                                     │
 │ Took             1 min 25 s                                                                      │
-│ Secrets          2 named; no vault at examples/office-gateway.atomos.vault                       │
+│ Secrets          2 named; no vault at examples/office/atomos.project.vault                       │
 │ Vault            opened by the TPM, sealed by the installer to this machine's boot measurements  │
 ├─ Decisions ──────────────────────────────────────────────────────────────────────────────────────┤
 │ resolver     this machine, on the loopback   because it serves private                           │
@@ -468,7 +470,7 @@ Build examples/office-gateway.atomos.yaml · 43 steps
 │ record                               gw.manifest.json                                            │
 │ sbom                                 gw.spdx.json                                                │
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘
-note: the secrets' names would be checked against a vault without a passphrase; `atomos vault init examples/office-gateway.atomos.yaml` makes one
+note: the secrets' names would be checked against a vault without a passphrase; `atomos vault init examples/office/atomos.project.yaml` makes one
 note: warning[internal-certificate] is acknowledged: the office's laptops are given ca-root.crt by their management
 warning[unbuilt-storage-pools]: storage is not built yet: each subvolume is mounted from its pool, and no pool is made or encrypted yet, so each mount fails at boot, a service that keeps its state there does not start and the journal stays in memory; making the pool is the installer phase
 warning[unbuilt-network-ports]: networks is not built yet: a network without `port:` does not come up: which socket it is on is the machine's settings', written by the installer, which is not built -- `--settings` builds the image for one machine whose wiring is known
@@ -537,11 +539,11 @@ or a WireGuard peer's `key: generate`, whose device is handed a file of its own
 operator has to keep, and says so:
 
 ```
-┌─ Key material in examples/office-gateway.atomos.keys ────────────────────────────────────────────┐
+┌─ Key material in examples/office/atomos.project.keys/gw01 ───────────────────────────────────────┐
 │ ssh-nick  made now -- this is the only copy of the private half                                  │
 ├─ Written ────────────────────────────────────────────────────────────────────────────────────────┤
-│ examples/office-gateway.atomos.keys/ssh-nick                                                     │
-│ examples/office-gateway.atomos.keys/ssh-nick.pub                                                 │
+│ examples/office/atomos.project.keys/gw01/ssh-nick                                                │
+│ examples/office/atomos.project.keys/gw01/ssh-nick.pub                                            │
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -583,7 +585,7 @@ then they are the operator's, made with OpenSSL.
 | `--output`, `-o` | What to name the files, before their endings: one per format the configuration's `outputs` names — `gw.efi`, `gw.qcow2`, `gw.vmdk`, `gw.vhd`, `gw.img` — and the record and bill of materials beside them, `gw.manifest.json` and `gw.spdx.json`. An ending of one of the formats is taken off, so `-o gw.efi` and `-o gw` are the same. Defaults to the configuration's `name` in the current directory. A name that names no file — `dist/`, `.` — is refused before the build starts, with the `--output dist/gw` that puts the files in that directory, and so is a directory where one of the files goes |
 | `--init` | The program that becomes PID 1 inside the image. Defaults to `atomos-init` beside this one |
 | `--cache` | Where results are kept between builds. Defaults to `$XDG_CACHE_HOME/atomos`, or `~/.cache/atomos`; an empty or relative value says nothing. With neither, the build asks for this rather than use a name in the temporary directory that another user could make first |
-| `--keys` | Where the cryptographic material this build produces is kept, and read from again. Defaults to `<configuration>.keys` beside the configuration |
+| `--keys` | Where the cryptographic material this build produces is kept, and read from again. Defaults to the machine's own directory in the project's keys, `atomos.project.keys/<machine>/` -- two machines of a project are two identities |
 | `--settings <file>` | Build the image for the one machine this [settings file](settings.md) describes, whose wiring is known when it is built — a machine that boots over the network, a virtual machine: its networks are bound to its sockets as the installer would bind them, with the same function (Q-052). The two files have to agree: one name for the machine, every declared network bound and none other |
 | `--fresh` | Do every step again and fetch everything again — the base image and every package. What the steps produce is kept, so the next build is warm; the packages are fetched past the shared package cache and not kept in it ([the sandbox](build/sandbox.md)) |
 | `--test` | Then test what it built, as [`atomos test`](#atomos-test-file) does, on the first file it placed ([built, then tested](#built-then-tested)) |

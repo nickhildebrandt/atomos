@@ -317,3 +317,80 @@ fn a_network_s_own_fields_are_checked_where_the_project_declares_them() {
         assert_eq!(invalid.path, "atomos.project.yaml", "{to}");
     }
 }
+
+#[test]
+fn a_claim_from_the_project_names_the_project_file_and_the_field_written_there() {
+    // Line 7 of both files: the range `lan` takes its router's address from,
+    // and the address the router writes for itself on `dmz`.
+    let source = "\
+name: office
+sites:
+  - name: berlin
+    timezone: Europe/Berlin
+networks:
+  - name: lan
+    range: 192.168.10.0/24
+    vlan: 10
+  - name: dmz
+    range: 10.0.0.0/24
+machines:
+  - name: gw
+    instances: one
+";
+    let machine = "\
+packages: [vim]
+networks:
+  - name: lan
+    role: provider
+  - name: dmz
+    role: consumer
+    address: 10.0.0.5
+dns:
+  upstream: [9.9.9.9, 149.112.112.112]
+";
+    let project = project::read("atomos.project.yaml", source).expect("the project reads");
+    let entry = &project.machines[0];
+    let read = project::machine("gw.atomos.yaml", machine, entry).expect("read");
+    let gw = project::assemble(
+        &project,
+        "atomos.project.yaml",
+        entry,
+        read,
+        "gw.atomos.yaml",
+    )
+    .expect("assembles");
+    let claims = atomos_config::expectations::derive(&gw);
+    let origin = |id: &str| {
+        let claim = claims
+            .iter()
+            .find(|claim| claim.id == id)
+            .unwrap_or_else(|| panic!("no claim {id}"));
+        (
+            claim.origin.file(),
+            claim.origin.field.clone(),
+            claim.origin.line,
+        )
+    };
+    let project_file = format!("{}: ", project::FILE);
+    assert_eq!(
+        origin("networks:address/lan"),
+        (project_file.clone(), "networks.range".to_owned(), Some(7))
+    );
+    assert_eq!(
+        origin("networks:address/dmz"),
+        (String::new(), "networks.address".to_owned(), Some(7))
+    );
+    assert_eq!(
+        origin("system:timezone/link"),
+        (project_file.clone(), "sites.timezone".to_owned(), Some(4))
+    );
+    assert_eq!(
+        origin("identity:image_id"),
+        (project_file, "machines.name".to_owned(), Some(12))
+    );
+    let wire = atomos_config::expectations::wire::write(&claims);
+    assert!(
+        wire.contains("\tatomos.project.yaml: sites.timezone:4\t"),
+        "{wire}"
+    );
+}

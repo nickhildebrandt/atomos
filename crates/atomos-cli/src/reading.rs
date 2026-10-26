@@ -110,12 +110,33 @@ impl Place {
             Self::Machine { project, name, .. } => crate::material::beside(project).join(name),
         }
     }
+
+    /// Where what is the whole instance's rather than one machine's is kept
+    /// -- the internal CA's root, which every machine's devices trust: beside
+    /// the configuration, or beside the project, above its machines' own.
+    pub(crate) fn shared_keys(&self) -> PathBuf {
+        match self {
+            Self::File(file) => crate::material::beside(file),
+            Self::Machine { project, .. } => crate::material::beside(project),
+        }
+    }
+}
+
+/// Which of a project's machines a command was given.
+enum Only {
+    /// The project: every machine of it.
+    Every,
+    /// One, by its name.
+    Called(String),
+    /// One, by its file beside the project's.
+    DescribedIn(String),
 }
 
 /// What a command was given, or found: a configuration's file, a project --
-/// its file, or its directory -- or a machine of the project in the working
-/// directory by its name. Nothing given: the project in the working
-/// directory, every machine of it, or else its one `*.atomos.yaml` (Q-222).
+/// its file, or its directory -- or a machine of a project, by its file or,
+/// in the project's directory, by its name. Nothing given: the project in the
+/// working directory, every machine of it, or else its one `*.atomos.yaml`
+/// (Q-222).
 ///
 /// # Errors
 ///
@@ -128,7 +149,7 @@ pub(crate) fn places(named: Option<&Path>) -> Result<Vec<Place>> {
     };
     let (project, only) = match named {
         Some(named) if named.is_dir() => match project_in(named) {
-            Some(project) => (project, None),
+            Some(project) => (project, Only::Every),
             None => anyhow::bail!(
                 "{} holds no {}: a project is a directory with one; `atomos init` makes one",
                 named.display(),
@@ -136,17 +157,25 @@ pub(crate) fn places(named: Option<&Path>) -> Result<Vec<Place>> {
             ),
         },
         Some(named) if named.file_name() == Some(atomos_config::project::FILE.as_ref()) => {
-            (named.to_owned(), None)
+            (named.to_owned(), Only::Every)
         }
+        // A machine's file is read as the project beside it reads it: alone,
+        // it has neither a name nor the networks it is on.
         Some(named) if named.exists() || named.components().count() > 1 => {
-            return Ok(vec![Place::File(named.to_owned())]);
+            match (
+                project_in(crate::directory_of(named)),
+                named.file_name().and_then(|file| file.to_str()),
+            ) {
+                (Some(project), Some(file)) => (project, Only::DescribedIn(file.to_owned())),
+                _ => return Ok(vec![Place::File(named.to_owned())]),
+            }
         }
-        Some(machine) => match project_in(Path::new(".")) {
-            Some(project) => (project, machine.to_str().map(str::to_owned)),
-            None => return Ok(vec![Place::File(machine.to_owned())]),
+        Some(machine) => match (project_in(Path::new(".")), machine.to_str()) {
+            (Some(project), Some(name)) => (project, Only::Called(name.to_owned())),
+            _ => return Ok(vec![Place::File(machine.to_owned())]),
         },
         None => match project_in(Path::new(".")) {
-            Some(project) => (project, None),
+            Some(project) => (project, Only::Every),
             None => return Ok(vec![Place::File(found(None)?)]),
         },
     };
@@ -158,26 +187,36 @@ pub(crate) fn places(named: Option<&Path>) -> Result<Vec<Place>> {
     let machines: Vec<Place> = read
         .machines
         .iter()
-        .filter(|entry| only.as_deref().is_none_or(|only| entry.name.value == only))
+        .filter(|entry| match &only {
+            Only::Every => true,
+            Only::Called(name) => entry.name.value == *name,
+            Only::DescribedIn(file) => entry.file() == *file,
+        })
         .map(|entry| Place::Machine {
             project: project.clone(),
             name: entry.name.value.clone(),
             file: directory.join(entry.file()),
         })
         .collect();
-    if machines.is_empty()
-        && let Some(only) = only
-    {
-        anyhow::bail!(
-            "{display} has no machine called {only:?}; its machines are {}",
-            read.machines
-                .iter()
-                .map(|entry| entry.name.value.as_str())
-                .collect::<Vec<_>>()
-                .join(", ")
-        );
+    let listed = |each: fn(&atomos_config::project::Entry) -> String| {
+        read.machines
+            .iter()
+            .map(each)
+            .collect::<Vec<_>>()
+            .join(", ")
+    };
+    match only {
+        Only::Called(name) if machines.is_empty() => anyhow::bail!(
+            "{display} has no machine called {name:?}; its machines are {}",
+            listed(|entry| entry.name.value.clone())
+        ),
+        Only::DescribedIn(file) if machines.is_empty() => anyhow::bail!(
+            "{file} is beside {display} and describes none of its machines; their files \
+             are {}",
+            listed(atomos_config::project::Entry::file)
+        ),
+        _ => Ok(machines),
     }
-    Ok(machines)
 }
 
 /// One machine of a project, assembled: the project read, every machine's
@@ -446,7 +485,19 @@ pub(crate) fn settings_read(path: &Path) -> Result<atomos_settings::Settings> {
 /// a working directory that cannot be read.
 pub(crate) fn found(named: Option<&Path>) -> Result<PathBuf> {
     if let Some(named) = named {
-        return Ok(named.to_owned());
+        // A project's directory, or a machine's file in it: the project's
+        // file, which the vault and the instance's keys are kept beside.
+        let directory = if named.is_dir() {
+            named
+        } else {
+            crate::directory_of(named)
+        };
+        let project = directory.join(atomos_config::project::FILE);
+        return Ok(if project.is_file() {
+            project
+        } else {
+            named.to_owned()
+        });
     }
     // A project's directory: its file, which its vault is kept beside and
     // which is rendered.
@@ -493,7 +544,7 @@ pub(crate) fn found(named: Option<&Path>) -> Result<PathBuf> {
 /// No configuration given, and none or several in the working directory.
 pub(crate) fn with_words(words: &[String], wanted: usize) -> Result<(PathBuf, &[String])> {
     if words.len() > wanted {
-        Ok((PathBuf::from(&words[0]), &words[1..]))
+        Ok((found(Some(Path::new(&words[0])))?, &words[1..]))
     } else {
         Ok((found(None)?, words))
     }
@@ -594,7 +645,27 @@ pub(crate) fn warn(output: &Output, warning: &Warning) {
 
 #[cfg(test)]
 mod tests {
-    use super::hand_written;
+    use super::{Place, hand_written};
+    use std::path::{Path, PathBuf};
+
+    #[test]
+    fn a_machine_keeps_its_own_keys_below_the_instance_s() {
+        // Two machines of one project are two identities; the internal CA's
+        // root is the whole instance's, above them.
+        let machine = Place::Machine {
+            project: PathBuf::from("office/atomos.project.yaml"),
+            name: "gw01".to_owned(),
+            file: PathBuf::from("office/gateway.atomos.yaml"),
+        };
+        assert_eq!(machine.keys(), Path::new("office/atomos.project.keys/gw01"));
+        assert_eq!(
+            machine.shared_keys(),
+            Path::new("office/atomos.project.keys")
+        );
+        assert_eq!(machine.home(), Path::new("office/atomos.project.yaml"));
+        let single = Place::File(PathBuf::from("gw.atomos.yaml"));
+        assert_eq!(single.keys(), single.shared_keys());
+    }
 
     #[test]
     fn a_file_in_another_encoding_is_refused_where_it_stops_being_text() {

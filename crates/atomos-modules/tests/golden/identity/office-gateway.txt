@@ -9,4 +9,4 @@ VERSION_ID="13"
 VERSION_CODENAME=trixie
 ID=debian
 PRETTY_NAME="Gateway and app host for the Berlin office"
-IMAGE_ID=office-gateway
+IMAGE_ID=gw01

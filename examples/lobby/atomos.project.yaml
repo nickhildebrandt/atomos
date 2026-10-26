@@ -1,0 +1,18 @@
+# The entrance hall's display: a project of one machine, as every undertaking
+# is (docs/planning/projects.md).
+
+name: lobby
+
+sites:
+  - name: berlin
+    timezone: Europe/Berlin
+
+# Somebody else's network: the office's, which the internet is behind.
+networks:
+  - name: office
+    public: true
+
+machines:
+  - name: kiosk01
+    file: kiosk.atomos.yaml
+    instances: one

@@ -36,7 +36,7 @@ a system where access is declared and one where it accumulates.
 | `ssh.reachable_from` | list of network names | — | yes, at least one | The networks port 22 is opened on. Each must be declared under `networks`, and none may be the `public` one. Read by [`firewall`](firewall.md), which writes the opening; this module does not open anything itself |
 | `ssh.users` | list | — | yes | The accounts allowed in |
 | `ssh.users.name` | string | — | yes | An account declared under `users`, listed once — or `root`, every image's, which has no entry there (Q-178). It becomes `AllowUsers <name>` |
-| `ssh.users.keys` | list: public keys, and `generate` | — | yes, at least one | What the account logs in with (Q-250). A public key as a `.pub` file holds it, one line each in the account's `authorized_keys`; `generate`, an ed25519 pair made at build time, its public half into `authorized_keys` and its private half into the build's key directory, `<configuration>.keys/`, at 0600, and never into the image ([decision 0013](../decisions/0013-generated-key-material.md)). Root takes either, as every account does |
+| `ssh.users.keys` | list: public keys, and `generate` | — | yes, at least one | What the account logs in with (Q-250). A public key as a `.pub` file holds it, one line each in the account's `authorized_keys`; `generate`, an ed25519 pair made at build time, its public half into `authorized_keys` and its private half into the machine's key directory, `atomos.project.keys/<machine>/`, at 0600, and never into the image ([decision 0013](../decisions/0013-generated-key-material.md)). Root takes either, as every account does |
 
 The keys are written here and nowhere else: what lets an account in is said
 where it is let in, so no key can sit on an account nothing serves.
@@ -282,7 +282,7 @@ level is the one the code assigns:
 
 **Where they stand today.** The QEMU acceptance test
 (`crates/atomos-cli/tests/qemu.rs`) boots
-[the office gateway](../../examples/office-gateway.atomos.yaml) and requires
+[the office gateway](../../examples/office/gateway.atomos.yaml) and requires
 `Finished sshd-keygen.service` and `Started ssh.service` on the console — a key
 made on the machine, and a server that started with it. And
 `a_machine_keeps_the_host_key_its_first_boot_made` boots a virtual machine with
@@ -374,7 +374,7 @@ ssh:
   users: []
 ```
 
-**Keep the key directory.** With `keys: [generate]`, `<configuration>.keys/` holds
+**Keep the key directory.** With `keys: [generate]`, `atomos.project.keys/<machine>/` holds
 the only copy of the private key. A second build uses what it finds there, so
 clients keep trusting the machine, and nothing in it is ever overwritten.
 
@@ -497,8 +497,8 @@ firewall:
 The fragment ends with `AllowUsers nick` and `AllowUsers deploy`. The ruleset
 opens 22/tcp on `private` and `admin`, and the derived claims say it is closed
 from `external` and that `archivist` is not let in. The first build writes
-`deploy`'s private key into `office-gateway.atomos.keys/` if the file is called
-`office-gateway.atomos.yaml`, and every later build uses it again.
+`deploy`'s private key into the machine's own directory beside the project,
+`atomos.project.keys/<machine>/`, and every later build uses it again.
 
 ## See also
 

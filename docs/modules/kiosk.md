@@ -319,7 +319,7 @@ process called `chromium` of the test's own account, with an address that holds
 a `'`: found for the right account and address, not for another of either.
 
 **Acceptance (L4).** `a_kiosk_boots_over_the_network_into_the_page_it_shows`
-(`crates/atomos-cli/tests/qemu.rs`) builds [the kiosk example](../../examples/kiosk.atomos.yaml)
+(`crates/atomos-cli/tests/qemu.rs`) builds [the kiosk example](../../examples/lobby/kiosk.atomos.yaml)
 showing a page the host serves beside the image, boots it over the network
 with a screen, and reads the screen with QEMU's `screendump`:
 
@@ -394,7 +394,7 @@ kiosk:
   url: https://intranet.example.com/lobby
 ```
 
-Realistic: [the kiosk example](../../examples/kiosk.atomos.yaml) — a machine
+Realistic: [the kiosk example](../../examples/lobby/kiosk.atomos.yaml) — a machine
 booted over the network, in German, on a German keyboard.
 
 ## See also

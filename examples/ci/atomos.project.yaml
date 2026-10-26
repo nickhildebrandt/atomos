@@ -1,0 +1,12 @@
+# A pipeline's runners: a project of one machine, as every undertaking is
+# (docs/planning/projects.md).
+
+name: ci
+
+sites:
+  - name: rack
+    timezone: UTC
+
+machines:
+  - name: runner
+    instances: one

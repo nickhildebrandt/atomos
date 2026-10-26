@@ -1,6 +1,6 @@
 # A machine that boots over the network and keeps nothing.
 #
-# The opposite end of the range from office-gateway: one network it does not
+# The opposite end of the range from the office's gateway: one network it does not
 # run, no disks, no SSH, and an image that is fetched rather than installed. It
 # exists as an example because the interesting rules are the ones that only
 # apply here -- a network-booted system has nowhere to record that first-boot
@@ -8,25 +8,20 @@
 # live installer, and the check step refuses both rather than letting them
 # quietly do nothing.
 
-name: lobby-kiosk
 description: Display in the entrance hall, booted over the network
 
 system:
-  hostname: kiosk01
-  timezone: Europe/Berlin
   keyboard: de
   locale: de_DE.UTF-8
 
 packages:
   - chromium
 
-# Somebody else's network, and we take an address from it. No subdomain and no
-# dhcp block: both belong to a network we run, and this machine runs none.
+# Somebody else's network, and it takes an address from it.
 networks:
   - name: office
     role: consumer
     address: dhcp
-    public: true
 
 # The account the kiosk runs as: a service's, which nobody logs in as.
 users:

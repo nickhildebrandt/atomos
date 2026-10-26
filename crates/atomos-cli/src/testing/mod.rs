@@ -115,6 +115,11 @@ pub(crate) struct Asked<'a> {
     /// The devices' own files the prober stands on their networks as
     /// (Q-251).
     pub(crate) borrowed: &'a [Borrowed],
+    /// Where the instance's root is kept, which the sites of the internal
+    /// CA's are asked by: the keys directory named, or the one beside the
+    /// configuration -- for a machine of a project, the project's, above the
+    /// machine's own.
+    pub(crate) root: Option<&'a Path>,
     /// What a build here is given -- the prober's, and the image's for a
     /// configuration: the cache, where the prober and the runs' files are
     /// kept too, the init, and for a configuration's image the keyring, the
@@ -283,8 +288,14 @@ fn built_then_tested(
     }
     let beside = crate::vault::beside(path);
     let keys = asked.building.keys.cloned().unwrap_or_else(|| place.keys());
+    let root = asked
+        .building
+        .keys
+        .cloned()
+        .unwrap_or_else(|| place.shared_keys());
     let asked = &Asked {
         vault: Some(&beside),
+        root: Some(&root),
         building: Where {
             keys: Some(&keys),
             ..asked.building
@@ -411,7 +422,7 @@ fn tested(
     } else {
         Some(prober(&root, asked, &testd, output)?)
     };
-    let authority = instance_root(asked.building.keys)?;
+    let authority = instance_root(asked.root)?;
     let networks = (carried.tunnels.as_slice(), carried.claims.as_str());
     let devices = devices(asked.building.keys, networks, asked.borrowed)?;
     let logins = logins(asked.building.keys)?;
@@ -878,7 +889,7 @@ impl Boot<'_> {
 /// `keys` -- what the operator gives the devices, and what the prober asks a
 /// site of the internal CA's by (Q-198). None where there is no directory
 /// or no root in it: what is asked by it is then not asked, and said so.
-fn instance_root(keys: Option<&PathBuf>) -> Result<Option<String>> {
+fn instance_root(keys: Option<&Path>) -> Result<Option<String>> {
     let Some(file) = keys.map(|keys| keys.join(crate::vault::CA_ROOT_FILE)) else {
         return Ok(None);
     };

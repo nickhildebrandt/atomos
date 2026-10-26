@@ -172,7 +172,7 @@ fn connection(network: &Network) -> Vec<Expectation> {
             // What NetworkManager holds for the profile: adopted, and not yet
             // the address the interface answers on.
             level: Level::Two,
-            origin: Origin::declared("networks.address", network.address.defined.line()),
+            origin: Origin::placed("networks.address", &network.address),
             // A PPPoE profile is a connection of its own type, whose address
             // method is `auto` like a DHCP one's: what tells it apart is the
             // type, so that is what is asked.
@@ -210,7 +210,7 @@ fn connection(network: &Network) -> Vec<Expectation> {
             breaker: modified(name, "connection.autoconnect-retries 4"),
             id: format!("networks:asks_again/{name}"),
             level: Level::Two,
-            origin: Origin::declared("networks.address", network.address.defined.line()),
+            origin: Origin::placed("networks.address", &network.address),
             check: answers(
                 &format!(
                     "nmcli -g connection.autoconnect-retries connection show {}",
@@ -247,7 +247,7 @@ fn up(network: &Network) -> Vec<Expectation> {
         },
         id: format!("networks:up/{name}"),
         level: Level::Three,
-        origin: Origin::declared("networks.address", network.address.defined.line()),
+        origin: Origin::placed("networks.address", &network.address),
         check: Check::CommandSucceeds {
             argv: vec![
                 "sh".to_owned(),
@@ -494,7 +494,7 @@ fn pppoe(config: &Config, network: &Network) -> Vec<Expectation> {
             breaker: modified(name, "ppp.lcp-echo-failure 0"),
             id: format!("networks:pppoe_keepalive/{name}"),
             level: Level::Two,
-            origin: Origin::declared("networks.address", network.address.defined.line()),
+            origin: Origin::placed("networks.address", &network.address),
             check: answers(
                 &format!(
                     "nmcli -g ppp.lcp-echo-interval,ppp.lcp-echo-failure,connection.\
@@ -556,7 +556,7 @@ fn pppoe(config: &Config, network: &Network) -> Vec<Expectation> {
 /// and nothing anybody could speak to (Q-112, Q-121).
 fn session(config: &Config, network: &Network) -> Vec<Expectation> {
     let name = &network.name.value;
-    let origin = Origin::declared("networks.address", network.address.defined.line());
+    let origin = Origin::placed("networks.address", &network.address);
     let mut out = vec![Expectation {
         breaker: Breaker::Commands {
             breaks: format!("nmcli connection down {}", quoted(name)),

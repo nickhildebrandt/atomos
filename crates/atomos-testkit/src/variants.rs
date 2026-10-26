@@ -683,6 +683,10 @@ pub const NOT_VARIED: &[(&str, &str)] = &[
     ("pods", "brought by the containers' factor"),
     ("firewall", "a factor of its own: closed, or a route out"),
     ("machine", "the settings file's, not the configuration's"),
+    (
+        "from_the_project",
+        "recorded as a project's machine is assembled, never written",
+    ),
 ];
 
 /// Two levels the schema refuses together, each a factor's and a level's

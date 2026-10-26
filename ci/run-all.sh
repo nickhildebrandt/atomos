@@ -905,6 +905,7 @@ import os, re, sys
 
 FIELD = re.compile(r"\s*(?:pub(?:\([^)]*\))?\s+)?([a-z_][a-z0-9_]*)\s*:\s*([^=].*?),?\s*$")
 RENAME = re.compile(r'#\[serde\([^)]*rename\s*=\s*"([^"]+)"')
+SKIP = re.compile(r'#\[serde\(skip\)\]')
 
 structs = {}
 for dirpath, _, names in os.walk(sys.argv[1]):
@@ -925,16 +926,23 @@ for dirpath, _, names in os.walk(sys.argv[1]):
             # A type parameter with a default stands for its default: the
             # configuration's networks are `N = Network`.
             defaults = dict(re.findall(r"(\w+)\s*=\s*(\w+)", m.group(2) or ""))
+            skipped = False
             for line in m.group(3).splitlines():
                 r = RENAME.search(line)
                 if r:
                     pending = r.group(1)
                     continue
+                # A field serde skips is never in the YAML: what the build
+                # binds to a configuration, or records as it assembles one.
+                if SKIP.search(line):
+                    skipped = True
+                    continue
                 f = FIELD.match(line)
                 if f:
                     kind = re.sub(r"\b\w+\b", lambda w: defaults.get(w.group(0), w.group(0)), f.group(2))
-                    fields.append((pending or f.group(1), kind))
-                    pending = None
+                    if not skipped:
+                        fields.append((pending or f.group(1), kind))
+                    pending, skipped = None, False
             structs[m.group(1)] = fields
 
 paths, reached = set(), set()
@@ -1963,11 +1971,11 @@ check_documented_examples() {
 
     # An extracted example is checked in full, inputs included -- there is no
     # way to skip that part and there should not be (Q-013). So the fixtures
-    # the repository ships alongside its own example are placed beside it: a
-    # documented `from: ./motd` then resolves to the same file the shipped
-    # configuration uses. A path to something that does not exist anywhere
-    # still fails, which is the point.
-    find "$REPO_ROOT/examples" -maxdepth 1 -type f ! -name '*.yaml' \
+    # the repository ships alongside its own examples are placed beside it: a
+    # documented `from: ./motd` then resolves to the same file the office's
+    # gateway uses. A path to something that does not exist anywhere still
+    # fails, which is the point.
+    find "$REPO_ROOT/examples" -type f ! -name '*.yaml' \
         -exec cp {} "$extracted/" \; 2>/dev/null || true
     # And what the module pages' own examples copy, kept beside the pages.
     cp -r "$REPO_ROOT/docs/modules/fixtures/." "$extracted/" 2>/dev/null || true

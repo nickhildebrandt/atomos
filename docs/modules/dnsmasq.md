@@ -258,7 +258,7 @@ nothing reaches; what to do about that is [Q-268](../QUESTIONS.md).
 
 **Where they stand today.** The QEMU acceptance test
 (`crates/atomos-cli/tests/qemu.rs`) boots
-[the office gateway](../../examples/office-gateway.atomos.yaml) and requires
+[the office gateway](../../examples/office/gateway.atomos.yaml) and requires
 the claims about files to pass. `dns:reaches/…`, `dns:answers_for_the_world`,
 `dns:refuses_rebinding`, `dns:validates` and `dns:refuses_forgeries` are listed
 as not built, because the harness boots the machine with no network card — and

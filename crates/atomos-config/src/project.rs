@@ -562,7 +562,11 @@ pub fn assemble(
         let written = attachment.address.is_some();
         let network = network(project, path, attachment, many)?;
         if !written {
-            derived.push((at(&network.address), "networks.address"));
+            derived.push(FromTheProject {
+                at: at(&network.address),
+                field: "networks.address",
+                written: "networks.range",
+            });
         }
         networks.push(network);
     }
@@ -603,70 +607,74 @@ pub fn assemble(
         acknowledge: machine.acknowledge,
         outputs: machine.outputs,
         machine: machine.machine,
+        from_the_project: Vec::new(),
     };
     let mut owned = from_the_project(&config);
     owned.extend(derived);
     config
         .validate(path)
         .map_err(|error| attributed(error, (project_path, path), &owned))?;
+    let mut config = config;
+    config.from_the_project = owned;
     Ok(config)
+}
+
+/// A value a machine of a project takes from the project: where it was
+/// written there, the field it is in the machine, and the field it is
+/// written as in the project file -- the clock is the machine's
+/// `system.timezone` and the project's `sites.timezone`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct FromTheProject {
+    /// Its place in the project file.
+    pub at: Location,
+    /// The field it is in the assembled machine.
+    pub field: &'static str,
+    /// The field it is written as in the project file.
+    pub written: &'static str,
 }
 
 /// Where the assembled configuration's values from the project file were
 /// written there, and the field each is: what a refusal of them is said of.
-fn from_the_project(config: &Config) -> Vec<(Location, &'static str)> {
-    let mut owned: Vec<(Location, &'static str)> = Vec::new();
+fn from_the_project(config: &Config) -> Vec<FromTheProject> {
+    let mut owned = Vec::new();
+    let mut take = |at: Location, field: &'static str, written: &'static str| {
+        owned.push(FromTheProject { at, field, written });
+    };
+    take(at(&config.name), "name", "machines.name");
     if let Some(domain) = &config.domain {
-        owned.push((at(domain), "domain"));
+        take(at(domain), "domain", "domain");
     }
     if let Some(system) = &config.system {
-        owned.extend(
-            system
-                .timezone
-                .as_ref()
-                .map(|zone| (at(zone), "system.timezone")),
-        );
-        owned.extend(
-            system
-                .country
-                .as_ref()
-                .map(|country| (at(country), "system.country")),
-        );
+        if let Some(zone) = &system.timezone {
+            take(at(zone), "system.timezone", "sites.timezone");
+        }
+        if let Some(country) = &system.country {
+            take(at(country), "system.country", "sites.country");
+        }
     }
     for network in &config.networks {
-        owned.extend(
-            network
-                .vlan
-                .as_ref()
-                .map(|vlan| (at(vlan), "networks.vlan")),
-        );
-        owned.extend(
-            network
-                .public
-                .as_ref()
-                .map(|public| (at(public), "networks.public")),
-        );
-        owned.extend(
-            network
-                .subdomain
-                .as_ref()
-                .map(|subdomain| (at(subdomain), "networks.subdomain")),
-        );
-        owned.extend(
-            network
-                .dhcp
-                .as_ref()
-                .map(|dhcp| (at(&dhcp.range), "networks.dhcp.range")),
-        );
-        owned.extend(
-            network
-                .clients
-                .as_ref()
-                .map(|clients| (at(clients), "networks.clients")),
-        );
+        if let Some(vlan) = &network.vlan {
+            take(at(vlan), "networks.vlan", "networks.vlan");
+        }
+        if let Some(public) = &network.public {
+            take(at(public), "networks.public", "networks.public");
+        }
+        if let Some(subdomain) = &network.subdomain {
+            take(at(subdomain), "networks.subdomain", "networks.subdomain");
+        }
+        if let Some(dhcp) = &network.dhcp {
+            take(at(&dhcp.range), "networks.dhcp.range", "networks.dhcp");
+        }
+        if let Some(clients) = &network.clients {
+            take(at(clients), "networks.clients", "networks.clients");
+        }
         if let Some(wlan) = &network.wlan {
-            owned.push((at(&wlan.ssid), "networks.wlan.ssid"));
-            owned.push((at(&wlan.passphrase), "networks.wlan.passphrase"));
+            take(at(&wlan.ssid), "networks.wlan.ssid", "networks.wlan.ssid");
+            take(
+                at(&wlan.passphrase),
+                "networks.wlan.passphrase",
+                "networks.wlan.passphrase",
+            );
         }
     }
     owned
@@ -677,12 +685,12 @@ fn from_the_project(config: &Config) -> Vec<(Location, &'static str)> {
 fn attributed(
     error: ConfigError,
     (project, machine): (&str, &str),
-    owned: &[(Location, &str)],
+    owned: &[FromTheProject],
 ) -> ConfigError {
     let ours = |location: Location, field: &str| {
         owned
             .iter()
-            .any(|(at, owned)| *at == location && field.starts_with(owned))
+            .any(|owned| owned.at == location && field.starts_with(owned.field))
     };
     match error {
         ConfigError::Invalid(mut invalid) if ours(invalid.location, &invalid.field) => {

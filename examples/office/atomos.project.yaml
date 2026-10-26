@@ -1,0 +1,32 @@
+# The Berlin office: what its machines share. Each machine says in a file of its
+# own what it is; this file says once what they are on -- the domain, the
+# place, the networks -- and which machines there are (docs/planning/projects.md).
+
+name: office
+description: The Berlin office
+
+# One domain, inside and out. Networks take subdomains below it.
+domain: office.example.com
+
+# Where the machines are: their clocks are the site's.
+sites:
+  - name: berlin
+    timezone: Europe/Berlin
+
+# Every network once, with what is the network's own. A machine says only that
+# it is on one, and what it is there.
+networks:
+  - name: private
+    range: 192.168.10.0/24
+    vlan: 10
+    subdomain: lan
+    dhcp: 192.168.10.100-192.168.10.200
+
+  # Somebody else's: the provider's line, the internet behind it.
+  - name: external
+    public: true
+
+machines:
+  - name: gw01
+    file: gateway.atomos.yaml
+    instances: one

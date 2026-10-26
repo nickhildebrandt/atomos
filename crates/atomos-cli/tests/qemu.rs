@@ -28,7 +28,7 @@ use atomos_testkit::served::Served;
 /// The flagship example: two networks, a firewall with a route, packages, an
 /// account, SSH, and a clock. If anything in this project does not survive
 /// contact with a real kernel, it is in here.
-const CONFIGURATION: &str = "../../examples/office-gateway.atomos.yaml";
+const CONFIGURATION: &str = "../../examples/office/gateway.atomos.yaml";
 
 /// One of the programs that run on the target, built the way it ships: a
 /// release build, linked dynamically against Debian's libraries (decision
@@ -766,7 +766,17 @@ fn tail(said: &str) -> String {
 // --- the vm target -------------------------------------------------------
 
 /// The virtual machine example.
-const VM_CONFIGURATION: &str = "../../examples/runner.atomos.yaml";
+const VM_CONFIGURATION: &str = "../../examples/ci/runner.atomos.yaml";
+
+/// The project of the example machine `example`, copied into `at`: a test
+/// writes the machine's file there, changed, and builds it as a machine of
+/// its project.
+fn in_its_project(at: &Path, example: &str) {
+    let project = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join(example)
+        .with_file_name(atomos_config::project::FILE);
+    std::fs::copy(&project, at.join(atomos_config::project::FILE)).expect("the project");
+}
 
 /// The UUID of the filesystem the virtual machine mounts by its UUID.
 const CACHE_UUID: &str = "0e5c1d2b-9a7f-4e63-8a1b-2c3d4e5f6a7b";
@@ -805,6 +815,7 @@ fn a_virtual_machine_boots_from_the_disk_it_was_built_as() {
     // btrfs one by its label. And a kiosk on its console, in text, with no
     // display server (Q-113).
     let configuration = at.join("runner.atomos.yaml");
+    in_its_project(&at, VM_CONFIGURATION);
     std::fs::write(
         &configuration,
         format!(
@@ -1024,7 +1035,7 @@ fn the_pool_on(disk: &Path, at: &Path) -> u64 {
 
 /// The kiosk example, which keeps nothing and is fetched over the network
 /// every time it starts.
-const KIOSK_CONFIGURATION: &str = "../../examples/kiosk.atomos.yaml";
+const KIOSK_CONFIGURATION: &str = "../../examples/lobby/kiosk.atomos.yaml";
 
 /// The page the example shows, which the test serves in its place.
 const KIOSK_PAGE: &str = "https://intranet.example.com/lobby";
@@ -1195,6 +1206,7 @@ fn kiosk_configuration(at: &Path, page: &str, allowed: &str, secure: &str) -> Pa
         "the example shows {KIOSK_PAGE}"
     );
     let configuration = at.join("kiosk.atomos.yaml");
+    in_its_project(at, KIOSK_CONFIGURATION);
     let origin = |url: &str| {
         url.rsplit_once('/')
             .map_or(url, |(origin, _)| origin)

@@ -145,14 +145,35 @@ impl Sandbox for Nothing {
     }
 }
 
+/// A machine of one of the example projects -- `office/gateway.atomos.yaml`
+/// -- assembled as `atomos validate` assembles it, and what it copies, read
+/// from its project's directory.
+pub(crate) fn assembled(example: &str) -> (atomos_config::Config, Sources) {
+    use atomos_config::project;
+    let file = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../examples")
+        .join(example);
+    let directory = file.parent().expect("a project's directory");
+    let read = |path: &std::path::Path| std::fs::read_to_string(path).expect("the example");
+    let shown = format!("{}/{}", directory.display(), project::FILE);
+    let read_project =
+        project::read(&shown, &read(&directory.join(project::FILE))).expect("the project reads");
+    let entry = read_project
+        .machines
+        .iter()
+        .find(|entry| directory.join(entry.file()) == file)
+        .unwrap_or_else(|| panic!("{example} is none of its project's machines"));
+    let machine = project::machine(example, &read(&file), entry).expect("the machine reads");
+    let config = project::assemble(&read_project, &shown, entry, machine, example)
+        .unwrap_or_else(|error| panic!("{example} assembles: {error}"));
+    (config, Sources::new(directory))
+}
+
 /// One of the examples, built in process: what the modules write, without
 /// what packages bring.
 pub(crate) fn example(example: &str) -> (atomos_config::Config, Rootfs) {
-    let examples = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples");
-    let source = std::fs::read_to_string(examples.join(example)).expect("the example");
-    let config = atomos_config::parse(example, &source).expect("the example parses");
+    let (config, sources) = assembled(example);
     let registry = atomos_modules::registry().expect("it registers");
-    let sources = Sources::new(&examples);
     let auxiliary = atomos_engine::plan::gather(
         &config,
         &registry,
@@ -216,9 +237,8 @@ pub(crate) fn built(source: &str) -> Built {
 /// One of the examples, built as [`built`] builds a case, with what it
 /// copies beside it.
 pub(crate) fn built_example(example: &str) -> Built {
-    let examples = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples");
-    let source = std::fs::read_to_string(examples.join(example)).expect("the example");
-    built_from(&source, &Sources::new(&examples))
+    let (config, sources) = assembled(example);
+    built_config(config, &sources, None)
 }
 
 fn built_from(source: &str, sources: &Sources) -> Built {
@@ -239,6 +259,14 @@ fn built_with(
 ) -> Built {
     let config = atomos_config::parse("case.yaml", source)
         .unwrap_or_else(|error| panic!("the case parses: {error}"));
+    built_config(config, sources, kept)
+}
+
+fn built_config(
+    config: atomos_config::Config,
+    sources: &Sources,
+    kept: Option<&atomos_engine::store::Cache>,
+) -> Built {
     let registry = atomos_modules::registry().expect("it registers");
     let auxiliary = atomos_engine::plan::gather(
         &config,

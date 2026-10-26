@@ -14,7 +14,7 @@ use std::time::{Duration, Instant};
 
 use common::Workspace;
 
-const EXAMPLE: &str = "../../examples/office-gateway.atomos.yaml";
+const EXAMPLE: &str = "../../examples/office/gateway.atomos.yaml";
 
 fn atomos(arguments: &[&str]) -> Output {
     Command::new(env!("CARGO_BIN_EXE_atomos"))
@@ -138,7 +138,7 @@ fn without_verbose_the_route_is_said_and_nothing_logged() {
     let said = stderr(&out);
     let lines: Vec<&str> = said.lines().collect();
     assert!(
-        lines[0].starts_with("Validate ../../examples/office-gateway.atomos.yaml \u{b7} 6 steps"),
+        lines[0].starts_with("Validate ../../examples/office/gateway.atomos.yaml \u{b7} 6 steps"),
         "the route first, with its length: {said}"
     );
     for (index, line) in lines[1..=6].iter().enumerate() {

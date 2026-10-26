@@ -9,6 +9,8 @@
 use atomos_config::parse;
 use atomos_config::unbuilt::derive;
 
+mod common;
+
 fn about(source: &str) -> Vec<&'static str> {
     derive(&parse("gw.yaml", source).expect("it parses"))
         .into_iter()
@@ -23,13 +25,15 @@ fn a_configuration_that_declares_none_of_it_hears_nothing() {
 
 #[test]
 fn each_unbuilt_part_is_named_when_it_is_declared() {
-    let source = std::fs::read_to_string(concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../../examples/office-gateway.atomos.yaml"
-    ))
-    .expect("the example");
+    let example = common::configurations()
+        .into_iter()
+        .find_map(|(at, config)| (at == "office/gateway.atomos.yaml").then_some(config))
+        .expect("the example");
     assert_eq!(
-        about(&source),
+        derive(&example)
+            .into_iter()
+            .map(|part| part.about)
+            .collect::<Vec<_>>(),
         ["storage", "networks", "vault: references", "ssh: host key"]
     );
 

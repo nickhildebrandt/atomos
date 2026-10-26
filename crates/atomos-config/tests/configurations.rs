@@ -12,8 +12,13 @@
 
 use std::path::{Path, PathBuf};
 
-/// Every `*.atomos.yaml` under `directory`, its subdirectories included.
+/// Every configuration under `directory`, its subdirectories included: a
+/// project's directory, or a `*.atomos.yaml` outside one.
 fn configurations(directory: &Path, found: &mut Vec<PathBuf>) {
+    if directory.join(atomos_config::project::FILE).is_file() {
+        found.push(directory.join(atomos_config::project::FILE));
+        return;
+    }
     let Ok(entries) = std::fs::read_dir(directory) else {
         return;
     };
@@ -31,6 +36,32 @@ fn configurations(directory: &Path, found: &mut Vec<PathBuf>) {
     }
 }
 
+/// Every machine of the project whose file is `path`, assembled and held to
+/// the settings that weaken a machine, as `atomos validate` reads them.
+fn project(path: &Path, shown: &str) -> Result<(), atomos_config::ConfigError> {
+    use atomos_config::project;
+    let read = project::read(shown, &std::fs::read_to_string(path).expect("readable"))?;
+    let directory = path.parent().expect("a directory");
+    let mut machines = Vec::new();
+    for entry in &read.machines {
+        let file = directory.join(entry.file());
+        let source = std::fs::read_to_string(&file).expect("the machine's file");
+        let display = file.display().to_string();
+        let machine = project::machine(&display, &source, entry)?;
+        machines.push((entry, display, machine));
+    }
+    let all: Vec<_> = machines
+        .iter()
+        .map(|(_, display, machine)| (display.as_str(), machine))
+        .collect();
+    project::one_provider_each(&all)?;
+    for (entry, display, machine) in machines {
+        let config = project::assemble(&read, shown, entry, machine, &display)?;
+        atomos_config::warnings::weakening(&display, &config)?;
+    }
+    Ok(())
+}
+
 #[test]
 fn every_configuration_the_repository_keeps_passes_the_check() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
@@ -45,7 +76,12 @@ fn every_configuration_the_repository_keeps_passes_the_check() {
     }
     found.sort();
     assert!(
-        found.len() >= 10,
+        found
+            .iter()
+            .filter(|path| path.ends_with(atomos_config::project::FILE))
+            .count()
+            >= 3
+            && found.len() >= 10,
         "the examples and fixtures are found: {found:?}"
     );
 
@@ -58,6 +94,9 @@ fn every_configuration_the_repository_keeps_passes_the_check() {
                 .unwrap_or(path)
                 .display()
                 .to_string();
+            if path.ends_with(atomos_config::project::FILE) {
+                return project(path, &shown).err().map(|error| error.to_string());
+            }
             atomos_config::parse(&shown, &source)
                 .and_then(|config| atomos_config::warnings::weakening(&shown, &config))
                 .err()

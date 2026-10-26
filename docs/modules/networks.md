@@ -176,11 +176,11 @@ container and is listed in
 from the networks in it.
 
 **Where they stand today.** The QEMU acceptance test
-(`crates/atomos-cli/tests/qemu.rs`) boots [the kiosk](../../examples/kiosk.atomos.yaml)
+(`crates/atomos-cli/tests/qemu.rs`) boots [the kiosk](../../examples/lobby/kiosk.atomos.yaml)
 over the network, built with `--settings` for the card it boots on: its
 network's profile is there, its address is DHCP's, and its default route leaves
 through it — every network claim holds. It boots
-[the office gateway](../../examples/office-gateway.atomos.yaml) without
+[the office gateway](../../examples/office/gateway.atomos.yaml) without
 settings, because its `external` network is PPPoE (Q-112), and excuses by name
 `networks:configured/`, `networks:address/`, `networks:up/`, `networks:vlan/`,
 `networks:public/` and `networks:pppoe_`: each asks about a profile there is

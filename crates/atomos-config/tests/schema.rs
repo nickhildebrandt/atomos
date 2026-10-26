@@ -10,6 +10,16 @@ use atomos_config::schema::Target;
 use atomos_config::{ConfigError, parse};
 use indoc::indoc;
 
+mod common;
+
+/// A machine of an example project, as `atomos validate` assembles it.
+fn example(at: &str) -> atomos_config::Config {
+    common::configurations()
+        .into_iter()
+        .find_map(|(found, config)| (found == at).then_some(config))
+        .unwrap_or_else(|| panic!("no example {at}"))
+}
+
 /// Every test file needs a name, and repeating it obscures the case under
 /// test.
 fn with_preamble(body: &str) -> String {
@@ -51,11 +61,10 @@ fn minimal_file_is_valid() {
 fn the_worked_example_parses() {
     // The example in the repository is documentation; if it stops parsing, the
     // documentation is wrong and CI should say so.
-    let source = include_str!("../../../examples/office-gateway.atomos.yaml");
-    let config = parse("examples/office-gateway.atomos.yaml", source).expect("example must parse");
-    assert_eq!(config.name.value, "office-gateway");
+    let config = example("office/gateway.atomos.yaml");
+    // Its name is its entry's, its clock its site's: both the project's.
+    assert_eq!(config.name.value, "gw01");
     let system = config.system.expect("the example declares a system block");
-    assert_eq!(system.hostname.as_ref().expect("hostname").value, "gw01");
     assert_eq!(system.timezone_or_default(), "Europe/Berlin");
     assert_eq!(system.keyboard_or_default(), "de");
     assert_eq!(system.locale_or_default(), "de_DE.UTF-8");
@@ -67,9 +76,8 @@ fn the_network_booted_example_parses_and_is_the_other_end_of_the_range() {
     // that apply to only some machines. This one has no disks and runs no
     // network, so the storage and provider rules never fire for it -- and the
     // rules that *only* apply to a network-booted system do.
-    let source = include_str!("../../../examples/kiosk.atomos.yaml");
-    let config = parse("examples/kiosk.atomos.yaml", source).expect("example must parse");
-    assert_eq!(config.name.value, "lobby-kiosk");
+    let config = example("lobby/kiosk.atomos.yaml");
+    assert_eq!(config.name.value, "kiosk01");
     assert_eq!(
         config.target.expect("the example declares a target").value,
         Target::NetworkBoot

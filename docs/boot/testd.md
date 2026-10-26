@@ -12,8 +12,8 @@ question from the one it was asked.
 
 ## Why it exists
 
-Every declaration in a configuration becomes a derived expectation — 145 of them
-for `examples/office-gateway.atomos.yaml`, as `atomos validate` counts them. Until something evaluates them on a
+Every declaration in a configuration becomes a derived expectation — 221 of them
+for `examples/office/gateway.atomos.yaml`, as `atomos validate` counts them. Until something evaluates them on a
 running machine they are a list, and [§7](../../CONTRIBUTING.md) is explicit
 that reading back the file a module just wrote proves nothing: *"assert that the
 system reflects the intent — run the live `hostname`, ask the service."* This is
@@ -63,7 +63,10 @@ area:facet	2	system.hostname:17	file-contains	/etc/hostname	gw01
 - **id** — `<area>:<facet>`, the same string the build prints.
 - **level** — `1`, `2`, `3` or `4`.
 - **origin** — `<field path>:<line>`, or `<field path>:-` for a claim that came
-  from a default rather than from something somebody wrote.
+  from a default rather than from something somebody wrote. A line of the
+  project file rather than of the machine's own -- a machine of a project
+  takes its name, its domain, its clock and what is a network's own from there
+  -- is said with the file before it: `atomos.project.yaml: domain:9`.
 - **kind** and its fields — the table below.
 
 Every field is escaped: a backslash becomes `\\`, a tab `\t`, a newline `\n`.

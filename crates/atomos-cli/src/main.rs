@@ -563,6 +563,7 @@ fn build_and_test(
     // configuration where nothing names another: the instance's root there is
     // what the test asks the sites of the internal CA's by (Q-198).
     let keys = asked.keys.cloned().unwrap_or_else(|| place.keys());
+    let root = asked.keys.cloned().unwrap_or_else(|| place.shared_keys());
     let tested = match wanted {
         Wanted::ATest(testd) => testing::after_a_build(
             made.first.as_deref(),
@@ -573,6 +574,7 @@ fn build_and_test(
                 report,
                 // The vault the build carried, beside the configuration.
                 vault: Some(&vault::beside(place.home())),
+                root: Some(&root),
                 asking,
                 breaking: false,
                 left_out,
@@ -619,6 +621,7 @@ fn test(arguments: &TestArguments, yes: bool, output: &Output) -> Result<()> {
                 testd: testd.as_ref(),
                 report: report.as_ref(),
                 vault: vault.as_deref(),
+                root: keys.as_deref(),
                 asking: &vault::Asking::new(yes),
                 breaking: *breaking,
                 left_out: leave_out,

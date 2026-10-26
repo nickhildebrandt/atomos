@@ -571,6 +571,57 @@ fn an_internal_ca_is_a_root_in_the_vault_made_once_and_renewed_on_purpose() {
 }
 
 #[test]
+fn a_project_s_vault_and_root_are_the_project_s_whichever_of_its_files_is_named() {
+    // One vault and one root for every machine: beside the project's file,
+    // named by its directory, by a machine's file or by nothing at all.
+    let at = workspace("project");
+    std::fs::remove_file(at.join("gw.atomos.yaml")).expect("no single file here");
+    std::fs::write(
+        at.join("atomos.project.yaml"),
+        "name: office
+domain: office.example.com
+sites:
+  - name: berlin
+    timezone: \
+         Europe/Berlin
+machines:
+  - name: gw
+    instances: one
+",
+    )
+    .expect("a project");
+    std::fs::write(
+        at.join("gw.atomos.yaml"),
+        "packages: [vim]
+",
+    )
+    .expect("a machine");
+    let (ok, said) = run(&at, &["vault", "init", "."], &[PHRASE, PHRASE]);
+    assert!(ok, "{said}");
+    assert!(at.join("atomos.project.vault").is_file(), "{said}");
+    let (ok, said) = run(&at, &["--yes", "vault", "ca", "gw.atomos.yaml"], &[PHRASE]);
+    assert!(
+        ok && said.contains("office.example.com and below"),
+        "{said}"
+    );
+    assert!(
+        at.join("atomos.project.keys/ca-root.crt").is_file(),
+        "{said}"
+    );
+    let (ok, listed) = run(&at, &["vault", "list"], &[]);
+    assert!(ok && listed.contains("ca_root"), "{listed}");
+    let (ok, said) = run(
+        &at,
+        &["--yes", "vault", "generate", "gw.atomos.yaml", "token"],
+        &[PHRASE],
+    );
+    assert!(ok, "{said}");
+    let (ok, listed) = run(&at, &["vault", "list", "."], &[]);
+    assert!(ok && listed.contains("token"), "{listed}");
+    assert!(!at.join("gw.atomos.vault").exists());
+}
+
+#[test]
 fn an_internal_ca_needs_the_domain_it_vouches_for() {
     let at = workspace("ca-nowhere");
     let (ok, said) = run(&at, &["vault", "init", "gw.atomos.yaml"], &[PHRASE, PHRASE]);

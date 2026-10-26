@@ -16,7 +16,7 @@ fn every_unit_the_modules_enable_is_refused_as_a_service_name() {
     // The check step holds a list of them; this holds the list to what the
     // modules actually enable, so that a module enabling a new one cannot
     // leave it open to be replaced.
-    let (config, image) = base::example("office-gateway.atomos.yaml");
+    let (config, image) = base::example("office/gateway.atomos.yaml");
     let enabled: Vec<String> = image
         .entries()
         .keys()

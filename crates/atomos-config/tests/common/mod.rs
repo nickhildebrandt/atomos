@@ -8,9 +8,8 @@ use std::path::{Path, PathBuf};
 /// tests boot, the prober's, and each block a module's page shows.
 pub(crate) fn configurations() -> Vec<(String, atomos_config::Config)> {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-    let mut found = Vec::new();
+    let mut found = examples(&root.join("examples"));
     for (directory, extension) in [
-        ("examples", "yaml"),
         ("crates/atomos-cli/tests/fixtures", "yaml"),
         ("crates/atomos-cli/src/testing", "yaml"),
         ("docs/modules", "md"),
@@ -38,6 +37,37 @@ pub(crate) fn configurations() -> Vec<(String, atomos_config::Config)> {
                     .unwrap_or_else(|error| panic!("{at} does not check out: {error}"));
                 found.push((at, config));
             }
+        }
+    }
+    found
+}
+
+/// Every machine of every example project, assembled as `atomos validate`
+/// assembles it, each called by its project's directory and its file:
+/// `office/gateway.atomos.yaml`.
+fn examples(root: &Path) -> Vec<(String, atomos_config::Config)> {
+    use atomos_config::project;
+    let mut directories: Vec<PathBuf> = std::fs::read_dir(root)
+        .expect("the examples")
+        .flatten()
+        .map(|entry| entry.path())
+        .filter(|path| path.join(project::FILE).is_file())
+        .collect();
+    directories.sort();
+    let mut found = Vec::new();
+    for directory in directories {
+        let name = directory.file_name().unwrap_or_default().to_string_lossy();
+        let shown = format!("{name}/{}", project::FILE);
+        let source = std::fs::read_to_string(directory.join(project::FILE)).expect("readable");
+        let read = project::read(&shown, &source)
+            .unwrap_or_else(|error| panic!("{shown} does not check out: {error}"));
+        for entry in &read.machines {
+            let at = format!("{name}/{}", entry.file());
+            let source = std::fs::read_to_string(directory.join(entry.file())).expect("readable");
+            let config = project::machine(&at, &source, entry)
+                .and_then(|machine| project::assemble(&read, &shown, entry, machine, &at))
+                .unwrap_or_else(|error| panic!("{at} does not check out: {error}"));
+            found.push((at, config));
         }
     }
     found

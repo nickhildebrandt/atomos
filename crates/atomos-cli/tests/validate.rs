@@ -11,10 +11,22 @@ fn atomos() -> Command {
     Command::new(env!("CARGO_BIN_EXE_atomos"))
 }
 
+/// The pipeline's runner, assembled from its project as `validate` does.
+fn runner() -> atomos_config::Config {
+    use atomos_config::project;
+    let at = |file: &str| format!("../../examples/ci/{file}");
+    let read = |file: &str| std::fs::read_to_string(at(file)).expect("the example");
+    let ci = project::read(&at(project::FILE), &read(project::FILE)).expect("it reads");
+    let entry = &ci.machines[0];
+    let machine = project::machine(&at(&entry.file()), &read(&entry.file()), entry).expect("read");
+    project::assemble(&ci, &at(project::FILE), entry, machine, &at(&entry.file()))
+        .expect("it assembles")
+}
+
 #[test]
 fn the_worked_example_validates() {
     let out = atomos()
-        .args(["validate", "../../examples/office-gateway.atomos.yaml"])
+        .args(["validate", "../../examples/office"])
         .output()
         .expect("run");
     assert!(
@@ -44,7 +56,7 @@ fn expectations_can_be_listed() {
     let out = atomos()
         .args([
             "validate",
-            "../../examples/office-gateway.atomos.yaml",
+            "../../examples/office/gateway.atomos.yaml",
             "--expectations",
         ])
         .output()
@@ -148,7 +160,7 @@ fn a_line_after_rendering_says_it_is_not_the_files_own() {
 fn the_plan_shows_the_beginning_of_each_key() {
     // The beginning, because that is what finds the whole key in the
     // manifest; a slice from the middle matches nothing there.
-    let path = "../../examples/runner.atomos.yaml";
+    let path = "../../examples/ci/runner.atomos.yaml";
     let out = atomos()
         .args(["validate", path, "--plan"])
         .output()
@@ -171,13 +183,12 @@ fn the_plan_shows_the_beginning_of_each_key() {
         })
         .collect();
 
-    let source = std::fs::read_to_string(path).expect("the example");
-    let config = atomos_config::parse(path, &source).expect("it parses");
+    let config = runner();
     let registry = atomos_modules::registry().expect("it registers");
     let aux = atomos_engine::plan::gather(
         &config,
         &registry,
-        &atomos_modulekit::Sources::new("../../examples"),
+        &atomos_modulekit::Sources::new("../../examples/ci"),
         &atomos_modulekit::Generated::unknown(),
     )
     .expect("gathered");
@@ -201,7 +212,7 @@ fn a_disturbance_left_out_of_a_build_that_tests_nothing_is_refused_and_one_unkno
     let out = atomos()
         .args([
             "build",
-            "../../examples/runner.atomos.yaml",
+            "../../examples/ci/runner.atomos.yaml",
             "--leave-out",
             "cables",
         ])
@@ -214,7 +225,7 @@ fn a_disturbance_left_out_of_a_build_that_tests_nothing_is_refused_and_one_unkno
     let out = atomos()
         .args([
             "test",
-            "../../examples/runner.atomos.yaml",
+            "../../examples/ci/runner.atomos.yaml",
             "--leave-out",
             "cable",
         ])
@@ -242,7 +253,7 @@ fn a_daemon_named_for_an_image_that_carries_none_is_refused() {
     let out = atomos()
         .args([
             "build",
-            "../../examples/runner.atomos.yaml",
+            "../../examples/ci/runner.atomos.yaml",
             "--testd",
             "/nowhere/atomos-testd",
         ])
@@ -420,9 +431,10 @@ fn the_one_configuration_in_the_working_directory_is_taken_where_none_is_named()
     let _ = std::fs::remove_dir_all(&at);
 }
 
-/// A project of a router and a server, written into a directory of its own.
-fn project() -> std::path::PathBuf {
-    let at = std::env::temp_dir().join(format!("atomos-project-{}", std::process::id()));
+/// A project of a router and a server, written into a directory of its own:
+/// one of each test's, which `test` names.
+fn project(test: &str) -> std::path::PathBuf {
+    let at = std::env::temp_dir().join(format!("atomos-project-{}-{test}", std::process::id()));
     std::fs::create_dir_all(&at).expect("a directory");
     for (file, text) in [
         (
@@ -449,7 +461,7 @@ fn project() -> std::path::PathBuf {
 
 #[test]
 fn a_project_validates_machine_by_machine_or_one_by_its_name() {
-    let at = project();
+    let at = project("named");
     let every = atomos()
         .arg("validate")
         .current_dir(&at)
@@ -500,6 +512,41 @@ fn a_project_validates_machine_by_machine_or_one_by_its_name() {
     assert!(!named.status.success());
     assert!(
         said.contains("--output names one machine's files"),
+        "{said}"
+    );
+    let _ = std::fs::remove_dir_all(&at);
+}
+
+#[test]
+fn a_machine_s_file_is_read_as_its_project_reads_it() {
+    // Alone, a machine's file has neither a name nor the networks it is on:
+    // named, it is the machine of the project beside it that it describes.
+    let at = project("file");
+    let file = atomos()
+        .args(["validate", "files.atomos.yaml", "--expectations"])
+        .current_dir(&at)
+        .output()
+        .expect("run");
+    let said = String::from_utf8_lossy(&file.stdout);
+    assert!(
+        file.status.success(),
+        "{}",
+        String::from_utf8_lossy(&file.stderr)
+    );
+    assert!(said.contains("system:hostname/live"), "{said}");
+    assert!(!said.contains("gw.atomos.yaml"), "{said}");
+
+    std::fs::write(at.join("printer.atomos.yaml"), "packages: [cups]\n").expect("written");
+    let stray = atomos()
+        .args(["validate", "printer.atomos.yaml"])
+        .current_dir(&at)
+        .output()
+        .expect("run");
+    let said = String::from_utf8_lossy(&stray.stderr);
+    assert!(!stray.status.success());
+    assert!(
+        said.contains("describes none of its machines")
+            && said.contains("gw.atomos.yaml, files.atomos.yaml"),
         "{said}"
     );
     let _ = std::fs::remove_dir_all(&at);

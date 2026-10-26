@@ -191,18 +191,12 @@ fn every_program_runs_before_any_step_that_only_writes_files() {
     // before every step that writes files -- the configuration's word is the
     // last -- and the cheap steps an operator edits most end up at the end,
     // where editing one runs nothing expensive again.
-    let examples = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples");
-    let example = "office-gateway.atomos.yaml";
-    let config = atomos_config::parse(
-        example,
-        &std::fs::read_to_string(examples.join(example)).expect("the example"),
-    )
-    .expect("the example parses");
+    let (config, sources) = base::assembled("office/gateway.atomos.yaml");
     let registry = atomos_modules::registry().expect("registers");
     let auxiliary = plan::gather(
         &config,
         &registry,
-        &atomos_modulekit::Sources::new(&examples),
+        &sources,
         &atomos_modulekit::Generated::default(),
     )
     .expect("what the steps read");

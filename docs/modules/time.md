@@ -225,7 +225,7 @@ follows is asked of chrony on the machine:
 | `hardening:running/chrony.service` | L3 | `systemctl show --property=ActiveState` says `ActiveState=active` |
 
 **Where they stand today.** The QEMU acceptance tests boot
-[the office gateway](../../examples/office-gateway.atomos.yaml) and a router
+[the office gateway](../../examples/office/gateway.atomos.yaml) and a router
 with a client on a wire to it (`a_router_serves_its_network_to_a_machine_on_it`).
 `time:kept`, `time:authenticated` and chrony's confinement are answered on
 all three, and the router's clock answers on the network it serves. The

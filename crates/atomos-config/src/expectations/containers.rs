@@ -421,7 +421,7 @@ fn bridged(config: &Config, network: &str) -> Vec<Expectation> {
         },
         id: format!("containers:bridge/{network}"),
         level: Level::Three,
-        origin: Origin::declared("networks.address", declared.address.defined.line()),
+        origin: Origin::placed("networks.address", &declared.address),
         check: Check::CommandOutputContains {
             argv: vec![
                 "ip".to_owned(),

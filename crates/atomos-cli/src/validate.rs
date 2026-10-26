@@ -92,7 +92,7 @@ pub(crate) fn validate(
         summary.section("Expectations");
         for claim in &claims {
             let origin = match claim.origin.line {
-                Some(line) => format!("{}:{line}", claim.origin.field),
+                Some(line) => format!("{}{}:{line}", claim.origin.file(), claim.origin.field),
                 None => format!("{} (default)", claim.origin.field),
             };
             summary.row([

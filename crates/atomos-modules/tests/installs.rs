@@ -14,7 +14,6 @@
 mod base;
 
 use std::collections::BTreeMap;
-use std::path::Path;
 use std::sync::Mutex;
 
 use atomos_modulekit::sandbox::{Refusal, Sandbox};
@@ -48,12 +47,15 @@ impl Sandbox for Recording {
 
 /// What the steps of this configuration declare, step by step, and what they
 /// asked apt for.
-fn declared_and_asked(name: &str, source: &str, sources: &Sources) -> [Vec<Vec<String>>; 2] {
-    let config = atomos_config::parse(name, source).unwrap_or_else(|error| panic!("{error}"));
+fn declared_and_asked(
+    name: &str,
+    config: &atomos_config::Config,
+    sources: &Sources,
+) -> [Vec<Vec<String>>; 2] {
     let registry = atomos_modules::registry().expect("it registers");
-    let auxiliary = atomos_engine::plan::gather(&config, &registry, sources, &Generated::default())
+    let auxiliary = atomos_engine::plan::gather(config, &registry, sources, &Generated::default())
         .expect("what the steps read");
-    let plan = atomos_engine::plan::derive(&config, &registry, &auxiliary).expect("a plan");
+    let plan = atomos_engine::plan::derive(config, &registry, &auxiliary).expect("a plan");
     let sandbox = Recording::default();
     atomos_engine::run::run(
         &plan,
@@ -85,14 +87,13 @@ fn declared_and_asked(name: &str, source: &str, sources: &Sources) -> [Vec<Vec<S
 
 #[test]
 fn every_example_installs_exactly_what_its_steps_declare() {
-    let examples = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples");
     for example in [
-        "office-gateway.atomos.yaml",
-        "runner.atomos.yaml",
-        "kiosk.atomos.yaml",
+        "office/gateway.atomos.yaml",
+        "ci/runner.atomos.yaml",
+        "lobby/kiosk.atomos.yaml",
     ] {
-        let source = std::fs::read_to_string(examples.join(example)).expect("the example");
-        let [declared, asked] = declared_and_asked(example, &source, &Sources::new(&examples));
+        let (config, sources) = base::assembled(example);
+        let [declared, asked] = declared_and_asked(example, &config, &sources);
         assert!(!asked.is_empty(), "{example} installs something");
         assert_eq!(declared, asked, "{example}");
     }
@@ -109,8 +110,10 @@ fn so_does_every_branch_the_examples_do_not_reach() {
          drivers: [amd_graphics, intel_graphics, nvidia_graphics, audio, wifi]\n\
          networks:\n  - name: office\n    role: consumer\n    address: dhcp\n",
     ] {
+        let config =
+            atomos_config::parse("fixture.yaml", source).unwrap_or_else(|error| panic!("{error}"));
         let [declared, asked] =
-            declared_and_asked("fixture.yaml", source, &Sources::new("/nonexistent"));
+            declared_and_asked("fixture.yaml", &config, &Sources::new("/nonexistent"));
         assert_eq!(declared, asked, "{source}");
     }
 }

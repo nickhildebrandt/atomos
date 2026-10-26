@@ -1,20 +1,15 @@
-# A router and application host. Everything not written here is a default --
-# the hardening, the journal, the kernel and the rate limits are not options
-# and so do not appear.
+# The office's router and application host, gw01. Everything not written here
+# is a default -- the hardening, the journal, the kernel and the rate limits are
+# not options and so do not appear -- or the project's: its name, its domain,
+# its clock and its networks are in atomos.project.yaml beside this file.
 #
 # This file grows with the schema: it contains exactly the blocks that are
-# implemented, and a test asserts that it parses. The shape it is growing
+# implemented, and a test asserts that it reads. The shape it is growing
 # towards is in docs/schema/README.md.
 
-name: office-gateway
 description: Gateway and app host for the Berlin office
 
-# One domain, inside and out. Networks take subdomains below it.
-domain: office.example.com
-
 system:
-  hostname: gw01
-  timezone: Europe/Berlin
   keyboard: de
   locale: de_DE.UTF-8
 
@@ -31,14 +26,11 @@ users:
   - name: nick
     groups: [sudo]
 
+# The project's networks it is on. It runs `private` -- its address there is
+# the range's first host, 192.168.10.1 -- and dials `external`.
 networks:
   - name: private
     role: provider
-    address: 192.168.10.1/24
-    subdomain: lan
-    vlan: 10
-    dhcp:
-      range: 192.168.10.100-192.168.10.200
 
   - name: external
     role: consumer
@@ -46,7 +38,6 @@ networks:
     pppoe:
       username: ISP-user-12345
       password: vault:pppoe-isp
-    public: true
 
 # We answer for the names on the networks we run, and ask these about the rest.
 # Two of them, because one is a single point of failure that takes every name

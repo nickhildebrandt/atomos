@@ -183,7 +183,7 @@ mounts:
     subvolume: data/builds
 ```
 
-Realistic: [the office gateway](../../examples/office-gateway.atomos.yaml).
+Realistic: [the office gateway](../../examples/office/gateway.atomos.yaml).
 
 ## See also
 

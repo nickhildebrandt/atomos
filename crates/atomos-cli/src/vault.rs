@@ -631,8 +631,19 @@ pub(crate) fn ca(config: &Path, renew: bool, asking: &Asking, output: &Output) -
     let display = config.display().to_string();
     let source = crate::reading::hand_written(config)?;
     let (_, rendered) = crate::reading::resolved(config, &display, &source)?;
-    let parsed = atomos_config::parse(&display, &rendered)?;
-    let Some(domain) = parsed.domain.as_ref().map(|domain| domain.value.clone()) else {
+    // A project's CA is the whole instance's: one domain, one root every
+    // machine's devices trust.
+    let (name, domain) = if config.file_name() == Some(atomos_config::project::FILE.as_ref()) {
+        let project = atomos_config::project::read(&display, &rendered)?;
+        (
+            project.name.value,
+            project.domain.map(|domain| domain.value),
+        )
+    } else {
+        let parsed = atomos_config::parse(&display, &rendered)?;
+        (parsed.name.value, parsed.domain.map(|domain| domain.value))
+    };
+    let Some(domain) = domain else {
         anyhow::bail!(
             "{display} has no domain, and the internal CA vouches for names under the \
              instance's domain and no others: write `domain:` first"
@@ -656,7 +667,7 @@ pub(crate) fn ca(config: &Path, renew: bool, asking: &Asking, output: &Output) -
     }
     asking.ready(&["the passphrase"])?;
     let passphrase = Asking::secret("the vault's passphrase")?;
-    let root = Root::made(&parsed.name.value, &domain, std::time::SystemTime::now())?;
+    let root = Root::made(&name, &domain, std::time::SystemTime::now())?;
 
     let route = output.route(if renew {
         format!("Renew the internal CA for {domain}")
