@@ -1,0 +1,11 @@
+# A desk of the class: its card in a slot every device has, as a hardware
+# address is one device's.
+
+target: vm
+
+networks:
+  - name: lan
+    role: consumer
+    address: dhcp
+    port: pci-0000:00:10.0
+    tagged: false

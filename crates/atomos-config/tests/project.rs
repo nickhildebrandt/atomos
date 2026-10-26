@@ -1026,6 +1026,83 @@ fn a_class_s_devices_are_named_by_their_machine_ids() {
 }
 
 #[test]
+fn a_class_s_file_is_refused_a_card_s_hardware_address() {
+    let card = "networks:\n  - name: lan\n    role: consumer\n    port: \"52:54:00:00:36:01\"\n    \
+                tagged: false\n";
+    let refused = office(&[
+        ("gw", ROUTER),
+        ("files", SERVER),
+        ("desk", DESK),
+        ("kiosk", card),
+    ])
+    .expect_err("one device's card");
+    assert!(
+        refused
+            .to_string()
+            .contains("a card's hardware address on a class"),
+        "{refused}"
+    );
+    // A slot every device of the class has.
+    office(&[
+        ("gw", ROUTER),
+        ("files", SERVER),
+        ("desk", DESK),
+        (
+            "kiosk",
+            &card.replace("\"52:54:00:00:36:01\"", "pci-0000:00:10.0"),
+        ),
+    ])
+    .expect("a slot");
+}
+
+#[test]
+fn a_class_s_device_claims_to_be_told_apart_from_another_of_its_class() {
+    let machines = office(&[
+        ("gw", ROUTER),
+        ("files", SERVER),
+        ("desk", DESK),
+        ("kiosk", KIOSK),
+    ])
+    .expect("the office assembles");
+    let apart = |machine: &atomos_config::Config| -> Vec<atomos_config::expectations::Expectation> {
+        atomos_config::expectations::derive(machine)
+            .into_iter()
+            .filter(|claim| claim.id.starts_with("networks:apart/"))
+            .collect()
+    };
+    // On the network the router runs, asked from it, said of the line that
+    // makes the kiosk a class.
+    let kiosk = apart(&machines[3]);
+    assert_eq!(kiosk.len(), 1);
+    assert_eq!(kiosk[0].id, "networks:apart/lan");
+    assert_eq!(
+        (kiosk[0].origin.field.as_str(), kiosk[0].origin.line),
+        ("machines.instances", Some(22))
+    );
+    assert_eq!(
+        kiosk[0].check,
+        atomos_config::expectations::Check::Apart {
+            network: "lan".to_owned()
+        }
+    );
+    // A single machine is one: there is no other to be told apart from.
+    assert_eq!(apart(&machines[2]), Vec::new());
+    // Nor a device on a network nobody of the project runs, which the test
+    // stands for itself, handing its one address to whoever asks.
+    let out = office(&[
+        ("gw", ROUTER),
+        ("files", SERVER),
+        ("desk", DESK),
+        (
+            "kiosk",
+            "networks:\n  - name: lan\n    role: consumer\n  - name: uplink\n    role: consumer\n",
+        ),
+    ])
+    .expect("the office assembles");
+    assert_eq!(apart(&out[3]), Vec::new());
+}
+
+#[test]
 fn a_class_s_name_leaves_room_for_its_devices_digits() {
     let name = "k".repeat(55);
     let source = format!(
@@ -1082,8 +1159,8 @@ fn a_machine_asks_its_own_name_of_the_network_another_runs() {
         ("kiosk", KIOSK),
     ])
     .expect("the office assembles");
-    // Every single machine on `lan` but the router, which answers it: a
-    // class is no name the router answers, and `uplink` is nobody's in
+    // Every machine on `lan` but the router, which answers it -- a class's
+    // device by the lease its own name is on -- and `uplink` is nobody's in
     // the project.
     let named: Vec<(&str, Vec<String>)> = machines
         .iter()
@@ -1104,7 +1181,7 @@ fn a_machine_asks_its_own_name_of_the_network_another_runs() {
             ("gw", vec![]),
             ("files", vec!["networks:named/lan".to_owned()]),
             ("desk", vec!["networks:named/lan".to_owned()]),
-            ("kiosk", vec![]),
+            ("kiosk", vec!["networks:named/lan".to_owned()]),
         ]
     );
     let claim = atomos_config::expectations::derive(&machines[2])
@@ -1133,6 +1210,19 @@ fn a_machine_asks_its_own_name_of_the_network_another_runs() {
         asked.contains("echo 'nameserver 192.168.10.1' > ")
             && asked.contains("ahostsv4 'desk.office.example.com'")
             && asked.contains("for d in 'lan';"),
+        "{argv:?}"
+    );
+    // A class's device asks by the name it made itself at boot.
+    let kiosk = atomos_config::expectations::derive(&machines[3])
+        .into_iter()
+        .find(|claim| claim.id == "networks:named/lan")
+        .expect("the kiosk's claim");
+    let atomos_config::expectations::Check::CommandSucceeds { argv } = &kiosk.check else {
+        panic!("a command: {:?}", kiosk.check);
+    };
+    assert!(
+        argv.last()
+            .is_some_and(|asked| asked.contains("ahostsv4 \"$(hostname)\" |")),
         "{argv:?}"
     );
 }

@@ -4432,3 +4432,57 @@ fn a_desk_reaches_the_router_s_site_by_its_name_trusting_the_instance_s_root() {
         );
     }
 }
+
+/// A class of desks on a router's network (round 15,
+/// docs/planning/the-project-test-world.md).
+const SAMPLED: &str = "tests/fixtures/sampled";
+
+#[test]
+fn a_class_is_tested_as_two_devices_that_keep_out_of_each_other_s_way() {
+    // A class as a sample of two: a desk of the class tested by its file,
+    // the router booted beside it, and another desk of the same image booted
+    // before it. Each names itself at boot from its machine ID (Q-273), and
+    // the router hands each an address and answers each by the name its
+    // lease carries. The prober finds both by their cards and asks the
+    // router the name of each address: two names, and neither missing --
+    // a name both had would be the last lease's, and the other desk's
+    // address would be answered by none, whichever asked first.
+    let at = workspace("atomos-test-sampled");
+    let project = at.join("sampled");
+    std::fs::create_dir_all(&project).expect("a directory for the project");
+    for file in [
+        "atomos.project.yaml",
+        "router.atomos.yaml",
+        "desk.atomos.yaml",
+    ] {
+        std::fs::copy(Path::new(SAMPLED).join(file), project.join(file)).expect("the fixture");
+    }
+    let (said, passed) = atomos_test_told(&project.join("desk.atomos.yaml"), &at, &[], &[]);
+    assert!(passed, "the claims did not all hold:\n{said}");
+    assert_eq!(
+        said.matches("Test passed").count(),
+        1,
+        "the desk's alone:\n{said}"
+    );
+    assert!(
+        !said.contains("one device of the class is booted, not two"),
+        "both desks were booted:\n{said}"
+    );
+    for claim in [
+        // Its name, of its class's and its machine ID.
+        "system:hostname/live",
+        // That name answered with its own address by the router, the other
+        // desk beside it.
+        "networks:named/lan",
+        // And the two desks told apart by the router, asked from the
+        // network.
+        "networks:apart/lan",
+        // And from the network, by the prober, which found it by its card.
+        "ssh:closed/lan",
+    ] {
+        assert!(
+            said.contains(&format!("\u{2713} {claim} [")),
+            "{claim}:\n{said}"
+        );
+    }
+}

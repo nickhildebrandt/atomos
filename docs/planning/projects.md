@@ -236,7 +236,10 @@ A class's host name is each device's: the class's name and the first eight
 digits of its machine ID, filled by `atomos-init` at every boot from what the
 build writes -- `kiosk-????????` -- so that a class of virtual machines,
 which nothing installs, has it too ([Q-273](../QUESTIONS.md), built as
-recommended until answered).
+recommended until answered). A class's file is refused a card's hardware
+address as a port, which is one device's card: its ports are slots, or a
+bond's. A class is tested as a sample of two, the second device beside the
+one under test ([step 5](the-project-test-world.md#in-the-order-it-is-built)).
 
 ## Vaults
 

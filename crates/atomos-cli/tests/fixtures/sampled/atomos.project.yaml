@@ -1,0 +1,23 @@
+# A class of desks on a router's network: any number of devices of one
+# image, which the project's test boots as a sample of two -- the second
+# beside the one under test, to show whether two devices of one class get
+# in each other's way: the same address, or the same name
+# (docs/planning/the-project-test-world.md).
+
+name: sampled
+
+sites:
+  - name: lab
+    timezone: UTC
+
+networks:
+  - name: lan
+    range: 192.168.37.0/24
+    vlan: 37
+    dhcp: 192.168.37.100-192.168.37.200
+
+machines:
+  - name: router
+    instances: one
+  - name: desk
+    instances: many

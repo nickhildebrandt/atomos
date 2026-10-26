@@ -409,6 +409,19 @@ pub enum Check {
         /// Whether it is to answer.
         answered: bool,
     },
+    /// This class's device and another of its class on `network`, booted
+    /// beside it, are answered there by the network's router as two: each
+    /// address by a name, and not the same name (round 15, a class as a
+    /// sample of two).
+    ///
+    /// Asked from the network, of both devices' addresses, as the router
+    /// answers them: a name is one lease's, and a second device of the same
+    /// name takes it from the first, which is then answered by none -- in
+    /// whichever order they asked.
+    Apart {
+        /// The network the two are on.
+        network: String,
+    },
     /// A client on `network` is handed an address there by this machine,
     /// within `within` -- `any`, a range `first-last` or a network -- or,
     /// where not `answered`, is handed none within it.

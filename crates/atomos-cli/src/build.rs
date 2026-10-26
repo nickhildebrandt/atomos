@@ -336,6 +336,9 @@ pub(crate) struct Made {
     /// whose vault opens at boot: where it is kept, and its passphrase, which
     /// a test opens a copy of it by rather than asking again.
     pub(crate) vault: Option<(PathBuf, secrecy::SecretBox<str>)>,
+    /// For a class's image, the class's name: each device it boots is named
+    /// of it at boot (Q-273), and a test boots two.
+    pub(crate) class: Option<String>,
 }
 
 /// Build the image a configuration describes.
@@ -510,6 +513,7 @@ impl Made {
             written: written.iter().map(|artefact| artefact.as_str()).collect(),
             warnings,
             vault: None,
+            class: config.device_of().map(str::to_owned),
         }
     }
 }

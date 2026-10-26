@@ -112,10 +112,11 @@ is in the new root, with its first digits -- `kiosk-????????` becomes
 `kiosk-4f1c2a9b` -- in both files, before systemd reads either. A device whose
 ID could not be kept is given one for the boot first, written as
 `/etc/machine-id`, so that its name and its ID agree. A single machine's name
-has no `?`, and is left as it is. It says so:
+has no `?`, and is left as it is. It says so -- after the line of the ID, and
+in words the claim of the ID's keeping does not take for its own:
 
 ```
-atomos-init: the host name is kiosk-4f1c2a9b, of the class's and the machine ID
+atomos-init: the host name is kiosk-4f1c2a9b: the class's, with the first digits of its ID
 ```
 
 ## The two parameters

@@ -784,6 +784,13 @@ describes it -- is tested alone, and the others are built and booted beside
 it as in the project's test: what it reaches of them, a site of another
 machine's by its name and its certificate (`sites:reaches/<site>`), is there
 to be reached.
+
+A class -- a machine entered `instances: many` -- is tested as a sample of
+two: another device of its image is booted before the one under test, so
+that two devices of one class that get in each other's way -- the same
+address, the same name -- fail the second's claims. Only where a machine of
+the project runs every network the device is on; elsewhere the test says it
+boots one.
 Which of the two a file is, is what it is: a configuration is text, and every
 image has a zero in its first bytes.
 

@@ -20,7 +20,54 @@ use crate::schema::{Config, Role};
 pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     let mut out = answered(config);
     out.extend(named(config));
+    out.extend(apart(config));
     out
+}
+
+/// A class's device and another of its class, on each network a machine of
+/// its project runs, answered there as two (round 15, a class as a sample of
+/// two): asked from the network, as the test boots two of them -- where a
+/// machine of the project runs every network the device is on, as the
+/// prober hands its own one address to whoever asks.
+fn apart(config: &Config) -> Vec<Expectation> {
+    let Some(written) = config
+        .device_of()
+        .and(config.system.as_ref())
+        .and_then(|system| system.hostname.as_ref())
+    else {
+        return Vec::new();
+    };
+    if config
+        .networks
+        .iter()
+        .any(|network| network.named_by.is_none())
+    {
+        return Vec::new();
+    }
+    config
+        .networks
+        .iter()
+        .map(|network| {
+            let on = &network.name.value;
+            // From the project's entry of the class, which makes it many.
+            let mut origin = Origin::declared("machines.instances", written.defined.line());
+            origin.in_project = true;
+            Expectation {
+                id: format!("networks:apart/{on}"),
+                level: Level::Four,
+                origin,
+                check: Check::Apart {
+                    network: on.clone(),
+                },
+                // The device off the network: neither found there nor
+                // answered.
+                breaker: Breaker::Commands {
+                    breaks: format!("nmcli device disconnect {}", super::quoted(on)),
+                    mends: format!("nmcli connection up {}", super::quoted(on)),
+                },
+            }
+        })
+        .collect()
 }
 
 /// What this machine answers of the others, on each network it runs.
@@ -84,9 +131,13 @@ const ASKED: &str = "/run/atomos-named-$$.conf";
 /// machine on several, that of the lease it asked for last, as dnsmasq gives
 /// a name to one lease.
 fn named(config: &Config) -> Vec<Expectation> {
-    let name = match &config.domain {
-        Some(domain) => format!("{}.{}", config.hostname_or_default(), domain.value),
-        None => config.hostname_or_default().to_owned(),
+    // A class's device by the name it made itself at boot, which its lease
+    // carries (Q-273); a single machine by its whole name, which the router
+    // is told.
+    let name = match (config.device_of(), &config.domain) {
+        (Some(_), _) => "\"$(hostname)\"".to_owned(),
+        (None, Some(domain)) => format!("'{}.{}'", config.hostname_or_default(), domain.value),
+        (None, None) => format!("'{}'", config.hostname_or_default()),
     };
     config
         .networks
@@ -122,7 +173,7 @@ fn named(config: &Config) -> Vec<Expectation> {
                         format!(
                             "echo 'nameserver {resolver}' > {ASKED} && mount --bind {ASKED} \
                              /etc/resolv.conf && rm {ASKED} && for a in $(getent -s dns \
-                             ahostsv4 '{name}' | cut -d' ' -f1 | sort -u); do for d in {devices}; \
+                             ahostsv4 {name} | cut -d' ' -f1 | sort -u); do for d in {devices}; \
                              do ip -4 -o address show dev \"$d\" | grep -qF \" inet $a/\" && exit \
                              0; done; done; exit 1",
                             resolver = runs.resolver,

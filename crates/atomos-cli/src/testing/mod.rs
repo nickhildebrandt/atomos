@@ -134,9 +134,20 @@ pub(crate) struct Asked<'a> {
     /// (docs/planning/the-project-test-world.md): none where it is tested
     /// alone.
     pub(crate) neighbours: &'a [Neighbour],
-    /// The name the machine under test is answered by on its networks, for
-    /// the prober to find it where another machine runs one.
+    /// How the prober finds the machine under test where another machine
+    /// runs a network.
+    pub(crate) found: Found<'a>,
+}
+
+/// How the prober finds the machine under test on a network another machine
+/// of its project runs.
+#[derive(Debug, Clone, Copy, Default)]
+pub(crate) struct Found<'a> {
+    /// The name it is answered by there: its own, where none is said.
     pub(crate) named: Option<&'a str>,
+    /// Whether it is a class's device, whose name it makes itself at boot
+    /// (Q-273): found by its card there instead.
+    pub(crate) class: bool,
 }
 
 /// Another machine of the project, booted beside the one under test: as it
@@ -150,6 +161,9 @@ pub(crate) struct Neighbour {
     path: PathBuf,
     /// What its vault opens with: its own passphrase, which its build had.
     passphrase: Option<SecretBox<str>>,
+    /// Whether it is another device of the class under test, which that one
+    /// is to be told apart from.
+    another: bool,
 }
 
 /// The prober's configuration, compiled into this program: the machine at
@@ -388,7 +402,10 @@ impl Built {
                 ..asked.building
             },
             neighbours,
-            named,
+            found: Found {
+                named,
+                class: self.made.class.is_some(),
+            },
             ..*asked
         };
         let path = &self.path;
@@ -412,6 +429,44 @@ impl Built {
         tested
     }
 
+    /// `neighbours`, and for a class's image another device of it, booted
+    /// before the one under test -- a class as a sample of two (round 15):
+    /// the second shows whether two devices of one class get in each other's
+    /// way, the same address or the same name.
+    ///
+    /// Only where a machine of the project runs every network the device is
+    /// on: the prober hands the one address it has to whoever asks, and two
+    /// devices on a network of its would be handed the same.
+    fn sampled(&self, mut neighbours: Vec<Neighbour>, output: &Output) -> Result<Vec<Neighbour>> {
+        let (Some(class), Some(first)) = (&self.made.class, self.made.first.as_deref()) else {
+            return Ok(neighbours);
+        };
+        let own = carried(first)?;
+        let unrun: Vec<&str> = own
+            .networks
+            .lines()
+            .filter_map(|line| line.split('\t').next())
+            .filter(|network| {
+                !neighbours
+                    .iter()
+                    .any(|neighbour| runs(&neighbour.carried.networks, network))
+            })
+            .collect();
+        if unrun.is_empty() {
+            let mut another = self.beside(&format!("{class}-another"))?;
+            another.another = true;
+            neighbours.push(another);
+        } else {
+            output.note(&format!(
+                "{}: one device of the class is booted, not two: no machine of the project runs \
+                 {}, where the test hands the one address it has to whoever asks",
+                self.file.display(),
+                unrun.join(", ")
+            ));
+        }
+        Ok(neighbours)
+    }
+
     /// It, as another machine of its project boots it beside one under test.
     fn beside(&self, name: &str) -> Result<Neighbour> {
         let first = self.made.first.as_deref().ok_or_else(|| {
@@ -430,6 +485,7 @@ impl Built {
                 .vault
                 .as_ref()
                 .map(|(_, passphrase)| SecretBox::new(Box::from(passphrase.expose_secret()))),
+            another: false,
         })
     }
 }
@@ -444,7 +500,8 @@ fn built_then_tested(
     output: &Output,
 ) -> Result<()> {
     let built = built_for_a_test(place, asked, output)?;
-    built.tested(&built.run, (&[], None), asked, output)
+    let neighbours = built.sampled(Vec::new(), output)?;
+    built.tested(&built.run, (&neighbours, None), asked, output)
 }
 
 /// `atomos test <project>`: every machine of the project built once, then
@@ -489,6 +546,7 @@ pub(crate) fn project(
             .filter(|(other, _)| *other != index)
             .map(|(_, (name, other))| other.beside(name))
             .collect::<Result<Vec<_>>>()?;
+        let neighbours = machine.sampled(neighbours, output)?;
         let run = workspace(&crate::cache_root(asked.building.cache)?)?;
         if let Err(error) = machine.tested(&run, (&neighbours, Some(name)), asked, output) {
             output.note(&format!("{name}: {error:#}"));
@@ -625,7 +683,7 @@ fn tested(
         disturbing: &disturbing,
         capture,
         neighbours: asked.neighbours,
-        named: asked.named,
+        found: asked.found,
     };
 
     let (image_said, prober_said, disturbed) =
@@ -925,8 +983,8 @@ struct Boot<'a> {
     capture: bool,
     /// The project's other machines, booted beside it.
     neighbours: &'a [Neighbour],
-    /// The image's name on its networks.
-    named: Option<&'a str>,
+    /// How the prober finds it where a neighbour runs a network.
+    found: Found<'a>,
 }
 
 /// The image's wires a switch joins, each by its index: its card's network
@@ -1008,8 +1066,10 @@ impl Boot<'_> {
             .iter()
             .flat_map(|wire| [wire.card.clone(), wire.prober.clone()])
             .collect();
-        let mut all: Vec<(&str, Vec<plan::Wire>)> =
-            vec![(self.named.unwrap_or(self.display), carried.wires.clone())];
+        let mut all: Vec<(&str, Vec<plan::Wire>)> = vec![(
+            self.found.named.unwrap_or(self.display),
+            carried.wires.clone(),
+        )];
         for neighbour in self.neighbours {
             let bindings = atomos_config::expectations::wire::bindings(&neighbour.carried.networks)
                 .map_err(|why| anyhow!("{}: its networks, {why}", neighbour.name))?;
@@ -1091,8 +1151,8 @@ impl Boot<'_> {
             .into_iter()
             .map(|cards| cards.into_iter().flatten().collect())
             .collect();
+        besides.provided = self.provided(&all);
         besides.wires = all.into_iter().skip(1).map(|(_, wires)| wires).collect();
-        besides.provided = self.provided();
         (besides.world, besides.clocks) = self.worlds();
         Ok(besides)
     }
@@ -1109,20 +1169,40 @@ impl Boot<'_> {
     }
 
     /// The networks the image joins that a neighbour runs, each with the
-    /// image's name, as the prober is handed them.
-    fn provided(&self) -> String {
+    /// image's name -- or, for a class's device, whose name it makes at boot,
+    /// its card on the wire, and another device's of its class beside it --
+    /// as the prober is handed them. `all` is every machine's wires, the
+    /// image's first and the neighbours' in their order.
+    fn provided(&self, all: &[(&str, Vec<plan::Wire>)]) -> String {
         use std::fmt::Write as _;
-        let named = self.named.unwrap_or(self.display);
+        let named = self.found.named.unwrap_or(self.display);
+        let another = self
+            .neighbours
+            .iter()
+            .position(|neighbour| neighbour.another)
+            .and_then(|index| all.get(index + 1));
         let mut provided = String::new();
         for wire in &self.carried.wires {
+            let found_by = if self.found.class { &wire.card } else { named };
             for (network, _) in &wire.carries {
-                if self
+                if !self
                     .neighbours
                     .iter()
                     .any(|neighbour| runs(&neighbour.carried.networks, network))
                 {
-                    let _ = writeln!(provided, "{network}\t{named}");
+                    continue;
                 }
+                let _ = write!(provided, "{network}\t{found_by}");
+                // The other device's card on the same network.
+                if let Some(card) = another.and_then(|(_, wires)| {
+                    wires
+                        .iter()
+                        .find(|wire| wire.carries.iter().any(|(on, _)| on == network))
+                        .map(|wire| &wire.card)
+                }) {
+                    let _ = write!(provided, "\t{card}");
+                }
+                provided.push('\n');
             }
         }
         provided

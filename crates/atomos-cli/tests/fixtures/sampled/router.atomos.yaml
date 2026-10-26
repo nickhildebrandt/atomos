@@ -1,0 +1,15 @@
+# The machine that runs `lan`: every desk's address and the name each makes
+# itself at boot, answered by the lease it asked for.
+
+target: vm
+
+networks:
+  - name: lan
+    role: provider
+    port: "52:54:00:00:37:01"
+    tagged: false
+
+# A machine that serves a network says where it asks about names it does
+# not serve, though nothing here reaches them.
+dns:
+  upstream: [9.9.9.9, 149.112.112.112]

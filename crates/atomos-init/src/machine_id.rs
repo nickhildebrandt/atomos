@@ -75,7 +75,10 @@ pub(crate) fn name(root: &Path) {
     use crate::Priority::{Info, Warning};
     match named(root) {
         Ok(Some(name)) => crate::said(
-            &format!("atomos-init: the host name is {name}, of the class's and the machine ID\n"),
+            &format!(
+                "atomos-init: the host name is {name}: the class's, with the first digits of its \
+                 ID\n"
+            ),
             Info,
         ),
         Ok(None) => {}

@@ -103,6 +103,21 @@ with what each machine says, until a segment can be told its ports' modes.
    names, through the router, which the `behind` project holds.
 5. **Classes**: a sample of two devices of a class, the second the one that
    shows two devices of one class in each other's way.
+   Built: a class's device is tested with another device of its image
+   booted before it, on every segment it is on, and claims to be told
+   apart from it (`networks:apart`): the prober finds both by their cards
+   and asks the router each address's name -- two names, neither missing.
+   Asked from outside and of both, because dnsmasq gives a name to the
+   lease that asked for it last: two devices of one name leave the first
+   nameless, and the second's own name claim holds -- the first run of
+   two dnsmasq clients showed it. Each device's name is made at boot from
+   its machine ID ([Q-273](../QUESTIONS.md)); the prober finds the device
+   under test by its card, its name being its own. Only where a
+   machine of the project runs every network the device is on: the prober
+   hands its one address to whoever asks, and says so where it boots one
+   device rather than two. The `sampled` fixture's desk holds every claim
+   with the router and another desk beside it
+   (`a_class_is_tested_as_two_devices_that_keep_out_of_each_other_s_way`).
 
 **Bonds** keep the direct wires of their own acceptance test at first: LACP
 between two machines across a learning switch is two links the switch does

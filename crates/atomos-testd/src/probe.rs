@@ -157,8 +157,24 @@ pub(crate) struct Side {
     pub(crate) namespace: String,
     pub(crate) stand: Stand,
     /// The name the machine under test is found by, where another machine
-    /// runs the network ([`Stand::Leased`]).
+    /// runs the network ([`Stand::Leased`]) -- or, for a class's device,
+    /// whose name only it knows, its card's hardware address there.
     pub(crate) named: Option<String>,
+    /// Another device of the class booted beside a class's device, by its
+    /// card there: what it is to be told apart from.
+    pub(crate) another: Option<String>,
+}
+
+/// A network another machine of the project runs, as `atomos test` hands
+/// it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Provided {
+    pub(crate) network: String,
+    /// How the machine under test is found there: the name it is answered
+    /// by, or a class's device's card.
+    pub(crate) found_by: String,
+    /// Another device of its class beside it, by its card there.
+    pub(crate) another: Option<String>,
 }
 
 impl Side {
@@ -298,7 +314,7 @@ pub(crate) fn wires(text: &str) -> Result<Vec<Wire>, String> {
 pub(crate) fn plan(
     networks: &[Network],
     wires: &[Wire],
-    provided: &[(String, String)],
+    provided: &[Provided],
 ) -> Result<Vec<Side>, String> {
     wires
         .iter()
@@ -313,10 +329,10 @@ pub(crate) fn plan(
                         wire.network
                     )
                 })?;
-            let named = provided
+            let handed = provided
                 .iter()
-                .find(|(on, _)| *on == network.name)
-                .map(|(_, name)| name.clone());
+                .find(|handed| handed.network == network.name);
+            let named = handed.map(|handed| handed.found_by.clone());
             Ok(Side {
                 network: network.clone(),
                 wire: Some(wire.clone()),
@@ -326,29 +342,35 @@ pub(crate) fn plan(
                     _ => stand(network, index),
                 },
                 named,
+                another: handed.and_then(|handed| handed.another.clone()),
             })
         })
         .collect()
 }
 
 /// The networks another machine of the project runs, as `atomos test` hands
-/// them: a network and the name the machine under test is answered by there,
-/// a line each.
+/// them: a network and the name the machine under test is answered by there
+/// -- or, for a class's device, its card's hardware address there, and the
+/// card of another device of its class beside it -- a line each.
 ///
 /// # Errors
 ///
-/// A line that is not two fields.
-pub(crate) fn provided(text: &str) -> Result<Vec<(String, String)>, String> {
+/// A line that is not two fields or three.
+pub(crate) fn provided(text: &str) -> Result<Vec<Provided>, String> {
     text.lines()
         .filter(|line| !line.trim().is_empty())
         .enumerate()
         .map(|(index, line)| {
             let fields: Vec<String> = line.split('\t').map(unescape).collect();
             match &fields[..] {
-                [network, name] => Ok((network.clone(), name.clone())),
+                [network, found_by, another @ ..] if another.len() <= 1 => Ok(Provided {
+                    network: network.clone(),
+                    found_by: found_by.clone(),
+                    another: another.first().cloned(),
+                }),
                 _ => Err(format!(
                     "provided, line {}: {} field(s), and a network another machine runs is a \
-                     network and a name",
+                     network, a name or a card, and another device's card",
                     index + 1,
                     fields.len()
                 )),
@@ -414,6 +436,72 @@ fn looked_up(namespace: &str, name: &str) -> Option<Ipv4Addr> {
         std::thread::sleep(Duration::from_secs(2));
     }
     None
+}
+
+/// The address of the card whose hardware address is `card`, on the network
+/// in `namespace`: a class's device, whose name only it knows -- made at
+/// boot from its machine ID (Q-273) -- found by its card, which the test
+/// gave it. Asked by ARP of the whole network the prober took its lease on,
+/// until it answers, as [`looked_up`] asks a name.
+fn found_by_card(namespace: &str, card: &str) -> Option<Ipv4Addr> {
+    let own = run(&[
+        "ip", "-n", namespace, "-4", "-o", "address", "show", "scope", "global",
+    ])
+    .ok()?;
+    let network = own
+        .split_whitespace()
+        .skip_while(|word| *word != "inet")
+        .nth(1)?
+        .to_owned();
+    let started = std::time::Instant::now();
+    while started.elapsed() < ARRIVING {
+        let asked = output_within(
+            &[
+                "ip", "netns", "exec", namespace, "nmap", "-n", "-sn", &network,
+            ],
+            Duration::from_secs(60),
+        );
+        if let Some(found) = asked.ok().and_then(|ran| carded(&ran.printed, card)) {
+            return Some(found);
+        }
+        std::thread::sleep(Duration::from_secs(2));
+    }
+    None
+}
+
+/// The address nmap's ping scan found the card `card` at: the host it
+/// reported last before the card's line.
+fn carded(said: &str, card: &str) -> Option<Ipv4Addr> {
+    let mut host = None;
+    for line in said.lines() {
+        if let Some(reported) = line.strip_prefix("Nmap scan report for ") {
+            host = reported.trim().parse().ok();
+        } else if let Some(address) = line.strip_prefix("MAC Address: ") {
+            let named = address.split_whitespace().next().unwrap_or_default();
+            if named.eq_ignore_ascii_case(card) {
+                return host;
+            }
+        }
+    }
+    None
+}
+
+/// The name a resolver answered the address it was asked of with, as
+/// busybox's `nslookup` prints a reverse answer: none where it found none.
+fn reversed(said: &str) -> Option<String> {
+    said.lines()
+        .find_map(|line| Some(line.split_once("\tname = ")?.1.trim().to_owned()))
+}
+
+/// Whether what `atomos test` hands for a network another machine runs is a
+/// card's hardware address -- a class's device's -- rather than a name, which
+/// has no colon.
+fn a_card(handed: &str) -> bool {
+    let parts: Vec<&str> = handed.split(':').collect();
+    parts.len() == 6
+        && parts
+            .iter()
+            .all(|part| part.len() == 2 && part.chars().all(|digit| digit.is_ascii_hexdigit()))
 }
 
 /// The address a resolver answered `name` with, as busybox's `nslookup`
@@ -762,6 +850,9 @@ struct Prober {
     sides: Vec<Side>,
     /// The machine's address on each network it was handed one on, by name.
     targets: BTreeMap<String, Ipv4Addr>,
+    /// Another device of a class's, beside the one under test, by the
+    /// network it was found on.
+    others: BTreeMap<String, Ipv4Addr>,
     /// The prober's own address on each network, by name.
     own: BTreeMap<String, Ipv4Addr>,
     /// Whether the machine handed the prober an address, on each network it
@@ -1244,6 +1335,7 @@ impl Prober {
         let mut prober = Self {
             sides,
             targets: BTreeMap::new(),
+            others: BTreeMap::new(),
             own: BTreeMap::new(),
             leased: BTreeMap::new(),
             boxed: Vec::new(),
@@ -1641,8 +1733,19 @@ impl Prober {
             Stand::Leased => {
                 if self.lease(namespace, &name, bound)?
                     && let Some(named) = &side.named
-                    && let Some(target) = looked_up(namespace, named)
+                    && let Some(target) = if a_card(named) {
+                        found_by_card(namespace, named)
+                    } else {
+                        looked_up(namespace, named)
+                    }
                 {
+                    if let Some(other) = side
+                        .another
+                        .as_deref()
+                        .and_then(|another| found_by_card(namespace, another))
+                    {
+                        self.others.insert(name.clone(), other);
+                    }
                     self.targets.insert(name, target);
                 }
             }
@@ -2166,6 +2269,7 @@ impl Prober {
                 namespace: stand_in.namespace.clone(),
                 stand: Stand::Peer,
                 named: None,
+                another: None,
             });
         }
         self.joined = Ok(joined);
@@ -2509,6 +2613,7 @@ impl Prober {
             (kind @ ("leased" | "not-leased"), [network, within]) => {
                 self.handed(network, within, kind == "leased")
             }
+            ("apart", [network]) => self.apart(network),
             ("exposed", [network, on, ports]) => self.scanned((network, on), ports, should),
             ("encrypted", [network, on, port]) => self.spoken((network, on), port, should),
             ("audited", [network, on, target]) => self.audited_by((network, on), target, should),
@@ -2715,6 +2820,69 @@ impl Prober {
     /// Whether a client on `network` is handed an address there within
     /// `within` -- `any`, a range or a network -- asked as a client asks,
     /// and whether it should be.
+    /// Whether the machine under test and another device of its class on
+    /// `network` are answered there as two: the router's name for each
+    /// address asked of it, and neither none nor the same.
+    fn apart(&self, network: &str) -> Answer {
+        let Some(side) = self.side(network) else {
+            return Answer::Failed(format!("not asked: no wire is on {network}"));
+        };
+        let (Some(target), Some(other)) = (self.targets.get(network), self.others.get(network))
+        else {
+            return Answer::Failed(format!(
+                "not asked: the two devices were not both found on {network}"
+            ));
+        };
+        let Some(router) = run(&[
+            "ip",
+            "-n",
+            &side.namespace,
+            "-4",
+            "route",
+            "show",
+            "default",
+        ])
+        .ok()
+        .and_then(|default| {
+            default
+                .split_whitespace()
+                .skip_while(|word| *word != "via")
+                .nth(1)
+                .map(str::to_owned)
+        }) else {
+            return Answer::Failed(format!("not asked: no router on {network}"));
+        };
+        let named = |address: &Ipv4Addr| {
+            output_within(
+                &[
+                    "ip",
+                    "netns",
+                    "exec",
+                    &side.namespace,
+                    "busybox",
+                    "nslookup",
+                    &address.to_string(),
+                    &router,
+                ],
+                Duration::from_secs(10),
+            )
+            .ok()
+            .and_then(|ran| reversed(&ran.printed))
+        };
+        match (named(target), named(other)) {
+            (Some(one), Some(another)) if one != another => Answer::Ok,
+            (Some(one), Some(_)) => Answer::Failed(format!(
+                "{router} answers both devices, {target} and {other}, as {one}"
+            )),
+            (one, another) => Answer::Failed(format!(
+                "{router} answers {target} as {} and {other} as {}: a name is one lease's, and \
+                 the device that asked for it last took it",
+                one.as_deref().unwrap_or("nothing"),
+                another.as_deref().unwrap_or("nothing")
+            )),
+        }
+    }
+
     fn handed(&self, network: &str, within: &str, should: bool) -> Answer {
         let Some(side) = self.side(network) else {
             return Answer::Failed(format!("not asked: no wire is on {network}"));
@@ -4332,6 +4500,22 @@ mod tests {
         let alone = plan(&networks, &[wire("uplink")], &[]).expect("planned");
         assert!(matches!(alone[0].stand, Stand::Server { .. }));
         assert!(super::provided("uplink\n").is_err());
+        // A class's device, by its card, with another beside it.
+        let class = super::provided("lan\t52:54:00:7a:10:02\t52:54:00:7a:10:03\n").expect("read");
+        assert_eq!(class[0].found_by, "52:54:00:7a:10:02");
+        assert_eq!(class[0].another.as_deref(), Some("52:54:00:7a:10:03"));
+        assert!(super::provided("lan\ta\tb\tc\n").is_err());
+    }
+
+    #[test]
+    fn an_address_is_the_name_its_reverse_answer_carries() {
+        // As Debian's busybox prints it -- and a lease that lost its name.
+        let named = "Server:\t\t192.168.37.1\nAddress:\t192.168.37.1:53\n\n\
+                     125.37.168.192.in-addr.arpa\tname = desk-387910aa\n\n";
+        assert_eq!(super::reversed(named).as_deref(), Some("desk-387910aa"));
+        let lost = "Server:\t\t192.168.37.1\nAddress:\t192.168.37.1:53\n\n\
+                    ** server can't find 124.37.168.192.in-addr.arpa: NXDOMAIN\n\n";
+        assert_eq!(super::reversed(lost), None);
     }
 
     #[test]
@@ -4350,11 +4534,35 @@ mod tests {
         );
     }
 
+    #[test]
+    fn a_class_s_device_is_the_host_its_card_answered_the_ping_scan_from() {
+        // As nmap's ping scan prints a network: the router, the device, and
+        // the prober itself, which has no card line.
+        let said = "Starting Nmap 7.95 ( https://nmap.org )\n\
+                    Nmap scan report for 192.168.35.1\nHost is up (0.00030s latency).\n\
+                    MAC Address: 52:54:00:00:35:01 (QEMU virtual NIC)\n\
+                    Nmap scan report for 192.168.35.142\nHost is up (0.00041s latency).\n\
+                    MAC Address: 52:54:00:7A:10:02 (QEMU virtual NIC)\n\
+                    Nmap scan report for 192.168.35.150\nHost is up.\n\
+                    Nmap done: 256 IP addresses (3 hosts up) scanned in 2.10 seconds\n";
+        assert_eq!(
+            super::carded(said, "52:54:00:7a:10:02"),
+            Some(Ipv4Addr::new(192, 168, 35, 142))
+        );
+        assert_eq!(super::carded(said, "52:54:00:7a:10:03"), None);
+        // Handed a card rather than a name: six pairs of hex digits.
+        assert!(super::a_card("52:54:00:7a:10:02"));
+        assert!(!super::a_card("desk"));
+        assert!(!super::a_card("52:54:00:7a:10"));
+        assert!(!super::a_card("52:54:00:7a:10:0g"));
+    }
+
     /// A prober on `sides` that has started nothing.
     fn standing(sides: Vec<super::Side>) -> super::Prober {
         super::Prober {
             sides,
             targets: std::collections::BTreeMap::new(),
+            others: std::collections::BTreeMap::new(),
             own: std::collections::BTreeMap::new(),
             leased: std::collections::BTreeMap::new(),
             boxed: Vec::new(),

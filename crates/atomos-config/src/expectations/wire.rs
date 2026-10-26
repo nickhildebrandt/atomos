@@ -615,6 +615,7 @@ fn check(check: &Check) -> Vec<String> {
         Check::TimeZoneIs { zone } => vec!["timezone".to_owned(), zone.clone()],
         Check::ConsoleKeymapIs { layout } => vec!["keymap".to_owned(), layout.clone()],
         Check::MachineIdKept => vec!["machine-id-kept".to_owned()],
+        Check::Apart { network } => vec!["apart".to_owned(), network.clone()],
         Check::WiresEncrypted => vec!["wires-encrypted".to_owned()],
         Check::CommandOutputContains { argv, needle } => {
             listed("command-contains", Some(needle), argv)
@@ -1497,6 +1498,9 @@ mod tests {
             },
             Check::MachineIdKept,
             Check::WiresEncrypted,
+            Check::Apart {
+                network: String::new(),
+            },
             Check::Unbuilt {
                 why: String::new(),
                 claim: Box::new(Check::PathIs {

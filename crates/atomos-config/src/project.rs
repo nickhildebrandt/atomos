@@ -716,7 +716,35 @@ pub struct FromTheProject {
 ///   that issues, not on any number of them.
 /// - The instance's domain kept pointing at the machine: one name, kept by
 ///   whichever device asked last.
+/// - A port that is a card's hardware address: one device's card, which no
+///   other device has -- a class's ports are slots, or found by the
+///   installer (round 15, rule 4).
 fn nothing_of_one_in_a_class(path: &str, config: &Config) -> Result<(), ConfigError> {
+    let card = config
+        .networks
+        .iter()
+        .filter_map(|network| Some((network.port.as_ref()?, "networks.port")))
+        .chain(
+            config
+                .bonds
+                .iter()
+                .flat_map(|bond| bond.ports.iter().map(|port| (port, "bonds.ports"))),
+        )
+        .find(|(port, _)| crate::schema::bonds::is_hardware_address(&port.value));
+    if let Some((port, field)) = card {
+        return Err(refused(
+            path,
+            at(port),
+            field,
+            (
+                "a card's hardware address on a class",
+                "a slot, as udev names it (`pci-0000:00:10.0`), or a bond's name",
+            ),
+            format!("{:?}", port.value),
+            "a hardware address is one device's card: every other device of the class has \
+             another",
+        ));
+    }
     if let Some(site) = config.served().into_iter().find(|served| {
         served.site() && served.certificate() == crate::schema::Certificate::Internal
     }) {

@@ -436,6 +436,9 @@ pub(crate) fn not_from_here(kind: &str) -> Option<Answer> {
         "leased" | "not-leased" => {
             Answer::Elsewhere("an address is handed to a client on a network as it asks for one")
         }
+        "apart" => Answer::Elsewhere(
+            "two devices of a class are told apart by the router of their network, asked from it",
+        ),
         "http" | "http-not" => Answer::Elsewhere(
             "a page is asked as a browser on a network asks it, at the machine's address there",
         ),
@@ -1958,6 +1961,13 @@ mod tests {
         assert_eq!(kept_as_said(&console, id), Answer::Ok);
         let made = format!("atomos-init: the machine ID is {id}, made now and kept on vda1\n");
         assert_eq!(kept_as_said(&made, id), Answer::Ok);
+        // A class's device says its name after the ID, which is no word of
+        // the ID's keeping (Q-273).
+        let named = format!(
+            "{made}atomos-init: the host name is desk-4f1c2b8a: the class's, with the first \
+             digits of its ID\n"
+        );
+        assert_eq!(kept_as_said(&named, id), Answer::Ok);
 
         // Its negative counterparts: another ID than the one kept, one made
         // for this boot alone, and nothing said at all.

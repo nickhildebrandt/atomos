@@ -600,7 +600,7 @@ fn build_and_test(
                     ..*asked
                 },
                 neighbours: &[],
-                named: None,
+                found: testing::Found::default(),
             },
             output,
         ),
@@ -654,7 +654,7 @@ fn test(arguments: &TestArguments, yes: bool, output: &Output) -> Result<()> {
             settings: settings.as_ref(),
         },
         neighbours: &[],
-        named: None,
+        found: testing::Found::default(),
     };
     // Several machines of a project: booted together, each beside the
     // others.
@@ -679,7 +679,11 @@ fn test(arguments: &TestArguments, yes: bool, output: &Output) -> Result<()> {
             reading::Place::Machine { name, .. } => Some(name.as_str()),
             reading::Place::File(_) => None,
         };
-        testing::test(place, &testing::Asked { named, ..asked }, output)?;
+        let found = testing::Found {
+            named,
+            class: false,
+        };
+        testing::test(place, &testing::Asked { found, ..asked }, output)?;
     }
     Ok(())
 }

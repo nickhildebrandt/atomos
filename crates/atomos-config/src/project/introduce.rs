@@ -130,21 +130,23 @@ pub(super) fn introduce(
                 continue;
             }
             let on = network.name.value.as_str();
-            let neighbours: Vec<(usize, Neighbour)> = machines
+            // Every other machine on it, and whether it is a single one --
+            // which the router answers by name; a class's devices it
+            // answers by their leases alone.
+            let neighbours: Vec<(usize, bool, Neighbour)> = machines
                 .iter()
                 .enumerate()
-                .filter(|(other, (entry, _, _))| {
-                    *other != index && entry.instances.value == Instances::One
-                })
+                .filter(|(other, _)| *other != index)
                 .filter_map(|(other, (entry, _, machine))| {
-                    Some((other, neighbour(entry, machine, on)?))
+                    let single = entry.instances.value == Instances::One;
+                    Some((other, single, neighbour(entry, machine, on)?))
                 })
                 .collect();
             answered_once(project_path, machines, index, on)?;
             // Each told in turn who answers its name there.
             let address = &network.address.value;
             let resolver = address.split('/').next().unwrap_or(address);
-            for (other, _) in &neighbours {
+            for (other, ..) in &neighbours {
                 match named
                     .iter_mut()
                     .find(|(told, _, by)| *told == *other && by.entered == at(&runs.name))
@@ -161,12 +163,13 @@ pub(super) fn introduce(
                     )),
                 }
             }
+            let neighbours: Vec<Neighbour> = neighbours
+                .into_iter()
+                .filter(|(_, single, _)| *single)
+                .map(|(.., told)| told)
+                .collect();
             if !neighbours.is_empty() {
-                told.push((
-                    index,
-                    attached,
-                    neighbours.into_iter().map(|(_, told)| told).collect(),
-                ));
+                told.push((index, attached, neighbours));
             }
         }
     }

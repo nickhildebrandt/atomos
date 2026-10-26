@@ -104,6 +104,7 @@ a carriage return is part of the field it is in.
 | `tls`, `tls-not` | network, the network whose address of this machine is asked, the name, the port; the claim is that OpenSSL's client, from that network, naming the name, is served a certificate for it that the world's ACME root or the instance's trusts, whichever the prober has -- or, `tls-not`, one neither trusts. A port that serves no certificate fails either |
 | `clocked`, `not-clocked` | network, the network whose address of this machine is asked; the claim is that its clock answers a time request sent from that network -- the daemon asking it in the network's namespace, `ask-time` -- or, `not-clocked`, that nothing answers |
 | `leased`, `not-leased` | network, where the address is to be: `any`, a range `first-last` or a network; the claim is that a DHCP client on that network, busybox's, is handed an address within it by this machine -- or, `not-leased`, is handed none within it |
+| `apart` | network; the claim is that the machine under test, a class's device, and another device of its class booted beside it are answered there by the network's router as two: each found by its card, by ARP, and each address's name asked of the router (`nslookup`, its reverse) -- both answered, and not with the same name. A name is one lease's, and the device that asked for it last takes it from the other, which is answered by none |
 | `exposed`, `exposed-not` | network, the network whose address of this machine is asked, the ports joined by commas or `-` for none; the claim is that nmap, from that network, finds exactly those ports answering -- every TCP port, and of UDP the ports named and the ones a scanner can tell answering -- or, `exposed-not`, none of them. Asked at 15,000 ports a second, each twice: fourteen seconds a scan on a machine that drops what it does not answer ([measurement 0060](../measurements/0060-every-port-from-every-network.md)) |
 | `encrypted`, `encrypted-not` | network, the network whose address of this machine is asked, `tcp/<port>`; the claim is that OpenSSL's client, from that network, makes a handshake there, whatever the certificate -- or, `encrypted-not`, connects and makes none. A port that does not answer fails either |
 | `audited`, `audited-not` | network, the network whose address of this machine is asked, `ssh` or a site's name; the claim is that `ssh-audit`, or `testssl.sh` trusting the roots the prober has, finds nothing it counts weak -- or, `audited-not`, finds something. An auditor that could not audit fails either |
@@ -576,8 +577,14 @@ as the claims are, it takes its lease from that network's provider as any
 client does, and finds the machine under test by asking that provider --
 the router its lease names, whose resolver answers the machines on it by
 their leases' names -- for the name, until it answers or the machine's time
-to arrive is up. A network the machine joins at an address of its own it
-stands beside as alone. Not handed `provided`, it is the network wherever the
+to arrive is up. A class's device makes its name itself at boot
+([Q-273](../QUESTIONS.md)), which nothing outside it knows: for it the line
+names the hardware address of its card there instead -- six pairs of hex
+digits, which no name is -- and the prober finds it by that, in an ARP scan
+(`nmap -sn`) of the network it took its lease on. Where another device of its
+class is booted beside it, a third field names that device's card there,
+which `apart` asks of. A network the machine
+joins at an address of its own it stands beside as alone. Not handed `provided`, it is the network wherever the
 machine only joins one, as it always was.
 
 What it could not stand up is
