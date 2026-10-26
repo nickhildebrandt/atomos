@@ -230,6 +230,8 @@ fn run() -> Result<(), Failure> {
     // Before systemd, which reads it first and is the last to whom it
     // matters (`machine-id(5)`); after the root, whose modules find the disk.
     machine_id::keep(Path::new(LOWER), Path::new(MERGED));
+    // A class's device named of it, before systemd reads its name.
+    machine_id::name(Path::new(MERGED));
     carry_over_pseudo_filesystems()?;
     // Kept whole when the rescue shell was asked for: it lives here, for a
     // failure to enter the new root. Once that is entered, this lies under it

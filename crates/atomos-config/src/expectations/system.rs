@@ -68,6 +68,9 @@ fn hostname(config: &Config, system: &System) -> Vec<Expectation> {
         Some(h) => Origin::declared("system.hostname", h.defined.line()),
         None => Origin::defaulted("system.hostname"),
     };
+    if let Some(class) = config.device_of() {
+        return device_s(class, origin);
+    }
     vec![
         Expectation {
             breaker: Breaker::OfItsKind,
@@ -93,6 +96,45 @@ fn hostname(config: &Config, system: &System) -> Vec<Expectation> {
     ]
 }
 
+/// A class's device's host name (Q-273): the class's name and the first
+/// eight digits of its machine ID, which `atomos-init` filled in -- in the
+/// file, and as the kernel has it. Broken as a single machine's is, and
+/// mended to the name the file says.
+fn device_s(class: &str, origin: Origin) -> Vec<Expectation> {
+    let named = device_named(class, "");
+    let breaker = renamed_back();
+    vec![
+        Expectation {
+            breaker: breaker.clone(),
+            id: "system:hostname/file".to_owned(),
+            level: Level::Three,
+            origin: origin.clone(),
+            check: Check::CommandSucceeds {
+                argv: argv(&[
+                    "sh",
+                    "-c",
+                    &format!("test \"$(cat /etc/hostname)\" = {named}"),
+                ]),
+            },
+        },
+        Expectation {
+            breaker,
+            id: "system:hostname/live".to_owned(),
+            level: Level::Three,
+            origin,
+            check: Check::CommandSucceeds {
+                argv: argv(&["sh", "-c", &format!("test \"$(hostname)\" = {named}")]),
+            },
+        },
+    ]
+}
+
+/// A class's device's name, `then` after it, as a shell word that says it:
+/// the class's name and the first eight digits of the machine's ID.
+fn device_named(class: &str, then: &str) -> String {
+    format!("\"{class}-$(cut -c1-8 /etc/machine-id){then}\"")
+}
+
 /// With a domain, the machine has a fully qualified name, and it is one name.
 ///
 /// Coherence has already refused a hostname that carries a domain of its own
@@ -104,17 +146,21 @@ fn fully_qualified_name(config: &Config) -> Vec<Expectation> {
         return Vec::new();
     };
     let short = config.hostname_or_default();
+    // A class's device's, with the digits it filled in.
+    let (expected, breaker) = match config.device_of() {
+        Some(class) => (
+            device_named(class, &format!(".{}", domain.value)),
+            renamed_back(),
+        ),
+        None => (format!("'{short}.{}'", domain.value), renamed(short)),
+    };
     vec![Expectation {
-        breaker: renamed(short),
+        breaker,
         id: "system:fqdn".to_owned(),
         level: Level::Three,
         origin: Origin::declared("domain", domain.defined.line()),
         check: Check::CommandSucceeds {
-            argv: argv(&[
-                "sh",
-                "-c",
-                &format!("test \"$(hostname -f)\" = '{short}.{}'", domain.value),
-            ]),
+            argv: argv(&["sh", "-c", &format!("test \"$(hostname -f)\" = {expected}")]),
         },
     }]
 }
@@ -258,6 +304,14 @@ fn renamed(name: &str) -> Breaker {
     Breaker::Commands {
         breaks: "hostname broken-by-a-test".to_owned(),
         mends: format!("hostname {}", super::quoted(name)),
+    }
+}
+
+/// [`renamed`], for a class's device, whose name only its file knows.
+fn renamed_back() -> Breaker {
+    Breaker::Commands {
+        breaks: "hostname broken-by-a-test".to_owned(),
+        mends: "hostname \"$(cat /etc/hostname)\"".to_owned(),
     }
 }
 

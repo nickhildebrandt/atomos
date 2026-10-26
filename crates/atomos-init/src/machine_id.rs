@@ -66,6 +66,69 @@ pub(crate) fn keep(lower: &Path, root: &Path) {
     crate::said(&said, priority);
 }
 
+/// A class's device named from its ID (Q-273), under `root`: the `?` of the
+/// host name the build wrote filled with the ID's digits, in `/etc/hostname`
+/// and in the hosts file's line, before systemd reads either. A machine whose
+/// ID could not be kept is given one for this boot, so that its name and its
+/// ID agree. Nothing for a single machine, whose name is its own.
+pub(crate) fn name(root: &Path) {
+    use crate::Priority::{Info, Warning};
+    match named(root) {
+        Ok(Some(name)) => crate::said(
+            &format!("atomos-init: the host name is {name}, of the class's and the machine ID\n"),
+            Info,
+        ),
+        Ok(None) => {}
+        Err(why) => crate::said(
+            &format!("atomos-init: the host name is the class's, unfilled, because {why}\n"),
+            Warning,
+        ),
+    }
+}
+
+/// [`name`]'s doing: the name filled, or none for a single machine.
+fn named(root: &Path) -> Result<Option<String>, String> {
+    let read = |path: &Path| {
+        std::fs::read_to_string(path)
+            .map_err(|error| format!("reading {}: {error}", path.display()))
+    };
+    let hostname = root.join("etc/hostname");
+    let Ok(written) = std::fs::read_to_string(&hostname) else {
+        return Ok(None);
+    };
+    let template = written.trim();
+    // A single machine's name is its own, and its ID is left to systemd
+    // where it could not be kept.
+    if !atomos_init::host::to_fill(template) {
+        return Ok(None);
+    }
+    let etc = root.join("etc/machine-id");
+    let id = if let Some(kept) = std::fs::read(&etc)
+        .ok()
+        .and_then(|kept| esp::machine_id(&kept))
+    {
+        kept
+    } else {
+        let mut random = [0u8; 16];
+        std::fs::File::open("/dev/random")
+            .and_then(|mut source| source.read_exact(&mut random))
+            .map_err(|error| format!("reading /dev/random: {error}"))?;
+        let made = esp::fresh_machine_id(random);
+        std::fs::write(&etc, format!("{made}\n"))
+            .map_err(|error| format!("writing {}: {error}", etc.display()))?;
+        made
+    };
+    let Some(name) = atomos_init::host::filled(template, &id) else {
+        return Ok(None);
+    };
+    std::fs::write(&hostname, format!("{name}\n"))
+        .map_err(|error| format!("writing {}: {error}", hostname.display()))?;
+    let hosts = root.join("etc/hosts");
+    std::fs::write(&hosts, read(&hosts)?.replace(template, &name))
+        .map_err(|error| format!("writing {}: {error}", hosts.display()))?;
+    Ok(Some(name))
+}
+
 /// The ID, read or made, written to the new root's `/etc/machine-id`.
 fn kept(lower: &Path, root: &Path) -> Result<Kept, String> {
     let release = std::fs::read_to_string("/proc/sys/kernel/osrelease")

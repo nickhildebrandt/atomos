@@ -29,6 +29,11 @@ pub use introduce::{NamedBy, Neighbour, Reached, Trust};
 /// The project file's name, one in a project's directory.
 pub const FILE: &str = "atomos.project.yaml";
 
+/// What each device of a class adds to the class's name to make its host
+/// name (Q-273): a dash, and eight digits that `atomos-init` fills from the
+/// device's machine ID at every boot.
+pub const DEVICE: &str = "-????????";
+
 /// The project file.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -386,13 +391,19 @@ impl Project {
             .collect();
         crate::schema::once(path, &names, "machines.name", "machine")?;
         for machine in &self.machines {
-            units::named(
-                path,
-                "machines.name",
-                &machine.name,
-                NAME,
-                "is the machine's host name, and its files' and its image's",
-            )?;
+            // A class's devices each add their own digits to its name: it
+            // leaves room for them.
+            let (longest, becomes) = match machine.instances.value {
+                Instances::One => (
+                    NAME,
+                    "is the machine's host name, and its files' and its image's",
+                ),
+                Instances::Many => (
+                    NAME - DEVICE.len(),
+                    "is each device's host name, a dash and eight digits of its own after it",
+                ),
+            };
+            units::named(path, "machines.name", &machine.name, longest, becomes)?;
             if let Some(file) = &machine.file {
                 let fine = file.value.ends_with(".atomos.yaml")
                     && !file.value.starts_with('/')
@@ -662,6 +673,22 @@ pub fn assemble(
         .validate(path)
         .map_err(|error| attributed(error, (project_path, path), &owned))?;
     let mut config = config;
+    // A class's host name is each device's own (Q-273): its name, and digits
+    // its machine ID gives it at boot -- written down from its entry, once
+    // what a file may say is checked: nobody writes one.
+    if many {
+        let system = config.system.get_or_insert_with(Default::default);
+        system.hostname = Some(Spanned::new(
+            format!("{}{DEVICE}", entry.name.value),
+            entry.instances.referenced,
+            entry.instances.defined,
+        ));
+        owned.push(FromTheProject {
+            at: at(&entry.instances),
+            field: "system.hostname",
+            written: "machines.instances",
+        });
+    }
     config.from_the_project = owned;
     Ok(config)
 }

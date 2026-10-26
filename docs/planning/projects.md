@@ -232,6 +232,11 @@ issuing one needs the CA's key, which is on the one machine that issues -- and
 a `dyndns` block, one name kept by whichever device asked last. A site with
 `certificate: public`, and an app on a port of its own, every device may
 serve.
+A class's host name is each device's: the class's name and the first eight
+digits of its machine ID, filled by `atomos-init` at every boot from what the
+build writes -- `kiosk-????????` -- so that a class of virtual machines,
+which nothing installs, has it too ([Q-273](../QUESTIONS.md), built as
+recommended until answered).
 
 ## Vaults
 

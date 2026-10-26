@@ -19,7 +19,8 @@ finds this, and runs it. What it does is short and in one order:
    ([Q-184](../planning/decided.md#the-test-foundation)).
 6. Put the machine's ID into the new root's `/etc/machine-id`, from the ESP it
    booted from — or made there, where there is none
-   ([below](#the-machines-id)).
+   ([below](#the-machines-id)) — and, on a class's device, the host name
+   made of it ([below](#a-classs-devices-name)).
 7. **Move** `/proc`, `/sys` and `/dev` into the new root rather than mounting
    them again there — mounting again would leave the old ones behind with
    everything that had opened them pointing at copies nobody can reach. They
@@ -100,6 +101,22 @@ be after the shell has already spoken.
 What it costs a boot is within what one boot differs from the next: systemd
 started 1.1 to 1.3 seconds after the kernel on a virtual machine with it, and
 1.3 without it.
+
+### A class's device's name
+
+A class's devices are one image, and each needs a name of its own
+([Q-273](../QUESTIONS.md)): the build writes the class's name with a `?` for
+each digit a device adds, in `/etc/hostname` and in the hosts file's line
+([hostname](../modules/hostname.md)), and `atomos-init` fills them, once the ID
+is in the new root, with its first digits -- `kiosk-????????` becomes
+`kiosk-4f1c2a9b` -- in both files, before systemd reads either. A device whose
+ID could not be kept is given one for the boot first, written as
+`/etc/machine-id`, so that its name and its ID agree. A single machine's name
+has no `?`, and is left as it is. It says so:
+
+```
+atomos-init: the host name is kiosk-4f1c2a9b, of the class's and the machine ID
+```
 
 ## The two parameters
 

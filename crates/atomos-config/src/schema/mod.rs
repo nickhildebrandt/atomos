@@ -423,6 +423,14 @@ impl Config {
             .map_or(self.name.value.as_str(), |hostname| hostname.value.as_str())
     }
 
+    /// What a class's device is called before the digits it fills from its
+    /// machine ID at boot (Q-273): none where the machine is a single one.
+    #[must_use]
+    pub fn device_of(&self) -> Option<&str> {
+        self.hostname_or_default()
+            .strip_suffix(crate::project::DEVICE)
+    }
+
     /// The artefacts this configuration produces, declared or defaulted.
     #[must_use]
     pub fn artefacts(&self) -> Vec<Artefact> {

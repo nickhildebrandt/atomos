@@ -974,6 +974,78 @@ fn a_machine_s_way_out_is_derived_where_there_is_one_and_said_where_there_are_se
 }
 
 #[test]
+fn a_class_s_devices_are_named_by_their_machine_ids() {
+    let machines = office(&[
+        ("gw", ROUTER),
+        ("files", SERVER),
+        ("desk", DESK),
+        ("kiosk", KIOSK),
+    ])
+    .expect("the office assembles");
+    let kiosk = &machines[3];
+    // Written with a mark for each digit its devices fill at boot (Q-273),
+    // from its entry's `instances`.
+    assert_eq!(kiosk.hostname_or_default(), "kiosk-????????");
+    assert_eq!(kiosk.device_of(), Some("kiosk"));
+    assert_eq!(machines[2].device_of(), None);
+    let named = kiosk
+        .from_the_project
+        .iter()
+        .find(|owned| owned.field == "system.hostname")
+        .expect("the project's");
+    assert_eq!((named.written, named.at.line), ("machines.instances", 22));
+    // Claimed as the device has it: the class's name and its ID's digits.
+    let asked: Vec<(String, String)> = atomos_config::expectations::derive(kiosk)
+        .into_iter()
+        .filter(|claim| claim.id.starts_with("system:hostname/") || claim.id == "system:fqdn")
+        .map(|claim| {
+            let atomos_config::expectations::Check::CommandSucceeds { argv } = claim.check else {
+                panic!("a command: {:?}", claim.check);
+            };
+            (claim.id, argv.last().cloned().unwrap_or_default())
+        })
+        .collect();
+    let device = "\"kiosk-$(cut -c1-8 /etc/machine-id)";
+    assert_eq!(
+        asked,
+        [
+            (
+                "system:hostname/file".to_owned(),
+                format!("test \"$(cat /etc/hostname)\" = {device}\"")
+            ),
+            (
+                "system:hostname/live".to_owned(),
+                format!("test \"$(hostname)\" = {device}\"")
+            ),
+            (
+                "system:fqdn".to_owned(),
+                format!("test \"$(hostname -f)\" = {device}.office.example.com\"")
+            ),
+        ]
+    );
+}
+
+#[test]
+fn a_class_s_name_leaves_room_for_its_devices_digits() {
+    let name = "k".repeat(55);
+    let source = format!(
+        "name: office\nsites:\n  - name: berlin\n    timezone: Europe/Berlin\nmachines:\n  - \
+         name: {name}\n    instances: many\n"
+    );
+    let refused = project::read("atomos.project.yaml", &source).expect_err("too long");
+    assert!(
+        refused.to_string().contains("eight digits of its own"),
+        "{refused}"
+    );
+    // As a single machine's, it is a name.
+    project::read(
+        "atomos.project.yaml",
+        &source.replace("instances: many", "instances: one"),
+    )
+    .expect("a single machine's name of 55");
+}
+
+#[test]
 fn a_machine_on_two_of_a_router_s_networks_asks_its_name_of_it_once() {
     // dnsmasq gives a name to one lease, the last asked for: the desk's name
     // is answered with its address on whichever of the two that is.

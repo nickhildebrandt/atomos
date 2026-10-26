@@ -382,3 +382,41 @@ c. **No way out unless derived**: a machine with several candidates has
 in whole words, where the machine is; b brings back the ambiguity the project
 removed, and c makes a desk's default route a side effect of the router's
 rules.
+
+## Q-273 — A class's host name, where nothing installs it
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-10-26 |
+| **Area** | the [project's classes](planning/projects.md#a-single-machine-or-a-class), [atomos-init](boot/atomos-init.md), the installer (round 15's V4) |
+| **Status** | open — built as recommended (a) until answered |
+
+Rule 4 makes what must differ between the devices of a class at install
+time, a class's host name among it: the class's name and a part of the
+machine's ID, made by the installer. A class of virtual machines -- booted
+from its image as it ships, by a hypervisor -- has no installer, and the
+installer is not built yet (V4). Yet the project's test boots a class as a
+sample of two, to show what two devices of one class do to each other, and
+the first thing it shows is two machines that both call themselves `kiosk`:
+the router gives the name to the first lease and refuses it to the second.
+systemd 258 fills each `?` in `/etc/hostname` from the machine's ID; Debian
+13 ships systemd 257.
+
+a. **Made at every boot from the machine's ID**: the build writes the
+   class's name with eight `?` -- `kiosk-????????` -- in `/etc/hostname` and
+   in the hosts file's line, and `atomos-init`, which puts the machine's ID
+   into the new root before systemd starts, fills them with the ID's first
+   eight digits. The ID is kept on the ESP, so the name is the same at every
+   boot, whoever installed the machine or none did; the installer has
+   nothing to make. systemd 258 fills the same `?` from a hash of the ID:
+   taking that over later would rename every device, so `atomos-init` keeps
+   doing it.
+b. **The installer makes it**, as decided: a class's virtual machines and
+   every device until V4 call themselves the class's name.
+c. **A name from outside**: the hypervisor's credential or the DHCP server
+   names each device -- one way per kind of machine.
+
+**My recommendation: a.** It is rule 4's name, made from what is already
+the device's own, at the one moment every machine has; b leaves the sample
+of two failing on purpose until V4, and c needs a different way for each
+kind of machine.

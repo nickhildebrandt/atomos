@@ -40,6 +40,17 @@ ordinary entry point and starts with the two lines saying atomos wrote it.
 Without a `domain`, the second line of `/etc/hosts` names the host alone —
 `127.0.1.1 gw` — and no domain is invented for it.
 
+**A class's devices** ([Q-273](../QUESTIONS.md)): a machine of a project
+entered `instances: many` is any number of devices of one image, and each
+needs a name of its own. The build writes the class's name with a `?` for
+each digit the device adds -- `kiosk-????????` in `/etc/hostname`, and
+`127.0.1.1 kiosk-????????.office.example.com kiosk-????????` -- and
+[`atomos-init`](../boot/atomos-init.md#a-classs-devices-name) fills them with
+the first eight digits of the device's machine ID before systemd starts. The
+ID is kept on the ESP, so a device has its name at every boot, whoever
+installed it. A class's name is 54 characters at most, so that its devices'
+are host names; nobody writes a class's host name, which is its entry's.
+
 ## Prerequisites
 
 [`system-file`](system-file.md), because both files are written through it and
@@ -73,6 +84,11 @@ knowing:
 
 A hostname that was defaulted from `name` is reported with `(default)` instead of
 a line number, because there is no line to point at.
+
+On a class's device the three are asked of the name it has: the class's name
+and the first eight digits of `/etc/machine-id`, in the file, as the kernel
+has it, and with the domain -- all three at L3, as the file is the device's
+own. Broken as a single machine's are, and mended to the name its file says.
 
 The module's own tests (`crates/atomos-modules/tests/settings.rs`,
 `crates/atomos-modules/tests/build.rs`) are L1: the hostname defaults to the
