@@ -828,3 +828,147 @@ vault:
     );
     assert_eq!(refused.primary.location.line, 15, "{refused}");
 }
+
+/// A router that routes `lan` and `guests` to `uplink`, and a desk on what
+/// `desk` says (Q-272).
+fn routed(desk: &str) -> Result<Vec<atomos_config::Config>, ConfigError> {
+    let source = "\
+name: office
+sites:
+  - name: berlin
+    timezone: Europe/Berlin
+networks:
+  - name: uplink
+    public: true
+  - name: lan
+    range: 192.168.10.0/24
+    vlan: 10
+    dhcp: 192.168.10.100-192.168.10.200
+  - name: guests
+    range: 192.168.20.0/24
+    vlan: 20
+    dhcp: 192.168.20.100-192.168.20.200
+  - name: lab
+    range: 10.0.0.0/24
+    vlan: 30
+machines:
+  - name: gw
+    instances: one
+  - name: desk
+    instances: one
+";
+    let gw = "\
+networks:
+  - name: uplink
+    role: consumer
+    address: dhcp
+  - name: lan
+    role: provider
+  - name: guests
+    role: provider
+dns:
+  upstream: [9.9.9.9, 149.112.112.112]
+firewall:
+  routes:
+    - from: lan
+      to: uplink
+    - from: guests
+      to: uplink
+";
+    let office = project::read("atomos.project.yaml", source).expect("the project");
+    let read = office
+        .machines
+        .iter()
+        .zip([gw, desk])
+        .map(|(entry, text)| {
+            let machine = project::machine(&entry.file(), text, entry)?;
+            Ok((entry, entry.file(), machine))
+        })
+        .collect::<Result<Vec<_>, ConfigError>>()?;
+    project::assemble_every(&office, "atomos.project.yaml", read)
+        .map(|machines| machines.into_iter().map(|(_, _, config)| config).collect())
+}
+
+#[test]
+fn a_machine_s_way_out_is_derived_where_there_is_one_and_said_where_there_are_several() {
+    let way_out = |machine: &atomos_config::Config| {
+        machine
+            .public_network()
+            .map(|network| network.name.value.clone())
+    };
+    // On one network the router routes out: that is its way out, derived
+    // from its entry in the project file.
+    let one = routed("networks:\n  - name: lan\n    role: consumer\n    address: dhcp\n")
+        .expect("assembles");
+    assert_eq!(way_out(&one[0]).as_deref(), Some("uplink"));
+    assert_eq!(way_out(&one[1]).as_deref(), Some("lan"));
+    let claims = atomos_config::expectations::derive(&one[1]);
+    let public = claims
+        .iter()
+        .find(|claim| claim.id == "networks:public/lan")
+        .expect("its default route claimed");
+    assert_eq!(
+        (
+            public.origin.file(),
+            public.origin.field.as_str(),
+            public.origin.line
+        ),
+        (
+            "atomos.project.yaml: ".to_owned(),
+            "machines.name",
+            Some(22)
+        )
+    );
+
+    // On both: it says which, and where it says nothing, it is refused.
+    let both = "networks:\n  - name: lan\n    role: consumer\n    address: dhcp\n  - name: \
+                guests\n    role: consumer\n    address: dhcp\n";
+    let Err(ConfigError::Invalid(several)) = routed(both) else {
+        panic!("two ways out, none named");
+    };
+    assert_eq!(several.field, "networks.way_out");
+    assert!(
+        several.found.contains("lan and guests"),
+        "{}",
+        several.found
+    );
+    let named = routed(&both.replace(
+        "    address: dhcp\n  - name: guests",
+        "    address: dhcp\n    way_out: true\n  - name: guests",
+    ))
+    .expect("its way out named");
+    assert_eq!(way_out(&named[1]).as_deref(), Some("lan"));
+    let claims = atomos_config::expectations::derive(&named[1]);
+    let public = claims
+        .iter()
+        .find(|claim| claim.id == "networks:public/lan")
+        .expect("its default route claimed");
+    assert_eq!(public.origin.file(), "", "said at its own line");
+
+    // Where the project knows it, it is not said.
+    let Err(ConfigError::Invalid(twice)) = routed(
+        "networks:\n  - name: lan\n    role: consumer\n    address: dhcp\n    way_out: true\n",
+    ) else {
+        panic!("a way out said twice");
+    };
+    assert!(twice.problem.contains("already knows"), "{}", twice.problem);
+    // And never on a network it provides, or on a public one.
+    for (desk, why) in [
+        (
+            "networks:\n  - name: lab\n    role: provider\n    way_out: true\n",
+            "provides it",
+        ),
+        (
+            "networks:\n  - name: uplink\n    role: consumer\n    address: dhcp\n    way_out: \
+             true\n",
+            "public already",
+        ),
+    ] {
+        let refused = match routed(desk) {
+            Err(ConfigError::Invalid(invalid)) => *invalid,
+            other => panic!("{desk}: refused, not {other:?}"),
+        };
+        assert_eq!(refused.field, "networks.way_out", "{desk}");
+        assert!(refused.remedy.contains(why), "{desk}: {}", refused.remedy);
+    }
+}

@@ -114,8 +114,133 @@ pub(super) fn introduce(
     for (index, attached, neighbours) in told {
         machines[index].2.networks[attached].neighbours = neighbours;
     }
+    ways_out(machines)?;
     trusted(machines);
     Ok(())
+}
+
+/// Each machine's way out (Q-272): a public network it is on; else the one
+/// network it is on whose provider routes it to a public network -- said of
+/// its entry in the project file, as derived. Several, and the machine says
+/// which with `way_out`; it says so only there.
+///
+/// # Errors
+///
+/// [`ConfigError::Invalid`] for a machine with several ways out that names
+/// none, or one that names a way out where there is one to derive.
+fn ways_out(machines: &mut [(&Entry, String, Config)]) -> Result<(), ConfigError> {
+    let mut derived: Vec<(usize, usize)> = Vec::new();
+    for (index, (_, path, machine)) in machines.iter().enumerate() {
+        // The networks it is on that its provider routes to a public one of
+        // its own -- the provider being another machine of the project.
+        let candidates: Vec<usize> = machine
+            .networks
+            .iter()
+            .enumerate()
+            .filter(|(_, network)| {
+                // One it said is its way out among them: public to it only
+                // because it said so.
+                network.role.value != Role::Provider
+                    && (network.way_out.is_some() || network.marked_public().is_none())
+                    && routed_out(machines, &network.name.value)
+            })
+            .map(|(attached, _)| attached)
+            .collect();
+        let written = machine
+            .networks
+            .iter()
+            .find(|network| network.way_out.is_some());
+        let public = machine
+            .networks
+            .iter()
+            .any(|network| network.way_out.is_none() && network.marked_public().is_some());
+        match (written, public, candidates.as_slice()) {
+            (Some(network), _, [only]) => {
+                return Err(said_twice(path, network, &machine.networks[*only]));
+            }
+            (Some(network), true, _) => {
+                return Err(said_twice(path, network, network));
+            }
+            (None, false, [only]) => derived.push((index, *only)),
+            (None, false, [first, ..]) => {
+                let names: Vec<&str> = candidates
+                    .iter()
+                    .map(|attached| machine.networks[*attached].name.value.as_str())
+                    .collect();
+                return Err(crate::error::Invalid {
+                    path: path.clone(),
+                    location: at(&machine.networks[*first].name),
+                    field: "networks.way_out".to_owned(),
+                    problem: format!(
+                        "{} has {} ways out, and says none is its own",
+                        machine.name.value,
+                        names.len()
+                    ),
+                    expected: "`way_out: true` on the one it goes out by".to_owned(),
+                    found: format!("{} each routed to the internet", names.join(" and ")),
+                    remedy: "the project cannot know which a machine's default route is: say \
+                             it on that network"
+                        .to_owned(),
+                }
+                .at());
+            }
+            _ => {}
+        }
+    }
+    for (index, attached) in derived {
+        let name = &machines[index].0.name;
+        let (entered, public) = (
+            at(name),
+            serde_saphyr::Spanned::new(true, name.referenced, name.defined),
+        );
+        let machine = &mut machines[index].2;
+        machine.networks[attached].public = Some(public);
+        machine.from_the_project.push(super::FromTheProject {
+            at: entered,
+            field: "networks.public",
+            written: "machines.name",
+        });
+    }
+    Ok(())
+}
+
+/// Whether the provider of `network` -- a machine of the project -- routes
+/// it to a public network of its own.
+fn routed_out(machines: &[(&Entry, String, Config)], network: &str) -> bool {
+    machines.iter().any(|(_, _, provider)| {
+        provider
+            .networks
+            .iter()
+            .any(|own| own.name.value == network && own.role.value == Role::Provider)
+            && provider.public_network().is_some_and(|public| {
+                provider
+                    .firewall
+                    .routes
+                    .iter()
+                    .any(|route| route.from.value == network && route.to.value == public.name.value)
+            })
+    })
+}
+
+/// A way out written where the project already knows it.
+fn said_twice(
+    path: &str,
+    written: &crate::schema::Network,
+    known: &crate::schema::Network,
+) -> ConfigError {
+    crate::error::Invalid {
+        path: path.to_owned(),
+        location: written.way_out.unwrap_or_else(|| at(&written.name)),
+        field: "networks.way_out".to_owned(),
+        problem: "a way out the project already knows".to_owned(),
+        expected: "no way_out: it is said only where a machine has several".to_owned(),
+        found: format!(
+            "way_out on {:?}, where {:?} is its one way out",
+            written.name.value, known.name.value
+        ),
+        remedy: "take it out: what is derived is not written".to_owned(),
+    }
+    .at()
 }
 
 /// Every machine told to trust the internal CA's root, where a single machine

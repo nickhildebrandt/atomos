@@ -1,25 +1,24 @@
 # A virtual machine that joins the router's two networks and nothing else:
 # what it is handed there -- an address on each, a way out, a resolver -- is
-# what the router's dnsmasq serves. Its way out is `lan`; `guests` arrives
-# tagged on the same bond and gives it an address and no route.
+# what the router's dnsmasq serves. The router routes both out, so the client
+# says which is its way out (Q-272): `private`; `guests` arrives tagged on the
+# same bond and gives it an address and no route.
 #
 # It names its sockets itself, by the PCI slots its two cards are in, and is
 # built with no settings file (Q-119): every client of this kind has them in
 # the same slots.
 
-name: client
 target: vm
 
 networks:
-  - name: lan
+  - name: private
     role: consumer
     address: dhcp
-    public: true
+    way_out: true
     port: trunk
     tagged: false
   - name: guests
     role: consumer
-    vlan: 20
     address: dhcp
     port: trunk
     tagged: true

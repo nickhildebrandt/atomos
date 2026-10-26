@@ -147,6 +147,17 @@ networks:
 | `address` | This machine's: an address on the network's range, `dhcp`, or `pppoe`. Derived where it can be ([addresses](#addresses)) |
 | `pppoe` | The session's login, with `address: pppoe` |
 | `port`, `tagged` | Where every machine of this entry has the same socket (Q-119) |
+| `way_out` | `true` on the network that is this machine's way out, where it is on several a provider routes to a public network (Q-272) — and only there |
+
+**A machine's way out** — its default route, and what a single file calls
+its public network — is derived: a public network it is on; else the one
+network it is on whose provider routes it to a public network, said of its
+entry in the project file. Where there are several, the machine says which
+with `way_out: true`; where there is one, saying it is refused as the
+derivation said twice, and it is never said of a network it provides or of a
+public one. Built (Q-272, as recommended until answered): the router and
+client of the acceptance tests are one project, the client's way out the one
+of the router's two networks it names.
 
 **Exactly one provider per network.** Two machines that say `role: provider`
 for one network are a build error naming both — two DHCP servers on one wire

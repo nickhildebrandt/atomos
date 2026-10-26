@@ -1513,10 +1513,11 @@ fn nothing_of_it_is_an_x_server(at: &Path) {
 
 /// A virtual machine that joins the host's network on one card and runs
 /// `private` on another.
-const ROUTER_CONFIGURATION: &str = "tests/fixtures/router.atomos.yaml";
+const ROUTER_CONFIGURATION: &str = "tests/fixtures/wired/router.atomos.yaml";
 
-/// One that joins `private` and nothing else.
-const CLIENT_CONFIGURATION: &str = "tests/fixtures/client.atomos.yaml";
+/// One that joins its two networks and runs none: the other machine of the
+/// router's project (round 15).
+const CLIENT_CONFIGURATION: &str = "tests/fixtures/wired/client.atomos.yaml";
 
 /// The router's cards and the client's, by the addresses their settings bind:
 /// the router's way out, and two wires between the two machines, which each

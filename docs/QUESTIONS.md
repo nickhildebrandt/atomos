@@ -345,3 +345,40 @@ b. **A single file is a project of one**: a `*.atomos.yaml` alone may carry
 **My recommendation: a.** One way to write everything, and the cost is one
 short file `atomos init` writes; b keeps the old single file at the price of
 the rule the rulebook is for.
+
+## Q-272 — A machine's way out, in a project
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-10-26 |
+| **Area** | the [project](planning/projects.md#derivation), [networks](modules/networks.md), [the rules' words](schema/rules.md) |
+| **Status** | open — built as recommended (a) until answered |
+
+In a single file, `public: true` on a network says two things at once: the
+internet is behind it, and it is this machine's way out -- its default route,
+the network a site of Let's Encrypt's is challenged on, what `exposure` opens.
+In a project, `public` is the network's own: written once, true for every
+machine on it. For the router, `uplink` is public and is its way out. For a
+desk behind the router, the internet is behind `uplink` too, and its way out
+is the network the router routes there -- which the project says nowhere.
+
+Derived, as round 15 derives what one machine needs of another: a machine's
+way out is a public network it is on; else the network it is on whose
+provider routes it to a public network, where there is exactly one. Where
+there are several -- the acceptance test's client is on `private` and
+`guests`, and the router routes both out -- the machine has to say which,
+and that is a field of its file.
+
+a. **`way_out: true`** on the machine's attachment to the network, allowed
+   only where the derivation has several candidates or none (a written one
+   where it has exactly one is the derivation said twice, refused), and only
+   on a network it does not provide.
+b. **`public: true` on the attachment**, as a single file writes it: the same
+   word for two things again, now in two files.
+c. **No way out unless derived**: a machine with several candidates has
+   none, and gets one by the project's firewall routing only one of them out.
+
+**My recommendation: a.** It says the one thing the derivation cannot know,
+in whole words, where the machine is; b brings back the ambiguity the project
+removed, and c makes a desk's default route a side effect of the router's
+rules.

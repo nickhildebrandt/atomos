@@ -2,28 +2,21 @@
 # machine serves on one (Q-052, Q-091). It joins the host's network on one
 # card, which is its way out, and runs `private` and `guests` on a bond of the
 # other two, two wires to the client next to it -- `guests` tagged (Q-116).
+# Its addresses on them are the ranges' first hosts.
 
-name: router
 target: vm
 
 networks:
   - name: uplink
     role: consumer
     address: dhcp
-    public: true
   - name: private
     role: provider
-    vlan: 10
-    address: 192.168.10.1/24
-    dhcp:
-      range: 192.168.10.100-192.168.10.200
   - name: guests
     role: provider
-    vlan: 20
-    address: 192.168.20.1/24
-    dhcp:
-      range: 192.168.20.100-192.168.20.200
 
+# A machine that serves a network asks somebody about the names it does not
+# serve: two resolvers, so that one being down is not every name.
 dns:
   upstream: [9.9.9.9, 149.112.112.112]
 

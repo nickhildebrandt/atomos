@@ -175,6 +175,10 @@ pub struct Attachment {
     /// Whether the network arrives tagged on that socket.
     #[serde(default)]
     pub tagged: Option<Spanned<bool>>,
+    /// That this network is the machine's way out, where it is on several a
+    /// provider routes to the public network (Q-272).
+    #[serde(default)]
+    pub way_out: Option<Spanned<bool>>,
 }
 
 /// A refusal of one field of the project file.
@@ -741,7 +745,11 @@ fn from_the_project(config: &Config) -> Vec<FromTheProject> {
         if let Some(vlan) = &network.vlan {
             take(at(vlan), "networks.vlan", "networks.vlan");
         }
-        if let Some(public) = &network.public {
+        if let Some(public) = network
+            .public
+            .as_ref()
+            .filter(|_| network.way_out.is_none())
+        {
             take(at(public), "networks.public", "networks.public");
         }
         if let Some(subdomain) = &network.subdomain {
@@ -862,6 +870,28 @@ fn network(
              one provider, and a class is any number",
         ));
     }
+    if let Some(way_out) = attachment.way_out.as_ref().filter(|way_out| way_out.value) {
+        let said = if attachment.role.value == Role::Provider {
+            Some("this machine provides it: its way out is somebody else's network")
+        } else if declared.public.as_ref().is_some_and(|public| public.value) {
+            Some("the network is public already, and a machine on it goes out there")
+        } else {
+            None
+        };
+        if let Some(why) = said {
+            return Err(refused(
+                path,
+                at(way_out),
+                "networks.way_out",
+                (
+                    "a way out on a network that cannot be one",
+                    "way_out on a network of somebody else's that is not public",
+                ),
+                format!("way_out on {:?}", attachment.name.value),
+                why,
+            ));
+        }
+    }
     let address = address(declared, path, &attachment, many)?;
     // What its provider does on it -- its names, its addresses handed out,
     // its clients kept apart -- is the provider's alone; every machine on it
@@ -872,7 +902,6 @@ fn network(
         role: attachment.role,
         address,
         vlan: declared.vlan.clone(),
-        public: declared.public.clone(),
         subdomain: declared.subdomain.clone().filter(|_| runs),
         dhcp: declared
             .dhcp
@@ -885,6 +914,17 @@ fn network(
         tagged: attachment.tagged,
         clients: declared.clients.clone().filter(|_| runs),
         neighbours: Vec::new(),
+        way_out: attachment
+            .way_out
+            .as_ref()
+            .filter(|way_out| way_out.value)
+            .map(at),
+        public: match attachment.way_out.filter(|way_out| way_out.value) {
+            // Its way out, as the machine says: what a public network is to
+            // it, said at its own line.
+            Some(way_out) => Some(way_out),
+            None => declared.public.clone(),
+        },
     })
 }
 

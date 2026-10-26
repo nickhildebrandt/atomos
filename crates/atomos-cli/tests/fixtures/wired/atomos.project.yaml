@@ -1,0 +1,31 @@
+# Two virtual machines on two wires between them: a router that runs two
+# networks and a client that joins both (Q-052, Q-091, Q-116) -- one project,
+# the networks declared once, and each machine's file saying what it is on
+# them (round 15).
+
+name: wired
+
+sites:
+  - name: lab
+    timezone: UTC
+
+networks:
+  # The host's network, the router's way out.
+  - name: uplink
+    public: true
+
+  - name: private
+    range: 192.168.10.0/24
+    vlan: 10
+    dhcp: 192.168.10.100-192.168.10.200
+
+  - name: guests
+    range: 192.168.20.0/24
+    vlan: 20
+    dhcp: 192.168.20.100-192.168.20.200
+
+machines:
+  - name: router
+    instances: one
+  - name: client
+    instances: one

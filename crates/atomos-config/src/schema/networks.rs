@@ -103,6 +103,11 @@ pub struct Network {
     /// ([`crate::project::assemble_every`]), and answered by its resolver.
     #[serde(skip)]
     pub neighbours: Vec<crate::project::Neighbour>,
+
+    /// Where a machine of a project said this network is its way out
+    /// (Q-272): never in a whole configuration's file, which says `public`.
+    #[serde(skip)]
+    pub way_out: Option<crate::error::Location>,
 }
 
 /// Whether a network's clients reach each other.
