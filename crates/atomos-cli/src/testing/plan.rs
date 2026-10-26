@@ -52,11 +52,25 @@ pub(crate) fn networks(wires: &[Wire]) -> usize {
 /// first function, or to a bond; two networks that both arrive untagged on
 /// one socket.
 pub(crate) fn wires(bindings: &[Binding]) -> Result<Vec<Wire>, String> {
-    let mut taken: Vec<String> = bindings
-        .iter()
-        .filter_map(|binding| binding.socket.clone())
-        .filter(|socket| hardware(socket))
-        .collect();
+    wires_beside(bindings, &mut Vec::new())
+}
+
+/// [`wires`], for one machine of several: the hardware addresses of the
+/// others' cards `taken` already, and this one's added to it.
+///
+/// # Errors
+///
+/// As [`wires`].
+pub(crate) fn wires_beside(
+    bindings: &[Binding],
+    taken: &mut Vec<String>,
+) -> Result<Vec<Wire>, String> {
+    taken.extend(
+        bindings
+            .iter()
+            .filter_map(|binding| binding.socket.clone())
+            .filter(|socket| hardware(socket)),
+    );
     let mut wires: Vec<Wire> = Vec::with_capacity(bindings.len());
     let mut sockets: Vec<&str> = Vec::with_capacity(bindings.len());
     for binding in bindings {
@@ -100,17 +114,118 @@ pub(crate) fn wires(bindings: &[Binding]) -> Result<Vec<Wire>, String> {
         };
         let card = match placed {
             Placed::Anywhere => socket.clone(),
-            Placed::Slot(_) => fresh(&mut taken, 0xa0),
+            Placed::Slot(_) => fresh(taken, 0xa0),
         };
         wires.push(Wire {
             placed,
             card,
-            prober: fresh(&mut taken, 0xa1),
+            prober: fresh(taken, 0xa1),
             carries: vec![(network.clone(), binding.tagged)],
         });
         sockets.push(socket);
     }
     Ok(wires)
+}
+
+/// A segment of a project's test world
+/// ([the plan](../../../../docs/planning/the-project-test-world.md), step 2):
+/// one broadcast domain -- the wire of each machine that is on it, a switch
+/// between them, and the prober's card.
+#[allow(dead_code)] // booted by `atomos test <project>`, step 3 of the-project-test-world.md
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Segment {
+    /// What it is called: the network it carries untagged, or else the
+    /// networks it carries tagged, joined by `+`.
+    pub(crate) name: String,
+    /// The networks it carries, each with whether it is tagged on it.
+    pub(crate) carries: Vec<(String, bool)>,
+    /// Each machine's wire on it: the machine's index, the wire's.
+    pub(crate) ports: Vec<(usize, usize)>,
+    /// The prober's card's hardware address.
+    pub(crate) prober: String,
+}
+
+/// The segments the wires of a project's machines make, `machines` each a
+/// machine's name and its wires: every wire carrying a network untagged on
+/// that network's segment, with what it carries tagged; a wire of tagged
+/// networks alone on theirs. The prober's card on each draws its hardware
+/// address beside the machines' cards, which `taken` holds.
+///
+/// # Errors
+///
+/// A world a switch would have to be told about, naming both machines: a
+/// network that arrives untagged on one and tagged on another, or on two
+/// segments.
+#[allow(dead_code)] // booted by `atomos test <project>`, step 3 of the-project-test-world.md
+pub(crate) fn segments(
+    machines: &[(&str, Vec<Wire>)],
+    taken: &mut Vec<String>,
+) -> Result<Vec<Segment>, String> {
+    let mut segments: Vec<Segment> = Vec::new();
+    // Each network once: on which segment, whether tagged, and whose wire
+    // put it there.
+    let mut seen: std::collections::BTreeMap<&str, (String, bool, &str)> =
+        std::collections::BTreeMap::new();
+    for (index, (machine, wires)) in machines.iter().enumerate() {
+        for (at, wire) in wires.iter().enumerate() {
+            let name = wire.carries.iter().find(|(_, tagged)| !tagged).map_or_else(
+                || {
+                    let mut tagged: Vec<&str> = wire
+                        .carries
+                        .iter()
+                        .map(|(network, _)| network.as_str())
+                        .collect();
+                    tagged.sort_unstable();
+                    tagged.join("+")
+                },
+                |(network, _)| network.clone(),
+            );
+            for (network, tagged) in &wire.carries {
+                match seen.get(network.as_str()) {
+                    Some((_, was, whose)) if was != tagged => {
+                        let how = |tagged: bool| if tagged { "tagged" } else { "untagged" };
+                        return Err(format!(
+                            "{network} arrives {} on {whose}'s wire and {} on {machine}'s, and \
+                             the test's switch is told no port's mode",
+                            how(*was),
+                            how(*tagged)
+                        ));
+                    }
+                    Some((on, _, whose)) if *on != name => {
+                        return Err(format!(
+                            "{network} is on {whose}'s wire with {on} and on {machine}'s with \
+                             {name}: two segments, which one network is not"
+                        ));
+                    }
+                    Some(_) => {}
+                    None => {
+                        seen.insert(network, (name.clone(), *tagged, machine));
+                    }
+                }
+            }
+            if !segments.iter().any(|segment| segment.name == name) {
+                segments.push(Segment {
+                    name: name.clone(),
+                    carries: Vec::new(),
+                    ports: Vec::new(),
+                    prober: String::new(),
+                });
+            }
+            let Some(segment) = segments.iter_mut().find(|segment| segment.name == name) else {
+                continue;
+            };
+            segment.ports.push((index, at));
+            for carried in &wire.carries {
+                if !segment.carries.contains(carried) {
+                    segment.carries.push(carried.clone());
+                }
+            }
+        }
+    }
+    for segment in &mut segments {
+        segment.prober = fresh(taken, 0xa1);
+    }
+    Ok(segments)
 }
 
 /// A WLAN the image joins, as the test stands for its access point.
@@ -341,9 +456,100 @@ mod tests {
     use atomos_config::expectations::wire::Binding;
 
     use super::{
-        Placed, World, disk_slot, for_the_prober, memory, networks, radios, start_slot, wires,
-        world,
+        Placed, World, disk_slot, for_the_prober, memory, networks, radios, segments, start_slot,
+        wires, wires_beside, world,
     };
+
+    #[test]
+    fn the_wires_of_a_project_s_machines_make_its_segments() {
+        // The wired project: the router on its way out and a trunk to the
+        // client, which carries `private` untagged and `guests` tagged, as
+        // the client's trunk does -- both in slots, which the command gives
+        // addresses of its own, never one twice.
+        let mut taken = Vec::new();
+        let router = wires_beside(
+            &[
+                bound("uplink", Some("52:54:00:00:01:01"), false),
+                bound("private", Some("pci-0000:00:10.0"), false),
+                bound("guests", Some("pci-0000:00:10.0"), true),
+            ],
+            &mut taken,
+        )
+        .expect("the router's wires");
+        let client = wires_beside(
+            &[
+                bound("private", Some("pci-0000:00:10.0"), false),
+                bound("guests", Some("pci-0000:00:10.0"), true),
+            ],
+            &mut taken,
+        )
+        .expect("the client's wires");
+        assert_ne!(router[1].card, client[0].card, "one segment, two cards");
+        let made =
+            segments(&[("router", router), ("client", client)], &mut taken).expect("its segments");
+        let named: Vec<(&str, &[(usize, usize)])> = made
+            .iter()
+            .map(|segment| (segment.name.as_str(), segment.ports.as_slice()))
+            .collect();
+        assert_eq!(
+            named,
+            [
+                ("uplink", &[(0, 0)][..]),
+                ("private", &[(0, 1), (1, 0)][..])
+            ]
+        );
+        assert_eq!(
+            made[1].carries,
+            [("private".to_owned(), false), ("guests".to_owned(), true)]
+        );
+        // The prober's cards, one a segment, no card's address.
+        assert_ne!(made[0].prober, made[1].prober);
+        let cards = taken.iter().filter(|card| **card == made[0].prober).count();
+        assert_eq!(cards, 1, "{taken:?}");
+
+        // Tagged networks alone are a segment of their own, by their names.
+        let lab = wires(&[
+            bound("lab", Some("52:54:00:00:03:01"), true),
+            bound("cams", Some("52:54:00:00:03:01"), true),
+        ])
+        .expect("a trunk of tagged networks");
+        let alone = segments(&[("switch", lab)], &mut Vec::new()).expect("one segment");
+        assert_eq!(alone[0].name, "cams+lab");
+    }
+
+    #[test]
+    fn a_world_a_switch_would_have_to_be_told_about_is_refused() {
+        let one = |network: &str, tagged: bool| {
+            wires(&[bound(network, Some("52:54:00:00:04:01"), tagged)]).expect("a wire")
+        };
+        // Tagged here, untagged there.
+        let said = segments(
+            &[
+                ("router", one("guests", false)),
+                ("desk", one("guests", true)),
+            ],
+            &mut Vec::new(),
+        )
+        .expect_err("refused");
+        assert!(
+            said.contains("guests arrives untagged on router's wire and tagged on desk's"),
+            "{said}"
+        );
+        // One network on two segments.
+        let trunk = wires(&[
+            bound("private", Some("52:54:00:00:05:01"), false),
+            bound("guests", Some("52:54:00:00:05:01"), true),
+        ])
+        .expect("a trunk");
+        let other = wires(&[
+            bound("office", Some("52:54:00:00:06:01"), false),
+            bound("guests", Some("52:54:00:00:06:01"), true),
+        ])
+        .expect("another trunk");
+        let said =
+            segments(&[("router", trunk), ("desk", other)], &mut Vec::new()).expect_err("refused");
+        assert!(said.contains("two segments"), "{said}");
+    }
 
     fn bound(network: &str, socket: Option<&str>, tagged: bool) -> Binding {
         Binding {

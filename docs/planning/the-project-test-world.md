@@ -44,13 +44,24 @@ with what each machine says, until a segment can be told its ports' modes.
 ## In the order it is built
 
 1. **The switch**, with tests that play the cards: flooding, learning, no
-   echo, tags passed.
+   echo, tags passed. Built.
 2. **The segments of a project**: every single machine's wires from its
-   bindings, the segments they make, the refusals.
+   bindings, the segments they make, the refusals; every card's hardware
+   address drawn beside the others', never one twice. Built.
 3. **`atomos test <project>`**: every single machine built, booted on its
    segments with the prober on each, and every machine's claims asked as one
    machine's are today -- the prober asking from each network what it asks
    of the one image now.
+   First as each machine's own test with the project around it: the
+   machine under test and the prober as today, and the project's other
+   machines booted beside it on the segments they share, through the
+   switch -- so that nothing asked of one machine now is asked less, and a
+   machine is asked with its project there. On a network another machine
+   provides, the prober does not serve: it is told which networks those
+   are (`provided`, handed beside the networks), takes its lease from the
+   provider as a client does, and learns the address of the machine under
+   test by its name from the provider's resolver, which the project's
+   derivation answers it with.
 4. **The claims between machines**: a machine's name answered by the
    network's provider, asked from the machine itself; a site reached from a
    machine on the network it is reachable from; the clock followed; the
