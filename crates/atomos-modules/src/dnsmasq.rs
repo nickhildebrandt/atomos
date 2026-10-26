@@ -90,6 +90,9 @@ pub struct Served {
     pub pool: Option<(String, String)>,
     /// The domain names on this network live under, if it has one.
     pub domain: Option<String>,
+    /// The instance's domain, which the sites -- and the project's machines
+    /// by their whole names -- are named under, where it has one.
+    pub instance: Option<String>,
     /// The `WireGuard` tunnel beside the network's wire, where an access
     /// joins it (Q-132): its peers are the network's clients and ask the same
     /// resolver, over an interface that hands out no address.
@@ -101,6 +104,21 @@ pub struct Served {
     /// protects a machine it did not mean. So an address that was written down
     /// is an address that is kept for the machine it was written for.
     pub reserved: Vec<Reservation>,
+    /// The other machines of the project on it, answered by their names and
+    /// their sites' (round 15).
+    pub neighbours: Vec<Neighbour>,
+}
+
+/// Another machine of the project on a served network.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Neighbour {
+    /// Its host name.
+    pub name: String,
+    /// Its address there; none where it takes one by DHCP, whose lease
+    /// answers its name.
+    pub address: Option<String>,
+    /// The sites it serves to the network, by name under the domain.
+    pub sites: Vec<String>,
 }
 
 /// One client that always gets the same address.
@@ -435,6 +453,36 @@ pub fn serve(build: &mut Build<'_>, served: &Served) -> Result<(), Error> {
         // query that leaves for one is a name somebody else gets to see.
         let _ = writeln!(contents, "local=/{domain}/");
         let _ = writeln!(contents, "expand-hosts");
+    }
+
+    // The project's other machines here: by their names, and their sites
+    // under the instance's domain, as the address each has here -- or, for
+    // one that takes its address by DHCP, as the name its lease answers.
+    for neighbour in &served.neighbours {
+        let mut names = vec![neighbour.name.clone()];
+        if let Some(instance) = &served.instance {
+            names.push(format!("{}.{instance}", neighbour.name));
+            names.extend(
+                neighbour
+                    .sites
+                    .iter()
+                    .map(|site| format!("{site}.{instance}")),
+            );
+        }
+        if let Some(address) = &neighbour.address {
+            let _ = writeln!(contents, "host-record={},{address}", names.join(","));
+        } else {
+            let leased = served.domain.as_ref().map_or_else(
+                || neighbour.name.clone(),
+                |domain| format!("{}.{domain}", neighbour.name),
+            );
+            for name in names
+                .iter()
+                .filter(|name| **name != leased && **name != neighbour.name)
+            {
+                let _ = writeln!(contents, "cname={name},{leased}");
+            }
+        }
     }
 
     systemfile::install(

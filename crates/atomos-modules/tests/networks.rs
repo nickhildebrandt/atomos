@@ -719,6 +719,124 @@ fn dnsmasq_reads_every_file_this_build_writes_for_it() {
     );
 }
 
+#[test]
+fn a_router_of_a_project_without_a_domain_answers_its_neighbours_by_their_names() {
+    // No domain: no whole names and no sites, the name alone. And no
+    // subdomain: the lease of one on DHCP answers its short name already.
+    let built = base::built_assembled(base::router_of(false));
+    let served = built
+        .image
+        .read("/etc/dnsmasq.d/10-lan.conf")
+        .expect("the network's file");
+    let told: Vec<String> = String::from_utf8_lossy(served)
+        .lines()
+        .filter(|line| line.starts_with("host-record=") || line.starts_with("cname="))
+        .map(str::to_owned)
+        .collect();
+    assert_eq!(told, ["host-record=files,192.168.10.5"]);
+}
+
+/// dnsmasq itself, running, asked the names a router is told of its
+/// project's other machines: one at an address of its own by its record, and
+/// a site of one that takes its address by DHCP by the name its lease
+/// answers -- which a hosts file stands for here, as a lease is a name
+/// dnsmasq knows by the same table.
+#[test]
+#[ignore = "an oracle: needs dnsmasq and dig, and the mechanism stage runs it"]
+fn dnsmasq_answers_the_project_s_other_machines_as_it_is_told() {
+    let built = base::built_assembled(base::neighbouring_router());
+    let served = built
+        .image
+        .read("/etc/dnsmasq.d/10-lan.conf")
+        .expect("the network's file");
+    let told: String = String::from_utf8_lossy(served)
+        .lines()
+        .filter(|line| line.starts_with("host-record=") || line.starts_with("cname="))
+        .flat_map(|line| [line, "\n"])
+        .collect();
+    assert_eq!(told.lines().count(), 3, "{told}");
+
+    let directory =
+        std::env::temp_dir().join(format!("atomos-dnsmasq-told-{}", std::process::id()));
+    std::fs::create_dir_all(&directory).expect("a directory for the files");
+    std::fs::write(directory.join("told.conf"), &told).expect("written");
+    std::fs::write(
+        directory.join("leases"),
+        "192.168.10.130 desk.lan.office.example.com desk\n",
+    )
+    .expect("written");
+    let port = std::net::UdpSocket::bind("127.0.0.1:0")
+        .and_then(|socket| socket.local_addr())
+        .expect("a free port")
+        .port();
+    let mut dnsmasq = std::process::Command::new("/usr/sbin/dnsmasq")
+        .args([
+            "--keep-in-foreground",
+            "--no-resolv",
+            "--no-hosts",
+            "--bind-interfaces",
+        ])
+        .args(["--listen-address=127.0.0.1", "--pid-file="])
+        .arg(format!("--port={port}"))
+        .arg(format!(
+            "--addn-hosts={}",
+            directory.join("leases").display()
+        ))
+        .arg(format!(
+            "--conf-file={}",
+            directory.join("told.conf").display()
+        ))
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .expect("dnsmasq is installed; the mechanism stage checks for it");
+    let ask = |name: &str| {
+        // Asked until it answers: it starts beside this test.
+        for _ in 0..50 {
+            let asked = std::process::Command::new("dig")
+                .args(["+short", "+time=1", "+tries=1", "-p", &port.to_string()])
+                .args(["@127.0.0.1", name, "A"])
+                .output()
+                .expect("dig runs");
+            let said = String::from_utf8_lossy(&asked.stdout).trim().to_owned();
+            if asked.status.success() && !said.contains("connection refused") {
+                return said;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(100));
+        }
+        String::new()
+    };
+    let answers: Vec<(String, String)> = [
+        "files",
+        "files.office.example.com",
+        "wiki.office.example.com",
+        "board.office.example.com",
+        "desk.office.example.com",
+    ]
+    .iter()
+    .map(|name| ((*name).to_owned(), ask(name)))
+    .collect();
+    let _ = dnsmasq.kill();
+    let _ = dnsmasq.wait();
+    let _ = std::fs::remove_dir_all(&directory);
+    let lease = "desk.lan.office.example.com.\n192.168.10.130";
+    assert_eq!(
+        answers,
+        [
+            ("files".to_owned(), "192.168.10.5".to_owned()),
+            (
+                "files.office.example.com".to_owned(),
+                "192.168.10.5".to_owned()
+            ),
+            (
+                "wiki.office.example.com".to_owned(),
+                "192.168.10.5".to_owned()
+            ),
+            ("board.office.example.com".to_owned(), lease.to_owned()),
+            ("desk.office.example.com".to_owned(), lease.to_owned()),
+        ]
+    );
+}
+
 // --- bound to one machine ----------------------------------------------
 
 #[test]

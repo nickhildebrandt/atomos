@@ -16,7 +16,7 @@ decided once, here, and not again by whatever serves a network next.
 | `/etc/dnsmasq.d/00-upstream.conf` | A `dns` block exists | `no-resolv`, one `server=` line per upstream resolver in the order written, `strict-order` |
 | `/etc/dnsmasq.d/02-validating.conf` | A `dns` block exists | `dnssec` against the root's keys as Debian's dnsmasq ships them (`conf-file=/usr/share/dnsmasq-base/trust-anchors.conf`), `dnssec-check-unsigned` written out, `dnssec-timestamp=/run/dnsmasq/dnssec.timestamp`: every answer checked before it is passed on ([below](#cut-to-atomos)) |
 | `/etc/dnsmasq.d/01-the-machine-itself.conf` | The machine provides at least one network | `interface=lo` and `no-dhcp-interface=lo`: the machine asks its own resolver, and nothing is offered an address on the loopback. `localise-queries`: a name with an address on several networks is answered with the one on the network that asked |
-| `/etc/dnsmasq.d/10-<network>.conf` | Once per `provider` network | `interface=<network>`; where a WireGuard access joins the network beside its wire, `interface=<network>-wg` and `no-dhcp-interface=<network>-wg` too, since its peers ask the same resolver and are handed no address ([`wireguard`](wireguard.md)); `bind-dynamic`, `domain-needed`, `bogus-priv`; `interface-name=<host>,<network>`, so this machine's name is its address on that network; the pool when the network has `dhcp`; a reservation per client whose hardware address was written down; the subdomain when it has one |
+| `/etc/dnsmasq.d/10-<network>.conf` | Once per `provider` network | `interface=<network>`; where a WireGuard access joins the network beside its wire, `interface=<network>-wg` and `no-dhcp-interface=<network>-wg` too, since its peers ask the same resolver and are handed no address ([`wireguard`](wireguard.md)); `bind-dynamic`, `domain-needed`, `bogus-priv`; `interface-name=<host>,<network>`, so this machine's name is its address on that network; the pool when the network has `dhcp`; a reservation per client whose hardware address was written down; the subdomain when it has one; and on a machine of a [project](../planning/projects.md), the project's other machines on the network ([below](#the-projects-other-machines)) |
 
 The call that writes `00-upstream.conf` also installs `dnsmasq` and
 `bind9-dnsutils` through [`apt`](apt.md) and enables `dnsmasq.service` in
@@ -24,6 +24,28 @@ The call that writes `00-upstream.conf` also installs `dnsmasq` and
 with `dig` — whether a resolver answers is a question only a query settles — and
 because `dig` is the first thing anybody reaches for when a name does not
 resolve.
+
+### The project's other machines
+
+On a machine of a project, the machine that runs a network is told of the
+project's other machines on it (round 15): nobody writes it, because a machine
+says what it is on a network and what it serves to which, and the provider's
+resolver is the one place a client asks. Each is answered by its name, its
+whole name under the instance's domain, and the name of each site it serves to
+the network:
+
+- one with an address of its own on the network, as that address:
+  `host-record=files,files.office.example.com,wiki.office.example.com,192.168.10.5`;
+- one that takes its address by DHCP, by the name its lease answers:
+  `cname=desk.office.example.com,desk.lan.office.example.com`, and its sites
+  the same way. Its short name is its lease's already.
+
+A class (`instances: many`) is not among them: its devices are told apart by
+the installer, and a name that is any number of machines is no name to answer.
+A name one network would answer for two things — two machines' sites of one
+name, or a site called as a machine is — is refused when the project is read,
+naming both lines. `validate` and `build` say what was derived, under
+`names`, and from what.
 
 ## Parameters
 
@@ -218,9 +240,19 @@ sandbox. What it asserts:
 | `interface=lo` and `no-dhcp-interface=lo` on a machine that provides a network | The machine asks itself, and offers nobody an address there |
 | When the sandbox refuses to install anything, the call fails and `00-upstream.conf` is not written | A configuration for a program that is not there is a file nothing reads |
 | A step that reaches this module is refused, naming `dnsmasq::serve` | It contributes no steps; one arriving is a defect |
+| The router of a project of three writes a `host-record` for the machine with an address of its own and its site, and a `cname` to the lease for the one on DHCP and its site (golden `networks/neighbours`) | What the provider is told of the others, and nothing of a class |
+| In a project with no domain and no subdomain, the one with an address of its own is answered by its name alone, and the one on DHCP by its lease with nothing added | No whole names and no sites without a domain to name them under |
 
 `crates/atomos-modules/tests/networkmanager.rs` asserts that a machine with a
 resolver asks for `dnsmasq` and `bind9-dnsutils`.
+
+**Oracle.** `dnsmasq_answers_the_project_s_other_machines_as_it_is_told` runs
+Debian's dnsmasq, unprivileged on a port of the loopback, with the records a
+project's router is written, and asks it with `dig`: the machine with an
+address of its own by its name, its whole name and its site's, as that
+address; the site and the whole name of the one on DHCP as the name of its
+lease and the lease's address — a hosts file stands for the lease, which
+dnsmasq keeps in the same table.
 
 **Derived claims.** Embedded in the image and asked on the running machine
 ([§7](../../CONTRIBUTING.md#expectations-derived-from-the-configuration)). The
@@ -244,6 +276,7 @@ level is the one the code assigns:
 | `dns:validates` | L4 | `dig +dnssec a.root-servers.net` through this machine's resolver: `NOERROR`, and `ad` among the flags — the answer was checked. In a test, against the world the prober serves, signed with the test world's key, which the test image trusts ([the daemon](../boot/testd.md#as-the-prober)). Broken by taking `02-validating.conf` away and restarting dnsmasq |
 | `dns:refuses_forgeries` | L4 | `dig bogus.example`: `SERVFAIL` — the world serves it with the signature over its address broken, and only a resolver that checks refuses it. Broken the same way |
 | `dns:refuses_rebinding` | L4 | Where every resolver is on the internet: `dig rebinding.example` through this machine's resolver is answered — `NOERROR`, or `NXDOMAIN` from the real internet, either way the world was reached, never `SERVFAIL` — with nothing of `192.168.1.5`, the private address the world the prober stands for answers it with |
+| `networks:answers/<network>/<name>`, `networks:answers/<network>/<machine>/<site>` | L4 | Asked by the prober from the network, as a client there asks: each name the router is told of a project's other machine with an address of its own — its name, its whole name, each of its sites' — is answered with that address. From the project's entry of the machine, `atomos.project.yaml: machines.name:<line>`. Broken by telling dnsmasq, for a moment, that the name is nowhere. The names of a machine on DHCP are its lease's, which only a test world with that machine in it has; they are asked there |
 | `services:dhcp/<network>`, `services:resolver/<network>` | L4 | Ports 67 and 53 reachable from the network served — 67 only where it has `dhcp` |
 | `services:dhcp_closed/<network>` | L4 | Port 67 not reachable on a served network without `dhcp` |
 | `services:resolver_closed/…` | L4 | The resolver on one network's address does not answer from another network, whatever the routes |
@@ -271,7 +304,13 @@ The port claims are answered from a network rather than from inside the
 machine, and the daemon in the image reports them as asked elsewhere:
 [the prober](../planning/the-prober.md) asks them, from a card on each network —
 on the gateway of its acceptance test, DHCP, DNS and the clock answer on the
-networks the machine runs and from no other.
+networks the machine runs and from no other. The names a project's router is
+told of its other machines, `networks:answers/…`, are not asked in a booted
+machine yet: the office gateway's boot has no prober, and the gateway the
+prober stands beside is one file, not a machine of a project — it joins a
+WireGuard access to its network, which a project does not carry yet. They are
+asked when the project's test world boots its machines together; until then
+the running-dnsmasq oracle answers for the records.
 
 dnsmasq itself is asked about every file this build writes for it, by
 `dnsmasq_reads_every_file_this_build_writes_for_it`

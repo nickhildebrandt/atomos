@@ -125,6 +125,7 @@ fn every_file_claim_holds_for_the_files_the_modules_write() {
     let mut wrong = Vec::new();
     for example in [
         "office/gateway.atomos.yaml",
+        "office/files.atomos.yaml",
         "ci/runner.atomos.yaml",
         "lobby/kiosk.atomos.yaml",
     ] {

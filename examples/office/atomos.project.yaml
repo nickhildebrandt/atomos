@@ -26,7 +26,11 @@ networks:
   - name: external
     public: true
 
+# Each machine, once: its name is its host name. The gateway runs `private`
+# and is told of every other machine on it, which it answers by name there.
 machines:
   - name: gw01
     file: gateway.atomos.yaml
+    instances: one
+  - name: files
     instances: one

@@ -97,6 +97,12 @@ pub struct Network {
     /// unless the switch keeps them apart.
     #[serde(default)]
     pub clients: Option<Spanned<Clients>>,
+
+    /// The other machines of its project on it, where this machine runs it:
+    /// never in a file, told as the project's machines are assembled
+    /// ([`crate::project::assemble_every`]), and answered by its resolver.
+    #[serde(skip)]
+    pub neighbours: Vec<crate::project::Neighbour>,
 }
 
 /// Whether a network's clients reach each other.

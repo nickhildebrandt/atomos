@@ -89,6 +89,7 @@ fn declared_and_asked(
 fn every_example_installs_exactly_what_its_steps_declare() {
     for example in [
         "office/gateway.atomos.yaml",
+        "office/files.atomos.yaml",
         "ci/runner.atomos.yaml",
         "lobby/kiosk.atomos.yaml",
     ] {

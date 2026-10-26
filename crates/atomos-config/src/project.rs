@@ -22,6 +22,10 @@ use crate::schema::{
     variables::Variable,
 };
 
+mod introduce;
+
+pub use introduce::Neighbour;
+
 /// The project file's name, one in a project's directory.
 pub const FILE: &str = "atomos.project.yaml";
 
@@ -785,6 +789,7 @@ fn network(
         port: attachment.port,
         tagged: attachment.tagged,
         clients: declared.clients.clone().filter(|_| runs),
+        neighbours: Vec::new(),
     })
 }
 
@@ -861,6 +866,36 @@ fn address(
             "write how the machine gets its address on this network",
         )),
     }
+}
+
+/// Every machine of a project, assembled, and each that runs a network told
+/// of the others on it ([`Neighbour`]): what `atomos` reads a project as.
+/// `read` is each machine's entry, its file's path as it is said, and the
+/// file read ([`machine`]).
+///
+/// # Errors
+///
+/// Two machines that provide one network, a machine that does not assemble,
+/// or a name a network would answer for two things.
+pub fn assemble_every<'p>(
+    project: &'p Project,
+    project_path: &str,
+    read: Vec<(&'p Entry, String, Config<Attachment>)>,
+) -> Result<Vec<(&'p Entry, String, Config)>, ConfigError> {
+    let all: Vec<(&str, &Config<Attachment>)> = read
+        .iter()
+        .map(|(_, path, machine)| (path.as_str(), machine))
+        .collect();
+    one_provider_each(&all)?;
+    let mut assembled = read
+        .into_iter()
+        .map(|(entry, path, machine)| {
+            assemble(project, project_path, entry, machine, &path)
+                .map(|config| (entry, path, config))
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    introduce::introduce(project_path, &mut assembled)?;
+    Ok(assembled)
 }
 
 /// One provider of each network: two machines that both run one -- both

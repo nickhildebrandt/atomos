@@ -106,6 +106,7 @@ domain=lan.office.example.com,192.168.10.0/24
 interface-name=gw01.lan.office.example.com,private
 local=/lan.office.example.com/
 expand-hosts
+host-record=files,files.office.example.com,wiki.office.example.com,192.168.10.5
 == /etc/resolv.conf  file, 0644, 0:0
 # Written by atomos: this machine provides a network, so it runs the resolver (Q-053).
 # Changes here are replaced on the next build; change the configuration instead.

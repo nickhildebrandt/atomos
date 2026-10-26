@@ -139,7 +139,7 @@ Validate gateway.atomos.yaml · 6 steps
 ```
 
 ```
-$ atomos validate examples/office
+$ atomos validate examples/office/gateway.atomos.yaml
 Validate examples/office/gateway.atomos.yaml · 6 steps
  ✓ [1/6] Read configuration and resolve variables
  ✓ [2/6] Check schema and coherence
@@ -153,7 +153,7 @@ Validate examples/office/gateway.atomos.yaml · 6 steps
 │ Description   Gateway and app host for the Berlin office                                         │
 │ Packages      3                                                                                  │
 │ Users         1                                                                                  │
-│ Expectations  221                                                                                │
+│ Expectations  224                                                                                │
 │ Build steps   26                                                                                 │
 │ Secrets       2 named; no vault at examples/office/atomos.project.vault                          │
 │ Vault         opened by the TPM, sealed by the installer to this machine's boot measurements     │
@@ -176,6 +176,9 @@ Validate examples/office/gateway.atomos.yaml · 6 steps
 │              443 through Caddy, 80           network reaches itself, and none says `proxied:     │
 │              redirecting, with certificates  false`                                              │
 │              of the internal CA                                                                  │
+│ names        on private: files,              because this machine runs private, and the          │
+│              wiki.office.example.com as      project's other machines on it are asked for        │
+│              192.168.10.5                    there, by their names and their sites'              │
 │ exposure     nothing                         because external is the public network, and no      │
 │                                              `exposure` block is written                         │
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘
@@ -225,10 +228,10 @@ names are tried, with what this machine noticed printed and never a reason to
 fail.
 
 ```
-$ atomos validate examples/office --expectations
+$ atomos validate examples/office/gateway.atomos.yaml --expectations
 ...
 ├─ Expectations ───────────────────────────────────────────────────────────────────────────────────┤
-│ identity:image_id               level One    from atomos.project.yaml: machines.name:30          │
+│ identity:image_id               level One    from atomos.project.yaml: machines.name:32          │
 │ identity:pretty_name            level One    from description:10                                 │
 │ system:hostname/file            level One    from system.hostname (default)                      │
 │ system:hostname/live            level Three  from system.hostname (default)                      │
@@ -386,7 +389,7 @@ Builds the system the configuration describes and writes it as one file a
 machine can be started from: a Unified Kernel Image.
 
 ```
-$ atomos build examples/office --output gw.efi
+$ atomos build examples/office/gateway.atomos.yaml --output gw.efi
 Build examples/office/gateway.atomos.yaml · 43 steps
  ✓ [ 1/43] Read configuration and resolve variables                                            0.0 s
  ✓ [ 2/43] Check schema and coherence                                                          0.0 s
@@ -463,6 +466,9 @@ Build examples/office/gateway.atomos.yaml · 43 steps
 │              443 through Caddy, 80           network reaches itself, and none says `proxied:     │
 │              redirecting, with certificates  false`                                              │
 │              of the internal CA                                                                  │
+│ names        on private: files,              because this machine runs private, and the          │
+│              wiki.office.example.com as      project's other machines on it are asked for        │
+│              192.168.10.5                    there, by their names and their sites'              │
 │ exposure     nothing                         because external is the public network, and no      │
 │                                              `exposure` block is written                         │
 ├─ Files ──────────────────────────────────────────────────────────────────────────────────────────┤

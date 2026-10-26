@@ -30,6 +30,7 @@ mod kiosk;
 mod manuals;
 mod memory;
 mod mounts;
+mod neighbours;
 mod networks;
 mod packages;
 mod postgres;
@@ -981,6 +982,7 @@ pub fn derive(config: &Config) -> Vec<Expectation> {
     out.extend(files::derive(&config.files));
     out.extend(users::derive(&config.users));
     out.extend(networks::derive(config));
+    out.extend(neighbours::derive(config));
     out.extend(dns::derive(config));
     out.extend(time::derive(config));
     out.extend(drivers::derive(

@@ -61,14 +61,21 @@ fn examples(root: &Path) -> Vec<(String, atomos_config::Config)> {
         let source = std::fs::read_to_string(directory.join(project::FILE)).expect("readable");
         let read = project::read(&shown, &source)
             .unwrap_or_else(|error| panic!("{shown} does not check out: {error}"));
-        for entry in &read.machines {
-            let at = format!("{name}/{}", entry.file());
-            let source = std::fs::read_to_string(directory.join(entry.file())).expect("readable");
-            let config = project::machine(&at, &source, entry)
-                .and_then(|machine| project::assemble(&read, &shown, entry, machine, &at))
-                .unwrap_or_else(|error| panic!("{at} does not check out: {error}"));
-            found.push((at, config));
-        }
+        let machines = read
+            .machines
+            .iter()
+            .map(|entry| {
+                let at = format!("{name}/{}", entry.file());
+                let source =
+                    std::fs::read_to_string(directory.join(entry.file())).expect("readable");
+                let machine = project::machine(&at, &source, entry)
+                    .unwrap_or_else(|error| panic!("{at} does not check out: {error}"));
+                (entry, at, machine)
+            })
+            .collect();
+        let assembled = project::assemble_every(&read, &shown, machines)
+            .unwrap_or_else(|error| panic!("{shown} does not check out: {error}"));
+        found.extend(assembled.into_iter().map(|(_, at, config)| (at, config)));
     }
     found
 }

@@ -229,28 +229,25 @@ fn assembled(project: &Path, name: &str) -> Result<(String, String, atomos_confi
     let read = atomos_config::project::read(&project_display, &rendered)?;
     let directory = crate::directory_of(project);
     let mut machines = Vec::with_capacity(read.machines.len());
+    let mut sources = Vec::with_capacity(read.machines.len());
     for entry in &read.machines {
         let file = directory.join(entry.file());
         let display = file.display().to_string();
         let source = hand_written(&file)?;
         let (_, rendered) = resolved(&file, &display, &source)?;
         let machine = atomos_config::project::machine(&display, &rendered, entry)?;
-        machines.push((entry, display, rendered, machine));
+        sources.push(rendered);
+        machines.push((entry, display, machine));
     }
-    let all: Vec<(
-        &str,
-        &atomos_config::Config<atomos_config::project::Attachment>,
-    )> = machines
-        .iter()
-        .map(|(_, display, _, machine)| (display.as_str(), machine))
-        .collect();
-    atomos_config::project::one_provider_each(&all)?;
-    let (entry, display, rendered, machine) = machines
+    // Every one, though one is asked for: what a machine is told of the
+    // others is part of it.
+    let assembled = atomos_config::project::assemble_every(&read, &project_display, machines)?;
+    let (_, display, config, rendered) = assembled
         .into_iter()
+        .zip(sources)
+        .map(|((entry, display, config), rendered)| (entry, display, config, rendered))
         .find(|(entry, ..)| entry.name.value == name)
         .with_context(|| format!("{project_display} has no machine called {name:?}"))?;
-    let config =
-        atomos_config::project::assemble(&read, &project_display, entry, machine, &display)?;
     Ok((display, rendered, config))
 }
 

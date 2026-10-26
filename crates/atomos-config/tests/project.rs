@@ -394,3 +394,199 @@ dns:
         "{wire}"
     );
 }
+
+/// A project of a router, a file server with a wiki, a desk and a class of
+/// kiosks, each machine's file by its name.
+fn office(files: &[(&str, &str)]) -> Result<Vec<atomos_config::Config>, ConfigError> {
+    let source = "\
+name: office
+domain: office.example.com
+sites:
+  - name: berlin
+    timezone: Europe/Berlin
+networks:
+  - name: uplink
+    public: true
+  - name: lan
+    range: 192.168.10.0/24
+    vlan: 10
+    subdomain: lan
+    dhcp: 192.168.10.100-192.168.10.200
+machines:
+  - name: gw
+    instances: one
+  - name: files
+    instances: one
+  - name: desk
+    instances: one
+  - name: kiosk
+    instances: many
+";
+    let project = project::read("atomos.project.yaml", source).expect("the project reads");
+    let read = project
+        .machines
+        .iter()
+        .map(|entry| {
+            let file = entry.file();
+            let (_, text) = files
+                .iter()
+                .find(|(name, _)| *name == entry.name.value)
+                .expect("a file for every machine");
+            let machine = project::machine(&file, text, entry).expect("the machine reads");
+            (entry, file, machine)
+        })
+        .collect();
+    project::assemble_every(&project, "atomos.project.yaml", read)
+        .map(|machines| machines.into_iter().map(|(_, _, config)| config).collect())
+}
+
+const SERVER: &str = "\
+networks:
+  - name: lan
+    role: consumer
+    address: 192.168.10.5
+users:
+  - name: wiki
+    service: true
+apps:
+  - name: wiki
+    description: The office's wiki
+    command: [/usr/bin/sleep, infinity]
+    user: wiki
+    isolated: false
+    port: 8080
+    reachable_from: [lan]
+vault:
+  unlock: passphrase
+";
+
+const DESK: &str = "networks:\n  - name: lan\n    role: consumer\n    address: dhcp\n";
+
+const KIOSK: &str = "networks:\n  - name: lan\n    role: consumer\n";
+
+#[test]
+fn the_machine_that_runs_a_network_is_told_of_the_others_on_it() {
+    let machines = office(&[
+        ("gw", ROUTER),
+        ("files", SERVER),
+        ("desk", DESK),
+        ("kiosk", KIOSK),
+    ])
+    .expect("the office assembles");
+    let lan = &machines[0].networks[0];
+    let told: Vec<(&str, Option<&str>, Vec<&str>)> = lan
+        .neighbours
+        .iter()
+        .map(|neighbour| {
+            (
+                neighbour.name.as_str(),
+                neighbour.address(),
+                neighbour.sites.iter().map(String::as_str).collect(),
+            )
+        })
+        .collect();
+    // The class is not among them: any number of machines is no name.
+    assert_eq!(
+        told,
+        [
+            ("files", Some("192.168.10.5"), vec!["wiki"]),
+            ("desk", None, vec![]),
+        ]
+    );
+    // Derived from where each is entered in the project file.
+    assert_eq!(lan.neighbours[0].entered.line, 17);
+    // Only the provider is told; nobody else runs a resolver to answer.
+    assert!(machines[1..].iter().all(|machine| {
+        machine
+            .networks
+            .iter()
+            .all(|network| network.neighbours.is_empty())
+    }));
+
+    // Each name of a machine with an address of its own is asked from the
+    // network, and the decision says what was derived.
+    let claims = atomos_config::expectations::derive(&machines[0]);
+    let asked: Vec<&str> = claims
+        .iter()
+        .filter(|claim| claim.id.starts_with("networks:answers/"))
+        .map(|claim| claim.id.as_str())
+        .collect();
+    assert_eq!(
+        asked,
+        [
+            "networks:answers/lan/files",
+            "networks:answers/lan/files.office.example.com",
+            "networks:answers/lan/files/wiki",
+        ]
+    );
+    let wiki = claims
+        .iter()
+        .find(|claim| claim.id == "networks:answers/lan/files/wiki")
+        .expect("the wiki's name");
+    assert_eq!(
+        (
+            wiki.origin.file(),
+            wiki.origin.field.as_str(),
+            wiki.origin.line
+        ),
+        (
+            "atomos.project.yaml: ".to_owned(),
+            "machines.name",
+            Some(17)
+        )
+    );
+    let decided = atomos_config::decisions::derive(&machines[0]);
+    let names = decided
+        .iter()
+        .find(|decision| decision.about == "names")
+        .expect("the names decided");
+    assert_eq!(
+        names.decided,
+        "on lan: files, wiki.office.example.com as 192.168.10.5; desk as its lease"
+    );
+}
+
+#[test]
+fn a_name_a_network_would_answer_for_two_things_is_refused() {
+    // A site called as a machine on the network is.
+    let desk_s_site = SERVER.replace("name: wiki\n    description", "name: desk\n    description");
+    let Err(ConfigError::Contradiction(two)) = office(&[
+        ("gw", ROUTER),
+        ("files", &desk_s_site),
+        ("desk", DESK),
+        ("kiosk", KIOSK),
+    ]) else {
+        panic!("a site called desk beside a machine called desk");
+    };
+    assert!(
+        two.problem.contains("\"desk\"") && two.problem.contains("files's"),
+        "{}",
+        two.problem
+    );
+    // Said at the later of the two, in the project's order: the desk's
+    // entry, beside the server's site.
+    assert_eq!(two.primary.field, "machines.name");
+    assert_eq!(two.path, "atomos.project.yaml");
+    assert_eq!(two.related[0].field, "files.atomos.yaml: apps.name");
+
+    // Two machines' sites of one name are.
+    let desk_with_a_wiki = format!(
+        "{}{}",
+        DESK,
+        &SERVER[SERVER.find("users:").expect("the server's account")..]
+    );
+    let Err(ConfigError::Contradiction(two)) = office(&[
+        ("gw", ROUTER),
+        ("files", SERVER),
+        ("desk", &desk_with_a_wiki),
+        ("kiosk", KIOSK),
+    ]) else {
+        panic!("two wikis on lan");
+    };
+    assert!(two.problem.contains("\"wiki\""), "{}", two.problem);
+    assert_eq!(two.path, "desk.atomos.yaml");
+    assert!(
+        two.related[0].field.starts_with("files.atomos.yaml: "),
+        "{two}"
+    );
+}

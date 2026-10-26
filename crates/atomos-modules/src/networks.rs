@@ -20,7 +20,7 @@ use atomos_config::Config;
 use atomos_config::schema::{Network, Role, at};
 use atomos_modulekit::{Build, Error, Generated, Module, Place, Step};
 
-use crate::dnsmasq::{self, Reservation, Served, Upstream};
+use crate::dnsmasq::{self, Neighbour, Reservation, Served, Upstream};
 use crate::systemfile::{self, SystemFile, SystemLink};
 use crate::{apt, networkmanager};
 
@@ -210,6 +210,40 @@ fn forwarding(block: &atomos_config::schema::Spanned<atomos_config::schema::Dns>
 #[derive(Debug)]
 pub struct Networks;
 
+/// The project's other machines on a served network, as its step holds
+/// them: a line each, its name, its address or `-` for one it takes by DHCP,
+/// and its sites.
+fn told(network: &Network) -> String {
+    network
+        .neighbours
+        .iter()
+        .map(|neighbour| {
+            std::iter::once(neighbour.name.as_str())
+                .chain(std::iter::once(neighbour.address().unwrap_or("-")))
+                .chain(neighbour.sites.iter().map(String::as_str))
+                .collect::<Vec<_>>()
+                .join(" ")
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+/// One neighbour as the serving step holds it: its name, its address or
+/// `-`, and its sites.
+fn neighbour(line: &str) -> Option<Neighbour> {
+    let mut words = line.split(' ');
+    let name = words.next()?.to_owned();
+    let address = match words.next()? {
+        "-" => None,
+        address => Some(address.to_owned()),
+    };
+    Some(Neighbour {
+        name,
+        address,
+        sites: words.map(str::to_owned).collect(),
+    })
+}
+
 /// Where the machine asks about names it does not serve, as the step that
 /// says so carries it.
 fn upstream(step: &Step, resolvers: &str) -> Upstream {
@@ -306,6 +340,7 @@ impl Module for Networks {
                     // And the machine's whole name, answered with the address
                     // it has here as its short name is.
                     if let Some(domain) = &config.domain {
+                        step = step.with("instance", &domain.value);
                         step = step.with(
                             "full_name",
                             format!("{}.{}", config.hostname_or_default(), domain.value),
@@ -328,6 +363,11 @@ impl Module for Networks {
                         if !sites.is_empty() {
                             step = step.with("sites", sites.join(" "));
                         }
+                    }
+                    // The other machines of the project on it, and the sites
+                    // they serve to it.
+                    if !network.neighbours.is_empty() {
+                        step = step.with("neighbours", told(network));
                     }
                     step
                 }),
@@ -450,6 +490,7 @@ impl Module for Networks {
                     Some((first.to_owned(), last.to_owned()))
                 }),
                 domain: step.inputs.get("domain").cloned(),
+                instance: step.inputs.get("instance").cloned(),
                 full_name: step.inputs.get("full_name").cloned(),
                 sites: step
                     .inputs
@@ -457,6 +498,11 @@ impl Module for Networks {
                     .map(|written| written.split(' ').map(str::to_owned).collect())
                     .unwrap_or_default(),
                 tunnel: step.inputs.get("tunnel").cloned(),
+                neighbours: step
+                    .inputs
+                    .get("neighbours")
+                    .map(|told| told.lines().filter_map(neighbour).collect())
+                    .unwrap_or_default(),
                 reserved: step
                     .inputs
                     .get("reserved")

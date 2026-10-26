@@ -12,7 +12,7 @@
 
 mod base;
 
-use base::{built, built_example};
+use base::{built, built_assembled, built_example};
 
 /// Every module that writes something for `built`, each held to its golden
 /// copy as the case `<module>/<case>`.
@@ -146,6 +146,13 @@ fn the_office_gateway() {
         &built_example("office/gateway.atomos.yaml"),
         "office-gateway",
     );
+}
+
+#[test]
+fn a_router_answers_the_other_machines_of_its_project() {
+    // One with an address of its own and a site, one that takes its address
+    // by DHCP and serves one too: answered as its address, and by its lease.
+    built_assembled(base::neighbouring_router()).golden("networks", "networks/neighbours");
 }
 
 #[test]

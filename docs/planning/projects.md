@@ -329,6 +329,25 @@ addresses handed out, its clients kept apart -- reaches the provider's
 assembled configuration and no other machine's. Built: reading, assembling
 and the one provider of each network (`crates/atomos-config/src/project.rs`).
 
+### Every machine at once, and what each is told
+
+A machine is never assembled alone: what one is told of the others is part of
+it, so every command reads every machine's file of the project, assembles each
+and then tells each what the derivation gives it
+(`project::assemble_every`). A derived value is held in the assembled machine
+where the pipeline reads it -- never in a field anybody writes -- and a claim
+derived from it is said of the line in the project file it follows from.
+
+Built so far, of [the derivation](#derivation): **names.** The machine that
+runs a network is told of the project's other single machines on it, each
+with its address there or, on DHCP, its lease, and the sites it serves to the
+network; its resolver answers them (the [dnsmasq](../modules/dnsmasq.md#the-projects-other-machines)
+page has the records), its build says so under `names`, and each name of a
+machine with an address of its own is claimed, asked from the network. A name
+a network would answer for two things is refused, naming both lines. The
+office example is a project of two machines for this: the gateway answers the
+file server and its wiki.
+
 ### What is a whole configuration, internally
 
 The assembled form -- one file with the networks written whole -- stays what

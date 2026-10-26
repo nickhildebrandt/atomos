@@ -36,6 +36,7 @@ pub fn derive(config: &Config) -> Vec<Decision> {
     out.push(journal(config));
     out.push(clock(config));
     out.extend(sites(config));
+    out.extend(neighbours(config));
     out.extend(exposure(config));
     out.extend(output(config));
     out.extend(wireless_country(config));
@@ -316,6 +317,45 @@ fn sites(config: &Config) -> Option<Decision> {
                   `proxied: false`"
             .to_owned(),
     })
+}
+
+/// What a machine that runs a network answers there of its project's other
+/// machines (round 15): one decision a network, each machine with its names
+/// and the address it is answered as.
+fn neighbours(config: &Config) -> impl Iterator<Item = Decision> + '_ {
+    config
+        .networks
+        .iter()
+        .filter(|network| !network.neighbours.is_empty())
+        .map(|network| {
+            let told: Vec<String> = network
+                .neighbours
+                .iter()
+                .map(|neighbour| {
+                    let names = std::iter::once(neighbour.name.clone())
+                        .chain(config.domain.iter().flat_map(|domain| {
+                            neighbour
+                                .sites
+                                .iter()
+                                .map(move |site| format!("{site}.{}", domain.value))
+                        }))
+                        .collect::<Vec<_>>()
+                        .join(", ");
+                    match neighbour.address() {
+                        Some(address) => format!("{names} as {address}"),
+                        None => format!("{names} as its lease"),
+                    }
+                })
+                .collect();
+            Decision {
+                about: "names",
+                decided: format!("on {}: {}", network.name.value, told.join("; ")),
+                because: format!(
+                    "this machine runs {}, and the project's other machines on it are asked for                      there, by their names and their sites'",
+                    network.name.value
+                ),
+            }
+        })
 }
 
 /// What the internet reaches, on a machine with a public network (Q-132):

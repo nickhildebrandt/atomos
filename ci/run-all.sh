@@ -2130,6 +2130,9 @@ stage_mechanism() {
         # about its own (§7). sshd also wants a host key to start from, which
         # ssh-keygen makes for the occasion.
         "atomos-modules:/usr/sbin/dnsmasq:dnsmasq_reads"
+        # And running, asked with dig the names a router is told of its
+        # project's other machines (round 15).
+        "atomos-modules:/usr/sbin/dnsmasq dig:dnsmasq_answers_the_project"
         "atomos-modules:/usr/sbin/chronyd:chronyd_reads"
         # And chrony as the machine and as the world's clock, in a namespace
         # of their own, the machine's claims about its clock asked of it.

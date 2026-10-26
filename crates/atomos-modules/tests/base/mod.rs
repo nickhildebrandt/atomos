@@ -158,14 +158,21 @@ pub(crate) fn assembled(example: &str) -> (atomos_config::Config, Sources) {
     let shown = format!("{}/{}", directory.display(), project::FILE);
     let read_project =
         project::read(&shown, &read(&directory.join(project::FILE))).expect("the project reads");
-    let entry = read_project
+    let machines = read_project
         .machines
         .iter()
-        .find(|entry| directory.join(entry.file()) == file)
+        .map(|entry| {
+            let path = directory.join(entry.file());
+            let machine = project::machine(&path.display().to_string(), &read(&path), entry)
+                .expect("the machine reads");
+            (entry, path.display().to_string(), machine)
+        })
+        .collect();
+    let config = project::assemble_every(&read_project, &shown, machines)
+        .unwrap_or_else(|error| panic!("{example} assembles: {error}"))
+        .into_iter()
+        .find_map(|(_, path, config)| (std::path::Path::new(&path) == file).then_some(config))
         .unwrap_or_else(|| panic!("{example} is none of its project's machines"));
-    let machine = project::machine(example, &read(&file), entry).expect("the machine reads");
-    let config = project::assemble(&read_project, &shown, entry, machine, example)
-        .unwrap_or_else(|error| panic!("{example} assembles: {error}"));
     (config, Sources::new(directory))
 }
 
@@ -239,6 +246,71 @@ pub(crate) fn built(source: &str) -> Built {
 pub(crate) fn built_example(example: &str) -> Built {
     let (config, sources) = assembled(example);
     built_config(config, &sources, None)
+}
+
+/// The router of a project of three, `lan`'s provider, told of the other
+/// two: `files` at an address of its own serving `wiki`, and `desk`, which
+/// takes its address by DHCP, serving `board`.
+pub(crate) fn neighbouring_router() -> atomos_config::Config {
+    router_of(true)
+}
+
+/// The router of [`neighbouring_router`]'s project -- or, not `named`, of
+/// one with no domain and no subdomain, whose machines serve no site.
+pub(crate) fn router_of(named: bool) -> atomos_config::Config {
+    use atomos_config::project;
+    let source = format!(
+        "name: office\n{}sites:\n  - name: berlin\n    timezone: Europe/Berlin\nnetworks:\n  - \
+         name: lan\n    range: 192.168.10.0/24\n    vlan: 10\n{}    dhcp: \
+         192.168.10.100-192.168.10.200\nmachines:\n  - name: gw\n    instances: one\n  - name: \
+         files\n    instances: one\n  - name: desk\n    instances: one\n",
+        if named {
+            "domain: office.example.com\n"
+        } else {
+            ""
+        },
+        if named { "    subdomain: lan\n" } else { "" },
+    );
+    let serving = |address: &str, app: &str| {
+        let on = format!("networks:\n  - name: lan\n    role: consumer\n    address: {address}\n");
+        if !named {
+            return on;
+        }
+        format!(
+            "{on}apps:\n  - name: {app}\n    description: A site\n    command: \
+             [/usr/bin/sleep, infinity]\n    isolated: false\n    port: 8080\n    \
+             reachable_from: [lan]\nvault:\n  unlock: passphrase\n"
+        )
+    };
+    let files = [
+        "networks:\n  - name: lan\n    role: provider\ndns:\n  upstream: [9.9.9.9, \
+         149.112.112.112]\n"
+            .to_owned(),
+        serving("192.168.10.5", "wiki"),
+        serving("dhcp", "board"),
+    ];
+    let office = project::read("atomos.project.yaml", &source).expect("the project");
+    let read = office
+        .machines
+        .iter()
+        .zip(&files)
+        .map(|(entry, text)| {
+            let machine = project::machine(&entry.file(), text, entry).expect("read");
+            (entry, entry.file(), machine)
+        })
+        .collect();
+    project::assemble_every(&office, "atomos.project.yaml", read)
+        .expect("assembled")
+        .into_iter()
+        .next()
+        .expect("the router")
+        .2
+}
+
+/// A configuration already read -- a machine of a project, assembled --
+/// built as [`built`] builds a case.
+pub(crate) fn built_assembled(config: atomos_config::Config) -> Built {
+    built_config(config, &nothing_to_read(), None)
 }
 
 fn built_from(source: &str, sources: &Sources) -> Built {

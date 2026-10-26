@@ -50,13 +50,7 @@ fn project(path: &Path, shown: &str) -> Result<(), atomos_config::ConfigError> {
         let machine = project::machine(&display, &source, entry)?;
         machines.push((entry, display, machine));
     }
-    let all: Vec<_> = machines
-        .iter()
-        .map(|(_, display, machine)| (display.as_str(), machine))
-        .collect();
-    project::one_provider_each(&all)?;
-    for (entry, display, machine) in machines {
-        let config = project::assemble(&read, shown, entry, machine, &display)?;
+    for (_, display, config) in project::assemble_every(&read, shown, machines)? {
         atomos_config::warnings::weakening(&display, &config)?;
     }
     Ok(())
