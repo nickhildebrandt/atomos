@@ -396,6 +396,10 @@ fn declared(config: &Config) -> Vec<Declared> {
             vlan: network.vlan.as_ref().map(|vlan| vlan.value),
             // A network this machine runs is never its way out.
             public: network.role.value == Role::Consumer && network.marked_public().is_some(),
+            gateway: network
+                .gateway
+                .as_ref()
+                .map(|gateway| gateway.value.clone()),
             wlan: network.wlan.as_ref().map(|wlan| Wlan {
                 ssid: wlan.ssid.value.clone(),
                 entry: wlan.passphrase.value.entry().to_owned(),
@@ -428,6 +432,7 @@ fn linked(link: &atomos_config::project::LinkEnd) -> Declared {
         }),
         vlan: None,
         public: false,
+        gateway: None,
         wlan: None,
         joined: None,
     }

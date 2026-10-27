@@ -193,6 +193,10 @@ pub struct Attachment {
     /// provider routes to the public network (Q-272).
     #[serde(default)]
     pub way_out: Option<Spanned<bool>>,
+    /// The provider's router, beside a fixed address on the public network
+    /// (Q-275).
+    #[serde(default)]
+    pub gateway: Option<Spanned<String>>,
 }
 
 /// A refusal of one field of the project file.
@@ -1144,6 +1148,7 @@ fn network(
             .map(|range| Dhcp { range }),
         wlan: declared.wlan.clone(),
         pppoe: attachment.pppoe,
+        gateway: attachment.gateway,
         port: attachment.port,
         tagged: attachment.tagged,
         clients: declared.clients.clone().filter(|_| runs),

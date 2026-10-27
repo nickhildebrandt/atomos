@@ -1526,6 +1526,22 @@ fn a_fixed_address_is_claimed_whole_with_its_method() {
 }
 
 #[test]
+fn a_fixed_address_s_way_out_is_through_the_router_it_names() {
+    // Q-275: the default route through the provider's router, as the
+    // address's `gateway` names it.
+    let Check::CommandOutputContains { needle, .. } = check_of(
+        &derive(&config(
+            "name: gw\nnetworks:\n  - name: wan\n    role: consumer\n    address: \
+             198.51.100.20/24\n    gateway: 198.51.100.1\n    public: true\n",
+        )),
+        "networks:public/wan",
+    ) else {
+        panic!("expected a command check");
+    };
+    assert_eq!(needle, " via 198.51.100.1 dev wan ");
+}
+
+#[test]
 fn the_way_out_is_asked_of_an_address_no_network_here_holds() {
     // A route asked for an address on one of the machine's own networks is
     // answered on that network, or by the machine itself -- never by the

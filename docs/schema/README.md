@@ -1222,7 +1222,9 @@ reserved one, and not a `/0`. A `/31` is the exception RFC 3021 makes — two
 addresses, the two ends of one link, and no broadcast — and a `/32` the one
 address alone; both are for networks this machine joins, since one it runs
 needs room for somebody to hand an address to. The other end of a `/31` may be
-an upstream resolver; this machine's own address may not.
+an upstream resolver; this machine's own address may not. A fixed address on
+the public network names the provider's router beside it, `gateway`, which
+nothing else can say ([Q-275](../QUESTIONS.md)); no other network has one.
 
 There is **one domain** for the whole instance, the same inside and out.
 Networks take subdomains below it, written out rather than derived from the

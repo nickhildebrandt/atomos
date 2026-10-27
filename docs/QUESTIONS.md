@@ -482,3 +482,37 @@ derive that fits an interface and reads well in a claim
 (`wireguard:link/berlin-hamburg`); the ends' own addresses need no range
 and are what the networks behind them answer anyway; and the keys are made
 the way a network's access already has its server key made.
+
+## Q-275 — A fixed address on the public network, and no way out
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-10-27 |
+| **Area** | [`networks`](modules/networks.md), the [project's links](planning/projects.md#links-between-sites) |
+| **Status** | open — built as recommended (a) until answered |
+
+A network marked `public` is the machine's way out, its default route. Taken
+by DHCP or dialled by PPPoE, the provider hands the route over with the
+address. Written as a fixed address -- `address: 198.51.100.20/24`, which
+the schema accepts -- nothing says where the internet is: NetworkManager's
+profile has the address and no gateway, the machine reaches its own subnet
+and nothing beyond it, and the claim that the network is its way out cannot
+hold. A link between sites dials the end with a fixed address, which then
+cannot answer the other end, on another provider's network.
+
+a. **`gateway` beside a fixed address on a public network**, required there
+   and refused anywhere else: an address of the network's subnet that is not
+   the machine's own, written into the profile as its gateway, and claimed
+   as the default route's next hop. A provider that hands out a fixed address
+   names its router with it; nothing about it can be derived.
+b. **Derived: the subnet's first address.** Many providers do so, and many
+   do not; a guess that is wrong is a machine that cannot reach anything,
+   found after it is installed.
+c. **No fixed address on a public network**: DHCP and PPPoE alone, which
+   hand the route over. A business line with a fixed address and its
+   provider's router named in the contract is then not something atomos can
+   describe.
+
+**My recommendation: a.** It is the one thing the provider's contract says
+that the configuration has no other way to know; b is a guess, and c leaves
+out the lines a site with a fixed address has.

@@ -21,6 +21,7 @@ fn declared() -> Vec<Declared> {
             address: Address::Manual("192.168.10.1/24".to_owned()),
             vlan: Some(10),
             public: false,
+            gateway: None,
             wlan: None,
             joined: None,
         },
@@ -29,6 +30,7 @@ fn declared() -> Vec<Declared> {
             address: Address::Manual("192.168.40.1/24".to_owned()),
             vlan: Some(40),
             public: false,
+            gateway: None,
             wlan: None,
             joined: None,
         },
@@ -37,10 +39,27 @@ fn declared() -> Vec<Declared> {
             address: Address::Dhcp,
             vlan: None,
             public: true,
+            gateway: None,
             wlan: Some(wlan("Office 5GHz")),
             joined: None,
         },
     ]
+}
+
+/// The gateway with its way out on a fixed address its provider handed it,
+/// and the provider's router beside it (Q-275).
+fn fixed() -> Vec<Declared> {
+    let mut networks = declared();
+    networks[2] = Declared {
+        name: "office".to_owned(),
+        address: Address::Manual("198.51.100.20/24".to_owned()),
+        vlan: None,
+        public: true,
+        gateway: Some("198.51.100.1".to_owned()),
+        wlan: None,
+        joined: None,
+    };
+    networks
 }
 
 /// A wireless network broadcast as `ssid`, its passphrase the vault's
@@ -118,6 +137,7 @@ fn uplink(authentication: Option<Authentication>) -> Vec<Declared> {
         },
         vlan: Some(7),
         public: true,
+        gateway: None,
         wlan: None,
         joined: None,
     };
@@ -165,6 +185,7 @@ fn tunnelled() -> Vec<Declared> {
         }),
         vlan: None,
         public: false,
+        gateway: None,
         wlan: None,
         joined: None,
     });
@@ -208,6 +229,7 @@ fn linked() -> Vec<Declared> {
         }),
         vlan: None,
         public: false,
+        gateway: None,
         wlan: None,
         joined: None,
     });
@@ -348,6 +370,7 @@ fn a_binding_that_does_not_fit_the_image_is_refused() {
         address: Address::Dhcp,
         vlan: None,
         public: false,
+        gateway: None,
         wlan: None,
         joined: None,
     });
@@ -803,6 +826,20 @@ fn a_wireguard_network_of_its_own_is_its_tunnel_and_on_no_socket() {
 }
 
 #[test]
+fn a_fixed_address_on_the_way_out_leaves_through_the_router_beside_it() {
+    let files = profiles(&fixed(), &settings("gw01")).expect("bound");
+    let office = &file(&files, &format!("{KEYFILES}/office.nmconnection")).contents;
+    assert!(
+        office.contains("[ipv4]\nmethod=manual\naddress1=198.51.100.20/24\ngateway=198.51.100.1\n"),
+        "{office}"
+    );
+    assert!(!office.contains("never-default"), "{office}");
+    // And only there: a network this machine runs names none.
+    let private = &file(&files, &format!("{KEYFILES}/private.nmconnection")).contents;
+    assert!(!private.contains("gateway="), "{private}");
+}
+
+#[test]
 fn a_link_between_sites_is_a_tunnel_of_its_own_whose_peer_is_the_other_end() {
     let files = profiles(&linked(), &settings("gw01")).expect("bound");
     let tunnel = file(&files, &format!("{KEYFILES}/ber-ham.nmconnection"));
@@ -901,6 +938,7 @@ fn nmcli_reads_every_profile_as_written() {
     files.extend(profiles(&tunnelled(), &settings("gw01")).expect("bound"));
     files.extend(profiles(&joined(), &settings("gw01")).expect("bound"));
     files.extend(profiles(&linked(), &settings("gw01")).expect("bound"));
+    files.extend(profiles(&fixed(), &settings("gw01")).expect("bound"));
     for profile in files
         .iter()
         .filter(|file| file.path.ends_with(".nmconnection"))

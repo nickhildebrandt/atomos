@@ -1041,7 +1041,12 @@ fn a_link_s_two_keys_are_made_into_the_project_s_vault_one_for_each_end() {
     .expect("a project");
     for (machine, lan, uplink, address) in [
         ("gw-berlin", "lan-ber", "uplink-ber", "dhcp"),
-        ("gw-hamburg", "lan-ham", "uplink-ham", "198.51.100.20/24"),
+        (
+            "gw-hamburg",
+            "lan-ham",
+            "uplink-ham",
+            "198.51.100.20/24\n    gateway: 198.51.100.1",
+        ),
     ] {
         std::fs::write(
             at.join(format!("{machine}.atomos.yaml")),

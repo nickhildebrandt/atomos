@@ -1386,7 +1386,11 @@ fn each_end_of_a_link_carries_its_half_and_the_other_end_is_its_peer() {
     let machines = two_sites(
         LINKED,
         &router("lan-ber", "uplink-ber", "dhcp"),
-        &router("lan-ham", "uplink-ham", "198.51.100.20/24"),
+        &router(
+            "lan-ham",
+            "uplink-ham",
+            "198.51.100.20/24\n    gateway: 198.51.100.1",
+        ),
     )
     .expect("the sites assemble");
     // Berlin is reached nowhere: it dials Hamburg's fixed address and keeps
@@ -1440,7 +1444,11 @@ fn each_end_of_a_link_claims_its_tunnel_and_that_it_carries_the_other_site() {
     let machines = two_sites(
         LINKED,
         &router("lan-ber", "uplink-ber", "dhcp"),
-        &router("lan-ham", "uplink-ham", "198.51.100.20/24"),
+        &router(
+            "lan-ham",
+            "uplink-ham",
+            "198.51.100.20/24\n    gateway: 198.51.100.1",
+        ),
     )
     .expect("the sites assemble");
     let claims = atomos_config::expectations::derive(&machines[0]);
@@ -1505,7 +1513,11 @@ fn each_end_of_a_link_claims_its_tunnel_and_that_it_carries_the_other_site() {
 fn a_link_is_refused_at_its_line_where_it_cannot_be_one() {
     let (berlin, hamburg) = (
         router("lan-ber", "uplink-ber", "dhcp"),
-        router("lan-ham", "uplink-ham", "198.51.100.20/24"),
+        router(
+            "lan-ham",
+            "uplink-ham",
+            "198.51.100.20/24\n    gateway: 198.51.100.1",
+        ),
     );
     let refused = |links: &str, berlin: &str, hamburg: &str| {
         let said = two_sites(links, berlin, hamburg)
@@ -1568,7 +1580,7 @@ fn a_link_is_refused_at_its_line_where_it_cannot_be_one() {
         LINKED,
         &berlin,
         "networks:\n  - name: uplink-ham\n    role: consumer\n    address: \
-         198.51.100.20/24\nvault:\n  unlock: passphrase\n",
+         198.51.100.20/24\n    gateway: 198.51.100.1\nvault:\n  unlock: passphrase\n",
     );
     assert!(
         running_none.contains("an end of a link that runs no network"),
@@ -1579,8 +1591,12 @@ fn a_link_is_refused_at_its_line_where_it_cannot_be_one() {
     let unvaulted = refused(
         LINKED,
         &berlin,
-        &router("lan-ham", "uplink-ham", "198.51.100.20/24")
-            .replace("vault:\n  unlock: passphrase\n", ""),
+        &router(
+            "lan-ham",
+            "uplink-ham",
+            "198.51.100.20/24\n    gateway: 198.51.100.1",
+        )
+        .replace("vault:\n  unlock: passphrase\n", ""),
     );
     assert!(
         unvaulted.contains("wireguard_ber-ham_gw-hamburg") && unvaulted.contains("vault"),

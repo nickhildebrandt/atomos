@@ -50,6 +50,12 @@ pub struct Network {
     #[serde(default)]
     pub vlan: Option<Spanned<u16>>,
 
+    /// The provider's router, beside a fixed address on the public network
+    /// (Q-275): the machine's way out, which a provider handing out a fixed
+    /// address names with it, and nothing else can say.
+    #[serde(default)]
+    pub gateway: Option<Spanned<String>>,
+
     /// Marks the network the public address comes from. At most one.
     ///
     /// Kept with where it was written, so that a refusal or a claim about it
@@ -298,6 +304,7 @@ pub(super) fn validate(
         validate_name(path, &network.name)?;
         validate_port(path, network, bonds)?;
         validate_address(path, network)?;
+        validate_gateway(path, network)?;
         match &network.vlan {
             Some(vlan) => validate_vlan(path, vlan)?,
             // A WireGuard network of its own is carried by no wire, so by no
@@ -488,6 +495,74 @@ fn validate_address(path: &str, network: &Network) -> Result<(), ConfigError> {
         remedy: remedy.to_owned(),
     }
     .at())
+}
+
+/// A gateway beside a fixed address on the public network, and nowhere else
+/// (Q-275): an address of the network's that a host may hold, not this
+/// machine's own. A provider that hands the address out by DHCP or over its
+/// session hands its router with it.
+fn validate_gateway(path: &str, network: &Network) -> Result<(), ConfigError> {
+    // A consumer's: a network this machine runs is never its way out, which
+    // coherence refuses with its own reason.
+    let fixed = network.marked_public().is_some()
+        && network.role.value == Role::Consumer
+        && network.written_address()
+        && parse_cidr(&network.address.value).is_some();
+    let refused = |location, problem: String, expected: &str, found: String, remedy: &str| {
+        Err(crate::error::Invalid {
+            path: path.to_owned(),
+            location,
+            field: "networks.gateway".to_owned(),
+            problem,
+            expected: expected.to_owned(),
+            found,
+            remedy: remedy.to_owned(),
+        }
+        .at())
+    };
+    let Some(gateway) = &network.gateway else {
+        if !fixed {
+            return Ok(());
+        }
+        return refused(
+            at(&network.address),
+            format!(
+                "a fixed address on the public network {:?}, and no way out",
+                network.name.value
+            ),
+            "gateway: the provider's router, an address of the network's",
+            "nothing".to_owned(),
+            "a provider that hands out a fixed address names its router with it: write it \
+             as `gateway:`, or take the address by DHCP",
+        );
+    };
+    if !fixed {
+        return refused(
+            at(gateway),
+            "a gateway where no fixed address is on the public network".to_owned(),
+            "no gateway: one is written beside a fixed address on the public network alone",
+            format!("{:?}", gateway.value),
+            "take it out: an address taken by DHCP, or a session dialled, comes with its \
+             router, and a network that is not the way out has none",
+        );
+    }
+    let (own, prefix) = parse_cidr(&network.address.value).unwrap_or_default();
+    let fits = parse_octets(&gateway.value).is_some_and(|octets| {
+        let (address, mine) = (u32::from_be_bytes(octets), u32::from_be_bytes(own));
+        address != mine
+            && (address ^ mine) & mask(prefix) == 0
+            && not_a_host(octets, prefix).is_none()
+    });
+    if fits {
+        return Ok(());
+    }
+    refused(
+        at(gateway),
+        "not a router of the network the address is on".to_owned(),
+        "an address of the network's, a host's, and not this machine's own",
+        format!("{:?} beside {}", gateway.value, network.address.value),
+        "write the router the provider named with the address",
+    )
 }
 
 /// Why an address is nobody's, or `None` for one a host may have.

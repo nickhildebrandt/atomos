@@ -180,6 +180,11 @@ fn plausible_source() -> impl Strategy<Value = String> {
                     if role == "provider" {
                         let _ = writeln!(out, "    vlan: {vlan}");
                     }
+                    // A fixed address on the public network names its
+                    // router (Q-275): one beside it, in its network.
+                    if let Some(gateway) = public.then(|| router_beside(&address)).flatten() {
+                        let _ = writeln!(out, "    gateway: {gateway}");
+                    }
                 }
             }
             if !users.is_empty() {
@@ -289,4 +294,19 @@ fn the_generator_actually_reaches_the_derivation() {
         "only {accepted} of {rounds} generated files parse; the properties below are \
          mostly running on rejected input"
     );
+}
+
+/// A router for a fixed `address` with its prefix: the network's first host,
+/// or its second where the first is the address itself. None for no fixed
+/// address, or a network with no room for a second host.
+fn router_beside(address: &str) -> Option<String> {
+    let (own, prefix) = address.split_once('/')?;
+    let own = u32::from(own.parse::<std::net::Ipv4Addr>().ok()?);
+    let prefix: u32 = prefix.parse().ok()?;
+    if prefix == 0 || prefix > 30 {
+        return None;
+    }
+    let first = (own & (u32::MAX << (32 - prefix))) + 1;
+    let router = if first == own { first + 1 } else { first };
+    Some(std::net::Ipv4Addr::from(router).to_string())
 }

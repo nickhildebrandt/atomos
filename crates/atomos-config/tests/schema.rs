@@ -1244,6 +1244,63 @@ fn the_three_ways_of_having_an_address_are_accepted() {
 }
 
 #[test]
+fn a_fixed_address_on_the_public_network_names_its_gateway() {
+    // Q-275: the provider's router, which nothing else says.
+    let public = |address: &str, gateway: &str| {
+        format!(
+            "networks:\n  - name: uplink\n    role: consumer\n    address: {address}\n    \
+             public: true\n{gateway}"
+        )
+    };
+    parse(
+        "test.yaml",
+        &with_preamble(&public("198.51.100.20/24", "    gateway: 198.51.100.1\n")),
+    )
+    .expect("a fixed address and its router");
+    for (source, said) in [
+        (public("198.51.100.20/24", ""), "and no way out"),
+        (
+            public("dhcp", "    gateway: 198.51.100.1\n"),
+            "a gateway where no fixed address",
+        ),
+        (
+            "networks:\n  - name: lan\n    role: consumer\n    address: 192.168.10.5/24\n    \
+             gateway: 192.168.10.1\n"
+                .to_owned(),
+            "a gateway where no fixed address",
+        ),
+    ] {
+        let invalid = expect_invalid(&source);
+        assert_eq!(invalid.field, "networks.gateway", "{source}");
+        assert!(
+            invalid.problem.contains(said),
+            "{source}: {}",
+            invalid.problem
+        );
+    }
+    for wrong in [
+        "198.51.100.20",  // the machine's own
+        "203.0.113.1",    // another network's
+        "198.51.100.255", // the network's broadcast
+        "198.51.100.0",   // the network's own
+        "router",
+    ] {
+        let invalid = expect_invalid(&public(
+            "198.51.100.20/24",
+            &format!("    gateway: {wrong:?}\n"),
+        ));
+        assert_eq!(
+            (invalid.field.as_str(), invalid.problem.as_str()),
+            (
+                "networks.gateway",
+                "not a router of the network the address is on"
+            ),
+            "{wrong}"
+        );
+    }
+}
+
+#[test]
 fn an_unknown_role_lists_the_roles_that_exist() {
     let source = with_preamble("networks:\n  - name: lan\n    role: gateway\n    address: dhcp\n");
     let err = parse("test.yaml", &source).expect_err("rejected");
@@ -3510,7 +3567,10 @@ fn a_machine_is_reached_at_its_domain_else_at_its_fixed_public_address() {
     );
     assert_eq!(reached(uplink), None);
     assert_eq!(
-        reached(&uplink.replace("address: dhcp", "address: 203.0.113.7/24")),
+        reached(&uplink.replace(
+            "address: dhcp",
+            "address: 203.0.113.7/24\n    gateway: 203.0.113.1"
+        )),
         Some("203.0.113.7".to_owned())
     );
     assert_eq!(reached(&uplink.replace("    public: true\n", "")), None);

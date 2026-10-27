@@ -767,14 +767,23 @@ fn public(config: &Config, network: &Network) -> Vec<Expectation> {
         breaker: unreachable(&away),
         id: format!("networks:public/{}", network.name.value),
         level: Level::Three,
-        origin: Origin::declared("networks.public", public.defined.line()),
+        // Of the router's line, where a fixed address names it (Q-275).
+        origin: network.gateway.as_ref().map_or_else(
+            || Origin::declared("networks.public", public.defined.line()),
+            |gateway| Origin::declared("networks.gateway", gateway.defined.line()),
+        ),
         // The route the kernel takes, not the routes it has: a second default
         // of a worse metric is not the way out. To an address that is nobody's,
         // so that asking sends nothing -- and the device whole, so that `wan`
         // cannot pass on `wan_lte`.
+        // Through the provider's router, where a fixed address names it
+        // (Q-275).
         check: Check::CommandOutputContains {
             argv: vec!["ip".to_owned(), "route".to_owned(), "get".to_owned(), away],
-            needle: format!(" dev {} ", network.name.value),
+            needle: match &network.gateway {
+                Some(gateway) => format!(" via {} dev {} ", gateway.value, network.name.value),
+                None => format!(" dev {} ", network.name.value),
+            },
         },
     }]
 }

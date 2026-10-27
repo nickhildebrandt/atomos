@@ -3538,7 +3538,7 @@ fn a_generated_peer_needs_a_file_that_says_where_it_reaches_the_machine() {
     accepts(&vaulted.replace("name: gw\n", "name: gw\ndomain: office.example.com\n"));
     accepts(&vaulted.replace(
         "    role: consumer\n    address: dhcp\n",
-        "    role: consumer\n    address: 203.0.113.7/24\n",
+        "    role: consumer\n    address: 203.0.113.7/24\n    gateway: 203.0.113.1\n",
     ));
     // Its peers' keys written, both are built without either: the network
     // with a wire the branch office joins, and the sensor's network of its

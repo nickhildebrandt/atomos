@@ -234,9 +234,10 @@ mod tests {
         // Without a domain, at the public network's fixed address.
         let fixed = atomos_config::parse(
             "gw.yaml",
-            &SOURCE
-                .replace("domain: office.example.com\n", "")
-                .replace("    address: dhcp\n", "    address: 203.0.113.7/24\n"),
+            &SOURCE.replace("domain: office.example.com\n", "").replace(
+                "    address: dhcp\n",
+                "    address: 203.0.113.7/24\n    gateway: 203.0.113.1\n",
+            ),
         )
         .expect("parses");
         let access = &fixed.wireguard[0];

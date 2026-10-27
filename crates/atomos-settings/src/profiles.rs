@@ -61,6 +61,9 @@ pub struct Declared {
     pub vlan: Option<u16>,
     /// Whether the machine's default route leaves through it.
     pub public: bool,
+    /// The router it leaves through, beside a fixed address on the public
+    /// network (Q-275).
+    pub gateway: Option<String>,
     /// The wireless network it is, when it is one.
     pub wlan: Option<Wlan>,
     /// The `WireGuard` tunnel beside it, when an access joins a network with
@@ -656,6 +659,9 @@ fn keyfile(machine: &str, network: &Declared, kind: &Kind<'_>) -> File {
     match &network.address {
         Address::Manual(address) | Address::Tunnel(Tunnel { address, .. }) => {
             let _ = write!(contents, "method=manual\naddress1={address}\n");
+            if let Some(gateway) = &network.gateway {
+                let _ = writeln!(contents, "gateway={gateway}");
+            }
         }
         Address::Dhcp | Address::Pppoe { .. } => contents.push_str("method=auto\n"),
     }

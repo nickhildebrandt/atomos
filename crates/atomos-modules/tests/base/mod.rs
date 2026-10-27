@@ -294,7 +294,11 @@ pub(crate) fn linked_router() -> atomos_config::Config {
     };
     let files = [
         router("lan-ber", "uplink-ber", "dhcp"),
-        router("lan-ham", "uplink-ham", "198.51.100.20/24"),
+        router(
+            "lan-ham",
+            "uplink-ham",
+            "198.51.100.20/24\n    gateway: 198.51.100.1",
+        ),
     ];
     let office = project::read("atomos.project.yaml", source).expect("the project");
     let read = office

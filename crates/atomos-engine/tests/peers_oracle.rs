@@ -23,7 +23,7 @@ use atomos_engine::material::{Given, Material, WireGuardPair};
 /// its public network's fixed address: an address the test's namespace needs
 /// no resolver for.
 const PEERED: &str = "name: gw\nnetworks:\n  - name: external\n    role: consumer\n    address: \
-                      203.0.113.7/24\n    public: true\n  - name: vpn\n    role: provider\n    \
+                      203.0.113.7/24\n    gateway: 203.0.113.1\n    public: true\n  - name: vpn\n    role: provider\n    \
                       address: 10.99.0.1/24\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n\
                       wireguard:\n  - network: vpn\n    port: 51821\n    peers:\n      - name: \
                       sensor-hall\n        address: 10.99.0.2\n        key: generate\nvault:\n  \
