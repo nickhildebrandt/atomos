@@ -1675,6 +1675,10 @@ tests:
 | `user` | The machine knows the account |
 | `postgres` | The query, run as the machine's PostgreSQL's superuser in `database` -- a database the block declares, or `postgres` -- within `timeout`, answers true, `t`, the whole of its answer; with `contains`, its answer holds that text. Turned round, it answers false, or does not hold the text; a query that fails answers neither |
 
+In a project, the project file's `tests:` holds tests between machines too:
+each says which machine it is a test of with `on`, and is that machine's,
+said of the project file's lines ([projects](../planning/projects.md#testing-a-project)).
+
 What is asked from outside is asked by the prober, the machine `atomos test`
 stands on every wire with, from the network `from` names:
 

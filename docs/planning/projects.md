@@ -358,6 +358,13 @@ switch, the segments, each machine's test with the project's other
 machines booted beside it on the networks they share -- one machine's
 test too -- and of the claims between machines, the site reached.
 
+Built of the project's `tests:`: an entry names the machine it is a test of
+with `on`, and is that machine's test as its own file would write it --
+asked on the machine, or by the prober from the network `from` names --
+every refusal of it and its claim said of the project file's lines. `on` in a
+machine's own file is refused: its tests are its own. Asked from a machine,
+`from: desk`, is refused as not built yet, and comes next.
+
 ## How it is built
 
 ### One machine's configuration, assembled

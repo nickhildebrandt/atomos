@@ -59,6 +59,9 @@ pub struct Project {
     /// What the project knows it is warned of.
     #[serde(default)]
     pub acknowledge: Vec<Acknowledgement>,
+    /// Tests of its machines, each saying which with `on` (round 15).
+    #[serde(default)]
+    pub tests: Vec<crate::schema::tests::Test>,
 }
 
 /// A place machines are at.
@@ -242,7 +245,67 @@ impl Project {
         }
         self.check_sites(path)?;
         self.check_networks(path)?;
-        self.check_machines(path)
+        self.check_machines(path)?;
+        self.check_tests(path)
+    }
+
+    /// Its tests: each of one of its machines, named by `on`, and asked from
+    /// a network -- or on the machine, as its own tests are. What a test is
+    /// on its own terms, and against the machine it is of, the machine's
+    /// check says, of the lines here.
+    fn check_tests(&self, path: &str) -> Result<(), ConfigError> {
+        let machines = || {
+            self.machines
+                .iter()
+                .map(|entry| entry.name.value.as_str())
+                .collect::<Vec<_>>()
+                .join(", ")
+        };
+        for test in &self.tests {
+            let Some(on) = &test.on else {
+                return Err(refused(
+                    path,
+                    at(&test.name),
+                    "tests.on",
+                    (
+                        "a project's test of no machine",
+                        "`on`, the machine it is a test of",
+                    ),
+                    format!("{:?}", test.name.value),
+                    &format!(
+                        "a test is asked of a machine; the project's are {}",
+                        machines()
+                    ),
+                ));
+            };
+            let is_a_machine =
+                |name: &str| self.machines.iter().any(|entry| entry.name.value == name);
+            if !is_a_machine(&on.value) {
+                return Err(refused(
+                    path,
+                    at(on),
+                    "tests.on",
+                    ("a machine the project does not have", "one of its machines"),
+                    format!("{:?}; its machines are {}", on.value, machines()),
+                    "name a machine of the project's `machines`",
+                ));
+            }
+            if let Some(from) = test.from.as_ref().filter(|from| is_a_machine(&from.value)) {
+                return Err(refused(
+                    path,
+                    at(from),
+                    "tests.from",
+                    (
+                        "a test asked from a machine, which is not built yet",
+                        "a network, which the prober asks it from",
+                    ),
+                    format!("{:?}", from.value),
+                    "the project's test world asks from its networks now; asking from a \
+                     machine comes next (docs/planning/projects.md#testing-a-project)",
+                ));
+            }
+        }
+        Ok(())
     }
 
     fn check_sites(&self, path: &str) -> Result<(), ConfigError> {
@@ -643,7 +706,7 @@ pub fn assemble(
         apps: machine.apps,
         containers: machine.containers,
         pods: machine.pods,
-        tests: machine.tests,
+        tests: with_the_project_s(machine.tests, project, entry),
         exposure: machine.exposure,
         kiosk: machine.kiosk,
         ssh: machine.ssh,
@@ -669,28 +732,73 @@ pub fn assemble(
     }
     let mut owned = from_the_project(&config);
     owned.extend(derived);
+    // A test of the project's is said of its lines there, whatever of it is
+    // refused or claimed.
+    owned.extend(
+        of_the_project(project, entry)
+            .flat_map(crate::schema::tests::Test::spans)
+            .map(|at| FromTheProject {
+                at,
+                field: "tests",
+                written: "tests",
+            }),
+    );
     config
         .validate(path)
         .map_err(|error| attributed(error, (project_path, path), &owned))?;
     let mut config = config;
-    // A class's host name is each device's own (Q-273): its name, and digits
-    // its machine ID gives it at boot -- written down from its entry, once
-    // what a file may say is checked: nobody writes one.
     if many {
-        let system = config.system.get_or_insert_with(Default::default);
-        system.hostname = Some(Spanned::new(
-            format!("{}{DEVICE}", entry.name.value),
-            entry.instances.referenced,
-            entry.instances.defined,
-        ));
-        owned.push(FromTheProject {
-            at: at(&entry.instances),
-            field: "system.hostname",
-            written: "machines.instances",
-        });
+        owned.push(named_as_a_class(&mut config, entry));
     }
     config.from_the_project = owned;
     Ok(config)
+}
+
+/// A class's host name, which is each device's own (Q-273): its name, and
+/// digits its machine ID gives it at boot -- written down from its entry,
+/// once what a file may say is checked: nobody writes one. Answers where it
+/// is the project's.
+fn named_as_a_class(config: &mut Config, entry: &Entry) -> FromTheProject {
+    let system = config.system.get_or_insert_with(Default::default);
+    system.hostname = Some(Spanned::new(
+        format!("{}{DEVICE}", entry.name.value),
+        entry.instances.referenced,
+        entry.instances.defined,
+    ));
+    FromTheProject {
+        at: at(&entry.instances),
+        field: "system.hostname",
+        written: "machines.instances",
+    }
+}
+
+/// A machine's tests, `own`, and the project's of it, each as its own -- its
+/// `on` said.
+fn with_the_project_s(
+    own: Vec<crate::schema::tests::Test>,
+    project: &Project,
+    entry: &Entry,
+) -> Vec<crate::schema::tests::Test> {
+    own.into_iter()
+        .chain(
+            of_the_project(project, entry).map(|test| crate::schema::tests::Test {
+                on: None,
+                ..test.clone()
+            }),
+        )
+        .collect()
+}
+
+/// The project's tests of the machine `entry` is.
+fn of_the_project<'a>(
+    project: &'a Project,
+    entry: &'a Entry,
+) -> impl Iterator<Item = &'a crate::schema::tests::Test> + 'a {
+    project.tests.iter().filter(|test| {
+        test.on
+            .as_ref()
+            .is_some_and(|on| on.value == entry.name.value)
+    })
 }
 
 /// A value a machine of a project takes from the project: where it was

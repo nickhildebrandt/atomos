@@ -398,6 +398,14 @@ dns:
 /// A project of a router, a file server with a wiki, a desk and a class of
 /// kiosks, each machine's file by its name.
 fn office(files: &[(&str, &str)]) -> Result<Vec<atomos_config::Config>, ConfigError> {
+    office_testing("", files)
+}
+
+/// [`office`], its project file ending in `tests`.
+fn office_testing(
+    tests: &str,
+    files: &[(&str, &str)],
+) -> Result<Vec<atomos_config::Config>, ConfigError> {
     let source = "\
 name: office
 domain: office.example.com
@@ -421,8 +429,10 @@ machines:
     instances: one
   - name: kiosk
     instances: many
-";
-    let project = project::read("atomos.project.yaml", source).expect("the project reads");
+"
+    .to_owned()
+        + tests;
+    let project = project::read("atomos.project.yaml", &source)?;
     let read = project
         .machines
         .iter()
@@ -1053,6 +1063,86 @@ fn a_class_s_file_is_refused_a_card_s_hardware_address() {
         ),
     ])
     .expect("a slot");
+}
+
+#[test]
+fn a_project_s_test_is_its_machine_s_said_of_the_project_file() {
+    let machines = office_testing(
+        "tests:\n  - name: no-telnet\n    on: gw\n    port: tcp/23\n    from: lan\n    not: \
+         true\n",
+        &[
+            ("gw", ROUTER),
+            ("files", SERVER),
+            ("desk", DESK),
+            ("kiosk", KIOSK),
+        ],
+    )
+    .expect("the office assembles");
+    // The router's, asked as its own tests are; nobody else's.
+    let claim = atomos_config::expectations::derive(&machines[0])
+        .into_iter()
+        .find(|claim| claim.id == "tests:no-telnet")
+        .expect("the router's test");
+    assert_eq!(
+        (
+            claim.origin.file(),
+            claim.origin.field.as_str(),
+            claim.origin.line
+        ),
+        ("atomos.project.yaml: ".to_owned(), "tests.port", Some(26))
+    );
+    assert!(machines[1..].iter().all(|machine| machine.tests.is_empty()));
+}
+
+#[test]
+fn a_project_s_test_is_refused_of_the_project_file() {
+    let files = [
+        ("gw", ROUTER),
+        ("files", SERVER),
+        ("desk", DESK),
+        ("kiosk", KIOSK),
+    ];
+    let refused = |tests: &str| {
+        office_testing(tests, &files)
+            .expect_err("refused")
+            .to_string()
+    };
+    // Of no machine, of one the project does not have, asked from a machine.
+    let none = refused("tests:\n  - name: t\n    port: tcp/23\n    from: lan\n");
+    assert!(none.contains("a project's test of no machine"), "{none}");
+    let unknown = refused("tests:\n  - name: t\n    on: nas\n    port: tcp/23\n    from: lan\n");
+    assert!(
+        unknown.contains("a machine the project does not have"),
+        "{unknown}"
+    );
+    let from_a_machine =
+        refused("tests:\n  - name: t\n    on: files\n    port: tcp/22\n    from: desk\n");
+    assert!(
+        from_a_machine.contains("a test asked from a machine"),
+        "{from_a_machine}"
+    );
+    // What the machine refuses of it, it refuses at the project's line.
+    let elsewhere = refused("tests:\n  - name: t\n    on: gw\n    port: tcp/23\n    from: dmz\n");
+    assert!(
+        elsewhere.contains("atomos.project.yaml") && elsewhere.contains("dmz"),
+        "{elsewhere}"
+    );
+    // And a machine's own test names no machine.
+    let own = office(&[
+        (
+            "gw",
+            &format!("{ROUTER}tests:\n  - name: t\n    on: gw\n    file: /etc/hostname\n"),
+        ),
+        ("files", SERVER),
+        ("desk", DESK),
+        ("kiosk", KIOSK),
+    ])
+    .expect_err("refused")
+    .to_string();
+    assert!(
+        own.contains("a machine named in a machine's own test"),
+        "{own}"
+    );
 }
 
 #[test]

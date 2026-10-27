@@ -34,7 +34,7 @@ pub const STATUS: u16 = 200;
 const LONGEST: u32 = 600;
 
 /// One test.
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Test {
     /// What it is called: its claim is `tests:<name>`.
@@ -154,6 +154,10 @@ pub struct Test {
     /// A command's or a page's time limit: `30s`, `2m`.
     #[serde(default)]
     pub timeout: Option<Spanned<Duration>>,
+    /// In a project's tests, the machine of the project it is a test of
+    /// (round 15): never in a machine's own file, whose tests are its own.
+    #[serde(default)]
+    pub on: Option<Spanned<String>>,
 }
 
 /// What a test is, by the kind its entry writes.
@@ -235,6 +239,50 @@ impl Kind<'_> {
 }
 
 impl Test {
+    /// Where each thing it writes is written: what a project's test, handed
+    /// to its machine, is said of in the project file.
+    #[must_use]
+    pub fn spans(&self) -> Vec<Location> {
+        let texts = [
+            &self.file,
+            &self.directory,
+            &self.mount,
+            &self.unit,
+            &self.process,
+            &self.sysctl,
+            &self.kernel,
+            &self.user,
+            &self.port,
+            &self.route,
+            &self.ping,
+            &self.resolves,
+            &self.http,
+            &self.tls,
+            &self.ntp,
+            &self.dhcp,
+            &self.encrypted,
+            &self.audit,
+            &self.postgres,
+            &self.contains,
+            &self.value,
+            &self.database,
+            &self.from,
+            &self.network,
+            &self.address,
+            &self.on,
+        ];
+        let mut spans: Vec<Location> = std::iter::once(at(&self.name))
+            .chain(texts.into_iter().flatten().map(at))
+            .collect();
+        spans.extend(self.command.as_ref().map(at));
+        spans.extend(self.exposed.as_ref().map(at));
+        spans.extend(self.dnssec.as_ref().map(at));
+        spans.extend(self.status.as_ref().map(at));
+        spans.extend(self.not.as_ref().map(at));
+        spans.extend(self.timeout.as_ref().map(at));
+        spans
+    }
+
     /// Its kind, where it writes exactly one -- which the check holds it to.
     #[must_use]
     pub fn kind(&self) -> Option<Kind<'_>> {
@@ -360,6 +408,17 @@ fn one(path: &str, test: &Test) -> Result<(), ConfigError> {
         ));
     }
     beside(path, test)?;
+    if let Some(on) = &test.on {
+        return Err(invalid(
+            path,
+            at(on),
+            "tests.on",
+            "a machine named in a machine's own test",
+            "no `on`: a machine's tests are its own",
+            format!("{:?}", on.value),
+            "`on` says which machine a project's test is of, in the project file",
+        ));
+    }
     match test.kind() {
         Some(Kind::File(where_, _) | Kind::Directory(where_) | Kind::Mount(where_)) => {
             absolute(path, where_, field_of(test))

@@ -4325,6 +4325,8 @@ fn atomos_test_boots_a_project_s_machines_beside_each_other() {
         // And its name, which the router answers with that address, asked
         // on the desk of the router alone.
         ("networks:named/lan", 1),
+        // The project's own test of the router, asked from the network.
+        ("tests:no-telnet-on-lan", 1),
     ] {
         assert_eq!(
             said.matches(&format!("\u{2713} {claim} [")).count(),

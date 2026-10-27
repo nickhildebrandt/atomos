@@ -21,3 +21,12 @@ machines:
     instances: one
   - name: desk
     instances: one
+
+# A test of the project's, of the router, asked by the prober from the
+# network the two share: as the router's own would be, written once here.
+tests:
+  - name: no-telnet-on-lan
+    on: router
+    port: tcp/23
+    from: lan
+    not: true
