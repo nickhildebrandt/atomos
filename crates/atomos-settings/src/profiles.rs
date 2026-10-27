@@ -116,9 +116,40 @@ pub struct Tunnel {
     /// The vault entry its private key is: the profile leaves the key to the
     /// keyring, which answers with that entry.
     pub entry: String,
-    /// The devices that may join: each one's public key, and the address it
-    /// sends from.
-    pub peers: Vec<(String, String)>,
+    /// Who may join: each a device, or the other end of a link between
+    /// sites.
+    pub peers: Vec<Peer>,
+    /// For a link between sites (Q-274), the machine at its other end.
+    pub to: Option<String>,
+}
+
+/// One peer of a tunnel, as its profile names it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Peer {
+    /// Its public key, as `wg pubkey` prints it.
+    pub public: String,
+    /// What it may send from: a device's one address as a `/32`, a link's
+    /// other end every network it provides.
+    pub allowed: Vec<String>,
+    /// Where it is reached, `<host>:<port>`, where this machine is the one
+    /// that dials it.
+    pub endpoint: Option<String>,
+    /// Whether this machine keeps the way to it open, every 25 seconds:
+    /// where nothing reaches this machine but what it sends.
+    pub keepalive: bool,
+}
+
+impl Peer {
+    /// A device: its key, and the one address it sends from.
+    #[must_use]
+    pub fn device(public: &str, address: &str) -> Self {
+        Self {
+            public: public.to_owned(),
+            allowed: vec![format!("{address}/32")],
+            endpoint: None,
+            keepalive: false,
+        }
+    }
 }
 
 /// How a `PPPoE` session proves who it is, in the configuration's words.
@@ -696,14 +727,14 @@ fn secrets(machine: &str, declared: &[Declared]) -> Option<File> {
 /// and each peer let in with its own address alone.
 fn tunnelled(machine: &str, name: &str, tunnel: &Tunnel) -> File {
     let interface = &tunnel.interface;
-    let what = if *interface == name {
-        "network of its own"
-    } else {
-        "tunnel beside the wire, which its peers\n# join as its clients"
+    let what = match &tunnel.to {
+        Some(other) => format!("link between sites, to {other} (Q-274)"),
+        None if *interface == name => "network of its own (Q-132)".to_owned(),
+        None => "tunnel beside the wire, which its peers\n# join as its clients (Q-132)".to_owned(),
     };
     let mut contents = format!(
         "# Written by atomos for the network {name} of {machine}: a WireGuard\n\
-         # {what} (Q-132).\n\
+         # {what}.\n\
          [connection]\n\
          id={interface}\n\
          uuid={}\n\
@@ -716,11 +747,19 @@ fn tunnelled(machine: &str, name: &str, tunnel: &Tunnel) -> File {
         network_uuid(machine, interface),
         tunnel.port
     );
-    for (public, address) in &tunnel.peers {
+    for peer in &tunnel.peers {
         let _ = write!(
             contents,
-            "\n[wireguard-peer.{public}]\nallowed-ips={address}/32;\n"
+            "\n[wireguard-peer.{}]\nallowed-ips={};\n",
+            peer.public,
+            peer.allowed.join(";")
         );
+        if let Some(endpoint) = &peer.endpoint {
+            let _ = writeln!(contents, "endpoint={endpoint}");
+        }
+        if peer.keepalive {
+            let _ = writeln!(contents, "persistent-keepalive={KEEPALIVE}");
+        }
     }
     let _ = write!(
         contents,
@@ -733,6 +772,10 @@ fn tunnelled(machine: &str, name: &str, tunnel: &Tunnel) -> File {
         contents,
     }
 }
+
+/// How often a peer that nothing else reaches keeps the way to its other
+/// end open, in seconds: what `WireGuard` itself suggests behind a NAT.
+const KEEPALIVE: u16 = 25;
 
 /// The uuid of a network's profile.
 fn network_uuid(machine: &str, network: &str) -> String {

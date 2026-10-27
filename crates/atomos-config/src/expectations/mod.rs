@@ -28,6 +28,7 @@ mod firewall;
 mod hardening;
 mod journal;
 mod kiosk;
+mod links;
 mod manuals;
 mod memory;
 mod mounts;
@@ -1015,6 +1016,7 @@ pub fn derive(config: &Config) -> Vec<Expectation> {
     out.extend(apps::derive(config));
     out.extend(tests::derive(config));
     out.extend(asks::derive(config));
+    out.extend(links::derive(config));
     out.extend(sites::derive(config));
     out.extend(postgres::derive(config));
     out.extend(containers::derive(config));

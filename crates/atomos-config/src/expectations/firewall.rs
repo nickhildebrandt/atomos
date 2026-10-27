@@ -116,7 +116,7 @@ fn answering(config: &Config) -> Vec<Expectation> {
             let mut ports: Vec<Port> = openings
                 .iter()
                 .filter(|opening| &opening.from == name)
-                .filter(|opening| !matches!(opening.of, Of::WireGuard(_)))
+                .filter(|opening| !matches!(opening.of, Of::WireGuard(_) | Of::Link(_)))
                 .filter(|opening| caddy || !matches!(opening.of, Of::Site | Of::Acme))
                 .map(|opening| Port {
                     protocol: opening.protocol,

@@ -273,6 +273,48 @@ pub(crate) fn the_desk_testing(tests: &str) -> atomos_config::Config {
     office_testing(true, tests).swap_remove(2)
 }
 
+/// Berlin's router of a project of two sites linked by `WireGuard` (Q-274):
+/// it runs `lan-ber`, goes out by `uplink-ber` with an address its provider
+/// hands it, and dials Hamburg's router at its fixed address, `lan-ham`
+/// behind it.
+pub(crate) fn linked_router() -> atomos_config::Config {
+    use atomos_config::project;
+    let source = "name: office\nsites:\n  - name: berlin\n    timezone: Europe/Berlin\n\
+                  networks:\n  - name: uplink-ber\n    public: true\n  - name: uplink-ham\n    \
+                  public: true\n  - name: lan-ber\n    range: 192.168.10.0/24\n    vlan: 10\n  - \
+                  name: lan-ham\n    range: 192.168.20.0/24\n    vlan: 20\nmachines:\n  - name: \
+                  gw-berlin\n    instances: one\n  - name: gw-hamburg\n    instances: one\nlinks:\n  \
+                  - name: ber-ham\n    between: [gw-berlin, gw-hamburg]\n";
+    let router = |lan: &str, uplink: &str, address: &str| {
+        format!(
+            "networks:\n  - name: {lan}\n    role: provider\n  - name: {uplink}\n    role: \
+             consumer\n    address: {address}\ndns:\n  upstream: [9.9.9.9, \
+             149.112.112.112]\nvault:\n  unlock: passphrase\n"
+        )
+    };
+    let files = [
+        router("lan-ber", "uplink-ber", "dhcp"),
+        router("lan-ham", "uplink-ham", "198.51.100.20/24"),
+    ];
+    let office = project::read("atomos.project.yaml", source).expect("the project");
+    let read = office
+        .machines
+        .iter()
+        .zip(&files)
+        .map(|(entry, text)| {
+            let machine = project::machine(&entry.file(), text, entry).expect("read");
+            (entry, entry.file(), machine)
+        })
+        .collect();
+    let mut berlin = project::assemble_every(&office, "atomos.project.yaml", read)
+        .expect("assembled")
+        .swap_remove(0)
+        .2;
+    // As the build reads it, from where `atomos vault wireguard` wrote it.
+    berlin.links[0].peer.key = Some("AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=".to_owned());
+    berlin
+}
+
 /// The machines of [`router_of`]'s project, assembled: the router, `files`
 /// and `desk`.
 fn office(named: bool) -> Vec<atomos_config::Config> {

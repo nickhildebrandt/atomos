@@ -357,12 +357,12 @@ impl Room {
 }
 
 /// `wg show <device> <what>`.
-fn wg(device: &str, what: &str) -> Vec<String> {
+pub(super) fn wg(device: &str, what: &str) -> Vec<String> {
     ["wg", "show", device, what].map(str::to_owned).to_vec()
 }
 
 /// The tunnel's profile up again, as at boot: its key handed over by the
 /// keyring and every peer let in -- which mends whatever was taken from it.
-fn again(device: &str) -> String {
+pub(super) fn again(device: &str) -> String {
     format!("nmcli connection up {}", quoted(device))
 }

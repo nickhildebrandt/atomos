@@ -1830,6 +1830,39 @@ fn nftables_accepts_every_ruleset_this_module_writes() {
         "a container's port and a pod's forwarded, one from the internet",
         &forwarded_rules(),
     );
+    nftables_accepts(
+        "an end of a link between sites",
+        &rules(&base::built_assembled(base::linked_router()).image),
+    );
+}
+
+#[test]
+fn a_link_s_networks_cross_it_both_ways_and_its_other_end_asks_whether_it_carries() {
+    // Q-274: Berlin's router, an end of the link `ber-ham`, whose other end
+    // runs 192.168.20.0/24 at 192.168.20.1.
+    let written = rules(&base::built_assembled(base::linked_router()).image);
+    for line in [
+        // Its port, from its public network, counted as an access's is.
+        "iifname \"uplink-ber\" udp dport 51820 accept\t# WireGuard link ber-ham to gw-hamburg",
+        // Its network and the other site's, both ways, by address.
+        "iifname \"lan-ber\" oifname \"ber-ham\" ip daddr { 192.168.20.0/24 } accept",
+        "iifname \"ber-ham\" oifname \"lan-ber\" ip saddr { 192.168.20.0/24 } accept",
+        // The other end's echo, from its address there to this end's alone.
+        "iifname \"ber-ham\" ip saddr 192.168.20.1 ip daddr 192.168.10.1 icmp type echo-request \
+         accept",
+        // The tunnel has this end's address on lan-ber: asked together.
+        "iifname != { \"lan-ber\", \"ber-ham\" } fib daddr . iif type != { local, broadcast, \
+         multicast } drop",
+        "iifname { \"lan-ber\", \"ber-ham\" } fib daddr type local ip daddr != 192.168.10.1 drop",
+    ] {
+        assert!(written.contains(line), "{line:?} in:\n{written}");
+    }
+    // Nothing of the link is masqueraded: the other site sees this one's
+    // addresses as they are.
+    assert!(
+        !written.contains("oifname \"ber-ham\" masquerade"),
+        "{written}"
+    );
 }
 
 /// That nftables, asked to check `written`, takes it.

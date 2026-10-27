@@ -45,8 +45,18 @@ its site: a tunnel of its own on each end, whose one peer is the other end
 the private halves into the project's vault as `wireguard_<link>_<end>`, of
 which each end's own vault holds its own, and the public halves beside the
 project as `wireguard-<link>-<end>.pub`, where the other end's build reads
-them. Read and derived so far; a build of a project with a link stops,
-saying its tunnel is not built yet.
+them. Each end's profile is its tunnel, `<link>`, at the end's own address
+on the first network it provides as a `/32`, its private key the keyring's;
+its one peer is the other end, let in from every network that end provides
+(`allowed-ips`), dialled at its `endpoint` -- its fixed public address, or the
+domain it keeps pointing at itself -- where it has one, and kept open every
+25 seconds by the end that has none. This module adds the tunnel's loose
+filtering, and `ping` from `iputils-ping`, which the claim that the link
+carries asks with; the firewall opens the link's port on the public network,
+lets the end's networks and the other site's cross both ways, and lets the
+other end ask whether the link carries -- an echo from its address there to
+this end's, and nothing else of the machine. A test of an end stops, saying
+so, until the project's test boots the other end beside it.
 
 ```text
 networks:
@@ -274,6 +284,21 @@ interface — the network's, or `<network>-wg` beside a wire:
 | `wireguard:answers_for_peers_alone/<network>` | L4 | Beside a wire, asked on it: the lowest address nobody the configuration knows holds — not the machine's, a peer's, a firewall client's or the pool's — is not answered by the machine |
 | `wireguard:joined/<network>/<name>` | L4 | For a device whose pair the build made, asked by [the prober](../planning/the-prober.md) as that device, from the internet, with the file the build handed it (Q-159): a handshake with the machine is made, afresh each time it is asked -- the machine took its key, and its file names the machine's. A handshake rather than an echo, which the firewall does not answer. Broken by taking the device off the machine's tunnel |
 | `wireguard:out/<network>/<name>` | L4 | For such a device that says `tunnel: full` (Q-197): the world answers through the tunnel, the machine its way out. Broken as above |
+
+**A link's claims**, on each end, of the line in the project file that
+declares it (Q-274) -- asked of two tunnels set up as the ends' profiles set
+them, each in a network namespace of its own with the internet between
+them, broken and mended, by
+`a_link_s_claims_hold_of_two_tunnels_as_its_ends_are_and_fail_when_broken`:
+
+| Claim | Level | What is asked |
+| --- | --- | --- |
+| `links:listens/<link>` | L3 | `wg show <link> listen-port` is the link's port |
+| `links:keyed/<link>` | L3 | The tunnel holds a key -- which only the keyring can have handed NetworkManager |
+| `links:peer/<link>` | L2 | `wg show <link> allowed-ips` lets the other end's key in from each network it provides |
+| `links:routed/<link>` | L2 | `ip route get` the other end's address leaves through the tunnel |
+| `links:loose/<link>` | L2 | `/proc/sys/net/ipv4/conf/<link>/rp_filter` is 2 |
+| `links:carries/<link>` | L4 | The other end answers an echo through the tunnel, from this end's address there to its own: the tunnel carries both ways. Broken by dropping what leaves through the tunnel |
 
 **Where they stand today.** The QEMU acceptance test that boots a vaulted
 machine (`a_virtual_machine_opens_its_vault_from_its_hypervisor`) makes the

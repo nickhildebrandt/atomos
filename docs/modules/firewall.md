@@ -200,13 +200,17 @@ The baseline, and why each line is in it:
 | `ct state invalid drop` | A packet that belongs to no conversation and claims to belong to one |
 | `iif lo accept` | The machine talking to itself, which is most of what a service does |
 | `ip saddr 127.0.0.0/8 drop`, after it | The loopback's addresses come from the loopback and from nowhere else — CIS's anti-spoofing rule. Linux drops such a packet by itself only while nothing has set `route_localnet`, as kube-proxy once did (CVE-2020-8558) |
-| No ICMP rule | ICMP from outside is not accepted. What an existing conversation needs — a fragmentation notice — is already `related`, which is why this is an absence rather than a rule |
+| No ICMP rule | ICMP from outside is not accepted. What an existing conversation needs — a fragmentation notice — is already `related`, which is why this is an absence rather than a rule. One exception, on an end of a project's link between sites (Q-274): the other end's echo through the link, from its address there to this end's, which is how either asks whether the link carries |
+| A link between sites | Its port on the public network, as an access's; between each network the end provides and the link, what is addressed to the other site's networks out, and what comes from them in -- nothing is translated on the way, so each site sees the other's addresses; the link's tunnel asked together with the network whose address it has, as a tunnel beside a wire is |
 
 And what the rest of the ruleset holds to:
 
-- **No rule names an address of this machine.** A rule that named its public
-  address would be stale the moment the address moved. Rules name interfaces;
-  only a client's address — the operator's own — is written down.
+- **No rule names a public address of this machine.** A rule that named one
+  would be stale the moment the address moved. Rules name interfaces; a
+  client's address — the operator's own — is written down, and so is the
+  fixed address a network has on this machine where a tunnel shares it -- one
+  beside the network's wire, or a link between sites, whose other end's echo
+  is let in from its address there to this end's.
 - **A route carries TCP and UDP, and nothing else.** With no ports named it is
   `meta l4proto { tcp, udp }`; there is no field for another protocol.
 - **A group is a named set**, so a rule reads `ip saddr @group.printers` rather than a

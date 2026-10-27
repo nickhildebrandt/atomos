@@ -31,6 +31,8 @@ pub enum Of {
     Ssh,
     /// A `WireGuard` access, by the network it makes.
     WireGuard(String),
+    /// A link between sites, by its name (Q-274).
+    Link(String),
 }
 
 /// One port, on one network, for one reason.
@@ -209,6 +211,17 @@ pub fn openings(config: &Config) -> Vec<Opening> {
                 port: access.port_or_default(),
                 because: format!("WireGuard into {}", access.network.value),
                 of: Of::WireGuard(access.network.value.clone()),
+            });
+        }
+        // And each link's, which its other end reaches it on -- or answers
+        // on, where this end is the one that dials (Q-274).
+        for link in &config.links {
+            out.push(Opening {
+                from: public.name.value.clone(),
+                protocol: Protocol::Udp,
+                port: link.port,
+                because: format!("WireGuard link {} to {}", link.name, link.peer.name),
+                of: Of::Link(link.name.clone()),
             });
         }
     }

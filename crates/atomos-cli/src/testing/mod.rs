@@ -625,6 +625,33 @@ fn testable<'a>(placed: Option<&'a Path>, missing: &[String]) -> Result<&'a Path
 /// in `run`, which is removed when every claim held. What is tested is called
 /// `display`: the image, or the configuration it was built from. Asked to,
 /// it is booted once more to break every claim that held (Q-239).
+/// Whether the image can be tested as asked. One made for a test already is
+/// booted as it is, and so cannot be made into one that breaks what it
+/// claims. And an end of a link between sites claims the link carries, which
+/// only the other end booted beside it answers (Q-274): the project's test of
+/// a link is the next step of building one.
+fn can_be_tested(display: &str, carried: &Carried, breaking: bool) -> Result<()> {
+    if breaking && carried.fitted {
+        bail!(
+            "{display} is an image made for a test already, which is booted as it is: --break \
+             makes an image that breaks what it claims from one as it ships"
+        );
+    }
+    if let Some(link) = carried
+        .claims
+        .lines()
+        .find_map(|line| line.strip_prefix("links:carries/"))
+        .and_then(|rest| rest.split('\t').next())
+    {
+        bail!(
+            "{display} is an end of the link {link:?}, whose other end a test does not boot \
+             beside it yet (docs/planning/projects.md#how-a-link-is-built-in-order): the \
+             image is built, and its test comes with the project's test of a link"
+        );
+    }
+    Ok(())
+}
+
 fn tested(
     (path, display): (&Path, &str),
     carried: &Carried,
@@ -635,12 +662,7 @@ fn tested(
 ) -> Result<()> {
     let started = std::time::Instant::now();
     let display = display.to_owned();
-    if asked.breaking && carried.fitted {
-        bail!(
-            "{display} is an image made for a test already, which is booted as it is: --break \
-             makes an image that breaks what it claims from one as it ships"
-        );
-    }
+    can_be_tested(&display, carried, asked.breaking)?;
     let root = crate::cache_root(asked.building.cache)?;
     let testd = crate::shipped_program(asked.testd, crate::TESTD)?;
     let disturbing = Disturbance::chosen(asked.left_out, carried.world_beside(asked.neighbours));

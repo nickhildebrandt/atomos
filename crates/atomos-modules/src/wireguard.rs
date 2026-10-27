@@ -28,6 +28,9 @@
 //!   answers for it -- the peer's route leads through the tunnel, so the
 //!   kernel answers for that address and no other on the network.
 //!
+//! A link between sites (Q-274) is one more tunnel: its own interface, named
+//! by the link, filtered as loosely, its peer the other end.
+//!
 //! Written for each interface by name, so that systemd applies the lines as
 //! the interface appears.
 
@@ -45,6 +48,10 @@ pub const ID: &str = "wireguard";
 
 /// What shows the kernel's `WireGuard` state.
 const TOOLS: &str = "wireguard-tools";
+
+/// What asks a link's other end whether the link carries (Q-274), on an end
+/// of one.
+const PING: &str = "iputils-ping";
 
 /// Where the loose filtering is written: beside the hardening's own, read
 /// after it is applied to every interface that exists and again for each one
@@ -73,13 +80,18 @@ impl Module for WireGuard {
     }
 
     fn steps(&self, config: &Config, _generated: &Generated) -> Result<Vec<Step>, Error> {
-        let Some(first) = config.wireguard.first() else {
-            return Ok(Vec::new());
+        // Declared by the first access, or else by the first link between
+        // sites (Q-274), whose tunnel is one more.
+        let declared = match (config.wireguard.first(), config.links.first()) {
+            (Some(first), _) => ("wireguard", at(&first.network)),
+            (None, Some(link)) => ("links", link.entered),
+            (None, None) => return Ok(Vec::new()),
         };
         let tunnels: Vec<String> = config
             .wireguard
             .iter()
             .map(|access| config.tunnel_of(access))
+            .chain(config.links.iter().map(|link| link.name.clone()))
             .collect();
         let proxied: Vec<&str> = config
             .networks
@@ -87,15 +99,17 @@ impl Module for WireGuard {
             .filter(|network| config.beside(network).is_some())
             .map(|network| network.name.value.as_str())
             .collect();
+        let packages = packages(!config.links.is_empty());
         Ok(vec![
             apt::installing(
                 Step::new(
                     ID,
                     format!("Configure WireGuard: {}", accesses(config).join(", ")),
                 ),
-                [TOOLS],
+                packages.clone(),
             )
-            .declared("wireguard", at(&first.network))
+            .with("packages", packages.join(" "))
+            .declared(declared.0, declared.1)
             .writes(Place::path(SYSCTL))
             .with("tunnels", tunnels.join(" "))
             .with("proxied", proxied.join(" ")),
@@ -118,10 +132,14 @@ impl Module for WireGuard {
             .inputs
             .get("proxied")
             .ok_or_else(|| missing("wires to answer on"))?;
+        let packages = step
+            .inputs
+            .get("packages")
+            .ok_or_else(|| missing("packages"))?;
         apt::install(
             build,
             &Request {
-                packages: vec![TOOLS.to_owned()],
+                packages: packages.split_whitespace().map(str::to_owned).collect(),
             },
         )?;
         systemfile::install(
@@ -137,7 +155,17 @@ impl Module for WireGuard {
     }
 }
 
-/// Each access as the build log says it: the network it joins, and its port.
+/// What is installed: `wg`, and `ping` where the machine is an end of a link.
+fn packages(linked: bool) -> Vec<&'static str> {
+    if linked {
+        vec![TOOLS, PING]
+    } else {
+        vec![TOOLS]
+    }
+}
+
+/// Each access as the build log says it: the network it joins, and its port
+/// -- and each link, the machine at its other end.
 fn accesses(config: &Config) -> Vec<String> {
     config
         .wireguard
@@ -149,6 +177,12 @@ fn accesses(config: &Config) -> Vec<String> {
                 access.port_or_default()
             )
         })
+        .chain(config.links.iter().map(|link| {
+            format!(
+                "the link {} to {} on port {}",
+                link.name, link.peer.name, link.port
+            )
+        }))
         .collect()
 }
 

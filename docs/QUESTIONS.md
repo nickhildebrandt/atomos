@@ -466,7 +466,10 @@ a. **A tunnel of its own on each end, named by the link**: `links:
    behind somebody else's NAT does. Neither reachable is refused at the
    link. What crosses: every network each end provides, both ways, as
    routes `<network> -> <link>` and `<link> -> <network>` of that end's
-   firewall; `networks:` narrows it later.
+   firewall; `networks:` narrows it later. And one thing of the machine
+   itself: each end answers the other's echo through the link, from its
+   address there alone -- which no firewall rule allowed before, and which
+   is the one way either end can ask whether the link carries both ways.
 b. **The same, without a name**: the link named after its ends,
    `<a>-<b>`, which a machine's name of up to 32 characters does not fit
    in an interface's fifteen.

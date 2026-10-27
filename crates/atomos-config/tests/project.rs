@@ -1406,6 +1406,7 @@ fn each_end_of_a_link_carries_its_half_and_the_other_end_is_its_peer() {
             keepalive: true,
             peer: LinkPeer {
                 name: "gw-hamburg".to_owned(),
+                address: "192.168.20.1".to_owned(),
                 endpoint: Some("198.51.100.20:51820".to_owned()),
                 carries: vec!["192.168.20.0/24".to_owned()],
                 key: None,
@@ -1430,6 +1431,74 @@ fn each_end_of_a_link_carries_its_half_and_the_other_end_is_its_peer() {
         )
     );
     assert!(machines[2].links.is_empty(), "the desk is no end");
+}
+
+#[test]
+fn each_end_of_a_link_claims_its_tunnel_and_that_it_carries_the_other_site() {
+    use atomos_config::expectations::Check;
+
+    let machines = two_sites(
+        LINKED,
+        &router("lan-ber", "uplink-ber", "dhcp"),
+        &router("lan-ham", "uplink-ham", "198.51.100.20/24"),
+    )
+    .expect("the sites assemble");
+    let claims = atomos_config::expectations::derive(&machines[0]);
+    let ids: Vec<&str> = claims
+        .iter()
+        .filter(|claim| claim.id.starts_with("links:"))
+        .map(|claim| claim.id.as_str())
+        .collect();
+    assert_eq!(
+        ids,
+        [
+            "links:listens/ber-ham",
+            "links:keyed/ber-ham",
+            "links:peer/ber-ham",
+            "links:routed/ber-ham",
+            "links:loose/ber-ham",
+            "links:carries/ber-ham",
+        ]
+    );
+    let carries = claims
+        .iter()
+        .find(|claim| claim.id == "links:carries/ber-ham")
+        .expect("the claim");
+    // From this end's address there to the other end's, said of the link's
+    // line in the project file.
+    assert_eq!(
+        carries.check,
+        Check::CommandSucceeds {
+            argv: [
+                "ping",
+                "-c",
+                "1",
+                "-W",
+                "3",
+                "-I",
+                "192.168.10.1",
+                "192.168.20.1"
+            ]
+            .map(str::to_owned)
+            .to_vec()
+        }
+    );
+    assert_eq!(
+        (
+            carries.origin.file(),
+            carries.origin.field.as_str(),
+            carries.origin.line
+        ),
+        ("atomos.project.yaml: ".to_owned(), "links.name", Some(30))
+    );
+    // And the key the end's vault is to hold, of the same line.
+    assert!(
+        claims
+            .iter()
+            .any(|claim| claim.id == "vault:holds/wireguard_ber-ham_gw-berlin"),
+        "{:?}",
+        claims.iter().map(|claim| &claim.id).collect::<Vec<_>>()
+    );
 }
 
 #[test]

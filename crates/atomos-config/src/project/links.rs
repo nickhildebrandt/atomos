@@ -68,6 +68,9 @@ pub struct LinkEnd {
 pub struct LinkPeer {
     /// Its machine's name.
     pub name: String,
+    /// Its address on the tunnel, with no prefix: what it asks this end
+    /// from, and is asked at.
+    pub address: String,
     /// Where it is reached, `<host>:<port>`, where it is: its fixed public
     /// address, or the domain it keeps pointing at itself.
     pub endpoint: Option<String>,
@@ -255,6 +258,7 @@ pub(super) fn of(project: &Project, entry: &Entry) -> Vec<LinkEnd> {
                 keepalive: false,
                 peer: LinkPeer {
                     name: other.value.clone(),
+                    address: String::new(),
                     endpoint: None,
                     carries: Vec::new(),
                     key: None,
@@ -405,6 +409,11 @@ fn half(
         keepalive: false,
         peer: LinkPeer {
             name: far.name.value.clone(),
+            address: provided(far)
+                .first()
+                .and_then(|(_, address)| address.split('/').next())
+                .unwrap_or_default()
+                .to_owned(),
             endpoint: reached(far).map(|host| format!("{host}:{port}")),
             carries: provided(far)
                 .iter()

@@ -19,7 +19,7 @@ use atomos_config::Config;
 use atomos_config::error::{Anchor, ConfigError, Contradiction, Location};
 use atomos_config::machine::{Bonded, Machine, Profile};
 use atomos_config::schema::{Role, at};
-use atomos_settings::{Address, Bond, Declared, Mode, Settings, Tunnel, Wiring, Wlan};
+use atomos_settings::{Address, Bond, Declared, Mode, Peer, Settings, Tunnel, Wiring, Wlan};
 
 /// The settings an image is built with: what the configuration binds itself,
 /// what the settings file binds, or both -- or nothing, when neither binds
@@ -402,7 +402,35 @@ fn declared(config: &Config) -> Vec<Declared> {
             }),
             joined: beside(config, network),
         })
+        .chain(config.links.iter().map(linked))
         .collect()
+}
+
+/// A link between sites, as the profiles need it (Q-274): a tunnel of its
+/// own, named by the link, whose one peer is the other end -- by the public
+/// half the build read of it, the networks it provides, and where it is
+/// reached where this end dials it.
+fn linked(link: &atomos_config::project::LinkEnd) -> Declared {
+    Declared {
+        name: link.name.clone(),
+        address: Address::Tunnel(Tunnel {
+            interface: link.name.clone(),
+            address: link.address.clone(),
+            port: link.port,
+            entry: link.entry.clone(),
+            peers: vec![Peer {
+                public: link.peer.key.clone().unwrap_or_default(),
+                allowed: link.peer.carries.clone(),
+                endpoint: link.peer.endpoint.clone(),
+                keepalive: link.keepalive,
+            }],
+            to: Some(link.peer.name.clone()),
+        }),
+        vlan: None,
+        public: false,
+        wlan: None,
+        joined: None,
+    }
 }
 
 /// A `WireGuard` network of its own, as the profiles need it: the access that
@@ -449,8 +477,9 @@ fn access(
             .peers
             .value
             .iter()
-            .map(|peer| (peer.public_key().to_owned(), peer.address.value.clone()))
+            .map(|peer| Peer::device(peer.public_key(), &peer.address.value))
             .collect(),
+        to: None,
     })
 }
 
@@ -532,7 +561,7 @@ pub(crate) fn check(path: &std::path::Path, output: &atomos_output::Output) -> R
 
 #[cfg(test)]
 mod tests {
-    use atomos_settings::{Address, Mode, Settings, Tunnel, Wlan};
+    use atomos_settings::{Address, Mode, Peer, Settings, Tunnel, Wlan};
 
     use super::{bind, declared, every_network_is_bound, settings_for};
 
@@ -796,10 +825,11 @@ mod tests {
                 address: "10.99.0.1/24".to_owned(),
                 port: 51_821,
                 entry: "wireguard_vpn".to_owned(),
-                peers: vec![(
-                    "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=".to_owned(),
-                    "10.99.0.2".to_owned(),
+                peers: vec![Peer::device(
+                    "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=",
+                    "10.99.0.2",
                 )],
+                to: None,
             })
         );
         // Bound with only the uplink in the settings, the tunnel's profile is
@@ -848,10 +878,11 @@ mod tests {
                 address: "192.168.10.1/32".to_owned(),
                 port: 51_820,
                 entry: "wireguard_lan".to_owned(),
-                peers: vec![(
-                    "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=".to_owned(),
-                    "192.168.10.201".to_owned(),
+                peers: vec![Peer::device(
+                    "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=",
+                    "192.168.10.201",
                 )],
+                to: None,
             })
         );
     }

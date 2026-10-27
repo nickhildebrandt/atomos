@@ -353,9 +353,7 @@ dialled there, and the other dials it and keeps the way open.
    the other's public half, its endpoint where it has one, the networks it
    provides as what it may send from, a keepalive where it is the one that
    dials. What the end's networks send to the link, and what comes back,
-   let through its firewall. The pairs, by `atomos vault wireguard`. Until
-   the next steps are built, a build of a project with a link stops,
-   saying so, rather than make an image without the tunnel.
+   let through its firewall. The pairs, by `atomos vault wireguard`.
 3. **The profile and the keyring**: the tunnel's NetworkManager profile
    with the peer's endpoint, its networks and its keepalive; its private
    key the keyring's, as an access's is.
@@ -368,13 +366,16 @@ dialled there, and the other dials it and keeps the way open.
    public networks it stands on, as two providers' networks are joined by
    the internet -- and the claims of both asked.
 
-Built: steps 1 and 2 of the configuration's side
-(`crates/atomos-config/src/project/links.rs`): `links` read and refused at
-its lines, and each end told its half -- its tunnel, its address on it, the
-vault entry its key is, the networks of its own that cross, and its peer:
-the other end's networks, where it is reached, and whether this end keeps
-the way open. A build of a project with a link stops, naming the link, until
-the tunnel, its firewall rules and its claims are built.
+Built: steps 1 to 4 (`crates/atomos-config/src/project/links.rs`): `links`
+read and refused at its lines, and each end told its half -- its tunnel, its
+address on it, the vault entry its key is, the networks of its own that
+cross, and its peer: the other end's networks, where it is reached, and
+whether this end keeps the way open; the keys by `atomos vault wireguard`;
+the tunnel's profile and its key the keyring's; the firewall's port, the
+crossing both ways and the other end's echo; and the claims, asked of two
+tunnels in network namespaces by an oracle
+([wireguard](../modules/wireguard.md#tests)). A test of an end stops, saying
+so, until step 5 boots the other end beside it.
 
 ## Building a project
 

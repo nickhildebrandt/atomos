@@ -2145,6 +2145,9 @@ stage_mechanism() {
         # And the project's tests a machine asks of another -- a port, the
         # site's certificate and page, names -- each broken and mended.
         "atomos-modules:/usr/sbin/dnsmasq /usr/sbin/nft openssl getent ip unshare:a_machine_asks_another_of_its_project"
+        # And a link between sites, its claims asked of two tunnels as its
+        # ends set them up, the internet between them, broken and mended.
+        "atomos-modules:wg ip ping /usr/sbin/nft nsenter unshare:a_link_s_claims_hold"
         # What a machine's vault holds, asked as its claims ask it of a vault
         # this build's own code wrote, broken and mended (round 15).
         "atomos-cli:grep sed cut tr:the_claims_of_what_a_machine_s_vault_holds"

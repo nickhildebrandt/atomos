@@ -551,6 +551,60 @@ pub(crate) fn trusting(config: &mut atomos_config::Config, keys: &[&Path]) -> Re
     Ok(())
 }
 
+/// Each link's other end's public half, which `atomos vault wireguard` wrote
+/// beside the project (Q-274), read from the first of `keys` that has it.
+///
+/// # Errors
+///
+/// A link whose other end's public half is in none of them, naming the
+/// command that makes it, or one that is no key.
+pub(crate) fn linking(
+    display: &str,
+    config: &mut atomos_config::Config,
+    keys: &[&Path],
+) -> Result<()> {
+    for link in &mut config.links {
+        let name = atomos_config::project::LinkEnd::public_file(&link.name, &link.peer.name);
+        let mut found = None;
+        for keys in keys {
+            let file = keys.join(&name);
+            match std::fs::read_to_string(&file) {
+                Ok(public) => {
+                    found = Some((file, public));
+                    break;
+                }
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+                Err(error) => {
+                    return Err(error).with_context(|| format!("reading {}", file.display()));
+                }
+            }
+        }
+        let Some((file, public)) = found else {
+            anyhow::bail!(
+                "{display}: the link {:?} names {}'s public key, and {name} is not where the \
+                 build looks for it ({}): `atomos vault wireguard <project> {}` makes both \
+                 ends' keys and writes it there",
+                link.name,
+                link.peer.name,
+                keys.iter()
+                    .map(|keys| keys.display().to_string())
+                    .collect::<Vec<_>>()
+                    .join(", "),
+                link.name
+            );
+        };
+        let public = public.trim();
+        anyhow::ensure!(
+            atomos_config::schema::wireguard::public_key(public),
+            "{} is not the one public key `atomos vault wireguard` writes: take it away and \
+             make the link's keys again",
+            file.display()
+        );
+        link.peer.key = Some(public.to_owned());
+    }
+    Ok(())
+}
+
 /// A settings file, read and checked: where a refusal is, the way every other
 /// error says it -- file, line and column (§6).
 pub(crate) fn settings_read(path: &Path) -> Result<atomos_settings::Settings> {

@@ -28,7 +28,7 @@
 //! | `ct state invalid drop` | A packet that belongs to no conversation and claims to belong to one |
 //! | `iif lo accept` | The machine talking to itself, which is most of what a service does |
 //! | `ip saddr 127.0.0.0/8 drop`, after it | The loopback's addresses from anywhere else: CIS's anti-spoofing rule, which holds whatever sets `route_localnet` |
-//! | *no ICMP rule* | ICMP from outside is not accepted. What an existing conversation needs — a fragmentation notice — is already covered by `related`, which is why this is an absence rather than a rule |
+//! | *no ICMP rule* | ICMP from outside is not accepted. What an existing conversation needs — a fragmentation notice — is already covered by `related`, which is why this is an absence rather than a rule. On an end of a link between sites, the other end's echo through it alone (Q-274) |
 //!
 //! ## What crosses between networks
 //!
@@ -713,13 +713,19 @@ fn flood(opening: &atomos_config::openings::Opening) -> Flood {
             WIREGUARD_RATE,
             "flows started from one address",
         ),
+        Of::Link(link) => (
+            format!("link.{link}"),
+            Who::Address,
+            WIREGUARD_RATE,
+            "flows started from one address",
+        ),
     };
     Flood {
         set,
         by,
         rate,
         counting: match opening.of {
-            Of::WireGuard(_) => Counting::NewConnection,
+            Of::WireGuard(_) | Of::Link(_) => Counting::NewConnection,
             _ => counting,
         },
         because,
@@ -789,9 +795,20 @@ fn counted(count: usize, what: &str) -> String {
     }
 }
 
-/// The openings as they appear in the ruleset.
+/// The openings as they appear in the ruleset -- and, over each link between
+/// sites, the one thing its other end may ask this machine itself: whether
+/// the link carries, an echo from its address there to this end's (Q-274).
 fn written(config: &Config, openings: &[Opening]) -> String {
     let mut out = String::new();
+    for link in &config.links {
+        let own = link.address.split('/').next().unwrap_or(&link.address);
+        let _ = writeln!(
+            out,
+            "\n\t\t# The link {} to {}: whether it carries, asked by its other end.\n\
+             \t\tiifname \"{}\" ip saddr {} ip daddr {own} icmp type echo-request accept",
+            link.name, link.peer.name, link.name, link.peer.address
+        );
+    }
     let mut network = "";
 
     for opening in openings {
@@ -835,28 +852,47 @@ struct Device {
 /// asked together: a packet for any address of this machine's but the
 /// network's is dropped. Broadcast stays on both, as everywhere.
 fn arrival(config: &Config) -> String {
-    let joined: Vec<(&str, String, &str)> = config
+    let joined: Vec<(&str, String, &str, String)> = config
         .networks
         .iter()
         .filter_map(|network| {
             let tunnel = config.beside(network)?;
             let address = network.address.value.split('/').next()?;
-            Some((network.name.value.as_str(), tunnel, address))
+            let why = format!(
+                "{} and the WireGuard tunnel beside its wire are one network.",
+                network.name.value
+            );
+            Some((network.name.value.as_str(), tunnel, address, why))
         })
+        // A link's tunnel has its end's address on the first network it
+        // provides (Q-274): the two are asked together as well.
+        .chain(config.links.iter().filter_map(|link| {
+            let wire = link.sends.first()?;
+            let address = link.address.split('/').next()?;
+            let why = format!(
+                "{wire} and the link {} have this machine's address on {wire} alike.",
+                link.name
+            );
+            Some((wire.as_str(), link.name.clone(), address, why))
+        }))
         .collect();
     let every = "fib daddr . iif type != { local, broadcast, multicast } drop";
     if joined.is_empty() {
         return format!("\t\t{every}\n");
     }
-    let named: Vec<String> = joined
-        .iter()
-        .flat_map(|(wire, tunnel, _)| [format!("\"{wire}\""), format!("\"{tunnel}\"")])
-        .collect();
+    let mut named: Vec<String> = Vec::new();
+    for (wire, tunnel, ..) in &joined {
+        for name in [format!("\"{wire}\""), format!("\"{tunnel}\"")] {
+            if !named.contains(&name) {
+                named.push(name);
+            }
+        }
+    }
     let mut out = format!("\t\tiifname != {{ {} }} {every}\n", named.join(", "));
-    for (wire, tunnel, address) in joined {
+    for (wire, tunnel, address, why) in joined {
         let _ = writeln!(
             out,
-            "\t\t# {wire} and the WireGuard tunnel beside its wire are one network.\n\
+            "\t\t# {why}\n\
              \t\tiifname {{ \"{wire}\", \"{tunnel}\" }} fib daddr type local ip daddr != {address} drop"
         );
     }
@@ -1488,6 +1524,26 @@ fn forwarding(config: &Config) -> String {
                     );
                 }
             }
+        }
+    }
+
+    // Each link between sites (Q-274): what this end's networks send to the
+    // other site's, and what the other site's send to them -- by address,
+    // as the tunnel lets in nothing else from the other end.
+    for link in &config.links {
+        let theirs = link.peer.carries.join(", ");
+        let _ = writeln!(
+            out,
+            "\n\t\t# The link {} to {}: its networks and these, both ways.",
+            link.name, link.peer.name
+        );
+        for own in &link.sends {
+            let _ = writeln!(
+                out,
+                "\t\tiifname \"{own}\" oifname \"{}\" ip daddr {{ {theirs} }} accept\n\
+                 \t\tiifname \"{}\" oifname \"{own}\" ip saddr {{ {theirs} }} accept",
+                link.name, link.name
+            );
         }
     }
 

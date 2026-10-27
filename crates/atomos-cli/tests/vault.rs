@@ -1084,9 +1084,6 @@ fn a_link_s_two_keys_are_made_into_the_project_s_vault_one_for_each_end() {
     // Once: each end's peer trusts its key.
     let (ok, again) = run(&at, &["--yes", "vault", "wireguard", "ber-ham"], &[PHRASE]);
     assert!(!ok && again.contains("has a key already"), "{again}");
-    // And a build stops, saying the link's tunnel is not built yet.
-    let (ok, said) = run(&at, &["--yes", "build", "gw-berlin"], &[PHRASE]);
-    assert!(!ok && said.contains("not built yet"), "{said}");
 }
 
 #[test]

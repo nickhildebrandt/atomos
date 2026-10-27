@@ -135,3 +135,168 @@ fn a_step_that_does_not_say_its_tunnels_is_refused() {
     };
     assert!(error.to_string().contains("no tunnels"), "{error}");
 }
+
+/// What `wg genkey` and `wg pubkey` make: a private half and its public one.
+fn pair() -> (String, String) {
+    let made = std::process::Command::new("wg")
+        .arg("genkey")
+        .output()
+        .expect("wg runs");
+    let private = String::from_utf8(made.stdout)
+        .expect("a key")
+        .trim()
+        .to_owned();
+    let mut public = std::process::Command::new("wg")
+        .arg("pubkey")
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .spawn()
+        .expect("wg runs");
+    std::io::Write::write_all(
+        &mut public.stdin.take().expect("its input"),
+        private.as_bytes(),
+    )
+    .expect("written");
+    let public = public.wait_with_output().expect("it answers");
+    let public = String::from_utf8(public.stdout)
+        .expect("a key")
+        .trim()
+        .to_owned();
+    (private, public)
+}
+
+#[test]
+#[ignore = "an oracle: needs wg, ip, ping, nft, nsenter and unshare, and the mechanism stage runs it"]
+fn a_link_s_claims_hold_of_two_tunnels_as_its_ends_are_and_fail_when_broken() {
+    use atomos_config::expectations::derive;
+    use std::fmt::Write as _;
+
+    // Q-274: Berlin's end and Hamburg's, each a namespace of its own, the
+    // internet a pair of cables between them; each end's tunnel set up as
+    // its profile has NetworkManager set it up, with the keys `wg` made.
+    let (berlin, hamburg) = (pair(), pair());
+    let mut config = base::linked_router();
+    config.links[0].peer.key = Some(hamburg.1.clone());
+    let claims: Vec<_> = derive(&config)
+        .into_iter()
+        .filter(|claim| claim.id.starts_with("links:"))
+        .collect();
+    assert_eq!(claims.len(), 6, "{claims:?}");
+    let berlin_up = end(
+        "192.168.10",
+        "192.168.20",
+        &format!(
+            "{} allowed-ips 192.168.20.0/24 endpoint 198.51.100.20:51820 persistent-keepalive 25",
+            hamburg.1
+        ),
+    );
+    let hamburg_up = end(
+        "192.168.20",
+        "192.168.10",
+        &format!("{} allowed-ips 192.168.10.0/24", berlin.1),
+    )
+    .replace("/run/key", "/run/hamburg.key");
+    let mut asked = String::new();
+    for claim in &claims {
+        // NetworkManager brings a tunnel up again; here, the setup does.
+        let _ = write!(asked, "{}", held_broken_mended(claim, &berlin_up));
+    }
+    let script = format!(
+        "PATH=/usr/sbin:/usr/bin:/sbin:/bin\n\
+         mount -t tmpfs tmpfs /run && ip link set lo up && \
+         printf '%s\\n' '{}' > /run/key && \
+         {{ unshare --net sleep 600 & }} && sleep 0.5 && there=$! && \
+         ip link add up-ber type veth peer name up-ham && ip link set up-ham netns $there && \
+         ip address add 198.51.100.10/24 dev up-ber && ip link set up-ber up && \
+         nsenter -t $there -n sh -c \"ip link set lo up && ip address add 198.51.100.20/24 dev \
+         up-ham && ip link set up-ham up && printf '%s\\n' '{}' > /run/hamburg.key && \
+         {hamburg_up}\" && {berlin_up} && sleep 2\n{asked}",
+        berlin.0, hamburg.0,
+    );
+    let out = std::process::Command::new("unshare")
+        .args([
+            "--user",
+            "--map-root-user",
+            "--mount",
+            "--net",
+            "--pid",
+            "--fork",
+            "--kill-child",
+            "--mount-proc",
+            "sh",
+            "-c",
+            &script,
+        ])
+        .output()
+        .expect("unshare runs");
+    let said = String::from_utf8_lossy(&out.stdout);
+    let wrong: Vec<&str> = said
+        .lines()
+        .filter(|line| line.ends_with("=held") == line.contains(" broken="))
+        .collect();
+    assert!(
+        wrong.is_empty() && said.lines().count() == 18,
+        "{said}{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+}
+
+/// One end of the link `ber-ham` set up as its profile has NetworkManager
+/// set it up: its network, `<own>.0/24`, at `.1`; its tunnel at that
+/// address alone, its peer `peer` -- the key and what `wg set` says of it --
+/// and the other site, `<theirs>.0/24`, routed through it.
+fn end(own: &str, theirs: &str, peer: &str) -> String {
+    format!(
+        "ip link add lan type dummy && ip address add {own}.1/24 dev lan && ip link set lan up && \
+         ip link add ber-ham type wireguard && \
+         wg set ber-ham listen-port 51820 private-key /run/key peer {peer} && \
+         ip address add {own}.1/32 dev ber-ham && ip link set ber-ham up && \
+         sysctl -q -w net.ipv4.conf.ber-ham.rp_filter=2 && \
+         ip route add {theirs}.0/24 dev ber-ham"
+    )
+}
+
+/// What a claim answers before it is broken, while it is, and once mended,
+/// a line each -- mended by `again` where NetworkManager would bring the
+/// tunnel up again, as nothing here runs it.
+fn held_broken_mended(claim: &atomos_config::expectations::Expectation, again: &str) -> String {
+    use atomos_config::expectations::{Breaker, Check};
+
+    let quoted = |argv: &[String]| {
+        argv.iter()
+            .map(|word| format!("'{}'", word.replace('\'', "'\\''")))
+            .collect::<Vec<_>>()
+            .join(" ")
+    };
+    let check = match &claim.check {
+        Check::CommandSucceeds { argv } => quoted(argv),
+        Check::CommandOutputContains { argv, needle } => format!(
+            "{} 2>/dev/null | grep -qF -- '{}'",
+            quoted(argv),
+            needle.trim_end_matches('\n').replace('\'', "'\\''")
+        ),
+        Check::FileEquals { path, content } => format!("[ \"$(cat {path})\" = '{content}' ]"),
+        other => panic!("{}: {other:?}", claim.id),
+    };
+    let Breaker::Commands { breaks, mends } = &claim.breaker else {
+        panic!("{}: {:?}", claim.id, claim.breaker);
+    };
+    let mends = if mends.starts_with("nmcli") {
+        format!("ip link del ber-ham; ip link del lan; {again}")
+    } else {
+        mends.clone()
+    };
+    let id = &claim.id;
+    let held = |status: &str| {
+        format!(
+            "if {check} >/dev/null 2>&1; then echo '{id} {status}=held'; else echo '{id} \
+             {status}=failed'; fi\n"
+        )
+    };
+    format!(
+        "{}{{ {breaks}; }} >/dev/null 2>&1\n{}{{ {mends}; }} >/dev/null 2>&1\n{}",
+        held("before"),
+        held("broken"),
+        held("mended")
+    )
+}

@@ -4,8 +4,8 @@
 //! declares, bound by what the settings say, and nothing else.
 
 use atomos_settings::{
-    Address, Authentication, Declared, File, Settings, Tunnel, Unbound, Wlan, port_of, profiles,
-    vlan_of,
+    Address, Authentication, Declared, File, Peer, Settings, Tunnel, Unbound, Wlan, port_of,
+    profiles, vlan_of,
 };
 
 /// Where the profiles go.
@@ -158,9 +158,10 @@ fn tunnelled() -> Vec<Declared> {
             port: 51821,
             entry: "wireguard_vpn".to_owned(),
             peers: vec![
-                (PHONE.to_owned(), "10.99.0.2".to_owned()),
-                (LAPTOP.to_owned(), "10.99.0.3".to_owned()),
+                Peer::device(PHONE, "10.99.0.2"),
+                Peer::device(LAPTOP, "10.99.0.3"),
             ],
+            to: None,
         }),
         vlan: None,
         public: false,
@@ -179,7 +180,36 @@ fn joined() -> Vec<Declared> {
         address: "192.168.10.1/32".to_owned(),
         port: 51820,
         entry: "wireguard_private".to_owned(),
-        peers: vec![(LAPTOP.to_owned(), "192.168.10.201".to_owned())],
+        peers: vec![Peer::device(LAPTOP, "192.168.10.201")],
+        to: None,
+    });
+    networks
+}
+
+/// The gateway as Berlin's end of a link between sites, `ber-ham` (Q-274):
+/// at its address on its network alone, the other end let in from the other
+/// site's networks, dialled at its fixed address, the way kept open.
+fn linked() -> Vec<Declared> {
+    let mut networks = declared();
+    networks.push(Declared {
+        name: "ber-ham".to_owned(),
+        address: Address::Tunnel(Tunnel {
+            interface: "ber-ham".to_owned(),
+            address: "192.168.10.1/32".to_owned(),
+            port: 51820,
+            entry: "wireguard_ber-ham_gw01".to_owned(),
+            peers: vec![Peer {
+                public: LAPTOP.to_owned(),
+                allowed: vec!["192.168.20.0/24".to_owned(), "192.168.30.0/24".to_owned()],
+                endpoint: Some("198.51.100.20:51820".to_owned()),
+                keepalive: true,
+            }],
+            to: Some("gw-hamburg".to_owned()),
+        }),
+        vlan: None,
+        public: false,
+        wlan: None,
+        joined: None,
     });
     networks
 }
@@ -773,6 +803,37 @@ fn a_wireguard_network_of_its_own_is_its_tunnel_and_on_no_socket() {
 }
 
 #[test]
+fn a_link_between_sites_is_a_tunnel_of_its_own_whose_peer_is_the_other_end() {
+    let files = profiles(&linked(), &settings("gw01")).expect("bound");
+    let tunnel = file(&files, &format!("{KEYFILES}/ber-ham.nmconnection"));
+    assert_eq!(tunnel.mode, 0o600);
+    for line in [
+        "a WireGuard\n# link between sites, to gw-hamburg (Q-274).\n",
+        "interface-name=ber-ham\n",
+        "[wireguard]\nlisten-port=51820\nprivate-key-flags=1\n",
+        &format!(
+            "[wireguard-peer.{LAPTOP}]\nallowed-ips=192.168.20.0/24;192.168.30.0/24;\n\
+             endpoint=198.51.100.20:51820\npersistent-keepalive=25\n"
+        ),
+        "[ipv4]\nmethod=manual\naddress1=192.168.10.1/32\n",
+    ] {
+        assert!(
+            tunnel.contents.contains(line),
+            "{line:?} in:\n{}",
+            tunnel.contents
+        );
+    }
+    let table = file(&files, "etc/atomos/secrets");
+    assert!(
+        table
+            .contents
+            .contains("\tber-ham\twireguard\tprivate-key\twireguard_ber-ham_gw01\n"),
+        "{}",
+        table.contents
+    );
+}
+
+#[test]
 fn a_network_with_a_wire_is_joined_by_a_tunnel_beside_it() {
     let files = profiles(&joined(), &settings("gw01")).expect("bound");
     // The wire's profile is as it was.
@@ -839,6 +900,7 @@ fn nmcli_reads_every_profile_as_written() {
     }
     files.extend(profiles(&tunnelled(), &settings("gw01")).expect("bound"));
     files.extend(profiles(&joined(), &settings("gw01")).expect("bound"));
+    files.extend(profiles(&linked(), &settings("gw01")).expect("bound"));
     for profile in files
         .iter()
         .filter(|file| file.path.ends_with(".nmconnection"))

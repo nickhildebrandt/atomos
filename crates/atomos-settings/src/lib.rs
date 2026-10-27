@@ -70,7 +70,8 @@ mod text;
 
 pub use check::{Error, Named};
 pub use profiles::{
-    Address, Authentication, Declared, File, Tunnel, Unbound, Wlan, port_of, profiles, vlan_of,
+    Address, Authentication, Declared, File, Peer, Tunnel, Unbound, Wlan, port_of, profiles,
+    vlan_of,
 };
 
 /// A settings file refused, and where in it.
