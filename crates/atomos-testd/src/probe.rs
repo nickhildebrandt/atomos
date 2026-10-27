@@ -732,6 +732,10 @@ pub(crate) struct Handed {
     /// the machine under test is answered by there: a network and a name a
     /// line, tab-separated; empty where the machine is tested alone.
     pub(crate) provided: String,
+    /// That it asks no round of its own, only what it is asked on its line:
+    /// the boot that breaks what the machine claims, which the first boot's
+    /// round answered already.
+    pub(crate) unasked: bool,
 }
 
 /// What the prober was handed, if it was handed anything. The world may be
@@ -756,6 +760,7 @@ pub(crate) fn handed() -> Option<Handed> {
         logins: read("logins").unwrap_or_default(),
         left_out: read("left-out").unwrap_or_default(),
         provided: read("provided").unwrap_or_default(),
+        unasked: read("unasked").is_some(),
     })
 }
 
@@ -3852,7 +3857,11 @@ pub(crate) fn run_handed(handed: &Handed) -> bool {
         }
     };
 
-    asked_round(&prober, &claims);
+    if handed.unasked {
+        println!("TESTD probed summary 0 answered, 0 failed");
+    } else {
+        asked_round(&prober, &claims);
+    }
     // Asked on its line, where it has one: a round of its own -- the machine
     // after something was done to it -- and one claim at a time, once each
     // and afresh: what the machine broke, asked while it is broken, and

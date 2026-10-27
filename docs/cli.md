@@ -964,8 +964,10 @@ carries `atomos.break` on its command line: its daemon answers every claim as
 before, then breaks each that held — as its kind is, or by the commands its
 module wrote beside it — asks it again, which must fail, mends it, and asks a
 third time, which must hold ([breakers](planning/breakers.md)). The prober
-stands on every wire and answers first. Then each claim it answered as
-holding is broken one at a time — the image breaks it, the prober asks it,
+stands on every wire, and asks no round of its own: what it answered as
+holding at the first boot is what is broken -- its round there is the
+one this boot would only ask again. Then each such claim is broken one at a
+time — the image breaks it, the prober asks it,
 the image mends it and the prober asks it again — the two taking turns on a
 line each machine has to its daemon ([asked on its
 line](boot/testd.md#asked-on-its-line)); and only then what is asked from

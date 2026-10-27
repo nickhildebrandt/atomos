@@ -92,3 +92,4 @@ committed because of its size, say precisely how to regenerate it.
 | [0065](0065-what-nts-costs.md) | What does keeping the clock over NTS cost a machine against plain NTP from the same servers: time to a clock, traffic, processor and memory? |
 | [0066](0066-acceptance-tests-four-at-a-time.md) | The suite has an hour and the merge tier took 62 minutes: what does a fourth acceptance test at a time buy, and what does it cost each test and the memory? |
 | [0067](0067-the-vaulted-machine-s-half-hour.md) | The merge tier went past its hour again: where do the vaulted machine's 36 minutes go, and what of it does another test of the merge tier ask already? |
+| [0068](0068-the-round-a-breaking-boot-asked-again.md) | The merge tier went past its hour again, by seconds: where does the test that answers, breaks and tampers with the gateway's image spend its twenty minutes? |

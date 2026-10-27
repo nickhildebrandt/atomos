@@ -755,7 +755,7 @@ fn tested(
     }
     came_back(output, &display, &disturbed, run)?;
     if asked.breaking {
-        broke(output, &boot, run)?;
+        broke(output, &boot, run, &prober_said)?;
     }
     std::fs::remove_dir_all(run)
         .with_context(|| format!("removing {}, which the test is done with", run.display()))
@@ -829,12 +829,12 @@ fn left_out(
 /// The breaking run (Q-239): the image booted once more, each claim that held
 /// broken, asked, mended and asked again; a failure where one held while
 /// broken or did not hold again.
-fn broke(output: &Output, boot: &Boot<'_>, run: &Path) -> Result<()> {
+fn broke(output: &Output, boot: &Boot<'_>, run: &Path, first: &str) -> Result<()> {
     let display = boot.display;
     let at = run.join("broken");
     std::fs::create_dir_all(&at).with_context(|| format!("creating {}", at.display()))?;
     let said = boot.booted(&at, true, |image, prober, _| {
-        broken_by(output, display, boot.carried, &at, image, prober)
+        broken_by(output, (display, first), boot.carried, &at, image, prober)
     })?;
     let broken = report::every_broken(&said);
     output.summary(&broken_summary(display, &broken));
@@ -891,6 +891,10 @@ struct Beside<'a> {
     /// What the prober stands for beside the image's own world: the world
     /// behind the project's other machines.
     besides: Option<&'a Besides>,
+    /// That the prober asks no round of its own: on the boot that breaks
+    /// what the image claims, which breaks what the first boot found held,
+    /// a claim at a time.
+    unasked: bool,
 }
 
 /// The keys the build made the accounts it lets in over SSH, from the keys
@@ -1342,6 +1346,7 @@ impl Boot<'_> {
         let mut keys = self.keys;
         keys.provided = (!besides.provided.is_empty()).then_some(besides.provided.as_str());
         keys.besides = Some(&besides);
+        keys.unasked = breaking;
         let neighbours = self.neighbours_started(at, &besides)?;
         // On a run that breaks what the image claims, each machine has a line
         // to its daemon, which takes turns on it: the image breaking a claim,
@@ -2098,7 +2103,7 @@ fn asked_once(output: &Output, prober: &mut qemu::Running, image_said: &str) -> 
 /// says them.
 fn broken_by(
     output: &Output,
-    display: &str,
+    (display, first): (&str, &str),
     carried: &Carried,
     run: &Path,
     image: &qemu::Machine<'_>,
@@ -2171,7 +2176,10 @@ fn broken_by(
     };
     let mut asked_from_the_networks = String::new();
     if let (Some(step), Some(prober)) = (from_the_networks, prober_running.as_mut()) {
-        let asked = report::held(&prober_said, "TESTD probed ");
+        // What held as the first boot's prober asked it -- the round it does
+        // not ask again here -- and the operator's tests as this boot's
+        // asked them, the later answer of a claim being its own.
+        let asked = report::held(&format!("{first}{prober_said}"), "TESTD probed ");
         asked_from_the_networks = route.run(step, || {
             let mut lines = String::new();
             for (id, origin) in &asked {
@@ -2733,6 +2741,12 @@ fn handed(
             .map(|provided| ("provider", provided.terms.clone())),
     )
     .chain(keys.left_out.map(|left| ("left-out", left.to_owned())))
+    .chain(keys.unasked.then(|| {
+        (
+            "unasked",
+            "asked a claim at a time, as the breaking run asks it\n".to_owned(),
+        )
+    }))
     .chain(
         keys.provided
             .map(|provided| ("provided", provided.to_owned())),

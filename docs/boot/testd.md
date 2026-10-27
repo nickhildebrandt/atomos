@@ -552,7 +552,11 @@ the build wrote any there (Q-159), `logins`, the private halves of the SSH
 keys the build made the accounts, an account and its key a line, escaped as
 a claim's field (Q-159), `provider`, the terms of the provider
 the machine keeps its domain with, its secret among them, where it keeps one
-(Q-135), and `left-out`, the claims the run leaves out (Q-187) — the
+(Q-135), `left-out`, the claims the run leaves out (Q-187), and `unasked`
+on the boot that breaks what the machine claims, where it asks no round of
+its own -- the first boot's answered it -- says `TESTD probed summary 0
+answered, 0 failed` once it stands on its wires, and asks only what it is
+asked on its line — the
 daemon is [the prober](../planning/the-prober.md) as well, started by [`atomos
 test`](../cli.md#atomos-test-file) or by an acceptance test: after its own
 machine's report it stands on every wire, says so, and answers the kinds the
