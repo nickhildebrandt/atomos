@@ -10,7 +10,7 @@
 
 use std::time::Instant;
 
-use crate::client::{ANSWER, CONNECT, agent, body_budget};
+use crate::client::{ANSWER, CONNECT, RESOLVE, agent, body_budget};
 
 /// Why a file could not be fetched.
 #[derive(Debug, thiserror::Error)]
@@ -109,7 +109,7 @@ fn fetched(agent: &ureq::Agent, url: &str, limit: u64) -> Result<Vec<u8>, Error>
 fn said(error: &ureq::Error, limit: u64) -> String {
     match error {
         ureq::Error::Timeout(ureq::Timeout::Resolve) => {
-            format!("no name lookup in {CONNECT:?}")
+            format!("no name lookup in {RESOLVE:?}")
         }
         ureq::Error::Timeout(ureq::Timeout::Connect | ureq::Timeout::SendRequest) => {
             format!("no connection in {CONNECT:?}")

@@ -50,14 +50,25 @@ use crate::reference::{Reference, Version};
 /// something nobody wants.
 const MANIFEST_LIMIT: u64 = 4 * 1024 * 1024;
 
-/// How long a name may take to resolve, and a connection — TLS included — to
-/// be made.
+/// How long a connection — TLS included — may take to be made.
 ///
 /// A registry that answers at all does this in well under a second. Ten is for a
 /// slow network; past it, the registry is not slow but unreachable, and a
 /// firewall that drops rather than refuses would otherwise hold the build for as
 /// long as anything is willing to wait (§13: both paths).
 pub(crate) const CONNECT: Duration = Duration::from_secs(10);
+
+/// How long a name may take to resolve: past the C library's own patience,
+/// which decides.
+///
+/// The C library asks the machine's resolver, gives it five seconds, and
+/// asks again and gives that ten more: by fifteen it has an answer or says
+/// it has none, so a resolver that is not there is still said, at fifteen
+/// seconds rather than ten. Ten cut its second try short: on the build
+/// machine, whose router loses an answer now and then -- three lookups of
+/// thirty, and five of three hundred, took five seconds on 2026-10-27 --
+/// the merge gate failed twice in one day on a name the next lookup found.
+pub(crate) const RESOLVE: Duration = Duration::from_secs(20);
 
 /// How long a registry may think before it starts to answer.
 pub(crate) const ANSWER: Duration = Duration::from_secs(30);
@@ -88,7 +99,7 @@ pub(crate) fn body_budget(limit: u64) -> Duration {
 /// ([`Remembering`]).
 pub(crate) fn agent() -> ureq::Agent {
     let config = ureq::Agent::config_builder()
-        .timeout_resolve(Some(CONNECT))
+        .timeout_resolve(Some(RESOLVE))
         .timeout_connect(Some(CONNECT))
         .timeout_send_request(Some(CONNECT))
         .timeout_recv_response(Some(ANSWER))
@@ -589,7 +600,7 @@ impl Client {
 /// "timeout" alone tells nobody what to do.
 fn failure(doing: &str, limit: u64, source: ureq::Error) -> Error {
     let (during, waited) = match &source {
-        ureq::Error::Timeout(ureq::Timeout::Resolve) => ("looking up its name", CONNECT),
+        ureq::Error::Timeout(ureq::Timeout::Resolve) => ("looking up its name", RESOLVE),
         ureq::Error::Timeout(ureq::Timeout::Connect) => ("connecting", CONNECT),
         ureq::Error::Timeout(ureq::Timeout::SendRequest) => ("asking", CONNECT),
         ureq::Error::Timeout(ureq::Timeout::RecvResponse) => ("waiting for an answer", ANSWER),
