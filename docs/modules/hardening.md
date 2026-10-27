@@ -253,7 +253,9 @@ blocked while what the owner kept is not.
 The **oracle** — `modprobe_reads_the_blocklist_the_way_it_is_meant`, run by the
 `mechanism` stage on a Debian kernel — asks the three things a test of our own
 cannot: that `modprobe --showconfig` read every line, that every blocked module
-the kernel has would run `/bin/false`, and, from the kernel's own
+the kernel has would run `/bin/false` -- as `modprobe --show-depends` says it,
+whether or not the build machine has the module loaded, where a dry run says
+nothing -- and, from the kernel's own
 `modules.dep`, that nothing depending on a blocked module was left out. A driver
 Debian adds next year that needs `firewire-core` is found there
 ([§7](../../CONTRIBUTING.md#generated-configuration-is-validated-by-the-tool-that-reads-it)).

@@ -448,14 +448,17 @@ fn modprobe_reads_the_blocklist_the_way_it_is_meant() {
         .map(|(module, needs)| (name(module), needs.split_whitespace().map(name).collect()))
         .collect();
 
-    // Every blocked module the kernel has is refused when asked for by name.
+    // Every blocked module the kernel has is refused when asked for by name:
+    // what modprobe would run to load it, which it says whether or not this
+    // machine has it loaded already -- `--dry-run` says nothing of one
+    // that is, as the build machine's own `udf` was once a disc was read.
     for module in &blocked {
         if !graph.iter().any(|(have, _)| have == module) {
             // Not built in this kernel -- cramfs, today. Harmless to list, and
             // listed so that it stays out if Debian ever builds it.
             continue;
         }
-        let would = modprobe(&["--dry-run", "--verbose", module]);
+        let would = modprobe(&["--show-depends", module]);
         assert!(
             would.contains("install /bin/false"),
             "{module} would load:\n{would}"
