@@ -727,7 +727,10 @@ fn strong(passphrase: &SecretBox<str>) -> Result<()> {
 /// Make the server key of the `WireGuard` access to `network` (Q-132 3a):
 /// a pair, its private half into the vault as `wireguard_<network>`, its
 /// public half into the keys directory as `wireguard-<network>.pub`, where the
-/// build reads it and where whoever configures a peer by hand finds it.
+/// build reads it and where whoever configures a peer by hand finds it. Or,
+/// where `network` is a link of the project's (Q-274), a pair for each end:
+/// `wireguard_<link>_<end>` and `wireguard-<link>-<end>.pub`, each end's own,
+/// whose public half the other end's build reads.
 ///
 /// Once: every peer trusts the key, so a second one for the same network would
 /// be every peer's configuration broken. To make a new one is to take the
@@ -744,64 +747,128 @@ pub(crate) fn wireguard(
     output: &Output,
 ) -> Result<()> {
     let path = &existing(config)?;
-    let entry = format!("wireguard_{network}");
-    let name = format!("wireguard-{network}");
-    atomos_vault::usable_name(&entry).context("naming the entry")?;
     let keys = crate::material::beside(config);
-    let public = keys.join(format!("{name}.pub"));
-    if names(path)?.contains(&entry) || public.exists() {
-        anyhow::bail!(
-            "the access to {network:?} has a server key already -- {} -- and every peer \
-             trusts it: a new one would break every peer's configuration. To make one \
-             anyway, take the old one away first: `atomos vault remove {} {entry}` and \
-             delete {}",
-            if public.exists() {
-                public.display().to_string()
-            } else {
-                format!("{entry} in {}", path.display())
-            },
-            config.display(),
-            public.display()
-        );
+    // Each key: its entry, the name of the file its public half is kept in,
+    // and whose it is, as the operator reads it.
+    let made: Vec<(String, String, String)> = match link_ends(config, network)? {
+        Some(ends) => ends
+            .iter()
+            .map(|end| {
+                let file = atomos_config::project::LinkEnd::public_file(network, end);
+                (
+                    atomos_config::project::LinkEnd::entry_of(network, end),
+                    file.trim_end_matches(".pub").to_owned(),
+                    format!("{end}'s end of the link {network}"),
+                )
+            })
+            .collect(),
+        None => vec![(
+            format!("wireguard_{network}"),
+            format!("wireguard-{network}"),
+            format!("the access to {network}"),
+        )],
+    };
+    let there = names(path)?;
+    for (entry, name, whose) in &made {
+        atomos_vault::usable_name(entry).context("naming the entry")?;
+        let public = keys.join(format!("{name}.pub"));
+        if there.contains(entry) || public.exists() {
+            anyhow::bail!(
+                "{whose} has a key already -- {} -- and its peers trust it: a new one \
+                 would break every peer's configuration. To make one anyway, take the old \
+                 one away first: `atomos vault remove {} {entry}` and delete {}",
+                if public.exists() {
+                    public.display().to_string()
+                } else {
+                    format!("{entry} in {}", path.display())
+                },
+                config.display(),
+                public.display()
+            );
+        }
     }
     asking.ready(&["the passphrase"])?;
     let passphrase = Asking::secret("the vault's passphrase")?;
-    let pair = atomos_engine::material::WireGuardPair::made().context("making the key")?;
+    let pairs = made
+        .iter()
+        .map(|_| atomos_engine::material::WireGuardPair::made().context("making the key"))
+        .collect::<Result<Vec<_>>>()?;
 
-    let route = output.route(format!("Make the WireGuard server key for {network}"));
+    let route = output.route(format!("Make the WireGuard key for {network}"));
     let opening = route.add("Open the vault (Argon2id)");
-    let storing = route.add(format!("Store the private half as {entry}"));
+    let storing: Vec<_> = made
+        .iter()
+        .map(|(entry, ..)| route.add(format!("Store the private half as {entry}")))
+        .collect();
     let writing = route.add("Seal and write the vault");
-    let showing = route.add(format!("Write the public half to {}", public.display()));
+    let showing: Vec<_> = made
+        .iter()
+        .map(|(_, name, _)| {
+            route.add(format!(
+                "Write the public half to {}",
+                keys.join(format!("{name}.pub")).display()
+            ))
+        })
+        .collect();
     route.plan();
     let mut vault = route.run(opening, || open(path, &passphrase))?;
-    route.run(storing, || {
-        let bytes = SecretBox::new(Box::new(pair.private().as_bytes().to_vec()));
-        vault.put(&entry, &bytes).context("putting it in")
-    })?;
+    for ((step, (entry, ..)), pair) in storing.into_iter().zip(&made).zip(&pairs) {
+        route.run(step, || {
+            let bytes = SecretBox::new(Box::new(pair.private().as_bytes().to_vec()));
+            vault.put(entry, &bytes).context("putting it in")
+        })?;
+    }
     route.run(writing, || write(path, &vault))?;
-    route.run(showing, || {
-        crate::material::keep_public(&keys, &name, pair.public()).and_then(|written| {
-            if written {
-                Ok(())
-            } else {
-                Err(anyhow::anyhow!(
-                    "{} appeared while the key was being made; the vault holds the new key \
-                     as {entry}, and its public half is: {}",
-                    public.display(),
-                    pair.public()
-                ))
-            }
-        })
-    })?;
+    for ((step, (entry, name, _)), pair) in showing.into_iter().zip(&made).zip(&pairs) {
+        route.run(step, || {
+            crate::material::keep_public(&keys, name, pair.public()).and_then(|written| {
+                if written {
+                    Ok(())
+                } else {
+                    Err(anyhow::anyhow!(
+                        "{} appeared while the key was being made; the vault holds the new \
+                         key as {entry}, and its public half is: {}",
+                        keys.join(format!("{name}.pub")).display(),
+                        pair.public()
+                    ))
+                }
+            })
+        })?;
+    }
 
-    let mut summary = Summary::new("WireGuard server key made");
+    let mut summary = Summary::new("WireGuard key made");
     summary.row(["Vault", &path.display().to_string()]);
-    summary.row(["Entry", &entry]);
-    summary.row(["Public key", pair.public()]);
-    summary.row(["File", &public.display().to_string()]);
+    for ((entry, name, whose), pair) in made.iter().zip(&pairs) {
+        summary.section(whose);
+        summary.row(["Entry", entry]);
+        summary.row(["Public key", pair.public()]);
+        summary.row([
+            "File",
+            &keys.join(format!("{name}.pub")).display().to_string(),
+        ]);
+    }
     output.summary(&summary);
     Ok(())
+}
+
+/// The two ends of the link `name`, where `config` is a project's file and
+/// the project has a link of that name.
+fn link_ends(config: &Path, name: &str) -> Result<Option<[String; 2]>> {
+    if config.file_name() != Some(atomos_config::project::FILE.as_ref()) {
+        return Ok(None);
+    }
+    let display = config.display().to_string();
+    let source = crate::reading::hand_written(config)?;
+    let (_, rendered) = crate::reading::resolved(config, &display, &source)?;
+    let project = atomos_config::project::read(&display, &rendered)?;
+    Ok(project
+        .links
+        .iter()
+        .find(|link| link.name.value == name)
+        .and_then(|link| match &link.between.value[..] {
+            [first, second] => Some([first.value.clone(), second.value.clone()]),
+            _ => None,
+        }))
 }
 
 /// Where the root's certificate goes beside the configuration's other keys:

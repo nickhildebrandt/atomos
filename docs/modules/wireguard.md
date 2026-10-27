@@ -37,6 +37,17 @@ makes into the project's vault and whose public half it writes beside the
 project, `atomos.project.keys/wireguard-<network>.pub`; the provider's own
 vault holds it, and no other machine's.
 
+**A link between two sites** (round 15, [Q-274](../QUESTIONS.md)) is the
+project's too, `links:` with its name and its two ends, each the router of
+its site: a tunnel of its own on each end, whose one peer is the other end
+([how a link is built](../planning/projects.md#how-a-link-is-built-in-order)).
+`atomos vault wireguard <project> <link>` makes a pair for each end at once:
+the private halves into the project's vault as `wireguard_<link>_<end>`, of
+which each end's own vault holds its own, and the public halves beside the
+project as `wireguard-<link>-<end>.pub`, where the other end's build reads
+them. Read and derived so far; a build of a project with a link stops,
+saying its tunnel is not built yet.
+
 ```text
 networks:
   - name: vpn

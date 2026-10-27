@@ -374,7 +374,8 @@ enum Secrets {
         #[arg(long)]
         renew: bool,
     },
-    /// Make the server key of a `WireGuard` access: the private half into the
+    /// Make the server key of a `WireGuard` access -- or, named by a link of
+    /// the project's, a key for each of its ends: the private half into the
     /// vault, the public half beside the configuration's other keys.
     ///
     /// The configuration may be left out where the working directory holds

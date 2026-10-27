@@ -191,6 +191,23 @@ fn own_vault(
 }
 
 /// The steps before the route is known.
+/// A link's half is derived, and its tunnel not built yet: an image made now
+/// would leave it out, and a site the operator expects joined would not be
+/// (docs/planning/projects.md, how a link is built).
+fn unlinked(display: &str, config: &atomos_config::Config) -> Result<()> {
+    if let Some(link) = config.links.first() {
+        anyhow::bail!(
+            "{display}: the link {:?} to {} is not built yet -- its tunnel, its firewall \
+             rules and its claims come next \
+             (docs/planning/projects.md#how-a-link-is-built-in-order); `atomos validate` \
+             reads it",
+            link.name,
+            link.peer.name
+        );
+    }
+    Ok(())
+}
+
 fn ready(
     place: &Place,
     asked: &Where<'_>,
@@ -200,6 +217,7 @@ fn ready(
 ) -> Result<Ready> {
     let reading = Reading::on(route);
     let (display, mut read) = reading::checked(place, route, &reading)?;
+    unlinked(&display, &read.config)?;
     // The instance's root, from where the build keeps the rest of the keys
     // when it is told, or else beside the project.
     let shared = place.shared_keys();

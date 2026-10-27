@@ -23,8 +23,10 @@ use crate::schema::{
 };
 
 mod introduce;
+mod links;
 
 pub use introduce::{NamedBy, Neighbour, Reached, Trust};
+pub use links::{Link, LinkEnd, LinkPeer};
 
 /// The project file's name, one in a project's directory.
 pub const FILE: &str = "atomos.project.yaml";
@@ -62,6 +64,10 @@ pub struct Project {
     /// Tests of its machines, each saying which with `on` (round 15).
     #[serde(default)]
     pub tests: Vec<crate::schema::tests::Test>,
+    /// `WireGuard` between two sites' machines, each declared once (round
+    /// 15, Q-274).
+    #[serde(default)]
+    pub links: Vec<Link>,
 }
 
 /// A place machines are at.
@@ -246,6 +252,7 @@ impl Project {
         self.check_sites(path)?;
         self.check_networks(path)?;
         self.check_machines(path)?;
+        self.check_links(path)?;
         self.check_tests(path)
     }
 
@@ -746,24 +753,14 @@ pub fn assemble(
         trust: None,
         reaches: Vec::new(),
         asks: asked_by(project, entry).cloned().collect(),
+        links: links::of(project, entry),
     };
     if many {
         nothing_of_one_in_a_class(path, &config)?;
     }
     let mut owned = from_the_project(&config);
     owned.extend(derived);
-    // A test of the project's is said of its lines there, whatever of it is
-    // refused or claimed.
-    owned.extend(
-        of_the_project(project, entry)
-            .chain(asked_by(project, entry))
-            .flat_map(crate::schema::tests::Test::spans)
-            .map(|at| FromTheProject {
-                at,
-                field: "tests",
-                written: "tests",
-            }),
-    );
+    owned.extend(written_there(project, entry, &config));
     config
         .validate(path)
         .and_then(|()| tests_named_once(path, &config))
@@ -774,6 +771,31 @@ pub fn assemble(
     }
     config.from_the_project = owned;
     Ok(config)
+}
+
+/// What of a machine's the project file says beyond its fields: a link's
+/// key, said of the link's line there, and a test of the project's, said of
+/// its lines there, whatever of it is refused or claimed.
+fn written_there(project: &Project, entry: &Entry, config: &Config) -> Vec<FromTheProject> {
+    config
+        .links
+        .iter()
+        .map(|link| FromTheProject {
+            at: link.entered,
+            field: "links",
+            written: "links",
+        })
+        .chain(
+            of_the_project(project, entry)
+                .chain(asked_by(project, entry))
+                .flat_map(crate::schema::tests::Test::spans)
+                .map(|at| FromTheProject {
+                    at,
+                    field: "tests",
+                    written: "tests",
+                }),
+        )
+        .collect()
 }
 
 /// Each test of a machine named once, whoever wrote it -- the machine's file
@@ -1243,6 +1265,7 @@ pub fn assemble_every<'p>(
         })
         .collect::<Result<Vec<_>, _>>()?;
     introduce::introduce(project_path, &mut assembled)?;
+    links::linked(project, project_path, &mut assembled)?;
     Ok(assembled)
 }
 

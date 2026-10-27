@@ -487,7 +487,7 @@ fn a_wireguard_server_key_is_made_once_into_the_vault_and_beside_the_keys() {
         &[PHRASE],
     );
     assert!(!ok, "{again}");
-    assert!(again.contains("has a server key already"), "{again}");
+    assert!(again.contains("has a key already"), "{again}");
     assert!(
         again.contains("vault remove"),
         "and says how to start again: {again}"
@@ -1020,6 +1020,73 @@ fn the_claims_of_what_a_machine_s_vault_holds_hold_broken_and_mended() {
         !asked_of(&at, &asked),
         "another machine's entry went unseen"
     );
+}
+
+#[test]
+fn a_link_s_two_keys_are_made_into_the_project_s_vault_one_for_each_end() {
+    // Q-274: each end's private half in the project's vault, under the link's
+    // name and the end's, and its public half beside the project, where the
+    // other end's build reads it.
+    let at = workspace("project-link");
+    std::fs::remove_file(at.join("gw.atomos.yaml")).expect("no single file here");
+    std::fs::write(
+        at.join("atomos.project.yaml"),
+        "name: office\nsites:\n  - name: berlin\n    timezone: Europe/Berlin\nnetworks:\n  - \
+         name: uplink-ber\n    public: true\n  - name: uplink-ham\n    public: true\n  - name: \
+         lan-ber\n    range: 192.168.10.0/24\n    vlan: 10\n  - name: lan-ham\n    range: \
+         192.168.20.0/24\n    vlan: 20\nmachines:\n  - name: gw-berlin\n    instances: one\n  - \
+         name: gw-hamburg\n    instances: one\nlinks:\n  - name: ber-ham\n    between: \
+         [gw-berlin, gw-hamburg]\n",
+    )
+    .expect("a project");
+    for (machine, lan, uplink, address) in [
+        ("gw-berlin", "lan-ber", "uplink-ber", "dhcp"),
+        ("gw-hamburg", "lan-ham", "uplink-ham", "198.51.100.20/24"),
+    ] {
+        std::fs::write(
+            at.join(format!("{machine}.atomos.yaml")),
+            format!(
+                "networks:\n  - name: {lan}\n    role: provider\n  - name: {uplink}\n    role: \
+                 consumer\n    address: {address}\ndns:\n  upstream: [9.9.9.9, \
+                 149.112.112.112]\nvault:\n  unlock: passphrase\n"
+            ),
+        )
+        .expect("a machine");
+    }
+    let (ok, said) = run(&at, &["vault", "init"], &[PHRASE, PHRASE]);
+    assert!(ok, "{said}");
+    // Before the keys are made, each end names its own, and the command.
+    let (ok, said) = run(&at, &["validate"], &[]);
+    assert!(
+        !ok && said.contains("wireguard_ber-ham_gw-berlin")
+            && said.contains("atomos vault wireguard")
+            && said.contains("ber-ham`"),
+        "{said}"
+    );
+    let (ok, said) = run(&at, &["--yes", "vault", "wireguard", "ber-ham"], &[PHRASE]);
+    assert!(ok, "{said}");
+    for end in ["gw-berlin", "gw-hamburg"] {
+        let public = std::fs::read_to_string(
+            at.join(format!("atomos.project.keys/wireguard-ber-ham-{end}.pub")),
+        )
+        .expect("the public half");
+        assert_eq!(public.trim_end().len(), 44, "{end}: {public}");
+        assert!(said.contains(public.trim_end()), "{said}");
+    }
+    let (ok, listed) = run(&at, &["vault", "list"], &[]);
+    assert!(
+        ok && listed.contains("wireguard_ber-ham_gw-berlin")
+            && listed.contains("wireguard_ber-ham_gw-hamburg"),
+        "{listed}"
+    );
+    let (ok, said) = run(&at, &["validate"], &[]);
+    assert!(ok && said.contains("all in the vault"), "{said}");
+    // Once: each end's peer trusts its key.
+    let (ok, again) = run(&at, &["--yes", "vault", "wireguard", "ber-ham"], &[PHRASE]);
+    assert!(!ok && again.contains("has a key already"), "{again}");
+    // And a build stops, saying the link's tunnel is not built yet.
+    let (ok, said) = run(&at, &["--yes", "build", "gw-berlin"], &[PHRASE]);
+    assert!(!ok && said.contains("not built yet"), "{said}");
 }
 
 #[test]

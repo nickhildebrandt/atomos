@@ -268,6 +268,11 @@ pub struct Config<N = Network> {
     /// Each keeps its `on`, the machine asked, where its kind does not say.
     #[serde(skip)]
     pub asks: Vec<tests::Test>,
+
+    /// This machine's half of each link between sites it is an end of
+    /// (Q-274): never in a file, derived as the project is assembled.
+    #[serde(skip)]
+    pub links: Vec<crate::project::LinkEnd>,
 }
 
 impl Config {
@@ -896,6 +901,16 @@ impl Config {
                 field: "wireguard.network",
                 at: at(&access.network),
                 entry: format!("wireguard_{}", access.network.value).into(),
+            });
+        }
+        // Each link's key of this end's, which `atomos vault wireguard`
+        // puts in the project's vault under the link's name and the end's
+        // (Q-274).
+        for link in &self.links {
+            out.push(Reference {
+                field: "links.name",
+                at: link.entered,
+                entry: link.entry.as_str().into(),
             });
         }
         // The internal CA's root, which `atomos vault ca` puts in the vault

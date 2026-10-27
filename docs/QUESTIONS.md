@@ -420,3 +420,62 @@ c. **A name from outside**: the hypervisor's credential or the DHCP server
 the device's own, at the one moment every machine has; b leaves the sample
 of two failing on purpose until V4, and c needs a different way for each
 kind of machine.
+
+## Q-274 — A link between two sites, as each end carries it
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-10-27 |
+| **Area** | the [project's links](planning/projects.md#links-between-sites), [wireguard](modules/wireguard.md), [firewall](modules/firewall.md), [vault](cli.md) |
+| **Status** | open — built as recommended (a) until answered |
+
+The plan says a link derives a key pair for each end, each end a peer of
+the other with its endpoint and its networks, and the firewall letting
+those through. It leaves open four things the build has to decide:
+
+1. **What the link is on each end.** A tunnel whose one peer is the other
+   end and whose allowed addresses are the other's networks. The firewall
+   knows networks by name, and routes between them; what crosses a link is
+   what the end's networks send to it and what comes back.
+2. **Its name.** The tunnel's interface, the firewall's routes and the
+   claims name it. The plan's `links: [{between: [a, b]}]` has none.
+3. **Its addresses.** A tunnel carries the networks of both ends; the
+   machines themselves need an address on it to say anything to each other
+   and to be asked.
+4. **Its keys, and who dials whom.** A network's access has its server key
+   made by `atomos vault wireguard` into the project's vault, and its
+   devices dial the domain or the fixed public address. Both ends of a link
+   are servers.
+
+a. **A tunnel of its own on each end, named by the link**: `links:
+   [{name: berlin-hamburg, between: [gw-berlin, gw-hamburg]}]`, the name a
+   network's -- the tunnel's interface, `<name>` on both ends -- and taken
+   in the project as a network's is, once. Not one of the machine's
+   networks: nothing is served on it -- no resolver, no clock, no addresses
+   -- and nothing stands on it to be asked from, so the claims a network
+   makes would be claims nobody can ask. Each end's address on it is its
+   address on the first network it provides, as a `/32`: no range to
+   write, none to collide with, and what the other end and its networks see
+   it send from. The other end is its one peer, let in from every network
+   it provides rather than from one address, as no device peer is. The pair of each end is made by `atomos vault wireguard
+   <project> <link>`, into the project's vault as `wireguard_<link>_<end>`;
+   each end's own vault holds its private half, the public halves are
+   written beside the project. An end with a fixed public address, or the
+   one the instance's domain is kept pointing at, is dialled at it; the
+   other dials it and keeps the way open every 25 seconds, as a device
+   behind somebody else's NAT does. Neither reachable is refused at the
+   link. What crosses: every network each end provides, both ways, as
+   routes `<network> -> <link>` and `<link> -> <network>` of that end's
+   firewall; `networks:` narrows it later.
+b. **The same, without a name**: the link named after its ends,
+   `<a>-<b>`, which a machine's name of up to 32 characters does not fit
+   in an interface's fifteen.
+c. **A range of its own for the link**, written or derived from a block
+   such as 100.64.0.0/10: each end an address in it that is neither's
+   network.
+
+**My recommendation: a.** The name is the one thing the project cannot
+derive that fits an interface and reads well in a claim
+(`wireguard:link/berlin-hamburg`); the ends' own addresses need no range
+and are what the networks behind them answer anyway; and the keys are made
+the way a network's access already has its server key made.

@@ -1305,6 +1305,220 @@ fn a_test_asked_from_a_machine_is_refused_what_no_client_asks() {
     );
 }
 
+/// A project of two sites, each a router running its site's network, with
+/// `links` at its end; `berlin` and `hamburg` the routers' files.
+fn two_sites(
+    links: &str,
+    berlin: &str,
+    hamburg: &str,
+) -> Result<Vec<atomos_config::Config>, ConfigError> {
+    let source = format!(
+        "\
+name: office
+domain: office.example.com
+sites:
+  - name: berlin
+    timezone: Europe/Berlin
+  - name: hamburg
+    timezone: Europe/Berlin
+networks:
+  - name: uplink-ber
+    public: true
+  - name: uplink-ham
+    public: true
+  - name: lan-ber
+    range: 192.168.10.0/24
+    vlan: 10
+  - name: lan-ham
+    range: 192.168.20.0/24
+    vlan: 20
+machines:
+  - name: gw-berlin
+    site: berlin
+    instances: one
+  - name: gw-hamburg
+    site: hamburg
+    instances: one
+  - name: desk
+    site: berlin
+    instances: many
+{links}"
+    );
+    let project = project::read("atomos.project.yaml", &source)?;
+    let files = [
+        berlin,
+        hamburg,
+        "networks:\n  - name: lan-ber\n    role: consumer\n",
+    ];
+    let read = project
+        .machines
+        .iter()
+        .zip(files)
+        .map(|(entry, text)| {
+            let file = entry.file();
+            let machine = project::machine(&file, text, entry).expect("the machine reads");
+            (entry, file, machine)
+        })
+        .collect();
+    Ok(
+        project::assemble_every(&project, "atomos.project.yaml", read)?
+            .into_iter()
+            .map(|(_, _, config)| config)
+            .collect(),
+    )
+}
+
+/// A site's router: its network, and the internet by `uplink`, at `address`.
+fn router(lan: &str, uplink: &str, address: &str) -> String {
+    format!(
+        "networks:\n  - name: {lan}\n    role: provider\n  - name: {uplink}\n    role: \
+         consumer\n    address: {address}\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\nvault:\n  \
+         unlock: passphrase\n"
+    )
+}
+
+const LINKED: &str = "links:\n  - name: ber-ham\n    between: [gw-berlin, gw-hamburg]\n";
+
+#[test]
+fn each_end_of_a_link_carries_its_half_and_the_other_end_is_its_peer() {
+    use atomos_config::project::{LinkEnd, LinkPeer};
+
+    let machines = two_sites(
+        LINKED,
+        &router("lan-ber", "uplink-ber", "dhcp"),
+        &router("lan-ham", "uplink-ham", "198.51.100.20/24"),
+    )
+    .expect("the sites assemble");
+    // Berlin is reached nowhere: it dials Hamburg's fixed address and keeps
+    // the way open; Hamburg answers what Berlin sends.
+    assert_eq!(
+        machines[0].links,
+        [LinkEnd {
+            name: "ber-ham".to_owned(),
+            entered: atomos_config::error::Location {
+                line: 30,
+                column: 11
+            },
+            entry: "wireguard_ber-ham_gw-berlin".to_owned(),
+            address: "192.168.10.1/32".to_owned(),
+            port: 51_820,
+            sends: vec!["lan-ber".to_owned()],
+            keepalive: true,
+            peer: LinkPeer {
+                name: "gw-hamburg".to_owned(),
+                endpoint: Some("198.51.100.20:51820".to_owned()),
+                carries: vec!["192.168.20.0/24".to_owned()],
+                key: None,
+            },
+        }]
+    );
+    let hamburg = &machines[1].links[0];
+    assert_eq!(
+        (
+            hamburg.entry.as_str(),
+            hamburg.address.as_str(),
+            hamburg.keepalive,
+            hamburg.peer.endpoint.as_deref(),
+            hamburg.peer.carries.as_slice()
+        ),
+        (
+            "wireguard_ber-ham_gw-hamburg",
+            "192.168.20.1/32",
+            false,
+            None,
+            ["192.168.10.0/24".to_owned()].as_slice()
+        )
+    );
+    assert!(machines[2].links.is_empty(), "the desk is no end");
+}
+
+#[test]
+fn a_link_is_refused_at_its_line_where_it_cannot_be_one() {
+    let (berlin, hamburg) = (
+        router("lan-ber", "uplink-ber", "dhcp"),
+        router("lan-ham", "uplink-ham", "198.51.100.20/24"),
+    );
+    let refused = |links: &str, berlin: &str, hamburg: &str| {
+        let said = two_sites(links, berlin, hamburg)
+            .expect_err("refused")
+            .to_string();
+        assert!(said.contains("atomos.project.yaml"), "{said}");
+        said
+    };
+    for (links, said) in [
+        (
+            "links:\n  - name: ber-ham\n    between: [gw-berlin]\n",
+            "a link that is not between two",
+        ),
+        (
+            "links:\n  - name: ber-ham\n    between: [gw-berlin, gw-munich]\n",
+            "a machine the project does not have",
+        ),
+        (
+            "links:\n  - name: ber-ham\n    between: [gw-berlin, desk]\n",
+            "a class at the end of a link",
+        ),
+        (
+            "links:\n  - name: ber-ham\n    between: [gw-berlin, gw-berlin]\n",
+            "a machine linked to itself",
+        ),
+        (
+            "links:\n  - name: ber-ham\n    between: [gw-berlin, gw-hamburg]\n  - name: \
+             ham-ber\n    between: [gw-hamburg, gw-berlin]\n",
+            "the same two machines linked twice",
+        ),
+        (
+            "links:\n  - name: lan-ber\n    between: [gw-berlin, gw-hamburg]\n",
+            "the same network or link name twice",
+        ),
+        (
+            "links:\n  - name: ber-ham\n    between: [gw-berlin, gw-hamburg]\n    port: 0\n",
+            "no port",
+        ),
+    ] {
+        let refusal = refused(links, &berlin, &hamburg);
+        assert!(refusal.contains(said), "{links}: {refusal}");
+    }
+    // Neither end reached; an end on no public network, or running none.
+    let unreached = refused(LINKED, &berlin, &router("lan-ham", "uplink-ham", "dhcp"));
+    assert!(
+        unreached.contains("a link neither end of which is reached"),
+        "{unreached}"
+    );
+    let inside = refused(
+        LINKED,
+        &berlin,
+        "networks:\n  - name: lan-ham\n    role: provider\ndns:\n  upstream: [9.9.9.9, \
+         149.112.112.112]\nvault:\n  unlock: passphrase\n",
+    );
+    assert!(
+        inside.contains("an end of a link on no public network"),
+        "{inside}"
+    );
+    let running_none = refused(
+        LINKED,
+        &berlin,
+        "networks:\n  - name: uplink-ham\n    role: consumer\n    address: \
+         198.51.100.20/24\nvault:\n  unlock: passphrase\n",
+    );
+    assert!(
+        running_none.contains("an end of a link that runs no network"),
+        "{running_none}"
+    );
+    // Its key is a secret of its vault's, which a machine with none has
+    // nowhere to keep.
+    let unvaulted = refused(
+        LINKED,
+        &berlin,
+        &router("lan-ham", "uplink-ham", "198.51.100.20/24")
+            .replace("vault:\n  unlock: passphrase\n", ""),
+    );
+    assert!(
+        unvaulted.contains("wireguard_ber-ham_gw-hamburg") && unvaulted.contains("vault"),
+        "{unvaulted}"
+    );
+}
+
 #[test]
 fn a_class_s_device_claims_to_be_told_apart_from_another_of_its_class() {
     let machines = office(&[

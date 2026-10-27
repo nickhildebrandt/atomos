@@ -82,7 +82,8 @@ machines:
     instances: many
 
 links:
-  - between: [gw-berlin, gw-hamburg]
+  - name: berlin-hamburg
+    between: [gw-berlin, gw-hamburg]
 
 tests:
   - name: desks-reach-the-wiki
@@ -316,9 +317,10 @@ vault holds the key, and no other machine's
 
 ## Links between sites
 
-```yaml
+```text
 links:
-  - between: [gw-berlin, gw-hamburg]
+  - name: berlin-hamburg
+    between: [gw-berlin, gw-hamburg]
 ```
 
 Both ends single machines, each the provider of its site's networks and on a
@@ -329,6 +331,50 @@ public address) and the networks it provides as what it carries; the
 firewall on each end letting exactly those networks through, as routes
 between them. A field `networks:` narrows what each side shares where not
 all of it should cross. Tested project-wide: the tunnel carries both ways.
+
+What the plan left open is [Q-274](../QUESTIONS.md), built as recommended
+until answered: a link has a `name`, which is a network's on both ends --
+the tunnel's interface, what the firewall's routes and the claims name; each
+end is on it at its address on the first network it provides, as a `/32`;
+the pairs are made by `atomos vault wireguard <project> <link>`; an end with
+a fixed public address, or the one the domain is kept pointing at, is
+dialled there, and the other dials it and keeps the way open.
+
+### How a link is built, in order
+
+1. **Read**: `links` in the project file -- its name, once among the
+   networks and the links; two single machines of the project, each on a
+   public network and the provider of a network of its own; one of them
+   reachable -- each refusal at its line. Built with the next step, as a link
+   read and not built would be a tunnel the build silently left out.
+2. **Each end's half**: a tunnel of its own named by the link -- not one
+   of the machine's networks, as nothing is served on it -- the end's
+   address on it, and its one peer, the other end --
+   the other's public half, its endpoint where it has one, the networks it
+   provides as what it may send from, a keepalive where it is the one that
+   dials. What the end's networks send to the link, and what comes back,
+   let through its firewall. The pairs, by `atomos vault wireguard`. Until
+   the next steps are built, a build of a project with a link stops,
+   saying so, rather than make an image without the tunnel.
+3. **The profile and the keyring**: the tunnel's NetworkManager profile
+   with the peer's endpoint, its networks and its keepalive; its private
+   key the keyring's, as an access's is.
+4. **The claims**: the tunnel up, the other end's handshake within a few
+   minutes, and the tunnel carrying the other site -- the other end's
+   address on its first network answering this end's own, asked from that
+   address -- each broken by the tunnel's traffic dropped.
+5. **The test world**: both ends booted, each on its public network, the
+   prober standing for the internet between them -- routing between the
+   public networks it stands on, as two providers' networks are joined by
+   the internet -- and the claims of both asked.
+
+Built: steps 1 and 2 of the configuration's side
+(`crates/atomos-config/src/project/links.rs`): `links` read and refused at
+its lines, and each end told its half -- its tunnel, its address on it, the
+vault entry its key is, the networks of its own that cross, and its peer:
+the other end's networks, where it is reached, and whether this end keeps
+the way open. A build of a project with a link stops, naming the link, until
+the tunnel, its firewall rules and its claims are built.
 
 ## Building a project
 

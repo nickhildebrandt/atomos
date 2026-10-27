@@ -696,6 +696,10 @@ pub const NOT_VARIED: &[(&str, &str)] = &[
         "asks",
         "taken from the project's tests as it is assembled, never written",
     ),
+    (
+        "links",
+        "derived from the project's links as it is assembled, never written",
+    ),
 ];
 
 /// Two levels the schema refuses together, each a factor's and a level's

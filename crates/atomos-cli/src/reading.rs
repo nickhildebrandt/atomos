@@ -393,6 +393,12 @@ fn secrets(display: &str, config: &atomos_config::Config, path: &Path) -> Result
             Some(network) if reference.field == "wireguard.network" => {
                 format!("make it with `atomos vault wireguard {display} {network}`")
             }
+            // `wireguard_<link>_<end>`: neither a link's name nor a
+            // machine's has an underscore.
+            Some(link) if reference.field == "links.name" => format!(
+                "make both ends' keys with `atomos vault wireguard {display} {}`",
+                link.split('_').next().unwrap_or(link)
+            ),
             _ if reference.entry == atomos_config::schema::vault::CA_ROOT => format!(
                 "a site is served with a certificate of the internal CA: make its root with \
                  `atomos vault ca {display}`"
