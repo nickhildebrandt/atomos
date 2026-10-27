@@ -72,10 +72,13 @@ gigabytes: now it is ended once it has said why it stopped.
   from the office, asks `testssl.sh` the same once and is broken and mended;
   the claim the configuration derives is asked in every round of the long
   tier.
-- The merge tier is about 170 s shorter, a quarter of what the test gives back
-  beside three others: under the hour again, with minutes and not more to
-  spare. What the next acceptance test costs is paid for, or the tier goes
-  over again.
+- **The merge tier is under its hour again, barely.** A quarter of what the
+  test gives back beside three others would be some 170 s; the gate that
+  committed it took 3,562.5 s, the `effect` stage 2,851.8 s -- 63 s less than
+  at `26cec3f`, the stage's own time varying by more than the test gave back
+  (the gate before it, one test failing in its first ten seconds, took the
+  stage 2,643.9 s). With 38 s to spare, what the next acceptance test costs
+  is paid for first, or the tier goes over again.
 
 ## What is not measured here
 
