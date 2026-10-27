@@ -262,6 +262,12 @@ pub struct Config<N = Network> {
     /// a file, derived as the project is assembled.
     #[serde(skip)]
     pub reaches: Vec<crate::project::Reached>,
+
+    /// The project's tests this machine asks of the others, `from` naming
+    /// it: never in a file, taken from the project's as it is assembled.
+    /// Each keeps its `on`, the machine asked, where its kind does not say.
+    #[serde(skip)]
+    pub asks: Vec<tests::Test>,
 }
 
 impl Config {

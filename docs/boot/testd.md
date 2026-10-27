@@ -137,8 +137,10 @@ getting its network's name, a service binding it — and what is claimed is the
 machine it settles into, not the moment before. A claim that holds once holds;
 one that never does is reported with what it said the last time. The
 operator's own tests (`tests:<name>`, Q-186) are the exception: each is asked
-once, as a test that holds only on its third try is one that failed twice --
-those the prober asks [once the machine has answered](#as-the-prober).
+once, as a test that holds only on its third try is one that failed twice, and
+asked last, once the rest has settled -- a test a machine asks of another of
+its project is asked once the networks they share answer it. Those the prober
+asks are asked [once the machine has answered](#as-the-prober).
 
 Ninety seconds is as long as Caddy takes to try again for a certificate it
 could not keep, and a margin: a minute after it failed. Debian's Caddy 2.6.2

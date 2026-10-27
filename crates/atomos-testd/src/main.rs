@@ -213,30 +213,40 @@ fn round(claims: &[claim::Claim], unreadable: &[claim::Unreadable]) -> (Vec<bool
     }
 
     let started = std::time::Instant::now();
-    let mut answers: Vec<answer::Answer> = claims.iter().map(answer::about).collect();
+    // The operator's own tests are asked once, as the machine has come up:
+    // after what it does has settled -- a test asked of another machine of
+    // its project, once the networks they share answer it.
+    let mut answers: Vec<Option<answer::Answer>> = claims
+        .iter()
+        .map(|claim| (!claim.operators()).then(|| answer::about(claim)))
+        .collect();
     // What a file says does not change while the machine settles; what the
     // machine does may. Only those are asked again, and only while they fail.
+    let unsettled = |claim: &claim::Claim, answer: &Option<answer::Answer>| {
+        claim.live
+            && matches!(
+                answer,
+                Some(answer::Answer::Failed(_) | answer::Answer::Unbuilt(_))
+            )
+    };
     while started.elapsed() < SETTLING
-        && claims.iter().zip(&answers).any(|(claim, answer)| {
-            claim.live
-                && matches!(
-                    answer,
-                    answer::Answer::Failed(_) | answer::Answer::Unbuilt(_)
-                )
-        })
+        && claims
+            .iter()
+            .zip(&answers)
+            .any(|(claim, answer)| unsettled(claim, answer))
     {
         std::thread::sleep(std::time::Duration::from_secs(1));
         for (claim, answer) in claims.iter().zip(answers.iter_mut()) {
-            if claim.live
-                && matches!(
-                    answer,
-                    answer::Answer::Failed(_) | answer::Answer::Unbuilt(_)
-                )
-            {
-                *answer = answer::about(claim);
+            if unsettled(claim, answer) {
+                *answer = Some(answer::about(claim));
             }
         }
     }
+    let answers: Vec<answer::Answer> = claims
+        .iter()
+        .zip(answers)
+        .map(|(claim, answer)| answer.unwrap_or_else(|| answer::about(claim)))
+        .collect();
 
     let held: Vec<bool> = answers
         .iter()

@@ -252,7 +252,9 @@ impl Project {
     /// Its tests: each of one of its machines, named by `on`, and asked from
     /// a network -- or on the machine, as its own tests are. What a test is
     /// on its own terms, and against the machine it is of, the machine's
-    /// check says, of the lines here.
+    /// check says, of the lines here. A test asked from a machine, `from`
+    /// naming it, is that machine's to ask, of a single machine `on` names
+    /// where its kind does not say.
     fn check_tests(&self, path: &str) -> Result<(), ConfigError> {
         let machines = || {
             self.machines
@@ -262,7 +264,14 @@ impl Project {
                 .join(", ")
         };
         for test in &self.tests {
+            let asked_from_a_machine = self.asked_from_a_machine(test).is_some();
+            if asked_from_a_machine {
+                crate::schema::tests::validate_asked(path, test)?;
+            }
             let Some(on) = &test.on else {
+                if asked_from_a_machine {
+                    continue;
+                }
                 return Err(refused(
                     path,
                     at(&test.name),
@@ -278,9 +287,11 @@ impl Project {
                     ),
                 ));
             };
-            let is_a_machine =
-                |name: &str| self.machines.iter().any(|entry| entry.name.value == name);
-            if !is_a_machine(&on.value) {
+            let Some(entry) = self
+                .machines
+                .iter()
+                .find(|entry| entry.name.value == on.value)
+            else {
                 return Err(refused(
                     path,
                     at(on),
@@ -289,23 +300,31 @@ impl Project {
                     format!("{:?}; its machines are {}", on.value, machines()),
                     "name a machine of the project's `machines`",
                 ));
-            }
-            if let Some(from) = test.from.as_ref().filter(|from| is_a_machine(&from.value)) {
+            };
+            if asked_from_a_machine && entry.instances.value == Instances::Many {
                 return Err(refused(
                     path,
-                    at(from),
-                    "tests.from",
+                    at(on),
+                    "tests.on",
                     (
-                        "a test asked from a machine, which is not built yet",
-                        "a network, which the prober asks it from",
+                        "a class's port asked by its name",
+                        "a single machine, whose name its network's provider answers",
                     ),
-                    format!("{:?}", from.value),
-                    "the project's test world asks from its networks now; asking from a \
-                     machine comes next (docs/planning/projects.md#testing-a-project)",
+                    format!("{:?}, a class", on.value),
+                    "a class's devices are any number of machines and no one name: ask a \
+                     single machine's port",
                 ));
             }
         }
         Ok(())
+    }
+
+    /// The machine a test is asked from, where its `from` names one.
+    fn asked_from_a_machine(&self, test: &crate::schema::tests::Test) -> Option<&Entry> {
+        let from = test.from.as_ref()?;
+        self.machines
+            .iter()
+            .find(|entry| entry.name.value == from.value)
     }
 
     fn check_sites(&self, path: &str) -> Result<(), ConfigError> {
@@ -726,6 +745,7 @@ pub fn assemble(
         from_the_project: Vec::new(),
         trust: None,
         reaches: Vec::new(),
+        asks: asked_by(project, entry).cloned().collect(),
     };
     if many {
         nothing_of_one_in_a_class(path, &config)?;
@@ -736,6 +756,7 @@ pub fn assemble(
     // refused or claimed.
     owned.extend(
         of_the_project(project, entry)
+            .chain(asked_by(project, entry))
             .flat_map(crate::schema::tests::Test::spans)
             .map(|at| FromTheProject {
                 at,
@@ -745,6 +766,7 @@ pub fn assemble(
     );
     config
         .validate(path)
+        .and_then(|()| tests_named_once(path, &config))
         .map_err(|error| attributed(error, (project_path, path), &owned))?;
     let mut config = config;
     if many {
@@ -752,6 +774,18 @@ pub fn assemble(
     }
     config.from_the_project = owned;
     Ok(config)
+}
+
+/// Each test of a machine named once, whoever wrote it -- the machine's file
+/// or the project's, of it or asked by it: its name is the machine's claim's.
+fn tests_named_once(path: &str, config: &Config) -> Result<(), ConfigError> {
+    let names: Vec<Spanned<String>> = config
+        .tests
+        .iter()
+        .chain(&config.asks)
+        .map(|test| test.name.clone())
+        .collect();
+    crate::schema::once(path, &names, "tests.name", "test name")
 }
 
 /// A class's host name, which is each device's own (Q-273): its name, and
@@ -789,7 +823,8 @@ fn with_the_project_s(
         .collect()
 }
 
-/// The project's tests of the machine `entry` is.
+/// The project's tests of the machine `entry` is, asked on it or by the
+/// prober: not those another machine asks of it, which are that machine's.
 fn of_the_project<'a>(
     project: &'a Project,
     entry: &'a Entry,
@@ -798,6 +833,19 @@ fn of_the_project<'a>(
         test.on
             .as_ref()
             .is_some_and(|on| on.value == entry.name.value)
+            && project.asked_from_a_machine(test).is_none()
+    })
+}
+
+/// The project's tests the machine `entry` is asks of the others.
+fn asked_by<'a>(
+    project: &'a Project,
+    entry: &'a Entry,
+) -> impl Iterator<Item = &'a crate::schema::tests::Test> + 'a {
+    project.tests.iter().filter(|test| {
+        project
+            .asked_from_a_machine(test)
+            .is_some_and(|from| from.name.value == entry.name.value)
     })
 }
 

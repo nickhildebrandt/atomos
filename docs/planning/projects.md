@@ -363,7 +363,25 @@ with `on`, and is that machine's test as its own file would write it --
 asked on the machine, or by the prober from the network `from` names --
 every refusal of it and its claim said of the project file's lines. `on` in a
 machine's own file is refused: its tests are its own. Asked from a machine,
-`from: desk`, is refused as not built yet, and comes next.
+`from: desk`, it is the claim of the machine that asks, asked on it as any
+client of the network asks, by the name its resolver answers, and asked once
+what the machine does has settled:
+
+| Kind | Asked from the machine | Broken by |
+| --- | --- | --- |
+| `port` | A port over TCP of the machine `on` names, at its whole name, answers | What the machine sends to the port, dropped |
+| `tls` | The site's certificate is served and trusted, as the bundle every client reads trusts it | The name pointed, in the hosts file, where nothing answers |
+| `http` | The page over TLS -- `https://` -- with its certificate trusted, answers with `status`, holding `contains` | The same |
+| `resolves` | The name is answered, with `address` among its addresses where it says | What the machine asks a resolver, dropped |
+
+`on` names a single machine, and only beside `port`: a class's devices have no
+one name, and the other kinds name what they ask. Every other kind, a port
+over UDP, a page in the clear, and `network` and `dnssec` -- which say how the
+prober asks -- are refused from a machine, and asked from a network instead.
+Turned round, `not`, a port is reached by its name and not answered, a
+certificate served and not trusted, a page answered otherwise, a name not
+answered so; only the name is broken then, pointed where the test says it is
+not.
 
 ## How it is built
 

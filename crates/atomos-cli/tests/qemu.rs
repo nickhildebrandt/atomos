@@ -4437,11 +4437,16 @@ fn a_desk_reaches_the_router_s_site_by_its_name_trusting_the_instance_s_root() {
         1,
         "the desk reached the router's wiki:\n{said}"
     );
-    // And the desk's name, which the router answers with its lease.
+    // And the desk's name, which the router answers with its lease; and the
+    // project's tests the desk asks of the router.
     for claim in [
         "trust:root_installed",
         "trust:root_trusted",
         "networks:named/lan",
+        "tests:router-serves-https",
+        "tests:wiki-is-trusted",
+        "tests:wiki-answers",
+        "tests:router-is-named",
     ] {
         assert!(
             said.contains(&format!("\u{2713} {claim} [")),

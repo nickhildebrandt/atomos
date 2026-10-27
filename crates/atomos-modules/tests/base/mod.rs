@@ -267,15 +267,26 @@ pub(crate) fn the_router_s_neighbour() -> atomos_config::Config {
     office(true).swap_remove(1)
 }
 
+/// `desk` of [`neighbouring_router`]'s project, whose project file ends in
+/// `tests`: those it asks of the others among them.
+pub(crate) fn the_desk_testing(tests: &str) -> atomos_config::Config {
+    office_testing(true, tests).swap_remove(2)
+}
+
 /// The machines of [`router_of`]'s project, assembled: the router, `files`
 /// and `desk`.
 fn office(named: bool) -> Vec<atomos_config::Config> {
+    office_testing(named, "")
+}
+
+/// [`office`], its project file ending in `tests`.
+fn office_testing(named: bool, tests: &str) -> Vec<atomos_config::Config> {
     use atomos_config::project;
     let source = format!(
         "name: office\n{}sites:\n  - name: berlin\n    timezone: Europe/Berlin\nnetworks:\n  - \
          name: lan\n    range: 192.168.10.0/24\n    vlan: 10\n{}    dhcp: \
          192.168.10.100-192.168.10.200\nmachines:\n  - name: gw\n    instances: one\n  - name: \
-         files\n    instances: one\n  - name: desk\n    instances: one\n",
+         files\n    instances: one\n  - name: desk\n    instances: one\n{tests}",
         if named {
             "domain: office.example.com\n"
         } else {

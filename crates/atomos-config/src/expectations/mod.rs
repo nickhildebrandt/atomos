@@ -15,6 +15,7 @@
 //! rule tested only from the side that should succeed is not tested.
 
 mod apps;
+mod asks;
 mod base;
 mod bus;
 mod containers;
@@ -1013,6 +1014,7 @@ pub fn derive(config: &Config) -> Vec<Expectation> {
     out.extend(firewall::derive(config));
     out.extend(apps::derive(config));
     out.extend(tests::derive(config));
+    out.extend(asks::derive(config));
     out.extend(sites::derive(config));
     out.extend(postgres::derive(config));
     out.extend(containers::derive(config));

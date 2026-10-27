@@ -2142,6 +2142,9 @@ stage_mechanism() {
         # And a site it issued for, reached by its name from a machine that
         # trusts it, as the claim between two machines asks (round 15).
         "atomos-modules:/usr/sbin/dnsmasq openssl unshare:a_site_of_the_instance_s_root_is_reached"
+        # And the project's tests a machine asks of another -- a port, the
+        # site's certificate and page, names -- each broken and mended.
+        "atomos-modules:/usr/sbin/dnsmasq /usr/sbin/nft openssl getent ip unshare:a_machine_asks_another_of_its_project"
         # What a machine's vault holds, asked as its claims ask it of a vault
         # this build's own code wrote, broken and mended (round 15).
         "atomos-cli:grep sed cut tr:the_claims_of_what_a_machine_s_vault_holds"

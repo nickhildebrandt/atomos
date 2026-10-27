@@ -19,7 +19,7 @@ use crate::schema::Config;
 
 /// Where the name is pointed while the claim is broken: TEST-NET-1's, which
 /// nothing answers.
-const NOWHERE: &str = "192.0.2.1";
+pub(super) const NOWHERE: &str = "192.0.2.1";
 
 pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     let trusted = config
@@ -54,21 +54,27 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
                         ),
                     ],
                 },
-                breaker: Breaker::Commands {
-                    // First, as the first line of a name is the one that
-                    // answers it -- whether the hosts file had it or not.
-                    breaks: format!(
-                        "{{ echo '{NOWHERE} {host}'; cat /etc/hosts; }} > /run/atomos-hosts && \
-                         cat /run/atomos-hosts > /etc/hosts && rm /run/atomos-hosts"
-                    ),
-                    // Written in place rather than renamed over: the file
-                    // stays the one it is.
-                    mends: format!(
-                        "grep -vx '{NOWHERE} {host}' /etc/hosts > /run/atomos-hosts; \
-                         cat /run/atomos-hosts > /etc/hosts && rm /run/atomos-hosts"
-                    ),
-                },
+                breaker: pointed(host, NOWHERE),
             }
         })
         .collect()
+}
+
+/// A breaker that points `host` at `address` for a moment, in the hosts
+/// file the C library reads before it asks a resolver.
+pub(super) fn pointed(host: &str, address: &str) -> Breaker {
+    Breaker::Commands {
+        // First, as the first line of a name is the one that answers it --
+        // whether the hosts file had it or not.
+        breaks: format!(
+            "{{ echo '{address} {host}'; cat /etc/hosts; }} > /run/atomos-hosts && \
+             cat /run/atomos-hosts > /etc/hosts && rm /run/atomos-hosts"
+        ),
+        // Written in place rather than renamed over: the file stays the one
+        // it is.
+        mends: format!(
+            "grep -vx '{address} {host}' /etc/hosts > /run/atomos-hosts; \
+             cat /run/atomos-hosts > /etc/hosts && rm /run/atomos-hosts"
+        ),
+    }
 }

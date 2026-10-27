@@ -1,0 +1,275 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The project's tests a machine asks of the others (round 15), `from`
+//! naming it: each a claim of the machine that asks, `tests:<name>`, said of
+//! the project file's lines -- asked on it by its daemon, as any client of
+//! the network asks, by the name its resolver answers.
+//!
+//! What every image has is enough: OpenSSL's client, which connects to a
+//! port and, over TLS, checks the chain against the bundle every client
+//! reads, and the C library's `getent`. Each script takes what it asks as
+//! arguments, never as a line read again, and whether it is turned round
+//! last: a port that answers, a certificate trusted, a page answered so, a
+//! name answered -- or, turned round, a port that is reached by its name and
+//! not answered, a certificate served and not trusted, a page answered
+//! otherwise, a name not answered so.
+
+use super::{Breaker, Check, Expectation, Level, Origin};
+use crate::schema::firewall::parse_port;
+use crate::schema::tests::{Kind, Test};
+use crate::schema::{Config, Spanned};
+
+/// Where a client finds the authorities it trusts: the bundle
+/// `update-ca-certificates` makes.
+const BUNDLE: &str = "/etc/ssl/certs/ca-certificates.crt";
+
+/// A port of `$0`, `$1`, given `$2` seconds: answered at all, which OpenSSL's
+/// client says as soon as it is connected, before it says anything of TLS --
+/// or, `$3` 1, not answered, by a name that is.
+const PORT: &str = "getent ahostsv4 \"$0\" >/dev/null || exit 1
+echo | timeout \"$2\" openssl s_client -connect \"$0:$1\" 2>&1 | grep -q '^CONNECTED('
+held=$(( $? == 0 ))
+test \"$held\" -ne \"$3\"";
+
+/// The certificate `$0` serves at `$1`, given `$2` seconds: served, and
+/// trusted for that name by the bundle `$4` -- or, `$3` 1, served and not.
+const CERTIFICATE: &str = "said=$(echo | timeout \"$2\" openssl s_client -connect \"$0:$1\" \
+-servername \"$0\" -verify_return_error -verify_hostname \"$0\" -CAfile \"$4\" 2>&1)
+case $said in *'CONNECTED('*) ;; *) exit 1 ;; esac
+case $said in *'Verify return code: 0 (ok)'*) test \"$3\" -eq 0 ;; *) test \"$3\" -eq 1 ;; esac";
+
+/// The page `$2` of `$0` at `$1`, given `$3` seconds, over TLS with the
+/// certificate trusted by the bundle `$7`: answered at all, and so -- with
+/// the status `$4`, and holding `$5` -- or, `$6` 1, otherwise.
+const PAGE: &str =
+    "said=$(printf 'GET %s HTTP/1.1\\r\\nHost: %s\\r\\nConnection: close\\r\\n\\r\\n' \
+\"$2\" \"$0\" | timeout \"$3\" openssl s_client -quiet -connect \"$0:$1\" -servername \"$0\" \
+-verify_return_error -verify_hostname \"$0\" -CAfile \"$7\" 2>/dev/null)
+line=$(printf '%s\\n' \"$said\" | head -n 1 | tr -d '\\r')
+case $line in 'HTTP/1.'[01]' '*) ;; *) exit 1 ;; esac
+held=1
+case $line in 'HTTP/1.'[01]\" $4 \"*|'HTTP/1.'[01]\" $4\") ;; *) held=0 ;; esac
+case $said in *\"$5\"*) ;; *) held=0 ;; esac
+test \"$held\" -ne \"$6\"";
+
+/// The name `$0`, given `$2` seconds: answered -- with `$1`, where it is
+/// not empty, among its addresses -- or, `$3` 1, not so.
+const NAME: &str = "said=$(timeout \"$2\" getent ahostsv4 \"$0\")
+if [ -n \"$1\" ]; then
+  printf '%s\\n' \"$said\" | awk -v a=\"$1\" '$1 == a { found = 1 } END { exit !found }'
+else
+  test -n \"$said\"
+fi
+held=$(( $? == 0 ))
+test \"$held\" -ne \"$3\"";
+
+/// Where a name a machine is not to be answered with is pointed while the
+/// claim is broken, when the test names no address: one of TEST-NET-1's.
+const ELSEWHERE: &str = "192.0.2.53";
+
+pub(super) fn derive(config: &Config) -> Vec<Expectation> {
+    config
+        .asks
+        .iter()
+        .filter_map(|test| asked(config, test))
+        .collect()
+}
+
+/// A claim as a kind asked from a machine makes it: the field it is written
+/// under and its line, how much it proves, the script and its arguments,
+/// and how it is broken.
+type Made = (
+    &'static str,
+    u64,
+    Level,
+    (&'static str, Vec<String>),
+    Breaker,
+);
+
+/// One test's claim, asked on this machine.
+fn asked(config: &Config, test: &Test) -> Option<Expectation> {
+    let (field, line, level, (script, arguments), breaker) = match test.kind()? {
+        Kind::Port(written) => port(config, test, written)?,
+        Kind::Tls(site) => certificate(test, site),
+        Kind::Http(url, contains) => browsed(test, url, contains)?,
+        Kind::Resolves(name) => named(test, name),
+        Kind::Command(_)
+        | Kind::File(..)
+        | Kind::Directory(_)
+        | Kind::Mount(_)
+        | Kind::Unit(_)
+        | Kind::Process(_)
+        | Kind::Sysctl(..)
+        | Kind::Kernel(_)
+        | Kind::User(_)
+        | Kind::Postgres(..)
+        | Kind::Route(..)
+        | Kind::Ping(_)
+        | Kind::Ntp(_)
+        | Kind::Dhcp(_)
+        | Kind::Exposed(_)
+        | Kind::Encrypted(_)
+        | Kind::Audit(_) => return None,
+    };
+    let mut argv = vec!["sh".to_owned(), "-c".to_owned(), script.to_owned()];
+    argv.extend(arguments);
+    let mut origin = Origin::declared(field, line);
+    origin.in_project = true;
+    Some(Expectation {
+        id: format!("tests:{}", test.name.value),
+        level,
+        origin,
+        check: Check::CommandSucceeds { argv },
+        breaker,
+    })
+}
+
+/// How long it is given, and whether it is turned round, as the scripts
+/// take them: `1` turned, `0` not.
+fn given(test: &Test) -> (String, String) {
+    (
+        test.timeout_seconds().to_string(),
+        u8::from(test.negated()).to_string(),
+    )
+}
+
+/// A port of the machine `on` names, at its whole name.
+fn port(config: &Config, test: &Test, written: &Spanned<String>) -> Option<Made> {
+    let number = parse_port(&written.value)?.number;
+    let host = whole_name(config, &test.on.as_ref()?.value);
+    let (seconds, flag) = given(test);
+    Some((
+        "tests.port",
+        written.defined.line(),
+        Level::Three,
+        (PORT, vec![host, number.to_string(), seconds, flag]),
+        if test.negated() {
+            Breaker::Unbreakable(
+                "a port that is to be closed to this machine, which nothing here can open \
+                 without serving it itself",
+            )
+        } else {
+            super::dropped_on_the_way_out(&format!("tcp dport {number}"))
+        },
+    ))
+}
+
+/// A site's certificate, at its port or 443.
+fn certificate(test: &Test, site: &Spanned<String>) -> Made {
+    let (name, port) = site.value.rsplit_once(':').unwrap_or((&site.value, "443"));
+    let (seconds, flag) = given(test);
+    (
+        "tests.tls",
+        site.defined.line(),
+        Level::Four,
+        (
+            CERTIFICATE,
+            vec![
+                name.to_owned(),
+                port.to_owned(),
+                seconds,
+                flag,
+                BUNDLE.to_owned(),
+            ],
+        ),
+        pointed_unless_turned(
+            name,
+            test.negated(),
+            "a certificate that is to be trusted by no root, which nothing here can make the \
+             machine serve without serving it itself",
+        ),
+    )
+}
+
+/// A page over TLS.
+fn browsed(test: &Test, url: &Spanned<String>, contains: Option<&Spanned<String>>) -> Option<Made> {
+    let (host, port, path) = page(&url.value)?;
+    let (seconds, flag) = given(test);
+    Some((
+        "tests.http",
+        url.defined.line(),
+        Level::Four,
+        (
+            PAGE,
+            vec![
+                host.to_owned(),
+                port.to_owned(),
+                path,
+                seconds,
+                test.status_or_default().to_string(),
+                contains.map_or_else(String::new, |text| text.value.clone()),
+                flag,
+                BUNDLE.to_owned(),
+            ],
+        ),
+        pointed_unless_turned(
+            host,
+            test.negated(),
+            "a page that is to be answered otherwise, which nothing here can make the machine \
+             answer so without serving it itself",
+        ),
+    ))
+}
+
+/// A name, at an address where the test says one.
+fn named(test: &Test, name: &Spanned<String>) -> Made {
+    let address = test
+        .address
+        .as_ref()
+        .map_or_else(String::new, |address| address.value.clone());
+    let breaker = if test.negated() {
+        super::reaches::pointed(
+            &name.value,
+            if address.is_empty() {
+                ELSEWHERE
+            } else {
+                &address
+            },
+        )
+    } else {
+        super::dropped_on_the_way_out("udp dport 53")
+    };
+    let (seconds, flag) = given(test);
+    (
+        "tests.resolves",
+        name.defined.line(),
+        Level::Four,
+        (NAME, vec![name.value.clone(), address, seconds, flag]),
+        breaker,
+    )
+}
+
+/// A machine's name as its network's provider answers it: whole, under the
+/// instance's domain, where the project has one.
+fn whole_name(config: &Config, machine: &str) -> String {
+    config.domain.as_ref().map_or_else(
+        || machine.to_owned(),
+        |domain| format!("{machine}.{}", domain.value),
+    )
+}
+
+/// The host, the port and the path a page over TLS is asked at.
+fn page(url: &str) -> Option<(&str, &str, String)> {
+    let rest = url.strip_prefix("https://")?;
+    let split = rest.find(['/', '?', '#']).unwrap_or(rest.len());
+    let (authority, asked) = rest.split_at(split);
+    let (host, port) = authority.rsplit_once(':').unwrap_or((authority, "443"));
+    let asked = &asked[..asked.find('#').unwrap_or(asked.len())];
+    let path = if asked.starts_with('/') {
+        asked.to_owned()
+    } else {
+        format!("/{asked}")
+    };
+    Some((host, port, path))
+}
+
+/// How a claim that asks `host` by its name is broken: the name pointed,
+/// for a moment, where nothing answers -- and, turned round, not at all, for
+/// `why`.
+fn pointed_unless_turned(host: &str, turned: bool, why: &'static str) -> Breaker {
+    if turned {
+        Breaker::Unbreakable(why)
+    } else {
+        super::reaches::pointed(host, super::reaches::NOWHERE)
+    }
+}

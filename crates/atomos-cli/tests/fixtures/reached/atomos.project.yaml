@@ -23,3 +23,24 @@ machines:
     instances: one
   - name: desk
     instances: one
+
+# What the desk asks of the router as any client of the network asks it: the
+# router's port by its whole name, the wiki's certificate and its page --
+# where nothing is published, which busybox answers with 404 -- and the
+# router's name.
+tests:
+  - name: router-serves-https
+    on: router
+    port: tcp/443
+    from: desk
+  - name: wiki-is-trusted
+    tls: wiki.lab.example.com
+    from: desk
+  - name: wiki-answers
+    http: https://wiki.lab.example.com/
+    status: 404
+    from: desk
+  - name: router-is-named
+    resolves: router.lab.example.com
+    address: 192.168.35.1
+    from: desk

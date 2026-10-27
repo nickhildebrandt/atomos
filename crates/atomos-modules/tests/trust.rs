@@ -207,6 +207,120 @@ fn a_site_of_the_instance_s_root_is_reached_by_its_name_as_its_claim_asks() {
     );
 }
 
+#[test]
+#[ignore = "an oracle: needs openssl, dnsmasq, nft, getent and unshare, and the mechanism stage runs it"]
+fn a_machine_asks_another_of_its_project_as_its_tests_say() {
+    use std::fmt::Write as _;
+
+    let at = std::env::temp_dir().join(format!("atomos-asks-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&at);
+    std::fs::create_dir_all(at.join("certs")).expect("a directory");
+    let site = "wiki.office.example.com";
+    issued(&at, site);
+    std::fs::copy(at.join("root.crt"), at.join("certs/ca-certificates.crt")).expect("a bundle");
+    std::fs::write(at.join("hosts"), "127.0.0.1 localhost\n").expect("written");
+    std::fs::write(at.join("resolv.conf"), "nameserver 127.0.0.1\n").expect("written");
+
+    // The desk of the office, asking the router's port by its whole name,
+    // the wiki's certificate and page, and two names -- one the router
+    // answers, one nobody does.
+    let desk = base::the_desk_testing(
+        "tests:\n  - name: gw-answers\n    on: gw\n    port: tcp/443\n    from: desk\n  - \
+         name: wiki-trusted\n    tls: wiki.office.example.com\n    from: desk\n  - name: \
+         wiki-answers\n    http: https://wiki.office.example.com/\n    contains: s_server\n    \
+         from: desk\n  - name: wiki-named\n    resolves: wiki.office.example.com\n    \
+         address: 127.0.0.1\n    from: desk\n  - name: no-board\n    resolves: \
+         board.office.example.com\n    not: true\n    from: desk\n",
+    );
+    let claims = derive(&desk);
+    let mut asked = String::new();
+    for name in [
+        "gw-answers",
+        "wiki-trusted",
+        "wiki-answers",
+        "wiki-named",
+        "no-board",
+    ] {
+        let id = format!("tests:{name}");
+        let claim = claims
+            .iter()
+            .find(|claim| claim.id == id)
+            .unwrap_or_else(|| panic!("{id} is the desk's"));
+        let Check::CommandSucceeds { argv } = &claim.check else {
+            panic!("a command: {:?}", claim.check);
+        };
+        let Breaker::Commands { breaks, mends } = &claim.breaker else {
+            panic!("broken by commands: {:?}", claim.breaker);
+        };
+        let check = argv
+            .iter()
+            .map(|word| format!("'{}'", word.replace('\'', "'\\''")))
+            .collect::<Vec<_>>()
+            .join(" ");
+        let held = |status: &str| {
+            format!(
+                "if {check}; then echo {name}:{status}=held; else echo {name}:{status}=failed; fi"
+            )
+        };
+        let _ = writeln!(
+            asked,
+            "{}; {{ {breaks}; }} >/dev/null 2>&1; {}; {{ {mends}; }} >/dev/null 2>&1; {}",
+            held("before"),
+            held("broken"),
+            held("mended"),
+        );
+    }
+    // The desk on its network, at an address of its own: the C library asks
+    // for an IPv4 address only where the machine has one beyond loopback.
+    // The router's resolver, answering its own name and its site's, and its
+    // site, served with the certificate the instance's root issued: a page
+    // OpenSSL's server makes of itself.
+    let script = format!(
+        "mount --bind {at}/certs /etc/ssl/certs && mount --bind {at}/hosts /etc/hosts && \
+         mount --bind {at}/resolv.conf /etc/resolv.conf && \
+         mount -t tmpfs tmpfs /run && ip link set lo up && \
+         ip link add lan type dummy && ip address add 192.168.10.100/24 dev lan && \
+         ip link set lan up && \
+         (/usr/sbin/dnsmasq --keep-in-foreground --conf-file=/dev/null --no-resolv --no-hosts \
+         --listen-address=127.0.0.1 --bind-interfaces --pid-file= --user= --group= \
+         --address=/{site}/127.0.0.1 --address=/gw.office.example.com/127.0.0.1 \
+         >/dev/null 2>&1 &) && \
+         (openssl s_server -accept 443 -cert {at}/site.crt -key {at}/site.key -www -quiet \
+         >/dev/null 2>&1 &) && sleep 1\n{asked}",
+        at = at.display(),
+    );
+    let out = std::process::Command::new("unshare")
+        .args([
+            "--user",
+            "--map-root-user",
+            "--mount",
+            "--net",
+            "--pid",
+            "--fork",
+            "--kill-child",
+            "--mount-proc",
+            "sh",
+            "-c",
+        ])
+        .arg(format!("PATH=/usr/sbin:/usr/bin:/sbin:/bin; {script}"))
+        .output()
+        .expect("unshare runs");
+    let said = String::from_utf8_lossy(&out.stdout);
+    let _ = std::fs::remove_dir_all(&at);
+    let wrong: Vec<&str> = said
+        .lines()
+        .filter(|line| {
+            let broken = line.contains(":broken=");
+            line.ends_with("=held") == broken
+        })
+        .collect();
+    assert!(
+        wrong.is_empty() && said.lines().count() == 15,
+        "{said}{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+}
+
 /// The instance's root in `at`, and a server's certificate it issued for
 /// `site` -- as the keyring issues Caddy's: `root.crt`, `site.crt` and
 /// `site.key`.

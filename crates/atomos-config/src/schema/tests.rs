@@ -18,7 +18,7 @@ use serde::Deserialize;
 use serde_saphyr::Spanned;
 
 use super::at;
-use super::firewall::parse_port;
+use super::firewall::{Protocol, parse_port};
 use super::units::{Duration, Program};
 use crate::error::{ConfigError, Location};
 
@@ -379,6 +379,122 @@ pub(super) fn validate(path: &str, tests: &[Test]) -> Result<(), ConfigError> {
         one(path, test)?;
     }
     Ok(())
+}
+
+/// A project's test asked from one of its machines (round 15), `from` naming
+/// it: a test on its own terms, of a kind the machine asks as any client
+/// does -- a port over TCP of the machine `on` names, a site's certificate, a
+/// page over TLS, a name -- by the name its resolver answers. Whether `from`
+/// and `on` are the project's machines, the project says.
+///
+/// # Errors
+///
+/// The first [`ConfigError::Invalid`] found.
+pub(crate) fn validate_asked(path: &str, test: &Test) -> Result<(), ConfigError> {
+    one(
+        path,
+        &Test {
+            on: None,
+            ..test.clone()
+        },
+    )?;
+    let from = test
+        .from
+        .as_ref()
+        .map_or_else(String::new, |from| from.value.clone());
+    let refused = |location, field, (problem, expected): (&str, &str), found, remedy| {
+        Err(invalid(
+            path, location, field, problem, expected, found, remedy,
+        ))
+    };
+    for (field, location) in [
+        ("tests.network", test.network.as_ref().map(at)),
+        ("tests.dnssec", test.dnssec.as_ref().map(at)),
+    ] {
+        if let Some(location) = location {
+            return refused(
+                location,
+                field,
+                (
+                    "a field of a test the prober asks, in one a machine asks",
+                    "no network and no dnssec: a machine asks by the name its resolver answers",
+                ),
+                format!("{field} beside from: {from}"),
+                "take it out, or ask the test from a network",
+            );
+        }
+    }
+    match test.kind() {
+        Some(Kind::Port(port)) => match (&test.on, parse_port(&port.value)) {
+            (None, _) => refused(
+                at(port),
+                "tests.on",
+                ("a port of no machine", "`on`, the machine whose port it is"),
+                format!("port: {} from {from}", port.value),
+                "name the machine asked with `on`",
+            ),
+            (Some(_), Some(asked)) if asked.protocol == Protocol::Udp => refused(
+                at(port),
+                "tests.port",
+                (
+                    "a port over UDP asked from a machine",
+                    "a port over TCP: tcp/443",
+                ),
+                format!("{:?}", port.value),
+                "what answers over UDP is the prober's to ask: ask it from a network",
+            ),
+            _ => Ok(()),
+        },
+        Some(Kind::Tls(named) | Kind::Resolves(named)) => named_itself(path, test, named),
+        Some(Kind::Http(url, _)) => {
+            named_itself(path, test, url)?;
+            if url.value.starts_with("https://") {
+                return Ok(());
+            }
+            refused(
+                at(url),
+                "tests.http",
+                (
+                    "a page in the clear asked from a machine",
+                    "a page over TLS: https://",
+                ),
+                format!("{:?}", url.value),
+                "a machine asks a page over TLS, with its certificate checked; a page in the \
+                 clear is the prober's to ask: ask it from a network",
+            )
+        }
+        Some(kind) => {
+            let (key, location) = kind.from_outside().unwrap_or(("command", at(&test.name)));
+            refused(
+                location,
+                "tests.from",
+                (
+                    "a kind a machine does not ask of another",
+                    "port, tls, http or resolves from a machine; every other kind from a \
+                     network, or on the machine",
+                ),
+                format!("{key} from {from}"),
+                "ask it from a network, by the prober, or write it on the machine it is of",
+            )
+        }
+        None => Ok(()),
+    }
+}
+
+/// A kind that names what it asks, with no `on` beside it.
+fn named_itself(path: &str, test: &Test, named: &Spanned<String>) -> Result<(), ConfigError> {
+    let Some(on) = &test.on else {
+        return Ok(());
+    };
+    Err(invalid(
+        path,
+        at(on),
+        "tests.on",
+        "a machine named beside a kind that names what it asks",
+        "no `on`: the site, the page or the name says what is asked",
+        format!("on: {} beside {:?}", on.value, named.value),
+        "take `on` out",
+    ))
 }
 
 /// One test, on its own terms.
