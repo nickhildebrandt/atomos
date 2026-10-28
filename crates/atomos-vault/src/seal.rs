@@ -215,6 +215,32 @@ mod tests {
     }
 
     #[test]
+    fn a_seal_over_nothing_is_held_to_what_it_is_bound_to_and_to_its_tag() {
+        // The vault's seal over every line seals nothing, bound to the lines
+        // (Q-100): the tag is all there is of it, and has to be checked.
+        let sealed = seal(&key(1), &[], b"every line").expect("sealed");
+        assert!(unseal(&key(1), &sealed, b"every line").is_ok());
+        assert!(unseal(&key(1), &sealed, b"every line but one").is_err());
+        assert!(unseal(&key(2), &sealed, b"every line").is_err());
+        for at in 0..sealed.len() {
+            let mut edited = sealed.clone();
+            edited[at] ^= 0x01;
+            assert!(
+                unseal(&key(1), &edited, b"every line").is_err(),
+                "byte {at} changed and it opened"
+            );
+        }
+        let mut zeroed = sealed.clone();
+        let tag_at = zeroed.len() - 16;
+        zeroed[tag_at..].fill(0);
+        assert!(unseal(&key(1), &zeroed, b"every line").is_err());
+        // And with nothing after the nonce but a tag of zeros.
+        let mut bare = sealed[..12].to_vec();
+        bare.extend_from_slice(&[0u8; 16]);
+        assert!(unseal(&key(1), &bare, b"every line").is_err());
+    }
+
+    #[test]
     fn a_key_made_in_its_place_is_random_to_its_last_byte() {
         // A vault's master key is made in its box by this: a fill that
         // stopped short would leave zeros every entry is then sealed with.
