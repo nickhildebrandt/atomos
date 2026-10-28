@@ -1198,10 +1198,13 @@ module when it needs a private function, in `tests/` when the public surface is
 the point — and its *level* decides which stage runs it.
 
 The `effect` stage runs every acceptance test as a process of its own, four
-at a time — `ATOMOS_ACCEPTANCE_JOBS` says otherwise — the slowest of the last
-run first, and says what each took in every run's log (Q-188,
-[measurements 0050](docs/measurements/0050-acceptance-tests-in-parallel.md) and
-[0066](docs/measurements/0066-acceptance-tests-four-at-a-time.md)),
+at a time — `ATOMOS_ACCEPTANCE_JOBS` says otherwise — the slowest first, by
+the median of the last five times each passed in the tier, never by a run it
+failed, and one not timed yet before all of them; it says what each took in
+every run's log (Q-188,
+[measurements 0050](docs/measurements/0050-acceptance-tests-in-parallel.md),
+[0066](docs/measurements/0066-acceptance-tests-four-at-a-time.md) and
+[0070](docs/measurements/0070-the-slowest-first-by-the-runs-that-passed.md)),
 with the median of its last passing runs in the tier beside it; one that took
 twice that, and minutes more, is said to have grown. Every stage says what it
 took, and a whole run too — a merge that took longer than the hour the suite

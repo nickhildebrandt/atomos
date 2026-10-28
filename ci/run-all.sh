@@ -2863,14 +2863,30 @@ acceptance_tests() {
         skip "$what: the qemu feature compiled nothing in"
         return 0
     fi
-    # The slowest first, by what each took last time: started last, a test of
-    # five minutes ends five minutes after everything else. One not timed yet
-    # goes first of all, as it may be the slowest.
-    local kept="$REPO_ROOT/target/acceptance-times/$crate-$name.tsv"
-    if [ -f "$kept" ]; then
+    # The slowest first, by the median of the last five times each passed in
+    # this tier: started last, a test of five minutes ends five minutes after
+    # everything else. Never by a run that failed -- a test that stopped in
+    # seconds is not a quick one, and started last it is the whole tail. One
+    # not timed yet goes first of all, as it may be the slowest.
+    local history="$TIMES/acceptance-$crate-$name.tsv"
+    if [ -f "$history" ]; then
         mapfile -t tests < <(printf '%s\n' "${tests[@]}" \
-            | awk -F '\t' 'NR == FNR { took[$2] = $1; next }
-                           { print (($0 in took) ? took[$0] : 1e9) "\t" $0 }' "$kept" - \
+            | awk -F '\t' -v tier="$TIER" '
+                NR == FNR {
+                    if ($2 == tier && $5 == "ok") { n[$6]++; took[$6, n[$6]] = $4 }
+                    next
+                }
+                {
+                    m = 0
+                    for (i = (n[$0] > 5 ? n[$0] - 4 : 1); i <= n[$0]; i++) last[++m] = took[$0, i]
+                    if (m == 0) { print 1e9 "\t" $0; next }
+                    # Sorted by insertion, a handful of values.
+                    for (i = 2; i <= m; i++)
+                        for (j = i; j > 1 && last[j - 1] > last[j]; j--) {
+                            t = last[j]; last[j] = last[j - 1]; last[j - 1] = t
+                        }
+                    print last[int(m / 2) + 1] "\t" $0
+                }' "$history" - \
             | LC_ALL=C sort -t "$(printf '\t')" -k1,1gr | cut -f2)
     fi
 
@@ -2891,7 +2907,6 @@ acceptance_tests() {
     wall="$(awk -v a="$(date +%s.%N)" -v b="$started" 'BEGIN { print a - b }')"
 
     local test status seconds failed=0 sum=0 times=() grew=()
-    local history="$TIMES/acceptance-$crate-$name.tsv"
     for test in "${tests[@]}"; do
         if [ ! -f "$results/$test.done" ]; then
             fail "$what: $test did not finish"
@@ -2927,8 +2942,6 @@ acceptance_tests() {
         fi
     done
     rm -rf "$results"
-    mkdir -p "$(dirname "$kept")"
-    printf '%s\n' "${times[@]}" | awk '{ print $1 "\t" $3 }' >"$kept"
     note "$what: ${#tests[@]} tests in $(awk -v s="$wall" 'BEGIN { printf "%.0f", s }') s, \
 $ACCEPTANCE_JOBS at a time ($(awk -v s="$sum" 'BEGIN { printf "%.0f", s }') s one after another); \
 each, slowest first:"
