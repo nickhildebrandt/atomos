@@ -15,13 +15,9 @@ openssl = "0.10.81"
 rustix = { version = "1.1.5", features = ["net", "time"] }
 thiserror = "2.0.20"
 # dyndns2 and `address_from` over HTTPS, as atomos-oci asks registries:
-# rustls on ring, the machine's own trust store. Decision 0038; on OpenSSL
-# with Q-237.
-ureq = { version = "3.4.2", default-features = false, features = [
-    "rustls-no-provider",
-    "_ring",
-    "platform-verifier",
-] }
+# OpenSSL with the machine's own trust store (Q-237).
+atomos-https = { version = "0.1.0", path = "../atomos-https" }
+ureq = { version = "3.4.2", default-features = false }
 
 [dev-dependencies]
 # What the program is linked against, read by the reader the build checks

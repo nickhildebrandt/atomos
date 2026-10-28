@@ -148,10 +148,8 @@ program carrying a C library of its own. It follows that:
 
 **Status:** libzstd, liblzma, zlib, jemalloc, OpenSSL and libdbus are
 Debian's, every program is built for the GNU target, and what each links is
-checked; what is left of bundled C — `ring`, under `rustls` until
-[Q-237](docs/QUESTIONS.md#settled) — goes
-with the rest of
-[round 14's W2](docs/planning/round-14.md#w2--dependencies-and-linking).
+checked; the last bundled C, `ring` under `rustls`, went when HTTPS moved to
+OpenSSL ([Q-237](docs/QUESTIONS.md#settled), `atomos-https`).
 
 ### What the ban is about, and the one module it does not reach
 
@@ -261,12 +259,11 @@ The owner's rule (2026-10-18), and not one to argue with:
 - **What OpenSSL can do, OpenSSL does** (Q-205): PEM, base64, DER building
   blocks and digests are taken from it before anything is written here.
 
-**Status:** `rcgen`, `x25519-dalek`, `ssh-key` and the vault's `argon2`, `hkdf`,
-`sha2` and `base64ct` are gone, and `ring` is left under `rustls` alone; HTTPS
-([Q-237](docs/QUESTIONS.md#settled)) and the
-vault's cipher ([Q-236](docs/QUESTIONS.md#settled))
-move to OpenSSL with [round 14's
-W2](docs/planning/round-14.md#w2--dependencies-and-linking).
+**Status:** `rcgen`, `x25519-dalek`, `ssh-key`, the vault's `argon2`, `hkdf`,
+`sha2` and `base64ct`, and `rustls` with `ring` are gone: HTTPS is OpenSSL's,
+through `atomos-https` ([Q-237](docs/QUESTIONS.md#settled)), and so is the
+vault's cipher, AES-256-GCM-SIV ([Q-236](docs/QUESTIONS.md#settled)) --
+`chacha20poly1305` stays only to read a vault sealed before, until 1.0.
 
 ## §5 Workspace and dependency direction
 
@@ -319,6 +316,7 @@ interface in the same crate as a file format is a crate nobody can test.
 | `atomos-output` | How every tool shows what it does: the route, its steps, the log and the summary (§6b) |
 | `atomos-tui` | Everything a tool asks a person: a secret, a confirmation, and the installer's screens (§6b) |
 | `atomos-pppoe` | The provider a machine under test dials: PPPoE, PPP and the IP beyond it, run on the host by `atomos test` and the acceptance tests (Q-157) |
+| `atomos-https` | One HTTPS client on OpenSSL, with the machine's own trust store and no list of roots compiled in (Q-237): what `atomos-oci` and `atomos-dyndns` ask over |
 
 Dependency direction is a rule the pipeline enforces, not an intention:
 
@@ -346,6 +344,10 @@ Dependency direction is a rule the pipeline enforces, not an intention:
   do both would put the one dangerous half everywhere the safe half is wanted.
 - `atomos-jinja` depends on nothing at all. It is a language: a template that
   could reach anything through it would reach it through every template.
+- `atomos-https` depends on nothing of this project, and on `openssl` and
+  `ureq` alone. Both sides ask over it -- `atomos-oci` on the build machine,
+  `atomos-dyndns` on the machine built -- so it carries nothing either side
+  could not.
 - `atomos-pppoe` depends on nothing of this project. It is the world outside an
   image, simulated (§7): a test stands it in front of a network the image
   dials, and nothing it does reaches into what it tests.

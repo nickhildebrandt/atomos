@@ -105,21 +105,12 @@ pub(crate) fn agent() -> ureq::Agent {
         .timeout_recv_response(Some(ANSWER))
         .user_agent(concat!("atomos/", env!("CARGO_PKG_VERSION")))
         .http_status_as_error(false)
-        // The machine's own trust store, not a bundle compiled into this
-        // binary. A vendored list ages on its own schedule; the operator's
-        // store is what they maintain and what every other tool on the
-        // machine already honours.
-        .tls_config(
-            ureq::tls::TlsConfig::builder()
-                .root_certs(ureq::tls::RootCerts::PlatformVerifier)
-                .build(),
-        )
         .build();
-    ureq::Agent::with_parts(
-        config,
-        ureq::unversioned::transport::DefaultConnector::default(),
-        Remembering::default(),
-    )
+    // Over OpenSSL, with the machine's own trust store, not a bundle compiled
+    // into this binary: a vendored list ages on its own schedule; the
+    // operator's store is what they maintain and what every other tool on
+    // the machine already honours (Q-237).
+    atomos_https::agent_resolving(config, Remembering::default())
 }
 
 /// The machine's resolver, asked once for each host and port for as long as

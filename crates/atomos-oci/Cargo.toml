@@ -19,22 +19,15 @@ serde_json = "1.0.145"
 # Every blob is held to its SHA-256 digest: OpenSSL's (decision 0040).
 openssl = "0.10.81"
 thiserror = "2.0.20"
-# The one place in the project with network load (§14).
-#
-# Rustls without its bundled certificate list, and the platform's verifier
-# instead. Two reasons, and the second is the one that matters: a vendored
-# certificate bundle is a second trust store that ages on its own schedule,
-# while the machine's own store is what its operator maintains and what every
-# other tool on it already honours. The bundle is also distributed under a data
-# licence the dependency policy would have to be widened for, which is a lot of
-# argument for a list we did not want to carry.
 # What it says about itself, for whoever asks with -v: decision 0023.
 tracing = { version = "0.1.44", default-features = false, features = ["std"] }
-ureq = { version = "3.4.2", default-features = false, features = [
-    "rustls-no-provider",
-    "_ring",
-    "platform-verifier",
-] }
+# The one place in the project with network load (§14): HTTP over the one
+# HTTPS client, OpenSSL with the machine's own trust store and no bundled
+# list of roots (Q-237). A vendored bundle is a second trust store that ages
+# on its own schedule, while the machine's own is what its operator maintains
+# and what every other tool on it already honours.
+atomos-https = { version = "0.1.0", path = "../atomos-https" }
+ureq = { version = "3.4.2", default-features = false }
 
 [dev-dependencies]
 # Property tests of the tar reader (§7: every parser boundary).

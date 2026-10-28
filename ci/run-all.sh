@@ -507,7 +507,7 @@ check_allow_comments() {
 }
 
 check_dependency_direction() {
-    # §5: the direction between the twenty-one crates. The table lives here, in one
+    # §5: the direction between the twenty-two crates. The table lives here, in one
     # place; adding an edge is a deliberate, reviewable diff.
     local crates_seen=0 edges_seen=0
     local allowed_table=(
@@ -523,7 +523,7 @@ check_dependency_direction() {
         "atomos-modulekit: atomos-config atomos-testkit"
         "atomos-modules: atomos-config atomos-modulekit atomos-testkit atomos-oci atomos-template"
         "atomos-cache:"
-        "atomos-oci:"
+        "atomos-oci: atomos-https"
         "atomos-image:"
         "atomos-testkit: atomos-config atomos-image atomos-init"
         "atomos-init:"
@@ -532,7 +532,10 @@ check_dependency_direction() {
         # The keyring holds the open vault (Q-115): the vault's own reader, and
         # nothing from the build side.
         "atomos-keyring: atomos-vault"
-        "atomos-dyndns:"
+        "atomos-dyndns: atomos-https"
+        # One HTTPS client on OpenSSL (Q-237): both sides ask over it, so it
+        # depends on nothing of this project.
+        "atomos-https:"
         # The provider a machine under test dials (Q-157): run by atomos test
         # and the acceptance tests on the host, and depending on nothing of
         # this project.
@@ -566,7 +569,7 @@ check_dependency_direction() {
             if [ "${entry%%:*}" = "$crate" ]; then allowed="${entry#*: }"; found=1; break; fi
         done
         if [ "$found" -eq 0 ]; then
-            fail "$(rel "$manifest") declares crate \"$crate\", not one of the twenty in §5"
+            fail "$(rel "$manifest") declares crate \"$crate\", not one of the crates in §5"
             action "either rename it or amend §5 and this table together"
             continue
         fi

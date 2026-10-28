@@ -961,24 +961,25 @@ const RESOLVERS: [&str; 2] = [
 /// asks Let's Encrypt for a certificate -- `world` says so -- for the world's
 /// ACME server, with where its directory is (Q-202); and `atomos-dyndns`,
 /// where it asks its domain's provider over HTTPS, for the provider the world
-/// stands for (Q-135). Go reads the directories `SSL_CERT_DIR` names, and so
-/// does `rustls-native-certs`, which the program's HTTPS takes its roots
-/// from.
+/// stands for (Q-135). Go reads every file of the directories
+/// `SSL_CERT_DIR` names; OpenSSL, which the program's HTTPS is (Q-237), looks
+/// a certificate up there by the hash of its subject, and so finds the
+/// authority under that name too.
 ///
 /// # Errors
 ///
 /// [`Error::World`] where OpenSSL could not make the world's authority.
-fn trusting_the_world(world: &str) -> Result<Vec<(&'static str, String)>, Error> {
+fn trusting_the_world(world: &str) -> Result<Vec<(String, String)>, Error> {
     let authority = crate::world::authority()?;
     let mut out = vec![
         (
-            CLOCK,
+            CLOCK.to_owned(),
             format!(
                 "# Written by atomos for a test: the authority the world's clock is certified \
                  by.\nntstrustedcerts {CLOCK_AUTHORITY}\n"
             ),
         ),
-        (CLOCK_AUTHORITY, authority.clone()),
+        (CLOCK_AUTHORITY.to_owned(), authority.clone()),
     ];
     let read = atomos_config::expectations::wire::world_read(world).ok();
     let asks = read.as_ref().is_some_and(|world| !world.acme.is_empty());
@@ -988,7 +989,7 @@ fn trusting_the_world(world: &str) -> Result<Vec<(&'static str, String)>, Error>
     });
     if asks {
         out.push((
-            CERTIFICATES,
+            CERTIFICATES.to_owned(),
             format!(
                 "# Written by atomos for a test: where the world's ACME server answers, and the \
                  authority it is certified by.\n[Service]\n\
@@ -1001,7 +1002,7 @@ fn trusting_the_world(world: &str) -> Result<Vec<(&'static str, String)>, Error>
     }
     if keeps {
         out.push((
-            DYNDNS_TRUSTS,
+            DYNDNS_TRUSTS.to_owned(),
             format!(
                 "# Written by atomos for a test: the authority the world's provider of the \
                  domain is certified by.\n[Service]\n\
@@ -1011,7 +1012,12 @@ fn trusting_the_world(world: &str) -> Result<Vec<(&'static str, String)>, Error>
         ));
     }
     if asks || keeps {
-        out.push((CERTIFICATES_AUTHORITY, authority));
+        let directory = CERTIFICATES_AUTHORITY.trim_end_matches("/authority.pem");
+        out.push((
+            format!("{directory}/{}", crate::world::authority_looked_up_as()?),
+            authority.clone(),
+        ));
+        out.push((CERTIFICATES_AUTHORITY.to_owned(), authority));
     }
     Ok(out)
 }

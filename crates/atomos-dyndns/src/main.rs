@@ -239,17 +239,13 @@ fn secret() -> Result<String, String> {
         .map_err(|error| format!("reading the credential {}: {error}", path.display()))
 }
 
-/// An HTTP client with the machine's own trust store.
+/// An HTTP client with the machine's own trust store, over OpenSSL (Q-237).
 fn agent() -> ureq::Agent {
-    ureq::Agent::config_builder()
-        .timeout_global(Some(PATIENCE))
-        .tls_config(
-            ureq::tls::TlsConfig::builder()
-                .root_certs(ureq::tls::RootCerts::PlatformVerifier)
-                .build(),
-        )
-        .build()
-        .into()
+    atomos_https::agent(
+        ureq::Agent::config_builder()
+            .timeout_global(Some(PATIENCE))
+            .build(),
+    )
 }
 
 /// How the record is kept.

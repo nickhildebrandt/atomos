@@ -262,6 +262,22 @@ fn placed(clocks: &[String], names: &[(String, Option<Ipv4Addr>)]) -> Vec<(Strin
     out
 }
 
+/// The name OpenSSL looks the test world's authority up by in a directory
+/// of certificates, `<hash of its subject>.0`, as `c_rehash` names Debian's
+/// -- what a program that reads `SSL_CERT_DIR` through OpenSSL finds it as.
+///
+/// # Errors
+///
+/// [`Error`] where OpenSSL could not make or read the certificate.
+pub fn authority_looked_up_as() -> Result<String, Error> {
+    let pem = authority()?;
+    let certificate = openssl::x509::X509::from_pem(pem.as_bytes()).map_err(|error| Error {
+        what: "reading the authority's certificate",
+        why: error.to_string(),
+    })?;
+    Ok(format!("{:08x}.0", certificate.subject_name_hash()))
+}
+
 /// The certificate of the test world's authority, PEM: made from its seed,
 /// and so the same at every run -- what a test image trusts the world's
 /// clock by.

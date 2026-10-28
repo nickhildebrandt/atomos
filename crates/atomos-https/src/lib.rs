@@ -1,0 +1,443 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! One HTTPS client, on OpenSSL (Q-237, decision 0040): `ureq` for HTTP, and
+//! a TLS step of this crate's own in its chain of connectors -- Debian's
+//! libssl, the machine's own trust store under `/etc/ssl/certs`, the host
+//! name checked, TLS 1.2 at the least. No list of roots is compiled in: a
+//! second trust store ages on its own schedule, and the operator's is the one
+//! every other tool on the machine honours.
+//!
+//! Both sides use it -- `atomos-oci` asking registries and the archive on the
+//! build machine, `atomos-dyndns` asking its provider on the machine built --
+//! so it depends on `openssl` and `ureq` alone (§5).
+
+#![forbid(unsafe_code)]
+#![warn(missing_docs)]
+
+use std::fmt;
+use std::io::{Read as _, Write as _};
+use std::sync::OnceLock;
+
+use openssl::ssl::{SslConnector, SslMethod, SslStream, SslVersion};
+use ureq::unversioned::resolver::{DefaultResolver, Resolver};
+use ureq::unversioned::transport::{
+    Buffers, ConnectionDetails, Connector, Either, LazyBuffers, NextTimeout, TcpConnector,
+    Transport, TransportAdapter,
+};
+
+/// An agent with `config`, asking the machine's resolver, its connections
+/// over OpenSSL where the address is `https`.
+#[must_use]
+pub fn agent(config: ureq::config::Config) -> ureq::Agent {
+    agent_resolving(config, DefaultResolver::default())
+}
+
+/// [`agent`], asking `resolver` for addresses.
+#[must_use]
+pub fn agent_resolving(config: ureq::config::Config, resolver: impl Resolver) -> ureq::Agent {
+    ureq::Agent::with_parts(
+        config,
+        TcpConnector::default().chain(OpenSsl::default()),
+        resolver,
+    )
+}
+
+/// An agent that trusts the roots `pem` holds, and only them -- not the
+/// machine's store: for a world a test stands up itself, whose servers are
+/// certified by an authority of its own and by nothing else.
+///
+/// # Errors
+///
+/// Where `pem` holds no certificate OpenSSL reads.
+pub fn agent_trusting_only(
+    config: ureq::config::Config,
+    pem: &str,
+) -> Result<ureq::Agent, openssl::error::ErrorStack> {
+    let roots = openssl::x509::X509::stack_from_pem(pem.as_bytes())?;
+    Ok(ureq::Agent::with_parts(
+        config,
+        TcpConnector::default().chain(OpenSsl {
+            roots: Some(roots),
+            ..OpenSsl::default()
+        }),
+        DefaultResolver::default(),
+    ))
+}
+
+/// The TLS step: a connection to an `https` address, wrapped in OpenSSL's
+/// TLS once it is open; any other passed on as it is.
+#[derive(Default)]
+pub struct OpenSsl {
+    /// Made once, at the first connection that needs it.
+    connector: OnceLock<SslConnector>,
+    /// The roots trusted in place of the machine's store, where they are
+    /// given ([`agent_trusting_only`]).
+    roots: Option<Vec<openssl::x509::X509>>,
+}
+
+impl fmt::Debug for OpenSsl {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.debug_struct("OpenSsl").finish_non_exhaustive()
+    }
+}
+
+impl OpenSsl {
+    /// OpenSSL's client, as this crate asks with it: the system's trust
+    /// store, TLS 1.2 at the least, the server's certificate checked against
+    /// both -- which `SslConnector` does, with the host name, by default.
+    fn connector(&self) -> Result<&SslConnector, ureq::Error> {
+        if let Some(made) = self.connector.get() {
+            return Ok(made);
+        }
+        let mut builder =
+            SslConnector::builder(SslMethod::tls_client()).map_err(|error| refused(&error))?;
+        builder
+            .set_min_proto_version(Some(SslVersion::TLS1_2))
+            .map_err(|error| refused(&error))?;
+        match &self.roots {
+            None => builder
+                .set_default_verify_paths()
+                .map_err(|error| refused(&error))?,
+            Some(roots) => {
+                let mut store = openssl::x509::store::X509StoreBuilder::new()
+                    .map_err(|error| refused(&error))?;
+                for root in roots {
+                    store
+                        .add_cert(root.clone())
+                        .map_err(|error| refused(&error))?;
+                }
+                builder
+                    .set_verify_cert_store(store.build())
+                    .map_err(|error| refused(&error))?;
+            }
+        }
+        Ok(self.connector.get_or_init(|| builder.build()))
+    }
+}
+
+impl<In: Transport> Connector<In> for OpenSsl {
+    type Out = Either<In, Tls>;
+
+    fn connect(
+        &self,
+        details: &ConnectionDetails,
+        chained: Option<In>,
+    ) -> Result<Option<Self::Out>, ureq::Error> {
+        let Some(transport) = chained else {
+            return Err(ureq::Error::Tls("TLS needs a connection to be made over"));
+        };
+        if !details.needs_tls() || transport.is_tls() {
+            return Ok(Some(Either::A(transport)));
+        }
+        let host = details
+            .uri
+            .host()
+            .ok_or(ureq::Error::Tls("an https address with no host"))?;
+        let mut socket = TransportAdapter::new(transport.boxed());
+        socket.set_timeout(details.timeout);
+        let stream = self
+            .connector()?
+            .configure()
+            .map_err(|error| refused(&error))?
+            .connect(host, socket)
+            .map_err(|error| handshake(host, error))?;
+        Ok(Some(Either::B(Tls {
+            buffers: LazyBuffers::new(
+                details.config.input_buffer_size(),
+                details.config.output_buffer_size(),
+            ),
+            stream,
+        })))
+    }
+}
+
+/// A connection over TLS.
+pub struct Tls {
+    buffers: LazyBuffers,
+    stream: SslStream<TransportAdapter>,
+}
+
+impl fmt::Debug for Tls {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.debug_struct("Tls").finish_non_exhaustive()
+    }
+}
+
+impl Transport for Tls {
+    fn buffers(&mut self) -> &mut dyn Buffers {
+        &mut self.buffers
+    }
+
+    fn transmit_output(&mut self, amount: usize, timeout: NextTimeout) -> Result<(), ureq::Error> {
+        self.stream.get_mut().set_timeout(timeout);
+        let output = &self.buffers.output()[..amount];
+        self.stream.write_all(output)?;
+        Ok(())
+    }
+
+    fn await_input(&mut self, timeout: NextTimeout) -> Result<bool, ureq::Error> {
+        self.stream.get_mut().set_timeout(timeout);
+        let input = self.buffers.input_append_buf();
+        let amount = self.stream.read(input)?;
+        self.buffers.input_appended(amount);
+        Ok(amount > 0)
+    }
+
+    fn is_open(&mut self) -> bool {
+        self.stream.get_mut().get_mut().is_open()
+    }
+
+    fn is_tls(&self) -> bool {
+        true
+    }
+}
+
+/// A handshake that did not come to a connection, said with why: the
+/// certificate's verdict where that refused it, else OpenSSL's.
+fn handshake<S>(host: &str, error: openssl::ssl::HandshakeError<S>) -> ureq::Error {
+    use openssl::ssl::HandshakeError;
+    use openssl::x509::X509VerifyResult;
+    let why = match error {
+        HandshakeError::SetupFailure(stack) => stack.to_string(),
+        HandshakeError::Failure(midway) | HandshakeError::WouldBlock(midway) => {
+            match midway.ssl().verify_result() {
+                X509VerifyResult::OK => midway.error().to_string(),
+                verdict => format!("certificate verify failed: {}", verdict.error_string()),
+            }
+        }
+    };
+    ureq::Error::Io(std::io::Error::other(format!("TLS with {host}: {why}")))
+}
+
+/// OpenSSL's refusal to make the client, as `ureq` says an error.
+fn refused(error: &openssl::error::ErrorStack) -> ureq::Error {
+    ureq::Error::Io(std::io::Error::other(format!(
+        "OpenSSL's TLS client: {error}"
+    )))
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::{Path, PathBuf};
+    use std::process::{Child, Command, Stdio};
+    use std::time::Duration;
+
+    use super::OpenSsl;
+
+    /// A directory of the test's own, emptied first.
+    fn directory(name: &str) -> PathBuf {
+        let at = std::env::temp_dir().join(format!("atomos-https-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&at);
+        std::fs::create_dir_all(&at).expect("a directory");
+        at
+    }
+
+    /// `openssl` with `arguments`, in `at`, which has to succeed.
+    fn openssl(at: &Path, arguments: &[&str]) {
+        let done = Command::new("openssl")
+            .args(arguments)
+            .current_dir(at)
+            .output()
+            .expect("openssl runs");
+        assert!(
+            done.status.success(),
+            "openssl {arguments:?}: {}",
+            String::from_utf8_lossy(&done.stderr)
+        );
+    }
+
+    /// A root, and a server certificate it signs for `name`, in `at`:
+    /// `root.crt`, `server.crt` and `server.key`.
+    fn certificates(at: &Path, name: &str) {
+        openssl(
+            at,
+            &[
+                "req",
+                "-x509",
+                "-newkey",
+                "ec",
+                "-pkeyopt",
+                "ec_paramgen_curve:P-256",
+                "-nodes",
+                "-keyout",
+                "root.key",
+                "-out",
+                "root.crt",
+                "-days",
+                "2",
+                "-subj",
+                "/CN=a test's root",
+            ],
+        );
+        openssl(
+            at,
+            &[
+                "req",
+                "-newkey",
+                "ec",
+                "-pkeyopt",
+                "ec_paramgen_curve:P-256",
+                "-nodes",
+                "-keyout",
+                "server.key",
+                "-out",
+                "server.csr",
+                "-subj",
+                &format!("/CN={name}"),
+            ],
+        );
+        std::fs::write(at.join("names.ext"), format!("subjectAltName=DNS:{name}\n"))
+            .expect("written");
+        openssl(
+            at,
+            &[
+                "x509",
+                "-req",
+                "-in",
+                "server.csr",
+                "-CA",
+                "root.crt",
+                "-CAkey",
+                "root.key",
+                "-CAcreateserial",
+                "-out",
+                "server.crt",
+                "-days",
+                "2",
+                "-extfile",
+                "names.ext",
+            ],
+        );
+    }
+
+    /// A port nothing listens on yet.
+    fn free_port() -> u16 {
+        std::net::TcpListener::bind(("127.0.0.1", 0))
+            .and_then(|listener| listener.local_addr())
+            .map(|address| address.port())
+            .expect("a port")
+    }
+
+    /// `openssl s_server` on `port` with `server.crt`, answering a page,
+    /// with `more` said to it -- killed when it goes.
+    struct Server(Child);
+
+    impl Server {
+        fn start(at: &Path, port: u16, more: &[&str]) -> Self {
+            let child = Command::new("openssl")
+                .args([
+                    "s_server",
+                    "-accept",
+                    &format!("127.0.0.1:{port}"),
+                    "-cert",
+                    "server.crt",
+                    "-key",
+                    "server.key",
+                    "-www",
+                    "-quiet",
+                ])
+                .args(more)
+                .current_dir(at)
+                .stdin(Stdio::null())
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .spawn()
+                .expect("openssl s_server");
+            // Listening once a connection is taken.
+            for _ in 0..100 {
+                if std::net::TcpStream::connect(("127.0.0.1", port)).is_ok() {
+                    break;
+                }
+                std::thread::sleep(Duration::from_millis(50));
+            }
+            Self(child)
+        }
+    }
+
+    impl Drop for Server {
+        fn drop(&mut self) {
+            let _ = self.0.kill();
+            let _ = self.0.wait();
+        }
+    }
+
+    /// An agent that trusts `root` in place of the machine's store, or the
+    /// store where it is given none, asking for `name` at the loopback.
+    fn asked(root: Option<&Path>, name: &str, port: u16) -> Result<u16, String> {
+        let config = ureq::Agent::config_builder()
+            .timeout_global(Some(Duration::from_secs(10)))
+            .http_status_as_error(false)
+            .build();
+        let roots = root.map(|root| {
+            openssl::x509::X509::stack_from_pem(&std::fs::read(root).expect("the root"))
+                .expect("a certificate")
+        });
+        let connector = ureq::unversioned::transport::Connector::chain(
+            ureq::unversioned::transport::TcpConnector::default(),
+            OpenSsl {
+                roots,
+                ..OpenSsl::default()
+            },
+        );
+        let agent = ureq::Agent::with_parts(config, connector, Loopback);
+        agent
+            .get(&format!("https://{name}:{port}/"))
+            .call()
+            .map(|answer| answer.status().as_u16())
+            .map_err(|error| error.to_string())
+    }
+
+    /// Every name at the loopback.
+    #[derive(Debug)]
+    struct Loopback;
+
+    impl ureq::unversioned::resolver::Resolver for Loopback {
+        fn resolve(
+            &self,
+            uri: &ureq::http::Uri,
+            _config: &ureq::config::Config,
+            _timeout: ureq::unversioned::transport::NextTimeout,
+        ) -> Result<ureq::unversioned::resolver::ResolvedSocketAddrs, ureq::Error> {
+            let port = uri.port_u16().unwrap_or(443);
+            let mut addresses = self.empty();
+            addresses.push(std::net::SocketAddr::from(([127, 0, 0, 1], port)));
+            Ok(addresses)
+        }
+    }
+
+    #[test]
+    fn a_server_whose_root_is_trusted_is_asked_and_any_other_refused() {
+        let at = directory("trusted");
+        certificates(&at, "registry.test");
+        let port = free_port();
+        let _server = Server::start(&at, port, &[]);
+        assert_eq!(
+            asked(Some(&at.join("root.crt")), "registry.test", port),
+            Ok(200)
+        );
+        // Its root not trusted: the machine's store holds no root of a
+        // test's.
+        let refused = asked(None, "registry.test", port).expect_err("refused");
+        assert!(refused.contains("certificate verify failed"), "{refused}");
+        // Another name than the certificate's.
+        let refused =
+            asked(Some(&at.join("root.crt")), "elsewhere.test", port).expect_err("refused");
+        assert!(refused.contains("certificate verify failed"), "{refused}");
+        let _ = std::fs::remove_dir_all(&at);
+    }
+
+    #[test]
+    fn a_server_that_speaks_nothing_newer_than_tls_1_1_is_refused() {
+        let at = directory("old");
+        certificates(&at, "registry.test");
+        let port = free_port();
+        let _server = Server::start(&at, port, &["-tls1_1", "-cipher", "DEFAULT@SECLEVEL=0"]);
+        let refused =
+            asked(Some(&at.join("root.crt")), "registry.test", port).expect_err("refused");
+        assert!(
+            refused.contains("TLS with registry.test") && refused.contains("protocol version"),
+            "{refused}"
+        );
+        let _ = std::fs::remove_dir_all(&at);
+    }
+}

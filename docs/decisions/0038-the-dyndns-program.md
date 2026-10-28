@@ -4,9 +4,8 @@
 against the image's libraries rather than static against musl, so `clang` compiles nothing
 for it ([decision 0039](0039-linked-against-debian.md)), and its cryptography superseded by
 [0040](0040-openssl-everywhere.md): HMAC-SHA256, the id's randomness and base64 are OpenSSL's,
-and the module installs `libssl3t64` with every block; HTTPS stays on `rustls` until
-[Q-237](../QUESTIONS.md#settled) says where its
-OpenSSL client lives · **Paragraphs:** §3, §4, §5 ·
+and the module installs `libssl3t64` with every block; HTTPS is OpenSSL's
+too since [Q-237](../QUESTIONS.md#settled), through `atomos-https` · **Paragraphs:** §3, §4, §5 ·
 [decision 0033](0033-the-runtime-vault.md), [Q-135](../planning/decided.md#q-135--dyndns)
 
 ## Context
@@ -36,7 +35,9 @@ compiles.** No crate is new to `Cargo.lock`:
   -- Debian's `ca-certificates`, which the module installs -- and refuses to
   connect where it finds no certificate at all. It verifies as `rustls` does
   everywhere else in atomos: no exception for a provider, no switch to turn it
-  off.
+  off. *Since Q-237* it is `atomos-https`: `ureq` with OpenSSL's TLS, the same
+  store under `/etc/ssl/certs`, TLS 1.2 at the least, the host name checked --
+  still no exception and no switch.
 - **`ring`** for HMAC-SHA256, the TSIG algorithm RFC 8945 §6 says every
   implementation must have and the one `tsig-keygen` makes by default, and
   for the id's randomness.

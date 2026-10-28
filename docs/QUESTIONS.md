@@ -250,7 +250,7 @@ the number meaningful, because code comments and documents refer to them.
 | Q-234 | a: `dnssec-check-unsigned` on, dnsmasq's default. Answered 2026-10-25 — [decided](planning/decided.md#answers) |
 | Q-235 | The long tier is started by the agent itself, at full power. Answered 2026-10-25 — [decided](planning/decided.md#answers) |
 | Q-236 | a: AES-256-GCM-SIV; `atomos vault check` converts old vaults. Answered 2026-10-25 — [decided](planning/decided.md#answers). **Built**: every sealing OpenSSL's AES-256-GCM-SIV, a vault in the old form refused saying so, and `check` seals it again |
-| Q-237 | a: a new crate `atomos-https` on `openssl` and `ureq`; and a list of every download in the code. Answered 2026-10-25 — [decided](planning/decided.md#answers) |
+| Q-237 | a: a new crate `atomos-https` on `openssl` and `ureq`; and a list of every download in the code. Answered 2026-10-25 — [decided](planning/decided.md#answers). **Built**: `atomos-https`, which `atomos-oci` and `atomos-dyndns` ask over; `rustls` and `ring` are gone. The list of downloads follows |
 | Q-238 | `tracing` stays, revising Q-205; journal priorities written correctly; `tar` stays a dev-dependency as the oracle. Answered 2026-10-25 — [decided](planning/decided.md#answers) |
 | Q-239 | c: the breaking run by default, `--leave-out breaking`. Answered 2026-10-25 — [decided](planning/decided.md#answers) |
 | Q-240 | a: no field; more than a tenth goes to a pool. Answered 2026-10-25 — [decided](planning/decided.md#answers) |

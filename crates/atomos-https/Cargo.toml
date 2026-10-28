@@ -1,0 +1,18 @@
+[package]
+name = "atomos-https"
+description = "One HTTPS client on OpenSSL, with the machine's own trust store, for both sides of a machine's life"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+# TLS: Debian's libssl, the one cryptography library (Q-204, decision 0040),
+# with the machine's own trust store -- no list of roots compiled in (Q-237).
+openssl = "0.10.81"
+# HTTP, with no TLS of its own: the TLS step is this crate's.
+ureq = { version = "3.4.2", default-features = false }
+
+[lints]
+workspace = true

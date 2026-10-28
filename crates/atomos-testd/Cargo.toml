@@ -16,6 +16,8 @@ atomos-config = { version = "0.1.0", path = "../atomos-config" }
 # The program that keeps a domain, whose own client asks the provider the
 # daemon stands for (tests/provider.rs, Q-135).
 atomos-dyndns = { version = "0.1.0", path = "../atomos-dyndns" }
+# The HTTPS client it asks over, trusting the world's authority alone.
+atomos-https = { version = "0.1.0", path = "../atomos-https" }
 # The world the prober is handed, signed as `atomos test` signs it, for the
 # tests of what it serves.
 atomos-engine = { version = "0.1.0", path = "../atomos-engine" }

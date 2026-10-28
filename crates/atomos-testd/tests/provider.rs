@@ -257,17 +257,13 @@ fn the_provider_takes_the_update_the_program_sends_over_socat_s_tls() {
         ]
     });
     let authority = atomos_engine::world::authority().expect("the world's authority");
-    let agent: ureq::Agent = ureq::Agent::config_builder()
-        .timeout_global(Some(Duration::from_secs(20)))
-        .tls_config(
-            ureq::tls::TlsConfig::builder()
-                .root_certs(ureq::tls::RootCerts::new_with_certs(&[
-                    ureq::tls::Certificate::from_pem(authority.as_bytes()).expect("a certificate"),
-                ]))
-                .build(),
-        )
-        .build()
-        .into();
+    let agent = atomos_https::agent_trusting_only(
+        ureq::Agent::config_builder()
+            .timeout_global(Some(Duration::from_secs(20)))
+            .build(),
+        &authority,
+    )
+    .expect("the world's authority trusted");
     let server = format!("https://127.0.0.1:{port}/nic/update");
     let kept = |password: &str, domain: &str, address: Ipv4Addr| {
         dyndns2::send(&agent, &server, ("office", password), domain, address)
