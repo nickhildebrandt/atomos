@@ -463,6 +463,17 @@ documentation's check reads every example as a machine of it. A page that
 needs a network the project does not have adds it there, so that two pages
 never declare one network two ways.
 
+Built: an example's first line names the file it shows,
+`# gw01.atomos.yaml`, which tells the reader which file it is and the check
+which machine of the project -- the project lists each machine the pages
+show. The `docs` stage validates it with `atomos validate`, in a project of
+that one machine; `atomos-config`'s documented test reads and assembles it,
+and holds a `yaml refused <field>` pitfall to its field. A page showing a
+project's file starts the block with `# atomos.project.yaml`, read as a
+project. The pages are being turned over to it; until every one is, a block
+that starts with `name:` is still checked as a configuration of a single
+file.
+
 ### A machine's file, read
 
 A machine's file is read as a configuration whose networks are

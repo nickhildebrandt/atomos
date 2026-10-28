@@ -1,0 +1,60 @@
+# The documentation's project: the networks, the site and the domain every
+# page's example is on, said once (docs/planning/projects.md#the-documentations-project).
+# A page shows a machine's file, its first line naming it -- `# gw01.atomos.yaml`
+# -- and the documentation's check reads it as that machine of this project.
+# A page that needs a network this project does not have adds it here, so that
+# two pages never declare one network two ways.
+
+name: docs
+description: The machines the documentation's examples describe
+
+domain: office.example.com
+
+sites:
+  - name: berlin
+    timezone: Europe/Berlin
+
+networks:
+  # The office's own: the gateway runs it.
+  - name: private
+    range: 192.168.10.0/24
+    vlan: 10
+    subdomain: lan
+    dhcp: 192.168.10.100-192.168.10.200
+
+  # Guests, apart from the office.
+  - name: guests
+    range: 192.168.20.0/24
+    vlan: 20
+    subdomain: guest
+    dhcp: 192.168.20.100-192.168.20.250
+
+  # The workshop's bench, where the test machines are.
+  - name: lab
+    range: 192.168.30.0/24
+    vlan: 30
+
+  # Where the machines are administered from.
+  - name: admin
+    range: 10.99.0.0/24
+    vlan: 99
+
+  # Somebody else's network a machine joins: the office's, seen from a
+  # machine that does not run it.
+  - name: office
+    range: 192.168.40.0/24
+    vlan: 40
+
+  # Somebody else's, and the internet behind them: a provider's line, by
+  # either name the pages give it.
+  - name: external
+    public: true
+  - name: uplink
+    public: true
+
+# Each machine a page shows, once: its name is its host name.
+machines:
+  - name: gw01
+    instances: one
+  - name: kiosk01
+    instances: one

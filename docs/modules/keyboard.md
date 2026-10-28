@@ -23,7 +23,7 @@ its own to switch. A list is refused rather than accepted and half delivered
 (Q-088).
 
 ```yaml refused system.keyboard
-name: gw
+# gw01.atomos.yaml
 system:
   keyboard: de,us
 ```
@@ -111,7 +111,7 @@ cannot map on every layout, so its status is not what is asked. The
 spelling, and so is an uppercase code — there is no field to put it in instead:
 
 ```yaml refused system.keyboard
-name: gw
+# gw01.atomos.yaml
 system:
   keyboard: de-nodeadkeys
 ```
@@ -125,7 +125,7 @@ second one could never be reached ([Q-088](../QUESTIONS.md)). Write the layout
 the machine is typed on.
 
 ```yaml refused system.keyboard
-name: kiosk
+# kiosk01.atomos.yaml
 system:
   keyboard: de,us
 ```
@@ -137,19 +137,19 @@ writes both — [the complete list](files.md#pitfalls) is on the `files` page.
 
 ## Example
 
-The minimum: a US layout.
+The minimum, a machine's file that says nothing of it: a US layout.
 
 ```yaml
-name: gw
+# gw01.atomos.yaml
+description: The office's gateway
 ```
 
-A machine somebody stands in front of in Germany:
+A machine somebody stands in front of in Germany — its clock is its site's,
+which the project says:
 
 ```yaml
-name: office-gateway
+# gw01.atomos.yaml
 system:
-  hostname: gw01
-  timezone: Europe/Berlin
   keyboard: de
   locale: de_DE.UTF-8
 ```

@@ -17,12 +17,13 @@ about itself.
 
 | Field | Type | Default | Required | Meaning |
 | --- | --- | --- | --- | --- |
-| `system.hostname` | string | the build's `name` | no | The machine's name. Dot-separated labels of letters, digits and hyphens (RFC 1123): no label empty, longer than 63 characters, or starting or ending with a hyphen; 64 characters at most, which is what the kernel holds as a name |
-| `domain` | string | none | no | The one domain the whole instance answers to ([the schema](../schema/README.md)). With it, the machine's fully qualified name is `<hostname>.<domain>`. At least two labels of lowercase letters, digits and hyphens |
+| `name` of the machine's entry, in `atomos.project.yaml` | string | — | yes | The machine's name, and so its host name: lowercase letters, digits and hyphens, as [every name](../schema/rules.md) |
+| `domain`, in `atomos.project.yaml` | string | none | no | The one domain the whole instance answers to ([the schema](../schema/README.md)). With it, the machine's fully qualified name is `<name>.<domain>`. At least two labels of lowercase letters, digits and hyphens |
 
-`name` is read only when `system.hostname` is absent, and then as the
-hostname's default. `domain` is shared: the networks take their subdomains
-below it, and this module uses it for one line of `/etc/hosts`.
+Both are the project's ([projects](../planning/projects.md#the-files)): a
+machine's file writes neither, nor `system.hostname`, which would be its
+entry's name said twice. `domain` is shared: the networks take their
+subdomains below it, and this module uses it for one line of `/etc/hosts`.
 
 What a configuration with both produces:
 
@@ -38,7 +39,7 @@ shell script that reads the file gets both. `/etc/hosts` goes through the
 ordinary entry point and starts with the two lines saying atomos wrote it.
 
 Without a `domain`, the second line of `/etc/hosts` names the host alone —
-`127.0.1.1 gw` — and no domain is invented for it.
+`127.0.1.1 gw01` — and no domain is invented for it.
 
 **A class's devices** ([Q-273](../QUESTIONS.md)): a machine of a project
 entered `instances: many` is any number of devices of one image, and each
@@ -99,19 +100,16 @@ named.
 
 ## Pitfalls
 
-**A hostname with a domain of its own beside `domain`.** Either field alone is
-fine — a machine outside any atomos-managed domain may well carry its full name
-in `system.hostname`. Together they are two answers to one question, and the
-check step refuses the pair, naming both lines:
+**A host name in the machine's file.** The name is the entry's, and the
+domain the project's; a machine's file that writes one is refused at it:
 
 ```yaml refused system.hostname
-name: office-gateway
-domain: office.example.com
+# gw01.atomos.yaml
 system:
   hostname: gw01.other.test
 ```
 
-Write `hostname: gw01` and let `domain` say the rest.
+Name the machine in the project, and let `domain` say the rest.
 
 **Copying `/etc/hostname` or `/etc/hosts` in with `files`.** Refused: two
 writers for one file, and which one survives would depend on the order of the
@@ -119,27 +117,38 @@ steps.
 
 ## Example
 
-The minimum. The machine is called `gw`, and `/etc/hosts` maps `127.0.1.1` to
-`gw` alone:
+A project without a domain. The machine is called `gw01`, and `/etc/hosts`
+maps `127.0.1.1` to `gw01` alone:
 
 ```yaml
-name: gw
+# atomos.project.yaml
+name: lab
+sites:
+  - name: rack
+    timezone: UTC
+machines:
+  - name: gw01
+    instances: one
 ```
 
-A machine with a name of its own under the instance's domain. `hostname` says
-`gw01`, `hostname -f` says `gw01.office.example.com`:
+Under the instance's domain. `hostname` says `gw01`, `hostname -f` says
+`gw01.office.example.com`:
 
 ```yaml
-name: office-gateway
+# atomos.project.yaml
+name: office
 domain: office.example.com
-system:
-  hostname: gw01
-  timezone: Europe/Berlin
+sites:
+  - name: berlin
+    timezone: Europe/Berlin
+machines:
+  - name: gw01
+    instances: one
 ```
 
 ## See also
 
-- [identity](identity.md) — the other thing an image says about itself, from `name`
+- [identity](identity.md) — the other thing an image says about itself, from its name
 - [timezone](timezone.md), [keyboard](keyboard.md), [locale](locale.md) — the rest of the `system` block
 - [networks](networks.md) — where `domain`'s subdomains go, and where the machine's own addresses are
 - [system-file](system-file.md) — how the two files are written

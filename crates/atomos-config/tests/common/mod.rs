@@ -32,15 +32,69 @@ pub(crate) fn configurations() -> Vec<(String, atomos_config::Config)> {
             };
             // Every one checks out: a pitfall a page shows is fenced
             // `yaml refused`, which is not read here.
-            for (line, block) in blocks {
+            // A project's file a page shows is no machine.
+            for (line, block) in blocks
+                .into_iter()
+                .filter(|(_, block)| !block.starts_with("# atomos.project.yaml\n"))
+            {
                 let at = format!("{name}:{line}");
-                let config = atomos_config::parse(&at, &block)
+                let config = documented(&at, &block)
                     .unwrap_or_else(|error| panic!("{at} does not check out: {error}"));
                 found.push((at, config));
             }
         }
     }
     found
+}
+
+/// The documentation's project, read.
+fn documentation() -> &'static atomos_config::project::Project {
+    static PROJECT: std::sync::OnceLock<atomos_config::project::Project> =
+        std::sync::OnceLock::new();
+    PROJECT.get_or_init(|| {
+        let path =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/project/atomos.project.yaml");
+        let source = std::fs::read_to_string(&path).expect("docs/project is there");
+        atomos_config::project::read("atomos.project.yaml", &source)
+            .expect("the documentation's project reads")
+    })
+}
+
+/// A block a page shows, read as what it is: a machine of the
+/// documentation's project where its first line names the machine's file --
+/// `# gw01.atomos.yaml` -- assembled as `atomos validate` assembles it, else
+/// a configuration of a single file.
+///
+/// # Errors
+///
+/// Whatever reading or assembling it refuses it for.
+///
+/// # Panics
+///
+/// A machine the documentation's project has no entry for.
+pub(crate) fn documented(
+    at: &str,
+    text: &str,
+) -> Result<atomos_config::Config, atomos_config::ConfigError> {
+    use atomos_config::project;
+    let Some(name) = text
+        .lines()
+        .next()
+        .and_then(|line| line.strip_prefix("# "))
+        .and_then(|line| line.strip_suffix(".atomos.yaml"))
+    else {
+        return atomos_config::parse(at, text);
+    };
+    let read = documentation();
+    let entry = read
+        .machines
+        .iter()
+        .find(|entry| entry.name.value == name)
+        .unwrap_or_else(|| {
+            panic!("{at}: docs/project/atomos.project.yaml has no machine called {name:?}")
+        });
+    let machine = project::machine(at, text, entry)?;
+    project::assemble(read, "atomos.project.yaml", entry, machine, at)
 }
 
 /// Every machine of every project in a directory of `root` -- the examples,

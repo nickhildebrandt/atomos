@@ -79,7 +79,7 @@ that when it was tried. The check step refuses that order and spells the right
 one:
 
 ```yaml refused system.locale
-name: gw
+# gw01.atomos.yaml
 system:
   locale: sr_RS@latin.UTF-8
 ```
@@ -93,13 +93,13 @@ build needs the sandbox for it.
 **UTF-8 or nothing.** A codeset is required and it has to be UTF-8:
 
 ```yaml refused system.locale
-name: gw
+# gw01.atomos.yaml
 system:
   locale: de_DE.ISO-8859-1
 ```
 
 ```yaml refused system.locale
-name: gw
+# gw01.atomos.yaml
 system:
   locale: de_DE
 ```
@@ -107,26 +107,26 @@ system:
 **Copying `/etc/locale.conf` in with `files`** is refused: two writers for one
 file.
 
-**The locale may decide the radio's country.** When neither `system.country`
-nor the timezone names a single country, the territory of the locale does:
-`de_CH.UTF-8` with the default `UTC` is Switzerland
+**The locale may decide the radio's country.** When neither the site's `country`
+nor its timezone names a single country, the territory of the locale does:
+`de_CH.UTF-8` at a site on `UTC` is Switzerland
 ([which country the radio is in](../schema/README.md#which-country-the-radio-is-in)).
 
 ## Example
 
-The minimum: `C.UTF-8`, and no `locale.gen`.
+The minimum, a machine's file that says nothing of it: `C.UTF-8`, and no
+`locale.gen`.
 
 ```yaml
-name: gw
+# gw01.atomos.yaml
+description: The office's gateway
 ```
 
 A machine for German speakers:
 
 ```yaml
-name: office-gateway
+# gw01.atomos.yaml
 system:
-  hostname: gw01
-  timezone: Europe/Berlin
   keyboard: de
   locale: de_DE.UTF-8
 ```

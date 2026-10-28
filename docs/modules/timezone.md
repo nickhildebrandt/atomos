@@ -12,15 +12,20 @@ because a link to nothing is a machine that quietly runs on UTC.
 
 | Field | Type | Default | Required | Meaning |
 | --- | --- | --- | --- | --- |
-| `system.timezone` | string | `UTC` | no | An IANA zone, spelled the way the zone directory spells it: `Europe/Berlin`, `America/Sao_Paulo`, `UTC`. Letters, digits, `/`, `_`, `-` and `+`; no leading slash and no `..` |
+| `timezone` of the machine's site, in `atomos.project.yaml` | string | — | yes | An IANA zone, spelled the way the zone directory spells it: `Europe/Berlin`, `America/Sao_Paulo`, `UTC`. Letters, digits, `/`, `_`, `-` and `+`; no leading slash and no `..` |
+
+A machine's clock is its site's: the project says it once for every machine
+at the site, and a machine's file does not write `system.timezone` — it is
+refused there ([projects](../planning/projects.md#the-project-file)). A
+machine that keeps UTC is at a site whose zone is `UTC`.
 
 The check step looks at the **shape** of the name only. Whether the zone exists
 is decided at build time, against the image's own zone directory, because that
 is the only list that matters.
 
 The link is absolute — `/usr/share/zoneinfo/Europe/Berlin` — which is what the
-base image's own link is and what every tool that rewrites it writes. Without a
-`system.timezone`, it points at `/usr/share/zoneinfo/UTC`, replacing the base
+base image's own link is and what every tool that rewrites it writes. For a
+site on `UTC` it points at `/usr/share/zoneinfo/UTC`, replacing the base
 image's `Etc/UTC`.
 
 ## Prerequisites
@@ -77,36 +82,63 @@ missing zone.
 
 **A path is not a zone name.**
 
+```yaml refused sites.timezone
+# atomos.project.yaml
+name: office
+sites:
+  - name: berlin
+    timezone: /usr/share/zoneinfo/Europe/Berlin
+machines:
+  - name: gw01
+    instances: one
+```
+
+**A machine's file has no zone of its own.** Two machines at one site are on
+one clock; one written in a machine's file would be the site's said twice:
+
 ```yaml refused system.timezone
-name: gw
+# gw01.atomos.yaml
 system:
-  timezone: /usr/share/zoneinfo/Europe/Berlin
+  timezone: Europe/Berlin
 ```
 
 **Copying `/etc/localtime` in with `files`** is refused: two writers for one
 path, and which one survived would depend on the order of the steps.
 
-**The zone may also decide the radio's country.** When `system.country` is not
-written, the wireless regulatory domain is derived from the timezone first
+**The zone may also decide the radio's country.** When the site has no
+`country`, the wireless regulatory domain is derived from its timezone first
 ([which country the radio is in](../schema/README.md#which-country-the-radio-is-in)).
 Changing the zone on a machine with a `wifi` driver can change which channels
 it may use.
 
 ## Example
 
-The minimum. The machine keeps UTC:
+A machine that keeps UTC, at a site whose zone is UTC:
 
 ```yaml
-name: gw
+# atomos.project.yaml
+name: lab
+sites:
+  - name: rack
+    timezone: UTC
+machines:
+  - name: gw01
+    instances: one
 ```
 
-A machine in an office in Berlin:
+A machine in an office in Berlin, and every other machine there with it:
 
 ```yaml
-name: office-gateway
-system:
-  hostname: gw01
-  timezone: Europe/Berlin
+# atomos.project.yaml
+name: office
+sites:
+  - name: berlin
+    timezone: Europe/Berlin
+machines:
+  - name: gw01
+    instances: one
+  - name: files
+    instances: one
 ```
 
 ## See also

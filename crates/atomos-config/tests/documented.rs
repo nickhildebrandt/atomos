@@ -11,8 +11,20 @@
 //!
 //! What is checked is what `atomos validate` checks short of the files on the
 //! disk: syntax and coherence. A page cannot ship the files its example copies.
+//!
+//! A block whose first line names a machine's file -- `# gw01.atomos.yaml` --
+//! is that machine of the documentation's project, `docs/project/`: read as
+//! a machine's file and assembled with the project, as `atomos validate`
+//! reads it (docs/planning/projects.md#the-documentations-project). One whose
+//! first line is `# atomos.project.yaml` is a project's file, read as one.
 
 use std::path::{Path, PathBuf};
+
+#[allow(dead_code)] // the configurations every other target reads: this one reads only the pages
+mod common;
+
+/// The first line of a block that shows a project's file.
+const PROJECT_FILE: &str = "# atomos.project.yaml\n";
 
 /// One block, and where it is.
 struct Example {
@@ -77,10 +89,15 @@ fn every_example_in_a_module_page_is_what_it_says_it_is() {
                 .to_string_lossy(),
             example.line
         );
-        match (atomos_config::parse(&at, &example.text), &example.refused) {
-            (Ok(_), None) => {}
+        let checked = if example.text.starts_with(PROJECT_FILE) {
+            atomos_config::project::read(&at, &example.text).map(drop)
+        } else {
+            common::documented(&at, &example.text).map(drop)
+        };
+        match (checked, &example.refused) {
+            (Ok(()), None) => {}
             (Err(error), None) => wrong.push(format!("{at}: does not check out: {error}")),
-            (Ok(_), Some(_)) => wrong.push(format!("{at}: is marked refused and checks out")),
+            (Ok(()), Some(_)) => wrong.push(format!("{at}: is marked refused and checks out")),
             (Err(error), Some(expected)) => {
                 let field = refused_at(&error);
                 if *expected != field {

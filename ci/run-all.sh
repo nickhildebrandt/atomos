@@ -1981,10 +1981,27 @@ check_documented_examples() {
     cp -r "$REPO_ROOT/docs/modules/fixtures/." "$extracted/" 2>/dev/null || true
 
     python3 - "$REPO_ROOT/docs" "$extracted" > "$index" <<'PYEOF'
-import os, re, sys
+import os, re, shutil, sys
 
 docs, out = sys.argv[1], sys.argv[2]
 FENCE = re.compile(r"```yaml\n(.*?)```", re.S)
+# A machine's file, as a page shows one: its first line names the file, as a
+# reader needs to know which it is, and so the machine of the
+# documentation's project it is (docs/planning/projects.md#the-documentations-project).
+MACHINE = re.compile(r"# ([a-z0-9][a-z0-9-]*)\.atomos\.yaml\n")
+
+project = open(os.path.join(docs, "project", "atomos.project.yaml"), encoding="utf-8").read()
+# The project's own lines, and each machine's entry: one entry is kept for
+# each example, as the project of that one machine -- a machine's file is
+# read with every other file of its project, and the pages show one at a time.
+shared, _, listed = project.partition("\nmachines:\n")
+entries = {}
+for entry in re.split(r"\n(?=  - name: )", "\n" + listed):
+    named = re.match(r"\s*- name: (\S+)", entry)
+    if named:
+        entries[named.group(1)] = entry.strip("\n")
+# What the examples copy, placed before this ran -- not this index.
+inputs = [path for path in os.listdir(out) if path != "index"]
 
 for dirpath, _, names in os.walk(docs):
     for name in sorted(names):
@@ -1995,27 +2012,53 @@ for dirpath, _, names in os.walk(docs):
             text = open(source, encoding="utf-8").read()
         except (OSError, UnicodeDecodeError):
             continue
+        relative = os.path.relpath(source, docs)
         for number, block in enumerate(FENCE.findall(text)):
-            # A fragment is not a configuration. A whole one starts with its
-            # name, which every configuration has -- after any comment. (It
-            # used to start with a schema version, which Q-122 took away; this
-            # looked for it for as long as nothing had one, and checked no
-            # page outside the module pages at all.)
+            slug = f"{relative.replace('/', '_')[:-3]}.{number}"
+            # A project's file a page shows is read by the documented test
+            # of atomos-config: alone, it has no machine to validate.
+            if block.startswith("# atomos.project.yaml\n"):
+                continue
+            machine = MACHINE.match(block)
+            if machine:
+                called = machine.group(1)
+                if called not in entries:
+                    print(f"-\t{relative}\t{number}\t{called}")
+                    continue
+                place = os.path.join(out, slug)
+                os.mkdir(place)
+                for path in inputs:
+                    copy = shutil.copytree if os.path.isdir(os.path.join(out, path)) else shutil.copy
+                    copy(os.path.join(out, path), os.path.join(place, path))
+                with open(os.path.join(place, "atomos.project.yaml"), "w", encoding="utf-8") as handle:
+                    handle.write(f"{shared}\nmachines:\n{entries[called]}\n")
+                target = os.path.join(place, f"{called}.atomos.yaml")
+                with open(target, "w", encoding="utf-8") as handle:
+                    handle.write(block)
+                print(f"{target}\t{relative}\t{number}\t")
+                continue
+            # A fragment is not a configuration. A whole one of a single
+            # file starts with its name, after any comment -- what the pages
+            # showed before a machine was always one of a project's.
             lines = [line for line in block.splitlines()
                      if line.strip() and not line.lstrip().startswith("#")]
             if not lines or not lines[0].startswith("name:"):
                 continue
-            relative = os.path.relpath(source, docs)
-            target = os.path.join(out, f"{relative.replace('/', '_')[:-3]}.{number}.yaml")
+            target = os.path.join(out, f"{slug}.yaml")
             with open(target, "w", encoding="utf-8") as handle:
                 handle.write(block)
-            print(f"{target}\t{relative}\t{number}")
+            print(f"{target}\t{relative}\t{number}\t")
 PYEOF
 
     local found=0
-    while IFS=$'\t' read -r file source number; do
+    while IFS=$'\t' read -r file source number unknown; do
         [ -z "$file" ] && continue
         found=$((found + 1))
+        if [ -n "$unknown" ]; then
+            fail "the example in docs/$source (block $number) is the file of $unknown, which docs/project/atomos.project.yaml has no machine called (§8)"
+            action "add the machine to the documentation's project, or name one it has"
+            continue
+        fi
         local output
         if ! output="$("$validate" validate "$file" 2>&1)"; then
             fail "the example in docs/$source (block $number) no longer validates (§8)"

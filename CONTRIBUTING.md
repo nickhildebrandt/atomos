@@ -1074,7 +1074,12 @@ reachable from another. It is part of the product, not an appendix.
   is extracted by the test suite and put through the check step. An example
   that goes stale fails the build, which is the only way documentation stays
   true — prose about a field drifts silently, and an example that no longer
-  parses cannot.
+  parses cannot. A machine's whole file starts with the line naming it,
+  `# gw01.atomos.yaml`, and is checked as that machine of the documentation's
+  own project, `docs/project/atomos.project.yaml`, which declares every
+  network, site and domain the pages' machines are on once; a project's file
+  starts with `# atomos.project.yaml`. A pitfall is fenced
+  `yaml refused <field>` and has to be refused at that field.
 - **Every module parameter appears in the documentation and has at least one
   example.** Being mentioned in a table is not the same as being shown.
 - **CI enforces this.** A module without a documentation page breaks the build.
