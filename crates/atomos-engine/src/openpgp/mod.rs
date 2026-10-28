@@ -10,8 +10,8 @@
 //! OpenPGP.
 //!
 //! **No cryptography of our own.** RSA with PKCS #1 v1.5 padding and Ed25519
-//! are `ring`'s, which the build already links; SHA-2 is `ring`'s; so is the
-//! SHA-1 a version-4 fingerprint is, which names a key and protects nothing.
+//! are OpenSSL's (decision 0040); so are SHA-2 and the SHA-1 a version-4
+//! fingerprint is, which names a key and protects nothing.
 //! What is ours is a few hundred lines of parsing, held to the narrowest form
 //! that reads what Debian signs:
 //!

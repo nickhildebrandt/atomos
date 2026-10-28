@@ -109,11 +109,12 @@ const PACKAGES: &str = "packages";
 /// What the package cache holds, and where each part goes in the tree.
 ///
 /// Debian's packages, and the indexes that say which ones exist. **Shared by
-/// every build on the machine, and never stale** (§13), for two reasons that
-/// are apt's own rather than ours: `apt-get update` runs every time and asks the
-/// mirror for what changed since the indexes it already has, and a newer
-/// version of a package is a new file name, so the cache can only ever save a
-/// download of exactly the file apt was going to fetch. Every `.deb` is checked
+/// every build on the machine, and never stale** (§13), for two reasons: the
+/// indexes are the ones the build fetched for this build and checked against
+/// the signed release -- apt in the sandbox reaches no network and asks the
+/// mirror nothing -- and a newer version of a package is a new file name, so
+/// the cache can only ever save a download of exactly the file apt was going
+/// to fetch. Every `.deb` is checked
 /// against the hash the signed index names, cached or not.
 ///
 /// Bound over the tree for as long as the program runs and taken away before
