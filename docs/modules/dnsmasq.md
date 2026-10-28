@@ -353,14 +353,10 @@ apply to the second — so the check step refuses it. Give the client its `mac`,
 which reserves the address, or an address outside the range:
 
 ```yaml refused firewall.groups.clients.address
-name: gw
+# gw01.atomos.yaml
 networks:
   - name: private
     role: provider
-    vlan: 10
-    address: 192.168.10.1/24
-    dhcp:
-      range: 192.168.10.100-192.168.10.200
 dns:
   upstream: [9.9.9.9, 149.112.112.112]
 firewall:
@@ -376,14 +372,10 @@ no `dns` block is refused: its clients are told to ask this machine, and this
 machine would know only its own names.
 
 ```yaml refused networks.role
-name: gw
+# gw01.atomos.yaml
 networks:
   - name: private
     role: provider
-    vlan: 10
-    address: 192.168.10.1/24
-    dhcp:
-      range: 192.168.10.100-192.168.10.200
 ```
 
 **And two different resolvers, never one.** One is a single point of failure
@@ -391,12 +383,10 @@ whose failure looks like the internet being down. The same address twice is
 refused for the same reason, and so are `127.x`, `0.x` and multicast addresses.
 
 ```yaml refused dns.upstream
-name: gw
+# gw01.atomos.yaml
 networks:
   - name: private
     role: provider
-    vlan: 10
-    address: 192.168.10.1/24
 dns:
   upstream: [9.9.9.9]
 ```
@@ -407,51 +397,33 @@ The smallest machine that is served: one network it runs, names and no
 addresses, and the two resolvers it forwards to.
 
 ```yaml
-name: names-only
-system:
-  hostname: names
+# names.atomos.yaml
 networks:
-  - name: private
+  - name: admin
     role: provider
-    vlan: 10
-    address: 192.168.10.1/24
 dns:
   upstream: [9.9.9.9, 149.112.112.112]
 ```
 
 That writes `00-upstream.conf`, `01-the-machine-itself.conf` and
-`10-private.conf`, the last with `interface=private`, `bind-dynamic`,
+`10-admin.conf`, the last with `interface=admin`, `bind-dynamic`,
 `domain-needed` and `bogus-priv` and nothing else.
 
 A gateway with two networks it runs, a subdomain on one, a printer that keeps
 its address and an uplink it only joins:
 
 ```yaml
-name: office-gateway
-system:
-  hostname: gw01
-domain: office.example.com
-
+# gw01.atomos.yaml
 networks:
   - name: private
     role: provider
-    vlan: 10
-    address: 192.168.10.1/24
-    subdomain: lan
-    dhcp:
-      range: 192.168.10.100-192.168.10.200
 
-  - name: guest
+  - name: guests
     role: provider
-    vlan: 20
-    address: 192.168.20.1/24
-    dhcp:
-      range: 192.168.20.100-192.168.20.250
 
   - name: external
     role: consumer
     address: dhcp
-    public: true
 
 dns:
   upstream: [9.9.9.9, 149.112.112.112]
@@ -466,7 +438,7 @@ firewall:
   routes:
     - from: private
       to: external
-    - from: guest
+    - from: guests
       to: external
 ```
 
@@ -476,7 +448,7 @@ options tagged `private` naming `192.168.10.1`, `dhcp-authoritative`,
 `dhcp-host=aa:bb:cc:dd:ee:ff,192.168.10.50`, and
 `domain=lan.office.example.com,192.168.10.0/24` with
 `local=/lan.office.example.com/`, `expand-hosts` and the machine's full name on
-`private`. `10-guest.conf` has its own pool, tagged `guest`, and no domain.
+`private`. `10-guests.conf` has its own pool, tagged `guests`, and no domain.
 `external` has no file.
 
 ## See also

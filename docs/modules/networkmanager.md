@@ -216,7 +216,7 @@ NetworkManager and this project installs no other backend. A machine that only
 needs an address from somebody's DHCP server still declares that network:
 
 ```yaml
-name: laptop
+# laptop.atomos.yaml
 networks:
   - name: office
     role: consumer
@@ -237,7 +237,7 @@ A machine that only joins a network: NetworkManager is installed and takes
 `/etc/resolv.conf` from whatever the network hands out (`dns=default`).
 
 ```yaml
-name: workstation
+# workstation.atomos.yaml
 networks:
   - name: office
     role: consumer
@@ -249,23 +249,14 @@ network, the file says `dns=none` and `rc-manager=unmanaged`, and the machine
 asks its own resolver.
 
 ```yaml
-name: gateway
-domain: office.example.com
-
+# gw01.atomos.yaml
 networks:
   - name: private
     role: provider
-    vlan: 10
-    address: 192.168.10.1/24
-    subdomain: lan
-    dhcp:
-      range: 192.168.10.100-192.168.10.200
 
-  - name: external
+  - name: uplink
     role: consumer
     address: pppoe
-    vlan: 7
-    public: true
     pppoe:
       username: ISP-user-12345
       password: vault:pppoe-isp
@@ -276,7 +267,7 @@ dns:
 firewall:
   routes:
     - from: private
-      to: external
+      to: uplink
 
 vault:
   unlock: tpm

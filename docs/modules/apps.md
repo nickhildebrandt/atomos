@@ -139,7 +139,7 @@ keeps everything else (Q-092). Nothing guesses it from the program's path, which
 a wrapper script would defeat.
 
 ```yaml
-name: shop
+# shop.atomos.yaml
 apps:
   - name: app
     description: The order service
@@ -196,7 +196,7 @@ rather than resolved by picking one. An isolated service has no port, no
 network that may reach it, and no state:
 
 ```yaml refused apps.port
-name: gw
+# gw01.atomos.yaml
 networks:
   - name: office
     role: consumer
@@ -218,7 +218,7 @@ with no `domain` is refused, with both ways out: the domain, or `proxied:
 false` for a service that does not speak HTTP:
 
 ```yaml refused apps.port
-name: gw
+# gw01.atomos.yaml
 networks:
   - name: office
     role: consumer
@@ -252,7 +252,7 @@ visible where the command line is not. A command written as one line of text
 is refused, saying to write the words as a list:
 
 ```yaml refused syntax
-name: gw
+# gw01.atomos.yaml
 apps:
   - name: report
     description: Writes the daily report
@@ -275,7 +275,7 @@ atomos's own modules enable, and anything under `systemd-` or `atomos-`; the
 build refuses a name a package of the configuration installed a unit under:
 
 ```yaml refused apps.name
-name: gw
+# gw01.atomos.yaml
 apps:
   - name: nftables
     description: My own rules
@@ -324,7 +324,7 @@ The minimum: something that computes and exits, with no network and nowhere to
 write.
 
 ```yaml
-name: gw
+# gw01.atomos.yaml
 apps:
   - name: tidy
     description: Clears what yesterday left behind
@@ -337,9 +337,7 @@ else may -- it speaks MQTT over TLS, not HTTP, so it is no site -- and a
 nightly job that keeps state as a named service user:
 
 ```yaml
-name: office-gateway
-system:
-  hostname: gw01
+# gw01.atomos.yaml
 packages:
   - mosquitto
 networks:
@@ -389,13 +387,10 @@ network, its own port 8080 the loopback's. The vault holds the internal CA's
 root, which `atomos vault ca` makes:
 
 ```yaml
-name: gw
-domain: office.example.com
+# gw01.atomos.yaml
 networks:
   - name: private
     role: provider
-    vlan: 10
-    address: 192.168.10.1/24
 dns:
   upstream: [9.9.9.9, 149.112.112.112]
 apps:

@@ -480,7 +480,7 @@ No `firewall` block, and still a firewall: input and forward drop everything,
 output is open, and a machine that serves nothing opens nothing.
 
 ```yaml
-name: appliance
+# appliance.atomos.yaml
 ```
 
 ### Realistic
@@ -494,24 +494,15 @@ slowed to ten megabytes a second down and two up; and everything leaving
 through `external` leaves as this machine:
 
 ```yaml
-name: office-router
-domain: office.example.com
-system:
-  hostname: router01
-
+# gw01.atomos.yaml
 networks:
   - name: private
     role: provider
-    address: 192.168.10.1/24
-    vlan: 10
   - name: guests
     role: provider
-    address: 192.168.20.1/24
-    vlan: 20
   - name: external
     role: consumer
     address: dhcp
-    public: true
 
 dns:
   upstream: [9.9.9.9, 149.112.112.112]
@@ -571,17 +562,12 @@ A group on `private` cannot narrow a route that starts on `guests`: none of its
 clients is ever the source of that traffic.
 
 ```yaml refused firewall.routes.only
-name: gw
-
+# gw01.atomos.yaml
 networks:
   - name: private
     role: provider
-    address: 192.168.10.1/24
-    vlan: 10
   - name: guests
     role: provider
-    address: 192.168.20.1/24
-    vlan: 20
 
 dns:
   upstream: [9.9.9.9, 149.112.112.112]
@@ -601,13 +587,10 @@ firewall:
 A rate on a group no route is narrowed to:
 
 ```yaml refused firewall.groups.rate
-name: gw
-
+# gw01.atomos.yaml
 networks:
   - name: private
     role: provider
-    address: 192.168.10.1/24
-    vlan: 10
 
 dns:
   upstream: [9.9.9.9, 149.112.112.112]
@@ -624,13 +607,10 @@ firewall:
 Ceilings on a group whose clients no route carries:
 
 ```yaml refused firewall.groups.connections
-name: gw
-
+# gw01.atomos.yaml
 networks:
   - name: private
     role: provider
-    address: 192.168.10.1/24
-    vlan: 10
 
 dns:
   upstream: [9.9.9.9, 149.112.112.112]
@@ -648,17 +628,13 @@ firewall:
 nftables counts bytes per second or per minute, and no further:
 
 ```yaml refused firewall.routes.rate
-name: gw
-
+# gw01.atomos.yaml
 networks:
   - name: guests
     role: provider
-    address: 192.168.20.1/24
-    vlan: 20
   - name: external
     role: consumer
     address: dhcp
-    public: true
 
 dns:
   upstream: [9.9.9.9, 149.112.112.112]

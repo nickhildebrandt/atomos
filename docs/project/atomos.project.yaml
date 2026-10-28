@@ -26,7 +26,6 @@ networks:
   - name: guests
     range: 192.168.20.0/24
     vlan: 20
-    subdomain: guest
     dhcp: 192.168.20.100-192.168.20.250
 
   # The workshop's bench, where the test machines are.
@@ -34,10 +33,14 @@ networks:
     range: 192.168.30.0/24
     vlan: 30
 
-  # Where the machines are administered from.
+  # Where the machines are administered from: names, and no addresses
+  # handed out.
   - name: admin
     range: 10.99.0.0/24
     vlan: 99
+
+  # The plant's, somebody else's: its clock is an appliance of its own.
+  - name: plant
 
   # Somebody else's network a machine joins: the office's, seen from a
   # machine that does not run it.
@@ -45,12 +48,14 @@ networks:
     range: 192.168.40.0/24
     vlan: 40
 
-  # Somebody else's, and the internet behind them: a provider's line, by
-  # either name the pages give it.
+  # Somebody else's, and the internet behind them: a provider's line that
+  # hands out an address, and a DSL line dialled on the VLAN its provider
+  # gives it.
   - name: external
     public: true
   - name: uplink
     public: true
+    vlan: 7
 
   # Where a machine's containers are: no wire carries it, and the machine
   # that runs them provides it.
@@ -82,4 +87,14 @@ machines:
   - name: notes
     instances: one
   - name: boxes
+    instances: one
+  - name: names
+    instances: one
+  - name: bench
+    instances: one
+  - name: controller
+    instances: one
+  - name: exposed
+    instances: one
+  - name: shop
     instances: one

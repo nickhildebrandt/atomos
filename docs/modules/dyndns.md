@@ -212,14 +212,11 @@ starts with it.
 Kept by RFC 2136, the address the public network's own:
 
 ```yaml
-name: gw
-domain: office.example.com
-
+# gw01.atomos.yaml
 networks:
   - name: uplink
     role: consumer
     address: dhcp
-    public: true
 
 vault:
   unlock: passphrase
@@ -231,17 +228,15 @@ dyndns:
   key: vault:tsig
 ```
 
-Before the build: `atomos vault set gw.atomos.yaml tsig`, with the key's
+Before the build: `atomos vault set gw01.atomos.yaml tsig`, with the key's
 secret as `tsig-keygen` prints it.
 
 Kept by dyndns2, behind somebody else's NAT:
 
 ```yaml
-name: gw
-domain: office.example.com
-
+# gw01.atomos.yaml
 networks:
-  - name: lan
+  - name: office
     role: consumer
     address: dhcp
 

@@ -335,7 +335,7 @@ no line in `authorized_keys` can turn off (Q-087). An `ssh-rsa` key still works,
 signed with SHA-2.
 
 ```yaml refused ssh.users.keys
-name: gw
+# gw01.atomos.yaml
 networks:
   - name: office
     role: consumer
@@ -364,7 +364,7 @@ would restrict no account by name. Name at least one account, or remove the
 block.
 
 ```yaml refused ssh.users
-name: gw
+# gw01.atomos.yaml
 networks:
   - name: office
     role: consumer
@@ -386,7 +386,7 @@ writer.
 refused: it would be in the file and locked out of the machine.
 
 ```yaml refused ssh.users.keys
-name: gw
+# gw01.atomos.yaml
 networks:
   - name: office
     role: consumer
@@ -406,12 +406,11 @@ refused: what the internet reaches is the
 it names apps, containers and pods — not SSH.
 
 ```yaml refused ssh.reachable_from
-name: exposed
+# exposed.atomos.yaml
 networks:
   - name: external
     role: consumer
     address: dhcp
-    public: true
 users:
   - name: nick
 ssh:
@@ -427,7 +426,7 @@ ssh:
 One account, its declared key, reachable from the one network the machine is on:
 
 ```yaml
-name: workstation
+# workstation.atomos.yaml
 networks:
   - name: office
     role: consumer
@@ -447,28 +446,17 @@ person who brings a key, a deployment account whose key the build makes, and an
 account that exists and is not let in:
 
 ```yaml
-name: office-gateway
-system:
-  hostname: gw01
-domain: office.example.com
-
+# gw01.atomos.yaml
 networks:
   - name: private
     role: provider
-    vlan: 10
-    address: 192.168.10.1/24
-    dhcp:
-      range: 192.168.10.100-192.168.10.200
 
   - name: admin
     role: provider
-    vlan: 99
-    address: 10.99.0.1/24
 
   - name: external
     role: consumer
     address: dhcp
-    public: true
 
 dns:
   upstream: [9.9.9.9, 149.112.112.112]

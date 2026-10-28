@@ -31,7 +31,7 @@ directory a test image adds the authority of its world's clock to.
 ## Parameters
 
 ```yaml
-name: lab
+# gw01.atomos.yaml
 time:
   servers: [clock1.example.net, clock2.example.net]
 ```
@@ -296,37 +296,25 @@ The smallest configuration there is. It still keeps time, from PTB's and
 Netnod's servers over NTS; it answers nobody about it.
 
 ```yaml
-name: kiosk
+# kiosk01.atomos.yaml
 ```
 
 A gateway with two networks it runs and one it joins. chrony allows
-`192.168.10.0/24` and `10.20.16.0/20`, and the firewall opens 123/udp on
-`private` and `guest` and not on `external`.
+`192.168.10.0/24` and `192.168.20.0/24`, and the firewall opens 123/udp on
+`private` and `guests` and not on `external`.
 
 ```yaml
-name: office-gateway
-system:
-  hostname: gw01
-
+# gw01.atomos.yaml
 networks:
   - name: private
     role: provider
-    vlan: 10
-    address: 192.168.10.1/24
-    dhcp:
-      range: 192.168.10.100-192.168.10.200
 
-  - name: guest
+  - name: guests
     role: provider
-    vlan: 20
-    address: 10.20.30.1/20
-    dhcp:
-      range: 10.20.16.100-10.20.29.254
 
   - name: external
     role: consumer
     address: dhcp
-    public: true
 
 dns:
   upstream: [9.9.9.9, 149.112.112.112]
@@ -335,7 +323,7 @@ firewall:
   routes:
     - from: private
       to: external
-    - from: guest
+    - from: guests
       to: external
 ```
 
@@ -343,7 +331,7 @@ A machine on a network with a clock of its own, which speaks NTS, and one
 whose clock is an appliance that does not — the second warns at every build:
 
 ```yaml
-name: bench
+# bench.atomos.yaml
 networks:
   - name: lab
     role: consumer
@@ -353,7 +341,7 @@ time:
 ```
 
 ```yaml
-name: controller
+# controller.atomos.yaml
 networks:
   - name: plant
     role: consumer
