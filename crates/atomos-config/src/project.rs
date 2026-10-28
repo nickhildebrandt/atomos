@@ -652,7 +652,8 @@ pub fn machine(path: &str, source: &str, entry: &Entry) -> Result<Config<Attachm
              network is declared",
         ));
     }
-    crate::nothing_written(path, source)?;
+    let mut machine = machine;
+    machine.written_empty = crate::nothing_written(path, source).err().map(Box::new);
     if let Some((field, written)) = machine.system.as_ref().and_then(|system| {
         [
             ("system.hostname", system.hostname.as_ref()),
@@ -764,6 +765,7 @@ pub fn assemble(
         outputs: machine.outputs,
         machine: machine.machine,
         from_the_project: Vec::new(),
+        written_empty: None,
         trust: None,
         reaches: Vec::new(),
         asks: asked_by(project, entry).cloned().collect(),
@@ -779,6 +781,11 @@ pub fn assemble(
         .validate(path)
         .and_then(|()| tests_named_once(path, &config))
         .map_err(|error| attributed(error, (project_path, path), &owned))?;
+    // After the fields' own checks, as a single file's: what is left is a
+    // field nobody needed to write.
+    if let Some(empty) = machine.written_empty {
+        return Err(*empty);
+    }
     let mut config = config;
     if many {
         owned.push(named_as_a_class(&mut config, entry));

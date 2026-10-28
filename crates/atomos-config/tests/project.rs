@@ -68,6 +68,27 @@ fn refused(result: Result<atomos_config::Config, ConfigError>) -> atomos_config:
 }
 
 #[test]
+fn a_field_s_own_check_speaks_before_the_one_for_a_field_written_empty() {
+    // As in a single file: an account let in with an empty list of keys is
+    // told what it lacks, not that the list could be left out -- which the
+    // field requires.
+    let source = format!(
+        "{ROUTER}users:\n  - name: nick\nssh:\n  reachable_from: [lan]\n  users:\n    \
+         - name: nick\n      keys: []\n"
+    );
+    let keys = refused(machine("gw", &source));
+    assert_eq!(keys.field, "ssh.users.keys", "{keys}");
+    assert_eq!(
+        keys.problem, "an account let in with nothing to get in with",
+        "{keys}"
+    );
+    // And a field written empty that no check of its own refuses is still
+    // refused, once the rest checks out.
+    let packages = refused(machine("gw", &format!("{ROUTER}packages: []\n")));
+    assert_eq!(packages.field, "packages", "{packages}");
+}
+
+#[test]
 fn what_the_project_gave_is_refused_as_the_project_file_writes_it() {
     // A zone the machine's checks refuse, on the site: said of the project
     // file's line, and of the field there -- `sites.timezone`, which is what

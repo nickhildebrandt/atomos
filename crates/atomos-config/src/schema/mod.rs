@@ -252,6 +252,13 @@ pub struct Config<N = Network> {
     #[serde(skip)]
     pub from_the_project: Vec<crate::project::FromTheProject>,
 
+    /// A field a machine's file of a project writes with nothing in it:
+    /// found as the file is read ([`crate::project::machine`]) and said once
+    /// the assembled machine's own fields are checked, as a single file's is
+    /// -- a field's own check says more of an empty list it requires.
+    #[serde(skip)]
+    pub written_empty: Option<Box<crate::ConfigError>>,
+
     /// The instance's own root this machine trusts, where a machine of its
     /// project serves a site of the internal CA: never in a file, derived as
     /// the project is assembled ([`crate::project::assemble_every`]).
