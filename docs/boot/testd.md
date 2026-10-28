@@ -212,6 +212,9 @@ for each name one of the operator's tests asks the machine's resolver for,
 `name`, the name and the address the test names or `-`, which the world's
 zone has -- at that address, or at the next of RFC 2544's -- so that what
 the machine answers is its own doing (Q-186);
+for each public network it is on at a fixed address, `gateway`, the network
+and the provider's router that address leaves through (Q-275), which the
+prober stands at as the world;
 for each WLAN it joins, `radio`, the network, the name it is broadcast under
 and the vault entry its passphrase is in -- never the passphrase -- whose
 access point [`atomos test`](../cli.md#a-wlan) stands for
@@ -592,6 +595,17 @@ class is booted beside it, a third field names that device's card there,
 which `apart` asks of. A network the machine
 joins at an address of its own it stands beside as alone. Not handed `provided`, it is the network wherever the
 machine only joins one, as it always was.
+
+**On two public networks at once** -- the machine under test's and the
+other end's of a link between sites, each a provider's -- it is the internet
+between them too: a namespace of its own with a bridge, `internet`, a cable
+into it from each network it stands on as the world, each forwarding and
+routing the others' networks along it (in RFC 6598's `100.64.0.0/24`), and
+everything else to the one the world's resolvers and clocks answer on.
+What crosses from one to the other never passes the machine under test, as
+what it routes between its own networks does. On a public network the
+machine is on at a fixed address, it stands at the router that address
+leaves through, as the world file's `gateway` names it.
 
 What it could not stand up is
 `TESTD probed nothing` and why; a claim it could not ask fails, saying

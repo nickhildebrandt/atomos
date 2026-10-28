@@ -66,6 +66,10 @@ const DIALED: Ipv4Addr = Ipv4Addr::new(203, 0, 113, 2);
 const PROVIDING: Ipv4Addr = Ipv4Addr::new(198, 18, 0, 1);
 const LEASED: Ipv4Addr = Ipv4Addr::new(198, 18, 0, 10);
 
+/// The namespace the internet between the public networks it stands on is
+/// ([`Prober::internet`]).
+const INTERNET: &str = "internet";
+
 /// How long the provider is waited for to hold the record a claim asks: what
 /// a program that just started takes to learn its address and keep it.
 const KEEPING: Duration = Duration::from_secs(15);
@@ -348,6 +352,22 @@ pub(crate) fn plan(
         .collect()
 }
 
+/// On a public network the machine is on at a fixed address, the prober
+/// stands as the world at the router that address leaves through (Q-275):
+/// where the machine sends what is for anywhere else.
+fn at_the_gateways(sides: &mut [Side], gateways: &[(String, Ipv4Addr)]) {
+    for side in sides.iter_mut().filter(|side| side.network.public) {
+        if let (Address::Static { .. }, Some((_, gateway))) = (
+            side.network.address,
+            gateways
+                .iter()
+                .find(|(network, _)| *network == side.network.name),
+        ) {
+            side.stand = Stand::Beside { own: *gateway };
+        }
+    }
+}
+
 /// The networks another machine of the project runs, as `atomos test` hands
 /// them: a network and the name the machine under test is answered by there
 /// -- or, for a class's device, its card's hardware address there, and the
@@ -580,6 +600,10 @@ pub(crate) struct Beyond {
     /// the address of the test's own device there, which the machine's daemon
     /// keeps: what crosses into one is asked of that device.
     pub(crate) containers: Vec<(String, String, Ipv4Addr)>,
+    /// Each public network the machine is on at a fixed address, with the
+    /// provider's router it leaves through (Q-275): where the prober stands
+    /// on it as the world.
+    pub(crate) gateways: Vec<(String, Ipv4Addr)>,
 }
 
 /// What the world beyond the public network is to the machine: the resolvers
@@ -637,6 +661,12 @@ pub(crate) fn world(text: &str) -> Result<Beyond, String> {
                     range: None,
                 });
             }
+            [kind, network, address] if kind == "gateway" => out.gateways.push((
+                network.clone(),
+                address
+                    .parse()
+                    .map_err(|_| format!("world, line {}: {address:?} is no address", index + 1))?,
+            )),
             [kind, way]
                 if kind == "vault" && matches!(way.as_str(), "hypervisor" | "passphrase") => {}
             [kind, _network, _account, _entry] if kind == "provider" => {}
@@ -1395,6 +1425,7 @@ impl Prober {
         for index in order {
             prober.addressed(index, &bound)?;
         }
+        prober.internet()?;
         prober.worldly(&beyond.resolvers)?;
         prober.clocked(&beyond.clocks, clock)?;
         prober.acme(&beyond.acme, clock)?;
@@ -2313,7 +2344,11 @@ impl Prober {
                 continue;
             };
             for other in &self.sides {
-                if other.namespace == side.namespace {
+                // Two public networks are joined by the internet, not by
+                // the machine on one of them ([`Self::internet`]).
+                if other.namespace == side.namespace
+                    || (side.network.public && other.network.public)
+                {
                     continue;
                 }
                 if let Some(subnet) = other.subnet() {
@@ -2335,7 +2370,112 @@ impl Prober {
         Ok(())
     }
 
-    /// The networks the machine's containers join, from every namespace
+    /// The internet between the public networks it stands on as the world
+    /// -- each a provider's, as two sites of a project are on two (round 15,
+    /// a link between sites): a namespace of its own with a bridge in it, a
+    /// cable into it from each, every one forwarding, each routing the
+    /// others' networks along it -- and everything else to the one the
+    /// world's servers answer on, as one internet has one of each.
+    fn internet(&self) -> Result<(), String> {
+        let worlds: Vec<&Side> = self
+            .sides
+            .iter()
+            .filter(|side| {
+                side.network.public
+                    && matches!(
+                        side.stand,
+                        Stand::Server { .. } | Stand::Beside { .. } | Stand::Beyond { .. }
+                    )
+            })
+            .collect();
+        if worlds.len() < 2 {
+            return Ok(());
+        }
+        // Out of the way of any network a configuration names: the shared
+        // address space RFC 6598 keeps for a provider's own.
+        let along = |index: usize| format!("100.64.0.{}", index + 1);
+        run(&["ip", "netns", "add", INTERNET])?;
+        run(&[
+            "ip", "-n", INTERNET, "link", "add", "between", "type", "bridge",
+        ])?;
+        run(&["ip", "-n", INTERNET, "link", "set", "between", "up"])?;
+        for (index, side) in worlds.iter().enumerate() {
+            let (inside, outside) = (format!("inet{index}"), format!("from{index}"));
+            run(&[
+                "ip",
+                "link",
+                "add",
+                &inside,
+                "netns",
+                &side.namespace,
+                "type",
+                "veth",
+                "peer",
+                "name",
+                &outside,
+                "netns",
+                INTERNET,
+            ])?;
+            run(&[
+                "ip", "-n", INTERNET, "link", "set", &outside, "master", "between", "up",
+            ])?;
+            run(&[
+                "ip",
+                "-n",
+                &side.namespace,
+                "addr",
+                "add",
+                &format!("{}/24", along(index)),
+                "dev",
+                &inside,
+            ])?;
+            run(&["ip", "-n", &side.namespace, "link", "set", &inside, "up"])?;
+            run(&[
+                "ip",
+                "netns",
+                "exec",
+                &side.namespace,
+                "sysctl",
+                "-q",
+                "-w",
+                "net.ipv4.ip_forward=1",
+            ])?;
+        }
+        let served = worlds
+            .iter()
+            .position(|side| matches!(side.stand, Stand::Server { .. } | Stand::Beyond { .. }));
+        for (index, side) in worlds.iter().enumerate() {
+            for (other, theirs) in worlds.iter().enumerate() {
+                if let Some(subnet) = theirs.subnet().filter(|_| other != index) {
+                    run(&[
+                        "ip",
+                        "-n",
+                        &side.namespace,
+                        "route",
+                        "replace",
+                        &subnet,
+                        "via",
+                        &along(other),
+                    ])?;
+                }
+            }
+            if let Some(served) = served.filter(|served| *served != index) {
+                run(&[
+                    "ip",
+                    "-n",
+                    &side.namespace,
+                    "route",
+                    "replace",
+                    "default",
+                    "via",
+                    &along(served),
+                ])?;
+            }
+        }
+        Ok(())
+    }
+
+    /// The networks the machine's containers join, from every namespace    /// The networks the machine's containers join, from every namespace
     /// through the machine -- and the test's own device on each as what a
     /// crossing into it reaches, as the prober's own address on a network
     /// it stands on is.
@@ -3831,7 +3971,8 @@ pub(crate) fn run_handed(handed: &Handed) -> bool {
     let prober = networks(&handed.networks)
         .and_then(|networks| Ok((networks, wires(&handed.wires)?, world(&handed.world)?)))
         .and_then(|(networks, wires, beyond)| {
-            let sides = plan(&networks, &wires, &provided(&handed.provided)?)?;
+            let mut sides = plan(&networks, &wires, &provided(&handed.provided)?)?;
+            at_the_gateways(&mut sides, &beyond.gateways);
             Ok((networks, sides, beyond))
         })
         .and_then(|(networks, sides, beyond)| {
@@ -4354,7 +4495,8 @@ mod tests {
                  acme\twiki.office.example.com\ntunnel\tvpn\t10.99.0.1/24\t51820\t10.99.0.254\n\
                  dyndns\trfc2136\tns1.example.net\toffice.example.com\t\
                  office-update.example.net\ttsig\t-\nradio\tshop\tShop Floor\tshop_wifi\n\
-                 container\tpods\t10.88.0.1/24\t10.88.0.254\nvault\thypervisor\n"
+                 container\tpods\t10.88.0.1/24\t10.88.0.254\ngateway\tuplink\t198.51.100.1\n\
+                 vault\thypervisor\n"
             )
             .expect("read"),
             super::Beyond {
@@ -4377,6 +4519,7 @@ mod tests {
                     "10.88.0.0/24".to_owned(),
                     Ipv4Addr::new(10, 88, 0, 254)
                 )],
+                gateways: vec![("uplink".to_owned(), Ipv4Addr::new(198, 51, 100, 1))],
             },
             "neither the vault, the domain's provider -- which comes with its secret, from \
              the test -- nor a WLAN's access point, which the machine's daemon stands for, is \
@@ -4387,6 +4530,7 @@ mod tests {
         assert!(super::world("clock").is_err());
         assert!(super::world("clock\t").is_err());
         assert!(super::world("acme\t").is_err());
+        assert!(super::world("gateway\tuplink\trouter").is_err());
         assert!(super::world("container\tpods\t10.88.0.1\t10.88.0.254").is_err());
         assert!(super::world("container\tpods\t10.88.0.1/24\tnowhere").is_err());
         assert!(super::world("time\t10.0.0.1").is_err());
@@ -4483,6 +4627,41 @@ mod tests {
         assert_ne!(sides[0].namespace, sides[1].namespace);
         // A wire on a network nobody declared is a mistake in the wiring.
         assert!(plan(&networks, &[wire("guests")], &[]).is_err());
+    }
+
+    #[test]
+    fn at_a_fixed_public_address_the_prober_stands_at_the_router_it_leaves_through() {
+        // Q-275: the world, where the machine sends what is for anywhere
+        // else -- and only on a public network at a fixed address.
+        let networks = networks(
+            "uplink\tconsumer\t198.51.100.20/24\t-\tpublic\t-\t-\t-\n\
+             lan\tconsumer\t192.168.10.5/24\t-\t-\t-\t-\t-\n",
+        )
+        .expect("read");
+        let wire = |network: &str| Wire {
+            network: network.to_owned(),
+            mac: "52:54:00:00:00:01".to_owned(),
+            tagged: false,
+        };
+        let mut sides = plan(&networks, &[wire("uplink"), wire("lan")], &[]).expect("planned");
+        let gateways = [
+            ("uplink".to_owned(), Ipv4Addr::new(198, 51, 100, 1)),
+            ("lan".to_owned(), Ipv4Addr::new(192, 168, 10, 1)),
+        ];
+        super::at_the_gateways(&mut sides, &gateways);
+        assert_eq!(
+            sides[0].stand,
+            Stand::Beside {
+                own: Ipv4Addr::new(198, 51, 100, 1)
+            }
+        );
+        assert_eq!(
+            sides[1].stand,
+            Stand::Beside {
+                own: Ipv4Addr::new(192, 168, 10, 254)
+            },
+            "not the world's on a network that is not the way out"
+        );
     }
 
     #[test]

@@ -1,0 +1,21 @@
+# Berlin's router: its network, and the internet by an address its provider
+# hands it -- the end of the link that dials the other.
+
+target: vm
+
+networks:
+  - name: lan-ber
+    role: provider
+    port: "52:54:00:00:38:01"
+    tagged: false
+  - name: uplink-ber
+    role: consumer
+    address: dhcp
+    port: "52:54:00:00:38:02"
+    tagged: false
+
+dns:
+  upstream: [9.9.9.9, 149.112.112.112]
+
+vault:
+  unlock: hypervisor

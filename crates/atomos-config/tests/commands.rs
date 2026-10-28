@@ -36,6 +36,7 @@ const PROGRAMS: &[(&str, &str)] = &[
     ("nft", "nftables"),
     ("nmcli", "network-manager"),
     ("passwd", "passwd"),
+    ("ping", "iputils-ping"),
     ("podman", "podman"),
     ("runuser", "util-linux"),
     ("sh", "dash"),

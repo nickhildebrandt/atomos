@@ -224,6 +224,10 @@ pub struct World {
     /// The networks its containers join, which a test stands on as a
     /// container does.
     pub containers: Vec<ContainerNetwork>,
+    /// Each public network the machine is on at a fixed address, with the
+    /// provider's router it leaves through (Q-275): where the world stands
+    /// on it.
+    pub gateways: Vec<(String, String)>,
 }
 
 /// A network containers join: the machine's address on it, with its
@@ -343,6 +347,9 @@ pub fn world_read(text: &str) -> Result<World, String> {
                     ssid: ssid.clone(),
                     entry: entry.clone(),
                 });
+            }
+            [kind, network, address] if kind == "gateway" => {
+                read.gateways.push((network.clone(), address.clone()));
             }
             [kind, network, address, aside] if kind == "container" => {
                 read.containers.push(ContainerNetwork {
@@ -533,11 +540,17 @@ fn kept_with(out: &mut String, config: &Config) {
     }
 }
 
-/// What of the world is in front of `network`: the provider it dials, or
-/// the access point of the WLAN it joins -- each with the vault entry the
-/// secret is in, never the secret.
+/// What of the world is in front of `network`: the router its fixed public
+/// address leaves through, the provider it dials, or the access point of the
+/// WLAN it joins -- each with the vault entry the secret is in, never the
+/// secret.
 fn in_front(out: &mut String, network: &crate::schema::Network) {
     let name = network.name.value.as_str();
+    // The provider's router beside a fixed public address (Q-275), which the
+    // world stands as on the network.
+    if let Some(gateway) = &network.gateway {
+        line(out, &["gateway", name, &gateway.value]);
+    }
     if let Some(pppoe) = &network.pppoe {
         line(
             out,
@@ -1221,7 +1234,25 @@ mod tests {
                 names: Vec::new(),
                 radios: Vec::new(),
                 containers: Vec::new(),
+                gateways: Vec::new(),
             })
+        );
+        // A fixed public address's router, where the world stands on its
+        // network (Q-275); and read back.
+        let fixed = crate::parse(
+            "gw.yaml",
+            "name: gw\nnetworks:\n  - name: uplink\n    role: consumer\n    address: \
+             198.51.100.20/24\n    gateway: 198.51.100.1\n    public: true\n",
+        )
+        .expect("parses");
+        assert!(
+            super::world(&fixed).starts_with("gateway\tuplink\t198.51.100.1\n"),
+            "{}",
+            super::world(&fixed)
+        );
+        assert_eq!(
+            super::world_read(&super::world(&fixed)).map(|read| read.gateways),
+            Ok(vec![("uplink".to_owned(), "198.51.100.1".to_owned())])
         );
         // A site of Let's Encrypt's, which the world's ACME server issues
         // for (Q-202).

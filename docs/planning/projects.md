@@ -374,8 +374,15 @@ whether this end keeps the way open; the keys by `atomos vault wireguard`;
 the tunnel's profile and its key the keyring's; the firewall's port, the
 crossing both ways and the other end's echo; and the claims, asked of two
 tunnels in network namespaces by an oracle
-([wireguard](../modules/wireguard.md#tests)). A test of an end stops, saying
-so, until step 5 boots the other end beside it.
+([wireguard](../modules/wireguard.md#tests)). And step 5: an end tested as a
+machine of its project has the other end booted beside it, and the prober
+stands as each one's provider and as the internet between them
+([as the prober](../boot/testd.md#as-the-prober)); the `linked` fixture's
+Berlin router holds every claim of the link, Hamburg's beside it, at a fixed
+address and the router its provider named, which `gateway` says
+([Q-275](../QUESTIONS.md); `two_sites_are_linked_and_the_link_carries_each_to_the_other`).
+An end tested alone, with no machine of its project beside it, is refused,
+saying so: the link's claims have no other end to answer them.
 
 ## Building a project
 

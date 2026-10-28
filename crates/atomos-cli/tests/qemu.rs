@@ -4476,7 +4476,69 @@ fn a_desk_reaches_the_router_s_site_by_its_name_trusting_the_instance_s_root() {
     }
 }
 
+/// Two sites' routers joined by a link between them (round 15, Q-274).
+const LINKED: &str = "tests/fixtures/linked";
+
+#[test]
+fn two_sites_are_linked_and_the_link_carries_each_to_the_other() {
+    // A link between sites, its two ends booted: Berlin's router tested,
+    // Hamburg's beside it, the prober each one's provider and the internet
+    // between them. Both ends' keys are made into the project's vault at
+    // once; Berlin dials Hamburg at its fixed address, beside the router its
+    // provider named, keeps the way open, and the link carries both ways --
+    // Hamburg answers Berlin's echo through it, from Berlin's address there.
+    // A merge leaves out what is done to the machine once its claims held,
+    // which the router's and the desk's own tests do (Q-189); the long tier
+    // does it beside the link.
+    let at = workspace("atomos-test-linked");
+    let project = at.join("linked");
+    std::fs::create_dir_all(&project).expect("a directory for the project");
+    for file in [
+        "atomos.project.yaml",
+        "gw-berlin.atomos.yaml",
+        "gw-hamburg.atomos.yaml",
+    ] {
+        std::fs::copy(Path::new(LINKED).join(file), project.join(file)).expect("the fixture");
+    }
+    let vault = project.as_os_str();
+    atomos_typed(
+        &["vault".as_ref(), "init".as_ref(), vault],
+        &[PASSPHRASE, PASSPHRASE],
+    );
+    atomos_typed(
+        &[
+            "vault".as_ref(),
+            "wireguard".as_ref(),
+            vault,
+            "ber-ham".as_ref(),
+        ],
+        &[PASSPHRASE],
+    );
+    let (said, passed) = atomos_test_told(
+        &project.join("gw-berlin.atomos.yaml"),
+        &at,
+        &["--yes", "--leave-out", "disturbing"],
+        &[PASSPHRASE],
+    );
+    assert!(passed, "the claims did not all hold:\n{said}");
+    for claim in [
+        "links:listens/ber-ham",
+        "links:keyed/ber-ham",
+        "links:peer/ber-ham",
+        "links:routed/ber-ham",
+        "links:loose/ber-ham",
+        "links:carries/ber-ham",
+        "vault:holds/wireguard_ber-ham_gw-berlin",
+    ] {
+        assert!(
+            said.contains(&format!("\u{2713} {claim} [")),
+            "{claim}:\n{said}"
+        );
+    }
+}
+
 /// A class of desks on a router's network (round 15,
+/// docs/planning/the-project-test-world.md)./// A class of desks on a router's network (round 15,
 /// docs/planning/the-project-test-world.md).
 const SAMPLED: &str = "tests/fixtures/sampled";
 

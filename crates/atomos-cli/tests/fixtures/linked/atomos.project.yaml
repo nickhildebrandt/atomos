@@ -1,0 +1,38 @@
+# Two sites, each a router running its site's network, joined by a WireGuard
+# link between them: Berlin's router takes its address on the internet from
+# its provider and dials Hamburg's, which has a fixed one -- the link carries
+# each site to the other, Berlin's router booted in its test with Hamburg's
+# beside it, the prober the internet between their providers
+# (docs/planning/projects.md#links-between-sites).
+
+name: linked
+
+sites:
+  - name: berlin
+    timezone: Europe/Berlin
+  - name: hamburg
+    timezone: Europe/Berlin
+
+networks:
+  - name: uplink-ber
+    public: true
+  - name: uplink-ham
+    public: true
+  - name: lan-ber
+    range: 192.168.38.0/24
+    vlan: 38
+  - name: lan-ham
+    range: 192.168.39.0/24
+    vlan: 39
+
+machines:
+  - name: gw-berlin
+    site: berlin
+    instances: one
+  - name: gw-hamburg
+    site: hamburg
+    instances: one
+
+links:
+  - name: ber-ham
+    between: [gw-berlin, gw-hamburg]

@@ -628,9 +628,9 @@ fn testable<'a>(placed: Option<&'a Path>, missing: &[String]) -> Result<&'a Path
 /// Whether the image can be tested as asked. One made for a test already is
 /// booted as it is, and so cannot be made into one that breaks what it
 /// claims. And an end of a link between sites claims the link carries, which
-/// only the other end booted beside it answers (Q-274): the project's test of
-/// a link is the next step of building one.
-fn can_be_tested(display: &str, carried: &Carried, breaking: bool) -> Result<()> {
+/// only the other end booted beside it answers (Q-274): tested `alone`, with
+/// no machine of its project beside it, it cannot be.
+fn can_be_tested(display: &str, carried: &Carried, (breaking, alone): (bool, bool)) -> Result<()> {
     if breaking && carried.fitted {
         bail!(
             "{display} is an image made for a test already, which is booted as it is: --break \
@@ -642,11 +642,11 @@ fn can_be_tested(display: &str, carried: &Carried, breaking: bool) -> Result<()>
         .lines()
         .find_map(|line| line.strip_prefix("links:carries/"))
         .and_then(|rest| rest.split('\t').next())
+        .filter(|_| alone)
     {
         bail!(
-            "{display} is an end of the link {link:?}, whose other end a test does not boot \
-             beside it yet (docs/planning/projects.md#how-a-link-is-built-in-order): the \
-             image is built, and its test comes with the project's test of a link"
+            "{display} is an end of the link {link:?}, whose other end only its project's \
+             test boots beside it: test the machine as a machine of its project"
         );
     }
     Ok(())
@@ -662,7 +662,11 @@ fn tested(
 ) -> Result<()> {
     let started = std::time::Instant::now();
     let display = display.to_owned();
-    can_be_tested(&display, carried, asked.breaking)?;
+    can_be_tested(
+        &display,
+        carried,
+        (asked.breaking, asked.neighbours.is_empty()),
+    )?;
     let root = crate::cache_root(asked.building.cache)?;
     let testd = crate::shipped_program(asked.testd, crate::TESTD)?;
     let disturbing = Disturbance::chosen(asked.left_out, carried.world_beside(asked.neighbours));
@@ -1054,14 +1058,16 @@ struct Besides {
 }
 
 /// A neighbour's way out: its line in the networks its image carries,
-/// where it joins `network` by DHCP and the network is public -- what the
-/// prober stands as the world on.
+/// where it joins `network` by DHCP -- or at a fixed address, beside the
+/// router its world names (Q-275) -- and the network is public: what the
+/// prober stands as the world on. Not a session it dials, whose provider
+/// the test does not stand for beside it.
 fn way_out<'a>(networks: &'a str, network: &str) -> Option<&'a str> {
     networks.lines().find(|line| {
         let fields: Vec<&str> = line.split('\t').collect();
         matches!(
             fields[..],
-            [name, "consumer", "dhcp", _, "public", ..] if name == network
+            [name, "consumer", address, _, "public", ..] if name == network && address != "pppoe"
         )
     })
 }
@@ -1241,8 +1247,12 @@ impl Boot<'_> {
         use std::fmt::Write as _;
         let (mut world, mut clocks) = (String::new(), Vec::new());
         for neighbour in self.neighbours {
+            // Its resolvers and clocks, and the router its fixed public
+            // address leaves through, where the world stands on it (Q-275).
             for line in neighbour.carried.world.lines().filter(|line| {
-                (line.starts_with("resolver\t") || line.starts_with("clock\t"))
+                (line.starts_with("resolver\t")
+                    || line.starts_with("clock\t")
+                    || line.starts_with("gateway\t"))
                     && !self.carried.world.lines().any(|own| own == *line)
             }) {
                 if !world.lines().any(|seen| seen == line) {
