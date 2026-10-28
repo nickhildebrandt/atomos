@@ -811,7 +811,9 @@ machine runs.
 
 ### The firewall
 
-- **The flowtable fast path** (Q-155, Q-195): researched first, and built where
+- **The flowtable fast path** (Q-155, Q-195) -- **superseded, 2026-10-25:
+  not built, and removed** ([Q-233](#answers)). It was to be researched
+  first, and built where
   the general consensus says it is recommended and pays. Its conditions: no
   security disadvantage, no limit ever bypassed, the firewall never failing
   for a missing device; a table of its own loaded after the networks are up,

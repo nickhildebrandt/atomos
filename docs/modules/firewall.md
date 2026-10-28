@@ -313,7 +313,13 @@ What was left, and why:
   what this machine sends is its own business, as this module has said from
   the start, and turning that round would need every program's outgoing
   traffic named first.
-- **A flowtable** — asked, with what the measurement found, as Q-155.
+- **A flowtable** (Q-233) — the fast path that hands an established
+  connection to the kernel's flowtable, past the chains. Its packets would
+  pass every limit, counter and log line of the forward chain by, and TCP
+  tracking would be loosened for them; equal security is not to be had in
+  principle. What it would have saved, measured on veth pairs where the
+  processor is the bottleneck, is [measurement
+  0045](../measurements/0045-the-flowtable-on-veth.md): about a tenth.
 
 The claim `firewall:before_the_network` asks systemd on the running machine
 what NetworkManager requires and starts after.

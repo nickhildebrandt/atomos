@@ -168,7 +168,7 @@ the number meaningful, because code comments and documents refer to them.
 | Q-152 | The `dbus` crate (Debian's libdbus) replaces `zbus`, synchronous; §15.8's async exception goes. Built — [decision 0041](decisions/0041-libdbus.md) |
 | Q-153 | Chromium's connections to Google documented and measured with each version; wildcards in the kiosk's allow and deny. Decided, not built — [decided](planning/decided.md#the-kiosk) |
 | Q-154 | The kiosk under `PrivateDevices=yes`, the console, `/dev/dri` and `/dev/input` bound in, a claim on what it can open; a `devices:` list. Decided, not built — [decided](planning/decided.md#the-kiosk) |
-| Q-155 | The flowtable fast path, built under conditions where the research says it pays (Q-195). Decided, not built — [decided](planning/decided.md#the-firewall) |
+| Q-155 | The flowtable fast path, built under conditions where the research says it pays (Q-195). Superseded by Q-233: not built — [decided](planning/decided.md#answers) |
 | Q-156 | Per client, ceilings on concurrent forwarded connections and on the rate of new ones, on by default, raisable per group. Decided, not built — [decided](planning/decided.md#the-firewall) |
 | Q-157 | The PPPoE simulator a host-side crate of its own, with the ugly cases. `atomos-pppoe`, in front of every network `atomos test` finds dialed, the prober beyond it — [the command](cli.md#a-provider); the ugly cases decided, not built — [decided](planning/decided.md#the-test-foundation) |
 | Q-158 | A peer file's endpoint: the `domain`, else a fixed public address, else refused; split tunnel by default; the sensor case tested. **Built**: the pair and `wireguard/<peer>/<network>.conf` in the keys directory; the sensor joining with it is Q-159's — [`wireguard`](modules/wireguard.md#a-device-whose-key-is-generate) |
@@ -208,7 +208,7 @@ the number meaningful, because code comments and documents refer to them.
 | Q-192 | (P-15) AFL-2.1 on §11's list; libdbus linked dynamically. Built — [decision 0041](decisions/0041-libdbus.md) |
 | Q-193 | (P-16) One device vocabulary for the kiosk and services. Decided, not built — [decided](planning/decided.md#the-kiosk) |
 | Q-194 | (P-17) The kiosk's patterns: `*.`, path prefixes, the most specific wins, a tie denies; tested against Chromium. Decided, not built — [decided](planning/decided.md#the-kiosk) |
-| Q-195 | (P-18) The fast path researched first; measured locally and in virtual machines; the owner's connection never disturbed. Decided, not built — [decided](planning/decided.md#the-firewall) |
+| Q-195 | (P-18) The fast path researched first; measured locally and in virtual machines; the owner's connection never disturbed. Researched ([measurement 0045](measurements/0045-the-flowtable-on-veth.md)); superseded by Q-233: not built — [decided](planning/decided.md#answers) |
 | Q-196 | (P-19) The image sets the connection table's size; the ceilings are fixed shares. Decided, not built — [decided](planning/decided.md#the-firewall) |
 | Q-197 | (P-20) `tunnel: full` per peer, refused without a way out. **Built** — [`wireguard`](modules/wireguard.md) |
 | Q-198 | (P-21) The keys beside the configuration; `--keys` for an image; what could not be checked named. **Built**: `atomos test` hands the prober from the keys directory `ca-root.crt`, which it asks the sites of the internal CA's by, the devices' files, which it joins as, and the accounts' generated keys, which it logs in with, and says what it did not ask without them — [`atomos test`](cli.md#atomos-test-file) |
@@ -246,7 +246,7 @@ the number meaningful, because code comments and documents refer to them.
 | Q-230 | (P-53) The full module contract. Decided, not built — [decided](planning/decided.md#modules-and-tests) |
 | Q-231 | (P-54) No kiosk restart on hotplug. Decided, not built — [decided](planning/decided.md#the-kiosk) |
 | Q-232 | `DynamicUser` the default for an app without an account, not printed; `libnss-systemd` shipped so dynamic accounts are found by name. Answered 2026-10-25 — [decided](planning/decided.md#answers). **Built**: an app with `databases` and no `user` runs as the account systemd makes up under its name, which is its role; `libnss-systemd` on every image ([`nss`](modules/nss.md)); an app's name the machine has an account of already is refused |
-| Q-233 | The flowtable is not built and removed. Answered 2026-10-25 — [decided](planning/decided.md#answers) |
+| Q-233 | The flowtable is not built and removed. Answered 2026-10-25 — [decided](planning/decided.md#answers). **Done**: nothing of it was ever in the code -- the measurements' rulesets were patches of their own; Q-155 and Q-195 say what replaced them, and the firewall's page names it among what the module does not do, and why |
 | Q-234 | a: `dnssec-check-unsigned` on, dnsmasq's default. Answered 2026-10-25 — [decided](planning/decided.md#answers) |
 | Q-235 | The long tier is started by the agent itself, at full power. Answered 2026-10-25 — [decided](planning/decided.md#answers) |
 | Q-236 | a: AES-256-GCM-SIV; `atomos vault check` converts old vaults. Answered 2026-10-25 — [decided](planning/decided.md#answers). **Built**: every sealing OpenSSL's AES-256-GCM-SIV, a vault in the old form refused saying so, and `check` seals it again |
