@@ -362,16 +362,47 @@ fn past_name(message: &[u8], mut at: usize) -> Option<usize> {
 mod tests {
     use std::collections::BTreeMap;
     use std::io::{Read as _, Write as _};
-    use std::net::{Ipv4Addr, SocketAddr, TcpListener};
+    use std::net::{Ipv4Addr, SocketAddr, TcpListener, UdpSocket};
 
     use super::{AAAA, CAA, NXDOMAIN, QUERY_ID, checked_at, first_nameserver};
 
     /// A resolver of the test's own: every question it is asked, by name
     /// and type, answered with the records the table gives it -- a name not
-    /// in the table does not exist.
+    /// in the table does not exist. Over UDP and TCP on one port, both
+    /// halves its own: a question is asked over UDP first, and a port only
+    /// half held is one another test's resolver can answer on.
     fn resolver(table: BTreeMap<(String, u16), Vec<Vec<u8>>>) -> SocketAddr {
-        let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("a port of its own");
+        let (listener, datagrams) = std::iter::repeat_with(|| {
+            let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("a port of its own");
+            let port = listener.local_addr().expect("its address").port();
+            UdpSocket::bind((Ipv4Addr::LOCALHOST, port))
+                .ok()
+                .map(|datagrams| (listener, datagrams))
+        })
+        .take(64)
+        .flatten()
+        .next()
+        .expect("a port free over both");
         let at = listener.local_addr().expect("its address");
+        let over_udp = table.clone();
+        std::thread::spawn(move || {
+            let mut asked = [0u8; 512];
+            while let Ok((length, from)) = datagrams.recv_from(&mut asked) {
+                let (name, end) = name_of(&asked[..length], 12);
+                let kind = u16::from_be_bytes([asked[end], asked[end + 1]]);
+                let known = over_udp.keys().any(|(known, _)| *known == name);
+                let records = over_udp.get(&(name, kind)).cloned().unwrap_or_default();
+                let mut reply = answered(&asked[..end + 4], known, &records, kind);
+                // Too long for a datagram, as a resolver cuts it: the header
+                // and the question, said to be cut short -- asked again
+                // over TCP.
+                if reply.len() > 512 {
+                    reply = answered(&asked[..end + 4], known, &[], kind);
+                    reply[2] |= super::TRUNCATED;
+                }
+                let _ = datagrams.send_to(&reply, from);
+            }
+        });
         std::thread::spawn(move || {
             for stream in listener.incoming() {
                 let Ok(mut stream) = stream else {
@@ -511,6 +542,25 @@ mod tests {
             "shop.de",
         );
         assert_eq!(said, Vec::new(), "{said:?}");
+    }
+
+    #[test]
+    fn an_answer_too_long_for_a_datagram_is_asked_again_over_tcp() {
+        // Records enough that the answer is cut short over UDP: read over
+        // TCP whole, they name other authorities alone -- which only the
+        // whole answer says, an answer that never came saying nothing.
+        let records: Vec<Vec<u8>> = (0..40)
+            .map(|n| caa("issue", &format!("ca{n}.example")))
+            .collect();
+        let said = said(
+            &[
+                (("shop.shop.de", 1), vec![vec![192, 0, 2, 1]]),
+                (("shop.de", CAA), records),
+            ],
+            "shop.de",
+        );
+        assert_eq!(said.len(), 1, "{said:?}");
+        assert_eq!(said[0].0, "caa-refuses-lets-encrypt");
     }
 
     #[test]
