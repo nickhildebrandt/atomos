@@ -58,6 +58,10 @@ struct Carried {
     own: Option<crate::vault::MachineVault>,
 }
 
+/// The keyring's program, and the dyndns program where the image keeps its
+/// domain pointing at itself.
+type Programs = (Vec<u8>, Option<Vec<u8>>);
+
 impl Carried {
     /// What an image whose vault opens at boot by `way` carries: the
     /// machine's own vault, for a machine of a project, or the one beside
@@ -65,22 +69,40 @@ impl Carried {
     fn of(
         way: atomos_config::schema::vault::Unlock,
         own: Option<crate::vault::MachineVault>,
-        (place, config): (&Place, &atomos_config::Config),
-        asked: &Where<'_>,
+        place: &Place,
+        (keyring, dyndns): Programs,
     ) -> Result<Self> {
         Ok(Self {
-            keyring: crate::shipped_program(asked.keyring, crate::KEYRING)?,
+            keyring,
             vault: match &own {
                 Some(own) => own.written.clone(),
                 None => crate::vault::carried(place.home(), way.as_str())?,
             },
-            dyndns: config
+            dyndns,
+            own,
+        })
+    }
+
+    /// The programs an image whose vault opens at boot carries -- the
+    /// keyring, and the program that keeps the domain pointing at the
+    /// machine where it has one -- read before anybody is asked for a
+    /// passphrase: one that is not there is said first, asking nothing.
+    fn programs(config: &atomos_config::Config, asked: &Where<'_>) -> Result<Option<Programs>> {
+        if !config
+            .vault
+            .as_ref()
+            .is_some_and(|vault| vault.value.unlock.value.opens_at_boot())
+        {
+            return Ok(None);
+        }
+        Ok(Some((
+            crate::shipped_program(asked.keyring, crate::KEYRING)?,
+            config
                 .dyndns
                 .as_ref()
                 .map(|_| crate::shipped_program(asked.dyndns, crate::DYNDNS))
                 .transpose()?,
-            own,
-        })
+        )))
     }
 
     /// As the engine takes it.
@@ -246,6 +268,7 @@ fn ready(
         route.step(step, || bound(&display, &mut read, asked.settings))?;
     }
     let config = &read.config;
+    let programs = Carried::programs(config, asked)?;
     let (opens, own) = own_vault(place, config, &kept_in, (route, asking))?;
     let (init, vaulted, named, servers) =
         route.step("Check output paths and boot programs", || {
@@ -256,7 +279,8 @@ fn ready(
                 crate::shipped_program(named, crate::TESTD)?;
             }
             let vaulted = opens
-                .map(|way| Carried::of(way, own, (place, config), asked))
+                .zip(programs)
+                .map(|(way, programs)| Carried::of(way, own, place, programs))
                 .transpose()?;
             let named = placing::Named::new(asked.output.map(PathBuf::as_path), config);
             named.can_go(config)?;
