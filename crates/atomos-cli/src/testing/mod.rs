@@ -2539,6 +2539,7 @@ fn prober(
         })?;
     }
     let named = at.join("prober");
+    let cache = own_cache(root, &at)?;
     let made = crate::build::build(
         &crate::reading::Place::File(config.clone()),
         &Where {
@@ -2546,7 +2547,7 @@ fn prober(
             init: asked.building.init,
             keyring: None,
             dyndns: None,
-            cache: asked.building.cache,
+            cache: Some(&cache),
             keys: None,
             settings: None,
         },
@@ -2562,6 +2563,41 @@ fn prober(
     let shipped = read::image(&disk)?;
     let fitted = fitted_for_a_test(root, &shipped.uki, testd)?;
     Ok((disk, fitted))
+}
+
+/// The prober's own cache, in its directory `at` beside the test's cache
+/// `root`: its steps are never the machine's -- a machine built from nothing
+/// still finds the prober built, and tests that share the prober's directory
+/// share its build. The downloads are the test's cache's, linked in by where
+/// they really are: blobs checked against their digests and packages against
+/// the signed index, whoever fetched them. Taken under the prober's lock.
+fn own_cache(root: &Path, at: &Path) -> Result<PathBuf> {
+    let cache = at.join("cache");
+    std::fs::create_dir_all(&cache).with_context(|| format!("creating {}", cache.display()))?;
+    for shared in ["blobs", "packages"] {
+        let theirs = root.join(shared);
+        std::fs::create_dir_all(&theirs)
+            .with_context(|| format!("creating {}", theirs.display()))?;
+        let theirs = std::fs::canonicalize(&theirs)
+            .with_context(|| format!("finding where {} is", theirs.display()))?;
+        let ours = cache.join(shared);
+        // Linked again where it leads anywhere else -- a cache that is gone,
+        // or another one sharing the prober: under the lock, so one at a
+        // time.
+        match std::fs::read_link(&ours) {
+            Ok(leads) if leads == theirs => {}
+            Ok(_) => {
+                std::fs::remove_file(&ours)
+                    .with_context(|| format!("removing {}", ours.display()))?;
+                std::os::unix::fs::symlink(&theirs, &ours).with_context(|| {
+                    format!("linking {} to {}", ours.display(), theirs.display())
+                })?;
+            }
+            Err(_) => std::os::unix::fs::symlink(&theirs, &ours)
+                .with_context(|| format!("linking {} to {}", ours.display(), theirs.display()))?,
+        }
+    }
+    Ok(cache)
 }
 
 /// The lock at `path`, taken: two tests on one cache build the prober into the

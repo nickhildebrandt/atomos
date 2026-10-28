@@ -1014,8 +1014,11 @@ for whatever the image expects there: the DHCP server where it takes an
 address, a client where it hands them out, the world's resolvers on its public
 network. The prober's configuration is compiled into this program; it is built
 the first time into `prober/` under the cache — the route before the test's —
-and from the cache after that; a second test on the same cache waits until the
-first has built it, and says so. A wire is a Unix socket in a directory only the
+with a cache of its own there, `prober/cache`, whose downloads are the
+cache's: its steps are never the machine's, so a machine built from nothing
+still finds the prober built, and several caches can share one `prober/`. A
+second test on the same prober waits until the first has built it, and says
+so. A wire is a Unix socket in a directory only the
 user running the command can open. The prober is started as the image is:
 from the image made from it for a test, with the daemon that asks laid over
 it.

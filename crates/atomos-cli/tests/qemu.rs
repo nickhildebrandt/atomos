@@ -298,14 +298,8 @@ fn tested<'a>(disk: &'a Path, started_from: &'a Path) -> Disk<'a> {
 /// not here.
 fn atomos_build(at: &Path, configuration: &str, settings: Option<&Path>) -> Command {
     let source = Path::new(env!("CARGO_MANIFEST_DIR")).join(configuration);
-    let downloads = Path::new(env!("CARGO_TARGET_TMPDIR")).join("acceptance-downloads");
     let cache = at.join("cache");
-    std::fs::create_dir_all(&cache).expect("a cache of its own");
-    for shared in ["blobs", "packages"] {
-        std::fs::create_dir_all(downloads.join(shared)).expect("a place for the downloads");
-        std::os::unix::fs::symlink(downloads.join(shared), cache.join(shared))
-            .expect("the downloads, linked in");
-    }
+    shared_with_every_test(&cache);
 
     let image = at.join("image");
     let mut build = Command::new(env!("CARGO_BIN_EXE_atomos"));
@@ -3285,10 +3279,37 @@ fn leaving_nothing_out<'a>(arguments: &[&'a str]) -> Vec<&'a str> {
     kept
 }
 
+/// A test's `cache`, with the downloads every run and test shares, and the
+/// prober every acceptance test stands up: one directory all of a run's
+/// tests share, under `target/`, which the prober builds in with a cache of
+/// its own (measurement 0069). It is the test's, not what is
+/// tested: the machine is still built from nothing but its downloads, and
+/// the prober's build is a lock's turn each, warm after the first.
+fn shared_with_every_test(cache: &Path) {
+    let shared = Path::new(env!("CARGO_TARGET_TMPDIR")).join("acceptance-prober");
+    std::fs::create_dir_all(&shared).expect("a place for the prober");
+    std::fs::create_dir_all(cache).expect("a cache");
+    // The downloads, shared across runs and tests (Q-081) -- and so the
+    // prober's, which it links to where they really are.
+    let downloads = Path::new(env!("CARGO_TARGET_TMPDIR")).join("acceptance-downloads");
+    for kept in ["blobs", "packages"] {
+        std::fs::create_dir_all(downloads.join(kept)).expect("a place for the downloads");
+        if std::fs::symlink_metadata(cache.join(kept)).is_err() {
+            std::os::unix::fs::symlink(downloads.join(kept), cache.join(kept))
+                .expect("the downloads, linked in");
+        }
+    }
+    let prober = cache.join("prober");
+    if std::fs::symlink_metadata(&prober).is_err() {
+        std::os::unix::fs::symlink(&shared, &prober).expect("the prober, linked in");
+    }
+}
+
 /// The same, with more said on its command line and `typed` on its standard
 /// input, a line each.
 fn atomos_test_told(image: &Path, at: &Path, arguments: &[&str], typed: &[&str]) -> (String, bool) {
     use std::io::Write as _;
+    shared_with_every_test(&at.join("cache"));
     let arguments = if long_tier() {
         leaving_nothing_out(arguments)
     } else {
