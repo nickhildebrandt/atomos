@@ -325,11 +325,12 @@ fn isolated(service: &App) -> Option<Expectation> {
 /// Who the service runs as, asked of systemd rather than of the unit file.
 ///
 /// A service whose `User=` was written and not applied is a service running as
-/// root (§12b). Nothing at all where no user was named: systemd invents one, and
-/// the name it invents is not something to claim.
+/// root (§12b). Where no user was named, systemd invents one, and the name it
+/// invents is not something to claim -- unless the app uses a database, where
+/// it is the app's own ([`made_up_and_named`]).
 fn runs_as(service: &crate::schema::App) -> Vec<Expectation> {
     let Some(user) = &service.user else {
-        return Vec::new();
+        return made_up_and_named(service);
     };
     let name = &service.name.value;
     vec![Expectation {
@@ -349,6 +350,53 @@ fn runs_as(service: &crate::schema::App) -> Vec<Expectation> {
             needle: format!("User={}", user.value),
         },
     }]
+}
+
+/// An app that uses a database and names no account runs as one systemd
+/// makes up under its name (Q-232): the unit says so, and the machine finds
+/// the account by that name while the app runs -- what PostgreSQL's peer
+/// check names it by. Stopped, the account is gone, and so is its name.
+fn made_up_and_named(service: &crate::schema::App) -> Vec<Expectation> {
+    if service.databases.is_empty() {
+        return Vec::new();
+    }
+    let name = &service.name.value;
+    let unit = format!("{name}.service");
+    let origin = Origin::declared("apps.databases", service.name.defined.line());
+    vec![
+        Expectation {
+            breaker: dropped_in(&unit, Section::Service, "DynamicUser=no\nUser=0\n"),
+            id: format!("apps:runs_as/{name}"),
+            level: Level::Three,
+            origin: origin.clone(),
+            // Each a whole line, whatever order systemd says them in.
+            check: Check::CommandSucceeds {
+                argv: vec![
+                    "sh".to_owned(),
+                    "-c".to_owned(),
+                    "said=$(systemctl show --property=DynamicUser --property=User \"$0\") && \
+                     printf '%s\\n' \"$said\" | grep -qx DynamicUser=yes && \
+                     printf '%s\\n' \"$said\" | grep -qx \"User=$1\""
+                        .to_owned(),
+                    unit.clone(),
+                    name.clone(),
+                ],
+            },
+        },
+        Expectation {
+            breaker: Breaker::Commands {
+                breaks: format!("systemctl stop {}", quoted(&unit)),
+                mends: format!("systemctl start {}", quoted(&unit)),
+            },
+            id: format!("apps:named/{name}"),
+            level: Level::Three,
+            origin,
+            check: Check::CommandOutputContains {
+                argv: vec!["getent".to_owned(), "passwd".to_owned(), name.clone()],
+                needle: format!("{name}:"),
+            },
+        },
+    ]
 }
 
 /// The line that lets `network` reach `service`, if one does: its

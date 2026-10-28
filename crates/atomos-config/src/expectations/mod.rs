@@ -34,6 +34,7 @@ mod memory;
 mod mounts;
 mod neighbours;
 mod networks;
+mod nss;
 mod packages;
 mod postgres;
 mod reaches;
@@ -1034,6 +1035,7 @@ pub fn derive(config: &Config) -> Vec<Expectation> {
     out.extend(manuals::derive());
     out.extend(bus::derive());
     out.extend(memory::derive());
+    out.extend(nss::derive());
     out.extend(base::derive(config));
     in_the_project(config, unmade_pools(config, sealed_tunnels(config, out)))
 }

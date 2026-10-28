@@ -39,6 +39,7 @@ pub mod manuals;
 pub mod memory;
 pub mod networkmanager;
 pub mod networks;
+pub mod nss;
 pub mod packages;
 pub mod postgres;
 pub mod ssh;
@@ -92,6 +93,7 @@ pub fn registry() -> Result<Registry, atomos_modulekit::registry::Error> {
     registry.add(Box::new(packages::Packages))?;
     registry.add(Box::new(manuals::Manuals))?;
     registry.add(Box::new(bus::Bus))?;
+    registry.add(Box::new(nss::Nss))?;
     registry.add(Box::new(memory::Memory))?;
     registry.add(Box::new(networkmanager::NetworkManager))?;
     registry.add(Box::new(networks::Networks))?;
@@ -162,6 +164,7 @@ mod tests {
             "keyboard",
             "keyring",
             "locale",
+            "nss",
             "packages",
             "systemd-unit",
             "timezone",

@@ -59,8 +59,9 @@ build says so: `databases-in-memory` (Q-172).
 
 An app names the databases it uses, under `apps[].databases` ([`apps`](apps.md)),
 and reaches them as the role of the account it runs as -- a `user` of its
-own, which the `peer` check names (an account systemd makes up has no name
-outside its unit). The declarations give each such role `LOGIN` and the
+own, or without one the account systemd makes up under the app's name, which
+`libnss-systemd` names while the app runs (Q-232, [`nss`](nss.md)) -- either
+way one the `peer` check names. The declarations give each such role `LOGIN` and the
 right to connect, and:
 
 - **a writer** (`access: write`, the default) is a member of the database's

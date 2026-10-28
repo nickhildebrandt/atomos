@@ -245,7 +245,7 @@ the number meaningful, because code comments and documents refer to them.
 | Q-229 | (P-52) Bounded writers in memory, claimed and driven to their bounds. Decided, not built — [decided](planning/decided.md#the-system) |
 | Q-230 | (P-53) The full module contract. Decided, not built — [decided](planning/decided.md#modules-and-tests) |
 | Q-231 | (P-54) No kiosk restart on hotplug. Decided, not built — [decided](planning/decided.md#the-kiosk) |
-| Q-232 | `DynamicUser` the default for an app without an account, not printed; `libnss-systemd` shipped so dynamic accounts are found by name. Answered 2026-10-25 — [decided](planning/decided.md#answers) |
+| Q-232 | `DynamicUser` the default for an app without an account, not printed; `libnss-systemd` shipped so dynamic accounts are found by name. Answered 2026-10-25 — [decided](planning/decided.md#answers). **Built**: an app with `databases` and no `user` runs as the account systemd makes up under its name, which is its role; `libnss-systemd` on every image ([`nss`](modules/nss.md)); an app's name the machine has an account of already is refused |
 | Q-233 | The flowtable is not built and removed. Answered 2026-10-25 — [decided](planning/decided.md#answers) |
 | Q-234 | a: `dnssec-check-unsigned` on, dnsmasq's default. Answered 2026-10-25 — [decided](planning/decided.md#answers) |
 | Q-235 | The long tier is started by the agent itself, at full power. Answered 2026-10-25 — [decided](planning/decided.md#answers) |

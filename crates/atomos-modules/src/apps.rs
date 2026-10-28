@@ -196,10 +196,14 @@ impl Module for Apps {
 
         let argv: Vec<&str> = command.lines().collect();
         // Named means a service user declared under `users`; absent means
-        // systemd invents one for the life of the service. The check step has
-        // already refused a name that is not a service user (§12b).
+        // systemd invents one for the life of the service -- under the app's
+        // name where it uses a database, which is the role it reaches the
+        // server as, found by name by libnss-systemd while it runs (Q-232).
+        // The check step has already refused a name that is not a service
+        // user, and an app's name an account has already (§12b).
         let user = match step.inputs.get("user") {
             Some(named) => systemd::User::Fixed(named.clone()),
+            None if !databases.is_empty() => systemd::User::DynamicNamed(name.clone()),
             None => systemd::User::Dynamic,
         };
 

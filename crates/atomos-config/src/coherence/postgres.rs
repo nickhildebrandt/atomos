@@ -181,31 +181,44 @@ fn a_container_s_role_is_its_own(
 }
 
 /// The role an app reaches the server as is the account it runs as -- one
-/// of its own, declared, which the server's `peer` check can name -- and no
-/// role of the server's own: not its superuser, and no database's owner,
-/// which logs in as nobody.
+/// of its own, which the server's `peer` check can name: declared, or the
+/// one systemd makes up under the app's name, which `libnss-systemd` names
+/// while the app runs (Q-232) -- and no role of the server's own: not its
+/// superuser, and no database's owner, which logs in as nobody.
 fn its_role_is_its_own(
     path: &str,
     config: &Config,
     app: &crate::schema::App,
 ) -> Result<(), ConfigError> {
-    if app.user.is_none() {
+    // An account systemd makes up is the app's own only where the machine has
+    // none of that name already: systemd runs the service as one that is
+    // there, and so as somebody else.
+    let name = &app.name.value;
+    let declared = config.users.iter().find(|user| user.name.value == *name);
+    if app.user.is_none()
+        && (declared.is_some() || accounts::maker(accounts::Kind::User, name).is_some())
+    {
         return Err(Contradiction {
             path: path.to_owned(),
             problem: format!(
-                "{:?} uses a database, and runs as an account systemd makes up for it, which \
-                 the server cannot name",
-                app.name.value
+                "{name:?} uses a database, and runs as an account systemd makes up for it under \
+                 its name -- which the machine has already"
             ),
             primary: Anchor {
                 location: location(&app.name),
-                field: "apps.user".to_owned(),
-                note: "no user".to_owned(),
+                field: "apps.name".to_owned(),
+                note: "the account and the role it is given".to_owned(),
             },
-            related: Vec::new(),
-            remedy: "give it a service account of its own -- `users` with `service: true`, \
-                     named in `user` -- which it reaches PostgreSQL as, by peer: an account \
-                     systemd makes up has a name inside its unit alone"
+            related: declared
+                .map(|user| Anchor {
+                    location: location(&user.name),
+                    field: "users.name".to_owned(),
+                    note: "an account of that name".to_owned(),
+                })
+                .into_iter()
+                .collect(),
+            remedy: "rename the app, or name the account it runs as in `user`: systemd runs a \
+                     service as an account the machine has rather than make one up"
                 .to_owned(),
         }
         .at());

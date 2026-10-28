@@ -180,6 +180,12 @@ const ROWS: &[Row] = &[
         faults: Tests(BROKEN),
     },
     Row {
+        id: "nss",
+        oracle: Not("it installs Debian's package and writes nothing of its own"),
+        scenario: Tests(EVERY_IMAGE),
+        faults: Tests(BROKEN),
+    },
+    Row {
         id: "trust",
         oracle: Tests(&[
             "update_ca_certificates_puts_the_root_the_module_writes_in_the_bundle_its_claim_asks",

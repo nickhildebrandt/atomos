@@ -159,6 +159,10 @@ pub enum User {
     /// afterwards. Nothing in `/etc/passwd`, nothing to clean up, and nothing
     /// for a later service to inherit.
     Dynamic,
+    /// The same, under a name of its own -- not the unit's -- which
+    /// `libnss-systemd` answers for while the service runs: what a server
+    /// that names its clients' accounts knows it by (Q-232).
+    DynamicNamed(String),
     /// A named account, for a service that has to own files between boots.
     /// The account is another module's business; this only runs as it.
     Fixed(String),
@@ -719,6 +723,10 @@ fn what_it_does(out: &mut String, service: &Service) {
     match &service.user {
         User::Dynamic => {
             let _ = writeln!(out, "DynamicUser=yes");
+        }
+        User::DynamicNamed(name) => {
+            let _ = writeln!(out, "DynamicUser=yes");
+            let _ = writeln!(out, "User={name}");
         }
         User::Fixed(name) => {
             let _ = writeln!(out, "User={name}");

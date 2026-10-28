@@ -3742,13 +3742,19 @@ fn atomos_test_opens_a_copy_of_the_vault_and_never_the_operator_s() {
             "postgres:kept",
             "hardening:confined/atomos-postgresql.service",
             "hardening:running/atomos-postgresql.service",
-            // And the two apps of the database, each as its own account.
+            // And the two apps of the database, each as its own account:
+            // the writer's declared, the reader's the one systemd makes up
+            // under its name, found by it while it runs (Q-232).
             "postgres:connects/notekeeper/notes",
             "postgres:writes/notekeeper/notes",
             "postgres:connects/noteseer/notes",
             "postgres:reads/noteseer/notes",
             "apps:given/notekeeper",
             "apps:given/noteseer",
+            "apps:runs_as/noteseer",
+            "apps:named/noteseer",
+            "nss:installed",
+            "nss:asked",
         ] {
             assert!(
                 said.contains(&format!("\u{2713} {claim} [")),

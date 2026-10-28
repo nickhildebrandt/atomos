@@ -44,7 +44,7 @@ does not speak HTTP -- a database, a message broker -- says
 | `apps[].subvolume` | subvolume name | none | no | A subvolume declared under `storage.pools[].subvolumes` **with no `mount`**, to keep the state on: atomos mounts it at `/var/lib/<name>` (`/var/lib/private/<name>` with no `user`, where systemd keeps a made-up user's state) and systemd lays the directory out for whoever the service runs as. Gives the state directory, so `state: true` beside it says nothing more (Q-093) |
 | `apps[].user` | string | none | no | A service user declared under `users` with `service: true`, by name. Absent, systemd invents a user for the life of the service |
 | `apps[].runtime` | `java`, `node` or `dotnet` | none | no | The runtime the program is, when it is one that compiles while it runs. Such a service has `MemoryDenyWriteExecute` lifted and nothing else ([below](#hardening)) |
-| `apps[].databases` | list | `[]` | no | Databases of the machine's PostgreSQL it uses (Q-214, Q-216), each a `name` the `postgres` block declares and an `access`, `write` -- the default, working as the database's owner -- or `read`. Needs a `user`: it reaches the server as that account, by `peer` ([`postgres`](postgres.md)) |
+| `apps[].databases` | list | `[]` | no | Databases of the machine's PostgreSQL it uses (Q-214, Q-216), each a `name` the `postgres` block declares and an `access`, `write` -- the default, working as the database's owner -- or `read`. It reaches the server by `peer` as the account it runs as: its `user`, or without one the account systemd makes up under the app's own name, which `libnss-systemd` names while the app runs (Q-232, [`nss`](nss.md)) -- and so the app's name is refused where the machine has an account of it already ([`postgres`](postgres.md)) |
 
 How the fields become the unit:
 
@@ -56,7 +56,7 @@ How the fields become the unit:
 | `isolated: false` | `RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6` |
 | `state: true`, or `subvolume` | `StateDirectory=<name>` |
 | `subvolume` | `RequiresMountsFor=<the state directory>`, so the service starts once its subvolume is mounted |
-| `user` absent | `DynamicUser=yes` |
+| `user` absent | `DynamicUser=yes`; with `databases`, `User=<name>` beside it, the app's own name for the account systemd makes up (Q-232) |
 | `port` | `Environment=PORT=<port>`, and for a site `Environment=HOST=127.0.0.1` (Q-208): where most web frameworks read where to listen; a program that reads its own configuration instead is not harmed by them |
 | `user: <account>` | `User=<account>` and `Group=<account>` |
 | `databases` | `Environment=DATABASE_URL=postgresql://<account>@localhost/<database>?host=/run/postgresql`, `PGDATABASE`, `PGHOST` and `PGUSER` -- with several, `DATABASE_URL_<NAME>` for each and no plain one (Q-214) -- and `After=`/`Wants=atomos-postgresql-databases.service`, which gives its role what it uses |
@@ -160,7 +160,8 @@ apps:
 | `apps:told/<name>` | L3 | The running process holds `PORT=<port>`, and for a site `HOST=127.0.0.1`, in its environment -- `/proc/<its pid>/environ` | What the app was handed, not what the unit says it would be. Broken by a drop-in telling it another port, and the app started anew |
 | `apps:given/<name>` | L3 | The running process holds its databases' URLs, `PGHOST` and `PGUSER` in its environment | Where it was told its databases are. Only with `databases`; broken by a drop-in telling it another URL. What it may do there is [`postgres`](postgres.md)'s to claim |
 | `apps:running/<name>` | L3 | `systemctl show --property=ActiveState <name>.service` says `ActiveState=active` | The machine did it, rather than a file saying it would. The whole `ActiveState=active` rather than the word `active`, which is also inside `inactive` |
-| `apps:runs_as/<name>` | L3 | `systemctl show --property=User` says `User=<user>` | The account was applied, not only written — a `User=` that was not is a service running as `root`. Only with `user` |
+| `apps:runs_as/<name>` | L3 | `systemctl show --property=User` says `User=<user>` | The account was applied, not only written — a `User=` that was not is a service running as `root`. With `user`; and for an app with `databases` and no `user`, `DynamicUser=yes` and `User=<name>` each a whole line, broken by a drop-in of `DynamicUser=no` and `User=0` |
+| `apps:named/<name>` | L3 | `getent passwd <name>` answers a line of that name | The account systemd made up for the app is found by its name while the app runs — the name PostgreSQL's `peer` check knows it by. Only with `databases` and no `user`; broken by stopping the app, which takes the account with it |
 | `apps:isolated/<name>` | L3 | `systemctl show --property=PrivateNetwork` does **not** say `no` | The service has no network. Only with `isolated: true` |
 | `apps:state/<name>` | L2 | Is `/var/lib/<name>` a directory? — asked of the filesystem. For a service with no `user`, `/var/lib/private/<name>`: systemd keeps a made-up user's state there and makes `/var/lib/<name>` a link to it | The directory exists. Only with `state: true` or `subvolume` |
 | `apps:reachable/<name>/from/<network>` | L4 | The port answers, approached from that network -- for a site, 443 | Reachable where it was declared -- by `reachable_from`, or for the public network by the exposure block. Only with `port` |

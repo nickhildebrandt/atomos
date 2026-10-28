@@ -27,6 +27,7 @@ from ([the command line](../cli.md)).
 | `man-db` | The manual, which an administrator on the console reads | [`manuals`](../modules/manuals.md) |
 | `console-setup` | The console's keymap; Debian leaves it to this package | [`keyboard`](../modules/keyboard.md) |
 | `dbus` | The system bus every service talks over (Q-165) | [`bus`](../modules/bus.md) |
+| `libnss-systemd` | An account systemd makes up for a service, `DynamicUser=`, found by name while it runs; its script writes `systemd` into `/etc/nsswitch.conf` (Q-232) | [`nss`](../modules/nss.md) |
 | `systemd-zram-generator` | Half the memory as compressed swap, made at every boot | [`memory`](../modules/memory.md) |
 | `libpam-systemd` | Each login a session logind knows, in a cgroup of its own under `user.slice`; its script puts atomos's profile into every login's session | [`memory`](../modules/memory.md) |
 
@@ -40,8 +41,9 @@ their ids from Debian's own lists, never from the build machine
 ([the accounts Debian makes](accounts.md), [decision
 0026](../decisions/0026-the-accounts-debian-makes.md)). atomos itself makes no
 account but those `users:` declares; a service that names none runs with
-systemd's `DynamicUser=`, an account that exists only while it runs (Q-232
-asks whether that stays).
+systemd's `DynamicUser=`, an account that exists only while it runs and is
+found by name meanwhile -- an app that uses a database under its own name,
+which is the role it reaches the server as (Q-232).
 
 ### Files atomos writes
 

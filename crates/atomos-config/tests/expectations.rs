@@ -4277,6 +4277,60 @@ fn a_service_that_names_nobody_claims_nothing_about_a_user() {
 }
 
 #[test]
+fn a_service_that_uses_a_database_claims_the_account_made_up_under_its_name() {
+    // Q-232: the name is the app's own, so it is something to claim -- that
+    // systemd runs it so, and that the machine finds the account by it while
+    // it runs, which is what PostgreSQL's peer check asks.
+    let expectations = derive(&config(indoc! {"
+        name: gw
+        postgres:
+          databases:
+            - name: notes
+        apps:
+          - name: notes
+            description: Keeps notes
+            command: [/usr/local/bin/notes]
+            isolated: false
+            databases:
+              - name: notes
+    "}));
+    let claim = |id: &str| {
+        expectations
+            .iter()
+            .find(|e| e.id == id)
+            .unwrap_or_else(|| panic!("{id}"))
+    };
+    let runs_as = claim("apps:runs_as/notes");
+    let Check::CommandSucceeds { argv } = &runs_as.check else {
+        panic!("{runs_as:?}");
+    };
+    assert_eq!(argv[..2], ["sh", "-c"]);
+    assert!(argv[2].contains("grep -qx DynamicUser=yes"), "{argv:?}");
+    assert_eq!(argv[3..], ["notes.service", "notes"]);
+    assert_eq!(runs_as.origin.field, "apps.databases");
+    let Breaker::Commands { breaks, .. } = &runs_as.breaker else {
+        panic!("{:?}", runs_as.breaker);
+    };
+    assert!(
+        breaks.contains("'[Service]\nDynamicUser=no\nUser=0\n'"),
+        "{breaks}"
+    );
+
+    let named = claim("apps:named/notes");
+    assert!(matches!(
+        &named.check,
+        Check::CommandOutputContains { argv, needle }
+            if argv == &["getent", "passwd", "notes"] && needle == "notes:"
+    ));
+    assert!(matches!(
+        &named.breaker,
+        Breaker::Commands { breaks, mends }
+            if breaks == "systemctl stop 'notes.service'"
+                && mends == "systemctl start 'notes.service'"
+    ));
+}
+
+#[test]
 fn a_hardware_category_claims_what_can_be_asked_of_a_machine_without_the_hardware() {
     // The line worth holding: the image is tested in a virtual machine with no
     // graphics card, no sound card and no wireless card in it, so every claim

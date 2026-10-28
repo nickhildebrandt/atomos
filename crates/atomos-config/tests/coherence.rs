@@ -3920,7 +3920,9 @@ fn a_test_asked_from_outside_names_networks_a_wire_carries() {
 #[test]
 fn an_app_uses_declared_databases_as_an_account_of_its_own() {
     // Q-214, Q-257: what it uses is the machine's, and it reaches the server
-    // as the account it runs as, which the server's peer check can name.
+    // as the account it runs as, which the server's peer check can name --
+    // declared, or the one systemd makes up under the app's name, which
+    // libnss-systemd names while it runs (Q-232).
     let with = |app: &str| {
         format!(
             "name: gw\nusers:\n  - name: keeper\n    service: true\npostgres:\n  databases:\n    \
@@ -3932,21 +3934,23 @@ fn an_app_uses_declared_databases_as_an_account_of_its_own() {
     accepts(&with(
         "    user: keeper\n    databases:\n      - name: notes\n",
     ));
-    for (app, field, said) in [
-        (
-            "    user: keeper\n    databases:\n      - name: books\n",
-            "apps.databases.name",
-            "not declared",
-        ),
-        (
-            "    databases:\n      - name: notes\n",
-            "apps.user",
-            "makes up",
-        ),
-    ] {
-        let refused = expect_contradiction(&with(app));
-        assert_eq!(refused.primary.field, field, "{app}");
-        assert!(refused.problem.contains(said), "{app}: {refused:?}");
+    accepts(&with("    databases:\n      - name: notes\n"));
+    let refused = expect_contradiction(&with(
+        "    user: keeper\n    databases:\n      - name: books\n",
+    ));
+    assert_eq!(refused.primary.field, "apps.databases.name");
+    assert!(refused.problem.contains("not declared"), "{refused:?}");
+    // An account systemd makes up is the app's own only where the machine has
+    // none of its name: one the configuration declares, or one Debian makes.
+    for taken in ["keeper", "www-data"] {
+        let source = with("    databases:\n      - name: notes\n")
+            .replace("  - name: notekeeper\n", &format!("  - name: {taken}\n"));
+        let refused = expect_contradiction(&source);
+        assert_eq!(refused.primary.field, "apps.name", "{taken}");
+        assert!(
+            refused.problem.contains("has already"),
+            "{taken}: {refused:?}"
+        );
     }
     let nothing_runs = expect_contradiction(
         "name: gw\nusers:\n  - name: keeper\n    service: true\napps:\n  - name: notekeeper\n    \

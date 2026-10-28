@@ -152,6 +152,41 @@ fn a_service_that_names_nobody_gets_a_user_systemd_invents() {
 }
 
 #[test]
+fn a_service_that_uses_a_database_gets_one_under_its_own_name() {
+    // Q-232: the account systemd makes up is still made up, and named after
+    // the app -- the role PostgreSQL's peer check knows it by, which
+    // libnss-systemd answers for while it runs.
+    let image = build(
+        "name: gw
+postgres:
+  databases:
+    - name: notes
+apps:
+  - name: notes
+    \
+         description: Keeps notes
+    command: [/usr/local/bin/notes]
+    isolated: false
+    \
+         databases:
+      - name: notes
+",
+    );
+    let unit = String::from_utf8(
+        image
+            .read("/etc/systemd/system/notes.service")
+            .expect("the unit")
+            .to_vec(),
+    )
+    .expect("text");
+    assert!(unit.contains("DynamicUser=yes\nUser=notes\n"), "{unit}");
+    assert!(
+        !unit.contains("Group="),
+        "systemd makes the group up with the account:\n{unit}"
+    );
+}
+
+#[test]
 fn the_step_says_which_kind_it_is_making() {
     // And two accounts that differ only in the marker are two different steps:
     // six decisions hang off it, so a cache that answered one with the other
