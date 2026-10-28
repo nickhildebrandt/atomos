@@ -68,6 +68,18 @@ fn refused(result: Result<atomos_config::Config, ConfigError>) -> atomos_config:
 }
 
 #[test]
+fn a_subdomain_without_a_domain_is_refused_with_the_project_alone() {
+    // Said of the project file as it is read: no machine has to provide the
+    // network for the subdomain to be below nothing.
+    let source = PROJECT.replace("domain: office.example.com\n", "");
+    let Err(ConfigError::Invalid(invalid)) = project::read("atomos.project.yaml", &source) else {
+        panic!("a subdomain below nothing");
+    };
+    assert_eq!(invalid.field, "networks.subdomain", "{invalid}");
+    assert_eq!(invalid.path, "atomos.project.yaml", "{invalid}");
+}
+
+#[test]
 fn a_field_s_own_check_speaks_before_the_one_for_a_field_written_empty() {
     // As in a single file: an account let in with an empty list of keys is
     // told what it lacks, not that the list could be left out -- which the

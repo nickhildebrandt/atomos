@@ -380,6 +380,25 @@ impl Project {
         Ok(())
     }
 
+    /// A network's subdomain is below the project's domain, which this file
+    /// says or does not: whether a machine provides the network yet or not.
+    fn below_the_domain(&self, path: &str, subdomain: &Spanned<String>) -> Result<(), ConfigError> {
+        if self.domain.is_some() {
+            return Ok(());
+        }
+        Err(refused(
+            path,
+            at(subdomain),
+            "networks.subdomain",
+            (
+                "a subdomain and no domain to place it under",
+                "a domain on the project",
+            ),
+            format!("{:?} below nothing", subdomain.value),
+            "a subdomain is placed under the project's `domain`, so there has to be one",
+        ))
+    }
+
     fn check_networks(&self, path: &str) -> Result<(), ConfigError> {
         let names: Vec<Spanned<String>> = self
             .networks
@@ -406,6 +425,7 @@ impl Project {
             }
             if let Some(subdomain) = &network.subdomain {
                 crate::schema::networks::validate_label(path, subdomain, "networks.subdomain")?;
+                self.below_the_domain(path, subdomain)?;
             }
             if let Some(wlan) = &network.wlan {
                 crate::schema::networks::validate_ssid(path, &wlan.ssid)?;
