@@ -237,8 +237,8 @@ $ atomos validate examples/office/gateway.atomos.yaml --expectations
 ├─ Expectations ───────────────────────────────────────────────────────────────────────────────────┤
 │ identity:image_id               level One    from atomos.project.yaml: machines.name:32          │
 │ identity:pretty_name            level One    from description:10                                 │
-│ system:hostname/file            level One    from system.hostname (default)                      │
-│ system:hostname/live            level Three  from system.hostname (default)                      │
+│ system:hostname/file            level One    from atomos.project.yaml: machines.name:32          │
+│ system:hostname/live            level Three  from atomos.project.yaml: machines.name:32          │
 │ system:fqdn                     level Three  from atomos.project.yaml: domain:9                  │
 ...
 ```

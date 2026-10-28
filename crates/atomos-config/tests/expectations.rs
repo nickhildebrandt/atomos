@@ -52,10 +52,10 @@ fn the_hostname_defaults_to_the_build_name() {
             content: "minimal".to_owned()
         }
     );
-    assert_eq!(
-        hostname.origin.line, None,
-        "a default was not written on any line"
-    );
+    // Not written as a host name, and so said of the line its name is
+    // written on: the name is what it is.
+    assert_eq!(hostname.origin.field, "name");
+    assert_eq!(hostname.origin.line, Some(1));
 }
 
 #[test]

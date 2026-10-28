@@ -362,9 +362,19 @@ impl Project {
                 NAME,
                 "names a place machines are at",
             )?;
-            crate::schema::system::validate_timezone(path, &site.timezone)?;
+            // The machine's checks, said of the field as this file writes it.
+            let site_s = |error: ConfigError| match error {
+                ConfigError::Invalid(mut invalid) => {
+                    if let Some(rest) = invalid.field.strip_prefix("system.") {
+                        invalid.field = format!("sites.{rest}");
+                    }
+                    ConfigError::Invalid(invalid)
+                }
+                other => other,
+            };
+            crate::schema::system::validate_timezone(path, &site.timezone).map_err(site_s)?;
             if let Some(country) = &site.country {
-                crate::schema::system::validate_country(path, country)?;
+                crate::schema::system::validate_country(path, country).map_err(site_s)?;
             }
         }
         Ok(())
@@ -1026,7 +1036,9 @@ fn from_the_project(config: &Config) -> Vec<FromTheProject> {
 }
 
 /// A refusal of the assembled configuration, said of the file each of its
-/// lines is in: a value the project gave is the project file's line.
+/// lines is in: a value the project gave is the project file's line, and
+/// its field the one written there -- `sites.timezone`, not the machine's
+/// `system.timezone`.
 fn attributed(
     error: ConfigError,
     (project, machine): (&str, &str),
@@ -1035,29 +1047,43 @@ fn attributed(
     let ours = |location: Location, field: &str| {
         owned
             .iter()
-            .any(|owned| owned.at == location && field.starts_with(owned.field))
+            .find(|owned| owned.at == location && field.starts_with(owned.field))
+    };
+    let renamed = |field: &mut String, owned: &FromTheProject| {
+        *field = format!("{}{}", owned.written, &field[owned.field.len()..]);
     };
     match error {
-        ConfigError::Invalid(mut invalid) if ours(invalid.location, &invalid.field) => {
-            project.clone_into(&mut invalid.path);
-            ConfigError::Invalid(invalid)
-        }
+        ConfigError::Invalid(mut invalid) => match ours(invalid.location, &invalid.field) {
+            Some(owned) => {
+                project.clone_into(&mut invalid.path);
+                renamed(&mut invalid.field, owned);
+                ConfigError::Invalid(invalid)
+            }
+            None => ConfigError::Invalid(invalid),
+        },
         ConfigError::Contradiction(mut contradiction) => {
             let primary = ours(contradiction.primary.location, &contradiction.primary.field);
-            let (own, other) = if primary {
+            if let Some(owned) = primary {
+                renamed(&mut contradiction.primary.field, owned);
+            }
+            let (own, other) = if primary.is_some() {
                 (project, machine)
             } else {
                 (machine, project)
             };
             own.clone_into(&mut contradiction.path);
             for anchor in &mut contradiction.related {
-                if ours(anchor.location, &anchor.field) != primary {
+                let theirs = ours(anchor.location, &anchor.field);
+                if let Some(owned) = theirs {
+                    renamed(&mut anchor.field, owned);
+                }
+                if theirs.is_some() != primary.is_some() {
                     anchor.field = format!("{other}: {}", anchor.field);
                 }
             }
             ConfigError::Contradiction(contradiction)
         }
-        other => other,
+        parse @ ConfigError::Parse { .. } => parse,
     }
 }
 

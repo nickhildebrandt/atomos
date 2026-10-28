@@ -61,12 +61,13 @@ fn root_cannot_be_logged_into() -> Expectation {
 
 /// The hostname defaults to the build name, so there is always one to check
 /// -- and on a machine its settings name, it is theirs: what the hostname
-/// module writes is what is claimed (`Config::hostname_or_default`).
+/// module writes is what is claimed (`Config::hostname_or_default`). Said of
+/// the line the name is written on: in a project, the machine's entry.
 fn hostname(config: &Config, system: &System) -> Vec<Expectation> {
     let value = config.hostname_or_default().to_owned();
     let origin = match &system.hostname {
         Some(h) => Origin::declared("system.hostname", h.defined.line()),
-        None => Origin::defaulted("system.hostname"),
+        None => Origin::declared("name", config.name.defined.line()),
     };
     if let Some(class) = config.device_of() {
         return device_s(class, origin);

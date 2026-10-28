@@ -82,8 +82,8 @@ knowing:
 | `system:hostname/live` | L3 | `hostname` prints the name, compared whole — `host` is in `localhost` | The running kernel took the name the image carries |
 | `system:fqdn` | L3 | `hostname -f` prints `<hostname>.<domain>`, compared whole | The name resolves on the machine itself, which is what `/etc/hosts` is for. Derived only when `domain` is written |
 
-A hostname that was defaulted from `name` is reported with `(default)` instead of
-a line number, because there is no line to point at.
+The three are said of the machine's entry in the project file — its
+`machines.name` line — which is where the name is written.
 
 On a class's device the three are asked of the name it has: the class's name
 and the first eight digits of `/etc/machine-id`, in the file, as the kernel

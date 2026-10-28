@@ -68,6 +68,34 @@ fn refused(result: Result<atomos_config::Config, ConfigError>) -> atomos_config:
 }
 
 #[test]
+fn what_the_project_gave_is_refused_as_the_project_file_writes_it() {
+    // A zone the machine's checks refuse, on the site: said of the project
+    // file's line, and of the field there -- `sites.timezone`, which is what
+    // a reader finds in that file, not the assembled machine's own name. (A
+    // value refused only once assembled is renamed so too: the tunnel's
+    // peer, below.)
+    let source = PROJECT.replace(
+        "timezone: Europe/Berlin",
+        "timezone: /usr/share/zoneinfo/UTC",
+    );
+    let Err(ConfigError::Invalid(invalid)) = project::read("atomos.project.yaml", &source) else {
+        panic!("a path for a zone");
+    };
+    assert_eq!(invalid.path, "atomos.project.yaml", "{invalid}");
+    assert_eq!(invalid.field, "sites.timezone", "{invalid}");
+    assert_eq!(invalid.location.line, 5, "{invalid}");
+    // And a site's country.
+    let source = PROJECT.replace(
+        "timezone: Europe/Berlin",
+        "timezone: Europe/Berlin\n    country: XX",
+    );
+    let Err(ConfigError::Invalid(invalid)) = project::read("atomos.project.yaml", &source) else {
+        panic!("a country that is none");
+    };
+    assert_eq!(invalid.field, "sites.country", "{invalid}");
+}
+
+#[test]
 fn a_machine_is_assembled_from_its_entry_its_file_and_its_project() {
     let gw = machine("gw", ROUTER).expect("the router assembles");
     assert_eq!(gw.name.value, "gw");
@@ -386,6 +414,11 @@ dns:
     );
     assert_eq!(
         origin("identity:image_id"),
+        (project_file.clone(), "machines.name".to_owned(), Some(12))
+    );
+    // The host name is the entry's name, and said of its line.
+    assert_eq!(
+        origin("system:hostname/file"),
         (project_file, "machines.name".to_owned(), Some(12))
     );
     let wire = atomos_config::expectations::wire::write(&claims);
@@ -831,9 +864,10 @@ vault:
     let Err(ConfigError::Contradiction(refused)) = assembled(&outside) else {
         panic!("a peer outside its network");
     };
+    // Said of the field as the project file writes it.
     assert_eq!(refused.path, "atomos.project.yaml", "{refused}");
     assert_eq!(
-        refused.primary.field, "wireguard.peers.address",
+        refused.primary.field, "networks.wireguard.peers.address",
         "{refused}"
     );
     assert_eq!(refused.primary.location.line, 15, "{refused}");
