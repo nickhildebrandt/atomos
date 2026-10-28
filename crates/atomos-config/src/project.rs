@@ -1224,6 +1224,60 @@ fn network(
 /// The machine's address on a network: as written -- with the network's
 /// prefix length, where the project declares its range -- or, for the
 /// provider of a network with a range, its first host, derived.
+/// An address a machine's file writes on a network with a range: one of the
+/// range's hosts -- not another network's, which the range's prefix length
+/// would quietly make it one of, and not the range's own address or its
+/// broadcast address, which no host holds. An address that is none is the
+/// machine's checks' to say.
+fn a_host_of(
+    declared: &ProjectNetwork,
+    path: &str,
+    written: &Spanned<String>,
+    (octets, length): ([u8; 4], u8),
+) -> Result<(), ConfigError> {
+    let Ok(address) = written.value.parse::<std::net::Ipv4Addr>() else {
+        return Ok(());
+    };
+    let mask = crate::schema::networks::mask(length);
+    let network = u32::from_be_bytes(octets) & mask;
+    let host = u32::from(address);
+    let broadcast = network | !mask;
+    // A /31 has two hosts and neither address is the network's; a /32 one.
+    let edges = length < 31 && (host == network || host == broadcast);
+    if host & mask == network && !edges {
+        return Ok(());
+    }
+    let range = declared
+        .range
+        .as_ref()
+        .map_or("", |range| range.value.as_str());
+    let (first, last) = if length < 31 {
+        (network + 1, broadcast - 1)
+    } else {
+        (network, broadcast)
+    };
+    Err(refused(
+        path,
+        at(written),
+        "networks.address",
+        (
+            if edges {
+                "the range's own address or its broadcast address, which no host holds"
+            } else {
+                "an address outside the network's range"
+            },
+            &format!(
+                "a host of {range}, written alone: {} to {}",
+                std::net::Ipv4Addr::from(first),
+                std::net::Ipv4Addr::from(last)
+            ),
+        ),
+        format!("{:?} on {:?}", written.value, declared.name.value),
+        "an address on a network the project gives a range is one of its hosts, its prefix \
+         length the range's",
+    ))
+}
+
 fn address(
     declared: &ProjectNetwork,
     path: &str,
@@ -1258,9 +1312,10 @@ fn address(
             format!("{:?}", written.value),
             "the project says the network's range once",
         )),
-        (Some(written), Some((_, length)))
+        (Some(written), Some((octets, length)))
             if written.value != "dhcp" && written.value != "pppoe" =>
         {
+            a_host_of(declared, path, written, (octets, length))?;
             Ok(Spanned::new(
                 format!("{}/{length}", written.value),
                 written.referenced,

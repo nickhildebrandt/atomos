@@ -324,7 +324,10 @@ broadcast address, which no client can use.
 
 **An address is a host's.** A network's own address, its broadcast address,
 loopback, multicast and the reserved range are nobody's to have, on a network
-this machine joins as much as on one it runs:
+this machine joins as much as on one it runs. On a network the project gives
+a range, it is one of the range's hosts: the office's is 192.168.40.0/24, so
+its broadcast address is refused, and so is an address of another network,
+which the range's prefix length would otherwise quietly make it one of:
 
 ```yaml refused networks.address
 # laptop.atomos.yaml
@@ -332,6 +335,14 @@ networks:
   - name: office
     role: consumer
     address: 192.168.40.255
+```
+
+```yaml refused networks.address
+# laptop.atomos.yaml
+networks:
+  - name: office
+    role: consumer
+    address: 10.0.0.5
 ```
 
 A `/31` is the exception: two addresses, one at each end of a link, and no

@@ -68,6 +68,40 @@ fn refused(result: Result<atomos_config::Config, ConfigError>) -> atomos_config:
 }
 
 #[test]
+fn an_address_written_on_a_network_with_a_range_is_one_of_its_hosts() {
+    // `lan` is 192.168.10.0/24: an address on it is written alone, and is
+    // one of its hosts -- not another network's, which its prefix length
+    // would quietly make it, and not the range's edges.
+    let on_lan = |address: &str| {
+        machine(
+            "files",
+            &format!("networks:\n  - name: lan\n    role: consumer\n    address: {address}\n"),
+        )
+    };
+    on_lan("192.168.10.5").expect("a host of the range");
+    for (address, problem) in [
+        ("10.0.0.5", "an address outside the network's range"),
+        ("192.168.11.5", "an address outside the network's range"),
+        (
+            "192.168.10.0",
+            "the range's own address or its broadcast address",
+        ),
+        (
+            "192.168.10.255",
+            "the range's own address or its broadcast address",
+        ),
+    ] {
+        let refused = refused(on_lan(address));
+        assert_eq!(refused.field, "networks.address", "{address}: {refused}");
+        assert!(refused.problem.starts_with(problem), "{address}: {refused}");
+        assert!(
+            refused.expected.contains("192.168.10.1 to 192.168.10.254"),
+            "{address}: {refused}"
+        );
+    }
+}
+
+#[test]
 fn a_subdomain_without_a_domain_is_refused_with_the_project_alone() {
     // Said of the project file as it is read: no machine has to provide the
     // network for the subdomain to be below nothing.
