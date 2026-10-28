@@ -43,10 +43,16 @@ networks:
   - name: plant
 
   # Somebody else's network a machine joins: the office's, seen from a
-  # machine that does not run it.
+  # machine that does not run it -- no VLAN of the project's, as no machine
+  # of it runs the network.
   - name: office
     range: 192.168.40.0/24
-    vlan: 40
+
+  # A wireless network machines join when their wire is gone.
+  - name: fallback
+    wlan:
+      ssid: Shop Floor 5GHz
+      passphrase: vault:shop-wifi
 
   # Somebody else's, and the internet behind them: a provider's line that
   # hands out an address, and a DSL line dialled on the VLAN its provider
@@ -61,6 +67,29 @@ networks:
   # that runs them provides it.
   - name: pods
     range: 10.88.0.0/24
+
+  # A network of the VPN's own: the devices that reach it through a tunnel
+  # are its only clients.
+  - name: vpn
+    range: 10.98.0.0/24
+    wireguard:
+      peers:
+        - name: sensor-hall
+          address: 10.98.0.2
+          key: AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=
+
+  # The staff's network, with a wire, which a branch office's router joins
+  # through a tunnel as one of its clients.
+  - name: staff
+    range: 192.168.50.0/24
+    vlan: 50
+    dhcp: 192.168.50.100-192.168.50.200
+    wireguard:
+      port: 51821
+      peers:
+        - name: branch-office
+          address: 192.168.50.20    # outside the pool
+          key: +/v8/f7/AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBk=
 
 # Each machine a page shows, once: its name is its host name.
 machines:

@@ -149,6 +149,7 @@ networks:
 | `pppoe` | The session's login, with `address: pppoe` |
 | `port`, `tagged` | Where every machine of this entry has the same socket (Q-119) |
 | `way_out` | `true` on the network that is this machine's way out, where it is on several a provider routes to a public network (Q-272) — and only there |
+| `gateway` | The provider's router, beside a fixed address on a public network (Q-275), and only there |
 
 **A machine's way out** — its default route, and what a single file calls
 its public network — is derived: a public network it is on; else the one

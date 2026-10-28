@@ -87,31 +87,35 @@ Three parts of the build make an access, and this module is the smallest:
 
 ## Parameters
 
-The block is the schema's
+The block is the network's, in `atomos.project.yaml`
 ([WireGuard joins a network, it never makes one](../schema/README.md#wireguard-joins-a-network-it-never-makes-one)):
+the network it is under is the one the peers join, and its provider is the
+access's end. A machine's file declares none — a `wireguard` block there is
+refused, as a tunnel the project's network does not say.
 
 | Field | Type | Default | Meaning |
 | --- | --- | --- | --- |
-| `wireguard` | list | none | One access per network |
-| `wireguard.network` | string | required | The network the peers join, by its name under `networks` |
-| `wireguard.port` | 1–65535 | 51820 | The UDP port it answers on from the public network |
-| `wireguard.peers` | list, at least one | required | The devices that may join |
-| `wireguard.peers.name` | `a-z`, `0-9`, `-`, 1–32, a letter first | required | What the device is called in the build's files and in the claims |
-| `wireguard.peers.address` | IPv4 address | required | Its one address on the network: the one it may send from, and the one the network's rules know it by |
-| `wireguard.peers.key` | base64 public key, or `generate` | required | The device's public half as `wg pubkey` prints it; or `generate`, for a pair the build makes and a file it hands the device (Q-158) |
-| `wireguard.peers.tunnel` | `split` \| `full` | `split` | What the device sends through the tunnel: what its network reaches through the machine, or everything, the machine its way out (Q-197) -- which needs a route from its network to the public one it is let along, or is refused. For a device whose key is written, its own file is the device's to write; the machine's side is the route |
+| `networks.wireguard` | block | none | The access to the network it is under |
+| `networks.wireguard.port` | 1–65535 | 51820 | The UDP port it answers on from the public network |
+| `networks.wireguard.peers` | list, at least one | required | The devices that may join |
+| `networks.wireguard.peers.name` | `a-z`, `0-9`, `-`, 1–32, a letter first | required | What the device is called in the build's files and in the claims |
+| `networks.wireguard.peers.address` | IPv4 address | required | Its one address on the network: the one it may send from, and the one the network's rules know it by |
+| `networks.wireguard.peers.key` | base64 public key, or `generate` | required | The device's public half as `wg pubkey` prints it; or `generate`, for a pair the build makes and a file it hands the device (Q-158) |
+| `networks.wireguard.peers.tunnel` | `split` \| `full` | `split` | What the device sends through the tunnel: what its network reaches through the machine, or everything, the machine its way out (Q-197) -- which needs a route from its network to the public one it is let along, or is refused. For a device whose key is written, its own file is the device's to write; the machine's side is the route |
 
-The server's key is not a field. It is the vault's entry `wireguard_<network>`,
-made once by [`atomos vault wireguard`](../cli.md) — the private half into the
-vault, the public half into the keys directory as `wireguard-<network>.pub`,
-where a peer configured by hand finds it. A build whose vault has no such entry
+The server's key is not a field. It is the project vault's entry
+`wireguard_<network>`, made once by [`atomos vault wireguard`](../cli.md) — the
+private half into the vault, the public half beside the project as
+`atomos.project.keys/wireguard-<network>.pub`, where a peer configured by hand
+finds it. A build whose vault has no such entry
 stops, naming the command.
 
 ### A device whose key is `generate`
 
 The build makes its pair once, with OpenSSL's X25519 as `wg genkey` makes one,
-and keeps it in the keys directory beside the configuration (or `--keys`), as
-it keeps every key it generates (decision 0013): the private half as
+and keeps it in the providing machine's keys directory beside the project,
+`atomos.project.keys/<machine>/` (or `--keys`), as it keeps every key it
+generates (decision 0013): the private half as
 `wireguard-<network>-<peer>`, the public half beside it as `.pub` — the one the
 image's profile and its claims name. A later build reads the private half
 again and keeps it, so the device stays let in.
@@ -182,7 +186,8 @@ Decided here and not offered:
   the server's key; the check refuses an access without them. A peer is a
   device or a site — a sensor, a camera, a branch office's router — and never a
   person (Q-183): it names no account.
-- **Nothing** without a `wireguard` block: no step, no package, no file.
+- **Nothing** without an access to a network the machine provides: no step,
+  no package, no file.
 - **Not built** where the vault opens by the TPM, which the installer seals and
   is not built: nothing gives the interface its key, so the tunnel does not come
   up, and every claim of its, and every claim about a network of its own, is
@@ -353,53 +358,40 @@ was. `atomos test` stands as a device that looks the name up again
 
 ## Example
 
-```yaml
-name: gw
+A network of the VPN's own, and a sensor that reaches it — in the project:
 
+```yaml
+# atomos.project.yaml
+name: office
+domain: office.example.com
+sites:
+  - name: berlin
+    timezone: Europe/Berlin
 networks:
   - name: uplink
-    role: consumer
-    address: dhcp
     public: true
   - name: vpn
-    role: provider
-    address: 10.99.0.1/24
-
-dns:
-  upstream: [9.9.9.9, 149.112.112.112]
-
-users:
-  - name: nick
-
-vault:
-  unlock: passphrase
-
-wireguard:
-  - network: vpn
-    peers:
-      - name: sensor-hall
-        address: 10.99.0.2
-        key: AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=
+    range: 10.98.0.0/24
+    wireguard:
+      peers:
+        - name: sensor-hall
+          address: 10.98.0.2
+          key: AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=
+machines:
+  - name: gw01
+    instances: one
 ```
 
-Before the build: `atomos vault wireguard gw.atomos.yaml vpn`.
-
-Peers joining an office network beside its wire, as its clients:
+and the router that runs it, the access's end:
 
 ```yaml
-name: gw
-
+# gw01.atomos.yaml
 networks:
   - name: uplink
     role: consumer
     address: dhcp
-    public: true
-  - name: office
+  - name: vpn
     role: provider
-    vlan: 10
-    address: 192.168.10.1/24
-    dhcp:
-      range: 192.168.10.100-192.168.10.200
 
 dns:
   upstream: [9.9.9.9, 149.112.112.112]
@@ -409,14 +401,55 @@ users:
 
 vault:
   unlock: passphrase
+```
 
-wireguard:
-  - network: office
-    port: 51821
-    peers:
-      - name: branch-office
-        address: 192.168.10.20    # outside the pool
-        key: +/v8/f7/AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBk=
+Before the build, in the project's directory: `atomos vault wireguard . vpn`.
+
+A branch office's router joining the staff's network beside its wire, as one
+of its clients:
+
+```yaml
+# atomos.project.yaml
+name: office
+domain: office.example.com
+sites:
+  - name: berlin
+    timezone: Europe/Berlin
+networks:
+  - name: uplink
+    public: true
+  - name: staff
+    range: 192.168.50.0/24
+    vlan: 50
+    dhcp: 192.168.50.100-192.168.50.200
+    wireguard:
+      port: 51821
+      peers:
+        - name: branch-office
+          address: 192.168.50.20    # outside the pool
+          key: +/v8/f7/AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBk=
+machines:
+  - name: gw01
+    instances: one
+```
+
+```yaml
+# gw01.atomos.yaml
+networks:
+  - name: uplink
+    role: consumer
+    address: dhcp
+  - name: staff
+    role: provider
+
+dns:
+  upstream: [9.9.9.9, 149.112.112.112]
+
+users:
+  - name: nick
+
+vault:
+  unlock: passphrase
 ```
 
 ## See also

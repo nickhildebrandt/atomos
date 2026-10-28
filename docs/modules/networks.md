@@ -10,7 +10,8 @@ machine's [settings](../settings.md), which the installer writes, or which
 is built. With them, this module writes the profiles that bind each network to
 its socket.
 
-What it builds, from the `networks`, `domain` and `dns` blocks:
+What it builds, from the machine's `networks` and `dns` blocks and what the
+project says of each network and of the domain:
 
 - **The backend, once per machine.** If any network is declared,
   [`networkmanager`](networkmanager.md) is installed and settled.
@@ -37,32 +38,47 @@ The build log shows it as these steps, in this order:
 
 ## Parameters
 
-Every field of the block, and which of them this module reads. "Bound" is a
-field the profiles carry: read when the image is built for one machine with
+A network has two halves in a project ([projects](../planning/projects.md#networks)):
+what is the network's own, said once in `atomos.project.yaml`, and what each
+machine on it is there, said in the machine's file. "Bound" is a field the
+profiles carry: read when the image is built for one machine with
 `--settings` or for a network that names its `port:`, and by the installer when
 there is one ([the network phase](../planning/the-network-phase.md)).
+
+**The network's**, in `atomos.project.yaml` under `networks`:
+
+| Field | Type | Default | Required | Meaning | Read here |
+| --- | --- | --- | --- | --- | --- |
+| `name` | [a name](../schema/rules.md#names): lowercase letters, digits and hyphens, at most 15 | — | yes | The logical name — `private`, never `eth0`. It becomes the interface name, the name in the ruleset and the dnsmasq file, which is why it is short; names are unique among the project's networks and links | Yes |
+| `range` | IPv4 network, `192.168.10.0/24` | none | for a network a machine of the project provides | Its addresses. A provider's address is its first host unless the provider writes another, and an address a machine writes on it is the address alone, the prefix being the range's. Absent for a network somebody else runs and hands an address on | Yes |
+| `vlan` | integer, 1–4094 | none | on a network a machine of the project provides with a wire | The VLAN id the network is carried under, which every machine on it and the switch agree on. A provided network without one is refused unless it is a [WireGuard](wireguard.md) network of its own or a [container network](containers.md). It belongs to the network, not to a machine's wiring; whether a machine's port carries it tagged or untagged is the settings' question. Unique across networks | Bound |
+| `public` | boolean | `false` | no | The internet is behind it. Only a network the machines join: one a machine of the project provides is not the internet. A machine's way out is derived from it (Q-272) | Bound |
+| `subdomain` | one DNS label, `a-z`, `0-9`, `-`, at most 63 | none | no | The name this network answers under, below the project's `domain`, by its provider. Only with a `domain`, unique | Yes |
+| `dhcp` | `first-last`, two IPv4 addresses | none | no | The addresses its provider hands out. Inside the `range`, and only beside one; not containing the provider's address, the network's own or its broadcast address | Yes |
+| `clients` | `together` \| `isolated` | `together` | no | Whether the clients of the network reach each other through its provider — WireGuard's peers among them (Q-199). What passes through the provider is all it can keep apart: on a wire, isolation is the switch's job too, and the build says so ([firewall](firewall.md)) | Yes |
+| `wlan.ssid` | string, 1–32 bytes, no control characters | — | with `wlan` | The wireless network machines join, as it is broadcast. Joined, never provided: being the access point is refused | Bound |
+| `wlan.passphrase` | `vault:<entry>` | — | with `wlan` | Where the passphrase comes from. A literal is refused by the field's type; the profile says an agent holds it, and the keyring gives it to NetworkManager ([decision 0032](../decisions/0032-networkmanager-asks-the-keyring.md)) | Bound: the entry's name, for the keyring, never the secret |
+| `wireguard` | block | none | no | The devices that reach the network through a tunnel, its provider their end ([wireguard](wireguard.md)) | Yes |
+
+**The machine's**, in its file under `networks`:
 
 | Field | Type | Default | Required | Meaning | Read here |
 | --- | --- | --- | --- | --- | --- |
 | `networks` | list | empty | no | The networks this machine is on. Empty means no backend at all | Yes |
-| `networks.name` | string, 1–15 of `a-z`, `0-9`, `_`, starting with a letter | — | yes | The logical name — `private`, never `eth0`. It becomes the interface name, the name in the ruleset and the dnsmasq file, which is why it is short; names are unique | Yes |
-| `networks.role` | `consumer` \| `provider` | — | yes | `consumer`: somebody else runs this network and we are on it. `provider`: we run it — we address it, serve DHCP, answer DNS | Yes |
-| `networks.address` | `dhcp`, `pppoe`, or IPv4 address with prefix length | — | yes | How this machine gets its address. A fixed one is a host's: not the network's own or broadcast address (a `/31` has neither), not loopback, multicast or reserved, and not a `/0`. A `provider` needs a fixed one with room for clients — no `/31` or `/32` | Yes, for a `provider` |
-| `networks.vlan` | integer, 1–4094 | none | for a `provider`, but a WireGuard network of its own | The VLAN id the network is carried under. A `provider` without one is refused unless a [`wireguard`](wireguard.md) access names it: then it is a network of the VPN's own, whose profile is a tunnel. It belongs to the network, not to this machine's wiring; whether this machine's port carries it tagged or untagged is the settings' question. Unique across networks | Bound |
-| `networks.public` | boolean | `false` | no | The network the public address comes from. At most one, and only a `consumer`. Every other network's profile says `never-default`. In a [project](../planning/projects.md#networks) it is the network's own, and a machine's way out is derived from it -- or said with `way_out: true` where it is on several its providers route out (Q-272) | Bound |
-| `networks.gateway` | IPv4 address | — | beside a fixed address on the public network | The provider's router, which a provider that hands out a fixed address names with it (Q-275): an address of the network's, a host's, not this machine's own. The profile's `gateway=`, and `networks:public` asks that the way out leads through it. Refused anywhere else: an address taken by DHCP or a session dialled comes with its router | Bound |
-| `networks.subdomain` | one DNS label, `a-z`, `0-9`, `-`, at most 63 | none | no | The name this network answers under, below `domain`. Only on a `provider`, only with a `domain`, unique | Yes |
-| `networks.dhcp.range` | `first-last`, two IPv4 addresses | none | no | The addresses handed out. Only on a `provider`; inside the network; not containing this machine's own address, the network's own or its broadcast address | Yes |
-| `networks.wlan.ssid` | string, 1–32 bytes, no control characters | — | with `wlan` | The wireless network to join, as it is broadcast. Only on a `consumer`: being the access point is refused | Bound |
-| `networks.wlan.passphrase` | `vault:<entry>` | — | with `wlan` | Where the passphrase comes from. A literal is refused by the field's type; the profile says an agent holds it, and the keyring gives it to NetworkManager ([decision 0032](../decisions/0032-networkmanager-asks-the-keyring.md)) | Bound: the entry's name, for the keyring, never the secret |
+| `networks.name` | a name | — | yes | A network the project declares | Yes |
+| `networks.role` | `consumer` \| `provider` | — | yes | `consumer`: somebody else runs this network and the machine is on it. `provider`: the machine runs it — addresses it, serves DHCP, answers DNS. One provider per network in the project; a class never provides | Yes |
+| `networks.address` | `dhcp`, `pppoe`, or an IPv4 address | a provider's: the range's first host | but for a provider | How this machine gets its address. A provider's is the range's first host unless written; every other machine writes its own. A fixed one is a host's: not the network's own or broadcast address (a `/31` has neither), not loopback, multicast or reserved. On a network with a `range` it is the address alone; on one without, with its prefix length | Yes, for a `provider` |
+| `networks.gateway` | IPv4 address | — | beside a fixed address on a public network | The provider's router, which a provider that hands out a fixed address names with it (Q-275): an address of the network's, a host's, not this machine's own. The profile's `gateway=`, and `networks:public` asks that the way out leads through it. Refused anywhere else: an address taken by DHCP or a session dialled comes with its router | Bound |
+| `networks.way_out` | `true` | — | where the machine is on several networks a provider routes out | The network that is this machine's way out (Q-272), and only there: where it is derived, saying it is refused | Bound |
 | `networks.pppoe.username` | 1–255 printable characters, no spaces, quotes or backslashes | — | with `pppoe` | The account the provider issued. The block is required with `address: pppoe` and refused without it | Bound |
 | `networks.pppoe.password` | `vault:<entry>` | — | with `pppoe` | Never the password itself: the keyring gives it to NetworkManager ([decision 0032](../decisions/0032-networkmanager-asks-the-keyring.md)) | Bound: the entry's name, for the keyring, never the secret |
 | `networks.pppoe.authentication` | `pap` \| `chap` \| `ms_chap_v2` | negotiate | no | Written down only where a provider insists; the other methods are then refused | Bound |
-| `networks.port` | a hardware address, `a4:bb:6d:00:1f:01`; a PCI slot as udev writes it, `pci-0000:03:00.0`; or the name of a bond under `bonds` | none | no | The socket the network arrives on, where every machine built from the configuration has the same one: the build then binds it, as a settings file would ([naming the socket](../schema/README.md#naming-the-socket-when-every-machine-has-the-same-one)). A WLAN's is its radio, by address or slot, and never a bond | Bound |
+| `networks.port` | a hardware address, `a4:bb:6d:00:1f:01`; a PCI slot as udev writes it, `pci-0000:03:00.0`; or the name of a bond under `bonds` | none | no | The socket the network arrives on, where every machine of the entry has the same one: the build then binds it, as a settings file would ([naming the socket](../schema/README.md#naming-the-socket-when-every-machine-has-the-same-one)). A WLAN's is its radio, by address or slot, and never a bond | Bound |
 | `networks.tagged` | boolean | — | with `port`, but on a WLAN | Whether the network arrives on that socket tagged with its `vlan`; one network on a socket arrives untagged. A radio joins one network and carries it untagged, so a WLAN leaves it out — `tagged: true` there is refused | Bound |
-| `networks.clients` | `together` \| `isolated` | `together` | no | Whether the clients of a network this machine runs reach each other through it — WireGuard's peers among them (Q-199). Only on a `provider`. What passes through this machine is all it can keep apart: on a wire, isolation is the switch's job too, and the build says so ([firewall](firewall.md)) | Yes |
-| `domain` | fully qualified name | none | no | The one name this instance answers to. A subdomain sits under it | Yes, with `subdomain` |
 | `dns.upstream` | list of IPv4 addresses | — | with a `provider` | Where the resolver forwards what it cannot answer, in the order asked. At least two, all different, none of `127.x`, `0.x` or `224.0.0.0` upwards. Required when the machine provides a network, refused when it does not | Yes |
+
+The project's `domain` is the one name the instance answers to; a subdomain
+sits under it.
 
 One more input is not in this block, on purpose
 ([§11c](../../CONTRIBUTING.md#11c-the-home-zone-one-place-per-thing)): a client a
@@ -235,47 +251,55 @@ after the first of them. NetworkManager gets `pppd`, `/dev/ppp` and the PPPoE
 socket family only on a machine that dials, and a connection forwarded out over
 the session has its segment size clamped to what the line carries.
 
-**A network this machine runs needs a VLAN id, even when its port is untagged.**
+**A network a machine runs needs a VLAN id, even when its port is untagged.**
 The id is what a second machine on the network has to agree on; untagged is a
-property of one port and is recorded by the installer.
+property of one port and is recorded by the installer. The project's
+`office` has none — it is somebody else's — and a machine that says it runs
+it is refused at its line:
 
 ```yaml refused networks.vlan
-name: gw
+# gw01.atomos.yaml
 networks:
-  - name: private
+  - name: office
     role: provider
-    address: 192.168.10.1/24
 dns:
   upstream: [9.9.9.9, 149.112.112.112]
 ```
 
-**DHCP and subdomains are for networks we run.** On a `consumer` network
-somebody else's DHCP server is already there, and two hand out conflicting
-addresses.
+**DHCP is handed out of a range.** A network somebody else runs has no range
+in the project, and nothing of the project hands addresses out on it:
 
-```yaml refused networks.dhcp.range
-name: gw
+```yaml refused networks.dhcp
+# atomos.project.yaml
+name: office
+sites:
+  - name: berlin
+    timezone: Europe/Berlin
 networks:
   - name: office
-    role: consumer
-    address: 192.168.1.20/24
-    dhcp:
-      range: 192.168.1.100-192.168.1.200
+    dhcp: 192.168.1.100-192.168.1.200
+machines:
+  - name: laptop
+    instances: one
 ```
 
 **A subdomain needs a `domain`** to sit under; without one it is a name below
 nothing.
 
 ```yaml refused networks.subdomain
-name: gw
+# atomos.project.yaml
+name: office
+sites:
+  - name: berlin
+    timezone: Europe/Berlin
 networks:
   - name: private
-    role: provider
+    range: 192.168.10.0/24
     vlan: 10
-    address: 192.168.10.1/24
     subdomain: lan
-dns:
-  upstream: [9.9.9.9, 149.112.112.112]
+machines:
+  - name: gw01
+    instances: one
 ```
 
 **`dns` is for a machine that serves.** A machine that only joins networks is
@@ -283,7 +307,7 @@ told where to ask by whoever runs them, so a `dns` block there is refused as a
 field that does nothing.
 
 ```yaml refused dns.upstream
-name: laptop
+# laptop.atomos.yaml
 networks:
   - name: office
     role: consumer
@@ -292,21 +316,22 @@ dns:
   upstream: [9.9.9.9, 149.112.112.112]
 ```
 
-**The range has to leave room for the gateway.** A `dhcp.range` that contains
-this machine's own address is refused — some client would be handed it — and
-so is one outside the network, or one that starts at the network's own address
-or ends at its broadcast address, which no client can use.
+**The run has to leave room for the gateway.** A `dhcp` that contains its
+provider's address — the range's first host, unless the provider writes
+another — is refused, as some client would be handed it; so is one outside
+the range, or one that starts at the network's own address or ends at its
+broadcast address, which no client can use.
 
 **An address is a host's.** A network's own address, its broadcast address,
 loopback, multicast and the reserved range are nobody's to have, on a network
 this machine joins as much as on one it runs:
 
 ```yaml refused networks.address
-name: laptop
+# laptop.atomos.yaml
 networks:
   - name: office
     role: consumer
-    address: 192.168.1.255/24
+    address: 192.168.40.255
 ```
 
 A `/31` is the exception: two addresses, one at each end of a link, and no
@@ -314,7 +339,8 @@ broadcast (RFC 3021) — so `100.64.0.1/31` is accepted, and the far end may be
 an upstream resolver.
 
 **The name is short.** At most fifteen characters, because it becomes an
-interface name; `private_lan_upstairs` is refused.
+interface name, and a name as every name is: `private-upstairs` is fine,
+`private_upstairs` and `private-lan-upstairs` are refused.
 
 ## Example
 
@@ -322,48 +348,66 @@ The smallest machine on a network: one it joins and does not run. It gets the
 backend and nothing served.
 
 ```yaml
-name: laptop
+# laptop.atomos.yaml
 networks:
   - name: office
     role: consumer
     address: dhcp
 ```
 
-A branch gateway that uses every field the block has: two networks it runs,
-a PPPoE uplink with the VLAN its provider insists on, a wireless network it
-joins as a fallback — on a machine that says it has a wireless card, without
-which a `wlan` block is refused (Q-096) — and a printer that keeps its address.
+A gateway that uses every field there is: in the project, two networks it
+runs — one with a subdomain, one whose clients are kept apart — a DSL line
+dialled on the VLAN its provider insists on, and a wireless network to join
+as a fallback:
 
 ```yaml
-name: branch-gateway
-system:
-  hostname: gw02
-description: Gateway for the Hamburg branch
-domain: branch.example.com
+# atomos.project.yaml
+name: office
+domain: office.example.com
+sites:
+  - name: berlin
+    timezone: Europe/Berlin
+networks:
+  - name: private
+    range: 192.168.10.0/24
+    vlan: 10
+    subdomain: lan
+    dhcp: 192.168.10.100-192.168.10.200
+  - name: guests
+    range: 192.168.20.0/24
+    vlan: 20
+    clients: isolated
+    dhcp: 192.168.20.100-192.168.20.250
+  - name: uplink
+    public: true
+    vlan: 7
+  - name: fallback
+    wlan:
+      ssid: Shop Floor 5GHz
+      passphrase: vault:shop-wifi
+machines:
+  - name: gw01
+    instances: one
+```
+
+And in the gateway's file what it is on each — on a machine that says it has
+a wireless card, without which joining a WLAN is refused (Q-096) — and a
+printer that keeps its address:
+
+```yaml
+# gw01.atomos.yaml
 drivers: [wifi]
 
 networks:
   - name: private
     role: provider
-    vlan: 10
-    address: 192.168.10.1/24
-    subdomain: lan
-    dhcp:
-      range: 192.168.10.100-192.168.10.200
 
-  - name: guest
+  - name: guests
     role: provider
-    vlan: 20
-    address: 10.20.30.1/24
-    subdomain: guest
-    dhcp:
-      range: 10.20.30.50-10.20.30.250
 
   - name: uplink
     role: consumer
     address: pppoe
-    vlan: 7
-    public: true
     pppoe:
       username: ISP-user-12345
       password: vault:pppoe-isp
@@ -372,9 +416,6 @@ networks:
   - name: fallback
     role: consumer
     address: dhcp
-    wlan:
-      ssid: Shop Floor 5GHz
-      passphrase: vault:shop-wifi
 
 dns:
   upstream: [9.9.9.9, 149.112.112.112]
@@ -389,7 +430,7 @@ firewall:
   routes:
     - from: private
       to: uplink
-    - from: guest
+    - from: guests
       to: uplink
 
 vault:
@@ -399,7 +440,7 @@ vault:
 The plan for it has four `networks` steps: the backend with the resolver on
 this machine, `Configure DNS forwarding (dnsmasq): 9.9.9.9, 149.112.112.112`,
 `Configure DHCP and DNS for network private` and `Configure DHCP and DNS for
-network guest`. `uplink` and
+network guests`. `uplink` and
 `fallback` are not served; `vlan`, `public`, `pppoe` and `wlan` become claims,
 and keyfiles where the machine's wiring is known — built with `--settings`, or
 installed.
