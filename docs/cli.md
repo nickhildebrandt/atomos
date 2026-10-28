@@ -158,7 +158,7 @@ Validate examples/office/gateway.atomos.yaml · 6 steps
 │ Description   Gateway and app host for the Berlin office                                         │
 │ Packages      3                                                                                  │
 │ Users         1                                                                                  │
-│ Expectations  227                                                                                │
+│ Expectations  230                                                                                │
 │ Build steps   27                                                                                 │
 │ Secrets       2 named; no vault at examples/office/atomos.project.vault                          │
 │ Vault         opened by the TPM, sealed by the installer to this machine's boot measurements     │

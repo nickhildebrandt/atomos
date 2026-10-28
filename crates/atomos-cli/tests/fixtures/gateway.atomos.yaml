@@ -113,12 +113,11 @@ tests:
     route: private
     from: dmz
     not: true
-  # A route carries TCP and UDP and nothing else: no echo crosses it, as
-  # none crosses where there is no route (Q-255).
-  - name: private-pings-nothing-out
+  # A route that names no port carries an echo beside TCP and UDP; none
+  # crosses where there is no route (Q-255).
+  - name: private-pings-out
     ping: uplink
     from: private
-    not: true
   - name: voice-pings-nothing-out
     ping: uplink
     from: voice

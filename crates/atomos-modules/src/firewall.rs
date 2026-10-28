@@ -28,7 +28,8 @@
 //! | `ct state invalid drop` | A packet that belongs to no conversation and claims to belong to one |
 //! | `iif lo accept` | The machine talking to itself, which is most of what a service does |
 //! | `ip saddr 127.0.0.0/8 drop`, after it | The loopback's addresses from anywhere else: CIS's anti-spoofing rule, which holds whatever sets `route_localnet` |
-//! | *no ICMP rule* | ICMP from outside is not accepted. What an existing conversation needs — a fragmentation notice — is already covered by `related`, which is why this is an absence rather than a rule. On an end of a link between sites, the other end's echo through it alone (Q-274) |
+//! | `icmp type echo-request accept`, on a network this machine serves | An echo, which is how a client asks whether the machine that gave it its address is there; counted per client, and never on a public network (Q-255). On an end of a link between sites, the other end's echo through it (Q-274) |
+//! | *no other ICMP rule* | Any other ICMP from outside is not accepted. What an existing conversation needs — a fragmentation notice — is already covered by `related`, which is why this is an absence rather than a rule |
 //!
 //! ## What crosses between networks
 //!
@@ -237,8 +238,9 @@ table inet atomos {
 \t\t# opening below, which is written by interface. Broadcast stays, because
 \t\t# that is how a client without an address asks for one.
 {{ arrival }}
-\t\t# Nothing else. ICMP from outside is not accepted, and what an
-\t\t# existing conversation needs is already covered above.
+\t\t# Nothing else. No ICMP from outside but an echo on a network this
+\t\t# machine serves, and what an existing conversation needs is already
+\t\t# covered above.
 {{ openings }}\t}
 
 \tchain forward {
@@ -786,6 +788,19 @@ const WIREGUARD_RATE: &str = "30/minute";
 /// A browser opens several at once, which the burst lets through.
 const SERVICE_RATE: &str = "300/second burst 50 packets";
 
+/// How many echoes one client may send this machine (Q-255).
+///
+/// `ping` sends one a second; a monitor that watches a few addresses sends a
+/// few. Ten a second, and twenty at once, leaves both untouched and makes
+/// this machine no use to somebody who would have it answer a flood.
+const ECHO_RATE: &str = "10/second burst 20 packets";
+
+/// The set an echo's ceiling counts in, on `network`: named like every set
+/// the ruleset declares.
+fn echo_set(network: &str) -> String {
+    format!("echo.{network}")
+}
+
 /// A count and what it counts, as a person says it: `1 opening`, `6 openings`.
 fn counted(count: usize, what: &str) -> String {
     if count == 1 {
@@ -808,6 +823,16 @@ fn written(config: &Config, openings: &[Opening]) -> String {
              \t\tiifname \"{}\" ip saddr {} ip daddr {own} icmp type echo-request accept",
             link.name, link.peer.name, link.name, link.peer.address
         );
+    }
+    for network in atomos_config::openings::echoed(config) {
+        let _ = writeln!(out, "\n\t\t# An echo, from what {network} is.");
+        for device in devices(config, network) {
+            let _ = writeln!(
+                out,
+                "\t\tiifname \"{}\" icmp type echo-request accept",
+                device.name
+            );
+        }
     }
     let mut network = "";
 
@@ -1048,6 +1073,15 @@ fn sets(config: &Config, openings: &[Opening]) -> String {
         let _ = writeln!(out, "\t\ttimeout {IDLE}");
         let _ = writeln!(out, "\t}}\n");
     }
+    for network in atomos_config::openings::echoed(config) {
+        let _ = writeln!(
+            out,
+            "\t# On {network}: echoes from one client, counted per packet at {ECHO_RATE}.\n\
+             \tset {} {{\n\t\ttype ipv4_addr\n\t\tsize 65535\n\t\tflags dynamic,timeout\n\
+             \t\ttimeout {IDLE}\n\t}}\n",
+            echo_set(network)
+        );
+    }
     out
 }
 
@@ -1064,7 +1098,8 @@ const IDLE: &str = "10m";
 /// limit on requests.
 fn guards(config: &Config, openings: &[Opening]) -> String {
     let mut out = String::new();
-    if openings.is_empty() {
+    let echoed = atomos_config::openings::echoed(config);
+    if openings.is_empty() && echoed.is_empty() {
         return out;
     }
 
@@ -1093,6 +1128,19 @@ fn guards(config: &Config, openings: &[Opening]) -> String {
                 opening.flood.set,
                 opening.flood.rate,
                 opening.flood.because
+            );
+        }
+    }
+    // Every echo, not the first of each: what ping sends next is the same
+    // conversation to conntrack.
+    for network in echoed {
+        for device in devices(config, network) {
+            let _ = writeln!(
+                out,
+                "\t\tiifname \"{}\" icmp type echo-request add @{} {{ ip saddr limit rate over \
+                 {ECHO_RATE} }} drop\t# echoes from one client",
+                device.name,
+                echo_set(network)
             );
         }
     }
@@ -1362,8 +1410,8 @@ fn narrowed_to(config: &Config, group: &Group) -> Vec<(String, String, Carriage)
     pairs
 }
 
-/// What a route carries: every TCP and UDP port, or the ports it names by
-/// protocol, in the order it names them.
+/// What a route carries: every TCP and UDP port and an echo (Q-255), or the
+/// ports it names by protocol, in the order it names them.
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct Carriage {
     every: bool,
@@ -1409,22 +1457,26 @@ impl Carriage {
 
     /// The protocols and ports in the way out, by the packet's own ports.
     fn sent(&self) -> Vec<String> {
-        self.clauses(|protocol, ports| format!("{protocol} dport {{ {ports} }}"))
+        self.clauses("icmp type echo-request", |protocol, ports| {
+            format!("{protocol} dport {{ {ports} }}")
+        })
     }
 
     /// The same in the way back, by the port the conversation began to.
     fn replied(&self) -> Vec<String> {
-        self.clauses(|protocol, ports| {
+        self.clauses("icmp type echo-reply", |protocol, ports| {
             format!("meta l4proto {protocol} ct original proto-dst {{ {ports} }}")
         })
     }
 
-    fn clauses(&self, written: impl Fn(&str, &str) -> String) -> Vec<String> {
+    fn clauses(&self, echo: &str, written: impl Fn(&str, &str) -> String) -> Vec<String> {
         if self.every {
-            // No ports named means any TCP or UDP port -- and nothing else,
-            // which is what "everything else is forbidden in principle" looks
-            // like when it is written down rather than assumed.
-            return vec!["meta l4proto { tcp, udp }".to_owned()];
+            // No ports named means any TCP or UDP port and an echo, which
+            // asks whether the other side is there (Q-255) -- and nothing
+            // else, which is what "everything else is forbidden in
+            // principle" looks like when it is written down rather than
+            // assumed.
+            return vec!["meta l4proto { tcp, udp }".to_owned(), echo.to_owned()];
         }
         [("tcp", &self.tcp), ("udp", &self.udp)]
             .into_iter()

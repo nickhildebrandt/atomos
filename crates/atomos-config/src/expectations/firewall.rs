@@ -73,6 +73,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     out.extend(clients(config));
     out.extend(groups(config));
     out.extend(core_services(config));
+    out.extend(echoes(config));
     out.extend(ceilings(config));
     out.extend(answering(config));
     if let Some(first) = config.hosts_networks().next() {
@@ -847,6 +848,85 @@ fn core_services(config: &Config) -> Vec<Expectation> {
                 });
             }
         }
+    }
+    out
+}
+
+/// Where this machine answers an echo, and where an echo crosses it (Q-255):
+/// on each network it serves, and on none other -- a public one least of
+/// all; and through each route that names no port and no group, which
+/// carries one beside TCP and UDP, while a route that names its ports
+/// carries none.
+fn echoes(config: &Config) -> Vec<Expectation> {
+    let echoed = crate::openings::echoed(config);
+    let mut out: Vec<Expectation> = config
+        .hosts_networks()
+        .map(|network| {
+            let name = &network.name.value;
+            let answered = echoed.contains(&name.as_str());
+            Expectation {
+                breaker: Breaker::OfItsKind,
+                id: format!(
+                    "firewall:{}/{name}",
+                    if answered { "echo" } else { "no_echo" }
+                ),
+                level: Level::Four,
+                origin: match network.marked_public() {
+                    _ if answered => Origin::declared("networks.role", network.role.defined.line()),
+                    Some(public) => Origin::declared("networks.public", public.defined.line()),
+                    None => Origin::defaulted("firewall"),
+                },
+                check: Check::EchoAnswered {
+                    network: name.clone(),
+                    answered,
+                },
+            }
+        })
+        .collect();
+    // Between the networks the prober stands on: a container's network is
+    // asked from where a container stands, which sends no echo.
+    let hosted: Vec<&str> = config
+        .hosts_networks()
+        .map(|network| network.name.value.as_str())
+        .collect();
+    for route in &config.firewall.routes {
+        let (from, to) = (&route.from.value, &route.to.value);
+        if !hosted.contains(&from.as_str()) || !hosted.contains(&to.as_str()) {
+            continue;
+        }
+        let entries: Vec<&Route> = config
+            .firewall
+            .routes
+            .iter()
+            .filter(|entry| entry.from.value == *from && entry.to.value == *to)
+            .collect();
+        // A pair is claimed once, from its first entry; one narrowed to
+        // groups alone carries the echo of their clients, which the claim
+        // does not ask as.
+        if !std::ptr::eq(entries[0], route)
+            || entries
+                .iter()
+                .any(|entry| entry.ports.is_empty() && !entry.only.is_empty())
+        {
+            continue;
+        }
+        let answered = entries
+            .iter()
+            .any(|entry| entry.ports.is_empty() && entry.only.is_empty());
+        out.push(Expectation {
+            breaker: Breaker::OfItsKind,
+            id: format!(
+                "firewall:{}/{from}->{to}",
+                if answered { "echoes" } else { "no_echoes" }
+            ),
+            level: Level::Four,
+            origin: Origin::declared("firewall.routes.from", route.from.defined.line()),
+            check: Check::Echoed {
+                from: from.clone(),
+                to: to.clone(),
+                answered,
+            },
+        });
     }
     out
 }

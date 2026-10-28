@@ -362,6 +362,18 @@ pub enum Check {
         /// group's alone.
         member: Option<Member>,
     },
+    /// This machine's address on a network answers an echo sent from it --
+    /// or, where not `answered`, does not (Q-255).
+    ///
+    /// Asked as a client there asks it, by the prober: what the kernel would
+    /// answer and what the ruleset lets reach it are two questions, and only
+    /// the second is this one.
+    EchoAnswered {
+        /// The network asked from, and the one whose address is asked.
+        network: String,
+        /// Whether it is to be answered.
+        answered: bool,
+    },
     /// An echo sent from one network to a host on the other is answered,
     /// through this host -- or, where not `answered`, is not.
     ///

@@ -105,6 +105,19 @@ fn served(config: &Config) -> Vec<Opening> {
     out
 }
 
+/// The networks this machine answers an echo on (Q-255): the ones it serves,
+/// and never a public one -- whether a network is public is the
+/// configuration's to say, and never guessed. An echo is how a client asks
+/// whether the machine that gave it its address is there.
+#[must_use]
+pub fn echoed(config: &Config) -> Vec<&str> {
+    config
+        .hosts_networks()
+        .filter(|network| network.role.value == Role::Provider && network.marked_public().is_none())
+        .map(|network| network.name.value.as_str())
+        .collect()
+}
+
 /// The sites' openings (Q-161): 443, and 80 to be redirected there, once on
 /// each network a site may be reached from; and the challenge of a
 /// certificate every browser trusts.

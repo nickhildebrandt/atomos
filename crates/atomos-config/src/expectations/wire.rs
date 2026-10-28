@@ -661,6 +661,12 @@ fn check(check: &Check) -> Vec<String> {
         Check::Echoed { from, to, answered } => {
             two(&either(*answered, "echoed", "not-echoed"), from, to)
         }
+        Check::EchoAnswered { network, answered } => {
+            vec![
+                either(*answered, "echo-answered", "echo-unanswered"),
+                network.clone(),
+            ]
+        }
         Check::Resolves(asked) => resolving(asked),
         Check::Page(asked) => paged(asked),
         Check::Certified(asked) => certifying(asked),
@@ -1574,6 +1580,14 @@ mod tests {
                 network: String::new(),
                 on: String::new(),
                 port: crate::schema::Port::tcp(0),
+            },
+            Check::EchoAnswered {
+                network: String::new(),
+                answered: true,
+            },
+            Check::EchoAnswered {
+                network: String::new(),
+                answered: false,
             },
             Check::RoutesFrom {
                 from: String::new(),

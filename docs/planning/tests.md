@@ -39,8 +39,8 @@ and `dnssec`, the world's zone holding every name a test asks for), `http`
 4 -- `exposed`, `encrypted` and `audit` (`ssh`, or a site by its name). What
 is asked from outside is the prober's, which `atomos test` asks on its line
 once the machine's own daemon has answered: the prober's round asks again
-while the machine settles, and a test is asked once. `ping` holds only
-turned round while a route carries TCP and UDP alone (Q-255). Of step 5,
+while the machine settles, and a test is asked once. `ping` crosses a
+route that names no port, which carries an echo beside TCP and UDP (Q-255). Of step 5,
 `postgres` is *built* -- a query as the server's superuser, answering true or
 holding a text; `container` waits on W10. Step 3, what is measured, waits on
 how a bound is written (Q-256).

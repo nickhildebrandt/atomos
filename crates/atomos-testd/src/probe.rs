@@ -2663,6 +2663,11 @@ impl Prober {
             (kind @ ("port-open" | "port-closed"), [network, port, on]) => {
                 self.approached((network, on), port, kind == "port-open", afresh)
             }
+            // An echo to the machine's own address on the network it is sent
+            // from (Q-255).
+            (kind @ ("echo-answered" | "echo-unanswered"), [network]) => {
+                self.approached((network, network), ECHO, kind == "echo-answered", afresh)
+            }
             // A route, as anybody on the network or as a client of a group:
             // on a port it lets through, or the echo port.
             ("routes", [from, to, member @ ..]) if member.len() != 1 => {

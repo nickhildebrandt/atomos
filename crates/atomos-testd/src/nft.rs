@@ -80,6 +80,8 @@ enum Carried {
     Ports(Vec<Port>),
     /// Any port of these protocols.
     Protocols(Vec<Protocol>),
+    /// An echo, which is no port (Q-255).
+    Echo,
     /// Anything at all.
     Everything,
 }
@@ -104,6 +106,7 @@ impl Rule {
         match &self.carried {
             Carried::Ports(ports) => ports.contains(&port),
             Carried::Protocols(protocols) => protocols.contains(&port.protocol),
+            Carried::Echo => false,
             Carried::Everything => true,
         }
     }
@@ -111,7 +114,7 @@ impl Rule {
     fn carries_other_than(&self, exempt: &[Port]) -> bool {
         match &self.carried {
             Carried::Ports(ports) => ports.iter().any(|port| !exempt.contains(port)),
-            Carried::Protocols(_) | Carried::Everything => true,
+            Carried::Protocols(_) | Carried::Echo | Carried::Everything => true,
         }
     }
 }
@@ -297,6 +300,11 @@ fn read_match(matched: &Json, rule: &mut Rule) -> Result<(), String> {
                 });
             }
             rule.carried = Carried::Ports(ports);
+        }
+        (None, Some("icmp"), Some("type"))
+            if right.and_then(Json::as_str) == Some("echo-request") =>
+        {
+            rule.carried = Carried::Echo;
         }
         // An address together with the hardware it has to come from.
         _ if left.and_then(|left| left.get("concat")).is_some() => rule.set = set_of(),
@@ -490,6 +498,35 @@ mod tests {
         let said =
             judged(&any, &asked(Some("udp/123"), &[], &["group.printers"])).expect_err("theirs");
         assert!(said.contains("rule without a handle"), "{said}");
+    }
+
+    #[test]
+    fn an_echo_is_carried_by_the_groups_a_route_without_ports_names() {
+        // Q-255: a route that names no port carries an echo beside TCP and
+        // UDP, narrowed as everything else it carries -- as nft printed it.
+        let echo = |set: &str| {
+            quoted(&format!(
+                "{{'nftables': [{{'rule': {{'table': 'atomos', 'chain': 'forward', 'handle': 75, \
+                 'expr': [{{'match': {{'op': '==', 'left': {{'meta': {{'key': 'iifname'}}}}, \
+                 'right': 'private'}}}}, {{'match': {{'op': '==', 'left': {{'meta': {{'key': \
+                 'oifname'}}}}, 'right': 'uplink'}}}}, {{'match': {{'op': '==', 'left': \
+                 {{'payload': {{'protocol': 'ip', 'field': 'saddr'}}}}, 'right': '@{set}'}}}}, \
+                 {{'match': {{'op': '==', 'left': {{'payload': {{'protocol': 'icmp', 'field': \
+                 'type'}}}}, 'right': 'echo-request'}}}}, {{'accept': null}}]}}}}]}}"
+            ))
+        };
+        let admins = ["group.admins"];
+        assert_eq!(
+            judged(&echo("group.admins"), &asked(None, &[], &admins)),
+            Ok(())
+        );
+        let said = judged(&echo("group.printers"), &asked(None, &[], &admins))
+            .expect_err("another group's");
+        assert!(said.contains("rule 75"), "{said}");
+        // And it is no port: asked of one, the rule is not about it.
+        let said =
+            judged(&echo("group.admins"), &asked(Some("tcp/22"), &[], &admins)).expect_err("no");
+        assert!(said.starts_with("nothing accepts tcp/22"), "{said}");
     }
 
     #[test]

@@ -268,7 +268,7 @@ the number meaningful, because code comments and documents refer to them.
 | Q-252 | a: the ninth §15 exception, an app's build through a shell in the sandbox. Answered 2026-10-25 — [decided](planning/decided.md#answers) |
 | Q-253 | a: an app's fields flat, fitted to the rulebook. Answered 2026-10-25 — [decided](planning/decided.md#answers) |
 | Q-254 | a plus a kind `http`, and many ready kinds so that `command` is the way out. Answered 2026-10-25 — [decided](planning/decided.md#answers) |
-| Q-255 | b: a route carries echo; the machine answers echo on the networks it serves, never a public one. Answered 2026-10-25 — [decided](planning/decided.md#answers) |
+| Q-255 | b: a route carries echo; the machine answers echo on the networks it serves, never a public one. Answered 2026-10-25 — [decided](planning/decided.md#answers). **Built**: an echo answered on each network the machine serves, ten a second from one client, and on none other; carried by a route that names no port; claimed both ways from the prober — [the firewall](modules/firewall.md#pitfalls) |
 | Q-256 | a: the bound beside the kind, its direction the kind's. Answered 2026-10-25 — [decided](planning/decided.md#answers) |
 | Q-257 | a and d; and the major upgrade with `pg_upgrade`, a snapshot and a rollback. Answered 2026-10-25 — [decided](planning/decided.md#answers) |
 | Q-258 | a: Debian's packages; the JIT always off and no field; memory share, connections, statement timeout and slow-statement threshold as fields. Answered 2026-10-25 — [decided](planning/decided.md#answers) |

@@ -95,6 +95,7 @@ a carriage return is part of the field it is in.
 | `command-succeeds` | the argument vector; the claim is that it exits with status 0 |
 | `port-open` | network, `tcp/<port>` or `udp/<port>`, the network whose address is approached |
 | `port-closed` | network, `tcp/<port>` or `udp/<port>`, the network whose address is approached |
+| `echo-answered`, `echo-unanswered` | network; the claim is that an echo (ICMP) sent from a host on it to the machine's address there is answered -- or, `echo-unanswered`, is not (Q-255) |
 | `ntp-answers` | the address; the claim is that a time request sent to its port 123 gets the clock's answer to it |
 | `routes` | from, to, and — sent as a client of a group — its address and its hardware address or `-` |
 | `forwards-port` | from, to, `tcp/<port>` or `udp/<port>`, and — sent as a client of a group — its address and its hardware address or `-`; the claim is that a host on `to` answers at that port from `from`, through this machine — what a route narrowed to ports lets through |
@@ -377,6 +378,8 @@ about something not built yet as the claim inside it:
 | `machine-id-kept` | Another machine ID |
 | `port-open` | Dropped as it arrives from the network it is asked from, before anything decides where it goes -- so a port forwarded to a container is dropped too, which no input hook sees -- in a table of the breaker's own |
 | `port-closed` | Let in from that network ahead of atomos's own rules, with something listening on it |
+| `echo-answered` | Its echo dropped as it arrives from the network, in a table of the breaker's own, as `port-open` |
+| `echo-unanswered` | Its echo let in from the network ahead of atomos's own rules, for the kernel to answer |
 | `routes`, `forwards-port` | Dropped on its way through, in a table of the breaker's own |
 | `no-route` | Let through ahead of atomos's own rules, with forwarding on for the moment: on a machine that forwards nothing a rule alone lets nothing cross |
 | `echoed` | Its echo dropped on its way through, in a table of the breaker's own |

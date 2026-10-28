@@ -410,6 +410,10 @@ pub(crate) fn not_from_here(kind: &str) -> Option<Answer> {
             "a port is approached from a network, and asking this machine whether it is \
              listening is a different question",
         ),
+        "echo-answered" | "echo-unanswered" => Answer::Elsewhere(
+            "an echo is sent from a network, and what the kernel would answer is not what \
+             the ruleset lets reach it",
+        ),
         "routes" | "no-route" | "forwards-port" | "echoed" | "not-echoed" => Answer::Elsewhere(
             "whether traffic crosses is asked from the two networks, not from the machine \
              between them",
@@ -1765,6 +1769,8 @@ mod tests {
         for kind in [
             "port-open",
             "port-closed",
+            "echo-answered",
+            "echo-unanswered",
             "routes",
             "no-route",
             "forwards-port",

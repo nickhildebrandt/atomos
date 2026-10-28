@@ -216,6 +216,17 @@ fn by_its_kind(kind: &str, fields: &[&str]) -> Result<ByItsKind, String> {
             | "exposed-not" | "encrypted" | "answers-not-for"),
             _,
         ) => return network_s(kind, fields),
+        // An echo, broken as a port is, by the prober's word for it (Q-255):
+        // dropped on its way in where it is answered, and let in ahead of
+        // atomos's rules, for the kernel to answer, where it is not.
+        (kind @ ("echo-answered" | "echo-unanswered"), [network]) => {
+            let open = if kind == "echo-answered" {
+                "port-open"
+            } else {
+                "port-closed"
+            };
+            return network_s(open, &[network, "icmp", network]);
+        }
         (kind, _) => {
             return Err(format!(
                 "no breaker for a {kind} claim: its module says how to break it, or why it \
@@ -328,6 +339,10 @@ fn device(network: &str) -> Result<String, String> {
 
 /// A port, as nft matches it: `tcp dport 22`.
 fn port(port: &str) -> Result<String, String> {
+    // The prober's word for an echo, which is no port (Q-255).
+    if port == "icmp" {
+        return Ok("icmp type echo-request".to_owned());
+    }
     match port.split_once('/') {
         Some((protocol @ ("tcp" | "udp"), number)) if number.parse::<u16>().is_ok() => {
             Ok(format!("{protocol} dport {number}"))
@@ -343,6 +358,16 @@ fn port(port: &str) -> Result<String, String> {
 fn answered_after_all(network: &str, asked: &str) -> Result<ByItsKind, String> {
     let device = device(network)?;
     let matched = port(asked)?;
+    // An echo, which the kernel answers itself once the ruleset lets it in.
+    if asked == "icmp" {
+        return Ok(ByItsKind::Scripted {
+            breaks: format!(
+                "nft list ruleset > {SAVED_RULESET} && nft insert rule inet atomos input \
+                 iifname {device} {matched} accept"
+            ),
+            mends: format!("nft flush ruleset && nft -f {SAVED_RULESET}"),
+        });
+    }
     let protocol = asked
         .split_once('/')
         .map_or("tcp", |(protocol, _)| protocol);

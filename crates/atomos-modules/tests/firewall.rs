@@ -729,25 +729,72 @@ fn a_route_that_names_ports_carries_those_and_nothing_else() {
     );
 }
 
+/// A router of one network it serves, out to a public one.
+const SERVED_AND_OUT: &str = "name: gw\nnetworks:\n  - name: private\n    role: provider\n    \
+     vlan: 40\n    address: 192.168.10.1/24\n  - name: external\n    role: consumer\n    \
+     address: dhcp\n    public: true\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n\
+     firewall:\n  routes:\n    - from: private\n      to: external\n";
+
 #[test]
-fn a_route_that_names_no_port_carries_tcp_and_udp_and_nothing_else() {
+fn a_route_that_names_no_port_carries_tcp_and_udp_and_an_echo_and_nothing_else() {
     // "Everything else is forbidden in principle" written down rather than
-    // assumed: ICMP does not cross either, and there is no field for it.
+    // assumed: of ICMP an echo crosses, which asks whether the other side is
+    // there (Q-255), and nothing else; there is no field for it.
     let sandbox = Recording::default();
-    let baseline = rules(&build(
-        "name: gw\nnetworks:\n  - name: private\n    role: provider\n    vlan: 40\n    \
-         address: 192.168.10.1/24\n  - name: external\n    role: consumer\n    \
-         address: dhcp\n    public: true\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n\
-         firewall:\n  routes:\n    - from: private\n      to: external\n",
-        &sandbox,
-    ));
+    let baseline = rules(&build(SERVED_AND_OUT, &sandbox));
+
+    for carried in ["meta l4proto { tcp, udp }", "icmp type echo-request"] {
+        assert!(
+            baseline.contains(&format!(
+                "iifname \"private\" oifname \"external\" {carried} accept"
+            )),
+            "{carried}:\n{baseline}"
+        );
+    }
+    let forward = baseline
+        .split("chain forward")
+        .nth(1)
+        .expect("a forward chain");
+    assert!(
+        forward
+            .lines()
+            .filter(|line| line.contains("icmp"))
+            .all(|line| line.contains("icmp type echo-request accept")),
+        "{forward}"
+    );
+}
+
+#[test]
+fn the_machine_answers_an_echo_on_what_it_serves_counted_per_client_and_never_publicly() {
+    // Q-255: a client asks whether the machine that gave it its address is
+    // there, and is answered; nobody on the internet is.
+    let sandbox = Recording::default();
+    let baseline = rules(&build(SERVED_AND_OUT, &sandbox));
+    let input = baseline
+        .split("chain input")
+        .nth(1)
+        .and_then(|input| input.split("chain forward").next())
+        .expect("an input chain");
 
     assert!(
-        baseline
-            .contains("iifname \"private\" oifname \"external\" meta l4proto { tcp, udp } accept"),
-        "{baseline}"
+        input.contains("iifname \"private\" icmp type echo-request accept"),
+        "{input}"
     );
-    assert!(!baseline.contains("icmp"), "{baseline}");
+    assert!(
+        input.contains(
+            "iifname \"private\" icmp type echo-request add @echo.private { ip saddr limit rate \
+             over 10/second burst 20 packets } drop"
+        ),
+        "{input}"
+    );
+    assert!(!input.contains("\"external\" icmp"), "{input}");
+    // Counted above the state check, as every other ceiling: what ping sends
+    // next is the same conversation to conntrack.
+    let (above, _) = input
+        .split_once("ct state established,related accept")
+        .expect("the state check");
+    assert!(above.contains("add @echo.private"), "{above}");
+    assert!(baseline.contains("set echo.private {"), "{baseline}");
 }
 
 // --- how much crosses --------------------------------------------------
@@ -942,8 +989,8 @@ fn a_group_narrowed_on_two_pairs_is_counted_on_each_by_what_each_carries() {
 #[test]
 fn a_route_that_carries_everything_makes_the_group_count_everything_once() {
     // Two routes narrowed to the group on one pair, one of them open on every
-    // port: together they carry every TCP and UDP port, which is one rule per
-    // set rather than one per route.
+    // port: together they carry every TCP and UDP port and an echo (Q-255),
+    // which is one rule per set and kind rather than one per route.
     let sandbox = Recording::default();
     let open = rules(&build(
         &with_admins(&ROUTER.replace(
@@ -959,14 +1006,16 @@ fn a_route_that_carries_everything_makes_the_group_count_everything_once() {
         .collect();
     assert_eq!(
         counted.len(),
-        2,
-        "a loose set and a bound one: {counted:#?}"
+        4,
+        "a loose set and a bound one, each for TCP and UDP and for an echo: {counted:#?}"
     );
-    assert!(
-        counted
-            .iter()
-            .all(|line| line.contains("meta l4proto { tcp, udp }"))
-    );
+    for carried in ["meta l4proto { tcp, udp }", "icmp type echo-request"] {
+        assert_eq!(
+            counted.iter().filter(|line| line.contains(carried)).count(),
+            2,
+            "{carried}: {counted:#?}"
+        );
+    }
 }
 
 #[test]

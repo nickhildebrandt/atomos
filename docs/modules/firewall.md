@@ -333,7 +333,7 @@ one, and organised by what can go wrong quietly:
 | Group | Tests prove |
 | --- | --- |
 | Always | A configuration that never mentions a firewall gets one; `nftables` is installed and `nftables.service` enabled; the step exists for every configuration; a build that cannot install `nftables` fails rather than writing rules nothing reads; NetworkManager requires the firewall and starts after it on a machine with a network, and nothing is written for it on one without |
-| Closed | Both filtering chains drop by default; replies come back in both; `ct state invalid drop` and `iif lo accept`, and the loopback's addresses dropped from anywhere else after it; no `icmp` anywhere; no rule names this machine's address; a machine that serves and offers nothing has no `iifname` rule at all |
+| Closed | Both filtering chains drop by default; replies come back in both; `ct state invalid drop` and `iif lo accept`, and the loopback's addresses dropped from anywhere else after it; no `icmp` but an echo on a network the machine serves, counted per client, and through a route that names no port; no rule names this machine's address; a machine that serves and offers nothing has no `iifname` rule at all |
 | Opened | A provider network opens 53 and 123, and 67 where it has a pool, each with its reason; a service that says `proxied: false` opens its port on the network it named and nothing on the others; the sites open 443 and 80 once on each network one may be reached from, each counted per client, and neither their own ports nor anything on a network no site is reached from; two orderings of one configuration give the same ruleset |
 | Crossing | Nothing crosses that no route named; a route is one direction; named ports and nothing else, or TCP and UDP and nothing else; groups as named sets, bound clients as `ether saddr . ip saddr @group.<group>.bound` |
 | Limits | Every opening has a per-client ceiling, DHCP's by hardware; ceilings and the operator's limits sit above the state check; TCP counts new connections and UDP every packet; the three operator levels are three rules; a group with no rate gets none invented; byte rates are written as nftables writes them; `hour` is a window; every client's forwarded connections have their ceilings, and a group that says its own has those instead, its clients left out of everyone's; the connection table is sized at boot |
@@ -375,6 +375,8 @@ where it arrives and where it leaves the machine
 | `firewall:answers/<network>` | L4 | What answers at the machine's address on the network, asked from it, is what the ruleset opens there and what it forwards to a container, and nothing else — every TCP port scanned, and of UDP the ports a scanner can tell answering: the resolver, DHCP and the clock, never a `WireGuard` access's, which answers nothing it is not asked in its own protocol. Round 14's security scan by default: a port nobody declared is found, whatever opened it. One list decides both, `atomos_config::openings`, which the ruleset is written from (§11c); broken by a listener of the breaker's own on one port more, opened on the network |
 | `firewall:port/<pair>/<port>` | L4 | A host on the route's destination network answers at the named port from its source network, through this machine ([`forwards-port`](../boot/testd.md#the-file-it-reads)) — as a client of the entry's group, where the entry is narrowed to groups |
 | `firewall:narrowed_out/<pair>/<port>`, `…/any` | L4 | For an entry narrowed to groups: a host on the source network that is in none of them does **not** get through, on each port the entry names — or, for an entry that names none, on a port nothing else on the pair opens. Where the claim above is the group's way through, this is its narrowing |
+| `firewall:echo/<network>`, `firewall:no_echo/<network>` | L4 | An echo sent from the network to the machine's address on it is answered on a network it serves, and on no other (Q-255) — a public one's claim points at its `public` line. Broken by the echo dropped on its way in, or let in where it is not |
+| `firewall:echoes/<from>-><to>`, `firewall:no_echoes/<from>-><to>` | L4 | An echo crosses a route that names no port and no group, sent as a host on the source network pings one on the other; and does not cross one that names its ports. A pair with an entry narrowed to groups alone and no port is not claimed: the echo is its clients' |
 | `services:dhcp/<net>`, `services:resolver/<net>`, `services:ntp/<net>` | L4 | Each provider network reaches what it is served — DHCP only where it has a pool |
 | `services:dhcp_closed/<net>` | L4 | A provider network without a pool is not answered on `udp/67` |
 | `services:resolver_closed/<network>/from/<other>`, and the same for `ntp` | L4 | The resolver and the clock on one network's address do not answer from another network, whatever the routes: a route forwards between networks, and the baseline drops a packet for one of this machine's addresses that arrives on another network's interface |
@@ -418,8 +420,12 @@ divides it, a set's addresses in ascending order.
 
 ## Pitfalls
 
-- **Nothing is reachable that was not named — including ping.** ICMP from
-  outside has no rule and no field.
+- **Nothing is reachable that was not named — and ping is named for you.**
+  The machine answers an echo on each network it serves, ten a second from
+  one client, and on no other — never on a public one (Q-255); a route that
+  names no port carries an echo beside TCP and UDP, and a route that names
+  its ports carries none. Any other ICMP from outside has no rule and no
+  field.
 - **A ruleset that does not load takes the network with it**, on purpose: the
   machine is then reachable on no network and says why on its console. And
   `systemctl restart nftables` restarts NetworkManager too — `reload` loads a
