@@ -559,27 +559,39 @@ pub(crate) fn rename(
     let mut summary = Summary::new("Entry renamed");
     summary.row(["Vault", &path.display().to_string()]);
     summary.row(["Entry", &format!("{from} is {to} now")]);
-    let referenced = std::fs::read_to_string(config)
-        .unwrap_or_default()
-        .lines()
-        .enumerate()
-        .filter(|(_, line)| {
-            line.split(|character: char| {
-                !(character.is_ascii_alphanumeric() || "_:-".contains(character))
+    // Where it is still referred to: the project's file and every one of its
+    // machines', each of which may name the entry.
+    let mut files = vec![config.to_owned()];
+    for place in crate::reading::places(Some(config)).unwrap_or_default() {
+        if let crate::reading::Place::Machine { file, .. } = place
+            && !files.contains(&file)
+        {
+            files.push(file);
+        }
+    }
+    for file in files {
+        let referenced = std::fs::read_to_string(&file)
+            .unwrap_or_default()
+            .lines()
+            .enumerate()
+            .filter(|(_, line)| {
+                line.split(|character: char| {
+                    !(character.is_ascii_alphanumeric() || "_:-".contains(character))
+                })
+                .any(|word| word == format!("vault:{from}"))
             })
-            .any(|word| word == format!("vault:{from}"))
-        })
-        .map(|(index, _)| (index + 1).to_string())
-        .collect::<Vec<_>>();
-    if !referenced.is_empty() {
-        summary.row([
-            "To change",
-            &format!(
-                "vault:{from} on line(s) {} of {}, which has to say vault:{to}",
-                referenced.join(", "),
-                config.display()
-            ),
-        ]);
+            .map(|(index, _)| (index + 1).to_string())
+            .collect::<Vec<_>>();
+        if !referenced.is_empty() {
+            summary.row([
+                "To change",
+                &format!(
+                    "vault:{from} on line(s) {} of {}, which has to say vault:{to}",
+                    referenced.join(", "),
+                    file.display()
+                ),
+            ]);
+        }
     }
     output.summary(&summary);
     Ok(())
