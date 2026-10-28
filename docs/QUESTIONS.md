@@ -251,7 +251,7 @@ the number meaningful, because code comments and documents refer to them.
 | Q-235 | The long tier is started by the agent itself, at full power. Answered 2026-10-25 — [decided](planning/decided.md#answers) |
 | Q-236 | a: AES-256-GCM-SIV; `atomos vault check` converts old vaults. Answered 2026-10-25 — [decided](planning/decided.md#answers). **Built**: every sealing OpenSSL's AES-256-GCM-SIV, a vault in the old form refused saying so, and `check` seals it again |
 | Q-237 | a: a new crate `atomos-https` on `openssl` and `ureq`; and a list of every download in the code. Answered 2026-10-25 — [decided](planning/decided.md#answers). **Built**: `atomos-https`, which `atomos-oci` and `atomos-dyndns` ask over; `rustls` and `ring` are gone. The list of downloads follows |
-| Q-238 | `tracing` stays, revising Q-205; journal priorities written correctly; `tar` stays a dev-dependency as the oracle. Answered 2026-10-25 — [decided](planning/decided.md#answers) |
+| Q-238 | `tracing` stays, revising Q-205; journal priorities written correctly; `tar` stays a dev-dependency as the oracle. Answered 2026-10-25 — [decided](planning/decided.md#answers). **Built for atomos's own programs**: every line the keyring, `atomos-dyndns` and `atomos-init` write carries its priority; `tracing` is the build side's, on the terminal. Caddy's lines, which cannot, ask Q-276 |
 | Q-239 | c: the breaking run by default, `--leave-out breaking`. Answered 2026-10-25 — [decided](planning/decided.md#answers) |
 | Q-240 | a: no field; more than a tenth goes to a pool. Answered 2026-10-25 — [decided](planning/decided.md#answers) |
 | Q-241 | a: `audio` alone for services, "can record too"; the browser's policy holds `microphone` and `camera` apart. Answered 2026-10-25 — [decided](planning/decided.md#answers) |
@@ -524,3 +524,43 @@ c. **No fixed address on a public network**: DHCP and PPPoE alone, which
 **My recommendation: a.** It is the one thing the provider's contract says
 that the configuration has no other way to know; b is a guess, and c leaves
 out the lines a site with a fixed address has.
+
+## Q-276 — Caddy's lines in the journal, at their priority
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-10-28 |
+| **Area** | [`caddy`](modules/caddy.md), Q-238, Q-248, [the journal](modules/journal.md), CONTRIBUTING §5 |
+| **Status** | open — nothing built; Caddy's lines reach the journal as they do now, every one at "info" |
+
+Q-238 has every line reach the journal at its priority, and Q-248 counts on
+it: Caddy renews a site's certificate itself, and a renewal that fails has to
+arrive as an error, not as information. atomos's own programs on the machine
+already do -- the keyring, `atomos-dyndns` and `atomos-init` write each line
+with its priority in front (`<3>` for an error), which journald reads. Caddy
+cannot: it writes JSON lines, `"level":"error"` among their fields, and
+journald files every line a service writes at "info". Debian's Caddy carries
+no module that writes to the journal, and its log formats offer no priority
+in front of a line.
+
+So something has to read Caddy's lines and say each at its level. It is a
+program, and it would be a new one -- which §5 asks the owner for:
+
+a. **A small program of our own, `atomos-journal`**, a leaf crate depending
+   on nothing: Caddy's logger writes to a socket it listens on (Caddy's
+   `log { output net unix//run/atomos/caddy-log }`), and it says each line
+   on to the journal at the level the line names, as `caddy`, with its
+   message and its fields. A unit of its own, confined as tightly as the
+   keyring: no network, no file but its socket.
+b. **The same as a mode of a program the machine has already**, the keyring
+   or `atomos-dyndns`: no new crate, and the keyring -- the program that holds
+   the secrets -- or a program a machine without a domain does not have,
+   reading what another program writes.
+c. **Leave Caddy's lines at "info"**, and let the central tool Q-248 names
+   for later read Caddy's JSON for its levels: nothing new now, and a renewal
+   that fails is invisible to anybody who filters the journal by priority.
+
+**My recommendation: a.** The journal is where Q-238 says everything is to be
+found at its weight, and only a program can carry Caddy's levels there; the
+keyring is the last program that should read another's output (b), and c is
+the gap Q-248 asked to close.
