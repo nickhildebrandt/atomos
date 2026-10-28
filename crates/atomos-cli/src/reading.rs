@@ -461,13 +461,27 @@ fn secrets(display: &str, config: &atomos_config::Config, path: &Path) -> Result
                 reference.entry
             ),
         };
+        // Said of the file it is written in: a value the project gave, of
+        // the project's file and of the field as that file writes it.
+        let (file, field) = config
+            .from_the_project
+            .iter()
+            .find(|owned| owned.at == reference.at && reference.field.starts_with(owned.field))
+            .map_or_else(
+                || (display.to_owned(), reference.field.to_owned()),
+                |owned| {
+                    (
+                        path.display().to_string(),
+                        format!("{}{}", owned.written, &reference.field[owned.field.len()..]),
+                    )
+                },
+            );
         anyhow::bail!(
-            "{display}:{}: {}: the vault holds no entry called {:?}\n  \
+            "{file}:{}: {field}: the vault holds no entry called {:?}\n  \
              expected: one of the {} entr(ies) in {}\n  \
              found:    nothing of that name\n  \
              {remedy}",
             reference.at,
-            reference.field,
             reference.entry,
             held.len(),
             vault.display(),

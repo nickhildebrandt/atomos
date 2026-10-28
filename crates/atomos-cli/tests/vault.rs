@@ -491,6 +491,12 @@ fn a_wireguard_server_key_is_made_once_into_the_vault_and_beside_the_keys() {
     let (ok, said) = run(&at, &["validate", "gw.atomos.yaml"], &[]);
     assert!(!ok, "{said}");
     assert!(said.contains("no entry called \"wireguard_vpn\""), "{said}");
+    // Said where the access is written: the project's network, not the
+    // machine's file, which has no tunnel to point at.
+    assert!(
+        said.contains("./atomos.project.yaml:8:11: networks.name:"),
+        "{said}"
+    );
     assert!(
         said.contains("make it with `atomos vault wireguard ./gw.atomos.yaml vpn`"),
         "{said}"
