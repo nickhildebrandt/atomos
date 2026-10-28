@@ -219,7 +219,7 @@ says so in the journal; nothing converts it.
 ## Example
 
 ```yaml
-name: notes
+# notes.atomos.yaml
 target: vm
 
 postgres:

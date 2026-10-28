@@ -237,7 +237,7 @@ firewall, the clock, the manual pages — and each of those goes through this
 module:
 
 ```yaml
-name: appliance
+# appliance.atomos.yaml
 ```
 
 ### Realistic
@@ -246,10 +246,8 @@ Packages the operator named and the packages a hardware category needs, each in
 one install, each under the same standards:
 
 ```yaml
-name: workstation
-
+# workstation.atomos.yaml
 system:
-  timezone: Europe/Berlin
   locale: de_DE.UTF-8
 
 packages:
@@ -266,7 +264,7 @@ Which Debian is not a field — a configuration that still says `release:` is
 refused rather than read and ignored:
 
 ```yaml refused syntax
-name: appliance
+# appliance.atomos.yaml
 release: bookworm
 ```
 

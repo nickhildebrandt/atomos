@@ -131,7 +131,7 @@ user is refused, naming both lines — a service that needs a shell is a service
 somebody logs in as, which is a different thing:
 
 ```yaml refused users.service
-name: gw
+# gw01.atomos.yaml
 users:
   - name: backups
     service: true
@@ -169,9 +169,7 @@ The minimum: an account with no keys, for a machine somebody uses at its own
 screen.
 
 ```yaml
-name: lobby-kiosk
-system:
-  hostname: kiosk01
+# kiosk01.atomos.yaml
 users:
   - name: kiosk
     shell: /usr/sbin/nologin
@@ -182,9 +180,7 @@ A gateway with an administrator who brings their own key, a colleague whose key
 the build makes, and a service user for a nightly job:
 
 ```yaml
-name: office-gateway
-system:
-  hostname: gw01
+# gw01.atomos.yaml
 networks:
   - name: office
     role: consumer

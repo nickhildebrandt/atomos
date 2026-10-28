@@ -45,7 +45,7 @@ Both are made about every image, from no field ("from bus (default)").
 **There is no block to turn it off**, and writing one is an unknown field:
 
 ```yaml refused syntax
-name: gw
+# gw01.atomos.yaml
 bus: false
 ```
 
@@ -54,7 +54,7 @@ bus: false
 Every image, including the smallest:
 
 ```yaml
-name: gw
+# gw01.atomos.yaml
 ```
 
 ## See also

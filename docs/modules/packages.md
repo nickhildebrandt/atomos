@@ -123,8 +123,7 @@ a real install is proved to resolve dependencies nobody named.
 ### Minimal
 
 ```yaml
-name: gateway
-
+# gw01.atomos.yaml
 packages:
   - tcpdump
 ```
@@ -134,9 +133,7 @@ packages:
 A router's operator tools, and a few things for whoever sits at its console:
 
 ```yaml
-name: office-gateway
-system:
-  hostname: gw01
+# gw01.atomos.yaml
 description: Gateway for the Berlin office
 
 packages:
@@ -152,8 +149,7 @@ packages:
 A version is not part of a name:
 
 ```yaml refused packages
-name: gateway
-
+# gw01.atomos.yaml
 packages:
   - nginx=1.22
 ```

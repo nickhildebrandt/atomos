@@ -147,27 +147,25 @@ The module takes no parameters, so what the examples show is what leads to it.
 
 ### Minimal
 
-Even a configuration that says nothing writes system files — the hostname from
-`name`, the identity, the locale, the clock, the hardening settings, the
-firewall's ruleset and the package sources:
+Even a machine's file that says nothing writes system files — the hostname
+from its name, the identity, the locale, the clock, the hardening settings,
+the firewall's ruleset and the package sources:
 
 ```yaml
-name: appliance
+# appliance.atomos.yaml
 ```
 
 ### Realistic
 
-Every field of the `system` block, the domain and the description each become a
-file or a link written through this module:
+Every field of the `system` block and the description each become a file or
+a link written through this module — and so do the name, the domain and the
+clock the [project](../project/atomos.project.yaml) gives the machine:
 
 ```yaml
-name: office-gateway
+# gw01.atomos.yaml
 description: Gateway for the Berlin office
-domain: office.example.com
 
 system:
-  hostname: gw01
-  timezone: Europe/Berlin
   keyboard: de
   locale: de_DE.UTF-8
 ```
@@ -179,8 +177,7 @@ because which of the two survived would depend on the order the builder ran
 them in:
 
 ```yaml refused files.to
-name: appliance
-
+# appliance.atomos.yaml
 files:
   - from: ./hostname
     to: /etc/hostname

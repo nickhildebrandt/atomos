@@ -5,18 +5,19 @@
 What the image says it is, to somebody who has only the image. A machine that
 somebody inherits, or finds in a rack, has no configuration file beside it;
 what it has is `/usr/lib/os-release`, which every tool on a Linux system reads
-and a boot menu shows. This module puts the build's `name` and `description`
+and a boot menu shows. This module puts the machine's name and its `description`
 there, writes down how the image reaches its machine, and takes away the one
 identity an image must **not** have: a machine ID.
 
 ## Parameters
 
-There is no `identity` block, and there will not be one. Three top-level fields
-reach this module, and what it does with each is decided here:
+There is no `identity` block, and there will not be one. The machine's name
+and two top-level fields of its file reach this module, and what it does with
+each is decided here:
 
 | Field | Type | Default | Required | Meaning |
 | --- | --- | --- | --- | --- |
-| `name` | a [name](../schema/rules.md#names) | — | yes | Identifies the build; it reaches `os-release` and the cache chain unquoted. Written as `IMAGE_ID=<name>` |
+| `name` of the machine's entry, in `atomos.project.yaml` | a [name](../schema/rules.md#names) | — | yes | Identifies the machine and its build; it reaches `os-release` and the cache chain unquoted. Written as `IMAGE_ID=<name>`. A machine's file has none: its name is its entry's ([projects](../planning/projects.md#the-files)) |
 | `description` | string | none | no | Free text for a human reader, on one line. Written as `PRETTY_NAME="<description>"`, in place of the distribution's, with `\`, `"`, `$` and the backtick escaped. Absent, the distribution's `PRETTY_NAME` stays |
 | `target` | `installation` \| `network_boot` \| `vm` | `installation` | no | How the image reaches its machine. Written as one word to `/etc/atomos/target` |
 
@@ -104,14 +105,23 @@ first boot the wrong thing.
 
 ## Pitfalls
 
-**`name` is narrow on purpose.** It reaches `os-release` and the cache chain
-unquoted, so uppercase, hyphens, spaces and punctuation are refused:
+**A machine's name is narrow on purpose.** It reaches `os-release` and the
+cache chain unquoted, so it is [a name](../schema/rules.md#names) —
+lowercase letters, digits and hyphens — and uppercase, spaces and punctuation
+are refused where the project names the machine:
 
-```yaml refused name
-name: Office-Gateway
+```yaml refused machines.name
+# atomos.project.yaml
+name: office
+sites:
+  - name: berlin
+    timezone: Europe/Berlin
+machines:
+  - name: Office-Gateway
+    instances: one
 ```
 
-Renaming a build changes this step's inputs, so it runs again, and so does
+Renaming a machine changes this step's inputs, so it runs again, and so does
 every step after it.
 
 **`description` is one line.** It becomes a line of `os-release`, so a line
@@ -122,7 +132,7 @@ differently — `\`, `"`, `$` and the backtick — are escaped, as the file's
 specification asks, so the name a person sees is the one that was written.
 
 ```yaml refused description
-name: gw
+# gw01.atomos.yaml
 description: "Gateway\nsecond floor"
 ```
 
@@ -135,25 +145,25 @@ worse than one naming Debian — and the image identifies itself only through
 else is refused when the file is read:
 
 ```yaml refused syntax
-name: gw
+# gw01.atomos.yaml
 target: live
 ```
 
 ## Example
 
-The minimum. `IMAGE_ID=gw`, Debian's `PRETTY_NAME`, and `installation` in
-`/etc/atomos/target`:
+Without a `description`: `IMAGE_ID=gw01`, Debian's `PRETTY_NAME`, and
+`installation` in `/etc/atomos/target`:
 
 ```yaml
-name: gw
+# gw01.atomos.yaml
+packages:
+  - vim
 ```
 
 An image fetched by the firmware on every boot, with a name a person can read:
 
 ```yaml
-name: lobby-kiosk
-system:
-  hostname: kiosk01
+# kiosk01.atomos.yaml
 description: Display in the entrance hall, booted over the network
 target: network_boot
 ```
@@ -162,14 +172,14 @@ A virtual machine built as its own disk. With no storage pool it has nowhere to
 remember its first boot, and says so when it is built:
 
 ```yaml
-name: runner
+# runner.atomos.yaml
 description: A pipeline runner
 target: vm
 ```
 
 ## See also
 
-- [hostname](hostname.md) — the other name, defaulted from the same `name`
+- [hostname](hostname.md) — the other name, the same machine's name
 - [ssh](ssh.md) — the host keys, which once depended on the machine ID being empty
 - [apt](apt.md) — which empties the machine ID again after every install
 - [system-file](system-file.md) — the rule `os-release` is the exception to

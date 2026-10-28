@@ -120,7 +120,7 @@ the memory of the machine it runs on and no swap.
 unknown field:
 
 ```yaml refused syntax
-name: gw
+# gw01.atomos.yaml
 memory:
   zram: false
 ```
@@ -130,7 +130,7 @@ memory:
 Every image, including the smallest:
 
 ```yaml
-name: gw
+# gw01.atomos.yaml
 ```
 
 ## See also

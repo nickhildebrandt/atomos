@@ -142,7 +142,7 @@ installed packages.
 There is nothing to write. Every image gets a kernel:
 
 ```yaml
-name: appliance
+# appliance.atomos.yaml
 ```
 
 ### Realistic
@@ -151,9 +151,7 @@ A machine installed onto real hardware — the default, written out — gets the
 kernel, the stub, both vendors' microcode and the general firmware:
 
 ```yaml
-name: office-gateway
-system:
-  hostname: gw01
+# gw01.atomos.yaml
 description: Gateway for the Berlin office
 target: installation
 ```
@@ -162,7 +160,7 @@ A virtual machine gets the kernel, the stub and the microcode, and no firmware
 blobs:
 
 ```yaml
-name: runner
+# runner.atomos.yaml
 description: A pipeline runner
 target: vm
 ```
@@ -173,7 +171,7 @@ There is no field for the kernel, and an unknown field is refused rather than
 ignored:
 
 ```yaml refused syntax
-name: appliance
+# appliance.atomos.yaml
 kernel: linux-image-rt-amd64
 ```
 

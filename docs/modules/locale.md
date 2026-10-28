@@ -114,12 +114,11 @@ nor its timezone names a single country, the territory of the locale does:
 
 ## Example
 
-The minimum, a machine's file that says nothing of it: `C.UTF-8`, and no
+The minimum, a machine's file that says nothing: `C.UTF-8`, and no
 `locale.gen`.
 
 ```yaml
 # gw01.atomos.yaml
-description: The office's gateway
 ```
 
 A machine for German speakers:

@@ -193,8 +193,7 @@ account, `nick`.
 A person with a key, and the `ssh` block that lets the key in:
 
 ```yaml
-name: workstation
-
+# workstation.atomos.yaml
 users:
   - name: ada
 
@@ -217,15 +216,10 @@ Two people, one with a shell of their own and supplementary groups, one with no
 shell at all, and a service user a service runs as:
 
 ```yaml
-name: office-gateway
-system:
-  hostname: gw01
-
+# gw01.atomos.yaml
 networks:
   - name: private
     role: provider
-    address: 192.168.10.1/24
-    vlan: 10
 
 dns:
   upstream: [9.9.9.9, 149.112.112.112]
@@ -278,8 +272,7 @@ A service user has no shell
 ([§12b](../../CONTRIBUTING.md#12b-a-service-user-is-a-service-user)):
 
 ```yaml refused users.service
-name: gw
-
+# gw01.atomos.yaml
 users:
   - name: backups
     service: true

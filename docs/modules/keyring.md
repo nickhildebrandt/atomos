@@ -77,8 +77,7 @@ A machine that dials its uplink with a password from the vault, and so carries
 the keyring, OpenSSL and libdbus:
 
 ```yaml
-name: gw
-
+# gw01.atomos.yaml
 networks:
   - name: external
     role: consumer
@@ -86,7 +85,6 @@ networks:
     pppoe:
       username: isp
       password: vault:isp
-    public: true
 
 vault:
   unlock: passphrase

@@ -113,10 +113,12 @@ What the build writes:
 | `pods[].network`, `address`, `port`, `proxied`, `certificate`, `reachable_from` | As a container's, for the pod's containers together |
 | `exposure.containers`, `exposure.pods` | The containers in no pod, and the pods, the internet reaches, as `exposure.apps` names apps |
 
-**A container network** is one a container or a pod joins: `role: provider`,
-the machine's address on it with its prefix, and nothing else -- no `vlan`,
-`port`, `dhcp`, `wlan` or `pppoe`, not `public`, not WireGuard's, and not in
-`192.0.2.0/24`, where Podman's own default network is. No wire carries it and
+**A container network** is one a container or a pod joins: in the project,
+a network with its `range` and nothing else -- no `vlan`, `dhcp`, `wlan` or
+WireGuard, not `public`, and not in `192.0.2.0/24`, where Podman's own
+default network is -- and in the file of the machine that runs the
+containers, `role: provider`, its address the range's first host unless
+written. No wire carries it and
 NetworkManager has no profile of it: Podman makes its bridge when a container
 on it first starts. The machine's resolver and clock answer on it as on any
 network it runs.
@@ -129,8 +131,8 @@ naming both: rename one. A pod's containers are in the pod's range.
 
 ## Prerequisites
 
-- **A container network** for each container or pod, declared under
-  `networks` as above.
+- **A container network** for each container or pod, declared in the
+  project and provided by the machine, as above.
 - **A `domain`, and a vault with the internal CA's root**, for a container or
   a pod on a port that is a site, as an app on a port is; not for one whose
   port is forwarded, `proxied: false`.
@@ -295,8 +297,7 @@ apart (Q-262).
 ## Example
 
 ```yaml
-name: boxes
-domain: office.example.com
+# boxes.atomos.yaml
 target: vm
 
 vault:
@@ -310,22 +311,17 @@ dns:
   upstream: [9.9.9.9, 149.112.112.112]
 
 networks:
-  - name: lan
+  - name: private
     role: provider
-    address: 192.168.10.1/24
-    vlan: 10
-    dhcp:
-      range: 192.168.10.100-192.168.10.200
   - name: pods
     role: provider
-    address: 10.88.0.1/24
 
 containers:
   - name: whoami
     image: docker.io/traefik/whoami:v1.10
     network: pods
     port: 80
-    reachable_from: [lan]
+    reachable_from: [private]
   - name: wikiweb
     image: docker.io/traefik/whoami:v1.10
     pod: wiki
@@ -334,7 +330,7 @@ pods:
   - name: wiki
     network: pods
     port: 80
-    reachable_from: [lan]
+    reachable_from: [private]
 ```
 
 ## See also

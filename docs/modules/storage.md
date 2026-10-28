@@ -159,7 +159,7 @@ refuses it within one configuration, and nothing can across two.
 ## Example
 
 ```yaml
-name: gw
+# gw01.atomos.yaml
 storage:
   pools:
     - name: system
@@ -173,7 +173,7 @@ A runner with no pool, which mounts what its hypervisor attaches — a cache by
 its filesystem's UUID, and a subvolume of a volume labelled `scratch`:
 
 ```yaml
-name: runner
+# runner.atomos.yaml
 target: vm
 mounts:
   - path: /srv/cache

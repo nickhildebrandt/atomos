@@ -265,7 +265,7 @@ Debian adds next year that needs `firewire-core` is found there
 **There is no block**, and writing one is an unknown field rather than a switch:
 
 ```yaml refused syntax
-name: gw
+# gw01.atomos.yaml
 hardening:
   ip_forward: true
 ```
@@ -292,14 +292,14 @@ ships, so the standard kernel loads everything it brings.
 The minimum. Every setting above, the blocklist, and no forwarding:
 
 ```yaml
-name: gw
+# gw01.atomos.yaml
 ```
 
 A machine on somebody else's network. Still no forwarding — it runs no network
 of its own:
 
 ```yaml
-name: laptop
+# laptop.atomos.yaml
 networks:
   - name: office
     role: consumer
@@ -310,12 +310,10 @@ A router: the same settings, and `net.ipv4.ip_forward = 1`, because it runs a
 network of its own.
 
 ```yaml
-name: gw
+# gw01.atomos.yaml
 networks:
   - name: private
     role: provider
-    vlan: 10
-    address: 192.168.10.1/24
 dns:
   upstream: [9.9.9.9, 149.112.112.112]
 ```

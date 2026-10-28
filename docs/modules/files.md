@@ -148,7 +148,7 @@ describes (two answers in one file), for a tree, where the hardening lives, and
 where atomos writes nothing (a field claiming what is not so).
 
 ```yaml
-name: gw
+# gw01.atomos.yaml
 files:
   - from: ./sources.list
     to: /etc/apt/sources.list
@@ -166,7 +166,7 @@ installed is the build's to find out, in the image: it resolves the name there,
 and refuses with the package that would have created it.
 
 ```yaml refused files.owner
-name: web
+# web.atomos.yaml
 files:
   - from: ./site/index.html
     to: /srv/site/index.html
@@ -185,7 +185,7 @@ because both answers are wrong often enough: leaving them out drops an
 `.htaccess`, taking them along ships a `.git`. One without the other is refused:
 
 ```yaml refused files.dot_files
-name: web
+# web.atomos.yaml
 files:
   - from: ./site
     to: /srv/site
@@ -196,7 +196,7 @@ files:
 source file happens to have:
 
 ```yaml refused files.mode
-name: gw
+# gw01.atomos.yaml
 files:
   - from: ./bin/report
     to: /usr/local/bin/report
@@ -214,7 +214,7 @@ existing on whichever machine builds it.
 The minimum: one file, root's, with the mode its source has.
 
 ```yaml
-name: gw
+# gw01.atomos.yaml
 files:
   - from: ./motd
     to: /etc/motd
@@ -225,7 +225,7 @@ read and nobody else, and a site copied whole, without its dot files, owned by
 the account that deploys it:
 
 ```yaml
-name: web
+# web.atomos.yaml
 users:
   - name: deploy
     groups: [www-data]

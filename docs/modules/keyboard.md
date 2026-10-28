@@ -137,11 +137,10 @@ writes both — [the complete list](files.md#pitfalls) is on the `files` page.
 
 ## Example
 
-The minimum, a machine's file that says nothing of it: a US layout.
+The minimum, a machine's file that says nothing: a US layout.
 
 ```yaml
 # gw01.atomos.yaml
-description: The office's gateway
 ```
 
 A machine somebody stands in front of in Germany — its clock is its site's,

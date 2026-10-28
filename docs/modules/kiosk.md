@@ -187,8 +187,7 @@ instead; the host of every `http` entry is in `HttpAllowlist`, which it does
 not upgrade.
 
 ```yaml
-name: lobby
-
+# kiosk01.atomos.yaml
 users:
   - name: kiosk
     service: true
@@ -385,7 +384,7 @@ needs one.
 Minimal:
 
 ```yaml
-name: lobby
+# kiosk01.atomos.yaml
 users:
   - name: kiosk
     service: true

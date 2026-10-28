@@ -47,21 +47,22 @@ categories are named: `libgl1-mesa-dri`, `libglx-mesa0`, `libegl-mesa0`,
 `mesa-vdpau-drivers`, and the four tools that answer "does any of this work" at
 a console — `mesa-utils`, `vainfo`, `vdpauinfo`, `vulkan-tools`.
 
-Three fields elsewhere reach this module, and only when `wifi` is named: the
-wireless country is derived from them ([Q-067](../QUESTIONS.md),
+Three fields elsewhere reach this module, and only when `wifi` is named — two
+of them the machine's site's, in the project: the wireless country is derived
+from them ([Q-067](../QUESTIONS.md),
 [the schema](../schema/README.md#which-country-the-radio-is-in)) and written as
 `options cfg80211 ieee80211_regdom=<country>` into
 `/etc/modprobe.d/90-atomos-wireless.conf`.
 
 | Field | How it decides the country |
 | --- | --- |
-| `system.country` | When written, it is the answer: an ISO 3166 code in capitals |
-| `system.timezone` | Otherwise, the country tzdata places the zone in: `Europe/Vienna` is Austria |
-| `system.locale` | Otherwise, the locale's territory: `de_CH.UTF-8` is Switzerland |
+| `country` of the site | When written, it is the answer: an ISO 3166 code in capitals |
+| `timezone` of the site | Otherwise, the country tzdata places the zone in: `Europe/Vienna` is Austria |
+| `system.locale` of the machine | Otherwise, the locale's territory: `de_CH.UTF-8` is Switzerland |
 | — | When nothing says, `00`, the world domain: the most restrictive there is, and legal everywhere |
 
 The country is an input of the step only when `wifi` is named, so a machine with
-no wireless card is not rebuilt because its timezone moved.
+no wireless card is not rebuilt because its site's timezone moved.
 
 ### The interface other modules call
 
@@ -161,7 +162,7 @@ The claims, derived from the block and answered on the booted machine:
 | --- | --- | --- |
 | `drivers:<category>/installed` | L2 | `dpkg-query` says the package the category would be useless without is installed: `firmware-amd-graphics`, `intel-media-va-driver`, `firmware-nvidia-graphics`, `pipewire`, `wpasupplicant` |
 | `drivers:audio/starts_for_a_user` | L1 | The link `/etc/systemd/user/sockets.target.wants/pipewire.socket` exists — the decision `pipewire`'s own maintainer script makes, which the [apt](apt.md#tests) network test shows surviving the sandbox |
-| `drivers:wifi/country` | L3 | `iw reg get` reports `country <XX>:` — the kernel's answer, not the file's, so a database that did not load, a signature the kernel refused or a card that ignored the hint all show as a different answer. It points at `system.country` when that was written |
+| `drivers:wifi/country` | L3 | `iw reg get` reports `country <XX>:` — the kernel's answer, not the file's, so a database that did not load, a signature the kernel refused or a card that ignored the hint all show as a different answer. It points at the site's `country` when that was written |
 
 **Deliberately not claimed: that any hardware works.** A configuration names
 categories, not cards, and a claim that a card of an unknown chipset works is
@@ -189,11 +190,11 @@ a minute, after which the machine joins again within twenty seconds
 - **`nvidia_graphics` is nouveau.** NVIDIA's own driver is built on the machine
   with DKMS, and the signing key and per-machine firmware enrolment it would
   need under signed-only module loading were judged not worth it.
-- **A wireless card on a machine whose clock is UTC transmits under `00`.** The
-  default timezone names no country; set `system.timezone`, or `system.country`
-  when the zone is not where the machine is.
-- **`system.country` is written in capitals.** `de` is refused, because it is
-  also a language.
+- **A wireless card at a site whose clock is UTC transmits under `00`.** `UTC`
+  names no country; give the site its zone, or its `country` when the zone is
+  not where the machine is.
+- **A site's `country` is written in capitals.** `de` is refused, because it
+  is also a language.
 - **A category named twice is refused.** It installs nothing extra, so a repeat
   is usually two lists merged where one of them said something else.
 - **There is no category for a chipset or a driver name.** `nvidia`, `gpu` or
@@ -205,47 +206,50 @@ a minute, after which the machine joins again within twenty seconds
 ### Minimal
 
 ```yaml
-name: render-node
-system:
-  hostname: render01
-
+# render01.atomos.yaml
 drivers: [amd_graphics]
 ```
 
 ### Realistic
 
-A laptop: Intel graphics, sound and a wireless card, in Berlin — so the radio is
-told `DE`:
+A laptop: Intel graphics, sound and a wireless card, at the Berlin site — so
+the radio is told `DE`:
 
 ```yaml
-name: laptop
-
+# laptop.atomos.yaml
 system:
-  timezone: Europe/Berlin
   keyboard: de
   locale: de_DE.UTF-8
 
 drivers: [intel_graphics, audio, wifi]
 ```
 
-A workstation with an NVIDIA card, and a kiosk whose clock is kept for Zurich
-while the machine stands in Liechtenstein — the case `system.country` exists
-for:
+A workstation with an NVIDIA card:
 
 ```yaml
-name: workstation
-
+# workstation.atomos.yaml
 drivers: [nvidia_graphics, audio]
 ```
 
+And a kiosk whose clock is kept for Zurich while it stands in Liechtenstein —
+the case a site's `country` exists for. The project says where it stands:
+
 ```yaml
-name: lobby-kiosk
+# atomos.project.yaml
+name: lobby
+sites:
+  - name: vaduz
+    timezone: Europe/Zurich
+    country: LI
+machines:
+  - name: kiosk01
+    instances: one
+```
 
-system:
-  hostname: kiosk01
-  timezone: Europe/Zurich
-  country: LI
+and the kiosk's file what it has:
 
+```yaml
+# kiosk01.atomos.yaml
 drivers: [intel_graphics, wifi]
 ```
 
@@ -254,20 +258,22 @@ drivers: [intel_graphics, wifi]
 A category twice:
 
 ```yaml refused drivers
-name: laptop
-
+# laptop.atomos.yaml
 drivers: [audio, wifi, audio]
 ```
 
 A country written as a language:
 
-```yaml refused system.country
-name: laptop
-
-system:
-  country: de
-
-drivers: [wifi]
+```yaml refused sites.country
+# atomos.project.yaml
+name: office
+sites:
+  - name: berlin
+    timezone: Europe/Berlin
+    country: de
+machines:
+  - name: laptop
+    instances: one
 ```
 
 ## See also

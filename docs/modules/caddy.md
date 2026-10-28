@@ -272,17 +272,12 @@ A wiki for the office and a page for the lab, the wiki kept from the lab's
 clients:
 
 ```yaml
-name: gw
-domain: office.example.com
+# gw01.atomos.yaml
 networks:
   - name: private
     role: provider
-    vlan: 10
-    address: 192.168.10.1/24
   - name: lab
     role: provider
-    vlan: 20
-    address: 192.168.20.1/24
 dns:
   upstream: [9.9.9.9, 149.112.112.112]
 apps:

@@ -324,8 +324,7 @@ A service that computes and exits, with no network, no state and a user systemd
 makes up for it:
 
 ```yaml
-name: worker
-
+# worker.atomos.yaml
 apps:
   - name: rotate
     description: Rotates the reports nobody reads
@@ -341,20 +340,13 @@ whole baseline; Caddy serves it as `metrics.office.example.com`, and the
 firewall opens 443 for it ([`caddy`](caddy.md)):
 
 ```yaml
-name: office-gateway
-domain: office.example.com
-system:
-  hostname: gw01
-
+# gw01.atomos.yaml
 networks:
   - name: private
     role: provider
-    address: 192.168.10.1/24
-    vlan: 10
   - name: external
     role: consumer
     address: dhcp
-    public: true
 
 dns:
   upstream: [9.9.9.9, 149.112.112.112]
@@ -396,13 +388,10 @@ acknowledge:
 An isolated service has no network to be reached on:
 
 ```yaml refused apps.port
-name: worker
-
+# worker.atomos.yaml
 networks:
   - name: private
     role: provider
-    address: 192.168.10.1/24
-    vlan: 10
 
 dns:
   upstream: [9.9.9.9, 149.112.112.112]
@@ -420,8 +409,7 @@ A service never runs as a person's account
 ([§12b](../../CONTRIBUTING.md#12b-a-service-user-is-a-service-user)):
 
 ```yaml refused apps.user
-name: worker
-
+# worker.atomos.yaml
 users:
   - name: ada
 

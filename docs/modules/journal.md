@@ -222,14 +222,15 @@ The smallest configuration there is: no pool, so the journal is in memory for
 the boot, 64 MiB at most, ninety days for a machine that runs that long.
 
 ```yaml
-name: kiosk
+# kiosk01.atomos.yaml
+description: Display in the entrance hall
 ```
 
 A machine with a pool: the journal on `system`, kept a year, and never more than
 4 GiB of it.
 
 ```yaml
-name: archive
+# archive.atomos.yaml
 storage:
   pools:
     - name: system

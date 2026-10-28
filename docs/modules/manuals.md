@@ -77,7 +77,7 @@ for.
 **There is no block to turn it off**, and writing one is an unknown field:
 
 ```yaml refused syntax
-name: gw
+# gw01.atomos.yaml
 manuals: false
 ```
 
@@ -93,16 +93,14 @@ whose configuration installs `tcpdump`, and nowhere else.
 Every image, including the smallest:
 
 ```yaml
-name: gw
+# gw01.atomos.yaml
 ```
 
 A machine with tools somebody will want to read about at the console. Each
 package's pages come with it:
 
 ```yaml
-name: office-gateway
-system:
-  hostname: gw01
+# gw01.atomos.yaml
 packages:
   - vim
   - tcpdump

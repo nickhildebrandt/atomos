@@ -52,9 +52,34 @@ networks:
   - name: uplink
     public: true
 
+  # Where a machine's containers are: no wire carries it, and the machine
+  # that runs them provides it.
+  - name: pods
+    range: 10.88.0.0/24
+
 # Each machine a page shows, once: its name is its host name.
 machines:
   - name: gw01
     instances: one
   - name: kiosk01
+    instances: one
+  - name: runner
+    instances: one
+  - name: archive
+    instances: one
+  - name: appliance
+    instances: one
+  - name: workstation
+    instances: one
+  - name: laptop
+    instances: one
+  - name: render01
+    instances: one
+  - name: web
+    instances: one
+  - name: worker
+    instances: one
+  - name: notes
+    instances: one
+  - name: boxes
     instances: one
