@@ -92,7 +92,7 @@ impl std::str::FromStr for Borrowed {
 }
 
 /// How much of a file is read to tell a configuration from an image.
-const LOOKED_AT: usize = 4096;
+pub(crate) const LOOKED_AT: usize = 4096;
 
 /// What the command line said, beyond the image.
 #[derive(Clone, Copy)]
@@ -303,7 +303,7 @@ pub(crate) fn test(
 /// image: text, which no image is -- each format has a zero in its first
 /// bytes, a UKI's header and a disk's empty boot sector alike. What it is,
 /// never what its name ends in.
-fn a_configuration(start: &[u8]) -> bool {
+pub(crate) fn a_configuration(start: &[u8]) -> bool {
     let text = match std::str::from_utf8(start) {
         Ok(text) => text,
         // A character cut where the reading stopped is still text.

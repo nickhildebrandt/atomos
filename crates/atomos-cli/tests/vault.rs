@@ -13,17 +13,54 @@ use std::io::Write as _;
 use std::path::Path;
 use std::process::{Command, Stdio};
 
-/// A directory of this test's own, with a configuration in it.
+/// The project of one machine, `gw`, every test's: its provider's line, the
+/// internet behind it, and a network devices reach through a tunnel, whose
+/// end is the machine that provides it.
+const PROJECT: &str = "name: office
+sites:
+  - name: berlin
+    timezone: Europe/Berlin
+networks:
+  - name: wan
+    public: true
+  - name: vpn
+    range: 10.99.0.0/24
+    wireguard:
+      peers:
+        - name: sensor-hall
+          address: 10.99.0.2
+          key: AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=
+machines:
+  - name: gw
+    instances: one
+";
+
+/// A directory of this test's own, with a project of one machine in it.
 fn workspace(name: &str) -> Workspace {
     let at = Workspace::new(&format!("vault-{name}"));
+    std::fs::write(at.join("atomos.project.yaml"), PROJECT).expect("a project");
     std::fs::write(
         at.join("gw.atomos.yaml"),
-        "name: gw\nnetworks:\n  - name: wan\n    role: consumer\n    \
+        "networks:\n  - name: wan\n    role: consumer\n    \
          address: pppoe\n    pppoe:\n      username: ISP-user\n      \
          password: vault:pppoe-isp\nvault:\n  unlock: passphrase\n",
     )
-    .expect("a configuration");
+    .expect("a machine");
     at
+}
+
+/// The project given a domain: what an internal CA vouches for, and what a
+/// machine keeps pointing at itself.
+fn with_domain(at: &Path) {
+    std::fs::write(
+        at.join("atomos.project.yaml"),
+        PROJECT.replacen(
+            "name: office\n",
+            "name: office\ndomain: office.example.com\n",
+            1,
+        ),
+    )
+    .expect("a project with a domain");
 }
 
 /// Run `atomos <arguments>` with these lines on standard input.
@@ -74,7 +111,7 @@ fn a_vault_is_made_filled_and_listed() {
     assert!(ok, "{said}");
     assert!(said.contains("pppoe-isp"), "{said}");
 
-    let written = std::fs::read_to_string(at.join("gw.atomos.vault")).expect("it is there");
+    let written = std::fs::read_to_string(at.join("atomos.project.vault")).expect("it is there");
     assert!(written.starts_with("atomos vault\n"), "{written}");
     assert!(
         !written.contains("hunter2"),
@@ -89,7 +126,7 @@ fn a_vault_file_is_readable_by_nobody_else() {
     let at = workspace("permissions");
     run(&at, &["vault", "init", "gw.atomos.yaml"], &[PHRASE, PHRASE]);
 
-    let mode = std::fs::metadata(at.join("gw.atomos.vault"))
+    let mode = std::fs::metadata(at.join("atomos.project.vault"))
         .expect("it is there")
         .permissions()
         .mode()
@@ -108,7 +145,7 @@ fn two_passphrases_that_differ_make_no_vault() {
     assert!(!ok, "{said}");
     assert!(said.contains("not the same"), "{said}");
     assert!(
-        !at.join("gw.atomos.vault").exists(),
+        !at.join("atomos.project.vault").exists(),
         "and nothing was left behind"
     );
 }
@@ -118,13 +155,13 @@ fn a_second_vault_where_one_exists_is_refused() {
     // It would take every secret in the old one with no way back.
     let at = workspace("twice");
     run(&at, &["vault", "init", "gw.atomos.yaml"], &[PHRASE, PHRASE]);
-    let before = std::fs::read_to_string(at.join("gw.atomos.vault")).expect("it is there");
+    let before = std::fs::read_to_string(at.join("atomos.project.vault")).expect("it is there");
 
     let (ok, said) = run(&at, &["vault", "init", "gw.atomos.yaml"], &[PHRASE, PHRASE]);
     assert!(!ok, "{said}");
     assert!(said.contains("already a vault"), "{said}");
     assert_eq!(
-        std::fs::read_to_string(at.join("gw.atomos.vault")).expect("still there"),
+        std::fs::read_to_string(at.join("atomos.project.vault")).expect("still there"),
         before,
         "and the one that was there is untouched"
     );
@@ -152,9 +189,12 @@ fn the_check_step_resolves_a_reference_against_the_vault() {
     // machine that is not the one holding its secrets.
     let (ok, said) = run(&at, &["validate", "gw.atomos.yaml"], &[]);
     assert!(ok, "{said}");
-    assert!(said.contains("no vault at gw.atomos.vault"), "{said}");
     assert!(
-        said.contains("`atomos vault init gw.atomos.yaml` makes one"),
+        said.contains("no vault at ./atomos.project.vault"),
+        "{said}"
+    );
+    assert!(
+        said.contains("`atomos vault init ./atomos.project.yaml` makes one"),
         "{said}"
     );
 
@@ -163,7 +203,10 @@ fn the_check_step_resolves_a_reference_against_the_vault() {
     let (ok, said) = run(&at, &["validate", "gw.atomos.yaml"], &[]);
     assert!(!ok, "{said}");
     assert!(said.contains("no entry called \"pppoe-isp\""), "{said}");
-    assert!(said.contains(":8:17:"), "and where it is written: {said}");
+    assert!(
+        said.contains("gw.atomos.yaml:7:17:"),
+        "and where it is written: {said}"
+    );
 
     // And with it: nothing to say beyond the count.
     run(
@@ -188,7 +231,7 @@ fn a_vault_that_is_not_there_is_named_with_what_makes_one() {
         let (ok, said) = run(&at, arguments, &[]);
         assert!(!ok, "{arguments:?}: {said}");
         assert!(
-            said.contains("atomos vault init gw.atomos.yaml"),
+            said.contains("atomos vault init ./atomos.project.yaml"),
             "{arguments:?}: {said}"
         );
         assert!(!said.contains("passphrase"), "asked for nothing: {said}");
@@ -202,7 +245,7 @@ fn an_empty_passphrase_makes_no_vault() {
     let (ok, said) = run(&at, &["vault", "init", "gw.atomos.yaml"], &[]);
     assert!(!ok, "{said}");
     assert!(said.contains("empty passphrase"), "{said}");
-    assert!(!at.join("gw.atomos.vault").exists());
+    assert!(!at.join("atomos.project.vault").exists());
 }
 
 #[test]
@@ -211,7 +254,7 @@ fn a_vault_for_a_configuration_that_is_not_there_is_refused() {
     let (ok, said) = run(&at, &["vault", "init", "gw.atomos.yml"], &[PHRASE, PHRASE]);
     assert!(!ok, "{said}");
     assert!(said.contains("no configuration at gw.atomos.yml"), "{said}");
-    assert!(!at.join("gw.atomos.vault").exists());
+    assert!(!at.join("atomos.project.vault").exists());
 }
 
 #[test]
@@ -225,7 +268,10 @@ fn an_entry_that_is_not_there_says_where_to_look() {
         &[PHRASE],
     );
     assert!(!ok, "{said}");
-    assert!(said.contains("atomos vault list gw.atomos.yaml"), "{said}");
+    assert!(
+        said.contains("atomos vault list ./atomos.project.yaml"),
+        "{said}"
+    );
 }
 
 #[test]
@@ -238,7 +284,7 @@ fn a_file_left_where_the_vault_is_written_is_neither_reused_nor_followed() {
     let at = workspace("leftover");
     run(&at, &["vault", "init", "gw.atomos.yaml"], &[PHRASE, PHRASE]);
 
-    let readable = at.join("gw.atomos.vault.new");
+    let readable = at.join("atomos.project.vault.new");
     std::fs::write(&readable, "left over").expect("written");
     std::fs::set_permissions(&readable, std::fs::Permissions::from_mode(0o644)).expect("set");
     let (ok, said) = run(
@@ -247,7 +293,7 @@ fn a_file_left_where_the_vault_is_written_is_neither_reused_nor_followed() {
         &[PHRASE, "hunter2"],
     );
     assert!(ok, "{said}");
-    let mode = std::fs::metadata(at.join("gw.atomos.vault"))
+    let mode = std::fs::metadata(at.join("atomos.project.vault"))
         .expect("the vault")
         .permissions()
         .mode();
@@ -275,7 +321,7 @@ fn an_empty_secret_is_refused_and_changes_nothing() {
     // would reach the machine as its secret, and fail there.
     let at = workspace("empty-secret");
     run(&at, &["vault", "init", "gw.atomos.yaml"], &[PHRASE, PHRASE]);
-    let before = std::fs::read_to_string(at.join("gw.atomos.vault")).expect("the vault");
+    let before = std::fs::read_to_string(at.join("atomos.project.vault")).expect("the vault");
 
     let (ok, said) = run(
         &at,
@@ -285,7 +331,7 @@ fn an_empty_secret_is_refused_and_changes_nothing() {
     assert!(!ok, "{said}");
     assert!(said.contains("not one"), "{said}");
     assert_eq!(
-        std::fs::read_to_string(at.join("gw.atomos.vault")).expect("the vault"),
+        std::fs::read_to_string(at.join("atomos.project.vault")).expect("the vault"),
         before
     );
 }
@@ -381,10 +427,11 @@ fn an_image_that_keeps_its_domain_is_not_built_without_the_program_that_keeps_it
     // there is named, with the flag that says where it is, before anything
     // is fetched.
     let at = workspace("dyndns");
+    with_domain(&at);
     std::fs::write(
         at.join("gw.atomos.yaml"),
-        "name: gw\ndomain: office.example.com\nnetworks:\n  - name: wan\n    \
-         role: consumer\n    address: dhcp\n    public: true\n    \
+        "networks:\n  - name: wan\n    \
+         role: consumer\n    address: dhcp\n    \
          port: pci-0000:00:10.0\n    tagged: false\nvault:\n  unlock: passphrase\n\
          dyndns:\n  protocol: rfc2136\n  server: ns1.example.net\n  \
          key_name: office-update.example.net\n  key: vault:tsig\n",
@@ -430,12 +477,10 @@ fn a_wireguard_server_key_is_made_once_into_the_vault_and_beside_the_keys() {
     let at = workspace("wireguard");
     std::fs::write(
         at.join("gw.atomos.yaml"),
-        "name: gw\nnetworks:\n  - name: wan\n    role: consumer\n    address: dhcp\n    \
-         public: true\n  - name: vpn\n    role: provider\n    address: 10.99.0.1/24\n\
+        "networks:\n  - name: wan\n    role: consumer\n    address: dhcp\n  \
+         - name: vpn\n    role: provider\n\
          dns:\n  upstream: [9.9.9.9, 149.112.112.112]\nusers:\n  - name: nick\n\
-         vault:\n  unlock: passphrase\nwireguard:\n  - network: vpn\n    peers:\n      \
-         - name: sensor-hall\n        address: 10.99.0.2\n        \
-         key: AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\n",
+         vault:\n  unlock: passphrase\n",
     )
     .expect("a configuration");
     let (ok, said) = run(&at, &["vault", "init", "gw.atomos.yaml"], &[PHRASE, PHRASE]);
@@ -447,7 +492,7 @@ fn a_wireguard_server_key_is_made_once_into_the_vault_and_beside_the_keys() {
     assert!(!ok, "{said}");
     assert!(said.contains("no entry called \"wireguard_vpn\""), "{said}");
     assert!(
-        said.contains("make it with `atomos vault wireguard gw.atomos.yaml vpn`"),
+        said.contains("make it with `atomos vault wireguard ./gw.atomos.yaml vpn`"),
         "{said}"
     );
 
@@ -460,7 +505,7 @@ fn a_wireguard_server_key_is_made_once_into_the_vault_and_beside_the_keys() {
     let (ok, validated) = run(&at, &["validate", "gw.atomos.yaml"], &[]);
     assert!(ok && validated.contains("all in the vault"), "{validated}");
     // The public half beside the other keys, readable, and the one shown.
-    let public = std::fs::read_to_string(at.join("gw.atomos.keys/wireguard-vpn.pub"))
+    let public = std::fs::read_to_string(at.join("atomos.project.keys/wireguard-vpn.pub"))
         .expect("the public half");
     let public = public.trim_end();
     assert_eq!(public.len(), 44, "a key as wg writes one: {public}");
@@ -468,7 +513,7 @@ fn a_wireguard_server_key_is_made_once_into_the_vault_and_beside_the_keys() {
     // The private half in the vault, by its name, and nowhere on the disk.
     let (ok, listed) = run(&at, &["vault", "list", "gw.atomos.yaml"], &[]);
     assert!(ok && listed.contains("wireguard_vpn"), "{listed}");
-    let files: Vec<String> = std::fs::read_dir(at.join("gw.atomos.keys"))
+    let files: Vec<String> = std::fs::read_dir(at.join("atomos.project.keys"))
         .expect("the keys")
         .map(|entry| {
             entry
@@ -492,8 +537,8 @@ fn a_wireguard_server_key_is_made_once_into_the_vault_and_beside_the_keys() {
         again.contains("vault remove"),
         "and says how to start again: {again}"
     );
-    let unchanged =
-        std::fs::read_to_string(at.join("gw.atomos.keys/wireguard-vpn.pub")).expect("still there");
+    let unchanged = std::fs::read_to_string(at.join("atomos.project.keys/wireguard-vpn.pub"))
+        .expect("still there");
     assert_eq!(unchanged.trim_end(), public);
 
     // A network no entry can be named after is refused before anything is asked.
@@ -513,13 +558,7 @@ fn an_internal_ca_is_a_root_in_the_vault_made_once_and_renewed_on_purpose() {
     use std::os::unix::fs::PermissionsExt as _;
 
     let at = workspace("ca");
-    std::fs::write(
-        at.join("gw.atomos.yaml"),
-        "name: gw\ndomain: office.example.com\nvault:\n  unlock: passphrase\nnetworks:\n  - \
-         name: wan\n    role: consumer\n    address: pppoe\n    pppoe:\n      username: \
-         ISP-user\n      password: vault:pppoe-isp\n",
-    )
-    .expect("a configuration");
+    with_domain(&at);
     let (ok, said) = run(&at, &["vault", "init", "gw.atomos.yaml"], &[PHRASE, PHRASE]);
     assert!(ok, "{said}");
     // Renewing what is not there is not making it.
@@ -542,7 +581,7 @@ fn an_internal_ca_is_a_root_in_the_vault_made_once_and_renewed_on_purpose() {
     assert!(ok && listed.contains("ca_root"), "{listed}");
     // Beside the other keys its certificate alone, for the devices that are
     // to trust it -- no key.
-    let kept = at.join("gw.atomos.keys");
+    let kept = at.join("atomos.project.keys");
     let metadata = std::fs::metadata(kept.join("ca-root.crt")).expect("the root's certificate");
     assert_eq!(metadata.permissions().mode() & 0o777, 0o644);
     let names: Vec<String> = std::fs::read_dir(&kept)
@@ -581,7 +620,6 @@ fn a_project_s_vault_and_root_are_the_project_s_whichever_of_its_files_is_named(
     // One vault and one root for every machine: beside the project's file,
     // named by its directory, by a machine's file or by nothing at all.
     let at = workspace("project");
-    std::fs::remove_file(at.join("gw.atomos.yaml")).expect("no single file here");
     std::fs::write(
         at.join("atomos.project.yaml"),
         "name: office
@@ -635,7 +673,7 @@ fn an_internal_ca_needs_the_domain_it_vouches_for() {
     let (ok, said) = run(&at, &["--yes", "vault", "ca", "gw.atomos.yaml"], &[]);
     assert!(!ok && said.contains("write `domain:` first"), "{said}");
     assert!(
-        !at.join("gw.atomos.keys").exists(),
+        !at.join("atomos.project.keys").exists(),
         "nothing was made: {said}"
     );
 }
@@ -786,8 +824,11 @@ fn an_entry_renamed_keeps_its_secret_and_its_references_are_named() {
         &[PHRASE],
     );
     assert!(ok, "{said}");
-    // The configuration still says the old name, on its eighth line.
-    assert!(said.contains("vault:pppoe-isp on line(s) 8"), "{said}");
+    // The machine's file still says the old name, on its seventh line.
+    assert!(
+        said.contains("vault:pppoe-isp on line(s) 7 of ./gw.atomos.yaml"),
+        "{said}"
+    );
     assert_eq!(revealed(&at, "isp", PHRASE), (true, "hunter2".to_owned()));
     assert!(!revealed(&at, "pppoe-isp", PHRASE).0);
     // A name taken already, and one that is not there: refused before
@@ -870,8 +911,8 @@ fn a_vault_is_checked_entry_by_entry_and_made_only_under_a_strong_passphrase() {
 }
 
 #[test]
-fn a_vault_verb_takes_the_configuration_in_the_working_directory_where_none_is_named() {
-    // Q-222: the entry alone, beside the one configuration here.
+fn a_vault_verb_takes_the_project_in_the_working_directory_where_none_is_named() {
+    // The entry alone, in the project's directory.
     let at = filled("found");
     let (ok, said) = run(&at, &["vault", "generate", "token"], &[PHRASE]);
     assert!(ok, "{said}");

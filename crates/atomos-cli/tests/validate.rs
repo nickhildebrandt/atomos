@@ -11,6 +11,22 @@ fn atomos() -> Command {
     Command::new(env!("CARGO_BIN_EXE_atomos"))
 }
 
+/// A project of one machine, `name`, in `at`: its file says `text`, and the
+/// project the networks the tests' machines are on. The machine's file.
+fn one(at: &std::path::Path, name: &str, text: &str) -> std::path::PathBuf {
+    std::fs::write(
+        at.join("atomos.project.yaml"),
+        format!(
+            "name: test\nsites:\n  - name: here\n    timezone: UTC\nnetworks:\n  - name: wan\n    \
+             public: true\n  - name: lte\nmachines:\n  - name: {name}\n    instances: one\n"
+        ),
+    )
+    .expect("a project");
+    let file = at.join(format!("{name}.atomos.yaml"));
+    std::fs::write(&file, text).expect("a machine");
+    file
+}
+
 /// The pipeline's runner, assembled from its project as `validate` does.
 fn runner() -> atomos_config::Config {
     use atomos_config::project;
@@ -78,12 +94,11 @@ fn validate_checks_the_inputs_too() {
     let dir = std::env::temp_dir().join(format!("atomos-cli-inputs-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).expect("create dir");
-    let config = dir.join("gw.yaml");
-    std::fs::write(
-        &config,
-        "name: gw\nfiles:\n  - from: ./absent\n    to: /etc/motd\n",
-    )
-    .expect("write config");
+    let config = one(
+        &dir,
+        "gw",
+        "files:\n  - from: ./absent\n    to: /etc/motd\n",
+    );
 
     let out = atomos()
         .args(["validate", config.to_str().expect("utf-8 path")])
@@ -105,12 +120,7 @@ fn a_source_the_build_cannot_read_is_found_before_anything_says_valid() {
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).expect("create dir");
     let _socket = std::os::unix::net::UnixListener::bind(dir.join("motd")).expect("a socket");
-    let config = dir.join("gw.yaml");
-    std::fs::write(
-        &config,
-        "name: gw\nfiles:\n  - from: ./motd\n    to: /etc/motd\n",
-    )
-    .expect("write config");
+    let config = one(&dir, "gw", "files:\n  - from: ./motd\n    to: /etc/motd\n");
 
     let out = atomos()
         .args(["validate", config.to_str().expect("utf-8 path")])
@@ -134,13 +144,12 @@ fn a_line_after_rendering_says_it_is_not_the_files_own() {
     let dir = std::env::temp_dir().join(format!("atomos-cli-rendered-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).expect("create dir");
-    let config = dir.join("gw.yaml");
-    std::fs::write(
-        &config,
-        "name: gw\nvariables:\n  motd:\n    value: ./absent\n\
+    let config = one(
+        &dir,
+        "gw",
+        "variables:\n  motd:\n    value: ./absent\n\
          files:\n  - from: \"{{ motd }}\"\n    to: /etc/motd\n",
-    )
-    .expect("write config");
+    );
 
     let out = atomos()
         .args(["validate", config.to_str().expect("utf-8 path")])
@@ -272,11 +281,11 @@ fn a_configuration_named_without_a_directory_runs_its_commands_where_it_is() {
     let at = std::env::temp_dir().join(format!("atomos-bare-name-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&at);
     std::fs::create_dir_all(&at).expect("a directory");
-    std::fs::write(
-        at.join("gw.atomos.yaml"),
-        "name: gw\nvariables:\n  here:\n    command: [/usr/bin/pwd]\n",
-    )
-    .expect("a configuration");
+    one(
+        &at,
+        "gw",
+        "variables:\n  here:\n    command: [/usr/bin/pwd]\n",
+    );
     let out = atomos()
         .args(["validate", "gw.atomos.yaml"])
         .current_dir(&at)
@@ -312,15 +321,15 @@ fn the_secrets_are_counted_by_name_and_said_under_the_file_they_are_in() {
     let at = std::env::temp_dir().join(format!("atomos-secrets-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&at);
     std::fs::create_dir_all(&at).expect("a directory");
-    std::fs::write(
-        at.join("gw.atomos.yaml"),
-        "name: gw\nnetworks:\n  - name: wan\n    role: consumer\n    \
+    one(
+        &at,
+        "gw",
+        "networks:\n  - name: wan\n    role: consumer\n    \
          address: pppoe\n    pppoe:\n      username: ISP-user\n      \
          password: vault:shared\n  - name: lte\n    role: consumer\n    \
          address: pppoe\n    pppoe:\n      username: LTE-user\n      \
          password: vault:shared\nvault:\n  unlock: passphrase\n",
-    )
-    .expect("a configuration");
+    );
     let out = atomos()
         .args(["validate", "gw.atomos.yaml"])
         .current_dir(&at)
@@ -337,13 +346,13 @@ fn the_secrets_are_counted_by_name_and_said_under_the_file_they_are_in() {
     assert!(row("File") < row("Secrets"), "{said}");
     let secrets = said.lines().nth(row("Secrets")).unwrap_or_default();
     assert!(
-        secrets.contains(" 1 named; no vault at gw.atomos.vault"),
+        secrets.contains(" 1 named; no vault at ./atomos.project.vault"),
         "{said}"
     );
     assert!(
         said.lines()
             .nth(row("File"))
-            .is_some_and(|line| line.contains(" gw.atomos.yaml "))
+            .is_some_and(|line| line.contains(" ./gw.atomos.yaml "))
     );
     // And how that vault opens, beside them (Q-123).
     let vault = said.lines().nth(row("Vault")).unwrap_or_default();
@@ -357,10 +366,10 @@ fn a_vault_a_hypervisor_opens_says_so_and_what_it_costs() {
     let at = std::env::temp_dir().join(format!("atomos-hypervisor-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&at);
     std::fs::create_dir_all(&at).expect("a directory");
-    std::fs::write(
-        at.join("runner.atomos.yaml"),
-        "name: runner
-target: vm
+    one(
+        &at,
+        "runner",
+        "target: vm
 networks:
   - name: wan
     role: consumer
@@ -373,8 +382,7 @@ networks:
          vault:
   unlock: hypervisor
 ",
-    )
-    .expect("a configuration");
+    );
     let out = atomos()
         .args(["validate", "runner.atomos.yaml"])
         .current_dir(&at)
@@ -388,15 +396,18 @@ networks:
 }
 
 #[test]
-fn the_one_configuration_in_the_working_directory_is_taken_where_none_is_named() {
-    // Q-222: exactly one `*.atomos.yaml` is taken; none, or several, is said
-    // with what was found, and a name asked for.
+fn a_configuration_with_no_project_beside_it_is_refused_with_what_makes_one() {
+    // Q-271: every machine is one of a project. Nothing named, in a
+    // directory that is no project's, is said with what makes one; a file
+    // that is no machine of a project -- a configuration of a single file --
+    // is refused, saying the same.
     let at = std::env::temp_dir().join(format!("atomos-found-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&at);
     std::fs::create_dir_all(&at).expect("a directory");
-    let validated = || {
+    let validated = |arguments: &[&str]| {
         let out = atomos()
             .arg("validate")
+            .args(arguments)
             .current_dir(&at)
             .output()
             .expect("run");
@@ -404,30 +415,29 @@ fn the_one_configuration_in_the_working_directory_is_taken_where_none_is_named()
         said.push_str(&String::from_utf8_lossy(&out.stderr));
         (out.status.success(), said)
     };
-    let (ok, said) = validated();
-    assert!(!ok && said.contains("holds no *.atomos.yaml"), "{said}");
-    assert!(said.contains("atomos init"), "and what makes one: {said}");
-    // A file that only ends the same is none.
-    std::fs::write(at.join(".atomos.yaml"), "name: hidden\n").expect("written");
-    std::fs::write(at.join("notes.yaml"), "name: notes\n").expect("written");
-    assert!(!validated().0);
-    std::fs::write(at.join("gw.atomos.yaml"), "name: gw\n").expect("written");
-    let (ok, said) = validated();
-    assert!(ok && said.contains("gw.atomos.yaml"), "{said}");
-    std::fs::write(at.join("lab.atomos.yaml"), "name: lab\n").expect("written");
-    let (ok, said) = validated();
-    assert!(!ok, "{said}");
+    let (ok, said) = validated(&[]);
     assert!(
-        said.contains("holds 2: gw.atomos.yaml, lab.atomos.yaml -- name the one meant"),
+        !ok && said.contains("holds no atomos.project.yaml"),
         "{said}"
     );
-    // Named, it is that one, whatever else is there.
-    let out = atomos()
-        .args(["validate", "lab.atomos.yaml"])
-        .current_dir(&at)
-        .output()
-        .expect("run");
-    assert!(out.status.success());
+    assert!(said.contains("atomos init"), "and what makes one: {said}");
+    std::fs::write(at.join("gw.atomos.yaml"), "name: gw\n").expect("written");
+    let (ok, said) = validated(&[]);
+    assert!(!ok && said.contains("atomos init"), "{said}");
+    let (ok, said) = validated(&["gw.atomos.yaml"]);
+    assert!(!ok, "{said}");
+    assert!(
+        said.contains("gw.atomos.yaml has no atomos.project.yaml beside it")
+            && said.contains("Q-271")
+            && said.contains("atomos init"),
+        "{said}"
+    );
+    // Nor a machine named by its name.
+    let (ok, said) = validated(&["gw"]);
+    assert!(
+        !ok && said.contains("holds no atomos.project.yaml"),
+        "{said}"
+    );
     let _ = std::fs::remove_dir_all(&at);
 }
 

@@ -858,6 +858,57 @@ fn in_its_project(at: &Path, example: &str) {
     std::fs::copy(&project, at.join(atomos_config::project::FILE)).expect("the project");
 }
 
+/// A configuration written whole -- a fixture, a variant, a test's own --
+/// made the project of one machine it is (Q-271), in `at`: the machine's
+/// file, which a command reads. A fixture keeps a machine whole, as the
+/// tests compose it; booted, it is a machine of a project, as every one is
+/// (`atomos_testkit::project`, which a test of `atomos-modules` holds to
+/// claiming what the file claims).
+fn as_a_project(at: &Path, single: &str) -> PathBuf {
+    let (project, machine) = atomos_testkit::project::split(single);
+    let name = project
+        .lines()
+        .next()
+        .and_then(|line| line.strip_prefix("name: "))
+        .expect("the project's name, its machine's")
+        .to_owned();
+    std::fs::create_dir_all(at).expect("a directory for the project");
+    std::fs::write(at.join(atomos_config::project::FILE), project).expect("the project");
+    let file = at.join(format!("{name}.atomos.yaml"));
+    std::fs::write(&file, machine).expect("the machine");
+    file
+}
+
+/// The machine whose file is `machine`, assembled with the project beside
+/// it as a build assembles it.
+fn assembled(machine: &Path) -> atomos_config::Config {
+    use atomos_config::project;
+    let at = machine.with_file_name(project::FILE);
+    let read = project::read(
+        &at.display().to_string(),
+        &std::fs::read_to_string(&at).expect("the project"),
+    )
+    .expect("the project reads");
+    let file = machine
+        .file_name()
+        .and_then(|name| name.to_str())
+        .unwrap_or_default();
+    let entry = read
+        .machines
+        .iter()
+        .find(|entry| entry.file() == file)
+        .expect("the machine's entry");
+    let path = machine.display().to_string();
+    let own = project::machine(
+        &path,
+        &std::fs::read_to_string(machine).expect("the machine"),
+        entry,
+    )
+    .expect("the machine reads");
+    project::assemble(&read, &at.display().to_string(), entry, own, &path)
+        .expect("the machine assembles")
+}
+
 /// The UUID of the filesystem the virtual machine mounts by its UUID.
 const CACHE_UUID: &str = "0e5c1d2b-9a7f-4e63-8a1b-2c3d4e5f6a7b";
 
@@ -1807,8 +1858,10 @@ fn a_machine_joins_its_wlan_through_an_access_point_the_test_stands_for() {
     // what it claims, and disturbed: a cable pulled on the WLAN's wire is the
     // access point's uplink gone, and the access point is taken off the air.
     let at = workspace("radio");
-    let configuration = at.join("radio.atomos.yaml");
-    std::fs::copy(RADIO_CONFIGURATION, &configuration).expect("the fixture");
+    let configuration = as_a_project(
+        &at,
+        &std::fs::read_to_string(RADIO_CONFIGURATION).expect("the fixture"),
+    );
     let named = configuration.as_os_str();
     atomos_typed(
         &["vault".as_ref(), "init".as_ref(), named],
@@ -2674,12 +2727,7 @@ fn a_machine_to_log_in_to(at: &Path) -> (Machine, u16, PathBuf) {
         .expect("ssh-keygen runs; the effect stage checks that it is installed");
     assert!(made.success(), "no key was made");
     let public = std::fs::read_to_string(at.join("key.pub")).expect("its public half");
-    let configuration = at.join("bounded.atomos.yaml");
-    std::fs::write(
-        &configuration,
-        BOUNDED_CONFIGURATION.replace("{key}", public.trim()),
-    )
-    .expect("a writable configuration");
+    let configuration = as_a_project(at, &BOUNDED_CONFIGURATION.replace("{key}", public.trim()));
     let disk = build_from(at, &configuration.display().to_string());
     let file = at.join("bounded.qcow2");
     std::fs::write(&file, &disk).expect("a writable disk file");
@@ -2878,15 +2926,14 @@ const GATEWAY_WIREGUARD: &str = "  - name: wiki\n    description: The private ne
      warning: pool-without-integrity\n    because: the test's disk is thrown away after it\n";
 
 /// The gateway with its site and its `WireGuard` access, written into `at`
-/// with its vault made as an operator makes it -- its internal CA too -- and
-/// what it says.
-fn gateway_with_wireguard(at: &Path) -> (PathBuf, String) {
+/// as the project of one machine, with its vault made as an operator makes
+/// it -- its internal CA too: the machine's file.
+fn gateway_with_wireguard(at: &Path) -> PathBuf {
     let source =
         std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join(GATEWAY_CONFIGURATION))
             .expect("the fixture")
             + GATEWAY_WIREGUARD;
-    let configuration = at.join("gateway.atomos.yaml");
-    std::fs::write(&configuration, &source).expect("a writable configuration");
+    let configuration = as_a_project(at, &source);
     let named = configuration.as_os_str();
     atomos_typed(
         &["vault".as_ref(), "init".as_ref(), named],
@@ -2902,7 +2949,7 @@ fn gateway_with_wireguard(at: &Path) -> (PathBuf, String) {
         &[PASSPHRASE],
     );
     atomos_typed(&["vault".as_ref(), "ca".as_ref(), named], &[PASSPHRASE]);
-    (configuration, source)
+    configuration
 }
 
 /// What the prober is handed, written into `at`: the gateway's claims, its
@@ -2911,10 +2958,10 @@ fn gateway_with_wireguard(at: &Path) -> (PathBuf, String) {
 /// with.
 fn handed_to_the_prober(
     at: &Path,
-    source: &str,
+    gateway: &Path,
 ) -> (Vec<atomos_config::expectations::Expectation>, [PathBuf; 6]) {
     use atomos_config::expectations::{derive, wire};
-    let config = atomos_config::parse(GATEWAY_CONFIGURATION, source).expect("it parses");
+    let config = assembled(gateway);
     let claims = derive(&config);
     let handed = |name: &str, text: String| {
         let file = at.join(name);
@@ -3038,15 +3085,19 @@ fn a_prober_asks_a_gateway_what_only_its_networks_can_answer() {
     // joins its private network beside the wire: whether the wire answers for
     // the peer is asked there too.
     let gateway_at = workspace("built-gateway");
-    let (configuration, source) = gateway_with_wireguard(&gateway_at);
-    built(
+    let configuration = gateway_with_wireguard(&gateway_at);
+    built_answering(
         &gateway_at,
         &configuration.display().to_string(),
-        true,
-        None,
+        (true, None),
+        &[PASSPHRASE],
     );
     let prober_at = workspace("built-prober");
-    built(&prober_at, PROBER_CONFIGURATION, true, None);
+    let prober = as_a_project(
+        &prober_at,
+        &std::fs::read_to_string(PROBER_CONFIGURATION).expect("the prober's configuration"),
+    );
+    built(&prober_at, &prober.display().to_string(), true, None);
     let (
         claims,
         [
@@ -3057,7 +3108,7 @@ fn a_prober_asks_a_gateway_what_only_its_networks_can_answer() {
             zone_file,
             clock_file,
         ],
-    ) = handed_to_the_prober(&prober_at, &source);
+    ) = handed_to_the_prober(&prober_at, &configuration);
 
     // The prober first, listening on every wire; the gateway connects to it.
     let listening: Vec<String> = (0..GATEWAY_WIRES.len())
@@ -3107,13 +3158,14 @@ fn a_prober_asks_a_gateway_what_only_its_networks_can_answer() {
             slot: Some(*slot),
         })
         .collect();
+    let own = revealed(&gateway_at, "passphrase_gateway");
     let gateway = Machine::boot_disk_credited(
         &firmware,
         tested(&output(&gateway_at, "qcow2"), &started_from(&gateway_at)),
         &gateway_at,
         2048,
         &gateway_cards,
-        &[("atomos.vault", PASSPHRASE)],
+        &[("atomos.vault", own.as_str())],
     );
     let gateway_said = gateway.until(&["TESTD summary"], Duration::from_mins(5));
     let prober_said = prober.until(&["TESTD probed summary"], Duration::from_mins(15));
@@ -3159,8 +3211,7 @@ fn a_signed_image_boots_under_secure_boot_and_one_changed_byte_does_not() {
         }
     }
     std::fs::copy(SNAKEOIL_CERTIFICATE, keys.join("secure-boot-db.crt")).expect("the certificate");
-    let configuration = at.join("signed.atomos.yaml");
-    std::fs::write(&configuration, SIGNED_CONFIGURATION).expect("a writable configuration");
+    let configuration = as_a_project(&at, SIGNED_CONFIGURATION);
     built(&at, &configuration.display().to_string(), false, None);
 
     // The disk as the build wrote it, signed: it starts, and comes up.
@@ -3357,7 +3408,11 @@ fn atomos_test_answers_every_claim_an_image_carries_and_fails_on_an_untrue_one()
     // bindings name, and every claim it carries is answered, by the daemon
     // laid over it or from its networks.
     let at = workspace("atomos-test");
-    built(&at, GATEWAY_CONFIGURATION, false, None);
+    let gateway = as_a_project(
+        &at,
+        &std::fs::read_to_string(GATEWAY_CONFIGURATION).expect("the fixture"),
+    );
+    built(&at, &gateway.display().to_string(), false, None);
     let image = output(&at, "qcow2");
     let before = std::fs::read(&image).expect("the image");
     // Not disturbed: a machine that dials its provider is, with its domain
@@ -3422,12 +3477,9 @@ fn atomos_test_answers_every_claim_an_image_carries_and_fails_on_an_untrue_one()
     // answer on a port it does not. Only the claims the UKI carries change --
     // the machine is the same machine -- so the prober asks the untrue one,
     // and the command fails naming it.
-    let config = atomos_config::parse(
-        GATEWAY_CONFIGURATION,
-        &std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join(GATEWAY_CONFIGURATION))
-            .expect("the fixture is there"),
-    )
-    .expect("it parses");
+    // The claims as the build wrote them: of the machine of the project it
+    // was built from, each said of its file's line.
+    let config = assembled(&gateway);
     let claims =
         atomos_config::expectations::wire::write(&atomos_config::expectations::derive(&config));
     let line = claims
@@ -3471,8 +3523,7 @@ fn a_build_with_test_places_what_ships_and_then_tests_it() {
     // And `atomos test` of the configuration builds the same image and tests
     // it, placing nothing beside the configuration.
     let at = workspace("build-and-test");
-    let configuration = at.join("tested.atomos.yaml");
-    std::fs::write(&configuration, TESTED_CONFIGURATION).expect("a writable configuration");
+    let configuration = as_a_project(&at, TESTED_CONFIGURATION);
     let report = at.join("report.xml");
     let out = atomos_build(&at, &configuration.display().to_string(), None)
         .arg("--test")
@@ -3566,7 +3617,12 @@ fn tested_elsewhere_it_places_nothing(at: &Path, configuration: &Path) {
     let elsewhere = at.join("elsewhere");
     std::fs::create_dir_all(&elsewhere).expect("a directory of its own");
     let moved = elsewhere.join("tested.atomos.yaml");
-    std::fs::copy(configuration, &moved).expect("the configuration");
+    std::fs::copy(configuration, &moved).expect("the machine");
+    std::fs::copy(
+        configuration.with_file_name(atomos_config::project::FILE),
+        elsewhere.join(atomos_config::project::FILE),
+    )
+    .expect("its project");
     let (said, passed) = atomos_test(&moved, at);
     assert!(passed, "the configuration's image did not pass:\n{said}");
     assert!(
@@ -3575,8 +3631,8 @@ fn tested_elsewhere_it_places_nothing(at: &Path, configuration: &Path) {
     );
     assert_eq!(
         names_in(&elsewhere),
-        ["tested.atomos.yaml"],
-        "nothing placed beside it"
+        [atomos_config::project::FILE, "tested.atomos.yaml"],
+        "nothing placed beside the project and its machine"
     );
     // And nothing kept of the run once it passed: the image built for it
     // was in the run's own directory.
@@ -3748,12 +3804,10 @@ fn a_machine_dials_again_when_its_provider_hangs_up_or_its_line_dies() {
     // machine dials again, and each session after the first has the next
     // address, as a provider's do.
     let at = workspace("dials-again");
-    let configuration = at.join("dialing.atomos.yaml");
-    std::fs::write(
-        &configuration,
-        std::fs::read_to_string(DIALING_CONFIGURATION).expect("the fixture"),
-    )
-    .expect("a writable configuration");
+    let configuration = as_a_project(
+        &at,
+        &std::fs::read_to_string(DIALING_CONFIGURATION).expect("the fixture"),
+    );
     let named = configuration.as_os_str();
     atomos_typed(
         &["vault".as_ref(), "init".as_ref(), named],
@@ -3763,7 +3817,15 @@ fn a_machine_dials_again_when_its_provider_hangs_up_or_its_line_dies() {
         &["vault".as_ref(), "set".as_ref(), named, "isp".as_ref()],
         &[PASSPHRASE, "the ISP's password"],
     );
-    let disk = build_from(&at, &configuration.display().to_string());
+    // A machine of a project whose vault its hypervisor opens: built with
+    // the project's passphrase, its own vault opened by its own.
+    let disk = built_answering(
+        &at,
+        &configuration.display().to_string(),
+        (true, None),
+        &[PASSPHRASE],
+    );
+    let own = revealed(&at, "passphrase_dialing");
     let file = at.join("dialing.qcow2");
     std::fs::write(&file, &disk).expect("a writable disk file");
 
@@ -3777,7 +3839,7 @@ fn a_machine_dials_again_when_its_provider_hangs_up_or_its_line_dies() {
             netdev: provider.netdev(),
             ..VAULTED_CARD
         }],
-        &[("atomos.vault", PASSPHRASE)],
+        &[("atomos.vault", own.as_str())],
     );
     let session = |address: &str| format!("IPCP up, the machine at {address}");
     provider_saw(&provider, &session("203.0.113.2"), Duration::from_mins(4));
@@ -3821,13 +3883,11 @@ fn atomos_test_stands_a_provider_in_front_of_a_network_the_image_dials() {
     // prober is the world beyond it. Every claim the machine makes holds,
     // from inside and from beyond its provider.
     let at = workspace("atomos-test-provider");
-    let configuration = at.join("dialing.atomos.yaml");
-    std::fs::write(
-        &configuration,
-        std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join(DIALING_CONFIGURATION))
+    let configuration = as_a_project(
+        &at,
+        &std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join(DIALING_CONFIGURATION))
             .expect("the fixture"),
-    )
-    .expect("a writable configuration");
+    );
     atomos_typed(
         &["vault".as_ref(), "init".as_ref(), configuration.as_os_str()],
         &[PASSPHRASE, PASSPHRASE],
@@ -3957,8 +4017,10 @@ fn a_machine_runs_its_containers_from_the_images_its_build_baked() {
     // site the office reaches through Caddy. Every claim asked, then broken
     // and mended.
     let at = workspace("atomos-test-boxes");
-    let configuration = at.join("boxes.atomos.yaml");
-    std::fs::copy(BOXES_CONFIGURATION, &configuration).expect("the fixture");
+    let configuration = as_a_project(
+        &at,
+        &std::fs::read_to_string(BOXES_CONFIGURATION).expect("the fixture"),
+    );
     let named = configuration.as_os_str();
     atomos_typed(
         &["vault".as_ref(), "init".as_ref(), named],
@@ -4263,8 +4325,7 @@ fn booted(
         .replace(atomos_testkit::variants::CONTAINER_IMAGE, WHOAMI);
     let directory = at.join(name);
     std::fs::create_dir_all(&directory).expect("a directory for the variant");
-    let configuration = directory.join(format!("{name}.atomos.yaml"));
-    std::fs::write(&configuration, &source).expect("a writable configuration");
+    let configuration = as_a_project(&directory, &source);
     let config = atomos_config::parse(&configuration.to_string_lossy(), &source)
         .unwrap_or_else(|error| panic!("{name}: {error}"));
     if config.vault.is_some() {

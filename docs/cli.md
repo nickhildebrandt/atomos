@@ -28,10 +28,15 @@ kept in `atomos.project.keys/<machine>/`, a directory per machine: two
 machines are two identities. `--output` names one machine's files, and is
 refused where several are built.
 
-**The configuration may be left out** wherever a command takes one (Q-222):
-it is then the project's file in the working directory, or else the one
-`*.atomos.yaml` there. None there, or several, is said with what was found,
-and the command asks for a name -- `atomos validate`, `atomos build`, `atomos
+**Every machine is one of a project** (Q-271): a configuration of a single
+file, with no `atomos.project.yaml` beside it, is refused, and the command
+says that `atomos init` makes the project -- the file's `name` then the
+machine's entry, its networks' own fields the project's. Only `atomos test`
+takes a file that is no machine's: an image built already.
+
+**The project may be left out** wherever a command takes one: it is then
+the project in the working directory, and a directory that is no project's
+is said, with what makes one -- `atomos validate`, `atomos build`, `atomos
 test`, `atomos render`, and every `atomos vault` verb, whose entry then
 comes first: `atomos vault set pppoe-isp`.
 

@@ -346,6 +346,14 @@ b. **A single file is a project of one**: a `*.atomos.yaml` alone may carry
 short file `atomos init` writes; b keeps the old single file at the price of
 the rule the rulebook is for.
 
+**Built as a** (round 15): a command given a configuration with no
+`atomos.project.yaml` beside it refuses it, and one given nothing in a
+directory that is no project's says so -- both pointing at `atomos init`;
+`atomos test` alone still takes a file that is no machine's, an image built
+already. The documentation shows machines' files of a project of its own
+([docs/project/](project/atomos.project.yaml)), and the acceptance tests boot
+their fixtures and the schema's variants as the project of one machine each.
+
 ## Q-272 — A machine's way out, in a project
 
 | Field | Content |

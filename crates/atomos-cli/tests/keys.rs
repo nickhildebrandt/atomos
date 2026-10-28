@@ -16,17 +16,24 @@ use common::Workspace;
 use std::path::Path;
 use std::process::Command;
 
-/// A directory of this test's own, with a configuration that asks for a key.
+/// A directory of this test's own, with a project of one machine that asks
+/// for a key.
 fn workspace(name: &str) -> Workspace {
     let at = Workspace::new(&format!("keys-{name}"));
     std::fs::write(
+        at.join("atomos.project.yaml"),
+        "name: office\nsites:\n  - name: berlin\n    timezone: Europe/Berlin\nnetworks:\n  \
+         - name: private\n    range: 192.168.10.0/24\n    vlan: 30\nmachines:\n  - name: gw\n    \
+         instances: one\n",
+    )
+    .expect("a project");
+    std::fs::write(
         at.join("gw.atomos.yaml"),
-        "name: gw\nnetworks:\n  - name: private\n    role: provider\n    vlan: \
-         30\n    address: 192.168.10.1/24\ndns:\n  upstream: [9.9.9.9, \
+        "networks:\n  - name: private\n    role: provider\ndns:\n  upstream: [9.9.9.9, \
          149.112.112.112]\nusers:\n  - name: nick\nssh:\n  reachable_from: \
          [private]\n  users:\n    - name: nick\n      keys: [generate]\n",
     )
-    .expect("a configuration");
+    .expect("a machine");
     at
 }
 
@@ -48,7 +55,7 @@ fn validating_a_configuration_leaves_no_key_behind() {
     let (ok, said) = run(&at, &["validate", "gw.atomos.yaml"]);
     assert!(ok, "{said}");
     assert!(
-        !at.join("gw.atomos.keys").exists(),
+        !at.join("atomos.project.keys").exists(),
         "validate made a key directory: {said}"
     );
     // And it planned the account anyway, rather than refusing a configuration

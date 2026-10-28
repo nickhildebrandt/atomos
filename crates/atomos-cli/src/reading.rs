@@ -69,11 +69,14 @@ pub(crate) enum Secrets {
     NoVault { names: usize, vault: PathBuf },
 }
 
-/// What a command reads: one configuration's file, or one machine of a
-/// project (round 15) -- assembled from the project's file and its own.
+/// What a command reads: one machine of a project (round 15) -- assembled
+/// from the project's file and its own -- or a file that is no machine's.
 #[derive(Debug, Clone)]
 pub(crate) enum Place {
-    /// A configuration in a file of its own.
+    /// A file of its own: an image built already, which `atomos test` boots
+    /// as it is -- or, inside atomos, the configuration it builds the prober
+    /// from. A person's configuration is always a machine of a project
+    /// (Q-271), and one named alone is refused ([`places`]).
     File(PathBuf),
     /// A machine of the project whose file `project` is.
     Machine {
@@ -143,16 +146,16 @@ enum Only {
     DescribedIn(String),
 }
 
-/// What a command was given, or found: a configuration's file, a project --
-/// its file, or its directory -- or a machine of a project, by its file or,
-/// in the project's directory, by its name. Nothing given: the project in the
-/// working directory, every machine of it, or else its one `*.atomos.yaml`
-/// (Q-222).
+/// What a command was given, or found: a project -- its file, or its
+/// directory -- or a machine of a project, by its file or, in the project's
+/// directory, by its name; or an image, which only a test boots. Nothing
+/// given: the project in the working directory, every machine of it.
 ///
 /// # Errors
 ///
-/// Nothing that names a configuration, a project or one of its machines; a
-/// project that does not read.
+/// Nothing that names a project or one of its machines; a configuration
+/// with no project beside it, which no machine is (Q-271); a project that
+/// does not read.
 pub(crate) fn places(named: Option<&Path>) -> Result<Vec<Place>> {
     let project_in = |directory: &Path| {
         let file = directory.join(atomos_config::project::FILE);
@@ -170,6 +173,10 @@ pub(crate) fn places(named: Option<&Path>) -> Result<Vec<Place>> {
         Some(named) if named.file_name() == Some(atomos_config::project::FILE.as_ref()) => {
             (named.to_owned(), Only::Every)
         }
+        // An image built already is booted as it is, whatever is beside it.
+        Some(named) if named.is_file() && !configuration(named)? => {
+            return Ok(vec![Place::File(named.to_owned())]);
+        }
         // A machine's file is read as the project beside it reads it: alone,
         // it has neither a name nor the networks it is on.
         Some(named) if named.exists() || named.components().count() > 1 => {
@@ -178,16 +185,21 @@ pub(crate) fn places(named: Option<&Path>) -> Result<Vec<Place>> {
                 named.file_name().and_then(|file| file.to_str()),
             ) {
                 (Some(project), Some(file)) => (project, Only::DescribedIn(file.to_owned())),
-                _ => return Ok(vec![Place::File(named.to_owned())]),
+                _ => return alone(named).map(|image| vec![image]),
             }
         }
         Some(machine) => match (project_in(Path::new(".")), machine.to_str()) {
             (Some(project), Some(name)) => (project, Only::Called(name.to_owned())),
-            _ => return Ok(vec![Place::File(machine.to_owned())]),
+            _ => anyhow::bail!(
+                "{} is neither a file nor a machine of a project here: the working directory \
+                 holds no {}; `atomos init` makes one",
+                machine.display(),
+                atomos_config::project::FILE
+            ),
         },
         None => match project_in(Path::new(".")) {
             Some(project) => (project, Only::Every),
-            None => return Ok(vec![Place::File(found(None)?)]),
+            None => anyhow::bail!(no_project_here()),
         },
     };
     let display = project.display().to_string();
@@ -228,6 +240,47 @@ pub(crate) fn places(named: Option<&Path>) -> Result<Vec<Place>> {
         ),
         _ => Ok(machines),
     }
+}
+
+/// Whether the file `named` is a configuration -- text -- rather than an
+/// image, by what it begins with.
+fn configuration(named: &Path) -> Result<bool> {
+    let mut start = Vec::with_capacity(crate::testing::LOOKED_AT);
+    std::fs::File::open(named)
+        .and_then(|file| {
+            std::io::Read::read_to_end(
+                &mut std::io::Read::take(file, crate::testing::LOOKED_AT as u64),
+                &mut start,
+            )
+        })
+        .with_context(|| format!("cannot read {}", named.display()))?;
+    Ok(crate::testing::a_configuration(&start))
+}
+
+/// A file named with no project beside it: an image, which a test boots as
+/// it is -- or a configuration, which is refused, as every machine is one of
+/// a project (Q-271).
+fn alone(named: &Path) -> Result<Place> {
+    if configuration(named)? {
+        anyhow::bail!(
+            "{} has no {} beside it, and a configuration is always a machine of a project \
+             (Q-271): `atomos init` there makes the project, and the file its machine's -- \
+             its `name` the machine's entry",
+            named.display(),
+            atomos_config::project::FILE
+        );
+    }
+    Ok(Place::File(named.to_owned()))
+}
+
+/// Said where a command was given nothing and the working directory is no
+/// project's.
+fn no_project_here() -> String {
+    format!(
+        "nothing is named, and the working directory holds no {}: name a project or one of \
+         its machines, or `atomos init` makes one here",
+        atomos_config::project::FILE
+    )
 }
 
 /// One machine of a project, assembled: the project read, every machine's
@@ -617,74 +670,48 @@ pub(crate) fn settings_read(path: &Path) -> Result<atomos_settings::Settings> {
     })
 }
 
-/// The configuration a command reads: `named`, or -- where nothing is named
-/// -- the project's file in the working directory, or else the one
-/// `*.atomos.yaml` there (Q-222). None there, or several, is said with what
-/// was found, and the command asks for a name.
+/// The project a command reads: the project beside what is `named` -- its
+/// directory, or a machine's file in it -- or, where nothing is named, the
+/// one in the working directory. Its file is what the vault and the
+/// instance's keys are kept beside, and what is rendered.
 ///
 /// # Errors
 ///
-/// No configuration named and none or several in the working directory, or
-/// a working directory that cannot be read.
+/// No project there, which no configuration is without (Q-271).
 pub(crate) fn found(named: Option<&Path>) -> Result<PathBuf> {
-    if let Some(named) = named {
-        // A project's directory, or a machine's file in it: the project's
-        // file, which the vault and the instance's keys are kept beside.
-        let directory = if named.is_dir() {
-            named
-        } else {
-            crate::directory_of(named)
-        };
-        let project = directory.join(atomos_config::project::FILE);
-        return Ok(if project.is_file() {
-            project
-        } else {
-            named.to_owned()
-        });
-    }
-    // A project's directory: its file, which its vault is kept beside and
-    // which is rendered.
-    let project = Path::new(atomos_config::project::FILE);
-    if project.is_file() {
+    let Some(named) = named else {
+        let project = Path::new(atomos_config::project::FILE);
+        anyhow::ensure!(project.is_file(), no_project_here());
         return Ok(project.to_owned());
-    }
-    let mut here: Vec<PathBuf> = std::fs::read_dir(".")
-        .context("reading the working directory for its configuration")?
-        .filter_map(Result::ok)
-        .map(|entry| PathBuf::from(entry.file_name()))
-        .filter(|name| {
-            name.to_str().is_some_and(|name| {
-                name.ends_with(".atomos.yaml") && name.len() > ".atomos.yaml".len()
-            })
-        })
-        .collect();
-    here.sort();
-    match &here[..] {
-        [one] => Ok(one.clone()),
-        [] => anyhow::bail!(
-            "no configuration is named, and the working directory holds no *.atomos.yaml: name \
-             one, or `atomos init` makes one here"
-        ),
-        several => anyhow::bail!(
-            "no configuration is named, and the working directory holds {}: {} -- name the one \
-             meant",
-            several.len(),
-            several
-                .iter()
-                .map(|name| name.display().to_string())
-                .collect::<Vec<_>>()
-                .join(", ")
-        ),
-    }
+    };
+    anyhow::ensure!(
+        named.exists(),
+        "no configuration at {}: name a project, its directory or one of its machines' files",
+        named.display()
+    );
+    let directory = if named.is_dir() {
+        named
+    } else {
+        crate::directory_of(named)
+    };
+    let project = directory.join(atomos_config::project::FILE);
+    anyhow::ensure!(
+        project.is_file(),
+        "{} has no {} beside it, and a configuration is always a machine of a project \
+         (Q-271): `atomos init` there makes one",
+        named.display(),
+        atomos_config::project::FILE
+    );
+    Ok(project)
 }
 
-/// The configuration and the words a vault verb was given (Q-222): `wanted`
-/// words after a configuration, or the words alone and the configuration
+/// The project and the words a vault verb was given: `wanted` words after a
+/// project or one of its machines, or the words alone and the project
 /// [`found`] in the working directory.
 ///
 /// # Errors
 ///
-/// No configuration given, and none or several in the working directory.
+/// No project there.
 pub(crate) fn with_words(words: &[String], wanted: usize) -> Result<(PathBuf, &[String])> {
     if words.len() > wanted {
         Ok((found(Some(Path::new(&words[0])))?, &words[1..]))
@@ -788,7 +815,7 @@ pub(crate) fn warn(output: &Output, warning: &Warning) {
 
 #[cfg(test)]
 mod tests {
-    use super::{Place, hand_written};
+    use super::{Place, hand_written, places};
     use std::path::{Path, PathBuf};
 
     #[test]
@@ -816,6 +843,34 @@ mod tests {
         std::fs::write(given.join("ca-root.crt"), "a root").expect("written");
         assert_eq!(machine.root_in(Some(&given)), given);
         let _ = std::fs::remove_dir_all(&given);
+    }
+
+    #[test]
+    fn an_image_is_one_whatever_is_beside_it_and_a_configuration_never_alone() {
+        let at = std::env::temp_dir().join(format!("atomos-places-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&at);
+        std::fs::create_dir_all(&at).expect("a directory");
+        let image = at.join("image.qcow2");
+        std::fs::write(&image, b"QFI\xfb\0\0\0\x03").expect("an image");
+        let single = at.join("gw.atomos.yaml");
+        std::fs::write(&single, "name: gw\n").expect("a configuration");
+        let alone = places(Some(&image)).expect("an image alone");
+        assert!(matches!(alone.as_slice(), [Place::File(file)] if *file == image));
+        let refused = places(Some(&single)).map_err(|error| error.to_string());
+        assert!(
+            refused.as_ref().is_err_and(|error| error.contains("Q-271")),
+            "{refused:?}"
+        );
+        // Beside a project, the image is still an image.
+        std::fs::write(
+            at.join(atomos_config::project::FILE),
+            "name: x\nsites:\n  - name: here\n    timezone: UTC\nmachines:\n  - name: gw\n    \
+             instances: one\n",
+        )
+        .expect("a project");
+        let beside = places(Some(&image)).expect("an image beside a project");
+        assert!(matches!(beside.as_slice(), [Place::File(file)] if *file == image));
+        let _ = std::fs::remove_dir_all(&at);
     }
 
     #[test]

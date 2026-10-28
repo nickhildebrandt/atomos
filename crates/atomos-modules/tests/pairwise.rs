@@ -10,6 +10,7 @@
 mod base;
 
 use std::fmt::Write as _;
+use std::path::Path;
 
 use atomos_testkit::variants;
 
@@ -183,6 +184,96 @@ fn every_variant_builds() {
         wrong.join("\n\n")
     );
     base::golden_text("the pairwise variants", "pairwise/outcomes", &golden);
+}
+
+/// What a configuration claims, by what each claim asks and how it is
+/// broken -- not where it was written, which a project's two files say
+/// apart. But for what only a machine of a project claims: a vault of its
+/// own, which holds what its configuration names and nothing else.
+fn claimed(config: &atomos_config::Config) -> Vec<String> {
+    let mut claims: Vec<String> = atomos_config::expectations::derive(config)
+        .into_iter()
+        .filter(|claim| claim.id != "vault:holds_only")
+        .map(|claim| {
+            format!(
+                "{} {:?} {:?} {:?}",
+                claim.id, claim.level, claim.check, claim.breaker
+            )
+        })
+        .collect();
+    claims.sort();
+    claims
+}
+
+#[test]
+fn every_variant_is_the_machine_of_the_project_it_splits_into() {
+    // A command reads a machine of a project alone (Q-271): the acceptance
+    // tests boot each variant, and each fixture, as the project of one
+    // machine `atomos_testkit::project` makes of it. That project is the
+    // same machine: it claims what the file claims, every claim asked alike.
+    use atomos_config::project;
+    let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("../atomos-cli/tests/fixtures");
+    let mut sources: Vec<(String, String)> = variants::rows()
+        .into_iter()
+        .map(|variant| (variant.levels.clone(), variant.source))
+        .collect();
+    for fixture in ["boxes", "dialing", "gateway", "radio"] {
+        let path = fixtures.join(format!("{fixture}.atomos.yaml"));
+        if let Ok(source) = std::fs::read_to_string(&path) {
+            sources.push((fixture.to_owned(), source));
+        }
+    }
+    let mut wrong = Vec::new();
+    for (named, source) in &sources {
+        // A machine's name is its host name in a project: a file whose host
+        // name is another than its name is read under the host name.
+        let hostname = source
+            .lines()
+            .find_map(|line| line.strip_prefix("  hostname: "));
+        let source = match hostname {
+            Some(hostname) => source
+                .lines()
+                .map(|line| {
+                    if line.starts_with("name: ") {
+                        format!("name: {hostname}")
+                    } else {
+                        line.to_owned()
+                    }
+                })
+                .collect::<Vec<_>>()
+                .join("\n"),
+            None => source.clone(),
+        };
+        let source = &source;
+        let Ok(single) = atomos_config::parse("single.yaml", source) else {
+            continue;
+        };
+        let (written, file) = atomos_testkit::project::split(source);
+        let assembled = project::read(project::FILE, &written).and_then(|read| {
+            let entry = &read.machines[0];
+            let machine = project::machine("machine.atomos.yaml", &file, entry)?;
+            project::assemble(&read, project::FILE, entry, machine, "machine.atomos.yaml")
+        });
+        match assembled {
+            Ok(assembled) if claimed(&assembled) == claimed(&single) => {}
+            Ok(assembled) => {
+                let (theirs, ours) = (claimed(&assembled), claimed(&single));
+                let only = |a: &[String], b: &[String]| -> Vec<String> {
+                    a.iter()
+                        .filter(|claim| !b.contains(claim))
+                        .cloned()
+                        .collect()
+                };
+                wrong.push(format!(
+                    "{named}: the project claims\n  {}\nand the file\n  {}\n{written}{file}",
+                    only(&theirs, &ours).join("\n  "),
+                    only(&ours, &theirs).join("\n  ")
+                ));
+            }
+            Err(error) => wrong.push(format!("{named}: {error}\n{written}{file}")),
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n\n"));
 }
 
 #[test]
