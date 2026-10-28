@@ -1,7 +1,10 @@
 # 0001 — Argon2 parameters for the vault
 
 **Date:** 2026-09-20
-**Status:** accepted; since 2026-10-19 derived by OpenSSL
+**Status:** accepted; `m` lowered to 128 MiB on 2026-10-28 by the owner's
+answer to Q-245, as this decision provides for a machine that cannot afford
+the gibibyte ([measurement 0071](../measurements/0071-the-vault-at-128-mib.md));
+since 2026-10-19 derived by OpenSSL
 ([0040](0040-openssl-everywhere.md)), which takes 1.40 s at the default rather
 than about a second: the parameters stay, since lowering `m` weakens the
 derivation and §4 changes a strength only by a decision
@@ -32,7 +35,7 @@ rather than compiled in.
 | Lanes `p` | 4 |
 | Salt | 128 bit, system CSPRNG, unique per vault |
 | Tag | 256 bit |
-| Memory `m` | 1 GiB target, subject to calibration |
+| Memory `m` | 128 MiB (Q-245); 1 GiB until 2026-10-28 |
 | Passes `t` | 3 |
 
 ### The parameters live in the vault header
@@ -67,6 +70,13 @@ supported machine cannot afford 1 GiB with headroom, the default drops to what
 it can afford, down to the floor above — and **the reason is recorded**, so that
 the number is not later mistaken for an arbitrary choice and quietly "fixed".
 
+*The reason, recorded (Q-245):* a machine of 1 GiB could not open a vault made
+at the gibibyte — at boot the kernel, out of memory, killed the keyring, and the
+machine stopped; every acceptance test had run with 2 GiB, so nothing had shown
+it. The default is 128 MiB since, twice the floor, about a fifth of a second
+([measurement 0071](../measurements/0071-the-vault-at-128-mib.md)). A vault made
+before keeps its gibibyte: the header says it, and the ceiling still allows it.
+
 ### Test parameters
 
 Fast, insecure parameters exist only behind `#[cfg(test)]` and must be
@@ -88,7 +98,9 @@ nothing a release build could reach.
 
 ## Consequences
 
-- Unlock takes about a second. That is deliberate and is not a bug report.
+- Unlock takes about a fifth of a second at 128 MiB, and a vault made at the
+  gibibyte before Q-245 about a second and a half. That is deliberate and is not
+  a bug report.
 - A vault written by a future version with higher parameters is readable by this
   version, provided the parameters clear the floor — the header carries them.
 - Raising the default is a one-line change plus a measurement document; it does

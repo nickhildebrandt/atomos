@@ -1318,11 +1318,10 @@ vault:
 
 The credential holds the **passphrase**, never the master key: a second secret
 that opened the vault for good, and a command to print it, would be two more
-things to keep. The price is the key derivation at every boot — about a second
-and about 1 GiB of memory (decision 0001), memory-hard on purpose against trying
-passphrases, and free again a second later. The summary says which way, and for
-`hypervisor` says so by name with that memory, so that a virtual machine of less
-than about 1.5 GiB is not built unawares.
+things to keep. The price is the key derivation at every boot — 128 MiB of
+memory for about a fifth of a second (decision 0001, Q-245), memory-hard on
+purpose against trying passphrases, and free again at once. The summary says
+which way, and for `hypervisor` says so by name with that memory.
 
 A `vault` block with nothing to open it for is refused like any field that does
 nothing: a secret referenced, or a host key to keep — SSH on a machine with a

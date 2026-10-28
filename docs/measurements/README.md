@@ -95,3 +95,4 @@ committed because of its size, say precisely how to regenerate it.
 | [0068](0068-the-round-a-breaking-boot-asked-again.md) | The merge tier went past its hour again, by seconds: where does the test that answers, breaks and tampers with the gateway's image spend its twenty minutes? |
 | [0069](0069-one-prober-for-every-test.md) | Every acceptance test builds the same prober from nothing: what does each give back when it finds it built? |
 | [0070](0070-the-slowest-first-by-the-runs-that-passed.md) | The merge tier passed every test and went ten minutes past its hour: why did the stage that runs them four at a time take so much longer than its tests? |
+| [0071](0071-the-vault-at-128-mib.md) | Argon2 drops to 128 MiB for a vault made today (Q-245): what does a derivation cost now? |

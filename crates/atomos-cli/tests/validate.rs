@@ -392,7 +392,7 @@ networks:
     let _ = std::fs::remove_dir_all(&at);
     assert!(out.status.success(), "{said}");
     assert!(said.contains("opened by the hypervisor"), "{said}");
-    assert!(said.contains("1 GiB"), "{said}");
+    assert!(said.contains("128 MiB"), "{said}");
 }
 
 #[test]

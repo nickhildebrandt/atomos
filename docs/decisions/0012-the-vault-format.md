@@ -122,7 +122,8 @@ a format that does not exist.
 
 One derivation, [measured](../measurements/0008-the-vault-derivation-cost.md):
 **1.10 s** at the shipped `m` = 1 GiB in a release build, which is decision
-0001's budget almost exactly. The lanes are computed in sequence rather than in
+0001's budget almost exactly -- and since Q-245, at 128 MiB, 0.17 to 0.20 s
+([measurement 0071](../measurements/0071-the-vault-at-128-mib.md)). The lanes are computed in sequence rather than in
 parallel — `argon2`'s `parallel` feature pulls a thread pool into a crate that
 has to stay small and into an unlock that happens during early boot, and `p` is
 a parameter about the attacker rather than about us.

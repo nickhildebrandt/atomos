@@ -13,7 +13,7 @@
 //!
 //! ```text
 //! atomos vault
-//! $argon2id$v=19$m=1048576,t=3,p=4$c29tZSBzYWx0
+//! $argon2id$v=19$m=131072,t=3,p=4$c29tZSBzYWx0
 //! IhVn…                       <- the master key, wrapped
 //! wlan_office\t3sT…           <- one line per entry: name, tab, sealed value
 //! sealed 8kQw…                <- every line above, sealed with the master key
@@ -84,20 +84,22 @@ impl Cost {
 
     /// What a vault made today is made with.
     ///
-    /// A gibibyte, which lands the derivation at about a second on the class
-    /// of machine this project builds for — the budget decision 0001 sets, with
-    /// `m` as the knob and `t` left alone.
+    /// 128 MiB (Q-245): the gibibyte decision 0001 started with left a
+    /// machine of a gibibyte unable to open its own vault at boot -- the
+    /// kernel killed the keyring -- and decision 0001 drops the memory to
+    /// what the smallest machine can afford, above its floor. `t` left
+    /// alone. A vault keeps the cost it was made with.
     pub const DEFAULT: Self = Self {
-        m_cost: 1_048_576,
+        m_cost: 131_072,
         t_cost: 3,
         p_cost: 4,
     };
 
-    /// The most a derivation may ask for: four times the default's memory,
-    /// ten times its passes, sixteen times its lanes. A header is read before
-    /// anything it guards can be checked, and one asking for more than any
-    /// vault this project writes is damage, or somebody's attempt to hold the
-    /// command for hours.
+    /// The most a derivation may ask for: four times the gibibyte vaults were
+    /// made with until Q-245, ten times the default's passes, sixteen times
+    /// its lanes. A header is read before anything it guards can be checked,
+    /// and one asking for more than any vault this project wrote is damage,
+    /// or somebody's attempt to hold the command for hours.
     pub const CEILING: Self = Self {
         m_cost: 4_194_304,
         t_cost: 30,

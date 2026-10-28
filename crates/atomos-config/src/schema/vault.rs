@@ -109,8 +109,7 @@ impl Unlock {
             Self::Hypervisor => {
                 "opened by the hypervisor, from its credential atomos.vault, which holds the \
                  passphrase -- whoever controls the hypervisor can open it; deriving the key \
-                 takes about 1 GiB of memory for about a second at every boot, so a virtual \
-                 machine of less than about 1.5 GiB cannot open it"
+                 takes 128 MiB of memory at every boot, as a vault made today is made"
             }
         }
     }
