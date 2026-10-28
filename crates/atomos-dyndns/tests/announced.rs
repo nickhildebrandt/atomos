@@ -7,7 +7,9 @@
 //! address the kernel announces is kept -- no sooner than a minute after the
 //! last update, as the address it is then -- once, however many changes and
 //! announcements come within that minute, a flood among them that neither
-//! stops the program nor is kept.
+//! stops the program nor is kept. The provider is asked over HTTPS, as the
+//! program asks no other way: its certificate, for 127.0.0.1, is the one the
+//! program is told to trust (`SSL_CERT_FILE`, which OpenSSL reads).
 //!
 //! `/etc/atomos/dyndns` is where the program reads its settings, so `/etc`
 //! is laid over with a directory that holds them, inside the namespace alone.
@@ -28,7 +30,7 @@ ip link set lo up
 ip link add uplink type dummy
 ip link set uplink up
 ip addr add 203.0.113.7/24 dev uplink
-python3 "$at/provider.py" 2> "$at/asked" &
+python3 "$at/provider.py" "$at/provider.crt" "$at/provider.key" 2> "$at/asked" &
 provider=$!
 until grep -q listening "$at/asked"; do sleep 0.1; done
 CREDENTIALS_DIRECTORY="$at/credentials" "$PROGRAM" 2> "$at/said" &
@@ -59,8 +61,9 @@ kill -0 $program && echo alive > "$at/alive"
 kill $program $provider
 "#;
 
-/// A provider that answers `good` to every update, and writes each one down.
-const PROVIDER: &str = r#"import http.server, sys
+/// A provider that answers `good` to every update, and writes each one down,
+/// over TLS with the certificate made for it.
+const PROVIDER: &str = r#"import http.server, ssl, sys
 class Provider(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
         body = b"good\n"
@@ -73,6 +76,9 @@ class Provider(http.server.BaseHTTPRequestHandler):
     def log_message(self, *_):
         pass
 server = http.server.HTTPServer(("127.0.0.1", 8053), Provider)
+context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+context.load_cert_chain(sys.argv[1], sys.argv[2])
+server.socket = context.wrap_socket(server.socket, server_side=True)
 sys.stderr.write("listening\n")
 sys.stderr.flush()
 server.serve_forever()
@@ -83,7 +89,7 @@ fn read(at: &Path, name: &str) -> String {
 }
 
 #[test]
-#[ignore = "an oracle: needs unshare, ip and python3, and the mechanism stage runs it"]
+#[ignore = "an oracle: needs unshare, ip, python3 and openssl, and the mechanism stage runs it"]
 fn namespace_changes_within_a_minute_are_kept_once_when_it_is_over() {
     let at = Path::new(env!("CARGO_TARGET_TMPDIR"))
         .join(format!("atomos-dyndns-announced-{}", std::process::id()));
@@ -93,7 +99,7 @@ fn namespace_changes_within_a_minute_are_kept_once_when_it_is_over() {
     }
     std::fs::write(
         at.join("upper/atomos/dyndns"),
-        "protocol dyndns2\nserver http://127.0.0.1:8053/nic/update\nusername office\n\
+        "protocol dyndns2\nserver https://127.0.0.1:8053/nic/update\nusername office\n\
          domain office.example.com\ninterface uplink\n",
     )
     .expect("the settings");
@@ -103,6 +109,29 @@ fn namespace_changes_within_a_minute_are_kept_once_when_it_is_over() {
     )
     .expect("the credential");
     std::fs::write(at.join("provider.py"), PROVIDER).expect("the provider");
+    // The provider's certificate, for its address, which the program trusts.
+    let made = Command::new("openssl")
+        .args([
+            "req",
+            "-x509",
+            "-newkey",
+            "ec",
+            "-pkeyopt",
+            "ec_paramgen_curve:P-256",
+        ])
+        .args(["-nodes", "-days", "2", "-subj", "/CN=127.0.0.1"])
+        .args(["-addext", "subjectAltName=IP:127.0.0.1"])
+        .arg("-keyout")
+        .arg(at.join("provider.key"))
+        .arg("-out")
+        .arg(at.join("provider.crt"))
+        .output()
+        .expect("openssl runs");
+    assert!(
+        made.status.success(),
+        "{}",
+        String::from_utf8_lossy(&made.stderr)
+    );
     std::fs::write(at.join("run.sh"), SCRIPT).expect("the script");
 
     // A process namespace of its own as well: whatever the script started
@@ -124,6 +153,7 @@ fn namespace_changes_within_a_minute_are_kept_once_when_it_is_over() {
         .arg(at.join("run.sh"))
         .arg(&at)
         .env("PROGRAM", env!("CARGO_BIN_EXE_atomos-dyndns"))
+        .env("SSL_CERT_FILE", at.join("provider.crt"))
         .output()
         .expect("unshare runs");
     let said = read(&at, "said");

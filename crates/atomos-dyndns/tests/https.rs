@@ -4,7 +4,8 @@
 //! for the public address -- asked of a server on the loopback that answers
 //! as a provider does: what the request carries, and what each answer
 //! makes of it. Plain HTTP here, which the configuration check refuses for
-//! a real provider; the TLS is ureq's, on the machine's trust store.
+//! a real provider and the program's own client too; its TLS is
+//! `atomos-https`'s, on the machine's trust store, tested there.
 
 use std::io::{Read as _, Write as _};
 use std::net::{Ipv4Addr, TcpListener};

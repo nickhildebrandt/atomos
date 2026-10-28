@@ -2,12 +2,15 @@
 
 //! Talking to a registry.
 //!
-//! The one place with network load (§14): the only part of atomos that
-//! downloads anything. (`validate` also knocks once on each resolver the
-//! configuration names, to say which do not answer; that is a question, not a
-//! download.) Everything above it — naming an image, reading what came back,
-//! checking a blob against its digest — is pure and tested without a network.
-//! What is left here is the conversation itself.
+//! The one place with network load on the build machine (§14): this crate
+//! downloads what a build fetches, images here and Debian's archive in
+//! `archive` -- every download atomos makes is listed in
+//! [docs/downloads.md](../../../docs/downloads.md). (`validate` also knocks
+//! once on each resolver the configuration names, to say which do not
+//! answer; that is a question, not a download.) Everything above it — naming
+//! an image, reading what came back, checking a blob against its digest — is
+//! pure and tested without a network. What is left here is the conversation
+//! itself.
 //!
 //! ## The conversation
 //!
@@ -97,8 +100,25 @@ pub(crate) fn body_budget(limit: u64) -> Duration {
 ///
 /// And each host is looked up once, for as long as the client lasts
 /// ([`Remembering`]).
+///
+/// HTTPS alone, a redirect and the address a registry names for its tokens
+/// included: what a registry answers is held to its digest, but a token sent
+/// in the clear is a token anybody on the way may use.
 pub(crate) fn agent() -> ureq::Agent {
+    configured(true)
+}
+
+/// [`agent`], for Debian's archive, asked over plain HTTP as apt asks it:
+/// every byte of it is held to a hash a release file names, whose signature
+/// is checked, and none is a secret.
+pub(crate) fn archive_agent() -> ureq::Agent {
+    configured(false)
+}
+
+/// The client, asking over HTTPS alone where `https_only` says so.
+fn configured(https_only: bool) -> ureq::Agent {
     let config = ureq::Agent::config_builder()
+        .https_only(https_only)
         .timeout_resolve(Some(RESOLVE))
         .timeout_connect(Some(CONNECT))
         .timeout_send_request(Some(CONNECT))
@@ -691,7 +711,29 @@ mod tests {
 
     use std::time::Duration;
 
-    use super::{Error, body_budget, detail_of, failure};
+    use super::{Error, agent, archive_agent, body_budget, detail_of, failure};
+
+    #[test]
+    fn a_registry_is_asked_over_https_alone_and_the_archive_over_http_too() {
+        // Refused before anything is sent: no connection is made at all.
+        let refused = agent()
+            .get("http://127.0.0.1:9/v2/")
+            .call()
+            .expect_err("plain HTTP");
+        assert!(
+            matches!(refused, ureq::Error::RequireHttpsOnly(_)),
+            "{refused}"
+        );
+        // The archive's is let out over HTTP, and finds nobody there.
+        let unanswered = archive_agent()
+            .get("http://127.0.0.1:9/debian/dists/stable/InRelease")
+            .call()
+            .expect_err("nobody listens");
+        assert!(
+            !matches!(unanswered, ureq::Error::RequireHttpsOnly(_)),
+            "{unanswered}"
+        );
+    }
 
     #[test]
     fn what_a_registry_says_reaches_the_terminal_as_text() {

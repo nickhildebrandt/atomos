@@ -10,7 +10,7 @@
 
 use std::time::Instant;
 
-use crate::client::{ANSWER, CONNECT, RESOLVE, agent, body_budget};
+use crate::client::{ANSWER, CONNECT, RESOLVE, archive_agent, body_budget};
 
 /// Why a file could not be fetched.
 #[derive(Debug, thiserror::Error)]
@@ -43,7 +43,9 @@ pub struct Archive {
 
 impl Default for Archive {
     fn default() -> Self {
-        Self { agent: agent() }
+        Self {
+            agent: archive_agent(),
+        }
     }
 }
 
@@ -66,7 +68,7 @@ impl Archive {
 /// that does not exist -- and [`Error::Unfetched`] for no answer, a slow one,
 /// or one longer than `limit`.
 pub fn fetch(url: &str, limit: u64) -> Result<Vec<u8>, Error> {
-    fetched(&agent(), url, limit)
+    fetched(&archive_agent(), url, limit)
 }
 
 fn fetched(agent: &ureq::Agent, url: &str, limit: u64) -> Result<Vec<u8>, Error> {

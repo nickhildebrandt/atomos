@@ -239,11 +239,14 @@ fn secret() -> Result<String, String> {
         .map_err(|error| format!("reading the credential {}: {error}", path.display()))
 }
 
-/// An HTTP client with the machine's own trust store, over OpenSSL (Q-237).
+/// An HTTP client with the machine's own trust store, over OpenSSL (Q-237),
+/// and over HTTPS alone: a provider that redirects to plain HTTP would be
+/// handed the account's password in the clear.
 fn agent() -> ureq::Agent {
     atomos_https::agent(
         ureq::Agent::config_builder()
             .timeout_global(Some(PATIENCE))
+            .https_only(true)
             .build(),
     )
 }
