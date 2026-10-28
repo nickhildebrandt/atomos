@@ -24,6 +24,7 @@ const PROGRAMS: &[(&str, &str)] = &[
     ("chronyc", "chrony"),
     ("dig", "bind9-dnsutils"),
     ("dpkg-query", "dpkg"),
+    ("env", "coreutils"),
     ("find", "findutils"),
     ("findmnt", "util-linux"),
     ("getent", "libc-bin"),

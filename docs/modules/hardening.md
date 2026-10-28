@@ -80,6 +80,7 @@ ask the running kernel about word by word. After the writable layer's share
 | `iommu.passthrough=0`, `iommu.strict=1` | What a device reads and writes goes through the IOMMU, and a mapping taken back is gone at once rather than at the next batch. The first is Debian's default | both |
 | `proc_mem.force_override=never` | Nothing writes through `/proc/<pid>/mem` to what a process mapped read-only — a debugger's privilege, and a way past a process's protection of its own code. Debian's kernel lets root do it | yes |
 | `kfence.sample_interval=100` | A sample of the kernel's allocations watched for a write past their end and a use after they were freed, cheaply enough for a machine in use | yes |
+| `ia32_emulation=0` | No 32-bit program runs, and no 32-bit system call is taken: a second way into the kernel that nothing an image ships uses. A container's image of 32-bit programs does not run either (Q-267) | yes |
 
 Five of them are Debian's defaults already, and written out as the writable
 layer's share is: a value somebody can read in the image they hold is worth
@@ -199,15 +200,15 @@ Not taken, each with its reason:
   debugger when it needs one.
 - **`pti=on`**: page tables isolated on a processor the kernel knows Meltdown
   does not reach, which doubled what a system call costs in 0063; on one it
-  does reach, the kernel isolates them itself. The owner's to decide (Q-267).
+  does reach, the kernel isolates them itself. Not taken (Q-267).
 - **`nosmt`, `mitigations=auto,nosmt`**: half of every processor's threads
-  switched off against attacks between two programs sharing a core. The
-  owner's to decide (Q-267).
-- **`ia32_emulation=0`**: no 32-bit program runs at all, which a container's
-  image may still be. The owner's to decide (Q-267).
+  switched off against attacks between two programs sharing a core. Not
+  taken (Q-267).
 - **`kernel.oops_limit=1`, `kernel.warn_limit=1`**: the machine stops at the
   kernel's first oops or warning, rather than running on with a kernel that
-  may be under attack — or only buggy. The owner's to decide (Q-267).
+  may be under attack — or only buggy. Not taken (Q-267): each of the three
+  costs speed, threads or a machine that keeps running, for good, and atomos
+  does not reach that deep.
 - **`slub_debug=FZ`, `page_poison=1`**: the second is what wiped freed pages
   before `init_on_free`, which does it; the first checks every one of the
   kernel's objects on every free, what `kfence` samples cheaply instead.
@@ -233,6 +234,7 @@ Not taken, each with its reason:
 | `hardening:kernel/vsyscall` | L3 | A process's map, `cat /proc/self/maps`, has no `[vsyscall]` | No page of code at a fixed address |
 | `hardening:kernel/iommu_translated`, `kernel/iommu_strict` | L2 | This boot's kernel log says `Default domain type: Translated` and `TLB invalidation policy: strict mode` | Devices go through the IOMMU, and what is taken back from them is gone at once |
 | `hardening:kernel/proc_mem` | L3 | `dd` writes one byte through its shell's `/proc/$$/mem` into the first page the shell mapped read-only, and says `Input/output error` | A forced write is refused — which Debian's own kernel lets through |
+| `hardening:kernel/ia32` | L3 | A static 32-bit program of 93 bytes that only exits, written to a filesystem of the claim's own -- every one the machine writes to is `noexec` -- and started by `bash`, which says `Exec format error` | The kernel refuses a 32-bit program. `bash` rather than a shell that would run the refused file as a script, in the C locale, so that the words are the same on every machine |
 | `hardening:kernel/kfence` | L2 | `/sys/module/kfence/parameters/sample_interval` is `100` | KFENCE samples. The one word a running machine can change, so the one with a breaker: sampling stopped, and started again |
 | `hardening:blocked/protocols`, `/firewire`, `/filesystems`, `/test_drivers` | L2 | `modprobe --dry-run --verbose` for `dccp`, `firewire-core`, `hfsplus`, `vivid` says `install /bin/false` | Each category is closed. One module per category, because the claim is about the category; the oracle below checks every name |
 | `hardening:blocked/not_squashfs` | L2 | `modprobe --showconfig` works and has no `install` or `blacklist` line for `squashfs`. Not a dry run: for a loaded module — and the root filesystem is a squashfs — that prints nothing whatever is configured | The image stays mountable |

@@ -135,7 +135,20 @@ pub const KERNEL_COMMAND_LINE: &[&str] = &[
     // A sample of allocations watched for a write past their end and a use
     // after they were freed, cheaply enough for a machine in use.
     "kfence.sample_interval=100",
+    // No 32-bit program runs, nor any 32-bit system call (Q-267): a second
+    // way into the kernel nothing an atomos image ships uses -- in a
+    // container a 32-bit program is refused as it is outside one.
+    "ia32_emulation=0",
 ];
+
+/// A program of the 32-bit x86 kind as small as one is -- its header, one
+/// segment, and `exit(0)` through `int 0x80` -- as `printf` writes it: what
+/// the kernel refuses to start where `ia32_emulation=0` holds.
+const A_32_BIT_PROGRAM: &str = "\\177\\105\\114\\106\\001\\001\\001\\000\\000\\000\\000\\000\\000\\000\\000\\000\
+\\002\\000\\003\\000\\001\\000\\000\\000\\124\\200\\004\\010\\064\\000\\000\\000\\000\\000\\000\\000\
+\\000\\000\\000\\000\\064\\000\\040\\000\\001\\000\\000\\000\\000\\000\\000\\000\\001\\000\\000\\000\
+\\000\\000\\000\\000\\000\\200\\004\\010\\000\\200\\004\\010\\135\\000\\000\\000\\135\\000\\000\\000\
+\\005\\000\\000\\000\\000\\020\\000\\000\\270\\001\\000\\000\\000\\061\\333\\315\\200";
 
 /// The most `systemd-analyze security` may score the resolver at, in tenths:
 /// what the drop-in this project lays over Debian's dnsmasq unit has to keep
@@ -801,6 +814,7 @@ fn command_line() -> Vec<Expectation> {
             },
         ),
     ];
+    out.push(ia32());
     // The one a running machine can change: sampling stopped, and started
     // again.
     let interval = "/sys/module/kfence/parameters/sample_interval";
@@ -812,6 +826,39 @@ fn command_line() -> Vec<Expectation> {
         ..claim("kfence", Level::Two, reports(interval, KFENCE_INTERVAL))
     });
     out
+}
+
+/// That the kernel runs no 32-bit program (`ia32_emulation=0`, Q-267): one,
+/// written to a filesystem of the claim's own -- every one the machine has
+/// to write to is `noexec` -- and started by bash, which says the kernel's
+/// refusal as it is rather than run the file as a script, in a language
+/// every machine reads the same.
+fn ia32() -> Expectation {
+    Expectation {
+        breaker: Breaker::Unbreakable(
+            "a word of the kernel's command line, read once as it boots: only another boot \
+             changes it",
+        ),
+        id: "hardening:kernel/ia32".to_owned(),
+        level: Level::Three,
+        origin: Origin::defaulted("hardening"),
+        check: Check::CommandOutputContains {
+            argv: [
+                "env",
+                "LC_ALL=C",
+                "unshare",
+                "--mount",
+                "bash",
+                "-c",
+                "exec 2>&1; mount -t tmpfs -o size=1m,mode=0700 atomos-ia32 /mnt || exit; \
+                 printf \"$0\" > /mnt/i386 && chmod 700 /mnt/i386 && /mnt/i386; echo \"exit $?\"",
+                A_32_BIT_PROGRAM,
+            ]
+            .map(str::to_owned)
+            .to_vec(),
+            needle: "Exec format error".to_owned(),
+        },
+    }
 }
 
 /// How often KFENCE samples an allocation, in milliseconds: the word of
@@ -826,4 +873,28 @@ fn modprobe(module: &str) -> Vec<String> {
         "--verbose".to_owned(),
         module.to_owned(),
     ]
+}
+
+#[cfg(test)]
+mod tests {
+    use super::A_32_BIT_PROGRAM;
+
+    #[test]
+    fn the_32_bit_program_is_an_i386_executable_that_only_exits() {
+        // As `printf` reads the octal escapes.
+        let mut bytes = Vec::new();
+        let mut rest = A_32_BIT_PROGRAM;
+        while let Some(escaped) = rest.strip_prefix('\\') {
+            let (digits, after) = escaped.split_at(3);
+            bytes.push(u8::from_str_radix(digits, 8).expect("an octal byte"));
+            rest = after;
+        }
+        assert!(rest.is_empty(), "{rest}");
+        assert_eq!(bytes.len(), 93);
+        assert_eq!(&bytes[..4], b"\x7fELF");
+        // 32-bit, little-endian, an executable for the i386.
+        assert_eq!((bytes[4], bytes[5], bytes[16], bytes[18]), (1, 1, 2, 3));
+        // mov eax, 1; xor ebx, ebx; int 0x80: exit(0).
+        assert_eq!(&bytes[84..], &[0xb8, 1, 0, 0, 0, 0x31, 0xdb, 0xcd, 0x80]);
+    }
 }

@@ -280,7 +280,7 @@ the number meaningful, because code comments and documents refer to them.
 | Q-264 | a, certificate only: PostgreSQL's `cert` from the internal CA; over a network only encrypted and with a certificate. Answered 2026-10-25 — [decided](planning/decided.md#answers) |
 | Q-265 | c: the writable layer, every pool and each bounded service area. Answered 2026-10-25 — [decided](planning/decided.md#answers) |
 | Q-266 | b and c combined, an hour at most: short periods on `icount` time, nightly. Answered 2026-10-25 — [decided](planning/decided.md#answers) |
-| Q-267 | Only `ia32_emulation=0`; rule 3.4 follows. Answered 2026-10-25 — [decided](planning/decided.md#answers) |
+| Q-267 | Only `ia32_emulation=0`; rule 3.4 follows. Answered 2026-10-25 — [decided](planning/decided.md#answers). **Built**: on every image's command line, and claimed by a 32-bit program the running kernel refuses ([hardening](modules/hardening.md)) |
 | Q-268 | b: unreachable resolvers refused; a machine with no way out answers its own names and refuses the rest at once; an offline variant. Answered 2026-10-25 — [decided](planning/decided.md#answers) |
 | Q-269 | No fixed limits: run times as statistics per measuring machine, real outliers fail. Answered 2026-10-25 — [decided](planning/decided.md#answers) |
 

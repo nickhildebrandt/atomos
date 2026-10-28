@@ -2930,6 +2930,7 @@ fn every_word_that_hardens_the_kernel_is_asked_of_the_running_kernel() {
             "iommu.strict=1" => "hardening:kernel/iommu_strict",
             "proc_mem.force_override=never" => "hardening:kernel/proc_mem",
             "kfence.sample_interval=100" => "hardening:kernel/kfence",
+            "ia32_emulation=0" => "hardening:kernel/ia32",
             // The two the kernel reports nowhere: where a system call's stack
             // starts, and whether a copy was checked, are the kernel's alone
             // to see.
