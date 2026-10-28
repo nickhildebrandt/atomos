@@ -65,10 +65,18 @@ That indirection is not decoration:
 
 ### What seals what
 
-**XChaCha20-Poly1305**, with a fresh 192-bit random nonce for each sealing. A
-192-bit nonce is large enough that random nonces need no counter and no state,
-which is precisely what a file that is rewritten by several tools over years
-should not have to keep.
+**AES-256-GCM-SIV** (RFC 8452, OpenSSL's since 3.2), with a fresh 96-bit
+random nonce for each sealing and the 16-byte tag after the sealed bytes. Random
+nonces need no counter and no state, which is precisely what a file that is
+rewritten by several tools over years should not have to keep; the mode is
+misuse-resistant, so a nonce that came up twice tells only that one secret was
+sealed twice under it, never the key.
+
+*Until 2026-10-28* it was **XChaCha20-Poly1305**, whose 192-bit nonce gave the
+same freedom by its size; OpenSSL has no XChaCha20, and the owner's answer to
+[Q-236](../QUESTIONS.md#settled) moved the vault to AES-256-GCM-SIV. A vault in
+the old form is refused, saying so, and `atomos vault check` seals it again --
+the one place the old cipher is read, until 1.0.
 
 Each entry is sealed with **its own name as associated data**, and the master
 key is sealed with **the whole header line as associated data**. So:
@@ -91,7 +99,7 @@ input like any other.
 | Crate | For | Why this one |
 | --- | --- | --- |
 | `argon2` | The key derivation decision 0001 fixed | RustCrypto's, pure Rust, and the only maintained implementation with PHC parsing |
-| `chacha20poly1305` | Sealing entries | RustCrypto's; XChaCha20-Poly1305 is the variant with the nonce size this design needs |
+| `chacha20poly1305` | Reading a vault sealed before Q-236, to seal it again | RustCrypto's XChaCha20-Poly1305, which sealed every vault until 2026-10-28; read by `atomos vault check` alone, until 1.0. Sealing is OpenSSL's AES-256-GCM-SIV (decision 0040) |
 | `secrecy` | Keys in memory | Named by the master prompt. A key that cannot be printed by accident |
 | `zeroize` | The same | Named by the master prompt. Memory that does not keep a copy |
 | `rustix` | `getrandom(2)` for salts and nonces | **Already in this workspace** (decision 0011), so no second version of anything comes with it |

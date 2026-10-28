@@ -653,7 +653,24 @@ pub(crate) fn check(config: &Path, asking: &Asking, output: &Output) -> Result<(
     let opening = route.add("Open the vault (Argon2id)");
     let opening_each = route.add(format!("Open each of its {} entries", held.len()));
     route.plan();
-    let vault = route.run(opening, || open(path, &passphrase))?;
+    // A vault in the form before Q-236 opened as it was sealed and sealed
+    // again with today's cipher -- every entry, the key and the header as
+    // they were -- and written back: the one place the old cipher is read.
+    let mut converted = false;
+    let vault = route.run(opening, || {
+        let written = std::fs::read_to_string(path)
+            .with_context(|| format!("cannot read the vault at {}", path.display()))?;
+        match Vault::open(&written, &passphrase) {
+            Err(atomos_vault::Error::Before) => {
+                converted = true;
+                let vault = Vault::converted(&written, &passphrase)
+                    .with_context(|| format!("converting {}", path.display()))?;
+                write(path, &vault)?;
+                Ok(vault)
+            }
+            opened => opened.with_context(|| format!("opening {}", path.display())),
+        }
+    })?;
     route.run(opening_each, || {
         for name in &held {
             vault
@@ -666,6 +683,13 @@ pub(crate) fn check(config: &Path, asking: &Asking, output: &Output) -> Result<(
     let mut summary = Summary::new("Vault checked");
     summary.row(["Vault", &path.display().to_string()]);
     summary.row(["Entries", &format!("{}, each opened", held.len())]);
+    if converted {
+        summary.row([
+            "Converted",
+            "sealed again with AES-256-GCM-SIV, as it was sealed with XChaCha20-Poly1305 before \
+             2026-10-28 (Q-236)",
+        ]);
+    }
     output.summary(&summary);
     Ok(())
 }

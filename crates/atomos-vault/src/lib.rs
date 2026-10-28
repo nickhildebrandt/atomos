@@ -268,6 +268,28 @@ impl Vault {
         })
     }
 
+    /// A vault sealed with the cipher a vault had before Q-236, opened with
+    /// it and sealed again with today's: its master key and every entry as
+    /// they were, its header and so its passphrase and cost as they were.
+    /// What `atomos vault check` writes back where [`Self::open`] said
+    /// [`Error::Before`].
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::open`]: [`Error::Passphrase`] where the passphrase opens it
+    /// in neither form.
+    pub fn converted(written: &str, passphrase: &SecretBox<str>) -> Result<Self, Error> {
+        let file = format::read(written, Half::Build)?;
+        let opener = seal::derive(passphrase, &file.header)?;
+        let header = file.header.clone();
+        let keyed = Keyed::converted(&file, &opener)?;
+        Ok(Self {
+            header,
+            opener,
+            keyed,
+        })
+    }
+
     /// The names in a vault, without opening it.
     ///
     /// What the check step uses: a `vault:` reference is resolved against a
@@ -537,8 +559,18 @@ impl Keyed {
         wrapping: &SecretBox<[u8; seal::KEY]>,
         wrong: Error,
     ) -> Result<Self, Error> {
+        // A key that opens the master key only as it was sealed before Q-236
+        // is the right one, on a vault in the old form: said so, with what
+        // converts it, rather than as a wrong passphrase.
         let master =
-            seal::unseal(wrapping, &file.wrapped, file.header.as_bytes()).map_err(|()| wrong)?;
+            seal::unseal(wrapping, &file.wrapped, file.header.as_bytes()).map_err(|()| {
+                if seal::unseal_before_q236(wrapping, &file.wrapped, file.header.as_bytes()).is_ok()
+                {
+                    Error::Before
+                } else {
+                    wrong
+                }
+            })?;
         // The same care as in the derivation: copied straight into the box,
         // never through an array on the stack.
         if master.expose_secret().len() != seal::KEY {
@@ -558,6 +590,41 @@ impl Keyed {
             master,
             entries: file.entries,
         })
+    }
+
+    /// The entries of a file sealed before Q-236, each opened with the cipher
+    /// they were sealed with and sealed again with today's -- the seal over
+    /// every line checked first, as [`Self::open`] checks it.
+    fn converted(
+        file: &format::File,
+        wrapping: &SecretBox<[u8; seal::KEY]>,
+    ) -> Result<Self, Error> {
+        let master = seal::unseal_before_q236(wrapping, &file.wrapped, file.header.as_bytes())
+            .map_err(|()| Error::Passphrase)?;
+        if master.expose_secret().len() != seal::KEY {
+            return Err(Error::Damaged {
+                what: "the master key is not the size a key is".to_owned(),
+            });
+        }
+        let master = SecretBox::init_with_mut(|key: &mut [u8; seal::KEY]| {
+            key.copy_from_slice(master.expose_secret());
+        });
+        seal::unseal_before_q236(&master, &file.seal.sealed, &file.seal.over)
+            .map_err(|()| Error::Unsealed)?;
+        let mut keyed = Self {
+            master,
+            entries: BTreeMap::new(),
+        };
+        for (name, sealed) in &file.entries {
+            let secret =
+                seal::unseal_before_q236(&keyed.master, sealed, name.as_bytes()).map_err(|()| {
+                    Error::Damaged {
+                        what: format!("the entry {name:?} does not open with this vault's key"),
+                    }
+                })?;
+            keyed.put(name, &secret)?;
+        }
+        Ok(keyed)
     }
 
     fn put(&mut self, name: &str, secret: &SecretBox<Vec<u8>>) -> Result<(), Error> {
@@ -594,5 +661,114 @@ impl Keyed {
         let lines = format::write(half, header, &wrapped, &self.entries);
         let sealed = seal::seal(&self.master, &[], &format::covered(&lines))?;
         Ok(format::with_seal(lines, &sealed))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeMap;
+
+    use secrecy::{ExposeSecret as _, SecretBox};
+
+    use crate::format::{self, Half};
+    use crate::{Cost, Error, Vault, seal};
+
+    fn phrase(text: &str) -> SecretBox<str> {
+        SecretBox::new(Box::from(text))
+    }
+
+    /// Seal something as a vault was sealed before Q-236, XChaCha20-Poly1305
+    /// with its 192-bit nonce in front: what an old vault is made with here,
+    /// to show it converted.
+    fn seal_before_q236(key: &SecretBox<[u8; seal::KEY]>, plain: &[u8], about: &[u8]) -> Vec<u8> {
+        use chacha20poly1305::aead::{Aead, KeyInit, Payload};
+        use chacha20poly1305::{XChaCha20Poly1305, XNonce};
+        let nonce = seal::random::<{ seal::NONCE_BEFORE }>().expect("randomness");
+        let mut sealed = XChaCha20Poly1305::new(key.expose_secret().into())
+            .encrypt(
+                &XNonce::from(nonce),
+                Payload {
+                    msg: plain,
+                    aad: about,
+                },
+            )
+            .expect("sealed");
+        let mut out = nonce.to_vec();
+        out.append(&mut sealed);
+        out
+    }
+
+    /// A vault written as a vault was before Q-236: every sealing
+    /// XChaCha20-Poly1305's, its two entries `isp` and `wifi`.
+    fn before_q236(passphrase: &str) -> String {
+        let header = format::header(Cost::FLOOR, &seal::random::<16>().expect("a salt"));
+        let opener = seal::derive(&phrase(passphrase), &header).expect("a key");
+        let master = SecretBox::new(Box::new(seal::random::<{ seal::KEY }>().expect("a key")));
+        let wrapped = seal_before_q236(&opener, master.expose_secret(), header.as_bytes());
+        let mut entries = BTreeMap::new();
+        for (name, secret) in [("isp", "hunter2"), ("wifi", "a long phrase")] {
+            entries.insert(
+                name.to_owned(),
+                seal_before_q236(&master, secret.as_bytes(), name.as_bytes()),
+            );
+        }
+        let lines = format::write(Half::Build, &header, &wrapped, &entries);
+        let sealed = seal_before_q236(&master, &[], &format::covered(&lines));
+        format::with_seal(lines, &sealed)
+    }
+
+    #[test]
+    fn a_vault_sealed_before_q236_is_said_to_be_and_converted_whole() {
+        let old = before_q236("the passphrase");
+        // Said to be in the old form, not that the passphrase is wrong; and
+        // a wrong one is still a wrong one.
+        assert!(matches!(
+            Vault::open(&old, &phrase("the passphrase")),
+            Err(Error::Before)
+        ));
+        assert!(matches!(
+            Vault::open(&old, &phrase("another")),
+            Err(Error::Passphrase)
+        ));
+        assert!(matches!(
+            Vault::converted(&old, &phrase("another")),
+            Err(Error::Passphrase)
+        ));
+        // Converted: every entry as it was, under the same header, and the
+        // file it writes opens as a vault of today's.
+        let converted = Vault::converted(&old, &phrase("the passphrase")).expect("converted");
+        let written = converted.written().expect("written");
+        assert_eq!(
+            written.lines().nth(1),
+            old.lines().nth(1),
+            "the header, so the passphrase and the cost, as they were"
+        );
+        let opened = Vault::open(&written, &phrase("the passphrase")).expect("it opens");
+        for (name, secret) in [("isp", "hunter2"), ("wifi", "a long phrase")] {
+            assert_eq!(
+                opened
+                    .get(name)
+                    .expect("the entry")
+                    .expose_secret()
+                    .as_slice(),
+                secret.as_bytes()
+            );
+        }
+    }
+
+    #[test]
+    fn a_vault_before_q236_with_a_line_changed_is_not_converted() {
+        // The seal over every line is checked as it is on any open: an entry
+        // taken out of an old vault is not carried into the new one.
+        let old = before_q236("the passphrase");
+        let mut changed = String::new();
+        for line in old.lines().filter(|line| !line.starts_with("wifi\t")) {
+            changed.push_str(line);
+            changed.push('\n');
+        }
+        assert!(matches!(
+            Vault::converted(&changed, &phrase("the passphrase")),
+            Err(Error::Unsealed)
+        ));
     }
 }

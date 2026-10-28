@@ -137,6 +137,14 @@ pub enum Error {
         why: &'static str,
     },
 
+    /// A vault sealed with the cipher a vault had before Q-236.
+    #[error(
+        "this vault is sealed with the cipher a vault had before 2026-10-28, \
+         XChaCha20-Poly1305: `atomos vault check` seals it again with AES-256-GCM-SIV, every \
+         entry and the key as they are (Q-236)"
+    )]
+    Before,
+
     /// The file is not what its seal was made over.
     #[error(
         "the vault does not match its own seal: a line in it was changed, added, taken away, or \

@@ -249,7 +249,7 @@ the number meaningful, because code comments and documents refer to them.
 | Q-233 | The flowtable is not built and removed. Answered 2026-10-25 — [decided](planning/decided.md#answers) |
 | Q-234 | a: `dnssec-check-unsigned` on, dnsmasq's default. Answered 2026-10-25 — [decided](planning/decided.md#answers) |
 | Q-235 | The long tier is started by the agent itself, at full power. Answered 2026-10-25 — [decided](planning/decided.md#answers) |
-| Q-236 | a: AES-256-GCM-SIV; `atomos vault check` converts old vaults. Answered 2026-10-25 — [decided](planning/decided.md#answers) |
+| Q-236 | a: AES-256-GCM-SIV; `atomos vault check` converts old vaults. Answered 2026-10-25 — [decided](planning/decided.md#answers). **Built**: every sealing OpenSSL's AES-256-GCM-SIV, a vault in the old form refused saying so, and `check` seals it again |
 | Q-237 | a: a new crate `atomos-https` on `openssl` and `ureq`; and a list of every download in the code. Answered 2026-10-25 — [decided](planning/decided.md#answers) |
 | Q-238 | `tracing` stays, revising Q-205; journal priorities written correctly; `tar` stays a dev-dependency as the oracle. Answered 2026-10-25 — [decided](planning/decided.md#answers) |
 | Q-239 | c: the breaking run by default, `--leave-out breaking`. Answered 2026-10-25 — [decided](planning/decided.md#answers) |
@@ -258,7 +258,7 @@ the number meaningful, because code comments and documents refer to them.
 | Q-242 | c: a pure client does not validate DNSSEC; no `atomos-resolver`. Answered 2026-10-25 — [decided](planning/decided.md#answers) |
 | Q-243 | Time always encrypted: from a DHCP option or an atomos time server in the configuration, no NetworkManager script, PTB and Netnod the fallback. Answered 2026-10-25 — [decided](planning/decided.md#answers) |
 | Q-244 | a, extended: the image date from NTS at build time as `clock-epoch`; the very first query ignores only the certificate's dates. Answered 2026-10-25 — [decided](planning/decided.md#answers) |
-| Q-245 | Argon2's default 128 MiB, or 256 MiB if decision 0001's floor forbids it. Answered 2026-10-25 — [decided](planning/decided.md#answers) |
+| Q-245 | Argon2's default 128 MiB, or 256 MiB if decision 0001's floor forbids it. Answered 2026-10-25 — [decided](planning/decided.md#answers). **Built**: 128 MiB ([measurement 0071](measurements/0071-the-vault-at-128-mib.md)) |
 | Q-246 | c: no "self-signed"; the internal CA is that. Answered 2026-10-25 — [decided](planning/decided.md#answers) |
 | Q-247 | a: `acme: { email }` for Let's Encrypt and ZeroSSL. Answered 2026-10-25 — [decided](planning/decided.md#answers) |
 | Q-248 | No watcher of our own; Caddy renews and logs at the right journal priority. Answered 2026-10-25 — [decided](planning/decided.md#answers) |

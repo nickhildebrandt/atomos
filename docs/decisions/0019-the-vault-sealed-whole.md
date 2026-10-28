@@ -27,7 +27,8 @@ wlan_office	3sT…            <- one line per entry: name, tab, sealed value
 sealed 8kQw…                <- every line above, sealed with the master key
 ```
 
-- **What the seal is.** XChaCha20-Poly1305 with the master key, sealing nothing,
+- **What the seal is.** The vault's cipher -- XChaCha20-Poly1305 then,
+  AES-256-GCM-SIV since Q-236 -- with the master key, sealing nothing,
   with every line above it — preceded by `atomos vault seal` and a line break,
   so that it can never be taken for an entry's own seal — as associated data.
   The cipher 0012 already uses: no new dependency, and a fresh 192-bit nonce

@@ -9,6 +9,8 @@
 
 use chacha20poly1305::aead::{Aead, KeyInit, Payload};
 use chacha20poly1305::{XChaCha20Poly1305, XNonce};
+use openssl::cipher::Cipher;
+use openssl::cipher_ctx::CipherCtx;
 use secrecy::{ExposeSecret as _, SecretBox};
 
 use crate::format;
@@ -17,12 +19,28 @@ use crate::format::Error;
 /// How long a key is, in bytes.
 pub(crate) const KEY: usize = 32;
 
-/// How long a nonce is, in bytes.
+/// How long a nonce is, in bytes: AES-256-GCM-SIV's 96 bits (RFC 8452).
 ///
-/// XChaCha20-Poly1305's, and the reason the variant was chosen: at 192 bits a
-/// random nonce needs no counter and no state, which is what a file rewritten
-/// by several tools over years should not have to keep.
-const NONCE: usize = 24;
+/// Random, with no counter and no state, which a file rewritten by several
+/// tools over years should not have to keep: the mode is misuse-resistant, so
+/// a nonce that came up twice tells only that one secret was sealed twice
+/// under it, never the key -- the property the 192 bits of the cipher before
+/// it were chosen for, by another road (Q-236).
+const NONCE: usize = 12;
+
+/// How long the tag is, in bytes, after the sealed bytes.
+const TAG: usize = 16;
+
+/// The nonce of the cipher a vault was sealed with before Q-236,
+/// XChaCha20-Poly1305: 192 bits.
+pub(crate) const NONCE_BEFORE: usize = 24;
+
+/// AES-256-GCM-SIV, OpenSSL's since 3.2.
+fn cipher() -> Result<Cipher, Error> {
+    Cipher::fetch(None, "AES-256-GCM-SIV", None).map_err(|error| Error::Unusable {
+        what: format!("this OpenSSL has no AES-256-GCM-SIV, which 3.2 and later have: {error}"),
+    })
+}
 
 /// Bytes nobody can predict: OpenSSL's generator, which the kernel seeds
 /// ([decision 0040](../../../docs/decisions/0040-openssl-everywhere.md)).
@@ -84,7 +102,8 @@ pub(crate) fn derive(
     Ok(key)
 }
 
-/// Seal something, with a fresh nonce in front of it, bound to `about`.
+/// Seal something, with a fresh nonce in front of it and the tag after it,
+/// bound to `about`.
 ///
 /// The one thing this file decides that is not an algorithm: every sealing is
 /// bound to something that says *where it belongs* -- an entry to its own name,
@@ -97,23 +116,24 @@ pub(crate) fn seal(
     about: &[u8],
 ) -> Result<Vec<u8>, Error> {
     let nonce = random::<NONCE>()?;
-    let cipher = XChaCha20Poly1305::new(key.expose_secret().into());
-
-    let mut sealed = cipher
-        .encrypt(
-            &XNonce::from(nonce),
-            Payload {
-                msg: plain,
-                aad: about,
-            },
-        )
-        .map_err(|_| Error::Unusable {
-            what: "the secret could not be sealed".to_owned(),
-        })?;
-
-    let mut out = nonce.to_vec();
-    out.append(&mut sealed);
-    Ok(out)
+    let cipher = cipher()?;
+    let sealed = (|| {
+        let mut context = CipherCtx::new()?;
+        context.encrypt_init(Some(&cipher), Some(key.expose_secret()), Some(&nonce))?;
+        // What it is bound to first, which no output comes of.
+        context.cipher_update(about, None)?;
+        let mut out = nonce.to_vec();
+        out.reserve(plain.len() + TAG);
+        context.cipher_update_vec(plain, &mut out)?;
+        context.cipher_final_vec(&mut out)?;
+        let mut tag = [0u8; TAG];
+        context.tag(&mut tag)?;
+        out.extend_from_slice(&tag);
+        Ok::<_, openssl::error::ErrorStack>(out)
+    })();
+    sealed.map_err(|_| Error::Unusable {
+        what: "the secret could not be sealed".to_owned(),
+    })
 }
 
 /// Open something sealed. The error says nothing about why.
@@ -128,9 +148,43 @@ pub(crate) fn unseal(
     about: &[u8],
 ) -> Result<SecretBox<Vec<u8>>, ()> {
     let (nonce, rest) = sealed.split_at_checked(NONCE).ok_or(())?;
+    let (body, tag) = rest
+        .split_at_checked(rest.len().checked_sub(TAG).ok_or(())?)
+        .ok_or(())?;
+    let cipher = cipher().map_err(|_| ())?;
+    // Opened into the box it is kept in, room made first: a vector that grew
+    // would leave the bytes it held before where nothing wipes them.
+    let mut plain = SecretBox::new(Box::new(Vec::with_capacity(body.len() + TAG)));
+    let opened = (|| {
+        let mut context = CipherCtx::new()?;
+        context.decrypt_init(Some(&cipher), Some(key.expose_secret()), Some(nonce))?;
+        // The tag before the bytes: the mode's synthetic nonce is checked
+        // against it as they are opened.
+        context.set_tag(tag)?;
+        context.cipher_update(about, None)?;
+        let out = secrecy::ExposeSecretMut::expose_secret_mut(&mut plain);
+        context.cipher_update_vec(body, out)?;
+        context.cipher_final_vec(out)?;
+        Ok::<_, openssl::error::ErrorStack>(())
+    })();
+    opened.map_err(|_| ())?;
+    Ok(plain)
+}
+
+/// Open something sealed with the cipher a vault had before Q-236,
+/// XChaCha20-Poly1305, its 192-bit nonce in front: read by
+/// [`crate::Vault::converted`] alone, which seals it again, and by an open
+/// that says a vault is in that form. The one place the `RustCrypto` crate
+/// stays, until 1.0 (Q-122).
+pub(crate) fn unseal_before_q236(
+    key: &SecretBox<[u8; KEY]>,
+    sealed: &[u8],
+    about: &[u8],
+) -> Result<SecretBox<Vec<u8>>, ()> {
+    let (nonce, rest) = sealed.split_at_checked(NONCE_BEFORE).ok_or(())?;
     let cipher = XChaCha20Poly1305::new(key.expose_secret().into());
 
-    let nonce: [u8; NONCE] = nonce.try_into().map_err(|_| ())?;
+    let nonce: [u8; NONCE_BEFORE] = nonce.try_into().map_err(|_| ())?;
     let plain = cipher
         .decrypt(
             &XNonce::from(nonce),

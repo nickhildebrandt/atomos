@@ -1182,3 +1182,33 @@ fn a_project_s_tunnel_takes_its_server_key_from_the_project_s_vault() {
     );
     assert!(!said.contains("vault-entry-unused"), "{said}");
 }
+
+#[test]
+fn a_vault_sealed_before_q236_is_converted_by_check_and_only_by_it() {
+    // A vault of then (written 2026-10-19, XChaCha20-Poly1305): every other
+    // verb says what converts it, and `check` converts it -- every entry as
+    // it was, under the passphrase it had.
+    let at = workspace("before-q236");
+    let phrase = "the passphrase of a vault written with RustCrypto";
+    std::fs::write(
+        at.join("atomos.project.vault"),
+        include_str!("../../atomos-vault/tests/fixtures/before-openssl.vault"),
+    )
+    .expect("the old vault");
+    let (ok, said) = run(&at, &["vault", "set", "token"], &[phrase, "a secret"]);
+    assert!(!ok, "{said}");
+    assert!(
+        said.contains("before 2026-10-28") && said.contains("`atomos vault check`"),
+        "{said}"
+    );
+    let (ok, said) = run(&at, &["vault", "check"], &[phrase]);
+    assert!(ok, "{said}");
+    assert!(said.contains("AES-256-GCM-SIV"), "{said}");
+    assert_eq!(
+        revealed(&at, "pppoe-isp", phrase),
+        (true, "hunter2".to_owned())
+    );
+    // Once: converted, it is checked as any vault is.
+    let (ok, said) = run(&at, &["vault", "check"], &[phrase]);
+    assert!(ok && !said.contains("Converted"), "{said}");
+}
