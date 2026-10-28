@@ -471,9 +471,9 @@ show. The `docs` stage validates it with `atomos validate`, in a project of
 that one machine; `atomos-config`'s documented test reads and assembles it,
 and holds a `yaml refused <field>` pitfall to its field. A page showing a
 project's file starts the block with `# atomos.project.yaml`, read as a
-project. The pages are being turned over to it; until every one is, a block
-that starts with `name:` is still checked as a configuration of a single
-file.
+project. Every page is turned over: a block that starts with `name:`, a
+configuration of a single file, fails both checks. A measurement keeps the
+configuration it measured as text, in the form it had then.
 
 ### A machine's file, read
 

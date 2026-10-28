@@ -2037,17 +2037,14 @@ for dirpath, _, names in os.walk(docs):
                     handle.write(block)
                 print(f"{target}\t{relative}\t{number}\t")
                 continue
-            # A fragment is not a configuration. A whole one of a single
-            # file starts with its name, after any comment -- what the pages
-            # showed before a machine was always one of a project's.
+            # A fragment is not a configuration. One that starts with a
+            # name, after any comment, is a configuration of a single file:
+            # what the pages showed before every machine was one of a
+            # project's (Q-271), and not a file a reader can write now.
             lines = [line for line in block.splitlines()
                      if line.strip() and not line.lstrip().startswith("#")]
-            if not lines or not lines[0].startswith("name:"):
-                continue
-            target = os.path.join(out, f"{slug}.yaml")
-            with open(target, "w", encoding="utf-8") as handle:
-                handle.write(block)
-            print(f"{target}\t{relative}\t{number}\t")
+            if lines and lines[0].startswith("name:"):
+                print(f"-\t{relative}\t{number}\t")
 PYEOF
 
     local found=0
@@ -2057,6 +2054,11 @@ PYEOF
         if [ -n "$unknown" ]; then
             fail "the example in docs/$source (block $number) is the file of $unknown, which docs/project/atomos.project.yaml has no machine called (§8)"
             action "add the machine to the documentation's project, or name one it has"
+            continue
+        fi
+        if [ "$file" = "-" ]; then
+            fail "the example in docs/$source (block $number) is a configuration of a single file, which no machine is (Q-271, §8)"
+            action "show the machine's file: its first line names it, # <machine>.atomos.yaml, a machine of docs/project/atomos.project.yaml"
             continue
         fi
         local output

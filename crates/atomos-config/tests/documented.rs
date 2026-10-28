@@ -89,10 +89,23 @@ fn every_example_in_a_module_page_is_what_it_says_it_is() {
                 .to_string_lossy(),
             example.line
         );
+        // A machine's file or a project's, by its first line: a page shows
+        // no configuration of a single file, which no machine is (Q-271).
+        let named = example
+            .text
+            .lines()
+            .next()
+            .is_some_and(|line| line.starts_with("# ") && line.ends_with(".atomos.yaml"));
         let checked = if example.text.starts_with(PROJECT_FILE) {
             atomos_config::project::read(&at, &example.text).map(drop)
-        } else {
+        } else if named {
             common::documented(&at, &example.text).map(drop)
+        } else {
+            wrong.push(format!(
+                "{at}: names no file on its first line -- `# <machine>.atomos.yaml` or \
+                 `# atomos.project.yaml`"
+            ));
+            continue;
         };
         match (checked, &example.refused) {
             (Ok(()), None) => {}
