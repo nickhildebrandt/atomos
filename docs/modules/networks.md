@@ -373,11 +373,11 @@ networks:
     vlan: 10
     subdomain: lan
     dhcp: 192.168.10.100-192.168.10.200
-  - name: guests
-    range: 192.168.20.0/24
-    vlan: 20
+  - name: visitors
+    range: 192.168.60.0/24
+    vlan: 60
     clients: isolated
-    dhcp: 192.168.20.100-192.168.20.250
+    dhcp: 192.168.60.100-192.168.60.250
   - name: uplink
     public: true
     vlan: 7
@@ -402,7 +402,7 @@ networks:
   - name: private
     role: provider
 
-  - name: guests
+  - name: visitors
     role: provider
 
   - name: uplink
@@ -430,17 +430,21 @@ firewall:
   routes:
     - from: private
       to: uplink
-    - from: guests
+    - from: visitors
       to: uplink
 
 vault:
   unlock: tpm
+
+acknowledge:
+  - warning: clients-isolated-on-a-wire
+    because: the switch keeps every port of the visitors' VLAN apart
 ```
 
 The plan for it has four `networks` steps: the backend with the resolver on
 this machine, `Configure DNS forwarding (dnsmasq): 9.9.9.9, 149.112.112.112`,
 `Configure DHCP and DNS for network private` and `Configure DHCP and DNS for
-network guests`. `uplink` and
+network visitors`. `uplink` and
 `fallback` are not served; `vlan`, `public`, `pppoe` and `wlan` become claims,
 and keyfiles where the machine's wiring is known — built with `--settings`, or
 installed.

@@ -28,9 +28,11 @@ costs 0.8 MB of store and 1.2 MB of processes.
 
 Four images, `bare`, `one`, `four` and `podded`: a virtual machine with one
 network, `lan`, joined by DHCP, and SSH on it for one account with `sudo`.
-`one`, `four` and `podded` add a network of containers,
+`one`, `four` and `podded` add a network of containers — written, as every
+configuration was then, as a file of its own, before every machine was one of
+a project (Q-271):
 
-```yaml
+```text
 name: one
 target: vm
 

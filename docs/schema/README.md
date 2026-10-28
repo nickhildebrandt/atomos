@@ -1,7 +1,11 @@
 # The configuration schema
 
-One file describes one system. It carries no version: the format is the one
-this atomos reads, and a field it does not know is refused like any other.
+A machine's file describes one system, and its project's file what its
+machines share: the name each is entered under, the domain, the sites, the
+networks ([projects](../planning/projects.md)). Neither carries a version:
+the format is the one this atomos reads, and a field it does not know is
+refused like any other. This page is a machine's file; what is the project's
+says so.
 
 Every rule the language follows — how a size, a duration or a rate is
 written, what a name may be, how a reference looks, when a field is a yes/no
@@ -47,10 +51,10 @@ accident — which is how ports get left open.
 
 | Block | Shape | What it says |
 | --- | --- | --- |
-| `name` | string | Identifies the build, and is written into the image's identity — so renaming re-runs that step and every one after it |
+| `name` | string | **The project's**: the machine's entry in `atomos.project.yaml`, never its file. Identifies the build and is its host name, and is written into the image's identity — so renaming re-runs that step and every one after it |
 | `description` | string | For a human reader |
 | `variables` | map | Values looked up once, before anything is built: `value`, `file` or `command`, each usable anywhere in the file as `{{ name }}` |
-| `system` | map | `hostname`, `timezone`, `keyboard`, `locale`, and — rarely — `country` |
+| `system` | map | `keyboard` and `locale`. The host name is the machine's entry's, and `timezone` and — rarely — `country` its site's, in the project |
 | `packages` | list of strings | Debian packages to install. Recommends are never pulled in |
 | `files` | list | `from`, `to`, `mode` (octal or absolute symbolic; absent keeps the source's), `owner`, `group` (both default `root`), `recursive`, `dot_files`, and — to replace a file atomos writes, said in so many words — `replaces_atomos` |
 | `users` | list | `name`, `groups`, `shell` (default `/bin/bash`), `service` |
@@ -58,8 +62,8 @@ accident — which is how ports get left open.
 | `mounts` | list | `path`, and the filesystem by `uuid` or by `label`; `subvolume` for a subvolume of a btrfs one. A filesystem that exists already, mounted at every boot — on every target |
 | `journal` | map | `keep`, days an entry is kept (default `90d`), and `size`, how much of the pool it may take — only where there is a pool. Where the journal is kept is not a field: on the first pool, or in memory at most 64 MiB ([the journal](#everything-logs-to-the-journal)) |
 | `time` | map | `servers`: the time servers every machine keeps time from **in place of** PTB's and Netnod's, names or IPv4 addresses, each asked over NTS; `nts: false` beside them for servers that speak plain NTP, which warns at every build ([the time module](../modules/time.md)) |
-| `domain` | string | The one name this instance answers to, inside and out |
-| `networks` | list | `name`, `role` (`consumer` or `provider`), `address`, and what the role implies: `vlan`, `public`, `subdomain`, `dhcp`, `wlan`; and `port` with `tagged`, where every machine has the same socket ([naming the socket](#naming-the-socket-when-every-machine-has-the-same-one)) |
+| `domain` | string | **The project's**: the one name this instance answers to, inside and out |
+| `networks` | list | The project's networks this machine is on: `name`, `role` (`consumer` or `provider`), `address`, `pppoe`, `gateway`, `way_out`; and `port` with `tagged`, where every machine has the same socket ([naming the socket](#naming-the-socket-when-every-machine-has-the-same-one)). What is the network's own — `range`, `vlan`, `public`, `subdomain`, `dhcp`, `clients`, `wlan` — the project says once ([networks](../modules/networks.md#parameters)) |
 | `bonds` | list | Sockets bundled into one port a network's `port` names: `name`, `mode` (`lacp`, the default, `active-backup`, `balance-rr`, `balance-xor`, `balance-tlb`, `balance-alb`), `ports` |
 | `drivers` | list | Coarse hardware categories: `amd_graphics`, `intel_graphics`, `nvidia_graphics`, `audio`, `wifi`. Everything here adds; nothing is on by default |
 | `dns` | map | `upstream`: where this machine asks about names it does not serve. Needed once it serves a network. Every answer is checked against the root's keys before it is passed on; `dnssec: false` passes them on unchecked, which warns at every build ([dnsmasq](../modules/dnsmasq.md)) |
@@ -70,7 +74,7 @@ accident — which is how ports get left open.
 | `pods` | list | Containers run as one: `name`, `network`, `address`, and a site's `port`, `certificate` and `reachable_from` |
 | `exposure` | map | `apps`, `containers` and `pods`: what the internet reaches besides WireGuard, each by name in the list of its kind -- a site on 443 and 80, an app's port opened as it is on that port. Each warns. Absent means nothing ([what the internet reaches](#what-the-internet-reaches)) |
 | `ssh` | map | `reachable_from`, and `users` with a declared key source. Absent means SSH is off |
-| `wireguard` | list | **Built.** Accesses, each joining one network this machine runs: `network`, `port` (default 51820), and `peers` — `name`, `address`, `key` (the device's public key, or `generate`), `tunnel` (`split` by default, or `full`, which needs a way out) ([WireGuard](#wireguard-joins-a-network-it-never-makes-one)) |
+| `wireguard` | map | **The project's**, on the network it joins: `port` (default 51820), and `peers` — `name`, `address`, `key` (the device's public key, or `generate`), `tunnel` (`split` by default, or `full`, which needs a way out). Its end is the network's provider ([WireGuard](#wireguard-joins-a-network-it-never-makes-one)) |
 | `dyndns` | map | The instance's `domain` kept pointing at the public address: `protocol` (`dyndns2` or `rfc2136`), `server`, `username` and `password` for dyndns2 or `key_name` and `key` for rfc2136 — the secrets as `vault:` references — and, behind somebody else's NAT, `address_from` and `every` ([DynDNS](#dyndns-keeps-the-domain-pointing-at-the-machine)) |
 | `vault` | map | `unlock`: how the vault opens at boot — `passphrase`, `tpm` (an installation's) or `hypervisor` (a virtual machine's). Required once any field references a secret, or the machine has SSH and a pool, whose host key the vault keeps; refused without either ([how the vault opens](#how-the-vault-opens)) |
 | `postgres` | map | The machine's PostgreSQL: `databases`, each a `name`, owned by a role of its own that logs in as nobody, reached through the server's socket alone ([PostgreSQL](#postgresql-keeps-the-databases)) |
@@ -81,8 +85,8 @@ accident — which is how ports get left open.
 | `acknowledge` | list | Warnings the configuration knows it raises: each a `warning`, the identifier it is said with, and `because`, the reason the configuration is right anyway — required, a sentence. Only a warning about what the configuration decides may be acknowledged ([the warnings](../warnings/README.md#acknowledging-a-warning)) |
 | `outputs` | list | What is written, as many at once as listed, from one build: `uki`; `raw`, the disk byte for byte — for a machine that is not virtual only its ESP, a boot stick, which the build says loudly; `live_installer` (not built yet); and a virtual machine's disks, `qcow2`, `vmdk` and `vhd`, for `vm` and nothing else — which needs one of them or `raw`. Defaults from the target: `uki`, or `qcow2` for `vm`. Last in the file ([the formats](../output/disks.md)) |
 
-Every block is optional except `name`. A file with only a name builds a
-minimal, hardened Debian system that boots to a console.
+Every block of a machine's file is optional. An empty one builds a minimal,
+hardened Debian system that boots to a console.
 
 ## Which Debian, and how much of it
 
@@ -280,13 +284,13 @@ that against Debian's own dependency graph
 
 A wireless card may only use the channels and power levels that are legal where
 it is, and the kernel has to be told the country. That is **derived** from what
-the file already says, not a field anybody has to fill in (Q-067):
+the files already say, not a field anybody has to fill in (Q-067):
 
-1. `system.country`, when it is written;
-2. the **timezone**, through tzdata's own table of which country each zone is in —
-   `Europe/Vienna` is Austria;
-3. the **locale's territory** when the timezone names no single country —
-   `de_CH.UTF-8` with the default `UTC` is Switzerland;
+1. the site's `country`, when it is written;
+2. the site's **timezone**, through tzdata's own table of which country each
+   zone is in — `Europe/Vienna` is Austria;
+3. the machine's **locale's territory** when the timezone names no single
+   country — `de_CH.UTF-8` at a site on `UTC` is Switzerland;
 4. `00`, the **world domain**, when neither says anything: the most restrictive
    one there is, and legal everywhere.
 
@@ -295,12 +299,13 @@ is, and a clock is set for a place while a language is a preference: `en_US` on 
 machine in Berlin says nothing about Berlin.
 
 ```yaml
-system:
-  timezone: Europe/Zurich
-  country: LI        # the clock is Swiss; the machine is in Liechtenstein
+sites:
+  - name: vaduz
+    timezone: Europe/Zurich
+    country: LI        # the clock is Swiss; the machine is in Liechtenstein
 ```
 
-`system.country` exists for the case the derivation cannot settle — a zone that
+A site's `country` exists for the case the derivation cannot settle — a zone that
 spans a border, a machine whose clock is kept for somewhere else — and is an ISO
 code in capitals: `de` is refused, because it is also a language, and a field that
 read a language as a country would be the ambiguity it exists to remove. Whatever
@@ -366,18 +371,15 @@ A configuration that knows what it is warned of, and is right anyway, says so
 by the identifier — and says why, which is required:
 
 ```yaml
-name: gw
+# gw01.atomos.yaml
 networks:
-  - name: guests
+  - name: visitors
     role: provider
-    vlan: 30
-    address: 192.168.30.1/24
-    clients: isolated
 dns:
   upstream: [9.9.9.9, 149.112.112.112]
 acknowledge:
   - warning: clients-isolated-on-a-wire
-    because: the switch keeps every port of the guest VLAN apart
+    because: the switch keeps every port of the visitors' VLAN apart
 ```
 
 The warning is then said as acknowledged, with the reason, and the build's
@@ -398,19 +400,18 @@ If it cannot be understood in one pass, the schema is wrong and the schema is
 what changes.
 
 Everything below **validates today**, and a test proves it: every fenced block
-in this documentation that is a whole configuration — its first field is
-`name`, which every configuration has — is extracted and put through the check
-step, so an example that goes stale fails the build (§8).
+in this documentation that is a whole machine's file — its first line names
+it, `# gw01.atomos.yaml` — is extracted and put through the check step as
+that machine of [the documentation's project](../project/atomos.project.yaml),
+so an example that goes stale fails the build (§8). The router's name, the
+domain, its clock and what is the networks' own are the project's.
 
 ```yaml
-name: office-gateway
+# gw01.atomos.yaml
 description: Gateway and app host for the Berlin office
 
-domain: office.example.com
 
 system:
-  hostname: gw01
-  timezone: Europe/Berlin
   keyboard: de
   locale: de_DE.UTF-8
 
@@ -439,11 +440,6 @@ storage:
 networks:
   - name: private
     role: provider
-    address: 192.168.10.1/24
-    subdomain: lan
-    vlan: 10
-    dhcp:
-      range: 192.168.10.100-192.168.10.200
 
   - name: external
     role: consumer
@@ -451,7 +447,6 @@ networks:
     pppoe:
       username: ISP-user
       password: vault:pppoe-isp
-    public: true
 
 dns:
   upstream: [9.9.9.9, 149.112.112.112]
@@ -768,34 +763,30 @@ Three things follow from the block that nothing in it asks for:
 
 ## WireGuard joins a network, it never makes one
 
-An access names a network under `networks`, and its peers become that
-network's clients: its routes are theirs, and its limits (Q-017). The network
-is one this machine runs — with a wire, whose other clients a peer then sits
-beside, or **of the VPN's own**: a network this machine runs with no `vlan`, no
-`dhcp` and no socket, which the access naming it makes a tunnel.
+An access is a network's, in the project file, and its peers become that
+network's clients: its routes are theirs, and its limits (Q-017). Its end is
+the machine that provides the network — with a wire, whose other clients a
+peer then sits beside, or **of the VPN's own**: a network with no `vlan`, no
+`dhcp` and no socket, which its access makes a tunnel.
 
 ```yaml
 networks:
   - name: vpn
-    role: provider
-    address: 10.99.0.1/24          # no vlan: a tunnel, because an access names it
-
-wireguard:
-  - network: vpn
-    port: 51821                    # 51820 unless written
-    peers:
-      - name: sensor-hall          # a device or a site, never a person: a-z, 0-9 and -,
+    range: 10.99.0.0/24            # no vlan: a tunnel, because it has an access
+    wireguard:
+      port: 51821                  # 51820 unless written
+      peers:
+        - name: sensor-hall        # a device or a site, never a person: a-z, 0-9 and -,
                                    # it names the files the build writes
-        address: 10.99.0.2         # its address on the network, which its rules know it by
-        key: generate              # or the device's public key, as `wg pubkey` prints it
+          address: 10.99.0.2       # its address on the network, which its rules know it by
+          key: generate            # or the device's public key, as `wg pubkey` prints it
 ```
 
-What the check holds an access to: a network that is declared and that this
-machine runs; for a tunnel, no pool and no socket; peers — devices and sites,
+What the check holds an access to: a network a machine of the project runs; for a tunnel, no pool and no socket; peers — devices and sites,
 never a person (Q-183) — each at an address of its own on the network — not this
 machine's, not the network's or its broadcast address, outside the pool; a
 public network to be reached over, where its port is opened; and a port of its
-own for each access. One access per network.
+own for each access a machine is the end of. One access per network.
 
 **The keys are stated by whose they are** (master prompt §26): the server's is
 the vault's, made once by `atomos vault wireguard`; a peer's is the device's —
@@ -816,7 +807,7 @@ file.
 The `postgres` block declares the machine's databases (Q-141, Q-257):
 
 ```yaml
-name: notes
+# notes.atomos.yaml
 target: vm
 postgres:
   databases:
@@ -850,7 +841,7 @@ An app names the databases it uses, and reaches them as the account it runs
 as -- one of its own, which the server's `peer` check names:
 
 ```yaml
-name: notes
+# notes.atomos.yaml
 target: vm
 users:
   - name: keeper
@@ -898,32 +889,28 @@ a network of containers, declared as every network is, at an address derived
 from its name or written; several share one in a pod.
 
 ```yaml
-name: boxes
-domain: office.example.com
+# boxes.atomos.yaml
 vault:
   unlock: passphrase
 dns:
   upstream: [9.9.9.9, 149.112.112.112]
 networks:
-  - name: office
+  - name: private
     role: provider
-    address: 192.168.10.1/24
-    vlan: 10
   - name: pods
     role: provider
-    address: 10.88.0.1/24
 containers:
   - name: whoami
     image: docker.io/traefik/whoami:v1.10
     network: pods
     port: 80
-    reachable_from: [office]
+    reachable_from: [private]
 ```
 
 On a port, it is a site as an app is: `whoami.office.example.com`, through
 Caddy, which reaches it at its address on `pods`. A network of containers is
-`role: provider` with the machine's address and nothing else -- no wire
-carries it, and Podman makes its bridge ([the module](../modules/containers.md)).
+a range in the project and nothing else, which the machine provides -- no
+wire carries it, and Podman makes its bridge ([the module](../modules/containers.md)).
 
 A container names the databases it uses as an app does, and reaches them as
 the role of its name (Q-262): the machine is given an account of that name
@@ -933,14 +920,13 @@ check names. The server's socket is mounted into it, read-only, and it is told
 where its databases are as an app is:
 
 ```yaml
-name: jotting
+# jotting.atomos.yaml
 target: vm
 dns:
   upstream: [9.9.9.9, 149.112.112.112]
 networks:
   - name: pods
     role: provider
-    address: 10.88.0.1/24
 postgres:
   databases:
     - name: notes
@@ -1091,12 +1077,13 @@ silently becomes an empty directory whenever the outer pool is missing. Those
 are reported too.
 
 One class is worth naming on its own, because it looks like a detail and is
-not: **two fields that each say the whole answer.** `system.hostname: gw` with
-`domain: office.example.com` gives one fully qualified name. `system.hostname:
-gw.other.test` with the same `domain` gives two, and whichever the builder
-picks, the file says the other. A hostname carrying dots is fine on its own —
-a machine outside any atomos-managed domain may well be spelled that way — so
-level one accepts it and level two refuses the pair.
+not: **two fields that each say the whole answer.** A host name with dots
+beside a domain was one — `gw.other.test` under `office.example.com` gives two
+fully qualified names, and whichever the builder picks, the file says the
+other. A project settles it by where each is written: the host name is the
+machine's entry's, a name without dots, and the domain the project's; a
+machine's file that writes a host name is refused
+([hostname](../modules/hostname.md#pitfalls)).
 
 ## Copied files are the narrow escape hatch
 
@@ -1111,7 +1098,7 @@ the check step refuses each, naming what the copy would fight:
 | Written | What would happen |
 | --- | --- |
 | A file under a path a subvolume mounts | The copy succeeds and the mount covers it |
-| A file at `/etc/hostname` while `system.hostname` is set | Both write it; which survives depends on builder order |
+| A file at `/etc/hostname`, which the machine's name decides | Both write it; which survives depends on builder order |
 | A file under `/run`, `/tmp`, `/proc`, `/sys`, `/dev` | The kernel replaces the filesystem at boot |
 
 ### A whole directory, when the copy says so
@@ -1605,7 +1592,7 @@ That is not a block anybody writes; what the `journal` block says is how long
 and how much:
 
 ```yaml
-name: archive
+# archive.atomos.yaml
 storage:
   pools:
     - name: system
@@ -1646,7 +1633,7 @@ entry is a `name` and one kind, written as the key it is, with what it is
 asked of as its value (Q-254):
 
 ```yaml
-name: office
+# gw01.atomos.yaml
 tests:
   - name: backup-made
     file: /srv/backup/last
@@ -1688,87 +1675,82 @@ What is asked from outside is asked by the prober, the machine `atomos test`
 stands on every wire with, from the network `from` names:
 
 ```yaml
-name: office
+# gw01.atomos.yaml
 networks:
   - name: uplink
     role: consumer
     address: dhcp
-    public: true
-  - name: lan
+  - name: private
     role: provider
-    vlan: 10
-    address: 192.168.10.1/24
   - name: guests
     role: provider
-    vlan: 20
-    address: 192.168.20.1/24
 dns:
   upstream: [9.9.9.9, 149.112.112.112]
 firewall:
   routes:
-    - from: lan
+    - from: private
       to: uplink
 tests:
   - name: no-telnet
     port: tcp/23
-    from: lan
+    from: private
     not: true
-  - name: resolver-not-at-lan-from-guests
+  - name: resolver-not-at-private-from-guests
     port: udp/53
-    network: lan
+    network: private
     from: guests
     not: true
-  - name: lan-goes-out
+  - name: private-goes-out
     route: uplink
-    from: lan
+    from: private
   - name: guests-stay-in
     route: uplink
     from: guests
     not: true
   - name: no-echo-out
     ping: uplink
-    from: lan
+    from: private
     not: true
   - name: the-wiki-is-found
     resolves: wiki.example.org
     dnssec: true
-    from: lan
+    from: private
   - name: no-rebinding
     resolves: intranet.example.org
     address: 192.168.50.5
-    from: lan
+    from: private
     not: true
   - name: the-wiki-is-up
     http: https://wiki.office.example/health
     contains: ok
     timeout: 30s
-    from: lan
+    from: private
   - name: the-wiki-is-trusted
     tls: wiki.office.example
-    from: lan
+    from: private
   - name: the-time-is-told
-    ntp: lan
-    from: lan
+    ntp: private
+    from: private
   - name: guests-are-not-told-the-time
-    ntp: lan
+    ntp: private
     from: guests
     not: true
-  - name: lan-clients-get-addresses
+  - name: private-clients-get-addresses
     dhcp: 192.168.10.100-192.168.10.200
-    from: lan
+    from: private
   - name: the-internet-reaches-nothing
     exposed: []
     from: uplink
   - name: no-remote-desktop
     exposed: [tcp/3389, tcp/5900]
-    from: lan
+    from: private
     not: true
   - name: the-wiki-is-encrypted
     encrypted: tcp/443
-    from: lan
+    from: private
   - name: ssh-holds-up
     audit: ssh
-    from: lan
+    from: private
 ```
 
 | Kind | Holds where |
