@@ -96,6 +96,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     [kept, closed]
         .into_iter()
         .chain(authenticated(config))
+        .chain(dated(config))
         .chain(synchronised(config))
         .chain(served)
         .collect()
@@ -183,6 +184,30 @@ fn authenticated(config: &Config) -> Option<Expectation> {
                      \"selectable, and proves nothing: \" $0; found = 1 }} END {{ exit found }}'"
                 ),
             ],
+        },
+    })
+}
+
+/// Over NTS, the first update -- and only the first -- checks a server's
+/// certificate in full but its dates (Q-244): a clock far behind at boot is
+/// set, and every update after it checks the dates again. Written, as chrony
+/// says nothing of it once it has read it.
+fn dated(config: &Config) -> Option<Expectation> {
+    if config
+        .time
+        .as_ref()
+        .is_some_and(|time| !time.value.authenticated())
+    {
+        return None;
+    }
+    Some(Expectation {
+        breaker: Breaker::OfItsKind,
+        id: "time:dates_after_the_first".to_owned(),
+        level: Level::One,
+        origin: source(config),
+        check: Check::FileContains {
+            path: "/etc/chrony/chrony.conf".to_owned(),
+            needle: "\nnocerttimecheck 1\n".to_owned(),
         },
     })
 }

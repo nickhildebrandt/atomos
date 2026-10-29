@@ -263,7 +263,11 @@ fn sources(servers: &str, nts: bool) -> String {
     }
     out.push_str(if nts {
         "\n# Nothing that has not proven who it is sets the clock, whoever adds it.\n\
-         authselectmode require\n"
+         authselectmode require\n\
+         # The first update checks each server's certificate in full but its dates: a\n\
+         # clock far behind at boot finds every certificate not valid yet, and would\n\
+         # never be set. Every update after it is checked whole (Q-244).\n\
+         nocerttimecheck 1\n"
     } else {
         "\n# chrony's own rule: where a source proves who it is, one that does not is\n\
          # followed only while it agrees with it.\n\

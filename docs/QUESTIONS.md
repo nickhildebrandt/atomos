@@ -257,7 +257,7 @@ the number meaningful, because code comments and documents refer to them.
 | Q-241 | a: `audio` alone for services, "can record too"; the browser's policy holds `microphone` and `camera` apart. Answered 2026-10-25 — [decided](planning/decided.md#answers) |
 | Q-242 | c: a pure client does not validate DNSSEC; no `atomos-resolver`. Answered 2026-10-25 — [decided](planning/decided.md#answers) |
 | Q-243 | Time always encrypted: from a DHCP option or an atomos time server in the configuration, no NetworkManager script, PTB and Netnod the fallback. Answered 2026-10-25 — [decided](planning/decided.md#answers) |
-| Q-244 | a, extended: the image date from NTS at build time as `clock-epoch`; the very first query ignores only the certificate's dates. Answered 2026-10-25 — [decided](planning/decided.md#answers) |
+| Q-244 | a, extended: the image date from NTS at build time as `clock-epoch`; the very first query ignores only the certificate's dates. Answered 2026-10-25 — [decided](planning/decided.md#answers). **Built in part**: the first update over NTS checks everything but the certificates' dates (`nocerttimecheck 1`); the image date asks Q-277 |
 | Q-245 | Argon2's default 128 MiB, or 256 MiB if decision 0001's floor forbids it. Answered 2026-10-25 — [decided](planning/decided.md#answers). **Built**: 128 MiB ([measurement 0071](measurements/0071-the-vault-at-128-mib.md)) |
 | Q-246 | c: no "self-signed"; the internal CA is that. Answered 2026-10-25 — [decided](planning/decided.md#answers) |
 | Q-247 | a: `acme: { email }` for Let's Encrypt and ZeroSSL. Answered 2026-10-25 — [decided](planning/decided.md#answers) |
@@ -564,3 +564,49 @@ c. **Leave Caddy's lines at "info"**, and let the central tool Q-248 names
 found at its weight, and only a program can carry Caddy's levels there; the
 keyring is the last program that should read another's output (b), and c is
 the gap Q-248 asked to close.
+
+## Q-277 — The image date, and two builds that are the same bytes
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-10-29 |
+| **Area** | [`time`](modules/time.md), Q-244, CONTRIBUTING §13 |
+| **Status** | open — nothing built yet: the image date waits for the answer; until then systemd starts the clock no earlier than the date it was built with, as Debian ships it |
+
+Q-244 has the builder take the time over NTS at build time and write it into
+the image as its date, which systemd never starts the clock before
+(`clock-epoch`). §13 says everything atomos itself produces stays the same
+bytes from the same inputs, with two exceptions named -- the packages, and
+fresh keys -- and the `effect` stage builds the flagship example twice and
+compares. A time taken at build time is a third exception: two builds a
+minute apart differ in it, and in every byte that holds it, the squashfs and
+the UKI among them.
+
+There is a date already in every build that is as trustworthy and does not
+move: the archive's. Every build that installs a package -- every build,
+since every image has a kernel -- fetches Debian's `InRelease` files, checks
+their signatures against Debian's keyring, and refuses one dated in the
+future or past its `Valid-Until`. Each carries a `Date`, which Debian moves
+on every few hours; the newest of them is at most that far behind the
+build, and anybody who wanted it earlier would have to sign an older state.
+
+a. **The newest signed `InRelease` date** is the image date. The same inputs
+   give the same date and the same bytes; nothing new is fetched; the date
+   is at most hours old. A build that cannot reach the archive and builds
+   from the state it kept says so loudly already, and its date is that
+   state's.
+b. **The time over NTS, as Q-244 says**, and §13 names a third exception:
+   the image date, and every byte that holds it. The `effect` stage then
+   compares two builds with the date set aside. It needs an NTS client in
+   the builder -- TLS 1.3 to the server's key exchange, then NTP with an
+   AEAD -- which OpenSSL's AES-SIV makes possible without a crate.
+c. **Both**: the archive's date in the image, and the NTS time checked
+   against it at build time, a build refused where the two are more than a
+   day apart -- a builder whose own clock, or whose archive, is not what it
+   should be.
+
+**My recommendation: a.** It gives Q-244 what it asks -- nothing before the
+build is plausible, to within hours -- and keeps §13 whole; b spends the one
+property the cache and the comparison of two builds rest on on a few hours
+of precision a clock at boot does not need. c is worth it later, as a check
+of the builder, once a NTS client is there for other reasons.

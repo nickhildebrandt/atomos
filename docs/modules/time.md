@@ -79,9 +79,10 @@ Decided here and not offered:
   first, over NTS, and what tells chrony at every change of network is asked
   first ([Q-243](../QUESTIONS.md)). Debian's script, which would hand it on
   for plain NTP, writes where nothing reads.
-- **A clock far behind at boot stays so** until it is set: NTS checks that a
-  server's certificate is valid now, and chrony's way around that is not
-  taken ([Q-244](../QUESTIONS.md)).
+- **A clock far behind at boot is set by its first update** (Q-244): that
+  one checks each server's certificate in full but its dates —
+  `nocerttimecheck 1` — since a clock years behind finds every certificate
+  not valid yet. Every update after it checks the dates again.
 - **A machine serves time exactly on the networks it runs.** `allow` is per
   network and names a range of addresses rather than an interface, so it needs
   nothing the hardware has not told us yet ([Q-034](../QUESTIONS.md#settled)).
@@ -200,7 +201,7 @@ it was asked to install:
 | --- | --- |
 | A machine that only joins a network still asks for `chrony`, and `ca-certificates` | Every machine keeps time, and NTS checks certificates against the authorities |
 | `multi-user.target.wants/chrony.service` links to the packaged unit | What keeps the clock is started |
-| The four servers, each `iburst nts`, `authselectmode require`, and no `pool`, `sourcedir` or `keyfile` line | PTB's and Netnod's over NTS, and nothing that has not proven who it is |
+| The four servers, each `iburst nts`, `authselectmode require`, `nocerttimecheck 1`, and no `pool`, `sourcedir` or `keyfile` line | PTB's and Netnod's over NTS, and nothing that has not proven who it is |
 | `time.servers` in their place, still `nts`; with `nts: false`, plain and `authselectmode mix` | The configuration's own clock, and plain NTP only where it says so |
 | A gateway gets `allow 192.168.10.0/24` and `allow 10.20.16.0/20`, and never `192.168.10.1/24` | Served exactly where addresses are served, as the network and not the address |
 | A machine that serves nothing has no `allow`, and a comment saying it answers nobody | No line at all would be something to interpret |
@@ -219,6 +220,7 @@ follows is asked of chrony on the machine:
 | `time:kept` | L3 | `chronyc -n tracking` works: chrony runs under its drop-in and answers the program that drives it, over the socket it makes in `/run/chrony` |
 | `time:command_closed` | L3 | No socket holds UDP 323, chrony's command port, in the kernel's own lists (`/proc/net/udp`, `udp6`) |
 | `time:authenticated` | L3 | Nothing that has not proven who it is may set the clock: in chrony's own list of what it may select from (`chronyc -c selectdata`), no unauthenticated source it would select. Not where `nts: false`. Broken by a file read last that lets chrony select what it likes, and a server that proves nothing |
+| `time:dates_after_the_first` | L1 | `chrony.conf` says `nocerttimecheck 1`: the first update checks each server's certificate in full but its dates, and every one after it whole (Q-244). Not where `nts: false` |
 | `time:synchronised` | L4 | The clock follows a server that proved who it is: the source chrony selected, authenticated — any source where `nts: false`. On a machine with a way to its servers: for atomos's, on the internet, a network marked `public`, which its default route is on; for those `time.servers` names, an address on any network, and a name through a network marked `public` too, as a name is asked of the world's resolvers, which only that network reaches. Broken by taking every source offline; a failure says each source's state and reach |
 | `time:answers/<network>` | L3 | A time request sent to this machine's address on each `provider` network gets the clock's answer to it — asked by `atomos-testd` itself, the way a client asks ([`ntp-answers`](../boot/testd.md#the-file-it-reads)) |
 | `hardening:confined/chrony.service` | L3 | `systemd-analyze security --threshold=32 chrony.service` passes on the running machine |
