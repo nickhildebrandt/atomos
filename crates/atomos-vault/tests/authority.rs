@@ -439,3 +439,111 @@ fn openssl_reads_the_lifetimes_q_162_and_q_201_give() {
         100,
     );
 }
+
+/// The public half of `issued`'s certificate, in DER: what tells two keys
+/// apart.
+fn public(issued: &Issued) -> Vec<u8> {
+    X509::from_pem(issued.certificate().as_bytes())
+        .expect("a certificate")
+        .public_key()
+        .expect("its key")
+        .public_key_to_der()
+        .expect("DER")
+}
+
+#[test]
+fn an_app_s_client_intermediate_has_the_same_key_at_every_issue_and_its_own() {
+    // Q-279: derived from the root's key for the app alone -- the same at
+    // every boot, read back from the vault or not, and another app's and
+    // another root's another.
+    let root = made();
+    let again = Root::read(root.entry().expect("written").expose_secret()).expect("read");
+    let now = SystemTime::now();
+    let notes = root.clients("notes", now).expect("issued");
+    assert_eq!(
+        public(&notes),
+        public(&again.clients("notes", now).expect("issued"))
+    );
+    assert_eq!(
+        public(&notes),
+        public(
+            &root
+                .clients("notes", now + Duration::from_hours(24))
+                .expect("issued")
+        )
+    );
+    assert_ne!(
+        public(&notes),
+        public(&root.clients("wiki", now).expect("issued"))
+    );
+    assert_ne!(
+        public(&notes),
+        public(&made().clients("notes", now).expect("issued"))
+    );
+    // A key of its own, not the servers' intermediate's, which is afresh.
+    assert_ne!(public(&notes), public(&root.servers(now).expect("issued")));
+    // For the app, by its name, under the root's.
+    let (_, text) = {
+        let scratch = Scratch::new("clients-subject");
+        let file = scratch.file("clients.pem", notes.certificate());
+        openssl(&["x509", "-noout", "-subject", "-in"], &[&file])
+    };
+    assert!(text.contains("atomos gateway clients of notes"), "{text}");
+}
+
+#[test]
+#[ignore = "an oracle: needs openssl, and the mechanism stage runs it"]
+fn openssl_verifies_a_client_against_the_intermediate_of_a_later_boot() {
+    // What a device keeps: a certificate the app issued at one boot, which
+    // the intermediate issued at the next verifies -- as a client, and not
+    // as a server.
+    let root = made();
+    let now = SystemTime::now();
+    let first = root.clients("notes", now).expect("issued");
+    let device = first.client("sensor-hall", 30, now).expect("issued");
+    let later = root
+        .clients("notes", now + Duration::from_hours(1))
+        .expect("issued");
+    let scratch = Scratch::new("clients");
+    let root_file = scratch.file("root.pem", &root.certificate().expect("its certificate"));
+    let by = scratch.file("later.pem", later.certificate());
+    let leaf = scratch.file("device.pem", device.certificate());
+    let verify = |purpose: &str, by: &Path| {
+        openssl(
+            &["verify", "-purpose", purpose, "-CAfile"],
+            &[&root_file, Path::new("-untrusted"), by, &leaf],
+        )
+    };
+    let (ok, said) = verify("sslclient", &by);
+    assert!(ok, "{said}");
+    let (ok, said) = verify("sslserver", &by);
+    assert!(!ok, "a client's certificate is no server's: {said}");
+    // Caddy's way: the intermediate alone as what it trusts.
+    let (ok, said) = openssl(
+        &[
+            "verify",
+            "-partial_chain",
+            "-purpose",
+            "sslclient",
+            "-CAfile",
+        ],
+        &[&by, &leaf],
+    );
+    assert!(ok, "{said}");
+    // Another app's intermediate does not.
+    let other = scratch.file(
+        "other.pem",
+        root.clients("wiki", now).expect("issued").certificate(),
+    );
+    let (ok, said) = verify("sslclient", &other);
+    assert!(!ok, "{said}");
+    // Its key is the certificate's, and the device's lives thirty days.
+    let key = scratch.file("device.key", device.key().expose_secret());
+    let (_, of_certificate) = openssl(&["x509", "-noout", "-pubkey", "-in"], &[&leaf]);
+    let (_, of_key) = openssl(&["pkey", "-pubout", "-in"], &[&key]);
+    assert_eq!(of_certificate, of_key);
+    assert!(
+        device.ends() - first.ends() < 0,
+        "within the intermediate's year"
+    );
+}

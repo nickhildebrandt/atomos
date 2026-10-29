@@ -3839,6 +3839,79 @@ fn every_site_is_claimed_trusted_by_the_root_its_clients_have() {
 }
 
 #[test]
+fn a_site_whose_clients_show_a_certificate_is_refused_without_one_and_its_issuer_holds_its_key() {
+    // Q-180, Q-181: the wiki's clients show a certificate the books issue.
+    let source = SITES.replacen(
+        "    reachable_from: [private]\n",
+        "    reachable_from: [private]\n    clients: books\n",
+        1,
+    );
+    let expectations = derive(&config(&source));
+    let claimed = |id: &str| {
+        expectations
+            .iter()
+            .find(|e| e.id == id)
+            .unwrap_or_else(|| panic!("{id} claimed"))
+    };
+    let refused = claimed("sites:clients_refused/wiki/from/private");
+    assert_eq!(
+        refused.check,
+        Check::ClientsRefused {
+            network: "private".to_owned(),
+            on: "private".to_owned(),
+            name: "wiki.office.example.com".to_owned(),
+        }
+    );
+    assert_eq!(refused.level, Level::Four);
+    assert_eq!(refused.origin.field, "apps.clients");
+    let Breaker::Commands { breaks, .. } = &refused.breaker else {
+        panic!("{refused:?}");
+    };
+    assert!(breaks.contains("mode verify_if_given"), "{breaks}");
+    let issues = claimed("sites:issues/books");
+    let Check::CommandSucceeds { argv } = &issues.check else {
+        panic!("{issues:?}");
+    };
+    assert!(
+        argv[2].contains("/run/credentials/books.service/clients.key"),
+        "{argv:?}"
+    );
+    // Asked on the machine with a certificate the claim makes from the books'
+    // intermediate; audited from outside without the page it cannot reach.
+    let Check::CommandSucceeds { argv } = &claimed("sites:serves/wiki").check else {
+        panic!("a command");
+    };
+    assert!(
+        argv[2].contains("-CA /run/credentials/books.service/clients.pem")
+            && argv[2].contains(" -cert \"$c/crt\" -key \"$c/key\""),
+        "{argv:?}"
+    );
+    let Check::TlsAudited(audit) = &claimed("sites:audited/wiki/from/private").check else {
+        panic!("an audit");
+    };
+    assert!(!audit.page);
+    // The books ask their clients for nothing: none of it for them.
+    for id in ["sites:clients_refused/books/from/lab", "sites:issues/wiki"] {
+        assert!(expectations.iter().all(|e| e.id != id), "{id}");
+    }
+    let Check::CommandSucceeds { argv } = &claimed("sites:serves/books").check else {
+        panic!("a command");
+    };
+    assert!(!argv[2].contains("-cert"), "{argv:?}");
+    let Check::TlsAudited(audit) = &claimed("sites:audited/books/from/lab").check else {
+        panic!("an audit");
+    };
+    assert!(audit.page);
+    // And a configuration whose sites ask for nothing claims none of it.
+    assert!(
+        derive(&config(SITES))
+            .iter()
+            .all(|e| !e.id.starts_with("sites:clients_refused/")
+                && !e.id.starts_with("sites:issues/"))
+    );
+}
+
+#[test]
 fn every_site_is_audited_from_where_a_client_meets_it() {
     // W5: the TLS checker (Q-249), on 443 and of a page, from the first
     // network a site of the internal CA's is reached from, without the root

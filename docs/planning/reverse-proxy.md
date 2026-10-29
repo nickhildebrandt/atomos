@@ -71,7 +71,11 @@ machine, and the keyring issues the intermediates from it at every boot.
 5. **Certificates for what is not a site**: Caddy obtains them for names no
    site serves — PostgreSQL's, NTS's for a machine that serves time — and
    hands them to the service, which reloads when Caddy renews them. NTS to
-   the networks a machine serves comes with this (Q-190). *Measured with
+   the networks a machine serves comes with this (Q-190). *Built for NTS
+   another way: the keyring issues chrony its certificate at every start,
+   from the servers' intermediate, and restarts it with a new one (Q-263) --
+   no Caddy in between. PostgreSQL's waits on how a client of it from
+   outside is written (Q-264, W9).* *Measured with
    Debian's Caddy 2.6.2: a site bound to a unix socket under `/run/caddy`,
    which no network reaches, has Caddy obtain and renew its name's
    certificate -- the internal CA's, with a lifetime of its own (`issuer
@@ -85,7 +89,12 @@ machine, and the keyring issues the intermediates from it at every boot.
    names the client intermediate it accepts — an app's own, issued by the
    keyring like the servers' — and Caddy passes the verified certificate on
    as headers, removing any a client sent itself. A test proves ACME's
-   challenges never meet a request for one.
+   challenges never meet a request for one. *Built: `clients: <app>`, the
+   app's intermediate its key derived from the root's (Q-279), Caddy's
+   `client_auth` with `strict_sni_host`, the two headers; proven in
+   namespaces -- Pebble certifying such sites by both challenges -- and on
+   the vaulted machine, refused from the office without a certificate.
+   Certificates atomos makes for devices, from the vault: not yet.*
 7. **The expiry watch**: a certificate not renewed in time, or a root sixty
    days from its end, says so loudly before it is too late. *Built for the
    internal CA: the keyring says the root's end every day from sixty days

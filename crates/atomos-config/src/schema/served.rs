@@ -49,6 +49,9 @@ pub struct Served<'a> {
     pub proxied: Option<&'a Spanned<bool>>,
     /// Whose certificate its site is served with, where that is written.
     pub certificate: Option<&'a Spanned<Certificate>>,
+    /// The app whose client intermediate signs what its clients show, where
+    /// they are to show something (Q-180).
+    pub clients: Option<&'a Spanned<String>>,
     /// The networks that may reach it, as written.
     pub reachable_from: &'a [Spanned<String>],
 }
@@ -107,6 +110,7 @@ impl Container {
             port: self.port.as_ref(),
             proxied: self.proxied.as_ref(),
             certificate: self.certificate.as_ref(),
+            clients: self.clients.as_ref(),
             reachable_from: &self.reachable_from,
         }
     }
@@ -122,6 +126,7 @@ impl Pod {
             port: self.port.as_ref(),
             proxied: self.proxied.as_ref(),
             certificate: self.certificate.as_ref(),
+            clients: self.clients.as_ref(),
             reachable_from: &self.reachable_from,
         }
     }
@@ -137,6 +142,7 @@ impl App {
             port: self.port.as_ref(),
             proxied: self.proxied.as_ref(),
             certificate: self.certificate.as_ref(),
+            clients: self.clients.as_ref(),
             reachable_from: &self.reachable_from,
         }
     }

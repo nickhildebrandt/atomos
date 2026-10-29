@@ -22,6 +22,20 @@ for it by ACME and renews it, the challenge answered from the internet -- on
 443 or 80 where the internet reaches the site, on 80 alone where it does not,
 which atomos opens for it all the same (§11d).
 
+A site whose clients are to show a certificate says whose: `clients: <app>`,
+an app under `apps` -- the site's own, or another -- that issues them (Q-180,
+Q-181). The keyring gives that app a client intermediate of its own, signed
+by the instance's root, its key derived from the root's so that it is the same
+at every boot (Q-279): a device's certificate from one boot verifies at the
+next. Caddy refuses a client that shows no certificate the intermediate
+signed, and hands the app what a client showed, verified, as two headers --
+`X-Client-Subject`, the certificate's subject as RFC 2253 writes a name, and
+`X-Client-Fingerprint`, its SHA-256 in hex -- set by Caddy, so that one a
+client sent itself is gone. Issuing, renewing and revoking are the app's, and
+so is how the first device gets its certificate: atomos opens no path for it.
+Certificates of about thirty days, renewed by the device automatically, are
+what the app is meant to issue.
+
 What the build writes for it:
 
 - **Debian's `caddy`**, installed and enabled, its unit the package's
@@ -36,7 +50,14 @@ What the build writes for it:
   (`XDG_DATA_HOME`, `XDG_CONFIG_HOME`).
 - **The keyring's table** for it, `/etc/atomos/credentials.d/caddy`: Caddy
   may be given those three, issued at every start rather than kept, and
-  nothing else.
+  nothing else -- but, where a site's clients show a certificate, the
+  certificate of the issuing app's client intermediate, `clients_<app>.pem`,
+  which its drop-in asks for as well.
+- **Where a site's clients show a certificate**, for each app that issues
+  them: a drop-in, `<app>.service.d/20-atomos-clients.conf`, which has
+  systemd ask the keyring for its client intermediate -- `clients.pem` and
+  `clients.key` in its credential directory -- and the keyring's table that
+  lets it, `/etc/atomos/credentials.d/clients`.
 - **The hardening drop-in** every daemon of Debian's runs under (Q-091).
 
 Elsewhere, from the same facts: the [firewall](firewall.md) opens 443 and 80
@@ -55,6 +76,7 @@ None of its own. It reads:
 | `apps[].proxied` | `false`: not a site. Absent or `true`: a site |
 | `apps[].certificate` | `public`: Let's Encrypt's, by ACME, and ZeroSSL's where Let's Encrypt does not issue. Absent or `internal`: the internal CA's |
 | `acme.email` | The address both issuers are told, as Caddy's global `email` (Q-247): needed where a site's certificate is `public`, and refused where none is. Caddy makes the ZeroSSL account from it itself |
+| `apps[].clients` | The app whose client intermediate signs the certificates the site's clients show (Q-180, Q-181): Caddy refuses a client that shows none, and hands the app what one showed. The app named is given the intermediate's key. Absent: no client shows one. As written for an app, so for a container and a pod |
 | `apps[].reachable_from` | The networks the site is served to; a network 443 is open on for another site and not for this one is refused by its clients' addresses |
 | `exposure.apps` | The sites the internet reaches too, on 443 from the public network (Q-132). A site it does not name, where it names another, lets in its own networks' clients by their ranges and the machine itself, and nobody else |
 | `vault` | Where the internal CA's root is; a site without one is refused |
@@ -143,6 +165,8 @@ What was decided:
 | Security | `@elsewhere remote_ip …` and `abort` in a site kept from a network 443 is open on for another | Each site to its own networks; the firewall's arrival rule and the kernel's reverse-path filter keep a client's address honest |
 | Security | `header -Server`, `Strict-Transport-Security "max-age=31536000"`, `X-Content-Type-Options nosniff` | No word of what serves the site; a browser that has been here does not come back over plain HTTP, and does not guess what a file is |
 | Security | `servers { timeouts { read_header 10s, idle 5m } }` | A client that sends its request's headers slowly holds a connection open for nothing; Caddy's own defaults wait for ever |
+| Security | `client_auth { mode require_and_verify; trusted_ca_cert_file … }` in a site whose clients show a certificate, its `tls` block the site's own -- the snippet's lines and these -- as Caddy takes no second block beside an imported one; `strict_sni_host on` among the servers' options wherever one does | Q-180: Caddy asks a client for its certificate by the name its handshake gives and serves a site by the name its request does -- held to be the same, or a client could be asked by another site's name and served this one's without showing anything. Caddy 2.6.2 reads the intermediate's certificate as it reads the file, so it is given it before it starts |
+| Security | `header_up X-Client-Subject {http.request.tls.client.subject}`, `header_up X-Client-Fingerprint {http.request.tls.client.fingerprint}` in such a site's proxy | Q-180: what the client showed, verified, handed the app -- set, so that a header of the client's own of either name is gone |
 | Stability | `servers { protocols h1 h2 }` | No HTTP/3: the firewall opens no UDP for it, and a client told it could use it would try in vain |
 | Speed | Nothing to change | Caddy is ready about a tenth of a second after it starts, holds 39 MB at rest and 45 MB after a thousand TLS connections, and a new connection's handshake takes about three milliseconds ([measurement 0054](../measurements/0054-what-a-site-costs.md)) |
 
@@ -171,11 +195,23 @@ and three milliseconds for each new connection
 | `sites:kept`, `sites:kept_noexec` | L3 | Where a site is of Let's Encrypt's and the machine has a pool: the pool's subvolume `atomos-caddy` mounted at `/var/lib/caddy`, and nothing there that runs. Not built where the installer makes the pool |
 | `sites:audited/<service>/from/<network>` | L4 | Asked by the prober from where `sites:trusted` is asked, for every site: the daemon's own TLS checker (Q-249) against it on 443 finds TLS 1.3 alone agreed, no suite with a short tag nor a group under 128 bits, a certificate for the name within its lifetime, of a key strong enough and signed with neither SHA-1 nor MD5, and Strict-Transport-Security for a year at least; and the chain to the root its clients trust, the instance's where the test had a keys directory to hand the prober it -- `sites:serves` checks it against the vault's either way ([the checks](../boot/testd.md#a-tls-server-audited)). Broken by serving the site with a certificate that ended in 2020 |
 | `sites:trusted/<service>/from/<network>` | L4 | For every site, asked by the prober from the internet where the site is exposed, else from the first network it is reached from: it is served with a certificate for its name that chains to the root its clients trust. For a site of Let's Encrypt's, the world's -- in a test, the root the world's ACME server, Pebble, issues under -- broken by giving the site the internal CA's snippet; for one of the internal CA's, the instance's root from the keys directory, `ca-root.crt`, as a device that was given it trusts it (Q-198) -- not asked where `atomos test` found none -- broken by serving the site with a certificate of its own making |
+| `sites:clients_refused/<service>/from/<network>` | L4 | Where a site's clients show a certificate (Q-180), asked by the prober from where `sites:trusted` is: a client that shows none makes its handshake and is refused at its first request, with TLS's alert that a certificate is required. Broken by a Caddyfile that lets in a client without one |
+| `sites:issues/<app>` | L3 | Each app that issues what a site's clients show holds its client intermediate as it runs: the certificate, for clients, and the key that is the certificate's. Broken by stopping the app |
 | `sites:reaches/<site>` | L4 | On every other machine of the project on a network the site is reachable from, where it trusts the instance's root: the site reached by its name and its certificate verified ([`trust`](trust.md#reaching-the-others-sites)) |
 | `apps:reachable/<service>/from/<network>` | L4 | 443 answers from each network the site may be reached from -- the public one where the exposure block names it |
 | `apps:closed/<service>/from/<network>` | L4 | 443 does not answer from a network no site may be reached from |
 | `apps:port_closed/<service>/from/<network>` | L4 | The site's own port answers from no network |
 | `hardening:confined/caddy.service`, `hardening:running/caddy.service` | L3 | Caddy runs, under the ceiling |
+
+Where a site's clients show a certificate (Q-180), every claim above that
+asks the site on the machine asks it with one: made by the claim itself, as a
+device's is, and signed with the client intermediate the issuing app holds
+in its credential directory. From outside, the prober holds none: it asks
+whether the site's own certificate is trusted, judged at the handshake, which
+the site refuses the prober after; audits it without its page, whose
+headers `sites:headers` asks on the machine; and asks that it is refused
+(`sites:clients_refused`). The breakers that give a site another snippet
+change the site's own `tls` block instead, and put the file back whole.
 
 `openssl` is on every machine: `ca-certificates` depends on it, which the
 clock's NTS needs ([`time`](time.md)). Where the vault opens by the TPM, which
@@ -215,8 +251,18 @@ The module's tests, `crates/atomos-modules/tests/caddy.rs`:
   one it does not,
   each trusted by the world by Pebble's root; the first is answered to the
   world, the second cut off from it, both to the machine itself -- and every
-  claim of theirs is held, broken and mended. The `mechanism` stage runs all
-  three.
+  claim of theirs is held, broken and mended. And, for a site whose clients show a certificate (Q-180):
+  `caddy_lets_in_a_client_whose_certificate_the_app_issued_and_hands_on_what_it_showed`
+  -- refused without a certificate and with one another CA signed, let in
+  with one the issuing app's intermediate signed, the app handed its subject
+  and fingerprint and a header of the client's own gone, and a request for it
+  by another site's name in its handshake refused as misdirected (421);
+  `caddy_serves_a_site_whose_clients_show_a_certificate_as_its_claims_say`,
+  every claim asked with a certificate the claim makes itself, held, broken
+  and mended; and `acme_s_challenges_never_meet_a_request_for_a_client_s_certificate`
+  -- Pebble certifies both sites of Let's Encrypt's, by TLS-ALPN-01 and by
+  HTTP-01, where each asks its clients for a certificate. The `mechanism`
+  stage runs all six.
 
 On a booted machine, the prober's gateway serves a site the internet
 reaches with a certificate of Let's Encrypt's: the prober stands for Let's

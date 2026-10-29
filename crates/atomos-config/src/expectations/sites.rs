@@ -6,12 +6,15 @@
 //! what serves it; TLS 1.2 refused; port 80 sending the client to 443 -- and
 //! Caddy's administrator's endpoint closed, no HTTP/3 offered, and the root
 //! lasting longer than sixty days. From the networks the services' claims ask
-//! the rest: 443 where a site may be reached, its own port nowhere.
+//! the rest: 443 where a site may be reached, its own port nowhere. A site
+//! whose clients show a certificate (Q-180) is asked by these claims with one,
+//! as such a client asks it, and refused from outside without one.
 //!
 //! `openssl` is on every machine: `ca-certificates` depends on it, which the
 //! clock's NTS needs (`time`).
 
 use super::{Breaker, Check, Expectation, Level, Origin, SiteFrom, TlsFrom};
+use crate::schema::sites::{ISSUER_CERTIFICATE, ISSUER_KEY};
 use crate::schema::{Certificate, Config, Runs, Served};
 
 /// Where Caddy's credential directory holds the root's certificate, which
@@ -56,6 +59,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
                 .iter()
                 .filter_map(|site| audited(config, site, &site.site_name(domain))),
         )
+        .chain(clients(config, &sites, domain))
         .chain(challenged(config))
         .chain(kept(config))
         .chain(asked_under(config))
@@ -157,15 +161,41 @@ pub(super) fn unbuilt(config: &Config) -> Option<&'static str> {
 /// as the root every browser trusts it by is not the machine's to have -- and
 /// a test's ACME server's is the world's -- and the prober asks whether the
 /// world trusts it.
-fn asked(name: &str, certificate: Certificate) -> String {
-    let checked = match certificate {
+fn asked(name: &str, site: &Served<'_>) -> String {
+    let checked = match site.certificate() {
         Certificate::Internal => format!(" -verify_return_error -CAfile {ROOT}"),
         Certificate::Public => String::new(),
     };
+    let (made, shows) = shown(site);
     format!(
-        "answer=$(printf 'GET / HTTP/1.1\\r\\nHost: {name}\\r\\nConnection: close\\r\\n\\r\\n' \
-         | openssl s_client -quiet -connect 127.0.0.1:443 -servername {name}{checked} \
-         2>/dev/null | tr -d '\\r' | sed '/^$/q')"
+        "{made}answer=$(printf 'GET / HTTP/1.1\\r\\nHost: {name}\\r\\nConnection: \
+         close\\r\\n\\r\\n' | openssl s_client -quiet -connect 127.0.0.1:443 -servername \
+         {name}{checked}{shows} 2>/dev/null | tr -d '\\r' | sed '/^$/q')"
+    )
+}
+
+/// Where a site's clients show a certificate (Q-180), what a claim that asks
+/// it as a client does first, and what it tells `openssl s_client`: a
+/// certificate it makes itself, signed with the client intermediate the
+/// keyring gives the app that issues -- as a device's is. Nothing, where its
+/// clients show none.
+fn shown(site: &Served<'_>) -> (String, &'static str) {
+    let Some(clients) = site.clients else {
+        return (String::new(), "");
+    };
+    let app = &clients.value;
+    let at = format!("/run/credentials/{app}.service");
+    (
+        format!(
+            "c=$(mktemp -d) && trap 'rm -rf \"$c\"' EXIT && printf \
+             'basicConstraints=critical,CA:FALSE\\nextendedKeyUsage=clientAuth\\n' > \"$c/ext\" \
+             && openssl req -new -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -subj \
+             /CN=atomos-test -keyout \"$c/key\" -out \"$c/req\" 2>/dev/null && openssl x509 \
+             -req -in \"$c/req\" -CA {at}/{ISSUER_CERTIFICATE} -CAkey {at}/{ISSUER_KEY} -days 1 \
+             -extfile \"$c/ext\" -out \"$c/crt\" 2>/dev/null || {{ echo 'no certificate to \
+             show: {app} holds no client intermediate'; exit 1; }}; "
+        ),
+        " -cert \"$c/crt\" -key \"$c/key\"",
     )
 }
 
@@ -175,6 +205,7 @@ struct Fields {
     port: &'static str,
     proxied: &'static str,
     certificate: &'static str,
+    clients: &'static str,
 }
 
 /// [`Fields`] of a site.
@@ -184,16 +215,19 @@ fn fields(site: &Served<'_>) -> Fields {
             port: "apps.port",
             proxied: "apps.proxied",
             certificate: "apps.certificate",
+            clients: "apps.clients",
         },
         Runs::Container => Fields {
             port: "containers.port",
             proxied: "containers.proxied",
             certificate: "containers.certificate",
+            clients: "containers.clients",
         },
         Runs::Pod => Fields {
             port: "pods.port",
             proxied: "pods.proxied",
             certificate: "pods.certificate",
+            clients: "pods.clients",
         },
     }
 }
@@ -214,6 +248,7 @@ fn made_a_site(site: &Served<'_>) -> Origin {
 fn one(site: &Served<'_>, name: &str, units: &[String]) -> Vec<Expectation> {
     let origin = made_a_site(site);
     let service = &site.name.value;
+    let (made, shows) = shown(site);
     vec![
         // An answer from the service behind it, over a chain to the vault's
         // root: Caddy answers 502 where the service does not. Stopped by the
@@ -232,7 +267,7 @@ fn one(site: &Served<'_>, name: &str, units: &[String]) -> Vec<Expectation> {
                  | grep -qE '^HTTP/1\\.1 [0-9]{{3}}' && ! printf '%s\\n' \"$status\" | grep -qE \
                  '^HTTP/1\\.1 50[234]' || {{ printf 'answered: %s\\n' \"${{status:-nothing}}\"; \
                  exit 1; }}",
-                asked(name, site.certificate())
+                asked(name, site)
             )),
         },
         // The headers every site has, and none that says what serves it.
@@ -254,7 +289,7 @@ fn one(site: &Served<'_>, name: &str, units: &[String]) -> Vec<Expectation> {
                  'X-Content-Type-Options: nosniff' && ! printf '%s\\n' \"$answer\" | grep -qi \
                  '^Server:' || {{ printf '%s\\n' \"$answer\" | grep -i \
                  '^Server:\\|^Strict\\|^X-Content' | tr '\\n' ' '; exit 1; }}",
-                asked(name, site.certificate())
+                asked(name, site)
             )),
         },
         // TLS 1.3 answered, TLS 1.2 refused (Q-202).
@@ -273,9 +308,9 @@ fn one(site: &Served<'_>, name: &str, units: &[String]) -> Vec<Expectation> {
             level: Level::Three,
             origin: origin.clone(),
             check: shell(format!(
-                "openssl s_client -connect 127.0.0.1:443 -servername {name} -tls1_3 </dev/null \
-                 >/dev/null 2>&1 && ! openssl s_client -connect 127.0.0.1:443 -servername \
-                 {name} -tls1_2 </dev/null >/dev/null 2>&1"
+                "{made}openssl s_client -connect 127.0.0.1:443 -servername {name} -tls1_3{shows} \
+                 </dev/null >/dev/null 2>&1 && ! openssl s_client -connect 127.0.0.1:443 \
+                 -servername {name} -tls1_2{shows} </dev/null >/dev/null 2>&1"
             )),
         },
         // Port 80 sends the client to 443, under the same name: bash's own
@@ -310,14 +345,16 @@ fn certified(config: &Config, site: &Served<'_>, name: &str) -> Option<Expectati
     let certificate = site
         .certificate
         .filter(|certificate| certificate.value == Certificate::Public)?;
+    let (made, shows) = shown(site);
     Some(Expectation {
         breaker: to_the_internal_ca(config, site, name),
         id: format!("sites:certified/{}", site.name.value),
         level: Level::Three,
         origin: Origin::declared(fields(site).certificate, certificate.defined.line()),
         check: shell(format!(
-            "issued=$(openssl s_client -connect 127.0.0.1:443 -servername {name} </dev/null \
-             2>/dev/null | openssl x509 -noout -issuer -ext subjectAltName 2>/dev/null); \
+            "{made}issued=$(openssl s_client -connect 127.0.0.1:443 -servername {name}{shows} \
+             </dev/null 2>/dev/null | openssl x509 -noout -issuer -ext subjectAltName \
+             2>/dev/null); \
              printf '%s\\n' \"$issued\" | grep -q 'DNS:{name}' && ! printf '%s\\n' \"$issued\" \
              | grep -q 'atomos {} servers' || {{ printf '%s\\n' \"${{issued:-no certificate}}\" \
              | head -n 1; exit 1; }}",
@@ -341,7 +378,13 @@ fn trusted(config: &Config, site: &Served<'_>, name: &str) -> Option<Expectation
             true,
         ),
         _ => (
-            served_instead(name, "internal", "/run/atomos-own", "-days 1"),
+            served_instead(
+                name,
+                "internal",
+                "/run/atomos-own",
+                "-days 1",
+                site.clients.is_some(),
+            ),
             made_a_site(site),
             false,
         ),
@@ -363,6 +406,21 @@ fn trusted(config: &Config, site: &Served<'_>, name: &str) -> Option<Expectation
 /// A site of Let's Encrypt's served with the internal CA's snippet in place
 /// of its own, and put back.
 fn to_the_internal_ca(config: &Config, site: &Served<'_>, name: &str) -> Breaker {
+    if site.clients.is_some() {
+        // A block of the site's own (Q-180): the internal CA its one issuer,
+        // as its snippet makes it -- one beside the others is not asked
+        // while a certificate of theirs is kept -- and the file kept to be
+        // put back whole.
+        let kept = format!("/run/atomos-public-{}.Caddyfile", site.name.value);
+        return Breaker::Commands {
+            breaks: format!(
+                "cp {CADDYFILE} {kept} && sed -i '/^{name} {{$/,/^}}$/{{/^\\t\\tissuer acme \
+                 {{$/,/^\\t\\tprotocols tls1.3$/{{/^\\t\\tprotocols tls1.3$/!d;s/^/\\t\\tissuer \
+                 internal\\n/}}}}' {CADDYFILE} && {RESTARTED}"
+            ),
+            mends: format!("cp {kept} {CADDYFILE} && rm -f {kept} && {RESTARTED}"),
+        };
+    }
     let snippet = snippet(config, site);
     let swapped = |from: &str, to: &str| {
         format!(
@@ -379,28 +437,45 @@ fn to_the_internal_ca(config: &Config, site: &Served<'_>, name: &str) -> Breaker
 /// The site `name` served with a certificate of its own making, kept at `at`
 /// -- self-signed, for the name, from the dates `openssl req` is given -- in
 /// place of `snippet`, and put back. The key is readable by Caddy's account,
-/// as a breaker's key is nobody's.
-fn served_instead(name: &str, snippet: &str, at: &str, dates: &str) -> Breaker {
+/// as a breaker's key is nobody's. A site with a `tls` block of its `own`
+/// (Q-180) has the block replaced, the file kept beside the certificate to
+/// be put back whole.
+fn served_instead(name: &str, snippet: &str, at: &str, dates: &str, own: bool) -> Breaker {
+    let made = format!(
+        "openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -keyout {at}.key \
+         -subj /CN={name} -addext subjectAltName=DNS:{name} {dates} -out {at}.crt 2>/dev/null \
+         && chmod 0644 {at}.key"
+    );
+    if own {
+        return Breaker::Commands {
+            breaks: format!(
+                "{made} && cp {CADDYFILE} {at}.Caddyfile && sed -i -e '/^{name} {{$/,/^}}$/{{' -e \
+                 '/^\\ttls {{$/,/^\\t}}$/c\\' -e '\\ttls {at}.crt {at}.key' -e '}}' {CADDYFILE} && \
+                 {RESTARTED}"
+            ),
+            mends: format!(
+                "cp {at}.Caddyfile {CADDYFILE} && rm -f {at}.crt {at}.key {at}.Caddyfile && \
+                 {RESTARTED}"
+            ),
+        };
+    }
     let swapped = |from: &str, to: &str| {
         format!("sed -i '/^{name} {{$/,/^}}$/ s|^\\t{from}$|\\t{to}|' {CADDYFILE} && {RESTARTED}")
     };
     let imported = format!("import {snippet}");
     let served = format!("tls {at}.crt {at}.key");
     Breaker::Commands {
-        breaks: format!(
-            "openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -keyout \
-             {at}.key -subj /CN={name} -addext subjectAltName=DNS:{name} {dates} -out {at}.crt \
-             2>/dev/null && chmod 0644 {at}.key && {}",
-            swapped(&imported, &served)
-        ),
+        breaks: format!("{made} && {}", swapped(&imported, &served)),
         mends: format!("{} && rm -f {at}.crt {at}.key", swapped(&served, &imported)),
     }
 }
 
 /// That the site holds up to the TLS checker as a client meets it (Q-249),
 /// asked by the prober from where `sites:trusted` is (W5): on 443, its
-/// headers as well. Broken by serving it with a certificate that ended in
-/// 2020, in place of its snippet.
+/// headers as well -- but where its clients show a certificate (Q-180),
+/// which the prober has none of, and the machine's own `sites:headers` asks
+/// with one. Broken by serving it with a certificate that ended in 2020, in
+/// place of its snippet.
 fn audited(config: &Config, site: &Served<'_>, name: &str) -> Option<Expectation> {
     let network = asked_from(config, site)?;
     Some(Expectation {
@@ -414,9 +489,74 @@ fn audited(config: &Config, site: &Served<'_>, name: &str) -> Option<Expectation
             name: name.to_owned(),
             port: 443,
             public: site.certificate() == Certificate::Public,
-            page: true,
+            page: site.clients.is_none(),
         }),
     })
+}
+
+/// What is claimed where a site's clients show a certificate (Q-180,
+/// Q-181): asked from where `sites:trusted` is, a client that shows none is
+/// refused -- broken by Caddy asking for one and letting in a client that
+/// shows nothing; and each app that issues holds its client intermediate,
+/// the certificate and the key it signs with, as it runs -- broken by
+/// stopping it.
+fn clients(config: &Config, sites: &[Served<'_>], domain: &str) -> Vec<Expectation> {
+    let mut out: Vec<Expectation> = sites
+        .iter()
+        .filter_map(|site| {
+            let clients = site.clients?;
+            let network = asked_from(config, site)?;
+            let name = site.site_name(domain);
+            let mode = |from: &str, to: &str| {
+                format!(
+                    "sed -i '/^{name} {{$/,/^}}$/ s/^\\t\\t\\tmode {from}$/\\t\\t\\tmode {to}/' \
+                     {CADDYFILE} && {RESTARTED}"
+                )
+            };
+            Some(Expectation {
+                breaker: Breaker::Commands {
+                    breaks: mode("require_and_verify", "verify_if_given"),
+                    mends: mode("verify_if_given", "require_and_verify"),
+                },
+                id: format!("sites:clients_refused/{}/from/{network}", site.name.value),
+                level: Level::Four,
+                origin: Origin::declared(fields(site).clients, clients.defined.line()),
+                check: Check::ClientsRefused {
+                    network: network.to_owned(),
+                    on: network.to_owned(),
+                    name,
+                },
+            })
+        })
+        .collect();
+    // Each app once, at the first line that names it.
+    let mut issuing: Vec<(&str, &crate::schema::Spanned<String>)> = sites
+        .iter()
+        .filter_map(|site| site.clients.map(|clients| (fields(site).clients, clients)))
+        .collect();
+    issuing.sort_by_key(|(_, app)| (app.value.clone(), app.defined.line()));
+    issuing.dedup_by(|one, other| one.1.value == other.1.value);
+    for (field, app) in issuing {
+        let at = format!("/run/credentials/{}.service", app.value);
+        out.push(Expectation {
+            breaker: Breaker::Commands {
+                breaks: format!("systemctl stop {}.service", app.value),
+                mends: format!("systemctl start {}.service", app.value),
+            },
+            id: format!("sites:issues/{}", app.value),
+            level: Level::Three,
+            origin: Origin::declared(field, app.defined.line()),
+            check: shell(format!(
+                "[ -n \"$(openssl pkey -pubout -in {at}/{ISSUER_KEY} 2>/dev/null)\" ] && [ \
+                 \"$(openssl x509 -noout -pubkey -in {at}/{ISSUER_CERTIFICATE} 2>/dev/null)\" = \
+                 \"$(openssl pkey -pubout -in {at}/{ISSUER_KEY} 2>/dev/null)\" ] && openssl x509 \
+                 -noout -ext extendedKeyUsage -in {at}/{ISSUER_CERTIFICATE} | grep -q 'TLS Web \
+                 Client Authentication' || {{ echo '{at} holds no client intermediate'; exit \
+                 1; }}"
+            )),
+        });
+    }
+    out
 }
 
 /// The network a site is asked for from outside: the internet's, where it
@@ -441,6 +581,7 @@ fn ended_instead(config: &Config, site: &Served<'_>, name: &str) -> Breaker {
         snippet(config, site),
         "/run/atomos-ended",
         "-not_before 20200101000000Z -not_after 20200102000000Z",
+        site.clients.is_some(),
     )
 }
 

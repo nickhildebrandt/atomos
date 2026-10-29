@@ -160,6 +160,92 @@ fn caddy_is_given_the_ca_the_keyring_issues_and_nothing_else() {
     }
 }
 
+/// `SITES`, the wiki's clients showing a certificate the books issue
+/// (Q-180, Q-181).
+fn clients_shown() -> String {
+    SITES.replacen(
+        "    reachable_from: [private]\n  - name: books",
+        "    reachable_from: [private]\n    clients: books\n  - name: books",
+        1,
+    )
+}
+
+#[test]
+fn a_site_whose_clients_show_a_certificate_asks_for_one_and_its_issuer_is_given_the_key() {
+    let built = built(&clients_shown());
+    let caddyfile = text(&built.image, CADDYFILE);
+    let wiki = block(&caddyfile, "wiki.office.example.com");
+    // The snippet's lines in a block of the site's own, with the client's
+    // certificate asked for and checked against the books' intermediate.
+    for line in [
+        "\ttls {\n\t\tissuer internal\n\t\tprotocols tls1.3\n\t\tclient_auth {\n",
+        "\t\t\tmode require_and_verify\n",
+        "\t\t\ttrusted_ca_cert_file {$CREDENTIALS_DIRECTORY}/clients_books.pem\n",
+        "\treverse_proxy 127.0.0.1:8080 {\n",
+        "\t\theader_up X-Client-Subject {http.request.tls.client.subject}\n",
+        "\t\theader_up X-Client-Fingerprint {http.request.tls.client.fingerprint}\n",
+    ] {
+        assert!(wiki.contains(line), "{line:?} in:\n{wiki}");
+    }
+    assert!(!wiki.contains("import internal"), "{wiki}");
+    // The books ask nobody, and import their snippet as before.
+    let books = block(&caddyfile, "books.office.example.com");
+    assert!(books.contains("\timport internal\n"), "{books}");
+    assert!(!books.contains("client_auth"), "{books}");
+    // A request for another site than its handshake named is refused.
+    assert!(
+        caddyfile.contains("\t\tstrict_sni_host on\n"),
+        "{caddyfile}"
+    );
+    assert!(!text(&base::built(SITES).image, CADDYFILE).contains("strict_sni_host"));
+    // Caddy is given the books' intermediate's certificate, the books its
+    // key as well -- and the keyring reads both tables and issues them.
+    let mut table = Table::default();
+    table
+        .read(TABLE, &text(&built.image, TABLE))
+        .expect("the keyring reads it");
+    let clients = "/etc/atomos/credentials.d/clients";
+    table
+        .read(clients, &text(&built.image, clients))
+        .expect("the keyring reads it");
+    let entry = atomos_keyring::credentials::clients_as("books");
+    assert_eq!(
+        table.given("caddy.service", "clients_books.pem"),
+        Some(entry.as_str())
+    );
+    assert_eq!(table.given("caddy.service", "clients.key"), None);
+    assert_eq!(
+        table.given("books.service", "clients.pem"),
+        Some(entry.as_str())
+    );
+    assert_eq!(
+        table.given("books.service", "clients.key"),
+        Some(format!("{entry}/key").as_str())
+    );
+    assert_eq!(table.given("wiki.service", "clients.key"), None);
+    assert!(
+        text(&built.image, DROP_IN).contains(&format!("LoadCredential=clients_books.pem:{GIVE}\n"))
+    );
+    let books_drop_in = text(
+        &built.image,
+        "/etc/systemd/system/books.service.d/20-atomos-clients.conf",
+    );
+    for line in [
+        "Requires=atomos-keyring.service\n".to_owned(),
+        format!("LoadCredential=clients.pem:{GIVE}\n"),
+        format!("LoadCredential=clients.key:{GIVE}\n"),
+    ] {
+        assert!(
+            books_drop_in.contains(&line),
+            "{line:?} in:\n{books_drop_in}"
+        );
+    }
+    let issued = atomos_keyring::issue::issued(&table, &vault(), SystemTime::now())
+        .expect("issued from the root");
+    assert!(issued.get(&entry).is_some());
+    assert!(issued.get(&format!("{entry}/key")).is_some());
+}
+
 #[test]
 fn what_let_s_encrypt_gives_is_kept_on_the_first_pool_where_there_is_one() {
     // Q-202: the pool's subvolume mounted at Caddy's home, Caddy waiting for
@@ -266,13 +352,21 @@ impl Drop for Scratch {
 /// with.
 const SYSTEMCTL: &str = r#"#!/bin/sh
 D=$(dirname "$(dirname "$0")")
+# What OpenSSL's client said holds a certificate it verified: shown, and
+# verified -- it says the second of a server that showed none as well.
+verified() { case "$1" in *"-----BEGIN CERTIFICATE-----"*"Verify return code: 0 (ok)"*) return 0 ;; esac; return 1; }
 gone() { [ -f "$D/$1.pid" ] && kill "$(cat "$D/$1.pid")" 2>/dev/null; rm -f "$D/$1.pid"; }
 listens() { grep -qi ":$(printf '%04X' "$1") 00000000:0000 0A" /proc/net/tcp; }
 case "$1" in
 reset-failed) exit 0 ;;
 is-active) [ -f "$D/$3.pid" ] && kill -0 "$(cat "$D/$3.pid")" 2>/dev/null ;;
-stop) gone "$2" ;;
+stop)
+  gone "$2"
+  # Its credentials go with it, as systemd's directory of them does.
+  [ -d "$D/run/credentials/$2" ] && mv "$D/run/credentials/$2" "$D/run/credentials/$2.stopped"
+  exit 0 ;;
 start)
+  [ -d "$D/run/credentials/$2.stopped" ] && mv "$D/run/credentials/$2.stopped" "$D/run/credentials/$2"
   port=$(cat "$D/ports/$2")
   python3 -m http.server --bind 127.0.0.1 --directory "$D/www" "$port" > "$D/$2.log" 2>&1 &
   echo $! > "$D/$2.pid"
@@ -283,9 +377,10 @@ restart)
   caddy run --config "$D/Caddyfile" --adapter caddyfile >> "$D/caddy.log" 2>&1 &
   echo $! > "$D/caddy.service.pid"
   # Until every site answers with a certificate of either root: the
-  # internal CA's, or the test's ACME server's.
-  served() { openssl s_client -connect 127.0.0.1:443 -servername "$1" -CAfile "$2" \
-    -verify_return_error < /dev/null > /dev/null 2>&1; }
+  # internal CA's, or the test's ACME server's -- verified at the handshake,
+  # which a site whose clients show a certificate refuses this one after.
+  served() { verified "$(openssl s_client -connect 127.0.0.1:443 -servername "$1" -CAfile "$2" \
+    -verify_return_error < /dev/null 2>&1)"; }
   for name in $(cat "$D/names"); do
     n=0
     until served "$name" "$D/creds/ca_root.pem" || served "$name" "${TRUSTED:-/dev/null}" \
@@ -335,8 +430,9 @@ fn write(path: &Path, contents: &str, mode: u32) {
 }
 
 /// What Caddy is given, as the keyring gives it, into `creds`: issued from the
-/// vault's root for each credential the build's table names.
-fn given(image: &atomos_modulekit::Rootfs, creds: &Path) {
+/// vault's root for each credential the build's table names -- and all that
+/// was issued, an app's client intermediate's key among it.
+fn given(image: &atomos_modulekit::Rootfs, creds: &Path) -> atomos_keyring::issue::Issued {
     let table_text = text(image, TABLE);
     let mut table = Table::default();
     table
@@ -344,7 +440,10 @@ fn given(image: &atomos_modulekit::Rootfs, creds: &Path) {
         .expect("the keyring reads it");
     let issued = atomos_keyring::issue::issued(&table, &vault(), SystemTime::now())
         .expect("issued from the root");
-    for line in table_text.lines().filter(|line| line.starts_with("give\t")) {
+    for line in table_text
+        .lines()
+        .filter(|line| line.starts_with("give\t") || line.starts_with("clients\t"))
+    {
         let credential = line.split('\t').nth(2).expect("a credential");
         let entry = table
             .given("caddy.service", credential)
@@ -356,6 +455,7 @@ fn given(image: &atomos_modulekit::Rootfs, creds: &Path) {
             0o600,
         );
     }
+    issued
 }
 
 /// Every claim about the sites of `config` the machine answers itself --
@@ -413,7 +513,27 @@ fn prepared(case: &str, source: &str) -> (Scratch, atomos_config::Config) {
     write(&d.join("bin/systemctl"), SYSTEMCTL, 0o755);
     write(&d.join("bin/systemd-run"), SYSTEMD_RUN, 0o755);
     write(&d.join("www/index.html"), "a site\n", 0o644);
-    given(&built.image, &d.join("creds"));
+    let issued = given(&built.image, &d.join("creds"));
+    // What an app that issues what a site's clients show is given: its
+    // client intermediate, in its credential directory, which a claim and a
+    // device's certificate below are signed with.
+    for app in ["wiki", "books"] {
+        let entry = atomos_keyring::credentials::clients_as(app);
+        let at = d.join(format!("run/credentials/{app}.service"));
+        for (file, entry) in [
+            ("clients.pem", entry.clone()),
+            ("clients.key", format!("{entry}/key")),
+        ] {
+            if let Some(bytes) = issued.get(&entry) {
+                std::fs::create_dir_all(&at).expect("a directory");
+                write(
+                    &at.join(file),
+                    std::str::from_utf8(bytes.expose_secret()).expect("PEM"),
+                    0o600,
+                );
+            }
+        }
+    }
     let config = atomos_config::parse("caddy.yaml", source).expect("parses");
     let mut names = String::new();
     for service in config.apps.iter().filter(|service| service.site()) {
@@ -470,6 +590,23 @@ fn caddy_serves_every_site_as_its_claims_say_and_each_breaker_breaks_its_claim()
     let (directory, config) = prepared("claims", SITES);
     let d = &directory.0;
     let claims = claims_in(d, &config, 4 * 2 + 3);
+    let (said, rest) = inside(d, &format!("{RUN}{CLAIMED}"));
+    let mut expected = String::new();
+    for id in &claims {
+        let _ = writeln!(expected, "{id} held failed held");
+    }
+    assert_eq!(said, expected, "{rest}");
+}
+
+#[test]
+#[ignore = "an oracle: needs caddy, openssl, python3 and unshare, and the mechanism stage runs it"]
+fn caddy_serves_a_site_whose_clients_show_a_certificate_as_its_claims_say() {
+    // Q-180: the wiki's claims asked with a certificate each claim makes
+    // itself from the books' intermediate, as a device's is; and the books'
+    // intermediate held, one claim more.
+    let (directory, config) = prepared("client-claims", &clients_shown());
+    let d = &directory.0;
+    let claims = claims_in(d, &config, 4 * 2 + 3 + 1);
     let (said, rest) = inside(d, &format!("{RUN}{CLAIMED}"));
     let mut expected = String::new();
     for id in &claims {
@@ -559,14 +696,20 @@ export SSL_CERT_DIR="/etc/ssl/certs:$D/world" TRUSTED="$D/pebble-root.pem"
 export ATOMOS_ACME_DIRECTORY=https://acme-v02.api.letsencrypt.org/dir
 for service in $(ls "$D/ports"); do systemctl start "$service"; done
 systemctl restart caddy.service
+# Trusted as the world meets it: verified at the handshake, which a site
+# whose clients show a certificate refuses this one after.
+trusts() {
+  said=$(w openssl s_client -connect 203.0.113.10:443 -servername "$1" -CAfile "$TRUSTED" \
+    -verify_return_error < /dev/null 2>&1)
+  case "$said" in *"-----BEGIN CERTIFICATE-----"*"Verify return code: 0 (ok)"*) return 0 ;; esac
+  return 1
+}
 for name in $(cat "$D/names"); do
   n=0
-  until w openssl s_client -connect 203.0.113.10:443 -servername "$name" -CAfile "$TRUSTED" \
-    -verify_return_error < /dev/null > /dev/null 2>&1 || [ $n -ge 300 ]; do sleep 0.1; n=$((n + 1)); done
+  until trusts "$name" || [ $n -ge 300 ]; do sleep 0.1; n=$((n + 1)); done
 done
 for name in $(cat "$D/names"); do
-  if w openssl s_client -connect 203.0.113.10:443 -servername "$name" -CAfile "$TRUSTED" \
-    -verify_return_error < /dev/null > /dev/null 2>&1; then trusted=trusted; else trusted=untrusted; fi
+  if trusts "$name"; then trusted=trusted; else trusted=untrusted; fi
   world_said=$(w curl -s -o /dev/null -w '%{http_code}' --cacert "$TRUSTED" \
     --resolve "$name:443:203.0.113.10" "https://$name/")
   itself_said=$(curl -s -o /dev/null -w '%{http_code}' --cacert "$TRUSTED" \
@@ -575,13 +718,83 @@ for name in $(cat "$D/names"); do
 done
 "#;
 
+/// The wiki, whose clients show a certificate the books issue, asked by a
+/// client with none, with one the books' intermediate signed -- and a header
+/// of its own beside it -- with one another CA signed, and by another site's
+/// name in its handshake; and the books, asked as before: a line each, what
+/// was answered, and for the one let in, what the wiki was handed.
+const CLIENTS_ASKED: &str = r#"D=$1
+ip link set lo up
+export HOME="$D/home" XDG_DATA_HOME="$D/home/data" XDG_CONFIG_HOME="$D/home/config"
+export CREDENTIALS_DIRECTORY="$D/creds" PATH="$D/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+systemctl start books.service
+python3 -c '
+import http.server
+class Said(http.server.BaseHTTPRequestHandler):
+    def do_GET(self):
+        body = "".join(f"{name}: {self.headers.get(name)}\n" for name in ("X-Client-Subject", "X-Client-Fingerprint")).encode()
+        self.send_response(200); self.end_headers(); self.wfile.write(body)
+    def log_message(self, *_): pass
+http.server.HTTPServer(("127.0.0.1", 8080), Said).serve_forever()
+' > "$D/wiki.log" 2>&1 &
+systemctl restart caddy.service
+device() {
+  openssl req -new -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -keyout "$D/$1.key" \
+    -subj "/CN=$1" -out "$D/$1.csr" 2> /dev/null
+  printf 'basicConstraints=critical,CA:FALSE\nextendedKeyUsage=clientAuth\n' > "$D/$1.ext"
+  openssl x509 -req -in "$D/$1.csr" -CA "$2.pem" -CAkey "$2.key" -days 1 -extfile "$D/$1.ext" \
+    -out "$D/$1.pem" 2> /dev/null
+}
+device sensor-hall "$D/run/credentials/books.service/clients"
+openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -keyout "$D/other.key" \
+  -subj /CN=other -out "$D/other.pem" -days 1 2> /dev/null
+device stranger "$D/other"
+asked() {
+  name=$1; shift
+  curl -s -o "$D/answer" -w '%{http_code}' --cacert "$D/creds/ca_root.pem" \
+    --resolve "$name:443:127.0.0.1" "$@"
+}
+wiki=wiki.office.example.com
+books=books.office.example.com
+echo "none $(asked $wiki "https://$wiki/")"
+echo "issued $(asked $wiki --cert "$D/sensor-hall.pem" --key "$D/sensor-hall.key" \
+  -H 'X-Client-Subject: CN=forged' "https://$wiki/")"
+fingerprint=$(openssl x509 -in "$D/sensor-hall.pem" -outform der | sha256sum | cut -d' ' -f1)
+sed "s/$fingerprint/<its fingerprint>/" "$D/answer"
+echo "another $(asked $wiki --cert "$D/stranger.pem" --key "$D/stranger.key" "https://$wiki/")"
+echo "misnamed $(asked $books -H "Host: $wiki" "https://$books/")"
+echo "books $(asked $books "https://$books/")"
+"#;
+
 #[test]
-#[ignore = "an oracle: needs caddy, pebble, curl, openssl, python3 and unshare, and the mechanism \
-            stage runs it"]
-fn caddy_obtains_certificates_every_browser_trusts_by_acme() {
-    // Q-202: the wiki the internet reaches, its challenge on 443 or 80; the
-    // books it does not, their challenge on 80 alone, which is open for it.
-    let source = SITES
+#[ignore = "an oracle: needs caddy, curl, openssl, python3 and unshare, and the mechanism stage runs it"]
+fn caddy_lets_in_a_client_whose_certificate_the_app_issued_and_hands_on_what_it_showed() {
+    // Q-180, Q-181: refused without a certificate, and with one another CA
+    // signed; let in with one the books' intermediate signed, the wiki handed
+    // its subject and fingerprint -- the header the client sent of its own
+    // gone; and a request for the wiki by the books' name in its handshake,
+    // which asks for nothing, refused as misdirected (421).
+    let (directory, _) = prepared("client-certificates", &clients_shown());
+    let d = &directory.0;
+    let (said, rest) = inside(d, CLIENTS_ASKED);
+    assert_eq!(
+        said,
+        "none 000\n\
+         issued 200\n\
+         X-Client-Subject: CN=sensor-hall\n\
+         X-Client-Fingerprint: <its fingerprint>\n\
+         another 000\n\
+         misnamed 421\n\
+         books 200\n",
+        "{rest}"
+    );
+}
+
+/// `SITES` with a certificate every browser trusts for both sites: the wiki
+/// the internet reaches, its challenge on 443 or 80; the books it does not,
+/// their challenge on 80 alone, which is open for it.
+fn acme_sites() -> String {
+    SITES
         .replace(
             "    port: 8080\n",
             "    port: 8080\n    certificate: public\n",
@@ -593,11 +806,84 @@ fn caddy_obtains_certificates_every_browser_trusts_by_acme() {
         .replace(
             "vault:\n",
             "exposure:\n  apps: [wiki]\nacme:\n  email: ops@office.example.com\nvault:\n",
+        )
+}
+
+#[test]
+#[ignore = "an oracle: needs caddy, pebble, curl, openssl, python3 and unshare, and the mechanism \
+            stage runs it"]
+fn caddy_obtains_certificates_every_browser_trusts_by_acme() {
+    // Q-202: each certified as well as served, as the machine asks it.
+    obtained_by_acme(
+        "acme",
+        &acme_sites(),
+        str::to_owned,
+        5 * 2 + 3,
+        "wiki.office.example.com trusted 200 200\n\
+         books.office.example.com trusted 000 200\n",
+    );
+}
+
+#[test]
+#[ignore = "an oracle: needs caddy, pebble, curl, openssl, python3 and unshare, and the mechanism \
+            stage runs it"]
+fn acme_s_challenges_never_meet_a_request_for_a_client_s_certificate() {
+    // Q-180: both sites' clients show a certificate the wiki issues -- and
+    // each is certified all the same, by TLS-ALPN-01 on 443 and by HTTP-01
+    // on 80, neither of which asks the world's ACME server for one. What
+    // shows none is refused, from the world as from the machine.
+    let source = acme_sites()
+        .replace(
+            "    certificate: public\n    reachable_from: [private]\n",
+            "    certificate: public\n    reachable_from: [private]\n    clients: wiki\n",
+        )
+        .replace(
+            "    certificate: public\n    reachable_from: [lab]\n",
+            "    certificate: public\n    reachable_from: [lab]\n    clients: wiki\n",
         );
-    let (directory, config) = prepared("acme", &source);
+    assert_eq!(source.matches("clients: wiki").count(), 2, "{source}");
+    // The wiki's intermediate held, as one claim more. The wiki answers no
+    // challenge on 80, so that Pebble asks it on 443, by TLS-ALPN-01, which
+    // Caddy would otherwise take the other for.
+    obtained_by_acme(
+        "acme-clients",
+        &source,
+        |caddyfile| {
+            let at = caddyfile
+                .find("\nwiki.office.example.com {\n")
+                .expect("the wiki's block");
+            let directory = "\t\t\tdir {$ATOMOS_ACME_DIRECTORY:https://acme-v02.api.letsencrypt.org/directory}\n";
+            let within =
+                at + caddyfile[at..].find(directory).expect("its issuer") + directory.len();
+            format!(
+                "{}\t\t\tdisable_http_challenge\n{}",
+                &caddyfile[..within],
+                &caddyfile[within..]
+            )
+        },
+        5 * 2 + 3 + 1,
+        "wiki.office.example.com trusted 000 000\n\
+         books.office.example.com trusted 000 000\n",
+    );
+}
+
+/// Caddy serving `source`'s sites, certified by the world's ACME server
+/// beside it in a namespace of its own -- its Caddyfile as `adjusted` has it
+/// -- what `case`'s run said of each: whether the world trusts it, and what
+/// the world and the machine are answered -- `answered`, and each of its
+/// `claims` held, broken and mended.
+fn obtained_by_acme(
+    case: &str,
+    source: &str,
+    adjusted: impl Fn(&str) -> String,
+    claims: usize,
+    answered: &str,
+) {
+    let (directory, config) = prepared(case, source);
     let d = &directory.0;
-    // Each certified as well as served, as the machine asks it.
-    let claims = claims_in(d, &config, 5 * 2 + 3);
+    let caddyfile = std::fs::read_to_string(d.join("Caddyfile")).expect("the Caddyfile");
+    write(&d.join("Caddyfile"), &adjusted(&caddyfile), 0o644);
+    let claims = claims_in(d, &config, claims);
     let world = atomos_engine::world::signed(
         SystemTime::now(),
         &atomos_config::schema::time::SERVERS.map(str::to_owned),
@@ -636,10 +922,7 @@ fn caddy_obtains_certificates_every_browser_trusts_by_acme() {
         0o644,
     );
     let (said, rest) = inside(d, &format!("{ACME}{CLAIMED}"));
-    let mut expected = "\
-        wiki.office.example.com trusted 200 200\n\
-        books.office.example.com trusted 000 200\n"
-        .to_owned();
+    let mut expected = answered.to_owned();
     for id in &claims {
         let _ = writeln!(expected, "{id} held failed held");
     }

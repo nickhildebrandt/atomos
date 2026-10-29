@@ -86,6 +86,14 @@ pub struct App {
     #[serde(default)]
     pub certificate: Option<Spanned<Certificate>>,
 
+    /// The app whose client intermediate signs the certificates the site's
+    /// clients are to show (Q-180, Q-181): this one, or another under
+    /// `apps`, which is given that intermediate's key to issue them with.
+    /// Caddy refuses a client without one, and hands the app what it showed.
+    /// Absent means no client shows one.
+    #[serde(default)]
+    pub clients: Option<Spanned<String>>,
+
     /// The networks that may reach it.
     ///
     /// Internal networks only: whether anything outside reaches this machine

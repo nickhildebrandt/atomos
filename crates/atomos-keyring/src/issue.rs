@@ -3,7 +3,10 @@
 //! What the keyring issues rather than keeps (Q-201): the internal CA's
 //! servers' intermediate, issued from the root the vault holds afresh at every
 //! start -- nothing stored, nothing renewed by hand -- and given, with the
-//! root's certificate, to the units the table says may have them.
+//! root's certificate, to the units the table says may have them. And each
+//! app's client intermediate the table names (Q-180, Q-181), issued at every
+//! start as well, with the key derived from the root's that it has at every
+//! one (Q-279).
 //!
 //! Issued only where the table gives one of the CA's names to a unit: a
 //! machine whose units ask for none of them makes no key for nobody.
@@ -58,10 +61,13 @@ impl Issued {
 const NAMES: [&str; 3] = [ROOT_CERTIFICATE, SERVERS_CERTIFICATE, SERVERS_KEY];
 
 /// Whether `name` is one the keyring issues rather than finds in a vault: the
-/// CA's, and each server's certificate a table asks for (Q-263).
+/// CA's, each server's certificate a table asks for (Q-263), and each app's
+/// client intermediate (Q-180).
 #[must_use]
 pub fn issues(name: &str) -> bool {
-    NAMES.contains(&name) || name.starts_with(crate::credentials::ISSUED)
+    NAMES.contains(&name)
+        || name.starts_with(crate::credentials::ISSUED)
+        || name.starts_with(crate::credentials::CLIENTS)
 }
 
 /// What `table` asks the keyring to issue, issued from the root in `vault`,
@@ -101,6 +107,17 @@ pub fn issued(table: &Table, vault: &Vault, now: SystemTime) -> Result<Issued, S
             .map_err(|error| error.to_string())?;
         given.insert(certificate.to_owned(), bytes(server.certificate()));
         given.insert(key, bytes(server.key().expose_secret()));
+    }
+    // Each app's client intermediate: its certificate for whoever checks
+    // what it signs, and its key for the app that signs.
+    for app in table.clients() {
+        let clients = root.clients(app, now).map_err(|error| error.to_string())?;
+        let entry = crate::credentials::clients_as(app);
+        given.insert(
+            format!("{entry}{}", crate::credentials::KEY),
+            bytes(clients.key().expose_secret()),
+        );
+        given.insert(entry, bytes(clients.certificate()));
     }
     Ok(Issued {
         given,

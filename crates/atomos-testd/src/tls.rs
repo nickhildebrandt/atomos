@@ -78,6 +78,103 @@ pub(crate) fn audit(arguments: &[String]) -> ExitCode {
     }
 }
 
+/// `refused-tls <address> <port> <name>`: whether the server at the address,
+/// asked for `name` by a client that shows no certificate, refuses it as one
+/// that asks for a certificate does (Q-180): the handshake made, and the
+/// first request answered with TLS's alert that a certificate is required.
+/// Said, where it is not.
+pub(crate) fn refused(arguments: &[String]) -> ExitCode {
+    let [address, port, name] = arguments else {
+        eprintln!("refused-tls: <address> <port> <name>");
+        return ExitCode::FAILURE;
+    };
+    let (Ok(address), Ok(port)) = (address.parse::<Ipv4Addr>(), port.parse::<u16>()) else {
+        eprintln!("refused-tls: {address}:{port} is no address and port");
+        return ExitCode::FAILURE;
+    };
+    match without_a_certificate(SocketAddrV4::new(address, port), name) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(why) => {
+            println!("{why}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+/// `trusted-tls <address> <port> <name> <root>`: whether the server at the
+/// address shows a certificate for `name` that chains to `root`, within its
+/// lifetime -- asked as a browser asks, offering TLS 1.2 and 1.3, and judged
+/// at the handshake, which a site whose clients show a certificate (Q-180)
+/// refuses this client after. Said, where it does not.
+pub(crate) fn trusted(arguments: &[String]) -> ExitCode {
+    let [address, port, name, root] = arguments else {
+        eprintln!("trusted-tls: <address> <port> <name> <root>");
+        return ExitCode::FAILURE;
+    };
+    let (Ok(address), Ok(port)) = (address.parse::<Ipv4Addr>(), port.parse::<u16>()) else {
+        eprintln!("trusted-tls: {address}:{port} is no address and port");
+        return ExitCode::FAILURE;
+    };
+    match chained(SocketAddrV4::new(address, port), name, Path::new(root)) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(why) => {
+            println!("{why}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+/// Whether the server at `address` shows a certificate for `name` that
+/// verifies to `root` -- and if not, why.
+fn chained(address: SocketAddrV4, name: &str, root: &Path) -> Result<(), String> {
+    let stream = TcpStream::connect_timeout(&address.into(), WITHIN)
+        .map_err(|error| format!("{address}: {error}"))?;
+    stream
+        .set_read_timeout(Some(WITHIN))
+        .and_then(|()| stream.set_write_timeout(Some(WITHIN)))
+        .map_err(|error| format!("{address}: {error}"))?;
+    let met = handshake(
+        stream,
+        name,
+        &Offer {
+            versions: (SslVersion::TLS1_2, SslVersion::TLS1_3),
+            roots: Some(root),
+            ..Offer::tls13()
+        },
+    )?;
+    match (met.chain.first(), met.verified) {
+        (None, _) => Err("no certificate is shown".to_owned()),
+        (Some(_), Some(Ok(()))) => Ok(()),
+        (Some(_), Some(Err(why))) => Err(format!("the certificate does not verify: {why}")),
+        (Some(_), None) => Err("nothing was verified".to_owned()),
+    }
+}
+
+/// What TLS 1.3's alert that a certificate is required reads as in
+/// OpenSSL's words (RFC 8446, 116).
+const CERTIFICATE_REQUIRED: &str = "certificate required";
+
+/// Whether the server at `address`, asked for `name` without a certificate,
+/// refuses it at the first request -- and if not, what it did.
+fn without_a_certificate(address: SocketAddrV4, name: &str) -> Result<(), String> {
+    let stream = TcpStream::connect_timeout(&address.into(), WITHIN)
+        .map_err(|error| format!("{address}: {error}"))?;
+    stream
+        .set_read_timeout(Some(WITHIN))
+        .and_then(|()| stream.set_write_timeout(Some(WITHIN)))
+        .map_err(|error| format!("{address}: {error}"))?;
+    let mut met = handshake(stream, name, &Offer::tls13())
+        .map_err(|why| format!("TLS 1.3 is not agreed: {why}"))?;
+    match headers(&mut met.stream, name) {
+        Err(why) if why.contains(CERTIFICATE_REQUIRED) => Ok(()),
+        Err(why) => Err(format!("refused, but not for want of a certificate: {why}")),
+        Ok(head) => Err(format!(
+            "answered without a certificate: {}",
+            head.lines().next().unwrap_or_default()
+        )),
+    }
+}
+
 /// Each finding of the server at `address` for `name`, trusting `root` where
 /// one is held, a page's headers asked where `page`.
 fn findings(address: SocketAddrV4, name: &str, root: Option<&Path>, page: bool) -> Vec<String> {
@@ -461,6 +558,59 @@ mod tests {
         );
         assert_eq!(found.len(), 1, "{found:?}");
         assert!(found[0].starts_with("TLS 1.3 is not agreed: "), "{found:?}");
+    }
+
+    #[test]
+    fn a_server_that_asks_for_a_client_s_certificate_refuses_one_that_shows_none() {
+        let at = directory("refused");
+        certificate(&at, &EC, "DNS:site.test", &["-days", "2"]);
+        // Asking for one, and requiring it: refused at the first request.
+        let asking = Server::start(&at, &["-tls1_3", "-Verify", "1", "-CAfile", "server.crt"]);
+        assert_eq!(
+            super::without_a_certificate(asking.at(), "site.test"),
+            Ok(())
+        );
+        // Asking for none: answered, and said so.
+        let open = Server::start(&at, &["-tls1_3"]);
+        let answered = super::without_a_certificate(open.at(), "site.test");
+        assert!(
+            answered
+                .as_ref()
+                .is_err_and(|why| why.starts_with("answered without a certificate: HTTP/")),
+            "{answered:?}"
+        );
+        // Nobody there: no handshake.
+        let nobody = SocketAddrV4::new(
+            Ipv4Addr::LOCALHOST,
+            TcpListener::bind(("127.0.0.1", 0))
+                .and_then(|listener| listener.local_addr())
+                .map(|address| address.port())
+                .expect("a port"),
+        );
+        assert!(
+            super::without_a_certificate(nobody, "site.test")
+                .is_err_and(|why| !why.contains("certificate"))
+        );
+    }
+
+    #[test]
+    fn a_certificate_is_trusted_where_it_chains_to_the_root_for_the_name() {
+        let at = directory("chained");
+        certificate(&at, &EC, "DNS:site.test", &["-days", "2"]);
+        let server = Server::start(&at, &["-tls1_3"]);
+        let root = at.join("server.crt");
+        assert_eq!(super::chained(server.at(), "site.test", &root), Ok(()));
+        let other = super::chained(server.at(), "other.test", &root);
+        assert!(
+            other
+                .as_ref()
+                .is_err_and(|why| why.starts_with("the certificate does not verify: ")),
+            "{other:?}"
+        );
+        // Another root: not trusted.
+        let elsewhere = directory("chained-elsewhere");
+        certificate(&elsewhere, &EC, "DNS:site.test", &["-days", "2"]);
+        assert!(super::chained(server.at(), "site.test", &elsewhere.join("server.crt")).is_err());
     }
 
     #[test]

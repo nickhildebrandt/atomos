@@ -2712,6 +2712,10 @@ impl Prober {
                     how @ ("page" | "bare"),
                 ],
             ) => self.as_an_auditor((network, on), name, whose, port, *how == "page"),
+            ("clients-refused", [network, name, on]) => match self.approach(network, on) {
+                Ok((from, address)) => clients_refused(&from.namespace, address, name),
+                Err(why) => Answer::Failed(format!("not asked: {why}")),
+            },
             // A neighbour, asked for on the wire: answered by the machine,
             // or by nobody that is the machine.
             (kind @ ("answers-for" | "answers-not-for"), [network, address]) => {
@@ -3806,22 +3810,64 @@ fn issuing_root(namespace: &str, directory: &Path) -> Result<PathBuf, String> {
 
 /// Whether the site `name` at `address`, asked for from `namespace` as a
 /// browser asks, is served with a certificate that chains to `root` and names
-/// it.
+/// it: asked as this daemon again inside the namespace, with the TLS
+/// checker's handshake (Q-249), judged at the handshake -- which a site whose
+/// clients show a certificate (Q-180) refuses this client after.
 fn trusted(namespace: &str, address: Ipv4Addr, name: &str, root: &Path) -> Answer {
-    let connect = format!("{address}:443");
-    let root = root.to_string_lossy();
-    let mut argv = vec!["ip", "netns", "exec", namespace];
-    argv.extend(s_client_asking(&connect, name, &root));
+    let program = match itself() {
+        Ok(program) => program,
+        Err(why) => return Answer::Failed(why),
+    };
+    let (at, root) = (address.to_string(), root.display().to_string());
+    let argv = [
+        "ip",
+        "netns",
+        "exec",
+        namespace,
+        &program,
+        "trusted-tls",
+        &at,
+        "443",
+        name,
+        &root,
+    ];
     match output_within(&argv, PATIENCE) {
         Ok(ran) if ran.worked => Answer::Ok,
         Ok(ran) => Answer::Failed(
-            ran.said
-                .lines()
-                .find(|line| line.contains("verify error") || line.contains("error:"))
+            Some(ran.said.trim())
+                .filter(|said| !said.is_empty())
                 .unwrap_or("no certificate the world trusts")
-                .trim()
                 .to_owned(),
         ),
+        Err(why) => Answer::Failed(why),
+    }
+}
+
+/// Whether the site `name` at `address` on 443, asked from inside
+/// `namespace` by a client that shows no certificate, refuses it (Q-180):
+/// the handshake made -- the server showed what it serves -- and the request
+/// answered with TLS's alert that a certificate is required. Asked as this
+/// daemon again inside the namespace, with the TLS checker's handshake.
+fn clients_refused(namespace: &str, address: Ipv4Addr, name: &str) -> Answer {
+    let program = match itself() {
+        Ok(program) => program,
+        Err(why) => return Answer::Failed(why),
+    };
+    let at = address.to_string();
+    let argv = [
+        "ip",
+        "netns",
+        "exec",
+        namespace,
+        &program,
+        "refused-tls",
+        &at,
+        "443",
+        name,
+    ];
+    match output_within(&argv, PATIENCE) {
+        Ok(ran) if ran.worked => Answer::Ok,
+        Ok(ran) => Answer::Failed(ran.said.trim().to_owned()),
         Err(why) => Answer::Failed(why),
     }
 }

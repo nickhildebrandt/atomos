@@ -2246,6 +2246,13 @@ stage_mechanism() {
         # Encrypt's own test server -- at Let's Encrypt's name in a world of its
         # own, every claim of a site of it held, broken and mended (Q-202).
         "atomos-modules:/usr/bin/caddy /usr/bin/pebble /usr/bin/pebble-challtestsrv curl openssl python3 nsenter ip unshare:caddy_obtains_certificates"
+        # And a site whose clients show a certificate an app issues (Q-180): let
+        # in with one its intermediate signed, refused without, its claims held,
+        # broken and mended -- and certified by Pebble all the same, by both
+        # challenges, which never meet a request for one.
+        "atomos-modules:/usr/bin/caddy curl openssl python3 sha256sum unshare:caddy_lets_in_a_client"
+        "atomos-modules:/usr/bin/caddy openssl python3 bash unshare:caddy_serves_a_site_whose_clients"
+        "atomos-modules:/usr/bin/caddy /usr/bin/pebble /usr/bin/pebble-challtestsrv curl openssl python3 nsenter ip unshare:acme_s_challenges_never"
         # Where a kiosk's page may go, asked of Chromium itself under the
         # policy a build writes, in a namespace of its own (Q-153, Q-194).
         "atomos-modules:chromium unshare:chromium_goes_where"

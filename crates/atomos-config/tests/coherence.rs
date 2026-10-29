@@ -2464,6 +2464,29 @@ fn a_certificate_is_a_site_s_and_a_public_one_is_asked_for_from_the_internet() {
     );
 }
 
+// --- the certificates a site's clients show (Q-180, Q-181) ---------------
+
+#[test]
+fn a_site_s_clients_show_certificates_an_app_issues() {
+    // The site's own app issues them, or another under `apps`.
+    accepts(&site(&format!("{SITED}    clients: metrics\n")));
+    accepts(&site(&format!(
+        "{SITED}    clients: enrol\n  - name: enrol\n    description: Issues the devices' \
+         certificates\n    command: [/usr/bin/enrol]\n    isolated: true\n"
+    )));
+    // No app of that name: the ones there are, named.
+    let c = expect_contradiction(&site(&format!("{SITED}    clients: nobody\n")));
+    assert_eq!(c.primary.field, "apps.clients");
+    assert!(c.problem.contains("\"nobody\""), "{}", c.problem);
+    assert!(c.remedy.ends_with("metrics"), "{}", c.remedy);
+    // A port opened as it is asks its clients for nothing of Caddy's.
+    let c = expect_contradiction(&site(&format!(
+        "{SITED}    proxied: false\n    clients: metrics\n"
+    )));
+    assert_eq!(c.primary.field, "apps.clients");
+    assert!(c.problem.contains("it is no site"), "{}", c.problem);
+}
+
 // --- one listener on each port -------------------------------------------
 
 #[test]

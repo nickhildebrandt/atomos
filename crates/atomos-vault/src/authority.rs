@@ -195,14 +195,62 @@ impl Issued {
             ends: self.ends,
         })
     }
+
+    /// A certificate for a client, `name` -- a device, an account; no name a
+    /// server is known by -- issued by this intermediate at `now` for `days`
+    /// (Q-180): what an app that issues hands a device, or `atomos` on the
+    /// build machine. It outlives the intermediate's certificate, which is
+    /// issued again at every boot with the same key (Q-279) and verifies it
+    /// as the one before did.
+    ///
+    /// # Errors
+    ///
+    /// [`Error`] if this intermediate or its key do not read, or if the
+    /// certificate cannot be made or signed.
+    pub fn client(&self, name: &str, days: i64, now: SystemTime) -> Result<Self, Error> {
+        let issuer = X509::from_pem(self.certificate.as_bytes())
+            .map_err(failed("reading a client intermediate"))?;
+        let issuing = PKey::private_key_from_pem(self.key.expose_secret().as_bytes())
+            .map_err(failed("reading a client intermediate's key"))?;
+        let from = seconds(now)? - SKEW;
+        let until = from + SKEW + days * DAY;
+        let key = key()?;
+        let certificate = signed(
+            name,
+            (from, until),
+            &key,
+            Some((&issuer, &issuing)),
+            Usage::Client,
+            |builder| {
+                builder.append_extension(BasicConstraints::new().critical().build()?)?;
+                builder.append_extension(ExtendedKeyUsage::new().client_auth().build()?)
+            },
+        )
+        .map_err(failed("signing a client's certificate"))?;
+        Ok(Self {
+            certificate: pem(&certificate).map_err(failed("writing a client's certificate"))?,
+            key: SecretString::from(
+                String::from_utf8(
+                    key.private_key_to_pem_pkcs8()
+                        .map_err(failed("writing a client's key"))?,
+                )
+                .map_err(|_| Error {
+                    what: "writing a client's key",
+                    why: "it is not text".to_owned(),
+                })?,
+            ),
+            ends: until,
+        })
+    }
 }
 
 /// What a certificate's key may be used for: signing certificates, or
-/// proving a server's handshake.
+/// proving a server's handshake, or a client's.
 #[derive(Clone, Copy)]
 enum Usage {
     Authority,
     Server,
+    Client,
 }
 
 impl Root {
@@ -316,14 +364,7 @@ impl Root {
     pub fn servers(&self, now: SystemTime) -> Result<Issued, Error> {
         let from = seconds(now)? - SKEW;
         let ends = self.ends()?;
-        let name = self
-            .certificate
-            .subject_name()
-            .entries_by_nid(Nid::COMMONNAME)
-            .next()
-            .and_then(|entry| entry.data().to_string().ok())
-            .unwrap_or_default();
-        let name = name.strip_suffix(" root").unwrap_or(&name);
+        let name = self.named();
         let key = key()?;
         let until = (from + INTERMEDIATE_DAYS * DAY).min(ends);
         let certificate = signed(
@@ -355,6 +396,62 @@ impl Root {
             ),
             ends: until,
         })
+    }
+
+    /// The client intermediate of the app `app` (Q-180, Q-181), issued now
+    /// as the servers' is -- from an hour ago for [`INTERMEDIATE_DAYS`], or
+    /// until the root ends -- but with a key that is the same at every issue,
+    /// derived from the root's for `app` alone (Q-279): what it signed at one
+    /// boot verifies at the next, and it vouches for clients alone.
+    ///
+    /// # Errors
+    ///
+    /// [`Error`] if its key cannot be derived or it cannot be signed.
+    pub fn clients(&self, app: &str, now: SystemTime) -> Result<Issued, Error> {
+        let from = seconds(now)? - SKEW;
+        let until = (from + INTERMEDIATE_DAYS * DAY).min(self.ends()?);
+        let key = derived(&self.key, app)?;
+        let certificate = signed(
+            &format!("{} clients of {app}", self.named()),
+            (from, until),
+            &key,
+            Some((&self.certificate, &self.key)),
+            Usage::Authority,
+            |builder| {
+                builder.append_extension(
+                    BasicConstraints::new().critical().ca().pathlen(0).build()?,
+                )?;
+                builder.append_extension(ExtendedKeyUsage::new().client_auth().build()?)?;
+                within(builder, &self.domain)
+            },
+        )
+        .map_err(failed("signing a client intermediate"))?;
+        Ok(Issued {
+            certificate: pem(&certificate).map_err(failed("writing an intermediate"))?,
+            key: SecretString::from(
+                String::from_utf8(
+                    key.private_key_to_pem_pkcs8()
+                        .map_err(failed("writing an intermediate's key"))?,
+                )
+                .map_err(|_| Error {
+                    what: "writing an intermediate's key",
+                    why: "it is not text".to_owned(),
+                })?,
+            ),
+            ends: until,
+        })
+    }
+
+    /// The instance's name, as the root's own carries it.
+    fn named(&self) -> String {
+        let name = self
+            .certificate
+            .subject_name()
+            .entries_by_nid(Nid::COMMONNAME)
+            .next()
+            .and_then(|entry| entry.data().to_string().ok())
+            .unwrap_or_default();
+        name.strip_suffix(" root").unwrap_or(&name).to_owned()
     }
 
     /// When the root ends, in seconds since 1970: what the keyring's watch
@@ -429,7 +526,7 @@ fn signed(
             .key_cert_sign()
             .crl_sign()
             .build()?,
-        Usage::Server => KeyUsage::new().critical().digital_signature().build()?,
+        Usage::Server | Usage::Client => KeyUsage::new().critical().digital_signature().build()?,
     })?;
     let identifier = SubjectKeyIdentifier::new().build(
         &builder.x509v3_context(issuer.map(|(certificate, _)| certificate.as_ref()), None),
@@ -479,6 +576,60 @@ fn tagged(tag: u8, contents: &[u8]) -> Vec<u8> {
     }
     out.extend_from_slice(contents);
     out
+}
+
+/// What a client intermediate's key is derived for, before the app's name
+/// (Q-279): one purpose, ended by a byte no name holds.
+const CLIENTS: &[u8] = b"atomos client intermediate\0";
+
+/// The P-384 key of the client intermediate of `app`, derived from the
+/// root's (Q-279): HKDF-SHA-384 (RFC 5869) over the root's private scalar,
+/// for [`CLIENTS`] and the app's name, and the 64 bytes it gives made a
+/// scalar as FIPS 186-5 makes one from extra random bits (A.2.1): reduced
+/// modulo the group's order less one, and one added, so that it is never
+/// zero and its bias is 2^-128.
+fn derived(root: &PKey<Private>, app: &str) -> Result<PKey<Private>, Error> {
+    use openssl::bn::BigNumContext;
+    use openssl::ec::EcPoint;
+    use openssl::md::Md;
+    use openssl::pkey::Id;
+    use openssl::pkey_ctx::PkeyCtx;
+    use secrecy::ExposeSecretMut as _;
+
+    let deriving = failed("deriving a client intermediate's key");
+    let secret = SecretBox::new(Box::new(
+        root.ec_key().map_err(&deriving)?.private_key().to_vec(),
+    ));
+    let mut bytes = SecretBox::new(Box::new([0_u8; 64]));
+    let mut hkdf = PkeyCtx::new_id(Id::HKDF).map_err(&deriving)?;
+    hkdf.derive_init().map_err(&deriving)?;
+    hkdf.set_hkdf_md(Md::sha384()).map_err(&deriving)?;
+    hkdf.set_hkdf_key(secret.expose_secret())
+        .map_err(&deriving)?;
+    hkdf.add_hkdf_info(CLIENTS).map_err(&deriving)?;
+    hkdf.add_hkdf_info(app.as_bytes()).map_err(&deriving)?;
+    hkdf.derive(Some(bytes.expose_secret_mut()))
+        .map_err(&deriving)?;
+    let group = EcGroup::from_curve_name(Nid::SECP384R1).map_err(&deriving)?;
+    let mut context = BigNumContext::new_secure().map_err(&deriving)?;
+    let mut less_one = BigNum::new().map_err(&deriving)?;
+    group
+        .order(&mut less_one, &mut context)
+        .map_err(&deriving)?;
+    less_one.sub_word(1).map_err(&deriving)?;
+    let wide = BigNum::from_slice(bytes.expose_secret()).map_err(&deriving)?;
+    let mut scalar = BigNum::new_secure().map_err(&deriving)?;
+    scalar
+        .nnmod(&wide, &less_one, &mut context)
+        .map_err(&deriving)?;
+    scalar.add_word(1).map_err(&deriving)?;
+    let mut point = EcPoint::new(&group).map_err(&deriving)?;
+    point
+        .mul_generator2(&group, &scalar, &mut context)
+        .map_err(&deriving)?;
+    EcKey::from_private_components(&group, &scalar, &point)
+        .and_then(PKey::from_ec_key)
+        .map_err(deriving)
 }
 
 /// A P-384 key from the machine's randomness.

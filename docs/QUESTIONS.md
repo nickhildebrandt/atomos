@@ -193,8 +193,8 @@ the number meaningful, because code comments and documents refer to them.
 | Q-177 | An image's layers folded into one, no whiteouts; atomos writes Podman's store, tested per Podman version, and the summary says what it costs. Decided; the store **built**, held to Podman by an oracle; the build says how much of the root it takes, held in memory — [the plan](planning/containers.md#the-order-it-is-built-in), [the summary](cli.md) |
 | Q-178 | (P-01) SSH only for accounts the configuration enables for it, saying how they authenticate; root by key only; passwords forbidden; `sshd` hardened. **Built**: root by the key the build makes it, where `ssh.users` names it, which warns (the shape asks Q-250) — [`ssh`](modules/ssh.md) |
 | Q-179 | (P-02) `users:` declares every account; service accounts are system accounts; none made in the background. Decided, not built — [decided](planning/decided.md#the-principle) |
-| Q-180 | (P-03) Client certificates optional per site, issued by the app, checked by Caddy and passed on; the first enrolment the app's; ACME untouched, tested. Decided, not built — [decided](planning/decided.md#client-certificates) |
-| Q-181 | (P-04) A client intermediate per issuing app. Decided, not built — [decided](planning/decided.md#client-certificates) |
+| Q-180 | (P-03) Client certificates optional per site, issued by the app, checked by Caddy and passed on; the first enrolment the app's; ACME untouched, tested. **Built**: `clients: <app>` on a site, `client_auth` with the app's intermediate, `X-Client-Subject` and `X-Client-Fingerprint` set by Caddy, `strict_sni_host`; Pebble certifies such sites by TLS-ALPN-01 and HTTP-01. Certificates atomos makes for devices: not yet — [decided](planning/decided.md#client-certificates) |
+| Q-181 | (P-04) A client intermediate per issuing app. **Built**: the keyring issues it at every start, its key derived from the root's for the app (Q-279), and gives it to the app as `clients.pem` and `clients.key` — [decided](planning/decided.md#client-certificates) |
 | Q-182 | (P-05) The agent becomes `atomos-keyring`. Decided, not built — [decided](planning/decided.md#the-principle) |
 | Q-183 | (P-06) A peer is a device or a site; to the outside only SSH, HTTPS and WireGuard go unwarned. Decided, not built — [decided](planning/decided.md#exposure) |
 | Q-184 | (P-07) The test's parts an extra UKI section, laid over the unchanged root by `atomos-init`. Built as an archive of their own after the image's in the initrd, which the kernel unpacks and `atomos-init` lays over the root — [the UKI](output/uki.md#a-test-image-is-made-from-the-image-that-ships); the test image is made from the shipped UKI and kept in the cache under its digest by `atomos test` — [the command](cli.md#atomos-test-file); the acceptance harness boots images made the same way, by the same function — [decided](planning/decided.md#the-test-foundation) |
@@ -647,3 +647,43 @@ the gap Q-263 closed, and c ties a root that lives ten years to addresses
 that do not. Built meanwhile: NTS where there is a domain, which now needs
 the vault (Q-263); plain NTP alone where there is none, until this is
 answered.
+
+## Q-279 — Where an app's client intermediate keeps its key
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-10-29 |
+| **Area** | [`caddy`](modules/caddy.md), Q-180, Q-181, the internal CA ([`atomos-keyring`](boot/atomos-keyring.md)) |
+| **Status** | open — being built as recommended |
+
+Q-180 and Q-181 have a site that wants client certificates name the client
+intermediate it accepts, and the app that issues them get that
+intermediate's key as a credential. The servers' intermediate is issued
+afresh at every boot, with a new key: what it signs -- a server's leaf -- is
+issued afresh as well. A client certificate is not: the app issues it once,
+a device keeps it for weeks, and it verifies only against the key that
+signed it. So a client intermediate's key has to be the same at every boot,
+and the keyring keeps no state of its own.
+
+a. **Derived from the root's key**: HKDF-SHA-384 over the root's private
+   key, with the app's name as what it is for, gives a P-384 key that is
+   the same at every boot and different for every app; the keyring issues
+   the intermediate's certificate with it at every boot, as it issues the
+   servers'. Nothing new is kept anywhere, a vault made today serves an app
+   added tomorrow, and `atomos` on the build machine, which opens the same
+   vault, can issue a device a certificate under the same intermediate -- the
+   "nice to have" of Q-180, at no cost. An app renamed is another
+   intermediate, and its devices' certificates stop: the name is the key's.
+b. **An entry in the vault per app**, made by `atomos vault ca` beside the
+   root and refused at build time where a site names an app without one: a
+   key of its own, random, and one more command an operator runs whenever
+   an app that issues is added.
+c. **Made by the keyring at its first start and kept on the first pool**:
+   no command, but a machine without a pool -- the stateless default --
+   has none to keep it on, and a pool replaced loses every device.
+
+**My recommendation: a.** It is the one that needs nothing kept and nothing
+run, and it is how keys of one purpose are made from a key of another
+everywhere (HKDF, RFC 5869): taking an intermediate's key from a machine
+gives nothing of the root's, nor of any other app's. b is as safe and
+costs a command each time; c loses the devices whenever the disk goes.

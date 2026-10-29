@@ -36,6 +36,16 @@ key of its own. The certificate is the chain a client is handed, the server's
 first and the intermediate after it. chrony serves NTS with one (Q-263,
 [`time`](../modules/time.md)).
 
+And where a table says `clients` — a unit, the credential a certificate is,
+the credential its key is or `-` for none, and an app — the keyring issues
+that app's client intermediate at every start (Q-180, Q-181): signed by the
+root, for clients alone, a year at most and never past the root, and with a
+key that is the same at every start — derived from the root's, by HKDF-SHA-384
+for the app's name (Q-279) — so that a certificate the app issued a device at
+one start verifies at the next. Caddy is given its certificate, which what a
+site's clients show is checked against; the app that issues is given its key
+as well ([`caddy`](../modules/caddy.md)).
+
 ## The expiry watch
 
 Where it issues, the keyring watches what it issued for as long as it runs
@@ -54,7 +64,8 @@ Where it issues, the keyring watches what it issued for as long as it runs
   another, gives it from then on, and asks systemd over the system bus
   (`TryRestartUnit`) to restart the units given it, which take it as they
   start: Caddy, for a fraction of a second, and chrony, whose certificate
-  is issued from it anew. A unit systemd did not restart is
+  is issued from it anew. A client intermediate is issued again with it,
+  with the same key, and the units given it are restarted the same way. A unit systemd did not restart is
   said as critical, with the date the intermediate it still serves ends, and
   asked for again the next day. Not where the root ends first, as another
   would end with it: the root's line is the one to heed then. Nothing is

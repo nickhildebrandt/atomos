@@ -69,9 +69,9 @@ accident — which is how ports get left open.
 | `dns` | map | `upstream`: where this machine asks about names it does not serve, each one it reaches. Needed once it serves a network and has a way out; with none, it answers its own names and refuses the rest at once (Q-268). Every answer is checked against the root's keys before it is passed on; `dnssec: false` passes them on unchecked, which warns at every build ([dnsmasq](../modules/dnsmasq.md)) |
 | `firewall` | map | `groups` naming clients, and `routes` saying what is permitted |
 | `web_apps` | list | **Planned, refused today.** `name`, `framework`, `source`, `domain`, `reachable_from` |
-| `apps` | list | `name`, `description`, `command`, `isolated`, `state`, `user`, `runtime` for a program that compiles while it runs, `databases` it uses of the machine's PostgreSQL, and — when something reaches it — `port` and `reachable_from`, and `proxied: false` for one that does not speak HTTP: every other port is a site, `<name>.<domain>` on 443 through Caddy (Q-161), with a certificate of the internal CA or, by `certificate: public`, of Let's Encrypt's |
-| `containers` | list | Images from a registry the machine runs, baked in by the build: `name`, `image` (a tag, asked at every build, or a digest), and `network` -- a network of containers the file declares -- or `pod`; `address`, derived from the name where left out; and, as an app's, `port`, `certificate` and `reachable_from` for a site through Caddy -- or `proxied: false`, its port forwarded to it from the networks it is reached from -- and `databases` it uses of the machine's PostgreSQL ([containers](#containers-run-from-images-the-build-baked)) |
-| `pods` | list | Containers run as one: `name`, `network`, `address`, and a site's `port`, `certificate` and `reachable_from` |
+| `apps` | list | `name`, `description`, `command`, `isolated`, `state`, `user`, `runtime` for a program that compiles while it runs, `databases` it uses of the machine's PostgreSQL, and — when something reaches it — `port` and `reachable_from`, and `proxied: false` for one that does not speak HTTP: every other port is a site, `<name>.<domain>` on 443 through Caddy (Q-161), with a certificate of the internal CA or, by `certificate: public`, of Let's Encrypt's, and by `clients: <app>` asking its clients for a certificate that app issues (Q-180) |
+| `containers` | list | Images from a registry the machine runs, baked in by the build: `name`, `image` (a tag, asked at every build, or a digest), and `network` -- a network of containers the file declares -- or `pod`; `address`, derived from the name where left out; and, as an app's, `port`, `certificate`, `clients` and `reachable_from` for a site through Caddy -- or `proxied: false`, its port forwarded to it from the networks it is reached from -- and `databases` it uses of the machine's PostgreSQL ([containers](#containers-run-from-images-the-build-baked)) |
+| `pods` | list | Containers run as one: `name`, `network`, `address`, and a site's `port`, `certificate`, `clients` and `reachable_from` |
 | `acme` | map | `email`: the address Let's Encrypt and ZeroSSL are told for the account a machine asks them with (Q-247). Needed where a site's certificate is `public`, refused where none is ([caddy](../modules/caddy.md)) |
 | `exposure` | map | `apps`, `containers` and `pods`: what the internet reaches besides WireGuard, each by name in the list of its kind -- a site on 443 and 80, an app's port opened as it is on that port. Each warns. Absent means nothing ([what the internet reaches](#what-the-internet-reaches)) |
 | `ssh` | map | `reachable_from`, and `users` with a declared key source. Absent means SSH is off |
@@ -559,17 +559,24 @@ apps:
     subvolume: metrics
 ```
 
-Twelve fields and no more — the six above; `state`, or `subvolume` to keep it
-between boots; the `user` it runs as; the `runtime` it is, for a program that
-compiles while it runs; `proxied: false` for one that does not speak HTTP; and
-`certificate` for a site, whose certificate is the internal CA's unless it
-says `public`.
+Thirteen fields and no more — the six above; `state`, or `subvolume` to keep
+it between boots; the `user` it runs as; the `runtime` it is, for a program
+that compiles while it runs; `proxied: false` for one that does not speak
+HTTP; `certificate` for a site, whose certificate is the internal CA's unless
+it says `public`; and `clients` for a site whose clients are to show a
+certificate, naming the app under `apps` that issues them (Q-180, Q-181) —
+its own name, or another's.
 
 A service on a port is a **site** unless it says that (Q-161): Caddy serves it
 as `metrics.<domain>` on 443 to the networks it names, 80 redirecting, with a
 certificate of the internal CA, and proxies to the port on the loopback, which
 no network reaches itself ([`caddy`](../modules/caddy.md)). So a site needs the
-instance's `domain`, and a `vault` for the CA's root.
+instance's `domain`, and a `vault` for the CA's root. A site with `clients`
+refuses a client that shows no certificate the issuing app's client
+intermediate signed, and hands the app what a client showed, verified, as
+`X-Client-Subject` and `X-Client-Fingerprint`; the app is given that
+intermediate's key by the keyring, the same at every boot (Q-279), to issue
+them with.
 There is no field for a hardening directive, for a
 capability or for a resource limit, because the answer is the same for every
 service ([§12](../../CONTRIBUTING.md)).

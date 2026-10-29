@@ -726,6 +726,7 @@ fn check(check: &Check) -> Vec<String> {
         Check::JoinedAs { network, peer, out } => {
             two(if *out { "joined-out" } else { "joined" }, network, peer)
         }
+        Check::ClientsRefused { network, on, name } => three("clients-refused", network, name, on),
         Check::TlsAudited(server) => vec![
             "tls-audited".to_owned(),
             server.network.clone(),

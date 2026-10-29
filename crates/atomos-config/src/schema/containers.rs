@@ -75,6 +75,10 @@ pub struct Container {
     /// Whose certificate its site is served with. As an app's.
     #[serde(default)]
     pub certificate: Option<Spanned<Certificate>>,
+    /// The app whose client intermediate signs its site's clients'
+    /// certificates. As an app's.
+    #[serde(default)]
+    pub clients: Option<Spanned<String>>,
     /// The networks that may reach it. As an app's.
     #[serde(default)]
     pub reachable_from: Vec<Spanned<String>>,
@@ -106,6 +110,9 @@ pub struct Pod {
     /// As an app's.
     #[serde(default)]
     pub certificate: Option<Spanned<Certificate>>,
+    /// As an app's.
+    #[serde(default)]
+    pub clients: Option<Spanned<String>>,
     /// As an app's.
     #[serde(default)]
     pub reachable_from: Vec<Spanned<String>>,

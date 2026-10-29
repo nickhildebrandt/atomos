@@ -471,3 +471,54 @@ fn nothing_is_issued_for_nobody_and_nothing_from_no_root() {
     assert!(why.contains("`atomos vault ca`"), "{why}");
     assert!(issue::issues(SERVERS_KEY) && !issue::issues("api_token"));
 }
+
+#[test]
+fn an_app_s_client_intermediate_is_issued_with_the_key_it_had_at_the_start_before() {
+    // Q-279: the certificate issued afresh at every start, its key the same,
+    // so that a device's certificate from one start verifies at the next.
+    use atomos_vault::authority::{ENTRY, Root};
+    use openssl::x509::X509;
+
+    let mut vault = a_vault();
+    let root =
+        Root::made("gw", "office.example.com", std::time::SystemTime::now()).expect("a root");
+    vault
+        .put(ENTRY, &root.entry().expect("written"))
+        .expect("put");
+    let mut table = Table::default();
+    table
+        .read(
+            "clients",
+            "clients\tcaddy.service\tclients_notes.pem\t-\tnotes\n\
+             clients\tnotes.service\tclients.pem\tclients.key\tnotes\n",
+        )
+        .expect("a table");
+    let now = std::time::SystemTime::now();
+    let public = |issued: &Issued| {
+        let entry = atomos_keyring::credentials::clients_as("notes");
+        let certificate =
+            X509::from_pem(issued.get(&entry).expect("issued").expose_secret()).expect("PEM");
+        let key = openssl::pkey::PKey::private_key_from_pem(
+            issued
+                .get(&format!("{entry}/key"))
+                .expect("issued")
+                .expose_secret(),
+        )
+        .expect("PEM");
+        assert!(certificate.public_key().expect("its key").public_eq(&key));
+        certificate
+            .public_key()
+            .and_then(|key| key.public_key_to_der())
+            .expect("DER")
+    };
+    let first = issue::issued(&table, &vault, now).expect("issued");
+    let later =
+        issue::issued(&table, &vault, now + std::time::Duration::from_hours(1)).expect("issued");
+    assert_eq!(public(&first), public(&later));
+    // A table that names no app's issues none.
+    assert!(
+        issue::issued(&Table::default(), &vault, now)
+            .expect("nothing")
+            .is_empty()
+    );
+}

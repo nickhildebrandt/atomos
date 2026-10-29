@@ -92,6 +92,10 @@ fn main() -> ExitCode {
         Some("ask-time") => return asking_the_time(&arguments[2..]),
         // What a server of the machine's shows a client there (Q-249).
         Some("audit-tls") => return tls::audit(&arguments[2..]),
+        // And whether a site refuses a client that shows no certificate.
+        Some("refused-tls") => return tls::refused(&arguments[2..]),
+        // And whether its certificate is trusted, as a browser trusts it.
+        Some("trusted-tls") => return tls::trusted(&arguments[2..]),
         // And on a machine that joins a WLAN, the access points the test
         // stands for, before NetworkManager looks for them.
         Some("air") => return radios::air(&arguments[2..]),

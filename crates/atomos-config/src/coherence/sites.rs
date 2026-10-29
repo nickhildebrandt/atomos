@@ -7,7 +7,8 @@
 //! 443, which the firewall opens wherever any site may be reached -- so Caddy
 //! keeps each site to its own networks by its clients' addresses, which it can
 //! only do where the machine knows them. A certificate is a site's, and one
-//! every browser trusts comes by a challenge from the internet.
+//! every browser trusts comes by a challenge from the internet. So are the
+//! certificates its clients show (Q-180), which an app under `apps` issues.
 
 use super::Anchor;
 use crate::error::{ConfigError, Contradiction};
@@ -18,6 +19,8 @@ use crate::schema::{Config, Served, at as location};
 pub(super) fn validate(path: &str, config: &Config) -> Result<(), ConfigError> {
     proxied_says_how_a_port_is_reached(path, config)?;
     a_certificate_is_a_site_s(path, config)?;
+    clients_show_a_site_a_certificate(path, config)?;
+    an_app_issues_what_clients_show(path, config)?;
     a_site_has_a_domain(path, config)?;
     a_public_certificate_is_asked_for_from_the_internet(path, config)?;
     a_public_certificate_is_asked_for_by_an_address(path, config)?;
@@ -79,6 +82,83 @@ fn a_certificate_is_a_site_s(path: &str, config: &Config) -> Result<(), ConfigEr
                  nobody of atomos's, and a certificate Caddy obtains for it is a step of the \
                  plan not built yet"
             .to_owned(),
+    }
+    .at())
+}
+
+/// Caddy asks a site's clients for a certificate as it serves the site; a
+/// service whose port is opened as it is asks nobody for anything.
+fn clients_show_a_site_a_certificate(path: &str, config: &Config) -> Result<(), ConfigError> {
+    let Some((service, clients)) = config.served().into_iter().find_map(|service| {
+        service
+            .clients
+            .filter(|_| !service.site())
+            .map(|clients| (service, clients))
+    }) else {
+        return Ok(());
+    };
+    Err(Contradiction {
+        path: path.to_owned(),
+        problem: format!(
+            "{:?} says whose certificates its clients show, and it is no site",
+            service.name.value
+        ),
+        primary: Anchor {
+            location: location(clients),
+            field: service.field("clients"),
+            note: "asked of a site's clients by Caddy, which serves it".to_owned(),
+        },
+        related: Vec::new(),
+        remedy: "take `clients` out, or serve the service as a site: a port, without \
+                 `proxied: false`"
+            .to_owned(),
+    }
+    .at())
+}
+
+/// The intermediate a site's clients' certificates are checked against is
+/// the one an app issues them with (Q-181), and only an app is given a key.
+fn an_app_issues_what_clients_show(path: &str, config: &Config) -> Result<(), ConfigError> {
+    let Some((service, clients)) = config.served().into_iter().find_map(|service| {
+        service
+            .clients
+            .filter(|clients| {
+                !config
+                    .apps
+                    .iter()
+                    .any(|app| app.name.value == clients.value)
+            })
+            .map(|clients| (service, clients))
+    }) else {
+        return Ok(());
+    };
+    let apps: Vec<&str> = config
+        .apps
+        .iter()
+        .map(|app| app.name.value.as_str())
+        .collect();
+    Err(Contradiction {
+        path: path.to_owned(),
+        problem: format!(
+            "{:?}'s clients are to show certificates {:?} issues, and no app is called that",
+            service.name.value, clients.value
+        ),
+        primary: Anchor {
+            location: location(clients),
+            field: service.field("clients"),
+            note: "the app given the client intermediate's key, to issue them with".to_owned(),
+        },
+        related: Vec::new(),
+        remedy: if apps.is_empty() {
+            "name an app under `apps`, which issues the certificates -- the site's own, where \
+             it is one: no app is declared"
+                .to_owned()
+        } else {
+            format!(
+                "name one of the apps under `apps`, which issues the certificates: {}",
+                apps.join(", ")
+            )
+        },
     }
     .at())
 }

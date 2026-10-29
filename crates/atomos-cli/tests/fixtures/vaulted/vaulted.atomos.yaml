@@ -51,6 +51,16 @@ apps:
     isolated: false
     port: 8080
     reachable_from: [office]
+  # A site whose clients show a certificate it issues itself (Q-180, Q-181):
+  # the keyring gives it its client intermediate, to sign the office's
+  # devices' certificates with, and Caddy lets in no client that shows none.
+  - name: notes
+    description: The office's notes
+    command: [/usr/bin/busybox, httpd, -f, -p, "8081", -h, /srv]
+    isolated: false
+    port: 8081
+    reachable_from: [office]
+    clients: notes
 
 vault:
   unlock: hypervisor

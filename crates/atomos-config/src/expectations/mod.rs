@@ -532,6 +532,21 @@ pub enum Check {
     /// Asked from outside, as a client meets the server: what is served is
     /// what a client sees, not what a configuration says.
     TlsAudited(TlsFrom),
+    /// The site `name`, on 443 at this machine's address on `on`, asked from
+    /// `network` by a client that shows no certificate, refuses it (Q-180):
+    /// the handshake made, and the request answered with TLS's alert that a
+    /// certificate is required.
+    ///
+    /// Asked from outside, as a stranger asks: what Caddy asks of a client
+    /// is what it does at the handshake, not what its file says.
+    ClientsRefused {
+        /// The network it is asked from.
+        network: String,
+        /// The network whose address of this machine is asked.
+        on: String,
+        /// The site's name.
+        name: String,
+    },
     /// The device `peer` of the network `network`, as the prober stands
     /// where it does with the file the build handed it (Q-159): its
     /// handshake made with this machine, from the internet -- the machine

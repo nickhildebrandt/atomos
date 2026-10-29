@@ -35,6 +35,7 @@ use std::fmt::Write as _;
 
 use atomos_config::Config;
 use atomos_config::schema::networks::subnet;
+use atomos_config::schema::sites::{ISSUER_CERTIFICATE, ISSUER_KEY};
 use atomos_config::schema::{Certificate, Served};
 use atomos_modulekit::rootfs::Rootfs;
 use atomos_modulekit::{Build, Error, Generated, Module, Step};
@@ -128,6 +129,13 @@ const KEEPING: systemd::Daemon<'static> = systemd::Daemon {
 /// names.
 const KEPT: &str = "kept_on";
 
+/// The step's input that names the apps that issue what a site's clients
+/// show (Q-181), apart by spaces.
+const ISSUING: &str = "issuing";
+
+/// The keyring's table of what those apps are given: their intermediates.
+const ISSUERS_TABLE: &str = "/etc/atomos/credentials.d/clients";
+
 /// The module.
 #[derive(Debug)]
 pub struct Caddy;
@@ -167,6 +175,20 @@ impl Module for Caddy {
             [PACKAGE],
         )
         .with("caddyfile", caddyfile(config, domain));
+        // The apps that issue what a site's clients show (Q-181), each once.
+        let mut issuing: Vec<&str> = config
+            .served()
+            .iter()
+            .filter(|served| served.site())
+            .filter_map(|served| served.clients.map(|clients| clients.value.as_str()))
+            .collect();
+        issuing.sort_unstable();
+        issuing.dedup();
+        let step = if issuing.is_empty() {
+            step
+        } else {
+            step.with(ISSUING, issuing.join(" "))
+        };
         Ok(vec![match config.sites_pool() {
             Some(pool) => step.with(KEPT, pool.name.value.clone()),
             None => step,
@@ -190,7 +212,13 @@ impl Module for Caddy {
         systemd::enable(build.image, UNIT, "multi-user.target")?;
         let kept = step.inputs.contains_key(KEPT);
         systemd::harden(build.image, if kept { &KEEPING } else { &HARDENED })?;
-        given_the_ca(build.image, kept)?;
+        let issuing: Vec<&str> = step
+            .inputs
+            .get(ISSUING)
+            .map(|apps| apps.split(' ').collect())
+            .unwrap_or_default();
+        given_the_ca(build.image, kept, &issuing)?;
+        given_their_intermediates(build.image, &issuing)?;
         systemfile::install(
             build.image,
             &SystemFile {
@@ -209,11 +237,17 @@ impl Module for Caddy {
 /// own credential directory, in memory -- and the keyring's table lets it.
 /// And where it keeps what it makes: in memory, or -- `kept` -- what Let's
 /// Encrypt gives it on the first pool, which it waits for.
-fn given_the_ca(image: &mut Rootfs, kept: bool) -> Result<(), Error> {
+fn given_the_ca(image: &mut Rootfs, kept: bool, issuing: &[&str]) -> Result<(), Error> {
     use atomos_config::schema::vault::GIVE;
+    let intermediates: Vec<String> = issuing.iter().map(|app| clients_credential(app)).collect();
     let credentials: Vec<(&str, &str)> = CREDENTIALS
         .iter()
         .map(|(credential, _)| (*credential, GIVE))
+        .chain(
+            intermediates
+                .iter()
+                .map(|credential| (credential.as_str(), GIVE)),
+        )
         .collect();
     systemd::change(
         image,
@@ -272,9 +306,67 @@ fn given_the_ca(image: &mut Rootfs, kept: bool) -> Result<(), Error> {
     for (credential, entry) in CREDENTIALS {
         let _ = writeln!(table, "give\t{UNIT}\t{credential}\t{entry}");
     }
+    if !issuing.is_empty() {
+        table.push_str(
+            "# And the client intermediate of each app that issues what a site's clients show\n\
+             # (Q-180): its certificate, which what they show is checked against.\n",
+        );
+    }
+    for app in issuing {
+        let _ = writeln!(
+            table,
+            "clients\t{UNIT}\t{}\t-\t{app}",
+            clients_credential(app)
+        );
+    }
     image
         .write(TABLE, table.as_bytes(), 0o600)
         .map_err(|error| Error::tree(ID, "the table of the internal CA", error))
+}
+
+/// Each app in `issuing` given its client intermediate (Q-181): systemd asks
+/// the keyring for its certificate and its key when the app starts, into the
+/// app's own credential directory -- and the keyring's table lets it.
+fn given_their_intermediates(image: &mut Rootfs, issuing: &[&str]) -> Result<(), Error> {
+    use atomos_config::schema::vault::GIVE;
+    if issuing.is_empty() {
+        return Ok(());
+    }
+    let mut table = String::from(
+        "# Written by atomos: each app that issues what a site's clients show is given its\n\
+         # client intermediate, which the keyring issues at every boot with the same key\n\
+         # (Q-180, Q-181, Q-279).\n",
+    );
+    for app in issuing {
+        let unit = format!("{app}.service");
+        systemd::change(
+            image,
+            &Changed {
+                unit: &unit,
+                name: "20-atomos-clients",
+                because: &[
+                    "It issues the certificates a site's clients show (Q-180, Q-181): systemd asks",
+                    "the keyring for its client intermediate, the certificate and the key it signs",
+                    "with -- the same at every boot (Q-279) -- into its own credential directory,",
+                    "when it starts.",
+                ],
+                description: None,
+                requires: &["atomos-keyring.service"],
+                after: &["atomos-keyring.service"],
+                start: &[],
+                then: &[],
+                credentials: &[(ISSUER_CERTIFICATE, GIVE), (ISSUER_KEY, GIVE)],
+                environment: &[],
+            },
+        )?;
+        let _ = writeln!(
+            table,
+            "clients\t{unit}\t{ISSUER_CERTIFICATE}\t{ISSUER_KEY}\t{app}"
+        );
+    }
+    image
+        .write(ISSUERS_TABLE, table.as_bytes(), 0o600)
+        .map_err(|error| Error::tree(ID, "the table of the client intermediates", error))
 }
 
 /// What every site shares: Caddy's global options, and the snippet each site
@@ -433,7 +525,7 @@ fn caddyfile(config: &Config, domain: &str) -> String {
             .collect();
         let _ = write!(
             out,
-            "\n# {}, from {}.\n{} {{\n\timport atomos\n\timport {}\n",
+            "\n# {}, from {}.\n{} {{\n\timport atomos\n",
             site.name.value,
             own.iter()
                 .map(|network| if Some(*network) == public {
@@ -444,8 +536,8 @@ fn caddyfile(config: &Config, domain: &str) -> String {
                 .collect::<Vec<_>>()
                 .join(", "),
             site.site_name(domain),
-            snippet(config, site)
         );
+        tls_of(&mut out, config, site);
         if public.is_some_and(|public| kept.contains(&public)) {
             // Kept from the internet, which 443 is open to for another site:
             // its own networks let in by their ranges, and the machine itself.
@@ -476,7 +568,93 @@ fn caddyfile(config: &Config, domain: &str) -> String {
             .place_of(site)
             .and_then(|place| place.address_text())
             .unwrap_or_else(|| "127.0.0.1".to_owned());
-        let _ = write!(out, "\treverse_proxy {upstream}:{}\n}}\n", port.value);
+        proxied(&mut out, &upstream, port.value, site.clients.is_some());
+    }
+    if served
+        .iter()
+        .any(|site| site.site() && site.clients.is_some())
+    {
+        // Caddy asks for a client's certificate by the name its handshake
+        // gives, and serves a site by the name its request does: held to be
+        // the same, or a client could be asked by another site's name and
+        // served this one's without showing anything.
+        out = out.replacen(
+            "\t\tprotocols h1 h2\n",
+            "\t\tprotocols h1 h2\n\
+             \t\t# A request for another site than its handshake named is refused (Q-180).\n\
+             \t\tstrict_sni_host on\n",
+            1,
+        );
     }
     out
+}
+
+/// How `site` is served over TLS, into `out`: by its snippet, or -- where its
+/// clients show a certificate the app issues (Q-180) -- the snippet's lines
+/// in a block of the site's own, which Caddy takes no second of beside an
+/// imported one.
+fn tls_of(out: &mut String, config: &Config, site: &Served<'_>) {
+    let Some(clients) = site.clients else {
+        let _ = writeln!(out, "\timport {}", snippet(config, site));
+        return;
+    };
+    let _ = write!(
+        out,
+        "\t# Each client shows a certificate {app} issued, which the intermediate\n\
+         \t# the keyring gives {app} signs (Q-180, Q-181); one without is refused.\n\
+         \ttls {{\n{}\t\tclient_auth {{\n\
+         \t\t\tmode require_and_verify\n\
+         \t\t\ttrusted_ca_cert_file {{$CREDENTIALS_DIRECTORY}}/{}\n\
+         \t\t}}\n\t}}\n",
+        tls_lines(snippet(config, site)),
+        clients_credential(&clients.value),
+        app = clients.value,
+    );
+}
+
+/// The proxy to `upstream` on `port`, into `out`, closing the site: where its
+/// clients show a certificate, what they showed, verified, handed the app in
+/// the headers [`HEADERS`] names -- set, so that one a client sent itself is
+/// gone.
+fn proxied(out: &mut String, upstream: &str, port: u16, clients: bool) {
+    if !clients {
+        let _ = writeln!(out, "\treverse_proxy {upstream}:{port}\n}}");
+        return;
+    }
+    let _ = writeln!(out, "\treverse_proxy {upstream}:{port} {{");
+    for (header, placeholder) in HEADERS {
+        let _ = writeln!(out, "\t\theader_up {header} {placeholder}");
+    }
+    out.push_str("\t}\n}\n");
+}
+
+/// The headers a site whose clients show a certificate hands the app what
+/// was shown in (Q-180), and Caddy's placeholders for it: the subject, as
+/// RFC 2253 writes a name, and the SHA-256 of the certificate, in hex.
+pub const HEADERS: [(&str, &str); 2] = [
+    ("X-Client-Subject", "{http.request.tls.client.subject}"),
+    (
+        "X-Client-Fingerprint",
+        "{http.request.tls.client.fingerprint}",
+    ),
+];
+
+/// The credential Caddy holds the client intermediate of `app` as.
+fn clients_credential(app: &str) -> String {
+    format!("clients_{app}.pem")
+}
+
+/// The lines inside the `tls` block of the snippet `name`, as a site that
+/// cannot import it writes them in a block of its own.
+fn tls_lines(name: &str) -> &'static str {
+    let text = match name {
+        "public" => PUBLIC,
+        "public_by_80" => PUBLIC_BY_80,
+        _ => SHARED,
+    };
+    let begin = format!("({name}) {{\n\ttls {{\n");
+    text.find(&begin)
+        .map(|at| &text[at + begin.len()..])
+        .and_then(|rest| rest.find("\t}\n}\n").map(|end| &rest[..end]))
+        .unwrap_or_default()
 }

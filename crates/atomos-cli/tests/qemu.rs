@@ -2284,14 +2284,21 @@ fn the_vaulted_machine_as_atomos_test_tests_it(at: &Path) {
     // The site of the internal CA's, asked by the instance's root from the
     // keys directory beside the configuration (Q-198): trusted as a device
     // that was given it trusts it, and audited with its chain, by the claim
-    // and by the operator's own audit of it (Q-249). The sensor,
-    // joined from the internet with its own file. And the domain, kept at
+    // and by the operator's own audit of it (Q-249). The notes, whose clients
+    // show a certificate the notes issue (Q-180): asked on the machine with
+    // one its claims make from the notes' intermediate, and refused from the
+    // office without one. The sensor, joined from the internet with its own
+    // file. And the domain, kept at
     // the provider the prober stands for with the key the vault holds: the
     // address the PPPoE session brought (Q-135). And the lab, whose camera's
     // key is its own, asked from as the test's own device there (Q-251).
     for claim in [
         "sites:trusted/wiki/from/office",
         "sites:audited/wiki/from/office",
+        "sites:serves/notes",
+        "sites:issues/notes",
+        "sites:trusted/notes/from/office",
+        "sites:clients_refused/notes/from/office",
         "wireguard:joined/vpn/sensor-hall",
         "dyndns:kept",
         "firewall:closed/lab->external",
@@ -4443,7 +4450,10 @@ fn a_desk_keeps_its_clock_through_the_router_it_goes_out_by() {
     // from among it -- so that the desk's names and its clock are asked
     // through the router, as a desk's are. Every claim holds on both: the
     // desk's clock synchronised over NTS, which it reached only through the
-    // router, and the router's own, through the prober as its world.
+    // router, and the router's own, through the prober as its world. A merge
+    // leaves out what is done to the machines once their claims held, which
+    // the other tests of a router and a desk do (Q-189); the long tier does
+    // it here as well.
     let at = workspace("atomos-test-behind");
     let project = at.join("behind");
     std::fs::create_dir_all(&project).expect("a directory for the project");
@@ -4461,7 +4471,12 @@ fn a_desk_keeps_its_clock_through_the_router_it_goes_out_by() {
         &[PASSPHRASE, PASSPHRASE],
     );
     atomos_typed(&["vault".as_ref(), "ca".as_ref(), vault], &[PASSPHRASE]);
-    let (said, passed) = atomos_test_told(&project, &at, &["--yes"], &[PASSPHRASE]);
+    let (said, passed) = atomos_test_told(
+        &project,
+        &at,
+        &["--yes", "--leave-out", "disturbing"],
+        &[PASSPHRASE],
+    );
     assert!(passed, "the claims did not all hold:\n{said}");
     assert_eq!(said.matches("Test passed").count(), 2, "{said}");
     assert_eq!(
