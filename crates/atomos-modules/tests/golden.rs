@@ -107,7 +107,10 @@ fn caddy() {
             "    port: 8081\n",
             "    port: 8081\n    certificate: public\n",
         )
-        .replace("vault:\n", "exposure:\n  apps: [wiki]\nvault:\n");
+        .replace(
+            "vault:\n",
+            "exposure:\n  apps: [wiki]\nacme:\n  email: ops@office.example.com\nvault:\n",
+        );
     built(&public).golden("caddy", "caddy/public");
 }
 

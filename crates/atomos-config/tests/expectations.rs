@@ -3612,10 +3612,12 @@ fn a_site_of_let_s_encrypt_s_is_claimed_certified_and_its_challenge_reached() {
     // Q-202: the wiki's certificate Let's Encrypt's; the machine asks that
     // it is an ACME server's for its name, and the prober that 80 answers
     // from the internet -- where the challenge comes from.
-    let source = SITES.replace(
-        "    port: 8080\n",
-        "    port: 8080\n    certificate: public\n",
-    );
+    let source = SITES
+        .replace(
+            "    port: 8080\n",
+            "    port: 8080\n    certificate: public\n",
+        )
+        .replace("dns:\n", "acme:\n  email: ops@office.example.com\ndns:\n");
     let expectations = derive(&config(&source));
     let certified = expectations
         .iter()
@@ -3811,10 +3813,14 @@ fn every_site_is_claimed_trusted_by_the_root_its_clients_have() {
     );
     assert_eq!(trusted.origin.field, "apps.port");
     // Of Let's Encrypt's, by the world's root, broken as `certified` is.
-    let public = derive(&config(&SITES.replace(
-        "    port: 8080\n",
-        "    port: 8080\n    certificate: public\n",
-    )));
+    let public = derive(&config(
+        &SITES
+            .replace(
+                "    port: 8080\n",
+                "    port: 8080\n    certificate: public\n",
+            )
+            .replace("dns:\n", "acme:\n  email: ops@office.example.com\ndns:\n"),
+    ));
     let trusted = public
         .iter()
         .find(|e| e.id == "sites:trusted/wiki/from/private")
@@ -3882,6 +3888,7 @@ fn every_site_is_audited_from_where_a_client_meets_it() {
                 "    port: 8080\n",
                 "    port: 8080\n    certificate: public\n",
             )
+            .replace("dns:\n", "acme:\n  email: ops@office.example.com\ndns:\n")
             .replace("dns:\n", "exposure:\n  apps: [wiki]\ndns:\n"),
     ));
     let audited = public
@@ -3909,10 +3916,12 @@ fn what_let_s_encrypt_gives_is_claimed_kept_on_the_pool_and_not_built_where_the_
     // Q-202: the subvolume mounted at Caddy's home, and nothing there that
     // runs -- on a virtual machine, whose pool the build makes; said to be
     // not built on an installation, whose pool the installer makes.
-    let public = SITES.replace(
-        "    port: 8080\n",
-        "    port: 8080\n    certificate: public\n",
-    );
+    let public = SITES
+        .replace(
+            "    port: 8080\n",
+            "    port: 8080\n    certificate: public\n",
+        )
+        .replace("dns:\n", "acme:\n  email: ops@office.example.com\ndns:\n");
     let pooled = |on: &str| {
         public.replace(
             "vault:\n  unlock: passphrase\n",

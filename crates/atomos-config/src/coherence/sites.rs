@@ -20,6 +20,7 @@ pub(super) fn validate(path: &str, config: &Config) -> Result<(), ConfigError> {
     a_certificate_is_a_site_s(path, config)?;
     a_site_has_a_domain(path, config)?;
     a_public_certificate_is_asked_for_from_the_internet(path, config)?;
+    a_public_certificate_is_asked_for_by_an_address(path, config)?;
     sites_tell_their_networks_apart(path, config)
 }
 
@@ -117,6 +118,58 @@ fn a_public_certificate_is_asked_for_from_the_internet(
             .to_owned(),
     }
     .at())
+}
+
+/// A certificate every browser trusts is asked for under an address (Q-247),
+/// which Let's Encrypt and `ZeroSSL` are told, and `ZeroSSL` makes no account
+/// without -- and an address is for such a certificate and nothing else
+/// (§11b).
+fn a_public_certificate_is_asked_for_by_an_address(
+    path: &str,
+    config: &Config,
+) -> Result<(), ConfigError> {
+    let public = config.served().into_iter().find_map(|service| {
+        service
+            .certificate
+            .filter(|certificate| certificate.value == crate::schema::Certificate::Public)
+            .map(|certificate| (service, certificate))
+    });
+    match (public, &config.acme) {
+        (Some(_), Some(_)) | (None, None) => Ok(()),
+        (Some((service, certificate)), None) => Err(Contradiction {
+            path: path.to_owned(),
+            problem: format!(
+                "{:?} is to have a certificate every browser trusts, and nothing says the \
+                 address it is asked for under",
+                service.name.value
+            ),
+            primary: Anchor {
+                location: location(certificate),
+                field: service.field("certificate"),
+                note: "asked of Let's Encrypt, and of ZeroSSL where it does not issue".to_owned(),
+            },
+            related: Vec::new(),
+            remedy: "add `acme: { email: <address> }`: what Let's Encrypt and ZeroSSL are told \
+                     for the account the machine asks them with, which ZeroSSL makes none \
+                     without"
+                .to_owned(),
+        }
+        .at()),
+        (None, Some(acme)) => Err(Contradiction {
+            path: path.to_owned(),
+            problem: "an address is given for certificates every browser trusts, and no site \
+                      asks for one"
+                .to_owned(),
+            primary: Anchor {
+                location: location(&acme.value.email),
+                field: "acme.email".to_owned(),
+                note: "told nobody".to_owned(),
+            },
+            related: Vec::new(),
+            remedy: "take the block out, or give a site `certificate: public`".to_owned(),
+        }
+        .at()),
+    }
 }
 
 /// A site is a name under the instance's domain, and without the domain it

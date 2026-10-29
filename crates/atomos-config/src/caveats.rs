@@ -465,7 +465,7 @@ mod tests {
             "name: gw\ndomain: office.example.com\nnetworks:\n  - name: uplink\n    role: \
              consumer\n    address: dhcp\n    public: true\napps:\n  - name: shop\n    \
              description: A thing\n    command: [/usr/bin/thing]\n    isolated: false\n    \
-             port: 8080\n    certificate: public\nvault:\n  unlock: passphrase\n",
+             port: 8080\n    certificate: public\nacme:\n  email: ops@office.example.com\nvault:\n  unlock: passphrase\n",
         )
         .expect("parses");
         let said = super::derive(&config);
@@ -490,7 +490,7 @@ mod tests {
             "name: gw\ndomain: office.example.com\nnetworks:\n  - name: uplink\n    role: \
              consumer\n    address: dhcp\n    public: true\napps:\n  - name: shop\n    \
              description: A thing\n    command: [/usr/bin/thing]\n    isolated: false\n    \
-             port: 8080\n    certificate: public\nvault:\n  unlock: passphrase\nstorage:\n  \
+             port: 8080\n    certificate: public\nacme:\n  email: ops@office.example.com\nvault:\n  unlock: passphrase\nstorage:\n  \
              pools:\n    - name: data\n      disks: 1\n      enforce_integrity: false\n      \
              subvolumes:\n        - name: srv\n          mount: /srv\n",
         )

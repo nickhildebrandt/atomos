@@ -768,6 +768,7 @@ pub fn assemble(
         containers: machine.containers,
         pods: machine.pods,
         tests: with_the_project_s(machine.tests, project, entry),
+        acme: machine.acme,
         exposure: machine.exposure,
         kiosk: machine.kiosk,
         ssh: machine.ssh,

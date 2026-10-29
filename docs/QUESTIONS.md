@@ -215,7 +215,7 @@ the number meaningful, because code comments and documents refer to them.
 | Q-199 | (P-22) `clients: together \| isolated` per network, `together` by default; no VPN network. Built — [the networks](modules/networks.md) |
 | Q-200 | (P-23) No `tls: own`; the exposure rules instead. Decided, not built — [decided](planning/decided.md#exposure) |
 | Q-201 | (P-24) The CA's root in the vault on the machine; the intermediates issued at every boot. **Built**: `atomos vault ca` makes the root into the vault as `ca_root`, the keyring issues the servers' intermediate at every start for the units a table gives it to; Caddy takes it with W5's step 2 — [decided](planning/decided.md#certificates-and-acme), [the plan](planning/reverse-proxy.md) |
-| Q-202 | (P-25) The key strengths; Caddy the one ACME client; Pebble in tests, ZeroSSL in reserve, an expiry watch, CAA checked. Built for sites but for ZeroSSL (Q-247) and the watch over Let's Encrypt's certificates (Q-248) — [decided](planning/decided.md#certificates-and-acme) |
+| Q-202 | (P-25) The key strengths; Caddy the one ACME client; Pebble in tests, ZeroSSL in reserve, an expiry watch, CAA checked. Built for sites, ZeroSSL since Q-247; no watch of our own over Let's Encrypt's certificates (Q-248) — [decided](planning/decided.md#certificates-and-acme) |
 | Q-203 | (P-26) Debian's OpenSSL, dynamically linked. Decided, not built — [decided](planning/decided.md#dependencies) |
 | Q-204 | (P-27) OpenSSL everywhere; rustls goes. Decided, not built — [decided](planning/decided.md#dependencies) |
 | Q-205 | (P-28) OpenSSL first; the rest written here; Nushell's completions dropped; liblzma. liblzma linked, Nushell's completions dropped, the tar reader and the terminal lines written; OpenSSL under way (Q-236, Q-237) and the logger (Q-238) — [decided](planning/decided.md#dependencies) |
@@ -260,7 +260,7 @@ the number meaningful, because code comments and documents refer to them.
 | Q-244 | a, extended: the image date from NTS at build time as `clock-epoch`; the very first query ignores only the certificate's dates. Answered 2026-10-25 — [decided](planning/decided.md#answers). **Built in part**: the first update over NTS checks everything but the certificates' dates (`nocerttimecheck 1`); the image date asks Q-277 |
 | Q-245 | Argon2's default 128 MiB, or 256 MiB if decision 0001's floor forbids it. Answered 2026-10-25 — [decided](planning/decided.md#answers). **Built**: 128 MiB ([measurement 0071](measurements/0071-the-vault-at-128-mib.md)) |
 | Q-246 | c: no "self-signed"; the internal CA is that. Answered 2026-10-25 — [decided](planning/decided.md#answers) |
-| Q-247 | a: `acme: { email }` for Let's Encrypt and ZeroSSL. Answered 2026-10-25 — [decided](planning/decided.md#answers) |
+| Q-247 | a: `acme: { email }` for Let's Encrypt and ZeroSSL. Answered 2026-10-25 — [decided](planning/decided.md#answers). **Built**: `acme: { email }`, needed where a site's certificate is `public`, told Caddy once; ZeroSSL asked after Let's Encrypt, its account Caddy's to make |
 | Q-248 | No watcher of our own; Caddy renews and logs at the right journal priority. Answered 2026-10-25 — [decided](planning/decided.md#answers) |
 | Q-249 | `testssl.sh` goes; a TLS checker of our own over OpenSSL, for every encrypted connection. Answered 2026-10-25 — [decided](planning/decided.md#answers) |
 | Q-250 | a plus: root's key generated or the operator's own public key, both in the SSH block. Answered 2026-10-25 — [decided](planning/decided.md#answers) |

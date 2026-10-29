@@ -12,6 +12,8 @@ give	caddy.service	ca_servers.key	ca_servers_key
 	admin off
 	# The root is the devices' to trust, not this machine's store's.
 	skip_install_trust
+	# The address Let's Encrypt and ZeroSSL are told for the account (Q-247).
+	email ops@office.example.com
 	# The internal CA (Q-201): the vault's root, and the servers' intermediate the
 	# keyring issued from it at this boot. Caddy 2.6.2 reads a root's key with its
 	# certificate and signs with the intermediate alone, so the root's key here is
@@ -63,12 +65,14 @@ give	caddy.service	ca_servers.key	ca_servers_key
 
 # A certificate of Let's Encrypt's, asked for by ACME, and TLS 1.3 alone. At
 # Let's Encrypt's directory, unless the environment says otherwise -- which
-# only a test's does, whose world answers it.
+# only a test's does, whose world answers it. ZeroSSL's where Let's Encrypt's
+# does not come.
 (public) {
 	tls {
 		issuer acme {
 			dir {$ATOMOS_ACME_DIRECTORY:https://acme-v02.api.letsencrypt.org/directory}
 		}
+		issuer zerossl
 		protocols tls1.3
 	}
 }
@@ -78,6 +82,9 @@ give	caddy.service	ca_servers.key	ca_servers_key
 	tls {
 		issuer acme {
 			dir {$ATOMOS_ACME_DIRECTORY:https://acme-v02.api.letsencrypt.org/directory}
+			disable_tlsalpn_challenge
+		}
+		issuer zerossl {
 			disable_tlsalpn_challenge
 		}
 		protocols tls1.3

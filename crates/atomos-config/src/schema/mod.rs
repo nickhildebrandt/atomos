@@ -9,6 +9,7 @@
 //! reader wants to hear about immediately, not a setting silently ignored.
 
 pub mod acknowledge;
+pub mod acme;
 mod apps;
 pub mod bonds;
 pub mod containers;
@@ -163,6 +164,11 @@ pub struct Config<N = Network> {
     /// beside the ones the configuration implies.
     #[serde(default)]
     pub tests: Vec<tests::Test>,
+
+    /// Who the certificates every browser trusts are asked for by (Q-247):
+    /// needed where a site's certificate is `public`, and nowhere else.
+    #[serde(default)]
+    pub acme: Option<Spanned<acme::Acme>>,
 
     /// The services the internet reaches (Q-018, Q-132). Absent means none:
     /// nothing but `WireGuard` is reached from outside.
@@ -610,6 +616,9 @@ impl Config {
         variables::validate(path, &self.variables)?;
         if let Some(dns) = &self.dns {
             dns::validate(path, dns)?;
+        }
+        if let Some(acme) = &self.acme {
+            acme::validate(path, acme)?;
         }
         firewall::validate(path, &self.firewall)?;
         if let Some(domain) = &self.domain {

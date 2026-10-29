@@ -165,10 +165,15 @@ fn what_let_s_encrypt_gives_is_kept_on_the_first_pool_where_there_is_one() {
     // Q-202: the pool's subvolume mounted at Caddy's home, Caddy waiting for
     // it, writing there and told to keep its data there; without a pool, in
     // memory.
-    let public = SITES.replace(
-        "    port: 8080\n",
-        "    port: 8080\n    certificate: public\n",
-    );
+    let public = SITES
+        .replace(
+            "    port: 8080\n",
+            "    port: 8080\n    certificate: public\n",
+        )
+        .replace(
+            "vault:\n",
+            "acme:\n  email: ops@office.example.com\nvault:\n",
+        );
     let pooled = built(&public.replace(
         "vault:\n  unlock: passphrase\n",
         "vault:\n  unlock: hypervisor\ntarget: vm\nvm:\n  pools:\n    - pool: data\n      size: 8GiB\nstorage:\n  \
@@ -585,7 +590,10 @@ fn caddy_obtains_certificates_every_browser_trusts_by_acme() {
             "    port: 8081\n    reachable_from: [private, lab]\n",
             "    port: 8081\n    certificate: public\n    reachable_from: [lab]\n",
         )
-        .replace("vault:\n", "exposure:\n  apps: [wiki]\nvault:\n");
+        .replace(
+            "vault:\n",
+            "exposure:\n  apps: [wiki]\nacme:\n  email: ops@office.example.com\nvault:\n",
+        );
     let (directory, config) = prepared("acme", &source);
     let d = &directory.0;
     // Each certified as well as served, as the machine asks it.

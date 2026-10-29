@@ -474,8 +474,8 @@ mod tests {
                  address: dhcp\n    public: true\napps:\n  - name: shop\n    description: A \
                  thing\n    command: [/usr/bin/thing]\n    isolated: false\n    port: 8080\n    \
                  certificate: public\n  - name: wiki\n    description: A thing\n    command: \
-                 [/usr/bin/thing]\n    isolated: false\n    port: 8081\nvault:\n  unlock: \
-                 passphrase\n"
+                 [/usr/bin/thing]\n    isolated: false\n    port: 8081\nacme:\n  email: \
+                 ops@office.example.com\nvault:\n  unlock: passphrase\n"
             ),
         )
         .expect("parses")

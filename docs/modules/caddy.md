@@ -53,7 +53,8 @@ None of its own. It reads:
 | `domain` | The name every site is served under: `<name>.<domain>` |
 | `apps[].port` | That the service is a site, and the port Caddy proxies to on the loopback |
 | `apps[].proxied` | `false`: not a site. Absent or `true`: a site |
-| `apps[].certificate` | `public`: Let's Encrypt's, by ACME. Absent or `internal`: the internal CA's |
+| `apps[].certificate` | `public`: Let's Encrypt's, by ACME, and ZeroSSL's where Let's Encrypt does not issue. Absent or `internal`: the internal CA's |
+| `acme.email` | The address both issuers are told, as Caddy's global `email` (Q-247): needed where a site's certificate is `public`, and refused where none is. Caddy makes the ZeroSSL account from it itself |
 | `apps[].reachable_from` | The networks the site is served to; a network 443 is open on for another site and not for this one is refused by its clients' addresses |
 | `exposure.apps` | The sites the internet reaches too, on 443 from the public network (Q-132). A site it does not name, where it names another, lets in its own networks' clients by their ranges and the machine itself, and nobody else |
 | `vault` | Where the internal CA's root is; a site without one is refused |
@@ -137,7 +138,7 @@ What was decided:
 | Security | `skip_install_trust` | The root is the devices' to trust, not this machine's trust store's: Caddy would otherwise try to install it there at every start |
 | Security | The internal CA given, not made: `pki { ca local { root, intermediate } }` from Caddy's credential directory | Q-201: the root is the vault's, and its key never leaves it. Caddy 2.6.2 reads a root's key with its certificate and signs with the intermediate alone, so the root's `key` names the intermediate's |
 | Security | `protocols tls1.3`, for every site | Q-202 |
-| Security | Let's Encrypt by ACME, `issuer acme` and nothing else, where a site says `certificate: public`; the TLS-ALPN challenge off where the internet does not reach the site | Q-202: Caddy is the one ACME client. Caddy's own default would add ZeroSSL, which needs an account the configuration does not name (Q-247); a challenge on 443, which only the exposed sites' clients reach, would only ever fail |
+| Security | Let's Encrypt by ACME, `issuer acme`, and ZeroSSL's after it, `issuer zerossl`, where a site says `certificate: public`; the TLS-ALPN challenge off at both where the internet does not reach the site | Q-202, Q-247: Caddy is the one ACME client; ZeroSSL is asked only where Let's Encrypt does not issue, under the account the address makes; a challenge on 443, which only the exposed sites' clients reach, would only ever fail |
 | Stability | Let's Encrypt's directory as the default of `ATOMOS_ACME_DIRECTORY`, which nothing on a machine sets | A test's world answers at Let's Encrypt's name with Pebble, whose directory is `/dir` where Let's Encrypt's is `/directory`: the test's layer sets the variable, beside the authority it trusts, and the Caddyfile is the one that ships |
 | Security | `@elsewhere remote_ip …` and `abort` in a site kept from a network 443 is open on for another | Each site to its own networks; the firewall's arrival rule and the kernel's reverse-path filter keep a client's address honest |
 | Security | `header -Server`, `Strict-Transport-Security "max-age=31536000"`, `X-Content-Type-Options nosniff` | No word of what serves the site; a browser that has been here does not come back over plain HTTP, and does not guess what a file is |
@@ -160,6 +161,7 @@ and three milliseconds for each new connection
 | `sites:serves/<service>` | L4 | A request for the site's name, over TLS to 443 and checked against the vault's root from Caddy's credential directory, is answered with a status that is not 502, 503 or 504 -- what Caddy says where the service behind it does not answer. Broken by stopping the service |
 | `sites:headers/<service>` | L3 | The answer has `Strict-Transport-Security: max-age=31536000` and `X-Content-Type-Options: nosniff`, and no `Server` header. Broken by a Caddyfile that sets one |
 | `sites:tls13_only/<service>` | L3 | TLS 1.3 is answered, TLS 1.2 refused. Broken by a Caddyfile that allows both |
+| `sites:asked_under` | L1 | The Caddyfile tells its issuers the address `acme.email` gives, once, among its global options (Q-247). Only where it gives one |
 | `sites:redirects/<service>` | L3 | Port 80 sends the client to `https://<name>/`. Broken by a Caddyfile that disables the redirects |
 | `sites:admin_closed` | L3 | Nothing listens on 2019, the administrator's endpoint. Broken by a listener there |
 | `sites:no_http3` | L3 | Nothing listens on UDP 443. Broken by a Caddyfile that offers HTTP/3 |

@@ -452,7 +452,7 @@ vm:
                  port: 8080\n{certificate}vault:\n  unlock: hypervisor\n"
             )
         };
-        let public = site("    certificate: public\n");
+        let public = site("    certificate: public\nacme:\n  email: ops@office.example.com\n");
         assert!(holds(&public, 0));
         assert!(!holds(&public, 1));
         assert!(

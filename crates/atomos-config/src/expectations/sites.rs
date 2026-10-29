@@ -58,6 +58,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         )
         .chain(challenged(config))
         .chain(kept(config))
+        .chain(asked_under(config))
         .collect();
     // 2019 in the kernel's hex, after an address and before the next column.
     out.push(Expectation {
@@ -107,6 +108,23 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
             claim
         })
         .collect()
+}
+
+/// The address the certificates every browser trusts are asked for under
+/// (Q-247), as Caddy is told it -- once, among its global options, which
+/// both its issuers take it from.
+fn asked_under(config: &Config) -> Option<Expectation> {
+    let email = &config.acme.as_ref()?.value.email;
+    Some(Expectation {
+        breaker: Breaker::OfItsKind,
+        id: "sites:asked_under".to_owned(),
+        level: Level::One,
+        origin: Origin::declared("acme.email", email.defined.line()),
+        check: Check::FileContains {
+            path: CADDYFILE.to_owned(),
+            needle: format!("\n\temail {}\n", email.value),
+        },
+    })
 }
 
 /// Why Caddy cannot serve the sites yet, where it cannot: the internal CA's

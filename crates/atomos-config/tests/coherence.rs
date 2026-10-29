@@ -2434,7 +2434,10 @@ fn a_site_kept_from_the_internet_is_refused_where_its_own_addresses_are_somebody
 
 #[test]
 fn a_site_may_be_served_with_a_certificate_of_let_s_encrypt_s() {
-    accepts(&site(&format!("{SITED}    certificate: public\n")));
+    accepts(&format!(
+        "{}acme:\n  email: ops@office.example.com\n",
+        site(&format!("{SITED}    certificate: public\n"))
+    ));
     accepts(&site(&format!("{SITED}    certificate: internal\n")));
 }
 
@@ -3514,7 +3517,7 @@ fn a_virtual_machine_s_first_pool_makes_room_for_the_journal_and_the_runtime_vau
     let site = format!(
         "{dialled}domain: office.example.com\napps:\n  - name: shop\n    description: A \
          thing\n    command: [/usr/bin/thing]\n    isolated: false\n    port: 8080\n    \
-         certificate: public\n"
+         certificate: public\nacme:\n  email: ops@office.example.com\n"
     )
     .replace(
         "    address: pppoe\n",
@@ -4364,7 +4367,7 @@ fn a_container_s_port_opened_as_it_is_is_forwarded_where_nothing_else_answers() 
                 "    port: 80\n    reachable_from: [lan]\n",
                 "    port: 80\n    certificate: public\n    reachable_from: [lan]\n",
             )
-            + "exposure:\n  containers: [whoami]\n"
+            + "exposure:\n  containers: [whoami]\nacme:\n  email: ops@office.example.com\n"
     };
     accepts(&exposed(1883));
     let c = refused(&exposed(80), "Let's Encrypt");

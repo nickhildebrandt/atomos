@@ -144,7 +144,7 @@ fn a_pool_keeps_the_certificates_let_s_encrypt_gives_the_sites() {
         "{WITH_A_POOL}domain: office.example.com\nnetworks:\n  - name: uplink\n    role: \
          consumer\n    address: dhcp\n    public: true\napps:\n  - name: shop\n    \
          description: A thing\n    command: [/usr/bin/thing]\n    isolated: false\n    port: \
-         8080\n    certificate: public\nvault:\n  unlock: passphrase\n"
+         8080\n    certificate: public\nacme:\n  email: ops@office.example.com\nvault:\n  unlock: passphrase\n"
     );
     let kept = about(&decided(&source), "persistence").clone();
     assert!(
@@ -159,7 +159,9 @@ fn a_pool_keeps_the_certificates_let_s_encrypt_gives_the_sites() {
     );
     // Nor for a site of the internal CA's, whose certificate is made anew at
     // every boot.
-    let internal = source.replace("certificate: public", "certificate: internal");
+    let internal = source
+        .replace("certificate: public", "certificate: internal")
+        .replace("acme:\n  email: ops@office.example.com\n", "");
     assert!(
         !about(&decided(&internal), "persistence")
             .because
@@ -301,6 +303,13 @@ fn the_sites_say_whose_certificates_they_are_served_with() {
              [/usr/bin/thing]\n    isolated: false\n    port: 8081\n{books}vault:\n  unlock: \
              passphrase\n"
         );
+        // The address the certificates of Let's Encrypt's are asked for
+        // under, where one is (Q-247).
+        let source = if source.contains("certificate: public") {
+            format!("{source}acme:\n  email: ops@office.example.com\n")
+        } else {
+            source
+        };
         about(&decided(&source), "sites").decided.clone()
     };
     let public = "    certificate: public\n";

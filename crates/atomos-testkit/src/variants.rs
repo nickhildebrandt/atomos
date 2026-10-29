@@ -567,6 +567,9 @@ const FACTORS: &[Factor] = &[
                         .into(),
                 );
                 d.top.push("exposure:\n  apps: [intranet]\n".into());
+                // The address its certificate is asked for under (Q-247).
+                d.top
+                    .push("acme:\n  email: ops@office.example.com\n".into());
                 d.acknowledge.push(
                     "  - warning: public-site\n    because: the office's shop is on the internet\n"
                         .into(),
@@ -663,6 +666,10 @@ pub const NOT_VARIED: &[(&str, &str)] = &[
     (
         "exposure",
         "brought by the sites' factor, with a public site",
+    ),
+    (
+        "acme",
+        "brought by the sites' factor, with a public site, whose certificate is asked for under it",
     ),
     (
         "mounts",

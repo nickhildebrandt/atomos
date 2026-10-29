@@ -1267,7 +1267,7 @@ mod tests {
             "name: gw\ntarget: vm\ndomain: office.example.com\nnetworks:\n  - name: uplink\n    \
              role: consumer\n    address: dhcp\n    public: true\napps:\n  - name: shop\n    \
              description: A thing\n    command: [/usr/bin/thing]\n    isolated: false\n    \
-             port: 8080\n    certificate: public\nvault:\n  unlock: hypervisor\n",
+             port: 8080\n    certificate: public\nacme:\n  email: ops@office.example.com\nvault:\n  unlock: hypervisor\n",
         )
         .expect("parses");
         let written = super::world(&public);

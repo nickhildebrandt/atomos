@@ -336,16 +336,19 @@ const SHARED: &str = "{\n\
 /// A certificate every browser trusts, Let's Encrypt's by ACME (Q-202), for a
 /// site the internet reaches: the challenge answered on 443 or on 80. At
 /// Let's Encrypt's directory, which the environment names only in a test,
-/// whose world answers it at Pebble's.
+/// whose world answers it at Pebble's -- and `ZeroSSL`'s where Let's Encrypt
+/// does not issue (Q-247), whose account Caddy makes from the address.
 const PUBLIC: &str = "\n\
      # A certificate of Let's Encrypt's, asked for by ACME, and TLS 1.3 alone. At\n\
      # Let's Encrypt's directory, unless the environment says otherwise -- which\n\
-     # only a test's does, whose world answers it.\n\
+     # only a test's does, whose world answers it. ZeroSSL's where Let's Encrypt's\n\
+     # does not come.\n\
      (public) {\n\
      \ttls {\n\
      \t\tissuer acme {\n\
      \t\t\tdir {$ATOMOS_ACME_DIRECTORY:https://acme-v02.api.letsencrypt.org/directory}\n\
      \t\t}\n\
+     \t\tissuer zerossl\n\
      \t\tprotocols tls1.3\n\
      \t}\n\
      }\n";
@@ -358,6 +361,9 @@ const PUBLIC_BY_80: &str = "\n\
      \ttls {\n\
      \t\tissuer acme {\n\
      \t\t\tdir {$ATOMOS_ACME_DIRECTORY:https://acme-v02.api.letsencrypt.org/directory}\n\
+     \t\t\tdisable_tlsalpn_challenge\n\
+     \t\t}\n\
+     \t\tissuer zerossl {\n\
      \t\t\tdisable_tlsalpn_challenge\n\
      \t\t}\n\
      \t\tprotocols tls1.3\n\
@@ -379,6 +385,19 @@ fn snippet(config: &Config, site: &Served<'_>) -> &'static str {
 /// networks.
 fn caddyfile(config: &Config, domain: &str) -> String {
     let mut out = String::from(SHARED);
+    // The address both issuers are told (Q-247), among the global options.
+    if let Some(acme) = &config.acme {
+        out = out.replacen(
+            "\tskip_install_trust\n",
+            &format!(
+                "\tskip_install_trust\n\
+                 \t# The address Let's Encrypt and ZeroSSL are told for the account (Q-247).\n\
+                 \temail {}\n",
+                acme.value.email.value
+            ),
+            1,
+        );
+    }
     // The snippet of each site's certificate, and only those a site imports.
     let served = config.served();
     let snippets: Vec<&str> = served

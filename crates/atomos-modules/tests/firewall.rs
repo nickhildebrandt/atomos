@@ -1494,10 +1494,15 @@ fn what_the_exposure_block_names_is_opened_on_the_public_network_and_nothing_els
 fn the_challenge_of_a_certificate_every_browser_trusts_is_let_in_from_the_internet() {
     // Q-202, §11d: 80 on the public network, for Let's Encrypt to ask --
     // whether the internet reaches the site or not, and once.
-    let source = SITES.replace(
-        "    port: 8080\n",
-        "    port: 8080\n    certificate: public\n",
-    );
+    let source = SITES
+        .replace(
+            "    port: 8080\n",
+            "    port: 8080\n    certificate: public\n",
+        )
+        .replace(
+            "vault:\n",
+            "acme:\n  email: ops@office.example.com\nvault:\n",
+        );
     let baseline = rules(&build(&source, &Recording::default()));
     let challenge = "iifname \"uplink\" tcp dport 80 accept\t# the challenge of a certificate \
                      every browser trusts, which Let's Encrypt asks from the internet";
@@ -1797,7 +1802,7 @@ fn nftables_accepts_every_ruleset_this_module_writes() {
             "a site the internet reaches, and the challenge of one it does not",
             &SITES
                 .replace("    port: 8080\n", "    port: 8080\n    certificate: public\n")
-                .replace("vault:\n", "exposure:\n  apps: [books]\nvault:\n"),
+                .replace("vault:\n", "exposure:\n  apps: [books]\nacme:\n  email: ops@office.example.com\nvault:\n"),
         ),
         ("a gateway with a WireGuard network of its own", TUNNELLED),
         (
