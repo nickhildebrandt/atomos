@@ -22,7 +22,8 @@
 //! machine keeps its domain with, as `serve-update` and, behind socat's TLS,
 //! `serve-provider` ([`provider`]). On a machine that joins a WLAN it stands
 //! for the access point, as `air`: a simulated radio of its own, bridged to
-//! the prober's wire ([`radios`]).
+//! the prober's wire ([`radios`]). A TLS server of the machine's it audits
+//! from there as `audit-tls` ([`tls`]).
 //!
 //! The format it reads and the report it writes are one document,
 //! [`docs/boot/testd.md`](../../../docs/boot/testd.md), because the other half
@@ -44,6 +45,7 @@ mod page;
 mod probe;
 mod provider;
 mod radios;
+mod tls;
 mod tunnels;
 
 use std::process::ExitCode;
@@ -88,6 +90,8 @@ fn main() -> ExitCode {
         Some("serve-update") => return updating(&arguments[2..]),
         Some("serve-provider") => return providing(&arguments[2..]),
         Some("ask-time") => return asking_the_time(&arguments[2..]),
+        // What a server of the machine's shows a client there (Q-249).
+        Some("audit-tls") => return tls::audit(&arguments[2..]),
         // And on a machine that joins a WLAN, the access points the test
         // stands for, before NetworkManager looks for them.
         Some("air") => return radios::air(&arguments[2..]),

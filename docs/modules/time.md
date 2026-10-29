@@ -102,7 +102,11 @@ Decided here and not offered:
   issues chrony at every start from the internal CA, for its name under the
   domain and under each subdomain of a network it runs —
   `ntsserverkey` and `ntsservercert` read from chrony's own credential
-  directory, which a drop-in has systemd fill from the keyring. Such a
+  directory, which a drop-in has systemd fill from the keyring. The same
+  drop-in points chrony's GnuTLS at a file of its own,
+  `/etc/chrony/atomos-gnutls.conf`, that refuses `ffdhe2048` -- the one
+  group its default takes under 128 bits, which the TLS audit of the port
+  finds (Q-249); chrony has no word of its own for groups. Such a
   machine needs the vault, and the CA's root in it (`atomos vault ca`); one
   without a vault is refused. Without a domain there is no root to issue
   from, and plain NTP is served alone (Q-278 asks what then); and where a
@@ -197,6 +201,7 @@ What was decided:
 | Security | One time daemon, a configured source, run as `_chrony`, enabled | CIS 2.3.1.1 and 2.3.3.1 to 2.3.3.3 — as Debian's package and this module already had it |
 | Stability | `makestep 1 3`, `rtcsync`, the leap-second list, as Debian ships them | A clock far off at boot is stepped, three times at most, and the hardware clock follows |
 | Speed | Nothing to change | chronyd's two processes hold 3.8 and 2.4 MB and wake when they poll |
+| Security | The NTS port's TLS: 1.3 alone, as chrony speaks it, and `ffdhe2048` refused through GnuTLS's own file, for chrony alone | Q-249: every TLS server of the machine's holds 128 bits at every step it chooses, which `time:nts_audited` asks from each network served |
 | Security | Every server over NTS, `authselectmode require` | Q-150: a clock anybody on the path can set decides which certificates are valid |
 | Stability | `ntsdumpdir /var/lib/chrony` | What NTS's handshake agreed on is kept, so that a restart asks for none again |
 
@@ -241,6 +246,7 @@ follows is asked of chrony on the machine:
 | `time:authenticated` | L3 | Nothing that has not proven who it is may set the clock: in chrony's own list of what it may select from (`chronyc -c selectdata`), no unauthenticated source it would select. Broken by a file read last that lets chrony select what it likes, and a server that proves nothing |
 | `time:dates_after_the_first` | L1 | `chrony.conf` says `nocerttimecheck 1`: the first update checks each server's certificate in full but its dates, and every one after it whole (Q-244) |
 | `time:nts/<network>` | L4 | Where the machine serves NTS: asked from the network, as a client there asks, 4460/tcp serves a certificate for the machine's name there that the instance's root vouches for (`tls`, [the daemon](../boot/testd.md#as-the-prober)). Broken by the port dropped on its way in |
+| `time:nts_audited/<network>` | L4 | And what that port shows a client there, audited by the daemon's own TLS checker as every TLS server of the machine's is (Q-249): TLS 1.3 alone, no suite with a short tag nor a group under 128 bits, a certificate for the name within its lifetime and of a key strong enough, chained to the instance's root where the test was handed it (`tls-audited`, [the checks](../boot/testd.md#a-tls-server-audited)). Broken by the port dropped on its way in |
 | `time:nts_given` | L1 | `chrony.conf` names the certificate chrony serves NTS with, from its credential directory |
 | `time:router/<network>` | L1 | On a machine of a project, where the machine that runs the network serves NTS: `chrony.conf` asks its clock first, by its name there, `prefer` — from the project's entry of that machine. That the clock follows a source that proved who it is, `time:synchronised` asks |
 | `time:router_reached/<network>` | L3 | And chrony has reached that clock over NTS: `chronyc -c -N sources` lists it by its name, with a stratum above 0 and a reach register that is not empty -- a synchronised answer to one of its last eight requests, which only an authenticated answer counts for. Which takes the router's certificate, checked against the instance's root the machine trusts ([`trust`](trust.md)). Whether chrony selects it at a moment is chrony's to weigh. Broken by deleting the source |

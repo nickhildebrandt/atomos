@@ -11,7 +11,7 @@
 //! `openssl` is on every machine: `ca-certificates` depends on it, which the
 //! clock's NTS needs (`time`).
 
-use super::{Breaker, Check, Expectation, Level, Origin, SiteFrom};
+use super::{Breaker, Check, Expectation, Level, Origin, SiteFrom, TlsFrom};
 use crate::schema::{Certificate, Config, Runs, Served};
 
 /// Where Caddy's credential directory holds the root's certificate, which
@@ -397,9 +397,10 @@ fn served_instead(name: &str, snippet: &str, at: &str, dates: &str) -> Breaker {
     }
 }
 
-/// That the site holds up to `testssl.sh` as a client meets it, asked by the
-/// prober from where `sites:trusted` is (W5). Broken by serving it with a
-/// certificate that ended in 2020, in place of its snippet.
+/// That the site holds up to the TLS checker as a client meets it (Q-249),
+/// asked by the prober from where `sites:trusted` is (W5): on 443, its
+/// headers as well. Broken by serving it with a certificate that ended in
+/// 2020, in place of its snippet.
 fn audited(config: &Config, site: &Served<'_>, name: &str) -> Option<Expectation> {
     let network = asked_from(config, site)?;
     Some(Expectation {
@@ -407,11 +408,13 @@ fn audited(config: &Config, site: &Served<'_>, name: &str) -> Option<Expectation
         id: format!("sites:audited/{}/from/{network}", site.name.value),
         level: Level::Four,
         origin: made_a_site(site),
-        check: Check::TlsAudited(SiteFrom {
+        check: Check::TlsAudited(TlsFrom {
             network: network.to_owned(),
             on: network.to_owned(),
             name: name.to_owned(),
+            port: 443,
             public: site.certificate() == Certificate::Public,
+            page: true,
         }),
     })
 }

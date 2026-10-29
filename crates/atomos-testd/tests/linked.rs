@@ -24,6 +24,15 @@ fn it_links_debian_s_libraries_and_no_others() {
         .collect();
     needed.sort_unstable();
     assert_eq!(loader, Some("ld-linux-x86-64.so.2"));
-    // The C library alone, which every image has.
-    assert_eq!(needed, ["libc.so.6", "libgcc_s.so.1"]);
+    // The C library, and OpenSSL's for the TLS checker (Q-249): what every
+    // image has, as systemd depends on libssl3t64.
+    assert_eq!(
+        needed,
+        [
+            "libc.so.6",
+            "libcrypto.so.3",
+            "libgcc_s.so.1",
+            "libssl.so.3"
+        ]
+    );
 }

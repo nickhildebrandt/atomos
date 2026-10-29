@@ -10,9 +10,15 @@
 //! Both sides use it -- `atomos-oci` asking registries and the archive on the
 //! build machine, `atomos-dyndns` asking its provider on the machine built --
 //! so it depends on `openssl` and `ureq` alone (§5).
+//!
+//! And the handshake the test daemon's TLS checker is built on ([`tls`],
+//! Q-249): offered on the caller's terms, with what the server agreed to and
+//! showed -- the basics, the judging the checker's.
 
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
+
+pub mod tls;
 
 use std::fmt;
 use std::io::{Read as _, Write as _};
@@ -217,7 +223,7 @@ fn refused(error: &openssl::error::ErrorStack) -> ureq::Error {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use std::path::{Path, PathBuf};
     use std::process::{Child, Command, Stdio};
     use std::time::Duration;
@@ -225,7 +231,7 @@ mod tests {
     use super::OpenSsl;
 
     /// A directory of the test's own, emptied first.
-    fn directory(name: &str) -> PathBuf {
+    pub(crate) fn directory(name: &str) -> PathBuf {
         let at = std::env::temp_dir().join(format!("atomos-https-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&at);
         std::fs::create_dir_all(&at).expect("a directory");
@@ -248,7 +254,7 @@ mod tests {
 
     /// A root, and a server certificate it signs for `name`, in `at`:
     /// `root.crt`, `server.crt` and `server.key`.
-    fn certificates(at: &Path, name: &str) {
+    pub(crate) fn certificates(at: &Path, name: &str) {
         openssl(
             at,
             &[
@@ -311,7 +317,7 @@ mod tests {
     }
 
     /// A port nothing listens on yet.
-    fn free_port() -> u16 {
+    pub(crate) fn free_port() -> u16 {
         std::net::TcpListener::bind(("127.0.0.1", 0))
             .and_then(|listener| listener.local_addr())
             .map(|address| address.port())
@@ -320,10 +326,10 @@ mod tests {
 
     /// `openssl s_server` on `port` with `server.crt`, answering a page,
     /// with `more` said to it -- killed when it goes.
-    struct Server(Child);
+    pub(crate) struct Server(Child);
 
     impl Server {
-        fn start(at: &Path, port: u16, more: &[&str]) -> Self {
+        pub(crate) fn start(at: &Path, port: u16, more: &[&str]) -> Self {
             let child = Command::new("openssl")
                 .args([
                     "s_server",

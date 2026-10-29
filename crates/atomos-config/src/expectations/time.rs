@@ -21,7 +21,7 @@
 //! is authenticated. Over plain NTP, which the configuration has to say, only
 //! that it follows one.
 
-use super::{Breaker, CertFrom, Check, Expectation, Level, Origin};
+use super::{Breaker, CertFrom, Check, Expectation, Level, Origin, TlsFrom};
 use crate::schema::networks::parse_cidr;
 use crate::schema::{Config, Role};
 
@@ -120,20 +120,43 @@ fn over_nts(config: &Config) -> Vec<Expectation> {
         .iter()
         .filter_map(|network| {
             let name = served_name(config, network)?;
-            Some(Expectation {
-                breaker: Breaker::OfItsKind,
-                id: format!("time:nts/{}", network.name.value),
-                level: Level::Four,
-                origin: Origin::declared("networks.role", network.role.defined.line()),
-                check: Check::Certified(CertFrom {
-                    network: network.name.value.clone(),
-                    on: network.name.value.clone(),
-                    name,
-                    port: NTS_KE,
-                    answered: true,
-                }),
-            })
+            let (on, origin) = (
+                &network.name.value,
+                Origin::declared("networks.role", network.role.defined.line()),
+            );
+            Some([
+                Expectation {
+                    breaker: Breaker::OfItsKind,
+                    id: format!("time:nts/{on}"),
+                    level: Level::Four,
+                    origin: origin.clone(),
+                    check: Check::Certified(CertFrom {
+                        network: on.clone(),
+                        on: on.clone(),
+                        name: name.clone(),
+                        port: NTS_KE,
+                        answered: true,
+                    }),
+                },
+                // And what it shows a client there, held as every TLS server
+                // of the machine's is (Q-249).
+                Expectation {
+                    breaker: Breaker::OfItsKind,
+                    id: format!("time:nts_audited/{on}"),
+                    level: Level::Four,
+                    origin,
+                    check: Check::TlsAudited(TlsFrom {
+                        network: on.clone(),
+                        on: on.clone(),
+                        name,
+                        port: NTS_KE,
+                        public: false,
+                        page: false,
+                    }),
+                },
+            ])
         })
+        .flatten()
         .collect();
     if let Some(first) = runs.first() {
         out.push(Expectation {

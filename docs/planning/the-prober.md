@@ -27,7 +27,7 @@ its input chain, not its forwarding.
 ## The prober machine
 
 An image atomos builds, like any other: Debian, with `nmap`, `ssh-audit`,
-`testssl.sh`, busybox's DHCP client and `iproute2` from the archive, Pebble —
+busybox's DHCP client and `iproute2` from the archive, Pebble —
 Let's Encrypt's own test server — and `curl` to ask it which root it issues
 under — and the test daemon in a prober's role. What it simulates of the world
 is atomos's own, as §7 has every simulator be: the daemon is also the DHCP
@@ -145,9 +145,11 @@ image alone lets in, at the address the build set aside.
 from the keys directory, it logs in over SSH from the first network SSH
 answers on, and asks the server who it let in (`ssh:logs_in`).
 
-**`testssl.sh`** audits every site from the network a client meets it on
-(`tls-audited`, W5): about forty seconds a site against a Caddy beside it on
-the build machine.
+**The daemon's own TLS checker** (Q-249) audits every TLS server the machine
+runs -- each site, the keys of its clock -- from the network a client meets
+it on (`tls-audited`, [the checks](../boot/testd.md#a-tls-server-audited)):
+a handful of handshakes, well under a second a server, where `testssl.sh`
+took about forty seconds a site.
 
 **A network the machine dials by PPPoE** has a provider in front of it,
 [`atomos-pppoe`](../../crates/atomos-pppoe/src/lib.rs), which `atomos test`

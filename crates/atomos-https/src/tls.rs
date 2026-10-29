@@ -1,0 +1,269 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! A handshake offered on terms of the caller's (Q-249): the protocol
+//! versions, the TLS 1.3 suites, the groups, the roots and the name -- and
+//! what was met: the version and the suite agreed, the chain the server
+//! showed, and whether it verified. The basics a TLS checker is built on;
+//! what counts as safe is the checker's to say, not this crate's.
+
+use std::io::{Read, Write};
+use std::net::TcpStream;
+use std::path::Path;
+
+use openssl::ssl::{SslConnector, SslMethod, SslStream, SslVerifyMode, SslVersion};
+use openssl::x509::X509;
+
+/// What a handshake offers.
+#[derive(Debug, Clone, Copy)]
+pub struct Offer<'a> {
+    /// The oldest protocol version offered, and the newest.
+    pub versions: (SslVersion, SslVersion),
+    /// The TLS 1.3 suites offered, by OpenSSL's names apart by colons;
+    /// OpenSSL's own where none are said.
+    pub suites: Option<&'a str>,
+    /// The groups a key is agreed in, the same way.
+    pub groups: Option<&'a str>,
+    /// The roots a certificate is checked against; none, where none are
+    /// given, and the chain is then not verified.
+    pub roots: Option<&'a Path>,
+}
+
+impl Offer<'_> {
+    /// TLS 1.3 alone, as OpenSSL offers it, trusting nothing.
+    #[must_use]
+    pub fn tls13() -> Self {
+        Self {
+            versions: (SslVersion::TLS1_3, SslVersion::TLS1_3),
+            suites: None,
+            groups: None,
+            roots: None,
+        }
+    }
+}
+
+/// What a completed handshake met.
+#[derive(Debug)]
+pub struct Met {
+    /// The version agreed, as OpenSSL names it: `TLSv1.3`.
+    pub version: &'static str,
+    /// The suite agreed, as OpenSSL names it: `TLS_AES_256_GCM_SHA384`.
+    pub suite: String,
+    /// The server's certificate, then what it showed with it.
+    pub chain: Vec<X509>,
+    /// Whether the chain verified to one of the roots for the name, within
+    /// its lifetime -- and if not, why; `None` where no roots were given.
+    pub verified: Option<Result<(), String>>,
+    /// The connection, for what is asked over it.
+    pub stream: SslStream<TcpStream>,
+}
+
+/// A handshake over `stream` for `name`, on the terms `offer` says: what it
+/// met, or why there was none. A certificate that does not verify is no
+/// reason for none -- what the server showed is reported, with why it did
+/// not verify. How long each step may take is the stream's to say.
+///
+/// # Errors
+///
+/// A handshake the client could not offer, or that the server refused or
+/// broke off.
+pub fn handshake(stream: TcpStream, name: &str, offer: &Offer<'_>) -> Result<Met, String> {
+    let refused = |error: openssl::error::ErrorStack| format!("OpenSSL's client: {error}");
+    let mut builder = SslConnector::builder(SslMethod::tls_client()).map_err(refused)?;
+    let (oldest, newest) = offer.versions;
+    builder
+        .set_min_proto_version(Some(oldest))
+        .map_err(refused)?;
+    builder
+        .set_max_proto_version(Some(newest))
+        .map_err(refused)?;
+    // Whatever the caller offers is offered, and whatever the server shows is
+    // met: a server is asked whether it still takes what is weak, and what
+    // it shows is the caller's to judge -- OpenSSL's own level would refuse
+    // both before either is seen.
+    builder.set_security_level(0);
+    builder
+        .set_cipher_list("ALL:@SECLEVEL=0")
+        .map_err(refused)?;
+    if let Some(suites) = offer.suites {
+        builder.set_ciphersuites(suites).map_err(refused)?;
+    }
+    if let Some(groups) = offer.groups {
+        builder.set_groups_list(groups).map_err(refused)?;
+    }
+    if let Some(roots) = offer.roots {
+        builder.set_ca_file(roots).map_err(refused)?;
+    }
+    // Verified afterwards rather than refused here: what a server shows that
+    // does not verify is a finding, and not the end of the handshake.
+    builder.set_verify(SslVerifyMode::NONE);
+    let connector = builder.build();
+    let mut configured = connector.configure().map_err(refused)?;
+    configured.set_verify_hostname(offer.roots.is_some());
+    let stream = configured
+        .connect(name, stream)
+        .map_err(|error| format!("no handshake: {}", said(&error)))?;
+    let ssl = stream.ssl();
+    let verified = offer.roots.map(|_| match ssl.verify_result() {
+        openssl::x509::X509VerifyResult::OK => Ok(()),
+        failed => Err(failed.error_string().to_owned()),
+    });
+    let mut chain: Vec<X509> = ssl.peer_certificate().into_iter().collect();
+    if let Some(shown) = ssl.peer_cert_chain() {
+        chain.extend(shown.iter().skip(1).map(ToOwned::to_owned));
+    }
+    Ok(Met {
+        version: ssl.version_str(),
+        suite: ssl
+            .current_cipher()
+            .map(|cipher| cipher.name().to_owned())
+            .unwrap_or_default(),
+        chain,
+        verified,
+        stream,
+    })
+}
+
+/// What OpenSSL said of a handshake that did not come about, on one line.
+fn said<S>(error: &openssl::ssl::HandshakeError<S>) -> String {
+    use openssl::ssl::HandshakeError;
+    match error {
+        HandshakeError::SetupFailure(stack) => stack.to_string(),
+        HandshakeError::Failure(mid) | HandshakeError::WouldBlock(mid) => mid.error().to_string(),
+    }
+}
+
+/// The headers `name` answers `/` with over `stream`, asked once with the
+/// connection closed after: their lines, the status line first.
+///
+/// # Errors
+///
+/// The request cannot be written, or no answer is read.
+pub fn headers(stream: &mut SslStream<TcpStream>, name: &str) -> Result<String, String> {
+    let request = format!("GET / HTTP/1.1\r\nHost: {name}\r\nConnection: close\r\n\r\n");
+    stream
+        .write_all(request.as_bytes())
+        .map_err(|error| format!("asking for /: {error}"))?;
+    let mut read = Vec::new();
+    let mut buffer = [0_u8; 4096];
+    while !read.windows(4).any(|end| end == b"\r\n\r\n") && read.len() < 65536 {
+        match stream.read(&mut buffer) {
+            Ok(0) => break,
+            Ok(count) => read.extend_from_slice(&buffer[..count]),
+            Err(error) => return Err(format!("reading the answer to /: {error}")),
+        }
+    }
+    let text = String::from_utf8_lossy(&read);
+    let head = text.split("\r\n\r\n").next().unwrap_or_default();
+    if head.starts_with("HTTP/") {
+        Ok(head.replace("\r\n", "\n"))
+    } else {
+        Err("no answer to / that is HTTP".to_owned())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::net::TcpStream;
+    use std::time::Duration;
+
+    use openssl::ssl::SslVersion;
+
+    use super::{Offer, handshake, headers};
+    use crate::tests::{Server, certificates, directory, free_port};
+
+    /// A connection to the loopback's `port`, given ten seconds a step.
+    fn connected(port: u16) -> TcpStream {
+        let stream = TcpStream::connect(("127.0.0.1", port)).expect("a connection");
+        stream
+            .set_read_timeout(Some(Duration::from_secs(10)))
+            .expect("a timeout");
+        stream
+    }
+
+    #[test]
+    fn what_a_server_agrees_to_and_shows_is_met_and_its_chain_verified_where_roots_are_given() {
+        let at = directory("met");
+        certificates(&at, "site.test");
+        let port = free_port();
+        let _server = Server::start(&at, port, &[]);
+        let root = at.join("root.crt");
+        let mut met = handshake(
+            connected(port),
+            "site.test",
+            &Offer {
+                roots: Some(&root),
+                ..Offer::tls13()
+            },
+        )
+        .expect("a handshake");
+        assert_eq!(met.version, "TLSv1.3");
+        assert!(met.suite.starts_with("TLS_"), "{}", met.suite);
+        assert_eq!(met.chain.len(), 1);
+        assert_eq!(met.verified, Some(Ok(())));
+        let head = headers(&mut met.stream, "site.test").expect("an answer");
+        assert!(head.starts_with("HTTP/1."), "{head}");
+        // The server answers one connection at a time.
+        drop(met);
+        // Another name: met all the same, and said not to verify.
+        let other = handshake(
+            connected(port),
+            "other.test",
+            &Offer {
+                roots: Some(&root),
+                ..Offer::tls13()
+            },
+        )
+        .expect("a handshake");
+        assert!(
+            matches!(other.verified, Some(Err(_))),
+            "{:?}",
+            other.verified
+        );
+        drop(other);
+        // No roots: nothing is verified, and what is shown is met.
+        let unrooted = handshake(connected(port), "site.test", &Offer::tls13()).expect("met");
+        assert_eq!(unrooted.verified, None);
+        assert_eq!(unrooted.chain.len(), 1);
+    }
+
+    #[test]
+    fn what_a_server_does_not_take_is_no_handshake() {
+        let at = directory("refused");
+        certificates(&at, "site.test");
+        let port = free_port();
+        let _server = Server::start(
+            &at,
+            port,
+            &["-tls1_3", "-ciphersuites", "TLS_AES_256_GCM_SHA384"],
+        );
+        let offered = |offer: &Offer<'_>| handshake(connected(port), "site.test", offer);
+        let older = offered(&Offer {
+            versions: (SslVersion::TLS1_2, SslVersion::TLS1_2),
+            ..Offer::tls13()
+        });
+        assert!(older.is_err_and(|why| why.starts_with("no handshake: ")));
+        assert!(
+            offered(&Offer {
+                suites: Some("TLS_CHACHA20_POLY1305_SHA256"),
+                ..Offer::tls13()
+            })
+            .is_err()
+        );
+        let agreed = offered(&Offer {
+            suites: Some("TLS_AES_256_GCM_SHA384"),
+            groups: Some("X25519"),
+            ..Offer::tls13()
+        })
+        .expect("a handshake");
+        assert_eq!(agreed.suite, "TLS_AES_256_GCM_SHA384");
+        // A suite or a group the client cannot offer at all: no handshake
+        // either, and said why.
+        assert!(
+            offered(&Offer {
+                groups: Some("no-such-group"),
+                ..Offer::tls13()
+            })
+            .is_err_and(|why| why.starts_with("OpenSSL's client: "))
+        );
+    }
+}

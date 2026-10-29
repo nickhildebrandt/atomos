@@ -8,7 +8,7 @@
 use std::collections::BTreeSet;
 
 use atomos_config::expectations::{
-    Breaker, Check, KERNEL_COMMAND_LINE, Level, Member, SiteFrom, derive,
+    Breaker, Check, KERNEL_COMMAND_LINE, Level, Member, SiteFrom, TlsFrom, derive,
 };
 use atomos_config::parse;
 use atomos_config::schema::{Port, Protocol};
@@ -3840,9 +3840,10 @@ fn every_site_is_claimed_trusted_by_the_root_its_clients_have() {
 
 #[test]
 fn every_site_is_audited_from_where_a_client_meets_it() {
-    // W5: testssl.sh, from the first network a site of the internal CA's is
-    // reached from, without the root the prober does not hold; and from the
-    // internet for a site of Let's Encrypt's the exposure block names.
+    // W5: the TLS checker (Q-249), on 443 and of a page, from the first
+    // network a site of the internal CA's is reached from, without the root
+    // the prober does not hold; and from the internet for a site of Let's
+    // Encrypt's the exposure block names.
     let expectations = derive(&config(SITES));
     for (site, network) in [("wiki", "private"), ("books", "lab")] {
         let id = format!("sites:audited/{site}/from/{network}");
@@ -3853,11 +3854,13 @@ fn every_site_is_audited_from_where_a_client_meets_it() {
             .unwrap_or_else(|| panic!("{id} claimed"));
         assert_eq!(
             audited.check,
-            Check::TlsAudited(SiteFrom {
+            Check::TlsAudited(TlsFrom {
                 network: network.to_owned(),
                 on: network.to_owned(),
                 name: name.clone(),
+                port: 443,
                 public: false,
+                page: true,
             })
         );
         assert_eq!(audited.level, Level::Four);
@@ -3897,11 +3900,13 @@ fn every_site_is_audited_from_where_a_client_meets_it() {
         .expect("claimed");
     assert_eq!(
         audited.check,
-        Check::TlsAudited(SiteFrom {
+        Check::TlsAudited(TlsFrom {
             network: "uplink".to_owned(),
             on: "uplink".to_owned(),
             name: "wiki.office.example.com".to_owned(),
+            port: 443,
             public: true,
+            page: true,
         })
     );
     let Breaker::Commands { breaks, .. } = &audited.breaker else {

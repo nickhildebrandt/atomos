@@ -1,8 +1,8 @@
 # The machine at the other end of every wire (Q-144): Debian with what asks
-# from a network -- nmap, ssh-audit, testssl.sh, and busybox's DHCP client --
-# what stands for Let's Encrypt, and the test daemon, which finds out at boot,
-# from what QEMU hands it, that it is a prober and which machine it asks about,
-# and which is also the DHCP server and the listeners. It declares no network:
+# from a network -- nmap, ssh-audit, and busybox's DHCP client -- what stands
+# for Let's Encrypt, and the test daemon, which audits a TLS server itself
+# (Q-249), finds out at boot, from what QEMU hands it, that it is a prober and
+# which machine it asks about, and is also the DHCP server and the listeners. It declares no network:
 # its cards are the daemon's to put in namespaces of their own.
 
 name: prober
@@ -13,8 +13,6 @@ packages:
   - ssh-audit
   # What logs in with a key the build made an account (Q-159).
   - openssh-client
-  # What audits a site as a client meets it (W5).
-  - testssl.sh
   # What a device joins a WireGuard network with (Q-159).
   - wireguard-tools
   - busybox

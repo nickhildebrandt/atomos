@@ -270,11 +270,25 @@ const NTS_KEY: &str = "nts.key";
 /// The keyring's table, that chrony may be issued them.
 const TABLE: &str = "/etc/atomos/credentials.d/chrony";
 
+/// What `GnuTLS`, which chrony speaks TLS with, reads in place of the machine's
+/// own system-wide file, for chrony alone: in chrony's own directory, which
+/// its packaged confinement lets it read.
+const GNUTLS: &str = "/etc/chrony/atomos-gnutls.conf";
+
+/// What chrony's `GnuTLS` is told (Q-249): `ffdhe2048`, which its default
+/// takes, refused -- 112 bits, where every other step the machine chooses
+/// holds 128. chrony has no word of its own for the groups it agrees keys in.
+const GNUTLS_OVERRIDES: &str = "# Written by atomos: the groups chrony's NTS port agrees keys in, held to 128\n\
+     # bits as every TLS server of this machine's is (Q-249).\n\
+     [overrides]\n\
+     tls-disabled-group = GROUP-FFDHE2048\n";
+
 /// chrony given what it serves NTS with (Q-263): systemd asks the keyring
 /// for the certificate it issued at this start for `names`, and its key,
 /// into chrony's own credential directory, which belongs to `_chrony` -- whom
 /// chronyd reads them as, once it has dropped root. And the keyring's table
-/// lets it.
+/// lets it; and chrony's `GnuTLS` refuses the one group under 128 bits it
+/// would take.
 fn served_over_nts(image: &mut atomos_modulekit::Rootfs, names: &str) -> Result<(), Error> {
     use atomos_config::schema::vault::GIVE;
     let table = format!(
@@ -284,6 +298,8 @@ fn served_over_nts(image: &mut atomos_modulekit::Rootfs, names: &str) -> Result<
     );
     let written = image.write(TABLE, table.as_bytes(), 0o600);
     written.map_err(|error| Error::tree(ID, "the table of the clock's certificate", error))?;
+    let written = image.write(GNUTLS, GNUTLS_OVERRIDES.as_bytes(), 0o644);
+    written.map_err(|error| Error::tree(ID, "what chrony's GnuTLS refuses", error))?;
     systemd::change(
         image,
         &systemd::Changed {
@@ -292,7 +308,8 @@ fn served_over_nts(image: &mut atomos_modulekit::Rootfs, names: &str) -> Result<
             because: &[
                 "The clock served over NTS (Q-263): systemd asks the keyring for the certificate",
                 "it issued at this start for this machine's names, from the instance's CA, and",
-                "its key, into chrony's own credential directory, when chrony starts.",
+                "its key, into chrony's own credential directory, when chrony starts. Its",
+                "GnuTLS reads what it refuses from a file of chrony's own (Q-249).",
             ],
             description: None,
             requires: &["atomos-keyring.service"],
@@ -300,7 +317,7 @@ fn served_over_nts(image: &mut atomos_modulekit::Rootfs, names: &str) -> Result<
             start: &[],
             then: &[],
             credentials: &[(NTS_CERTIFICATE, GIVE), (NTS_KEY, GIVE)],
-            environment: &[],
+            environment: &[("GNUTLS_SYSTEM_PRIORITY_FILE", GNUTLS)],
         },
     )
 }

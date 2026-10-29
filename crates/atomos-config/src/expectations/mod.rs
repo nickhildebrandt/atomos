@@ -481,7 +481,7 @@ pub enum Check {
         answered: bool,
     },
     /// An auditor run from `network` against this machine's address on `on`
-    /// -- `ssh-audit` for `ssh`, `testssl.sh` for a site by its name -- finds
+    /// -- `ssh-audit` for `ssh`, the TLS checker for a site by its name -- finds
     /// nothing weak; or, where not `answered`, finds something.
     Audited {
         /// The network it is asked from.
@@ -518,19 +518,20 @@ pub enum Check {
     /// trusted by is the client's to have, and the machine has no business
     /// holding a test's.
     Trusted(SiteFrom),
-    /// The site `name`, on 443 at this machine's address on `on`, audited
-    /// from `network` by `testssl.sh`: nothing it counts medium or worse,
-    /// but what the design answers for -- no address to ask whether a
-    /// certificate was revoked, which one that lives hours or days has no use
-    /// for, and, for a site of the internal CA's (`public` false) where the
-    /// test was not handed the instance's root (Q-198), the chain of trust,
-    /// which the machine's own claim checks against the vault's. A
-    /// certificate that has ended is counted; one about to end is the expiry
-    /// watch's (Q-202).
+    /// A TLS server of this machine's -- a site, the keys of its clock --
+    /// at its address on `on`, asked from `network` as a client meets it,
+    /// holds to atomos's narrow idea of safe (Q-249): TLS 1.3 agreed and
+    /// nothing older; no suite with a short tag, no group under 128 bits; a
+    /// certificate for the name, within its lifetime, of a key strong
+    /// enough, signed with neither SHA-1 nor MD5, and chained to the root
+    /// its clients trust where the prober holds it -- for a server of the
+    /// internal CA's, the instance's root, which a test is handed from the
+    /// keys directory (Q-198); and a page answered with
+    /// Strict-Transport-Security for a year at least ([`TlsFrom`]).
     ///
-    /// Asked from outside, as a client meets the site: what is served is what
-    /// an auditor sees, not what a configuration says.
-    TlsAudited(SiteFrom),
+    /// Asked from outside, as a client meets the server: what is served is
+    /// what a client sees, not what a configuration says.
+    TlsAudited(TlsFrom),
     /// The device `peer` of the network `network`, as the prober stands
     /// where it does with the file the build handed it (Q-159): its
     /// handshake made with this machine, from the internet -- the machine
@@ -699,7 +700,7 @@ pub enum Check {
 }
 
 /// A site, asked for from a network as a client asks: what
-/// [`Check::Trusted`] and [`Check::TlsAudited`] ask of it.
+/// [`Check::Trusted`] asks of it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SiteFrom {
     /// The logical network to ask from.
@@ -711,6 +712,25 @@ pub struct SiteFrom {
     /// Whether its certificate is Let's Encrypt's -- else the internal
     /// CA's.
     pub public: bool,
+}
+
+/// A TLS server, asked from a network as a client meets it: what
+/// [`Check::TlsAudited`] asks of it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TlsFrom {
+    /// The logical network to ask from.
+    pub network: String,
+    /// The network whose address of this machine is asked.
+    pub on: String,
+    /// The name its certificate is to be for, which the client names.
+    pub name: String,
+    /// The port it is asked on.
+    pub port: u16,
+    /// Whether its certificate is Let's Encrypt's -- else the internal
+    /// CA's.
+    pub public: bool,
+    /// Whether it serves pages, whose headers are asked as well.
+    pub page: bool,
 }
 
 /// A name, asked from a network of this machine's resolver as a client

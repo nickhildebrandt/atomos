@@ -1175,9 +1175,9 @@ fn test_layer(
 /// its kernel, its root filesystem and everything else it carries, as they
 /// are -- but for the command line, the test fitting's, and the test's parts
 /// in an archive after the image's own. What the test asks it is what the
-/// image carries; the daemon is `testd`, which needs the C library and the
-/// GCC runtime the C library itself depends on, and so starts in every image
-/// (its `tests/linked.rs`).
+/// image carries; the daemon is `testd`, which needs the C library, the GCC
+/// runtime the C library itself depends on, and OpenSSL's libraries, which
+/// systemd depends on -- and so starts in every image (its `tests/linked.rs`).
 ///
 /// Unsigned: a test image is no machine's, and the signature of the one it
 /// was made from covers bytes it no longer has.

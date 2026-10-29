@@ -108,14 +108,14 @@ a carriage return is part of the field it is in.
 | `apart` | network; the claim is that the machine under test, a class's device, and another device of its class booted beside it are answered there by the network's router as two: each found by its card, by ARP, and each address's name asked of the router (`nslookup`, its reverse) -- both answered, and not with the same name. A name is one lease's, and the device that asked for it last takes it from the other, which is answered by none |
 | `exposed`, `exposed-not` | network, the network whose address of this machine is asked, the ports joined by commas or `-` for none; the claim is that nmap, from that network, finds exactly those ports answering -- every TCP port, and of UDP the ports named and the ones a scanner can tell answering -- or, `exposed-not`, none of them. Asked at 15,000 ports a second, each twice: fourteen seconds a scan on a machine that drops what it does not answer ([measurement 0060](../measurements/0060-every-port-from-every-network.md)) |
 | `encrypted`, `encrypted-not` | network, the network whose address of this machine is asked, `tcp/<port>`; the claim is that OpenSSL's client, from that network, makes a handshake there, whatever the certificate -- or, `encrypted-not`, connects and makes none. A port that does not answer fails either |
-| `audited`, `audited-not` | network, the network whose address of this machine is asked, `ssh` or a site's name; the claim is that `ssh-audit`, or `testssl.sh` trusting the roots the prober has, finds nothing it counts weak -- or, `audited-not`, finds something. An auditor that could not audit fails either |
+| `audited`, `audited-not` | network, the network whose address of this machine is asked, `ssh` or a site's name; the claim is that `ssh-audit`, or the TLS checker against the site on 443 as `tls-audited` asks a page, trusting the roots the prober has, finds nothing it counts weak -- or, `audited-not`, finds something. An auditor that could not audit fails either |
 | `resolves`, `resolves-not` | network, the network whose address of this machine is asked, the name, an address or `-`, `dnssec` or `plain`; the claim is that the machine's resolver there, asked by `dig` from that network, answers the name with an address -- that one among them, where one is named, and marked authenticated where `dnssec` -- or, `resolves-not`, answers and gives no address, or not that one. A resolver that does not answer at all fails either |
 | `ssh-audited` | network, the network whose address is audited; the claim is that `ssh-audit`, run from that network against this machine's SSH server, fails and warns about nothing |
 | `logs-in` | the network, the account; the claim is that the account logs in over SSH from that network at the machine's address there, with the private half of the key the build made it, which the prober was handed, and the server says it let that account in |
 | `kept` | the domain; the claim is that the provider the machine keeps it with -- which the prober stands for -- holds it at the machine's address as the world sees it, and at nothing else, put there by an update it took with the password or the key the machine was given |
 | `joined`, `joined-out` | the network, the device's name; the claim is that the prober, as that device -- its tunnel's interface made on the side the internet is, where the machine is reached, with the key, the machine's key and what goes through as the device's file says, and moved into a namespace of the device's own -- makes its handshake with the machine, which the machine's firewall lets no echo answer but WireGuard records; or, for `joined-out`, reaches the world's listener through the tunnel, the machine its way out |
 | `trusted` | network, the site's name, the network whose address is asked, `public` or `internal` -- whose certificate it is; the claim is that the site, asked for on 443 from that network as a browser asks, is served with a certificate for its name that chains to the root its clients trust: for a public site the world's -- in a test, the world's ACME server's -- and for an internal one the instance's, `authority`, which the prober was handed or else does not ask |
-| `tls-audited` | network, the site's name, the network whose address is audited, `public` or `internal` -- whose certificate it is; the claim is that `testssl.sh`, run from that network against the site on 443, finished and found nothing medium or worse but what the design answers for: no address to ask whether a certificate was revoked, which the internal CA's twelve-hour certificates and the world's ACME server's carry none of; the grade, which sums the findings up; and, for a site of the internal CA's where the prober was handed no `authority`, the chain of trust -- the machine's own `sites:serves` checks it against the vault's. A public site's chain is checked against the world's ACME root, an internal one's against the instance's where it was handed. A certificate about to end is not counted, as the expiry watch says when one is; one that has ended is |
+| `tls-audited` | network, the name, the network whose address is audited, `public` or `internal` -- whose certificate it is -- the port, and `page` or `bare`; the claim is that the TLS server there, asked from that network by the daemon's own checker (Q-249, [A TLS server, audited](#a-tls-server-audited)), holds: TLS 1.3 agreed and nothing older, no suite with a short tag nor a group under 128 bits, a certificate for the name within its lifetime, of a key strong enough and signed with neither SHA-1 nor MD5, chained to the world's ACME root for a public one and the instance's for an internal one where the prober was handed it -- else its chain is not asked, as the machine's own `sites:serves` checks it against the vault's -- and, for a `page`, Strict-Transport-Security for a year at least |
 | `answers-for` | network, an address that is not this machine's; the claim is that a host on that network's wire asking for the address as a neighbour (ARP) is answered by this machine, with the hardware address it answers for its own there |
 | `answers-not-for` | network, an address that is not this machine's; the claim is that this machine does not answer for it there |
 | `nft-narrowed` | from, to, `tcp/<port>` or `udp/<port>` — or `any` for every port but the exempt ones —, the exempt ports joined by commas or `-` for none, the sets joined by commas; asked of what `nft -j list ruleset` answers: every rule of atomos's forward chain that accepts the port from one network to the other matches one of the sets, and one does. A rule this daemon cannot read fails the claim rather than passing it |
@@ -384,7 +384,7 @@ about something not built yet as the claim inside it:
 | `no-route` | Let through ahead of atomos's own rules, with forwarding on for the moment: on a machine that forwards nothing a rule alone lets nothing cross |
 | `echoed` | Its echo dropped on its way through, in a table of the breaker's own |
 | `http` | Dropped on its way in at the page's port from the network it is asked from, in a table of the breaker's own |
-| `tls`, `clocked`, `leased` | Dropped on its way in from the network it is asked from, at the certificate's port, 123 or 67, in a table of the breaker's own |
+| `tls`, `tls-audited`, `clocked`, `leased` | Dropped on its way in from the network it is asked from, at the certificate's port, the audited server's, 123 or 67, in a table of the breaker's own |
 | `exposed` | A port more than the ones named answered from the network, by the breaker's own listener, ahead of atomos's own rules |
 | `exposed-not` | The first port named answered from the network, by the breaker's own listener, ahead of atomos's own rules |
 | `encrypted` | Its port answered in the clear, by the breaker's own listener, ahead of atomos's own rules |
@@ -659,6 +659,31 @@ else — for a machine booted to break what it claims
 ([`atomos test --break`](../cli.md#breaking-what-it-claims)), whose networks it
 stays on.
 
+### A TLS server, audited
+
+Every TLS server a machine runs -- its sites on 443, the keys of its clock
+on 4460 -- is audited from a network it serves by the daemon's own checker
+(Q-249), run in the namespace it asks from as `audit-tls <address> <port>
+<name> <root|-> <page|bare>`, a finding a line and none where it found none.
+What it holds a server to is deliberately narrow:
+
+| Asked | Holds where |
+| --- | --- |
+| TLS 1.3, as OpenSSL offers it | it is agreed -- nothing more is asked of a server that does not speak it |
+| TLS 1.2, 1.1 and 1.0, each offered alone | each is refused: forward secrecy and an AEAD come with 1.3, and no client atomos serves needs less |
+| `TLS_AES_128_CCM_8_SHA256` offered alone | it is refused: its tag is eight bytes. The other suites of TLS 1.3 are AEADs with a full tag |
+| `ffdhe2048` offered alone | it is refused: it holds 112 bits, where everything else the machine chooses holds 128 |
+| The certificate shown | it is for the name, within its lifetime now, of a key of EC with 256 bits or more, RSA with 3072 or more, or Ed25519 or Ed448, and nothing shown with it is signed with SHA-1 or MD5 |
+| Its chain, where the prober holds the root | it verifies to that root, for the name |
+| A page's headers, for `/` | Strict-Transport-Security, with a `max-age` of a year at least |
+
+Not asked, by design: whether a certificate was revoked -- no CA atomos uses
+for a machine's server says where to ask, and its certificates live hours or
+days; SSL 3 and 2, which Debian's OpenSSL cannot offer; and the keys of the
+CA's own chain, which are the CA's choice -- Let's Encrypt's intermediates of
+RSA are 2048 bits. Every connection is given ten seconds a step; against a
+server that answers, the audit takes well under a second.
+
 ### The world's ACME server
 
 Where the machine's world names a site that asks Let's Encrypt for a
@@ -675,8 +700,7 @@ authority certifies that server, beside every authority the machine trusts.
 Pebble makes a root of its own at every start, which the prober asks it for,
 and asks by it whether the world trusts a site's certificate (`trusted`) and
 audits the site against it (`tls-audited`). It issues for ninety days, as Let's
-Encrypt does: its own default, five years, is longer than any browser accepts,
-and an audit would say so.
+Encrypt does: its own default, five years, is longer than any browser accepts.
 
 ### The world's clock
 

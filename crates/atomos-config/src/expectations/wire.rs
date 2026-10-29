@@ -726,7 +726,15 @@ fn check(check: &Check) -> Vec<String> {
         Check::JoinedAs { network, peer, out } => {
             two(if *out { "joined-out" } else { "joined" }, network, peer)
         }
-        Check::TlsAudited(site) => from_outside("tls-audited", site),
+        Check::TlsAudited(server) => vec![
+            "tls-audited".to_owned(),
+            server.network.clone(),
+            server.name.clone(),
+            server.on.clone(),
+            either(server.public, "public", "internal"),
+            server.port.to_string(),
+            either(server.page, "page", "bare"),
+        ],
         Check::Kept { domain } => vec!["kept".to_owned(), domain.clone()],
         Check::LogsIn { network, account } => two("logs-in", network, account),
         Check::AnswersFor {
@@ -1381,39 +1389,41 @@ mod tests {
     #[test]
     fn a_site_asked_from_outside_is_its_network_its_name_where_and_whose_certificate() {
         for (public, whose) in [(true, "public"), (false, "internal")] {
-            let (network, on, name) = (
-                "uplink".to_owned(),
-                "uplink".to_owned(),
-                "wiki.office.example.com".to_owned(),
+            let written = write(&[claim(Check::Trusted(crate::expectations::SiteFrom {
+                network: "uplink".to_owned(),
+                on: "uplink".to_owned(),
+                name: "wiki.office.example.com".to_owned(),
+                public,
+            }))]);
+            assert!(
+                written.ends_with(&format!(
+                    "\ttrusted\tuplink\twiki.office.example.com\tuplink\t{whose}\n"
+                )),
+                "{written}"
             );
-            for (check, kind) in [
-                (
-                    Check::TlsAudited(crate::expectations::SiteFrom {
-                        network: network.clone(),
-                        on: on.clone(),
-                        name: name.clone(),
-                        public,
-                    }),
-                    "tls-audited",
-                ),
-                (
-                    Check::Trusted(crate::expectations::SiteFrom {
-                        network,
-                        on,
-                        name,
-                        public,
-                    }),
-                    "trusted",
-                ),
-            ] {
-                let written = write(&[claim(check)]);
-                assert!(
-                    written.ends_with(&format!(
-                        "\t{kind}\tuplink\twiki.office.example.com\tuplink\t{whose}\n"
-                    )),
-                    "{written}"
-                );
-            }
+        }
+    }
+
+    #[test]
+    fn a_tls_server_audited_is_a_site_s_fields_and_then_its_port_and_whether_it_serves_pages() {
+        for (public, page, said) in [
+            (true, true, "public\t443\tpage"),
+            (false, false, "internal\t4460\tbare"),
+        ] {
+            let written = write(&[claim(Check::TlsAudited(crate::expectations::TlsFrom {
+                network: "office".to_owned(),
+                on: "office".to_owned(),
+                name: "gw.office.example.com".to_owned(),
+                port: if page { 443 } else { 4460 },
+                public,
+                page,
+            }))]);
+            assert!(
+                written.ends_with(&format!(
+                    "\ttls-audited\toffice\tgw.office.example.com\toffice\t{said}\n"
+                )),
+                "{written}"
+            );
         }
     }
 
@@ -1611,11 +1621,13 @@ mod tests {
                 name: String::new(),
                 public: true,
             }),
-            Check::TlsAudited(crate::expectations::SiteFrom {
+            Check::TlsAudited(crate::expectations::TlsFrom {
                 network: String::new(),
                 on: String::new(),
                 name: String::new(),
+                port: 443,
                 public: true,
+                page: true,
             }),
             Check::SshAudited {
                 network: String::new(),

@@ -2698,10 +2698,20 @@ impl Prober {
                 Ok((directory, target)) => kept(directory, domain, *target),
                 Err(why) => unasked(why.clone()),
             },
+            ("trusted", [network, name, on, whose @ ("public" | "internal")]) => {
+                self.as_a_client((network, on), name, whose)
+            }
             (
-                kind @ ("trusted" | "tls-audited"),
-                [network, name, on, whose @ ("public" | "internal")],
-            ) => self.as_a_client(kind == "trusted", (network, on), name, whose),
+                "tls-audited",
+                [
+                    network,
+                    name,
+                    on,
+                    whose @ ("public" | "internal"),
+                    port,
+                    how @ ("page" | "bare"),
+                ],
+            ) => self.as_an_auditor((network, on), name, whose, port, *how == "page"),
             // A neighbour, asked for on the wire: answered by the machine,
             // or by nobody that is the machine.
             (kind @ ("answers-for" | "answers-not-for"), [network, address]) => {
@@ -3180,9 +3190,10 @@ impl Prober {
     }
 
     /// Whether an auditor run from `network` against the machine's address
-    /// on `on` -- `ssh-audit` for `ssh`, `testssl.sh` for a site by its name,
-    /// trusting the roots the prober has -- finds nothing weak, or, where
-    /// not `should`, finds something. One that could not audit is neither.
+    /// on `on` -- `ssh-audit` for `ssh`, the TLS checker for a site by its
+    /// name, on 443, trusting the roots the prober has (Q-249) -- finds
+    /// nothing weak, or, where not `should`, finds something. One that could
+    /// not audit is neither.
     fn audited_by(&self, (network, on): (&str, &str), target: &str, should: bool) -> Answer {
         let (from, address) = match self.approach(network, on) {
             Ok(approached) => approached,
@@ -3194,9 +3205,10 @@ impl Prober {
             let roots = self.roots().ok();
             tls_found(
                 &from.namespace,
-                address,
+                (address, 443),
                 target,
                 roots.as_deref().map(Path::new),
+                true,
             )
             .map(|counted| (!counted.is_empty()).then(|| counted.join("; ")))
         };
@@ -3235,27 +3247,38 @@ impl Prober {
     }
 
     /// The site `name` at the machine's address on `on`, asked from
-    /// `network` by the root `whose` certificate it is: `trusted` as a
-    /// browser trusts it, or else audited.
-    fn as_a_client(
+    /// `network` by the root `whose` certificate it is, as a browser trusts
+    /// it.
+    fn as_a_client(&self, (network, on): (&str, &str), name: &str, whose: &str) -> Answer {
+        match (self.approach(network, on), self.root_of(whose)) {
+            (Ok((from, address)), Ok(root)) => self::trusted(&from.namespace, address, name, root),
+            (Err(why), _) | (Ok(_), Err(why)) => Answer::Failed(format!("not asked: {why}")),
+        }
+    }
+
+    /// The TLS server for `name` on `port` at the machine's address on `on`,
+    /// audited from `network` by the root `whose` certificate it is, its
+    /// headers asked where it serves a `page`.
+    fn as_an_auditor(
         &self,
-        trusted: bool,
         (network, on): (&str, &str),
         name: &str,
         whose: &str,
+        port: &str,
+        page: bool,
     ) -> Answer {
         let unasked = |why: String| Answer::Failed(format!("not asked: {why}"));
+        let Ok(port) = port.parse::<u16>() else {
+            return unasked(format!("{port:?} is no port"));
+        };
         match (self.approach(network, on), self.root_of(whose)) {
-            (Ok((from, address)), Ok(root)) if trusted => {
-                self::trusted(&from.namespace, address, name, root)
-            }
             (Ok((from, address)), Ok(root)) => {
-                tls_audited(&from.namespace, address, name, Some(root))
+                tls_audited(&from.namespace, (address, port), name, Some(root), page)
             }
-            // A site of the internal CA's without its root: audited all the
+            // A server of the internal CA's without its root: audited all the
             // same, but for its chain.
-            (Ok((from, address)), Err(_)) if !trusted && whose == "internal" => {
-                tls_audited(&from.namespace, address, name, None)
+            (Ok((from, address)), Err(_)) if whose == "internal" => {
+                tls_audited(&from.namespace, (address, port), name, None, page)
             }
             (Err(why), _) | (Ok(_), Err(why)) => unasked(why),
         }
@@ -3676,121 +3699,77 @@ fn handshaken(joined: &Joined) -> Answer {
     ))
 }
 
-/// How long `testssl.sh` is given for one site: about forty seconds on the
-/// build machine, against a Caddy beside it.
-const AUDITING: Duration = Duration::from_mins(5);
+/// How long the TLS checker is given for one server: a handful of
+/// handshakes, each given ten seconds a step where the server keeps it
+/// waiting -- well under a second where it answers.
+const AUDITING: Duration = Duration::from_mins(3);
 
-/// What `testssl.sh` finds of the site `name` at `address`, asked from
+/// What the TLS checker finds of the server for `name` at `at`, asked from
 /// inside `namespace` as a client meets it -- trusting `root`, the world's
-/// for a site of Let's Encrypt's and the instance's for one of the internal
-/// CA's, where the prober holds it: held when it finished
-/// and found nothing medium or worse but what [`excused`] says the design
-/// answers for. A certificate about to end is not counted, as how long one
-/// lasts is the expiry watch's to say; one that has ended is.
-fn tls_audited(namespace: &str, address: Ipv4Addr, name: &str, root: Option<&Path>) -> Answer {
-    match tls_found(namespace, address, name, root) {
-        Ok(counted) if counted.is_empty() => Answer::Ok,
-        Ok(counted) => Answer::Failed(counted.join("; ")),
+/// for a server of Let's Encrypt's and the instance's for one of the
+/// internal CA's, where the prober holds it; its headers asked where it
+/// serves a `page` (Q-249): held where it found nothing.
+fn tls_audited(
+    namespace: &str,
+    at: (Ipv4Addr, u16),
+    name: &str,
+    root: Option<&Path>,
+    page: bool,
+) -> Answer {
+    match tls_found(namespace, at, name, root, page) {
+        Ok(found) if found.is_empty() => Answer::Ok,
+        Ok(found) => Answer::Failed(found.join("; ")),
         Err(why) => Answer::Failed(why),
     }
 }
 
-/// What `testssl.sh` finds of the site `name` at `address`, asked from
-/// inside `namespace` by `root` where it was handed one: each finding it
-/// counts -- none where it found none -- or why it did not finish.
+/// What the TLS checker finds of the server for `name` at `at`, run inside
+/// `namespace` as this daemon again (`audit-tls`): each finding -- none
+/// where it found none -- or why it did not finish.
 fn tls_found(
     namespace: &str,
-    address: Ipv4Addr,
+    (address, port): (Ipv4Addr, u16),
     name: &str,
     root: Option<&Path>,
+    page: bool,
 ) -> Result<Vec<String>, String> {
-    let directory = Path::new(RUN).join("audits");
-    std::fs::create_dir_all(&directory)
-        .map_err(|error| format!("{}: {error}", directory.display()))?;
-    let csv = directory.join(format!("{name}.csv"));
-    let target = address.to_string();
-    let url = format!("https://{name}/");
-    let written = csv.to_string_lossy();
-    let trusted = root.map(|root| root.to_string_lossy().into_owned());
-    let mut argv = vec![
+    let program = itself()?;
+    let (address, port) = (address.to_string(), port.to_string());
+    let root = root.map_or_else(|| "-".to_owned(), |root| root.display().to_string());
+    let how = if page { "page" } else { "bare" };
+    let argv = [
         "ip",
         "netns",
         "exec",
         namespace,
-        "env",
-        "DAYS2WARN1=0",
-        "DAYS2WARN2=0",
-        "testssl",
-        "--quiet",
-        "--color",
-        "0",
-        "--warnings",
-        "off",
-        "--nodns",
-        "none",
-        "--ip",
-        &target,
-        "--connect-timeout",
-        "10",
-        "--openssl-timeout",
-        "10",
-        "--disable-rating",
-        "--severity",
-        "MEDIUM",
-        "--overwrite",
-        "--csvfile",
-        &written,
+        &program,
+        "audit-tls",
+        &address,
+        &port,
+        name,
+        &root,
+        how,
     ];
-    if let Some(root) = &trusted {
-        argv.extend(["--add-ca", root]);
-    }
-    argv.push(&url);
     let ran = output_within(&argv, AUDITING)?;
-    let found = std::fs::read_to_string(&csv).unwrap_or_default();
-    let counted = tls_findings(&found, root.is_some());
-    if !counted.is_empty() || ran.worked {
-        Ok(counted)
-    } else {
-        Err(format!(
-            "testssl.sh did not finish: {}",
-            ran.said
-                .lines()
-                .map(str::trim)
-                .rfind(|line| !line.is_empty())
-                .unwrap_or("and said nothing")
-        ))
+    checked(&ran.said, ran.worked)
+}
+
+/// What the TLS checker said, as findings: none where it `worked`, a line
+/// each where it did not -- and where it said nothing, or not a finding,
+/// why it did not finish.
+fn checked(said: &str, worked: bool) -> Result<Vec<String>, String> {
+    let lines: Vec<String> = said
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty())
+        .map(str::to_owned)
+        .collect();
+    match lines.first() {
+        _ if worked => Ok(Vec::new()),
+        None => Err("the TLS checker found something and said nothing".to_owned()),
+        Some(line) if line.starts_with("audit-tls: ") => Err(line.clone()),
+        Some(_) => Ok(lines),
     }
-}
-
-/// What `testssl.sh` found, from the CSV file it wrote with `--severity
-/// MEDIUM`: each finding medium or worse, by its identifier, that the
-/// design does not answer for. Its own warnings are about the client, not
-/// the site, and what stopped it is counted.
-fn tls_findings(csv: &str, trusted: bool) -> Vec<String> {
-    csv.lines()
-        .skip(1)
-        .filter_map(|line| {
-            let fields: Vec<&str> = line.trim().trim_matches('"').split("\",\"").collect();
-            let [id, _, _, severity, finding, ..] = fields[..] else {
-                return Some(format!(
-                    "a line testssl.sh wrote that is no finding: {line}"
-                ));
-            };
-            (matches!(severity, "MEDIUM" | "HIGH" | "CRITICAL" | "FATAL") && !excused(id, trusted))
-                .then(|| format!("{id} ({severity}): {finding}"))
-        })
-        .collect()
-}
-
-/// Whether a finding is what the design answers for: no address to ask
-/// whether a certificate was revoked -- the internal CA's live twelve hours,
-/// and a test's ACME server writes none -- and the grade, which sums up the
-/// findings each counted on its own; and, where the prober does not hold the
-/// root the site is trusted by -- the instance's, where the test was handed
-/// no keys directory (Q-198) -- the chain of trust, which the machine checks
-/// against the vault's root itself (`sites:serves`).
-fn excused(id: &str, trusted: bool) -> bool {
-    matches!(id, "cert_revocation" | "overall_grade") || (!trusted && id == "cert_chain_of_trust")
 }
 
 /// The root the world's ACME server in `namespace` issues under, once it
@@ -4073,9 +4052,9 @@ mod tests {
     use std::net::Ipv4Addr;
 
     use super::{
-        Address, Answer, HANDED_TO, Spoke, Stand, Wire, beside, curl_asking, devices, dug,
+        Address, Answer, HANDED_TO, Spoke, Stand, Wire, beside, checked, curl_asking, devices, dug,
         findings, listen, networks, nmap_scanning, open_in, open_ports, page_said, plan, port,
-        range_of, replied, s_client_asking, s_client_speaking, settled, spoke, tls_findings, wires,
+        range_of, replied, s_client_asking, s_client_speaking, settled, spoke, wires,
     };
 
     #[test]
@@ -5018,46 +4997,25 @@ mod tests {
     }
 
     #[test]
-    fn a_site_s_audit_counts_what_is_medium_or_worse_and_not_the_design_s() {
-        // As testssl.sh 3.2 wrote it against Caddy with the build's Caddyfile,
-        // the site's certificate the internal CA's, its root not given.
-        let internal = "\"id\",\"fqdn/ip\",\"port\",\"severity\",\"finding\",\"cve\",\"cwe\"\n\
-            \"engine_problem\",\"/\",\"443\",\"WARN\",\"No engine or GOST support via \
-            engine with your /usr/bin/openssl\",\"\",\"\"\n\
-            \"NPN\",\"wiki.office.example.com/127.0.0.1\",\"443\",\"WARN\",\"not possible for \
-            TLS 1.3-only hosts\",\"\",\"\"\n\
-            \"cert_chain_of_trust\",\"wiki.office.example.com/127.0.0.1\",\"443\",\"CRITICAL\",\
-            \"failed (chain incomplete).\",\"\",\"\"\n\
-            \"cert_revocation\",\"wiki.office.example.com/127.0.0.1\",\"443\",\"HIGH\",\
-            \"Neither CRL nor OCSP URI provided\",\"\",\"\"\n\
-            \"overall_grade\",\"wiki.office.example.com/127.0.0.1\",\"443\",\"CRITICAL\",\"T\",\
-            \"\",\"\"\n";
-        assert_eq!(tls_findings(internal, false), Vec::<String>::new());
-        // Trusting a root the chain does not reach is a finding.
+    fn what_the_tls_checker_says_is_a_finding_a_line_unless_it_could_not_ask() {
+        assert_eq!(checked("", true), Ok(Vec::new()));
         assert_eq!(
-            tls_findings(internal, true),
-            vec!["cert_chain_of_trust (CRITICAL): failed (chain incomplete).".to_owned()]
-        );
-        // Served with a certificate that ended -- the breaker's -- and
-        // nothing to connect to.
-        let ended = "\"id\",\"fqdn/ip\",\"port\",\"severity\",\"finding\",\"cve\",\"cwe\"\n\
-            \"cert_expirationStatus\",\"wiki.office.example.com/127.0.0.1\",\"443\",\
-            \"CRITICAL\",\"expired\",\"\",\"\"\n\
-            \"cert_notAfter\",\"wiki.office.example.com/127.0.0.1\",\"443\",\"CRITICAL\",\
-            \"2020-01-02 00:00\",\"\",\"\"\n\
-            \"scanProblem\",\"wiki.office.example.com/127.0.0.1\",\"443\",\"FATAL\",\"Can't \
-            connect to '127.0.0.1:443'\",\"\",\"\"\n";
-        assert_eq!(
-            tls_findings(ended, false),
-            vec![
-                "cert_expirationStatus (CRITICAL): expired".to_owned(),
-                "cert_notAfter (CRITICAL): 2020-01-02 00:00".to_owned(),
-                "scanProblem (FATAL): Can't connect to '127.0.0.1:443'".to_owned(),
-            ]
+            checked(
+                "TLS 1.2 is agreed\n\nthe group ffdhe2048 is agreed\n",
+                false
+            ),
+            Ok(vec![
+                "TLS 1.2 is agreed".to_owned(),
+                "the group ffdhe2048 is agreed".to_owned()
+            ])
         );
         assert_eq!(
-            tls_findings("\"id\"\nnot a finding\n", false),
-            vec!["a line testssl.sh wrote that is no finding: not a finding".to_owned()]
+            checked("", false),
+            Err("the TLS checker found something and said nothing".to_owned())
+        );
+        assert_eq!(
+            checked("audit-tls: 10.0.0.1:x is no address and port\n", false),
+            Err("audit-tls: 10.0.0.1:x is no address and port".to_owned())
         );
     }
 

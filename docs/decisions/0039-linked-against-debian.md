@@ -54,8 +54,10 @@ libraries Debian ships, as shared objects:**
   is missing from it, so a fallback is a failure and not a silent copy.
 - **Each program's module asks for its libraries' packages**, so that the
   image has them because somebody said so: `dyndns` for `atomos-dyndns`,
-  `keyring` for `atomos-keyring`; `atomos-init` and `atomos-testd` need the C
-  library alone, which every image has.
+  `keyring` for `atomos-keyring`; `atomos-init` needs the C library alone,
+  which every image has, and `atomos-testd` libssl and libcrypto beside it
+  for its TLS checker (Q-249), which every image has as well: Debian's
+  systemd depends on `libssl3t64`.
 
 ## The alternatives
 

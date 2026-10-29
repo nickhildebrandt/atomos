@@ -25,7 +25,7 @@ env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
     libjemalloc-dev pkg-config \
     iperf3 netsniff-ng conntrack tcpdump tshark nghttp2-client hyperfine \
     linux-perf \
-    ssh-audit testssl.sh bind9-utils wireguard-tools python3-virt-firmware \
+    ssh-audit bind9-utils wireguard-tools python3-virt-firmware \
     pebble caddy chromium \
     cargo-mutants
 

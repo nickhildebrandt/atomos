@@ -8,6 +8,11 @@ license.workspace = true
 repository.workspace = true
 
 [dependencies]
+# The TLS checker (Q-249): the handshake, offered on its own terms, from the
+# HTTPS client; and OpenSSL's names for what was met. libssl3t64, which it
+# links, is in every image: systemd depends on it.
+atomos-https = { version = "0.1.0", path = "../atomos-https" }
+openssl = "0.10.81"
 
 [dev-dependencies]
 # Where the build has Caddy keep what it is given, which the claim that no
@@ -16,8 +21,6 @@ atomos-config = { version = "0.1.0", path = "../atomos-config" }
 # The program that keeps a domain, whose own client asks the provider the
 # daemon stands for (tests/provider.rs, Q-135).
 atomos-dyndns = { version = "0.1.0", path = "../atomos-dyndns" }
-# The HTTPS client it asks over, trusting the world's authority alone.
-atomos-https = { version = "0.1.0", path = "../atomos-https" }
 # The world the prober is handed, signed as `atomos test` signs it, for the
 # tests of what it serves.
 atomos-engine = { version = "0.1.0", path = "../atomos-engine" }

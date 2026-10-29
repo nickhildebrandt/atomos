@@ -212,8 +212,8 @@ fn by_its_kind(kind: &str, fields: &[&str]) -> Result<ByItsKind, String> {
         ),
         (
             kind @ ("port-open" | "port-closed" | "routes" | "forwards-port" | "no-route"
-            | "echoed" | "not-echoed" | "http" | "tls" | "clocked" | "leased" | "exposed"
-            | "exposed-not" | "encrypted" | "answers-not-for"),
+            | "echoed" | "not-echoed" | "http" | "tls" | "tls-audited" | "clocked"
+            | "leased" | "exposed" | "exposed-not" | "encrypted" | "answers-not-for"),
             _,
         ) => return network_s(kind, fields),
         // An echo, broken as a port is, by the prober's word for it (Q-255):
@@ -437,7 +437,7 @@ fn network_s(kind: &str, fields: &[&str]) -> Result<ByItsKind, String> {
         }
         // A certificate, a clock and an address: what asks for them dropped
         // on its way in, at the port each answers on.
-        ("tls", [network, _, _, at]) => {
+        ("tls", [network, _, _, at]) | ("tls-audited", [network, _, _, _, at, _]) => {
             let at = at
                 .parse::<u16>()
                 .map_err(|_| format!("{at:?} is no port"))?;
@@ -879,8 +879,8 @@ mod tests {
             "{broken:?} {every:?}"
         );
         // Fields of every shape a kind's claim has: a path, a network and a
-        // port, a network and an address.
-        let shapes: [&[&str]; 6] = [
+        // port, a network and an address, a TLS server audited.
+        let shapes: [&[&str]; 7] = [
             &["/nowhere"; 5],
             &["private", "tcp/22", "private", "-", "-"],
             &["private", "192.0.2.1"],
@@ -892,6 +892,14 @@ mod tests {
                 "http://wiki.example:8080/",
                 "200",
                 "10",
+            ],
+            &[
+                "private",
+                "wiki.example",
+                "private",
+                "internal",
+                "443",
+                "page",
             ],
         ];
         for kind in every.iter().filter(|kind| **kind != "unbuilt") {

@@ -314,6 +314,7 @@ dependencies = [
  "atomos-engine",
  "atomos-https",
  "atomos-image",
+ "openssl",
  "proptest",
  "ureq",
 ]

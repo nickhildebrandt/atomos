@@ -1,0 +1,508 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The TLS checker (Q-249): what a server of the machine's -- a site, a
+//! clock's keys -- shows a client, held to atomos's narrow idea of safe
+//! (docs/boot/testd.md, "A TLS server, audited"). Run by the prober inside
+//! the namespace it asks from, as `audit-tls`, it says each finding on a
+//! line of its own, and none where it found none.
+//!
+//! - TLS 1.3 is agreed, and TLS 1.2, 1.1 and 1.0, each offered alone, are
+//!   refused: forward secrecy and an AEAD come with 1.3, and nothing older
+//!   is needed by any client atomos serves.
+//! - Of TLS 1.3's suites, `TLS_AES_128_CCM_8_SHA256` is refused: its tag is
+//!   eight bytes. The others are AEADs with a full tag.
+//! - Of the groups a key is agreed in, `ffdhe2048` is refused: it holds 112
+//!   bits, where everything else the machine chooses holds 128.
+//! - The certificate is for the name, within its lifetime now, and chains
+//!   to the root its clients trust, where the prober holds it; its key is EC
+//!   of 256 bits or more, RSA of 3072 or more, or Ed25519 or Ed448; nothing
+//!   shown is signed with SHA-1 or MD5.
+//! - A page is answered with Strict-Transport-Security, a year at least.
+//!
+//! Not asked: whether a certificate was revoked -- no CA atomos uses for a
+//! machine's server writes where to ask, and its certificates live hours or
+//! days -- SSL 3 and 2, which Debian's OpenSSL cannot offer, and the keys of
+//! the CA's own chain, which are the CA's choice.
+
+use std::net::{Ipv4Addr, SocketAddrV4, TcpStream};
+use std::path::Path;
+use std::process::ExitCode;
+use std::time::Duration;
+
+use atomos_https::tls::{Met, Offer, handshake, headers};
+use openssl::asn1::Asn1Time;
+use openssl::nid::Nid;
+use openssl::pkey::Id;
+use openssl::ssl::SslVersion;
+use openssl::x509::{X509, X509Ref};
+
+/// How long one connection, and each read or write on it, may take.
+const WITHIN: Duration = Duration::from_secs(10);
+
+/// The shortest Strict-Transport-Security a page may say: a year.
+const A_YEAR: u64 = 31_536_000;
+
+/// The versions older than TLS 1.3 a client may offer, each alone.
+const OLDER: [(SslVersion, &str); 3] = [
+    (SslVersion::TLS1_2, "TLS 1.2"),
+    (SslVersion::TLS1_1, "TLS 1.1"),
+    (SslVersion::TLS1, "TLS 1.0"),
+];
+
+/// The TLS 1.3 suites a server is to refuse.
+const REFUSED_SUITES: [&str; 1] = ["TLS_AES_128_CCM_8_SHA256"];
+
+/// The groups a server is to refuse.
+const REFUSED_GROUPS: [&str; 1] = ["ffdhe2048"];
+
+/// `audit-tls <address> <port> <name> <root|-> <page|bare>`: what the server
+/// at the address shows a client for the name, said finding by finding.
+pub(crate) fn audit(arguments: &[String]) -> ExitCode {
+    let [address, port, name, root, what] = arguments else {
+        eprintln!("audit-tls: <address> <port> <name> <root|-> <page|bare>");
+        return ExitCode::FAILURE;
+    };
+    let (Ok(address), Ok(port)) = (address.parse::<Ipv4Addr>(), port.parse::<u16>()) else {
+        eprintln!("audit-tls: {address}:{port} is no address and port");
+        return ExitCode::FAILURE;
+    };
+    let root = (root != "-").then(|| Path::new(root.as_str()));
+    let found = findings(SocketAddrV4::new(address, port), name, root, what == "page");
+    for finding in &found {
+        println!("{finding}");
+    }
+    if found.is_empty() {
+        ExitCode::SUCCESS
+    } else {
+        ExitCode::FAILURE
+    }
+}
+
+/// Each finding of the server at `address` for `name`, trusting `root` where
+/// one is held, a page's headers asked where `page`.
+fn findings(address: SocketAddrV4, name: &str, root: Option<&Path>, page: bool) -> Vec<String> {
+    let offered = |offer: &Offer<'_>| -> Result<Met, String> {
+        let stream = TcpStream::connect_timeout(&address.into(), WITHIN)
+            .map_err(|error| format!("{address}: {error}"))?;
+        stream
+            .set_read_timeout(Some(WITHIN))
+            .and_then(|()| stream.set_write_timeout(Some(WITHIN)))
+            .map_err(|error| format!("{address}: {error}"))?;
+        handshake(stream, name, offer)
+    };
+    let mut found = Vec::new();
+    let mut met = match offered(&Offer {
+        roots: root,
+        ..Offer::tls13()
+    }) {
+        Ok(met) => met,
+        // Nothing more is asked of a server that does not speak TLS 1.3: all
+        // that follows is of what it agrees to.
+        Err(why) => return vec![format!("TLS 1.3 is not agreed: {why}")],
+    };
+    found.extend(certificate(&met, name));
+    if page {
+        found.extend(match headers(&mut met.stream, name) {
+            Ok(head) => strict(&head),
+            Err(why) => Some(why),
+        });
+    }
+    // Closed before the next is opened: a server that takes one connection
+    // at a time would otherwise refuse each by keeping it waiting.
+    drop(met);
+    for (version, said) in OLDER {
+        if offered(&Offer {
+            versions: (version, version),
+            ..Offer::tls13()
+        })
+        .is_ok()
+        {
+            found.push(format!("{said} is agreed"));
+        }
+    }
+    for suite in REFUSED_SUITES {
+        if offered(&Offer {
+            suites: Some(suite),
+            ..Offer::tls13()
+        })
+        .is_ok()
+        {
+            found.push(format!("the suite {suite} is agreed"));
+        }
+    }
+    for group in REFUSED_GROUPS {
+        if offered(&Offer {
+            groups: Some(group),
+            ..Offer::tls13()
+        })
+        .is_ok()
+        {
+            found.push(format!("the group {group} is agreed"));
+        }
+    }
+    found
+}
+
+/// What is wrong with the certificate `met` showed for `name`: not verified
+/// to the root where one was held, not for the name, outside its lifetime,
+/// a key too weak, a signature of SHA-1 or MD5 anywhere in what it showed.
+fn certificate(met: &Met, name: &str) -> Vec<String> {
+    let Some(leaf) = met.chain.first() else {
+        return vec!["no certificate is shown".to_owned()];
+    };
+    let mut found = Vec::new();
+    if let Some(Err(why)) = &met.verified {
+        found.push(format!("the certificate does not verify: {why}"));
+    }
+    if !named(leaf, name) {
+        found.push(format!("the certificate is not for {name}"));
+    }
+    found.extend(lifetime(leaf));
+    found.extend(strength(leaf));
+    found.extend(met.chain.iter().filter_map(signed_weakly));
+    found
+}
+
+/// Whether `certificate` names `name` among its DNS names: the same, or
+/// under a wildcard for one label.
+fn named(certificate: &X509Ref, name: &str) -> bool {
+    let name = name.to_ascii_lowercase();
+    certificate.subject_alt_names().is_some_and(|names| {
+        names
+            .iter()
+            .filter_map(|general| general.dnsname())
+            .map(str::to_ascii_lowercase)
+            .any(|dns| {
+                dns == name
+                    || dns.strip_prefix("*.").is_some_and(|under| {
+                        name.split_once('.')
+                            .is_some_and(|(label, rest)| !label.is_empty() && rest == under)
+                    })
+            })
+    })
+}
+
+/// Why `certificate` is outside its lifetime now, where it is.
+fn lifetime(certificate: &X509Ref) -> Option<String> {
+    let now = Asn1Time::days_from_now(0).ok()?;
+    if certificate.not_before() > now {
+        Some(format!(
+            "the certificate is not valid before {}",
+            certificate.not_before()
+        ))
+    } else if certificate.not_after() < now {
+        Some(format!(
+            "the certificate ended at {}",
+            certificate.not_after()
+        ))
+    } else {
+        None
+    }
+}
+
+/// Why the key of `certificate` is too weak, where it is: EC under 256
+/// bits, RSA under 3072, or a kind of key that is neither, nor Ed25519 or
+/// Ed448.
+fn strength(certificate: &X509Ref) -> Option<String> {
+    let key = certificate.public_key().ok()?;
+    let bits = key.bits();
+    match key.id() {
+        Id::EC if bits >= 256 => None,
+        Id::RSA if bits >= 3072 => None,
+        Id::ED25519 | Id::ED448 => None,
+        Id::EC => Some(format!("the certificate's key is EC of {bits} bits")),
+        Id::RSA => Some(format!("the certificate's key is RSA of {bits} bits")),
+        other => Some(format!(
+            "the certificate's key is of a kind not asked for: {other:?}"
+        )),
+    }
+}
+
+/// Why `certificate` is signed weakly, where it is: with SHA-1 or MD5.
+fn signed_weakly(certificate: &X509) -> Option<String> {
+    let signed = certificate.signature_algorithm().object().nid();
+    let digest = signed.signature_algorithms()?.digest;
+    [Nid::SHA1, Nid::MD5].contains(&digest).then(|| {
+        format!(
+            "{} is signed with {}",
+            subject(certificate),
+            signed.long_name().unwrap_or("a weak digest")
+        )
+    })
+}
+
+/// Who `certificate` is for, by its common name.
+fn subject(certificate: &X509Ref) -> String {
+    certificate
+        .subject_name()
+        .entries_by_nid(Nid::COMMONNAME)
+        .next()
+        .and_then(|entry| entry.data().to_string().ok())
+        .map_or_else(
+            || "a certificate".to_owned(),
+            |name| format!("the certificate of {name}"),
+        )
+}
+
+/// Why a page's headers `head` do not say Strict-Transport-Security for a
+/// year at least, where they do not.
+fn strict(head: &str) -> Option<String> {
+    let said = head.lines().skip(1).find_map(|line| {
+        let (header, value) = line.split_once(':')?;
+        header
+            .trim()
+            .eq_ignore_ascii_case("strict-transport-security")
+            .then(|| value.trim().to_owned())
+    });
+    let Some(said) = said else {
+        return Some("the page says no Strict-Transport-Security".to_owned());
+    };
+    let age = said.split(';').find_map(|part| {
+        let (key, value) = part.trim().split_once('=')?;
+        key.trim()
+            .eq_ignore_ascii_case("max-age")
+            .then(|| value.trim().trim_matches('"').parse::<u64>().ok())?
+    });
+    match age {
+        Some(age) if age >= A_YEAR => None,
+        _ => Some(format!(
+            "the page's Strict-Transport-Security is {said:?}, not a year at least"
+        )),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::net::{Ipv4Addr, SocketAddrV4, TcpListener, TcpStream};
+    use std::path::{Path, PathBuf};
+    use std::process::{Child, Command, Stdio};
+    use std::time::Duration;
+
+    use super::{findings, named, strict};
+
+    /// A directory of the test's own, emptied first.
+    fn directory(name: &str) -> PathBuf {
+        let at =
+            std::env::temp_dir().join(format!("atomos-testd-tls-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&at);
+        std::fs::create_dir_all(&at).expect("a directory");
+        at
+    }
+
+    /// A certificate of its own for `names` in `at`, `server.crt` and
+    /// `server.key`, made by `openssl req` with `key` and `more`.
+    fn certificate(at: &Path, key: &[&str], names: &str, more: &[&str]) {
+        let done = Command::new("openssl")
+            .args([
+                "req",
+                "-x509",
+                "-nodes",
+                "-keyout",
+                "server.key",
+                "-out",
+                "server.crt",
+            ])
+            .args(key)
+            .args(["-subj", "/CN=site.test", "-addext"])
+            .arg(format!("subjectAltName={names}"))
+            .args(more)
+            .current_dir(at)
+            .output()
+            .expect("openssl runs");
+        assert!(
+            done.status.success(),
+            "{}",
+            String::from_utf8_lossy(&done.stderr)
+        );
+    }
+
+    /// `openssl s_server` on a port of its own with `server.crt`, answering
+    /// a page, with `more` said to it -- killed when it goes.
+    struct Server(Child, u16);
+
+    impl Server {
+        fn start(at: &Path, more: &[&str]) -> Self {
+            let port = TcpListener::bind(("127.0.0.1", 0))
+                .and_then(|listener| listener.local_addr())
+                .map(|address| address.port())
+                .expect("a port");
+            let child = Command::new("openssl")
+                .args(["s_server", "-accept", &format!("127.0.0.1:{port}")])
+                .args([
+                    "-cert",
+                    "server.crt",
+                    "-key",
+                    "server.key",
+                    "-www",
+                    "-quiet",
+                ])
+                .args(more)
+                .current_dir(at)
+                .stdin(Stdio::null())
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .spawn()
+                .expect("openssl s_server");
+            for _ in 0..100 {
+                if TcpStream::connect(("127.0.0.1", port)).is_ok() {
+                    break;
+                }
+                std::thread::sleep(Duration::from_millis(50));
+            }
+            Self(child, port)
+        }
+
+        fn at(&self) -> SocketAddrV4 {
+            SocketAddrV4::new(Ipv4Addr::LOCALHOST, self.1)
+        }
+    }
+
+    impl Drop for Server {
+        fn drop(&mut self) {
+            let _ = self.0.kill();
+            let _ = self.0.wait();
+        }
+    }
+
+    /// A key of EC's P-256.
+    const EC: [&str; 4] = ["-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:P-256"];
+
+    #[test]
+    fn a_server_of_tls_1_3_alone_with_a_certificate_for_its_name_holds() {
+        let at = directory("holds");
+        certificate(&at, &EC, "DNS:site.test", &["-days", "2"]);
+        // OpenSSL's own server takes ffdhe2048 unless told otherwise.
+        let server = Server::start(&at, &["-tls1_3", "-groups", "X25519:P-256"]);
+        // Its certificate its own root.
+        let root = at.join("server.crt");
+        assert_eq!(
+            findings(server.at(), "site.test", Some(&root), false),
+            Vec::<String>::new()
+        );
+        // Unrooted, the same: what the prober does not hold is not asked.
+        assert_eq!(
+            findings(server.at(), "site.test", None, false),
+            Vec::<String>::new()
+        );
+        // As a page, its headers are asked: s_server says no
+        // Strict-Transport-Security.
+        assert_eq!(
+            findings(server.at(), "site.test", Some(&root), true),
+            ["the page says no Strict-Transport-Security"]
+        );
+        // Asked for another name.
+        let other = findings(server.at(), "other.test", Some(&root), false);
+        assert!(
+            other
+                .iter()
+                .any(|found| found.starts_with("the certificate does not verify: "))
+                && other.contains(&"the certificate is not for other.test".to_owned()),
+            "{other:?}"
+        );
+    }
+
+    #[test]
+    fn a_server_that_takes_what_is_weak_is_found_out_for_each_of_it() {
+        let at = directory("weak");
+        certificate(
+            &at,
+            &["-newkey", "rsa:2048", "-sha1"],
+            "DNS:site.test",
+            &[
+                "-not_before",
+                "20190101000000Z",
+                "-not_after",
+                "20200101000000Z",
+            ],
+        );
+        let server = Server::start(
+            &at,
+            &[
+                "-cipher",
+                "ALL:@SECLEVEL=0",
+                "-ciphersuites",
+                "TLS_AES_128_GCM_SHA256:TLS_AES_128_CCM_8_SHA256",
+                "-groups",
+                "X25519:ffdhe2048",
+            ],
+        );
+        let found = findings(
+            server.at(),
+            "site.test",
+            Some(&at.join("server.crt")),
+            false,
+        );
+        for expected in [
+            "the certificate's key is RSA of 2048 bits",
+            "the certificate of site.test is signed with sha1WithRSAEncryption",
+            "the certificate ended at Jan  1 00:00:00 2020 GMT",
+            "TLS 1.2 is agreed",
+            "the suite TLS_AES_128_CCM_8_SHA256 is agreed",
+            "the group ffdhe2048 is agreed",
+        ] {
+            assert!(
+                found.contains(&expected.to_owned()),
+                "{expected:?} in {found:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_server_that_is_not_there_is_said_to_agree_to_no_tls_1_3() {
+        let port = TcpListener::bind(("127.0.0.1", 0))
+            .and_then(|listener| listener.local_addr())
+            .map(|address| address.port())
+            .expect("a port");
+        let found = findings(
+            SocketAddrV4::new(Ipv4Addr::LOCALHOST, port),
+            "site.test",
+            None,
+            true,
+        );
+        assert_eq!(found.len(), 1, "{found:?}");
+        assert!(found[0].starts_with("TLS 1.3 is not agreed: "), "{found:?}");
+    }
+
+    #[test]
+    fn strict_transport_security_holds_for_a_year_at_least() {
+        let head = |header: &str| format!("HTTP/1.1 200 OK\n{header}\nServer: x");
+        assert_eq!(
+            strict(&head("Strict-Transport-Security: max-age=31536000")),
+            None
+        );
+        assert_eq!(
+            strict(&head(
+                "strict-transport-security: includeSubDomains; max-age=\"63072000\""
+            )),
+            None
+        );
+        for short in [
+            "Strict-Transport-Security: max-age=86400",
+            "Strict-Transport-Security: includeSubDomains",
+            "Strict-Transport-Security: max-age=forever",
+        ] {
+            assert!(
+                strict(&head(short)).is_some_and(|why| why.ends_with("not a year at least")),
+                "{short}"
+            );
+        }
+        assert_eq!(
+            strict(&head("X-Strict-Transport-Security: max-age=31536000")).as_deref(),
+            Some("the page says no Strict-Transport-Security")
+        );
+    }
+
+    #[test]
+    fn a_certificate_names_its_names_and_one_label_under_a_wildcard() {
+        let at = directory("named");
+        certificate(&at, &EC, "DNS:*.Office.test", &["-days", "2"]);
+        let shown = openssl::x509::X509::from_pem(
+            &std::fs::read(at.join("server.crt")).expect("the certificate"),
+        )
+        .expect("a certificate");
+        assert!(named(&shown, "wiki.office.test"));
+        assert!(!named(&shown, "office.test"));
+        assert!(!named(&shown, "a.wiki.office.test"));
+        assert!(!named(&shown, "site.test"));
+    }
+}

@@ -2260,10 +2260,7 @@ fn the_vaulted_machine_as_atomos_test_tests_it(at: &Path) {
     // provider hanging up, after which it dials again at another address
     // its domain and its devices follow -- is disturbed here. A reset and a
     // reboot, each a round more of the prober's audits, are the long tier's
-    // here, the vault copy's and the radio's in a merge (Q-189). And the
-    // site's audit the configuration claims, asked again in every round and
-    // broken: the operator's own audit of the wiki asks the same of
-    // testssl.sh, once.
+    // here, the vault copy's and the radio's in a merge (Q-189).
     let (said, passed) = atomos_test_told(
         &beside,
         at,
@@ -2278,8 +2275,6 @@ fn the_vaulted_machine_as_atomos_test_tests_it(at: &Path) {
             "reset",
             "--leave-out",
             "reboot",
-            "--leave-out",
-            "sites:audited/",
         ],
         &[PASSPHRASE],
     );
@@ -2288,15 +2283,15 @@ fn the_vaulted_machine_as_atomos_test_tests_it(at: &Path) {
     assert!(said.contains("Disturbing passed"), "{said}");
     // The site of the internal CA's, asked by the instance's root from the
     // keys directory beside the configuration (Q-198): trusted as a device
-    // that was given it trusts it, and audited with its chain -- in a merge
-    // by the operator's own audit of it, the claim's left out. The sensor,
+    // that was given it trusts it, and audited with its chain, by the claim
+    // and by the operator's own audit of it (Q-249). The sensor,
     // joined from the internet with its own file. And the domain, kept at
     // the provider the prober stands for with the key the vault holds: the
     // address the PPPoE session brought (Q-135). And the lab, whose camera's
     // key is its own, asked from as the test's own device there (Q-251).
-    left_out(&said, "sites:audited/", &["sites:audited/wiki/from/office"]);
     for claim in [
         "sites:trusted/wiki/from/office",
+        "sites:audited/wiki/from/office",
         "wireguard:joined/vpn/sensor-hall",
         "dyndns:kept",
         "firewall:closed/lab->external",
@@ -4041,36 +4036,26 @@ fn a_machine_runs_its_containers_from_the_images_its_build_baked() {
     );
     // The internal CA's root, which each site is served from.
     atomos_typed(&["vault".as_ref(), "ca".as_ref(), named], &[PASSPHRASE]);
-    // The sites' audits left out (Q-187): half a minute of testssl.sh's each,
-    // in every round after every disturbance, of the TLS Caddy serves every
-    // site with -- which the vaulted machine's test audits as its operator's
-    // own test, and the long tier in every round.
-    // And the microcode's claims, which the machine answers itself and every
-    // other test asks: left out of what its own daemon asks too.
+    // The microcode's claims, which the machine answers itself and every
+    // other test asks: left out of what its own daemon asks.
     let (said, passed) = atomos_test_told(
         &configuration,
         &at,
-        &[
-            "--yes",
-            "--break",
-            "--leave-out",
-            "sites:audited/",
-            "--leave-out",
-            "base:microcode/",
-        ],
+        &["--yes", "--break", "--leave-out", "base:microcode/"],
         &[PASSPHRASE],
     );
     assert!(passed, "the claims did not all hold:\n{said}");
     assert!(said.contains("Breaking passed"), "{said}");
     assert!(said.contains("Disturbing passed"), "{said}");
-    left_out(
-        &said,
-        "sites:audited/",
-        &[
-            "sites:audited/whoami/from/office",
-            "sites:audited/wiki/from/office",
-        ],
-    );
+    for claim in [
+        "sites:audited/whoami/from/office",
+        "sites:audited/wiki/from/office",
+    ] {
+        assert!(
+            said.contains(&format!("\u{2713} {claim} [")),
+            "{claim} did not hold:\n{said}"
+        );
+    }
     left_out(
         &said,
         "base:microcode/",

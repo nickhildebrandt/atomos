@@ -942,37 +942,6 @@ const THE_MACHINES_OWN: &[(&str, &str)] = &[("/etc/ssh", "ssh_host_")];
 /// directory is what is excused, and everything under it.
 const KEPT_BY_CADDY: &str = "/var/lib/caddy/caddy";
 
-/// Files a Debian package ships that hold keys nobody keeps secret (Q-249),
-/// as the build's audit lists them -- the path and the package, held equal by
-/// a test -- excused where dpkg says the file is as the package shipped it.
-const PUBLISHED_KEYS: &[(&str, &str)] = &[("etc/testssl/tls_data.txt", "testssl.sh")];
-
-/// Whether `path` under `root` is a file of [`PUBLISHED_KEYS`] as its package
-/// shipped it: the package installed, as dpkg's database says, and dpkg,
-/// asked to verify it against its own record, naming no change to the file --
-/// it names one changed and says nothing of one that is not.
-fn published_as_shipped(root: &Path, path: &Path) -> bool {
-    let within = format!("--root={}", root.display());
-    PUBLISHED_KEYS.iter().any(|(published, package)| {
-        path == root.join(published)
-            && output_of(&[
-                "dpkg-query",
-                &within,
-                "--show",
-                "--showformat=${db:Status-Status}",
-                package,
-            ])
-            .is_ok_and(|ran| ran.worked && ran.printed == "installed")
-            && output_of(&["dpkg", &within, "--verify", package]).is_ok_and(|ran| {
-                ran.worked
-                    && !ran
-                        .said
-                        .lines()
-                        .any(|line| line.trim_end().ends_with(&format!(" /{published}")))
-            })
-    })
-}
-
 /// Whether this is a file the machine is supposed to have made for itself:
 /// in that directory of the tree being asked about, not in one of the same
 /// name further down -- a root filesystem kept inside this one has an
@@ -1027,9 +996,7 @@ fn private_key_under(root: &Path) -> Result<Option<String>, String> {
             {
                 continue;
             }
-            if holds_a_private_key(&path).map_err(|error| unreadable(&path, error))?
-                && !published_as_shipped(root, &path)
-            {
+            if holds_a_private_key(&path).map_err(|error| unreadable(&path, error))? {
                 return Ok(Some(path.to_string_lossy().into_owned()));
             }
         }
@@ -1556,64 +1523,6 @@ mod tests {
             super::KEPT_BY_CADDY,
             format!("{}/caddy", atomos_config::schema::sites::DIRECTORY)
         );
-    }
-
-    #[test]
-    fn a_key_its_package_publishes_is_excused_while_dpkg_says_it_is_as_shipped() {
-        // Q-249: testssl.sh's client key shares, a configuration file whose
-        // MD5 sum dpkg keeps in its status file; dpkg run on a tree of the
-        // test's own, as it runs on the machine's.
-        let scratch = directory("published-key");
-        let root = scratch.directory.clone();
-        let dpkg = root.join("var/lib/dpkg");
-        for made in [
-            dpkg.join("info"),
-            dpkg.join("updates"),
-            root.join("etc/testssl"),
-        ] {
-            std::fs::create_dir_all(made).expect("a writable temporary directory");
-        }
-        let published = "-----BEGIN EC PRIVATE KEY-----\npublished\n";
-        let file = root.join("etc/testssl/tls_data.txt");
-        std::fs::write(&file, published).expect("a writable file");
-        let sum = super::output_of(&["md5sum", &file.to_string_lossy()])
-            .expect("md5sum runs")
-            .printed
-            .split_whitespace()
-            .next()
-            .expect("a sum")
-            .to_owned();
-        std::fs::write(dpkg.join("available"), "").expect("a writable file");
-        std::fs::write(
-            dpkg.join("info/testssl.sh.list"),
-            "/.\n/etc\n/etc/testssl\n/etc/testssl/tls_data.txt\n",
-        )
-        .expect("a writable file");
-        let status = |state: &str| {
-            std::fs::write(
-                dpkg.join("status"),
-                format!(
-                    "Package: testssl.sh\nStatus: {state}\nVersion: 3.2.1\nArchitecture: all\n\
-                     Maintainer: x <x@example.com>\nConffiles:\n /etc/testssl/tls_data.txt \
-                     {sum}\nDescription: d\n\n"
-                ),
-            )
-            .expect("a writable file");
-        };
-        status("install ok installed");
-        assert_eq!(super::private_key_under(&root), Ok(None));
-        // Changed, it is a key somebody wrote.
-        std::fs::write(&file, "-----BEGIN EC PRIVATE KEY-----\nchanged\n")
-            .expect("a writable file");
-        let found = super::private_key_under(&root).expect("readable");
-        assert!(found.is_some_and(|found| found.ends_with("tls_data.txt")));
-        // As shipped, and the package gone: nobody vouches for it.
-        std::fs::write(&file, published).expect("a writable file");
-        status("deinstall ok config-files");
-        let found = super::private_key_under(&root).expect("readable");
-        assert!(found.is_some_and(|found| found.ends_with("tls_data.txt")));
-        // The list is the build's.
-        assert_eq!(super::PUBLISHED_KEYS, atomos_engine::audit::PUBLISHED_KEYS);
     }
 
     #[test]

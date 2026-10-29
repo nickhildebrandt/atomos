@@ -22,13 +22,6 @@
 //! notices when one of them was not kept — including by a package that ships an
 //! example key, or by a `files:` copy that was never meant to be in a build.
 //!
-//! One kind of key is nobody's secret: a key a program needs to work and its
-//! authors publish with it, the same everywhere by design. Such a file is
-//! named in [`PUBLISHED_KEYS`], with its package and why, and passes only
-//! while dpkg's own record of that package says it is as it shipped: a byte
-//! changed, or the same words written anywhere else, and it is refused like
-//! any other.
-//!
 //! **A machine's identity.** `/etc/machine-id` is emptied after every package
 //! run, because a maintainer script that ran `systemd-machine-id-setup` made one
 //! for a sandbox — and D-Bus keeps the same thing in a second file that no
@@ -70,7 +63,6 @@
 
 use atomos_modulekit::Rootfs;
 use atomos_modulekit::rootfs::Content;
-use openssl::hash::MessageDigest;
 
 /// What the beginning of a private key looks like, whoever wrote it.
 ///
@@ -111,15 +103,6 @@ fn holds_a_private_key(contents: &[u8]) -> bool {
         line.starts_with(b"-----BEGIN ") && line.ends_with(PRIVATE_KEY.as_bytes())
     })
 }
-
-/// Files a Debian package ships that hold keys nobody keeps secret (Q-249):
-/// the path, as the image keys it, and the package that ships it.
-pub const PUBLISHED_KEYS: &[(&str, &str)] = &[
-    // The client key shares testssl.sh makes its own handshakes with --
-    // what it needs to audit a server without OpenSSL in between -- published
-    // with its source. The prober carries it (W5).
-    ("etc/testssl/tls_data.txt", "testssl.sh"),
-];
 
 /// Where a machine writes down who it is.
 ///
@@ -288,14 +271,11 @@ pub fn fit_to_ship(image: &Rootfs) -> Result<(), Carries> {
 /// costs and each is a question of its own; the files in order, so that which
 /// one is named does not depend on which core got there first.
 fn first_holding_a_private_key(image: &Rootfs) -> Option<&String> {
-    let published = as_shipped(image);
     let files: Vec<(&String, &[u8])> = image
         .entries()
         .iter()
         .filter_map(|(path, entry)| match &entry.content {
-            Content::File(contents) if !published.contains(&path.as_str()) => {
-                Some((path, contents.as_slice()))
-            }
+            Content::File(contents) => Some((path, contents.as_slice())),
             _ => None,
         })
         .collect();
@@ -322,54 +302,6 @@ fn first_holding_a_private_key(image: &Rootfs) -> Option<&String> {
                 .unwrap_or_else(|panic| std::panic::resume_unwind(panic))
         })
     })
-}
-
-/// The files of [`PUBLISHED_KEYS`] that are as their package shipped them:
-/// the package installed, and the file's MD5 sum the one dpkg recorded for it
-/// -- a configuration file's in its status file, any other's beside the
-/// package's list of files. MD5 because it is what dpkg records; what it
-/// guards against is a mistake, not the configuration's own author.
-fn as_shipped(image: &Rootfs) -> Vec<&'static str> {
-    let status = image
-        .read(INSTALLED)
-        .map(|status| String::from_utf8_lossy(status).into_owned())
-        .unwrap_or_default();
-    PUBLISHED_KEYS
-        .iter()
-        .filter(|(path, package)| {
-            let Some(sum) = image
-                .read(&format!("/{path}"))
-                .and_then(|contents| openssl::hash::hash(MessageDigest::md5(), contents).ok())
-                .map(|sum| crate::manifest::hex(&sum))
-            else {
-                return false;
-            };
-            let installed = status.split("\n\n").find(|paragraph| {
-                Package::all(paragraph)
-                    .pop()
-                    .is_some_and(|found| found.name() == *package && found.installed())
-            });
-            let Some(paragraph) = installed else {
-                return false;
-            };
-            // ` /etc/testssl/tls_data.txt 91c0...`, a line of `Conffiles:`.
-            let conffile = paragraph.lines().any(|line| {
-                let mut words = line.split_whitespace();
-                words.next() == Some(&format!("/{path}")) && words.next() == Some(&sum)
-            });
-            // `91c0...  usr/share/...`, a line of the package's sums.
-            let listed = image
-                .read(&format!("/var/lib/dpkg/info/{package}.md5sums"))
-                .is_some_and(|sums| {
-                    String::from_utf8_lossy(sums).lines().any(|line| {
-                        let mut words = line.split_whitespace();
-                        words.next() == Some(&sum) && words.next() == Some(path)
-                    })
-                });
-            conffile || listed
-        })
-        .map(|(path, _)| *path)
-        .collect()
 }
 
 /// Where systemd reads the units written for this machine, and where the units

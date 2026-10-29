@@ -358,14 +358,10 @@ about its beginning alone, because a library that reads keys carries the same
 words as a constant. It does not look for a secret somebody is hiding — it
 guards against one somebody forgot.
 
-One kind of key is nobody's secret: one a program needs to work and its
-authors publish with it, the same everywhere by design — testssl.sh's client
-key shares, which the [prober](../planning/the-prober.md) carries (Q-249). Such
-a file is named in the audit's list with its package and why, and passes only
-while dpkg's own record of the package says it is as it shipped — its MD5 sum,
-in the status file for a configuration file and beside the package's list of
-files for any other. A byte changed, the package gone, or the same words
-anywhere else, and it is refused like any other.
+There is no exception: a key a package publishes, the same everywhere by
+design, is refused like any other. The one such file an image carried --
+testssl.sh's client key shares, in the prober -- went with testssl.sh, which
+the test daemon's own TLS checker replaced (Q-249).
 
 The running machine is asked the same question, by the
 [assertion daemon](../boot/testd.md), with the same list — dpkg asked on the

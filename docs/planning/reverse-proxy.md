@@ -44,9 +44,9 @@ machine, and the keyring issues the intermediates from it at every boot.
    the internet can reach it (Q-200). The machine's own resolver answers the
    name on every network it serves. Claims: the chain each name is served with
    ends at the root, TLS below 1.3 is refused, the redirect, the headers, the
-   service's own port closed — and from outside, by the prober, `testssl.sh`
-   against every name it can reach. *Built, `testssl.sh` among it (the claim
-   `sites:audited`), but for the warning where the internet reaches a
+   service's own port closed — and from outside, by the prober, a TLS audit
+   against every name it can reach. *Built, the audit among it (the claim
+   `sites:audited`, the daemon's own checker since Q-249), but for the warning where the internet reaches a
    `proxied: false` port, which no configuration can say yet
    ([`caddy`](../modules/caddy.md)). The firewall's
    limits per client are what stands before Caddy; size limits on a request

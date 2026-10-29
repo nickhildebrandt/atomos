@@ -316,7 +316,7 @@ interface in the same crate as a file format is a crate nobody can test.
 | `atomos-output` | How every tool shows what it does: the route, its steps, the log and the summary (§6b) |
 | `atomos-tui` | Everything a tool asks a person: a secret, a confirmation, and the installer's screens (§6b) |
 | `atomos-pppoe` | The provider a machine under test dials: PPPoE, PPP and the IP beyond it, run on the host by `atomos test` and the acceptance tests (Q-157) |
-| `atomos-https` | One HTTPS client on OpenSSL, with the machine's own trust store and no list of roots compiled in (Q-237): what `atomos-oci` and `atomos-dyndns` ask over |
+| `atomos-https` | One HTTPS client on OpenSSL, with the machine's own trust store and no list of roots compiled in (Q-237): what `atomos-oci` and `atomos-dyndns` ask over; and the handshake the test daemon's TLS checker offers on its own terms (Q-249) |
 
 Dependency direction is a rule the pipeline enforces, not an intention:
 
@@ -346,8 +346,8 @@ Dependency direction is a rule the pipeline enforces, not an intention:
   could reach anything through it would reach it through every template.
 - `atomos-https` depends on nothing of this project, and on `openssl` and
   `ureq` alone. Both sides ask over it -- `atomos-oci` on the build machine,
-  `atomos-dyndns` on the machine built -- so it carries nothing either side
-  could not.
+  `atomos-dyndns` on the machine built, and `atomos-testd`'s TLS checker its
+  handshake (Q-249) -- so it carries nothing either side could not.
 - `atomos-pppoe` depends on nothing of this project. It is the world outside an
   image, simulated (§7): a test stands it in front of a network the image
   dials, and nothing it does reaches into what it tests.

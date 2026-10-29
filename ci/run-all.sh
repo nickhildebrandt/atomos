@@ -527,7 +527,9 @@ check_dependency_direction() {
         "atomos-image:"
         "atomos-testkit: atomos-config atomos-image atomos-init"
         "atomos-init:"
-        "atomos-testd:"
+        # The TLS checker's handshake (Q-249): the basics in the HTTPS client,
+        # the judging in the daemon.
+        "atomos-testd: atomos-https"
         "atomos-vault:"
         # The keyring holds the open vault (Q-115): the vault's own reader, and
         # nothing from the build side.
