@@ -520,7 +520,7 @@ machine runs.
   `ssh.users: [{ name: root, keys: generate }]`, the key the build makes it,
   `PermitRootLogin prohibit-password`, and the warning
   [`root-over-ssh`](../warnings/root-over-ssh.md) ([`ssh`](../modules/ssh.md));
-  how root's key is declared asks Q-250.
+  root's own public key beside it or in its place since Q-250.
 - **A WireGuard peer is a device or a site** (Q-183), never a person's laptop:
   the examples and fixtures become a sensor, a branch office, a camera.
 

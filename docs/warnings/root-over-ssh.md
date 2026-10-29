@@ -6,10 +6,11 @@ machine](README.md#settings-that-weaken-the-machine).
 
 ## What it says
 
-The `ssh` block names `root` among its users, which lets root in by the key
-the build makes it -- `keys: [generate]`, the private half kept in the keys
-directory beside the configuration, never in the image (Q-178). Said once,
-naming the line.
+The `ssh` block names `root` among its users, which lets root in by its keys
+(Q-178, Q-250): the one the build makes it -- `keys: [generate]`, the private
+half kept in the keys directory beside the configuration, never in the image
+-- or a public key of the operator's own, written there as anybody's is, or
+both. Said once, naming the line and which of them it is.
 
 ## Why it warns
 

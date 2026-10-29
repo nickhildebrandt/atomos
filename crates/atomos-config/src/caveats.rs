@@ -230,13 +230,21 @@ fn root_over_ssh(config: &Config) -> Option<Warning> {
         .value
         .iter()
         .find(|granted| granted.name.value == "root")?;
+    // By the key the build made it, by the operator's own, or by both (Q-250).
+    let by = match (root.generates(), root.declared().count()) {
+        (true, 0) => "the key the build made for it".to_owned(),
+        (false, 1) => "the key written for it".to_owned(),
+        (false, keys) => format!("the {keys} keys written for it"),
+        (true, 1) => "the key the build made for it and the one written for it".to_owned(),
+        (true, keys) => format!("the key the build made for it and the {keys} written for it"),
+    };
     Some(
         Warning::new(
             &warnings::ROOT_OVER_SSH,
             format!(
-                "root may log in over SSH (ssh.users, line {}), by the key the build made for it: \
-             whoever holds that key holds the whole machine, with no account of a person's in \
-             the journal for what was done -- an account of one's own and sudo say who it was",
+                "root may log in over SSH (ssh.users, line {}), by {by}: whoever holds such a \
+                 key holds the whole machine, with no account of a person's in the journal for \
+                 what was done -- an account of one's own and sudo say who it was",
                 root.name.defined.line()
             ),
         )
@@ -456,6 +464,23 @@ mod tests {
         );
         let none = super::derive(&rooted(""));
         assert!(none.is_empty(), "{none:?}");
+        // Q-250: by the key the build made it, by the operator's own, or by
+        // both -- each said as it is.
+        let own = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyDoNotUse root@desk";
+        for (keys, by) in [
+            ("[generate]", "by the key the build made for it:"),
+            (
+                &format!("[\"{own}\"]") as &str,
+                "by the key written for it:",
+            ),
+            (
+                &format!("[generate, \"{own}\"]"),
+                "by the key the build made for it and the one written for it:",
+            ),
+        ] {
+            let said = super::derive(&rooted(&format!("    - name: root\n      keys: {keys}\n")));
+            assert!(said[0].text.contains(by), "{keys}: {}", said[0].text);
+        }
     }
 
     #[test]

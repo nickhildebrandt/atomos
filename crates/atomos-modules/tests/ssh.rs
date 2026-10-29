@@ -469,6 +469,55 @@ fn root_logs_in_by_the_key_the_build_made_it_and_only_where_the_block_names_it()
 }
 
 #[test]
+fn root_logs_in_by_a_key_of_the_operator_s_own_or_by_both() {
+    // Q-250: a public key written for root, as for anybody, beside the one
+    // the build makes it or in its place -- in root's own home, root's alone.
+    let own = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIB+theOperatorsOwnKeyWellFormed ops@desk";
+    let made = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIB+madeUpForRootWellFormedToo root@gw";
+    let registry = atomos_modules::registry().expect("it registers");
+    for (keys, expected) in [
+        (format!("[\"{own}\"]"), vec![own]),
+        (format!("[\"{own}\", generate]"), vec![own, made]),
+    ] {
+        let source = rooted().replace(
+            "    - name: root\n      keys: [generate]\n",
+            &format!("    - name: root\n      keys: {keys}\n"),
+        );
+        let config = parse("gw.yaml", &source).expect("the fixture parses");
+        let material = Generated::of([
+            (
+                "ssh-nick".to_owned(),
+                "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIB+madeUpButWellFormedEnough nick@gw"
+                    .to_owned(),
+            ),
+            ("ssh-root".to_owned(), made.to_owned()),
+        ]);
+        let plan =
+            plan::derive(&config, &registry, &Auxiliary::generating(material)).expect("a plan");
+        let mut image = base::image();
+        run::run(
+            &plan,
+            &registry,
+            &mut image,
+            &Sources::new("/nonexistent"),
+            &Packaging::default(),
+            &Cache::none(),
+        )
+        .unwrap_or_else(|error| panic!("{error}"));
+        assert_eq!(
+            text(&image, "/root/.ssh/authorized_keys")
+                .lines()
+                .collect::<Vec<_>>(),
+            expected,
+            "{keys}"
+        );
+        let written = image.entry("/root/.ssh/authorized_keys").expect("there");
+        assert_eq!((written.mode, written.owner), (0o600, Owner::ROOT));
+        assert!(text(&image, CONFIGURATION).contains("PermitRootLogin prohibit-password\n"));
+    }
+}
+
+#[test]
 fn a_generated_key_changes_the_step_it_is_in() {
     // Why the public half travels through the step rather than being read at
     // run time: two different keys have to be two different cache keys, or the
