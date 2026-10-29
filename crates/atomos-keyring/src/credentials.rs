@@ -13,8 +13,16 @@
 //!
 //! `give` a unit a credential -- by the name its `LoadCredential=` asks for
 //! it -- from an entry; `keep` an entry a unit hands the keyring, in the
-//! machine's runtime vault. Names only, never a secret. Nothing not in the
-//! table is given or kept, whoever asks.
+//! machine's runtime vault; `issue` a unit a server's certificate and its
+//! key, as two credentials, for the names after them, apart by commas
+//! (Q-263):
+//!
+//! ```text
+//! issue\tchrony.service\tnts.pem\tnts.key\tgw.office.example.com,gw.lan.office.example.com
+//! ```
+//!
+//! Names only, never a secret. Nothing not in the table is given or kept,
+//! whoever asks.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -29,7 +37,21 @@ pub struct Table {
     gives: BTreeMap<(String, String), String>,
     /// The entries each unit may keep.
     keeps: BTreeSet<(String, String)>,
+    /// The servers' certificates to issue: the entry each is given as, by
+    /// the unit and the credential its certificate is -- and the names it
+    /// is for.
+    issues: BTreeMap<String, Vec<String>>,
 }
+
+/// The entry a certificate the keyring issues for `unit` is given as, under
+/// `credential`: a name with a slash in it, which no vault's entry can have.
+#[must_use]
+pub fn issued_as(unit: &str, credential: &str) -> String {
+    format!("{ISSUED}{unit}/{credential}")
+}
+
+/// What the entries the keyring issues a server's certificate as begin with.
+pub const ISSUED: &str = "issued/";
 
 /// A line of a table that is not one.
 #[derive(Debug, thiserror::Error)]
@@ -71,12 +93,24 @@ impl Table {
     /// Whether the table gives or keeps nothing.
     #[must_use]
     pub fn is_empty(&self) -> bool {
-        self.gives.is_empty() && self.keeps.is_empty()
+        self.gives.is_empty() && self.keeps.is_empty() && self.issues.is_empty()
     }
 
     /// Every entry the table gives a unit.
     pub fn entries_given(&self) -> impl Iterator<Item = &str> {
         self.gives.values().map(String::as_str)
+    }
+
+    /// Each server's certificate to issue: the entries its certificate and
+    /// its key are given as, and the names it is for.
+    pub fn servers(&self) -> impl Iterator<Item = (&str, String, &[String])> {
+        self.issues.iter().map(|(certificate, names)| {
+            (
+                certificate.as_str(),
+                format!("{certificate}{KEY}"),
+                names.as_slice(),
+            )
+        })
     }
 
     /// Adds the lines of one file, `file` its name for what it says.
@@ -111,6 +145,28 @@ impl Table {
                         )));
                     }
                 }
+                ["issue", unit, certificate, key, names] => {
+                    unit_name(unit).map_err(malformed)?;
+                    credential_name(certificate).map_err(malformed)?;
+                    credential_name(key).map_err(malformed)?;
+                    let names: Vec<String> = names.split(',').map(str::to_owned).collect();
+                    if let Some(bad) = names.iter().find(|name| !server_name(name)) {
+                        return Err(malformed(format!("{bad:?} is no server's name")));
+                    }
+                    let entry = issued_as(unit, certificate);
+                    for (credential, entry) in [
+                        (*certificate, entry.clone()),
+                        (*key, format!("{entry}{KEY}")),
+                    ] {
+                        let given = ((*unit).to_owned(), credential.to_owned());
+                        if self.gives.insert(given, entry).is_some() {
+                            return Err(malformed(format!(
+                                "{unit}'s credential {credential} is given twice"
+                            )));
+                        }
+                    }
+                    self.issues.insert(entry, names);
+                }
                 ["keep", unit, entry] => {
                     unit_name(unit).map_err(malformed)?;
                     atomos_vault::usable_name(entry)
@@ -119,8 +175,9 @@ impl Table {
                 }
                 _ => {
                     return Err(malformed(
-                        "a line is `give`, a unit, a credential and an entry, or `keep`, a \
-                         unit and an entry, apart by tabs"
+                        "a line is `give`, a unit, a credential and an entry, `keep`, a unit \
+                         and an entry, or `issue`, a unit, two credentials and names, apart by \
+                         tabs"
                             .to_owned(),
                     ));
                 }
@@ -128,6 +185,26 @@ impl Table {
         }
         Ok(())
     }
+}
+
+/// What the entry a server's key is given as ends with, after its
+/// certificate's.
+const KEY: &str = "/key";
+
+/// Whether `name` is a server's name a certificate can be for: labels of
+/// letters, digits and hyphens, apart by dots.
+fn server_name(name: &str) -> bool {
+    !name.is_empty()
+        && name.len() <= 253
+        && name.split('.').all(|label| {
+            !label.is_empty()
+                && label.len() <= 63
+                && !label.starts_with('-')
+                && !label.ends_with('-')
+                && label
+                    .bytes()
+                    .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-')
+        })
 }
 
 /// Whether `name` is a unit's name as systemd gives it: its letters, digits
@@ -193,6 +270,57 @@ mod tests {
             table.entries_given().collect::<Vec<_>>(),
             ["ssh_host_ed25519_key"]
         );
+    }
+
+    #[test]
+    fn a_table_says_which_server_s_certificate_a_unit_is_issued() {
+        let mut table = Table::default();
+        table
+            .read(
+                "chrony",
+                "issue\tchrony.service\tnts.pem\tnts.key\tgw.office.example.com,gw.lan.office.example.com\n",
+            )
+            .expect("a table");
+        let certificate = table.given("chrony.service", "nts.pem").expect("given");
+        let key = table.given("chrony.service", "nts.key").expect("given");
+        assert!(certificate.starts_with(super::ISSUED), "{certificate}");
+        assert_eq!(key, format!("{certificate}/key"));
+        let servers: Vec<(String, String, Vec<String>)> = table
+            .servers()
+            .map(|(certificate, key, names)| (certificate.to_owned(), key, names.to_vec()))
+            .collect();
+        assert_eq!(
+            servers,
+            [(
+                certificate.to_owned(),
+                key.to_owned(),
+                vec![
+                    "gw.office.example.com".to_owned(),
+                    "gw.lan.office.example.com".to_owned()
+                ]
+            )]
+        );
+        for (line, why) in [
+            (
+                "issue\tchrony.service\tnts.pem\tnts.key\tgw..example.com\n",
+                "no server's name",
+            ),
+            (
+                "issue\tchrony.service\tnts.pem\tnts.key\t-gw.example.com\n",
+                "no server's name",
+            ),
+            (
+                "issue\tchrony.service\tnts.pem\tnts.pem\tgw.example.com\n",
+                "given twice",
+            ),
+            (
+                "issue\tchrony\tnts.pem\tnts.key\tgw.example.com\n",
+                "no unit's name",
+            ),
+        ] {
+            let refused = Table::default().read("t", line).expect_err("refused");
+            assert!(refused.to_string().contains(why), "{line}: {refused}");
+        }
     }
 
     #[test]

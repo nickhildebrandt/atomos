@@ -21,7 +21,7 @@
 //! is authenticated. Over plain NTP, which the configuration has to say, only
 //! that it follows one.
 
-use super::{Breaker, Check, Expectation, Level, Origin};
+use super::{Breaker, CertFrom, Check, Expectation, Level, Origin};
 use crate::schema::networks::parse_cidr;
 use crate::schema::{Config, Role};
 
@@ -97,8 +97,56 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         .into_iter()
         .chain([authenticated(config), dated(config)])
         .chain(synchronised(config))
+        .chain(over_nts(config))
         .chain(served)
         .collect()
+}
+
+/// Where this machine serves NTS (Q-263): on each network it runs, the port
+/// its keys are agreed on serves a certificate for its name there that the
+/// instance's root vouches for -- asked from that network, as a client there
+/// asks -- and chrony is told to serve with what the keyring issues it.
+fn over_nts(config: &Config) -> Vec<Expectation> {
+    use crate::schema::time::{NTS_KE, served_name, served_names};
+    if served_names(config).is_none() {
+        return Vec::new();
+    }
+    let runs: Vec<&crate::schema::Network> = config
+        .hosts_networks()
+        .filter(|network| network.role.value == Role::Provider)
+        .collect();
+    let mut out: Vec<Expectation> = runs
+        .iter()
+        .filter_map(|network| {
+            let name = served_name(config, network)?;
+            Some(Expectation {
+                breaker: Breaker::OfItsKind,
+                id: format!("time:nts/{}", network.name.value),
+                level: Level::Four,
+                origin: Origin::declared("networks.role", network.role.defined.line()),
+                check: Check::Certified(CertFrom {
+                    network: network.name.value.clone(),
+                    on: network.name.value.clone(),
+                    name,
+                    port: NTS_KE,
+                    answered: true,
+                }),
+            })
+        })
+        .collect();
+    if let Some(first) = runs.first() {
+        out.push(Expectation {
+            breaker: Breaker::OfItsKind,
+            id: "time:nts_given".to_owned(),
+            level: Level::One,
+            origin: Origin::declared("networks.role", first.role.defined.line()),
+            check: Check::FileContains {
+                path: "/etc/chrony/chrony.conf".to_owned(),
+                needle: "\nntsservercert /run/credentials/chrony.service/nts.pem\n".to_owned(),
+            },
+        });
+    }
+    out
 }
 
 /// The time servers this machine keeps time from, where it has a way to

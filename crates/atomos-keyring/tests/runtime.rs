@@ -373,6 +373,81 @@ fn a_unit_the_table_names_is_given_the_intermediate_issued_at_start() {
 }
 
 #[test]
+fn a_unit_the_table_names_is_given_a_server_s_certificate_for_its_names() {
+    // Q-263: chrony's, to serve NTS with -- issued at every start from the
+    // intermediate issued with it, for the names the table says, and its key
+    // the certificate's.
+    use atomos_vault::authority::{ENTRY, Root};
+
+    let mut vault = a_vault();
+    let root =
+        Root::made("gw", "office.example.com", std::time::SystemTime::now()).expect("a root");
+    vault
+        .put(ENTRY, &root.entry().expect("written"))
+        .expect("put");
+    let mut table = Table::default();
+    table
+        .read(
+            "chrony",
+            "issue\tchrony.service\tnts.pem\tnts.key\tgw.office.example.com,gw.lan.office.example.com\n",
+        )
+        .expect("a table");
+    let issued = issue::issued(&table, &vault, std::time::SystemTime::now()).expect("issued");
+
+    let at = directory("server");
+    let socket = at.join("give");
+    let listener = UnixListener::bind(&socket).expect("bound");
+    let vault = Arc::new(vault);
+    let giver = Giver {
+        table,
+        vault: Arc::clone(&vault),
+        kept: Arc::new(Mutex::new(
+            Kept::open(
+                Place::Memory,
+                vault.runtime_key().expect("a key"),
+                &vault,
+                None,
+            )
+            .expect("a runtime vault"),
+        )),
+        issued: Arc::new(RwLock::new(issued)),
+        user: rustix::process::getuid().as_raw(),
+        unit_of: |_| Some("chrony.service".to_owned()),
+    };
+    std::thread::spawn(move || give::serve(&listener, &giver));
+    let chrony_has = |credential: &str| {
+        String::from_utf8(asked_as_systemd(&socket, "chrony.service", credential)).expect("text")
+    };
+    let (chain, key_pem) = (chrony_has("nts.pem"), chrony_has("nts.key"));
+    let certificates = openssl::x509::X509::stack_from_pem(chain.as_bytes()).expect("a chain");
+    assert_eq!(
+        certificates.len(),
+        2,
+        "the server's, and the intermediate: {chain}"
+    );
+    let (server, intermediate) = (&certificates[0], &certificates[1]);
+    assert!(
+        server
+            .verify(&intermediate.public_key().expect("its key"))
+            .expect("checked"),
+        "signed by the intermediate"
+    );
+    let named: Vec<String> = server
+        .subject_alt_names()
+        .expect("names")
+        .iter()
+        .filter_map(|name| name.dnsname().map(str::to_owned))
+        .collect();
+    assert_eq!(
+        named,
+        ["gw.office.example.com", "gw.lan.office.example.com"]
+    );
+    let key = openssl::pkey::PKey::private_key_from_pem(key_pem.as_bytes()).expect("a key");
+    assert!(server.public_key().expect("its key").public_eq(&key));
+    let _ = std::fs::remove_dir_all(at);
+}
+
+#[test]
 fn nothing_is_issued_for_nobody_and_nothing_from_no_root() {
     use atomos_vault::authority::SERVERS_KEY;
 

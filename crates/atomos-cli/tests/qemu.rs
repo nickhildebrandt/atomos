@@ -3140,6 +3140,12 @@ fn a_prober_asks_a_gateway_what_only_its_networks_can_answer() {
             ("wires", &wires_file),
             ("zone", &zone_file),
             ("clock", &clock_file),
+            // The instance's root, as `atomos test` hands it from the keys
+            // directory: what the clock's NTS is served by (Q-263).
+            (
+                "authority",
+                &gateway_at.join("atomos.project.keys").join("ca-root.crt"),
+            ),
         ],
     );
     let standing = prober.until(&["TESTD probing"], Duration::from_mins(5));

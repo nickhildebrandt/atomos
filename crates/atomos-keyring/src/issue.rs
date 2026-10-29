@@ -57,10 +57,11 @@ impl Issued {
 /// The CA's names, as a table gives them.
 const NAMES: [&str; 3] = [ROOT_CERTIFICATE, SERVERS_CERTIFICATE, SERVERS_KEY];
 
-/// Whether `name` is one the keyring issues rather than finds in a vault.
+/// Whether `name` is one the keyring issues rather than finds in a vault: the
+/// CA's, and each server's certificate a table asks for (Q-263).
 #[must_use]
 pub fn issues(name: &str) -> bool {
-    NAMES.contains(&name)
+    NAMES.contains(&name) || name.starts_with(crate::credentials::ISSUED)
 }
 
 /// What `table` asks the keyring to issue, issued from the root in `vault`,
@@ -83,15 +84,26 @@ pub fn issued(table: &Table, vault: &Vault, now: SystemTime) -> Result<Issued, S
     let root = Root::read(entry.expose_secret()).map_err(|error| error.to_string())?;
     let servers = root.servers(now).map_err(|error| error.to_string())?;
     let bytes = |text: &str| SecretBox::new(Box::new(text.as_bytes().to_vec()));
+    let mut given = BTreeMap::from([
+        (
+            ROOT_CERTIFICATE.to_owned(),
+            bytes(&root.certificate().map_err(|error| error.to_string())?),
+        ),
+        (SERVERS_CERTIFICATE.to_owned(), bytes(servers.certificate())),
+        (SERVERS_KEY.to_owned(), bytes(servers.key().expose_secret())),
+    ]);
+    // Each server's certificate, from the intermediate issued just now, for
+    // as long as it lasts.
+    for (certificate, key, names) in table.servers() {
+        let names: Vec<&str> = names.iter().map(String::as_str).collect();
+        let server = servers
+            .server(&names, now)
+            .map_err(|error| error.to_string())?;
+        given.insert(certificate.to_owned(), bytes(server.certificate()));
+        given.insert(key, bytes(server.key().expose_secret()));
+    }
     Ok(Issued {
-        given: BTreeMap::from([
-            (
-                ROOT_CERTIFICATE.to_owned(),
-                bytes(&root.certificate().map_err(|error| error.to_string())?),
-            ),
-            (SERVERS_CERTIFICATE.to_owned(), bytes(servers.certificate())),
-            (SERVERS_KEY.to_owned(), bytes(servers.key().expose_secret())),
-        ]),
+        given,
         ends: Some(Ends {
             intermediate: servers.ends(),
             root: root.ends().map_err(|error| error.to_string())?,

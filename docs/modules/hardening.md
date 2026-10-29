@@ -321,6 +321,8 @@ networks:
     address: dhcp
 dns:
   upstream: [9.9.9.9, 149.112.112.112]
+vault:
+  unlock: passphrase
 ```
 
 ## See also

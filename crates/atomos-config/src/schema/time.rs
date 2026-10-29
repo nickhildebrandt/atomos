@@ -39,6 +39,57 @@ pub const SERVERS: [&str; 4] = [
     "sth2.nts.netnod.se",
 ];
 
+/// The port a client asks this machine's NTS keys on (RFC 8915's NTS-KE),
+/// where it serves NTS.
+pub const NTS_KE: u16 = 4460;
+
+/// The names this machine serves NTS under (Q-263), where it runs a network
+/// and the instance has a domain -- which the internal CA's certificates are
+/// for: its own name under the domain, and under the subdomain of each
+/// network it runs that has one, as its resolver answers them. None
+/// elsewhere: a machine that runs no network serves no time, and one with no
+/// domain has no CA to vouch for it (Q-278), and serves plain NTP alone --
+/// as does one whose vault a TPM opens, which the installer that seals it,
+/// not built, would have to open before chrony could be given anything.
+#[must_use]
+pub fn served_names(config: &super::Config) -> Option<Vec<String>> {
+    let domain = &config.domain.as_ref()?.value;
+    if config
+        .vault
+        .as_ref()
+        .is_some_and(|vault| !vault.value.unlock.value.opens_at_boot())
+    {
+        return None;
+    }
+    let host = config.hostname_or_default();
+    let mut names = Vec::new();
+    for network in config.hosts_networks() {
+        if network.role.value != super::Role::Provider {
+            continue;
+        }
+        let name = match &network.subdomain {
+            Some(subdomain) => format!("{host}.{}.{domain}", subdomain.value),
+            None => format!("{host}.{domain}"),
+        };
+        if !names.contains(&name) {
+            names.push(name);
+        }
+    }
+    (!names.is_empty()).then_some(names)
+}
+
+/// The name this machine is asked for NTS under from `network`, one it runs:
+/// under the network's subdomain where it has one.
+#[must_use]
+pub fn served_name(config: &super::Config, network: &super::Network) -> Option<String> {
+    let domain = &config.domain.as_ref()?.value;
+    let host = config.hostname_or_default();
+    Some(match &network.subdomain {
+        Some(subdomain) => format!("{host}.{}.{domain}", subdomain.value),
+        None => format!("{host}.{domain}"),
+    })
+}
+
 /// The block itself.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]

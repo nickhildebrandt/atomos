@@ -37,7 +37,8 @@ use openssl::hash::MessageDigest;
 use openssl::nid::Nid;
 use openssl::pkey::{PKey, Private};
 use openssl::x509::extension::{
-    AuthorityKeyIdentifier, BasicConstraints, ExtendedKeyUsage, KeyUsage, SubjectKeyIdentifier,
+    AuthorityKeyIdentifier, BasicConstraints, ExtendedKeyUsage, KeyUsage, SubjectAlternativeName,
+    SubjectKeyIdentifier,
 };
 use openssl::x509::{X509, X509Builder, X509Extension, X509NameBuilder};
 use secrecy::{ExposeSecret as _, SecretBox, SecretString};
@@ -131,6 +132,77 @@ impl Issued {
     pub fn ends(&self) -> i64 {
         self.ends
     }
+
+    /// A certificate for a server of the machine's, under `names` -- each a
+    /// name under the instance's domain, which is all this intermediate may
+    /// vouch for -- issued by this intermediate at `now`, until it ends: it
+    /// is issued again at every start, as the intermediate is (Q-263). Its
+    /// certificate is the chain a client is handed, the leaf first and this
+    /// intermediate after it.
+    ///
+    /// # Errors
+    ///
+    /// [`Error`] if there is no name, if this intermediate or its key do not
+    /// read, or if the certificate cannot be made or signed.
+    pub fn server(&self, names: &[&str], now: SystemTime) -> Result<Self, Error> {
+        let Some(first) = names.first() else {
+            return Err(Error {
+                what: "issuing a server's certificate",
+                why: "it names no server".to_owned(),
+            });
+        };
+        let issuer = X509::from_pem(self.certificate.as_bytes())
+            .map_err(failed("reading the servers' intermediate"))?;
+        let issuing = PKey::private_key_from_pem(self.key.expose_secret().as_bytes())
+            .map_err(failed("reading the servers' intermediate's key"))?;
+        let from = seconds(now)? - SKEW;
+        let key = key()?;
+        let certificate = signed(
+            first,
+            (from, self.ends),
+            &key,
+            Some((&issuer, &issuing)),
+            Usage::Server,
+            |builder| {
+                builder.append_extension(BasicConstraints::new().critical().build()?)?;
+                builder.append_extension(ExtendedKeyUsage::new().server_auth().build()?)?;
+                let mut alternative = SubjectAlternativeName::new();
+                for name in names {
+                    alternative.dns(name);
+                }
+                let alternative =
+                    alternative.build(&builder.x509v3_context(Some(&issuer), None))?;
+                builder.append_extension(alternative)
+            },
+        )
+        .map_err(failed("signing a server's certificate"))?;
+        Ok(Self {
+            certificate: format!(
+                "{}{}",
+                pem(&certificate).map_err(failed("writing a server's certificate"))?,
+                self.certificate
+            ),
+            key: SecretString::from(
+                String::from_utf8(
+                    key.private_key_to_pem_pkcs8()
+                        .map_err(failed("writing a server's key"))?,
+                )
+                .map_err(|_| Error {
+                    what: "writing a server's key",
+                    why: "it is not text".to_owned(),
+                })?,
+            ),
+            ends: self.ends,
+        })
+    }
+}
+
+/// What a certificate's key may be used for: signing certificates, or
+/// proving a server's handshake.
+#[derive(Clone, Copy)]
+enum Usage {
+    Authority,
+    Server,
 }
 
 impl Root {
@@ -150,6 +222,7 @@ impl Root {
             (from, from + ROOT_DAYS * DAY),
             &key,
             None,
+            Usage::Authority,
             |builder| {
                 within(builder, domain)?;
                 builder
@@ -258,6 +331,7 @@ impl Root {
             (from, until),
             &key,
             Some((&self.certificate, &self.key)),
+            Usage::Authority,
             |builder| {
                 builder.append_extension(
                     BasicConstraints::new().critical().ca().pathlen(0).build()?,
@@ -319,14 +393,16 @@ fn seconds(now: SystemTime) -> Result<i64, Error> {
         })
 }
 
-/// A CA certificate for `name`, valid between the two times, for the public
-/// half of `key`: signed by `issuer` and its key, or by `key` itself where
-/// there is none. `extended` adds what is particular to it.
+/// A certificate for `name`, valid between the two times, for the public
+/// half of `key`, its key used as `usage` says: signed by `issuer` and its
+/// key, or by `key` itself where there is none. `extended` adds what is
+/// particular to it.
 fn signed(
     name: &str,
     (from, until): (i64, i64),
     key: &PKey<Private>,
     issuer: Option<(&X509, &PKey<Private>)>,
+    usage: Usage,
     extended: impl FnOnce(&mut X509Builder) -> Result<(), ErrorStack>,
 ) -> Result<X509, ErrorStack> {
     let mut subject = X509NameBuilder::new()?;
@@ -347,13 +423,14 @@ fn signed(
     let (before, after) = (Asn1Time::from_unix(from)?, Asn1Time::from_unix(until)?);
     builder.set_not_before(&before)?;
     builder.set_not_after(&after)?;
-    builder.append_extension(
-        KeyUsage::new()
+    builder.append_extension(match usage {
+        Usage::Authority => KeyUsage::new()
             .critical()
             .key_cert_sign()
             .crl_sign()
             .build()?,
-    )?;
+        Usage::Server => KeyUsage::new().critical().digital_signature().build()?,
+    })?;
     let identifier = SubjectKeyIdentifier::new().build(
         &builder.x509v3_context(issuer.map(|(certificate, _)| certificate.as_ref()), None),
     )?;

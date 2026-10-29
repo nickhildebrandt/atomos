@@ -922,7 +922,25 @@ impl Config {
         }
         // The internal CA's root, which `atomos vault ca` puts in the vault
         // and the keyring issues every site's intermediate from (Q-201): read
-        // for the first site, whose port makes it one.
+        // for the first site, whose port makes it one -- or, where there is
+        // none, for the clock this machine serves over NTS, whose keys the
+        // keyring issues a certificate for from it (Q-263).
+        let sited = self
+            .served()
+            .into_iter()
+            .any(|served| served.site() && served.port.is_some());
+        if !sited
+            && time::served_names(self).is_some()
+            && let Some(provider) = self
+                .hosts_networks()
+                .find(|network| network.role.value == Role::Provider)
+        {
+            out.push(Reference {
+                field: "networks.role",
+                at: at(&provider.role),
+                entry: vault::CA_ROOT.into(),
+            });
+        }
         if let Some((runs, port)) = self
             .served()
             .into_iter()

@@ -383,6 +383,8 @@ dns:
 acknowledge:
   - warning: clients-isolated-on-a-wire
     because: the switch keeps every port of the visitors' VLAN apart
+vault:
+  unlock: passphrase
 ```
 
 The warning is then said as acknowledged, with the reason, and the build's
@@ -1757,6 +1759,8 @@ tests:
   - name: ssh-holds-up
     audit: ssh
     from: private
+vault:
+  unlock: passphrase
 ```
 
 | Kind | Holds where |

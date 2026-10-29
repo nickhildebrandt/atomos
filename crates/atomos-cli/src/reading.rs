@@ -453,8 +453,13 @@ fn secrets(display: &str, config: &atomos_config::Config, path: &Path) -> Result
                 link.split('_').next().unwrap_or(link)
             ),
             _ if reference.entry == atomos_config::schema::vault::CA_ROOT => format!(
-                "a site is served with a certificate of the internal CA: make its root with \
-                 `atomos vault ca {display}`"
+                "{} with a certificate of the internal CA: make its root with `atomos vault ca \
+                 {display}`",
+                if reference.field == "networks.role" {
+                    "the clock this machine serves is served over NTS (Q-263)"
+                } else {
+                    "a site is served"
+                }
             ),
             _ => format!(
                 "put it in with `atomos vault set {display} {}`, or refer to one that is there",

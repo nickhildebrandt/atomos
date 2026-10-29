@@ -191,10 +191,13 @@ fn due(ends: Ends, now: i64) -> bool {
     ends.intermediate - now <= RENEWED * DAY && ends.root > ends.intermediate
 }
 
-/// Whether `entry` is the intermediate, which changes when it is issued
-/// again; the root's certificate does not.
+/// Whether `entry` is the intermediate, or a server's certificate issued
+/// from it, which change when it is issued again; the root's certificate
+/// does not.
 fn intermediate(entry: &str) -> bool {
-    entry == SERVERS_CERTIFICATE || entry == SERVERS_KEY
+    entry == SERVERS_CERTIFICATE
+        || entry == SERVERS_KEY
+        || entry.starts_with(crate::credentials::ISSUED)
 }
 
 /// Asks systemd on the bus at `bus` -- the system's, where it is none -- to

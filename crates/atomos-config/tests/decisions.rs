@@ -324,7 +324,7 @@ fn what_the_internet_reaches_is_said_where_there_is_an_internet() {
     let public = "name: gw\ndomain: office.example.com\nnetworks:\n  - name: uplink\n    \
                   role: consumer\n    address: dhcp\n    public: true\n  - name: lan\n    \
                   role: provider\n    vlan: 10\n    address: 192.168.10.1/24\ndns:\n  \
-                  upstream: [9.9.9.9, 149.112.112.112]\n";
+                  upstream: [9.9.9.9, 149.112.112.112]\nvault:\n  unlock: passphrase\n";
     let said = about(&decided(public), "exposure").clone();
     assert_eq!(said.decided, "nothing");
     assert!(said.because.contains("no `exposure` block"), "{said:?}");
@@ -335,7 +335,7 @@ fn what_the_internet_reaches_is_said_where_there_is_an_internet() {
          false\n    port: 8883\n    proxied: false\n    reachable_from: [lan]\nexposure:\n  \
          apps: [shop, mqtt]\nwireguard:\n  - network: lan\n    peers:\n      - name: \
          phone\n        address: 192.168.10.30\n        key: \
-         AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\nvault:\n  unlock: passphrase\n"
+         AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\n"
     );
     let said = about(&decided(&exposed), "exposure").clone();
     assert_eq!(
@@ -343,7 +343,7 @@ fn what_the_internet_reaches_is_said_where_there_is_an_internet() {
         "WireGuard on udp/51820, shop.office.example.com on 443 and 80, mqtt on tcp/8883, and \
          nothing else"
     );
-    assert!(said.because.contains("at line 29"), "{said:?}");
+    assert!(said.because.contains("at line 31"), "{said:?}");
     // A machine on no internet has nothing to say of it.
     assert!(
         !decided("name: gw\n")

@@ -59,6 +59,8 @@ networks:
     role: consumer
     address: dhcp
     public: true
+vault:
+  unlock: passphrase
 ";
 
 // --- a network we run --------------------------------------------------
@@ -75,7 +77,7 @@ fn a_network_we_run_is_served_on_that_network_and_no_other() {
 
 /// What makes the gateway's private network one a `WireGuard` access joins
 /// (Q-132).
-const JOINED: &str = "users:\n  - name: nick\nvault:\n  unlock: passphrase\nwireguard:\n  - \
+const JOINED: &str = "users:\n  - name: nick\nwireguard:\n  - \
      network: private\n    peers:\n      - name: branch-office\n        \
      address: 192.168.10.20\n        key: AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\n";
 
@@ -204,7 +206,7 @@ fn a_site_s_name_is_this_machine_s_address_on_each_network_that_may_reach_it() {
          command: [/usr/bin/wiki]\n    isolated: false\n    port: 8080\n    \
          reachable_from: [private]\n  - name: postgres\n    description: The database\n    \
          command: [/usr/bin/postgres]\n    isolated: false\n    port: 5432\n    \
-         proxied: false\n    reachable_from: [private, guest]\nvault:\n  unlock: passphrase\n",
+         proxied: false\n    reachable_from: [private, guest]\n",
         GATEWAY.replace(
             "  - name: external\n",
             "  - name: guest\n    role: provider\n    vlan: 40\n    address: 10.20.30.1/24\n  \

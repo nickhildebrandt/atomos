@@ -225,8 +225,7 @@ fn a_machine_whose_ports_are_no_sites_has_no_caddy() {
     let built = built(
         &SITES
             .replace("    port: 8080\n", "    port: 8080\n    proxied: false\n")
-            .replace("    port: 8081\n", "    port: 8081\n    proxied: false\n")
-            .replace("vault:\n  unlock: passphrase\n", ""),
+            .replace("    port: 8081\n", "    port: 8081\n    proxied: false\n"),
     );
     assert!(!built.installs("caddy"));
     for path in [CADDYFILE, TABLE, DROP_IN] {

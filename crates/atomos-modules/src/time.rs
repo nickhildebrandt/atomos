@@ -158,10 +158,14 @@ impl Module for Time {
                 served.join(", ")
             )
         };
+        // The names it serves NTS under, where there is a CA to vouch for
+        // them (Q-263).
+        let nts = atomos_config::schema::time::served_names(config).unwrap_or_default();
         Ok(vec![
             apt::installing(Step::new(ID, summary), [PACKAGE, AUTHORITIES])
                 .with("served", served.join(" "))
-                .with("servers", servers.join(" ")),
+                .with("servers", servers.join(" "))
+                .with("nts", nts.join(",")),
         ])
     }
 
@@ -206,6 +210,23 @@ impl Module for Time {
             contents
                 .push_str("\n# Each client is answered at chrony's own rate limit.\nratelimit\n");
         }
+        // NTS for the clients that speak it, plain NTP beside it for the
+        // devices that do not (Q-263): its keys agreed over TLS, with a
+        // certificate the keyring issues at every start for this machine's
+        // names, from the instance's CA.
+        let nts = step.inputs.get("nts").map_or("", String::as_str);
+        if !nts.is_empty() {
+            let _ = write!(
+                contents,
+                "\n# Clients that speak NTS agree its keys with this machine over TLS (Q-263), with\n\
+                 # a certificate for {} the keyring issued at this start\n\
+                 # from the instance's CA; the devices that speak none are answered plain NTP.\n\
+                 ntsserverkey {CREDENTIALS}/{NTS_KEY}\n\
+                 ntsservercert {CREDENTIALS}/{NTS_CERTIFICATE}\n",
+                nts.replace(',', ", ")
+            );
+            served_over_nts(build.image, nts)?;
+        }
         // The UDP command port on the loopback lets every account on the
         // machine drive chronyd; `chronyc` as root goes through the Unix
         // socket, which nothing else can open, and needs no port.
@@ -230,6 +251,53 @@ impl Module for Time {
             },
         )
     }
+}
+
+/// Where systemd puts the credentials chrony is given as it starts it.
+const CREDENTIALS: &str = "/run/credentials/chrony.service";
+
+/// The credential chrony's NTS certificate is, the chain a client is handed.
+const NTS_CERTIFICATE: &str = "nts.pem";
+
+/// The credential its key is.
+const NTS_KEY: &str = "nts.key";
+
+/// The keyring's table, that chrony may be issued them.
+const TABLE: &str = "/etc/atomos/credentials.d/chrony";
+
+/// chrony given what it serves NTS with (Q-263): systemd asks the keyring
+/// for the certificate it issued at this start for `names`, and its key,
+/// into chrony's own credential directory, which belongs to `_chrony` -- whom
+/// chronyd reads them as, once it has dropped root. And the keyring's table
+/// lets it.
+fn served_over_nts(image: &mut atomos_modulekit::Rootfs, names: &str) -> Result<(), Error> {
+    use atomos_config::schema::vault::GIVE;
+    let table = format!(
+        "# Written by atomos: chrony is issued a certificate for this machine's names, and\n\
+         # its key, from the instance's CA at every start, to serve NTS with (Q-263).\n\
+         issue\t{UNIT}\t{NTS_CERTIFICATE}\t{NTS_KEY}\t{names}\n"
+    );
+    let written = image.write(TABLE, table.as_bytes(), 0o600);
+    written.map_err(|error| Error::tree(ID, "the table of the clock's certificate", error))?;
+    systemd::change(
+        image,
+        &systemd::Changed {
+            unit: UNIT,
+            name: "20-atomos-nts",
+            because: &[
+                "The clock served over NTS (Q-263): systemd asks the keyring for the certificate",
+                "it issued at this start for this machine's names, from the instance's CA, and",
+                "its key, into chrony's own credential directory, when chrony starts.",
+            ],
+            description: None,
+            requires: &["atomos-keyring.service"],
+            after: &["atomos-keyring.service"],
+            start: &[],
+            then: &[],
+            credentials: &[(NTS_CERTIFICATE, GIVE), (NTS_KEY, GIVE)],
+            environment: &[],
+        },
+    )
 }
 
 /// Where the clock comes from and how, and what chrony keeps of it.

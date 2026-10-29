@@ -89,9 +89,19 @@ Decided here and not offered:
   network and names a range of addresses rather than an interface, so it needs
   nothing the hardware has not told us yet ([Q-034](../QUESTIONS.md#settled)).
   It is written once per served network and nowhere else, so a machine that
-  serves no network answers no query about the time. What it serves there is
-  plain NTP, until Caddy hands it a certificate to serve NTS with
-  ([W5](../planning/round-14.md#w5--caddy-acme-and-the-internal-ca)).
+  serves no network answers no query about the time.
+- **And it serves NTS there first, plain NTP beside it** (Q-263) for the
+  devices that speak no NTS, where the instance has a domain: its keys agreed
+  over TLS on 4460/tcp, with a certificate the [keyring](../boot/atomos-keyring.md)
+  issues chrony at every start from the internal CA, for its name under the
+  domain and under each subdomain of a network it runs —
+  `ntsserverkey` and `ntsservercert` read from chrony's own credential
+  directory, which a drop-in has systemd fill from the keyring. Such a
+  machine needs the vault, and the CA's root in it (`atomos vault ca`); one
+  without a vault is refused. Without a domain there is no root to issue
+  from, and plain NTP is served alone (Q-278 asks what then); and where a
+  TPM opens the vault, the installer that seals it is not built, and so is
+  this.
 
 ## Prerequisites
 
@@ -109,6 +119,7 @@ Decided here and not offered:
 | Port | Opened on | Limit, per client |
 | --- | --- | --- |
 | 123/udp | The interface of each `provider` network, and nowhere else | 60 a minute, by source address, every packet counted |
+| 4460/tcp | The same, where the machine serves NTS (below) | 30 a minute, by source address, each key exchange counted |
 
 This module declares nothing itself: [`firewall`](firewall.md) derives the
 opening from `role: provider`, the same fact that decides the `allow` lines,
@@ -223,6 +234,8 @@ follows is asked of chrony on the machine:
 | `time:command_closed` | L3 | No socket holds UDP 323, chrony's command port, in the kernel's own lists (`/proc/net/udp`, `udp6`) |
 | `time:authenticated` | L3 | Nothing that has not proven who it is may set the clock: in chrony's own list of what it may select from (`chronyc -c selectdata`), no unauthenticated source it would select. Broken by a file read last that lets chrony select what it likes, and a server that proves nothing |
 | `time:dates_after_the_first` | L1 | `chrony.conf` says `nocerttimecheck 1`: the first update checks each server's certificate in full but its dates, and every one after it whole (Q-244) |
+| `time:nts/<network>` | L4 | Where the machine serves NTS: asked from the network, as a client there asks, 4460/tcp serves a certificate for the machine's name there that the instance's root vouches for (`tls`, [the daemon](../boot/testd.md#as-the-prober)). Broken by the port dropped on its way in |
+| `time:nts_given` | L1 | `chrony.conf` names the certificate chrony serves NTS with, from its credential directory |
 | `time:synchronised` | L4 | The clock follows a server that proved who it is: the source chrony selected, authenticated. On a machine with a way to its servers: for atomos's, on the internet, a network marked `public`, which its default route is on; for those `time.servers` names, an address on any network, and a name through a network marked `public` too, as a name is asked of the world's resolvers, which only that network reaches. Broken by taking every source offline; a failure says each source's state and reach |
 | `time:answers/<network>` | L3 | A time request sent to this machine's address on each `provider` network gets the clock's answer to it — asked by `atomos-testd` itself, the way a client asks ([`ntp-answers`](../boot/testd.md#the-file-it-reads)) |
 | `hardening:confined/chrony.service` | L3 | `systemd-analyze security --threshold=32 chrony.service` passes on the running machine |
@@ -329,6 +342,8 @@ firewall:
       to: external
     - from: guests
       to: external
+vault:
+  unlock: passphrase
 ```
 
 A machine on a network with a clock of its own, which speaks NTS:

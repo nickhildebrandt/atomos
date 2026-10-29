@@ -27,6 +27,15 @@ naming `atomos vault ca`, and the unit asking for those names is given nothing;
 everything else is answered as ever. The code that issues is the vault crate's
 (`atomos_vault::authority`), which `atomos vault ca` makes the root with too.
 
+And where a table says `issue` — a unit, the credential its certificate is,
+the credential its key is, and the names it is for, apart by commas — the
+keyring issues that unit a server's certificate at every start, from the
+intermediate it issued with it: for those names, which the root lets be names
+under the instance's domain alone, until the intermediate ends, and with a
+key of its own. The certificate is the chain a client is handed, the server's
+first and the intermediate after it. chrony serves NTS with one (Q-263,
+[`time`](../modules/time.md)).
+
 ## The expiry watch
 
 Where it issues, the keyring watches what it issued for as long as it runs
@@ -44,7 +53,8 @@ Where it issues, the keyring watches what it issued for as long as it runs
   machine up for longer, thirty days before it ends the keyring issues
   another, gives it from then on, and asks systemd over the system bus
   (`TryRestartUnit`) to restart the units given it, which take it as they
-  start: Caddy, for a fraction of a second. A unit systemd did not restart is
+  start: Caddy, for a fraction of a second, and chrony, whose certificate
+  is issued from it anew. A unit systemd did not restart is
   said as critical, with the date the intermediate it still serves ends, and
   asked for again the next day. Not where the root ends first, as another
   would end with it: the root's line is the one to heed then. Nothing is

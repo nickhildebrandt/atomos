@@ -437,13 +437,16 @@ fn a_site_under_a_vault_a_tpm_opens_is_neither_answered_for_nor_reached() {
         check_of(&derive(&config(source)), "apps:reachable/intranet/from/lan"),
         Check::Unbuilt { .. }
     ));
-    // Where the vault opens at boot, Caddy answers, and the site is reached.
+    // Where the vault opens at boot, Caddy answers, and the site is reached
+    // -- and the clock's keys are agreed over NTS (Q-263).
     let opened = source
         .replace("unlock: tpm", "unlock: passphrase")
         .replace("target: installation\n", "");
     assert_eq!(
         answering(&opened),
-        ["tcp/53", "tcp/80", "tcp/443", "udp/53", "udp/123"]
+        [
+            "tcp/53", "tcp/80", "tcp/443", "tcp/4460", "udp/53", "udp/123"
+        ]
     );
     assert!(matches!(
         check_of(
@@ -3195,15 +3198,9 @@ fn an_app_that_listens_is_told_where_and_its_process_is_asked() {
         )
     };
     let script = |extra: &str| {
-        // A vault where a site's CA root is kept, and none where there is
-        // none.
-        let written = source(extra);
-        let written = if extra.contains("proxied: false") {
-            written.replace("vault:\n  unlock: passphrase\n", "")
-        } else {
-            written
-        };
-        let claims = derive(&config(&written));
+        // A vault where the CA root is kept, which the clock's NTS needs as
+        // much as a site does (Q-263).
+        let claims = derive(&config(&source(extra)));
         let told = claims
             .iter()
             .find(|claim| claim.id == "apps:told/shop")
@@ -3252,9 +3249,7 @@ fn an_app_that_listens_is_told_where_and_its_process_is_asked() {
     let _ = std::fs::remove_dir_all(&stand_in);
     // An app on no port is told nothing.
     let quiet = derive(&config(
-        &source("")
-            .replace("    port: 8080\n    reachable_from: [lan]\n", "")
-            .replace("vault:\n  unlock: passphrase\n", ""),
+        &source("").replace("    port: 8080\n    reachable_from: [lan]\n", ""),
     ));
     assert!(!quiet.iter().any(|claim| claim.id == "apps:told/shop"));
 }
@@ -3509,12 +3504,12 @@ fn every_site_is_claimed_served_through_caddy_which_is_confined() {
             .to_vec()
         }
     );
-    // No site, nothing of Caddy's: a port opened as it is.
+    // No site, nothing of Caddy's: a port opened as it is. The vault stays,
+    // for the clock's NTS (Q-263).
     let none = derive(&config(
         &SITES
             .replace("    port: 8080\n", "    port: 8080\n    proxied: false\n")
-            .replace("    port: 8081\n", "    port: 8081\n    proxied: false\n")
-            .replace("vault:\n  unlock: passphrase\n", ""),
+            .replace("    port: 8081\n", "    port: 8081\n    proxied: false\n"),
     ));
     assert!(
         !none
@@ -6619,13 +6614,19 @@ fn what_crosses_from_and_into_a_container_network_is_claimed_as_any_route() {
 fn a_forwarded_port_is_not_claimed_closed_where_the_machine_answers_on_it() {
     // SSH where it is reached, the resolver on a network the machine runs,
     // Caddy where a site is: the port is theirs there, not the container's.
+    // The vault the clock's NTS needs (Q-263), where the rest has none.
     let machine = |networks: &str, rest: &str| {
+        let vault = if rest.contains("vault:") {
+            ""
+        } else {
+            "vault:\n  unlock: passphrase\n"
+        };
         config(&format!(
             "name: gw\ndomain: office.example.com\nnetworks:\n  - name: private\n    role: \
              provider\n    vlan: 100\n    address: 192.168.10.1/24\n  - name: lab\n    role: \
              provider\n    vlan: 110\n    address: 192.168.20.1/24\n  - name: pods\n    role: \
              provider\n    address: 10.88.0.1/24\n{networks}dns:\n  upstream: [9.9.9.9, \
-             149.112.112.112]\n{rest}"
+             149.112.112.112]\n{rest}{vault}"
         ))
     };
     let broker = |port: u16, reached: &str| {

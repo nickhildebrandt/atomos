@@ -353,8 +353,14 @@ fn office_testing(named: bool, tests: &str) -> Vec<atomos_config::Config> {
     };
     let files = [
         // No way out: the router answers its own names and the project's
-        // (Q-268).
-        "networks:\n  - name: lan\n    role: provider\n".to_owned(),
+        // (Q-268) -- and, with a domain, serves its clock over NTS, from the
+        // vault (Q-263).
+        if named {
+            "networks:\n  - name: lan\n    role: provider\nvault:\n  unlock: passphrase\n"
+        } else {
+            "networks:\n  - name: lan\n    role: provider\n"
+        }
+        .to_owned(),
         serving("192.168.10.5", "wiki"),
         serving("dhcp", "board"),
     ];

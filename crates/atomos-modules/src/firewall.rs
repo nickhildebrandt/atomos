@@ -684,6 +684,12 @@ fn flood(opening: &atomos_config::openings::Opening) -> Flood {
             NTP_RATE,
             "questions about the time from one client",
         ),
+        Of::ClockKeys => (
+            format!("served.nts.{from}"),
+            Who::Address,
+            NTS_RATE,
+            "key exchanges for the clock from one client",
+        ),
         Of::App(name) => (
             format!("service.{name}.{from}"),
             Who::Address,
@@ -758,6 +764,15 @@ const DHCP_RATE: &str = "60/minute";
 /// sixty times that -- and a client starting up asks several times at once
 /// (chrony's `iburst`), which the burst lets through.
 const NTP_RATE: &str = "60/minute burst 8 packets";
+
+/// How often one client may agree the keys of its clock with this machine
+/// (Q-263).
+///
+/// A client agrees them when it starts, and again when it has used up the
+/// cookies they gave it -- eight, one an exchange, most of a day at its most
+/// eager. Thirty a minute is a machine restarting chrony in a loop and still
+/// being served, and a handshake of TLS each is a cost a flood would pay.
+const NTS_RATE: &str = "30/minute";
 
 /// How often one client may start an SSH connection.
 ///

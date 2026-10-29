@@ -1171,10 +1171,19 @@ fn a_project_s_tunnel_takes_its_server_key_from_the_project_s_vault() {
     );
     let (ok, said) = run(&at, &["--yes", "vault", "wireguard", "vpn"], &[PHRASE]);
     assert!(ok, "{said}");
+    // And the root its clock's NTS is served with (Q-263).
+    let (ok, said) = run(&at, &["validate"], &[]);
+    assert!(
+        !ok && said.contains("\"ca_root\"") && said.contains("served over NTS"),
+        "{said}"
+    );
+    let (ok, said) = run(&at, &["--yes", "vault", "ca", "gw.atomos.yaml"], &[PHRASE]);
+    assert!(ok, "{said}");
     assert!(at.join("atomos.project.keys/wireguard-vpn.pub").is_file());
     let (ok, said) = run(&at, &["validate", "--expectations"], &[]);
     assert!(ok, "{said}");
-    assert!(said.contains("1 named, all in the vault"), "{said}");
+    // The tunnel's key and the CA's root.
+    assert!(said.contains("2 named, all in the vault"), "{said}");
     assert!(said.contains("vault:holds/wireguard_vpn"), "{said}");
     assert!(
         said.contains("networks.wireguard.peers.address:14") && said.contains("networks.name:9"),

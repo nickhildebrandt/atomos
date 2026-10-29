@@ -276,7 +276,7 @@ the number meaningful, because code comments and documents refer to them.
 | Q-260 | a: the tag asked at every build, kept by digest. **Built** — [the module](modules/containers.md). Answered 2026-10-25 — [decided](planning/decided.md#answers) |
 | Q-261 | a: read-only by default with tmpfs; `writable: true` acknowledged with a reason. Answered 2026-10-25 — [decided](planning/decided.md#answers) |
 | Q-262 | a: the image's own id as an account. **Built** — [the module](modules/containers.md); and the socket preferred. Answered 2026-10-25 — [decided](planning/decided.md#answers) |
-| Q-263 | a: a machine serving networks needs the vault; NTS first, plain NTP beside it as the fallback. Answered 2026-10-25 — [decided](planning/decided.md#answers) |
+| Q-263 | a: a machine serving networks needs the vault; NTS first, plain NTP beside it as the fallback. Answered 2026-10-25 — [decided](planning/decided.md#answers). **Built in part**: NTS served first and plain NTP beside it where the instance has a domain, from a certificate the keyring issues chrony at every start; such a machine needs the vault. Without a domain, Q-278 |
 | Q-264 | a, certificate only: PostgreSQL's `cert` from the internal CA; over a network only encrypted and with a certificate. Answered 2026-10-25 — [decided](planning/decided.md#answers) |
 | Q-265 | c: the writable layer, every pool and each bounded service area. Answered 2026-10-25 — [decided](planning/decided.md#answers) |
 | Q-266 | b and c combined, an hour at most: short periods on `icount` time, nightly. Answered 2026-10-25 — [decided](planning/decided.md#answers) |
@@ -610,3 +610,40 @@ build is plausible, to within hours -- and keeps §13 whole; b spends the one
 property the cache and the comparison of two builds rest on on a few hours
 of precision a clock at boot does not need. c is worth it later, as a check
 of the builder, once a NTS client is there for other reasons.
+
+## Q-278 — NTS on a machine of an instance without a domain
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-10-29 |
+| **Area** | [`time`](modules/time.md), Q-263, Q-201, [the vault](modules/keyring.md) |
+| **Status** | open — built as recommended where there is a domain; without one, plain NTP alone, as before |
+
+Q-263 has a machine that serves networks offer NTS first, plain NTP beside
+it for the devices that speak none, and refuses one without a vault. NTS
+needs a certificate a client can check, and the one atomos can issue is the
+internal CA's: the keyring issues the machine one at every start, from the
+root `atomos vault ca` made, for its names. That root vouches for names under
+the instance's domain and nothing else (Q-201's name constraint) -- and an
+instance without a `domain` has no root at all. So a router of an instance
+without a domain has a vault and still nothing to serve NTS with.
+
+a. **A machine that serves networks needs a domain as well as the vault**,
+   and is refused without one, saying so: NTS is then offered everywhere it
+   is served. A domain costs nothing to write -- it is the names the devices
+   are told, which the resolver answers; it need not be anybody's on the
+   internet -- but it is one more field a small network has to have.
+b. **Without a domain, plain NTP alone, and a warning**: the router serves
+   its devices' clocks unauthenticated, as it did before Q-263.
+c. **A root without a domain, constrained to the networks' addresses**
+   instead: certificates for the router's addresses, which a client names
+   it by. Name constraints for addresses exist, but the root is made once
+   for the instance while its networks change, and a client that names its
+   time server by an address finds it renumbered.
+
+**My recommendation: a.** Q-263 asks for NTS first wherever networks are
+served, and a domain is the one thing between that and every router; b is
+the gap Q-263 closed, and c ties a root that lives ten years to addresses
+that do not. Built meanwhile: NTS where there is a domain, which now needs
+the vault (Q-263); plain NTP alone where there is none, until this is
+answered.

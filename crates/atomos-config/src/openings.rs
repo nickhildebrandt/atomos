@@ -21,6 +21,8 @@ pub enum Of {
     Dhcp,
     /// The clock this machine keeps.
     Clock,
+    /// The keys of its clock, over NTS (Q-263).
+    ClockKeys,
     /// An app the configuration declares, by its name.
     App(String),
     /// The sites, through Caddy.
@@ -89,8 +91,18 @@ fn served(config: &Config) -> Vec<Opening> {
                 "the clock this machine keeps",
                 Of::Clock,
             ),
+            (
+                Protocol::Tcp,
+                crate::schema::time::NTS_KE,
+                "the keys of the clock this machine keeps, over NTS",
+                Of::ClockKeys,
+            ),
         ] {
             if of == Of::Dhcp && network.dhcp.is_none() {
+                continue;
+            }
+            // NTS where there is a CA to vouch for it (Q-263).
+            if of == Of::ClockKeys && crate::schema::time::served_names(config).is_none() {
                 continue;
             }
             out.push(Opening {

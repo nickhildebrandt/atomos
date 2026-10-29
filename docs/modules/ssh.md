@@ -480,6 +480,8 @@ firewall:
   routes:
     - from: private
       to: external
+vault:
+  unlock: passphrase
 ```
 
 The fragment ends with `AllowUsers nick` and `AllowUsers deploy`. The ruleset

@@ -301,6 +301,100 @@ fn openssl_holds_the_servers_to_the_domain() {
 }
 
 #[test]
+fn a_server_s_certificate_is_its_chain_and_ends_with_its_intermediate() {
+    // Q-263: what the keyring gives chrony to serve NTS with -- the leaf and
+    // the intermediate after it, issued anew at every start.
+    let servers = made().servers(SystemTime::now()).expect("issued");
+    let server = servers
+        .server(
+            &["gw.office.example.com", "gw.lan.office.example.com"],
+            SystemTime::now(),
+        )
+        .expect("issued");
+    assert_eq!(server.certificate().matches("BEGIN CERTIFICATE").count(), 2);
+    assert!(server.certificate().ends_with(servers.certificate()));
+    assert_eq!(server.ends(), servers.ends());
+    assert!(server.key().expose_secret().contains("BEGIN PRIVATE KEY"));
+    let nobody = servers.server(&[], SystemTime::now()).expect_err("no name");
+    assert!(nobody.to_string().contains("names no server"), "{nobody}");
+}
+
+#[test]
+#[ignore = "an oracle: needs openssl, and the mechanism stage runs it"]
+fn openssl_verifies_a_server_for_each_of_its_names_and_none_outside_the_domain() {
+    let root = made();
+    let servers = root.servers(SystemTime::now()).expect("issued");
+    let scratch = Scratch::new("server");
+    let root_file = scratch.file("root.pem", &root.certificate().expect("its certificate"));
+    let names = ["gw.office.example.com", "gw.lan.office.example.com"];
+    let server = servers.server(&names, SystemTime::now()).expect("issued");
+    let chain = scratch.file("chain.pem", server.certificate());
+    let (leaf, intermediate) = server.certificate().split_at(
+        server
+            .certificate()
+            .find("-----END CERTIFICATE-----")
+            .expect("one")
+            + 26,
+    );
+    let leaf = scratch.file("leaf.pem", leaf);
+    let intermediate = scratch.file("intermediate.pem", intermediate);
+    for name in names {
+        let (ok, said) = openssl(
+            &[
+                "verify",
+                "-purpose",
+                "sslserver",
+                "-verify_hostname",
+                name,
+                "-CAfile",
+            ],
+            &[&root_file, Path::new("-untrusted"), &intermediate, &leaf],
+        );
+        assert!(ok, "{name}: {said}");
+    }
+    let (ok, said) = openssl(
+        &[
+            "verify",
+            "-verify_hostname",
+            "elsewhere.office.example.com",
+            "-CAfile",
+        ],
+        &[&root_file, Path::new("-untrusted"), &intermediate, &leaf],
+    );
+    assert!(!ok && said.contains("hostname mismatch"), "{said}");
+    // A leaf, not an authority: nothing below it verifies.
+    let (_, text) = openssl(&["x509", "-noout", "-text", "-in"], &[&chain]);
+    assert!(text.contains("CA:FALSE"), "{text}");
+    assert!(text.contains("Digital Signature"), "{text}");
+    assert!(text.contains("TLS Web Server Authentication"), "{text}");
+    // And outside the domain the root holds it to, refused.
+    let outside = servers
+        .server(&["gw.example.net"], SystemTime::now())
+        .expect("issued: the intermediate signs, the verifier refuses");
+    let (outside_leaf, _) = outside.certificate().split_at(
+        outside
+            .certificate()
+            .find("-----END CERTIFICATE-----")
+            .expect("one")
+            + 26,
+    );
+    let outside_leaf = scratch.file("outside.pem", outside_leaf);
+    let (ok, said) = openssl(
+        &["verify", "-purpose", "sslserver", "-CAfile"],
+        &[
+            &root_file,
+            Path::new("-untrusted"),
+            &intermediate,
+            &outside_leaf,
+        ],
+    );
+    assert!(
+        !ok && said.contains("permitted subtree violation"),
+        "{said}"
+    );
+}
+
+#[test]
 #[ignore = "an oracle: needs openssl, and the mechanism stage runs it"]
 fn openssl_reads_the_lifetimes_q_162_and_q_201_give() {
     let day = 86_400;

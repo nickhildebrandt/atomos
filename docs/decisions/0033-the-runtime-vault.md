@@ -67,7 +67,9 @@ up, and which is a person's to say.
 `/etc/atomos/credentials.d/`, a file for each part of the image that asks, a
 line for each unit: `give` a unit a credential, by the name its
 `LoadCredential=` asks for it, from an entry of either half; `keep` an entry a
-unit hands over, in the runtime half. Names only. Nothing outside the table is
+unit hands over, in the runtime half; and, since Q-263, `issue` a unit a
+server's certificate the keyring makes from the internal CA at every start.
+Names only. Nothing outside the table is
 given or kept, and an entry is kept once — a machine's key is made once, and
 nothing replaces it.
 

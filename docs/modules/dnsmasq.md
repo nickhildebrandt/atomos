@@ -399,6 +399,8 @@ left waiting for a resolver nothing reaches.
 networks:
   - name: private
     role: provider
+vault:
+  unlock: passphrase
 ```
 
 **A resolver nothing reaches is refused** (Q-268): one on no network of the
@@ -411,6 +413,8 @@ networks:
     role: provider
 dns:
   upstream: [9.9.9.9, 149.112.112.112]
+vault:
+  unlock: passphrase
 ```
 
 **And two different resolvers, never one.** One is a single point of failure
@@ -444,6 +448,8 @@ networks:
     address: dhcp
 dns:
   upstream: [9.9.9.9, 149.112.112.112]
+vault:
+  unlock: passphrase
 ```
 
 That writes `00-upstream.conf`, `01-the-machine-itself.conf` and
@@ -481,6 +487,8 @@ firewall:
       to: external
     - from: guests
       to: external
+vault:
+  unlock: passphrase
 ```
 
 `10-private.conf` then reads, in order: the interface lines, the machine's name
