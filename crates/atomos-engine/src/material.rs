@@ -115,6 +115,8 @@ impl Pair {
 pub struct Material {
     pairs: BTreeMap<String, Pair>,
     fresh: Vec<String>,
+    /// The runtimes' releases the build is pinned to (Q-168), by name.
+    pins: BTreeMap<String, atomos_modulekit::material::Pinned>,
 }
 
 /// Private halves the operator already has, by name.
@@ -186,7 +188,22 @@ impl Material {
             };
             pairs.insert(want.name.clone(), pair);
         }
-        Ok(Self { pairs, fresh })
+        Ok(Self {
+            pairs,
+            fresh,
+            pins: BTreeMap::new(),
+        })
+    }
+
+    /// This, with the runtimes' releases the build is pinned to, which the
+    /// steps built on them carry.
+    #[must_use]
+    pub fn pinning(
+        mut self,
+        pins: impl IntoIterator<Item = (String, atomos_modulekit::material::Pinned)>,
+    ) -> Self {
+        self.pins.extend(pins);
+        self
     }
 
     /// The halves a module may see.
@@ -197,6 +214,7 @@ impl Material {
                 .iter()
                 .map(|(name, pair)| (name.clone(), pair.public.clone())),
         )
+        .pinning(self.pins.clone())
     }
 
     /// Everything there is, by name.

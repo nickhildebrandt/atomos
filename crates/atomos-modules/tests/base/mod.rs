@@ -434,6 +434,7 @@ fn built_config(
         catalogue: &catalogue,
         fetch: &fetch,
         images: fetching.as_ref(),
+        builds: None,
     };
     let report = atomos_engine::run::watched(
         &plan,

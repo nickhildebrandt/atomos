@@ -43,6 +43,12 @@ use super::at;
 use super::units::Program;
 use crate::error::ConfigError;
 
+/// Where each app's artifact is placed in the image (Q-253).
+pub const APPS: &str = "/usr/lib/atomos/apps";
+
+/// Where each runtime atomos fetches is placed in the image, by its name.
+pub const RUNTIMES: &str = "/usr/lib/atomos/runtimes";
+
 /// One service the operator runs.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -58,8 +64,36 @@ pub struct App {
     pub description: Spanned<String>,
 
     /// The program and its arguments, a list as every program to run is
-    /// written: no shell reads it.
-    pub command: Spanned<Program>,
+    /// written: no shell reads it. A preset sets it where it is not written
+    /// (Q-253); written beside one, it wins.
+    #[serde(default)]
+    pub command: Option<Spanned<Program>>,
+
+    /// Where the app is built from (Q-167, Q-211, Q-253): a folder beside
+    /// the configuration, as its working state is -- the configuration's
+    /// own, `.`, where it sits in the app's project.
+    #[serde(default)]
+    pub source: Option<Spanned<Source>>,
+
+    /// What kind of app it is, which says how it is built and run (Q-166):
+    /// `web`, a runtime and the file it starts. Absent: a command and a
+    /// service, as written.
+    #[serde(default)]
+    pub preset: Option<Spanned<Preset>>,
+
+    /// How it is built, in its build environment (Q-252): through a shell,
+    /// in the sandbox, in a copy of its source.
+    #[serde(default)]
+    pub build: Option<Spanned<String>>,
+
+    /// What the build leaves that the image takes (Q-167): a file or a
+    /// folder, under the source. Nothing else of the build reaches the image.
+    #[serde(default)]
+    pub artifact: Option<Spanned<String>>,
+
+    /// What a web app's runtime starts: a file under the artifact.
+    #[serde(default)]
+    pub start: Option<Spanned<String>>,
 
     /// Whether it is cut off from the network and from anywhere to write.
     ///
@@ -125,11 +159,13 @@ pub struct App {
 
     /// The runtime it is, when it is one that compiles while it runs.
     ///
-    /// Named rather than the directive it costs: a Java, Node or .NET program
-    /// writes the code it then runs, which `MemoryDenyWriteExecute` exists to
-    /// stop, so such a service has that one directive lifted -- §15.6's named
-    /// exception -- and nothing else (Q-092). No guess from the program's path,
-    /// which fails at the first wrapper script.
+    /// Named rather than the directive it costs: a Java, Node, Bun or .NET
+    /// program writes the code it then runs, which `MemoryDenyWriteExecute`
+    /// exists to stop, so such a service has that one directive lifted --
+    /// §15.6's named exception -- and nothing else (Q-092). No guess from the
+    /// program's path, which fails at the first wrapper script. For a web app
+    /// it is also the runtime it is built and run on, which atomos fetches
+    /// (Q-206): `bun`.
     #[serde(default)]
     pub runtime: Option<Spanned<Runtime>>,
 
@@ -197,6 +233,24 @@ pub enum Certificate {
     Public,
 }
 
+/// Where an app is built from.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Source {
+    /// A folder beside the configuration, as the configuration writes a
+    /// path: `.` for its own.
+    pub path: Spanned<String>,
+}
+
+/// What kind of app it is (Q-166, Q-253).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Preset {
+    /// A web app: built on its runtime, and run by it from `start` -- always
+    /// a site, behind Caddy.
+    Web,
+}
+
 /// A runtime that compiles while it runs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -205,6 +259,8 @@ pub enum Runtime {
     Java,
     /// Node, or anything else on V8.
     Node,
+    /// Bun, on `JavaScriptCore` -- which atomos fetches for a web app.
+    Bun,
     /// .NET.
     Dotnet,
 }
@@ -216,6 +272,7 @@ impl Runtime {
         match self {
             Self::Java => "java",
             Self::Node => "node",
+            Self::Bun => "bun",
             Self::Dotnet => "dotnet",
         }
     }
@@ -263,10 +320,30 @@ impl App {
             .map_or(self.name.value.as_str(), |user| user.value.as_str())
     }
 
-    /// The program and its arguments.
+    /// The program and its arguments: as written, or as its preset sets
+    /// them -- a web app's runtime, starting `start` where its artifact is.
     #[must_use]
-    pub fn argv(&self) -> Vec<&str> {
-        self.command.value.iter().map(String::as_str).collect()
+    pub fn argv(&self) -> Vec<String> {
+        if let Some(command) = &self.command {
+            return command.value.words().to_vec();
+        }
+        match (
+            self.preset.as_ref().map(|preset| preset.value),
+            &self.runtime,
+            &self.start,
+        ) {
+            (Some(Preset::Web), Some(runtime), Some(start)) => vec![
+                format!("{RUNTIMES}/{}", runtime.value.word()),
+                format!("{}/{}", self.artifact_path(), start.value),
+            ],
+            _ => Vec::new(),
+        }
+    }
+
+    /// Where its artifact is in the image: a folder of its own, root's.
+    #[must_use]
+    pub fn artifact_path(&self) -> String {
+        format!("{APPS}/{}", self.name.value)
     }
 }
 
@@ -288,6 +365,18 @@ pub(super) fn validate(path: &str, services: &[App]) -> Result<(), ConfigError> 
             "apps.reachable_from",
             "network",
         )?;
+        if let Some(source) = &service.source {
+            validate_within(path, &source.value.path, "apps.source.path", true)?;
+        }
+        if let Some(artifact) = &service.artifact {
+            validate_within(path, artifact, "apps.artifact", false)?;
+        }
+        if let Some(start) = &service.start {
+            validate_within(path, start, "apps.start", false)?;
+        }
+        if let Some(build) = &service.build {
+            validate_build(path, build)?;
+        }
         let databases: Vec<Spanned<String>> = service
             .databases
             .iter()
@@ -320,6 +409,79 @@ const NAMESPACES: &[&str] = &["systemd-", "atomos-"];
 /// A unit name: what systemd will call it, and what a person will type --
 /// an app's, a container's or a pod's, each of which runs as a unit of its
 /// own name.
+/// A path the build reads or leaves, under where it is from: relative,
+/// within -- no `..`, no leading `/` -- and without a control character; the
+/// folder itself, `.`, only where `itself` may be named.
+fn validate_within(
+    path: &str,
+    written: &Spanned<String>,
+    field: &str,
+    itself: bool,
+) -> Result<(), ConfigError> {
+    let value = written.value.as_str();
+    let problem = if value.is_empty() {
+        Some("empty")
+    } else if value.starts_with('/') {
+        Some("an absolute path")
+    } else if value.split('/').any(|part| part == "..") {
+        Some("a path that climbs out with `..`")
+    } else if value.chars().any(char::is_control) {
+        Some("a path with a control character in it")
+    } else if value == "." && !itself {
+        Some("the folder itself")
+    } else {
+        None
+    };
+    let Some(problem) = problem else {
+        return Ok(());
+    };
+    Err(crate::error::Invalid {
+        path: path.to_owned(),
+        location: at(written),
+        field: field.to_owned(),
+        problem: problem.to_owned(),
+        expected: if itself {
+            "a folder beside the configuration, `.` for its own, written as `shop` or \
+             `apps/shop`"
+                .to_owned()
+        } else {
+            "a path under the source, as `dist` or `build/server.js`".to_owned()
+        },
+        found: format!("{value:?}"),
+        remedy: "write the path from where it is found, without `..`: a build that reached \
+                 outside would depend on where the configuration was checked out"
+            .to_owned(),
+    }
+    .at())
+}
+
+/// A build command: what a shell runs, lines and all, and no other control
+/// character.
+fn validate_build(path: &str, build: &Spanned<String>) -> Result<(), ConfigError> {
+    let value = build.value.as_str();
+    if !value.trim().is_empty()
+        && !value
+            .chars()
+            .any(|character| character.is_control() && character != '\n' && character != '\t')
+    {
+        return Ok(());
+    }
+    Err(crate::error::Invalid {
+        path: path.to_owned(),
+        location: at(build),
+        field: "apps.build".to_owned(),
+        problem: if value.trim().is_empty() {
+            "empty".to_owned()
+        } else {
+            "a control character in it".to_owned()
+        },
+        expected: "what a shell runs to build the app: `bun install && bun run build`".to_owned(),
+        found: format!("{value:?}"),
+        remedy: "write the commands as a shell would read them".to_owned(),
+    }
+    .at())
+}
+
 pub(super) fn validate_unit_name(
     path: &str,
     name: &Spanned<String>,

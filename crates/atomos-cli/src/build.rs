@@ -260,6 +260,7 @@ fn ready(
         let handed = peers::handed(&mut read.config, &made);
         (made, handed)
     };
+    let made = crate::pins::pinning(&read.config, place.home(), made, route)?;
     if asked.settings.is_some() || !read.config.networks.is_empty() {
         let step = match asked.settings {
             Some(settings) => format!("Bind machine settings from {}", settings.display()),

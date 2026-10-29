@@ -496,6 +496,35 @@ impl Cache {
             .map_err(|error| atomos_modulekit::said(&error))
     }
 
+    /// The program of a runtime whose archive had this hash, if a build kept
+    /// it (Q-168): verified against its project's key when it was fetched,
+    /// and held to the hash it is kept under now.
+    #[must_use]
+    pub fn runtime(&self, runtime: &str, sha256: &str) -> Option<Vec<u8>> {
+        if !self.serves {
+            return None;
+        }
+        let under = runtime_key(runtime, sha256);
+        let bytes = self.steps.as_ref()?.get(&under).ok()??;
+        opened(&under, &bytes).map(<[u8]>::to_vec)
+    }
+
+    /// Keep a runtime's program taken out of its release, so that the next
+    /// build need not fetch and unpack the release again.
+    ///
+    /// # Errors
+    ///
+    /// The message the cache gave. Never fatal, like every other write to it.
+    pub fn keep_runtime(&self, runtime: &str, sha256: &str, program: &[u8]) -> Result<(), String> {
+        let Some(store) = &self.steps else {
+            return Ok(());
+        };
+        let under = runtime_key(runtime, sha256);
+        store
+            .put(&under, &sealed(&under, program))
+            .map_err(|error| atomos_modulekit::said(&error))
+    }
+
     /// What the registry served under a digest, if it is still here.
     ///
     /// A blob is addressed by the digest of its contents, so an entry cannot
@@ -757,6 +786,15 @@ fn index_key(sha256: &str) -> String {
 
 /// Where a rescue shell is kept: its own domain, the code that takes it out
 /// of its package, and the package's hash.
+fn runtime_key(runtime: &str, sha256: &str) -> String {
+    named(&[
+        b"atomos runtime",
+        &crate::epoch::RUNTIMES.to_le_bytes(),
+        runtime.as_bytes(),
+        sha256.as_bytes(),
+    ])
+}
+
 fn rescue_key(sha256: &str) -> String {
     named(&[
         b"atomos rescue shell",
@@ -826,5 +864,27 @@ mod tests {
         let remembered = cache.remembered("the archive");
         let _ = std::fs::remove_dir_all(&root);
         assert_eq!(remembered, None);
+    }
+
+    #[test]
+    fn a_runtime_is_kept_by_its_hash_and_served_only_by_a_cache_that_serves() {
+        let root = std::env::temp_dir().join(format!("atomos-runtime-{}", std::process::id()));
+        let digest = "c".repeat(64);
+        let cache = Cache::at(&root).expect("a cache");
+        assert_eq!(cache.runtime("bun", &digest), None);
+        cache.keep_runtime("bun", &digest, b"bun").expect("kept");
+        assert_eq!(cache.runtime("bun", &digest), Some(b"bun".to_vec()));
+        assert_eq!(
+            cache.runtime("node", &digest),
+            None,
+            "by its runtime as well"
+        );
+        // Told to be fresh, it keeps and serves nothing it finds; with no
+        // cache at all, nothing is kept and nothing is wrong.
+        let fresh = Cache::fresh(&root).expect("a cache");
+        assert_eq!(fresh.runtime("bun", &digest), None);
+        assert_eq!(Cache::none().keep_runtime("bun", &digest, b"bun"), Ok(()));
+        assert_eq!(Cache::none().runtime("bun", &digest), None);
+        let _ = std::fs::remove_dir_all(&root);
     }
 }

@@ -11,6 +11,7 @@
 //! is given can grow — the cache, a log, whatever a later paragraph asks for —
 //! without every module in the standard library changing shape for it.
 
+use crate::builds::Builds;
 use crate::images::Images;
 use crate::rootfs::Rootfs;
 use crate::sandbox::Sandbox;
@@ -37,6 +38,8 @@ pub struct Build<'a> {
     /// The container images the build fetched, for a step that says it
     /// writes them (Q-142).
     pub images: &'a dyn Images,
+    /// What a step builds, and the runtimes it is built on (Q-252, Q-168).
+    pub builds: &'a dyn Builds,
 }
 
 impl std::fmt::Debug for Build<'_> {

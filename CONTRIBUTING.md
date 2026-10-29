@@ -2421,7 +2421,7 @@ from outside (§15.7).
 
 ## §15 Exceptions
 
-There are exactly **eight** granted exceptions, and all eight are named here —
+There are exactly **nine** granted exceptions, and all nine are named here —
 under the numbers they were granted with, so that what cites one by its number
 still finds it; the eighth place is one withdrawn:
 
@@ -2535,6 +2535,22 @@ still finds it; the eighth place is one withdrawn:
    `crates/atomos-cli/src/testing/qemu.rs` -- and the command says what is
    missing, and that KVM is, before it builds anything. No build starts
    QEMU: an image is built without it.
+
+10. **An app's build command runs through a shell, in the sandbox** (Q-252)
+    -- `/bin/sh -c`, in a copy of the app's source, in an environment made from
+    the build's own base image with the app's runtime in it, never the host's.
+    Only the artifact the app names leaves it; nothing else of the
+    environment reaches the image. The command is said in the build's log,
+    and what it says there as it says it.
+
+    A build command is the app's own -- `bun install && bun run build` -- and
+    a shell is what it is written for: the alternative is an operator who
+    writes it into a script atomos never sees. The owner granted it with the
+    internet; how the sandbox reaches it is Q-280, and until then a build has
+    a network of its own with nothing in it.
+
+    It does not widen: one module's step, the sandbox's conditions, and the
+    environment thrown away after.
 
 A further exception comes into being only one way: you describe it in
 `docs/QUESTIONS.md` with occasion, scope, risk, and alternative, and the owner

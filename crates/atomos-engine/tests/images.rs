@@ -219,6 +219,7 @@ fn built(module: Pulls, cache: &Cache, images: Option<&Fetching<'_>>) -> (run::R
         catalogue: &catalogue,
         fetch: &fetch,
         images,
+        builds: None,
     };
     let mut image = Rootfs::new();
     let report = run::watched(

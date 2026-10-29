@@ -297,6 +297,7 @@ fn a_step_that_is_not_ours_is_refused_rather_than_guessed_at() {
             sandbox: &base::Nothing,
             written: &atomos_modulekit::Written::default(),
             images: &atomos_modulekit::images::NoImages,
+            builds: &atomos_modulekit::builds::NoBuilds,
         },
     ) else {
         panic!("this module contributes no steps, so a step arriving is a defect");

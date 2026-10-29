@@ -21,6 +21,10 @@ atomos-oci = { path = "../crates/atomos-oci" }
 atomos-settings = { path = "../crates/atomos-settings" }
 
 [[bin]]
+name = "read_zip"
+path = "targets/read_zip.rs"
+
+[[bin]]
 name = "parse_config"
 path = "targets/parse_config.rs"
 

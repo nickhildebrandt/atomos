@@ -168,6 +168,7 @@ fn a_service_that_names_its_runtime_has_one_directive_lifted_and_says_why() {
             sandbox: &base::Nothing,
             written: &atomos_modulekit::Written::default(),
             images: &atomos_modulekit::images::NoImages,
+            builds: &atomos_modulekit::builds::NoBuilds,
         },
     )
     .expect_err("no such runtime");
@@ -218,4 +219,325 @@ fn a_service_below_port_1024_is_given_the_right_to_it_and_restarted_when_it_fail
     assert!(below.contains("\nRestart=on-failure\n"), "{below}");
     let at = unit(1024);
     assert!(!at.contains("CAP_NET_BIND_SERVICE"), "{at}");
+}
+
+/// A web app of the shop's: built from `shop` beside the configuration, on
+/// Bun (Q-253).
+const SHOP: &str = "name: gw\ndomain: office.example.com\nnetworks:\n  - name: lan\n    role: \
+     provider\n    vlan: 10\n    address: 192.168.10.1/24\n  - name: wan\n    role: consumer\n    \
+     address: dhcp\n    public: true\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\napps:\n  - \
+     name: shop\n    description: The shop\n    source: { path: shop }\n    preset: web\n    \
+     runtime: bun\n    build: bun build index.ts --outdir dist\n    artifact: dist\n    start: \
+     index.js\n    isolated: false\n    port: 3000\n    reachable_from: [lan]\nvault:\n  unlock: \
+     passphrase\n";
+
+/// What the test hands the module for a build: Bun's program, and an
+/// artifact of a page and a tool -- once it has seen it was asked for the
+/// shop's source, without the project's secrets, on the pinned release.
+struct Built;
+
+impl atomos_modulekit::builds::Builds for Built {
+    fn runtime(
+        &self,
+        runtime: &str,
+        pin: &atomos_modulekit::material::Pinned,
+    ) -> Result<Vec<u8>, String> {
+        assert_eq!((runtime, pin.version.as_str()), ("bun", "1.4.4"));
+        Ok(b"\x7fELF bun".to_vec())
+    }
+
+    fn built(
+        &self,
+        request: &atomos_modulekit::builds::Request<'_>,
+    ) -> Result<Vec<(String, atomos_modulekit::rootfs::Entry)>, String> {
+        use atomos_modulekit::rootfs::Entry;
+        let paths: Vec<&str> = request
+            .source
+            .iter()
+            .map(|(path, _)| path.as_str())
+            .collect();
+        assert_eq!(
+            paths,
+            ["index.ts", "lib", "lib/a.ts"],
+            "no dot file, no vault"
+        );
+        assert_eq!(request.command, "bun build index.ts --outdir dist");
+        assert_eq!(request.artifact, "dist");
+        assert_eq!(request.runtime.1.digest, "b".repeat(64));
+        Ok(vec![
+            ("index.js".to_owned(), Entry::file("serve()", 0o664)),
+            ("bin".to_owned(), Entry::directory(0o700)),
+            ("bin/tool".to_owned(), Entry::file("tool", 0o700)),
+        ])
+    }
+}
+
+#[test]
+fn a_web_app_is_built_on_its_pinned_runtime_and_run_by_it_from_its_artifact() {
+    use atomos_modulekit::material::{Generated, Pinned};
+    use atomos_modulekit::rootfs::Owner;
+
+    let at = shop_beside("built");
+    let sources = atomos_modulekit::Sources::new(&at);
+    let config = atomos_config::parse("gw.yaml", SHOP).expect("it parses");
+    let registry = atomos_modules::registry().expect("it registers");
+    let generated = Generated::of([]).pinning([(
+        "bun".to_owned(),
+        Pinned {
+            version: "1.4.4".to_owned(),
+            digest: "b".repeat(64),
+        },
+    )]);
+    let aux =
+        atomos_engine::plan::gather(&config, &registry, &sources, &generated).expect("gathered");
+    let plan = atomos_engine::plan::derive(&config, &registry, &aux).expect("a plan");
+    let steps: Vec<&atomos_modulekit::Step> = plan
+        .steps
+        .iter()
+        .map(|planned| &planned.step)
+        .filter(|step| step.module == "apps")
+        .collect();
+    assert_eq!(
+        steps
+            .iter()
+            .map(|step| step.summary.as_str())
+            .collect::<Vec<_>>(),
+        ["Build app: shop on bun", "Install service unit: shop"]
+    );
+    assert_eq!(
+        steps[0].inputs.get("version").map(String::as_str),
+        Some("1.4.4")
+    );
+    let mut image = base::image();
+    for step in &steps {
+        atomos_modulekit::Module::run(
+            &atomos_modules::apps::Apps,
+            step,
+            &mut atomos_modulekit::Build {
+                image: &mut image,
+                sources: &sources,
+                sandbox: &base::Nothing,
+                written: &atomos_modulekit::Written::default(),
+                images: &atomos_modulekit::images::NoImages,
+                builds: &Built,
+            },
+        )
+        .expect("it runs");
+    }
+    // The artifact, root's, as atomos sets its modes; the runtime beside it.
+    for (path, mode) in [
+        ("/usr/lib/atomos/apps/shop", 0o755),
+        ("/usr/lib/atomos/apps/shop/index.js", 0o644),
+        ("/usr/lib/atomos/apps/shop/bin", 0o755),
+        ("/usr/lib/atomos/apps/shop/bin/tool", 0o755),
+        ("/usr/lib/atomos/runtimes/bun", 0o755),
+    ] {
+        let entry = image.entry(path).unwrap_or_else(|| panic!("{path}"));
+        assert_eq!(
+            (entry.mode & 0o7777, entry.owner),
+            (mode, Owner::ROOT),
+            "{path}"
+        );
+    }
+    // Run by its runtime from the file it starts, which may compile as it
+    // runs.
+    let unit = String::from_utf8(
+        image
+            .read("/etc/systemd/system/shop.service")
+            .expect("its unit")
+            .to_vec(),
+    )
+    .expect("text");
+    assert!(
+        unit.contains(
+            "ExecStart=/usr/lib/atomos/runtimes/bun /usr/lib/atomos/apps/shop/index.js\n"
+        ),
+        "{unit}"
+    );
+    assert!(unit.contains("Bun's JavaScript engine"), "{unit}");
+    assert!(
+        !unit
+            .lines()
+            .any(|line| line.starts_with("MemoryDenyWriteExecute="))
+    );
+    let _ = std::fs::remove_dir_all(&at);
+}
+
+/// The shop's folder beside a configuration, in a directory of `case`'s own:
+/// its source, a dot file and the project's vault, which no build is handed.
+fn shop_beside(case: &str) -> std::path::PathBuf {
+    let at = std::env::temp_dir().join(format!("atomos-apps-{case}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&at);
+    for (path, contents) in [
+        ("shop/index.ts", "Bun.serve({})\n"),
+        ("shop/lib/a.ts", "export {}\n"),
+        ("shop/.env", "SECRET=1\n"),
+        ("shop/atomos.project.vault", "sealed\n"),
+    ] {
+        let file = at.join(path);
+        std::fs::create_dir_all(file.parent().expect("a folder")).expect("made");
+        std::fs::write(file, contents).expect("written");
+    }
+    at
+}
+
+#[test]
+fn a_web_app_is_planned_on_its_pin_and_without_one_only_where_nothing_was_made() {
+    use atomos_modulekit::material::Generated;
+
+    let at = shop_beside("pinned");
+    let sources = atomos_modulekit::Sources::new(&at);
+    let config = atomos_config::parse("gw.yaml", SHOP).expect("it parses");
+    let registry = atomos_modules::registry().expect("it registers");
+    // A build that produced material and pinned nothing is a defect; one
+    // that produced nothing -- `atomos validate` -- plans without the pin.
+    let unpinned = atomos_engine::plan::gather(&config, &registry, &sources, &Generated::of([]))
+        .and_then(|aux| atomos_engine::plan::derive(&config, &registry, &aux));
+    let said = unpinned
+        .map(|_| ())
+        .map_err(|error| atomos_modulekit::said(&error));
+    assert!(
+        said.as_ref()
+            .is_err_and(|why| why.contains("pinned to no release")),
+        "{said:?}"
+    );
+    let validated =
+        atomos_engine::plan::gather(&config, &registry, &sources, &Generated::unknown())
+            .and_then(|aux| atomos_engine::plan::derive(&config, &registry, &aux));
+    assert!(validated.is_ok());
+    let _ = std::fs::remove_dir_all(&at);
+}
+
+/// What a test hands the module for a build, whatever it was asked: the
+/// artifact it was given, or why there is none.
+struct Handing(Result<Vec<(String, atomos_modulekit::rootfs::Entry)>, String>);
+
+impl atomos_modulekit::builds::Builds for Handing {
+    fn runtime(&self, _: &str, _: &atomos_modulekit::material::Pinned) -> Result<Vec<u8>, String> {
+        Ok(b"bun".to_vec())
+    }
+
+    fn built(
+        &self,
+        _: &atomos_modulekit::builds::Request<'_>,
+    ) -> Result<Vec<(String, atomos_modulekit::rootfs::Entry)>, String> {
+        self.0.clone()
+    }
+}
+
+#[test]
+fn what_a_build_hands_back_is_placed_as_it_is_or_refused_saying_why() {
+    use atomos_modulekit::rootfs::{Content, Entry};
+
+    let at = shop_beside("handed");
+    let sources = atomos_modulekit::Sources::new(&at);
+    let step = atomos_modulekit::Step::new("apps", "Build app: shop on bun")
+        .with("name", "shop")
+        .with("build", "bun build index.ts --outdir dist")
+        .with("artifact", "dist")
+        .with("runtime", "bun")
+        .with("source", "shop")
+        .with("version", "1.4.4")
+        .with("digest", "b".repeat(64));
+    let built = |step: &atomos_modulekit::Step, handing: &Handing| {
+        let mut image = base::image();
+        atomos_modulekit::Module::run(
+            &atomos_modules::apps::Apps,
+            step,
+            &mut atomos_modulekit::Build {
+                image: &mut image,
+                sources: &sources,
+                sandbox: &base::Nothing,
+                written: &atomos_modulekit::Written::default(),
+                images: &atomos_modulekit::images::NoImages,
+                builds: handing,
+            },
+        )
+        .map(|()| image)
+    };
+    let link = Entry {
+        content: Content::Symlink("index.js".to_owned()),
+        ..Entry::file("", 0o777)
+    };
+    // A link the build left is placed as a link.
+    let image = built(
+        &step,
+        &Handing(Ok(vec![
+            ("index.js".to_owned(), Entry::file("serve()", 0o644)),
+            ("main.js".to_owned(), link),
+        ])),
+    )
+    .expect("placed");
+    assert_eq!(
+        image
+            .entry("/usr/lib/atomos/apps/shop/main.js")
+            .map(|entry| entry.content.clone()),
+        Some(Content::Symlink("index.js".to_owned()))
+    );
+    // A hard link an artifact does not carry.
+    let hard = Entry {
+        content: Content::HardLink("usr/lib/atomos/apps/shop/index.js".to_owned()),
+        ..Entry::file("", 0o644)
+    };
+    let refused =
+        built(&step, &Handing(Ok(vec![("again.js".to_owned(), hard)]))).expect_err("refused");
+    assert!(refused.to_string().contains("hard link"), "{refused}");
+    // A build that failed, said as the module's failure.
+    let failed = built(&step, &Handing(Err("the build: exit 3".to_owned()))).expect_err("failed");
+    assert!(
+        failed
+            .to_string()
+            .contains("building shop: the build: exit 3"),
+        "{failed}"
+    );
+    // A step without its pin is none the planner makes.
+    let mut unpinned = step.clone();
+    unpinned.inputs.remove("version");
+    let missing = built(&unpinned, &Handing(Ok(Vec::new()))).expect_err("no pin");
+    assert!(missing.to_string().contains("no version"), "{missing}");
+    let _ = std::fs::remove_dir_all(&at);
+}
+
+#[test]
+fn a_web_app_is_built_through_the_run_as_its_plan_says() {
+    // The whole plan run as a build runs it, the builds handed in with the
+    // run's supplies: the artifact is where the unit starts it from.
+    use atomos_modulekit::material::{Generated, Pinned};
+
+    let at = shop_beside("run");
+    let sources = atomos_modulekit::Sources::new(&at);
+    let config = atomos_config::parse("gw.yaml", SHOP).expect("it parses");
+    let registry = atomos_modules::registry().expect("it registers");
+    let generated = Generated::of([]).pinning([(
+        "bun".to_owned(),
+        Pinned {
+            version: "1.4.4".to_owned(),
+            digest: "b".repeat(64),
+        },
+    )]);
+    let aux =
+        atomos_engine::plan::gather(&config, &registry, &sources, &generated).expect("gathered");
+    let plan = atomos_engine::plan::derive(&config, &registry, &aux).expect("a plan");
+    let catalogue = atomos_engine::index::Catalogue::default();
+    let fetch = |_: &str, _: u64| -> Result<Vec<u8>, String> { Err("no archive".to_owned()) };
+    let supplies = atomos_engine::run::Supplies {
+        catalogue: &catalogue,
+        fetch: &fetch,
+        images: None,
+        builds: Some(&Built),
+    };
+    let mut image = base::image();
+    atomos_engine::run::watched(
+        &plan,
+        &registry,
+        &mut image,
+        &sources,
+        (&base::Nothing, Some(&supplies)),
+        &atomos_engine::store::Cache::none(),
+        &atomos_engine::progress::Silent,
+    )
+    .expect("it runs");
+    assert!(image.exists("/usr/lib/atomos/apps/shop/index.js"));
+    assert!(image.exists("/usr/lib/atomos/runtimes/bun"));
+    let _ = std::fs::remove_dir_all(&at);
 }

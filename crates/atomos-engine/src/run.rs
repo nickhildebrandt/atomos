@@ -225,6 +225,9 @@ pub struct Supplies<'a> {
     /// The container images the steps write, each asked what it names
     /// (Q-142); none for a plan that writes none.
     pub images: Option<&'a crate::images::Fetching<'a>>,
+    /// What the steps build, and the runtimes they are built on (Q-252);
+    /// none for a plan that builds nothing.
+    pub builds: Option<&'a dyn atomos_modulekit::builds::Builds>,
 }
 
 /// Fetching a file given where it is and how large it is at most: its bytes,
@@ -478,12 +481,18 @@ fn ran(
         Some(fetching) => fetching,
         None => &NoImages,
     };
+    let builds: &dyn atomos_modulekit::builds::Builds =
+        match supplies.and_then(|supplies| supplies.builds) {
+            Some(builds) => builds,
+            None => &atomos_modulekit::builds::NoBuilds,
+        };
     let mut build = Build {
         image,
         sources,
         sandbox: &watched,
         written,
         images,
+        builds,
     };
     implementation
         .run(step, &mut build)
@@ -987,6 +996,7 @@ mod tests {
             catalogue: &catalogue,
             fetch: &fetch,
             images: None,
+            builds: None,
         };
         let keeping = Keeping(at.clone());
         let watched = Supplied {
@@ -1026,6 +1036,7 @@ mod tests {
                 catalogue: &catalogue,
                 fetch: &fetch,
                 images: None,
+                builds: None,
             };
             Supplied {
                 sandbox: &keeping,

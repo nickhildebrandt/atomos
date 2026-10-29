@@ -298,6 +298,7 @@ fn a_step_without_what_it_needs_is_refused_rather_than_guessed_at() {
         sandbox: &base::Nothing,
         written: &atomos_modulekit::Written::default(),
         images: &atomos_modulekit::images::NoImages,
+        builds: &atomos_modulekit::builds::NoBuilds,
     };
 
     let Err(error) = atomos_modules::networks::Networks
@@ -370,6 +371,7 @@ fn the_base_module_says_so_if_a_step_ever_reaches_it() {
         sandbox: &base::Nothing,
         written: &atomos_modulekit::Written::default(),
         images: &atomos_modulekit::images::NoImages,
+        builds: &atomos_modulekit::builds::NoBuilds,
     };
 
     let Err(error) =
@@ -550,6 +552,7 @@ fn a_resolver_that_cannot_be_installed_is_not_a_resolver() {
         sandbox: &Refusing,
         written: &atomos_modulekit::Written::default(),
         images: &atomos_modulekit::images::NoImages,
+        builds: &atomos_modulekit::builds::NoBuilds,
     };
 
     let Err(error) = atomos_modules::dnsmasq::ask(
@@ -595,6 +598,7 @@ fn a_tree_that_will_not_take_what_the_resolver_reads_says_which_file() {
             sandbox: &sandbox,
             written: &atomos_modulekit::Written::default(),
             images: &atomos_modulekit::images::NoImages,
+            builds: &atomos_modulekit::builds::NoBuilds,
         };
         let Err(error) = atomos_modules::dnsmasq::ask(
             &mut build,
@@ -1086,6 +1090,7 @@ fn a_binding_step_the_planner_did_not_make_is_refused_naming_the_file() {
                     sandbox: &base::Nothing,
                     written: &atomos_modulekit::Written::default(),
                     images: &atomos_modulekit::images::NoImages,
+                    builds: &atomos_modulekit::builds::NoBuilds,
                 },
             )
             .map_err(|error| atomos_modulekit::said(&error))

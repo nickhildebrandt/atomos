@@ -54,6 +54,10 @@ const TESTS: &[(&str, Test)] = &[
     ),
     ("a program that fails is a step that fails", refused),
     (
+        "an app is built in an environment of its own, and only its artifact comes back",
+        builds_an_app,
+    ),
+    (
         "a program that fails leaves no tree nobody could remove",
         fails_and_leaves_nothing,
     ),
@@ -412,6 +416,105 @@ fn left_a_pipe(work: &Path) {
 
 /// A program that fails is a step that fails, and says which program -- and
 /// what it said last, which is read rather than let through to the terminal.
+/// An app's build (Q-252, Q-253): its source copied into an environment of
+/// the base tree with its runtime in it -- here a script standing for Bun,
+/// as the cache keeps a runtime it fetched once -- its build command run
+/// there by a shell in a sandbox beside the build's own, and what it left at
+/// its artifact handed back, and nothing else. A build that fails, and one
+/// that leaves no artifact, are refused, saying which.
+fn builds_an_app(work: &Path) {
+    use atomos_engine::builds::Building;
+    use atomos_modulekit::builds::{Builds as _, Request};
+    use atomos_modulekit::material::Pinned;
+    use atomos_modulekit::sources::Source;
+
+    let cache = atomos_engine::store::Cache::at(work.join("cache")).expect("a cache");
+    let digest = "a".repeat(64);
+    cache
+        .keep_runtime("bun", &digest, b"#!/bin/sh\necho bun $*\n")
+        .expect("kept");
+    let pin = Pinned {
+        version: "1.4.4".to_owned(),
+        digest,
+    };
+    let fetch = |_: &str, _: u64| -> Result<Vec<u8>, String> { Err("offline".to_owned()) };
+    let beside = sandbox_in(&work.join("sandboxes"));
+    let building = Building::new(&image(), &cache, &fetch, &beside);
+    let source = [
+        (
+            "index.ts".to_owned(),
+            Source::File {
+                contents: b"console.log(1)\n".to_vec(),
+                mode: 0o644,
+            },
+        ),
+        ("lib".to_owned(), Source::Directory { mode: 0o755 }),
+        (
+            "lib/a.ts".to_owned(),
+            Source::File {
+                contents: b"export {}\n".to_vec(),
+                mode: 0o644,
+            },
+        ),
+    ];
+    let request = |command: &'static str, artifact: &'static str| Request {
+        runtime: ("bun", &pin),
+        source: &source,
+        command,
+        artifact,
+    };
+    let made = building
+        .built(&request(
+            "mkdir -p dist/assets\n\
+             bun build index.ts > dist/index.js\n\
+             cp lib/a.ts dist/assets/\n\
+             printf '%s %s %s' \"$HOME\" \"$CI\" \"$(pwd)\" > dist/env\n\
+             chmod 755 dist/index.js\n\
+             touch ../left-outside",
+            "dist",
+        ))
+        .expect("built");
+    let paths: Vec<&str> = made.iter().map(|(path, _)| path.as_str()).collect();
+    assert_eq!(paths, ["assets", "assets/a.ts", "env", "index.js"]);
+    let read = |path: &str| {
+        let (_, entry) = made.iter().find(|(at, _)| at == path).expect("there");
+        match &entry.content {
+            Content::File(contents) => String::from_utf8_lossy(contents).into_owned(),
+            other => panic!("{path}: {other:?}"),
+        }
+    };
+    assert_eq!(read("index.js"), "bun build index.ts\n", "the runtime ran");
+    assert_eq!(read("env"), "/root 1 /src");
+    assert_eq!(read("assets/a.ts"), "export {}\n");
+    let (_, index) = made.iter().find(|(at, _)| at == "index.js").expect("there");
+    assert_eq!(
+        index.mode & 0o111,
+        0o111,
+        "what the build made executable says so"
+    );
+    // One file is handed back by its own name.
+    let one = building
+        .built(&request("mkdir out && echo hi > out/app.js", "out/app.js"))
+        .expect("built");
+    assert_eq!(
+        one.iter()
+            .map(|(path, _)| path.as_str())
+            .collect::<Vec<_>>(),
+        ["app.js"]
+    );
+    // A build that fails, and one that leaves nothing where it says.
+    let failed = building
+        .built(&request("exit 3", "dist"))
+        .expect_err("failed");
+    assert!(failed.starts_with("the build: "), "{failed}");
+    let missing = building
+        .built(&request("true", "dist"))
+        .expect_err("nothing left");
+    assert!(missing.contains("left no dist"), "{missing}");
+    // And a runtime atomos does not fetch is none.
+    assert!(building.runtime("deno", &pin).is_err());
+}
+
 fn refused(work: &Path) {
     let Err(error) = run(work, "echo checking; echo the disk is on fire >&2; exit 3") else {
         panic!("a program that fails should not produce an image");

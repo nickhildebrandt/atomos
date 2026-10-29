@@ -3,9 +3,10 @@
 ## Summary
 
 The programs the operator runs, one block for all of them (Q-217): an app is
-a program already in the image -- a package's -- or, once the build
-environments are there ([the plan](../planning/apps.md)), one built from a
-source. Each entry becomes `/etc/systemd/system/<name>.service`, written
+a program already in the image -- a package's -- or one atomos builds from a
+source (Q-253, [the plan](../planning/apps.md)): a web app on Bun so far,
+built in an environment of the build's base image, its artifact placed in the
+image. Each entry becomes `/etc/systemd/system/<name>.service`, written
 through the [systemd-unit](systemd-unit.md) module and enabled for
 `multi-user.target`. The block says what the app *is*; how it is hardened is
 not something it can say, because the answer is the same for every app
@@ -34,7 +35,12 @@ does not speak HTTP -- a database, a message broker -- says
 | --- | --- | --- | --- | --- |
 | `apps[].name` | string | — | yes | The unit's name and its journal identifier. 1 to 64 characters of `a-z`, `0-9` and `-`, starting with a letter. Each name once |
 | `apps[].description` | string | — | yes | One line, shown by `systemctl status`. Anything printable; a line break, another control character or a backslash at the end is refused |
-| `apps[].command` | a [program to run](../schema/rules.md#values) | — | yes | A list: the program by its absolute path, then each argument, handed to the program as written. No shell reads it: a space, a quote or a `\|` in an argument is that character and nothing else |
+| `apps[].command` | a [program to run](../schema/rules.md#values) | the preset's | without a `preset` | A list: the program by its absolute path, then each argument, handed to the program as written. No shell reads it: a space, a quote or a `\|` in an argument is that character and nothing else. A preset sets it where it is not written; written beside one, it wins |
+| `apps[].preset` | `web` | none | no | An app atomos builds (Q-166, Q-253): `web`, built on its runtime and run by it from `start`, always a site. Needs `source`, `runtime`, `build`, `artifact`, `start` and `port` |
+| `apps[].source.path` | a folder beside the configuration | — | with a `preset` | Where it is built from: its working folder as it is (Q-211), `.` for the configuration's own; no `..`, nothing absolute. Its dot files -- `.git`, `.env` -- and the project's vault, keys and lock file are never handed to the build |
+| `apps[].build` | text | — | with a `preset` | What a shell runs in a copy of the source, in the build environment, in the sandbox (Q-252): `bun build index.ts --outdir dist --target bun`. No network yet (Q-280) |
+| `apps[].artifact` | a path under the source | — | with a `preset` | What the build leaves that the image takes: a file or a folder, under `/usr/lib/atomos/apps/<name>/`. Nothing else of the build reaches the image |
+| `apps[].start` | a path under the artifact | — | with `preset: web` | The file the runtime starts |
 | `apps[].isolated` | boolean | **none** | yes | Whether it is cut off from the network and from anywhere to write. No default, on purpose: a service that reaches the network because nobody said otherwise is a service nobody decided about |
 | `apps[].port` | 1–65535 | none | with `reachable_from` | The TCP port it listens on, handed to it in `PORT` -- and a site, in `HOST`, the loopback to listen on (Q-208). A site's, which Caddy proxies to on the loopback and no network reaches; with `proxied: false`, the port the firewall opens. One listener's: another service's, 22 with SSH, 53 where the machine serves a network, and 443 and 80 where there are sites are refused |
 | `apps[].proxied` | boolean | `true` | no | `false`: the service does not speak HTTP, so it is no site and its port is opened as it is. Only beside a `port` |
@@ -43,7 +49,7 @@ does not speak HTTP -- a database, a message broker -- says
 | `apps[].state` | boolean | `false` | no | Whether it gets a directory of its own, `/var/lib/<name>` — refused unless a subvolume keeps it, because on the writable layer it would not outlive a boot |
 | `apps[].subvolume` | subvolume name | none | no | A subvolume declared under `storage.pools[].subvolumes` **with no `mount`**, to keep the state on: atomos mounts it at `/var/lib/<name>` (`/var/lib/private/<name>` with no `user`, where systemd keeps a made-up user's state) and systemd lays the directory out for whoever the service runs as. Gives the state directory, so `state: true` beside it says nothing more (Q-093) |
 | `apps[].user` | string | none | no | A service user declared under `users` with `service: true`, by name. Absent, systemd invents a user for the life of the service |
-| `apps[].runtime` | `java`, `node` or `dotnet` | none | no | The runtime the program is, when it is one that compiles while it runs. Such a service has `MemoryDenyWriteExecute` lifted and nothing else ([below](#hardening)) |
+| `apps[].runtime` | `java`, `node`, `bun` or `dotnet` | none | with `preset: web` | The runtime the program is, when it is one that compiles while it runs. Such a service has `MemoryDenyWriteExecute` lifted and nothing else ([below](#hardening)). For a web app, also what it is built and run on, which atomos fetches: `bun` so far |
 | `apps[].databases` | list | `[]` | no | Databases of the machine's PostgreSQL it uses (Q-214, Q-216), each a `name` the `postgres` block declares and an `access`, `write` -- the default, working as the database's owner -- or `read`. It reaches the server by `peer` as the account it runs as: its `user`, or without one the account systemd makes up under the app's own name, which `libnss-systemd` names while the app runs (Q-232, [`nss`](nss.md)) -- and so the app's name is refused where the machine has an account of it already ([`postgres`](postgres.md)) |
 
 How the fields become the unit:
@@ -61,6 +67,25 @@ How the fields become the unit:
 | `user: <account>` | `User=<account>` and `Group=<account>` |
 | `databases` | `Environment=DATABASE_URL=postgresql://<account>@localhost/<database>?host=/run/postgresql`, `PGDATABASE`, `PGHOST` and `PGUSER` -- with several, `DATABASE_URL_<NAME>` for each and no plain one (Q-214) -- and `After=`/`Wants=atomos-postgresql-databases.service`, which gives its role what it uses |
 | — | `Type=simple`, `Restart=on-failure`, `WantedBy=multi-user.target`, and the baseline below |
+
+An app atomos builds is one step more, before its unit (Q-253): **Build app:
+`<name>` on `bun`**. Its runtime's release is the one the project's lock file,
+`atomos.project.lock`, pins -- written by the first build that needs it, from
+the release its project calls newest, and fetched by atomos and checked
+against its project's key ([decision 0043](../decisions/0043-runtime-signing-keys.md));
+the release and the source's contents are in the step's key, so either
+changed is the step run again. Its source is copied into an environment made
+from the build's base image, with Bun at `/usr/local/bin/bun`, and `build`
+runs there through a shell, in a sandbox beside the build's own (Q-252), with
+`HOME=/root`, `CI=1` and no network yet (Q-280) -- the command said under the
+step, what it says in the log as it says it. What it leaves at `artifact` is
+placed under `/usr/lib/atomos/apps/<name>/`, root's: files `0644`, `0755`
+where the build left one executable, folders `0755`; Bun at
+`/usr/lib/atomos/runtimes/bun`. The unit runs
+`/usr/lib/atomos/runtimes/bun /usr/lib/atomos/apps/<name>/<start>`, with
+`MemoryDenyWriteExecute` lifted for Bun's engine. Not yet: the app's `test`
+command, a git source, Node, Rust, and keeping a build's whole output in its
+record.
 
 `proxied` and `reachable_from` are not in the unit at all: the firewall
 opens a port, Caddy serves a site, and the unit says nothing about either. So
@@ -164,6 +189,10 @@ apps:
 | `apps:named/<name>` | L3 | `getent passwd <name>` answers a line of that name | The account systemd made up for the app is found by its name while the app runs — the name PostgreSQL's `peer` check knows it by. Only with `databases` and no `user`; broken by stopping the app, which takes the account with it |
 | `apps:isolated/<name>` | L3 | `systemctl show --property=PrivateNetwork` does **not** say `no` | The service has no network. Only with `isolated: true` |
 | `apps:state/<name>` | L2 | Is `/var/lib/<name>` a directory? — asked of the filesystem. For a service with no `user`, `/var/lib/private/<name>`: systemd keeps a made-up user's state there and makes `/var/lib/<name>` a link to it | The directory exists. Only with `state: true` or `subvolume` |
+| `apps:built/<name>` | L1 | Is `/usr/lib/atomos/apps/<name>` a directory? | What the build left is in the image. Only for an app atomos builds |
+| `apps:artifact/<name>` | L1 | `/usr/lib/atomos/apps/<name>` is root's | Nobody but root may change what runs |
+| `apps:starts/<name>` | L1 | Is `/usr/lib/atomos/apps/<name>/<start>` a file? | The file the runtime starts is there |
+| `apps:runtime_given/<name>` | L1 | Is `/usr/lib/atomos/runtimes/<runtime>` a file? | The runtime it runs on is where its unit starts it from |
 | `apps:reachable/<name>/from/<network>` | L4 | The port answers, approached from that network -- for a site, 443 | Reachable where it was declared -- by `reachable_from`, or for the public network by the exposure block. Only with `port` |
 | `apps:closed/<name>/from/<network>` | L4 | The port does **not** answer from that network -- for a site, 443, from a network no site may be reached from | Closed everywhere else: one claim for every declared network not in `reachable_from`. Most of the claims are these, and they are the ones that catch an opening nobody asked for |
 | `apps:port_closed/<name>/from/<network>` | L4 | A site's own port does **not** answer from that network | It is the loopback's: one claim for every declared network. Only for a site |
@@ -188,7 +217,16 @@ the baseline in it, and is enabled by the link `systemctl enable` would make;
 no state directory; two services are two units and two steps in file order; a
 named user is `User=` and `Group=`; and a service named like a unit the image
 already runs — one a module enables, or one a package installed — is refused
-rather than allowed to take its place.
+rather than allowed to take its place. And a web app
+(`a_web_app_is_built_on_its_pinned_runtime_and_run_by_it_from_its_artifact`)
+is two steps -- its build, on the release the build is pinned to, then its
+unit -- its source handed over without its dot files or the project's vault,
+its artifact placed root's with atomos's modes, Bun beside it, and its unit
+starting Bun with the file it names; planned without a pin only where
+nothing was produced. The engine's sandbox test builds an app in a real
+sandbox with a runtime the cache holds, and the network test has Bun's newest
+release, held to its key, bundle a small server there, on the base image a
+build stands on.
 
 ## Pitfalls
 

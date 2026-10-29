@@ -16,6 +16,75 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     let mut out = Vec::new();
     for service in &config.apps {
         out.extend(one(config, service));
+        out.extend(built(service));
+    }
+    out
+}
+
+/// Where an app's command was written: `command`, or the preset that sets it.
+fn commanded(service: &App) -> Origin {
+    match (&service.command, &service.preset) {
+        (Some(command), _) => Origin::declared("apps.command", command.defined.line()),
+        (None, Some(preset)) => Origin::declared("apps.preset", preset.defined.line()),
+        (None, None) => Origin::declared("apps.name", service.name.defined.line()),
+    }
+}
+
+/// What an app atomos builds left in the image (Q-253): its artifact in a
+/// folder of its own, root's -- what the build left there, the file its
+/// runtime starts among it -- and the runtime it runs on, where atomos puts
+/// it. Each broken as its kind is: moved aside, given to another.
+fn built(service: &App) -> Vec<Expectation> {
+    let (Some(build), Some(artifact)) = (&service.build, &service.artifact) else {
+        return Vec::new();
+    };
+    let name = &service.name.value;
+    let at = service.artifact_path();
+    let mut out = vec![
+        Expectation {
+            breaker: Breaker::OfItsKind,
+            id: format!("apps:built/{name}"),
+            level: Level::One,
+            origin: Origin::declared("apps.build", build.defined.line()),
+            check: Check::PathIs {
+                path: at.clone(),
+                kind: PathKind::Directory,
+            },
+        },
+        Expectation {
+            breaker: Breaker::OfItsKind,
+            id: format!("apps:artifact/{name}"),
+            level: Level::One,
+            origin: Origin::declared("apps.artifact", artifact.defined.line()),
+            check: Check::FileOwner {
+                path: at.clone(),
+                owner: "root".to_owned(),
+            },
+        },
+    ];
+    if let Some(start) = &service.start {
+        out.push(Expectation {
+            breaker: Breaker::OfItsKind,
+            id: format!("apps:starts/{name}"),
+            level: Level::One,
+            origin: Origin::declared("apps.start", start.defined.line()),
+            check: Check::PathIs {
+                path: format!("{at}/{}", start.value),
+                kind: PathKind::File,
+            },
+        });
+    }
+    if let Some(runtime) = &service.runtime {
+        out.push(Expectation {
+            breaker: Breaker::OfItsKind,
+            id: format!("apps:runtime_given/{name}"),
+            level: Level::One,
+            origin: Origin::declared("apps.runtime", runtime.defined.line()),
+            check: Check::PathIs {
+                path: format!("{}/{}", crate::schema::RUNTIMES, runtime.value.word()),
+                kind: PathKind::File,
+            },
+        });
     }
     out
 }
@@ -106,7 +175,7 @@ fn one(config: &Config, service: &App) -> Vec<Expectation> {
             ),
             id: format!("apps:command/{name}"),
             level: Level::Two,
-            origin: Origin::declared("apps.command", service.command.defined.line()),
+            origin: commanded(service),
             check: shown(
                 name,
                 "ExecStart",

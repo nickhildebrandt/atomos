@@ -12,12 +12,14 @@
 pub mod audit;
 pub mod bootstrap;
 pub mod build;
+pub mod builds;
 pub mod deliver;
 mod der;
 pub mod images;
 pub mod index;
 pub mod keys;
 pub mod layer;
+pub mod lock;
 pub mod manifest;
 pub mod material;
 mod moment;
@@ -29,6 +31,7 @@ pub mod plan;
 pub mod progress;
 pub mod rescue;
 pub mod run;
+pub mod runtimes;
 pub mod sandbox;
 pub mod sbom;
 pub mod secure_boot;
@@ -37,6 +40,7 @@ pub mod upstream;
 pub mod variables;
 pub mod version;
 pub mod world;
+pub mod zip;
 
 /// Computed by the build script from the source that folds the base image and
 /// the source that runs a step.

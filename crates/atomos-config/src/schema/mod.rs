@@ -41,7 +41,7 @@ mod vault_ref;
 pub mod vm;
 pub mod wireguard;
 
-pub use apps::{Access, App, Certificate, Runtime, UsedDatabase};
+pub use apps::{APPS, Access, App, Certificate, Preset, RUNTIMES, Runtime, Source, UsedDatabase};
 pub use delivery::{Artefact, DEFAULT_OUTPUT, DEFAULT_VM_OUTPUT, Target, artefacts};
 pub use dns::{Dns, RESILIENT};
 pub use drivers::Driver;

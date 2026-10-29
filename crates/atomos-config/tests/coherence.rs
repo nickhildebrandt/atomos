@@ -4409,3 +4409,141 @@ fn the_exposure_block_names_containers_and_pods_by_their_kind() {
     let c = expect_contradiction(&exposed("  pods: [wikiweb]\n"));
     assert_eq!(c.primary.field, "exposure.pods");
 }
+
+// --- apps atomos builds (Q-253) -------------------------------------------
+
+/// A web app built from `shop` on Bun, with `extra` beside its fields and
+/// `drop` taken out of them.
+fn web_app(extra: &str, drop: &str) -> String {
+    let fields = "    source: { path: shop }\n    preset: web\n    runtime: bun\n    build: bun \
+                  build index.ts --outdir dist\n    artifact: dist\n    start: index.js\n    \
+                  isolated: false\n    port: 3000\n    reachable_from: [private]\n";
+    let mut fields: String = fields
+        .lines()
+        .filter(|line| drop.is_empty() || !line.trim_start().starts_with(drop))
+        .collect::<Vec<_>>()
+        .join("\n");
+    fields.push('\n');
+    format!(
+        "name: gw\ndomain: office.example.com\nnetworks:\n  - name: private\n    role: \
+         provider\n    vlan: 40\n    address: 192.168.10.1/24\n  - name: external\n    role: \
+         consumer\n    address: dhcp\n    public: true\ndns:\n  upstream: [9.9.9.9, \
+         149.112.112.112]\napps:\n  - name: shop\n    description: The shop\n{fields}{extra}vault:\n  \
+         unlock: passphrase\n"
+    )
+}
+
+#[test]
+fn a_web_app_is_built_from_what_it_writes_and_needs_no_command() {
+    accepts(&web_app("", ""));
+    // A command beside the preset wins, and is accepted.
+    accepts(&web_app(
+        "    command: [/usr/lib/atomos/runtimes/bun, run, start]\n",
+        "",
+    ));
+    // Each of what it is built from, missing, is named.
+    for (field, says) in [
+        ("source:", "`source`"),
+        ("runtime:", "`runtime`"),
+        ("build:", "`build`"),
+        ("artifact:", "`artifact`"),
+        ("start:", "`start`"),
+        ("port:", "`port`"),
+    ] {
+        // Without a port, nothing is reached: `reachable_from` goes with it.
+        let source = web_app("", field).replace(
+            if field == "port:" {
+                "    reachable_from: [private]\n"
+            } else {
+                "\u{0}"
+            },
+            "",
+        );
+        let c = expect_contradiction(&source);
+        assert_eq!(c.primary.field, "apps.preset", "{field}");
+        assert!(c.problem.contains(says), "{field}: {}", c.problem);
+    }
+    // A runtime atomos does not fetch.
+    let c = expect_contradiction(
+        &web_app("", "runtime:")
+            .replace("    preset: web\n", "    preset: web\n    runtime: java\n"),
+    );
+    assert_eq!(c.primary.field, "apps.runtime");
+    assert!(c.remedy.contains("`runtime: bun`"), "{}", c.remedy);
+    // A web app is a site.
+    let c = expect_contradiction(&web_app("    proxied: false\n", ""));
+    assert_eq!(c.primary.field, "apps.proxied");
+}
+
+#[test]
+fn what_only_a_build_has_needs_a_preset_and_an_app_needs_something_to_run() {
+    // What only a preset reads, without one: the first named.
+    let c = expect_contradiction(&web_app("    command: [/usr/bin/shop]\n", "preset:"));
+    assert_eq!(c.primary.field, "apps.source");
+    assert!(c.remedy.contains("`preset: web`"), "{}", c.remedy);
+    // Neither a command nor a preset.
+    let c = expect_contradiction(&site(SITED).replace("    command: [/usr/bin/thing]\n", ""));
+    assert_eq!(c.primary.field, "apps.name");
+    assert!(
+        c.problem.contains("says nothing of what it runs"),
+        "{}",
+        c.problem
+    );
+}
+
+#[test]
+fn a_build_s_paths_stay_within_its_source() {
+    for (from, to, field) in [
+        (
+            "    source: { path: shop }\n",
+            "    source: { path: ../shop }\n",
+            "apps.source.path",
+        ),
+        (
+            "    source: { path: shop }\n",
+            "    source: { path: /srv/shop }\n",
+            "apps.source.path",
+        ),
+        (
+            "    artifact: dist\n",
+            "    artifact: ../dist\n",
+            "apps.artifact",
+        ),
+        ("    artifact: dist\n", "    artifact: .\n", "apps.artifact"),
+        (
+            "    start: index.js\n",
+            "    start: /index.js\n",
+            "apps.start",
+        ),
+        (
+            "    build: bun build index.ts --outdir dist\n",
+            "    build: \"  \"\n",
+            "apps.build",
+        ),
+        (
+            "    build: bun build index.ts --outdir dist\n",
+            "    build: \"bun\\x07\"\n",
+            "apps.build",
+        ),
+        (
+            "    artifact: dist\n",
+            "    artifact: \"\"\n",
+            "apps.artifact",
+        ),
+        (
+            "    start: index.js\n",
+            "    start: \"index\\x01.js\"\n",
+            "apps.start",
+        ),
+    ] {
+        let invalid = expect_invalid(&web_app("", "").replace(from, to));
+        assert_eq!(invalid.field, field, "{to}");
+    }
+    // An app read without the check step, with nothing that says what it
+    // runs, runs nothing -- which the check step refuses.
+    let app: atomos_config::schema::App =
+        serde_saphyr::from_str("name: x\ndescription: d\nisolated: true\n").expect("an app");
+    assert_eq!(app.argv(), Vec::<String>::new());
+    // The configuration's own folder is a source.
+    accepts(&web_app("", "").replace("    source: { path: shop }\n", "    source: { path: . }\n"));
+}

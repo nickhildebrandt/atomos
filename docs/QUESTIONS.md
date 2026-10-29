@@ -179,9 +179,9 @@ the number meaningful, because code comments and documents refer to them.
 | Q-163 | Secure Boot keys made with OpenSSL; the crypto rule: the widespread standard, never home-made. Decided, not built — [decided](planning/decided.md#keys) |
 | Q-164 | Unsigned without keys, warned at every build; keys only by `atomos keys secure-boot`. Decided, not built — [decided](planning/decided.md#keys) |
 | Q-165 | Debian's `dbus` on every image. Decided, not built — [decided](planning/decided.md#the-system) |
-| Q-166 | No framework adapters; the web-app preset is a runtime and a target path, always behind Caddy. Decided, not built — [decided](planning/decided.md#apps) |
-| Q-167 | An app is fetched and built in a build environment, its artifact's path given; built again only when its source changed. Decided, not built — [decided](planning/decided.md#apps) |
-| Q-168 | Each runtime's signing key fixed in atomos, its releases pinned in the lock file. Decided, not built — [decided](planning/decided.md#apps) |
+| Q-166 | No framework adapters; the web-app preset is a runtime and a target path, always behind Caddy. Decided, **built in part**: `preset: web` on Bun, always a site; Rust and Node not yet — [decided](planning/decided.md#apps), [`apps`](modules/apps.md) |
+| Q-167 | An app is fetched and built in a build environment, its artifact's path given; built again only when its source changed. Decided, **built in part**: from a path beside the configuration, in an environment of the base image, its artifact placed root's, the source's contents in the step's key; a git source not yet — [decided](planning/decided.md#apps) |
+| Q-168 | Each runtime's signing key fixed in atomos, its releases pinned in the lock file. Decided, **built for Bun**: its key and fingerprint carried ([decision 0043](decisions/0043-runtime-signing-keys.md)), its release pinned in `atomos.project.lock` — [decided](planning/decided.md#apps) |
 | Q-169 | The test CA only in the test image's trust store; the report says so. Built for the world's servers -- its clock, its ACME server and the domain's provider, each trusted in the test's layer alone; the report saying so is not built — [decided](planning/decided.md#the-test-foundation) |
 | Q-170 | A shadow test vault derived from the user's; the user's keys and secrets always tested. Built for the image under test — [the command](cli.md#a-vault) — and for the providers the test stands for: the PPPoE password, and the domain's password or key, which the prober is handed — [decided](planning/decided.md#keys) |
 | Q-171 | Answered by the PostgreSQL model of round 14, and Q-257. **Built for the databases**: `postgres: { databases }`, each owned by a role that logs in as nobody; the apps' connectors come next — [the module](modules/postgres.md) |
@@ -219,12 +219,12 @@ the number meaningful, because code comments and documents refer to them.
 | Q-203 | (P-26) Debian's OpenSSL, dynamically linked. Decided, not built — [decided](planning/decided.md#dependencies) |
 | Q-204 | (P-27) OpenSSL everywhere; rustls goes. Decided, not built — [decided](planning/decided.md#dependencies) |
 | Q-205 | (P-28) OpenSSL first; the rest written here; Nushell's completions dropped; liblzma. liblzma linked, Nushell's completions dropped, the tar reader and the terminal lines written; OpenSSL under way (Q-236, Q-237) and the logger (Q-238) — [decided](planning/decided.md#dependencies) |
-| Q-206 | (P-29) Node and Bun; Deno struck. Decided, not built — [decided](planning/decided.md#apps) |
+| Q-206 | (P-29) Node and Bun; Deno struck. Decided, **built for Bun**, its newest release; Node not yet — [decided](planning/decided.md#apps) |
 | Q-207 | (P-30) Void with Deno — [decided](planning/decided.md#apps) |
 | Q-208 | (P-31) A port on 127.0.0.1 by default; `listen: socket` where the app can. **Built for the port**: the app is handed `PORT`, and a site `HOST=127.0.0.1` (`apps:told`); the socket waits on Q-253 — [decided](planning/decided.md#apps), [the module](modules/apps.md) |
 | Q-209 | (P-32) Debian's git in the build environment; secrets only to clone; the commit recorded. Decided, not built — [decided](planning/decided.md#apps) |
 | Q-210 | (P-33) Building on the host is no feature; host commands warn. Decided, not built — [decided](planning/decided.md#apps) |
-| Q-211 | (P-34) The working folder's state is built. Decided, not built — [decided](planning/decided.md#apps) |
+| Q-211 | (P-34) The working folder's state is built. Decided, **built**: a source by path is its folder as it is, but for dot files and the project's secrets — [decided](planning/decided.md#apps) |
 | Q-212 | (P-35) Rust's official toolchain, checked and pinned; `rust-toolchain.toml` honoured. Decided, not built — [decided](planning/decided.md#apps) |
 | Q-213 | (P-36) Global and per-project caches, 50 GB and 20 GB, settable, least recently used first. Decided, not built — [decided](planning/decided.md#apps) |
 | Q-214 | (P-37) `DATABASE_URL` and libpq's variables; `DATABASE_URL_<NAME>` for several. **Built** over the socket, `postgresql://<account>@localhost/<database>?host=/run/postgresql`; real drivers and Npgsql's form come with the app builds — [the module](modules/postgres.md) |
@@ -265,8 +265,8 @@ the number meaningful, because code comments and documents refer to them.
 | Q-249 | `testssl.sh` goes; a TLS checker of our own over OpenSSL, for every encrypted connection. Answered 2026-10-25 — [decided](planning/decided.md#answers). **Built**: the handshake in `atomos-https`, the checks in the test daemon (`audit-tls`), against every site and every NTS port; testssl.sh and the exception for its published keys gone |
 | Q-250 | a plus: root's key generated or the operator's own public key, both in the SSH block. Answered 2026-10-25 — [decided](planning/decided.md#answers). **Built**: `ssh.users: [{ name: root, keys: [...] }]` takes `generate`, public keys, or both, as every account's does; the warning says which — [`ssh`](modules/ssh.md) |
 | Q-251 | c: a device of the test's own, and `--peer`. Answered 2026-10-25 — [decided](planning/decided.md#answers) |
-| Q-252 | a: the ninth §15 exception, an app's build through a shell in the sandbox. Answered 2026-10-25 — [decided](planning/decided.md#answers) |
-| Q-253 | a: an app's fields flat, fitted to the rulebook. Answered 2026-10-25 — [decided](planning/decided.md#answers) |
+| Q-252 | a: the ninth §15 exception, an app's build through a shell in the sandbox. Answered 2026-10-25 — [decided](planning/decided.md#answers). **Built** but for the internet, which Q-280 asks how: CONTRIBUTING §15.10 |
+| Q-253 | a: an app's fields flat, fitted to the rulebook. Answered 2026-10-25 — [decided](planning/decided.md#answers). **Built in part**: `source: { path }`, `preset`, `runtime`, `build`, `artifact`, `start`; `test`, `listen: socket` and a git source not yet — [`apps`](modules/apps.md) |
 | Q-254 | a plus a kind `http`, and many ready kinds so that `command` is the way out. Answered 2026-10-25 — [decided](planning/decided.md#answers) |
 | Q-255 | b: a route carries echo; the machine answers echo on the networks it serves, never a public one. Answered 2026-10-25 — [decided](planning/decided.md#answers). **Built**: an echo answered on each network the machine serves, ten a second from one client, and on none other; carried by a route that names no port; claimed both ways from the prober — [the firewall](modules/firewall.md#pitfalls) |
 | Q-256 | a: the bound beside the kind, its direction the kind's. Answered 2026-10-25 — [decided](planning/decided.md#answers) |
@@ -687,3 +687,42 @@ run, and it is how keys of one purpose are made from a key of another
 everywhere (HKDF, RFC 5869): taking an intermediate's key from a machine
 gives nothing of the root's, nor of any other app's. b is as safe and
 costs a command each time; c loses the devices whenever the disk goes.
+
+## Q-280 — How an app's build reaches the internet from the sandbox
+
+| Field | Content |
+| --- | --- |
+| **Date** | 2026-10-29 |
+| **Area** | Q-252, CONTRIBUTING [§15](../CONTRIBUTING.md#15-exceptions), [§15.5](../CONTRIBUTING.md#15-exceptions), the build sandbox ([`sandbox`](../crates/atomos-engine/src/sandbox/mod.rs)) |
+| **Status** | open — W8 builds what needs no network first (the fields, a source by path, the artifact placed); a build that needs the internet waits on the answer |
+
+Q-252 grants an app's build command a shell in the sandbox, from the build
+image, **with the internet**. The sandbox gives every step a network
+namespace of its own with nothing in it (§15.5): apt reaches no network,
+because the build fetches for it. A build command -- `pnpm install`,
+`cargo build` -- fetches itself, so it needs a way out. The sandbox is
+rootless: it cannot make a pair of cards and route them without a privilege
+the user does not have.
+
+a. **The host's own network**, for that step alone: its namespace not
+   unshared. Nothing new to run. But the build then reaches everything the
+   host reaches -- its loopback, where this machine runs the owner's
+   PostgreSQL, a web server on 8471 and more, and every network the host is
+   on -- and a dependency's install script is code from the internet.
+b. **`pasta`** (Debian's `passt`), the program rootless Podman uses for the
+   same thing: the sandbox's own namespace, given one card that `pasta`
+   connects to the host's sockets from outside -- outbound TCP and UDP, DNS
+   through the host's resolver, and with `--no-map-gw` no way to the host's
+   own loopback. One more program on a build path, so a tenth exception:
+   invoked only for a build step that asks for the internet, from the path
+   Debian installs it at, and nothing else.
+c. **A network stack of atomos's own** in the sandbox's parent, relaying a
+   TUN device's packets to the host's sockets -- what `pasta` does, in Rust
+   (e.g. on `smoltcp`). No program run, every packet ours to refuse; and
+   weeks of work, and one more thing to keep secure.
+
+**My recommendation: b.** It is the path rootless containers already take,
+it keeps the sandbox's namespace and the host's loopback apart, which a is
+not, and it is one Debian program used for one purpose -- the same shape as
+exception 4. c would be ours, but it reimplements a maintained tool for no
+gain the owner asked for.

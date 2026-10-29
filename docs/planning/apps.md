@@ -82,6 +82,67 @@ account (Q-232).
    version the lock file pins. Its breakers: the app stopped, its artifact
    moved aside.
 
+## The design, as W8 builds it
+
+How an app is written is Q-253's a: every field at one level -- a sketch
+until the fields are built, when it becomes an example the docs stage reads.
+
+```text
+apps:
+  - name: shop
+    description: The shop
+    source: { path: ../shop }   # or { git: <url>, ref: <tag or branch>, key: vault:<entry> }
+    preset: web                 # web, rust; absent: a command and a service, as before
+    runtime: bun                # web: bun or node; bun@1.4 or node@26 pins a line
+    build: bun install --frozen-lockfile && bun run build
+    test: bun test
+    artifact: build             # a file or a folder the build leaves, under the source
+    start: index.js             # web: what the runtime starts, under the artifact
+    port: 3000
+    isolated: false
+    reachable_from: [office]
+```
+
+- **The lock file**, `atomos.project.lock` beside the project file: a line
+  per pin, written by atomos and kept in git as any lock file -- a runtime
+  or a toolchain by its version and the digest of what was fetched, a git
+  source by its commit. A build that finds no pin asks for the newest and
+  writes it; a build that finds one uses it, so two builds of the same
+  inputs build the same thing (§13); `atomos lock --update` asks again.
+- **The runtimes, fetched by atomos** -- `atomos-oci`, the one place with
+  network load (§14) -- each verified before anything of it is used, against
+  a key whose fingerprint atomos carries in its source and in a decision
+  record (Q-168): **Bun**'s newest release, the tag GitHub's
+  `releases/latest` names, its `bun-linux-x64.zip` held to the
+  `SHASUMS256.txt.asc` "Robobun" signs (Ed25519, `F3DC C08A 8572 C074 9B3E
+  1888 8EAB 4D40 A7B2 2B59`); **Node**'s newest LTS, as `dist/index.json`
+  says, its `linux-x64.tar.xz` held to the `SHASUMS256.txt.asc` one of the
+  release keys Node's README names signs; **Rust**'s newest stable, as
+  `channel-rust-stable.toml` says, its detached signature by the Rust
+  project's release key (RSA, `108F 6620 5EAE B0AA A8DD 5E1C 85AB 96E6 FA1B
+  E5FE`) and the archive's SHA-256 in it. Each kept in the global cache by
+  its digest, and read by atomos's own readers -- the zip and the tar.
+- **A build environment** is a tree made from the build's own base image:
+  the runtime unpacked into it under `/usr/local` -- and for Rust, Debian's
+  `build-essential` and `pkg-config`, installed as any package step installs
+  them -- kept in the cache by the digest of what made it.
+- **The build** copies the source into the environment's `/src` -- a path as
+  its working folder is (Q-211), but for `.git`, `.atomos/` and the project's
+  keys and vault -- and runs `build` there, through `sh -c`, in the sandbox
+  (Q-252), as nobody, with `HOME` a directory of its own. No network until
+  Q-280 is answered: a build whose dependencies are not vendored fails, and
+  says so. Only the artifact leaves.
+- **In the image**: the artifact under `/usr/lib/atomos/apps/<name>/`,
+  root's, `0644` -- `0755` where the build left a file executable; a web
+  app's runtime under `/usr/lib/atomos/runtimes/<runtime>-<version>/`. The
+  unit's command is the preset's -- the runtime and `start` for `web`, the
+  binary the artifact is for `rust` -- unless the app writes `command`
+  beside it, which wins; Bun and Node lift `MemoryDenyWriteExecute`
+  (§15.6), as the runtimes that compile while they run do.
+- **Built again only when its inputs changed**: the step's inputs are the
+  source's digest -- every file's path, mode and contents -- the pin, and
+  the commands.
+
 ## Not here
 
 Go and C/C++ build environments (later, after web and Rust); PostgreSQL's

@@ -2394,10 +2394,11 @@ stage_mechanism() {
 registry_tests() {
     # The conversation with a registry; one whole build from a configuration
     # to an image, which is the only place all four pieces of a build are
-    # asked whether they fit together; a package installed for real; and a
+    # asked whether they fit together; a runtime's newest release fetched and
+    # held to its project's key (Q-168); a package installed for real; and a
     # name the archive does not have, refused against its real indexes.
     local suite
-    for suite in "atomos-oci registry" "atomos-engine build" "atomos-modules apt" "atomos-modules names"; do
+    for suite in "atomos-oci registry" "atomos-engine build" "atomos-engine runtimes" "atomos-modules apt" "atomos-modules names"; do
         network_test_suite ${suite}
     done
 }

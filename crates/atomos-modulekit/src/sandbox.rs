@@ -107,6 +107,20 @@ pub trait Sandbox: Sync {
         Ok(Vec::new())
     }
 
+    /// Another sandbox beside this one, for another tree: an app's build
+    /// environment (Q-252). A sandbox knows which tree it last ran on, and a
+    /// second tree run in between would be a tree it no longer knows.
+    ///
+    /// # Errors
+    ///
+    /// [`Refusal`], where this sandbox can make none -- one that runs
+    /// nothing, a test's.
+    fn sibling(&self) -> Result<Box<dyn Sandbox + Send>, Refusal> {
+        Err(Refusal(
+            "this sandbox makes no other beside it: a build environment needs one".to_owned(),
+        ))
+    }
+
     /// Fetch for the programs, which reach no network, the files they are
     /// about to install from: each into [`Sandbox::kept_packages`], held to
     /// what the indexes the build verified say of it (§15.5).

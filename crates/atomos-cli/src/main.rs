@@ -403,6 +403,7 @@ mod init;
 mod machine;
 mod material;
 mod peers;
+mod pins;
 mod placing;
 mod reading;
 mod testing;

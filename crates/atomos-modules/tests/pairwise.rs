@@ -87,6 +87,7 @@ fn tried(source: &str, cache: &atomos_engine::store::Cache) -> Result<Outcome, S
         catalogue: &catalogue,
         fetch: &fetch,
         images: Some(&fetching),
+        builds: None,
     };
     atomos_engine::run::watched(
         &plan,

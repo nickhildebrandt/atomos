@@ -218,6 +218,8 @@ pub enum Runtime {
     Java,
     /// Node, or anything else on V8: the same, for JavaScript.
     Node,
+    /// Bun, on `JavaScriptCore`: the same, for JavaScript again.
+    Bun,
     /// .NET: the same again, and also for anything that hosts the CLR.
     Dotnet,
 }
@@ -228,6 +230,7 @@ impl Runtime {
         match self {
             Self::Java => "a Java virtual machine",
             Self::Node => "a JavaScript engine",
+            Self::Bun => "Bun's JavaScript engine",
             Self::Dotnet => "the .NET runtime",
         }
     }

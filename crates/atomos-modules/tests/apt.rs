@@ -292,6 +292,7 @@ fn install_of(
             sandbox,
             written: &atomos_modulekit::Written::default(),
             images: &atomos_modulekit::images::NoImages,
+            builds: &atomos_modulekit::builds::NoBuilds,
         },
         &atomos_modules::apt::Request {
             packages: packages.iter().map(|name| (*name).to_owned()).collect(),
@@ -640,6 +641,7 @@ fn run() -> ExitCode {
         catalogue: &archive.catalogue,
         fetch: &packages,
         images: None,
+        builds: None,
     };
     archive.given_to(&sandbox, &fetch);
     let given = atomos_engine::run::Supplied {

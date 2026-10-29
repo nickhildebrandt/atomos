@@ -14,6 +14,9 @@ atomos-template = { version = "0.1.0", path = "../atomos-template" }
 atomos-image = { version = "0.1.0", path = "../atomos-image" }
 atomos-modulekit = { version = "0.1.0", path = "../atomos-modulekit" }
 atomos-oci = { version = "0.1.0", path = "../atomos-oci" }
+# A runtime's release, where it is a zip (Q-168): inflated by Debian's zlib,
+# linked dynamically (decision 0039); the zip around it is read here.
+flate2 = { version = "1.1.10", default-features = false, features = ["zlib"] }
 # The archive's package index is xz-compressed, and the security suite
 # offers no other form (decision 0025): unpacked by Debian's liblzma, linked
 # dynamically (decision 0039).
@@ -41,14 +44,18 @@ proptest = { version = "1.8.0", default-features = false, features = ["std"] }
 atomos-keyring = { version = "0.1.0", path = "../atomos-keyring" }
 # The container images the tests fetch from a cache: layers written by a tar
 # implementation that is not the reader under test, compressed as a registry
-# serves them.
+# serves them (by flate2, above).
 tar = "0.4.46"
-flate2 = { version = "1.1.10", default-features = false, features = ["zlib"] }
 
 [[test]]
 name = "sandbox"
 # Both halves in one binary: with the sentinel it *is* the inside of a sandbox,
 # which the usual test harness has no way to express.
+harness = false
+
+[[test]]
+name = "runtimes"
+# The same: an app is built by a runtime in the sandbox.
 harness = false
 
 [features]

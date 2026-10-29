@@ -1061,19 +1061,13 @@ fn assembled(
         Asked::Nothing => cache,
         _ => cache.beyond(upstream.state()),
     };
-    // What the steps' programs get in place of a network (§15.5): each
-    // package a verified index names, fetched for them, as large as it is.
-    // One byte more than the file is: the client counts a body that fills its
-    // limit as one past it, and the size is held to exactly afterwards.
-    let packages = |url: &str, size: u64| {
-        archive
-            .fetch(url, size.saturating_add(1))
-            .map_err(|error| error.to_string())
-    };
+    let packages = packages_from(&archive);
+    let building = building(config, &rootfs, &cache, &crate::runtimes::fetched, sandbox);
     let supplies = run::Supplies {
         catalogue: &catalogue,
         fetch: &packages,
         images: images.as_ref(),
+        builds: building.as_ref().map(crate::builds::Building::builds),
     };
     let started = std::time::Instant::now();
     let mut report = run::watched(
@@ -1099,6 +1093,7 @@ fn assembled(
     // steps could not keep: one list, said in one place -- the container
     // images' parts, asked for before and fetched during, among them.
     unkept.extend(images.iter().flat_map(crate::images::Fetching::unkept));
+    unkept.extend(building.iter().flat_map(crate::builds::Building::unkept));
     report.unstored.splice(0..0, unkept);
     let containers = recorded(images.as_ref());
 
@@ -1123,6 +1118,36 @@ fn assembled(
         rootfs,
         material,
     })
+}
+
+/// What the steps' programs get in place of a network (§15.5): each package
+/// a verified index names, fetched for them from `archive`, as large as it
+/// is. One byte more than the file is: the client counts a body that fills
+/// its limit as one past it, and the size is held to exactly afterwards.
+fn packages_from(
+    archive: &atomos_oci::archive::Archive,
+) -> impl Fn(&str, u64) -> Result<Vec<u8>, String> + Sync + '_ {
+    move |url: &str, size: u64| {
+        archive
+            .fetch(url, size.saturating_add(1))
+            .map_err(|error| error.to_string())
+    }
+}
+
+/// What builds the configuration's apps (Q-252), where it has any atomos
+/// builds: on `base`, the base image as it was fetched, before any step.
+fn building<'a>(
+    config: &Config,
+    base: &atomos_modulekit::Rootfs,
+    cache: &'a Cache,
+    fetch: &'a crate::builds::Fetch<'a>,
+    sandbox: &'a dyn Sandbox,
+) -> Option<crate::builds::Building<'a>> {
+    config
+        .apps
+        .iter()
+        .any(|app| app.preset.is_some())
+        .then(|| crate::builds::Building::new(base, cache, fetch, sandbox))
 }
 
 /// What a person has to be told of the configuration itself: its caveats;

@@ -82,6 +82,7 @@ fn installed_after(
             sandbox: &sandbox,
             written,
             images: &atomos_modulekit::images::NoImages,
+            builds: &atomos_modulekit::builds::NoBuilds,
         },
         &Request {
             packages: vec!["something".to_owned()],
@@ -277,6 +278,7 @@ fn a_file_this_very_step_wrote_is_guarded_too() {
             sandbox: &sandbox,
             written: &Written::default(),
             images: &atomos_modulekit::images::NoImages,
+            builds: &atomos_modulekit::builds::NoBuilds,
         },
         &Request {
             packages: vec!["console-setup".to_owned()],

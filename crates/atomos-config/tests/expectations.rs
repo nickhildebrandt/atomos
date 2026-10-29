@@ -8,7 +8,7 @@
 use std::collections::BTreeSet;
 
 use atomos_config::expectations::{
-    Breaker, Check, KERNEL_COMMAND_LINE, Level, Member, SiteFrom, TlsFrom, derive,
+    Breaker, Check, KERNEL_COMMAND_LINE, Level, Member, PathKind, SiteFrom, TlsFrom, derive,
 };
 use atomos_config::parse;
 use atomos_config::schema::{Port, Protocol};
@@ -3835,6 +3835,95 @@ fn every_site_is_claimed_trusted_by_the_root_its_clients_have() {
     assert!(
         breaks.contains("import public_by_80$/\\timport internal/"),
         "{breaks}"
+    );
+}
+
+#[test]
+fn a_web_app_claims_what_its_build_left_and_the_runtime_it_runs_on() {
+    // Q-253: the folder the build left, root's, the file it starts, and Bun
+    // where its unit starts it from; its command the preset's, at its line.
+    let source = SITES.replacen(
+        "    command: [/usr/bin/wiki]\n",
+        "    source: { path: wiki }\n    preset: web\n    runtime: bun\n    build: bun build \
+         index.ts --outdir dist\n    artifact: dist\n    start: index.js\n",
+        1,
+    );
+    assert!(source.contains("preset: web"), "{source}");
+    let expectations = derive(&config(&source));
+    let claimed = |id: &str| {
+        expectations
+            .iter()
+            .find(|e| e.id == id)
+            .unwrap_or_else(|| panic!("{id} claimed"))
+    };
+    for (id, check, field) in [
+        (
+            "apps:built/wiki",
+            Check::PathIs {
+                path: "/usr/lib/atomos/apps/wiki".to_owned(),
+                kind: PathKind::Directory,
+            },
+            "apps.build",
+        ),
+        (
+            "apps:artifact/wiki",
+            Check::FileOwner {
+                path: "/usr/lib/atomos/apps/wiki".to_owned(),
+                owner: "root".to_owned(),
+            },
+            "apps.artifact",
+        ),
+        (
+            "apps:starts/wiki",
+            Check::PathIs {
+                path: "/usr/lib/atomos/apps/wiki/index.js".to_owned(),
+                kind: PathKind::File,
+            },
+            "apps.start",
+        ),
+        (
+            "apps:runtime_given/wiki",
+            Check::PathIs {
+                path: "/usr/lib/atomos/runtimes/bun".to_owned(),
+                kind: PathKind::File,
+            },
+            "apps.runtime",
+        ),
+    ] {
+        let claim = claimed(id);
+        assert_eq!(claim.check, check, "{id}");
+        assert_eq!(claim.origin.field, field, "{id}");
+        assert_eq!(claim.level, Level::One, "{id}");
+    }
+    assert_eq!(claimed("apps:command/wiki").origin.field, "apps.preset");
+    let shown = format!("{:?}", claimed("apps:command/wiki").check);
+    assert!(
+        shown.contains("argv[]=/usr/lib/atomos/runtimes/bun /usr/lib/atomos/apps/wiki/index.js ;"),
+        "{shown}"
+    );
+    // Read without the check step, an app that says nothing of what it runs
+    // is pointed at by its name -- which the check step refuses.
+    let unchecked: atomos_config::Config = serde_saphyr::from_str(
+        "name: gw\napps:\n  - name: x\n    description: d\n    isolated: true\n",
+    )
+    .expect("read");
+    let claims = derive(&unchecked);
+    let command = claims
+        .iter()
+        .find(|e| e.id == "apps:command/x")
+        .expect("claimed");
+    assert_eq!(command.origin.field, "apps.name");
+    // An app atomos does not build claims none of it; its command is its own.
+    let plain = derive(&config(SITES));
+    assert!(plain.iter().all(|e| !e.id.starts_with("apps:built/")));
+    assert_eq!(
+        plain
+            .iter()
+            .find(|e| e.id == "apps:command/wiki")
+            .expect("claimed")
+            .origin
+            .field,
+        "apps.command"
     );
 }
 

@@ -323,6 +323,7 @@ fn a_tree_that_refuses_the_rules_says_which_file() {
         sandbox: &sandbox,
         written: &atomos_modulekit::Written::default(),
         images: &atomos_modulekit::images::NoImages,
+        builds: &atomos_modulekit::builds::NoBuilds,
     };
 
     let Err(error) = atomos_modules::firewall::Firewall.run(&closing(), &mut build) else {
@@ -368,6 +369,7 @@ fn a_step_missing_a_slot_the_ruleset_needs_is_refused_by_name() {
             sandbox: &sandbox,
             written: &atomos_modulekit::Written::default(),
             images: &atomos_modulekit::images::NoImages,
+            builds: &atomos_modulekit::builds::NoBuilds,
         },
     ) else {
         panic!("a step that fills one slot of eight");
@@ -391,6 +393,7 @@ fn a_step_that_does_not_say_what_brings_the_networks_up_is_refused() {
             sandbox: &sandbox,
             written: &atomos_modulekit::Written::default(),
             images: &atomos_modulekit::images::NoImages,
+            builds: &atomos_modulekit::builds::NoBuilds,
         },
     ) else {
         panic!("a step that does not say what brings the networks up");
@@ -1614,6 +1617,7 @@ fn a_step_without_what_it_needs_is_refused_rather_than_guessed_at() {
         sandbox: &sandbox,
         written: &atomos_modulekit::Written::default(),
         images: &atomos_modulekit::images::NoImages,
+        builds: &atomos_modulekit::builds::NoBuilds,
     };
 
     let Err(error) = atomos_modules::firewall::Firewall

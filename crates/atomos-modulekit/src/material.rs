@@ -22,6 +22,16 @@
 
 use std::collections::BTreeMap;
 
+/// A runtime's release, as the project's lock file pins it (Q-168): its
+/// version, and the SHA-256 of the archive it is fetched as, in hex.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Pinned {
+    /// The version, as its project numbers it: `1.4.4`.
+    pub version: String,
+    /// The SHA-256 of its archive, in lower-case hex.
+    pub digest: String,
+}
+
 /// The public halves of everything this build generated, by name.
 ///
 /// The name is the one the material is stored under beside the configuration —
@@ -30,6 +40,9 @@ use std::collections::BTreeMap;
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
 pub struct Generated {
     halves: BTreeMap<String, String>,
+    /// The releases of the runtimes the build is pinned to (Q-168), by the
+    /// runtime's name.
+    pins: BTreeMap<String, Pinned>,
     /// Whether anything produced this, which is not the same question as
     /// whether there is anything in it.
     produced: bool,
@@ -54,8 +67,23 @@ impl Generated {
     pub fn of(halves: impl IntoIterator<Item = (String, String)>) -> Self {
         Self {
             halves: halves.into_iter().collect(),
+            pins: BTreeMap::new(),
             produced: true,
         }
+    }
+
+    /// This, with the runtimes' releases the build is pinned to: what a
+    /// step built on one carries, so that another release is another step.
+    #[must_use]
+    pub fn pinning(mut self, pins: impl IntoIterator<Item = (String, Pinned)>) -> Self {
+        self.pins.extend(pins);
+        self
+    }
+
+    /// The release of `runtime` the build is pinned to, where it is pinned.
+    #[must_use]
+    pub fn pinned(&self, runtime: &str) -> Option<&Pinned> {
+        self.pins.get(runtime)
     }
 
     /// Whether a build produced this.

@@ -352,6 +352,7 @@ fn a_step_that_does_not_say_where_the_address_comes_from_is_refused() {
         sandbox: &sandbox,
         written: &written,
         images: &atomos_modulekit::images::NoImages,
+        builds: &atomos_modulekit::builds::NoBuilds,
     };
     let step = Step::new(atomos_modules::dyndns::ID, "Keep a domain")
         .with("protocol", "rfc2136")

@@ -75,6 +75,7 @@ dependencies = [
  "atomos-modulekit",
  "atomos-oci",
  "atomos-template",
+ "flate2",
  "liblzma",
  "openssl",
  "rustix",

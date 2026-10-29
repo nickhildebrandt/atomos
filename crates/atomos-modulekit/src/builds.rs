@@ -1,0 +1,70 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! What a step builds (Q-252, Q-253): an app's source, built in an
+//! environment of its own by the app's build command, and its artifact
+//! handed back -- and the runtime it is built and run on, fetched by the
+//! build and verified against its project's key (Q-168).
+//!
+//! The building is the build's: the environment -- the build's base image,
+//! the runtime in it -- the sandbox the command runs in, and what of it is
+//! taken out. A module says what to build and is handed the result as data,
+//! as it is handed a container's image ([`crate::images`]). Nothing else of
+//! the environment reaches the image.
+
+use crate::material::Pinned;
+use crate::rootfs::Entry;
+use crate::sources::Source;
+
+/// What to build.
+#[derive(Debug, Clone, Copy)]
+pub struct Request<'a> {
+    /// The runtime it is built on, by its name, and the release the build
+    /// is pinned to.
+    pub runtime: (&'a str, &'a Pinned),
+    /// Its source: each path under it, and what is there, as the walk
+    /// beside the configuration read it.
+    pub source: &'a [(String, Source)],
+    /// How it is built: what a shell runs in the source's copy.
+    pub command: &'a str,
+    /// What the build leaves that is taken: a file or a folder, under the
+    /// source.
+    pub artifact: &'a str,
+}
+
+/// Where a module gets what a step builds.
+pub trait Builds: Sync {
+    /// The program of `runtime` as `pin` names its release: fetched and
+    /// verified now, or as the build kept it.
+    ///
+    /// # Errors
+    ///
+    /// Why there is none, in words, for the step's failure.
+    fn runtime(&self, runtime: &str, pin: &Pinned) -> Result<Vec<u8>, String>;
+
+    /// `request` built: its artifact, by path below it -- a file's own name
+    /// where it is one file.
+    ///
+    /// # Errors
+    ///
+    /// Why it was not built, in words -- the build command's own among them.
+    fn built(&self, request: &Request<'_>) -> Result<Vec<(String, Entry)>, String>;
+}
+
+/// What a build that builds nothing answers.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct NoBuilds;
+
+impl Builds for NoBuilds {
+    fn runtime(&self, runtime: &str, _: &Pinned) -> Result<Vec<u8>, String> {
+        Err(format!(
+            "{runtime}: this build fetches no runtime -- no step said it is built on one"
+        ))
+    }
+
+    fn built(&self, request: &Request<'_>) -> Result<Vec<(String, Entry)>, String> {
+        Err(format!(
+            "{}: this build builds nothing -- no step said it builds an app",
+            request.artifact
+        ))
+    }
+}

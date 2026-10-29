@@ -23,6 +23,7 @@ use std::collections::BTreeMap;
 use crate::error::{Anchor, ConfigError, Contradiction, Location};
 mod accounts;
 mod acknowledge;
+mod builds;
 mod containers;
 mod dyndns;
 mod exposure;
@@ -92,6 +93,7 @@ pub(crate) fn validate(path: &str, config: &Config) -> Result<(), ConfigError> {
     exposure::validate(path, config)?;
     // After the networks a service names are known to be this machine's and
     // not the public one, which sites are told apart by.
+    builds::validate(path, config)?;
     sites::validate(path, config)?;
     ports::validate(path, config)?;
     kiosk::validate(path, config)?;

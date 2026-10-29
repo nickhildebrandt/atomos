@@ -2028,6 +2028,15 @@ impl Heard {
 }
 
 impl atomos_modulekit::Sandbox for Sandbox {
+    fn sibling(
+        &self,
+    ) -> Result<Box<dyn atomos_modulekit::Sandbox + Send>, atomos_modulekit::sandbox::Refusal> {
+        let beside = self.work.parent().unwrap_or(&self.work).to_path_buf();
+        Self::with_helper(beside, self.helper.clone(), self.sentinel.clone())
+            .map(|sandbox| Box::new(sandbox) as Box<dyn atomos_modulekit::Sandbox + Send>)
+            .map_err(|error| atomos_modulekit::sandbox::Refusal(atomos_modulekit::said(&error)))
+    }
+
     fn run(
         &self,
         image: &mut Rootfs,

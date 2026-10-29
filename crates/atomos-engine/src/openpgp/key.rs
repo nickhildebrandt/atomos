@@ -22,6 +22,7 @@
 use super::Error;
 use super::packet::{Reader, packets};
 use super::signature::{Kind, Signature};
+use std::fmt::Write as _;
 
 /// The algorithms a key may be, for checking a signature with.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -136,6 +137,25 @@ pub struct Keyring {
 }
 
 impl Keyring {
+    /// The fingerprint of each primary key it holds, in upper-case hex, as
+    /// a key is named where it is published.
+    #[must_use]
+    pub fn fingerprints(&self) -> Vec<String> {
+        self.certificates
+            .iter()
+            .map(|certificate| {
+                certificate
+                    .primary
+                    .fingerprint
+                    .iter()
+                    .fold(String::new(), |mut out, byte| {
+                        let _ = write!(out, "{byte:02X}");
+                        out
+                    })
+            })
+            .collect()
+    }
+
     /// Read a key file -- binary, as Debian ships its keyrings, or armoured --
     /// and add what it holds.
     ///

@@ -581,6 +581,39 @@ There is no field for a hardening directive, for a
 capability or for a resource limit, because the answer is the same for every
 service ([§12](../../CONTRIBUTING.md)).
 
+### An app atomos builds
+
+```yaml
+apps:
+  - name: shop
+    description: The shop
+    source: { path: shop }
+    preset: web
+    runtime: bun
+    build: bun build index.ts --outdir dist --target bun
+    artifact: dist
+    start: index.js
+    isolated: false
+    port: 3000
+    reachable_from: [private]
+```
+
+An app with a `preset` is built by atomos (Q-253) and needs no `command`:
+`preset: web` is a web app, built on its runtime and run by it, always a site
+behind Caddy. Its `source` is a folder beside the configuration -- `.` for the
+configuration's own, where it sits in the app's project -- read as its working
+folder is (Q-211), but for its dot files, `.git` and `.env` among them, and the
+project's vault, keys and lock file. `build` is what a shell runs in a copy of
+the source, in an environment of the build's base image with the runtime in
+it, in the sandbox (Q-252) -- with no network yet, which Q-280 asks how it
+reaches. `artifact` is the file or folder the build leaves that the image takes,
+under `/usr/lib/atomos/apps/<name>/`, root's; `start` the file under it the
+runtime starts. `runtime: bun` is Bun, which atomos fetches from its project,
+checks against its project's key and pins in the project's lock file,
+`atomos.project.lock` ([decision 0043](../decisions/0043-runtime-signing-keys.md)),
+and places at `/usr/lib/atomos/runtimes/bun`. A `command` written beside a
+preset wins.
+
 ### The one thing that can be chosen about the user
 
 A service runs as a user of its own either way. What `user` decides is whether
